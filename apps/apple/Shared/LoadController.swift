@@ -29,6 +29,13 @@ final class LoadController {
     var launchUrl: String?
     /// The last `app.state.screen` the page sent.
     private(set) var lastScreen: String?
+    private(set) var scanning = false
+
+    /// The permission sheet itself makes the scene inactive. Backgrounding ends capture.
+    func allowsCamera(origin: String, mainFrame: Bool, type: WKMediaCaptureType, foreground: Bool) -> Bool {
+        foreground && !away && type == .camera && mainFrame && config.isAllowed(origin: origin)
+            && lastScreen == "onlineJoin" && scanning
+    }
 
     /// The clock and the timers; the tests put their own here.
     var now: () -> Date = { Date() }
@@ -68,7 +75,10 @@ final class LoadController {
         }
         bridge.onNotice("app.ready") { [weak self] _ in self?.pageReady() }
         bridge.onNotice("app.state") { [weak self] a in
-            if let s = a.string("screen", max: 60) { self?.screenChanged(s) }
+            if let s = a.string("screen", max: 60) {
+                self?.scanning = s == "onlineJoin" && a.bool("scanning") == true
+                self?.screenChanged(s)
+            }
         }
         bridge.onNotice("app.setBackHandling") { _ in }   // Android only; accepted and ignored here
         #if GAME_UPDATES
@@ -145,6 +155,7 @@ final class LoadController {
             gaveUp = false
             expect()
         }
+        scanning = false
         lastScreen = nil   // a new document has not said where it is yet
         onScreen?(nil)
         BKLog.say("load: page committed at \(elapsed)")

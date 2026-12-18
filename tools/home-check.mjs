@@ -79,6 +79,10 @@ const walk = page => page.evaluate(async () => { document.documentElement.style.
 const faults = page => page.evaluate(() => {
   const out = [], wide = document.documentElement.scrollWidth - innerWidth;
   if (wide > 0) out.push(`the page is ${wide} px too wide`);
+  const previews = [...document.querySelectorAll('.track .film')];
+  for (const frame of previews) {
+    if (Math.abs(frame.clientWidth - previews[0].clientWidth) > 1 || Math.abs(frame.clientHeight - previews[0].clientHeight) > 1) out.push(`${frame.closest('.track').id} has a different preview size`);
+  }
   for (const e of document.querySelectorAll('body *')) {
     if (!e.getClientRects().length) continue;
     const s = getComputedStyle(e), text = [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim());
@@ -132,10 +136,32 @@ try {
     ok(!/app store|google play|steam/i.test(seen.text) && !seen.links.some(h => !h || h === '#'), 'no store without a link, and no dead links');
     ok(seen.ld['@graph'].some(g => [g['@type']].flat().includes('VideoGame') && g.offers.price === '0'), 'search engines are told what it is');
 
-    // a track's film plays when asked, one at a time
-    const play = id => page.evaluate(async id => { document.getElementById('track-' + id).scrollIntoView({ block: 'center' }); document.querySelector(`#track-${id} .film button`).click(); for (let i = 0; i < 100; i++) { if (document.querySelector(`#track-${id}`).querySelector('.film.on')) break; await new Promise(r => setTimeout(r, 100)); } return [...document.querySelectorAll('.film:not(.hero-film) video')].filter(v => !v.paused).map(v => v.closest('.track')?.id); }, id);
+    const first = page.locator('.racer').first();
+    await first.evaluate(e => e.scrollIntoView({ block: 'center' }));
+    const layout = () => first.evaluate(el => ['.driver', '.kart', 'dl'].map(sel => el.querySelector(sel).getBoundingClientRect().toJSON()));
+    const [portrait, kart, stats] = await layout();
+    await first.hover();
+    await first.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
+    const [grown, parked, bars] = await layout();
+    ok(grown.top < (await first.boundingBox()).y && Math.abs(grown.bottom - portrait.bottom) < 1 &&
+      JSON.stringify([kart, stats]) === JSON.stringify([parked, bars]), 'the portrait clears the top of the card while its base, kart, and stats stay put');
+
+    // Exercise the actual hit targets. A video once covered its button after the first press.
     if (!await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))) console.log('skip films: this browser (plain Chromium, on CI) has no H.264');
-    else ok((await play('davos')).join() === 'track-davos' && (await play('international-waters')).join() === 'track-international-waters', 'a film plays when pressed, and only one at a time');
+    else {
+      const play = async id => {
+        const frame = page.locator('#track-' + id + ' .film');
+        await frame.locator('button').click();
+        await page.waitForSelector('#track-' + id + ' .film.on');
+        return page.evaluate(() => [...document.querySelectorAll('.film:not(.hero-film) video')].filter(v => !v.paused).map(v => v.closest('.track')?.id));
+      };
+      ok((await play('davos')).join() === 'track-davos' && (await play('apple-park')).join() === 'track-apple-park', 'a film plays when pressed, and only one at a time');
+      await page.mouse.move(1, 1);
+      const film = page.locator('#track-apple-park .film');
+      ok(await film.locator('video').evaluate(v => !v.paused), 'a pressed preview keeps playing when the pointer leaves');
+      await film.locator('button').click();
+      ok(await film.locator('video').evaluate(v => v.paused), 'a second press stops the preview');
+    }
     await ctx.close();
   }
 
@@ -169,6 +195,15 @@ try {
     await b.ctx.close();
     const c = await open('/', { calm: true });
     await c.page.waitForTimeout(600); ok(!await c.page.evaluate(() => document.querySelector('.hero-film video')) && (await film(c.page)).says === 'Play the film', 'someone who asked for less motion gets the picture');
+    const racer = c.page.locator('.racer').first();
+    await racer.hover();
+    ok(await racer.evaluate(el => [...el.querySelectorAll('img')].every(i => getComputedStyle(i).transform === 'none')), 'hover leaves the artwork still with reduced motion');
+    const item = c.page.locator('.pickup').first();
+    await item.click();
+    ok(await item.evaluate(el => !el.getAnimations({ subtree: true }).length), 'pressing an item leaves the art still with reduced motion');
+    await c.page.locator('.track').first().hover();
+    await c.page.waitForTimeout(350);
+    ok(!await c.page.locator('.track video').count(), 'hover does not play a film with reduced motion');
     await c.ctx.close();
   }
 

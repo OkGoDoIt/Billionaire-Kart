@@ -8,6 +8,7 @@ import { warm } from './warm.js';
 
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
+const hover = matchMedia('(hover: hover)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !!navigator.connection?.saveData;
 
 /* Who sent this visitor: the game's own statistics would otherwise see every visit come from this page (src/core/tally.js). */
@@ -54,7 +55,12 @@ function film(frame) {
 }
 function start(frame) { playing.add(frame); frame.classList.add('wanted'); film(frame).play().catch(() => stop(frame)); }
 /** Back to the picture. */
-function stop(frame) { playing.delete(frame); frame.classList.remove('wanted', 'hovered', 'on'); $('video', frame)?.pause(); }
+function stop(frame) {
+  playing.delete(frame);
+  frame.classList.remove('wanted', 'on');
+  $('button', frame).setAttribute('aria-pressed', 'false');
+  $('video', frame)?.pause();
+}
 /** One film at a time, besides the one behind the title. */
 function only(frame) { for (const f of [...playing]) if (f !== frame) stop(f); start(frame); }
 
@@ -62,12 +68,26 @@ function films() {
   for (const frame of $$('.film')) {
     const button = $('button', frame), card = frame.closest('.track');
     if (!button) continue;   // the one behind the title has its own
-    // a press keeps a film going that only the mouse had started, and stops one that was asked for
-    button.addEventListener('click', () => { if (frame.classList.contains('wanted') && !frame.classList.contains('hovered')) stop(frame); else { frame.classList.remove('hovered'); only(frame); } });
+    // A press keeps a hover preview playing after the pointer leaves. Only a deliberate press latches the button.
+    let wait = 0;
+    const pressed = () => button.getAttribute('aria-pressed') === 'true';
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => {
+      clearTimeout(wait);
+      if (pressed()) return stop(frame);
+      button.setAttribute('aria-pressed', 'true');
+      if (!playing.has(frame)) only(frame);
+    });
     if (!card || calm || thrifty) continue;
-    let wait = 0;   // a mouse resting on a track plays it, and leaving puts the picture back
-    card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') wait = setTimeout(() => { if (frame.classList.contains('wanted')) return; only(frame); frame.classList.add('hovered'); }, 140); });
-    card.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(wait); if (frame.classList.contains('hovered')) stop(frame); });
+    // A mouse resting on a track plays it, and leaving puts the picture back.
+    card.addEventListener('pointerenter', e => {
+      if (hover.matches && e.pointerType === 'mouse') wait = setTimeout(() => { if (!playing.has(frame)) only(frame); }, 140);
+    });
+    card.addEventListener('pointerleave', e => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(wait);
+      if (playing.has(frame) && !pressed()) stop(frame);
+    });
   }
   // out of sight, nothing plays
   const seen = new IntersectionObserver(list => { for (const { target, isIntersecting } of list) if (!isIntersecting && playing.has(target)) stop(target); });
@@ -154,6 +174,32 @@ async function numbers() {
 waysIn();
 films();
 ahead();
+// Play once on mouse entry. A tap, click, or keyboard press can replay the pickup.
+for (const button of $$('.items .pickup')) {
+  const item = button.closest('li');
+  let timer;
+  const fire = () => {
+    // A click while the hover animation is running starts it over.
+    if (item.classList.contains('firing')) for (const animation of button.getAnimations({ subtree: true })) {
+      if (animation instanceof CSSAnimation) animation.currentTime = 0;
+    }
+    item.classList.add('firing');
+    clearTimeout(timer);
+    timer = setTimeout(() => item.classList.remove('firing'), 600);
+  };
+  item.addEventListener('pointerenter', e => { if (hover.matches && e.pointerType === 'mouse') fire(); });
+  button.addEventListener('click', fire);
+}
+// A single flourish as a heading comes into view. Content never waits for the animation.
+if (!calm) {
+  const arrivals = new IntersectionObserver((entries, observer) => {
+    for (const { target, intersectionRatio } of entries) if (intersectionRatio >= 0.5) {
+      observer.unobserve(target);
+      target.classList.add('arrived');
+    }
+  }, { threshold: 0.5 });
+  for (const part of $$('main > section > h2, .cup header img, .mystery')) arrivals.observe(part);
+}
 // the little bar with Play on it comes in once the big button has gone
 new IntersectionObserver(([e]) => $('.bar').classList.toggle('in', !e.isIntersecting && e.boundingClientRect.top < 0)).observe($('.hero .ways'));
 // asked for only when someone scrolls that way; the page says nothing about numbers it could not get

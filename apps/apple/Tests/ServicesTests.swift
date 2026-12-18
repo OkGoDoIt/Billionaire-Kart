@@ -1,10 +1,38 @@
 import XCTest
 import GameKit
+#if os(iOS)
+import UIKit
+#endif
 
 /// Game Center (3.6.12, 7.1): web ids map to the ids BillionaireKart.gamekit defines, times become hundredths, and
 /// the reported-set sends each thing once.
 final class ServicesTests: XCTestCase {
     #if DEBUG
+    #if os(iOS)
+    @MainActor func testDashboardStaysInTheGameWindowAndOffTheCamera() {
+        let host = ScreenController(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let services = Services.attach(to: bridge, host: host, fake: true, rooms: RoomWatch.attach(to: bridge),
+                                       invites: Invites.attach(to: bridge), open: { _ in })
+        services.screenChanged("title")
+        let button = host.view.subviews.first { $0.accessibilityIdentifier == "gameCenterDashboard" } as? UIButton
+        XCTAssertEqual(button?.isHidden, false)
+        XCTAssertTrue(button?.allControlEvents.contains(.touchUpInside) == true)
+        services.screenChanged("onlineJoin")
+        XCTAssertEqual(button?.isHidden, true)
+        XCTAssertTrue(services.signedIn)
+        services.screenChanged("main")
+        XCTAssertEqual(button?.isHidden, false)
+        services.overlaysAllowed = { false }
+        services.refresh()
+        XCTAssertEqual(button?.isHidden, true)
+        services.overlaysAllowed = { true }
+        services.refresh()
+        XCTAssertEqual(button?.isHidden, false)
+        services.screenChanged(nil)
+        XCTAssertEqual(button?.isHidden, true)
+    }
+    #endif
+
     @MainActor func testScreenTimeChangesWhileAwayReachTheCurrentPageAndTheNextOne() {
         let bridge = BridgeHost(isAllowedOrigin: { _ in true })
         let invites = Invites.attach(to: bridge), rooms = RoomWatch.attach(to: bridge)

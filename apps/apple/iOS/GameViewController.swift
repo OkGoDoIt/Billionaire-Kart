@@ -770,16 +770,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         decisionHandler(grant ? .grant : .prompt)
     }
 
-    /// Camera alone (the QR scan on the join screen), for our own page in the main frame: WebKit and the OS ask the
-    /// player. The microphone, and camera with microphone, are always denied (3.4).
+    /// The player explicitly chose Scan. iOS owns camera authorization (including denial and
+    /// restrictions). A WebKit .prompt here would ask a second time for our own bundled page.
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        let o = origin.originString
-        let ask = type == .camera && frame.isMainFrame && config.isAllowed(origin: o)
-        let what = type == .camera ? "camera" : type == .microphone ? "microphone" : "camera and microphone"
-        BKLog.say("permission: \(what) for \(o): \(ask ? "prompt" : "deny")")
-        decisionHandler(ask ? .prompt : .deny)
+        let grant = loader.allowsCamera(origin: origin.originString, mainFrame: frame.isMainFrame, type: type,
+                                        foreground: webView === self.webView && UIApplication.shared.applicationState != .background)
+        BKLog.say("permission: capture \(type.rawValue) for \(origin.originString): \(grant ? "grant" : "deny")")
+        decisionHandler(grant ? .grant : .deny)
     }
 
     @available(iOS 27.0, *)

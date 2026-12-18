@@ -208,9 +208,10 @@ export class Services {
   /* ---------- what the player is doing (app.state, architecture 7.3) ---------- */
 
   /** The app.state for a menu screen: the screen, the way of playing it belongs to, and the online room. */
-  state(screen) {
+  state(screen, scanning = false) {
     const out = { screen }, mode = this._mode(screen);
     if (mode) out.mode = mode;
+    if (screen === 'onlineJoin') out.scanning = scanning;
     if (mode === 'online') { const room = this._room(); if (room) out.room = room; }
     return out;
   }
@@ -226,7 +227,7 @@ export class Services {
     if (!this.native) return;
     const A = this.app, name = A.menus?.screen?.spec.name;
     if (A.session && !A.attract && !A.menus.visible) { P.state(this.raceState()); P.backHandling(true); }
-    else if (name) { P.state(this.state(name)); P.backHandling(name !== 'title'); }
+    else if (name) { P.state(this.state(name, !!A.menus.screen.isScanning?.())); P.backHandling(name !== 'title'); }
   }
   _mode(screen) {
     const A = this.app, s = A.session && !A.attract ? A.session : null;

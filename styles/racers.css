@@ -47,8 +47,18 @@
 @media (hover:hover) {
   .racer-grid .racer-tile:hover:enabled:not(.sel) { outline:.14em solid white; outline-offset:.04em; }
 }
-/* Only add a plate if a full portrait still fits above it. The image is
-   always square, even when its button is much wider than it is tall. */
+/* Compact iPhone tiles use a thinner nameplate. Keep web logos in view.
+   The Store portraits can tuck just the bottom of the shirt behind the plate. */
+@container racer (min-height:54px) and (height < 74px) and (min-width:50px) {
+  [data-iphone] .racer-tile img { --label:1em; }
+  [data-iphone="store"] .racer-tile img { --label:.5em; margin-bottom:-.5em; }
+  [data-iphone] .racer-tile span {
+    position:relative; display:grid; width:100%; height:var(--unit);
+    font-size:min(.79em,16cqw); padding:.13em 0 0;
+  }
+  [data-iphone] .racer-tile span.r-long { font-size:min(.7em,12cqw); }
+}
+/* Larger tiles fit a full, square portrait above the name. */
 @container racer (min-height: 74px) and (min-height: 3.7em) and (min-width: 4em) {
   .racer-grid .racer-tile img { --label:1.18em; }
   .racer-grid .racer-tile span {
@@ -181,6 +191,13 @@
   .stat span { font-size:.81em; }
   .r-story,.r-power { padding:.38em .72em; }
   .r-quote { font-size:.81em; } .r-bio,.r-special { font-size:.76em; }
+}
+@media (min-aspect-ratio: 3/2) and (max-height:539px) {
+  .menu-screen.screen-racers[data-iphone] {
+    --unit:min(var(--rw) / 49,var(--rh) / 24);
+    grid-template-columns:minmax(0,20em) minmax(0,26em);
+    padding-bottom:calc(var(--safe-b) + .45em);
+  }
 }
 @media (min-aspect-ratio: 9/10) and (max-aspect-ratio:5/4) {
   .menu-screen.screen-racers {

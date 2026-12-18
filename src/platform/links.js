@@ -63,7 +63,8 @@ const onResults = M => RESULTS.has(M.screen?.spec.name) || M.stack.some(x => RES
     from a browser opens over results. */
 function busy(app, link) {
   const s = app.session, M = app.menus;
-  if (!M.visible || app.online?.room) return true;
+  // A controller covers a still-mounted menu. Only another controller link can act on it.
+  if (app.pad || !M.visible || app.online?.room) return true;
   if (s && !app.attract && (!!s.net || s.race?.state !== 'done')) return true;
   if (leavesResults(app, link)) return !!s && !app.attract;   // (hold leaves the finished race first)
   return !link.moved && ((!!s && !app.attract) || onResults(M) || M.screen?.spec.name === 'bringProgress');
@@ -91,7 +92,7 @@ function step(app, link) {
   const s = app.session, M = app.menus;
   link.at ||= Date.now();
   if (Date.now() - link.at > GO_MS) return false;
-  if (!s || app.attract || app.wipe?.active) return true;
+  if (app.pad || !s || app.attract || app.wipe?.active) return true;
   if (s.race?.state === 'done' && !s.net) { if (M.visible && leavesResults(app, link)) app.quitToMenu(); return true; }
   if (M.visible) link.asked = true;                       // paused already
   else if (link.asked) return false;                      // resumed

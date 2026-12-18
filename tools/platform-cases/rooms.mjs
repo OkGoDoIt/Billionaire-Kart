@@ -311,6 +311,15 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     }
     await link(page, 'SITE/pad/#bcdf'); await link(page, 'SITE/?go=cup'); await wait(page, 300);
     ok(await page.evaluate(() => window.__pad === 'BCDF' && window.__cup === true), 'a pad’s code and the cup go to the game’s own openPad and continueCup');
+    // A controller covers the main menu while it drives another screen.
+    await page.evaluate(() => { BK.app.pad = {}; window.__online = null; });
+    await link(page, 'SITE/r/BCDF?screen=abcde01234'); await link(page, 'SITE/pad/#lmnp'); await wait(page, 600);
+    ok(await page.evaluate(() => window.__pad === 'LMNP' && !window.__online && BK.app.pendingLink?.room === 'BCDF'),
+      'a controller can pair again without joining a race behind it');
+    await page.evaluate(() => { BK.app.pad = null; });
+    await page.waitForFunction(() => window.__online?.room === 'BCDF');
+    ok(await page.evaluate(() => window.__online.screen === 'abcde01234' && !BK.app.pendingLink),
+      'closing the controller opens the pending invitation on its original display');
     // in a race: the pause menu first, and the link only once the player has left it
     const race = () => page.evaluate(() => { const A = BK.app; A.motionNeedsTap = false; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.menus.reset('main'); A.startSingle('davos'); });
     const skip = () => page.evaluate(() => { const s = BK.app.session; s.skipIntro?.(); });

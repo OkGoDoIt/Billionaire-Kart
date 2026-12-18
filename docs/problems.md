@@ -24,7 +24,7 @@ The native shell records unexpected exits, restarts, failed loads, operating sys
 
 The app keeps a report until the game acknowledges delivery. If the page never comes up, the app can send a report directly with the same random report ID. A fuller report joins that record to the visit when it becomes available. A standalone report has no player identity. Storage and network failure can still prevent delivery.
 
-The store edition checks **Share play statistics** before sending reports. Switching it off erases pending records and the trail. Reports are kept for up to 365 days by default, with at most 40 per visit. The ordinary [analytics](analytics.md) retain event counts and brief summaries without the full stack or trail. A visit's deletion removes its reports.
+The Store edition checks **Share diagnostics** before sending reports. On iPhone and iPad, Options and iOS Settings control the same switch. Switching it off erases pending records and the trail. Reports are kept for up to 365 days by default, with at most 40 per visit. The ordinary [analytics](analytics.md) retain event counts and brief summaries without the full stack or trail. A visit's deletion removes its reports.
 
 ## Local verification
 

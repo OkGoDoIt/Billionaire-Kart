@@ -11,7 +11,7 @@ const g = typeof window !== 'undefined' ? window : null;
 
 /* game-level event names -> the app's event names */
 const EVENTS = {
-  pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
+  pause: 'app.pause', resume: 'app.resume', statistics: 'statistics.changed', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
   insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot', motion: 'motion.ask', otherAudio: 'audio.otherPlaying',
 };
 
@@ -235,6 +235,10 @@ const P = {
   /** The trail (src/core/flight.js) of the page or the run before this one, where it did not end as it should, as the app kept it. */
   lastTrail: typeof shell?.trail === 'string' ? shell.trail : null,
   keepTrail: has('problems') ? text => notify('problems.trail', { text }) : null,
+  // Only an explicit choice or migration may write the iOS preference. Deletion also stops problem reports.
+  // undefined until this document's hello is answered, null for a device without a choice yet.
+  statistics: undefined,
+  setStatistics(on, migrate = false) { if (has('statistics')) notify('statistics.set', { on, migrate }); },
   shareProblems(on) { if (has('problems')) notify('problems.sharing', { on: !!on }); },
   /** What the tally should know about an app visit (merged into the visit's context); nothing in a browser. */
   context() {
@@ -243,6 +247,11 @@ const P = {
   },
 };
 if (shell) {
+  onEvent('statistics.changed', d => {
+    // A queued event may be older than a Settings change made while the page loaded.
+    if (d.initial !== true && P.statistics === undefined) return;
+    if (typeof d.on === 'boolean' || (d.initial && d.on === null)) P.statistics = d.on;
+  });
   onEvent('display.changed', d => {
     external = d.external && typeof d.external === 'object' ? d.external : null;
     displayUsing = external && d.using === 'external' ? 'external' : 'device';

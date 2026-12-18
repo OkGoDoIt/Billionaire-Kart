@@ -355,6 +355,14 @@ async function fillWithLongest() {
 function measure(wants) {
   const faults = [], showing = [], T = 1.5, W = innerWidth, H = innerHeight;
   const ui = [...document.querySelectorAll('#ui, .install-overlay')].at(-1);
+  // A short scroll used to leave a strip of undimmed content below the fade.
+  // Check its bounds before hiding it for the text visibility checks below.
+  const fade = ui.querySelector('.scroll-fade');
+  if (fade?.getClientRects().length && +getComputedStyle(fade).opacity > 0) {
+    const { left, right, bottom } = fade.getBoundingClientRect();
+    if (Math.max(Math.abs(left), Math.abs(right - W), Math.abs(bottom - H)) > 1)
+      faults.push({ at: 'scroll fade', text: '', what: 'does not span the bottom edge' });
+  }
   // words that end in an ellipsis by themselves; any other is a name somebody cut short
   const OWN = /(Reconnecting|Connecting|Updating the game|Loading the track|Buttons|Keys|Delete|Press a button|One moment)…$/;
   const SKIP = '.name-picker .sr, .logo, .scroll-fade, .hud-ink, .hud-warm, .hud-banner, .hud-wrong, .hud-coin-pop, .tc-zone > :not(.pedal-guide), kbd + kbd:empty, [hidden]';

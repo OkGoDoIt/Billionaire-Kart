@@ -20,7 +20,8 @@ import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
 import { roomName } from './room-name.js';
-import { hasCamera, observeCamera, scanQR } from './qr-scanner.js';
+import { cameraHelp } from './camera-access.js';
+import { hasCamera, scanQR } from './qr-scanner.js';
 import { Nearby } from './nearby.js';
 import { tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
@@ -963,8 +964,21 @@ export class Online {
     const M = this.menus;
     let text = (code || '').slice(0, 4), stale = !!error, scanning = false, closed = false;
     const boxes = [0, 1, 2, 3].map(() => h('div', { class: 'ol-box' })), boxRow = h('div', { class: 'ol-boxes', 'aria-label': controller ? 'Controller code' : 'Room code' }, boxes);
-    const err = h('p', { class: 'ol-err', role: 'status' }, error);
-    const say = (msg, bad = true) => { err.textContent = msg || ''; err.classList.toggle('ok', !bad); };
+    let offHelp, openSettings;
+    const settings = M.btn('Open Settings', () => openSettings?.(), { cls: 'small ol-camera-settings' });
+    const message = h('span', { role: 'status' }, error);
+    const err = h('div', { class: 'ol-err' }, message);
+    const show = (msg, open, ok) => {
+      if (message.textContent !== msg) message.textContent = msg || '';
+      err.classList.toggle('ok', !!ok);
+      openSettings = open;
+      if (open && !settings.parentNode) err.append(settings);
+      if (!open && settings.parentNode) {
+        if (M.focusEl === settings) M.focus(scanBtn, false);
+        settings.remove();
+      }
+    };
+    const say = (msg, bad = true) => { offHelp?.(); offHelp = null; show(msg, null, !bad); };
     const draw = () => boxes.forEach((b, i) => { b.textContent = text[i] || ''; b.classList.toggle('on', i === Math.min(text.length, 3) && !(stale && text.length === 4)); });
     const submit = (c, by = { how: 'typed' }) => {
       if (controller) {
@@ -981,13 +995,13 @@ export class Online {
     const add = c => {
       scan = false;
       if (scanning) setScan(false);
-      if (!text) say('');
+      if (!text || offHelp) say('');
       if (stale) { text = ''; stale = false; say(''); }
       if (text.length >= 4) return;
       text += c; draw(); this.app.audio?.ui('move');
       if (text.length === 4) submit(text);
     };
-    const del = () => { if (stale) { stale = false; say(''); } text = text.slice(0, -1); draw(); this.app.audio?.ui('back'); };
+    const del = () => { if (stale || offHelp) { stale = false; say(''); } text = text.slice(0, -1); draw(); this.app.audio?.ui('back'); };
     const keys = [...CODE_LETTERS].map((c, i) => h('button', { class: 'ol-key', 'data-f': true, 'data-default': i === 0, onclick: () => add(c) }, c));
     keys.push(h('button', { class: 'ol-key ol-del', 'data-f': true, 'aria-label': 'Delete a letter', onclick: del, html: BACKSPACE_SVG }));
     const keyGrid = h('div', { class: 'ol-keys' }, keys);
@@ -1016,14 +1030,12 @@ export class Online {
     };
     const failed = reason => {
       setScan(false);
-      if (reason === 'permission') say(P.platform === 'ios' ? 'Allow camera access in Settings or type the code.' : 'Allow camera access or type the code.');
-      else if (reason === 'missing') say('No camera found. Type the code instead.');
-      else if (reason === 'reader') say('Can’t read QR codes. Try again or type the code.');
-      else say('Camera unavailable. Try again or type the code.');
+      if (reason === 'reader') say('Can’t read QR codes. Try again or type the code.');
+      else offHelp = cameraHelp(reason, show);
     };
     const scanBtn = M.btn('Scan a QR code', () => setScan(!scanning), { cls: 'c1 ol-scan-btn', icon: h('span', { html: CAMERA_SVG }) });
     const scanLabel = scanBtn.querySelector('.btn-label'), scanIcon = scanBtn.querySelector('.btn-ico > span');
-    scanBtn.hidden = true;
+    scanBtn.hidden = !hasCamera();
     const setScan = on => {
       scan = false;
       if (closed || on === scanning || (on && this.app.pad)) return;
@@ -1031,7 +1043,9 @@ export class Online {
       this.app.services.refreshState();
       scanLabel.textContent = on ? 'Type the code' : 'Scan a QR code'; scanIcon.innerHTML = on ? KEYS_SVG : CAMERA_SVG;
       if (on) {
-        text = ''; stale = false;
+        // Keep a partly typed code if scanning is cancelled or denied.
+        if (text.length === 4) { text = ''; stale = false; }
+        say('');
         stopCam = scanQR(video, {
           starting: retry => say(retry ? 'Restarting camera…' : 'Starting camera…', false),
           ready: () => say(controller ? 'Point your camera at the code on the other screen.' : 'Point your camera at your friend’s room code.', false),
@@ -1044,11 +1058,8 @@ export class Online {
       }
       draw();
     };
-    const offCamera = observeCamera(ok => {
-      scanBtn.hidden = !ok && !scanning;
-      if (scan && ok) setScan(true);
-      scan = false;
-    });
+    // Wait for the menu to be mounted so app.state reports the new screen before capture.
+    if (scan && !scanBtn.hidden) queueMicrotask(() => { if (scan) setScan(true); });
 
     // physical keys: letters type (D, M, P, R, S, and W would otherwise move, mute, or pause), Backspace deletes while there is something to delete
     const onKey = e => {
@@ -1062,8 +1073,8 @@ export class Online {
     const near = controller ? null : this.near.list(watch);
     const el = h('div', {}, M.header(controller ? 'Controller code' : watch ? 'Watch friends' : 'Join a room', controller ? 'Drive on the other screen.' : watch ? 'Enter a room code to watch without racing.' : 'Race on this device.'), h('div', { class: 'ol-join' }, near?.el, boxRow, err, keyGrid, finder, scanBtn));
     return {
-      el, take, isScanning: () => scanning, stopScan: () => setScan(false), onBack: () => { if (watch) this.cancelWatch(); },
-      onClose: () => { closed = true; offCamera(); stopCam?.(); near?.close(); removeEventListener('keydown', onKey, true); },
+      el, take, isScanning: () => scanning, stopScan: () => { scan = false; setScan(false); if (offHelp) say(''); }, onBack: () => { if (watch) this.cancelWatch(); },
+      onClose: () => { closed = true; offHelp?.(); stopCam?.(); near?.close(); removeEventListener('keydown', onKey, true); },
       onError: msg => { setScan(false); say(msg); stale = true; draw(); },
     };
   }
@@ -1234,8 +1245,7 @@ export class Online {
     const list = this.memberList({ changeRacer: true }), members = list.el;
     /* alone in the room: the way into a friend's instead, gone as soon as anyone joins */
     const scanInstead = M.btn('Scan their code', () => M.open('onlineJoin', { scan: true }), { cls: 'small', icon: h('span', { html: CAMERA_SVG }) });
-    scanInstead.hidden = true;
-    const offCamera = observeCamera(ok => { scanInstead.hidden = !ok; });
+    scanInstead.hidden = !hasCamera();
     const instead = h('div', { class: 'panel ol-instead' }, h('h3', {}, 'Joining a friend?'),
       h('div', { class: 'ol-instead-btns' }, scanInstead, M.btn('Type their code', () => M.open('onlineJoin'), { cls: 'small' })));
     // the grid: your code and, while you are alone, the way into a friend's room beside it; who is here below
@@ -1297,7 +1307,7 @@ export class Online {
       grid, h('div', { class: 'ol-spare' }, tip.el),
       h('div', { class: 'ol-bottom' }, h('div', { class: 'ol-rules-line' }, rules, rulesBtn), foot), big);
     update(room);
-    return { el, onRoom: update, onError: msg => say(msg, watch, 'Watch only'), onClose: () => { this.placePill(); offCamera(); offWays(); list.done(); tip.close(); }, onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
+    return { el, onRoom: update, onError: msg => say(msg, watch, 'Watch only'), onClose: () => { this.placePill(); offWays(); list.done(); tip.close(); }, onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
   }
 
   /** Leave time to read each tip. The vote clock gets the last few seconds to itself. */

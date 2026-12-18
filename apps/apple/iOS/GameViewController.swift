@@ -421,6 +421,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             guard let self else { return }
             self.device.answer(screen: self.webView.window?.screen) { reply(.success($0)) }
         }
+        loader.registerCameraAccess()
         bridge.onRequest("app.openExternal", cap: "openExternal", sideEffect: true) { a, reply in
             guard let s = a.string("url", max: 4000), let url = URL(string: s), url.scheme?.lowercased() == "https" else {
                 return reply(.failure(.invalid("url")))

@@ -39,17 +39,58 @@ try {
     page.on('pageerror', e => problems.push(e.message));
     page.on('console', e => { if (e.type() === 'error') problems.push(e.text()); });
     await page.addInitScript(form => {
+      window.access = 'denied'; window.opens = 0;
       window.BKShell = {
-        v: 1, mode: 'bundled', liveOrigin: location.origin, form, platform: 'ios', os: 'ios', caps: [],
-        listen(fn) { window.deliver = (ev, reason) => fn({ ev, data: { reason } }); },
-        post(text) { const m = JSON.parse(text); if (m.cmd === 'app.state') window.state = m.args; },
+        v: 1, mode: 'bundled', liveOrigin: location.origin, form, platform: 'ios', os: 'ios', caps: ['cameraAccess'],
+        listen(fn) { window.reply = fn; window.deliver = (ev, reason) => fn({ ev, data: { reason } }); },
+        post(text) {
+          const m = JSON.parse(text);
+          if (m.cmd === 'app.state') window.state = m.args;
+          if (!m.cmd.startsWith('camera.')) return;
+          if (state.screen !== 'onlineJoin' || state.scanning || Object.keys(m.args).length) console.error('bad camera request');
+          if (m.cmd === 'camera.status') {
+            const send = () => reply({ re: m.id, ok: true, value: { state: access } });
+            if (window.defer) window.late = send; else send();
+          } else if (m.cmd === 'camera.openSettings') {
+            opens++; reply({ re: m.id, ok: !window.refuseOpen });
+          }
+        },
       };
     }, form);
     await page.goto('http://127.0.0.1:' + server.address().port + '/');
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main', null, { timeout: 60000 });
     await page.evaluate(install);
+    await page.waitForFunction(() => !BK.app.wipe?.active);
     const button = page.locator('.ol-scan-btn');
     const press = () => touch ? button.tap() : button.click();
+    if (!option('--before')) {
+      await page.keyboard.type('bc');
+      await press();
+      await page.evaluate(() => pending.shift().reject(new DOMException('blocked', 'NotAllowedError')));
+      const settings = page.locator('.ol-camera-settings');
+      if (process.argv.includes('--old-help')) {
+        await page.waitForTimeout(300);
+        if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
+        await page.close(); continue;
+      }
+      await settings.waitFor({ timeout: 5000 });
+      assert.equal(await page.evaluate(() => !scanning() && released() && !opens && !pending.length), true);
+      if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
+      if (touch) await settings.tap(); else await settings.click();
+      await page.evaluate(() => {
+        deliver('app.pause', 'background'); window.access = 'granted'; deliver('app.resume', 'background');
+      });
+      await settings.waitFor({ state: 'detached', timeout: 5000 });
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      assert.equal(await page.evaluate(() => opens === 1 && !pending.length && !scanning() && document.querySelector('.ol-boxes').textContent === 'BC'), true);
+      if (shots) await page.screenshot({ path: join(shots, form + '-returned.png') });
+      await press();
+      await page.evaluate(() => feed(location.origin + '/r/BCDF'));
+      await page.waitForFunction(() => taken.length > 0);
+      assert.equal(await page.evaluate(() => released() && taken.shift()), 'join BCDF');
+      await page.evaluate(() => mount({}));
+    }
+    if (process.argv.includes('--help-only')) { await page.close(); continue; }
     await press();
     await page.evaluate(() => window.feed('', true));
     if (option('--before')) {

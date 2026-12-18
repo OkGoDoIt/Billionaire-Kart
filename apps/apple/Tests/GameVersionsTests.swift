@@ -1,4 +1,6 @@
+import AVFoundation
 import CryptoKit
+import UIKit
 import WebKit
 import XCTest
 
@@ -78,6 +80,44 @@ final class GameVersionsTests: XCTestCase {
         state("onlineJoin", scanning: true)
         loader.didCommit()
         XCTAssertFalse(permits())
+    }
+
+    @MainActor func testCameraSettingsOnlyAfterDenialOnKeypad() {
+        let bridge = BridgeHost(isAllowedOrigin: { $0 == ShellConfig.bundledOrigin })
+        let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: launch())
+        var status = AVAuthorizationStatus.denied, opened: [URL] = []
+        loader.registerCameraAccess(status: { status }, open: { url, done in opened.append(url); done(true) })
+        var time = Date()
+        bridge.now = { time }
+        func keypad(scanning: Bool = false) {
+            let msg = #"{"v":1,"cmd":"app.state","args":{"screen":"onlineJoin","scanning":\#(scanning)}}"#
+            bridge.handle(msg, origin: ShellConfig.bundledOrigin) { _ in }
+        }
+        @discardableResult func send(_ cmd: String = "camera.openSettings", args: String = "{}") -> String {
+            time.addTimeInterval(3)
+            var result = ""
+            let msg = #"{"v":1,"id":1,"cmd":"\#(cmd)","args":\#(args)}"#
+            bridge.handle(msg, origin: ShellConfig.bundledOrigin) { result = $0 ?? "" }
+            return result
+        }
+        send()
+        keypad(scanning: true)
+        send()
+        keypad()
+        send(args: #"{"url":"https://example.com"}"#)
+        for (value, name) in [(AVAuthorizationStatus.notDetermined, "prompt"), (.authorized, "granted"), (.restricted, "restricted")] {
+            status = value
+            XCTAssertTrue(send("camera.status").contains(name))
+            send()
+        }
+        status = .denied
+        XCTAssertTrue(send("camera.status").contains("denied"))
+        bridge.isForeground = { false }
+        send()
+        XCTAssertTrue(opened.isEmpty)
+        bridge.isForeground = { true }
+        send()
+        XCTAssertEqual(opened.map(\.absoluteString), [UIApplication.openSettingsURLString])
     }
 
     private func launch() -> GameVersions {

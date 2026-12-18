@@ -433,6 +433,11 @@ Camera (QR scan on `onlineJoin`), every shell:
   `app.state.screen` is `onlineJoin`; anything else is denied.
 - Electron: `setPermissionRequestHandler` and `setPermissionCheckHandler` allow `media` (video only) under the same
   `onlineJoin` rule; macOS also `systemPreferences.askForMediaAccess('camera')`.
+- Optional `cameraAccess` on iOS, non-TV Android, and Electron on macOS and Windows. On the join keypad,
+  `camera.status {}` returns `{state}` (granted, prompt, denied, restricted, or unknown) without requesting
+  access. Only a denial offers `camera.openSettings {}`, a foreground, rate-limited request that rechecks the
+  denial and opens the app's settings or the system camera pane. The caller cannot choose a URL. Returning
+  refreshes help only. Scanning requires another press. Older shells and browsers give manual directions.
 - Review notes state the 4.7.3 position: the game is the app's own first-party content; camera and motion are never
   given to it without the player's own answer.
 

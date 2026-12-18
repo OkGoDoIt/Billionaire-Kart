@@ -1,7 +1,7 @@
 # App Store listing
 
 What goes into App Store Connect for the App Store edition ([docs/native/app-store-edition.md](../../../docs/native/app-store-edition.md)), field by field.
-This proposed English (U.S.) copy updates the December 17, 2026 drafts for 1.0.0 to cover private races. Read both [live versions](https://appstoreconnect.apple.com/apps/6848325808/distribution) before editing. Preserve later owner edits and update only the requested fields. The owner submits each platform separately.
+The English (U.S.) text below is for the upcoming 1.0.0 release. Read both [live versions](https://appstoreconnect.apple.com/apps/6848325808/distribution) before editing. Preserve later owner edits and update only the requested fields. The owner submits each platform separately.
 
 ## The app
 
@@ -48,8 +48,9 @@ FIGHT DIRTY
 • Too big to fail? Flatten the field with a Government Bailout
 
 PLAY TOGETHER, on one device or online
-• Up to eight racers in one private room, four per screen
-• Drive on your phone or use it as a controller on a shared screen
+• Two to four players on one screen, with controllers
+• Pair a phone as a controller in the app or a browser.
+• Invite up to seven friends to a private Quick Race or Grand Prix
 • Share one link to race or watch
 • Fill empty spots with AI racers or keep it between friends
 • Find a public race, and watch your valuation rise or collapse
@@ -59,7 +60,7 @@ MADE FOR IPHONE AND IPAD
 • Touch, tilt, or a game controller
 • Play on your TV over AirPlay or a cable
 • Race online with players on Mac, in web browsers, and on other devices
-• Game Center achievements and Time Trial leaderboards
+• Game Center achievements and 150cc Time Trial leaderboards
 • No ads, no purchases, and no sign-up
 
 A parody. Every character is a fictional caricature. Not affiliated with, or endorsed by, anyone.
@@ -85,8 +86,9 @@ FIGHT DIRTY
 • Too big to fail? Flatten the field with a Government Bailout
 
 PLAY TOGETHER, on one device or online
-• Up to eight racers in one private room, four per screen
-• Share a keyboard, connect gamepads, or use phones as controllers
+• Two to four players on one screen. Two can share a keyboard.
+• Pair a phone as a controller in the app or a browser.
+• Invite up to seven friends to a private Quick Race or Grand Prix
 • Share one link to race or watch
 • Fill empty spots with AI racers or keep it between friends
 • Find a public race, and watch your valuation rise or collapse
@@ -96,7 +98,7 @@ MADE FOR MAC
 • Drive with a keyboard, a game controller, or a phone
 • Play in a window or full screen
 • Race online with players on iPhone, iPad, and the web
-• Game Center achievements and Time Trial leaderboards
+• Game Center achievements and 150cc Time Trial leaderboards
 • No ads, no purchases, and no sign-up
 
 A parody. Every character is a fictional caricature. Not affiliated with, or endorsed by, anyone.
@@ -127,7 +129,7 @@ Answers for the questionnaire. Apple works out the number.
 | Sexual content or nudity | None |
 | Medical information | None |
 | Unrestricted web access | No |
-| User-generated content | Recheck private nicknames and shared results against the final build. |
+| User-generated content | Recheck private nicknames, nearby room names, and shared results against the final build. |
 | Messaging or chat | No |
 | Advertising | No |
 | Parental controls, age checks | No |
@@ -142,20 +144,20 @@ Data is collected, linked to the player, and never used for tracking. The table 
 ### iPhone and iPad
 
 ```text
-Billionaire Kart is a parody kart racing game. Every character is a fictional caricature with an invented name. The game contains no company logos. There is no sign-up, purchase, advertising, or chat. Players may play offline or online. The game has no social feed or direct messaging and sends no push notifications.
+Billionaire Kart is a parody kart racing game. Every character is a fictional caricature with an invented name. The game contains no company logos. There is no sign-up, purchase, advertising, or chat. Players may play offline or online. There are no social features, notifications, or messaging.
 
 HOW TO TRY IT
-1. Tap to start, choose Quick Race, then choose a racer, engine class, and track. The game plays in portrait and landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
-2. For a private race, choose Quick Race, then Add players. On the second device, choose Join a race and enter the four letters. You’ll join on your own screen. On the first device, return to racer selection and choose an engine class. Vote for a track on both devices.
-3. For a public race, choose Online, then Find a Race on both devices. Two people are needed to start. AI racers fill the remaining seats.
-4. To delete user data including analytics and online play rankings, go back to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. Analytics can be turned off in Options, Share play statistics.
+1. Tap to start, choose Quick Race, pick a racer, choose an engine class, and pick a track. The game plays in portrait and landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
+2. For a private online race, choose Quick Race, then Add players. On a second device, choose Join a race (or Join by code) from the main menu and enter the four letters. On that device, select Next · Engine class, then Choose a track. Vote for a track on both devices. For a public race, choose Online, then Find a Race on both devices. Two people are needed to start. Computer drivers fill the remaining seats.
+3. To delete user data including analytics and online play rankings, go back to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. Analytics can be turned off in Options, Share play statistics.
 
 GOOD TO KNOW
 • The whole game is inside the app. It does not download code and never loads a website as the game.
-• Players can choose a private nickname. The host’s nickname and racer may appear in invitation previews. Nearby listings show a temporary flag and the race type. Players on the same network can ask to join. Anyone in the room, including a spectator, can accept or decline. Show nearby controls discovery on each device. Guests start with it off. A link or room code allows direct access. Public races use assigned names.
+• In Race with Friends, players can type a nickname. The host’s nickname and racer can appear in invitation previews and in rooms listed on the same network. The host can choose Invited only in the room rules to stay off the nearby list. Public races always use assigned names, users cannot enter a name to be shared publicly.
 • A room or result link shared from this app opens in the app where it is installed, and on that website where it is not. Players of both web and native apps can race each other.
-• To share a screen, scan the QR code on a Mac or iPad with a phone. The phone becomes a controller if the screen has a free spot. On one screen, pick a track together. Bluetooth and USB gamepads also work.
-• In Players, guests can choose Change screen or Watch only if nobody else uses their display. Guests join as spectators when the race is full or already underway.
+• To share a screen, scan the room QR code on a Mac or iPad with a phone. The phone becomes a controller if the screen has a free spot. In Players, guests can choose Change screen or Watch only if nobody else uses their display.
+• To pair a phone separately, choose Options, Phone controllers, then Pair a phone as a controller on the game screen. On the phone you want to drive with, open Options, then Phone controllers, choose Use this phone as a controller, and scan or enter the four-letter code. You may also use a Bluetooth or USB gamepad.
+• If scanning is unavailable on iPhone or iPad, enter the four letters or choose Use photo when offered to read a screenshot of the QR code. Help is under Options, then Support.
 • The camera is used only to scan room and controller codes. Photos access is only for saving a result. The app requests access when the player uses each feature, provides a clear explanation, and both features are fully optional.
 • Works with game controllers, Game Center, and AirPlay, but needs none of them.
 
@@ -169,16 +171,16 @@ Billionaire Kart is a parody kart racing game. Every character is a fictional ca
 
 HOW TO TRY IT
 1. Press Return to start. Choose Quick Race, then choose a racer, engine class, and track. Use the mouse or the arrow keys and Return in menus. Drive with the arrow keys or WASD, drift with Shift, and use an item with Space.
-2. For a private race, choose Quick Race, then Add players. On the second device, choose Join a race and enter the four letters. You’ll join on your own screen. On the first device, return to racer selection and choose an engine class. Vote for a track on both devices.
-3. For a public race, choose Online, then Find a Race on both devices. Two people are needed to start. AI racers fill the remaining seats.
-4. To delete the online player, rating, and associated analytics, return to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. To turn off analytics, switch off Share play statistics in Options.
+2. For a private online race, choose Quick Race, then Add players. On a second device, choose Join a race (or Join by code) from the main menu and enter the four letters. On that device, select Next · Engine class, then Choose a track. Vote for a track on both devices. For a public race, choose Online, then Find a Race on both devices. Two people are needed to start. Computer drivers fill the remaining seats.
+3. To delete the online player, rating, and associated analytics, return to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. To turn off analytics, switch off Share play statistics in Options.
 
 GOOD TO KNOW
 • The whole game is inside the app. It does not download code and never loads a website as the game.
-• Players can choose a private nickname. The host’s nickname and racer may appear in invitation previews. Nearby listings show a temporary flag and the race type. Players on the same network can ask to join. Anyone in the room, including a spectator, can accept or decline. Show nearby controls discovery on each device. Guests start with it off. A link or room code allows direct access. Public races use assigned names.
+• In Race with Friends, players can type a nickname. The host’s nickname and racer can appear in invitation previews and in rooms listed on the same network. The host can choose Invited only in the room rules to stay off the nearby list. Public races always use assigned names. Players cannot enter a custom name for a public race.
 • Shared room and result links can open in the installed app or in a web browser. Players on the web and in the native apps can race each other.
-• To share a screen, scan the QR code on a Mac or iPad with a phone. The phone becomes a controller if the screen has a free spot. On one screen, pick a track together. Bluetooth and USB gamepads also work.
-• In Players, guests can choose Change screen or Watch only if nobody else uses their display. Guests join as spectators when the race is full or already underway.
+• To share a screen, scan the room QR code on a Mac or iPad with a phone. The phone becomes a controller if the screen has a free spot. In Players, guests can choose Change screen or Watch only if nobody else uses their display.
+• To pair a phone separately from the main menu on the Mac, choose Player > Pair a Phone. On the phone, open Options, then Phone controllers, choose Use this phone as a controller, and scan or enter the four-letter code. A Bluetooth or USB gamepad also works.
+• The Game menu includes Quick Race and Join with a Code. Choose Help > Support for help with controls and multiplayer.
 • Game Center and controllers are optional. Two players can share one keyboard using WASD and the arrow keys.
 
 AI agents helped develop the game. We playtested it extensively by hand.

@@ -25,12 +25,12 @@ export function menuState(app) {
   const free = !moving && !app.online?.room && (!app.session || app.attract) && OPEN.has(name);
   const over = !moving && (free || (!!race && (!M.visible || OPEN.has(name))));   // in a race, Settings pauses it first
   const items = {
-    settings: over, gp: free, quick: free, trial: free, online: free,
+    settings: over, gp: free, quick: free, trial: free, online: free && !P.multiplayerRestricted,
     pause: !moving && !!race && (paused || !M.visible), restart: !moving && !!race && !race.net, leave: !moving && !!race,
     records: free, howto: over && !race?.net, sound: true,
   };
   if (free && app.shortcuts?.().cup) items.cup = true;
-  if (P.has('services.friends') && app.services?.signedIn) {
+  if (!P.multiplayerRestricted && P.has('services.friends') && app.services?.signedIn) {
     items.addFriends = free;
     if (invites().some(i => i.kind === 'gamecenter')) items.playTogether = free;
   }

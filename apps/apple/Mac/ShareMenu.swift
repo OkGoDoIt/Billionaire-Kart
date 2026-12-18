@@ -49,10 +49,12 @@ final class ShareMenu: NSObject, NSSharingServicePickerDelegate {
         done(service == nil ? "cancelled" : service === copy ? "copied" : "shared")
     }
 
-    /// A shared picture is a file, so that it arrives with its name. The last one is thrown away.
+    /// A shared picture is a temporary file so that it arrives with its name.
     static func file(_ data: Data, name: String) throws -> URL {
+        // The picker closes as soon as a service is chosen. It can still be reading the file when
+        // the player shares another result, so give each handoff a separate temporary directory.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share", isDirectory: true)
-        try? FileManager.default.removeItem(at: folder)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(name)
         try data.write(to: url)

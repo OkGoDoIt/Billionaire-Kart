@@ -44,12 +44,18 @@ const underWay = async (app, number) => (await apple('GET', `/apps/${appId}/buil
 git('fetch', '-q', 'origin', 'main');
 const commit = git('rev-parse', '--verify', `${asked || (await (await fetch(`${SITE}/version.txt`, { cache: 'no-store' })).text()).trim()}^{commit}`), number = git('rev-list', '--count', commit);
 try { git('merge-base', '--is-ancestor', commit, 'origin/main'); } catch { throw new Error(`${commit.slice(0, 8)} is not on main`); }
+const project = git('show', `${commit}:apps/apple/project.yml`);
+const marketing = project.match(/^\s*MARKETING_VERSION:\s*["']?(\d+(?:\.\d+){0,2})["']?\s*$/m)?.[1];
+if (!marketing) throw new Error('Cannot read the app version from project.yml');
+const version = `${marketing}-${number}`;
+const kept = JSON.parse(readFileSync(join(ROOT, 'apps/store-versions.json'), 'utf8')).find(e => e.store === 'testflight' && e.version === version);
+if (kept && kept.commit !== commit) throw new Error(`TestFlight ${version} already points to ${kept.commit}, not ${commit}`);
 const scratch = mkdtempSync(join(tmpdir(), 'bk-testflight-')), tree = join(scratch, 'tree');
 try {
   const todo = [], there = [];
   for (const app of only ? [only] : Object.keys(APPS)) {
     if (!APPS[app]) throw new Error(`--only ios or mac, not ${app}`);
-    if (!git('show', `${commit}:apps/apple/project.yml`).includes(`${APPS[app].scheme}:`)) say(`${app}: ${commit.slice(0, 8)} has no such app yet`);
+    if (!project.includes(`${APPS[app].scheme}:`)) say(`${app}: ${commit.slice(0, 8)} has no such app yet`);
     else if (await uploaded(app, number) || await underWay(app, number)) { say(`${app}: build ${number} is there already`); there.push(app); }
     else todo.push(app);
   }
@@ -87,9 +93,10 @@ try {
       : apple('POST', '/betaBuildLocalizations', { type: 'betaBuildLocalizations', attributes: { locale: 'en-US', whatsNew }, relationships: { build: { data: { type: 'builds', id: build.id } } } }));
     say(`${app}: build ${number} is on TestFlight`);
   }
-  // its testers go on racing online after the next change of race code only if the site keeps this version
-  if (!dry && todo.length) {
-    run(process.execPath, [join(ROOT, 'tools/with-slot.mjs'), process.execPath, join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', `1.0.0-${number}`, commit], ROOT);
+  // A previous run can stop after uploading, before processing or writing this record.
+  // Retrying must still keep its version for online play, even when both uploads already exist.
+  if (!dry && !kept && (todo.length || there.length)) {
+    run(process.execPath, [join(ROOT, 'tools/with-slot.mjs'), process.execPath, join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', version, commit], ROOT);
     say('added to apps/store-versions.json. Commit it, and let it deploy before race code changes on the site. Take out the builds that nobody has any more.');
   }
 } catch (e) {

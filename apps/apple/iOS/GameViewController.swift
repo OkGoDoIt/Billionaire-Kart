@@ -321,6 +321,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func lifecycle(pause: Bool, reason: String) {
         if pause { audio.rest() } else { audio.look() }
         problems.state(reason == "background" && pause ? "background" : pause || reason == "background" ? "inactive" : "active")
+        // Apply any Screen Time changes before the page resumes a room.
+        if !pause && reason == "inactive" { services.refresh() }
         bridge.send(event: pause ? "app.pause" : "app.resume", data: ["reason": reason])
         if pause {
             haptics?.stop(reason: reason)
@@ -339,7 +341,6 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         if !pause && reason == "inactive" {
             UIApplication.shared.isIdleTimerDisabled = keepAwake
             webView?.becomeFirstResponder()
-            services.refresh()
         }
     }
 

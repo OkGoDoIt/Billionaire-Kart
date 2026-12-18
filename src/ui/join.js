@@ -1,6 +1,6 @@
 /* Who is in: the Join screen where phones can play too (App.canPair). It shows the code to scan and four seats, and
-   fills them as phones join and as players press a button on a controller or a driving key. Where phones cannot play,
-   the menus keep their own join list (Menus.s_join).
+   fills them as phones join and as players press a button on a controller or a driving key. Offline it also lets touch
+   players resume a cup. For controllers and keys alone the menus keep their own join list (Menus.s_join).
    The players are kept in app.flow as they come, devices and racers side by side, so a phone can say who it is at once
    (src/pad/screen.js). Phones pick their racer on the phone; everyone else picks here, after Start. */
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
@@ -169,7 +169,7 @@ export function joinScreen(M, h, colors, { cup = null } = {}) {
       // with only a remote there is nothing to press until somebody is in. On Back, its Select would leave, and end the code
       if (remote() && !count()) { M.focus(null, false); document.activeElement?.blur(); } else M.focus(head.querySelector('.back'), false);
       draw();
-      A.openPhones().then(p => { if (M.screen?.el === el) { p.onChange = sync; sync(); } else if (!p.onChange && !p.ids().length) p.close(); }).catch(() => {});
+      if (A.canPair()) A.openPhones().then(p => { if (M.screen?.el === el) { p.onChange = sync; sync(); } else if (!p.onChange && !p.ids().length) p.close(); }).catch(() => {});
     },
     onLayout: () => { for (const b of pj.querySelectorAll('.pj-name')) fitName(b); },
     onBack: () => { if (cup) A.gp = null; },

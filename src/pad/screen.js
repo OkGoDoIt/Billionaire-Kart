@@ -94,7 +94,7 @@ export class Phones {
   /** Whether phones are being played with. The system sees nobody at this screen, whose player is a phone. */
   _busy() { const busy = this.link !== 'off' && this.anyHere && this.clock - this.touchedAt < BUSY; if (busy !== this.busy) { this.busy = busy; this.app.keepAwake(); } }
   /** The name typed on this phone, or ''. */
-  nameOf(device) { return this.seat(device)?.name || ''; }
+  nameOf(device) { return P.communicationRestricted ? '' : this.seat(device)?.name || ''; }
   gasLeft(device) { return !!(this.seat(device)?.now?.flags & FLAG.gasLeft); }
   ids() { return this.seats.flatMap(s => s ? [s.device] : []); }
   seat(device) { return this.seats.find(s => s?.device === device) || null; }

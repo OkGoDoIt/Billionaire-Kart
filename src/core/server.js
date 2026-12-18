@@ -34,6 +34,7 @@ export const canMove = () => (P.mode === 'web' ? 'any' : P.mode !== 'bundled' ? 
    the same as none, which would let an older note bring them back. A browser has its cookie, and none of this. */
 const TOKEN = 'bk-player', KEPT_TOKEN = 'billionaire-kart-v2:player';   // the first is where builds before this kept it, and still the second place to look
 let token = null;
+let opening = null, deleting = false;
 const tokenIn = text => { try { const t = JSON.parse(text)?.token; return typeof t === 'string' ? t : null; } catch { return null; } };
 function keepToken(value) {
   token = value;
@@ -56,7 +57,20 @@ export const playerToken = () => token;
 
 /** This player is gone from the server (src/core/erase.js): stop saying who it was. The next session makes a new one. */
 export function forgetPlayer() {
+  opening = null;
   if (onDevice) keepToken(''); else token = null;
+}
+
+/** A result share can still be opening the player's first session. Wait for its credentials
+    before deleting, and don't create a second player while the request is in flight. */
+export async function erasePlayer(erase) {
+  if (deleting) throw new Error('Already deleting');
+  deleting = true;
+  try {
+    if (opening) await opening.catch(() => {});
+    await erase();
+    forgetPlayer();
+  } finally { deleting = false; }
 }
 
 /** fetch() on the server: '/api/…' or '/healthz'. */
@@ -66,16 +80,24 @@ export function api(path, { headers, ...init } = {}) {
   return fetch(base() + path, { ...init, keepalive: false, credentials: 'omit', headers: { ...headers, ...(token ? { 'X-BK-Player': token } : {}) } });
 }
 /** Who this player is, made on the spot for a new one: { id, handle, rating }. Throws when the server does not answer. */
-export async function openSession(ms = 10000) {
+export function openSession(ms = 10000) {
+  if (deleting) return Promise.reject(new Error('Deleting online data'));
+  if (opening) return opening;
+  const request = session(ms).then(me => {
+    if (opening !== request) throw new Error('Player forgotten');
+    if (onDevice && typeof me.token === 'string' && me.token !== token) keepToken(me.token);
+    return me;
+  }).finally(() => { if (opening === request) opening = null; });
+  return opening = request;
+}
+async function session(ms) {
   const res = await api('/api/session', { method: 'POST', signal: AbortSignal.timeout(ms) });
   if (!res.ok) {
     const message = 'session ' + res.status;
     import('./tally.js').then(m => m.track('online_refused', { message })).catch(() => {});
     throw new Error(message);
   }
-  const me = await res.json();
-  if (onDevice && typeof me.token === 'string' && me.token !== token) keepToken(me.token);
-  return me;
+  return res.json();
 }
 /** A room's code (src/ui/install.js has the same, with its letters). */
 export const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
@@ -92,20 +114,25 @@ export function roomOf(url) {
 const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'friends', 'find', 'join', 'online', 'create', 'menu'];
 /** Straight on to one place in the game, with no tap at the title: from the website's buttons and an app's icon menu, and how
     a page carries on after it changed version (src/ui/online.js _old, exit), with the room to go back to. A party that
-    Apple's Games app began (?c=) is a room to open. { go, room, party, how, track, cc } or null. */
+    Apple's Games app began (?c=) is a room to open. { go, room, watch, party, how, track, cc } or null. */
 export function goLink(q) {
   // Game Center's fallback URL on devices without activity support has no board or party for a Time Trial.
   if (!q.get('go') && q.get('a') === 'bk.activity.trial') return { go: 'trial', cc: 150 };
   const party = readParty(q.get('c'))?.party, go = q.get('go') || (party && 'create'), room = roomIn(q), track = q.get('track') || '', cc = +q.get('cc'), how = howIn(q);
   if (!PLACES.includes(go)) return null;
+  // On a failed kept-page boot the browser returns here at /play. Stop at Online there.
+  if (go === 'online' && q.has('watch')) {
+    const watch = q.get('watch');
+    return { go, ...(keptAt && P.mode === 'web' && ROOM_RE.test(watch) && { watch }) };
+  }
   return { go, ...(room && { room }), ...(party && ['friends', 'create'].includes(go) && { party, ...(how && { how }) }),
     ...(go === 'trial' && /^[a-z0-9-]{1,60}$/.test(track) && { track }), ...(go === 'trial' && [50, 100, 150, 200].includes(cc) && { cc }) };
 }
 /** The address goLink reads. */
-export const goQuery = ({ go, room, party } = {}) => '?' + new URLSearchParams({ go: go || 'online', ...(room && { room }), ...(party && { c: party }) });
+export const goQuery = ({ go, room, party, watch } = {}) => '?' + new URLSearchParams(watch ? { go: 'online', watch } : { go: go || 'online', ...(room && { room }), ...(party && { c: party }) });
 
 /** A kept version keeps its way back into the room in the address, so a reload carries on there. */
-export const keepAddress = room => { if (keptAt) history.replaceState(history.state, '', keptAt + goQuery({ room })); };
+export const keepAddress = (room, watch) => { if (keptAt) history.replaceState(history.state, '', keptAt + goQuery({ room, watch })); };
 
 /* Moving a web page to another version: the one the site serves now, or a kept one. */
 const FRESH_MS = 8000, SILENT_MS = 20000, MOVED = 'bk-moved-to', STAY = 'bk-stay';
@@ -123,10 +150,13 @@ export function freshFiles() {
 }
 /** Before a move to the kept version in the folder `at`: everything it starts with is asked for here, so that one that is
     not there, or a connection that stops, is noticed while there is still a page to go on with. The browser then has
-    the files already. onProgress(done, total) in files. Throws when it cannot be had, or when `signal` ends it. */
-export async function fetchKept(at, race, onProgress = () => {}, signal = null) {
+    the files already. onProgress(done, total) in files. Returns false only for a requested watch on a page without
+    spectator links. Throws when the page cannot be had, or when `signal` ends it. */
+export async function fetchKept(at, race, onProgress = () => {}, signal = null, watch = false) {
   const stop = new AbortController();
-  signal?.addEventListener('abort', () => stop.abort());
+  const cancel = () => stop.abort();
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort', cancel, { once: true });
   let timer = null, done = 0;
   const heard = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), SILENT_MS); };   // silence, not slowness
   const get = async path => {
@@ -138,13 +168,19 @@ export async function fetchKept(at, race, onProgress = () => {}, signal = null) 
   heard();
   try {
     if ((await get('race.txt')).trim() !== race) throw new Error('another version');
-    // its own startup list (offline-shell.js), and what Online loads on top
-    const list = [...(await get('offline-shell.js')).matchAll(/["']([\w./-]+\.(?:js|css))["']/g)].map(m => m[1]);
-    if (!list.includes('src/main.js')) throw new Error('no startup list');
-    list.push('index.html', 'src/ui/online.js', 'src/net/conn.js', 'src/net/netrace.js', 'styles/online.css');
+    const bundle = JSON.parse(await get('bundle.json'));
+    if (bundle.race !== race) throw new Error('another version');
+    if (watch && bundle.watchLinks !== true) return false;
+    // Online has imports outside the offline shell (codec, nearby rooms, names, ...).
+    // Ask for the files of this release before leaving a page that can still retry.
+    const shell = [...(await get('offline-shell.js')).matchAll(/["']([\w./-]+\.(?:js|css))["']/g)].map(m => m[1]);
+    if (!shell.includes('src/main.js')) throw new Error('no startup list');
+    const code = Object.keys(bundle.files).filter(p => /^(src|styles)\/[\w./-]+\.(js|css)$/.test(p) && !p.includes('..'));
+    const list = [...new Set(['index.html', ...shell, ...code])];
     onProgress(0, list.length);
     await Promise.all(list.map(async path => { await get(path); onProgress(++done, list.length); }));
-  } finally { clearTimeout(timer); stop.abort(); }
+    return true;
+  } finally { signal?.removeEventListener('abort', cancel); clearTimeout(timer); stop.abort(); }
 }
 /** This visit could not load a kept version when it was sent to one for a race with strangers: it is not sent again. */
 export const stayHere = {

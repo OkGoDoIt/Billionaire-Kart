@@ -4,6 +4,7 @@
 import { showPad as open } from './page.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { ITEMS } from '../race/items.js';
+import { ROULETTE } from '../ui/hud.js';
 import { track } from '../core/tally.js';
 import { roomNameOf } from '../platform/rooms.js';
 import P from '../platform/platform.js';
@@ -43,8 +44,12 @@ export function showPad(app, code, closed) {
     pad = open({
       el, code: want, gasLeft: save.settings.gasLeft, name: roomNameOf(save), onName: name => { save.roomName = name; },
       home: close, input, haptics: app.haptics,
-      names: { racer: id => { const r = RACER_BY_ID[id]; return r && [r.id, r.name, '#' + r.color.toString(16).padStart(6, '0')]; }, item: id => ITEMS[id] },
+      names: {
+        racer: id => { const r = RACER_BY_ID[id]; return r && r.id === id && [id, r.name, '#' + r.color.toString(16).padStart(6, '0')]; },
+        item: id => ITEMS[id]?.id === id ? ITEMS[id] : null,
+        rolls: ROULETTE.map(id => ITEMS[id].img),
+      },
     });
   });
-  return { join: c => { want = c; pad?.join(c); }, back: () => (pad ? pad.back() : close()) };
+  return { refreshName: () => pad?.refreshName(), join: c => { want = c; pad?.join(c); }, back: () => (pad ? pad.back() : close()) };
 }

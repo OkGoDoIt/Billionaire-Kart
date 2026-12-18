@@ -150,6 +150,7 @@ targets:
     deploymentTarget: "14.0"
     sources:
       - path: MacTests
+      - path: Tests/SaveStoreTests.swift
       - path: Tests/ProblemLogTests.swift
       - path: Tests/BridgeHostTests.swift
       - path: Tests/LinkAndBundleTests.swift

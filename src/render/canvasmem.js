@@ -43,24 +43,24 @@ function install(src, st) {
 
 /* `texs`: every texture that shows one picture (a texture and its clones share a Source, and one copy on the
    graphics card). The card's copy goes only when all of them are disposed, so they are handled together. */
-function release(texs, minPx) {
+async function release(texs, minPx) {
   const src = texs[0].source;
-  const free = () => { for (const tex of texs) if (!tex.isRenderTargetTexture) tex.dispose(); };
-  if (src.painted) { free(); return null; }   // it paints itself again: a Sheet (textures.js), or a canvas that went (letGo)
-  const c = src.data;
+  // Relinquish GPU memory even if the browser cannot allocate a bitmap under pressure.
+  for (const tex of texs) if (!tex.isRenderTargetTexture) tex.dispose();
   const known = states.get(src);
-  if (known?.released) return null;
-  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) { free(); return null; }
-  const st = known || { canvas: c, w: c.width, h: c.height, bmp: null, released: false };
-  if (known) { st.w = c.width; st.h = c.height; }
-  return createImageBitmap(c).then(bmp => {
-    if (st.released || (states.get(src) && states.get(src) !== st)) { bmp.close?.(); free(); return; }
-    st.bmp?.close?.(); st.bmp = bmp;
-    free();                              // free the GPU copy first, so nothing reads the image while it shrinks
-    st.canvas.width = 1; st.canvas.height = 1;
-    st.released = true;
-    if (!known) { states.set(src, st); install(src, st); }
-  }).catch(() => { /* leave the canvas as it was */ });
+  if (src.painted || known?.released) return;   // reading src.data would repaint or restore it
+  const c = src.data;
+  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) return;
+  let bmp;
+  try { bmp = await createImageBitmap(c); }
+  catch { return; }   // keep the original and move on to the next picture
+  if (states.get(src) !== known || known?.released || src.data !== c) { bmp.close?.(); return; }
+  const st = known || { canvas: c };
+  st.w = c.width; st.h = c.height;
+  st.bmp?.close?.(); st.bmp = bmp;
+  c.width = 1; c.height = 1;
+  st.released = true;
+  if (!known) { states.set(src, st); install(src, st); }
 }
 
 let sending = false;

@@ -454,6 +454,29 @@ try {
   await E.locator('.pad-ok').click();
   ok(await on('players'), 'the paired phone can pick a mode');
   await tv.evaluate(() => BK.app.input.phones.close());
+  await E.ended('ended');
+  // The web host can change its roster and item boxes while an installed app stays on its own edition.
+  ok(await E.evaluate(async () => {
+    const pad = BKPad, future = ['future', 'Website only', '#123456'];
+    const game = { p: 1, racer: 'future', phase: 'menu', chosen: false };
+    pad._set({ link: 'on', screen: true, game, roster: [['elon', 'Website only', '#555'], future], rolls: ['missing'] });
+    const tile = document.querySelector('.racer-tile[data-id="future"]');
+    if (!tile || document.querySelector('.pad').innerText.includes('Website only')) return false;
+    await tile.querySelector('img').decode();
+    let choice;
+    pad.say = m => { choice = m.racer; };
+    tile.click(); document.querySelector('.pad .btn.go').click();
+    if (choice !== 'future') return false;
+    const race = { ...game, phase: 'race', rank: 2, ready: true };
+    pad._game({ ...race, roll: true });
+    if (document.querySelector('.pad-item img').src.includes('missing')) return false;
+    pad._game({ ...race, item: 'future', img: 'missing', say: 'Website only', desc: 'Website only' });
+    if (document.querySelector('.pad').innerText.includes('Website only') || !document.querySelector('.pad-item .pad-count')) return false;
+    pad._game({ ...race, item: 'boost3', img: 'renamed', say: 'Website only', uses: 3 });
+    const img = document.querySelector('.pad-item img');
+    await img.decode();
+    return img.src.endsWith('/assets/items/boost.webp') && !document.querySelector('.pad').innerText.includes('Website only');
+  }), 'a newer website can still be driven with the app’s own names and art, including a new racer and item');
 } catch (e) { ok(false, e.stack || String(e)); }
 finally { await browser?.close().catch(() => {}); await safari?.close().catch(() => {}); for (const n of nets) n.close(); }
 console.log(fails ? `\npad-check: ${fails} failed (see ${out})` : `\npad-check: all good (pictures in ${out})`);

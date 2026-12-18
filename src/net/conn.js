@@ -43,7 +43,7 @@ export class Conn {
   /**
    * opts: { transport: () => transport, build, race (this copy's race version, src/core/version.js), move (which others it
    *         can load, src/core/server.js canMove), to (the room or the race it is headed for), clock: () => localMs, schedule: (fn, ms) => cancel,
-   *         reconnect: bool (default true), pings: 8, pingEvery: 5000, openTimeout: OPEN_TIMEOUT }
+   *         clearName: () => bool (remove the old nickname on return), reconnect: bool (default true), pings: 8, pingEvery: 5000, openTimeout: OPEN_TIMEOUT }
    */
   constructor(opts) {
     this.opts = opts;
@@ -95,7 +95,7 @@ export class Conn {
     this.checkedAt = now;
     if (this.askedAt == null && (!this.ready || now - this.heardAt > ASK_MS)) { this.askedAt = now; this.ping(); }
     const waited = this._waited();
-    if (this.ready && waited > GIVE_UP_MS) { const t = this.t; t.onopen = t.onmessage = t.onclose = null; t.close?.(); this._closed(t); }
+    if (this.ready && waited > GIVE_UP_MS) this._drop();
     if (waited < DRIVING_MS - ASK_MS) return true;
     if (!this.lost) { this.lost = true; this.emit('lost', {}); }   // 'found' follows with the next word from the server
     return false;
@@ -113,19 +113,25 @@ export class Conn {
 
   /** After an 'old' that no longer counts: this connection is kept up again, and opened again if it has gone meanwhile. */
   stay() { if (!this.closed) return; this.closed = false; if (!this.ready) this._connect(); }
-  close() { this.closed = true; this.ready = false; for (const c of this.cancels) c(); this.cancels = []; this.t?.close?.(); }
+  close() { this.closed = true; this.ready = false; this._drop(); }
+
+  _drop() {
+    const t = this.t;
+    t.onopen = t.onmessage = t.onclose = null;
+    t.close?.();
+    this._closed(t);
+  }
 
   _connect() {
     const t = this.t = this.opts.transport();
-    t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', race: this.opts.race || '', move: this.opts.move, to: this.opts.to, drive: this.clock() - this.droveAt < DRIVING_MS }));
+    t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', race: this.opts.race || '', move: this.opts.move, to: this.opts.to, clearName: this.opts.clearName?.() || undefined, drive: this.clock() - this.droveAt < DRIVING_MS }));
     t.onmessage = data => this._message(data);
     t.onclose = why => this._closed(t, why);
     // a socket that neither opens nor fails (a proxy holding the upgrade) or is never welcomed is given up on, so
     // reconnecting carries on instead of waiting on it forever
     this.cancels.push(this.schedule(() => {
       if (this.t !== t || this.ready || this.closed) return;
-      t.onopen = t.onmessage = t.onclose = null; t.close?.();
-      this._closed(t);
+      this._drop();
     }, this.opts.openTimeout ?? OPEN_TIMEOUT));
     if (t.open) t.onopen();   // a test transport may be open already
   }
@@ -142,6 +148,7 @@ export class Conn {
       const n = this.opts.pings ?? 8;
       for (let i = 0; i < n; i++) this.cancels.push(this.schedule(() => this.ping(), i * 120));
       this._pingLoop();
+      this.cancels.push(() => this.cancelPing());
       const q = this.queue; this.queue = [];
       // what happened in a race a while ago is over: a shot relayed now would fly where nobody is any more
       for (const { obj, at } of q) if (obj.t !== 'ev' || this.clock() - at < DRIVING_MS) this.send(obj);
@@ -162,9 +169,16 @@ export class Conn {
     this.emit(m.t, m);
   }
 
-  _pingLoop() {
-    const every = this.opts.pingEvery ?? 5000;
-    this.cancels.push(this.schedule(() => { if (!this.ready) return; this.ping(); this._pingLoop(); }, every));
+  // Lobbies and results have no race frames to call alive(). Two unanswered pings can
+  // mean a silent socket. Give a page whose timer was suspended a fresh chance to hear back.
+  _pingLoop(missed = 0) {
+    const every = this.opts.pingEvery ?? 5000, at = this.clock();
+    this.cancelPing = this.schedule(() => {
+      if (!this.ready) return;
+      const quiet = this.heardAt <= at && this.clock() - at <= every + 1000 ? missed + 1 : 0;
+      if (quiet >= 2 && !this.closed) { this._drop(); return; }
+      this.ping(); this._pingLoop(quiet);
+    }, every);
   }
 
   _closed(t, why) {

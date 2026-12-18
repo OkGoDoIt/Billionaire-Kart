@@ -79,11 +79,17 @@ public sealed class SamePersonTests(TestApp app)
         Assert.True(await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == sim).AllAsync(v => v.Automated)));
 
         // Deleting from the Home Screen copy takes what the same browser sent under its earlier ids, and nobody else's
+        await Do(async db =>
+        {
+            db.KnownPeople.Add(new KnownPerson { VisitorId = before, Name = "Earlier visit", SetAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        });
         var delete = new HttpRequestMessage(HttpMethod.Post, "/api/player/delete") { Content = new StringContent(JsonSerializer.Serialize(new { visitor = home }), Encoding.UTF8, "application/json"), Headers = { { "Cookie", cookie }, { "Origin", TestApp.Origin } } };
         var gone = await app.Http().SendAsync(delete);
         Assert.Equal(HttpStatusCode.NoContent, gone.StatusCode);
         Assert.Contains(gone.Headers.GetValues("Set-Cookie"), c => c.StartsWith("bk_browser=;"));
         Assert.Equal(0, await Db(db => db.AnalyticsVisits.CountAsync(v => v.VisitorId == before || v.VisitorId == after || v.VisitorId == home)));
+        Assert.False(await Db(db => db.KnownPeople.AnyAsync(k => k.VisitorId == before)));
         Assert.True(await Db(db => db.AnalyticsVisits.AnyAsync(v => v.VisitorId == stranger)));
     }
 
@@ -132,36 +138,37 @@ public sealed class SamePersonTests(TestApp app)
     {
         await app.UseSettings();
         await using var host = await app.NewGamer(); await using var guest = await app.NewGamer();
-        // Safari, and a minute later the app, on what looks like one iPhone
-        Guid safari = Guid.NewGuid(), appOn = Guid.NewGuid(), mac = Guid.NewGuid(), bigPhone = Guid.NewGuid(), wrongModel = Guid.NewGuid(), meanwhile = Guid.NewGuid(), farAway = Guid.NewGuid();
-        await Visit(safari, 60); await Visit(appOn, 56, new { browser = "app", app = "ios", standalone = true, hw = new { model = "iPhone18,1", osVersion = "27.2" } }, origin: "bkapp://game");
+        // Safari, and a minute later a Home Screen copy, on what looks like one iPhone
+        Guid safari = Guid.NewGuid(), homeScreen = Guid.NewGuid(), mac = Guid.NewGuid(), bigPhone = Guid.NewGuid(), nativeApp = Guid.NewGuid(), meanwhile = Guid.NewGuid(), farAway = Guid.NewGuid();
+        await Visit(safari, 60); await Visit(homeScreen, 56, new { standalone = true });
         await Visit(mac, 500, new { platform = "desktop", device = "desktop", screen = new[] { 1800, 1169 }, dpr = 2 });   // their Mac, or their flatmate's
         await Visit(bigPhone, 700, new { screen = new[] { 440, 956 } });
-        await Visit(wrongModel, 900, new { browser = "app", app = "ios", hw = new { model = "iPhone17,1", osVersion = "27.2" } }, origin: "bkapp://game");   // an iPhone 16 Pro has that screen as well
+        await Visit(nativeApp, 900, new { browser = "app", app = "ios", edition = "store", hw = new { model = "iPhone18,1", osVersion = "27.2" } }, origin: "bkapp://game");
         await Visit(meanwhile, 59);   // at the same moment as the first
         await Visit(farAway, 52, new { tz = "Europe/London" });
-        Guid[] here = [safari, appOn, mac, bigPhone, wrongModel, meanwhile, farAway];
+        Guid[] here = [safari, homeScreen, mac, bigPhone, nativeApp, meanwhile, farAway];
         await Do(db => db.AnalyticsVisits.Where(v => here.Contains(v.VisitorId)).ExecuteUpdateAsync(u => u.SetProperty(v => v.Country, "AU").SetProperty(v => v.City, "Likely Creek")));
         async Task<List<Likeness>> Found() { var net = await Net(); return await Db(db => Likeness.Best(db, net, 50)); }
         bool Has(List<Likeness> all, Guid x, Guid y) => all.Any(l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().IsSupersetOf([x, y]));
         var found = await Found();
-        var pair = Assert.Single(found, l => l.A.Visitors.Contains(safari) && l.B.Visitors.Contains(appOn) || l.A.Visitors.Contains(appOn) && l.B.Visitors.Contains(safari));
-        Assert.Contains("Left the browser and opened the app a minute later", pair.Reasons);
+        Assert.DoesNotContain(found, l => l.A.Visitors.Contains(nativeApp) || l.B.Visitors.Contains(nativeApp));
+        var pair = Assert.Single(found, l => l.A.Visitors.Contains(safari) && l.B.Visitors.Contains(homeScreen) || l.A.Visitors.Contains(homeScreen) && l.B.Visitors.Contains(safari));
+        Assert.Contains("Left the browser and opened the installed game a minute later", pair.Reasons);
         Assert.Contains("The same internet provider in Likely Creek", pair.Reasons);
         Assert.Equal("Very likely", pair.Word);
-        foreach (var (x, y) in new[] { (safari, mac), (safari, bigPhone), (appOn, wrongModel), (safari, meanwhile), (safari, farAway), (appOn, farAway) }) Assert.False(Has(found, x, y));
-        Assert.False(await Same(safari, appOn));   // suggested is not joined
+        foreach (var (x, y) in new[] { (safari, mac), (safari, bigPhone), (homeScreen, nativeApp), (safari, meanwhile), (safari, farAway), (homeScreen, farAway) }) Assert.False(Has(found, x, y));
+        Assert.False(await Same(safari, homeScreen));   // suggested is not joined
 
         // who shares a room is two people
-        await Visit(safari, 20, cookies: host.Cookie); await Visit(appOn, 10, new { browser = "app", app = "ios", hw = new { model = "iPhone18,1", osVersion = "27.2" } }, origin: "bkapp://game", player: guest.Cookie["bk_player=".Length..]);
+        await Visit(safari, 20, cookies: host.Cookie); await Visit(homeScreen, 10, new { standalone = true }, cookies: guest.Cookie);
         var at = DateTimeOffset.UtcNow.AddMinutes(-15);
         await Do(async db => { var room = Guid.NewGuid(); foreach (var p in new[] { host.Id, guest.Id }) db.RoomStays.Add(new RoomStay { Id = Guid.NewGuid(), Room = room, Code = "XXXX", PlayerId = p, JoinedAt = at, LeftAt = at.AddMinutes(5), Races = [1] }); await db.SaveChangesAsync(); });
-        Assert.False(Has(await Found(), safari, appOn));
+        Assert.False(Has(await Found(), safari, homeScreen));
         await Do(db => db.RoomStays.Where(s => s.PlayerId == host.Id || s.PlayerId == guest.Id).ExecuteDeleteAsync());
-        Assert.True(Has(await Found(), safari, appOn));
+        Assert.True(Has(await Found(), safari, homeScreen));
         // a no is remembered
-        await Do(db => SamePerson.ApartAsync(db, safari, appOn));
-        Assert.False(Has(await Found(), safari, appOn));
+        await Do(db => SamePerson.ApartAsync(db, safari, homeScreen));
+        Assert.False(Has(await Found(), safari, homeScreen));
     }
 
     /// <summary>A phone on a carrier that places it in another state, and Safari giving a made-up screen.</summary>
@@ -169,19 +176,19 @@ public sealed class SamePersonTests(TestApp app)
     public async Task A_carriers_far_off_city_and_a_made_up_screen_do_not_hide_a_match()
     {
         await app.UseSettings();
-        Guid inApp = Guid.NewGuid(), safari = Guid.NewGuid(), elsewhere = Guid.NewGuid();
-        await Visit(inApp, 900, new { browser = "app", app = "ios", hw = new { model = "iPhone18,3", osVersion = "27.2" } }, origin: "bkapp://game", from: null);
+        Guid otherBrowser = Guid.NewGuid(), safari = Guid.NewGuid(), elsewhere = Guid.NewGuid();
+        await Visit(otherBrowser, 900, new { standalone = true }, from: null);
         await Visit(safari, 894, new { screen = new[] { 414, 896 }, view = new[] { 402, 660 } }, from: null);
         await Visit(elsewhere, 880, from: null);
         Assert.StartsWith("iPhone 16 Pro, 17", await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == safari).Select(v => v.Model).SingleAsync()));
         async Task Place(Guid who, string city, string provider, string? connection) => await Do(db => db.AnalyticsVisits.Where(v => v.VisitorId == who).ExecuteUpdateAsync(u => u.SetProperty(v => v.Country, "US").SetProperty(v => v.City, city).SetProperty(v => v.Provider, provider).SetProperty(v => v.Connection, connection)));
-        await Place(inApp, "Bay Town", "Phone Company", "cellular"); await Place(safari, "Desert Town", "Phone Company", "cellular?"); await Place(elsewhere, "Boston", "Harbor Cable", "wifi");
+        await Place(otherBrowser, "Bay Town", "Phone Company", "cellular"); await Place(safari, "Desert Town", "Phone Company", "cellular?"); await Place(elsewhere, "Boston", "Harbor Cable", "wifi");
         var net = await Net(); var found = await Db(db => Likeness.Best(db, net, 100));
-        var pair = Assert.Single(found, l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([inApp, safari]));
+        var pair = Assert.Single(found, l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([otherBrowser, safari]));
         Assert.Contains("Both on Phone Company", pair.Reasons);
         // a home connection in another city does say something
-        await Place(safari, "Desert Town", "Desert Cable", "wifi"); await Place(inApp, "Bay Town", "Bay Cable", "wifi");
-        Assert.DoesNotContain(await Db(db => Likeness.Best(db, net, 100)), l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([inApp, safari]));
+        await Place(safari, "Desert Town", "Desert Cable", "wifi"); await Place(otherBrowser, "Bay Town", "Bay Cable", "wifi");
+        Assert.DoesNotContain(await Db(db => Likeness.Best(db, net, 100)), l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([otherBrowser, safari]));
     }
 
     [Fact]

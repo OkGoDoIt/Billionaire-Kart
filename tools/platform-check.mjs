@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms|w4b] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms|w4b|ghosts] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -102,6 +102,9 @@ let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
 const KEY = 'billionaire-kart-v2', GHOST = KEY + ':ghost:davos:100';
 const save = (o = {}) => JSON.stringify(o);
+const pack = obj => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+const GHOST2 = KEY + ':ghost:mars-colony:100';
+const RUN = [0, 0, 0, 0, 1, 0, 1, 0.1];   // two samples of a ghost's run (src/core/ghost.js)
 
 /** The stand-in app, injected into the game page only. */
 function fakeShell(cfg) {
@@ -809,6 +812,21 @@ async function deviceCases() {
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'device copy, offline: a challenge link says the online server cannot be reached');
     await page.keyboard.press('Enter'); await wait(page, 400);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'device copy, offline: Back from that screen to the main menu');
+    const held = await page.evaluate(async () => {
+      const { routeLink } = await import('/src/platform/links.js');
+      const a = BK.app, original = a.checkOnline;
+      let reply;
+      a.checkOnline = () => new Promise(resolve => { reply = resolve; });
+      routeLink(a, { challenge: 'AbCdEf123456' });
+      a.checkOnline = original;
+      const online = a.online;
+      a.online = { room: { code: 'BCDF' } };
+      reply('down'); await Promise.resolve();
+      a.online = online;
+      return a.menus.screen?.spec.name === 'main' && a.pendingLink?.challenge === 'AbCdEf123456';
+    });
+    ok(held, 'device copy: a slow challenge failure waits while the player is in a room');
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'linkUnreachable');
     await clean(c, 'device copy offline');
   }
 }
@@ -1067,6 +1085,43 @@ async function awayCases() {
   }
 }
 
+async function ghostCases() {
+  // A damaged run still parses and advertises a faster time. Keep a playable
+  // run in either direction, including an old save without a sample interval.
+  const broken = save({ racer: 'sam', time: 1, step: 0.1, d: [] });
+  const legacy = save({ racer: 'elon', time: 64, d: RUN });
+  const current = save({ racer: 'sam', time: 68, step: 0.1, d: RUN });
+  const main = save({ best: { 'mars-colony:tt:100': { race: 68, racer: 'sam' } } });
+  const c = await open({ local: { [KEY]: main, [GHOST]: legacy, [GHOST2]: broken }, shell: { save: {
+    [GHOST]: { v: broken, at: 1000 }, [GHOST2]: { v: current, at: 1100 },
+  } } });
+  const { page } = c;
+  await toMain(page);
+  const playable = () => page.evaluate(() => [BK.app.save.ghost('davos', 100)?.time, BK.app.save.ghost('mars-colony', 100)?.time]);
+  ok((await playable()).join() === '64,68' && (await native(page, GHOST))?.data.time === 64 && (await native(page, GHOST2))?.data.time === 68,
+    'ghost sync: valid app and legacy browser runs each replace a damaged faster one');
+
+  await page.evaluate(([key, value]) => {
+    const at = Date.now() + 5000;
+    window.__native[key] = { v: value, at };
+    window.__deliver({ v: 1, ev: 'store.changed', data: { key, value, at, source: 'cloud' } });
+  }, [GHOST2, broken]);
+  await page.waitForFunction(key => JSON.parse(window.__native[key].v).time === 68, GHOST2, { timeout: 5000 }).catch(() => {});
+  ok((await playable()).join() === '64,68' && (await native(page, GHOST2))?.data.time === 68,
+    'ghost sync: a later broken cloud copy cannot displace the playable run');
+
+  // The best time already matches. Only the bad ghost makes this a new import.
+  await page.evaluate(([key, value, packed]) => {
+    localStorage.setItem(key, value);
+    window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + packed, source: 'scheme' } });
+  }, [GHOST2, broken, pack({ [KEY]: main, [GHOST2]: current })]);
+  const ask = page.locator('.screen-bringProgress .btn').filter({ hasText: 'Bring it in' });
+  await ask.waitFor({ timeout: 5000 }).catch(() => {});
+  if (await ask.isVisible()) await ask.click();
+  ok((await playable()).join() === '64,68', 'ghost import: an already recorded time can still restore a broken replay');
+  await clean(c, 'ghost recovery');
+}
+
 const SKIP = Symbol('skip');
 /* cases in files of their own (tools/platform-cases/), handed the tools above */
 const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
@@ -1077,6 +1132,7 @@ const android = async () => (await import('./platform-cases/android.mjs')).andro
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
+  if (!ONLY || ONLY === 'ghosts') { await ghostCases(); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'controllers') { await (await import('./platform-cases/controllers.mjs')).controllers(TOOLS); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'mac') { await (await import('./platform-cases/mac.mjs')).macCases({ open, wait, clean, ok, toMain, racing }); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'windows') { await (await import('./platform-cases/windows.mjs')).windowsCases(TOOLS); if (ONLY) throw SKIP; }
@@ -1164,7 +1220,7 @@ try {
   const EARNED = { 'ach:first_race': 1700000000000, 'ach:first_win': 1700000000000, 'ach:cup_seed': 1700000000000, 'ach:three_stars': 1700000000000 };
   // 3. reconcile: only the app has the save (a fresh origin, a ghost too)
   {
-    const N = { [KEY]: { v: save({ stats: { races: 7, wins: 2, ...EARNED }, best: { 'davos:100': { race: 80, racer: 'sam' } } }), at: 1000 }, [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: [] }), at: 1100 },
+    const N = { [KEY]: { v: save({ stats: { races: 7, wins: 2, ...EARNED }, best: { 'davos:100': { race: 80, racer: 'sam' } } }), at: 1000 }, [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: RUN }), at: 1100 },
       [KEY + ':probe']: { v: save({ probe: 3 }), at: 1200 } };
     const c = await open({ shell: { save: N } });
     const { page } = c;
@@ -1182,7 +1238,7 @@ try {
     ok(w.length === 2 && w[0].args.base === 1000 && w[0].args.at > 1000 && w[1].args.base === w[0].args.at && w[1].args.at > w[0].args.at, `store.set carries base: ${w.map(m => m.args.base + '→' + m.args.at).join(', ')}`);
     ok(n?.data.settings.music === 0.44 && n.at === w[1].args.at && typeof w[1].args.value === 'string', 'store.set: the app took both writes');
     ok((await stamps(page))[KEY] === w[1].args.at, 'store.set: the stamp is kept for the next write');
-    await page.evaluate(() => BK.app.save.setGhost('davos', 100, { racer: 'elon', time: 59, step: 0.1, d: [] }));
+    await page.evaluate(d => BK.app.save.setGhost('davos', 100, { racer: 'elon', time: 59, step: 0.1, d }), RUN);
     const gw = sets(await posts(page), GHOST);
     ok(gw.length === 1 && gw[0].args.base === 1100 && (await native(page, GHOST))?.data.time === 59, 'store.set: a new ghost goes to the app on its stamp');
     await clean(c, 'only in the app');
@@ -1210,8 +1266,8 @@ try {
   {
     const L = save({ stats: { races: 3, coins: 900, ...EARNED }, best: { 'davos:100': { race: 50 }, 'capitol-hill:100': { race: 55 } }, settings: { music: 0.2 } });
     const N = { [KEY]: { v: save({ stats: { races: 5, coins: 100, ...EARNED }, best: { 'davos:100': { race: 40 }, 'mars-colony:100': { race: 60 } }, settings: { music: 0.9 } }), at: 2000 },
-      [GHOST]: { v: save({ racer: 'sam', time: 60, step: 0.1, d: [] }), at: 2100 } };
-    const c = await open({ local: { [KEY]: L, [GHOST]: save({ racer: 'elon', time: 50, step: 0.1, d: [] }), 'bk-store-at': save({ [KEY]: 1000, [GHOST]: 1000 }) }, shell: { save: N } });
+      [GHOST]: { v: save({ racer: 'sam', time: 60, step: 0.1, d: RUN }), at: 2100 } };
+    const c = await open({ local: { [KEY]: L, [GHOST]: save({ racer: 'elon', time: 50, step: 0.1, d: RUN }), 'bk-store-at': save({ [KEY]: 1000, [GHOST]: 1000 }) }, shell: { save: N } });
     const { page } = c;
     const d = await page.evaluate(() => BK.app.save.data), l = await stored(page, KEY);
     ok(d.stats.races === 5 && d.stats.coins === 900 && d.best['davos:100'].race === 40 && d.best['capitol-hill:100'].race === 55 && d.best['mars-colony:100'].race === 60,
@@ -1245,7 +1301,7 @@ try {
   // 7. a full storage: the app's save is the one the game runs on, and the first write merges instead of replacing it
   {
     const N = { [KEY]: { v: save({ stats: { races: 12, wins: 5 }, best: { 'davos:100': { race: 44, racer: 'sam' } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, settings: { music: 0.9 } }), at: 1000 },
-      [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: [] }), at: 1100 } };
+      [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: RUN }), at: 1100 } };
     const c = await open({ fill: true, shell: { save: N } });
     const { page } = c;
     const d = await page.evaluate(() => BK.app.save.data);
@@ -1258,7 +1314,7 @@ try {
     ok(w[0]?.args.base !== 1000, 'full storage: the app\'s stamp was not taken without its copy (first write on base ' + w[0]?.args.base + ')');
     ok(n?.data.stats.races === 12 && n.data.best['davos:100']?.race === 44 && n.data.trophies['seed:100']?.rank === 1 && n.data.settings.music === 0.33,
       'full storage: after the first write the app keeps its records and has the new setting: ' + JSON.stringify(n?.data.stats) + ' music ' + n?.data.settings?.music);
-    await page.evaluate(() => BK.app.save.setGhost('davos', 100, { racer: 'elon', time: 65, step: 0.1, d: [] }));
+    await page.evaluate(d => BK.app.save.setGhost('davos', 100, { racer: 'elon', time: 65, step: 0.1, d }), RUN);
     await wait(page, 300);
     ok((await native(page, GHOST))?.data.time === 61, 'full storage: a slower ghost does not replace the app\'s faster one');
     await clean(c, 'full storage');
@@ -1565,12 +1621,9 @@ try {
   }
 
   // 15. progress from a browser: "Bring in your progress?"
-  const pack = obj => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const GHOST2 = KEY + ':ghost:mars-colony:100';
-  const RUN = [0, 0, 0, 0, 1, 0, 1, 0.1];   // two samples of a ghost's run (src/core/ghost.js)
   const theirs = { [KEY]: save({ stats: { races: 12, wins: 3 }, best: { 'davos:100': { race: 70, racer: 'sam' }, 'mars-colony:100': { race: 80, racer: 'sam' }, 'capitol-hill:100': { lap: 20 }, 'davos:tt:100': { race: 99, racer: 'sam' }, 'mars-colony:tt:100': { race: 81, racer: 'sam' } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, settings: { music: 0.05 } }),
     [GHOST]: save({ racer: 'sam', time: 99, step: 0.1, d: RUN }), [GHOST2]: save({ racer: 'sam', time: 81, step: 0.1, d: RUN }), 'other-key': 'ignored' };
-  const mine = { [KEY]: { v: save({ stats: { races: 3 }, best: { 'davos:100': { race: 60, racer: 'elon' } }, settings: { music: 0.7 } }), at: 1000 }, [GHOST]: { v: save({ racer: 'elon', time: 61, step: 0.1, d: [] }), at: 1100 } };
+  const mine = { [KEY]: { v: save({ stats: { races: 3 }, best: { 'davos:100': { race: 60, racer: 'elon' } }, settings: { music: 0.7 } }), at: 1000 }, [GHOST]: { v: save({ racer: 'elon', time: 61, step: 0.1, d: RUN }), at: 1100 } };
   {
     const c = await open({ shell: { save: mine, native: mine }, phone: true });
     const { page } = c;
@@ -2331,10 +2384,23 @@ try {
       await startRace(page);
       const away = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
       const awayHint = await hint(page);
+      // A motion event and the phone's automatic pedal cannot drive a kart from
+      // behind the hidden controls. The connected controller is at rest.
+      const tvInput = await page.evaluate(() => {
+        const { input, session } = BK.app;
+        session.touch.autoGo = true;
+        input.tilt.enabled = true; input.tilt.value = 0.8;
+        input.motion.enabled = true; input.motion.seq++;
+        session.touch.sync(1 / 60);
+        const { steer, throttle, trick } = input.poll(1 / 60)[0];
+        return { steer, throttle, trick, assist: session.race.players[0].assist.steer };
+      });
+      ok(!tvInput.steer && !tvInput.throttle && !tvInput.trick && tvInput.assist === 0,
+        'Play on TV: hidden controls leave the controller in charge: ' + JSON.stringify(tvInput));
       await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { width: 1920, height: 1080 }, using: 'device' } }));
       await wait(page, 300);
-      const back = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
-      ok(away.overlay === 'none' && !away.hudTouch && !/thumb|Hold right|Tap left/.test(awayHint) && back.overlay !== 'none' && back.hudTouch,
+      const back = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch'), active: BK.app.input.touch.active, assist: BK.app.session.race.players[0].assist.steer }));
+      ok(away.overlay === 'none' && !away.hudTouch && !/thumb|Hold right|Tap left/.test(awayHint) && back.overlay !== 'none' && back.hudTouch && back.active && back.assist === 1,
         'Play on TV: no touch controls or touch hints while the game is on the TV, and they come back with it: ' + JSON.stringify({ away, awayHint, back }));
       await clean(c, 'Play on TV touch');
     }

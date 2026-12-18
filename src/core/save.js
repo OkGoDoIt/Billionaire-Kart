@@ -1,10 +1,11 @@
 /* Saved data: settings, unlocks, trophies, best times. One localStorage key. Inside an app the same keys are also
    kept by the app, so its live and bundled copies of the game share one save (src/platform/store.js). */
+import { isGhost } from './ghost.js';
 import { reconcile, mirrorSet } from '../platform/store.js';
 
 const KEY = 'billionaire-kart-v2';
 const DEFAULTS = {
-  settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, nearby: true, padBinds: null, padSteer: 'both', rumble: true, gasLeft: false },   // nearby = Rules: friends' rooms show to people on the same network; rumble = Options: Vibration (controllers and the phone); padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered (an app answers it for the player)
+  settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, nearby: true, padBinds: null, padSteer: 'both', rumble: true, gasLeft: false, touchSteer: true },   // nearby = Rules: friends' rooms show to people on the same network; rumble = Options: Vibration (controllers and the phone); padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered (an app answers it for the player)
   last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 100, trialCc: 100, level: 'normal', cup: 'seed', track: 'silicon-valley' },
   trophies: {},      // `${cupId}:${cc}` -> { rank, points, stars }
   best: {},          // `${trackId}:${cc}` -> { race, lap, racer }
@@ -92,11 +93,15 @@ function cleanSettings(raw) {
 }
 function cleanLast(raw) {
   const d = DEFAULTS.last, r = isObj(raw) ? raw : {}, racers = Array.isArray(r.racer) ? r.racer : [];
-  return keep(r, {
-    racer: d.racer.map((id, i) => text(racers[i]) ?? id),
+  // Another version's IDs can be unfamiliar. Never let a lookup return an inherited property.
+  const id = v => text(v) && !Object.hasOwn(Object.prototype, v) ? v : undefined;
+  const last = keep(r, {
+    racer: d.racer.map((fallback, i) => id(racers[i]) ?? fallback),
     cc: oneOf(CCS, r.cc, d.cc), trialCc: oneOf(CCS, r.trialCc, d.trialCc), level: oneOf(LEVEL_IDS, r.level, d.level),
-    cup: text(r.cup) ?? d.cup, track: text(r.track) ?? d.track,
+    cup: id(r.cup) ?? d.cup, track: id(r.track) ?? d.track,
   });
+  if (!id(last.trialTrack)) delete last.trialTrack;
+  return last;
 }
 const cleanBest = b => {
   if (!isObj(b)) return undefined;
@@ -199,10 +204,12 @@ export class Save {
   set(key, value) { this.data.settings[key] = value; this.write(); }
   /** Record a finished race; returns { newBestRace, newBestLap }. */
   recordRace(trackId, cc, time, lap, racerId, won) {
+    // Compare against the latest run before declaring a record, writing a ghost, or incrementing races.
+    this._catchUp();
     const k = `${trackId}:${cc}`, b = this.data.best[k] || (this.data.best[k] = {});
     const out = { newBestRace: false, newBestLap: false };
-    if (isFinite(time) && (!b.race || time < b.race)) { b.race = time; b.racer = racerId; out.newBestRace = true; }
-    if (isFinite(lap) && (!b.lap || lap < b.lap)) { b.lap = lap; out.newBestLap = true; }
+    if (Number.isFinite(time) && time > 0 && (!b.race || time < b.race)) { b.race = time; b.racer = racerId; out.newBestRace = true; }
+    if (Number.isFinite(lap) && lap > 0 && (!b.lap || lap < b.lap)) { b.lap = lap; out.newBestLap = true; }
     this.data.stats.races++; if (won) this.data.stats.wins++;
     this.write(); return out;
   }
@@ -214,6 +221,11 @@ export class Save {
   }
   trophy(cupId, cc) { return this.data.trophies[`${cupId}:${cc}`] || null; }
   /* Time-trial ghosts are stored one per track and engine class under their own keys, so a full storage quota cannot break the main save. */
-  ghost(trackId, cc) { try { const raw = localStorage.getItem(`${KEY}:ghost:${trackId}:${cc}`); return raw ? JSON.parse(raw) : null; } catch { return null; } }
+  ghost(trackId, cc) {
+    try {
+      const ghost = JSON.parse(localStorage.getItem(`${KEY}:ghost:${trackId}:${cc}`));
+      return isGhost(ghost, true) ? ghost : null;
+    } catch { return null; }
+  }
   setGhost(trackId, cc, ghost) { const key = `${KEY}:ghost:${trackId}:${cc}`; let json; try { json = JSON.stringify(ghost); localStorage.setItem(key, json); } catch { /* out of space: keep the old one */ } mirrorSet(key, json); }
 }

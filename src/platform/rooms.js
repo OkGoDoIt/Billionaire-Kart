@@ -58,6 +58,7 @@ if (has('suggestedName')) on('identity.changed', d => { const name = tidy(d.sugg
 /** The player's name in a friends' room: what they typed, or the app's suggestion until they have typed or cleared one.
     '' is the preset name. */
 export function roomNameOf(save) {
+  if (P.communicationRestricted) return '';
   const typed = save.roomName;
   if (typed || save.nameTouched) return typed;
   // Old Android builds used the device name. A service can suggest an alias before its first status arrives.

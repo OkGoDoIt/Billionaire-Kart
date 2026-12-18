@@ -25,16 +25,24 @@ const SETTLE_MS = 500;
 /** el: the `.pad` element that is there now; views take its place. code: the screen's, or null to ask for one.
     name, onName(name): what this player is called, and the way to keep it. onCode(code): another screen was joined.
     onEnd(): a place was given up. home(): the way back to the game this runs inside, if it does.
-    names: that game's own words, { racer(id), item(id) }, used in place of the screen's: the App Store's edition has its own.
+    names: that game's own words and art, { racer(id), item(id), rolls }, used in place of the screen's.
     input, haptics: that game's. Returns { phone, join(code), ended(), back(), close() }. */
 export function showPad({ el, code = null, gasLeft = false, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
-let view = '', ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
+let view = '', roster = null, ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
 const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, gasLeft, name });
-const racerOf = id => names?.racer(id) || phone.state.roster.find(x => x[0] === id);
+// The screen may be newer than a bundled controller. Keep a new racer selectable by ID,
+// without borrowing its name from a different edition or requesting art the app lacks.
+const racerOf = id => {
+  if (!names) return phone.state.roster.find(x => x[0] === id);
+  const local = names.racer(id);
+  if (local) return local;
+  const i = phone.state.roster.findIndex(x => x[0] === id);
+  return [id, i < 0 ? 'Racer' : `Racer ${i + 1}`, phone.state.roster[i]?.[2]];
+};
 const me = () => { const g = phone.state.game, r = racerOf(g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
 /* A game from the App Store has its own portraits. The website keeps a copy of them beside the normal ones; inside our app the portraits are its own. */
 const picture = path => (P.mode !== 'bundled' && !names && phone.state.store && path.startsWith('assets/portraits/') ? 'editions/store/files/' : '') + path;
-const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = picture(`assets/portraits/${id}.webp`); return i; };
+const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = names && !names.racer(id) ? 'assets/icons/icon-192.png' : picture(`assets/portraits/${id}.webp`); return i; };
 
 /* ---------- how a phone is composed: the racer's card, and the item in a place of its own ---------- */
 /** The seat the Join screen shows for this player: number, portrait, and name, and while racing the place. */
@@ -66,7 +74,7 @@ const nameView = () => {
   form.onsubmit = e => { e.preventDefault(); done(); };
   return h('div', 'pad plain called', back(() => { naming = false; draw(); }), out('Your name'), form);
 };
-const keep = text => { const to = [...text.replace(/\s+/g, ' ').trim()].slice(0, NAME).join(''); if (to === phone.name) return; phone.rename(to); onName(to); };
+const keep = text => { if (P.communicationRestricted) return; const to = [...text.replace(/\s+/g, ' ').trim()].slice(0, NAME).join(''); if (to === phone.name) return; phone.rename(to); onName(to); };
 const ENDED = {
   code: () => ask('Controller code'),
   room_code: () => plain(out('That’s a room code'), h('p', '', 'Join to race on this device.'),
@@ -86,17 +94,17 @@ const aside = (...kids) => { const e = beside(...kids); e.append(back(askLeave))
 const rename = () => btn(phone.name ? 'Change name' : 'Add your name', () => { naming = true; draw(); el.querySelector('input').focus(); });
 const change = () => btn('Change racer', () => { picking = true; looking = null; draw(); });
 const acts = g => (g.acts || []).map((label, i) => btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : '')));
-const first = g => g.first || 'Player 1';
+const first = g => (!P.communicationRestricted && g.first) || 'Player 1';
 const VIEWS = {
   connecting: () => plain(logo(), out('Connecting…')),
   pick: g => {
-    looking ||= g.racer;
+    if (!phone.state.roster.some(r => r[0] === looking)) looking = g.racer;
     const choose = btn('', () => { picking = false; phone.say({ racer: looking }); phone.state.game.chosen = true; phone.state.game.racer = looking; draw(); }, 'go');
-    const tiles = phone.state.roster.map(r => racerOf(r[0]) || r).map(([id, name, color]) => { const t = h('button', 'racer-tile' + long(name) + (long(name) && !name.includes(' ') ? ' word' : ''), portrait(id), h('span', '', name)); t.style.setProperty('--rc', color); t.dataset.id = id; t.onclick = () => { looking = id; update(); }; return t; });
+    const tiles = phone.state.roster.map(r => racerOf(r[0])).map(([id, name, color]) => { const t = h('button', 'racer-tile' + long(name) + (long(name) && !name.includes(' ') ? ' word' : ''), portrait(id), h('span', '', name)); t.style.setProperty('--rc', color); t.dataset.id = id; t.onclick = () => { looking = id; update(); }; return t; });
     const grid = h('div', 'pad-grid', tiles); grid.style.setProperty('--across', Math.ceil(tiles.length / 2));
     return pad('picking', h('div', 'pad-pick', h('header', '', back(askLeave), h('b', 'pad-out', `P${me().p}`), out('Pick your racer'), innerWidth > innerHeight && choose), grid, innerWidth <= innerHeight && choose));
   },
-  wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && h('p', '', g.out ? 'You’re in the next race.' : g.start ? `Waiting for ${first(g)} to start.` : `${first(g)} is choosing the next race.`), !g.fixed && change(), rename()),
+  wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && h('p', '', g.out ? 'You’re in the next race.' : g.start ? `Waiting for ${first(g)} to start.` : `${first(g)} is choosing the next race.`), !g.fixed && change(), !P.communicationRestricted && rename()),
   name: nameView,
   done: g => {
     const won = g.rank === 1 && h('h2', 'pad-out', g.cup ? 'Champion!' : 'You win!');
@@ -113,7 +121,7 @@ const VIEWS = {
 };
 /** An arrow goes once when pressed, and again and again while held, as a controller's does (Input._padMenus). */
 function hold(b, name) {
-  let t = 0; const stop = () => clearTimeout(t), go = ms => { phone.press(name); t = setTimeout(() => go(120), ms); };
+  let t = 0; const stop = () => clearTimeout(t), go = ms => { if (!b.isConnected) return; phone.press(name); t = setTimeout(() => go(120), ms); };
   b.addEventListener('pointerdown', e => { e.preventDefault(); stop(); phone.haptics.tap(8); go(380); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) b.addEventListener(ev, stop);
 }
@@ -143,9 +151,9 @@ function draw(s = phone.state) {
   const [name, over = false, front = ''] = choose(s), g = s.game, r = me();
   if (name === 'name' && view.startsWith('name|')) return;   // nothing moves under the keyboard
   // everything a view is built from; the rest is update()'s
-  const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.first, name === 'wait' && !!phone.name, g.acts, name === 'done' && g.rank, s.roster.length].join('|');
-  if (key !== view) {
-    view = key;
+  const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.first, name === 'wait' && !!phone.name, g.acts, name === 'done' && g.rank].join('|');
+  if (key !== view || (name === 'pick' && roster !== s.roster)) {
+    view = key; roster = s.roster;
     P.chrome(name === 'road' && !front);
     if (name !== 'road') phone.drive(null);
     const keep = name === 'road' && el.classList.contains('road') && el.dataset.who === r.p + r.id ? el : null;   // only the card changes: the thumbs keep their controls
@@ -180,22 +188,28 @@ function update() {
   // the place, where the Join screen's card says what this player holds
   const at = el.querySelector('.pad-card').children[1];
   if (g.rank && !g.frozen && g.phase === 'race' && at.dataset.r !== String(g.rank)) at.replaceWith(rank(g.rank));
-  const box = el.querySelector('.pad-item'), img = box.firstChild, key = g.count ? 'c' + g.count : g.item ? g.item + (g.uses || '') : g.roll ? 'roll' : '';
+  const box = el.querySelector('.pad-item'), img = box.firstChild, key = g.count ? 'c' + g.count : g.item ? g.item + ':' + (g.uses || '') : g.roll ? 'roll' : '';
   box.classList.toggle('golden', !!g.gold);
   if (key === box.dataset.key) return;
-  const came = g.item && !(box.dataset.key || '').startsWith(g.item);   // a new item lands; one fewer of the same does not
+  const came = g.item && !(box.dataset.key || '').startsWith(g.item + ':');   // a new item lands; one fewer of the same does not
   box.dataset.key = key; box.className = 'pad-item ' + (g.count ? 'counting' : g.item ? 'has' : g.roll ? 'rolling' : 'empty'); box.classList.toggle('golden', !!g.gold);
   box.classList.remove('pop'); if (came || g.count) { void box.offsetWidth; box.classList.add('pop'); }
   for (const e of el.querySelectorAll('.pad-uses, .pad-count, .pad-info')) e.remove();
   if (g.count) box.append(h('b', 'pad-count pad-out', String(g.count)));
   if (g.item && !g.count) {
-    const item = names?.item(g.item), desc = item?.desc || g.desc;
-    img.src = art(g.img);
-    el.append(h('div', 'pad-info', h('div', 'pad-said pad-out', item?.name || g.say), desc && h('p', 'pad-effect', desc)));
+    const item = names ? names.item(g.item) : { img: g.img, name: g.say, desc: g.desc };
+    if (item?.img) img.src = art(item.img);
+    else { box.classList.add('counting'); box.append(h('b', 'pad-count pad-out', '?')); }
+    el.append(h('div', 'pad-info', h('div', 'pad-said pad-out', item?.name || 'Item'), item?.desc && h('p', 'pad-effect', item.desc)));
     if (g.uses) box.append(h('b', 'pad-uses pad-out', `×${g.uses}`));
   }
   clearInterval(rolling);
-  if (box.classList.contains('rolling')) { const turn = () => { if (!box.isConnected) return clearInterval(rolling); const all = phone.state.rolls; img.src = art(all[(at0 = (at0 + 1 + Math.floor(Math.random() * 3)) % all.length)]); }; turn(); rolling = setInterval(turn, 70); }
+  if (box.classList.contains('rolling')) {
+    const all = names?.rolls || phone.state.rolls;
+    if (!all.length) return;
+    const turn = () => { if (!box.isConnected) return clearInterval(rolling); img.src = art(all[(at0 = (at0 + 1 + Math.floor(Math.random() * 3)) % all.length)]); };
+    turn(); rolling = setInterval(turn, 70);
+  }
 }
 let rolling = 0, at0 = 0;
 const art = name => picture(`assets/items/${name}.webp`);
@@ -217,6 +231,10 @@ function backOut() {
 }
 if (code) go(code); else { phone.state.why = 'code'; draw(); }
 return {
+  refreshName() {
+    if (P.communicationRestricted) { naming = false; phone.rename(''); }
+    view = ''; draw();
+  },
   phone, join: c => { if (c !== phone.state.code || phone.state.link === 'ended') go(c); }, back: backOut,
   /** The code is gone from the address: ask for one, unless a place is held. */
   ended() { const s = phone.state; if (s.link === 'ended') { s.why = 'code'; draw(); } },

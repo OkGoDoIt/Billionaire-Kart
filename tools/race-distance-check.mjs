@@ -79,4 +79,23 @@ for (const front of [0, 1]) {
   assert.equal(winner.bestLap, winner.time - 1, 'the lap clock and the race clock use the same crossing');
   assert.equal(runnerUp.kart.rank, 2);
 }
+// A replay cannot change which obstacles the same driver notices just because
+// other races allocated karts first.
+const avoidance = Array.from({ length: 3 }, () => {
+  const r = new Race({ track: stripe, seed: 14, entries: [{ racer: RACERS[0], player: -1, level: 'easy' }] });
+  const [k] = r.karts;
+  k.ai.skill = 0.3;
+  r.obstacles.push({ id: 0, active: true, radius: 3, x: k.x + 0.1, z: k.z + 5, y: k.y });
+  return k.ai._wantAvoid(12);
+});
+assert.ok(avoidance.every(a => a === avoidance[0]));
+
+// Capitol Hill's widest pillars reach a kart two grid cells away.
+stripe.addCollider(9.8, 4, 10.5);
+let contacts = 0;
+stripe.eachCollider(20.1, 4, () => contacts++);
+assert.equal(contacts, 1, 'wide solids are found exactly once');
+stripe.clearColliders();
+stripe.eachCollider(20.1, 4, () => contacts++);
+assert.equal(contacts, 1, 'no stale solids after a restart');
 console.log('race-distance-check: ok');

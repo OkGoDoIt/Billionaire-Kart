@@ -100,7 +100,7 @@ async function runOnce(trackId, { assistSteer = 0, seed = 7, laps = 2, mode = 's
     wall, rescues, excursions, offT,
     lapAvg: kart.lapTimes.length ? kart.lapTimes.reduce((a, b) => a + b, 0) / kart.lapTimes.length : null,
     finish: kart.finished ? kart.finishTime : null,
-    lapsDone: kart.lap, progressFrac: (kart.lap * track.length + kart.s) / track.length,
+    lapsDone: kart.lapTimes.length, progressFrac: kart.raceProgress, lapDistance: kart.raceDistance / track.length,
     maxAssist, simT: steps * DT,
   };
 }
@@ -122,7 +122,7 @@ for (const id of trackIds) {
   // near-same progress, hands off, off vs on.
   const niOff = await runOnce(id, { assistSteer: 0, mode: 'none', maxT: 150 });
   const niOn = await runOnce(id, { assistSteer: 1, mode: 'none', maxT: 150 });
-  const ok = niOn.lapsDone <= niOff.lapsDone && (niOn.progressFrac - niOff.progressFrac) < 0.15;
+  const ok = niOn.lapsDone <= niOff.lapsDone && (niOn.lapDistance - niOff.lapDistance) < 0.15;
   if (!ok) failed++;
   console.log(`  no-input 150 s: OFF laps ${niOff.lapsDone}, progress ${(niOff.progressFrac * 100).toFixed(0)}% | ON laps ${niOn.lapsDone}, progress ${(niOn.progressFrac * 100).toFixed(0)}% -> ${ok ? 'PASS (assist adds no self-driving)' : 'FAIL (assist is driving!)'}`);
 }

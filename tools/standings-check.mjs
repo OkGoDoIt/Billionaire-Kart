@@ -16,9 +16,49 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false });
 const { App } = await import('../src/game/app.js');
-const { keptCup } = await import('../src/game/resume.js');
+const { keptCup, roomBefore } = await import('../src/game/resume.js');
 const { Save, trialKey } = await import('../src/core/save.js');
 globalThis.document = { body: { classList: { remove() {}, toggle() {} } } };
+
+/* Damaged data on launch must not prevent the menu opening. Preserve IDs from newer builds. */
+{
+  const bad = { toString: null }, key = 'billionaire-kart-v2';
+  store.set(key, JSON.stringify({ last: { racer: ['constructor', 'toString', '__proto__', 'future-player'], cup: 'constructor', track: '__proto__', trialTrack: bad } }));
+  const last = new Save().data.last;
+  assert.deepEqual(last.racer, ['elon', 'sam', 'zuck', 'future-player']);
+  assert.equal(last.track, 'silicon-valley');
+  assert.equal(last.cup, 'seed');
+  assert.equal(last.trialTrack, undefined);
+  const newer = { track: 'future-track', trialTrack: 'future-trial', cup: 'future-cup' };
+  store.set(key, JSON.stringify({ last: newer }));
+  const saved = new Save().data.last;
+  for (const [k, v] of Object.entries(newer)) assert.equal(saved[k], v);
+
+  const ids = RACERS.slice(0, 8).map(r => r.id);
+  const cup = { cup: 'seed', at: Date.now(), cc: 100, index: 0, racers: ids.slice(-1), grid: ids.slice(0, -1),
+    totals: Object.fromEntries(ids.map(id => [id, 0])), places: Object.fromEntries(ids.map(id => [id, []])) };
+  let serial = 0;
+  const reloadCup = async patch => {
+    store.set(key + ':cup', JSON.stringify({ ...cup, ...patch }));
+    return (await import('../src/game/resume.js?reload=' + serial++)).keptCup();
+  };
+  assert.equal((await reloadCup({})).next, 0);
+  for (const patch of [{ cup: bad }, { at: bad }, { cc: bad }, { raced: 'false' }, { order: [...ids, ids[0]] }]) assert.equal(await reloadCup(patch), null);
+  store.set(key + ':cup', JSON.stringify(cup).slice(0, -1) + ',"extra":' + '['.repeat(10000) + '0' + ']'.repeat(10000) + '}');
+  const deep = await import('../src/game/resume.js?deep');
+  assert.doesNotThrow(() => deep.keptCup());
+
+  globalThis.sessionStorage = globalThis.localStorage;
+  const room = { code: 'ABCD', at: Date.now(), hold: 120000 };
+  for (const patch of [{ code: bad }, { at: bad }, { hold: bad }]) {
+    store.set('bk-room', JSON.stringify({ ...room, ...patch }));
+    assert.equal(roomBefore(), null);
+  }
+  store.set('bk-room', JSON.stringify(room));
+  assert.equal(roomBefore(), room.code);
+  assert.equal(roomBefore(), null);
+  store.clear();
+}
 
 /* ---------- cupOrder ---------- */
 const tie = { h: [1, 2, 2, 8], a: [2, 3, 3, 4] };   // both 40 points: h has a win, a has the better last race

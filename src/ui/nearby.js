@@ -66,7 +66,7 @@ export class Nearby {
           row.el = h('button', { class: 'join-slot in ol-member ol-near-row', 'data-f': true, onclick: () => { if (performance.now() - at > SETTLE_MS) this._join(r.code); } }, row.face, h('span', { class: 'ol-who' }, row.line, row.sub), h('span', { class: 'ol-near-go', 'aria-hidden': 'true' }, watch ? 'Watch' : 'Join'));
           rows.set(r.code, row);
         }
-        const racer = RACER_BY_ID[r.racer], name = r.name || handleName(r.handle);
+        const racer = RACER_BY_ID[r.racer], name = (!P.communicationRestricted && r.name) || handleName(r.handle);
         const face = racer ? h('img', { class: 'ol-face', src: racer.portrait, alt: '', style: `--rc:${hex(racer.color)}` }) : h('span', { class: 'ol-face empty' });
         row.face.replaceWith(face); row.face = face;
         row.line.textContent = `${watch ? 'Watch' : 'Race with'} ${name}`;

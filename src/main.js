@@ -42,6 +42,12 @@ boot.step(3);                                                   // the code has 
 addEventListener('error', () => boot.fail(), { once: true });   // anything thrown before the title still says so
 const q = new URLSearchParams(location.search), go = goLink(q);
 if (go) q.delete('track');   // the Time Trial it names, not a race to develop on
+// A stale link may name a track or racer missing from this copy of the game.
+if (q.has('track') && q.get('track') !== '_lab' && !TRACKS.some(t => t.id === q.get('track'))) q.delete('track');
+if (q.has('r')) {
+  const racers = q.get('r').split(',').filter(id => Object.hasOwn(RACER_BY_ID, id));
+  if (racers.length) q.set('r', racers.join(',')); else q.delete('r');
+}
 if (q.get('c')?.includes('-')) {   // Apple's way of naming a room or a party (src/core/party-code.js), not a friend's challenge
   const room = roomIn(q);
   q.delete('c'); if (room) q.set('room', room);
@@ -152,7 +158,7 @@ if (q.get('view') === 'kart') {
   app.run();
   // ?go=: straight on to one place. The website's links say it (a room to share, a race with strangers), and so does
   // a page that has just reloaded itself for a new version (Online#_old), with the room to go back to.
-  const race = TRACKS.find(t => t.id === q.get('race')), racer = RACER_BY_ID[q.get('racer')];
+  const race = TRACKS.find(t => t.id === q.get('race')), racer = RACERS.find(r => r.id === q.get('racer'));
   if (go) {
     q.delete('room');
     goTo(app, go);

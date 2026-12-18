@@ -904,6 +904,23 @@ public sealed class RoomTests(TestApp app)
     }
 
     [Fact]
+    public async Task Returning_to_a_held_seat_can_clear_a_name_before_the_first_room_broadcast()
+    {
+        var (a, b, code) = await TwoInPrivate();
+        await using var _a = a; await using var _b = b;
+        await a.Send(new { t = "name", name = "Old name" });
+        await b.Room(r => r.MemberOf(a.Id).Str("name") == "Old name");
+        a.Abort();
+        await b.Room(r => !r.MemberOf(a.Id).GetProperty("connected").GetBoolean());
+
+        await using var back = await a.NewPage(app, drive: false, clearName: true);
+        var seen = await b.Room(r => r.MemberOf(a.Id).GetProperty("connected").GetBoolean());
+        Assert.Equal(code, Code(seen));
+        Assert.True(seen.MemberOf(a.Id).IsNull("name"));
+        Assert.True((await back.Room(_ => true)).MemberOf(a.Id).IsNull("name"));
+    }
+
+    [Fact]
     public async Task Typed_name_in_a_public_room_is_refused_and_never_shown()
     {
         await using var a = await app.NewGamer();
@@ -971,6 +988,39 @@ public sealed class RoomTests(TestApp app)
         for (int i = 2; i < 7; i++) { await c.Send(new { t = "create", party = $"2CF-GH{i}" }); await c.Room(_ => true); }
         await c.Send(new { t = "create", party = "2CF-GH9" });
         Assert.Equal("rate", (await c.Next("err")).Str("code"));
+    }
+
+    [Fact]
+    public async Task A_legacy_invite_only_room_stays_hidden_when_the_host_drops()
+    {
+        const string site = "1e378dd726a393", legacy = "138aa968b1666d", home = "198.51.100.33";
+        await app.UseSettings(RealWaits());
+        await app.Deploy(site, legacy);
+        try
+        {
+            await using var host = await app.NewGamer(race: legacy, move: "none", from: home);
+            await using var friend = await app.NewGamer(race: legacy, move: "any", from: home);
+            await using var neighbor = await app.NewGamer(race: site, move: "any", from: home);
+            await host.Send(new { t = "create" });
+            var code = Code(await host.Room(_ => true));
+            await host.Send(new { t = "near", show = false }); // 1980 has no rules.nearby
+            await host.Room(r => !r.GetProperty("rules").GetProperty("nearby").GetBoolean());
+            await friend.Send(new { t = "join", code });
+            await friend.Room(r => r.Arr("members").Count() == 2);
+            host.Abort();
+            await friend.Room(r => r.Str("host") == friend.Id.ToString());
+            await friend.Send(new { t = "near", show = true }); // automatic on becoming host
+            await friend.Send(new { t = "racer", id = "sam" });
+            await friend.Room(r => r.MemberOf(friend.Id).Str("racer") == "sam");
+            await neighbor.Send(new { t = "near", look = true });
+            Assert.Empty((await neighbor.Next("near")).Arr("rooms"));
+
+            // The legacy host can still use the switch to opt back in.
+            await friend.Send(new { t = "near", show = false });
+            await friend.Send(new { t = "near", show = true });
+            Assert.Equal(code, Assert.Single((await neighbor.Next("near")).Arr("rooms")).Str("code"));
+        }
+        finally { await app.Deploy(null); }
     }
 
     [Fact]

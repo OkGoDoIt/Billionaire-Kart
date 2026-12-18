@@ -29,29 +29,34 @@
      - Safari there and back.
    Builds and starts the server itself, on its own port (BK_PORT, 5213) and database, and removes both. Needs Playwright's
    Chromium and WebKit (npx playwright install chromium webkit).
-   Usage: node tools/version-check.mjs [--out dir] [--kept: only the second part] */
+   Usage: node tools/version-check.mjs [--out dir] [--kept: only the second part]
+   --apple runs against the registered App Store edition and its actual web counterpart, with a later site deploy and a restart. */
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, openSync, symlinkSync, renameSync, rmSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, openSync, symlinkSync, renameSync, rmSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
 import { takeSlot } from './slot.mjs';
 import { siteMaker } from './site-variants.mjs';
-import { keep } from './keep-versions.mjs';
+import { build, keep, readList } from './keep-versions.mjs';
 
 await takeSlot('version check');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const i = process.argv.indexOf('--out'), out = resolve(i > 0 ? process.argv[i + 1] : join(tmpdir(), 'bk-version-check'));
-rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
+const apple = process.argv.includes('--apple');
+const i = process.argv.indexOf('--out'), out = resolve(i > 0 ? process.argv[i + 1] : join(tmpdir(), apple ? 'bk-version-check-apple' : 'bk-version-check'));
+// --out is for evidence. Never recursively delete a caller's directory, or another run's game.
+mkdirSync(out, { recursive: true });
+const scratch = mkdtempSync(join(tmpdir(), 'bk-version-sites-'));
+process.on('exit', () => rmSync(scratch, { recursive: true, force: true }));
 const PORT = +process.env.BK_PORT || 5213, DB = `billionaire_kart_version_check_${process.pid}`, BASE = `http://localhost:${PORT}/`, PROJECT = join(ROOT, 'server/src/BillionaireKart.Server');
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
 
-const make = siteMaker(join(out, 'sites'));
+const make = siteMaker(join(scratch, 'sites'));
 const A = make('a', 'same'), B = make('b', 'race', 10), C = make('c', 'words', 20), D = make('d', 'fit', 30);
 ok(A.race !== B.race && A.race === C.race, `a change to race code changes the race version, a change to words does not (${A.race}, ${B.race}, ${C.race})`);
-const current = join(out, 'current');
+const current = join(scratch, 'current');
 const deploy = site => { symlinkSync(site.dir, current + '.new'); renameSync(current + '.new', current); };
 
 let server = null, browser = null, safari = null;
@@ -66,7 +71,7 @@ try {
   deploy(A);
   const log = openSync(join(out, 'server.log'), 'w');
   const startServer = () => spawn('dotnet', [join(PROJECT, 'bin/Debug/net10.0/BillionaireKart.Server.dll'), '--urls', BASE], { cwd: PROJECT, stdio: ['ignore', log, log],
-    env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__Kart: `Host=localhost;Database=${DB}`, Kart__StaticRoot: current, Kart__SiteRoot: '', Kart__KeyDirectory: join(out, 'keys') } });
+    env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__Kart: `Host=localhost;Database=${DB}`, Kart__StaticRoot: current, Kart__SiteRoot: '', Kart__KeyDirectory: join(scratch, 'keys') } });
   server = startServer();
   const health = () => fetch(BASE + 'healthz').then(r => r.json()).catch(() => null);
   const serverUp = async () => { for (let n = 0; !(await health()); n++) { if (n > 120 || server.exitCode != null) throw new Error(`the server did not start; see ${join(out, 'server.log')}`); await new Promise(r => setTimeout(r, 250)); } };
@@ -77,8 +82,8 @@ try {
   const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
     .catch(() => chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] }));
   browser = await launch();
-  const player = async (name, on = null) => {
-    const ctx = await (on || browser).newContext({ viewport: { width: 1280, height: 720 } });
+  const player = async (name, on = null, mobile = false) => {
+    const ctx = await (on || browser).newContext(mobile ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } });
     await ctx.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
     const page = await ctx.newPage();
     page.loads = 0; page.who = name;
@@ -111,13 +116,13 @@ try {
     }
     if (await screen(p, 'onlineRacers', 10000)) await p.evaluate(() => document.querySelector('.r-go').click());
   };
-  const raceTogether = async (a, b) => {
+  const raceTogether = async (a, b, hostOnly = false) => {
     await a.evaluate(() => {
       const c = BK.app.online.conn;
       c.send({ t: 'rules', rules: { cpus: false } });
       c.send({ t: 'start' });
     });
-    await Promise.all([a, b].map(async p => {
+    await Promise.all((hostOnly ? [a] : [a, b]).map(async p => {
       await p.waitForFunction(() => BK.app.online.room?.phase === 'track');
       await p.evaluate(() => BK.app.online.conn.send({ t: 'track', id: 'silicon-valley' }));
     }));
@@ -125,7 +130,7 @@ try {
   const racing = p => p.waitForFunction(() => BK.app.session?.net && !BK.app.attract && BK.app.session.race.time > 3, null, { timeout: 60000 }).then(() => true, () => false);
   let code = null;
 
-  if (!process.argv.includes('--kept')) {
+  if (!apple && !process.argv.includes('--kept')) {
   // current already: straight in, the page never reloads
   const one = await player('one'), two = await player('two');
   await title(one); await screen(one, 'main');
@@ -260,7 +265,22 @@ try {
   if (!browser.isConnected()) browser = await launch();
   safari ||= await webkit.launch({ headless: true });
   const step = msg => console.log(`     ${msg}`);
-  const K = A, N = B;   // the store build's version, and the site's
+  let K = A, appFiles = A;
+  const N = B;
+  if (apple) {
+    const list = readList(readFileSync(join(ROOT, 'apps/store-versions.json'), 'utf8'));
+    const ios = list.findLast(e => e.store === 'appstore'), mac = list.findLast(e => e.store === 'macappstore');
+    if (!ios || !mac || ios.commit !== mac.commit || ios.race !== mac.race) throw new Error('Expected one Apple release commit across iPhone, iPad, and Mac');
+    const frozen = store => {
+      const dir = build(ios.commit, join(scratch, store ? 'apple' : 'web'), store);
+      const manifest = JSON.parse(readFileSync(join(dir, 'bundle.json'), 'utf8'));
+      if (manifest.race !== ios.race || (manifest.edition === 'store') !== store) throw new Error('Wrong frozen game or edition');
+      return { dir, race: manifest.race, sha: manifest.sha };
+    };
+    K = frozen(false); appFiles = frozen(true);
+    if (K.race === N.race) throw new Error('This case needs a different web race version');
+    step(`Apple ${ios.version} at ${ios.commit} with web race ${N.race}`);
+  }
   const keptStats = keep(N.dir, K.dir), folder = `/v/${K.race}/`;
   deploy(N);
   const keeps = async (...races) => { for (let n = 0; n < 40; n++) { if (JSON.stringify((await health())?.kept) === JSON.stringify(races)) return true; await new Promise(r => setTimeout(r, 250)); } return false; };
@@ -316,27 +336,92 @@ try {
   const moved = async (p, race, path) => (await p.waitForFunction(([path, r]) => location.pathname === path && window.BK?.app?.online?.conn?.ready && !BK.app.online.updating && BK.app.online.conn.opts.race === r, [path, race], { timeout: 60000 }).then(() => true, () => false)) && await version(p) === race;
 
   // K1, K4: the store player's room, and a friend's link opened at the site's front door
-  const shop = await storeApp('store app', K);
+  const shop = await storeApp('store app', appFiles);
   ok(await ready(shop) && await shop.evaluate(() => BK.app.online.conn.opts.move === 'none') && await version(shop) === K.race, 'K1: a store build from before the deploy goes straight into Online');
   code = await friendsRoom(shop);
-  const pal = await player('friend');
+  const pal = await player('friend', null, apple);
   await title(pal, `?room=${code}`);
   const palMoved = await moved(pal, K.race, folder); await pick(pal);
   ok(palMoved && await inRoom(pal, code, 'onlineRoom'), 'K4: a friend on the current version opens the link, moves, and is in the store player’s room');
   ok(pal.loads === 1, `with one page load (${pal.loads})`);
   ok(await others(shop, 2) && shop.loads === 0 && await ranOn(pal) === folder, `every script of the friend’s page is the kept version’s (${await ranOn(pal)})`);
   ok(await pal.evaluate(c => location.search === `?go=online&room=${c}` && document.querySelector('link[rel=manifest]').href === location.origin + '/manifest.webmanifest', code), 'its address holds the way back, and installing it would install the game itself');
+  await pal.waitForFunction(() => !document.getElementById('boot') && !BK.app.wipe.active);
   await shot(pal, 'kept-room-friend'); await shot(shop, 'kept-room-store');
+  // The current page may know Watch links
+  // while the web archive corresponding to an older store release does not.
+  const supportsWatch = site => JSON.parse(readFileSync(join(site.dir, 'bundle.json'), 'utf8')).watchLinks;
+  if (apple && supportsWatch(N)) {
+    const viewer = await player('spectator', null, true);
+    await title(viewer); await screen(viewer, 'main');
+    await viewer.waitForFunction(() => BK.app.onlineState === 'ok');
+    await press(viewer, 'Online'); await ready(viewer);
+    await press(viewer, 'Watch a race'); await screen(viewer, 'onlineWatch');
+    await press(viewer, 'Watch friends'); await screen(viewer, 'onlineJoin');
+    for (const key of code) await viewer.locator('.ol-key').filter({ hasText: key }).first().tap();
+    if (supportsWatch(K)) {
+      const unseated = () => viewer.evaluate(c => {
+        const o = BK.app.online;
+        return o.room?.watching && !o.mine() && o.room.code === c && o.room.members.length === 2 && location.search === '?go=online&watch=' + c;
+      }, code);
+      ok(await moved(viewer, K.race, folder) && await screen(viewer, 'onlineWatching') && await unseated(), 'the viewer moves to the store game without taking a seat');
+      await viewer.reload();
+      ok(await screen(viewer, 'onlineWatching') && await unseated(), 'a reload keeps the same spectator role');
+      await viewer.getByRole('button', { name: 'Stop watching', exact: true }).tap();
+      ok(await screen(viewer, 'online') && await viewer.evaluate(() => !BK.app.online.room && !location.search.includes('watch=')), 'leaving clears the watch link');
+      await viewer.keyboard.press('Escape');
+      await viewer.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.menus?.screen?.spec.name === 'main');
+      ok(await version(viewer) === N.race, 'Back goes to the current game');
+    } else {
+      await viewer.waitForFunction(() => BK.app.online?.state === 'ready' && !!BK.app.online.notice);
+      ok(at(viewer) === '/play' && viewer.loads === 0 && await screen(viewer, 'online'), 'an older archive without watch links cannot turn a viewer into a driver');
+    }
+    ok(shop.loads === 0 && await others(shop, 2), 'watching leaves the store room and its drivers in place');
+    await viewer.context().close();
+  }
   // K26
   pal.loads = 0; await pal.reload();
   ok(await inRoom(pal, code, 'onlineRoom') && at(pal) === folder && pal.loads === 1, 'K26: a reload there is back in the room, with no tap');
   // they race, on the same files
+  let hostOnly = false;
+  if (apple) {
+    // A room can connect perfectly even though a rule in the submitted UI is being ignored.
+    await press(shop, 'Change rules'); await screen(shop, 'onlineRules');
+    const hostPick = shop.getByRole('button', { name: 'Host picks', exact: true });
+    hostOnly = await hostPick.isVisible();
+    if (hostOnly) await hostPick.click();
+    await shop.locator('.ol-cc [data-cc="100"]').click();
+    await pal.waitForFunction(host => {
+      const r = BK.app.online.room?.rules;
+      return r?.cc === 100 && (host ? r.pick === 'host' : r.pick !== 'host');
+    }, hostOnly, { timeout: 10000 });
+    ok(true, 'the joining browser receives the submitted game’s engine class and ' + (hostOnly ? 'host pick' : 'vote'));
+    await shop.waitForFunction(() => !BK.app.wipe.active);
+    await shot(shop, 'kept-rules-store');
+    await press(shop, 'Done'); await screen(shop, 'onlineRoom');
+  }
   for (const p of [shop, pal]) await p.evaluate(() => { BK.app.online.auto = true; });
-  await raceTogether(shop, pal);
+  await raceTogether(shop, pal, hostOnly);
   ok((await Promise.all([shop, pal].map(racing))).every(Boolean), 'the two race');
+  if (apple) ok((await Promise.all([shop, pal].map(p => p.evaluate(() => BK.race.track.id === 'silicon-valley' && BK.app.online.room.rules.cc === 100)))).every(Boolean),
+    'both players drive the chosen track at 100cc');
   const karts = await Promise.all([shop, pal].map(p => p.evaluate(() => { const kv = BK.app.session.race.karts; return kv.length; })));
   ok(karts.join() === '2,2' && await version(pal) === await version(shop), `on one version (${await version(shop)})`);
   await shot(pal, 'kept-race-friend'); await shot(shop, 'kept-race-store');
+  if (apple) {
+    // A second deployment while a frozen build and a mobile browser are driving.
+    const next = K.race === A.race ? make('newer', 'fit', 50) : A;
+    keep(next.dir, K.dir);
+    shop.loads = pal.loads = 0;   // K26 deliberately reloaded the friend's page
+    const time = await shop.evaluate(() => BK.race.time);
+    deploy(next);
+    ok(await serverHas(next.race) && await keeps(K.race), 'the new site still serves the frozen race');
+    await shop.waitForFunction(t => BK.race?.time > t + 1, time);
+    const together = await Promise.all([shop, pal].map(async p => await racing(p) && await version(p) === K.race));
+    ok(shop.loads === 0 && pal.loads === 0 && together.every(Boolean),
+      `a website deploy leaves both racers on the submitted game (reloads ${shop.loads}, ${pal.loads})`);
+    deploy(N); await serverHas(N.race);
+  }
   // K10, K9: the store player goes in the middle of it
   pal.loads = 0;
   await shop.evaluate(() => BK.app.online.leaveRace());
@@ -354,9 +439,22 @@ try {
   await shop.waitForFunction(() => BK.app.menus.screen?.spec.name === 'online', null, { timeout: 20000 });
   await shop.evaluate(c => BK.app.online.join(c), code); await pick(shop);
   ok(await inRoom(pal, code, 'onlineRoom') && await moved(pal, K.race, folder) && await pal.evaluate(() => BK.app.online.room.host === BK.app.online.you && !!BK.app.online.mine().racer), 'K5: a store player joins a browser’s room, and the host is back in it on their version, still the host');
-  await shop.evaluate(() => BK.app.online.leaveRoom());
+  await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
   ok(await moved(pal, N.race, '/play') && await inRoom(pal, code, 'onlineRoom') && pal.loads === 2, 'K9: they leave, and the room goes back by itself');
 
+  if (apple) {
+    await shop.evaluate(c => BK.app.online.join(c), code);
+    await pick(shop);
+    ok(await inRoom(shop, code, 'onlineRoom') && await inRoom(pal, code, 'onlineRoom'), 'both players rejoin before a restart');
+    const stopped = new Promise(r => server.once('exit', r)); server.kill('SIGINT'); await stopped;
+    server = startServer(); await serverUp();
+    await shop.waitForFunction(() => BK.app.online?.conn?.ready && !BK.app.online.room && BK.app.menus.screen?.spec.name === 'online', null, { timeout: 60000 });
+    ok(shop.loads === 0 && await version(shop) === K.race, 'a server restart returns the submitted build to the hub without a reload');
+    code = await friendsRoom(shop);
+    ok(await inRoom(shop, code, 'onlineRoom'), 'the submitted build can immediately host again');
+    await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+    await pal.context().close();
+  } else {
   // K28: the store player is gone again before the host's page has left
   await pal.route('**' + folder + 'vendor/three/build/three.core.js', async r => { await new Promise(t => setTimeout(t, 2500)); await r.continue().catch(() => {}); });
   await pal.waitForTimeout(500); pal.loads = 0;
@@ -444,7 +542,8 @@ try {
   await shop2.context().close();
 
   // K23: a file of the kept version is missing. Friends are told; strangers get a race without it
-  const hidden = join(N.dir, folder, 'src/race/kart.js');
+  // The offline shell does not name this essential multiplayer dependency.
+  const hidden = join(N.dir, folder, 'src/net/codec.js');
   renameSync(hidden, hidden + '.gone');
   const lost = await player('lost');
   await title(lost, `?room=${code}`);
@@ -513,6 +612,8 @@ try {
   await shot(shop, 'update-needed');
   keep(N.dir, K.dir); await keeps(K.race);
   await shop.keyboard.press('Escape'); await screen(shop, 'main'); await press(shop, 'Online'); await ready(shop);
+
+  }
 
   // Safari there and back
   code = await friendsRoom(shop);

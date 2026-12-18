@@ -226,11 +226,11 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
     public Task SendBinary(byte[] data) => Ws.SendAsync(data, WebSocketMessageType.Binary, true, CancellationToken.None);
 
     /// <summary>The same player on a new page that says whether it drives its karts (docs/online-protocol.md, "Ownership").</summary>
-    public async Task<Gamer> NewPage(TestApp app, bool drive)
+    public async Task<Gamer> NewPage(TestApp app, bool drive, bool clearName = false)
     {
         var g = new Gamer(Id, Cookie) { Ws = await app.OpenSocket(Cookie) };
         _ = Task.Run(g.ReceiveLoop);
-        await g.Send(new { t = "hello", proto = 1, build = "test", drive });
+        await g.Send(new { t = "hello", proto = 1, build = "test", drive, clearName });
         await g.Next("welcome");
         return g;
     }

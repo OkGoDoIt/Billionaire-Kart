@@ -47,6 +47,11 @@ if (!P.native && P.os === 'android') addEventListener('pointerup', () => {
 P.state({ screen: 'controller' });
 P.backHandling(true);
 P.on('back', pad.back);
+P.on('services', d => {
+  if (typeof d.communicationRestricted !== 'boolean' || d.communicationRestricted === P.communicationRestricted) return;
+  P.communicationRestricted = d.communicationRestricted;
+  pad.refreshName();
+});
 notify('app.ready');
 
 /* ---------- statistics (docs/analytics.md) ---------- */
@@ -65,7 +70,7 @@ const begin = async () => {
     phone.setGasLeft(appSave.settings.gasLeft);
     tally.savedChoice(appSave.settings.statistics);
     if (edited) appSave.roomName = phone.name;
-    else if (appSave.roomName) phone.rename(appSave.roomName.slice(0, 16));
+    else if (!P.communicationRestricted && appSave.roomName) phone.rename(appSave.roomName.slice(0, 16));
     tally.askApp();
   }
   return tally;

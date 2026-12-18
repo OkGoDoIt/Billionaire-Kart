@@ -84,6 +84,40 @@ try {
   await page.evaluate(async () => {
     engine.music(null); engine.stopLoops(); await engine.ctx.close();
   });
+  // WebKit without navigator.audioSession uses a silent media element to claim playback.
+  // Exercise the bridge too. iOS returns to the foreground before the scene becomes active.
+  await page.reload();
+  await page.evaluate(async () => {
+    Object.defineProperties(navigator, { userAgent: { value: 'iPhone' }, audioSession: { value: undefined } });
+    let receive;
+    window.BKShell = { v: 1, platform: 'ios', caps: ['audioMix'], otherAudio: true, listen(fn) { receive = fn; }, post() {} };
+    const { AudioEngine } = await import('/src/audio/audio.js');
+    const { default: P } = await import('/src/platform/platform.js');
+    const a = new AudioEngine({ settings: { music: .7, sfx: .9 } });
+    P.on('pause', () => a.suspend());
+    P.on('resume', () => a.resumeIfAllowed());
+    const tell = (ev, data) => receive({ v: 1, ev, data });
+    let playing = false;
+    HTMLMediaElement.prototype.play = async () => { playing = true; };
+    HTMLMediaElement.prototype.pause = () => { playing = false; };
+    a.unlock();
+    if (playing) throw Error('launch interrupted the player’s podcast');
+    tell('audio.otherPlaying', { on: false });
+    if (!playing) throw Error('the game stayed silent after the podcast ended');
+    tell('app.pause', { reason: 'inactive' });
+    tell('app.pause', { reason: 'background' });
+    tell('app.resume', { reason: 'background' });
+    if (playing || !a.asleep) throw Error('the game resumed while the scene was still inactive');
+    tell('audio.otherPlaying', { on: true });
+    tell('app.resume', { reason: 'inactive' });
+    a.unlock();
+    if (playing || a.asleep) throw Error('resuming the game disrupted the player’s own music');
+    tell('audio.otherPlaying', { on: false });
+    if (!playing) throw Error('playback did not return');
+    tell('audio.otherPlaying', { on: true });
+    if (playing) throw Error('starting a podcast left the silent loop running');
+    await a.ctx.close();
+  });
   assert.deepEqual(errors, []);
   console.log('audio-check: ok');
 } finally {

@@ -96,6 +96,39 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     ok(erase[0] === 0 && erase[1] === 1, 'a failed deletion leaves queued times alone and a successful deletion forgets them');
     await clean(c, 'boards signed out');
   }
+  // Restrictions apply before sign-in, to a cold invitation and to changes while the app is open.
+  {
+    const flags = { multiplayerRestricted: true, communicationRestricted: true };
+    const c = await open({ phone: true, shell: { mode: 'bundled', caps: CAPS, more: flags, replies: status({ signedIn: false, ...flags }) } });
+    await toMain(c.page);
+    const restricted = await c.page.evaluate(async () => {
+      const A = BK.app, { roomNameOf } = await import('/src/platform/rooms.js');
+      A.save.roomName = 'Saved nickname';
+      await A.goOnline({ room: 'BCDF' });
+      return !A.online && document.querySelector('.main-nav .c4')?.hidden && !roomNameOf(A.save);
+    });
+    ok(restricted, 'Screen Time prevents a direct invite from opening multiplayer, even when signed out');
+    const limits = (multi, names) => c.page.evaluate(([multiplayerRestricted, communicationRestricted]) =>
+      window.__deliver({ v: 1, ev: 'services.changed', data: { multiplayerRestricted, communicationRestricted } }), [multi, names]);
+    await limits(false, true);
+    await c.page.waitForFunction(() => !document.querySelector('.main-nav .c4')?.hidden);
+    const privateRoom = await c.page.evaluate(async () => {
+      const A = BK.app, { Online } = await import('/src/ui/online.js');
+      const o = A.online = new Online(A), sent = [];
+      o.conn = { you: 'me', send: m => sent.push(m), close() {} };
+      o.names.set('other', { name: 'Their nickname', handle: null });
+      o.join('BCDF');
+      return !sent[0].name && o.nameOf('other', { public: false }) !== 'Their nickname';
+    });
+    ok(privateRoom, 'communication limits keep both saved and incoming nicknames out of a friends room');
+    await limits(true, true);
+    await c.page.waitForFunction(() => !BK.app.online.conn && document.querySelector('.main-nav .c4')?.hidden);
+    await limits(false, false);
+    await c.page.waitForFunction(() => !document.querySelector('.main-nav .c4')?.hidden);
+    ok(await c.page.evaluate(async () => (await import('/src/platform/rooms.js')).roomNameOf(BK.app.save) === 'Saved nickname'),
+      'a change in restrictions closes an active connection without deleting the saved name');
+    await clean(c, 'Screen Time');
+  }
   // a browser has none of it
   {
     const c = await open({});

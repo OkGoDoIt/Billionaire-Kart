@@ -157,6 +157,7 @@ export class TouchControls {
   /** Once per frame: turn thumbs into driving input, and reflect the kart's state in the controls. */
   sync(dt = 0) {
     const k = this.kart, t = this.t, $ = this.$, race = k.race, tilt = this.input.tilt;
+    if (!t.active) return;   // On the TV, the controller owns acceleration and tricks.
     // pedal
     if (this.pedal && !this.braking) this.gasT = GAS_GRACE; else if (this.braking) this.gasT = 0; else this.gasT -= dt;   // braking is not a lift: no gas leaks out after it
     t.brake = this.braking ? 1 : 0;
@@ -205,7 +206,12 @@ export class TouchControls {
   }
   setVisible(v) { this.root.classList.toggle('hidden', !v); if (!v) { this._let(); this.rest(); } }
   /** The game is on another screen (Play on TV): no controls on it until it comes back to this one. */
-  setAway(away) { this.root.classList.toggle('away', !!away); if (away) this._let(); }
+  setAway(away) {
+    this.root.classList.toggle('away', !!away);
+    this.t.active = !away;
+    this.flickSeq = this.input.motion.seq;
+    if (away) this._let();
+  }
   /** Put the stick and the pedal back where the stylesheet rests them. */
   rest(control) {
     for (const e of control ? [control] : [this.$.stick, this.$.pedal]) {

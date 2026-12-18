@@ -4,7 +4,8 @@
    Usage: node tools/sim.mjs [--track id] [--races n] [--cc 150] [--level normal] [--quick] [--verbose]
           [--seed n]     another repeatable set of fields and race seeds (default 0, the usual set)
           [--balance]    shipping tracks only, then a table of average finish and win rate per racer
-                         (issue 85: node tools/sim.mjs --balance --races 30 is 240 races)
+          [--rotate]     with --balance, give each racer each grid position and AI form once per full roster
+                         (node tools/sim.mjs --balance --rotate --races 32 runs two complete rotations per track)
           [--trial]      a solo Time Trial on each shipping track (or --track id) by the game's autopilot (the 'hard'
                          AI driving the player's kart, with the Time Trial's three boosts), once with every racer at
                          --cc (default 150); prints each track's fastest run and the leaderboard floor it gives
@@ -22,7 +23,7 @@ await takeSlot('sim');   // a few heavy jobs at a time on this machine: see slot
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) { const k = a.slice(2); opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; } }
 if (opt.trial) {
-  const { TRACKS } = await import('../src/content/tracks.js'), cc = +(opt.cc || 150), floors = {};
+  const { TRACKS } = await import('./tracks.mjs'), cc = +(opt.cc || 150), floors = {};
   let missing = 0;
   for (const def of opt.track ? TRACKS.filter(t => t.id === opt.track) : TRACKS) {
     const track = new Track(def);
@@ -59,9 +60,14 @@ for (const id of trackIds) {
   const agg = { laps: [], finish: [], rescues: 0, hits: 0, items: {}, draws: Array.from({ length: 8 }, () => ({})), stuck: 0, drifts: 0, boosts: 0, wall: 0, cuts: {}, winByStat: {}, nan: 0, dnf: 0, spread: [], lead: 0 };
   const t0 = performance.now(); let simT = 0;
   for (let r = 0; r < races; r++) {
-    const rng = makeRng(1000 + r * 77 + seed);
-    const field = rng.shuffle(RACERS.slice()).slice(0, 8);
-    const race = new Race({ track, cc, seed: 500 + r + seed, entries: field.map(racer => ({ racer, player: -1, level })) });
+    // Reusing the same random fields on every track can give one racer the strongest
+    // rival and another the same weak form all day. Hold the draw fixed for a full
+    // rotation, then reshuffle for a different set of opponents and a new rival.
+    const rotate = opt.balance && opt.rotate;
+    const draw = rotate ? trackIds.indexOf(id) * 7919 + Math.floor(r / RACERS.length) : r;
+    const roster = makeRng(1000 + draw * 77 + seed).shuffle(RACERS.slice());
+    const field = rotate ? Array.from({ length: 8 }, (_, i) => roster[(i + r) % roster.length]) : roster.slice(0, 8);
+    const race = new Race({ track, cc, seed: 500 + draw + seed, entries: field.map(racer => ({ racer, player: -1, level })) });
     let steps = 0; const maxSteps = 60 * 60 * 6;
     while (race.state !== 'done' && steps < maxSteps) {
       race.step(DT); steps++;

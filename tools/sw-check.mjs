@@ -25,7 +25,7 @@
    The fixture serves changed bytes from memory. Source assets are untouched.
    Usage: node tools/sw-check.mjs [--out dir] */
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,9 +48,17 @@ const origBytes = await readFile(assetPath), donorBytes = await readFile(join(RO
 const H_ORIG = sha(origBytes), H_NEW = sha(donorBytes);
 if (H_ORIG === H_NEW) { console.error('sw-check: donor art is identical to the asset; pick another donor'); process.exit(1); }
 
-const HOST = 'swtest.localhost', PORT = 8931, ORIGIN = `http://${HOST}:${PORT}`;
-const PREFIX = '/Billionaire-Kart/', GAME = ORIGIN + PREFIX;
-let replacement = false, disconnected = false;
+const HOST = 'swtest.localhost', PREFIX = '/Billionaire-Kart/';
+const dynamic = ['admin', 'admin/settings', 'api/app', 'api/rooms/news?wait=1', 'healthz', 's/ABC.jpg', 'r/BCDF.jpg', 'version.txt', 'race.txt', 'bundle.json'];
+const uncached = [...dynamic, 'src/transient.js', 'src/request-private.js', 'src/authorized.js'];
+// The stamped site lists the game files. Include a missing picture and ensure
+// neither it nor a missing manifest on localhost prevents installation.
+const art = ['assets/items/missing.webp'];
+for (const dir of ['portraits', 'faces', 'items', 'ui', 'tracks']) {
+  for (const file of await readdir(join(ROOT, 'assets', dir))) if (file.endsWith('.webp')) art.push(`assets/${dir}/${file}`);
+}
+const manifest = JSON.stringify({ files: Object.fromEntries(art.map(path => [path, ['fixture', 1]])) });
+let replacement = false, disconnected = false, rootBundleReads = 0;
 const KEPT = 'v/aaaaaaaaaaaaaa/', asked = [];
 const HARNESS = `<!doctype html><meta charset="utf-8"><title>sw-check</title>
 <style>html,body{margin:0;height:100%;background:#111}img{width:100%;height:100%;object-fit:cover;display:block}
@@ -85,7 +93,20 @@ const server = http.createServer(async (req, res) => {
   if (disconnected) { req.socket.destroy(); return; }
   if (path === '/neighbor/sw.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end('self.addEventListener("install",e=>e.waitUntil(self.skipWaiting()));'); return; }
   if (path === '/neighbor/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<title>Sibling app</title>'); return; }
-  if (!path.startsWith(PREFIX)) { res.writeHead(404); res.end(); return; }
+  // The root scope mirrors production, the nested one the previous site.
+  const relative = path.startsWith(PREFIX) ? path.slice(PREFIX.length) : path.slice(1);
+  if (path === PREFIX + 'sw.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript' });
+    res.end("const __BK_BUILD__ = 'fixture';\n" + await readFile(join(ROOT, 'sw.js'), 'utf8')); return;
+  }
+  if (path === '/bundle.json') rootBundleReads++;
+  if (path === PREFIX + 'bundle.json' && req.headers.host.startsWith('localhost:')) {
+    res.writeHead(404); res.end(); return;
+  }
+  if (uncached.includes(relative + new URL(req.url, 'http://x').search)) {
+    res.writeHead(200, { 'Cache-Control': relative === 'src/transient.js' ? 'private, no-store' : 'no-cache' });
+    res.end(path === PREFIX + 'bundle.json' ? manifest : 'fresh'); return;
+  }
   if (path.startsWith(PREFIX + KEPT)) {
     const file = path.slice((PREFIX + KEPT).length); asked.push(file);
     const body = file === 'bundle.json' ? JSON.stringify({ files: { 'src/core/util.js': [sha(await readFile(join(ROOT, 'src/core/util.js'))), 1], 'src/core/ghost.js': [sha('of another time'), 1] } }) : 'export const from = "the kept version";';
@@ -93,7 +114,8 @@ const server = http.createServer(async (req, res) => {
   }
   if (path === PREFIX + '__swcheck.html') { res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }); res.end(HARNESS); return; }
   try {
-    let p = normalize(join(ROOT, decodeURIComponent(path.slice(PREFIX.length)))); if (p === ROOT || p === ROOT + '/') p = join(ROOT, 'index.html');
+    let p = normalize(join(ROOT, decodeURIComponent(relative))); if (p === ROOT || p === ROOT + '/') p = join(ROOT, 'index.html');
+    if (!p.startsWith(ROOT + '/')) { res.writeHead(404); res.end(); return; }
     const d = replacement && p === assetPath ? donorBytes : await readFile(p);
     res.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream', 'Cache-Control': 'max-age=0, must-revalidate' });
     res.end(d);
@@ -104,7 +126,8 @@ const fails = [];
 const check = (what, ok) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`); if (!ok) fails.push(what); };
 let browser;
 try {
-  await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const PORT = server.address().port, ORIGIN = `http://${HOST}:${PORT}`, GAME = ORIGIN + PREFIX;
   // This machine sets proxy env vars, and the headless Chromium takes its proxy from them: the stand-in
   // hostname is not in no_proxy, so with the env inherited the browser sends the local test origin to
   // the egress proxy and gets an empty response (the local server never sees the request). Stripping
@@ -121,6 +144,26 @@ try {
   page.on('pageerror', e => console.log('warn  pageerror (game boot, not under test): ' + e.message));
 
   await page.goto(ORIGIN + '/neighbor/');
+  const seed = async (p, scope) => p.evaluate(async ({ scope, paths }) => {
+    const cache = await caches.open('billionaire-kart:' + scope);
+    for (const path of paths) await cache.put(scope + path, new Response('expired'));
+  }, { scope, paths: dynamic });
+  const verify = async (p, scope) => {
+    const result = await p.evaluate(async ({ scope, paths, bundle }) => {
+      const cache = await caches.open('billionaire-kart:' + scope);
+      const stored = async () => (await cache.keys()).filter(r => paths.some(path => r.url === scope + path)).length;
+      const before = await stored();
+      const replies = await Promise.all(paths.map(async path => {
+        const opts = path === 'src/request-private.js' ? { cache: 'no-store' }
+          : path === 'src/authorized.js' ? { headers: { Authorization: 'fixture' } } : {};
+        return (await fetch(scope + path, opts)).text();
+      }));
+      return { before, after: await stored(), fresh: replies.every((s, i) => s === (paths[i] === 'bundle.json' ? bundle : 'fresh')) };
+    }, { scope, paths: uncached, bundle: scope === GAME ? manifest : 'fresh' });
+    check(`${new URL(scope).pathname} removes old private replies and never stores live, authenticated or no-store responses`,
+      !result.before && !result.after && result.fresh);
+  };
+  await seed(page, GAME);
   await page.evaluate(async () => {
     await navigator.serviceWorker.register('/neighbor/sw.js');
     await navigator.serviceWorker.ready;
@@ -132,6 +175,7 @@ try {
   const first = await ctx.newPage();
   await first.goto(GAME, { waitUntil: 'load', timeout: 90000 });
   await first.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.endsWith('/Billionaire-Kart/sw.js'), null, { timeout: 45000 });
+  await verify(first, GAME);
   const isolation = await first.evaluate(async () => {
     const cache = await caches.open('billionaire-kart:' + new URL('./', location.href).href);
     const read = async (name, url) => (await (await caches.open(name)).match(url))?.text();
@@ -160,7 +204,7 @@ try {
   const offline = await cold.evaluate(async () => {
     const module = await fetch('src/main.js'), missing = await fetch('src/never-downloaded.js').then(r => r.headers.get('content-type'), () => 'network error');
     const oldArt = await (await fetch('assets/old.webp')).text();
-    return { oldArt, type: module.headers.get('content-type'), missing, menu: document.querySelector('nav')?.innerText };
+    return { oldArt, type: module.headers.get('content-type'), missing, menu: document.querySelector('nav')?.innerText, shell: typeof SHELL !== 'undefined' && SHELL.includes('src/main.js') };
   });
   const dead = await cold.evaluate(async () => {
     const { TRACKS, loadTrack } = await import('./src/content/tracks.js'), out = [];
@@ -169,10 +213,22 @@ try {
   });
   check('every track loads offline after one visit' + (dead.length ? ': ' + dead.join(', ') : ''), !dead.length);
   check('first-visit offline relaunch renders the playable menu', !bootErrors.length && offline.menu?.includes('Grand Prix'));
+  check('the offline startup list itself loads on the first return', offline.shell);
   check('an offline cache hit survives a failed background refresh', offline.oldArt === 'old art');
   check('offline JS retains its MIME type; missing module cannot receive the HTML shell', offline.type === 'text/javascript' && offline.missing === 'network error');
-  await cold.waitForFunction(()=>!document.querySelector('.wipe.on'));
+  await cold.waitForFunction(() => !document.getElementById('boot') && !BK.app.wipe.active);
   await cold.screenshot({path:join(out,'00-offline-menu.jpg'),type:'jpeg',quality:87});
+  await cold.locator('.main-nav .btn.c3').click();
+  await cold.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers' && !BK.app.wipe.active);
+  const portraits = await cold.evaluate(async () => {
+    const cards = [...document.querySelectorAll('.racer-tile img')];
+    await Promise.allSettled(cards.map(img => img.decode()));
+    return cards.length && cards.every(img => img.naturalWidth);
+  });
+  check('the first cold offline player can see every racer portrait', portraits);
+  const offlineArt = await cold.evaluate(async paths => Promise.all(paths.map(async path => fetch(path).then(r => r.ok, () => false))), art);
+  check('a missing optional image leaves the other menu, racer, and item art available offline', !offlineArt[0] && offlineArt.slice(1).every(Boolean));
+  await cold.screenshot({path:join(out,'00-offline-racers.jpg'),type:'jpeg',quality:87});
   disconnected = false; await ctx.setOffline(false); await cold.close();
   const probePage = await ctx.newPage();
   // Local development unregisters only the game at this exact scope.
@@ -233,6 +289,22 @@ try {
   disconnected = true; await ctx.setOffline(true);
   await probePage.goto(GAME + KEPT + '?go=online&room=BCDF', { waitUntil: 'load' });
   check('with no connection, a kept version\'s address leads to the game on this device', await probePage.waitForFunction(() => window.BK?.app?.menus?.screen && location.pathname.endsWith('/play'), null, { timeout: 60000 }).then(() => true, () => false));
+  await ctx.close();
+
+  disconnected = false;
+  const site = await browser.newContext(), root = await site.newPage();
+  await root.goto(ORIGIN + '/neighbor/');
+  await seed(root, ORIGIN + '/');
+  await root.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+  await root.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + '/sw.js');
+  check('an unstamped site installs without asking for the absent manifest', rootBundleReads === 0);
+  await verify(root, ORIGIN + '/');
+  disconnected = true; await site.setOffline(true);
+  check('offline cannot replay live state, player information or a shared picture', await root.evaluate(async paths =>
+    (await Promise.all(paths.map(path => fetch('/' + path).then(() => false, () => true)))).every(Boolean), uncached));
+  await root.goto(ORIGIN + '/?app=1', { waitUntil: 'load' });
+  check('installed game opens /play offline from the site root and keeps its query', await root.waitForFunction(() =>
+    location.pathname === '/play' && location.search === '?app=1' && window.BK?.app?.menus?.screen, null, { timeout: 60000 }).then(() => true, () => false));
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.close();

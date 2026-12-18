@@ -12,6 +12,9 @@ final class AudioWatch {
     /// The system's answer, the timer, and where the notices come from; the tests put their own here.
     private let read: () -> Bool
     private let later: (TimeInterval, DispatchWorkItem) -> Void
+    private let notices: NotificationCenter
+    private var observers: [NSObjectProtocol] = []
+    private var inFront = false
     private var next: DispatchWorkItem?
     static let every: TimeInterval = 2
 
@@ -20,17 +23,25 @@ final class AudioWatch {
          notices: NotificationCenter = .default) {
         self.read = read
         self.later = later
+        self.notices = notices
         others = read()
         log("at launch")
-        notices.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+        observers.append(notices.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             if AudioWatch.unplugged(n.userInfo) { self?.onUnplugged?() }
-        }
+        })
+        // A headset can start another app's music without the player ever leaving the game.
+        observers.append(notices.addObserver(forName: AVAudioSession.silenceSecondaryAudioHintNotification, object: nil, queue: .main) { [weak self] _ in
+            if let self, self.inFront { self.check() }
+        })
     }
+
+    deinit { observers.forEach(notices.removeObserver) }
 
     /// The app is in front, or on its way there. Called before the page hears of it: once the game's own sound starts, whatever
     /// began to play meanwhile would stop. From here on, for as long as something plays, look whether it still does. That
     /// also puts a wrong answer right: the game's own sound does not count as soon as it mixes.
     func look() {
+        inFront = true
         check()
         log("in front")
     }
@@ -59,6 +70,7 @@ final class AudioWatch {
 
     /// The app left the front.
     func rest() {
+        inFront = false
         next?.cancel()
         next = nil
     }

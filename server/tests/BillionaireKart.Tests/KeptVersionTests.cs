@@ -443,6 +443,73 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         Assert.Equal(room, await Find(await Mover()));     // and nobody is sent into the middle of that race while others are about
     }
 
+    [Fact]
+    public async Task A_held_seat_cannot_bring_a_newer_racer_into_a_kept_build()
+    {
+        var host = await Mover();
+        var code = await Create(host, "murdoch");
+        await Drop(host);
+        // Nobody online needs to change versions. The returning host is already on the store build.
+        var store = await Store();
+        await Join(store, code, "sam");
+        host = await Back(host, Kept);
+        var room = await host.Room(r => Here(r, host));
+        Assert.Equal(code, room.Str("code"));
+        Assert.True(room.MemberOf(host.Id).IsNull("racer"));
+        await host.Send(new { t = "racer", id = "elon" });
+        await host.Room(r => r.MemberOf(host.Id).Str("racer") == "elon");
+        await host.StartWithVote(store, "silicon-valley");
+        room = await host.Room(r => r.Str("phase") == "race");
+        Assert.Equal("elon", room.SlotOf(host.Id).Str("racer"));
+    }
+
+    [Theory]
+    [InlineData("138aa968b1666d", true)]   // 1980 still shows “Host picks”
+    [InlineData("1e378dd726a393", false)]  // 1994 always votes
+    public async Task The_registered_game_sets_the_track_choice_and_the_catalog_even_after_a_site_rollback(string version, bool legacy)
+    {
+        await app.Deploy(version, version);
+        var host = await Store(version);
+        var guest = await Mover(version);
+        await Join(guest, await Create(host), "sam");
+        await host.Room(r => r.MemberOf(guest.Id).Str("racer") == "sam");
+        await host.Send(new { t = "rules", rules = new { cc = "100" } });
+        Assert.Equal("bad", (await host.Next("err")).Str("code"));
+        await host.Send(new { t = "rules", rules = new { cc = 100, pick = "host" } });
+        var room = await guest.Room(r => r.GetProperty("rules").Int("cc") == 100);
+        Assert.Equal(legacy ? "host" : "vote", room.GetProperty("rules").Str("pick"));
+        await host.Send(new { t = "start" });
+        await host.Room(r => r.Str("phase") == "track");
+        await host.Send(new { t = "track", id = "davos" });  // newer than the test catalog
+        Assert.Equal("bad", (await host.Next("err")).Str("code"));
+        await host.Send(new { t = "track", id = "silicon-valley" });
+        if (!legacy)
+        {
+            await guest.Room(r => r.Str("phase") == "track" && r.MemberOf(host.Id).Str("track") == "silicon-valley");
+            await guest.Send(new { t = "track", id = "silicon-valley" });
+        }
+        var race = (await guest.Room(r => r.Str("phase") == "race")).GetProperty("race");
+        Assert.Equal("silicon-valley", race.Str("trackId"));
+        Assert.DoesNotContain(race.Arr("slots"), s => s.Str("racer") == "murdoch");
+    }
+
+    [Fact]
+    public async Task An_empty_track_pool_leaves_the_room_usable_on_its_store_version()
+    {
+        var a = await Store();
+        var b = await Store();
+        await Join(b, await Create(a), "sam");
+        await a.Room(r => r.MemberOf(b.Id).Str("racer") == "sam");
+        await app.UseSettings(new() { ["Tracks"] = "davos" });   // added after this store build
+        await a.StartWithVote(b, "random");
+        await a.Room(r => r.Str("phase") == "track");
+        await a.Room(r => r.Str("phase") == "lobby");
+        await b.Room(r => r.Str("phase") == "lobby");
+        await app.UseSettings();
+        await a.StartWithVote(b, "silicon-valley");
+        Assert.Equal("silicon-valley", (await a.Room(r => r.Str("phase") == "race")).GetProperty("race").Str("trackId"));
+    }
+
     /// <summary>Rule 8: a track or a racer added since is not in a kept version.</summary>
     [Fact]
     public async Task A_room_on_a_kept_version_has_the_tracks_and_racers_of_its_day()
@@ -475,7 +542,10 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         await host.Send(new { t = "rules", rules = new { mode = "cup", cup = "offshore", cpus = true } });
         await host.Room(r => r.GetProperty("rules").Str("cup") == "offshore" && r.Arr("members").All(m => m.Str("racer") != null));
         await host.Send(new { t = "start" });
-        var race = (await host.Room(r => r.Str("phase") == "race")).GetProperty("race");
+        var cup = await host.Room(r => r.Str("phase") == "race");
+        var race = cup.GetProperty("race");
+        Assert.DoesNotContain(race.Str("trackId"), TestApp.NotKept);
+        Assert.Equal(race.Str("trackId"), cup.GetProperty("cupState").Arr("tracks").First().GetString());
         Assert.DoesNotContain(race.Arr("slots"), s => s.Str("racer") == "murdoch");
 
         var waiting = await Store();

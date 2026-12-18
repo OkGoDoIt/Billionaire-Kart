@@ -215,7 +215,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         if (!conn.HasSaidHello)
         {
             if (t != "hello") { conn.SendText("""{"t":"err","code":"bad"}"""); return; }
-            int proto = msg.TryGetProperty("proto", out var pp) && pp.TryGetInt32(out var pv) ? pv : 0;
+            int proto = msg.TryGetProperty("proto", out var pp) && pp.ValueKind == JsonValueKind.Number && pp.TryGetInt32(out var pv) ? pv : 0;
             if (proto < Wire.MinProto || proto > Wire.Proto)
             {
                 conn.SendText("""{"t":"old"}""");
@@ -256,7 +256,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             Volatile.Write(ref conn.HeardAt, now);
             if (_draining) SendBye(conn, now);
             if (MemberOf.TryGetValue(id, out var seat))
-                await WithRoom(seat, r => { if (r.Find(id) is Member m) r.Attach(m, conn, now); return Task.CompletedTask; });
+                await WithRoom(seat, r => { if (r.Find(id) is Member m) r.Attach(m, conn, now, clearName: Flag(msg, "clearName") == true); return Task.CompletedTask; });
             return;
         }
 
@@ -312,7 +312,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             case "near":   // Nearby.cs
                 if (Flag(msg, "look") is bool look) { conn.LooksNear = look; conn.NearTold = null; if (look) await Nearby.TellAsync(this, conn, now); }
                 if (Flag(msg, "show") is bool show && MemberOf.TryGetValue(id, out var shown))
-                    await WithRoom(shown, r => { r.ShowNear(id, show ? conn.Network : null); return Task.CompletedTask; });
+                    await WithRoom(shown, r => { r.ShowNear(conn, show); return Task.CompletedTask; });
                 return;
         }
 
@@ -338,8 +338,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                     if (msg.TryGetProperty("e", out var e)) r.RelayEvent(id, e);
                     break;
                 case "finish":
-                    if (msg.TryGetProperty("slot", out var sp) && sp.TryGetInt32(out var slot) &&
-                        msg.TryGetProperty("time", out var tm) && tm.TryGetDouble(out var time))
+                    if (msg.TryGetProperty("slot", out var sp) && sp.ValueKind == JsonValueKind.Number && sp.TryGetInt32(out var slot) &&
+                        msg.TryGetProperty("time", out var tm) && tm.ValueKind == JsonValueKind.Number && tm.TryGetDouble(out var time))
                         await r.FinishAsync(id, slot, time, now);
                     else conn.SendText("""{"t":"err","code":"bad"}""");
                     break;
@@ -458,24 +458,36 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
     {
         string? error = "no_race";
         MemberOf.TryGetValue(c.PlayerId, out var current);
+        // Only a browser which asked for this can move. No seat, reservation or room
+        // change: the page on the retained version must ask to watch in its own right.
+        bool follow = current == null && c.Moves == Moves.Any && Flag(msg, "follow") == true;
+        string? Hint(Room room) => follow && room.WatchVersion is { } race && race != Version.Current && Version.Kept.ContainsKey(race)
+            ? JsonSerializer.Serialize(new { t = "watchMove", code = room.Code, race }, RoomView.Json) : null;
         if (msg.TryGetProperty("code", out _))
         {
             if (Str(msg, "code")?.Trim().ToUpperInvariant() is not { } code || !Rooms.TryGetValue(code, out var room)) return "no_room";
             if (current != null && current != room) return "bad";
-            await WithRoom(room, async r => error = await r.WatchAsync(c, now));
+            await WithRoom(room, async r =>
+            {
+                error = await r.WatchAsync(c, now);
+                if (error == "version" && Hint(r) is { } hint) { c.SendText(hint); error = null; }
+            });
             return error;
         }
         if (current != null) return "bad";
         // No code discovers only live public races. Room capacity applies to drivers alone.
+        string? fallback = null;
         foreach (var room in Rooms.Values.Where(r => r.IsPublic))
         {
             await WithRoom(room, async r =>
             {
-                if (r.RacingOn(c.Version) && r.Members.Any(m => r.Playing(m, now) && m.Conn!.IsActive(now)))
-                    error = await r.WatchAsync(c, now);
+                if (r.Phase != Phase.Race || !r.Members.Any(m => r.Playing(m, now) && m.Conn!.IsActive(now))) return;
+                if (r.RacingOn(c.Version)) error = await r.WatchAsync(c, now);
+                else fallback ??= Hint(r);   // prefer a race already on the viewer's version
             });
             if (error == null) return null;
         }
+        if (fallback != null) { c.SendText(fallback); return null; }
         return "no_race";
     }
 

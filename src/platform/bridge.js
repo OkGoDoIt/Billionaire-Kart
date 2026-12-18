@@ -94,11 +94,11 @@ function receive(text) {
 }
 
 // The shell can flush audio changes as soon as we listen, before the title creates its audio engine.
-// Keep the latest state. Android handles calls and unplugged headphones itself. A return from
-// the background does not end a call, so each outstanding pause needs its own matching resume.
+// Keep the latest state. Returning from the background does not end a call or make an iOS
+// scene active yet. Each outstanding pause needs its own matching resume.
 export const audioState = { other: has('audioMix') && shell.otherAudio === true, holds: new Set() };
 if (has('audioMix')) on('audio.otherPlaying', d => { audioState.other = d.on === true; });
-if (shell?.platform === 'android') {
+if (shell?.platform === 'android' || shell?.platform === 'ios') {
   on('app.pause', d => { if (d.reason === 'inactive' || d.reason === 'background') audioState.holds.add(d.reason); });
   on('app.resume', d => audioState.holds.delete(d.reason));
 }

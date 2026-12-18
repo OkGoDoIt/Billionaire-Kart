@@ -203,11 +203,11 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
 
     /// Another window or app took the keyboard, or gave it back: a race pauses, as in the desktop app.
     private func focus(_ on: Bool) {
+        if on { services.refresh() }
         bridge.send(event: on ? "app.resume" : "app.pause", data: ["reason": "blur"])
         guard on else { return blurredAt = Date() }
         if asking == nil { loader.cameToForeground(after: blurredAt.map { Date().timeIntervalSince($0) } ?? 0) }
         blurredAt = nil
-        services.refresh()
     }
 
     private func seen(_ on: Bool) {

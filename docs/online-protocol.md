@@ -111,7 +111,7 @@ Client to server is marked →, server to client ←.
 
 ### Connecting
 
-- → `{t:"hello", proto, build, race, move?, to?}` first message.
+- → `{t:"hello", proto, build, race, move?, to?, clearName?}` first message. A client can send `clearName:true` to remove a nickname from a held seat before the room sees the player reconnect. Omission preserves the old name.
 - ← `{t:"welcome", you: playerId, now}` or `{t:"old", race?, at?}`.
 - → `{t:"ping", c: localMs}` ← `{t:"pong", c, now}`.
 - ← `{t:"presence", online, waiting, racing, available, waitSeconds, waitSamples}` in the Online menu and public lobby, on change (checked once a second) and about every five seconds otherwise. Missing fields on older servers mean unknown.
@@ -143,6 +143,7 @@ Shutdown, in order:
 
 - → `{t:"watch"}` from Online finds a compatible public race with someone racing, even a full one. Otherwise the answer is `no_race`. It never looks in friends' rooms.
 - → `{t:"watch", code}` watches that room in any phase. In a friends' lobby even the last driver can switch to watching. Watching cannot change the room's version.
+- A browser on the main site with no seat can include `follow:true` in either request. When a compatible race isn't available and a matching room runs a kept version, ← `{t:"watchMove", code, race}` offers that version without reserving anything. If its `bundle.json` advertises `watchLinks:true`, only the viewer moves to `/v/<race>/?go=online&watch=<code>` and sends `watch` once there without `follow`. The link never carries `room=` (a driver's invitation). Older pages without this capability stay on the existing version error path.
 - → `{t:"loaded"}` asks for the latest snapshots. Watching continues through results and later races. A reconnect asks to watch the code again. → `{t:"leave"}` ends the watch. Watching ends with `no_room` when a public room loses its last member, or `version` when a room changes to an incompatible version.
 - In a friends' room, losing the last member returns viewers to the lobby with the same code and rules. They can share the invitation or take the first seat. The empty room timer starts once the last member and viewer have left.
 - → `{t:"join", code, name?}` requests a driver's seat in the watched room between races. A failed request leaves the watch in place. A player who joined as a driver during a race still has a seat for the next race (`members[].spectating`), unlike a viewer.
@@ -151,7 +152,7 @@ Shutdown, in order:
 
 **Rooms nearby.** A friends' room can show by name to people on its host's own network, so that nobody has to pass on a code at home.
 
-- → `{t:"near", show: bool}` reports whether this connection can advertise on its own network. One device (the internal `host`) sends this once per room and connection. It sends `false` on mobile data. A replacement device reports its network again. A room stays private until somebody reports a suitable network and the shared `rules.nearby` setting allows it.
+- → `{t:"near", show: bool}` reports whether this connection can advertise on its own network. One device (the internal `host`) sends this once per room and connection. It sends `false` on mobile data. A replacement device reports its network again. On the nine older registered races through build 1986, an explicit hide and mobile data share one signal. Preserve privacy through host changes in both cases. A replacement host can turn visibility off and back on to opt in. A room stays private until somebody reports a suitable network and the shared `rules.nearby` setting allows it.
 - → `{t:"near", look: bool}`: the list is on my screen (Online, or Join a room), or no longer. A device on mobile data does not look.
 - ← `{t:"near", rooms: [{code, name: string|null, handle, racer: id|null, members: int, phase}]}`, the oldest first: at once after `look: true`, and then when it changes, at most once a second. `name`, `handle`, and `racer` are the host's.
 - Listed: private rooms with nearby enabled whose device said `show` from the same network (the same IPv4 address, or the same IPv6 /64) and is connected, or has been gone for less than `SeatHoldSeconds`. A full room is left out, and so are one that this device can never be on one version with and the one it is in. A race that is on is no reason to leave a room out: a newcomer watches it.
@@ -169,7 +170,7 @@ room = {
   full: bool,                      // no free or reclaimable seat, updated when a dropped player's hold expires
   holdMs: int,                     // how long a member's seat is kept after their connection closes
   rules: { mode: "single"|"cup", cup: id|null, cc: 50|100|150|200, level: "easy"|"normal"|"hard",
-           cpus: bool, nearby: bool, pick: "vote" },
+           cpus: bool, nearby: bool, pick: "vote" | "host" },
   members: [{ id, handle, name: string|null, racer: id|null, screen: id|null, showing: bool, ready: bool, connected: bool, spectating: bool,
               valuation: int|null, track: id|null, away: bool }],
   race: null | { n, trackId, seed, laps, startAt,
@@ -193,7 +194,7 @@ room = {
 
 - → `{t:"name", name}` private rooms only: the name my friends see in place of my handle. The server strips control characters, collapses spaces, trims, and cuts it to 16 characters; empty clears it. The room shows it to its members, and the server keeps it with the player's stay for the admin ([analytics.md](analytics.md), "Names"). `members[].name` is always null in a public room, and the Rich List only ever shows handles: a typed name is seen only by people you invited.
 - → `{t:"racer", id}` claims a racer. The server refuses one that another member holds (it just re-sends `room`).
-- → `{t:"rules", rules}` from any connected racer in a private lobby. Send the changed fields. The room's `nearby` option starts with the creator’s saved preference (default true). Old `pick` settings are ignored, and older clients still receive `"vote"`.
+- → `{t:"rules", rules}` from any connected racer in a private lobby. Send the changed fields. The room's `nearby` option starts with the creator’s saved preference (default true). Current games always vote. The nine retained race versions through TestFlight 1986 also offered **Host picks**. Only their host can select `pick: "host"`. In that case the host’s track alone starts the race, with a random choice at the deadline. The choice expires when the room changes version.
 - → `{t:"start"}` from any connected racer in the private lobby starts a track vote or begins a cup.
 - → `{t:"track", id}` my pick. `id` may be `"random"`. In a public room it must be one of `offer` or `"random"`.
 - → `{t:"screen", id}` in a private lobby or results. Use `"own"` for an independent view, your member ID to offer a split, or another member’s ID to join their offered display. The room reports `screen` as null, self, or the chosen member. A display holds four members including its owner. A refused choice returns `err` with code `screen`. Leaving or disconnecting releases the display. This never changes slot ownership.

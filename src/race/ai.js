@@ -101,7 +101,7 @@ export class AIDriver {
     this.launchAt = this.willRocket ? lerp(0.95, 2, launch / this.lv.startChance) : 0;
     this.reaction = this.willRocket ? 0 : lerp(0.08, 0.72, (launch - this.lv.startChance) / (1 - this.lv.startChance));
     this.avoid = 0; this.mistakeT = rng.range(6, 20); this.wobble = 0;
-    kart.autoTrick = rng() < 0.55 + this.skill * 0.45;
+    if (!personality.standIn) kart.autoTrick = rng() < 0.55 + this.skill * 0.45;
     this.cut = null; this.cutPlan = null; this._cutLap = {};
   }
 
@@ -253,7 +253,7 @@ export class AIDriver {
     let want = 0;
     const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
     for (const o of race.karts) {
-      if (o === k || o.rescueT > 0 || otherFloor(o)) continue;
+      if (o === k || (o.finished && !k.finished) || o.rescueT > 0 || otherFloor(o)) continue;
       const dx = o.x - k.x, dz = o.z - k.z, f = dx * sy + dz * cy;
       if (f < 1 || f > 14 + sp * 0.3) continue;
       const l = dx * cy - dz * sy; if (Math.abs(l) > 2.6) continue;
@@ -266,7 +266,7 @@ export class AIDriver {
       const dx = o.x - k.x, dz = o.z - k.z, f = dx * sy + dz * cy;
       if (f < 0.5 || f > 14 + sp * 0.5) continue;
       const l = dx * cy - dz * sy; if (Math.abs(l) > o.radius + 1.6) continue;
-      if (this.skill < 0.5 && (o.id + k.id) % 3 === 0) continue;       // weaker drivers miss some
+      if (this.skill < 0.5 && (o.id + k.slot + 1) % 3 === 0) continue;  // same misses when the same grid races again
       want += (l >= 0 ? -1.5 : 1.5);
     }
     for (const h of race.hazards || []) {
@@ -391,10 +391,9 @@ export class AIDriver {
     let steer = clamp(-ang * 2.4, -1, 1);
 
     // corner speed and drifting
-    let kMax = 0, kSign = 0;
+    let kMax = 0;
     const span = Math.round((10 + sp * 0.9) / tr.ds);
     for (let j = 2; j < span; j += 2) { const c = tr.curv[mod(hit.i + j, N)]; if (Math.abs(c) > Math.abs(kMax)) kMax = c; }
-    kSign = Math.sign(kMax);
     const omegaMax = TUNE.turnRate * TUNE.turnHighSpeed * k.handling;      // no-drift turn rate at speed
     const need = Math.abs(kMax) * sp;                                        // yaw rate needed for the corner ahead
     let throttle = 1, brake = 0, drift = false;
@@ -440,7 +439,6 @@ export class AIDriver {
       if (sp > vSafe * 1.05) throttle = 0.35;
       if (sp > vSafe * 1.3) { throttle = 0; brake = 0.7; }
     }
-    void kSign;
     if (Math.abs(ang) > 1.25 && sp > 9) { throttle = 0.2; }
     if (k.wrongWayT > 0.8) { steer = clamp(-wrapAngle(tr.yaw[hit.i] - k.yaw) * 2, -1, 1); }
 
@@ -456,7 +454,7 @@ export class AIDriver {
     if (this.itemT > 0) return;
     if (this.cutPlan && BOOST_ITEMS.has(k.item) && !k.goldenActive) return;   // saving it for the shortcut
     if (this.cut && BOOST_ITEMS.has(k.item) && (this.cut.fire || this.cut.ang > 0.2)) return;   // on it: only boost when lined up
-    const use = race.items ? race.items.aiShouldUse(k, this) : true;
+    const use = race.items ? race.items.aiShouldUse(k) : true;
     if (use) { inp.item = true; this.itemT = this.rng.range(...this.lv.itemDelay) * (k.itemUses > 1 ? 0.35 : 1); }
     else this.itemT = 0.25;
   }

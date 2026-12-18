@@ -85,6 +85,8 @@ final class LoadController {
     // MARK: loading
 
     func start(reason: String, shippedOnly: Bool = false, wanted: GameVersion? = nil) {
+        // A link can arrive before the new navigation commits. No event should go to the outgoing page.
+        bridge.pageChanged()
         let v = shippedOnly || config.startPath != nil ? versions.shipped : wanted ?? versions.pick()
         let changed = phase != .idle && v.sha != versions.running.sha
         if phase != .idle { problem("reloaded", reason) }
@@ -180,6 +182,8 @@ final class LoadController {
     }
 
     func webContentCrashed() {
+        // While in the background a replacement page can be minutes away. Keep links until its app.hello.
+        bridge.pageChanged()
         onPageEnded?(away)
         if away {
             // the system takes memory back from apps nobody is looking at: the page loads again on return

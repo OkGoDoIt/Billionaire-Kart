@@ -71,7 +71,7 @@ const skyFrag = /* glsl */`
     float h = d.y;
     // gradient: ground haze -> horizon -> zenith
     vec3 col = mix(uHorizon, uZenith, pow(smoothstep(0.0, 1.0, max(h, 0.0)), 0.55));
-    col = mix(col, uGround, smoothstep(0.0, -0.25, h));
+    col = mix(col, uGround, smoothstep(0.0, 0.25, -h));
     // a baked sky for the whole dome (see cloudcard.js): a panorama all the way round, and a sharper patch where a reference view looks
     if (uDomeOn > 0.5) {
       float daz = atan(d.z, d.x), del = asin(clamp(h, -1.0, 1.0));

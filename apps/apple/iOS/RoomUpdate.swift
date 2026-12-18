@@ -13,6 +13,8 @@ enum RoomUpdate {
         /// This request is for the race alone. It runs beside the other from the start, since the system puts off requests
         /// that an app makes while nobody is looking at it.
         var onlyStart = false
+        /// A background relaunch can happen before Game Center has signed in again.
+        var hideNames: Bool?
     }
 
     struct News: Decodable {
@@ -48,6 +50,6 @@ enum RoomUpdate {
             if news.phase == "racing", w.phase == "track" { return .racing }
             if news.phase == "racing" || news.phase == "track" { return .starting }
         }
-        return !w.onlyStart && news.members > w.members ? .joined(news.last?.name) : .nothing
+        return !w.onlyStart && news.members > w.members ? .joined(w.hideNames == true ? nil : news.last?.name) : .nothing
     }
 }

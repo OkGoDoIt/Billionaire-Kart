@@ -182,6 +182,7 @@ jobs:
             live=$(curl -fsS -H 'Cache-Control: no-cache' "https://billionaire-kart.okgodoit.com/version.txt?check=$SHA-$i" || true)
             health=$(curl -fsS -H 'Cache-Control: no-cache' "https://billionaire-kart.okgodoit.com/healthz?check=$SHA-$i" || true)
             if [ "$live" = "$SHA" ] && { [ -z "$server" ] || echo "$health" | grep -q "$SHA"; }; then
+              node tools/check-live-versions.mjs _upload/site
               echo "live at https://billionaire-kart.okgodoit.com/ ($SHA${server:+, server included})"; exit 0
             fi
             sleep 5

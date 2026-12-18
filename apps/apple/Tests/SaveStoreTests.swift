@@ -14,7 +14,12 @@ final class SaveStoreTests: XCTestCase {
         super.tearDown()
     }
 
-    private func reopen() -> SaveStore { SaveStore(directory: dir) }
+    private func reopen() -> SaveStore {
+        let store = SaveStore(directory: dir)
+        // Drain asynchronous writes before tearDown removes the fixture directory.
+        addTeardownBlock { store.flush() }
+        return store
+    }
 
     func testFirstWriteNeedsBaseZeroAndSurvivesReopen() {
         let s = reopen()
@@ -115,6 +120,21 @@ final class SaveStoreTests: XCTestCase {
         let next = reopen()
         XCTAssertEqual(next.get("billionaire-kart-v2"), SaveStore.Entry(at: 5, v: "progress"))
         XCTAssertEqual(next.set(key: "billionaire-kart-v2", value: "more", at: 11, base: 5), .written)
+    }
+
+    func testADamagedFileThatCouldNotBeKeptAsideIsNeverOverwritten() throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("billionaire-kart-v2.json")
+        let original = Data(#"{"at":true,"v":"recover me"}"#.utf8)
+        try original.write(to: file)
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+        let s = reopen()
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        XCTAssertEqual(s.set(key: SaveStore.mainKey, value: "fresh", at: 9, base: 0), .unreadable)
+        s.flush()
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        XCTAssertNil(SaveStore.decode(Data(#"{"at":0.5,"v":"x"}"#.utf8)))
     }
 
     func testAFolderThatCannotBeReadTakesNoWrites() throws {

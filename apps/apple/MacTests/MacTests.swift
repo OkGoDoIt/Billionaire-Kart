@@ -143,6 +143,15 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(["KeyY", "KeyZ", "Minus", "Semicolon"].map { german[$0] }, ["Z", "Y", "ß", "Ö"])
     }
 
+    func testSharingTheNextPictureDoesNotReplaceAnAttachmentBeingRead() throws {
+        let one = try ShareMenu.file(Data([1]), name: "result.jpg")
+        defer { try? FileManager.default.removeItem(at: one.deletingLastPathComponent()) }
+        let two = try ShareMenu.file(Data([2]), name: "result.jpg")
+        defer { try? FileManager.default.removeItem(at: two.deletingLastPathComponent()) }
+        XCTAssertEqual(try Data(contentsOf: one), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: two), Data([2]))
+    }
+
     func testAPictureIsSharedWithItsLinkInTheWords() {
         let link = URL(string: "https://x.example/s/abc")!, file = URL(fileURLWithPath: "/tmp/card.jpg")
         let room = ShareMenu.Content(link: link, title: "Sam wants to race you").items

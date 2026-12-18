@@ -63,8 +63,9 @@ struct RoomActivityWidget: Widget {
 
     /// The time the seat is still kept, counted down by the system.
     @ViewBuilder private static func clock(_ context: ActivityViewContext<RoomActivity>) -> some View {
-        if let until = context.state.until, until > .now, !context.isStale {
-            Text(timerInterval: Date.now...until, countsDown: true)
+        let now = Date.now
+        if let until = context.state.until, until > now, !context.isStale {
+            Text(timerInterval: now...until, countsDown: true)
                 .monospacedDigit().multilineTextAlignment(.trailing).frame(width: 52, alignment: .trailing).opacity(0.85)
         }
     }

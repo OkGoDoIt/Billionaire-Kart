@@ -127,11 +127,9 @@ export class RaceSession {
       // so its button stays above the pedal when switching between controls and the race.
       const controls = n > 1 || this.sharedScreen ? hud.root : app.ui;
       this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, gasLeft: S.gasLeft, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
-      driver.autoTrick = !app.flickReady?.();
-      if (config.mode !== 'timetrial') driver.assist = { steer: 1 };
       this.view.cams[touchIndex].pullBack = 1.24;
       // An external display has no touch controls of its own.
-      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); };
+      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); this.applyDrivingSettings(); };
       this.offDisplay = P.on('display', away); away();
     } else app.input.touch.active = false;
     // Viewers on touch and desktop can open the menu to stop watching.
@@ -158,6 +156,17 @@ export class RaceSession {
     this.acc = 0; this.phase = config.intro === false ? 'countdown' : 'intro'; this.paused = false; this.doneT = 0; this.reported = false;
     if (this.phase === 'intro') { this.view.startIntro(); for (const h of this.huds) h.setVisible(false); this.board?.setVisible(false); this.touch?.setVisible(false); app.audio?.event('introStart', def); }
     else if (!config.quiet) app.audio?.event('countdownStart', def);
+  }
+
+  /** Touch starts assisted, keyboards and controllers start unassisted. Each keeps the player's choice
+      through pauses, restarts, and moves to and from an external display. */
+  applyDrivingSettings() {
+    const S = this.app.save?.settings || {};
+    for (const kart of this.race.players) {
+      const touch = this.touch && kart.playerIndex === this.touchIndex && P.display.using !== 'external';
+      kart.autoTrick = touch ? !this.app.flickReady?.() : S.autoTrick;
+      kart.assist.steer = this.config.mode !== 'timetrial' && (touch ? S.touchSteer !== false : S.smartSteer) ? 1 : 0;
+    }
   }
 
   /** Who is at the wheel of each kart, for everything that names them. names (online): slot -> { name, color, away } of
@@ -293,6 +302,9 @@ export class RaceSession {
     if (this.net) return this._frameOnline(dt);
     const frameTime = dt;
     const { race, view, app } = this;
+    // The race clock and countdown must not run while a local player has no picture.
+    // Online play above follows the server clock even during graphics recovery.
+    if (!app.attract && (app.gfx.contextLost || app.gfx.restoring)) { this.carry = null; return; }
     if (this.paused) { this.carry = null; app.gfx.still(); return; }
     if (this.phase === 'intro') {
       if (view.intro.done && !view.splitting) this._startCountdown();
@@ -467,7 +479,8 @@ export class RaceSession {
   _withAway(inputs) {
     if (!inputs.some(s => s?.away)) { this.stoodIn = null; return inputs; }
     return inputs.map((s, i) => {
-      const ai = s?.away && this._standIns()[i];
+      if (!s?.away) { this.stoodIn?.delete(i); return s; }
+      const ai = this._standIns()[i];
       if (!ai || ai.kart.finished || ai.kart.puppet) return s;
       if (!(this.stoodIn ||= new Set()).has(i)) { this.stoodIn.add(i); Object.assign(ai, FRESH); }
       return standIn(ai);
@@ -478,7 +491,8 @@ export class RaceSession {
   _standIns() {
     if (!this.standIns) {
       const level = (this.net ? this.net.room.rules?.level : this.config.level) || 'normal', seed = this.net ? this.net.room.race?.seed : this.config.seed;
-      this.standIns = this.race.players.map((k, i) => new AIDriver(k, level, makeRng((((seed | 0) ^ ((k.slot | 0) * 7919 + i)) >>> 0) || 1)));
+      // A pause or a disconnected phone must not change anyone's trick setting.
+      this.standIns = this.race.players.map((k, i) => new AIDriver(k, level, makeRng((((seed | 0) ^ ((k.slot | 0) * 7919 + i)) >>> 0) || 1), { standIn: true }));
     }
     return this.standIns;
   }
@@ -496,5 +510,14 @@ export class RaceSession {
     if (p) this.app.input.stopRumble(); for (const g of this.guides) g.card.hidden = p || !g.active; this.paused = p; this.app.audio?.event(p ? 'pause' : 'resume');
   }
 
-  dispose() { this.offDisplay?.(); this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.watchPause?.dispose(); return this.view.dispose(); }
+  dispose() {
+    // Sampled tracks are cached for replays. Release the race that drove the floating decks.
+    const track = this.race?.track;
+    if (track && track.deckRace === this.race) { track.deckRace = null; track.deckTime = 0; }
+    this.offDisplay?.(); this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble();
+    if (this.routeCues) this.app.audio?.stopRouteCues();
+    for (const h of this.huds) h.dispose();
+    this.board?.dispose(); this.touch?.dispose(); this.watchPause?.dispose();
+    return this.view.dispose();
+  }
 }

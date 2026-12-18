@@ -9,7 +9,7 @@
    In a browser, or in an app without 'store', nothing here does anything. */
 import { shell, has, notify, on } from './bridge.js';
 import { cleanSave, laterName } from '../core/save.js';
-import { GHOST_SAMPLES } from '../core/ghost.js';
+import { isGhost } from '../core/ghost.js';
 
 const KEY = 'billionaire-kart-v2';
 const KEY_RE = /^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$/;   // the keys an app accepts (3.4)
@@ -44,9 +44,10 @@ const better = (a, b) => globalThis.BKSaveMerge.better(a, b);
 /** A later stamp than any this page has used for the key, so consecutive writes always chain. */
 const stampAfter = (stamps, key) => Math.max(Date.now(), (stamps[key] || 0) + 1);
 const send = (key, value, at, base) => notify('store.set', { key, value, at, base });
-/** Of two ghosts (time-trial best runs), the faster; a tie goes to `tie`. */
+/** Prefer a playable ghost to a damaged one, then the faster time. As in
+    Save.ghost, older runs need no sample interval. A tie goes to `tie`. */
 const faster = (a, b, tie) => {
-  const ta = Number.isFinite(a?.time) ? a.time : Infinity, tb = Number.isFinite(b?.time) ? b.time : Infinity;
+  const ta = isGhost(a, true) ? a.time : Infinity, tb = isGhost(b, true) ? b.time : Infinity;
   return ta < tb ? a : tb < ta ? b : tie;
 };
 
@@ -165,11 +166,6 @@ if (active()) on('store.changed', arrived);
 
 /* What a #moved= link may bring: the main save, and time-trial ghosts for listed tracks under their own keys. */
 const GHOST_KEY = /^billionaire-kart-v2:ghost:([a-z0-9-]{1,60}):(50|100|150|200)$/;
-/** A ghost as src/core/ghost.js saves it: { racer, step, time, d: [x, y, z, yaw, …] }, at most GHOST_SAMPLES samples. */
-const isGhost = g => isObj(g) && Number.isFinite(g.time) && g.time > 0 && Number.isFinite(g.step) && g.step > 0
-  && Array.isArray(g.d) && g.d.length >= 8 && g.d.length % 4 === 0 && g.d.length <= 4 * GHOST_SAMPLES && g.d.every(Number.isFinite)
-  && (g.racer === undefined || (typeof g.racer === 'string' && g.racer.length <= 120));
-
 /** Read a #moved= link: all or nothing, as src/moved.js reads it. Only what a browser's own play earns comes in: best
     times, trophies (without fields this version does not know), the five counters, and racer counts for known racers
     (never achievement unlocks: they are earned again from the records, architecture 7.1), plus ghosts for listed
@@ -228,7 +224,7 @@ export function importMoved(game, packed, known = {}) {
   if (!game) return out;
   if (theirs) { game.data = mergedWith(game, theirs); game.write(); }
   for (const [key, value] of ghosts) {
-    if (parse(get(key))) continue;   // a ghost already here stays
+    if (isGhost(parse(get(key)), true)) continue;   // a playable ghost already here stays
     put(key, value); mirrorSet(key, value);
   }
   return out;
@@ -239,6 +235,6 @@ export function movedChanges(game, packed, known = {}) {
   if (!game || typeof globalThis.BKSaveMerge?.better !== 'function') return false;
   const read = readMoved(packed, known);
   if (!read) return false;
-  if (read.ghosts.some(([key]) => !parse(get(key)))) return true;
+  if (read.ghosts.some(([key]) => !isGhost(parse(get(key)), true))) return true;
   return !!read.theirs && canonical(mergedWith(game, read.theirs)) !== canonical(game.data);
 }

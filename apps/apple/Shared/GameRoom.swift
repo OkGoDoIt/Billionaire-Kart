@@ -15,7 +15,7 @@ struct GameRoom: Equatable {
     /// How long the server keeps this player's seat while they are away.
     let hold: TimeInterval
 
-    init?(_ a: [String: Any]?) {
+    init?(_ a: [String: Any]?, allowNames: Bool = true) {
         guard let a, let code = a.string("code", max: 4),
               code.range(of: #"^[A-Z]{4}\z"#, options: .regularExpression) != nil, let link = a.string("url", max: 400), let url = URL(string: link),
               ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
@@ -26,8 +26,8 @@ struct GameRoom: Equatable {
         isHost = a.bool("host") == true
         members = Int(min(99, max(1, a.number("members") ?? 1)))
         capacity = Int(min(99, max(1, a.number("capacity") ?? 8)))
-        title = a.string("title", max: 80) ?? "Billionaire Kart"
-        joined = a.string("joined", max: 80)
+        title = allowNames ? a.string("title", max: 80) ?? "Billionaire Kart" : "Billionaire Kart"
+        joined = allowNames ? a.string("joined", max: 80) : nil
         hold = min(86_400, max(0, (a.number("holdMs") ?? 0) / 1000))
     }
 }
@@ -36,6 +36,9 @@ struct GameRoom: Equatable {
 /// listen here.
 final class RoomWatch {
     private(set) var room: GameRoom?
+    var restrictions = GameRestrictions() {
+        didSet { if restrictions.multiplayer || restrictions.communication { heard(["room": NSNull()]) } }
+    }
     private var observers: [(GameRoom?) -> Void] = []
 
     static func attach(to bridge: BridgeHost) -> RoomWatch {
@@ -53,7 +56,7 @@ final class RoomWatch {
 
     /// `{ room: null }` is the player leaving; anything unreadable changes nothing.
     func heard(_ a: [String: Any]) {
-        let now = GameRoom(a.object("room"))
+        let now = restrictions.multiplayer ? nil : GameRoom(a.object("room"), allowNames: !restrictions.communication)
         guard now != room, now != nil || a["room"] is NSNull else { return }
         room = now
         for fn in observers { fn(now) }
@@ -86,9 +89,23 @@ final class Invites {
     }
 
     /// For `BKShell`.
-    var shellFields: [String: Any] { ["invites": list, "suggestedName": suggestedName ?? NSNull()] }
+    var shellFields: [String: Any] {
+        var fields = restrictions.fields
+        fields["invites"] = list
+        fields["suggestedName"] = suggestedName ?? NSNull()
+        return fields
+    }
 
-    private var list: [[String: String]] { ways.map { ["kind": $0.kind, "label": $0.label] } }
+    private(set) var restrictions = GameRestrictions()
+
+    func apply(_ next: GameRestrictions) {
+        let before = list
+        restrictions = next
+        if next.communication { suggest(name: nil, from: .player) }
+        tell(before)
+    }
+
+    private var list: [[String: String]] { restrictions.multiplayer ? [] : ways.map { ["kind": $0.kind, "label": $0.label] } }
 
     // MARK: ways to invite
 
@@ -114,6 +131,7 @@ final class Invites {
     }
 
     private func open(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
+        guard !restrictions.multiplayer else { return reply(.failure(.init(code: "denied", message: "multiplayer"))) }
         guard let kind = a.string("kind", max: 40) else { return reply(.failure(.invalid("kind"))) }
         guard let way = ways.first(where: { $0.kind == kind }) else {
             return reply(.failure(BridgeHost.Failure(code: "unavailable", message: kind)))
@@ -130,7 +148,7 @@ final class Invites {
     /// An account name or alias stays in its system UI, even if no name has been chosen.
     func suggest(name: String?, from source: NameSource) {
         guard source == .player else { return }
-        let next = name.flatMap(Invites.tidy)
+        let next = restrictions.communication ? nil : name.flatMap(Invites.tidy)
         guard suggestedName != next else { return }
         suggestedName = next
         bridge?.send(event: "identity.changed", data: ["suggestedName": suggestedName ?? NSNull()])

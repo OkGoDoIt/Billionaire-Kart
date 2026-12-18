@@ -446,14 +446,20 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
   const dynSign = (cw, ch, draw) => {
     const c = document.createElement('canvas'); c.width = cw; c.height = ch;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6 });
     const s = { mat, redraw() { draw(c.getContext('2d'), cw, ch); tex.needsUpdate = true; } };
     s.redraw();
     whenFontsArrive(() => s.redraw());
     return s;
   };
   /** A flat panel (w by h) in a dynSign's material, centred at [x, y, z], facing yaw. */
-  const dynPanel = (s, w, h, c, yaw) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), s.mat); m.position.set(c[0], c[1], c[2]); m.rotation.y = yaw; group.add(m); return m; };
+  const dynPanel = (s, w, h, c, yaw, twoFaces = false) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), s.mat);
+    m.position.set(...c); m.rotation.y = yaw; group.add(m);
+    // A double-sided material reverses the text when seen across the infield.
+    // The tower and flipping board already have separate front and back faces.
+    if (twoFaces) group.add(m.clone().rotateY(Math.PI));
+  };
 
   // ---- the centerpiece: WE'RE PIVOTING TO ~~PETS~~ ~~SCOOTERS~~ ~~JUICE~~ ~~AI~~ KARTS ----
   {
@@ -599,10 +605,13 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
     const roof = p.y - 0.4 + 3 * 3.4 + 0.6;
     // The road doglegs past this office. Face its valuation toward the uphill
     // approach, away from the tether and the final-lap banner on the roof.
-    const ticker = sc.beside(3.82, 1, 8);
-    ticker.y = track.terrainHeight(ticker.x, ticker.z);
+    // The 20 m panel faces almost across the shoulder here. Give its near end
+    // 6 m of clearance on the bend and lift the lettering above the Hockey
+    // Stick Ventures board that otherwise hides it on approach to the crest.
+    const ticker = sc.beside(3.82, 1, 16), tickerHeight = 16;
+    ticker.y = ticker.roadY;
     ticker.yaw = faceTraffic(ticker, 3.82, 58, 13);
-    legs(ticker, 20, 8, 0x543246);
+    legs(ticker, 20, tickerHeight, 0x543246);
     taken.push([ticker.x, ticker.z, 11]);
     // the valuation doubles every lap (#121) — until the final-lap correction takes it to zero
     let valLap = 1, valFinal = false;
@@ -615,14 +624,15 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
       fitText(g, amount, w / 2, h * 0.69, w * 0.9, h * 0.67, FONT, '#ffffff', { lines: 1 });
     });
     lapFns.push((lap, vw) => { valLap = lap; valFinal = !!vw.finalLap; valSign.redraw(); });
-    dynPanel(valSign, 20, 7.8, local(ticker, 0, 0, ticker.y + 8), ticker.yaw);
+    dynPanel(valSign, 20, 7.8, local(ticker, 0, 0, ticker.y + tickerHeight), ticker.yaw, true);
     const u = S.unicorn({ L: 32 }), uy = track.py[p.i] + 24, uyaw = facing(p, 196, 105) + Math.PI / 2;
     const ux = p.x, uz = p.z; u.position.set(ux, uy, uz); u.rotation.y = uyaw; group.add(u);
     // the tether, with a banner on it
     const teth = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1, 6).translate(0, 0.5, 0), plasticDark); teth.position.set(ux, roof, uz); group.add(teth);
-    const bp = { x: ux, z: uz, yaw: facing({ x: ux, z: uz }, 196, 105) };
-    const ban = atlas.mesh(board('DOWN ROUND IN PROGRESS', { bg: '#ffffff', fg: '#e23b3b', border: '#e23b3b', size: 120 }, 768, 220), 15, 4.3);
-    const banGrp = new THREE.Group(); ban.position.x = 7.8; banGrp.add(ban); banGrp.position.set(ux, roof + 9, uz); banGrp.rotation.y = bp.yaw; group.add(banGrp);
+    // Unfurl to the left of the tether. The venture board masks the right side
+    // on approach, and a cypress needs to stay out of the view on the left.
+    const ban = atlas.mesh(board('DOWN ROUND IN PROGRESS', { bg: '#ffffff', fg: '#e23b3b', border: '#e23b3b', size: 120 }, 768, 220), 20, 5.7);
+    const banGrp = new THREE.Group(); ban.position.x = -10.3; banGrp.add(ban); banGrp.position.set(ux, roof + 7, uz); banGrp.rotation.y = faceTraffic(p, 3.5, 92, 14); group.add(banGrp);
     taken.push([p.x, p.z, 26]);
     const head = u.userData.head;
     banGrp.visible = false;   // the DOWN ROUND banner only unfurls when it happens (#121)
@@ -737,7 +747,7 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
       else S.signDraw('NOW HIRING!', { bg: '#16a34a', fg: '#ffffff', kicker: 'ALL HANDS', kfg: '#1a1d29', size: 130, lines: 1 })(g, w, h);
     });
     lapFns.push((lap, vw) => { layFinal = !!vw.finalLap; laySign.redraw(); });
-    dynPanel(laySign, 17, 6.6, local(sp, 0, 0, sp.y + 12.5), sp.yaw);
+    dynPanel(laySign, 17, 6.6, local(sp, 0, 0, sp.y + 12.5), sp.yaw, true);
     // the cones come out with the pink slips: a cordon in front of the sign, hidden until the final lap
     const coneSpots = [];
     for (let k = 0; k < 9; k++) { const [x, , z] = local(sp, -9 + k * 2.25, 3.4, 0); coneSpots.push({ x, z, y: track.terrainHeight(x, z), yaw: rng.range(-0.4, 0.4) }); }
@@ -1098,7 +1108,12 @@ function sandHill({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, take
   // straight away. Painting them again when it arrived sent all five sign sheets to the graphics card a second time
   // at the start of every race: five dropped frames in Safari.
   const emblems = EMBLEMS; let emblemsReady = emblems.complete && emblems.naturalWidth > 0;
-  if (!emblemsReady) emblems.addEventListener('load', () => { emblemsReady = true; atlas.paint(); }, { once: true });
+  if (!emblems.complete && typeof Image !== 'undefined') {
+    // The shared image outlives a race. A stalled request must not keep the old sign sheets alive.
+    const repaint = () => { emblemsReady = true; atlas.paint(); };
+    emblems.addEventListener('load', repaint, { once: true });
+    view.own({ dispose: () => emblems.removeEventListener('load', repaint) });
+  }
   const firmDraw = (k, big) => (g, w, h) => {
     const [name, line, bg, ink] = FIRMS[k];
     g.fillStyle = bg; g.fillRect(0, 0, w, h);

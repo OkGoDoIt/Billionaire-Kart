@@ -172,6 +172,7 @@ final class GameActivities: NSObject, GKLocalPlayerListener {
     func player(_ player: GKPlayer, wantsToPlay activity: GKGameActivity, completionHandler: @escaping (Bool) -> Void) {
         DispatchQueue.main.async {
             let id = activity.activityDefinition.identifier
+            if id == GameCenterIds.friendsActivity, GameRestrictions.current.multiplayer { return completionHandler(false) }
             guard let url = GameParty.link(activity: id, partyCode: activity.partyCode, properties: activity.properties) else {
                 BKLog.say("services: an activity this app does not know, \(id)")
                 return completionHandler(false)

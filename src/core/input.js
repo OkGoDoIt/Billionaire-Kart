@@ -295,9 +295,9 @@ export class Input {
           if (Math.abs(t.steer) > Math.abs(out.steer)) out.steer = t.steer;
           out.throttle = Math.max(out.throttle, t.throttle); out.brake = Math.max(out.brake, t.brake);
           out.drift = out.drift || t.drift; out.item = out.item || t.item; out.itemBack = out.itemBack || t.itemBack; out.rear = out.rear || t.rear;
+          if (this.tilt.enabled && Math.abs(this.tilt.value) > Math.abs(out.steer)) out.steer = this.tilt.value;
+          if (t.trick) { out.trick = true; out.trickDir = t.trickDir || 0; }
         }
-        if (this.tilt.enabled && Math.abs(this.tilt.value) > Math.abs(out.steer)) out.steer = this.tilt.value;
-        if (t.active && t.trick) { out.trick = true; out.trickDir = t.trickDir || 0; }
       } else if (dev.startsWith('kb')) this._kb(dev, dt, out);
       else if (dev.startsWith('pad')) this._pad(+dev.slice(3), out, gps);
       else if (dev.startsWith('phone')) this.phones?.read(dev, out);

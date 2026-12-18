@@ -119,6 +119,7 @@ export class Kart {
     this.draftT = 0; this.drafting = false; this.draftTarget = null;
     this.draftSpent = false; this.draftAway = 0; this.draftReadyAt = 0;
     this.hint = 0; this.s = 0; this.circuit = -1; this.lap = 0; this.cpNext = 4; this.rank = 1; this.finished = false; this.finishTime = 0; this.finishRank = 0;
+    this.dnfDistance = null; this.dnfEstimate = false;
     this.lastSafeI = 0; this.safeT = 0; this.rescueT = 0; this.wrongWayT = 0; this.stuckT = 0;
     this.lapTimes = []; this.lapStart = 0; this.bestLap = Infinity;
     this.surface = SURFACES.road; this.wallT = 9; this.prevDrift = false; this.prevItem = false;
@@ -136,7 +137,7 @@ export class Kart {
 
   // The grid is just before race distance zero. A reverse crossing takes the kart
   // back onto the previous circuit without erasing a legitimately completed lap.
-  get raceDistance() { return this.finished ? this.race.distance : this.circuit * this.race.track.length + this.s; }
+  get raceDistance() { return this.finished ? this.dnfDistance ?? this.race.distance : this.circuit * this.race.track.length + this.s; }
   get raceProgress() { return clamp(this.raceDistance / this.race.distance, 0, 1); }
 
   _setCoursePosition(s) {
@@ -160,6 +161,13 @@ export class Kart {
   boost(kind, t, mul) {
     const base = t == null ? TUNE[kind] : { t, mul };
     if (!base) return;
+    this._applyBoost(kind, base);
+    if (!this.finished) this.stats.boosts++;
+    // A later physics step can clear lastBoostPad before the render drains this event.
+    if (kind === 'pad') this.events.push({ type: 'boost', data: kind, pad: this.lastBoostPad });
+    else this.emit('boost', kind);
+  }
+  _applyBoost(kind, base) {
     const b = { t: base.t * (this.sp.boostDur || 1), mul: base.mul * (this.sp.boostMul || 1) };   // special: longer or faster boosts
     // Every boost runs its own length at its own strength (#359). A stronger one takes over now, and whatever is
     // left of the one it replaced follows at that weaker strength; a weaker one never stretches a stronger one,
@@ -174,10 +182,6 @@ export class Kart {
     } else if (b.mul === M) {
       if (b.t > T) { this.boostT = b.t; this.boostKind = kind; if (next) { next.t += T - b.t; if (next.t <= 0) this.boostNext = null; } }
     } else if (b.t > T) this._queueBoost({ t: b.t - T, mul: b.mul, kind });
-    this.stats.boosts++;
-    // A later physics step can clear lastBoostPad before the render drains this event.
-    if (kind === 'pad') this.events.push({ type: 'boost', data: kind, pad: this.lastBoostPad });
-    else this.emit('boost', kind);
   }
   /** One boost waiting under the current one: c.t is how long it runs once the current one ends. The stronger
       of two waiting boosts is kept, so the queue can drop a weak tail but never makes anything stronger or longer. */
@@ -433,10 +437,9 @@ export class Kart {
     const lim = Math.max(topBoost, 4) * 1.02, mag = Math.hypot(this.vx, this.vz);
     if (mag > lim && !airborne && this.landingSpeedKeep === 1) { const k = approach(mag, lim, 60 * dt) / mag; this.vx *= k; this.vz *= k; }
     this.fwd = vf; this.lat = vl; this.speed = Math.hypot(this.vx, this.vz);
-    if (this.speed > this.stats.topSpeed) this.stats.topSpeed = this.speed;
+    if (!this.finished && this.speed > this.stats.topSpeed) this.stats.topSpeed = this.speed;
 
     // ----- move
-    const px = this.x, pz = this.z;
     this.x += this.vx * dt; this.z += this.vz * dt;
     let hit = tr.ground(this.x, this.z, this.hint, this.hit, this.y);
     // Far off the road (a shortcut across open ground): another stretch of track may now be
@@ -477,7 +480,7 @@ export class Kart {
         }
       } else { this.y = gy; this.vy = clamp(lerp(this.vy, vyGround, 0.55), -40, 40); }
     } else {
-      this.vy -= g * dt; this.y += this.vy * dt; this.airT += dt; this.stats.airtime += dt;
+      this.vy -= g * dt; this.y += this.vy * dt; this.airT += dt; if (!this.finished) this.stats.airtime += dt;
       if (this.y <= gy) {
         const impact = -this.vy;
         // carry on at the ground's own vertical speed, so a downhill landing does not bounce us straight back into the air
@@ -509,9 +512,7 @@ export class Kart {
       if (hit.boost !== this.lastBoostPad) {
         this.lastBoostPad = hit.boost;
         this.boost('pad');
-      } else if (this.boostKind === 'pad') {
-        this.boostT = Math.max(this.boostT, T.pad.t * (this.sp.boostDur || 1));
-      } else if (this.boostT > 0) this._queueBoost({ t: T.pad.t * (this.sp.boostDur || 1), mul: T.pad.mul * (this.sp.boostMul || 1), kind: 'pad' });   // under a stronger boost, the strip waits its turn
+      } else this._applyBoost('pad', T.pad);   // refresh from this contact, even if a stronger boost is still running
     }
     if (this.trick) this.trickSpin += dt;
 
@@ -519,7 +520,7 @@ export class Kart {
     this._tilt(dt, tr);
 
     // ----- progress, laps, safety
-    this._progress(hit, dt, px, pz);
+    this._progress(hit, dt);
     this._drafting(dt);
   }
 
@@ -607,7 +608,7 @@ export class Kart {
     }
   }
 
-  _progress(hit, dt, px, pz) {
+  _progress(hit, dt) {
     const tr = this.race.track, L = tr.length;
     const prevCircuit = this.circuit, prevS = this.s;
     if (this.finished) { this.s = hit.s; return; }
@@ -687,7 +688,6 @@ export class Kart {
     this.rescueT -= dt;
     // back up a little from the last safe sample so we do not respawn on a ramp lip
     const i = tr.respawn[(this.lastSafeI - 6 + tr.N) % tr.N];
-    const t = clamp(1 - (this.rescueT - 0.5) / 1.6, 0, 1);
     const tx = tr.px[i], tz = tr.pz[i], ty = tr.py[i];
     if (this.rescueT > 1.5) { // lift out where we fell
       this.y += 9 * dt; this.vx *= 0.9; this.vz *= 0.9; this.x += this.vx * dt; this.z += this.vz * dt;
@@ -699,7 +699,6 @@ export class Kart {
       this.yaw = wrapAngle(this.yaw + wrapAngle(tr.yaw[i] - this.yaw) * k);
       this.vx = this.vz = this.vy = 0; this.speed = 0; this.pitch = damp(this.pitch, 0, 6, dt); this.roll = damp(this.roll, 0, 6, dt);
     }
-    void t;
     if (this.rescueT <= 0) {
       this.rescueT = 0; this.hint = i; this.race.track.ground(this.x, this.z, i, this.hit, this.y);
       this._setCoursePosition(this.hit.s);
@@ -789,11 +788,11 @@ export class Kart {
     const i = Math.floor(((s % tr.length) + tr.length) % tr.length / tr.ds) % tr.N;
     tr.pointAt(s, tr.lineLat[i] * 0.5, P);
     const k = 1 - Math.exp(-10 * dt);
-    this.x += (P.x - this.x) * k + Math.sin(tr.yaw[i]) * 0; this.z += (P.z - this.z) * k;
+    this.x += (P.x - this.x) * k; this.z += (P.z - this.z) * k;
     this.y += (P.y + 0.5 - this.y) * k;
     this.yaw = wrapAngle(this.yaw + wrapAngle(tr.yaw[i] - this.yaw) * k);
     this.vx = Math.sin(this.yaw) * sp; this.vz = Math.cos(this.yaw) * sp; this.speed = sp; this.fwd = sp; this.vy = 0;
-    const px = this.x, pz = this.z;
+    if (!this.finished && sp > this.stats.topSpeed) this.stats.topSpeed = sp;
     const hit = tr.ground(this.x, this.z, i, this.hit, this.y);
     // The rocket follows the deck height across open water. Hand the driver back
     // the kart on the landing instead of ending the flight grounded over a gap.
@@ -801,8 +800,8 @@ export class Kart {
     this.hint = hit.i; this.grounded = true; this.gy = hit.y; this.surface = SURFACES.road;
     this.pitch = damp(this.pitch, Math.atan2(tr.ty[i], 1), 8, dt); this.roll = damp(this.roll, 0, 8, dt);
     // advance s directly so progress is monotonic even off the centre line
-    const prev = this.s; this.hit.s = ((s % tr.length) + tr.length) % tr.length;
-    this.s = prev; this._progress(this.hit, dt, px, pz);
+    this.hit.s = ((s % tr.length) + tr.length) % tr.length;
+    this._progress(this.hit, dt);
     if (this.bulletT <= 0) { this.bulletT = 0; this.invulnT = 0.8; this.boost('mushroom', 0.6, 1.25); this.emit('bulletEnd'); }
   }
 }

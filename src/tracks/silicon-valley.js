@@ -599,8 +599,10 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
     const roof = p.y - 0.4 + 3 * 3.4 + 0.6;
     // The road doglegs past this office. Face its valuation toward the uphill
     // approach, away from the tether and the final-lap banner on the roof.
-    const ticker = sc.beside(3.82, 1, 8);
-    ticker.y = track.terrainHeight(ticker.x, ticker.z);
+    // The 20 m panel faces almost across the shoulder here. Give its near end
+    // 6 m of clearance on the bend and keep the lettering above the slope.
+    const ticker = sc.beside(3.82, 1, 16);
+    ticker.y = ticker.roadY;
     ticker.yaw = faceTraffic(ticker, 3.82, 58, 13);
     legs(ticker, 20, 8, 0x543246);
     taken.push([ticker.x, ticker.z, 11]);
@@ -1098,7 +1100,12 @@ function sandHill({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, take
   // straight away. Painting them again when it arrived sent all five sign sheets to the graphics card a second time
   // at the start of every race: five dropped frames in Safari.
   const emblems = EMBLEMS; let emblemsReady = emblems.complete && emblems.naturalWidth > 0;
-  if (!emblemsReady) emblems.addEventListener('load', () => { emblemsReady = true; atlas.paint(); }, { once: true });
+  if (!emblems.complete && typeof Image !== 'undefined') {
+    // The shared image outlives a race. A stalled request must not keep the old sign sheets alive.
+    const repaint = () => { emblemsReady = true; atlas.paint(); };
+    emblems.addEventListener('load', repaint, { once: true });
+    view.own({ dispose: () => emblems.removeEventListener('load', repaint) });
+  }
   const firmDraw = (k, big) => (g, w, h) => {
     const [name, line, bg, ink] = FIRMS[k];
     g.fillStyle = bg; g.fillRect(0, 0, w, h);

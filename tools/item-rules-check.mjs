@@ -104,6 +104,51 @@ const events = (k, type) => k.events.filter(e => e.type === type);
   assert.equal(k.boostT, 0); assert.equal(k.boostNext, null);
 }
 
+// A stronger item overlaps a whole strip. Its clock and the pad's exit clock
+// run together, including every refresh while the wheels are still on the pad.
+{
+  const r = race([PLAIN[0]]), [k] = r.karts;
+  put(k, 20);
+  track.boosts.push({ s0: 19, len: 4, lat: 0, half: 3 });
+  k.boost('mushroom');
+  let exit = null;
+  for (let i = 0; i < 180 && k.boosting; i++) {
+    r.step(dt, [GAS]);
+    if (k.lastBoostPad) exit = r.time;
+  }
+  track.boosts.pop();
+  assert.ok(exit > 0 && exit < TUNE.mushroom.t);
+  assert.equal(events(k, 'boost').length, 2, 'one cue per item or strip');
+  assert.ok(Math.abs(r.time - Math.max(TUNE.mushroom.t, exit + TUNE.pad.t)) <= 2 * dt, 'the pad cannot bank its full length under an item');
+}
+
+// Spending a Bailout partway through a jump takes over the kart completely.
+{
+  const r = race([PLAIN[0]]), [k] = r.karts;
+  put(k, 20); r.step(dt);
+  k.boost('mushroom');
+  k.grounded = false; k.airT = 0.3; k.trick = true; k.trickSpin = 0.25;
+  r.items.give(k, 'bailout');
+  r.step(dt, [{ item: true }]); r.step(dt, [GAS]);
+  assert.ok(k.bulletT > 0 && k.speed > k.top);
+  assert.equal(k.stats.topSpeed, k.speed, 'the fastest part of the run counts');
+  assert.ok(!k.trick && !k.airT && !k.boosting, 'no frozen flip or previous boost');
+}
+
+// A PR Blitz can clear an armed Pink Slip even on the last frame of its fuse.
+{
+  const r = race([PLAIN[0], PLAIN[1]]);
+  const [user, rival] = r.karts;
+  put(user, 20); put(rival, 25); r.step(dt);
+  const bomb = r.items._drop(rival, 'pinkslip');
+  bomb.age = bomb.life - dt / 2;
+  r.items.give(user, 'pr');
+  r.step(dt, [{ item: true }]);
+  assert.equal(r.hazards.length, 0);
+  assert.equal(events(r, 'explosion').length, 0, 'a disarmed bomb cannot go off');
+  assert.equal(user.stats.hitsTaken, 0);
+}
+
 /* ---------- #359.2: an item press held through GO fires at GO ---------- */
 {
   const countdownRace = script => {
@@ -166,6 +211,10 @@ const events = (k, type) => k.events.filter(e => e.type === type);
   r.step(dt, [{}, {}, {}]);
   assert.equal(done.coins, coins, 'a finished kart collects no coins');
   assert.equal(r.items.coins.at(-1).active, true);
+  put(shooter, 43.5); put(done, 45);
+  const z = shooter.z;
+  r._collide();
+  assert.equal(shooter.z, z, 'a finisher cannot shove a racing kart');
 }
 
 /* ---------- #359.4: an Insider Trading steal always lands ---------- */
@@ -222,6 +271,7 @@ const events = (k, type) => k.events.filter(e => e.type === type);
   assert.equal(res[0].kart, me);
   const a = res.find(x => x.kart === afk);
   assert.ok(a.estimated && a.time > r.time, 'the stopped player is placed with an estimated time');
+  assert.equal(afk.raceProgress, 0, 'being classified does not turn a stopped kart into a full run');
   // placed by running position, as rivals are
   const est = res.filter(x => x.estimated).map(x => x.kart);
   assert.deepEqual(est, running.filter(k => est.includes(k)));
@@ -231,5 +281,19 @@ const events = (k, type) => k.events.filter(e => e.type === type);
   for (let i = 0; i < 60 * 120 && !solo.karts[0].finished; i++) solo.step(dt, [p2.think(dt)]);
   assert.equal(solo.capT, null, 'no cap in solo');
   assert.notEqual(solo.state, 'racing', 'a solo race ends when its player finishes');
+}
+
+// A temporary Market Crash at the cut-off cannot reverse estimated finish times.
+{
+  const r = race(PLAIN.slice(0, 3), { laps: 1 });
+  const [winner, ahead, behind] = r.karts;
+  r.step(dt);
+  winner.finished = true; winner.finishRank = 1; r.finishOrder.push(winner);
+  put(ahead, 42); put(behind, 40); ahead.circuit = behind.circuit = 0;
+  ahead.shrinkT = 2;
+  r.capT = dt / 2; r.step(dt);
+  assert.equal(ahead.rank, 2);
+  assert.ok(ahead.finishTime < behind.finishTime);
+  assert.ok(ahead.raceProgress > behind.raceProgress && ahead.raceProgress < 1);
 }
 console.log('item-rules-check: ok');

@@ -211,8 +211,8 @@ export class Track {
 
   /* ---------- ramps, boost pads, item rows, coins ---------- */
   _features() {
-    const def = this.def, L = this.length;
-    const latOf = (f, i) => (f.lat ?? 0);
+    const def = this.def;
+    const latOf = f => f.lat ?? 0;
     this.ramps = (def.ramps || []).map(r => {
       const i0 = this.indexAtCp(r.at), s0 = i0 * this.ds, len = r.len ?? 7;
       const full = r.w == null;
@@ -263,7 +263,6 @@ export class Track {
         j = i; while (this.gap[j]) { this.respawn[j] = safe; this.gapLaunch[j] = 1; j = (j + 1) % N; }
       }
     }
-    void L;
   }
 
   /** Extra height from ramps at track coordinates (s, lat). Sets hit.ramp. */
@@ -427,20 +426,19 @@ export class Track {
   /* ---------- solid scenery ---------- */
   /** Register a solid round obstacle (a tree trunk, a tent, a pillar). Karts bounce off it. */
   addCollider(x, z, r) {
-    const g = this._cg || (this._cg = new Map()), c = 10, key = (Math.floor(x / c) << 16) ^ (Math.floor(z / c) & 0xffff);
-    for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
-      const k = ((Math.floor(x / c) + ix) << 16) ^ ((Math.floor(z / c) + iz) & 0xffff);
-      if (ix === 0 && iz === 0) { if (!g.has(k)) g.set(k, []); g.get(k).push({ x, z, r }); }
-      void k;
-    }
-    void key; this.colliderCount = (this.colliderCount || 0) + 1;
+    const g = this._cg || (this._cg = new Map()), key = (Math.floor(x / CELL) << 16) ^ (Math.floor(z / CELL) & 0xffff);
+    if (!g.has(key)) g.set(key, []);
+    g.get(key).push({ x, z, r });
+    // A kart can touch a wide pillar even with a whole empty cell between their centers.
+    this._reach = Math.max(this._reach || 1, Math.ceil((r + 1) / CELL));
+    this.colliderCount = (this.colliderCount || 0) + 1;
   }
-  clearColliders() { this._cg = new Map(); this.colliderCount = 0; }
+  clearColliders() { this._cg = new Map(); this.colliderCount = 0; this._reach = 1; }
   /** Calls fn(collider) for solids near (x,z). */
   eachCollider(x, z, fn) {
     const g = this._cg; if (!g || !this.colliderCount) return;
-    const c = 10, cx = Math.floor(x / c), cz = Math.floor(z / c);
-    for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) { const list = g.get(((cx + ix) << 16) ^ ((cz + iz) & 0xffff)); if (list) for (let i = 0; i < list.length; i++) fn(list[i]); }
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), reach = this._reach;
+    for (let ix = -reach; ix <= reach; ix++) for (let iz = -reach; iz <= reach; iz++) { const list = g.get(((cx + ix) << 16) ^ ((cz + iz) & 0xffff)); if (list) for (let i = 0; i < list.length; i++) fn(list[i]); }
   }
 
   /* ---------- terrain ---------- */
@@ -587,3 +585,4 @@ export class Track {
 
 export const KERB_W = 1.1;
 export const KERB_H = 0.09;
+const CELL = 10;   // metres per solid-scenery grid cell

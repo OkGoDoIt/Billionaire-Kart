@@ -72,7 +72,7 @@ export class Race {
   /** inputs: array indexed by playerIndex. */
   step(dt, inputs = []) {
     this.net?.pre(dt);   // online: apply what arrived, place the puppets (src/net/netrace.js)
-    this.track.deckTime = this.time; this.track.deckRace = this;   // floating decks (def.decks) move on race time
+    if (this.track.deckK) { this.track.deckTime = this.time; this.track.deckRace = this; }
     // countdown
     if (this.frozen) {
       const before = this.countdown;
@@ -117,7 +117,8 @@ export class Race {
     const ks = this.karts;
     for (let a = 0; a < ks.length; a++) for (let b = a + 1; b < ks.length; b++) {
       const A = ks[a], B = ks[b];
-      if (A.rescueT > 0 || B.rescueT > 0 || (A.puppet && B.puppet)) continue;
+      // A cool-down lap cannot push a racer out of the way.
+      if (A.finished !== B.finished || A.rescueT > 0 || B.rescueT > 0 || (A.puppet && B.puppet)) continue;
       const dx = B.x - A.x, dz = B.z - A.z, rr = (A.radius + B.radius) * (A.shrinkT > 0 || B.shrinkT > 0 ? 0.8 : 1);
       const d2 = dx * dx + dz * dz;
       if (d2 > rr * rr || d2 < 1e-6 || Math.abs(A.y - B.y) > 1.4) continue;
@@ -163,17 +164,20 @@ export class Race {
       } else if (o.kind === 'orbit') {
         const a = o.t * o.speed / Math.max(1, o.orbit); s = o.a.s + Math.cos(a) * o.orbit; lat = o.a.lat + Math.sin(a) * o.orbit; o.yaw = tr.yawAt(s) - a;
       } else if (o.kind === 'timed') { o.active = ((o.t / o.period) % 1) < o.duty; o.warn = !o.active && ((o.t / o.period) % 1) > 1 - 0.18; }
-      if (o.fromLap) { o.hidden = lead < (o.fromLap < 0 ? this.laps + 1 + o.fromLap : o.fromLap); if (o.hidden) { o.active = false; o.warn = false; } }
+      if (o.fromLap) {
+        o.hidden = lead < (o.fromLap < 0 ? this.laps + 1 + o.fromLap : o.fromLap);
+        if (o.hidden) { o.active = false; o.warn = false; }
+        else if (o.kind !== 'timed') o.active = true;
+      }
       tr.pointAt(s, lat, P, o.lift); o.x = P.x; o.y = P.y; o.z = P.z;
       // off the road, stand on the real ground rather than the road plane extended sideways
       const i = Math.floor(((s % tr.length) + tr.length) % tr.length / tr.ds) % tr.N;
       if (lat > tr.hwL[i] + 1.2 || -lat > tr.hwR[i] + 1.2) o.y = tr.ground(o.x, o.z, i, this._oh || (this._oh = makeGroundHit())).y + o.lift;
       if (!o.active || this.frozen) continue;
       for (const k of this.karts) {
-        if (k.rescueT > 0 || k.ghostT > 0) continue;
+        if (k.puppet || k.rescueT > 0 || k.ghostT > 0 || k.invincible) continue;
         const dx = k.x - o.x, dz = k.z - o.z, rr = o.radius + k.radius * 0.85;
         if (dx * dx + dz * dz > rr * rr || Math.abs(k.y - o.y) > 2.2) continue;
-        if (k.invincible) { if (o.kind !== 'timed') { o.t += 0; } continue; }
         if (o.effect === 'bump') {
           const d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d;
           k.x = o.x + nx * rr; k.z = o.z + nz * rr;
@@ -226,11 +230,13 @@ export class Race {
     if (this.state === 'finishing') {
       this.endT -= dt;
       if (this.endT <= 0 || this.karts.every(k => k.finished)) {
-        // anyone still out there is classified in running order
+        // Estimate at one pace for the class, so a temporary slowdown at the cut-off
+        // cannot give a higher-placed kart a worse time. Keep its actual progress.
         for (const k of this.order) if (!k.finished) {
-          const remaining = this.distance - k.raceDistance;
+          k.dnfDistance = k.raceDistance;
+          const remaining = this.distance - k.dnfDistance;
           k.finished = true; k.finishRank = this.finishOrder.length + 1; k.rank = k.finishRank; k.dnfEstimate = true;
-          k.finishTime = this.time + remaining / Math.max(12, k.top * 0.92);
+          k.finishTime = this.time + remaining / (this.cls.top * 0.92);
           this.finishOrder.push(k);
         }
         this.state = 'done'; this.emit('done');

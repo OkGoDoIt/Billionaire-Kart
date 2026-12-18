@@ -153,7 +153,7 @@ export class ItemSystem {
       case 'golden':
         if (!kart.goldenActive) { kart.goldenActive = true; kart.goldenT = 5.5 * (kart.sp.golden || 1); }
         kart.boost('mushroom', 1.0, TUNE.mushroom.mul); consume = false; break;
-      case 'leak': this._drop(kart, 'leak', back ? -1 : -1); break;
+      case 'leak': this._drop(kart, 'leak'); break;
       case 'subpoena': this._fire(kart, 'subpoena', back); break;
       case 'tweet': this._fire(kart, 'tweet', back); break;
       case 'antitrust': this._fire(kart, 'antitrust', false); break;
@@ -163,7 +163,14 @@ export class ItemSystem {
       case 'pr': this._shock(kart); break;
       case 'smear': this._smear(kart); break;
       case 'insider': this._insider(kart); break;
-      case 'bailout': kart.bulletT = [3.2, 3.2, 3.4, 3.8, 4.4, 5, 5.6, 6.2][clamp(Math.round(((kart.rank - 1) / Math.max(1, race.karts.length - 1)) * 7), 0, 7)] * (kart.sp.bailout || 1); kart.endDrift(false); kart.hitT = 0; kart.shrinkT = 0; break;
+      case 'bailout':
+        kart.bulletT = [3.2, 3.2, 3.4, 3.8, 4.4, 5, 5.6, 6.2][clamp(Math.round(((kart.rank - 1) / Math.max(1, race.karts.length - 1)) * 7), 0, 7)] * (kart.sp.bailout || 1);
+        // The rocket takes over mid-jump, too. Do not freeze the kart halfway
+        // through a flip or resume a previous boost several seconds later.
+        kart.endDrift(false); kart.clearBoost(); kart.lastBoostPad = null;
+        kart.trick = kart.hopping = false; kart.trickArmT = kart.airT = 0; kart.offRampT = Infinity;
+        kart.hitT = kart.shrinkT = 0;
+        break;
       case 'dividend': kart.addCoins(2); break;
     }
     if (isFundingBoost(id)) {
@@ -243,7 +250,7 @@ export class ItemSystem {
   _clearAround(at, R, user) {
     const close = (o, radius, y = o.y) => Math.hypot(o.x - at.x, o.z - at.z) < radius &&
       (!this.race.track.lapLines || Math.abs(y - at.y) < 4);
-    for (const s of this.shots) if (close(s, R + (s.type === 'antitrust' ? 6 : 0), s.hoverTarget?.y ?? s.y)) {
+    for (const s of this.shots) if (!s.dead && close(s, R + (s.type === 'antitrust' ? 6 : 0), s.hoverTarget?.y ?? s.y)) {
       s.dead = true; this.race.emit('shotBlocked', { shot: s, by: user });
     }
     for (const h of this.hazards) if (close(h, R)) h.dead = true;
@@ -293,7 +300,7 @@ export class ItemSystem {
     for (let i = list.length - 1; i >= 0; i--) {
       const h = list[i];
       h.age += dt;
-      if (h.type === 'pinkslip' && h.age >= h.life) { this._explode(h.x, h.y, h.z, h.owner, 'pinkslip', null, h); h.dead = true; }
+      if (!h.dead && h.type === 'pinkslip' && h.age >= h.life) { this._explode(h.x, h.y, h.z, h.owner, 'pinkslip', null, h); h.dead = true; }
       if (!h.dead && h.age > h.life) h.dead = true;
       if (!h.dead) for (const k of race.karts) {
         if (k.puppet || k.rescueT > 0 || k.ghostT > 0 || k.finished) continue;   // online: puppets are never hurt here; a finished kart drives through
@@ -384,6 +391,7 @@ export class ItemSystem {
       }
       // shots destroy ground hazards they touch
       if (!s.dead && s.type !== 'antitrust') for (const h of this.hazards) {
+        if (h.dead) continue;
         if (Math.hypot(h.x - s.x, h.z - s.z) < h.radius + SHOT_R && Math.abs(h.y - s.y) < 1.6) {
           if (h.type === 'pinkslip' || s.type === 'pinkslip') this._explode(h.x, h.y, h.z, s.owner, 'pinkslip', null, h.type === 'pinkslip' ? h : s);
           h.dead = true; s.dead = true; break;
@@ -504,13 +512,13 @@ export class ItemSystem {
   }
 
   /* ---------- AI item judgement ---------- */
-  aiShouldUse(k, driver) {
+  aiShouldUse(k) {
     const race = this.race, tr = race.track, id = ITEMS[k.item].base || k.item, sp = k.speed;
     const straight = () => { for (let j = 0; j < 26; j += 3) if (Math.abs(tr.curv[mod(k.hit.i + j, tr.N)]) > 1 / 75) return false; return true; };
     const near = (ahead, maxD, maxL) => {
       const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
       for (const o of race.karts) {
-        if (o === k || o.rescueT > 0 || (tr.lapLines && Math.abs(o.y - k.y) > 3)) continue;
+        if (o === k || o.finished || o.rescueT > 0 || (tr.lapLines && Math.abs(o.y - k.y) > 3)) continue;
         const dx = o.x - k.x, dz = o.z - k.z, f = dx * sy + dz * cy, l = dx * cy - dz * sy;
         if ((ahead ? f > 3 && f < maxD : f < -2 && f > -maxD) && Math.abs(l) < maxL) return o;
       }
@@ -533,7 +541,6 @@ export class ItemSystem {
       case 'pr': use = !!near(true, 7, 6) || !!near(false, 7, 6) || this.shots.some(s => s.owner !== k && Math.hypot(s.x - k.x, s.z - k.z) < 15 + (s.type === 'antitrust' ? 12 : 0)) || heldLong(16); break;
     }
     if (use) k._held = 0;
-    void driver;
     return use;
   }
 }

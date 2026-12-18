@@ -22,7 +22,7 @@ await takeSlot('sim');   // a few heavy jobs at a time on this machine: see slot
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) { const k = a.slice(2); opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; } }
 if (opt.trial) {
-  const { TRACKS } = await import('../src/content/tracks.js'), cc = +(opt.cc || 150), floors = {};
+  const { TRACKS } = await import('./tracks.mjs'), cc = +(opt.cc || 150), floors = {};
   let missing = 0;
   for (const def of opt.track ? TRACKS.filter(t => t.id === opt.track) : TRACKS) {
     const track = new Track(def);

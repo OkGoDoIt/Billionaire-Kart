@@ -1,7 +1,6 @@
 {
   "swaps": {
     "index.html": [
-      ["  if (!window.BKShell && !location.pathname.startsWith('/v/')) document.documentElement.classList.add('web-race');\n", ""],
       ["<link rel=\"canonical\" href=\"https://billionaire-kart.okgodoit.com/\">\n", ""],
       ["<meta property=\"og:type\" content=\"website\">\n", ""],
       ["<meta property=\"og:title\" content=\"Billionaire Kart\">\n", ""],

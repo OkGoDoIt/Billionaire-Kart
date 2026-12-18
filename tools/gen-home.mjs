@@ -130,7 +130,7 @@ const page = `<!doctype html>
 <link rel="apple-touch-icon" href="assets/icons/icon-180.png">
 <link rel="preload" href="assets/fonts/luckiestguy-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/site/bridge.webp" as="image" fetchpriority="high">
+<link rel="preload" href="assets/bridge-wide.webp" as="image" fetchpriority="high">
 <link rel="stylesheet" href="styles/main.css">
 <link rel="stylesheet" href="styles/site.css">
 <link rel="stylesheet" href="styles/home.css">
@@ -140,7 +140,7 @@ const page = `<!doctype html>
 <body class="home" data-backdrops="${backdrops.join(' ')}">
 <div class="bar"><a href="#top" aria-label="Back to the top">${logo('span', 'small', ' aria-hidden="true"')}</a><a class="btn go" href="play">Play now</a></div>
 <header class="hero" id="top">
-<div class="hero-film film opening" data-av1="assets/site/hero.av1.mp4" data-film="assets/site/hero.mp4" data-small="assets/site/hero-small.mp4"><img class="cover" src="assets/site/bridge.webp" width="1536" height="1024" alt="" fetchpriority="high"><video autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="assets/site/hero.av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'><source src="assets/site/hero.mp4" type="video/mp4"></video><script>if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection && navigator.connection.saveData)) document.currentScript.previousElementSibling.remove();</script></div>
+<div class="hero-film film opening" data-av1="assets/site/hero.av1.mp4" data-film="assets/site/hero.mp4" data-small="assets/site/hero-small.mp4"><img class="cover" src="assets/bridge-wide.webp" width="1913" height="822" alt="" fetchpriority="high"><video autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="assets/site/hero.av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'><source src="assets/site/hero.mp4" type="video/mp4"></video><script>if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection && navigator.connection.saveData)) document.currentScript.previousElementSibling.remove();</script></div>
 <button type="button" class="hero-pause" aria-label="Pause the film" hidden><i></i></button>
 <div class="lead">
 <h1>${logo('span', '', ' role="img" aria-label="Billionaire Kart"')}<span class="tag">Eight egos. One trophy.</span></h1>
@@ -183,7 +183,7 @@ ${loose.length ? `<section class="cup solo" style="--cc:#c7ccd4" aria-label="Out
 <section class="end" aria-labelledby="end">
 <h2 id="end">Your kart is ready</h2>
 ${ways}
-<div class="podium"><img src="assets/site/bridge-wide.webp" width="1913" height="822" alt="" loading="lazy" decoding="async"></div>
+<div class="podium"><img src="assets/site/bridge.webp" width="1536" height="1024" alt="" loading="lazy" decoding="async"></div>
 </section>
 <footer class="foot"><nav aria-label="More"><a href="privacy/">Privacy</a><a href="support/">Support</a></nav><p class="by">Made by <a href="https://rogerpincombe.com/">Roger Pincombe</a></p><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
 </body>

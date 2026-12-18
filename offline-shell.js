@@ -2,6 +2,7 @@
    checks the complete graph on a cold offline launch. Not here: src/platform/links.js,
    menubar.js, and shortcuts.js, which only the apps load, from the device. */
 const SHELL = [
+  'assets/bridge-wide.webp',
   'assets/fonts/fredoka-latin.woff2',
   'assets/fonts/luckiestguy-latin.woff2',
   'assets/icons/icon-192.png',

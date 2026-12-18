@@ -116,15 +116,15 @@ async function karts(only) {
    bridge.webp (3:2). Keep those four, but swap the two leaders, add a gold coin above them, and bend the road
    past a striped curb. Keep the pack centered. Left sign “MOVE FAST. BREAK LAWS.” Right blue screen
    “THOUGHT FOR 47 SECONDS. STILL WRONG.” Keep the skyline, rocket, and suspension bridge.
-   Launcher (1:1). Match the illustration style. A big scarlet kart with white stripe, LED headlights, black tires,
+   Launcher (1:1). Match the illustration style. A matte red rocket kart with a faceted wedge nose, one LED bar, black tires,
    and gold hubs, drifting forward and right. One gold dollar coin just above the cockpit, simplified bridge tower,
-   vivid blue sky and orange sparks. No driver, title, or logo. Opaque full bleed. Pull back for circular masks. */
+   vivid blue sky and orange sparks. Wide diffuse white glow around and beneath the kart. No driver, title, or logo. Opaque full bleed. Pull back for circular masks. */
 
 /** The four racers under the same wordmark as the title screen. Keep the logo above their heads. */
 async function og() {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
   await page.route('**/og.html', r => r.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/styles/main.css"><link rel="stylesheet" href="/styles/site.css"><style>
-    body { width: 1200px; height: 630px; background: linear-gradient(transparent 68%, #0b1026 82%), #0b1026 url(/assets/site/bridge-wide.webp) center top / 100% auto no-repeat; text-align: center; }
+    body { width: 1200px; height: 630px; background: linear-gradient(transparent 68%, #0b1026 82%), #0b1026 url(/assets/bridge-wide.webp) center top / 100% auto no-repeat; text-align: center; }
     .logo { --ls: 14px; margin-top: 22px; }
     .band { position: absolute; inset: auto 0 51px; font: 48px/1 "Luckiest Guy"; color: #fff; text-shadow: 0 4px 3px #101433; } .band b { font-weight: normal; color: #ffd23c; }
   </style><div class="logo"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></div>

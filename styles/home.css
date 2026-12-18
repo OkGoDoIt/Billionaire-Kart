@@ -27,36 +27,33 @@ html { scroll-behavior: smooth; }
 .film button:active i { transform: translateY(4px); } .film.wanted button i { opacity: 0; }
 .frame { border: 2px solid var(--rim); border-radius: 22px; box-shadow: 0 10px 0 rgba(0,0,0,0.42); aspect-ratio: 16/9; }
 
-/* ---------- the top: a film of the game, with the first racers rising into it ---------- */
-.home .hero { --peek: clamp(170px, 25svh, 250px); position: relative; isolation: isolate; min-height: clamp(600px, 100svh, 1080px); padding: calc(clamp(24px, 4.6svh, 56px) + var(--safe-t)) calc(max(var(--gap), (100vw - var(--wide)) / 2) + var(--safe-r)) calc(var(--peek) + 28px) calc(max(var(--gap), (100vw - var(--wide)) / 2) + var(--safe-l)); }
-.hero-film { position: absolute; z-index: -1; inset: 0; background: #0b1026; } .hero-film img, .hero-film video { left: 18%; width: 82%; } .hero-film img { position: absolute; } .hero-film .moving { inset-block: 0; }
-/* Let the illustration introduce the game once. A direct press always starts the footage immediately. */
-.hero-film.opening.on video { transition: opacity .55s ease 2.7s; }
-@media (min-width: 621px) {
-  .hero-film .cover { width: 65%; left: 36%; height: min(88%, 43vw); object-position: 50% 44%; mask-image: linear-gradient(90deg, transparent 5%, black 26%), linear-gradient(0deg, transparent, black 22%); mask-composite: intersect; }
-  .lead { width: 43vw; }
-  .pitch { max-width: 25em; }
-  .lead .ways { gap: 10px; }
-  .lead .btn { padding-inline: clamp(16px, 2vw, 34px); }
-  .lead .ways .btn:not(.big) { font-size: clamp(18px, 1.65vw, 24px); }
-  .lead .ways small { font-size: clamp(13px, 1.1vw, 16px); }
-}
-.hero-film::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0b1026 18%, rgba(11,16,38,0.86) 30%, rgba(11,16,38,0) 60%), linear-gradient(0deg, #0b1026 4%, rgba(11,16,38,0.72) 20%, rgba(11,16,38,0) 42%); }
-.lead { max-width: 660px; } .lead h1 { font-size: inherit; } .lead .logo { --ls: clamp(13px, 1.32vw, 20px); text-align: center; }
-.tag { display: block; margin-top: clamp(20px, 3.4svh, 38px); font-size: clamp(27px, 2.9vw, 42px); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); }
-.pitch { margin: 6px 0 24px; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.45; font-weight: 600; max-width: 29em; text-shadow: 0 2px 6px rgba(0,0,0,0.7); }
+/* The same opening illustration as the game. Only the film fades in. */
+.home .hero { --stage: min(43vw, 63svh); position: relative; isolation: isolate; padding: var(--safe-t) calc(var(--gap) + var(--safe-r)) 32px calc(var(--gap) + var(--safe-l)); text-align: center; }
+.hero-film { position: absolute; z-index: -1; inset: var(--safe-t) 0 auto; height: var(--stage); background: #0b1026; }
+.hero-film img, .hero-film video { position: absolute; inset: 0; }
+.hero-film .cover { width: min(100%, var(--stage) * 2.327); margin-inline: auto; object-fit: cover; mask-image: linear-gradient(90deg, transparent, black 6% 94%, transparent); }
+.hero-film.opening.on video { transition: opacity .55s ease 1s; }
+.hero-film::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0b102655, transparent 36% 65%, #0b1026 99%); }
+.lead h1 { font-size: inherit; height: calc(var(--stage) * .8); padding-top: calc(var(--stage) * .035); }
+.lead .logo { --ls: calc(var(--stage) * .024); }
+.tag { display: block; margin-top: calc(var(--stage) * .02); font-size: calc(var(--stage) * .044); paint-order: stroke fill; -webkit-text-stroke: 0.17em var(--ink); text-shadow: 0 3px 4px var(--ink); }
+.pitch { font-size: clamp(16px, 1.4vw, 21px); line-height: 1.4; font-weight: 600; margin: 0 auto 14px; text-shadow: 0 2px 6px #000; }
+.lead .ways, .lead .also { justify-content: center; }
+.lead .ways { gap: 10px; }
+.lead .btn { padding: 12px clamp(16px, 2.4vw, 38px) 8px; }
+.lead .also { margin-top: 4px; }
 .hero-pause { position: absolute; z-index: 2; right: calc(20px + var(--safe-r)); top: calc(20px + var(--safe-t)); width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--ink); background: rgba(255,255,255,0.86); cursor: pointer; display: grid; place-items: center; } .hero-pause[hidden] { display: none; }
 .hero-pause i { width: 15px; height: 17px; border-inline: 5px solid var(--ink); } .hero-pause.held i { width: 0; height: 0; border: 0; border-left: 15px solid var(--ink); border-block: 9px solid transparent; margin-left: 4px; }
 
 /* ---------- racers ---------- */
-.home main > .racers { --peek: clamp(170px, 25svh, 250px); padding-top: 0; margin-top: calc(var(--peek) * -1 - 4px); position: relative; background: linear-gradient(180deg, #0b102600 0, #0b1026 var(--peek), #122e77 55%, #0b1026); }
+.home main > .racers { padding-top: 0; background: linear-gradient(#0b1026, #122e77 55%, #0b1026); }
 .racers h2 { font-size: clamp(24px, 2.4vw, 34px) !important; margin-bottom: 12px; paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); }
 .lineup { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px clamp(14px, 1.8vw, 26px); }
 .lineup li { display: grid; }
 .racer { position: relative; display: flex; flex-direction: column; text-decoration: none; color: #fff; border: 2px solid color-mix(in srgb, var(--rc) 70%, white); border-radius: 22px; padding: 0 20px 20px; background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 88%, #fff) 0, color-mix(in srgb, var(--rc) 48%, #13224b) 37%, #13224b 90%); box-shadow: var(--button-bevel), 0 9px 0 #060b2180; transition: transform 0.16s; }
 .driver-art { position: relative; margin: 0 -20px 6px; height: clamp(146px, 15vw, 220px); overflow: hidden; border-radius: 20px 20px 0 0; background: repeating-linear-gradient(-55deg, #ffffff12 0 8px, transparent 8px 20px); }
 .driver-art img { position: absolute; width: auto; transition: transform 0.22s cubic-bezier(.2,1.7,.4,1); }
-.driver-art .driver { left: -5%; top: 0; height: 110%; max-width: 96%; object-fit: cover; object-position: 50% top; mask-image: linear-gradient(to right, #000 52%, transparent 98%); }
+.driver-art .driver { left: -5%; top: 0; height: 110%; max-width: 96%; object-fit: cover; object-position: 50% top; mask-image: linear-gradient(90deg, black 86%, transparent); }
 .driver-art .kart { right: 3%; bottom: 6%; max-width: 55%; height: 64%; object-fit: contain; object-position: right bottom; filter: drop-shadow(0 5px 2px #060b2180); }
 .racer h3 { font-size: clamp(25px, 2.35vw, 34px); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); }
 .racer .title { font: 19px/1.1 var(--display); color: var(--gold); letter-spacing: 0.02em; margin-top: 2px; paint-order: stroke fill; -webkit-text-stroke: 0.17em var(--ink); }
@@ -123,10 +120,12 @@ html { scroll-behavior: smooth; }
   .about { flex-direction: column; align-items: stretch; }
 }
 @media (max-width: 620px) {
-  .home { --gap: 18px; --film: 52vw; }
-  .home .hero { --peek: 150px; min-height: 0; padding-top: calc(13px + var(--safe-t)); padding-bottom: calc(var(--peek) + 22px); } .home main > .racers { --peek: 150px; }
-  .hero-film { inset: 0 0 auto; height: calc(var(--film) + var(--safe-t)); border-bottom: 4px solid var(--ink); } .hero-film img, .hero-film video { left: 0; width: 100%; } .hero-film::after { background: linear-gradient(0deg, rgba(11,16,38,0.6), rgba(11,16,38,0) 40%), linear-gradient(180deg, rgba(11,16,38,0.5), rgba(11,16,38,0) 40%); }
-  .lead .logo { --ls: 1.42vw; } .lead h1 { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: calc(var(--film) + 34px); } .tag { font-size: 27px; margin: 0; }
+  .home { --gap: 18px; }
+  .home .hero { --stage: min(64vw, 39svh); padding-bottom: 22px; }
+  .hero-film .cover { object-fit: cover; mask-image: none; }
+  .lead .logo { --ls: calc(var(--stage) * .029); }
+  .lead h1 { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: calc(var(--stage) + 12px); }
+  .tag { font-size: 26px; margin: 0; }
   .pitch { font-size: 17px; line-height: 1.38; margin: 5px 0 14px; } .pitch span { display: none; } .ways { gap: 13px; } .ways .btn { width: 100%; } .btn.big { font-size: 31px; padding: 13px 20px 9px; } .ways .btn:not(.big) { font-size: 22px; padding: 10px 16px 7px; } .also { justify-content: center; margin-top: 4px; font-size: 16px; } .also a { padding: 8px 0; }
   .hero-pause { width: 44px; height: 44px; right: calc(12px + var(--safe-r)); top: calc(12px + var(--safe-t)); }
   .racers h2 { margin-bottom: 9px; } .lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; } .lineup li:last-child { grid-column: auto; } .racer { padding: 0 12px 14px; border-radius: 20px; } .driver-art { height: min(33vw, 177px); margin-inline: -12px; border-radius: 18px 18px 0 0; } .racer h3 { font-size: 25px; } .racer .title { font-size: 17px; } .racer q { font-size: 15.5px; margin: 8px 0 12px; } .racer dt { font-size: 13px; }
@@ -134,31 +133,22 @@ html { scroll-behavior: smooth; }
   .tracks .grid { grid-template-columns: minmax(0, 1fr); } .solo .film { aspect-ratio: 16/9; } .cup header { gap: 14px; align-items: flex-start; } .film button i { width: 64px; height: 64px; }
   .phone { padding: 7px 16px; border-radius: 26px; } .panel { padding: 14px; } .rich-list li { padding: 9px 13px 9px 4px; gap: 8px; }
 }
-@media (min-width: 621px) and (max-width: 1150px) {
-  .lead .logo { --ls: 1.53vw; }
-  .lead .ways { align-items: flex-start; flex-direction: column; }
-  .lead .ways .btn { width: min(100%, 306px); padding-block: 10px 7px; }
-  .lead .pitch { font-size: 17px; }
-  .hero-film .cover { width: 69%; left: 33%; height: min(86%, 46vw); object-position: 55% 45%; }
-}
 @media (min-width: 621px) and (orientation: portrait) {
-  .lead { width: auto; }
-  .lead .logo { --ls: 1.62vw; }
-  .lead h1 { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: 54vw; }
-  .lead .pitch { max-width: 35em; margin-bottom: 16px; }
-  .lead .ways { flex-direction: row; align-items: stretch; }
-  .lead .ways .btn { width: auto; padding-inline: 23px; }
-  .hero-film { bottom: auto; height: 65vw; }
-  .hero-film .cover, .hero-film video, .hero-film .moving { left: 0; width: 100%; height: 100%; mask-image: none; }
-  .home .hero .hero-film::after { background: linear-gradient(0deg, #0b1026, transparent 32%); }
+  .home .hero { --stage: 62vw; }
+  .hero-film .cover { object-fit: cover; mask-image: none; }
+  .lead .pitch { max-width: 35em; }
 }
-@media (max-width: 620px) {
-  .hero-film .cover { object-position: 50% 20%; }
+@media (max-height: 620px) {
+  .lead .ways small { display: none; }
+  .lead .pitch { margin-bottom: 6px; }
+  .lead .ways { gap: 6px; }
+  .lead .also a { padding-block: 5px; }
 }
-/* a short phone, or one whose browser keeps its bars: less film, so the first racers still look in */
-@media (max-width: 620px) and (max-height: 620px) { .home { --film: 51vw; } .lead .logo { --ls: 1.37vw; } .hero-film .cover { object-position: 50% 26%; } .lead .ways small { display: none; } .lead .pitch { margin-bottom: 6px; } .lead .ways { gap: 6px; } .lead .also a { padding-block: 5px; } }
-/* an upright tablet: no taller than the film can fill without going soft */
-@media (orientation: portrait) and (min-width: 621px) { .home .hero { min-height: min(100svh, 96vw + 40px); } }
-/* a phone held sideways: short and wide, so the film gives way to the words sooner and the racers still peek in */
-@media (max-height: 500px) and (orientation: landscape) { .home .hero { --peek: 110px; min-height: 100svh; } .home main > .racers { --peek: 110px; } .lead .logo { --ls: 7.5px; } .tag { margin-top: 12px; font-size: 25px; } .pitch { display: none; } .tag + *, .lead .ways { margin-top: 8px; gap: 6px; } .lead .ways .btn { padding: 8px 16px 5px; } .lead .ways small { display: none; } .lead .also a { padding: 4px 0; } .home .hero { padding-top: calc(12px + var(--safe-t)); padding-bottom: calc(var(--peek) + 14px); } .lead .also { margin-top: 4px; } .btn.big { font-size: 26px; padding: 11px 26px 8px; } .ways .btn:not(.big) { font-size: 19px; padding: 9px 18px 6px; }  }
+@media (max-height: 500px) and (orientation: landscape) {
+  .home .hero { --stage: 59svh; padding-bottom: 10px; }
+  .lead .pitch { display: none; }
+  .lead .ways .btn { width: auto; font-size: 21px; padding: 8px 16px 5px; }
+  .lead .logo { --ls: 6px; }
+  .lead .tag { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .racer, .racer img, .bar, .film video { transition: none; } .racer:hover, .racer:hover .kart { transform: none; } }

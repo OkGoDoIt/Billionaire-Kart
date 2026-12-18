@@ -61,26 +61,26 @@
 @media (orientation: portrait) { #boot { --u: min(1.78vw, 1vh); } .boot-grid { grid-template-columns: repeat(8, calc(var(--u) * 5.2)); gap: calc(var(--u) * 0.9); } }
 @supports (height: 1dvh) { #boot { --u: min(1vw, 1.78dvh); } @media (orientation: portrait) { #boot { --u: min(1.78vw, 1dvh); } } }
 @media (prefers-reduced-motion: reduce) { #boot .logo-main span, .boot-grid img.in { animation: none; opacity: 1; transform: none; } }
-/* The browser opens on the bridge. Fade into the live race without obscuring the start prompt. */
-.web-race { --scene: 43vw; --title-size: min(.78vw, 1.05vh); }
-.web-race :is(#boot:not(.failed), .screen-title:has(.challenge[hidden])) {
+/* The game opens on the bridge. Fade into the live race without obscuring the start prompt. */
+:root { --scene: 43vw; --title-size: min(.78vw, 1.05vh); }
+:is(#boot:not(.failed), .screen-title:has(.challenge[hidden])) {
   justify-content: flex-start; padding-top: calc(var(--safe-t) + 5vh);
 }
-.web-race :is(#boot:not(.failed), .screen-title:has(.challenge[hidden])) .logo { --u: var(--title-size); }
-.web-race :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before {
+:is(#boot:not(.failed), .screen-title:has(.challenge[hidden])) .logo { --u: var(--title-size); }
+:is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   --edge: max(0px, 50% - var(--scene) / 2 + 2px);
   background: linear-gradient(#0b1026 var(--edge), transparent calc(var(--edge) + 13%), transparent 64%, #0b1026 calc(100% - var(--edge))),
-              #0b1026 url("assets/site/bridge-wide.webp") center / auto var(--scene) no-repeat;
+              #0b1026 url("assets/bridge-wide.webp") center / auto var(--scene) no-repeat;
 }
-.web-race #boot:not(.failed) .boot-lights { margin-top: auto; }
-.web-race #boot:not(.failed) .boot-grid { margin-bottom: 4vh; }
-.web-race .screen-title .challenge[hidden] + .press { margin-top: auto; margin-bottom: calc(8vh + var(--safe-b)); }
-.web-race .screen-title .challenge[hidden] ~ .fine { color: white; }
-.web-race .screen-title:has(.challenge[hidden]) .logo-tag { paint-order: stroke fill; -webkit-text-stroke: .21em var(--ink); }
-@media (orientation: portrait) { .web-race { --scene: 103vw; --title-size: min(1.7vw, 1.13vh); } }
-@media (max-aspect-ratio: 3/5) { .web-race { --scene: 100vh; } }
-@media (prefers-reduced-motion: no-preference) { .web-race .screen-title::before { animation: unveil .7s ease 5s forwards; } }
+#boot:not(.failed) .boot-lights { margin-top: auto; }
+#boot:not(.failed) .boot-grid { margin-bottom: 4vh; }
+.screen-title .challenge[hidden] + .press { margin-top: auto; margin-bottom: calc(8vh + var(--safe-b)); }
+.screen-title .challenge[hidden] ~ .fine { color: white; }
+.screen-title:has(.challenge[hidden]) .logo-tag { paint-order: stroke fill; -webkit-text-stroke: .21em var(--ink); }
+@media (orientation: portrait) { :root { --scene: 103vw; --title-size: min(1.7vw, 1.13vh); } }
+@media (max-aspect-ratio: 3/5) { :root { --scene: 100vh; } }
+@media (prefers-reduced-motion: no-preference) { .screen-title::before { animation: unveil .7s ease 1s forwards; } }
 @keyframes unveil { to { opacity: 0; } }
 </style>
 </head>
@@ -124,8 +124,6 @@ const STARTUP = (() => {
 window.BKBoot = (() => {
   const root = document.getElementById('boot'), lights = root.querySelectorAll('.boot-lights i');
   const grid = root.querySelector('.boot-grid');
-  // The site's illustrations aren't packaged in the native shells or kept racing clients.
-  if (!window.BKShell && !location.pathname.startsWith('/v/')) document.documentElement.classList.add('web-race');
   const racers = [['elon', 'd8322a'], ['sam', '10a37f'], ['zuck', '1877f2'], ['bezos', 'ff9900'], ['jensen', '76b900'], ['satya', '00a4ef'], ['dario', 'd97757'], ['demis', '7b4fd0'],
     ['trump', 'f2b01e'], ['cook', 'c7ccd4'], ['larrysergey', '4285f4'], ['bill', '00adef'], ['thiel', '3a3d48'], ['holmes', 'f2f2f0'], ['ellison', 'c8222a'], ['murdoch', '7a1626']];
   let shown = 0, lit = 1, over = false, told = false, lift = null;

@@ -611,6 +611,226 @@ public sealed class PrivatePlayTests(TestApp app)
     }
 
     [Fact]
+    public async Task Solo_is_decided_at_confirmation_and_an_invitation_can_be_used_mid_race()
+    {
+        await app.UseSettings();
+        var manager = app.Factory.Services.GetRequiredService<RoomManager>();
+        await using var host = await app.NewGamer();
+        await using var guest = await app.NewGamer();
+        await host.Send(new { t = "create", unified = true, racer = "sam" });
+        var code = (await host.Room(_ => true)).Str("code")!;
+        await host.Send(new { t = "start", solo = true });
+        await host.Room(r => r.Str("phase") == "track");
+
+        // The second device arrives after the host opened the picker. A stale tap
+        // must neither leave it behind nor cast a ballot. The guest then leaves.
+        var choice = new { t = "track", id = "davos", pick = "shared", solo = true };
+        await guest.Send(new { t = "join", code });
+        await guest.Room(r => Pick(r) == "vote");
+        await host.Send(choice);
+        await host.Room(r => Pick(r) == "vote");
+        await guest.Send(new { t = "leave" });
+        await host.Room(r => Pick(r) == "shared" && r.Arr("members").Count() == 1);
+        await host.Send(choice);
+        var local = await host.Next("solo");
+        Assert.Equal(code, local.Str("code"));
+        Assert.Equal("davos", local.Str("trackId"));
+        var waiting = await host.Room(r => !r.IsNull("solo"));
+        Assert.Equal(host.Id.ToString(), waiting.GetProperty("solo").Str("owner"));
+        Assert.Equal("lobby", waiting.Str("phase"));
+        Assert.True(waiting.IsNull("race") && waiting.IsNull("until"));
+        Assert.Null(manager.Rooms[code].Race);
+
+        // The same friend reopens the original link. They can pick a kart,
+        // but cannot change the rules, end the solo run, or start another race.
+        await guest.Send(new { t = "join", code, name = "Maya" });
+        await host.Room(r => r.Arr("members").Count() == 2);
+        await guest.Send(new { t = "soloDone" });
+        await guest.Send(new { t = "rules", rules = new { cc = 50 } });
+        await guest.Send(new { t = "start" });
+        await guest.Send(new { t = "name", name = "Maya 2" });
+        var held = await host.Room(r => r.MemberOf(guest.Id).Str("name") == "Maya 2");
+        Assert.Equal(waiting.GetProperty("rules").Int("cc"), held.GetProperty("rules").Int("cc"));
+        Assert.False(held.IsNull("solo"));
+        await host.Send(new { t = "soloDone" });
+        await guest.Room(r => r.IsNull("solo") && r.Str("phase") == "lobby");
+        await guest.Send(new { t = "leave" });
+        await host.Room(r => r.IsNull("solo") && r.Arr("members").Count() == 1);
+
+        // Even an empty second display needs the live race.
+        await host.Send(new { t = "start", solo = true });
+        await host.Room(r => r.Str("phase") == "track");
+        await guest.Send(new { t = "join", code, displayOnly = true });
+        await guest.Room(r => r.Str("phase") == "track");
+        await host.Send(choice);
+        var race = (await guest.Room(r => r.Str("phase") == "race")).GetProperty("race");
+        foreach (var slot in race.Arr("slots"))
+            await host.Send(new { t = "finish", slot = slot.Int("slot"), time = 0.5 });
+        await guest.Room(r => r.Str("phase") == "results");
+        await guest.Send(new { t = "leave" });
+        await host.Room(r => r.Str("phase") == "results" && r.Arr("members").Count() == 1);
+        await host.Send(new { t = "ready", replay = true, solo = true });
+        Assert.Equal("davos", (await host.Next("solo")).Str("trackId"));
+        var replay = await host.Room(r => !r.IsNull("solo"));
+        Assert.True(replay.IsNull("last") && replay.IsNull("race"));
+    }
+
+    [Fact]
+    public async Task A_recent_drop_keeps_the_network_grid_but_older_seats_can_rejoin_a_local_race_at_the_finish()
+    {
+        await app.UseSettings(new() { ["SeatHoldSeconds"] = "10" });
+        await using var host = await app.NewGamer();
+        await using var friend = await app.NewGamer();
+        await using var tv = await app.NewGamer();
+        await host.Send(new { t = "create", unified = true });
+        var code = (await host.Room(_ => true)).Str("code")!;
+        await friend.Send(new { t = "join", code, name = "Maya" });
+        await tv.Send(new { t = "join", code, displayOnly = true });
+        await host.Room(r => r.Arr("members").Count() == 3);
+        friend.Abort();
+        tv.Abort();
+        await host.Room(r => r.Arr("members").Count(m => m.GetProperty("connected").GetBoolean()) == 1);
+        await host.Send(new { t = "start", solo = true });
+        await host.Send(new { t = "track", id = "davos", pick = "shared", solo = true });
+        var grid = (await host.Room(r => r.Str("phase") == "race")).GetProperty("race");
+        foreach (var slot in grid.Arr("slots"))
+            await host.Send(new { t = "finish", slot = slot.Int("slot"), time = 0.5 });
+        await host.Room(r => r.Str("phase") == "results");
+
+        var room = app.Factory.Services.GetRequiredService<RoomManager>().Rooms[code];
+        await RoomManager.WithRoom(room, r =>
+        {
+            foreach (var m in r.Members.Where(m => !m.Connected)) m.DisconnectedAt -= 11_000;
+            return r.TickAsync(Clock.Now);
+        });
+        await host.Send(new { t = "ready", replay = true, solo = true });
+        await host.Next("solo");
+        await using var back = await app.NewGamer(friend.Cookie);
+        var waiting = await back.Room(r => !r.IsNull("solo"));
+        Assert.Equal(3, waiting.Arr("members").Count());
+        Assert.Equal("Maya", waiting.MemberOf(friend.Id).Str("name"));
+        await host.Send(new { t = "soloDone" });
+        await back.Room(r => r.Str("phase") == "lobby" && r.IsNull("solo"));
+    }
+
+    [Fact]
+    public async Task A_local_cup_can_move_courses_reconnect_and_free_the_lobby_after_a_drop()
+    {
+        await app.UseSettings();
+        await using var driver = await app.NewGamer();
+        await using var guest = await app.NewGamer();
+        await driver.Send(new { t = "create", unified = true, rules = new { mode = "cup", cup = "seed" } });
+        var code = (await driver.Room(_ => true)).Str("code")!;
+        await driver.Send(new { t = "start", solo = true });
+        var waiting = await driver.Room(r => !r.IsNull("solo"));
+        Assert.True(waiting.IsNull("cupState"));
+        Assert.True(waiting.GetProperty("solo").IsNull("lap"));
+
+        // A late arrival sees the latest lap immediately, without any kart feed.
+        var progress = new { t = "soloStatus", lap = 2, laps = 3, paused = true };
+        await driver.Send(progress);
+        await driver.Room(r => r.GetProperty("solo").GetProperty("paused").GetBoolean());
+        await guest.Send(new { t = "join", code });
+        var status = (await guest.Room(_ => true)).GetProperty("solo");
+        Assert.Equal(2, status.Int("lap"));
+        Assert.Equal(3, status.Int("laps"));
+        Assert.True(status.GetProperty("paused").GetBoolean());
+        Assert.Equal("racing", status.Str("stage"));
+
+        // Non-owner, duplicate, and malformed updates must not trigger a broadcast.
+        await guest.Send(new { t = "soloStatus", lap = 1, laps = 3, paused = false });
+        await guest.Send(new { t = "name", name = "Maya" });
+        Assert.Equal("Maya", (await guest.Room(_ => true)).MemberOf(guest.Id).Str("name"));
+        await driver.Send(progress);
+        await driver.Send(new { t = "soloStatus", lap = 4, laps = 3, paused = false });
+        await driver.Send(new { t = "soloStatus", lap = 1, laps = 3, paused = "no" });
+        await driver.Send(new { t = "soloStatus", lap = 1, laps = 3, paused = false, stage = "unknown" });
+        await driver.Send(new { t = "soloStatus", lap = 3, laps = 3, paused = false, stage = "results" });
+        var results = (await guest.Room(_ => true)).GetProperty("solo");
+        Assert.Equal("results", results.Str("stage"));
+        Assert.False(results.GetProperty("paused").GetBoolean());
+
+        await driver.Send(new { t = "soloTrack", id = "bliss-hills" });
+        var next = (await guest.Room(r => r.GetProperty("solo").Str("trackId") == "bliss-hills")).GetProperty("solo");
+        Assert.True(next.IsNull("lap") && next.IsNull("laps"));
+        Assert.Equal("racing", next.Str("stage"));
+        // The writer can close before Detach gets the room lock. A tick in
+        // that gap must preserve the same reconnect grace as a normal drop.
+        var room = app.Factory.Services.GetRequiredService<RoomManager>().Rooms[code];
+        await RoomManager.WithRoom(room, async r =>
+        {
+            r.Find(driver.Id)!.Conn!.Close(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "offline");
+            await r.TickAsync(Clock.Now + 100);
+            Assert.NotNull(r.Solo);
+        });
+        driver.Abort();
+        await guest.Room(r => !r.MemberOf(driver.Id).GetProperty("connected").GetBoolean());
+        await using var back = await app.NewGamer(driver.Cookie);
+        Assert.Equal("bliss-hills", (await back.Room(_ => true)).GetProperty("solo").Str("trackId"));
+        await guest.Room(r => r.MemberOf(driver.Id).GetProperty("connected").GetBoolean());
+        back.Abort();
+        await guest.Room(r => !r.MemberOf(driver.Id).GetProperty("connected").GetBoolean());
+        await RoomManager.WithRoom(room, r => r.TickAsync(Clock.Now + 16_000));
+        await guest.Room(r => r.IsNull("solo"));
+        await guest.Send(new { t = "start" });
+        var race = await guest.Room(r => r.Str("phase") == "race");
+        Assert.Equal(0, race.GetProperty("cupState").Int("index"));
+    }
+
+    [Fact]
+    public async Task New_viewers_can_opt_into_a_seat_at_results_without_displacing_anyone()
+    {
+        await app.UseSettings(new() { ["MaxMembersPerRoom"] = "2" });
+        await using var driver = await app.NewGamer();
+        await using var first = await app.NewGamer();
+        await using var second = await app.NewGamer();
+        await using var spectator = await app.NewGamer();
+        await driver.Send(new { t = "create", unified = true, racer = "sam" });
+        var code = (await driver.Room(_ => true)).Str("code")!;
+        await driver.Send(new { t = "start" });
+        await driver.Send(new { t = "track", id = "davos" });
+        var race = (await driver.Room(r => r.Str("phase") == "race")).GetProperty("race");
+
+        await spectator.Send(new { t = "watch", code, queue = true });
+        await spectator.Room(r => r.GetProperty("queued").GetBoolean());
+        await spectator.Send(new { t = "watch", code });
+        await spectator.Room(r => !r.GetProperty("queued").GetBoolean());
+        await first.Send(new { t = "watch", code, queue = true, kind = "phone", screen = Guid.NewGuid(), name = " Maya " });
+        await first.Room(r => r.GetProperty("queued").GetBoolean());
+        await second.Send(new { t = "watch", code, queue = true });
+        var watching = await driver.Room(r => r.Int("queuedCount") == 2);
+        Assert.Equal(3, watching.Int("watchers"));
+        Assert.Single(watching.Arr("members"));
+        Assert.False(watching.GetProperty("queued").GetBoolean());
+
+        foreach (var slot in race.Arr("slots"))
+            await driver.Send(new { t = "finish", slot = slot.Int("slot"), time = 0.5 });
+        var seated = await first.Room(r => r.Str("phase") == "results");
+        Assert.False(seated.GetProperty("watching").GetBoolean());
+        Assert.Equal(first.Id.ToString(), seated.MemberOf(first.Id).Str("screen"));
+        Assert.Equal("Maya", seated.MemberOf(first.Id).Str("name"));
+        Assert.Equal(0, seated.Int("queuedCount"));
+        Assert.Equal(2, seated.Int("watchers"));
+        Assert.DoesNotContain(seated.GetProperty("last").Arr("results"), r => r.Str("member") == first.Id.ToString());
+        foreach (var other in new[] { second, spectator })
+        {
+            var full = await other.Room(r => r.Str("phase") == "results");
+            Assert.True(full.GetProperty("watching").GetBoolean());
+            Assert.False(full.GetProperty("queued").GetBoolean());
+        }
+
+        // Lost the connection before the finish. Replaying the invitation on
+        // return should take a newly available seat immediately, exactly once.
+        await first.Send(new { t = "leave" });
+        await second.Room(r => r.Arr("members").Count() == 1);
+        await second.Send(new { t = "watch", code, queue = true });
+        var late = await second.Room(r => !r.GetProperty("watching").GetBoolean());
+        Assert.Equal(2, late.Arr("members").Count());
+        await second.Send(new { t = "watch", code, queue = true });
+        Assert.False((await second.Room(_ => true)).GetProperty("watching").GetBoolean());
+    }
+
+    [Fact]
     public async Task A_single_driver_with_a_viewer_can_race_replay_and_share_a_cup()
     {
         await app.UseSettings();
@@ -620,15 +840,15 @@ public sealed class PrivatePlayTests(TestApp app)
         var code = (await a.Room(_ => true)).Str("code");
         await b.Send(new { t = "watch", code });
         await a.Room(r => r.Int("watchers") == 1);
-        await a.Send(new { t = "start" });
+        await a.Send(new { t = "start", solo = true });
         await a.Room(r => r.Str("phase") == "track");
-        await a.Send(new { t = "track", id = "davos" });
+        await a.Send(new { t = "track", id = "davos", pick = "shared", solo = true });
         var race = (await b.Room(r => r.Str("phase") == "race")).GetProperty("race");
         Assert.Equal(8, race.Arr("slots").Count());
         Assert.Single(race.Arr("slots"), x => !x.IsNull("member"));
         foreach (var x in race.Arr("slots")) await a.Send(new { t = "finish", slot = x.Int("slot"), time = 0.5 });
         await a.Room(r => r.Str("phase") == "results");
-        await a.Send(new { t = "ready", replay = true });
+        await a.Send(new { t = "ready", replay = true, solo = true });
         var replay = await b.Room(r => r.Str("phase") == "race" && r.GetProperty("race").Int("n") == 2);
         Assert.Equal("davos", replay.GetProperty("race").Str("trackId"));
         await b.Send(new { t = "leave" });
@@ -636,7 +856,7 @@ public sealed class PrivatePlayTests(TestApp app)
         code = (await a.Room(r => r.Str("phase") == "lobby" && r.Str("code") != code)).Str("code");
         await b.Send(new { t = "watch", code });
         await a.Room(r => r.Int("watchers") == 1);
-        await a.Send(new { t = "start" });
+        await a.Send(new { t = "start", solo = true });
         var cup = (await b.Room(r => r.Str("phase") == "race" && r.Str("code") == code)).GetProperty("race");
         foreach (var x in cup.Arr("slots")) await a.Send(new { t = "finish", slot = x.Int("slot"), time = 0.5 });
         var points = (await b.Room(r => r.Str("phase") == "results")).GetProperty("cupState");

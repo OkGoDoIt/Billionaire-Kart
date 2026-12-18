@@ -8,11 +8,14 @@ public static class RoomView
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static object Build(Room r, KartSettings s, bool watching = false, long? at = null, bool preview = false) => new
+    public static object Build(Room r, KartSettings s, bool watching = false, long? at = null, bool preview = false, bool queued = false) => new
     {
         code = r.Code,
         @public = r.IsPublic,
         watching,
+        queued,
+        queuedCount = r.QueuedCount,
+        solo = r.Solo,
         unified = r.Unified,
         watchers = r.Unified ? r.Watchers : 0,
         highlight = r.Highlight,
@@ -22,7 +25,7 @@ public static class RoomView
         phase = Wire.Name(r.Phase),
         until = r.Until,
         capacity = r.Capacity,
-        full = r.IsFull(at ?? Clock.Now),
+        full = (queued && r.Solo != null) || r.IsFull(at ?? Clock.Now),
         holdMs = r.HoldMs,
         rules = new
         {

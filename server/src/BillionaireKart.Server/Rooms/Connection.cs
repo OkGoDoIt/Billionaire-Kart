@@ -60,11 +60,13 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log, str
     public bool IsClosed => Volatile.Read(ref _closed) == 1;
     /// <summary>Last inbound frame, including for players at the Online menu who have no seat yet.</summary>
     internal long HeardAt;
-    internal bool IsActive(long now)
+    internal const int ActiveMs = 15_000;   // three missed five-second pings
+    internal bool HeardRecently(long now)
     {
         long heard = Volatile.Read(ref HeardAt);
-        return !IsClosed && heard != 0 && now - heard <= 15_000;   // three missed five-second pings
+        return heard != 0 && now - heard <= ActiveMs;
     }
+    internal bool IsActive(long now) => !IsClosed && HeardRecently(now);
 
     /// <summary>When this device last drove its karts: it sent a snapshot, or said so (0: not since it connected, or it
     /// said it stopped). Null for a page from before pages said: any frame from it counts (docs/online-protocol.md, "Ownership").</summary>

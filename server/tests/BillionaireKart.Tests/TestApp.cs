@@ -88,7 +88,9 @@ public sealed class TestApp : IAsyncLifetime
 
     /// <summary>The site now serves this race version (null: one that names none) and keeps these for the store builds, and
     /// the server has noticed. A kept version has every track and racer but <see cref="NotKept"/>.</summary>
-    public async Task Deploy(string? race, params string[] kept)
+    public Task Deploy(string? race, params string[] kept) => Deploy(race, false, kept);
+
+    public async Task Deploy(string? race, bool privatePlay, params string[] kept)
     {
         var parent = SiteRoot.CreateSubdirectory("v");
         foreach (var k in kept.Where(k => !Directory.Exists(Path.Combine(parent.FullName, k))))
@@ -96,6 +98,7 @@ public sealed class TestApp : IAsyncLifetime
             var dir = parent.CreateSubdirectory(k);
             foreach (var t in Settings.Current.Tracks.Except(NotKept)) Touch(dir, "src/tracks", t + ".js");
             foreach (var r in Settings.Current.Racers.Except(NotKept)) Touch(dir, "assets/portraits", r + ".webp");
+            if (privatePlay) Touch(dir, "src/ui", "private.js");
             Touch(dir, "", "index.html");
             File.WriteAllText(Path.Combine(dir.FullName, "race.txt"), k + "\n");
         }

@@ -19,6 +19,83 @@ public sealed partial class Room
         Members.Where(Driving).Select(ActiveScreen).Distinct().Take(2).Count() <= 1;
     public string? Highlight { get; private set; }
 
+    // A local race has no network grid or clock. Keep just the driver's latest
+    // progress so a late arrival can see how long they might have to wait.
+    internal sealed record SoloRun(Guid Owner, string TrackId, int? Lap = null, int? Laps = null,
+        bool Paused = false, string Stage = "racing");
+    internal SoloRun? Solo { get; private set; }
+
+    internal void SoloDone(Guid id, long now)
+    {
+        if (Solo?.Owner != id) return;
+        Solo = null;
+        AdmitWatchers(now);
+        Broadcast();
+        TellStale(now);
+    }
+
+    internal void SoloTrack(Guid id, string? track)
+    {
+        if (Solo?.Owner != id || Solo.TrackId == track || track == null || Rules.Cup == null ||
+            !S.Cups.TryGetValue(Rules.Cup, out var tracks) || !tracks.Contains(track)) return;
+        Solo = new(id, track);
+        Broadcast();
+    }
+
+    internal void SoloStatus(Guid id, JsonElement msg)
+    {
+        if (Solo?.Owner != id) return;
+        var stage = msg.TryGetProperty("stage", out _) ? Str(msg, "stage") : "racing";
+        if (stage is not ("racing" or "results") || Flag(msg, "paused") is not bool paused ||
+            !msg.TryGetProperty("laps", out var total) || total.ValueKind != JsonValueKind.Number ||
+            !total.TryGetInt32(out var laps) || laps is < 1 or > 99 ||
+            !msg.TryGetProperty("lap", out var current) || current.ValueKind != JsonValueKind.Number ||
+            !current.TryGetInt32(out var lap) || lap < 1 || lap > laps) return;
+        var status = new SoloRun(id, Solo.TrackId, lap, laps, paused, stage);
+        if (Solo == status) return;
+        Solo = status;
+        Broadcast();
+    }
+
+    // A watcher may ask to race next. Keep the request on this connection only,
+    // without reserving a kart or exposing the player's private name in a preview.
+    readonly Dictionary<Connection, (long At, JsonElement Request)> _queued = [];
+    internal int QueuedCount => _queued.Count;
+
+    void WatchPrivate(Connection c, JsonElement request, long now, bool joining = false)
+    {
+        bool added = _watchers.Add(c);
+        c.Watching = this;
+        if (joining || Flag(request, "queue") == true)
+        {
+            _queued[c] = (now, request.Clone());
+            if (Phase != Phase.Race && Solo == null) AdmitWatchers(now); // the finish beat the invitation
+        }
+        else _queued.Remove(c);
+        Broadcast();
+        if (added && c.Watching == this) SendPendingKnocks(c);
+    }
+
+    // Admit in arrival order under the room lock, then publish the whole lineup once.
+    // The usual checks apply, including the available AI karts in a continuing cup.
+    void AdmitWatchers(long now)
+    {
+        if (_queued.Count == 0) return;
+        var pending = _queued.OrderBy(pair => pair.Value.At).ToArray();
+        _queued.Clear();
+        foreach (var (c, (_, request)) in pending)
+        {
+            // A legacy Join was waiting for the lobby to change versions. Join
+            // rechecks CanSeat, including any store build admitted just before it.
+            if (!c.IsActive(now) || (Str(request, "t") == "watch" && !CanWatch(c))) continue;
+            var name = Str(request, "name");
+            if (Join(c.Player, c, now, name, request: request, publish: false) != "screen") continue;
+            // The scanned display went away or filled up during the race.
+            var own = JsonSerializer.SerializeToElement(new { kind = Str(request, "kind"), racer = Str(request, "racer") });
+            Join(c.Player, c, now, name, request: own, publish: false);
+        }
+    }
+
     // Previewing the invitation neither takes a seat nor opens the stream.
     internal void Preview(Connection c, long now)
     {

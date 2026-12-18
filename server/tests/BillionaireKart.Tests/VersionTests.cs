@@ -95,6 +95,65 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
         await host.DisposeAsync(); await friend.DisposeAsync();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_older_store_guest_waits_to_move_the_room_until_the_local_driver_finishes_or_leaves(bool leave)
+    {
+        await app.Deploy(A, privatePlay: true, B);
+        await using var driver = await app.NewGamer(race: A, move: "any");
+        await using var store = await app.NewGamer(race: B, move: "none");
+        await driver.Send(new { t = "create", unified = true });
+        var code = (await driver.Room(_ => true)).Str("code");
+        await driver.Send(new { t = "start" });
+        await driver.Send(new { t = "track", id = "davos", solo = true });
+        await driver.Next("solo");
+        await store.Send(new { t = "join", code, name = "Maya" });
+        var held = await store.Room(_ => true);
+        Assert.True(held.GetProperty("watching").GetBoolean());
+        Assert.True(held.GetProperty("full").GetBoolean());
+        Assert.True(held.GetProperty("queued").GetBoolean());
+        var progress = await driver.Room(r => r.Int("queuedCount") == 1);
+        Assert.Single(progress.Arr("members"));
+        Assert.False(progress.GetProperty("full").GetBoolean());
+        await driver.Send(new { t = "soloStatus", lap = 2, laps = 3, paused = false });
+        await store.Room(r => !r.IsNull("solo") && r.GetProperty("solo").Int("lap") == 2);
+        await driver.Send(new { t = leave ? "leave" : "soloDone" });
+        var room = await store.Room(r => !r.GetProperty("watching").GetBoolean());
+        Assert.True(room.IsNull("solo"));
+        Assert.Equal("Maya", room.MemberOf(store.Id).Str("name"));
+        Assert.Equal(0, room.Int("queuedCount"));
+        Assert.Equal(leave ? 1 : 2, room.Arr("members").Count());
+        if (leave) Assert.Equal(store.Id.ToString(), room.Str("host"));
+        else Assert.Equal(B, (await driver.Next("old")).Str("race"));
+    }
+
+    [Fact]
+    public async Task A_local_driver_keeps_racing_through_an_update_then_rejoins_the_new_version()
+    {
+        await using var first = await app.NewGamer(race: A);
+        await first.Send(new { t = "create", unified = true });
+        var code = (await first.Room(_ => true)).Str("code");
+        await first.Send(new { t = "start" });
+        await first.Send(new { t = "track", id = "davos", solo = true });
+        await first.Next("solo");
+        await app.Deploy(B);
+        await using var guest = await app.NewGamer(race: B);
+        await guest.Send(new { t = "join", code });
+        var waiting = await guest.Room(r => !r.IsNull("solo"));
+        Assert.True(waiting.MemberOf(first.Id).GetProperty("connected").GetBoolean());
+        Assert.True(await first.Quiet(IsOld, 0.2));
+
+        await using var back = await Back(first, A);
+        await back.Room(r => !r.IsNull("solo"));
+        await back.Send(new { t = "soloDone" });
+        Assert.Equal(B, (await back.Next("old")).Str("race"));
+        await using var updated = await Back(back, B);
+        var joined = await updated.Room(r => r.IsNull("solo") && r.Arr("members").All(m => m.GetProperty("connected").GetBoolean()));
+        Assert.Equal(code, joined.Str("code"));
+        Assert.Equal(2, joined.Arr("members").Count());
+    }
+
     [Fact]
     public async Task The_room_goes_on_without_someone_who_never_comes_back()
     {

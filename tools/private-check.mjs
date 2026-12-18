@@ -115,6 +115,164 @@ async function scan(p) {
   return link;
 }
 
+// The room code is an invitation. Confirming a race alone must go through the
+// ordinary local start, including the controls, the clock, and the finish.
+async function soloAfterInvite() {
+  const intro = p => p.waitForFunction(() => !BK.app.attract && !BK.app.staging && !BK.app.wipe.active &&
+    BK.app.session?.phase === 'intro' && !BK.app.menus.visible);
+  const local = async p => {
+    await intro(p);
+    assert(await p.evaluate(() => {
+      const { online, session: s, input, flow } = BK.app;
+      return online.room.solo?.owner === online.you && !online.room.race && !s.net &&
+        input.assign[0] === 'any' && s.race.karts.length === 8 && s.race.players.length === 1 &&
+        s.race.players[0].racer.id === flow.racers[0] && s.config.cc === flow.cc && s.config.level === flow.level;
+    }), 'solo race keeps the setup and only a waiting room');
+  };
+  const invite = async p => {
+    await p.locator('.players-button').tap();
+    await p.waitForFunction(() => BK.app.online?.room?.code);
+    await p.locator('.pr-foot .go').tap();
+  };
+  const phone = await device('solo', 844, 390, true);
+  let frames = 0, updates = 0;
+  phone.on('websocket', ws => ws.on('framesent', ({ payload }) => {
+    if (typeof payload === 'string' && JSON.parse(payload).t === 'soloStatus') updates++;
+    if (typeof payload !== 'string' || ['loaded','ev','finish'].includes(JSON.parse(payload).t)) frames++;
+  }));
+  await button(phone.locator('.main-nav'), /Quick Race/i).tap();
+  await phone.locator('.racer-tile').nth(2).tap();
+  await invite(phone);
+  await phone.locator('.r-go').tap();
+  await phone.locator('[data-cc="100"]').tap();
+  await phone.locator('[data-lv="hard"]').tap();
+  await button(phone, /Choose a track/i).tap();
+  await phone.locator('.card.track').first().tap();
+  await local(phone);
+  assert.deepEqual(await phone.evaluate(() => [BK.session.config.cc, BK.session.config.level]), [100, 'hard']);
+  await phone.touchscreen.tap(403, 184);
+  assert.equal(await phone.evaluate(() => BK.session.view.intro.done), false);
+  await phone.touchscreen.tap(403, 184);
+  await phone.waitForFunction(() => BK.session.phase === 'countdown', null, { timeout: 1200 });
+  await screenshot(phone, 'solo-skipped');
+  await phone.locator('.tc-pause').tap();
+  await phone.waitForFunction(() => BK.app.menus.screen?.spec.name === 'pause' && BK.session.paused);
+  await screenshot(phone, 'solo-paused');
+  await button(phone, /Restart race/i).tap();
+  await local(phone);
+  await phone.evaluate(async () => {
+    const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js');
+    const s = BK.session;
+    s.skipIntro();
+    s.race.laps = 1;
+    s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5)));
+  });
+  const code = await phone.evaluate(() => BK.app.online.room.code);
+  await phone.waitForFunction(() => BK.session.race.time > 0);
+  assert.equal(updates, 0, 'no progress traffic without a guest');
+  const friend = await device('late-friend', 1280, 720, false, url + '/r/' + code);
+  await friend.waitForFunction(() => BK.app.online?.room?.solo && BK.app.menus.screen?.spec.name === 'privateRoom');
+  await phone.waitForFunction(() => document.querySelector('.hud-feed-row[data-who]'));
+  assert(await phone.evaluate(() => !BK.session.net && BK.session.race.players.length === 1 && BK.session.race.time > 0));
+  await screenshot(phone, 'solo-arrival');
+  await friend.waitForFunction(() => BK.app.online.room.solo?.lap === 1);
+  await screenshot(friend, 'waiting');
+  await phone.waitForFunction(() => BK.app.menus.screen?.spec.name === 'results', null, { timeout: 130000 });
+  assert.equal(frames, 0, 'local race sends no snapshots, item events or finish times');
+  await friend.waitForFunction(() => !BK.app.online.room.solo && BK.app.menus.screen?.spec.name === 'privateRoom');
+  await screenshot(friend, 'waiting-done');
+  await screenshot(phone, 'solo-with-friend');
+  await friend.keyboard.press('Escape');
+  await kartCount(phone, 1);
+  await friend.context().close();
+  pages.delete('late-friend');
+  assert.equal(await phone.evaluate(() => BK.app.save.data.stats.races), 1);
+  await screenshot(phone, 'solo-finish');
+  await invite(phone);
+  assert.equal(await phone.evaluate(() => BK.app.online.room.code), code);
+  await button(phone, /Replay track/i).tap();
+  await local(phone);
+  assert.equal(await phone.evaluate(() => BK.session.config.trackId), 'silicon-valley');
+  console.log('PASS  unused invitation, double-tap, pause, restart, saved finish and replay');
+
+  // Two more friends follow the same link. The first one stays in the picker
+  // through a pause and the second arrival. Neither should take over the race.
+  await phone.evaluate(() => BK.session.skipIntro());
+  await phone.waitForFunction(() => BK.session.race.time > 0);
+  const first = await device('first', 390, 844, true, url + '/r/' + code);
+  await first.waitForFunction(() => BK.app.online?.room?.solo?.lap === 1);
+  await button(first, /^Change racer$/i).tap();
+  await phone.locator('.tc-pause').tap();
+  const second = await device('second', 1024, 768, true, url + '/r/' + code);
+  for (const p of [first, second]) await p.waitForFunction(() => BK.app.online?.room?.solo?.paused && BK.app.online.room.members.length === 3);
+  await screenshot(second, 'waiting-paused');
+  // A brief loss of the host's connection can't start another race or
+  // close the picker on a waiting guest.
+  await phone.evaluate(() => { window.localRace = BK.session; BK.app.online.conn.t.close(); });
+  await first.waitForFunction(() => !BK.app.online.room.members.find(m => m.id === BK.app.online.room.solo.owner).connected);
+  await first.waitForFunction(() => BK.app.online.room.members.find(m => m.id === BK.app.online.room.solo.owner).connected);
+  assert(await phone.evaluate(() => BK.session === window.localRace && BK.session.paused && BK.app.online.solo));
+  await button(second, /^Change racer$/i).tap();
+  for (const p of [first, second]) {
+    const previous = await p.evaluate(() => BK.app.online.mine().racer);
+    await p.locator('.racer-tile:not(.sel):enabled').last().tap();
+    await p.locator('.r-go').tap();
+    await p.waitForFunction(id => BK.app.online.mine().racer !== id && BK.app.menus.screen?.spec.name === 'privateRoom', previous);
+  }
+  const racers = await phone.evaluate(() => BK.app.online.room.members.map(m => m.racer));
+  assert.equal(new Set(racers).size, 3);
+  await button(phone, /^Resume$/i).tap();
+  await first.waitForFunction(() => BK.app.online.room.solo?.paused === false);
+  await screenshot(first, 'waiting-phone');
+  await phone.locator('.tc-pause').tap();
+  await screenshot(phone, 'pause-friends');
+  await button(phone, /Quit & join friends/i).tap();
+  for (const p of [phone, first, second]) {
+    await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom' && !BK.app.online.room.solo);
+    assert.deepEqual(await p.evaluate(() => BK.app.online.room.members.map(m => m.racer)), racers);
+  }
+  await screenshot(phone, 'together');
+  assert.equal(await phone.evaluate(() => BK.app.save.data.stats.races), 1, 'leaving a race records no false finish');
+  assert.equal(frames, 0);
+  await button(first, /Engine class/i).tap();
+  await button(first, /Choose a track/i).tap();
+  for (const p of [phone, first, second]) await button(p, /Silicon Valley Circuit/i).tap();
+  for (const p of [phone, first, second]) {
+    await p.waitForFunction(() => BK.session?.net && BK.session.race.time > 0, null, { timeout:60000 });
+    assert.equal(await p.evaluate(() => BK.session.race.players[0].racer.id === BK.app.online.mine().racer), true);
+  }
+  await screenshot(first, 'friends-racing');
+  for (const p of [phone, first, second]) await p.context().close();
+  pages.clear();
+  console.log('PASS  multiple guests pick racers, see progress, and join from pause');
+
+  const tablet = await device('cup', 1024, 768, true);
+  await button(tablet.locator('.main-nav'), /Grand Prix/i).tap();
+  await tablet.locator('.card.cup').first().tap();
+  await tablet.locator('.r-go').tap();
+  await invite(tablet);
+  await button(tablet, /Start cup/i).tap();
+  await local(tablet);
+  assert(await tablet.evaluate(() => BK.app.gp.index === 0 && BK.app.gp.cup === BK.app.flow.cup && BK.app.shortcuts().cup.race === 1));
+  await screenshot(tablet, 'solo-cup');
+  const guest = await device('cup-friend', 390, 844, true, url + '/r/' + await tablet.evaluate(() => BK.app.online.room.code));
+  await kartCount(tablet, 2);
+  await tablet.evaluate(() => {
+    const s = BK.session;
+    s.skipIntro(); s.race.laps = 1; s.autopilots = s._standIns();
+  });
+  await tablet.waitForFunction(() => BK.app.menus.screen?.spec.name === 'results', null, { timeout: 130000 });
+  await screenshot(tablet, 'cup-together');
+  await button(tablet, /Race together/i).tap();
+  for (const p of [tablet, guest]) await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom' && !BK.app.online.room.solo);
+  assert(await tablet.evaluate(() => !BK.app.gp && BK.app.shortcuts().cup.race === 2));
+  await screenshot(tablet, 'cup-lobby');
+  await guest.context().close();
+  await tablet.context().close();
+  pages.clear();
+  console.log('PASS  starting a cup alone keeps the local save');
+}
+
 // Open the room late, directly from the solo track picker. A second input must
 // move the same selection, even though the phone runs on a separate connection.
 async function lateJoin() {
@@ -576,6 +734,10 @@ async function race() {
     s.autopilots = s._standIns();
   });
   const first = await host.evaluate(() => BK.app.session.net.raceN);
+  const late = await device('queue', 844, 390, true, url + '/r/' + code);
+  await late.waitForFunction(() => BK.app.online?.room?.queued && BK.app.session?.net && !BK.session.panes.length);
+  await host.waitForFunction(() => BK.app.online.room.queuedCount === 1);
+  await screenshot(late, 'queued-watcher');
   let order;
   for (const p of pages.values()) {
     await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineResults', null, { timeout: 130000 });
@@ -591,6 +753,15 @@ async function race() {
   await tablet.setViewportSize({ width: 820, height: 1180 });
   await screenshot(tablet, 'tablet-results');
   console.log('PASS  completed a lap with the same five results at every seat');
+
+  await late.waitForFunction(() => !BK.app.online.room.watching && BK.app.online.mine()?.racer);
+  assert.equal(await watcher.evaluate(() => BK.app.online.room.watching), true);
+  await screenshot(late, 'queued-results');
+  await button(late, /^Leave$/i).tap();
+  await kartCount(host, 5);
+  await late.context().close();
+  pages.delete('queue');
+  console.log('PASS  invitation watches live and joins at results, explicit watcher stays watching');
 
   // Next race takes this group right back to their picks. Back keeps the finish.
   await button(host, /^Next race$/i).click();
@@ -620,6 +791,7 @@ async function race() {
 
 try {
   await start();
+  await soloAfterInvite();
   await lateJoin();
   await separatePhones();
   await race();

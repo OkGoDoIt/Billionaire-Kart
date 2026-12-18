@@ -16,7 +16,7 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false });
 const { App } = await import('../src/game/app.js');
-const { keptCup, dropCup, roomBefore } = await import('../src/game/resume.js');
+const { keepCup, keptCup, dropCup, roomBefore } = await import('../src/game/resume.js');
 const { saveNickname } = await import('../src/game/local-names.js');
 const { Phones } = await import('../src/pad/screen.js');
 const { Save, trialKey } = await import('../src/core/save.js');
@@ -151,10 +151,29 @@ const result = (racer, rank, extra = {}) => ({ kart: { lapTimes: [] }, racer, ra
   await app.startCup(CUP_BY_ID.seed);
   assert.equal(app.canAddPhone(), false, 'no spare kart to take over');
   assert.deepEqual(app.config.players.map(p => p.name), ['Roger', 'Maya', 'Leo']);
+  // A code can outlive its setup screen. A late phone without a kart must never
+  // get as far as drawing a controller for an undefined racer.
+  const sent = [];
+  const link = Object.assign(Object.create(Phones.prototype), { app, seats: [null], capacity: 1, gone: new Set(), relay: { text: m => sent.push(m) } });
+  app.padsLost = []; app.input.assign = app.flow.devices;
+  link._joined(0, true);
+  assert.deepEqual(link.ids(), []);
+  assert.equal(sent.at(-1)?.t, 'drop');
+  keepCup(app, true);
   const second = loaded();
   assert.ok(second.continueCup());
   assert.equal(second.opened, 'join');
-  second.flow.devices[1] = null;
+  // The Join screen stays live while the track arrives. The last driver can leave during that wait.
+  second.flow.devices = [null, null, 'pad2'];
+  link.app = second; second.padsLost = []; second.menus.screen = { spec: { name: 'join' } };
+  link._joined(0, true);
+  assert.equal(link.seat('phone0').racer, ids[0], 'a phone can still take an open seat on Join');
+  const pending = second.resumeCup(keptCup());
+  second.flow.devices[2] = null;
+  await pending;
+  assert.equal(second.config, undefined, 'do not race without anyone at the controls');
+  assert.deepEqual(keptCup().racers, ids);
+  second.flow.devices = ['pad0', null, 'pad2'];
   second.resumeCup(keptCup());
   assert.deepEqual(second.config.players.map(p => p.name), ['Roger', 'Leo']);
   assert.deepEqual(keptCup().grid, [ids[1]]);

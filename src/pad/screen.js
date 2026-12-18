@@ -124,12 +124,16 @@ export class Phones {
     // store: the phone's page is the website's, and this tells it to show the App Store edition's pictures
     if (on) this.relay.text({ t: 'fx', seat: i, m: { roster: RACERS.map(r => [r.id, r.name, hex(r.color)]), rolls: ROULETTE.map(id => ITEMS[id].img), store: P.edition === 'store' || undefined } });
     if (known) return;
-    track('pad_join', { pad: this.code, seat: i });
-    this.gone.delete(s.device); this.touchedAt = this.clock;
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;
     s.guest = at < 0 && !!f.raced && !A.online?.room && !A.padsLost.length && (!this._alone() || this._driverHere());
-    s.racer = (at >= 0 && f.racers?.[at]) || this.freeRacer();   // a place given up mid-race, and taken by the next phone: that kart
-    if (at >= 0 || (f.devices?.[0] === 'any' && !s.guest) || A.menus.screen?.spec.name === 'pair') s.chosen = true;
+    // A remembered code can outlive the last available kart in a humans-only cup.
+    // Joining a saved cup or replacing a lost controller takes over an existing seat.
+    const seat = at >= 0 ? at : A.padsLost[0] ?? (A.menus.screen?.spec?.name === 'join' ? f.devices?.indexOf(null) : -1);
+    s.racer = f.racers?.[seat] || this.freeRacer();
+    if (!s.racer) { this.seats[i] = null; this.relay.text({ t: 'drop', seat: i }); return; }
+    track('pad_join', { pad: this.code, seat: i });
+    this.gone.delete(s.device); this.touchedAt = this.clock;
+    if (at >= 0 || (f.devices?.[0] === 'any' && !s.guest) || A.menus.screen?.spec?.name === 'pair') s.chosen = true;
     A._padFound(s.device);   // a player whose controller is gone gets this phone
   }
   /** One player has this screen to themselves: whatever they hold drives. */
@@ -325,7 +329,8 @@ export class Phones {
   _pills(players) {
     for (const [p, pill] of this.pills) if (!players.includes(p) || !pill.isConnected) { pill.remove(); this.pills.delete(p); }
     for (const p of players) {
-      const hud = !this.pills.has(p) && this.app.session?.huds[p];
+      const session = this.app.session;
+      const hud = !this.pills.has(p) && session?.huds[session.playerPanes?.[p] ?? p];
       if (!hud) continue;
       const pill = Object.assign(document.createElement('div'), { className: 'pj-pill', textContent: `Reconnecting to ${this.app.playerName(p) || `Player ${p + 1}`}’s phone` });
       hud.root.append(pill); this.pills.set(p, pill);

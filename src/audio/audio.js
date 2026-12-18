@@ -9,6 +9,18 @@ import P from '../platform/platform.js';
 import { missingFile } from '../core/tally.js';
 import { follow } from './output.js';
 
+// A display-only screen has no inputs, but its assigned cameras still need sound.
+// Each shared set lasts for one race. Keep it out of the next race's mix.
+const displayMix = new WeakMap();
+function audioDrivers(race) {
+  const shared = race.net?.shared;
+  if (race.players.length || !shared?.size) return race.players;
+  if (!displayMix.has(shared)) displayMix.set(shared, [...shared]);
+  return displayMix.get(shared);
+}
+const onDisplay = k => k?.race?.net?.shared?.has(k) && !k.race.players.length;
+const driver = k => k?.isPlayer || onDisplay(k);
+
 /* The game's files are on the device (an app's copy): no music is slow to come, and no sound costs data. */
 const onDevice = P.mode === 'bundled';
 
@@ -321,7 +333,7 @@ export class AudioEngine {
   frame(dt, race, view) {
     // The track keeps rendering behind results. Do not rebuild the engines we just stopped.
     if (race.state === 'done' && !this.loops.length && !this.rivalPool) return;
-    const players = race.players, chapters = THEMES[this.baseMusicId]?.chapters;
+    const players = audioDrivers(race), chapters = THEMES[this.baseMusicId]?.chapters;
     if (chapters && this.baseMusicId === race.track.id) {
       // Split screen has one soundtrack. Follow the furthest local racer and never rewind it.
       for (const k of players) {
@@ -367,8 +379,8 @@ export class AudioEngine {
     const want = finalLap ? 1.1 : 1;
     if (!anyStar && want !== this.musicRate) this.setMusicRate(want);
     if (this.parkedSequence) this.parkedSequence.rate = want;
-    this._updateRivals(dt, race, quiet);
-    this._crowdTick(dt, race);
+    this._updateRivals(dt, race, quiet, players);
+    this._crowdTick(dt, race, players);
     void view;
   }
   stopLoops() { if (this.ctx) { this._killLoops(); this._killRivals(); } }
@@ -397,13 +409,13 @@ export class AudioEngine {
     for (const V of this.rivalPool) { for (const o of [V.o1, V.o2, V.sub, V.trem]) { try { o.stop(); } catch { /* already stopped */ } } V.out.disconnect(); V.panNode?.disconnect(); }
     this.rivalPool = null;
   }
-  _updateRivals(dt, race, quiet) {
-    const me = race.players[0];
-    if (!me) { if (this.rivalPool) for (const V of this.rivalPool) V.out.gain.setTargetAtTime(0, this.t, 0.1); return; }
+  _updateRivals(dt, race, quiet, players) {
+    const me = players[0];
+    if (!me) { this._killRivals(); return; }
     if (!this.rivalPool) this.rivalPool = [this._makeRivalVoice(), this._makeRivalVoice()];
     const t = this.t, sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), near = [];
     for (const k of race.karts) {
-      if (k.isPlayer || k.finished || k.rescueT > 0) continue;
+      if (players.includes(k) || k.finished || k.rescueT > 0) continue;
       const dx = k.x - me.x, dz = k.z - me.z, d = Math.hypot(dx, dz);
       if (d > 46) continue;
       // fwd > 0: the rival is ahead of me; side > 0: on my right
@@ -469,18 +481,18 @@ export class AudioEngine {
     if (mode !== 'race') B.excite = 0;
   }
   _exciteCrowd(v) { const B = this.crowd || (this.crowd = { gain: null, excite: 0 }); B.excite = Math.min(1, B.excite + v); }
-  _crowdTick(dt, race) {
+  _crowdTick(dt, race, players) {
     // A session built before the first unlock never delivered its start
     // event (event() drops everything pre-context), so if a live race is
     // running and no mode was ever set, engage the crowd from here.
-    if (this.crowdModeWanted === undefined && race.state !== 'done' && race.players?.length) this._crowdMode('race');
+    if (this.crowdModeWanted === undefined && race.state !== 'done' && players.length) this._crowdMode('race');
     if (this.crowdModeWanted === 'off') return;
     const B = this._crowdBed(); if (!B.gain) return;
     if (this.crowdDuck) { B.gain.gain.setTargetAtTime(0, this.t, 0.12); return; }
     if ((this.crowdModeWanted || 'off') !== 'race') return;   // ambient and off levels are held by _crowdMode
     B.excite = Math.max(0, B.excite - dt * 0.3);
     const L = race.track.length, lines = race.track.lapLines; let prox = 0, runIn = 0;
-    for (const p of race.players) {
+    for (const p of players) {
       const d = lines ? Math.min(Math.abs(p.raceDistance), Math.abs(race.distance - p.s)) : Math.min(p.s, L - p.s);
       prox = Math.max(prox, clamp(1 - d / 48, 0, 1));
       const runInStart = lines?.at(-2) ?? 0, runInEnd = lines?.at(-1) ?? L;
@@ -518,6 +530,7 @@ export class AudioEngine {
 
   kartEvent(e, kart, local) {
     if (!this.ctx) return;
+    local ||= onDisplay(kart);
     const v = local ? 1 : this._nearness(kart); if (v <= 0.02) return;
     // A pass on the finishing step can queue 'first_place' just before 'finish'.
     if ((e.type === 'rankUp' || e.type === 'rankDown') && kart.finished && kart.race.net) return;
@@ -559,18 +572,17 @@ export class AudioEngine {
     switch (e.type) {
       case 'count': this.play('count', { gap: 0.3 }); this.say('count_' + e.data, { force: true }); break;
       case 'go': this.play('go'); this.say('go', { force: true }); this.play('crowd', { vol: 0.5 }); break;
-      case 'boxBreak': this.play('item_box', { vol: e.data.kart.isPlayer ? 1 : this._nearness(e.data.kart) * 0.7 }); break;
+      case 'boxBreak': this.play('item_box', { vol: driver(e.data.kart) ? 1 : this._nearness(e.data.kart) * 0.7 }); break;
       case 'kartHit': // the item's owner hears the connection land — before this, a hit was silent for the player who caused it
-        if (e.data.by?.isPlayer && !e.data.victim?.isPlayer) this.play('hitmark', { vol: 0.9, gap: 0.1 });
-        else if (e.data.by?.isPlayer && e.data.victim?.isPlayer) this.play('hitmark', { vol: 0.5, gap: 0.1 });
+        if (driver(e.data.by)) this.play('hitmark', { vol: driver(e.data.victim) ? 0.5 : 0.9, gap: 0.1 });
         break;
       case 'blueHit': this.play('explosion', { vol: this._nearPoint(race, e.data.x, e.data.z, 90) }); break;
       case 'explosion': this.play('explosion', { vol: this._nearPoint(race, e.data.x, e.data.z, 90) }); break;
       case 'lightning': this.play('lightning'); break;
       case 'shock': this.play('shock', { vol: this._nearPoint(race, e.data.x, e.data.z, 70) }); break;
       case 'ink': this.play('ink', { vol: 0.6 }); break;
-      case 'blueArrive': if (e.data.target.isPlayer) this.play('warning', { rate: 1.3, gap: 0.5 }); break;
-      case 'blueStrike': if (e.data.target.isPlayer) this.play('warning', { rate: 1.7, gap: 0.25 }); break;
+      case 'blueArrive': if (driver(e.data.target)) this.play('warning', { rate: 1.3, gap: 0.5 }); break;
+      case 'blueStrike': if (driver(e.data.target)) this.play('warning', { rate: 1.7, gap: 0.25 }); break;
       case 'finish': this._exciteCrowd(0.15); break;   // every kart home stirs the grandstand a little
       case 'shotBounce': this.play('bounce', { vol: this._nearPoint(race, e.data.x, e.data.z, 40) * 0.6 }); break;
     }
@@ -602,7 +614,7 @@ export class AudioEngine {
   }
   racerPicked(r) { this.play('ui_select'); void r; }
   _nearness(kart) { const race = kart.race; return this._nearPoint(race, kart.x, kart.z, 45); }
-  _nearPoint(race, x, z, range) { let best = 1e9; for (const p of race.players) best = Math.min(best, Math.hypot(p.x - x, p.z - z)); if (!race.players.length) return 0; return clamp(1 - best / range, 0, 1); }
+  _nearPoint(race, x, z, range) { let best = 1e9; for (const p of audioDrivers(race)) best = Math.min(best, Math.hypot(p.x - x, p.z - z)); return clamp(1 - best / range, 0, 1); }
 
   /* ---------- music ---------- */
   /** The star theme takes the music over while a local player is starred, and hands it back after.

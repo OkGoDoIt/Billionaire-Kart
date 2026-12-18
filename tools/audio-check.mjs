@@ -107,6 +107,18 @@ try {
     engine.event('pause'); engine.music('menu');
     if (engine.loops.length || engine.rivalPool) throw Error('return to menu kept engines or rivals');
     engine.event('countdownStart', { id: 'davos' }); engine.frame(1 / 60, grid);
+    const phone = { ...me, isPlayer: false, coins: 1 };
+    const tv = { ...grid, players: [], karts: [phone, rival], net: { shared: new Set([phone]) } };
+    phone.race = tv;
+    engine.frame(1 / 60, tv);
+    engine.cool.clear();
+    engine.kartEvent({ type: 'coin' }, phone, false);
+    if (engine.loops.length !== 1 || engine.rivalPool[0].kart !== rival || engine.rivalPool[1].kart || !engine.cool.has('coin') || tv.players.length)
+      throw Error('display-only race lost or doubled the assigned engine or missed its pickup');
+    tv.net = {}; // ordinary spectators have no assigned panes
+    engine.frame(1 / 60, tv);
+    if (engine.loops.length || engine.rivalPool) throw Error('spectator inherited a shared-screen engine');
+    engine.frame(1 / 60, grid);
     engine.event('results', 2); engine.music('results');
     engine.frame(1 / 60, { ...grid, state: 'done' });
     if (engine.loops.length || engine.rivalPool) throw Error('a results frame restarted the engines');

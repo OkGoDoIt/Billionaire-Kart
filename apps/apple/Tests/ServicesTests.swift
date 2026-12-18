@@ -203,11 +203,16 @@ final class ServicesTests: XCTestCase {
         finish(96_000)
         services.fakeAccount(nil)
         finish(94_000)
+        // Signed in, but the achievement preload hasn't returned yet. The fifth
+        // notice must count now, without replaying the finish while signed out.
+        services.fakeAccount("another player", loadingAchievements: true)
+        XCTAssertFalse(services.signedIn)
+        XCTAssertEqual(scores, [9500, 9500, 9600])
+        finish(97_000)
+        XCTAssertEqual(scores, [9500, 9500, 9600, 9700])
         services.fakeAccount("another player")
         services.offline = false
         services.refresh()
-        XCTAssertEqual(scores, [9500, 9500, 9600])
-        finish(97_000)
         XCTAssertEqual(scores, [9500, 9500, 9600, 9700])
     }
     #endif

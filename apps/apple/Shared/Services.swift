@@ -123,10 +123,11 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private let fake: Bool
     var fakeRestrictions = GameRestrictions()
     var onFakeScore: ((String, Int) -> Void)?
-    func fakeAccount(_ id: String?) {
+    func fakeAccount(_ id: String?, loadingAchievements: Bool = false) {
         guard fake else { return }
         setSignedIn(false, player: nil)
-        if let id { setSignedIn(true, player: id) }
+        if loadingAchievements { playerID = id }
+        else if let id { setSignedIn(true, player: id) }
     }
     #endif
     private var ledger = ServiceLedger()
@@ -137,7 +138,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     /// `GameActivities`, where the system has them.
     private var activities: NSObject?
     private(set) var signedIn = false
-    /// Game Center's id for the signed-in player (`gamePlayerID`): another id is another player.
+    /// The authenticated player, including while the first achievement read is pending.
     private var playerID: String?
     /// Game Center's sign-in screen, waiting for the title or main menu.
     private var signInScreen: ScreenController?
@@ -284,11 +285,14 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             setSignedIn(false, player: nil)
         }
         BKLog.say("services: signed in to Game Center")
+        // Time trials can finish before GameKit returns the achievements. Record the
+        // authenticated account now, but keep achievement sync behind the preload.
+        playerID = id
         // Read what Game Center already holds first, so nothing earned before shows its banner again.
         GKAchievement.loadAchievements { [weak self] list, error in
             DispatchQueue.main.async {
                 // a later callback for another player has started its own read
-                guard let self, GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.gamePlayerID == id else { return }
+                guard let self, self.authenticatedPlayer == id else { return }
                 var percents: [String: Double] = [:]
                 for a in list ?? [] where a.identifier.hasPrefix("bk.ach.") {
                     percents[String(a.identifier.dropFirst("bk.ach.".count))] = a.percentComplete
@@ -471,14 +475,16 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     }
 
     /// A change of account can happen before GameKit's callback reaches us.
-    private var currentPlayer: String? {
-        guard signedIn, let playerID else { return nil }
+    private var authenticatedPlayer: String? {
+        guard let playerID else { return nil }
         #if DEBUG
         if fake { return playerID }
         #endif
         let local = GKLocalPlayer.local
         return local.isAuthenticated && local.gamePlayerID == playerID ? playerID : nil
     }
+
+    private var currentPlayer: String? { signedIn ? authenticatedPlayer : nil }
 
     private func submit(_ a: [String: Any]) {
         guard let board = a.string("board", max: 100), let lid = ServiceIds.leaderboard(board), let value = a.number("value"),
@@ -487,7 +493,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         }
         // Each board backs a challenge. A submission can consume an attempt, even on a
         // later sign-in. GameKit handles offline delivery and tracks the personal best.
-        guard currentPlayer != nil else { return }
+        guard authenticatedPlayer != nil else { return }
         #if DEBUG
         if fake {
             onFakeScore?(lid, score)

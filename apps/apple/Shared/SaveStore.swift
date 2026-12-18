@@ -4,7 +4,7 @@ import Foundation
 /// live and the bundled copy of the game. The shell never parses the values (except to read two settings for the
 /// motion permission, see `GameViewController`).
 ///
-/// - Writes are compare-and-set: `base` must equal the stored `at`, or be 0 with the key absent.
+/// - Writes are compare-and-set: `base` must equal the stored `at` if the key exists.
 /// - Files hold `{"at":<ms>,"v":"<string>"}`, named after the key with `:` replaced by `~`, plus `.json`, written as
 ///   temp file, fsync, rename.
 /// - A file that was read but does not parse counts as absent, and is renamed aside (`.<name>.unreadable-<ms>`) so a
@@ -142,7 +142,7 @@ final class SaveStore {
                 // Counts as absent (3.6.1), so the next write replaces it whatever its base says: keep the file aside
                 // first, so that write never destroys what may be the only copy of the player's progress.
                 BKLog.say("save: \(name) does not parse (\(data.count) bytes)")
-                setAside(url)
+                if !setAside(url) { unreadable.insert(key) }
                 continue
             }
             guard entries.count < SaveStore.maxKeys else { continue }
@@ -171,14 +171,15 @@ final class SaveStore {
 
     /// Renames a save file that does not parse to `.<name>.unreadable-<ms>`: hidden from `load()` (a leading
     /// dot is never a key), kept for recovery.
-    private func setAside(_ url: URL) {
+    private func setAside(_ url: URL) -> Bool {
         let ms = Int64(Date().timeIntervalSince1970 * 1000)
         let aside = directory.appendingPathComponent(".\(url.lastPathComponent).unreadable-\(ms)")
         if rename(url.path, aside.path) == 0 {
             BKLog.say("save: \(url.lastPathComponent) kept aside as \(aside.lastPathComponent); treated as absent")
-        } else {
-            BKLog.say("save: \(url.lastPathComponent) could not be kept aside (errno \(errno)); treated as absent")
+            return true
         }
+        BKLog.say("save: \(url.lastPathComponent) could not be kept aside (errno \(errno)); no writes this session")
+        return false
     }
 
     static func encode(_ e: Entry) -> Data {
@@ -189,7 +190,7 @@ final class SaveStore {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let v = obj["v"] as? String, let n = obj["at"] as? NSNumber else { return nil }
         let d = n.doubleValue
-        guard d.isFinite, d > 0, d < 9.0e15 else { return nil }
+        guard CFGetTypeID(n) != CFBooleanGetTypeID(), d.isFinite, d > 0, d < 9.0e15, d == d.rounded() else { return nil }
         return Entry(at: Int64(d), v: v)
     }
 

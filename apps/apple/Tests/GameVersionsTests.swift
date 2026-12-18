@@ -23,6 +23,7 @@ final class GameVersionsTests: XCTestCase {
 
     private let home = FileManager.default.temporaryDirectory.appendingPathComponent("versions-\(UUID().uuidString)")
     private var root: URL!
+    #if GAME_UPDATES
     private var site: Build?
     /// Versions kept for store builds, by race version.
     private var keeps: [String: Build] = [:]
@@ -92,6 +93,16 @@ final class GameVersionsTests: XCTestCase {
             expect(read(v), "two"); expect(read(v, "src/new.js"), "new"); expect(read(v, "assets/a.webp"), "PIC"); expect(read(v, "index.html"), "<html>")
             XCTAssertNil(v.downloadedFile("../state.json"))
         }
+    }
+
+    func testADeployBetweenTheVersionStampAndTheManifestDoesNotSwitchTheGame() async {
+        site = two
+        let other = Data((GameVersionsTests.id("4") + "\n").utf8)
+        alter = { $0 == "version.txt" ? other : $1 }
+        let result = await update(boot(), online: true)
+        XCTAssertEqual(result, "failed")
+        XCTAssertEqual(asked, ["version.txt", "bundle.json"])
+        XCTAssertEqual(read(boot()), "one")
     }
 
     func testWhateverInterruptsAnUpdateTheGameBeforeItPlays() async {
@@ -356,6 +367,8 @@ final class GameVersionsTests: XCTestCase {
             XCTAssertNil(with(["files": index.merging([path: file]) { $1 }]), path)
         }
         XCTAssertNil(with(["v": 2])); XCTAssertNil(with(["sha": "x"])); XCTAssertNil(with(["race": ""])); XCTAssertNil(with(["files": [String: Any]()]))
+        XCTAssertNil(with(["v": true])); XCTAssertNil(with(["contract": false]))
+        XCTAssertNil(with(["files": ["index.html": [GameVersionsTests.hash("x"), true] as [Any]]]))
         XCTAssertNil(with(["files": ["index.html": ["zz", 1] as [Any]]])); XCTAssertNil(with(["files": ["index.html": [GameVersionsTests.hash("x"), 21 << 20] as [Any]]]))
     }
 
@@ -387,6 +400,26 @@ final class GameVersionsTests: XCTestCase {
             loader.cameToForeground(after: 1)
             XCTAssertEqual(loader.phase, .loading)
         }
+    }
+
+    @MainActor func testLinksSurviveWebProcessLossUntilTheNewPageListens() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: launch())
+        func hello() { bridge.handle(#"{"v":1,"cmd":"app.hello"}"#, origin: ShellConfig.bundledOrigin) { _ in } }
+        loader.start(reason: "test")
+        hello()
+        loader.wentToBackground()
+        loader.webContentCrashed()
+        bridge.send(event: "link.open", data: ["url": "https://site/?room=BCDF"])
+        bridge.send(event: "app.resume")
+        loader.cameToForeground(after: 10)
+        bridge.pageChanged()
+        XCTAssertEqual(bridge.pending.map(\.ev), ["link.open"])
+        hello()
+        XCTAssertTrue(bridge.pending.isEmpty)
+        loader.start(reason: "reload")
+        bridge.send(event: "link.open", data: ["url": "https://site/?room=FGHJ"])
+        XCTAssertEqual(bridge.pending.map(\.ev), ["link.open"])
     }
 
     /// The copy the app came with, and no other: a player is never left with an empty screen, and never told too early.
@@ -502,4 +535,28 @@ final class GameVersionsTests: XCTestCase {
             XCTAssertEqual(launch().pick().sha, v.shipped.sha)       // both tries were still there
         }
     }
+    #else
+    @MainActor func testStoreBuildNeverLoadsDownloadedGameFilesOrOffersUpdates() throws {
+        let store = Build("1", at: 100), cache = home.appendingPathComponent("game")
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try store.bundle.write(to: home.appendingPathComponent("bundle.json"))
+        try Data("stale code".utf8).write(to: cache.appendingPathComponent("index.html"))
+        let versions = GameVersions(shipped: home, dir: cache, origin: "https://site")
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: versions)
+        var urls: [String] = []
+        loader.load = { address, _ in urls.append(address) }
+        loader.start(reason: "test")
+        loader.webContentCrashed()
+        XCTAssertEqual(urls, ["bkapp://game/", "bkapp://game/"])
+        XCTAssertEqual(versions.running.sha, store.sha)
+        XCTAssertEqual(versions.running.race, "aaaaaaaa")
+        XCTAssertFalse(versions.running.downloaded)
+        XCTAssertFalse(GameVersions.canUpdate)
+        XCTAssertNil(versions.downloadedFile("index.html"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertFalse(bridge.caps.contains(where: { $0.hasPrefix("updates") }))
+    }
+    #endif
 }

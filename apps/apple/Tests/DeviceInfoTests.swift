@@ -76,5 +76,11 @@ final class DeviceInfoTests: XCTestCase {
         XCTAssertEqual(sent.count, 2, "back to what the page knows")
         saw("nominal"); saw("fair"); c.page(nil); pass(2)
         XCTAssertEqual(sent, ["5 serious", "6 fair", "8 nominal"], "and nothing to a page that has not asked")
+        c.page(["thermal": "fair"])
+        saw("serious"); saw("critical")
+        c.page(nil)
+        c.page(["thermal": "nominal"])
+        pass(2)
+        XCTAssertEqual(sent.last, "10 serious", "a pending change must not replace the next page's newer answer")
     }
 }

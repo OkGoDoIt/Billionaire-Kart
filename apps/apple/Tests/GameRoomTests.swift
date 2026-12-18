@@ -49,6 +49,46 @@ final class GameRoomTests: XCTestCase {
         XCTAssertTrue(open("gamecenter").contains("unavailable"))
     }
 
+    func testScreenTimeAppliesBeforeSignInAndCanChangeWhileAway() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let invites = Invites.attach(to: bridge), rooms = RoomWatch.attach(to: bridge)
+        bridge.shellFields = { invites.shellFields }
+        var opened = 0
+        invites.offer("shareplay", label: "SharePlay") { _, answer in opened += 1; answer(.success("menu")) }
+        func open() {
+            bridge.handle(#"{"v":1,"id":1,"cmd":"invite.open","args":{"kind":"shareplay"}}"#, origin: ShellConfig.bundledOrigin) { _ in }
+        }
+        rooms.heard(room())
+        open()
+        XCTAssertEqual(opened, 1)
+        invites.suggest(name: "Sam", from: .player)
+        let limited = GameRestrictions(multiplayer: true, underage: true)
+        rooms.restrictions = limited
+        invites.apply(limited)
+        XCTAssertNil(rooms.room)
+        rooms.heard(room())
+        XCTAssertNil(rooms.room)
+        XCTAssertNil(invites.suggestedName)
+        XCTAssertEqual(invites.shellFields["invites"] as? [[String: String]], [])
+        XCTAssertTrue(bridge.script().contains(#""multiplayerRestricted":true"#))
+        XCTAssertTrue(bridge.script().contains(#""communicationRestricted":true"#))
+        XCTAssertFalse(bridge.script().contains("underage"))
+        open()
+        XCTAssertEqual(opened, 1)
+        rooms.restrictions = GameRestrictions(personalized: true)
+        invites.apply(rooms.restrictions)
+        invites.suggest(name: "Sam", from: .player)
+        XCTAssertNil(invites.suggestedName)
+        rooms.heard(room(["joined": "Andy"]))
+        XCTAssertEqual(rooms.room?.title, "Billionaire Kart")
+        XCTAssertNil(rooms.room?.joined)
+        open()
+        XCTAssertEqual(opened, 2)
+        invites.apply(GameRestrictions())
+        invites.suggest(name: "Sam", from: .player)
+        XCTAssertEqual(invites.suggestedName, "Sam")
+    }
+
     func testTheSuggestedName() {
         XCTAssertEqual(Invites.tidy("  Max\n Power "), "Max Power")
         XCTAssertEqual(Invites.tidy("Maximilian Powerhouse"), "Maximilian Power")

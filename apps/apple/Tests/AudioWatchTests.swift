@@ -4,7 +4,8 @@ import XCTest
 final class AudioWatchTests: XCTestCase {
     func testTheGameHearsWhenSomethingElsePlaysAndWhenItStops() {
         var playing = true, timers: [DispatchWorkItem] = [], told: [Bool] = []
-        let w = AudioWatch(read: { playing }, later: { timers.append($1) }, notices: NotificationCenter())
+        let notices = NotificationCenter()
+        let w = AudioWatch(read: { playing }, later: { timers.append($1) }, notices: notices)
         w.onChange = { told.append($0) }
         func waiting() -> [DispatchWorkItem] { timers.filter { !$0.isCancelled } }
         XCTAssertTrue(w.others)                                   // known before the first page
@@ -13,8 +14,14 @@ final class AudioWatchTests: XCTestCase {
         XCTAssertEqual(told, [false])
         let n = timers.count
         playing = true; XCTAssertEqual(told, [false]); XCTAssertEqual(timers.count, n)   // nothing is watched while nothing plays
-        w.look(); XCTAssertEqual(told, [false, true])             // back from the app it was started in
+        notices.post(name: AVAudioSession.silenceSecondaryAudioHintNotification, object: nil)
+        XCTAssertEqual(told, [false, true])                       // started with a headset, still in the game
+        XCTAssertEqual(waiting().count, 1)
         w.rest(); XCTAssertTrue(timers.last!.isCancelled)         // away: no timer is left
+        playing = false
+        notices.post(name: AVAudioSession.silenceSecondaryAudioHintNotification, object: nil)
+        XCTAssertEqual(told, [false, true])
+        w.look(); XCTAssertEqual(told, [false, true, false])      // back from the app it was stopped in
     }
 
     func testHeadphonesAreNotATelevision() {

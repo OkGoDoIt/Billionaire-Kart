@@ -294,7 +294,12 @@ final class DeviceChanges {
     }
 
     /// The page has asked and was told this; nil: a new page, which has not.
-    func page(_ state: [String: Any]?) { told = state.map { $0 as NSDictionary } }
+    func page(_ state: [String: Any]?) {
+        // A delayed notification from the previous page must never replace a newer answer
+        // (in particular, after the player has turned off statistics or changed accounts).
+        last = state ?? [:]
+        told = state.map { $0 as NSDictionary }
+    }
 
     func saw(_ state: [String: Any]) {
         last = state

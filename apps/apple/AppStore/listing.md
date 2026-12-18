@@ -55,7 +55,7 @@ MADE FOR IPHONE AND IPAD
 • Touch, tilt, or a game controller
 • Play on your TV over AirPlay or a cable
 • Game Center achievements and Time Trial leaderboards
-• No ads, no purchases, and no account
+• No ads, no purchases, and no sign-up
 
 A parody. Every character is a fictional caricature. Not affiliated with, or endorsed by, anyone.
 
@@ -78,11 +78,12 @@ Answers for the questionnaire. Apple works out the number.
 | Profanity or crude humor | Infrequent or mild |
 | Mature or suggestive themes | None. Check once: the jokes are about money, lawsuits, and taxes. |
 | Alcohol, tobacco, or drugs | None |
-| Gambling, real or simulated; contests | None. Item boxes are part of the race and cost nothing. |
+| Gambling, real or simulated | None. Item boxes are part of the race and cost nothing. |
+| Contests | Infrequent or mild in App Store Connect. Recheck frequency before submission. |
 | Sexual content or nudity | None |
 | Medical information | None |
 | Unrestricted web access | No |
-| User-generated content | No. The only thing a player can write is a nickname for a private friends' room. |
+| User-generated content | Recheck private nicknames, nearby room names, and shared results against the final build. |
 | Messaging or chat | No |
 | Advertising | No |
 | Parental controls, age checks | No |
@@ -94,12 +95,12 @@ Data is collected, linked to the player, and never used for tracking. The table 
 
 ## Review notes
 
-Billionaire Kart is a parody kart racing game. Every character is a fictional caricature with an invented name. Some signs joke about well-known technology in plain words. The game contains no company logos. There is no account, no purchase, no ad, and no chat.
+Billionaire Kart is a parody kart racing game. Every character is a fictional caricature with an invented name. Some signs joke about well-known technology in plain words. The game contains no company logos. There is no sign-up, purchase, advertising, or chat. Online play creates a guest player automatically.
 
 HOW TO TRY IT
-1. Tap to start, choose Quick Race, pick a racer, and pick a track. The game plays in landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
+1. Choose Quick Race, pick a racer, and pick a track. Turn the phone sideways to see more of the road. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
 2. For a public race, choose Online, then Find a Race on two devices. Once two players join, a countdown leads to a track vote. Computer drivers fill any remaining seats. Race with Friends opens a private room with a code, a QR code, and a link. Choose a racer in the room. Start appears when a second device joins.
-3. Deleting data: Options, My online data, Delete. The row appears once the app has something to delete. Statistics can be turned off in Options, Share play statistics.
+3. Deleting data: Options, My online data, Delete my data. The row appears once the app has something to delete. Statistics can be turned off in Options, Share play statistics.
 
 GOOD TO KNOW
 • The whole game is inside the app. It does not download code and never loads a website as the game.

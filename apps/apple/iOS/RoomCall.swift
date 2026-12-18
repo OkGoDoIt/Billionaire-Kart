@@ -56,6 +56,7 @@ import UIKit
         backInGame = false
         startAnnounced = nil
         var watch = RoomUpdate.Watch(code: room.code, activityID: activity.id, members: room.members, phase: room.phase, until: until, server: server)
+        watch.hideNames = GameRestrictions.current.communication
         let player = token()
         ask(watch, token: player)
         watch.onlyStart = true
@@ -95,12 +96,15 @@ import UIKit
     }
 
     private func answered(status: Int, data: Data?, note: String?, token: String?) {
-        guard !backInGame, let w = RoomUpdate.watch(note),
+        guard !backInGame, var w = RoomUpdate.watch(note),
               let a = RoomCall.activity(w.code), a.id == w.activityID else { return }
         BKLog.say("room call: an answer (\(status))")
-        if status == 404 { return over(a) }
+        let restrictions = GameRestrictions.current
+        if status == 404 || restrictions.multiplayer { return over(a) }
         guard status == 200, let data, let news = try? JSONDecoder().decode(RoomUpdate.News.self, from: data) else { return }   // the time on the activity runs down by itself
+        if restrictions.communication { w.hideNames = true }
         var next = w, state = a.content.state
+        if w.hideNames == true { state.title = "Billionaire Kart" }
         (next.members, next.phase) = (max(news.members, w.members), news.phase.isEmpty ? w.phase : news.phase)
         if news.again != true { (next.members, state.members) = (news.members, news.members) }
         switch RoomUpdate.meaning(news, of: w) {

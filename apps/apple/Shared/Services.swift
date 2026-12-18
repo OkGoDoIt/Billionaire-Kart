@@ -7,6 +7,26 @@ typealias ScreenController = UIViewController
 #endif
 import GameKit
 
+/// Screen Time applies to the game's own rooms even without a Game Center sign-in. Both APIs
+/// predate our minimum iOS 17 and macOS 14. Only send capabilities to the page, never the player's age.
+struct GameRestrictions: Equatable {
+    let multiplayer: Bool
+    let communication: Bool
+
+    init(multiplayer: Bool = false, personalized: Bool = false, underage: Bool = false) {
+        self.multiplayer = multiplayer
+        communication = personalized || underage
+    }
+
+    static var current: GameRestrictions {
+        let player = GKLocalPlayer.local
+        return GameRestrictions(multiplayer: player.isMultiplayerGamingRestricted,
+                                personalized: player.isPersonalizedCommunicationRestricted, underage: player.isUnderage)
+    }
+
+    var fields: [String: Any] { ["multiplayerRestricted": multiplayer, "communicationRestricted": communication] }
+}
+
 /// Web ids to Game Center ids and units (architecture 7.1). Only what BillionaireKart.gamekit defines is ever
 /// reported (`GameCenterIds`, generated from the game's content).
 enum ServiceIds {
@@ -136,6 +156,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private weak var host: ScreenController?
     #if DEBUG
     private let fake: Bool
+    var fakeRestrictions = GameRestrictions()
     #endif
     private var ledger = ServiceLedger()
     private var unsentFile: URL? {
@@ -186,6 +207,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             bridge.onRequest("services.challenge", cap: "services.challenges", sideEffect: true, gap: 0) { [weak s] a, reply in s?.challenge(a, reply: reply) }
         }
         bridge.onRequest("services.status", cap: "services") { [weak s] _, reply in
+            s?.refreshRestrictions()
             reply(.success(s?.statusData ?? ["kind": "gamecenter", "signedIn": false]))
         }
         // A page sends every recorded achievement at once (32 at most), so the notices allow bursts.
@@ -201,12 +223,28 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             guard let s else { return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "gone"))) }
             s.show(a, reply: reply)
         }
+        s.refreshRestrictions()
         s.start()
         return s
     }
 
+    private func refreshRestrictions() {
+        #if DEBUG
+        let current = fake ? fakeRestrictions : GameRestrictions.current
+        #else
+        let current = GameRestrictions.current
+        #endif
+        guard current != invites.restrictions else { return }
+        rooms.restrictions = current
+        invites.apply(current)
+        bridge?.send(event: "services.changed", data: statusData)
+        bridge?.scheduleRebuild()
+    }
+
     private var statusData: [String: Any] {
-        var d: [String: Any] = ["kind": "gamecenter", "signedIn": signedIn]
+        var d = invites.restrictions.fields
+        d["kind"] = "gamecenter"
+        d["signedIn"] = signedIn
         if signedIn {
             let boards = challengeBoards
             d["challenges"] = !boards.isEmpty
@@ -216,6 +254,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     }
 
     private var challengeBoards: [String] {
+        guard !invites.restrictions.multiplayer else { return [] }
         guard #available(iOS 26.0, macOS 26.0, *) else { return [] }
         #if DEBUG
         if fake { return Array(GameCenterIds.challengeIds.keys) }
@@ -247,6 +286,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     }
 
     private func authenticated(_ vc: ScreenController?, _ error: Error?) {
+        refreshRestrictions()
         if let vc {
             if !GKLocalPlayer.local.isAuthenticated { setSignedIn(false, player: nil) }
             signInScreen = vc
@@ -341,6 +381,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
 
     /// The app came back to the front, or the game moved between the phone and the TV.
     func refresh() {
+        refreshRestrictions()
         updateAccessPoint()
         presentSignInIfOnMenu()
         sendScores()
@@ -472,6 +513,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
 
     private func show(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
         let view = a.string("view", max: 20) ?? "dashboard"
+        if view == "playTogether", invites.restrictions.multiplayer { return reply(.failure(.init(code: "denied", message: "multiplayer"))) }
         let friends = view == "playTogether" || view == "addFriends"
         guard friends || ["dashboard", "achievements", "leaderboard"].contains(view) else { return reply(.failure(.invalid("view"))) }
         var lid: String?
@@ -537,6 +579,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     /// Challenge friends to a track: Apple's own screen, for the challenge of that board.
     @available(iOS 26.0, macOS 26.0, *)
     private func challenge(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
+        guard !invites.restrictions.multiplayer else { return reply(.failure(.init(code: "denied", message: "multiplayer"))) }
         guard let board = a.string("board", max: 100), let id = GameCenterIds.challengeIds[board] else { return reply(.failure(.invalid("board"))) }
         if let busy { return reply(.failure(busy)) }
         #if DEBUG

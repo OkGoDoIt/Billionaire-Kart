@@ -48,7 +48,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     private(set) var caps: [String] = []
     private var handlers: [String: Handler] = [:]
     /// Events waiting for the current page's app.hello: (event name, message text).
-    private var pending: [(ev: String, text: String)] = []
+    private(set) var pending: [(ev: String, text: String)] = []
     private var helloSeen = false
     private var lastSideEffect: [String: Date] = [:]
     /// The clock; the tests put their own here.

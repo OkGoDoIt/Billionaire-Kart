@@ -82,6 +82,7 @@ struct RaceTogether: GroupActivity {
                 // the system asks whether this is for the whole call, unless the player has told it already
                 switch await activity.prepareForActivation() {
                 case .activationPreferred:
+                    guard !self.invites.restrictions.multiplayer else { return answer(.success("cancelled")) }
                     let ok = (try? await activity.activate()) == true
                     answer(ok ? .success("sent") : .failure(BridgeHost.Failure(code: "failed", message: "shareplay")))
                 default: answer(.success("cancelled"))
@@ -104,6 +105,7 @@ struct RaceTogether: GroupActivity {
     // MARK: a session
 
     private func joined(_ session: GroupSession<RaceTogether>) {
+        guard !invites.restrictions.multiplayer else { return }
         BKLog.say("shareplay: a session for a room")
         let activity = session.activity
         self.session = session

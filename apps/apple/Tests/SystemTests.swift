@@ -241,6 +241,9 @@ final class RoomCallTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1000)
         func m(_ json: String, _ w: RoomUpdate.Watch, at: Date? = nil) -> RoomUpdate.Meaning { RoomUpdate.meaning(news(json), of: w, now: at ?? now) }
         XCTAssertEqual(m(#"   {"members":2,"phase":"lobby","last":{"n":2,"name":"Sam"}}"#, watch()), .joined("Sam"))
+        var restricted = watch()
+        restricted.hideNames = true
+        XCTAssertEqual(m(#"{"members":2,"phase":"lobby","last":{"n":2,"name":"Sam"}}"#, restricted), .joined(nil))
         XCTAssertEqual(m(#"{"members":2,"phase":"lobby","last":null}"#, watch()), .joined(nil))
         XCTAssertEqual(m(#"{"members":2,"phase":"lobby"}"#, watch(start: true)), .nothing)
         XCTAssertEqual(m(#"{"members":3,"phase":"racing"}"#, watch(members: 2)), .starting)

@@ -4,6 +4,31 @@ import GameKit
 /// Game Center (3.6.12, 7.1): web ids map to the ids BillionaireKart.gamekit defines, times become hundredths, and
 /// the reported-set sends each thing once.
 final class ServicesTests: XCTestCase {
+    #if DEBUG
+    @MainActor func testScreenTimeChangesWhileAwayReachTheCurrentPageAndTheNextOne() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let invites = Invites.attach(to: bridge), rooms = RoomWatch.attach(to: bridge)
+        bridge.shellFields = { invites.shellFields }
+        let host = ScreenController()
+        let services = Services.attach(to: bridge, host: host, fake: true, rooms: rooms, invites: invites, open: { _ in })
+        func status() -> String {
+            var text = ""
+            bridge.handle(#"{"v":1,"id":1,"cmd":"services.status","args":{}}"#, origin: ShellConfig.bundledOrigin) { text = $0 ?? "" }
+            return text
+        }
+        XCTAssertTrue(status().contains(#""multiplayerRestricted":false"#))
+        services.fakeRestrictions = GameRestrictions(multiplayer: true, underage: true)
+        services.refresh()
+        XCTAssertEqual(rooms.restrictions, services.fakeRestrictions)
+        XCTAssertTrue(bridge.pending.last(where: { $0.ev == "services.changed" })?.text.contains(#""communicationRestricted":true"#) == true)
+        XCTAssertTrue(bridge.script().contains(#""multiplayerRestricted":true"#))
+        XCTAssertTrue(status().contains(#""multiplayerRestricted":true"#))
+        services.fakeRestrictions = GameRestrictions()
+        XCTAssertTrue(status().contains(#""communicationRestricted":false"#))
+        XCTAssertFalse(rooms.restrictions.multiplayer)
+    }
+    #endif
+
     func testAchievementIdsMapOnlyKnownOnes() {
         XCTAssertEqual(GameCenterIds.achievements.count, 32)
         XCTAssertEqual(Set(GameCenterIds.achievements).count, 32)

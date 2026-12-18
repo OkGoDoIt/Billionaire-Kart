@@ -117,6 +117,21 @@ final class SaveStoreTests: XCTestCase {
         XCTAssertEqual(next.set(key: "billionaire-kart-v2", value: "more", at: 11, base: 5), .written)
     }
 
+    func testADamagedFileThatCouldNotBeKeptAsideIsNeverOverwritten() throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("billionaire-kart-v2.json")
+        let original = Data(#"{"at":true,"v":"recover me"}"#.utf8)
+        try original.write(to: file)
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+        let s = reopen()
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        XCTAssertEqual(s.set(key: SaveStore.mainKey, value: "fresh", at: 9, base: 0), .unreadable)
+        s.flush()
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        XCTAssertNil(SaveStore.decode(Data(#"{"at":0.5,"v":"x"}"#.utf8)))
+    }
+
     func testAFolderThatCannotBeReadTakesNoWrites() throws {
         let first = reopen()
         first.set(key: "billionaire-kart-v2", value: "progress", at: 5, base: 0)

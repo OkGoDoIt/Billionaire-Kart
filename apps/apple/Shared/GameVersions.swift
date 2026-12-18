@@ -51,15 +51,20 @@ struct GameManifest {
 
     init?(_ data: Data?) {
         func fits(_ s: String, _ pattern: String) -> Bool { s.range(of: "\\A(?:\(pattern))\\z", options: .regularExpression) != nil }
+        // JSON booleans bridge to NSNumber and would otherwise pass as version 1 or a one-byte file.
+        func integer(_ value: Any?) -> Int? {
+            guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+            return n as? Int
+        }
         guard let data, data.count <= GameManifest.maxBytes,
-              let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], m["v"] as? Int == 1,
-              let sha = m["sha"] as? String, fits(sha, "[0-9a-f]{40}"), let at = m["at"] as? Int, let contract = m["contract"] as? Int,
+              let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], integer(m["v"]) == 1,
+              let sha = m["sha"] as? String, fits(sha, "[0-9a-f]{40}"), let at = integer(m["at"]), let contract = integer(m["contract"]),
               let race = m["race"] as? String, fits(race, "[0-9a-f]{8,64}"), let list = m["files"] as? [String: [Any]],
               list.count <= GameManifest.maxFiles, list["index.html"] != nil else { return nil }
         var files: [String: GameFile] = [:], total = 0
         for (path, f) in list {
             guard path.utf8.count <= 200, fits(path, "[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*"), f.count == 2,
-                  let hash = f[0] as? String, fits(hash, "[0-9a-f]{64}"), let size = f[1] as? Int,
+                  let hash = f[0] as? String, fits(hash, "[0-9a-f]{64}"), let size = integer(f[1]),
                   (0...GameManifest.maxFileBytes).contains(size) else { return nil }
             files[path] = GameFile(hash: hash, size: size)
             total += size
@@ -83,7 +88,7 @@ struct GameManifest {
 
     @objc init(shipped root: URL, dir: URL, origin: String) {
         let m = GameManifest(try? Data(contentsOf: root.appendingPathComponent("bundle.json")))
-        shipped = GameVersion(sha: m?.sha ?? "", at: m?.at ?? 0, files: m?.files ?? [:])
+        shipped = GameVersion(sha: m?.sha ?? "", at: m?.at ?? 0, race: m?.race ?? "", files: m?.files ?? [:])
         try? FileManager.default.removeItem(at: dir)   // an earlier build of the app may have left one
     }
 
@@ -384,6 +389,9 @@ struct GameManifest {
         if live == state.next?.sha && !benched.contains(live) && open(live) != nil { return "ready" }
         let text = try await fetch("bundle.json", GameManifest.maxBytes)
         guard let m = GameManifest(text) else { throw Failure("the site did not answer with a list of files") }
+        // All checks above concern version.txt. A deploy between the two requests must not
+        // replace that version with one that already failed on this device.
+        guard m.sha == live else { throw Failure("the site changed during the update") }
         if m.contract > GameVersions.contract { return "store" }
         // by itself the app only moves forward, or back when the site went back from a version it got here
         if !online && m.sha != run.sha && m.at <= run.at && !run.downloaded { return "current" }
@@ -408,7 +416,7 @@ struct GameManifest {
         coming = nil
         if running.race == race { return "current" }
         if pick().race == race { return "ready" }                // an update that has not loaded yet
-        if let here = shipped.race == race ? shipped : state.kept.flatMap({ $0.race == race ? open($0.sha) : nil }) {
+        if let here = shipped.race == race ? shipped : state.kept.flatMap({ $0.race == race ? open($0.sha) : nil }), here.race == race {
             coming = here
             BKLog.say("versions: \(here.sha.prefix(7)), kept for store builds, is here already")
             return "ready"

@@ -40,7 +40,10 @@ const FORM = require('./form').formOf(process.env);
 const unitsChosen = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
 let units = null;             // BKShell.units, once known: before the first page loads
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
-const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', 'problems', 'graphicsLost', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
+// Fixed system destinations only. The page cannot supply a URL or choose another permission.
+const cameraSettings = OS === 'windows' ? 'ms-settings:privacy-webcam'
+  : OS === 'macos' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera' : null;
+const CAPS = ['store', ...(cameraSettings ? ['cameraAccess'] : []), ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', 'problems', 'graphicsLost', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
 
 /* A terminal that started the app and was then closed leaves nobody to read the log: Electron would show the failed write to the player as a crash. */
 for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
@@ -461,6 +464,17 @@ function onMessage(from, raw) {
       launchUrl = url || launchUrl;
       if (!ctl.use()) { launchUrl = was; log('update.use: no other version is ready'); }
       return;
+    }
+    case 'camera.status': case 'camera.openSettings': {
+      if (!id) return;
+      if (!cameraSettings || Object.keys(args).length || !booted || lastScreen !== 'onlineJoin' || scanSession) return fail(id, 'denied');
+      const state = systemPreferences.getMediaAccessStatus('camera');
+      if (m.cmd === 'camera.status') return reply(id, { state: state === 'not-determined' ? 'prompt' : state });
+      const now = Date.now();
+      if (state !== 'denied' || ctl.hidden || !win || win.isDestroyed() || !win.isFocused() || now - lastExternal < 2000) return fail(id, 'denied');
+      lastExternal = now;
+      if (externalDry) return reply(id, {});
+      return shell.openExternal(cameraSettings).then(() => reply(id, {}), () => fail(id, 'failed'));
     }
     case 'app.openExternal': {
       if (!id) return;

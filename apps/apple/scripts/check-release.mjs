@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Read-only. Compare the build actually selected for each Store version with the one
-   that keep-versions and version-check --apple protect. Run in a full checkout. */
+   that keep-versions and version-check --apple protect. Run in a full checkout.
+   Use --latest when both drafts should include the newest TestFlight upload. */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { appId, token } from './connect.mjs';
@@ -28,7 +29,16 @@ for (const [store, platform] of [['appstore', 'IOS'], ['macappstore', 'MAC_OS']]
   const build = versions.included?.find(b => b.type === 'builds' && b.id === id)?.attributes;
   console.log(platform, entry.version, record?.attributes.appStoreState || 'no version', record?.attributes.releaseType,
     'selected', build?.version || 'none', build?.processingState, 'registered', expected, entry.commit.slice(0, 8), entry.race);
-  if (build?.version !== expected || build?.processingState !== 'VALID') process.exitCode = 1;
+  if (build?.version !== expected || build?.processingState !== 'VALID' || build?.expired) process.exitCode = 1;
+  if (process.argv.includes('--latest')) {
+    const recent = await read(`builds?filter[app]=${appId}&filter[preReleaseVersion.platform]=${platform}&sort=-uploadedDate&limit=1`);
+    const latest = recent.data[0];
+    console.log(platform, 'latest build', latest?.attributes.version || 'none', latest?.attributes.processingState);
+    if (!id || latest?.id !== id) {
+      console.error(platform, 'the selected build differs from the latest build in App Store Connect.');
+      process.exitCode = 1;
+    }
+  }
   selected.push(entry);
 }
 if (selected[0].commit !== selected[1].commit || selected[0].race !== selected[1].race) {

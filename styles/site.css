@@ -32,20 +32,32 @@ p, ul { margin: 0; text-wrap: pretty; } a { color: inherit; text-underline-offse
 .sheet summary { display: flex; align-items: center; gap: 14px; cursor: pointer; font: 600 19px/1.35 var(--body); padding-block: 14px; list-style: none; }
 .sheet summary::-webkit-details-marker { display: none; }
 .sheet summary::after { content: ""; flex: none; margin: -4px 5px 0 auto; width: 9px; height: 9px; border: solid #0a8a5c; border-width: 0 3px 3px 0; transform: rotate(45deg); }
-.sheet details[open] summary::after { transform: rotate(225deg); margin-top: 5px; }
+.sheet details[open] > summary::after { transform: rotate(225deg); margin-top: 5px; }
 .sheet details[open] { padding-bottom: 18px; }
 .sheet details a { font-weight: 600; }
 .sheet details > img { display: block; margin: 14px auto 0; width: min(100%, 390px); height: auto; border-radius: 16px; }
 .sheet details > img + p { margin-top: 14px; }
-.item-guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px 26px; margin-top: 20px; }
-.sheet .item-guide p { margin: 0; display: flex; align-items: flex-start; gap: 12px; line-height: 1.35; }
+.item-guide { margin-top: 12px; }
+.item-guide details:last-child { border-bottom: 0; }
+.item-guide summary { gap: 12px; font: inherit; line-height: 1.35; }
+.item-guide summary b { display: block; font-weight: 600; }
+.item-guide .item-line { display: block; margin-block: 2px 4px; color: #096745; font-weight: 500; }
 .item-guide img { flex: none; border-radius: 50%; }
 .item-guide .triple { position: relative; }
-.item-guide .triple::after {
-  content: "×3"; position: absolute; left: 30px; top: 34px; color: var(--gold); font: 19px/1 var(--display);
+.item-guide .triple::before {
+  content: "×3"; position: absolute; left: 30px; top: calc(50% + 8px); color: var(--gold); font: 19px/1 var(--display);
   paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink);
 }
-.item-guide b { display: block; }
+@media (max-width: 599px) {
+  .item-guide summary { display: grid; grid-template-columns: 52px 1fr auto; row-gap: 6px; }
+  .item-guide summary > span { display: contents; }
+  .item-guide summary::after { grid-area: 1 / 3; }
+  .item-guide summary span span { grid-column: 1 / -1; margin: 0; }
+  .item-guide .triple::before { top: 48px; }
+}
+@media (min-width: 600px) {
+  .item-guide p { margin-inline: 64px 32px; }
+}
 #contact.ask a { font-size: clamp(14px, 4.5vw, 18px); }
 /* the short version, for someone who reads one thing */
 .gist { background: #d6f8ea; border: 3px solid var(--ink); border-radius: 18px; padding: 18px 24px 20px; margin-top: 26px; font-weight: 500; }

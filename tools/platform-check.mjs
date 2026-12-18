@@ -1130,7 +1130,13 @@ async function menubarCases() {
     ok((await at(page)).split(':')[0] === id, 'direct access to ' + id);
   }
   const went = [];
-  for (const id of ['gp', 'quick', 'trial', 'settings', 'records', 'howto']) { await choose(page, id); went.push(await at(page)); }
+  for (const id of ['gp', 'quick', 'trial', 'settings', 'records', 'howto']) {
+    await choose(page, id);
+    await page.waitForFunction(() => !BK.app.wipe.active);
+    if (id === 'trial') ok(await page.evaluate(() => !BK.app.attract && !BK.app.session && !BK.app.staging),
+      'switching directly from Quick Race to Time Trial does not start a demo behind the picker');
+    went.push(await at(page));
+  }
   ok(went.join() === 'cups:gp,racers:vs,racers:timetrial,options:timetrial,records:timetrial,howto:timetrial', 'menu bar: each item opens what its button opens: ' + went.join());
   await choose(page, 'settings');
   ok((await page.evaluate(() => BK.app.menus.stack.map(s => s.name).join())) === 'main,racers', 'menu bar: Settings again goes back to the Options that are open underneath');
@@ -1140,11 +1146,14 @@ async function menubarCases() {
   await choose(page, 'create');
   ok((await at(page)) === 'privateRoom:vs', 'Race with Friends opens Players for a new quick race');
   await page.evaluate(() => BK.app.menus.reset('main'));
+  await page.waitForFunction(() => !BK.app.wipe?.active);
   await choose(page, 'quick');
+  await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers' && !BK.app.wipe?.active);
   await page.evaluate(() => { window.__lineup = BK.app.flow; });
   await choose(page, 'create');
   ok((await at(page)) === 'privateRoom:vs' && await page.evaluate(() => BK.app.flow === window.__lineup), 'adding friends from the racer picker keeps the lineup');
   await page.evaluate(() => BK.app.menus.reset('main'));
+  await page.waitForFunction(() => !BK.app.wipe?.active);
   // Drive the real Online screens with a local, already connected player. No messages leave this test.
   await page.evaluate(async () => {
     const A = BK.app, O = A.online = new (await import('/src/ui/online.js')).Online(A);
@@ -1887,7 +1896,7 @@ try {
     await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/play/?race=mars-colony&racer=dario', source: 'universal' } }));
     await wait(page, 400);
-    const race = await page.evaluate(() => [BK.app.menus.screen?.spec.name, BK.app.menus.stack.map(s => s.name).join(), BK.app.flow.track, document.querySelector('.racer-tile.sel')?.innerText.trim()].join('|'));
+    const race = await page.evaluate(() => [BK.app.menus.screen?.spec.name, BK.app.menus.stack.map(s => s.name).join(), BK.app.flow.track, document.querySelector('.racer-tile.sel')?.getAttribute('aria-label')].join('|'));
     ok(race.toLowerCase() === 'racers|main|mars-colony|dario', 'the website\'s race link: the racers, on Dario, for a race on Mars Colony: ' + race);
     await page.evaluate(() => BK.app.menus.reset('main'));
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/t/davos/', source: 'applink' } }));
@@ -2744,7 +2753,7 @@ try {
       choices.option = await felt('.opt[data-adjust]', 'Camera shake'); choices.volume = await felt('.volume button');
       backs.header = await felt('.back');
       await on('main'); choices.quick = await felt('.main-nav .btn', 'Quick Race');
-      choices.racer = await felt('.racer-tile:not(.sel)'); choices.choose = await felt('.racer-card .btn');
+      choices.racer = await felt('.racer-tile:not(.sel)'); choices.choose = await felt('.r-go');
       choices.engine = await felt('.card.cc:not(.sel)'); choices.rivals = await felt('.chip:not(.sel)');
       await on('cups'); choices.cup = await felt('.card.cup');
       await on('tracks'); choices.track = await felt('.card.track');

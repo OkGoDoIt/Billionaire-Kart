@@ -6,6 +6,8 @@
        a contact sheet of each race, to find the moments worth filming ("elon,sam,zuck,bezos" is four players on one screen)
      node tools/site-media.mjs karts [racer...]
        each racer's kart, cut out
+     node tools/site-media.mjs picker [racer...]
+       smaller stills shared by both game editions, using the Store edition's driver marks
      node tools/site-media.mjs views <track>[:side[:height[:look ahead]]]... [--n 20] [--out folder]
        the empty road, all the way round, to find a background
      node tools/site-media.mjs og
@@ -50,9 +52,10 @@ export const SHOTS = {
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
 await takeSlot('site-media');   // four heavy jobs at a time on this machine: see slot.mjs
 
+let source = ROOT;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const server = http.createServer(async (req, res) => {
-  try { let p = normalize(join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname))); if (p.endsWith('/') || p === ROOT) p = join(p, 'index.html'); const d = await readFile(p); res.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream' }); res.end(d); }
+  try { let p = normalize(join(source, decodeURIComponent(new URL(req.url, 'http://x').pathname))); if (p.endsWith('/') || p === ROOT) p = join(p, 'index.html'); const d = await readFile(p); res.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream' }); res.end(d); }
   catch { res.writeHead(404); res.end('nf'); }
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -81,8 +84,13 @@ async function open({ track, r = 'elon', seed = 4, cc = 150, size = [1280, 720],
 }
 
 /** Each racer's kart on nothing: drawn once on black and once on white, and the difference is how solid each pixel is. */
-async function karts(only) {
-  await mkdir(OUT, { recursive: true });
+async function karts(only, picker = false) {
+  const dest = picker ? join(ROOT, 'assets/ui') : OUT;
+  if (picker) {
+    source = join(dir, 'store');
+    execFileSync(process.execPath, [join(ROOT, 'tools/build-site.mjs'), source, '--edition', 'store']);
+  }
+  await mkdir(dest, { recursive: true });
   const page = await (await browser.newContext({ viewport: { width: 960, height: 720 }, serviceWorkers: 'block' })).newPage();
   const { RACERS } = await import('../src/content/racers.js');
   for (const { id } of RACERS) {
@@ -98,7 +106,7 @@ async function karts(only) {
       execFileSync('magick', [b, w, '-alpha', 'off', '-compose', 'Difference', '-composite', '-colorspace', 'Gray', '-negate', '-level', '42%,90%', solid]);   // the faint outer glow of a lamp or a flame would be a dark haze on a bright card
       // cut to the kart itself, with a little room: a headlamp's or a flame's glow reaches much further and would make it look small
       const [, kw, kh, kx, ky] = /(\d+)x(\d+)\+(\d+)\+(\d+)/.exec(execFileSync('magick', [solid, '-threshold', '60%', '-format', '%@', 'info:']).toString()).map(Number), m = 14;
-      execFileSync('magick', [b, solid, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-crop', `${kw + 2 * m}x${kh + 2 * m}+${kx - m}+${ky - m}`, '+repage', '-resize', '720x', '-quality', '84', join(OUT, name + '.webp')]);
+      execFileSync('magick', [b, solid, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-crop', `${kw + 2 * m}x${kh + 2 * m}+${kx - m}+${ky - m}`, '+repage', '-resize', picker ? '480x' : '720x', '-quality', '84', join(dest, name + '.webp')]);
       console.log('made', name);
     }
   }
@@ -171,8 +179,8 @@ try {
       execFileSync('magick', ['montage', ...files, '-tile', '4x', '-geometry', '470x+4+4', '-background', '#111', '-font', '/System/Library/Fonts/Helvetica.ttc', out]);
       console.log('views:', out);
     }
-  } else if (args[0] === 'karts') {
-    await karts(args.slice(1));
+  } else if (args[0] === 'karts' || args[0] === 'picker') {
+    await karts(args.slice(1), args[0] === 'picker');
   } else if (args[0] === 'og') {
     await og();
   } else {

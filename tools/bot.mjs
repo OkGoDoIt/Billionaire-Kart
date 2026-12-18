@@ -95,11 +95,25 @@ try {
   if (mobile) await page.locator('.main-nav .btn.c2').tap(); else { await key('ArrowDown'); await key('Enter'); }
   // A race starts as solo. Opening the invitation is always a deliberate choice.
   await page.waitForTimeout(900); await expect('racers', 'one player'); await shot('04-racers');
+  // The card, stats, and hit targets stay in place even when a new bio, quote,
+  // special, or button label wraps. Exercise all of them before choosing.
+  const stable = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll('.racer-tile')], initial = document.querySelector('.racer-tile.sel');
+    const targets = [...tiles, ...document.querySelectorAll('.racer-card, .r-stats, .r-go, .players-button')];
+    const layouts = new Set();
+    for (const tile of tiles) {
+      tile.dispatchEvent(new Event('menufocus'));
+      layouts.add(targets.map(t => [t.offsetLeft, t.offsetTop, t.offsetWidth, t.offsetHeight]).join(','));
+    }
+    initial.dispatchEvent(new Event('menufocus'));
+    return layouts.size === 1;
+  });
+  if (!stable) fails.push('Changing racers moved or resized the picker');
   if (!mobile) { await key('ArrowRight'); await key('ArrowDown'); await page.waitForTimeout(700); await shot('05-racers-moved'); }
   if (mobile) {
     // looking and choosing are separate: a tap on a tile shows that racer and stays put; the button under the card picks them
     await page.locator('.racer-tile').nth(6).tap(); await page.waitForTimeout(500); await expect('racers', 'tapped a racer tile');
-    const card = await page.evaluate(() => ({ name: document.querySelector('.racer-card h2')?.textContent, quote: document.querySelector('.r-quote')?.textContent, bio: document.querySelector('.r-bio')?.textContent, go: document.querySelector('.r-go')?.textContent, quoteShown: !!document.querySelector('.r-quote')?.offsetHeight }));
+    const card = await page.evaluate(() => ({ name: document.querySelector('.racer-card h2')?.textContent, quote: document.querySelector('.r-quote')?.textContent, bio: document.querySelector('.r-bio')?.textContent, go: document.querySelector('.r-go')?.innerText.trim(), quoteShown: !!document.querySelector('.r-quote')?.offsetHeight }));
     if (card.name !== 'Dario' || !card.quoteShown || !(card.bio || '').length || card.go !== 'Choose Dario') fails.push('racer card does not show the tapped racer with quote, description, and a Choose button: ' + JSON.stringify(card));
     await shot('05-racers-moved'); await page.locator('.r-go').tap(); await page.waitForTimeout(350);
   } else await key('Enter');

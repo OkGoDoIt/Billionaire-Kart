@@ -15,7 +15,7 @@ The front page only knows about the game what the game's own lists say. **After 
 
 Tracks outside the cups go under **Bonus tracks**, with the gold star and a sky-blue heading. Use the same 16:9 previews and grid as the cups. The mystery box follows the last playable track, beside it when a column is free or below a completed row. It announces more tracks, so it has no play button or race link. When every track belongs to a cup, the section disappears.
 
-Keep the full portrait visible down to the badge or pendant. The outlines in `tools/portrait-clips.mjs` follow the 320 × 320 source portraits. Update the matching outline when replacing a portrait. On hover or keyboard focus, the portrait grows straight up from its bottom center, past the top edge. The border glows in the racer's color. Keep the kart, name, and stats still.
+Keep the full portrait visible down to the badge or pendant. The outlines in `src/ui/portrait-clips.js` follow the 320 × 320 source portraits. Update the matching outline when replacing a portrait. On hover or keyboard focus, the portrait grows straight up from its bottom center, past the top edge. The border glows in the racer's color. Keep the kart, name, and stats still.
 
 Hover over an item to play its effect. Press the badge to replay it with a mouse, keyboard, or touch. Keep the item name and description in place. The checkers, cup emblems, and mystery box move once as they come into view. With reduced motion, keep the color and focus cues and leave the art still.
 
@@ -51,7 +51,7 @@ The film at the top is in `home.html` itself, so it starts with the page. A brow
 
 | Published picture | Review when this changes | How to refresh |
 | --- | --- | --- |
-| [Item guide](../support/index.html#items) | Items added, renamed, removed, or changed | Uses the game’s own images. Check each tip against [items.js](../src/race/items.js). The support check compares names and icons. |
+| [Item guide](../support/index.html#items) | Items added, renamed, removed, or changed | Uses the game’s own images. Check each tip against [items.js](../src/race/items.js). The support check compares names, icons, and the in-game descriptions. Keep a practical hint visible below each game line and save the longer advice for the expandable row. The landing page shows a joke from `pitch` in the generator, reveals the hint on hover or focus, and links to the full tip. After editing a hint or joke, run `node tools/gen-home.mjs` to copy the short hints and their Support links to the front page. |
 | [Main menu](../support/menu.jpg) | Quick Race, Grand Prix, Online, nearby races, or Join a race | Support capture below |
 | [Add players](../support/players.jpg) | Racer picker, private races, shared screens, or the Players button | Support capture below |
 | [Phone controllers](../support/controller.jpg) | Phone controllers menu, pairing roles, or button labels | Support capture below |

@@ -1,12 +1,12 @@
-/* A desktop app behind other windows (src/platform/quiet.js): the menus' race, the turntable, and a local race hold their
-   picture still, the page goes on working, and everything moves again as soon as the player is back. A race online goes on. */
+/* A desktop app behind other windows (src/platform/quiet.js): visible scenes resume when the player
+   returns. A studio hidden by the racer picker stays idle. A race online goes on. */
 export async function macCases({ open, wait, clean, ok, toMain, racing }) {
   const c = await open({ shell: { platform: 'desktop', os: 'macos', form: 'desktop', caps: ['store', 'links', 'window', 'quit'] } });
   const { page } = c;
   await page.waitForFunction(() => BK.app.quiet, null, { timeout: 30000 });
   const send = (ev, reason) => page.evaluate(([ev, reason]) => window.__deliver({ v: 1, ev, data: { reason } }), [ev, reason]);
   const away = async () => { await send('app.pause', 'blur'); await wait(page, 900); };
-  /** How far the game's own clocks go, and how many pictures are drawn, in half a second. */
+  /** How far the game's own clocks go, and how many pictures are drawn, in a second. */
   const moves = () => page.evaluate(async () => {
     const A = BK.app, g = A.gfx, real = g.render; let drawn = 0, frames = 0;
     g.render = function (...a) { drawn++; return real.apply(this, a); };
@@ -28,8 +28,16 @@ export async function macCases({ open, wait, clean, ok, toMain, racing }) {
   await toMain(page);
   await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'timetrial', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.reset('main'); A.menus.open('racers', { player: 0 }); });
   await page.waitForFunction(() => BK.app.showroom && !BK.app.wipe.active, null, { timeout: 30000 });
+  await away(); m = await moves(); await send('app.resume', 'blur'); const covered = await moves();
+  ok(still(m) && still(covered), `the picker keeps the covered studio idle, even after resume: ${say(m)}; ${say(covered)}`);
+  const selected = () => page.locator('.racer-tile.sel').getAttribute('aria-label');
+  const first = await selected();
+  await page.keyboard.press('ArrowRight');
+  ok(await selected() !== first, 'after resume the keyboard still changes the racer');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'setup' && !BK.app.wipe.active);
   await away(); m = await moves(); await send('app.resume', 'blur'); const turning = await moves();
-  ok(still(m) && live(turning), `the turntable rests behind another window, and turns again: ${say(m)}; ${say(turning)}`);
+  ok(still(m) && live(turning), `the visible studio rests behind another window and moves on return: ${say(m)}; ${say(turning)}`);
   // a race of the player's own: the flyover waits for them
   await page.evaluate(() => { const A = BK.app; A.motionNeedsTap = false; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.startSingle('silicon-valley'); });
   await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'intro' && !BK.app.wipe.active, null, { timeout: 90000 });

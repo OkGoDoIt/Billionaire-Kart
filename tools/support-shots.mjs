@@ -18,7 +18,7 @@ const common = ['styles/main.css', 'styles/menu.css', 'styles/menu-parts.css', '
 // Only the controls shown in the crop matter. Never capture a QR code, a real name, or live player counts.
 const shots = {
   menu: { controls: ['.main-nav .c1', '.pr-join'], files: ['src/ui/menus.js', 'src/ui/discover.js', 'styles/private.css'] },
-  players: { controls: ['.screen-racers .players-button'], files: ['src/ui/players.js', 'src/ui/private.js', 'src/ui/menus.js', 'styles/players.css', 'styles/private.css'] },
+  players: { controls: ['.screen-racers .players-button', '.screen-racers .r-go'], files: ['src/ui/players.js', 'src/ui/private.js', 'src/ui/menus.js', 'styles/players.css', 'styles/private.css', 'styles/racers.css'] },
   controller: { controls: ['.pj-options'], files: ['src/ui/menus.js', 'styles/join.css'] },
   touch: { controls: ['.pad-diagram'], files: ['src/ui/menus.js', 'src/ui/touch.js', 'src/core/save.js', 'styles/touch.css'] },
 };
@@ -26,10 +26,10 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 
 const inputs = Object.fromEntries([...new Set([...common, ...Object.values(shots).flatMap(s => s.files)])].map(f => [f, hash(readFileSync(f))]));
 let html = readFileSync(pageFile, 'utf8');
 const images = [...html.matchAll(/<img [^>]*src="([^"]+)"/g)].map(m => m[1]);
-// Item art comes straight from the game. Make sure each name still has the right picture.
+// Item art comes straight from the game. Make sure each entry still has the right picture and in-game description.
 const icons = Object.values(ITEMS).map(item => '../assets/items/' + item.img + '.webp');
-const guide = [...html.matchAll(/<img [^>]*src="(\.\.\/assets\/items\/[^"]+)"[^>]*><span><b>([^<]+)<\/b>/g)];
-assert.deepEqual(guide.map(m => [m[2], m[1]]).sort(), Object.values(ITEMS).map((item, i) => [item.name, icons[i]]).sort(), 'Refresh the support item guide');
+const guide = [...html.matchAll(/<img [^>]*src="(\.\.\/assets\/items\/[^"]+)"[^>]*><span><b>([^<]+)<\/b> <span class="item-line">([^<]+)<\/span>/g)];
+assert.deepEqual(guide.map(m => [m[2], m[1], m[3]]).sort(), Object.values(ITEMS).map((item, i) => [item.name, icons[i], item.desc]).sort(), 'Refresh the support item guide');
 assert.deepEqual(images.filter(src => !icons.includes(src)).sort(), Object.keys(shots).map(k => k + '.jpg').sort(), 'List every support screenshot in tools/support-shots.mjs');
 
 if (process.argv.includes('--check')) {

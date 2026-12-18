@@ -193,7 +193,8 @@ export class App {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
         if (this.blurred && !this.session?.net) this._pauseRacing();
-      } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
+      } else if (this.showroom && this.menus.screen?.stillBackdrop) this.gfx.still();
+      else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
       requestAnimationFrame(frame);
@@ -511,11 +512,14 @@ export class App {
     this.attract = true;
     return session;
   }
-  /** The title or the main menu came up. Picking a racer put the turntable in the race's place: start a race behind the
-      menus again, under the wipe that brings the menu in. */
+  /** Restart the demo behind Main. A shortcut can pass through Main and
+      open a picker before the wipe reaches its midpoint. Check again there. */
   raceBehind() {
     if (this.session || this.staging) return;
-    this.wipe.through(() => { const s = this.menus.screen; if (!this.session && !this.staging && s && !s.stage) return this._attract(); }, { cover: 200, reveal: 240 });
+    this.wipe.through(() => {
+      const s = this.menus.screen;
+      if (!this.session && !this.staging && s && !s.stage && !s.stillBackdrop) return this._attract();
+    }, { cover: 200, reveal: 240 });
   }
   onRaceDone(session, results) {
     if (this.attract) { setTimeout(() => { if (this.attract && this.session === session) this._attract(); }, 2500); return; }

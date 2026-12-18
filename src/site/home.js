@@ -174,22 +174,36 @@ async function numbers() {
 waysIn();
 films();
 ahead();
-// Play once on mouse entry. A tap, click, or keyboard press can replay the pickup.
-for (const button of $$('.items .pickup')) {
-  const item = button.closest('li');
+// Preview one hint without moving the grid. The link always goes straight to the full tip.
+let preview;
+function hideTip() {
+  if (preview) preview.hidden = true;
+  preview = null;
+}
+for (const link of $$('.items a')) {
+  const item = link.closest('li'), tip = $('.item-tip', link);
   let timer;
-  const fire = () => {
-    // A click while the hover animation is running starts it over.
-    if (item.classList.contains('firing')) for (const animation of button.getAnimations({ subtree: true })) {
-      if (animation instanceof CSSAnimation) animation.currentTime = 0;
-    }
+  const show = () => {
+    if (preview === tip) return;
+    hideTip();
+    preview = tip;
+    tip.hidden = false;
+    const box = link.getBoundingClientRect(), w = tip.offsetWidth;
+    const left = Math.max(16, Math.min(innerWidth - w - 16, box.left + (box.width - w) / 2));
+    tip.style.left = (left - box.left) + 'px';
+    tip.classList.toggle('above', innerHeight - box.bottom < tip.offsetHeight + 12 && box.top - 76 > innerHeight - box.bottom);
     item.classList.add('firing');
     clearTimeout(timer);
     timer = setTimeout(() => item.classList.remove('firing'), 600);
   };
-  item.addEventListener('pointerenter', e => { if (hover.matches && e.pointerType === 'mouse') fire(); });
-  button.addEventListener('click', fire);
+  const hide = () => { if (preview === tip) hideTip(); };
+  link.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(); });
+  link.addEventListener('pointerleave', hide);
+  link.addEventListener('focus', () => { if (link.matches(':focus-visible')) show(); });
+  link.addEventListener('blur', hide);
 }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
+addEventListener('resize', hideTip);
 // A single flourish as a heading comes into view. Content never waits for the animation.
 if (!calm) {
   const arrivals = new IntersectionObserver((entries, observer) => {

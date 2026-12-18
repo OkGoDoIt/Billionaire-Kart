@@ -11,7 +11,7 @@ import { RACERS } from '../src/content/racers.js';
 import { TRACKS, TRACK_BY_ID } from '../src/content/tracks.js';
 import { CUPS } from '../src/content/cups.js';
 import { ITEMS } from '../src/race/items.js';
-import { portraitClips } from './portrait-clips.mjs';
+import { portraitClips } from '../src/ui/portrait-clips.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ORIGIN = 'https://billionaire-kart.okgodoit.com';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -26,7 +26,33 @@ const grid = [...RACERS].sort((a, b) => (FIRST.indexOf(a.id) + 1 || 99) - (FIRST
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 const word = n => WORDS[n] || String(n), Word = n => word(n)[0].toUpperCase() + word(n).slice(1);
 
-const items = Object.values(ITEMS).filter(i => !i.base);   // Triple Round and Class Action are three of something already here
+// Front-page jokes. The game and Support keep their own descriptions.
+const pitch = {
+  boost: 'Somebody else’s money. Burn it for a burst of speed.',
+  golden: 'Unlimited boosts for a few seconds. Keep tapping. There is no plan.',
+  leak: 'A million passwords in one little puddle. Blame an intern.',
+  subpoena: 'Your lawyers bill by the bounce.',
+  tweet: 'The racer ahead of you is trending. It’s bad.',
+  antitrust: 'First place? Sounds like a monopoly.',
+  star: 'Invincible. Unstoppable. Still no revenue.',
+  crash: 'The whole market just shrank. You sold yesterday.',
+  pr: 'A little spin from the folks who brought you “no comment.”',
+  pinkslip: 'We’re a family. Please pack your things.',
+  smear: 'Sources say the front-runners can’t see a thing.',
+  insider: 'What a lucky guess. Again.',
+  bailout: 'Your private rocket. Everybody else’s taxes.',
+  dividend: 'Two coins for all your hard work owning things.',
+};
+// Keep the short advice in one place. Only the hint travels to the front page.
+const support = await readFile(join(ROOT, 'support/index.html'), 'utf8');
+const items = Object.values(ITEMS).filter(item => !item.base).map(item => {
+  const anchor = 'item-' + item.name.toLowerCase().replaceAll(' ', '-');
+  const row = support.split(`<details id="${anchor}">`)[1]?.split('</details>')[0];
+  const hint = row?.match(/<span class="item-hint">([^<]+)<\/span>/)?.[1];
+  if (!hint) throw Error(`Missing Support hint for ${item.name}`);
+  if (!pitch[item.id]) throw Error(`Missing front-page line for ${item.name}`);
+  return { ...item, anchor, hint };
+});
 const TITLE = 'Billionaire Kart: a free kart racer starring tech’s biggest egos';
 const DESC = `A free parody kart racer that plays in your browser. ${Word(RACERS.length)} tech moguls, ${word(TRACKS.length)} tracks, and no account. Race online, or four on one screen.`;
 
@@ -163,7 +189,7 @@ ${ways}
 <div class="pair"><div class="film frame" data-film="assets/site/items.mp4"><img src="assets/site/items.webp" width="960" height="540" alt="A race on Burning Circuit, three karts side by side heading for a jump" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of a race"><i></i></button></div>
 <div><h2 id="chaos">Nobody plays fair</h2><p>Drift through the corners for a boost, then throw whatever you find. ${Word(items.length)} items, most of them legal.</p></div></div>
 <ul class="items">${items.map(i => `
-<li data-item="${i.id}"><button type="button" class="pickup" aria-label="Animate ${esc(i.name)}"><span><img src="assets/items/${i.img}.webp" width="256" height="256" alt="" loading="lazy" decoding="async"></span></button><h3>${esc(i.name)}</h3><p>${esc(i.desc)}</p></li>`).join('')}
+<li data-item="${i.id}"><a href="support/#${i.anchor}"><span class="pickup"><span><img src="assets/items/${i.img}.webp" width="256" height="256" alt="" loading="lazy" decoding="async"></span></span><h3>${esc(i.name)}</h3><p>${esc(pitch[i.id])}</p><span class="item-tip" hidden>${i.hint}</span></a></li>`).join('')}
 </ul>
 </section>
 <section class="tracks" aria-labelledby="tracks">

@@ -1,5 +1,6 @@
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
    with keyboard, controller, mouse, or touch through one spatial focus system. */
+import { portraitClips, portraitColors } from './portrait-clips.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS, TRACK_BY_ID } from '../content/tracks.js';
 import { CUPS, cupTracks } from '../content/cups.js';
@@ -624,7 +625,22 @@ export class Menus {
     const chip = id => takenBy ? h('em', { style: `background:${takenBy[id]}` }, ' ') : h('em', { style: `background:${PLAYER_COLORS[taken.indexOf(id)]}` }, `P${taken.indexOf(id) + 1}`);
     let current = RACER_BY_ID[startOn] || RACER_BY_ID[A.save.data.last.racer[player]] || RACERS[player];
     if (taken.includes(current.id)) current = RACERS.find(r => !taken.includes(r.id));
-    const name = h('h2', {}), title = h('div', { class: 'r-title' }), quote = h('p', { class: 'r-quote' }), bio = h('p', { class: 'r-bio' }), special = h('p', { class: 'r-special' }), stats = h('div', { class: 'r-stats' }), big = h('img', { class: 'r-portrait', alt: '', draggable: 'false' });
+    // Stack each text field in one grid cell. All 16 entries size the row at the
+    // current width and font, but only the first is visible or read aloud.
+    const field = (render, tag = 'div') => {
+      const entries = new Map(RACERS.map(r => [r.id, render(r)]));
+      const el = h(tag, { class: 'r-field' }, ...entries.values());
+      return { el, show: r => el.prepend(entries.get(r.id)) };
+    };
+    const headingText = field(r => h('div', { class: 'r-head' }, h('h2', { class: r.name.length > 9 ? 'r-long' : '' }, r.name), h('div', { class: 'r-title' }, r.title)));
+    const quote = field(r => h('p', { class: 'r-quote' }, `“${r.quote}”`));
+    const bio = field(r => h('p', { class: 'r-bio' }, r.bio));
+    const special = field(r => h('p', { class: 'r-special', hidden: !r.special },
+      r.special && [h('b', {}, r.special.name), ' ', r.special.text]));
+    const stats = h('div', { class: 'r-stats' });
+    const kart = h('img', { alt: '', draggable: 'false' });
+    // An interrupted offline download can leave just the portraits cached.
+    kart.onerror = () => { if (kart.getAttribute('src') !== current.portrait) kart.src = current.portrait; };
     const tiles = new Map();
     const choose = r => {
       flow.racers[player] = r.id; A.save.data.last.racer[player] = r.id; A.save.write();
@@ -638,22 +654,28 @@ export class Menus {
       else if (flow.challenge) A.startChallenge(); else if (flow.track) A.startSingle(flow.track); else this.open('setup');
     };
     // Looking and choosing are separate: a tile shows the racer, the button under the card picks them.
-    const go = this.btn('', () => choose(current), { cls: 'go r-go' }), goLabel = go.querySelector('.btn-label');
+    const goLabel = field(r => h('span', { class: r.name.length > 9 ? 'r-long' : '' }, `Choose ${r.name}`), 'span');
+    const go = this.btn(goLabel.el, () => choose(current), { cls: 'go r-go' });
     const show = r => {
-      current = r; big.src = r.portrait; big.style.setProperty('--rc', hex(r.color)); name.textContent = r.name; title.textContent = r.title; quote.textContent = `“${r.quote}”`; bio.textContent = r.bio;
-      special.replaceChildren(...(r.special ? [h('b', {}, r.special.name), ' ', r.special.text] : [])); special.hidden = !r.special;
+      current = r; kart.src = `assets/ui/kart-${r.id}.webp`;
+      headingText.show(r); quote.show(r); bio.show(r); special.show(r);
       stats.replaceChildren(...STAT_LABELS.map(([k, label]) => h('div', { class: 'stat stat-' + k, role: 'img', 'aria-label': `${label}: ${r.stats[k]} of 5` }, h('span', {}, label), h('i', {}, ...Array.from({ length: 5 }, (_, i) => h('b', { class: i < r.stats[k] ? 'on' : '' }))))));
-      goLabel.textContent = `Choose ${r.name}`;
-      for (const [id, t] of tiles) t.classList.toggle('sel', id === r.id);
-      A.showroom?.setRacer(player, r);
+      goLabel.show(r);
+      for (const [id, t] of tiles) {
+        t.classList.toggle('sel', id === r.id);
+        t.setAttribute('aria-pressed', String(id === r.id));
+      }
     };
+    // Share the home page's 320px silhouettes. A single color fills the whole
+    // button, with no baked-in frame or letterboxing beside the portrait.
+    const clips = h('div', { class: 'r-clips', 'aria-hidden': true, html: '<svg width="0" height="0"><defs>' +
+      RACERS.map(r => `<clipPath id="r-clip-${r.id}" clipPathUnits="objectBoundingBox"><path transform="scale(.003125)" d="${portraitClips[r.id]}"/></clipPath>`).join('') + '</defs></svg>' });
     const grid = h('div', { class: 'racer-grid' }, RACERS.map(r => {
       // a tap or click only looks; Enter or the controller's confirm button, pressed on a tile, picks straight away
-      const t = h('button', { class: 'racer-tile' + (taken.includes(r.id) ? ' taken' : '') + (r.name.length > 9 ? ' long' : ''), 'data-f': true, 'data-nohover': true, 'data-default': r === current, disabled: taken.includes(r.id), style: `--rc:${hex(r.color)}`, onclick: () => { if (this.keyClick) choose(r); else { this.focus(t, false); A.audio?.ui('move'); } } },
-        h('img', { src: r.portrait, alt: '', loading: 'lazy', draggable: 'false' }), h('span', {}, r.name), taken.includes(r.id) && chip(r.id));
+      const t = h('button', { class: 'racer-tile' + (taken.includes(r.id) ? ' taken' : ''), 'aria-label': r.name, 'data-f': true, 'data-nohover': true, 'data-default': r === current, disabled: taken.includes(r.id), style: `--rc:${portraitColors[r.id]}`, onclick: () => { if (this.keyClick) choose(r); else { this.focus(t, false); A.audio?.ui('move'); } } },
+        h('img', { src: r.portrait, alt: '', draggable: 'false', style: `clip-path:url(#r-clip-${r.id})` }), h('span', { class: r.name.length > 9 ? 'r-long' : '' }, r.name), taken.includes(r.id) && chip(r.id));
       t.addEventListener('menufocus', () => show(r)); tiles.set(r.id, t); return t;
     }));
-    const stage = h('div', { class: 'r-stage' });
     const head = heading || n < 2 ? this.header(heading || 'Pick your racer', identity || undefined) : this.header(`Player ${player + 1}`, 'Pick your racer');
     if (!heading && n > 1 && !privateRoom(A) && !A.input.phones?.nameOf(flow.devices?.[player])) {
       head.append(h('button', { class: 'chip seat-edit', 'data-command': 'localName', 'data-f': true, onclick: () => {
@@ -661,14 +683,18 @@ export class Menus {
         this.open(flow.privatePlay && !P.communicationRestricted ? 'privateName' : 'localName', { seat:player, tag:'P' + (player + 1) });
       } }, seatName(A, player), icon('edit')));
     }
-    const el = h('div', {}, head,
-      h('div', { class: 'racer-layout' }, h('div', { class: 'racer-grid-box' }, grid), stage, h('aside', { class: 'racer-card', style: n > 1 ? `--pc:${PLAYER_COLORS[player]}` : '' }, h('div', { class: 'r-top' }, big, h('div', { class: 'r-id' }, h('div', { class: 'r-head' }, name, title), quote)), bio, stats, special, go)));
+    const card = h('aside', { class: 'racer-card', style: n > 1 ? `--pc:${PLAYER_COLORS[player]}` : '' },
+      h('div', { class: 'r-kart' }, kart), h('div', { class: 'r-spec' }, headingText.el, stats),
+      h('div', { class: 'r-story' }, quote.el, bio.el),
+      h('div', { class: 'r-power' }, h('i', { 'aria-hidden': true }), special.el));
+    const actions = h('div', { class: 'r-actions' }, go);
+    const el = h('div', {}, head, clips, grid, card, actions);
     const remember = () => {
       if (!privateRoom(A)) flow.racers[player] = current.id;
       else if (A.online.mine()?.racer !== current.id) A.online.conn.send({ t:'racer', id:current.id });
     };
     if (ordinary) {
-      el.querySelector('.racer-layout').append(peopleButton(this, remember));
+      actions.append(peopleButton(this, remember));
       if (flow.cup) el.querySelector('.menu-head h1').after(h('p', {}, flow.cup.name));
     }
     return {
@@ -695,9 +721,10 @@ export class Menus {
           else show(fallback);
         }
       },
-      onOpen: () => { A.showRoomFor(flow.racers.slice(0, player).map(id => RACER_BY_ID[id]).concat([current])); show(current); },
-      // on a short upright screen the portraits and the card take the height; the turntable steps aside rather than show as a sliver
-      stage: true, onLayout: () => { const r = stage.getBoundingClientRect(), room = r.height >= 90 && r.width >= 90; A.showroom?.setShown(room); if (room) A.showroom?.setStage(r); },
+      // The opaque picker covers the studio. Keep resizing and input live
+      // without drawing an empty turntable at the display refresh rate.
+      stillBackdrop: true,
+      onOpen: () => { A.showRoomFor([]); if (!tiles.get(current.id).classList.contains('sel')) show(current); },
       onBack: () => {
         if (ordinary) { if (privateRoom(A) || A.online?.openingGroup) A.online.exit(); }
         else if (!onChoose) flow.racers.length = player;

@@ -629,9 +629,10 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
     const ux = p.x, uz = p.z; u.position.set(ux, uy, uz); u.rotation.y = uyaw; group.add(u);
     // the tether, with a banner on it
     const teth = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1, 6).translate(0, 0.5, 0), plasticDark); teth.position.set(ux, roof, uz); group.add(teth);
-    const bp = { x: ux, z: uz, yaw: facing({ x: ux, z: uz }, 196, 105) };
-    const ban = atlas.mesh(board('DOWN ROUND IN PROGRESS', { bg: '#ffffff', fg: '#e23b3b', border: '#e23b3b', size: 120 }, 768, 220), 15, 4.3);
-    const banGrp = new THREE.Group(); ban.position.x = 7.8; banGrp.add(ban); banGrp.position.set(ux, roof + 9, uz); banGrp.rotation.y = bp.yaw; group.add(banGrp);
+    // Unfurl to the left of the tether. The venture board masks the right side
+    // on approach, and a cypress needs to stay out of the view on the left.
+    const ban = atlas.mesh(board('DOWN ROUND IN PROGRESS', { bg: '#ffffff', fg: '#e23b3b', border: '#e23b3b', size: 120 }, 768, 220), 20, 5.7);
+    const banGrp = new THREE.Group(); ban.position.x = -10.3; banGrp.add(ban); banGrp.position.set(ux, roof + 7, uz); banGrp.rotation.y = faceTraffic(p, 3.5, 92, 14); group.add(banGrp);
     taken.push([p.x, p.z, 26]);
     const head = u.userData.head;
     banGrp.visible = false;   // the DOWN ROUND banner only unfurls when it happens (#121)

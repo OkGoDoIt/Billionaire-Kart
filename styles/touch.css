@@ -106,3 +106,29 @@
   .pedal-demo .tc { --b: 1.55cqw; }
   .pedal-guide { padding-top: 4vh; text-wrap: balance; }
 }
+
+/* Keep the description readable when Safari's toolbars shorten the race.
+   The feed and banners share the space between the card and the pause button. */
+@media (orientation: landscape) and (max-height: 500px), (orientation: landscape) and (max-width: 800px) {
+  .hud.hud-solo.hud-touch { --card-r: max(35cqw, 215px); }
+  /* The trial clock and best lap take the rank's place below the item. */
+  .hud.hud-solo.hud-touch .hud-item-info {
+    --slot: calc(19.5 * var(--u));
+    left: calc(var(--edge) + var(--slot)); max-width: calc(var(--card-r) - var(--edge) - var(--slot)); padding-inline: 5px;
+  }
+  .hud.hud-solo.hud-touch.hud-trial .hud-item-info { --slot: max(84px, 19.5 * var(--u)); }
+  .hud.hud-solo.hud-touch .hud-item-info b { font-size: max(14px, 3.6 * var(--u)); max-width: none; }
+  .hud.hud-solo.hud-touch .hud-item-info span { font-size: max(13px, 3.3 * var(--u)); line-height: 1.12; }
+  .hud.hud-solo.hud-touch .hud-feed { left: calc(var(--card-r) + 6px); right: max(46 * var(--u), 60px + 28.5 * min(1vh, .5625vw)); }
+  .hud.hud-solo.hud-touch .hud-feed-row { font-size: max(12px, 2.8 * var(--u)); line-height: 1.08; padding: .15em .4em; }
+  .hud.hud-solo.hud-touch .hint-card { font-size: max(13px, 3 * var(--u)); }
+  .hud.hud-solo.hud-touch .hud-talk { top: 45%; max-width: 37cqw; }
+  .hud.hud-solo.hud-touch .hud-talk b { font-size: calc(max(11px, 2.8 * var(--u)) * var(--fit, 1)); }
+  .hud.hud-solo.hud-touch .hud-talk div > span { font-size: max(13px, 3.4 * var(--u)); }
+  .hud.hud-solo.hud-touch .hud-banner { left: 55%; max-width: 34cqw; }
+  .hud.hud-solo.hud-touch:has(.hud-feed-row) .hud-banner { top: max(35%, var(--below-heading, 0px)); }
+  .hud.hud-solo.hud-touch .hud-banner.finish { font-size: min(7.4cqw, 17 * var(--u)); }
+  .hud.hud-solo.hud-touch .hud-wrong { top: 51%; left: 55%; }
+  #ui > .tc :is(.tc-stick,.tc-pedal) { opacity: .6; }
+  #ui > .tc .on :is(.tc-stick,.tc-pedal) { opacity: 1; }
+}

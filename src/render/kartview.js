@@ -330,7 +330,7 @@ export class KartView {
     if (!tag.visible) return;
     // a name is one readable size on the screen, near or far, as long as it can be: a person's larger, and for longer
     const person = this.who.person, px = paneH * camera.projectionMatrix.elements[5] / 2 / Math.max(d, 1) / TAG_PX;   // one pixel of the tag's canvas, in CSS pixels
-    const want = clamp(Math.min(paneW, paneH) * 0.021, 13, 24) * (person ? 1 : 0.8) / 36, k = clamp(want / px, 0.65, person ? 2.6 : 1.5);
+    const want = clamp(Math.min(paneW, paneH) * 0.021, 16, 24) * (person ? 1 : 0.8) / 36, k = clamp(want / px, 0.65, person ? 2.6 : 1.5);
     tag.scale.set(this.tagW * k, this.tagH * k, 1);
     // beside the edge of the picture it slides in, as long as the kart itself can be seen
     tag.center.x = 0.5;

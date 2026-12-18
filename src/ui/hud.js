@@ -371,7 +371,10 @@ export class Hud {
 
   /** Place the HUD over its pane: rect is [x, y (from the bottom), w, h] in screen fractions. A pane edge inside the
       screen is not next to a notch or a rounded corner, so it drops that safe-area inset. */
-  setRect(rect) { placePane(this.root, rect, true); }
+  setRect(rect) {
+    placePane(this.root, rect, true);
+    this.root.classList.toggle('hud-solo', rect[2] === 1 && rect[3] === 1);
+  }
   /** The shared field map's clearance at each corner, in CSS px (splitlayout.js hubClearance): that corner's readouts
       move along the seam to make way for it. Null or zeros when the hub is elsewhere. A pane that keeps its own
       minimap (Thiel's) keeps it in the corner, dropped below the hub with the speed under it: moved along the seam,

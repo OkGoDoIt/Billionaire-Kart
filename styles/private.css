@@ -633,7 +633,7 @@ button.pr-pane:active, .near-race:active {
 .pr-picking:has(:nth-child(4)) img { margin-left:-.65em; width:clamp(21px,var(--u) * 3.5,52px); }
 .pr-who { flex:1; min-width:0; font-size:max(14px,var(--u) * 2); line-height:1.1; }
 .pr-who small { white-space:nowrap; color:var(--gold); font-weight:700; }
-.pr-who strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pr-who strong { display:block; white-space:nowrap; overflow:hidden; }
 .pr-who strong.single { white-space:normal; overflow-wrap:anywhere; }
 .pr-ballots .pr-honk {
   display:flex; flex:none; flex-direction:row; align-items:center; justify-content:center; min-height:44px;

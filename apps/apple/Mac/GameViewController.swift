@@ -392,7 +392,6 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         bridge.pageChanged()
         device.pageChanged()
         menus.update(nil)
-        pads?.offer(nil)
         padLights?.pageChanged()
         wantsAwake = false   // what a page asked for goes with it
         holdAwake()

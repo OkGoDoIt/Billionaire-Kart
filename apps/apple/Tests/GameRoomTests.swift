@@ -27,6 +27,17 @@ final class GameRoomTests: XCTestCase {
         XCTAssertEqual(two, [2, 3, nil])
     }
 
+    func testAnInvitationCanHaveDisplaysAndNoDrivers() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true }), rooms = RoomWatch.attach(to: bridge)
+        rooms.heard(room(["members": 0, "displayOnly": true]))
+        XCTAssertEqual(rooms.room?.members, 0)
+        XCTAssertEqual(rooms.room?.displayOnly, true)
+        rooms.heard(room(["members": 1, "displayOnly": true]))
+        XCTAssertEqual(rooms.room?.members, 1)
+        rooms.heard(room(["members": 2]))
+        XCTAssertEqual(rooms.room?.displayOnly, false)
+    }
+
     @MainActor func testNewDocumentCannotAdvertiseTheLastPagesRoom() {
         let bridge = BridgeHost(isAllowedOrigin: { _ in true }), rooms = RoomWatch.attach(to: bridge)
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

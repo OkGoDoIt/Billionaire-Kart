@@ -6,7 +6,7 @@ struct GameRoom: Equatable {
     let phase: String
     let code: String
     let url: URL
-    let isPublic: Bool, isHost: Bool
+    let isPublic: Bool, isHost: Bool, displayOnly: Bool
     let members: Int, capacity: Int
     /// What to call it: "Sam's room".
     let title: String
@@ -24,7 +24,9 @@ struct GameRoom: Equatable {
         phase = a.string("phase", max: 20) ?? "lobby"
         isPublic = a.bool("public") == true
         isHost = a.bool("host") == true
-        members = Int(min(99, max(1, a.number("members") ?? 1)))
+        displayOnly = a.bool("displayOnly") == true
+        // A shared display can keep an invitation open with no drivers yet.
+        members = Int(min(99, max(0, a.number("members") ?? 1)))
         capacity = Int(min(99, max(1, a.number("capacity") ?? 8)))
         title = allowNames ? a.string("title", max: 80) ?? "Billionaire Kart" : "Billionaire Kart"
         joined = allowNames ? a.string("joined", max: 80) : nil
@@ -43,9 +45,8 @@ final class RoomWatch {
 
     static func attach(to bridge: BridgeHost) -> RoomWatch {
         let w = RoomWatch()
-        // A fresh title can start without ever opening Online. Only a confirmed
-        // rejoin may restore the old room in SharePlay, Game Center, or a Live Activity.
-        bridge.onPageChanged = { [weak w] in w?.heard(["room": NSNull()]) }
+        // A replacement page might never reach the title to clear the last room.
+        bridge.onPageChanged { [weak w] in w?.heard(["room": NSNull()]) }
         bridge.addCaps(["rooms"])
         bridge.onNotice("room.state", cap: "rooms") { [weak w] a in w?.heard(a) }
         return w

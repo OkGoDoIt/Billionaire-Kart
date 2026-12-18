@@ -213,6 +213,20 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok(!(await sent(page)).length && await page.evaluate(() => document.querySelector('.ol-name').textContent) !== 'Samuel', 'a name that was cleared stays cleared');
     await page.evaluate(() => BK.app.online.leaveRoom()); await wait(page, 100);
     ok((await last(page, 'room.state')).room === null && (await last(page, 'shortcuts.state')).room === null, 'leaving the room says so at once');
+    // Two displays can hold a room open. A display that starts driving is a new arrival.
+    await page.evaluate(async () => {
+      const { tellRoom } = await import('/src/platform/rooms.js');
+      const online = { you: 'm1', nameOf: id => id === 'm1' ? 'Sam' : 'Andy' };
+      const screen = { id: 'm1', displayOnly: true }, second = { id: 'm2', displayOnly: true };
+      const say = members => tellRoom(online, { code: 'BCDF', unified: true, members }, location.origin + '/r/BCDF');
+      say([screen]);
+      say([screen, second]);
+      second.displayOnly = false;
+      say([screen, second]);
+    });
+    const [empty, first] = (await posts(page)).filter(m => m.cmd === 'room.state').slice(-2).map(m => m.args.room);
+    ok(empty?.displayOnly && empty.members === 0 && !empty.joined && first?.displayOnly && first.members === 1 && first.joined === 'Andy',
+      'room.state counts only drivers, including the first driver on an empty display');
     await clean(c, 'room.state, invite, and the name');
   }
 

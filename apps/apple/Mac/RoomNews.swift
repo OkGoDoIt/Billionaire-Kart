@@ -17,10 +17,10 @@ struct RoomNews {
     private var told: Call?
 
     /// Every change of the room. `nil`: nothing to do.
-    mutating func room(code: String?, phase: String, isPublic: Bool, members: Int, away: Bool) -> Call? {
+    mutating func room(code: String?, phase: String, isPublic: Bool, members: Int, displayOnly: Bool = false, away: Bool) -> Call? {
         guard let code else { was = nil; return clear() }
         let before = was?.code == code ? was : nil   // another room: nothing in it is news yet
-        let friends = isPublic ? 0 : max(0, members - 1)
+        let friends = isPublic ? 0 : max(0, members - (displayOnly ? 0 : 1))
         was = Seen(code: code, phase: phase, friends: friends)
         guard away else { return clear() }
         if phase == "track" || phase == "racing" {
@@ -58,7 +58,8 @@ final class DockCall {
         }
         rooms.observe { [weak self] r in
             guard let self else { return }
-            self.show(self.news.room(code: r?.code, phase: r?.phase ?? "", isPublic: r?.isPublic ?? false, members: r?.members ?? 0, away: !NSApp.isActive))
+            self.show(self.news.room(code: r?.code, phase: r?.phase ?? "", isPublic: r?.isPublic ?? false, members: r?.members ?? 0,
+                                     displayOnly: r?.displayOnly ?? false, away: !NSApp.isActive))
         }
     }
 

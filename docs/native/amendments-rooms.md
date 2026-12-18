@@ -11,7 +11,8 @@ Written on 16 December 2026. The page's side is in `src/platform/rooms.js`, `go.
    | `code`, `url` | The room's code, and its https address to share. Pass the address on as it is: do not build one. |
    | `public` | A race with strangers. Never show its code, and it is no reason for a notice. |
    | `host` | Legacy host flag. It grants no extra privileges in a unified room. |
-   | `members`, `capacity` | How many have a seat, this player included, and how many may. |
+   | `members`, `capacity` | How many drivers have a seat and how many may. A shared display can have zero drivers. |
+   | `displayOnly` | Present and true when this device displays the race without a seat of its own. |
    | `phase` | `lobby`, `track`, `racing`, or `results` |
    | `title` | “Sam’s room” for the first connected participant in a unified room, “Room BCDF” in a legacy room, or “Public race” |
    | `joined` | The name of the last player who came in since this player did, or null. It stays until somebody else comes in, so somebody has just come in when `members` grew. |

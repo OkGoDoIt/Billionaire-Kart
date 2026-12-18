@@ -175,41 +175,47 @@ final class ServicesTests: XCTestCase {
         XCTAssertTrue(l.shouldProgress("wins_25", 44))
         XCTAssertFalse(l.shouldProgress("wins_25", 41))        // never backwards
         XCTAssertFalse(l.shouldProgress("first_race", 50))     // earned already
-        XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_500))
-        XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_500))
-        XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_600))   // slower
-        XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
-        l.forgetScore("tt150_davos", 9_500)                    // an older one failed: the newer one stands
-        XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_400))
-        l.forgetScore("tt150_davos", 9_400)
-        XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
-        l.clearScores()
-        XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
         XCTAssertNil(l.unlock("first_race"))
         l.reset()
         XCTAssertNotNil(l.unlock("first_race"))
     }
 
-    func testATimeSetWhileSignedOutWaitsForItsPlayer() {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("unsent-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: file) }
-        var u = UnsentScores.read(file)
-        XCTAssertEqual(u.scores, [:])
-        u.add("tt150_davos", 9_500); u.add("tt150_davos", 9_400); u.add("tt150_davos", 9_600)
-        u.write(file)
-        u = UnsentScores.read(file)                            // the app was closed meanwhile
-        XCTAssertEqual(u.scores, ["tt150_davos": 9_400])
-        u.signedIn("A"); XCTAssertEqual(u.scores.count, 1)     // the first player to sign in: theirs
-        u.sent("tt150_davos", 9_500); XCTAssertEqual(u.scores.count, 1)   // an older one arrived: the better one still waits
-        u.sent("tt150_davos", 9_400); XCTAssertEqual(u.scores, [:])
-        u.add("tt150_davos", 9_300)
-        u.signedIn("A"); XCTAssertEqual(u.scores.count, 1)
-        u.signedIn("B"); XCTAssertEqual(u.scores, [:])         // somebody else's phone now
-        u.add("tt150_davos", 9_100)
-        u.forget()
-        u.write(file)
-        XCTAssertEqual(UnsentScores.read(file), UnsentScores())
+    #if DEBUG
+    @MainActor func testOnlyCurrentAttemptsReachGameCenterEvenBeforeChallengesLoad() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true }), host = ScreenController()
+        let services = Services.attach(to: bridge, host: host, fake: true, rooms: RoomWatch.attach(to: bridge),
+                                       invites: Invites.attach(to: bridge), open: { _ in })
+        var scores: [Int] = []
+        services.onFakeScore = { board, score in
+            XCTAssertEqual(board, "bk.tt150_davos")
+            scores.append(score)
+        }
+        func finish(_ time: Int) {
+            bridge.handle(#"{"v":1,"cmd":"leaderboard.submit","args":{"board":"tt150_davos","value":\#(time)}}"#,
+                          origin: ShellConfig.bundledOrigin) { _ in }
+        }
+        // The invitation UI can't offer challenges yet. Equal and slower finishes still count.
+        services.fakeRestrictions = GameRestrictions(multiplayer: true)
+        services.refresh()
+        services.offline = true
+        finish(95_000)
+        finish(95_000)
+        finish(96_000)
+        services.fakeAccount(nil)
+        finish(94_000)
+        // Signed in, but the achievement preload hasn't returned yet. The fifth
+        // notice must count now, without replaying the finish while signed out.
+        services.fakeAccount("another player", loadingAchievements: true)
+        XCTAssertFalse(services.signedIn)
+        XCTAssertEqual(scores, [9500, 9500, 9600])
+        finish(97_000)
+        XCTAssertEqual(scores, [9500, 9500, 9600, 9700])
+        services.fakeAccount("another player")
+        services.offline = false
+        services.refresh()
+        XCTAssertEqual(scores, [9500, 9500, 9600, 9700])
     }
+    #endif
 
     /// Every room code must make a code that Apple takes, and lead back to its room on the other phone.
     func testEveryRoomHasAPartyCode() {

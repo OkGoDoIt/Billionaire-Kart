@@ -74,17 +74,19 @@ final class KeyboardLayout {
 /// (Handoff), so there is nothing to scan (`pad.offer`).
 final class PadOffer {
     private var activity: NSUserActivity?
+    var activate: (NSUserActivity) -> Void = { $0.becomeCurrent() }
 
     static func attach(to bridge: BridgeHost, allowed: @escaping (URL) -> Bool) -> PadOffer {
         let o = PadOffer()
         bridge.addCaps(["padOffer"])
+        bridge.onPageChanged { [weak o] in o?.offer(nil) }
         bridge.onNotice("pad.offer", cap: "padOffer") { [weak o] a in
             o?.offer(a.string("url", max: 400).flatMap(URL.init(string:)).flatMap { $0.path.hasPrefix("/pad") && allowed($0) ? $0 : nil })
         }
         return o
     }
 
-    func offer(_ url: URL?) {
+    private func offer(_ url: URL?) {
         guard url != activity?.webpageURL else { return }
         activity?.invalidate()
         activity = nil
@@ -92,7 +94,7 @@ final class PadOffer {
         let a = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
         a.title = "Billionaire Kart"
         a.webpageURL = url
-        a.becomeCurrent()
+        activate(a)
         activity = a
         BKLog.say("pads: offered to the player's own phone")
     }

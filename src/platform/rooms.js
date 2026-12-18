@@ -3,23 +3,29 @@
    Loaded with online play (src/ui/online.js). In a browser there is nobody to tell, no such button, and no suggestion. */
 import { shell, has, notify, request, on } from './bridge.js';
 import P from './platform.js';
+import { privateRoomName } from '../game/local-names.js';
 
 /* ---------- what the app is told ---------- */
 const PHASE = { lobby: 'lobby', track: 'track', race: 'racing', results: 'results' };
 let told = null, code = null, seen = new Set(), joined = null;
 
-/** What an app hears of the room: { code, url, public, host, members, capacity, phase, title, joined, holdMs }, or null. */
+/** What an app hears of the room: { code, url, public, host, members, capacity, displayOnly?, phase, title, joined, holdMs }, or null. */
 function roomState(online, room, url) {
-  if (room.code !== code) { code = room.code; joined = null; seen = new Set(room.members.map(m => m.id)); }
-  for (const m of room.members) if (!seen.has(m.id)) { seen.add(m.id); if (m.id !== online.you) joined = m.id; }
-  for (const id of seen) if (!room.members.some(m => m.id === id)) seen.delete(id);   // someone who comes back later has come in again
+  const drivers = room.members.filter(m => !m.displayOnly);
+  if (room.code !== code) { code = room.code; joined = null; seen = new Set(drivers.map(m => m.id)); }
+  for (const m of drivers) if (!seen.has(m.id)) { seen.add(m.id); if (m.id !== online.you) joined = m.id; }
+  for (const id of seen) if (!drivers.some(m => m.id === id)) seen.delete(id);   // someone who comes back later has come in again
   return {
-    code, url, public: !!room.public, host: room.host === online.you, members: room.members.length, capacity: room.capacity || 8,
+    code, url, public: !!room.public, host: room.host === online.you, members: drivers.length, capacity: room.capacity || 8,
+    ...(room.members.some(m => m.id === online.you && m.displayOnly) && { displayOnly: true }),
     phase: PHASE[room.phase] || 'lobby', title: roomTitle(online, room), joined: joined && online.nameOf(joined, room), holdMs: room.holdMs || 120000,
   };
 }
-/** Keep the same name when the player who opened a room leaves. */
-export const roomTitle = (online, room) => room.public ? 'Public race' : `Room ${room.code}`;
+/** A room's name is friendly context, independent of who controls a race. */
+export function roomTitle(online, room) {
+  if (room.public) return 'Public race';
+  return (room.unified && privateRoomName(online, room)) || 'Room ' + room.code;
+}
 const onChange = new Set();
 /** Run fn at every change of the room, and when the player leaves it. */
 export function onRoom(fn) { onChange.add(fn); return () => onChange.delete(fn); }

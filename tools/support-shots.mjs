@@ -13,10 +13,11 @@ import { takeSlot } from './slot.mjs';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 const pageFile = 'support/index.html', inventory = 'docs/support-shots.json';
-const common = ['styles/main.css', 'styles/menu.css', 'styles/portrait.css', 'assets/fonts/fredoka-latin.woff2', 'assets/fonts/luckiestguy-latin.woff2'];
+const common = ['styles/main.css', 'styles/menu.css', 'styles/menu-parts.css', 'styles/portrait.css', 'assets/fonts/fredoka-latin.woff2', 'assets/fonts/luckiestguy-latin.woff2'];
 // Only the controls shown in the crop matter. Never capture a QR code, a real name, or live player counts.
 const shots = {
-  online: { controls: ['.ol-modes', '.ol-actions'], files: ['src/ui/online.js', 'styles/online.css'] },
+  menu: { controls: ['.main-nav .c1', '.pr-join'], files: ['src/ui/menus.js', 'src/ui/discover.js', 'styles/private.css'] },
+  players: { controls: ['.screen-racers .players-button'], files: ['src/ui/players.js', 'src/ui/private.js', 'src/ui/menus.js', 'styles/players.css', 'styles/private.css'] },
   controller: { controls: ['.pj-options'], files: ['src/ui/menus.js', 'styles/join.css'] },
   touch: { controls: ['.pad-diagram'], files: ['src/ui/menus.js', 'src/ui/touch.js', 'src/core/save.js', 'styles/touch.css'] },
 };
@@ -81,10 +82,12 @@ if (process.argv.includes('--check')) {
       photos[key] = await page.screenshot({ type: 'jpeg', quality: 92, clip: { x, y, width, height } });
       html = html.replace(new RegExp(`src="${key}.jpg" width="[0-9]+" height="[0-9]+"`), `src="${key}.jpg" width="${width * 2}" height="${height * 2}"`);
     }
-    await page.goto(base + '/play?go=online');
-    await capture('online');
     await page.goto(base + '/play?go=menu');
-    await page.getByText('Phone controllers', { exact: true }).tap();
+    await capture('menu');
+    await page.goto(base + '/play?go=quick');
+    await capture('players');
+    await page.goto(base + '/play?go=options');
+    await page.locator('.opt.pj-pair').tap();
     await capture('controller');
     await page.goto(base + '/play?go=howto');
     await capture('touch');

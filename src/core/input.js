@@ -299,8 +299,11 @@ export class Input {
           if (t.trick) { out.trick = true; out.trickDir = t.trickDir || 0; }
         }
       } else if (dev.startsWith('kb')) this._kb(dev, dt, out);
-      else if (dev.startsWith('pad')) this._pad(+dev.slice(3), out, gps);
-      else if (dev.startsWith('phone')) this.phones?.read(dev, out);
+      else if (dev.startsWith('pad')) {
+        // When the TV's only controller drops, its remote still steers the local
+        // kart. Other phones on the same screen keep their independent controls.
+        if (!this._pad(+dev.slice(3), out, gps) && this.assign.length === 1 && this.remoteAlone()) this._kb('kb', dt, out);
+      } else if (dev.startsWith('phone')) this.phones?.read(dev, out);
       out.steer = clamp(out.steer, -1, 1);
     }
     this.tapped.clear();   // read once, then gone
@@ -416,7 +419,7 @@ export class Input {
       } catch { /* The actuator may have disconnected since the last poll. */ }
     }
     // the phone itself: the app plays its own named effect for this moment (src/platform/haptics.js), so only a browser buzzes here
-    if (dev === 'any' && this.touch.active && navigator.vibrate && strong > 0.5 && !has('haptics')) { try { navigator.vibrate(Math.min(60, ms / 3)); } catch { /* ignore */ } }
+    if ((dev === 'any' || dev === 'touch') && this.touch.active && navigator.vibrate && strong > 0.5 && !has('haptics')) { try { navigator.vibrate(Math.min(60, ms / 3)); } catch { /* ignore */ } }
   }
 
   /** Tilt steering. Must be called from a user gesture on iOS. Resolves to true when granted. */

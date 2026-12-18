@@ -2,22 +2,32 @@
 
 An iPhone or Android phone can drive a kart on the website, Mac, Windows, Steam (including Steam Deck), a TV, a tablet, or another phone. Either phone app and either phone browser can drive any of those screens. Both devices need a connection to the game server.
 
-## Which path do I take?
+## Playing with friends
 
-| I want to… | Start here | What changes |
-|---|---|---|
-| Use my phone instead of a gamepad | On the main menu choose **Pair a phone as a controller**. On a phone or tablet look under **Phone controllers**. | Scan with the system camera to open the small web controller. Or open **Phone controllers** in the app or the web game on the phone, choose **Use this phone as a controller**, and scan or type the four letters. The phone works the menus and drives Player 1 in any mode, including Time Trial and public matchmaking. Nobody joins the race as an extra player. |
-| Race together locally | Choose Grand Prix or Quick Race and the player count. On the join screen, scan once per phone, press a controller button or driving key, or choose **Play by touch** on the screen itself. | Each person gets a separate kart. Start uses the actual players present, up to four including the person using touch. |
-| Join friends online | Follow the room link, scan the room QR, or enter its code in **Join with a code**. | You get your own seat and race on your device. The host stays in control of their own kart. |
-| Drive my room kart on a nearby screen | Anyone in a friends’ room can choose **Screen · This device** and offer **Split screen here**. Choose their named screen in your own screen menu. | Your device still drives your kart. Your view appears alongside theirs when the race loads. Up to four people can share each display. Others can offer a different display or play separately. |
+Start **Quick Race**, or choose **Grand Prix** and a cup. Pick a racer and keep going to play alone. **Add players** opens the roster, where friends can join from the same keyboard, a gamepad, or another device. The game counts the people who join. A screen can show four karts, and the race can have eight human drivers. Player five needs another screen.
 
-### Changing your mind
+| I want to… | What to do |
+|---|---|
+| Share the keyboard or add a gamepad | On the Players screen, press a driving key or the gamepad’s main button. **Add a player here** lists the available controls. A touch screen has one set of touch controls. Local controls work offline. |
+| Race on my own device | Open the shared link or enter the four letters under **Join a race**. You can also ask to join a nearby race. You join on your own screen once anyone in the room accepts. |
+| Use my phone as a controller | Scan the QR code on a larger screen. If it has room, steer on your phone and watch your kart there. If all four spots are taken, you race on your phone. |
+| Move to a different screen | In **Players**, choose **Change screen**, then the screen you want. Choose **This device** to see your kart here. If other racers use your screen, they need to move first. |
+| Put the race on a spare display | Join on that device, open your player card, and choose **Use as display only**. A TV without driving controls joins as a display automatically. |
+| Watch without driving | In **Players**, choose **Watch only** when nobody else needs your screen. If the race is full or already underway, you start as a spectator. Spectators take no kart or split-screen spot. |
 
-- Choose your screen in the lobby or between races. Nothing changes your racer, score, or room membership. A full screen stays visible but cannot be chosen. A failed switch preserves the last accepted choice. Screen size changes the order of choices, never your selection.
-- During a race, **Show race here** restores your view immediately. **Controls only** hides it again. Everyone else keeps the same layout until the next race. A display that has not loaded the race, is away, or disconnects cannot leave you without a view.
-- A private room member runs the race locally even when showing controls only. Their kart is still theirs. A paired controller uses the much smaller controller page and has no room membership. Public races allow that kind of pairing only.
-- A code never changes roles by itself. A room QR opens the room and a controller QR opens the web controller. The in-game scanner explains a mismatch, and typing a room code into the controller offers a separate action to join as a racer.
-- Pairing is optional. The game keeps local controls available offline. Leaving a solo controller does not end the race. Disconnect paired phones from the main menu before using that device to drive a different screen.
+For Quick Race, everyone sharing one screen picks a track together. With several screens, each person votes once, including each person sharing a keyboard. Each vote gives that track one chance in the draw. A cup follows its own track order. With two or more racers, choose **Off** under **AI racers** to race with just your group.
+
+### During the race
+
+**Show race here** brings the camera back to the controller. **Controls only** hides the view again. If the shared screen goes away, pauses, or has yet to show the race, the controller keeps the kart visible. A lost screen returning never hides the driver's view without a tap.
+
+A device in a private room runs the game even when showing controls only. It owns the input for each racer who joined there. The shared display renders the camera for each assigned kart, in the order people joined. A new starting grid never changes whose controls or camera go with which kart. Reloading the same tab restores the local assignments while the room still holds the seats.
+
+The browser check is `node tools/private-check.mjs`. It starts a local server with a temporary database and drives independent pages for a shared keyboard and gamepad, a phone, a tablet, and a spectator. It decodes the invitation QR, checks each input and camera, casts five votes, and tests recovery after a display reload. Built-in drivers then complete a lap so the test can compare results on all devices and replay with the four remaining racers.
+
+## Standalone controller pairing
+
+To use the smaller web controller, open **Options → Driving → Phone controllers** on the screen where you want to play. It drives a local player through the paired screen and has no room membership. The rest of this document describes that controller, including the fallback for older copies of the game. A room QR joins the race. A controller QR opens the web controller.
 
 ## How it works
 
@@ -147,7 +157,7 @@ node tools/pad-check.mjs            # everything above, with delays; --quick lea
 node tools/pad-check.mjs --only looks --shots --out <dir>      # every screen at every size, measured in both engines, with pictures
 ```
 
-By hand: start the local server (`docs/native-apps.md`), open the game, choose Quick Race and two players, and open the address
+By hand: start the local server (`docs/native-apps.md`), open the game, choose **Options → Driving → Phone controllers**, and open the address
 in the QR code in another window.
 
 **On the live server** nginx must pass `/ws/pad` on. The rule is in `ops/nginx/billionaire-kart.conf` and needs

@@ -9,7 +9,7 @@
    drives them through the App it is given. */
 import P from './platform.js';
 import { shell } from './bridge.js';
-import { goLink, roomIn, roomOf, howIn, ROOM_RE } from '../core/server.js';
+import { goLink, roomIn, roomOf, screenIn, howIn, ROOM_RE } from '../core/server.js';
 import { goTo } from './go.js';
 import { importMoved, movedChanges } from './store.js';
 import { linkOpened } from '../core/links.js';
@@ -28,19 +28,19 @@ export function parseGameLink(url) {
   let u;
   try { u = new URL(String(url).replace(/^bkart:\/\/open\/?/i, PUBLIC + '/')); } catch { return null; }
   if (!ORIGINS.has(u.origin)) return null;
-  const path = u.pathname;
+  const path = u.pathname, screen = screenIn(u.searchParams);
   if (/^\/?(play\/?)?$/.test(path)) {
     if (u.hash.startsWith(MARK) && u.hash.length > MARK.length) return { moved: u.hash.slice(MARK.length) };
     const go = goLink(u.searchParams);
     if (go) return go;
     const room = roomIn(u.searchParams);
-    if (room) { const how = howIn(u.searchParams); return { room, ...(how && { how }) }; }
+    if (room) { const how = howIn(u.searchParams); return { room, ...(how && { how }), ...(screen && { screen }) }; }
     const c = u.searchParams.get('c') || '';
     if (CHALLENGE_RE.test(c)) return { challenge: c };
     const race = KNOWN.tracks.find(id => id === u.searchParams.get('race')), racer = KNOWN.racers.find(id => id === u.searchParams.get('racer'));
     return race || racer ? { race, racer } : null;
   }
-  if (path.startsWith('/r/')) { const room = roomOf(u.href); return room ? { room } : null; }
+  if (path.startsWith('/r/')) { const room = roomOf(u.href); return room ? { room, ...(screen && { screen }) } : null; }
   if (/^\/pad\/?$/.test(path)) { const pad = u.hash.slice(1).toUpperCase(); return ROOM_RE.test(pad) ? { pad } : null; }   // this phone as a controller for another screen
   let m = /^\/s\/([^/]+)\/?$/.exec(path);
   if (m) return CHALLENGE_RE.test(m[1]) ? { challenge: m[1] } : null;
@@ -63,7 +63,8 @@ const onResults = M => RESULTS.has(M.screen?.spec.name) || M.stack.some(x => RES
     from a browser opens over results. */
 function busy(app, link) {
   const s = app.session, M = app.menus;
-  if (!M.visible || app.online?.room) return true;
+  // A controller covers a still-mounted menu. Only another controller link can act on it.
+  if (app.pad || !M.visible || app.online?.room) return true;
   if (s && !app.attract && (!!s.net || s.race?.state !== 'done')) return true;
   if (leavesResults(app, link)) return !!s && !app.attract;   // (hold leaves the finished race first)
   return !link.moved && ((!!s && !app.attract) || onResults(M) || M.screen?.spec.name === 'bringProgress');
@@ -91,7 +92,7 @@ function step(app, link) {
   const s = app.session, M = app.menus;
   link.at ||= Date.now();
   if (Date.now() - link.at > GO_MS) return false;
-  if (!s || app.attract || app.wipe?.active) return true;
+  if (app.pad || !s || app.attract || app.wipe?.active) return true;
   if (s.race?.state === 'done' && !s.net) { if (M.visible && leavesResults(app, link)) app.quitToMenu(); return true; }
   if (M.visible) link.asked = true;                       // paused already
   else if (link.asked) return false;                      // resumed
@@ -136,7 +137,7 @@ export function routeLink(app, link) {
     // straight in: the title's tap is a browser's, for its sound
     app.titleOffers();
     if (M.screen?.spec.name === 'title') M.reset('main');
-    app.goOnline({ room: link.room, ...(link.how && { how: link.how }) });
+    app.goOnline({ room: link.room, ...(link.screen && { screen:link.screen }), ...(link.how && { how: link.how }) });
     return true;
   }
   if (link.challenge) {

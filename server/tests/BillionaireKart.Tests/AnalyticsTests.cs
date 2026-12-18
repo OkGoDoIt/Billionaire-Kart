@@ -31,6 +31,48 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task Human_only_races_count_as_races_but_do_not_affect_AI_difficulty()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds(), started = sent - 600_000;
+        var campaign = Guid.NewGuid().ToString("N");
+        var v = new { visitor = Guid.NewGuid(), visit = Guid.NewGuid(), started, utm_campaign = campaign, device = "phone" };
+        var events = new List<object> { new { n = "screen", t = started, s = 1, p = new { name = "main" } } };
+        void Race(int race, string mode, string level, int rank, int? field = null, int? humans = null, bool online = false)
+        {
+            long t = started + race * 90_000L;
+            events.Add(new { n = "race_start", t, s = race * 2, p = new { race, track = "davos", mode, level, cc = 150, field, humans, online } });
+            events.Add(new { n = "race_end", t = t + 60_000, s = race * 2 + 1, p = new { race, outcome = "finished", rank } });
+        }
+        Race(1, "race", "normal", 1, 2, 2);
+        Race(2, "timetrial", "normal", 1);
+        Race(3, "cup", "easy", 2, 8, 2);
+        Race(4, "race", "easy", 1); // older builds did not count humans or karts
+        Race(5, "race", "hard", 1, 8, 2, online: true);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, e = events }))).StatusCode);
+
+        var slice = new Slice(now.AddHours(-1), now, new Dictionary<string, string> { ["campaign"] = campaign });
+        var levels = await Db(async db =>
+        {
+            var difficulty = Assert.Single(await slice.Difficulty(db));
+            Assert.Equal(("easy", 2, .5), (difficulty.K2, difficulty.Count, difficulty.A!.Value));
+            // A first race with no AI does not turn the first race against AI into a debut.
+            var later = Assert.Single(await slice.FirstRace(db));
+            Assert.Equal(("later", 2, .5), (later.K, later.Count, later.B!.Value));
+            return await slice.By(db, Dimension.ByKey["level"]);
+        });
+        Assert.Equal(5, levels.Sum(row => row.Races));
+        Assert.Equal(2, levels.Single(row => row.Value == "").Races);
+        Assert.DoesNotContain(levels, row => row.Value == "normal");
+        var admin = await app.Admin;
+        var profile = await admin.GetStringAsync($"/admin/analytics/person?id={v.visitor}");
+        Assert.Contains(Dimension.ByKey["level"].NameOf("easy"), profile);
+        Assert.DoesNotContain(Dimension.ByKey["level"].NameOf("normal"), profile);
+    }
+
+    [Fact]
     public async Task The_overview_counts_people_who_raced_across_automatic_and_manual_links()
     {
         await app.UseSettings();
@@ -228,7 +270,7 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(crossSite)).StatusCode);
 
         // the admin's page and its export read all of it, odd rows included
-        var admin = await AdminTests.SignedIn(app);
+        var admin = await app.Admin;
         var page = await admin.GetAsync("/admin/analytics?days=1");
         var html = await page.Content.ReadAsStringAsync();
         Assert.True(page.IsSuccessStatusCode, html);
@@ -302,7 +344,7 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.False(stored.Automated);
         Assert.Equal("app", stored.Browser);
 
-        var admin = await AdminTests.SignedIn(app);
+        var admin = await app.Admin;
         foreach (var (by, label) in new[] { ("app", "Android"), ("store", "Google Play"), ("browser", "The app"), ("installed", "The app"), ("device", "TV") })
         {
             var html = await admin.GetStringAsync($"/admin/analytics?days=1&by={by}");
@@ -345,7 +387,7 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.False(await Db(db => db.Database.SqlQuery<bool>($"SELECT bool_or(x::text LIKE '%81.2.69.142%' OR x::text LIKE '%89.160.20.112%') AS \"Value\" FROM analytics_visits x").SingleAsync()));
 
         // the admin shows cities, and narrows to one
-        var admin = await AdminTests.SignedIn(app);
+        var admin = await app.Admin;
         var arriving = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/analytics?days=1&view=arriving"));
         Assert.Contains("London, England", arriving);
         Assert.Contains("IP Geolocation by DB-IP", arriving);
@@ -399,7 +441,7 @@ public sealed class AnalyticsTests(TestApp app)
         var app_visit = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.VisitorId == cat));
         Assert.Equal(("Samsung Galaxy S25 Ultra", "Android 16", "cellular"), (app_visit.Model, app_visit.System, app_visit.Connection));
 
-        var admin = await AdminTests.SignedIn(app);
+        var admin = await app.Admin;
         async Task<string> Page(string query) { var res = await admin.GetAsync("/admin/analytics" + query); var html = WebUtility.HtmlDecode(await res.Content.ReadAsStringAsync()); Assert.True(res.IsSuccessStatusCode, query + "\n" + html); return html; }
         static string[] Figures(string html) => [.. System.Text.RegularExpressions.Regex.Matches(html, "class=\"step\"><span>([^<]+)</span>.*?class=\"figure\">([0-9,]+)<").Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}")];
 
@@ -421,6 +463,8 @@ public sealed class AnalyticsTests(TestApp app)
         var devices = await Page($"?days=7&campaign={tag}&view=devices");
         foreach (var shown in new[] { "Samsung Galaxy S25 Ultra", "Mobile data", "Telstra Pty Ltd", "It crashed", "Android 16" }) Assert.Contains(shown, devices);
 
+        // Another profile test can leave the shared app's one-minute network snapshot older than these visits.
+        app.Factory.Services.GetRequiredService<Networks>().Forget();
         // Ann's own page, by her browser and by her online player: how she came, both visits, her racing, her public name, and whom she brought
         foreach (var link in new[] { $"/person?id={ann}", $"/person?player={gamer.Id}" })
         {

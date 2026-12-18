@@ -16,9 +16,12 @@ export class AfterFinish {
     this.s = session;
     const race = session.race;
     this.online = !!session.net;
-    this.remote = (race.humans || []).filter(k => !k.isPlayer);   // humans on other devices
+    // A display without its own driver is still showing the assigned cameras. A spectator
+    // panel must not take over the first person's view, or switch to a kart already on screen.
+    const visible = session.net?.room?.unified ? session.panes : race.players;
+    this.remote = (race.humans || []).filter(k => !visible.includes(k));
     this.humans = race.humans || race.players;
-    this.panes = race.players.map((k, i) => ({ k, i, t: 0, target: k, doneT: 0, manual: false, panel: null, seen: new Set() }));
+    this.panes = visible.map((k, i) => ({ k, i, t: 0, target: k, doneT: 0, manual: false, panel: null, seen: new Set() }));
     if (this.online && !this.panes.length && this.remote.length) {
       const p = { i: 0, k: null, target: null, doneT: 0 };
       p.panel = new WatchPanel(null, { parent: session.app.ui, onStep: d => this.step(0, d), onPick: k => this._aim(p, k, true) });
@@ -54,7 +57,7 @@ export class AfterFinish {
   paneFor(device) {
     const assign = this.s.app.input.assign || ['any'];
     const i = assign.findIndex(d => d === 'any' || d === device);
-    return i >= 0 ? i : this.panes.findIndex(p => !p.k || p.k.finished);
+    return i >= 0 ? (this.s.playerPanes?.[i] ?? i) : this.panes.findIndex(p => !p.k || p.k.finished);
   }
 
   /** Wait for the first snapshots before picking the leading human. Hold a manual choice through overtakes. */
@@ -83,7 +86,7 @@ export class AfterFinish {
       const cam = s.view.cams[p.i], hud = s.huds[p.i];
       if (!p.k.finished || !cam) continue;
       p.t += dt;
-      if (!p.after) { p.after = true; hud?.root.classList.add('hud-after'); if (p.i === s.touchIndex) s.touch?.root.classList.add('done'); }
+      if (!p.after) { p.after = true; hud?.root.classList.add('hud-after'); if (p.k.isPlayer && p.k.playerIndex === s.touchIndex) s.touch?.root.classList.add('done'); }
       const t = p.target;
       if (t !== p.k && t.finished) p.doneT += dt;
       // who to show: your own finish first; then whoever is still racing; someone who just finished gets their moment
@@ -105,14 +108,14 @@ export class AfterFinish {
     const race = this.s.race, laps = race.laps;
     const row = k => {
       const lap = Math.min(Math.max(k.lap, 1), laps);
-      return { kart: k, who: this.s.who(k), me: race.players.includes(k), finished: k.finished, rank: k.finished ? (k.finishRank || k.rank) : k.rank,
+      return { kart: k, who: this.s.boardWho(k), me: race.players.includes(k), finished: k.finished, rank: k.finished ? (k.finishRank || k.rank) : k.rank,
         lap, laps, prog: k.raceProgress, time: k.finished && !k.dnfEstimate ? k.finishTime : 0 };
     };
     const rows = this.humans.map(row).sort((a, b) => a.rank - b.rank);
     const target = rows.find(r => r.kart === p.target) || row(p.target);
     const net = this.s.net, until = net?.room?.until, left = until ? (until - net.conn.now()) / 1000 : null;
     // the card names who is on screen: it waits through your own finish, and shows yourself only when you chose to look
-    return { target: this.remote.length && (p.target !== p.k || p.manual) ? target : null, rows, board, switchable: p.k ? this.remote.length > 0 : rows.length > 1, until: left != null && left >= 0 && left < GRACE_SHOWN ? left : null };
+    return { privateRace: !!net?.room?.unified, target: this.remote.length && (p.target !== p.k || p.manual) ? target : null, rows, board, switchable: p.k ? this.remote.length > 0 : rows.length > 1, until: left != null && left >= 0 && left < GRACE_SHOWN ? left : null };
   }
 
   dispose() { for (const p of this.panes) p.panel?.dispose(); }

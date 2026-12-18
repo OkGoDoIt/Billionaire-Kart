@@ -41,7 +41,7 @@ import UIKit
     func leaving() {
         guard let room, !room.isPublic, room.hold > 0, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let until = Date().addingTimeInterval(room.hold)
-        let state = RoomActivity.ContentState(title: room.title, line: RoomCall.line(members: room.members, phase: room.phase), members: room.members, until: until)
+        let state = RoomActivity.ContentState(title: room.title, line: RoomCall.line(members: room.members, phase: room.phase, displayOnly: room.displayOnly), members: room.members, until: until)
         if let running = RoomCall.activity(room.code) { return update(running, state) }
         do {
             _ = try Activity.request(attributes: RoomActivity(code: room.code), content: ActivityContent(state: state, staleDate: until))
@@ -81,11 +81,11 @@ import UIKit
 
     // MARK: answers
 
-    static func line(members: Int, phase: String) -> String {
+    static func line(members: Int, phase: String, displayOnly: Bool = false) -> String {
         switch phase {
         case "track": return "The race is starting"
         case "racing": return "The race is on"
-        default: return members > 1 ? "Ready to race" : "Waiting for friends"
+        default: return members > (displayOnly ? 0 : 1) ? "Ready to race" : "Waiting for friends"
         }
     }
 

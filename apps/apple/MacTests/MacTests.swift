@@ -126,6 +126,39 @@ final class MacTests: XCTestCase {
         XCTAssertNil(n.room(code: "GHJK", phase: "racing", isPublic: false, members: 4, away: true), "another room")
     }
 
+    func testTheFirstDriverCallsAnEmptyDisplayBack() {
+        var n = RoomNews()
+        func room(_ members: Int, displayOnly: Bool = true) -> RoomNews.Call? {
+            n.room(code: "BCDF", phase: "lobby", isPublic: false, members: members, displayOnly: displayOnly, away: true)
+        }
+        XCTAssertNil(room(0))
+        XCTAssertEqual(room(1), .friends(1, bounce: true))
+        XCTAssertNil(room(2, displayOnly: false))  // taking a seat here adds no friend
+        XCTAssertEqual(room(1, displayOnly: false), .clear)
+    }
+
+    func testPageLossWithdrawsBothTheRoomAndControllerHandoff() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let rooms = RoomWatch.attach(to: bridge), pads = PadOffer.attach(to: bridge) { _ in true }
+        var offers = 0
+        pads.activate = { _ in offers += 1 }  // no real Handoff in tests
+        let url = "https://site.test/pad/#BCDF"
+        func offer() {
+            let message = BridgeHost.json(["v": 1, "cmd": "pad.offer", "args": ["url": url]])!
+            bridge.handle(message, origin: ShellConfig.bundledOrigin) { _ in }
+        }
+        rooms.heard(["room": ["code": "GHJK", "url": "https://site.test/r/GHJK"]])
+        XCTAssertNotNil(rooms.room)
+        offer()
+        offer()
+        XCTAssertEqual(offers, 1)
+        bridge.pageChanged()
+        XCTAssertNil(rooms.room)
+        offer()
+        XCTAssertEqual(offers, 2, "A replacement page can offer the same code again")
+        withExtendedLifetime(pads) {}
+    }
+
     func testTheSuggestedNameIsAPersonsFirstName() {
         for (full, want) in [("Sam Rivera", "Sam"), ("  Zoë  K", "Zoë"), ("山田太郎", "山田太郎"), ("Administrator", nil), ("Guest User", nil), ("sam@example.com", nil), ("", nil), ("1234", nil), ("Wolfeschlegelsteinhausen B", nil)] as [(String, String?)] {
             XCTAssertEqual(ThisMac.firstName(of: full), want, full)

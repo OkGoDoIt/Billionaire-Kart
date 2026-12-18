@@ -4,10 +4,10 @@
 @{ ViewData["Title"] = "Dashboard"; }
 <h1>Dashboard</h1>
 <div class="tiles">
-  <div class="tile"><span class="big">@Model.RoomCount</span><span>rooms open now</span></div>
-  <div class="tile"><span class="big">@Model.Online</span><span>people online now</span></div>
-  <div class="tile"><span class="big">@Model.RacesDay</span><span>rated races in the last 24 hours</span></div>
-  <div class="tile"><span class="big">@Model.RacesWeek</span><span>rated races in the last 7 days</span></div>
+  <div class="tile"><span class="big">@Model.RoomCount</span><span>@(Model.RoomCount == 1 ? "room" : "rooms") open now</span></div>
+  <div class="tile"><span class="big">@Model.Online</span><span>@(Model.Online == 1 ? "person" : "people") online now</span></div>
+  <div class="tile"><span class="big">@Model.RacesDay</span><span>rated @(Model.RacesDay == 1 ? "race" : "races") in the last 24 hours</span></div>
+  <div class="tile"><span class="big">@Model.RacesWeek</span><span>rated @(Model.RacesWeek == 1 ? "race" : "races") in the last 7 days</span></div>
 </div>
 
 <h2>Rooms</h2>
@@ -19,7 +19,19 @@ else
     <tbody>
     @foreach (var r in Model.Rooms)
     {
-      <tr><td class="mono">@r.Code</td><td>@(r.Public ? "Public" : "Private")</td><td>@r.Phase</td><td><ul class="inside">@foreach (var m in r.Members) { var p = Model.Players.GetValueOrDefault(m.Id); <li class="@(m.Connected ? "" : "away")">@if (Names.IsRacer(m.Racer ?? "")) { <img class="face" src="/assets/portraits/@(m.Racer).webp" alt="" loading="lazy"> }<a href="/admin/analytics/person?player=@m.Id">@(p != null ? Model.Book.Of(p).Text : "A new player")</a>@if (p != null && Model.Book.Of(p).Also is { } also) { <span class="sub">@also</span> }@if (m.Typed != null && (p == null || Model.Book.Of(p) is not { Typed: true } known || known.Name != m.Typed)) { <span class="sub">as “@m.Typed”</span> }</li> }</ul></td></tr>
+      <tr><td class="mono">@r.Code</td><td>@(r.Public ? "Public" : "Private")</td><td>@r.Phase</td><td><ul class="inside">
+        @foreach (var m in r.Members)
+        {
+          var p = m.PlayerId is Guid id ? Model.Players.GetValueOrDefault(id) : null;
+          <li class="@(m.Connected ? "" : "away")">
+            @if (Names.IsRacer(m.Racer ?? "")) { <img class="face" src="/assets/portraits/@(m.Racer).webp" alt="" loading="lazy"> }
+            @if (m.PlayerId == null) { <span>Local player</span> }
+            else { <a href="/admin/analytics/person?player=@m.PlayerId">@(p != null ? Model.Book.Of(p).Text : "A new player")</a> }
+            @if (p != null && Model.Book.Of(p).Also is { } also) { <span class="sub">@also</span> }
+            @if (m.Typed != null && (p == null || Model.Book.Of(p) is not { Typed: true } known || known.Name != m.Typed)) { <span class="sub">as “@m.Typed”</span> }
+          </li>
+        }
+      </ul></td></tr>
     }
     </tbody>
   </table>

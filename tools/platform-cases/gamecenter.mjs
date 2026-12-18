@@ -127,7 +127,57 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     await c.page.waitForFunction(() => !document.querySelector('.main-nav .c4')?.hidden);
     ok(await c.page.evaluate(async () => (await import('/src/platform/rooms.js')).roomNameOf(BK.app.save) === 'Saved nickname'),
       'a change in restrictions closes an active connection without deleting the saved name');
+    await c.page.evaluate(() => {
+      const A = BK.app;
+      A.flow = { mode: 'vs', privatePlay: true, racers: ['sam'], devices: ['touch'], players: 1 };
+      A.menus.open('privateRoom');
+      A.menus.open('privatePlayer', { id: 0 });
+      A.menus.open('privateName', { seat: 0 });
+    });
+    ok(await c.page.getByLabel('Your name').inputValue() === 'Saved nickname', 'offline roster opens with the saved nickname');
+    await limits(false, true);
+    await c.page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privatePlayer');
+    ok(await c.page.evaluate(() => !BK.app.menus.screen.el.textContent.includes('Saved nickname') &&
+      !BK.app.menus.screen.el.textContent.includes('Change name')), 'a new restriction closes the offline editor and masks the previous player card');
+    await c.page.evaluate(() => BK.app.menus.back());
+    await limits(false, false);
+    await c.page.waitForFunction(() => document.querySelector('.pr-roster')?.textContent.includes('Saved nickname'));
+    await limits(false, true);
+    await c.page.waitForFunction(() => !document.querySelector('.pr-roster')?.textContent.includes('Saved nickname'));
+    ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'privateRoom' && BK.app.save.roomName === 'Saved nickname'),
+      'local players keep their seats and saved names while the roster hides private text');
     await clean(c, 'Screen Time');
+  }
+  // With no nickname of our own the offer and our public handle stay identical.
+  // A later restriction must still replace the other player's name on the open menu.
+  {
+    let polls = 0;
+    const route = async ctx => {
+      await ctx.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1 } }));
+      await ctx.route('**/api/nearby', r => {
+        polls++;
+        return r.fulfill({ json: { rooms: [{ id: 'offer', label: 'Maya', mode: 'single' }] } });
+      });
+    };
+    const c = await open({ phone: true, shell: { mode: 'bundled', caps: CAPS, replies: IN }, route });
+    await toMain(c.page);
+    const row = c.page.locator('.pr-discovery .near-race');
+    await row.filter({ hasText: 'Maya' }).waitFor();
+    const before = polls;
+    const changes = await c.page.evaluate(async () => {
+      const apply = async (multiplayerRestricted, communicationRestricted) => {
+        window.__deliver({ v: 1, ev: 'services.changed', data: { multiplayerRestricted, communicationRestricted } });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return document.querySelector('.pr-discovery .near-race')?.textContent || '';
+      };
+      return [await apply(false, true), await apply(false, false), await apply(true, true)];
+    });
+    ok(changes[0].includes('Nearby') && !changes[0].includes('Maya') && changes[1].includes('Maya') &&
+      !changes[2] && polls === before, 'Screen Time updates an existing nearby row without another discovery request');
+    await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { multiplayerRestricted: false, communicationRestricted: false } }));
+    await row.filter({ hasText: 'Maya' }).waitFor();
+    ok(polls === before + 1 && await row.count() === 1, 'lifting multiplayer restrictions resumes discovery once');
+    await clean(c, 'Screen Time nearby');
   }
   // a browser has none of it
   {

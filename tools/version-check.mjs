@@ -107,6 +107,8 @@ try {
   const ready = p => p.waitForFunction(() => window.BK?.app?.online?.state === 'ready', null, { timeout: 60000 }).then(() => true, () => false);
   const shot = (p, name) => p.screenshot({ path: join(out, name + '.png') });
 
+  // The Online hub no longer starts legacy rooms. A party link still does, including after a version move.
+  const createRoom = (p, party) => p.evaluate(c => c ? BK.app.online.enter({ go: 'create', party: c }) : BK.app.online.create(), party);
   const pick = async p => {
     // A new room opens before the picker. Joining by link can go straight to the picker.
     await p.waitForFunction(() => ['onlineRoom', 'onlineRacers'].includes(window.BK?.app?.menus?.screen?.spec.name), null, { timeout: 10000 });
@@ -149,7 +151,7 @@ try {
   ok(await two.evaluate(() => !location.search), 'and its address is clean again');
 
   // the first page has been in the hub all along: it is moved when it asks for a room, and gets the room
-  await press(one, 'Race with Friends');
+  await createRoom(one, '950-001');
   ok(await one.waitForFunction(() => window.BK?.app?.online?.room && BK.app.online.conn.ready, null, { timeout: 60000 }).then(() => true, () => false) && await version(one) === B.race, 'a page in the hub across a deploy asks for a room, moves, and gets its room with no second tap');
   code = await one.evaluate(() => BK.app.online.room.code);
   await pick(one);
@@ -201,7 +203,7 @@ try {
   ok(two.loads === 1 && await version(two) === B.race && await two.evaluate(() => !BK.app.online.room && BK.app.menus.screen?.spec.name === 'online'), 'and the one who left is current too, at the hub, not back in the room');
 
   // a deploy that also restarts the server: the rooms have gone, and nobody is sent looking for one
-  await press(two, 'Race with Friends');
+  await createRoom(two);
   await two.waitForFunction(() => BK.app.online.room && BK.app.online.conn.ready, null, { timeout: 20000 });
   await pick(two); two.loads = 0;
   const stopped = new Promise(r => server.on('exit', r)); server.kill('SIGINT'); await stopped;
@@ -248,7 +250,7 @@ try {
   safari = await webkit.launch({ headless: true });
   const four = await player('four', safari);
   await title(four); await screen(four, 'main'); await four.waitForFunction(() => BK.app.onlineState === 'ok');
-  await press(four, 'Online'); await ready(four); await press(four, 'Race with Friends');
+  await press(four, 'Online'); await ready(four); await createRoom(four);
   await four.waitForFunction(() => BK.app.online.room, null, { timeout: 20000 });
   await pick(four);
   code = await four.evaluate(() => BK.app.online.room.code);
@@ -331,7 +333,7 @@ try {
   };
   const at = p => new URL(p.url()).pathname;
   const ranOn = p => p.evaluate(() => Object.values(globalThis.BKR).length && [...new Set(performance.getEntriesByType('resource').map(e => e.name).filter(n => /\.js$/.test(n)).map(n => (/\/v\/[0-9a-f]+\//.exec(n) || ['/'])[0]))].join());
-  const friendsRoom = async p => { await press(p, 'Race with Friends'); await p.waitForFunction(() => BK.app.online.room && BK.app.online.conn.ready, null, { timeout: 20000 }); await pick(p); return p.evaluate(() => BK.app.online.room.code); };
+  const friendsRoom = async p => { await createRoom(p); await p.waitForFunction(() => BK.app.online.room && BK.app.online.conn.ready, null, { timeout: 20000 }); await pick(p); return p.evaluate(() => BK.app.online.room.code); };
   const others = (p, n) => p.waitForFunction(n => BK.app.online.room?.members.filter(m => m.connected).length === n, n, { timeout: 60000 }).then(() => true, () => false);
   const moved = async (p, race, path) => (await p.waitForFunction(([path, r]) => location.pathname === path && window.BK?.app?.online?.conn?.ready && !BK.app.online.updating && BK.app.online.conn.opts.race === r, [path, race], { timeout: 60000 }).then(() => true, () => false)) && await version(p) === race;
 
@@ -430,7 +432,7 @@ try {
   await pal.evaluate(() => { const A = BK.app; A.online.leaveRoom(); A.online.toScene(() => A.online.show('online')); });
   await screen(pal, 'online');
   ok(at(pal) === folder && pal.loads === 0, 'a hub on the kept version: nothing to load until it is needed');
-  await press(pal, 'Race with Friends');
+  await createRoom(pal, '950-002');
   ok(await moved(pal, N.race, '/play') && await pal.waitForFunction(() => BK.app.online.room, null, { timeout: 20000 }).then(() => true, () => false) && pal.loads === 1, 'a room of their own is on the current version, with no second tap');
   await pick(pal);
 
@@ -485,7 +487,7 @@ try {
   await pal.waitForTimeout(5500);
   ok(pal.loads === 0 && await pal.evaluate(() => BK.app.menus.screen?.spec.name === 'onlineResults'), 'and is not moved when the time is up');
   ok(guest.loads === 0 && at(guest) === '/play' && await online(guest) === 'ready' && await screen(guest, 'online', 100), 'the one who left is at the hub, and not moved either');
-  await press(guest, 'Race with Friends');
+  await createRoom(guest);
   ok(await guest.waitForFunction(() => BK.app.online.room && BK.app.online.mine()?.connected, null, { timeout: 10000 }).then(() => true, () => false) && guest.loads === 0, 'and has a room of their own at once');
   await guest.context().close();
   await shop.evaluate(c => BK.app.online.join(c), code);
@@ -607,7 +609,7 @@ try {
   // K2: the store build's version is dropped
   await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
   rmSync(join(N.dir, 'v'), { recursive: true }); await keeps();
-  await press(shop, 'Race with Friends');
+  await createRoom(shop);
   ok(await shop.waitForFunction(() => BK.app.online?.state === 'store', null, { timeout: 20000 }).then(() => true, () => false), `K2: no longer kept: "${await words(shop)}"`);
   await shot(shop, 'update-needed');
   keep(N.dir, K.dir); await keeps(K.race);

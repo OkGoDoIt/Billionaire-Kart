@@ -5,7 +5,8 @@
 
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
-import { h, hex, PLAYER_COLORS, LEVELS, CC_LIST, icon, sectionTitle, engineCard, selected } from './menus.js';
+import { colors as COLORS } from './players.js';
+import { h, hex, LEVELS, CC_LIST, icon, sectionTitle, engineCard, selected } from './menus.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
 import { CUPS, CUP_BY_ID, cupOrder } from '../content/cups.js';
@@ -18,19 +19,21 @@ import { rememberPublic } from '../game/local-names.js';
 import { handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
-import { track } from '../core/tally.js';
+import { track, onCodesChanged } from '../core/tally.js';
 import { roomName } from './room-name.js';
+import { syncLocal, localNickname, addLocalSeat, privateRules, roomKind, multiScreen, drivers, localSeat, driverTag, refreshPeople } from './private.js';
+import { directSeat, noSeat, screenChoices, privateFinish, voteProgress } from './private-guest.js';
 import { cameraHelp } from './camera-access.js';
 import { hasCamera, scanQR } from './qr-scanner.js';
 import { Nearby } from './nearby.js';
-import { tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
+import { startFriends } from '../platform/go.js';
+import { roomTitle, tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
-import { roomOf, howIn, api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
+import { roomOf, screenIn, howIn, api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
 
 /* eight members, eight colors: the four player colors, then four more in the same bright family */
-const COLORS = [...PLAYER_COLORS, '#a66bff', '#ff9f43', '#ff8ad8', '#b4f05a'];
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const QS = new URLSearchParams(location.search);
 const BACKSPACE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="m12 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
@@ -70,8 +73,9 @@ const listOf = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object'
 /** A room's address: what Share sends and what the QR code holds. Its preview is the invitation (server: Web/Invites.cs). */
 const roomUrl = code => `${siteOrigin()}/r/${code}`;
 /** The QR code for a room's address as SVG: dark modules on white, with the quiet zone the readers need. */
-function qrSvg(encode, code, i) {
-  const { data, size } = encode(coded(roomUrl(code), i), { ecc: 'M', border: 4 });
+function qrSvg(encode, code, i, screen) {
+  const url = roomUrl(code) + (screen ? '?screen=' + encodeURIComponent(screen) : '');
+  const { data, size } = encode(coded(url, i), { ecc: 'M', border: 4 });
   let d = '';
   data.forEach((row, y) => { for (let x = 0; x < size; x++) { if (!row[x]) continue; let w = 1; while (row[x + w]) w++; d += `M${x} ${y}h${w}v1h-${w}z`; x += w - 1; } });
   return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" aria-hidden="true"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#12142b"/></svg>`;
@@ -107,9 +111,9 @@ const RACE_TIPS = [
   ['golden', 'Series F', 'Keep tapping for more boosts before the funding runs out.'],
 ];
 const levelName = id => (LEVELS.find(l => l[0] === id) || LEVELS[1])[1];
-/** "Single races · 150cc · Competitive CPUs · Everyone picks the track" */
+/** "Single races · 150cc · KartGPT Pro · Everyone picks the track" */
 function rulesLine(rules) {
-  const parts = [rules.mode === 'cup' ? (CUP_BY_ID[rules.cup]?.name || 'Cup') : 'Single races', CLASSES[rules.cc]?.label || `${rules.cc}cc`, rules.cpus ? `${levelName(rules.level)} CPUs` : 'No CPUs'];
+  const parts = [rules.mode === 'cup' ? (CUP_BY_ID[rules.cup]?.name || 'Cup') : 'Single races', CLASSES[rules.cc]?.label || `${rules.cc}cc`, rules.cpus ? levelName(rules.level) : 'No AI racers'];
   if (rules.mode !== 'cup') parts.push('Everyone votes on the track');
   return parts.join(' · ');
 }
@@ -139,6 +143,15 @@ export class Online {
     for (const name of ['online', 'onlineName', 'onlineJoin', 'onlineNoRoom', 'onlineWatch', 'onlineWatching', 'onlineRoom', 'onlinePublic', 'onlineRacers', 'onlineRules', 'onlineScreens', 'onlineTrack', 'onlineResults', 'onlineBoard', 'onlinePause'])
       this.menus['s_' + name] = params => this['s_' + name](params || {});
     this.pill = null; this.banner = null; this.note = null;
+    this.localDevices = new Map();
+    this.menus.s_privateScreens = () => screenChoices(this);
+    this.menus.s_privateStandings = () => {
+      const el = h('div'), standings = h('div', { style:'display:contents' });
+      const done = () => this.route(this.room);
+      el.append(standings);
+      this.drawStandings(this.room, standings, done);
+      return {el, onBack: () => { standings.querySelector('.go')?.click(); return false; }};
+    };
     this.near = new Nearby(this);   // friends' rooms on this network
     this.gone = new Map();     // members who dropped or left this room: id -> 'left', 'dropped', or the timer that will say so
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.inRace()) this.app.session.net.rest(); });
@@ -146,10 +159,16 @@ export class Online {
     P.on('pause', d => { if (d?.reason === 'suspend' && this.inRace()) this.app.session.net.rest(true); });
     P.on('resume', () => { if (this.inRace()) this.app.session.net.wake(); });
     // the name an app suggests can come late (its game service signs in): to the room, if it is still the player's name there
-    onSuggestedName(() => { if (!this.room || this.room.public || this.room.watching || this.app.save.nameTouched) return; this._sendName(); this.menus.screen?.onRoom?.(this.room); });
+    onSuggestedName(() => { if (!this.room || this.room.unified || this.room.public || this.room.watching || this.app.save.nameTouched) return; this._sendName(); this.menus.screen?.onRoom?.(this.room); });
     // back from another app, such as the one the invitation was sent in: the wait for the server starts again
     const back = () => { if (!document.hidden && this.state === 'ready' && this.conn && !this.conn.ready && !this.updating) this._reconnecting(this.conn); };
     P.on('resume', back); document.addEventListener('visibilitychange', back);
+    // Settings can change with an invitation still open. The page owns only the
+    // current cards, so closed lobbies and their rooms are never held by a listener.
+    onCodesChanged(() => {
+      this.qrFor = null;
+      for (const card of document.querySelectorAll('.ol-qr')) card.refreshCode?.();
+    });
     this.qr = import('../../vendor/uqr/uqr.js').then(m => m.encode).catch(() => null);   // the room card's QR code
   }
 
@@ -159,7 +178,7 @@ export class Online {
 
   get you() { return this.conn?.you || this.me?.id || null; }
   mine(room = this.room) { return room?.members.find(m => m.id === this.you) || null; }
-  colorOf(id, room = this.room) { const i = room ? room.members.findIndex(m => m.id === id) : -1; return COLORS[(i < 0 ? 0 : i) % COLORS.length]; }
+  colorOf(id, room = this.room) { const i = room ? (room.unified ? drivers(room) : room.members).findIndex(m => m.id === id) : -1; return COLORS[(i < 0 ? 0 : i) % COLORS.length]; }
   /** What a member is called here: a typed name in a friends' room, otherwise (and always in a public room) the handle. */
   nameOf(id, room = this.room) { const n = this.names.get(id); return !n ? handleName(null) : !P.communicationRestricted && !room?.public && n.name ? n.name : handleName(n.handle); }
   now() { return this.conn ? this.conn.now() : performance.now(); }
@@ -173,9 +192,12 @@ export class Online {
   }
 
   /** From the main menu (or a ?room= link): the hub, connecting first. */
-  async enter({ room: code = null, watch = null, go = null, party = null, back = false, how = null } = {}) {
+  async enter({ room: code = null, watch = null, go = null, party = null, back = false, how = null, askNearby = null, screen = null } = {}) {
     how ||= howIn(new URLSearchParams(location.search)) || 'link';
-    if ((code || party) && !keptAt) { const u = new URL(location.href); for (const k of ['room', 'a']) u.searchParams.delete(k); history.replaceState(history.state, '', u); }
+    this.hint = code && (screen || screenIn(new URLSearchParams(location.search)));
+    this.pendingAsk = askNearby;
+    if (askNearby) go = 'join';
+    if ((code || party) && !keptAt) { const u = new URL(location.href); for (const k of ['room', 'a', 'screen']) u.searchParams.delete(k); history.replaceState(history.state, '', u); }
     await this.css;
     if (P.multiplayerRestricted) return;
     if (this.room?.watching) this.leaveRoom();   // a new invitation while watching a lobby
@@ -196,9 +218,79 @@ export class Online {
     const { pendingWatch: watch, pendingJoin: code, pendingGo: go } = this;
     this.pendingWatch = this.pendingJoin = this.pendingGo = null;
     if (watch) { this.watch(watch); return true; }
-    if (code) this.join(code); else if (go === 'find') this.find(); else if (go === 'create') this.create(); else if (go === 'join') this.menus.open('onlineJoin');
+    if (code) {
+      if (this.back || this.orFind) this.join(code); else this.preview(code, this.hint);
+    } else if (go === 'find') this.find();
+    else if (go === 'create') this.create();
+    else if (go === 'join') {
+      this.menus.reset('onlineJoin', { direct:true });
+      this.menus.stack.push({name:'main', params:{}});
+      if (this.pendingAsk) { this.near.ask(this.pendingAsk); this.pendingAsk=null; }
+    }
     return !!(code || go);
   }
+
+  openGroup(el) {
+    if (this.openingGroup) return;
+    this.waitingForGroup = el;
+    if (this.conn?.ready) this._createGroup();
+    else if (!this.conn) this.connect();
+  }
+  // A paired controller owns its name. Changing it on the phone updates
+  // just the assigned seat without overwriting the display's saved name.
+  controllerRenamed(device) {
+    for (const [key, input] of this.localDevices)
+      if (input === device) this.renameSeat(key, localNickname(this, key));
+  }
+  renameSeat(key, name) {
+    const r = this.room;
+    if (!r?.unified || r.watching || !['lobby','results'].includes(r.phase)) return;
+    // Keep an edit through a dropped socket, including a clear (empty string).
+    // Only retry it for this same seat on a resumed roster.
+    const member = r.members.find(m => key === 'p1' ? m.id === this.you : m.device === this.you && m.local === key);
+    if (!member) return;
+    (this.seatEdits ||= new Map()).set(key, { code:r.code, id:member.id, name });
+    if (!this.conn?.ready) return;
+    if (key === 'p1') this._sendName(name);
+    else this.conn.send({ t:'local', key, name });
+  }
+  _createGroup() {
+    const screen = this.waitingForGroup;
+    this.waitingForGroup = null;
+    if (!screen || screen !== this.menus.screen?.el || this.room) return;
+    const f = this.app.flow, [first, ...others] = f.racers;
+    this.party = this.hint = null;
+    this.openingGroup = true; this.leaving = false; this.asked = 'create';
+    this.localDevices = new Map(f.devices.map((d,i) => ['p' + (i+1),d]));
+    this.conn.send({ t:'create', unified:true, nearby:false, rules:privateRules(f), kind:roomKind(),
+      name:localNickname(this, 'p1') || undefined, racer:first, displayOnly:!first });
+    others.forEach((racer,i) => addLocalSeat(this, 'p' + (i+2), racer));
+  }
+  // Inspect the invitation in the background. Only the resulting room or watch appears.
+  preview(code, hint = null) {
+    if (this.previewing === code || this.pendingSeat) return;
+    this.leaving = false;
+    this.previewing = this.joining = code;
+    this.hint = hint;
+    this.conn.send({ t: 'preview', code });
+  }
+  _joinInvitation(room) {
+    if (!room || this.previewing !== room.code) return;
+    this.previewing = null;
+    if (!room.unified) return this.join(room.code);
+    this.leaving = false;
+    this.asked = null;
+    this.pendingSeat = directSeat(this, room, this.hint);
+    if (this.pendingSeat) this.conn.send(this.pendingSeat);
+    else this._watchInstead(room.code);
+  }
+  _watchInstead(code) {
+    this.joining = this.pendingSeat = null;
+    if (this.room?.watching && this.room.code === code) {
+      this.menus.screen?.onError?.('No seat available. You’re still watching.');
+    } else this.watch(code);
+  }
+  switchToWatch() { this.watch(this.room.code); }
 
   async connect() {
     if (P.multiplayerRestricted) return;
@@ -235,7 +327,15 @@ export class Online {
     const conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
     conn.on('welcome', () => this._welcome(conn));
     conn.on('presence', m => { if (conn === this.conn && !this.bye) this.setPresence(m); });
-    conn.on('room', m => { if (conn === this.conn) this.route(m.room); });
+    conn.on('room', m => {
+      if (conn !== this.conn) return;
+      this.route(m.room);
+      if (m.waitingForUpdate) this.app.menuNotice('Another player is updating. Try again shortly.');
+    });
+    conn.on('preview', m => { if (conn===this.conn) this._joinInvitation(m.room); });
+    conn.on('nearHost', m => { if (conn===this.conn) this.near.host(m); });
+    conn.on('knock', m => { if (conn===this.conn) this.near.knock(m); });
+    conn.on('highlight', m => { if (conn===this.conn) this.menus.screen?.highlight?.(m.id); });
     conn.on('near', m => { if (conn === this.conn) this.near.heard(m.rooms); });
     conn.on('err', m => { if (conn === this.conn) this._err(m.code); });
     // the server is restarting for an update (docs/online-protocol.md, "Server updates"): say so calmly and keep the
@@ -244,8 +344,28 @@ export class Online {
     // silent in a race without having closed (Conn.alive)
     conn.on('lost', () => { if (conn === this.conn && !this.bye && !this.updating) { this.setPresence(null); this.setPill('Reconnecting…'); } });
     conn.on('found', () => { if (conn === this.conn && !this.bye && !this.updating) this.setPill(null); });
+    // Hello restores a seat, if any, before the server answers a ping. Retry
+    // interrupted admissions only after that snapshot and queued commands.
+    let interrupted;
+    conn.on('pong', () => {
+      if (!interrupted || conn !== this.conn) return;
+      const request = interrupted;
+      interrupted = null;
+      if (this.room || this.updating || this.leaving) return;
+      if (request.create && this.openingGroup) {
+        this.waitingForGroup = request.create;
+        this._createGroup();
+      } else if (request.seat && request.seat === this.pendingSeat) conn.send(request.seat);
+      else if (request.preview && request.preview === this.previewing) conn.send({ t:'preview', code:request.preview });
+      else if (request.watch && this.asked === 'watch' && this.watchCode === request.watch) this.watch(request.watch);
+    });
     conn.on('close', () => {
       if (conn !== this.conn || this.updating) return;
+      if (!this.room) interrupted = {
+        create: this.openingGroup && this.menus.screen?.el, seat: this.pendingSeat,
+        preview: this.previewing, watch: this.asked === 'watch' && this.watchCode,
+      };
+      this.near.disconnected();
       this.setPresence(null);
       this._reconnecting(conn);
       if (!this.bye) return;
@@ -280,12 +400,39 @@ export class Online {
     track('online_connect', { ok: false, was: this.state, why: state === 'failed' ? undefined : state, in_room: !!this.room, racing: this.inRace() });
     this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     const racing = this.inRace(), onScreen = /^online/.test(this.menus.screen?.spec.name || '');
-    if (this.room) this.leaveRoom();
+    const localSetup = !racing && (this.waitingForGroup || this.openingGroup || this.room?.unified && !this.room.watching);
+    const current = this.menus.screen;
+    if (localSetup && this.room?.unified && !this.room.watching) {
+      // Local play indexes presets by driver order. A network seat can have
+      // gaps when someone leaves or the first controller becomes a display.
+      const f = this.app.flow;
+      const seats = drivers(this.room).filter(m => localSeat(this, m));
+      f.privateSeats = seats.map(m => m.local ? Number(m.local.slice(1)) - 1 : 0);
+      f.handles = seats
+        .map(m => m.handle ?? f.handles?.[m.local ? Number(m.local.slice(1)) - 1 : 0]);
+    }
+    if (this.room || localSetup || this.pendingSeat || this.previewing) this.leaveRoom();
     this.bye = this.byeClosed = false;
     this.conn?.close(); this.conn = null; this.state = state; this.setPresence(null);
     this.setPill(null); this.setBanner(null);
     if (racing) this.toScene(() => this.show('online'));
-    else if (onScreen && this.menus.screen.spec.name !== 'online') this.show('online');
+    else if (localSetup && !onScreen && current) {
+      const f = this.app.flow;
+      if (!f.players) {
+        f.players = 1; f.devices = ['any']; f.racers = [this.app.save.data.last.racer[0]];
+      }
+      if (f.players < 2) f.cpus = true;
+      // Drop any editors tied to network IDs. Leave local racers and controls intact.
+      if (current.spec.name === 'privateRoom') {
+        current.onRoom?.();
+        current.onError?.('Offline · Play with local controls.');
+      } else if (['racers', 'setup', 'tracks', 'results'].includes(current.spec.name) && !current.spec.params?.onChoose) {
+        this.menus.open(current.spec.name, current.spec.params, { replace:true });
+      } else {
+        this.menus.reset('main');
+      }
+    }
+    else if ((onScreen || current?.spec.name.startsWith('private')) && current?.spec.name !== 'online') this.show('online');
     else this.refreshHub();
   }
 
@@ -298,11 +445,13 @@ export class Online {
     const first = this.state !== 'ready', updated = this.byeClosed;
     if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
     this.state = 'ready'; this.bye = this.byeClosed = false;
+    this.resumingSeats = !!this.room?.unified && !this.room.watching;
     this.near.connected();
     if (first) this.refreshHub();
     // back after an update: the new server has no rooms, so ours has gone
     if (updated && this.room) this.roomClosed(UPDATED);
     else if (updated && this.menus.screen?.spec.name === 'online') this.refreshHub();
+    if (this.waitingForGroup) { this._createGroup(); return; }
     if (this._carryOn()) return;
     if (this.room?.watching) { this.watch(this.room.code); return; }
     // back after a drop: the server sends our room straight away if we still have a seat
@@ -316,12 +465,57 @@ export class Online {
   _rejoin() {
     const { code, public: strangers } = this.room, racer = this.mine()?.racer;
     if (strangers) { this.roomClosed(); return; }
-    this.nameSentFor = null; this.join(code);
+    this.nameSentFor = null;
+    if (this.room.unified) { this.preview(code); return; }
+    this.join(code);
     if (racer) this.conn.send({ t: 'racer', id: racer });
+  }
+
+  // Controller links, four-letter codes, and a scan from either menu
+  // must all protect a game already using this device.
+  _openController(code, say) {
+    if (this.app.input.phones?.ids().length) return say('Disconnect your phone controllers first.');
+    if (this.room || this.app.session?.net) return say('Leave the race first.');
+    if (!P.native) return location.replace('/pad/#' + code);
+    if (!this.app.openPad(code)) return say('Leave the race first.');
+    return true;
   }
 
   _err(code) {
     const s = this.menus.screen;
+    if (this.openingGroup && !this.room) {
+      this.openingGroup = false;
+      this.localDevices.clear();
+      s?.onError?.('No room code available. You can still race here.');
+      return;
+    }
+    if (code==='controller' && this.joining) {
+      const c = this.joining;
+      this.joining = this.previewing = this.joinedBy = null;
+      this._openController(c, message => {
+        if (s?.onError) s.onError(message);
+        else { this.notice = message; this.refreshHub(); }
+      });
+      return;
+    }
+    const seat = this.pendingSeat;
+    if (seat) {
+      // A display can fill or disappear after the lookup. Retry only once, on this device.
+      if (code === 'screen' && seat.screen !== 'own') {
+        this.pendingSeat = { ...seat, screen: 'own' };
+        this.conn.send(this.pendingSeat);
+        return;
+      }
+      this.pendingSeat = null;
+      if (['screen', 'racing', 'full', 'bad'].includes(code)) return this._watchInstead(seat.code);
+    }
+    if (this.previewing && JOIN_ERRORS[code]) this.previewing = null;
+    if (this.room?.unified && ['screen','bad','full'].includes(code)) {
+      this.pruneDevices();
+      this.rememberDevices();
+      s?.onError?.(code==='screen'?'That screen is unavailable.':code==='full'?'All eight karts are taken.':'That choice is no longer available.');
+      return;
+    }
     if (this.room?.watching && (code === 'version' || code === 'no_room')) { this.roomClosed(code === 'version' ? JOIN_ERRORS.version : CLOSED); return; }
     if (this.room?.watching && this.joining && (code === 'full' || code === 'bad')) {
       this.joining = null;
@@ -356,10 +550,16 @@ export class Online {
   noRoom(why, code) { if (this.room) this.menus.open('onlineNoRoom', { why, code }); else this.show('onlineNoRoom', { why, code }); }
   s_onlineNoRoom({ why, code }) {
     const M = this.menus, own = !!this.room;
+    const retry = () => {
+      if (!code) this.create();   // Keep a Games party together.
+      else if (own || this.back || this.orFind) this.join(code);
+      else this.preview(code, this.hint);
+    };
+    const open = () => { this.party = null; this.leaveRoom(); startFriends(M); };
     const el = h('div', {}, M.header(own ? 'Race with Friends' : 'Online'), h('div', { class: 'ol-hub' }, h('div', { class: 'ol-state' }, h('h2', {}, NO_ROOM[why] || NO_ROOM.no_room),
       why === 'version' && h('p', { class: 'ol-line' }, 'Get the latest version on both devices, then try again.'),
-      h('div', { class: 'foot' }, why === 'full' && !own && code ? M.btn('Watch instead', () => this.watch(code), { def: true, cls: 'go' }) : why !== 'no_room' && M.btn('Try again', () => { if (code) this.join(code); else this.create(); }, { def: true, cls: 'go' }),
-        !own && M.btn('Open your own room', () => { this.party = null; this.create(); }, { def: why === 'no_room', cls: why === 'no_room' ? 'go' : '' }),
+      h('div', { class: 'foot' }, why === 'full' && !own && code ? M.btn('Watch instead', () => this.watch(code), { def: true, cls: 'go' }) : why !== 'no_room' && M.btn('Try again', retry, { def: true, cls: 'go' }),
+        !own && M.btn('Open your own room', open, { def: why === 'no_room', cls: why === 'no_room' ? 'go' : '' }),
         M.btn('Back', () => M.back(), { back: true, def: own && why === 'no_room' })))));
     return { el, onBack: () => this.cancelWatch() };
   }
@@ -417,7 +617,7 @@ export class Online {
       this.move = null;   // from here on the page goes
       lastMove.set(at ? 'kept:' + race : race);
       try { if ((closed || this.notice === UPDATED) && !go && !room) sessionStorage.setItem(CLOSED_BY_UPDATE, '1'); } catch { /* no storage */ }
-      return watch ? { watch } : { go, room, party: this.party };
+      return watch ? { watch } : { go, room, screen: this.room ? null : this.hint, party: this.party };
     };
     if (P.mode === 'bundled') {
       let drawn = 0;
@@ -525,6 +725,8 @@ export class Online {
   /* ---------- rooms ---------- */
 
   watch(code) {
+    this.watchCode = code;
+    this.pendingSeat = this.previewing = null;
     this.leaving = false; this.joining = null; this.asked = 'watch';
     // A kept page gets one attempt at the exact room. It cannot start another move.
     this.followCode = P.mode === 'web' && !this.room && !keptAt ? code || '' : null;
@@ -534,12 +736,15 @@ export class Online {
   find() { this.leaving = false; this.joining = null; this.asked = 'find'; this.conn?.send({ t: 'find', stay: stayHere.get() || undefined }); }
   join(code) { this.leaving = false; this.joining = code; this.asked = null; this.conn?.send({ t: 'join', code, name: roomNameOf(this.app.save) || undefined }); }
   /** The name my friends see: sent along with create and join, and again when it is not what the room shows. */
-  _sendName() { this.conn?.send({ t: 'name', name: roomNameOf(this.app.save) }); }
+  _sendName(name = roomNameOf(this.app.save)) { this.conn?.send({ t: 'name', name }); }
   leaveRoom() {
     if (this.room && this.updating && this.move?.at) this._stay();
-    if (this.room && this.conn) this.conn.send({ t: 'leave' });
+    if ((this.room || this.openingGroup) && this.conn) this.conn.send({ t: 'leave' });
+    this.localDevices.clear(); this.seatEdits?.clear(); this.resumingSeats = false;
+    this.previewing=this.pendingSeat=this.openingGroup=this.waitingForGroup=this.pendingTrack=this.pendingAsk=this.editGroup=null;
     this.room = null; this.leaving = true; this.asked = null; this.joining = null; this.nameSentFor = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
     this.asking = false; this.chosen = { track: null, rules: null }; this.forgetOthers();
+    this.near.tell();
     tellRoom(this, null);   // inside an app
     clearTimeout(this.lostTimer); keepAddress(null);
   }
@@ -557,7 +762,7 @@ export class Online {
     const M = this.menus;
     M.reset(name, params);
     M.stack.push({ name: 'main', params: {} });
-    if (name !== 'online') M.stack.push({ name: 'online', params: {} });
+    if (name !== 'online' && !this.room?.unified) M.stack.push({ name: 'online', params: {} });
   }
   refreshHub() { const s = this.menus.screen; if (s?.spec.name === 'online') s.refresh(); }
 
@@ -572,17 +777,18 @@ export class Online {
   /** Every room message: follow the room to the screen for its phase. */
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
+    if (!room.watching && this.pendingSeat?.code === room.code) this.pendingSeat = null;
     this.standBy(room);
     const prev = this.room, created = this.asked === 'create' && !this.party; this.room = room; this.asked = null; this.orFind = this.back = false;
     if (prev?.code !== room.code || !!prev.watching !== !!room.watching) keepAddress(room.watching ? null : room.code, room.watching ? room.code : null);
-    this.app.services?.refreshState();   // inside an app: the room it is told about (app.state)
     if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: room.watching ? 'watch' : this.joining ? 'join' : room.public ? 'find' : 'create', ...((this.joining || this.party) && this.joinedBy), members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = this.joinedBy = null;
     clearTimeout(this.lostTimer);
     for (const m of room.members) {
-      if (!m.name && this.gone.get(m.id) === 'left') continue;   // just back in: the name they typed follows in a moment
+      if (!room.unified && !m.name && this.gone.get(m.id) === 'left') continue;   // just back in: the name they typed follows in a moment
       this.names.set(m.id, { handle: m.handle, name: room.public ? null : m.name || null });
     }
+    this.app.services?.refreshState();   // names must already match this snapshot
     tellRoom(this, room.watching ? null : room, roomUrl(room.code));   // inside an app
     this.near.tell();
     this.others(prev, room);
@@ -593,14 +799,60 @@ export class Online {
     // a friends' room: the name this player typed last time goes with them, once per room
     if (me && !room.public && this.nameSentFor !== room.code) {
       this.nameSentFor = room.code;
-      const n = roomNameOf(this.app.save);
+      const n = room.unified ? localNickname(this, 'p1') : roomNameOf(this.app.save);
       // Also works with a server that predates clearName.
-      if ((n || P.communicationRestricted || this.app.save.nameTouched) && (me.name || '') !== n) this._sendName();
+      if ((room.unified || n || P.communicationRestricted || this.app.save.nameTouched) && (me.name || '') !== n) this._sendName(n);
     }
     if (me && this.me) { this.me.handle = me.handle; rememberPublic(this.app.save, me.handle); if (me.valuation != null) this.me.rating.valuation = me.valuation; }
     if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
     const M = this.menus, s = M.screen, name = s?.spec.name;
+    if (room.unified && room.phase === 'lobby' && cs?.tracks && room.last && !this.standingsSeen &&
+      (cs.index >= cs.tracks.length - 1 || cs.ended)) {
+      if (this.inRace()) this.toScene(() => this.room && this.route(this.room));
+      else if (name !== 'privateStandings') M.reset('privateStandings');
+      return;
+    }
+    if (room.unified && !room.watching) {
+      const first = prev?.code !== room.code || !!prev.watching;
+      const opening = this.openingGroup;
+      syncLocal(this, room, first);
+      // Don't drop pending local joins that follow a create message. A restored
+      // roster, on the other hand, can be smaller after a seat expired.
+      if (!opening && (first || this.resumingSeats)) this.pruneDevices();
+      if (this.seatEdits?.size && this.conn?.ready) {
+        for (const [key, edit] of this.seatEdits) {
+          const member = room.members.find(m => m.id === edit.id && localSeat(this, m) && (m.local || 'p1') === key);
+          if (edit.code !== room.code || !member || P.communicationRestricted || (member.name || '') === edit.name) this.seatEdits.delete(key);
+          else if (this.resumingSeats || edit.retry) {
+            // If the race already started, retry at the next editable phase.
+            edit.retry = true;
+            if (room.phase === 'lobby' || room.phase === 'results') this.renameSeat(key, edit.name);
+          }
+        }
+      }
+      this.resumingSeats = false;
+      this.rememberDevices();
+      if (room.phase === 'lobby') {
+        if (this.inRace()) { this.toScene(() => { if (this.room) this.route(this.room); }); return; }
+        if ((opening || !first) && ['privateRoom','setup','tracks','racers','privateInputs','privatePlayer','privateName','localName','privateScreens','results'].includes(name)) {
+          s.onRoom?.(room);
+        } else if (name === 'onlineTrack' && prev?.phase === 'track') {
+          M.reset('setup'); M.stack.push({name:'privateRoom',params:{guest:true}});
+          if (this.editGroup) { this.editGroup = false; M.open('privateRoom'); }
+        } else M.reset('privateRoom', {guest:true});
+        return;
+      }
+      if (room.phase==='results' && this.editGroup) {
+        this.editGroup = false; this.showResults(); M.open('privateRoom'); return;
+      }
+      if (room.phase==='results' && !first && prev?.phase==='results' &&
+        ['privateRoom','setup','racers','privateInputs','privatePlayer','privateName','localName','privateScreens'].includes(name)) { s.onRoom?.(room); return; }
+      if (room.phase==='track' && this.pendingTrack) {
+        const id=this.pendingTrack; this.pendingTrack=null;
+        if (!multiScreen(room)) this.conn.send({t:'track',pick:'shared',id});
+      }
+    }
     if (prev?.watching && !room.watching) this.askedRacer = null;
     if (room.watching && (room.phase === 'lobby' || room.phase === 'track')) {
       if (this.inRace()) this.toScene(() => { if (this.room) this.route(this.room); });
@@ -620,15 +872,15 @@ export class Online {
     // at the results, the picker is no reason for the others to wait: the track pick that follows leaves time to finish
     // (in a cup the next race would start at once, so there the results' own clock runs)
     const goOn = () => { if (room.phase === 'results' && !me.ready && room.rules.mode !== 'cup') { me.ready = true; this.conn.send({ t: 'ready' }); } };
-    if (this.asking && me && name === 'onlineRacers' && !racing && room.phase !== 'lobby') { s.onRoom(room); goOn(); return; }
+    if (!room.unified && this.asking && me && name === 'onlineRacers' && !racing && room.phase !== 'lobby') { s.onRoom(room); goOn(); return; }
     if (this.asking && name === 'onlineRacers' && room.phase === 'lobby') { this.asking = false; this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this.openRacers(); return; }   // a cup ended meanwhile: the room is behind the picker now
     this.asking = false;
     if (this.inRace()) {
       // never over our own race or its results: the track pick that follows asks. Someone who left and came back during
       // the race has a new seat without a racer, and the racer they finished with is theirs if it is still free
       const own = this.app.session.race.players[0]?.racer.id;
-      if (me && !me.racer && own && room.phase === 'results' && !room.members.some(m => m.racer === own)) this.conn.send({ t: 'racer', id: own });
-    } else if (!racing && room.phase !== 'lobby' && this.askRacer()) { goOn(); return; }
+      if (!room.unified && me && !me.racer && own && room.phase === 'results' && !room.members.some(m => m.racer === own)) this.conn.send({ t: 'racer', id: own });
+    } else if (!room.unified && !racing && room.phase !== 'lobby' && this.askRacer()) { goOn(); return; }
     if (name === 'onlineScreens' && prev?.code === room.code && prev.phase === room.phase) { s.onRoom(room); return; }
     switch (room.phase) {
       case 'lobby': {
@@ -649,7 +901,7 @@ export class Online {
         break;
       }
       case 'track':
-        if (this.inRace() || name === 'onlineResults') this.toScene(() => { if (this.asking) this.show('onlineRacers'); else if (!this.askRacer()) this.show('onlineTrack'); });   // (two messages during one wipe run this twice)
+        if (this.inRace() || name === 'onlineResults') this.toScene(() => { if (room.unified) this.show('onlineTrack'); else if (this.asking) this.show('onlineRacers'); else if (!this.askRacer()) this.show('onlineTrack'); });   // (two messages during one wipe run this twice)
         else if (name === 'onlineTrack') s.onRoom(room);
         else this.show('onlineTrack');
         break;
@@ -724,6 +976,34 @@ export class Online {
 
   /* ---------- the race ---------- */
 
+  /** Keep local controls with their seats on a reload, including version handoffs. These
+      hardware assignments belong to the tab (or app), never to other people in the room. */
+  rememberDevices() {
+    if (!this.room?.unified || !this.localDevices || this.room.watching) return;
+    try {
+      const store = P.native ? localStorage : sessionStorage;
+      store.setItem('bk-room-controls', JSON.stringify({ code: this.room.code, id: this.you, controls: [...this.localDevices] }));
+    } catch { /* a game with no storage keeps playing */ }
+  }
+  pruneDevices() {
+    const local = new Set(drivers(this.room).filter(m => localSeat(this, m)).map(m => m.local || 'p1'));
+    for (const key of this.localDevices.keys()) if (!local.has(key)) this.localDevices.delete(key);
+  }
+  restoreDevices() {
+    if (!this.room?.unified || this.room.watching || this.localDevices?.size) return;
+    try {
+      const saved = JSON.parse((P.native ? localStorage : sessionStorage).getItem('bk-room-controls'));
+      if (saved?.code !== this.room.code || saved.id !== this.you || !Array.isArray(saved.controls)) return;
+      const devices = new Map(saved.controls);
+      if (devices.size > 4) return;
+      for (const [key, device] of devices) {
+        if (typeof key !== 'string' || typeof device !== 'string' ||
+            !/^p[1-4]$/.test(key) || !/^(any|kb[12]?|touch|pad[0-7]|phone[0-3])$/.test(device)) return;
+      }
+      this.localDevices = devices;
+    } catch { /* storage unavailable or unreadable */ }
+  }
+
   async startRace() {
     const A = this.app, { code, race } = this.room || {}, id = race?.trackId;
     const current = () => this.room?.code === code && this.room?.phase === 'race' && this.room.race?.n === race?.n;
@@ -743,7 +1023,9 @@ export class Online {
         }
         // a file that arrived since we said hello can be from a newer deploy: never race on a mix (src/core/version.js)
         if (raceVersion() !== this.conn.opts.race) { this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this._old('mixed'); return null; }
-        const made = new RaceSession(A, { staged: true, net: { conn: this.conn, room, me: room.watching ? '' : this.you, NetRace: this.NetRace }, auto: this.auto, names: this.peopleIn(room), open: room.public });
+        this.restoreDevices();
+        this.rememberDevices();
+        const made = new RaceSession(A, { staged: true, net: { conn: this.conn, room, me: room.watching ? '' : this.you, NetRace: this.NetRace, devices: this.localDevices }, auto: this.auto, names: this.peopleIn(room), open: room.public });
         if (this.laps) made.race.laps = this.laps;
         return made;
       });
@@ -755,7 +1037,7 @@ export class Online {
       if (session.phase !== 'intro') setTimeout(() => { if (A.trackCard === card) A.onCountdown(); }, 2600);
       A.audio?.music?.(def.music || def.id);
       A.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
-      if (!session.race.players.length) this.setBanner(room.watching ? `Live · ${def.name}` : WATCHING);
+      if (!session.panes.length) this.setBanner(room.watching ? `Live · ${def.name}` : WATCHING);
     });
   }
   clearRace() { this.setBanner(null); }
@@ -772,7 +1054,7 @@ export class Online {
   retag(session, room) {
     if (!session?.names || session.net?.raceN !== room.race?.n) return;
     session.setPeople(this.peopleIn(room, session.names), room.public);
-    const me = this.mine(room), racing = room.race.slots.some(s => s.member === this.you);
+    const me = this.mine(room), racing = session.panes.length > 0;
     if (me && racing && !!me.away !== !!session.menuOpen && this.awaySent !== `${room.race.n}:${!!session.menuOpen}:${!!me.away}`) {
       this.awaySent = `${room.race.n}:${!!session.menuOpen}:${!!me.away}`;   // once per disagreement, so a refusal cannot loop
       this.conn.send({ t: 'away', on: !!session.menuOpen });
@@ -784,17 +1066,22 @@ export class Online {
     const A = this.app;
     if (session !== A.session) return;
     for (const hd of session.huds) hd.setVisible(false);
+    session.board?.setVisible(false);
     session.touch?.setVisible(false); session.watchPause?.setVisible(false); A._lockLandscape(false); A._wake(false);
     this.clearRace();
     this.showResults();
-    const lines = this.room?.watching ? [] : this.room?.last?.results.filter(r => r.member === this.you) || [], mine = lines[0];
+    const lines = this.room?.watching ? [] : this.room?.last?.results.filter(r => session.race.karts[r.slot]?.isPlayer) || [], mine = lines[0];
     if (session.race.players.length) A.services?.onlineDone(session, lines, this.room);   // inside an app: achievements, for each player on this screen
     A.audio?.event?.('results', mine?.rank);
     A.audio?.music?.('results');
   }
   showResults() { if (this.room?.last) this.show('onlineResults'); }
 
-  leaveRace() { this.leaveRoom(); this.toScene(() => this.show('online')); }
+  leaveRace() {
+    const friends = this.room?.unified;
+    if (friends) this.exit(); else this.leaveRoom();
+    this.toScene(() => friends ? this.menus.reset('main') : this.show('online'));
+  }
 
   /* ---------- screens ---------- */
 
@@ -832,8 +1119,7 @@ export class Online {
           this.notice && h('p', { class: 'ol-line ol-notice' }, this.notice),
           (near ||= this.near.list()).el,
           h('div', { class: 'ol-modes' },
-            M.btn('Race with Friends', () => { this.party = null; this.create(); }, { cls: 'big c4', def: true, sub: P.form === 'tv' ? 'A private room. Share the code.' : 'A private room. Send them the link.' }),
-            M.btn('Find a Race', () => this.find(), { cls: 'big c1', sub: 'Public race. At least two players. Your valuation is on the line.' })),
+            M.btn('Find a Race', () => this.find(), { cls: 'big c1', def:true, sub: 'Public race. At least two players. Your valuation is on the line.' })),
           h('div', { class: 'row ol-actions' }, M.btn('Join with a code', () => M.open('onlineJoin'), { cls: 'small' }),
             M.btn('Watch a race', () => M.open('onlineWatch'), { cls: 'small' }), M.btn('Rich List', () => M.open('onlineBoard'), { cls: 'small' }))].filter(Boolean));
       }
@@ -890,7 +1176,7 @@ export class Online {
     const M = this.menus, room = this.room;
     if (!room?.watching) return this.s_online();
     const list = this.memberList(), title = h('h2'), line = h('p');
-    const join = M.btn('Join as racer', () => this.join(room.code), { cls: 'go small', def: true });
+    const join = M.btn('Join as racer', () => room.unified ? this.preview(room.code) : this.join(room.code), { cls: 'go small', def: true });
     const leave = M.btn('Stop watching', () => M.back(), { cls: 'small' });
     const panel = h('div', { class: 'panel ol-match ol-broadcast' },
       h('div', { role: 'status' }, h('div', { class: 'ol-deadline' }, title), line), join);
@@ -900,14 +1186,16 @@ export class Online {
     const tip = this.raceTip();
     const el = h('div', {}, head, h('div', { class: 'ol-lobby ol-viewers' }, panel, list.el, tip.el, h('div', { class: 'foot' }, leave)));
     const update = r => {
-      list.update(r);
-      list.el.classList.toggle('many', r.members.length > 4);
-      const voting = r.phase === 'track', full = r.full ?? r.members.length >= (r.capacity || 8);
-      const alone = r.members.filter(m => m.connected).length < 2;
+      if (r.unified) head.querySelector('p').textContent = roomTitle(this, r) + ' · ' + r.code;
+      const roster = r.unified ? drivers(r) : r.members;
+      list.update(r.unified ? {...r,members:roster} : r);
+      list.el.classList.toggle('many', roster.length > 4);
+      const voting = r.phase === 'track', full = r.unified ? noSeat(r) : r.full ?? r.members.length >= (r.capacity || 8);
+      const alone = roster.filter(m => m.connected).length < (r.unified ? 1 : 2);
       tip.el.hidden = voting || r.members.length >= 2;
-      title.textContent = voting ? 'Racers are voting' : alone ? 'Waiting for racers' : 'On the starting grid';
+      title.textContent = voting ? r.unified && !multiScreen(r) ? 'Choosing a track' : 'Racers are voting' : alone ? 'Waiting for racers' : 'On the starting grid';
       line.textContent = full ? 'All seats are taken. You’ll watch the next race.' :
-        alone ? 'The race needs two drivers. You can watch or take a seat.' : 'You’ll watch as soon as the race begins.';
+        alone ? r.unified ? 'Join as a racer or wait for a friend to drive.' : 'The race needs two drivers. You can watch or take a seat.' : 'You’ll watch as soon as the race begins.';
       join.hidden = full;
       join.toggleAttribute('data-default', !full);
       leave.toggleAttribute('data-default', full);
@@ -915,7 +1203,7 @@ export class Online {
       if (full && M.focusEl === join) M.focus(leave, false);
     };
     update(room);
-    return { el, onRoom: update, onClose: tip.close, onError: msg => { line.textContent = msg; }, onBack: () => this.leaveRoom() };
+    return { el, onRoom: update, onClose: tip.close, onError: msg => { line.textContent = msg; }, onBack: () => room.unified ? this.exit() : this.leaveRoom() };
   }
 
   /** Keep the public queue and its clock visible while choosing. The room's phase change closes the picker. */
@@ -961,9 +1249,9 @@ export class Online {
 
   /** Join with a code: four boxes, twenty letters, and a delete key; typing works too. Or the camera: point it at
       a friend's room card and the code fills itself in. ({ scan: true } opens on the camera.) */
-  s_onlineJoin({ code = '', error = null, scan = false, controller = false, watch = false }) {
+  s_onlineJoin({ code = '', error = null, scan = false, controller = false, watch = false, direct = false }) {
     const M = this.menus;
-    let text = (code || '').slice(0, 4), stale = !!error, scanning = false, closed = false;
+    let text = (code || '').slice(0, 4), stale = !!error, scanning = false, closed = false, waiting = false;
     const boxes = [0, 1, 2, 3].map(() => h('div', { class: 'ol-box' })), boxRow = h('div', { class: 'ol-boxes', 'aria-label': controller ? 'Controller code' : 'Room code' }, boxes);
     let offHelp, openSettings = null;
     const err = h('p', { class: 'ol-err', role: 'status' }, error);
@@ -977,18 +1265,18 @@ export class Online {
     const say = (msg, bad = true) => { offHelp?.(); offHelp = null; show(msg, null, !bad); };
     const draw = () => boxes.forEach((b, i) => { b.textContent = text[i] || ''; b.classList.toggle('on', i === Math.min(text.length, 3) && !(stale && text.length === 4)); });
     const submit = (c, by = { how: 'typed' }) => {
+      if (waiting || closed) return;
       if (controller) {
-        // Stay on this origin: the app has its own controller, and only the four letters come from the QR.
-        if (this.app.input.phones?.ids().length) { say('Disconnect your phone controllers first.'); return; }
-        if (P.native) { if (this.app.openPad(c)) { text = ''; draw(); } else say('Leave the race first.'); }
-        else location.replace('/pad/#' + c);
+        if (this._openController(c, say)) { text = ''; draw(); }
         return;
       }
       if (c === this.room?.code) { say('That’s your own room.'); stale = true; draw(); return; }
-      this.joinedBy = by;
-      if (watch) this.watch(c); else this.join(c);
+      const { screen, ...source } = by;
+      this.joinedBy = source;
+      if (watch) this.watch(c); else this.preview(c, screen);
     };
     const add = c => {
+      if (waiting || closed) return;
       scan = false;
       if (scanning) setScan(false);
       if (!openSettings && (!text || offHelp)) say('');
@@ -1008,23 +1296,32 @@ export class Online {
     const finder = h('div', { class: 'ol-scan', hidden: true }, video, h('span', { class: 'ol-finder' }));
     let stopCam;
     const read = found => {
-      const c = controller ? controllerFromText(found) : roomFromText(found);
+      if (!scanning || waiting || closed) return;
+      const pad = controllerFromText(found);
+      const c = controller ? pad : roomFromText(found);
+      if (!controller && pad) {
+        setScan(false);
+        this._openController(pad, say);
+        return;
+      }
+      let screen;
+      try { screen = screenIn(new URL(found).searchParams); } catch { /* plain code */ }
       if (!c) {
-        if (controller && roomFromText(found)) say('Room code. Choose Join with a code in Online.');
-        else if (!controller && controllerFromText(found)) say('Controller code. Choose Phone controllers on the main menu.');
+        if (controller && roomFromText(found)) { setScan(false); this.enter({room:roomFromText(found), how:'scan', screen}); }
         else say(controller ? 'That isn’t a controller code.' : 'That isn’t a room code.');
         return;
       }
-      take(c, { how: 'scan', code: codeIn(found) });
+      take(c, { how:'scan', code:codeIn(found), screen });
     };
     /* a whole code at once: scanned, or pasted (src/platform/paste.js) */
     const take = (c, by) => {
-      if (closed || this.app.pad) return;
+      if (waiting || closed || this.app.pad) return;
       scan = false;
       setScan(false); text = c; stale = false; say(''); draw(); this.app.audio?.ui('select');
       submit(c, by);
     };
     const failed = reason => {
+      if (!scanning || waiting || closed) return;
       setScan(false);
       if (reason === 'reader') say('Can’t read QR codes. Try again or type the code.');
       else offHelp = cameraHelp(reason, show);
@@ -1040,7 +1337,7 @@ export class Online {
     scanBtn.hidden = !hasCamera();
     const setScan = on => {
       scan = false;
-      if (closed || on === scanning || (on && this.app.pad)) return;
+      if (closed || on === scanning || (on && (waiting || this.app.pad))) return;
       scanning = on; finder.hidden = !on; keyGrid.hidden = on; boxRow.hidden = on;
       this.app.services.refreshState();
       updateAction();
@@ -1067,17 +1364,37 @@ export class Online {
     const onKey = e => {
       if (this.app.pad || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const c = e.key.length === 1 ? e.key.toUpperCase() : '';
+      if (waiting) {
+        if (c && CODE_LETTERS.includes(c)) { e.preventDefault(); e.stopImmediatePropagation(); }
+        return;
+      }
       if (c && CODE_LETTERS.includes(c)) { e.preventDefault(); e.stopImmediatePropagation(); add(c); }
       else if (e.key === 'Backspace' && text.length) { e.preventDefault(); e.stopImmediatePropagation(); del(); }
     };
     addEventListener('keydown', onKey, true);
     draw();
-    const near = controller ? null : this.near.list(watch);
-    const el = h('div', {}, M.header(controller ? 'Controller code' : watch ? 'Watch friends' : 'Join a room', controller ? 'Drive on the other screen.' : watch ? 'Enter a room code to watch without racing.' : 'Race on this device.'), h('div', { class: 'ol-join' }, near?.el, boxRow, err, keyGrid, finder, scanBtn));
+    const head = M.header(controller ? 'Controller code' : watch ? 'Watch friends' : 'Join a room', controller ? 'Drive on the other screen.' : watch ? 'Enter a room code to watch without racing.' : 'Scan or enter a code to race or watch.');
+    const entry = [boxRow, err, keyGrid, finder, scanBtn];
+    const form = h('div', { class:'ol-join' }, ...entry), el = h('div', {}, head, form);
+    const near = controller ? null : this.near.list(watch, !watch, on => {
+      if (on === waiting || closed) return;
+      waiting = on;
+      head.hidden = waiting;
+      if (waiting) {
+        setScan(false);
+        form.replaceChildren(near.el);
+      } else form.append(...entry);
+      form.classList.toggle('ol-asking', waiting);
+      M.focus(waiting ? near.el.querySelector('button') : keys[0], false);
+    });
+    if (near) form.prepend(near.el);
     return {
-      el, take, isScanning: () => scanning, stopScan: () => { scan = false; setScan(false); if (offHelp) say(''); }, onBack: () => { if (watch) this.cancelWatch(); },
+      el, take, isScanning: () => scanning, stopScan: () => { setScan(false); if (offHelp) say(''); }, onBack: () => {
+        if (waiting) { near.dismiss(); return false; }
+        this.previewing = this.pendingSeat = this.joining = null; if (watch) this.cancelWatch(); if (direct) this.exit();
+      },
       onClose: () => { closed = true; offHelp?.(); stopCam?.(); near?.close(); removeEventListener('keydown', onKey, true); },
-      onError: msg => { setScan(false); say(msg); stale = true; draw(); },
+      onError: msg => { if (waiting) near.dismiss(); setScan(false); say(msg); stale = true; draw(); },
     };
   }
 
@@ -1112,7 +1429,7 @@ export class Online {
           row.acts.prepend(row.rename);
         }
         if (card && !room.public && !P.communicationRestricted) {
-          if (!name) { name = roomName(M, { row: row.el, save: this.app.save, send: n => { if (!P.communicationRestricted && this.room && !this.room.public) this.conn?.send({ t: 'name', name: n }); } }); row.line.append(name.el); row.acts.prepend(name.btn); }
+          if (!name) { name = roomName(M, { row: row.el, save: this.app.save, read: () => roomNameOf(this.app.save), send: n => { if (!P.communicationRestricted && this.room && !this.room.public) this.conn?.send({ t: 'name', name: n }); } }); row.line.append(name.el); row.acts.prepend(name.btn); }
           name.draw(handleName(m.handle));
         } else row.line.textContent = this.nameOf(m.id, room);
         const second = card ? (racer ? `${racer.name} · ${racer.title}` : room.public ? 'Random if you don’t pick' : 'No racer yet') : (racer ? racer.name : 'Choosing a racer') + (me ? ' (you)' : '') + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');
@@ -1196,7 +1513,7 @@ export class Online {
       if (P.has('share')) {   // inside an app: its own share sheet
         // no words beside the link: its card says who invites and the code, and so does the address where no card is shown
         const r = this.room || room, thumb = room.public || room.watching ? null : await api(`/r/${code}.jpg`, { signal: AbortSignal.timeout(3000) }).then(x => (x.ok ? x.blob() : null)).catch(() => null);
-        const how = await P.share({ title: room.public ? 'Join a public race in Billionaire Kart' : room.watching ? `Join room ${code} in Billionaire Kart` : `${this.nameOf(this.you, r)} wants to race you`, url, thumb, anchor: share });
+        const how = await P.share({ title: room.public ? 'Join a public race in Billionaire Kart' : r.unified ? `Join ${roomTitle(this, r)} in Billionaire Kart` : room.watching ? `Join room ${code} in Billionaire Kart` : `${this.nameOf(this.you, r)} wants to race you`, url, thumb, anchor: share });
         track('invite', { room: code, code: i || undefined, how: ['shared', 'copied'].includes(how) ? how : 'cancelled', via: how === 'shared' ? P.sharedWith : undefined, members: room.members.length });
         if (how === 'copied') say('Link copied'); else if (how !== 'shared' && how !== 'cancelled') say('Try again');
         return;
@@ -1220,15 +1537,20 @@ export class Online {
     const qr = h('button', { class: 'ol-qr', 'data-f': true, 'aria-label': 'Show the QR code bigger', onclick: () => setBig(true) });
     const big = h('button', { class: 'ol-qr-big', hidden: true, 'data-back': true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img' }), h('span', { class: 'ol-code' }, code));
     const setBig = on => { big.hidden = !on; M.focus(on ? big : qr, false); };
-    this.qr.then(encode => { if (!encode) { qr.hidden = true; return; } const svg = qrSvg(encode, code, this._qrCode(code)); qr.innerHTML = svg; big.firstChild.innerHTML = svg; });
+    this.qr.then(encode => {
+      if (!encode) { qr.hidden = true; return; }
+      const screen = room.unified ? this.mine(room)?.screenHint || this.mine(room)?.label : null;
+      qr.refreshCode = () => {
+        const svg = qrSvg(encode, code, this._qrCode(code), screen);
+        qr.innerHTML = svg; big.firstChild.innerHTML = svg;
+      };
+      qr.refreshCode();
+    });
     return { share, say, qr, big, setBig };
   }
 
-  s_onlineRoom() {
-    const M = this.menus, room = this.room;
-    if (!room) return this.s_online();
-    const code = room.code;
-    const { share, say, qr, big, setBig } = this.invitation(room);
+  inviteWays(code, share, say) {
+    const M = this.menus;
     /* inside an app: its own ways to invite (Game Center friends, SharePlay, Steam), one button for each */
     const ways = h('div', { style: 'display:contents' }), drawWays = () => {
       const had = ways.contains(M.focusEl);
@@ -1244,6 +1566,35 @@ export class Online {
     };
     drawWays();
     const offWays = onInvites(drawWays);
+    return { ways, offWays };
+  }
+
+  drawStandings(r, standings, dismiss) {
+    const M = this.menus, code = r.code;
+      // a cup that just ended: its final standings over the room, until the player is done with them
+      const cs = r.cupState, cup = CUP_BY_ID[r.rules.cup], key = cs && Array.isArray(cs.tracks) && r.last && `${code}:${cs.tracks.join()}:${r.last.trackId}`;
+      if (key && cup && (cs.index >= cs.tracks.length - 1 || cs.ended) && this.standingsSeen !== key) {
+        if (!standings.firstChild) {
+          const totals = cs.totals || {}, rows = cupOrder(totals, cs.places || {}).map(id => [id, totals[id]]);   // ties on countback; a server without places sorts on points alone
+          const humans = new Map(listOf(r.last.results).filter(x => x.member).map(x => [x.racer, x.member]));
+          const done = M.btn('Done', () => { this.standingsSeen = key; standings.replaceChildren(); if (dismiss) { dismiss(); return; } M.focus(M.screen.el.querySelector('[data-f]:not(.back):not(:disabled)'), false); }, { cls: 'small go', def: true });
+          standings.replaceChildren(h('div', { class: 'panel ol-standings' }, h('h3', {}, `${cup.name} · Final standings`),
+            cs.ended && h('p', { class: 'ol-line' }, `Ended after race ${cs.index + 1} of ${cs.tracks.length}. Everyone else left.`),
+            h('div', { class: 'res-table final' }, rows.map(([id, pts], i) => { const racer = RACER_BY_ID[id], who = humans.get(id);
+              const tag = r.unified ? driverTag(this, r, r.members.find(m => m.id === who)) : who === this.you ? 'you' : '';
+              return h('div', { class: 'res-row' + (tag ? ' me' : ''), style: `--d:${i * 50}ms;--rc:${hex(racer?.color || 0xffffff)}` + (who ? `;--pc:${this.colorOf(who, r)}` : '') }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: racer?.portrait, alt: '' }), h('span', { class: 'res-name' }, who ? this.nameOf(who, r) : racer?.name || id, who && h('small', {}, (racer?.name || id) + (tag ? ' (' + tag + ')' : ''))), h('span', { class: 'res-total' }, String(pts))); })),
+            h('div', { class: 'foot' }, done)));
+          if (standings.isConnected) M.focus(done, false);
+        }
+      } else standings.replaceChildren();
+  }
+
+  s_onlineRoom() {
+    const M = this.menus, room = this.room;
+    if (!room) return this.s_online();
+    const code = room.code;
+    const { share, say, qr, big, setBig } = this.invitation(room);
+    const { ways, offWays } = this.inviteWays(code, share, say);
     const list = this.memberList({ changeRacer: true }), members = list.el;
     /* alone in the room: the way into a friend's instead, gone as soon as anyone joins */
     const scanInstead = M.btn('Scan their code', () => M.open('onlineJoin', { scan: true }), { cls: 'small', icon: h('span', { html: CAMERA_SVG }) });
@@ -1286,20 +1637,7 @@ export class Online {
       // (never while the player types their name)
       const typing = document.activeElement?.tagName === 'INPUT' && members.contains(document.activeElement);
       if (!typing && (M.focusEl?.disabled || (M.focusEl && (!M.focusEl.isConnected || M.focusEl.offsetParent === null) && M.focusEl !== big))) M.focus(M.screen?.el.querySelector('[data-f]:not(.back):not(:disabled)'), false);
-      // a cup that just ended: its final standings over the room, until the player is done with them
-      const cs = r.cupState, cup = CUP_BY_ID[r.rules.cup], key = cs && Array.isArray(cs.tracks) && r.last && `${code}:${cs.tracks.join()}:${r.last.trackId}`;
-      if (key && cup && (cs.index >= cs.tracks.length - 1 || cs.ended) && this.standingsSeen !== key) {
-        if (!standings.firstChild) {
-          const totals = cs.totals || {}, rows = cupOrder(totals, cs.places || {}).map(id => [id, totals[id]]);   // ties on countback; a server without places sorts on points alone
-          const humans = new Map(listOf(r.last.results).filter(x => x.member).map(x => [x.racer, x.member]));
-          const done = M.btn('Done', () => { this.standingsSeen = key; standings.replaceChildren(); M.focus(M.screen.el.querySelector('[data-f]:not(.back):not(:disabled)'), false); }, { cls: 'small go', def: true });
-          standings.replaceChildren(h('div', { class: 'panel ol-standings' }, h('h3', {}, `${cup.name} · Final standings`),
-            cs.ended && h('p', { class: 'ol-line' }, `Ended after race ${cs.index + 1} of ${cs.tracks.length}. Everyone else left.`),
-            h('div', { class: 'res-table final' }, rows.map(([id, pts], i) => { const racer = RACER_BY_ID[id], who = humans.get(id); return h('div', { class: 'res-row' + (who === this.you ? ' me' : ''), style: `--d:${i * 50}ms;--rc:${hex(racer?.color || 0xffffff)}` + (who ? `;--pc:${this.colorOf(who, r)}` : '') }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: racer?.portrait, alt: '' }), h('span', { class: 'res-name' }, who ? this.nameOf(who, r) : racer?.name || id, who && h('small', {}, (racer?.name || id) + (who === this.you ? ' (you)' : ''))), h('span', { class: 'res-total' }, String(pts))); })),
-            h('div', { class: 'foot' }, done)));
-          M.focus(done, false);
-        }
-      } else standings.replaceChildren();
+      this.drawStandings(r, standings);
     };
     const head = M.header('Race with Friends', 'Scan to join as a racer. Up to eight can race.');
     this.placePill(head);
@@ -1333,7 +1671,7 @@ export class Online {
   s_onlinePublic() {
     const M = this.menus, room = this.room;
     if (!room) return this.s_online();
-    const head = M.header('Public race', `${room.rules.cc}cc · CPUs fill open seats · Your valuation is on the line.`);
+    const head = M.header('Public race', `${room.rules.cc}cc · AI racers fill open seats · Your valuation is on the line.`);
     this.placePill(head);
     const list = this.memberList({ valuation: true, changeRacer: true });
     const { share, qr, big, setBig } = this.invitation(room);
@@ -1449,7 +1787,7 @@ export class Online {
     const nearChips = choices([[true, 'Nearby and invited'], [false, 'Invited only']], value => { this.near.shows = value; send({ nearby: value }); });
     const group = (title, list, cls = 'chips') => h('div', { class: cls, role: 'group', 'aria-label': title }, buttons(list));
     const cupsBox = h('div', { class: 'cup-choice' }, group('Cup', cupCards, 'ol-cups'), route);
-    const lvBox = group('CPU difficulty', lvChips, 'chips lv');
+    const lvBox = group('AI difficulty', lvChips, 'chips lv');
     const nearHint = h('p');
     const mark = () => {
       const r = R();
@@ -1472,7 +1810,7 @@ export class Online {
           h('section', {}, sectionTitle('people', 'Who can join'), group('Who can join', nearChips), nearHint)),
         h('div', { class: 'rule-column' },
           h('section', {}, sectionTitle('speed', 'Engine class'), group('Engine class', ccCards, 'cards ol-cc')),
-          h('section', {}, h('div', { class: 'cpu-row' }, sectionTitle('cpu', 'CPU racers'), group('CPU racers', cpuChips)), lvBox),
+          h('section', {}, h('div', { class: 'cpu-row' }, sectionTitle('cpu', 'AI racers'), group('AI racers', cpuChips)), lvBox),
           M.btn('Done', () => M.back(), { cls: 'go', back: true }))));
     mark();
     modeChips[R().mode === 'cup' ? 1 : 0][1].dataset.default = '';
@@ -1480,9 +1818,37 @@ export class Online {
   }
 
   /** Track pick: everyone's picks as color chips on the cards, a countdown, then the roulette. */
+  sharedTracks() {
+    const M=this.menus, room=this.room;
+    const shared=M.s_tracks(), grid=shared.el.querySelectorAll('.card.track'), head=shared.el.querySelector('.menu-head p');
+    shared.el.classList.add('screen-tracks','pr-shared');
+    const prior=room.highlight || this.app.save.data.last.track;
+    let moving=false;
+    const mark = id => {
+      const b=grid[TRACKS.findIndex(t=>t.id===id)];
+      if (!b || b===M.focusEl) return;
+      this.room.highlight=id; moving=true; M.focus(b,false); moving=false;
+    };
+    grid.forEach((b,i)=>{
+      b.toggleAttribute('data-default',TRACKS[i].id===prior);
+      b.addEventListener('menufocus',()=>{
+        head.textContent=drivers(this.room).length>1 ? 'Anyone here can pick the track.' : TRACKS[i].tagline;
+        if(!moving && this.room.phase==='track' && this.room.highlight!==TRACKS[i].id) {
+          this.room.highlight=TRACKS[i].id;
+          this.conn.send({t:'highlight',id:TRACKS[i].id});
+        }
+      });
+    });
+    return {el:shared.el,highlight:mark,onRoom:r=>{if(multiScreen(r)) this.show('onlineTrack'); else refreshPeople(M,shared.el);},
+      onBack:()=>{this.conn.send({t:'back'});return false;}};
+  }
+
   s_onlineTrack() {
     const M = this.menus, room = this.room;
     if (!room) return this.s_online();
+    if (room.unified && !multiScreen(room)) return this.sharedTracks();
+    const locals = r => drivers(r).filter(m => localSeat(this,m));
+    const turn = r => locals(r).find(m => !m.track) || locals(r).at(-1);
     const pub = room.public, line = 'Each vote gives its track one chance in the roulette.';
     const head = M.header('Vote for a track', line), sub = head.querySelector('p');
     this.placePill(head);
@@ -1492,7 +1858,15 @@ export class Online {
     const ids = pub ? (room.offer || []).filter(id => TRACK_BY_ID[id]) : TRACKS.map(t => t.id);
     const cards = new Map();
     let rolling = false;
-    const pick = id => { if (rolling) return; const me = this.mine(), was = me?.track; if (me) me.track = id; this.chosen.track = { id, was, code: this.room.code, at: performance.now() }; mark(this.room); tick(); this.conn.send({ t: 'track', id }); };
+    const pick = id => {
+      if (rolling) return;
+      if (room.unified) {
+        const p=turn(this.room);
+        if (!p || p.track) return;
+        p.track=id; mark(this.room); tick();
+        this.conn.send({t:'track',pick:'vote',id,local:p.local || undefined}); return;
+      }
+      const me = this.mine(), was = me?.track; if (me) me.track = id; this.chosen.track = { id, was, code: this.room.code, at: performance.now() }; mark(this.room); tick(); this.conn.send({ t: 'track', id }); };
     const card = (id, name, { kids, ...thumb }) => {
       const dots = h('span', { class: 'ol-dots' });
       const b = h('button', { class: 'card track', 'data-f': true, onclick: () => pick(id) }, h('div', thumb, kids, dots), h('h2', {}, name));
@@ -1501,17 +1875,30 @@ export class Online {
     const list = ids.map(id => { const t = TRACK_BY_ID[id]; return card(id, t.name, { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '', kids: !t.thumb && h('span', {}, t.name[0]) }); });
     list.push(card('random', 'Random', { class: 'track-thumb ol-random', kids: [h('b', {}, '?'), h('small', {}, 'Let the market decide.')] }));
     const grid = h('div', { class: 'cards tracks ' + (pub ? 'ol-vote' : 'many ol-all') }, list);
+    if (room.unified) grid.classList.add('pr-vote');
+    const progress = room.unified ? voteProgress(this, grid, head.querySelector('h1')) : null;
     const mark = r => {
-      const me = this.mine(r);
+      const me = r.unified ? turn(r) : this.mine(r);
       for (const [id, { b, dots }] of cards) {
-        dots.replaceChildren(...r.members.filter(m => m.connected && m.track === id).map(m => h('i', { style: `--pc:${this.colorOf(m.id, r)}` })));
+        dots.replaceChildren(...r.members.filter(m => m.connected && m.track === id).map(m => {
+          const face = r.unified && RACER_BY_ID[m.racer];
+          return h('i', {style:'--pc:' + this.colorOf(m.id,r)}, face &&
+            h('img', {src:face.portrait, alt:'', title:this.nameOf(m.id,r)}));
+        }));
         selected(b, me?.track === id);
       }
     };
     const tick = () => {
       const r = this.room, left = !rolling && !this.bye && r?.phase === 'track' && r.until ? r.until - this.now() : null;
-      count.textContent = left == null ? '' : clockText(left);
-      const late = left != null && left < LATE_MS && !this.mine(r)?.track, text = late ? 'You haven’t picked yet.' : line;
+      // Friends can browse at their own pace. The room starts its clock on
+      // the first ballot, but only the last 20 seconds need a countdown.
+      count.textContent = left == null || (r.unified && left > 20000) ? '' : clockText(left);
+      const p = r?.unified && turn(r);
+      const late = left != null && left < LATE_MS && !(r?.unified ? p?.track : this.mine(r)?.track);
+      let text = late ? 'You haven’t picked yet.' : line;
+      if (r?.unified) {
+        text = rolling ? 'Each pick gets one chance.' : progress.update(r, p, left);
+      }
       if (sub.textContent !== text) { sub.style.minHeight = late ? sub.offsetHeight + 'px' : ''; sub.textContent = text; }   // the shorter line takes the same room: no card moves under a finger
       head.classList.toggle('ol-late', late);
     };
@@ -1520,31 +1907,88 @@ export class Online {
     const mineNow = this.mine(room)?.track;
     if (mineNow && cards.has(mineNow)) cards.get(mineNow).b.dataset.default = '';
     let hopT = null;
-    /* the roulette: a highlight hops between the picked cards, slowing, and lands on the track the server chose */
+    // The server draws the ballot and resolves Random. Animate those two
+    // decisions separately, even if someone also voted for the final course.
     const roulette = (r, done) => {
-      rolling = true; mark(r); tick(); grid.classList.add('ol-rolling');
-      M.focusEl?.classList.remove('focus'); M.focusEl = null;
-      const win = cards.get(r.race.trackId)?.b || cards.get('random').b;
-      // One stop per ballot, including repeat picks. Light the individual vote as well as its card.
-      let pool = [...cards.values()].flatMap(({ b, dots }) => [...dots.children].map(dot => ({ b, dot })));
-      if (!pool.length) pool = [...cards.values()].map(({ b }) => ({ b }));
-      let i = Math.floor(Math.random() * pool.length), delay = 60, spent = 0;
-      const hop = () => {
-        for (const { b, dot } of pool) { b.classList.remove('ol-hop'); dot?.classList.remove('ol-ballot'); }
-        if (spent >= 2100) { win.classList.add('ol-hop', 'ol-won'); this.app.audio?.ui('select'); hopT = setTimeout(done, 700); return; }
-        const { b, dot } = pool[i++ % pool.length];
-        b.classList.add('ol-hop'); dot?.classList.add('ol-ballot');
-        this.app.audio?.ui('move');
-        spent += delay; delay *= 1.14; hopT = setTimeout(hop, delay);
+      rolling = true;
+      clearInterval(timer);
+      progress?.close();
+      mark(r);
+      const heading = head.querySelector('h1');
+      heading.textContent = 'Track draw';
+      sub.textContent = 'Each pick gets one chance.';
+      count.textContent = '';
+      grid.inert = true;
+      grid.classList.add('ol-rolling');
+      M.focus(null, false);
+      const random = cards.get('random'), win = cards.get(r.race.trackId) || random;
+      const courses = [...cards.values()].filter(card => card !== random);
+      const tickets = [...cards.values()].flatMap(({ b, dots }) => [...dots.children].map(dot => ({ b, dot })));
+      const surprise = win !== random && random.dots.childElementCount &&
+        (r.race.randomPick ?? !win.dots.childElementCount);
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      for (const { b, dots } of cards.values()) {
+        selected(b, false);
+        b.classList.toggle('ol-out', tickets.length > 0 && !dots.childElementCount);
+      }
+      let lit;
+      const light = card => {
+        lit?.b.classList.remove('ol-hop');
+        lit?.dot?.classList.remove('ol-ballot');
+        lit = card;
+        card.b.classList.add('ol-hop');
+        card.dot?.classList.add('ol-ballot');
       };
-      hop();
+      const finish = () => {
+        light(win);
+        win.b.classList.add('ol-won');
+        sub.textContent = TRACK_BY_ID[r.race.trackId]?.name || 'Random';
+        this.app.audio?.ui('select');
+        hopT = setTimeout(done, 800);
+      };
+      // Stop one step before the target so the last hop is the reveal.
+      const spin = (pool, target, steps, next) => {
+        if (reduced || pool.length < 2) {
+          light(target);
+          hopT = setTimeout(next, 550);
+          return;
+        }
+        let i = 0;
+        const start = pool.indexOf(target) + pool.length - (steps % pool.length);
+        const hop = () => {
+          if (i === steps) return next();
+          light(pool[(start + i) % pool.length]);
+          this.app.audio?.ui('move');
+          hopT = setTimeout(hop, 54 + 143 * (i++ / steps) ** 2);
+        };
+        hop();
+      };
+      const land = () => {
+        if (!surprise) return finish();
+        light(random);
+        random.b.classList.add('ol-mystery');
+        heading.textContent = 'Random!';
+        sub.textContent = 'Which track?';
+        this.app.audio?.ui('start');
+        hopT = setTimeout(() => {
+          random.b.classList.remove('ol-mystery');
+          random.b.classList.add('ol-out');
+          for (const { b } of courses) b.classList.remove('ol-out');
+          spin(courses, win, 9, finish);
+        }, 590);
+      };
+      const pool = tickets.length ? tickets : courses;
+      const target = pool.find(card => card.b === (surprise ? random : win).b);
+      if (!target) return finish();
+      spin(pool, target, surprise ? 10 : 19, land);
     };
-    const el = h('div', {}, head, grid);
+    const el = h('div', {}, head, grid, progress && progress.el);
     const onRoom = r => {
       if (rolling) return;
+      if (r.unified && !multiScreen(r)) { this.show('onlineTrack'); return; }
       mark(r); tick();
     };
-    return { el, noteAt: sub.parentElement, onRoom, roulette, onClose: () => { this.placePill(); clearInterval(timer); clearTimeout(hopT); }, onBack: () => { if (rolling) return false; this.leaveRoom(); } };
+    return { el, noteAt: sub.parentElement, onRoom, roulette, onOpen:tick, onClose: () => { progress?.close(); this.placePill(); clearInterval(timer); clearTimeout(hopT); }, onBack: () => { if (rolling) return false; if (room.unified) { this.conn.send({t:'back'}); return false; } this.leaveRoom(); } };
   }
 
   /** Results: the server's finishing order; in a public room, everyone's valuation change and your own card. */
@@ -1554,13 +1998,16 @@ export class Online {
     const pub = room.public, cs = room.cupState, inCup = room.rules.mode === 'cup' && !!cs, track = TRACK_BY_ID[last.trackId];
     const results = listOf(last.results).sort((a, b) => a.rank - b.rank);
     const rows = results.map((r, i) => {
-      const racer = RACER_BY_ID[r.racer], me = !room.watching && r.member && r.member === this.you;
-      const name = racer?.name || r.racer, who = r.member ? this.nameOf(r.member, room) : 'CPU', [first, second] = r.member && !pub ? [who, name] : [name, who];   // friends by their own name first
+      const racer = RACER_BY_ID[r.racer];
+      const tag = room.unified ? driverTag(this, room, room.members.find(m => m.id === r.member))
+        : !room.watching && r.member && r.member === this.you ? 'you' : '';
+      const me = !!tag;
+      const name = racer?.name || r.racer, who = r.member ? this.nameOf(r.member, room) : 'AI', [first, second] = r.member && !pub ? [who, name] : [name, who];   // friends by their own name first
       const time = r.estimated || r.time == null ? h('span', { class: 'res-time dnf' }, h('b', {}, 'DNF')) : h('span', { class: 'res-time' }, fmtTime(r.time));
       const delta = pub && r.member && r.before != null && r.after != null ? r.after - r.before : null;
-      return h('div', { class: 'res-row' + (me ? ' me' : '') + (r.estimated ? ' dnf' : ''), style: `--d:${i * 70}ms;--rc:${hex(racer?.color || 0xffffff)}` + (me ? `;--pc:${this.colorOf(r.member, room)}` : '') },
+      return h('div', { class: 'res-row' + (me ? ' me' : '') + (r.estimated ? ' dnf' : ''), style: `--d:${i * 70}ms;--rc:${hex(racer?.color || 0xffffff)}` + (me || room.unified && r.member ? `;--pc:${this.colorOf(r.member, room)}` : '') },
         h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: racer?.portrait, alt: '' }),
-        h('span', { class: 'res-name' }, first, h('small', {}, second + (me ? ' (you)' : ''))),
+        h('span', { class: 'res-name' }, first, h('small', {}, second + (tag ? ' (' + tag + ')' : ''))),
         time,
         inCup && h('span', { class: 'res-pts' }, `+${r.points}`), inCup && h('span', { class: 'res-total' }, String(cs.totals?.[r.racer] ?? r.points)),
         pub && h('span', { class: 'ol-delta' + (delta > 0 ? ' up' : delta < 0 ? ' down' : '') }, delta == null ? '' : fmtMoneyChange(delta)));
@@ -1579,16 +2026,17 @@ export class Online {
     }
     const lastOfCup = inCup && cs.index >= cs.tracks.length - 1;
     const next = M.btn(room.watching ? 'Race next' : lastOfCup ? 'See final standings' : 'Next race', () => {
-      if (room.watching) { this.join(room.code); return; }
+      if (room.watching) { if(room.unified) this.preview(room.code); else this.join(room.code); return; }
+      if (room.unified) { this.conn.send({t:'ready'}); return; }
       if (this.mine()?.ready) return; this.conn.send({ t: 'ready' }); const me = this.mine(); if (me) me.ready = true; update(this.room); }, { cls: 'go', def: true, sub: '0:00' });
     const display = this.screenButton();
     const nextLabel = next.querySelector('.btn-label'), nextSub = next.querySelector('.btn-sub');
     nextSub.hidden = true;
-    const leave = M.btn(room.watching ? 'Stop watching' : 'Leave', () => { this.leaveRoom(); this.toScene(() => this.show('online')); });
+    const leave = M.btn(room.watching ? 'Stop watching' : 'Leave', () => this.leaveRace());
     const update = r => {
       display.update(r);
       if (r.watching) {
-        next.hidden = r.full ?? r.members.length >= (r.capacity || 8);
+        next.hidden = r.unified ? noSeat(r) : r.full ?? r.members.length >= (r.capacity || 8);
         next.toggleAttribute('data-default', !next.hidden);
         leave.toggleAttribute('data-default', next.hidden);
         if (next.hidden && M.focusEl === next) M.focus(leave, false);
@@ -1605,8 +2053,10 @@ export class Online {
       h('h1', {}, track?.name || ''), room.watching && !inCup && h('p', { class: 'res-sub' }, 'Watching · Stay for the next race'), inCup && h('p', { class: 'res-sub' }, `${CUP_BY_ID[room.rules.cup]?.name || 'Cup'} · Race ${cs.index + 1} of ${cs.tracks.length}`),
       h('div', { class: 'ol-res-body' }, card, h('div', { class: 'res-table ol-table' + (inCup ? ' cup' : '') + (pub ? ' pub' : '') }, rows)),
       h('div', { class: 'foot' }, next, display.button, leave)), el = h('div', { class: 'screen-results' }, panel);
-    update(room); this.placeNote(panel);
-    return { el, noteAt: panel, onRoom: update, onError: msg => { nextLabel.textContent = msg; }, onClose: () => clearInterval(timer), onBack: () => false };
+    const finish = room.unified && !room.watching ? privateFinish(this,panel,leave,next) : null;
+    const refresh = r => { if (finish) finish(r); else update(r); };
+    refresh(room); this.placeNote(panel);
+    return { el, noteAt: panel, onRoom: refresh, onError: msg => { nextLabel.textContent = msg; }, onClose: () => clearInterval(timer), onBack: () => false };
   }
 
   /** Rich List: everyone who has raced in public, by valuation, or by this week's gain. */
@@ -1649,7 +2099,7 @@ export class Online {
     const M = this.menus, A = this.app, lost = A.padNotice(), room = this.room;
     const def = TRACK_BY_ID[A.session?.config?.trackId];
     const driving = A.session?.race.players.some(k => !k.finished);   // the race goes on behind the menu, with a stand-in at the wheel
-    const viewer = !A.session?.race.players.length;
+    const viewer = !A.session?.race.players.length && !this.mine()?.displayOnly;
     const leave = M.btn(viewer ? 'Stop watching' : 'Leave race', () => this.leaveRace(), { cls: 'danger', sub: room?.public && driving ? 'Leaving counts as last place.' : null });
     const el = h('div', { class: 'screen-pause' }, h('div', { class: 'panel narrow' + (lost ? ' notice' : '') },
       lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), M.btn('Resume', () => A.resume(), { def: true, cls: 'go' })]   // a controller dropped out (#353): the race goes on

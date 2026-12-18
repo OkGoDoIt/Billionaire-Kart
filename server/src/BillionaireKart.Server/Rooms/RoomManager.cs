@@ -137,6 +137,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         {
             conn.Close(WebSocketCloseStatus.NormalClosure, "");
             Connections.TryRemove(new KeyValuePair<Guid, Connection>(player.Id, conn));
+            if (conn.Knocked is { } requested)
+                await WithRoom(requested, r => { r.CancelKnock(conn); return Task.CompletedTask; });
             if (conn.Watching is { } watched)
                 await WithRoom(watched, r => { r.StopWatching(conn); return Task.CompletedTask; });
             if (MemberOf.TryGetValue(player.Id, out var room))
@@ -234,7 +236,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             if (MemberOf.TryGetValue(id, out var held))
                 await WithRoom(held, async r =>
                 {
-                    back = r.Version == conn.Version || (r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Member == id));
+                    // A display can drive local karts even when it has given up its primary seat.
+                    back = r.Version == conn.Version || (r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Device == id));
                     // their seat is in a room whose version this copy of the game can never have
                     if (!back && Version.Runs(conn.Version) && !r.CanSeat(conn)) await r.LeaveAsync(id, now); else seatRuns = r.Version;
                 });
@@ -269,11 +272,25 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         }
 
         if (_draining && t is "create" or "join" or "find" or "watch") { SendBye(conn, now); return; }
-        if (conn.Watching is { } watched && t != "near")
+        if (t == "near") { await Nearby.HandleAsync(this, conn, msg, now); return; }
+        if (t == "preview")
+        {
+            var requested = Str(msg, "code")?.Trim().ToUpperInvariant();
+            if (requested != null && Rooms.TryGetValue(requested, out var preview))
+                await WithRoom(preview, r => { r.Preview(conn, now); return Task.CompletedTask; });
+            else
+            {
+                bool controller;
+                lock (_codeGate) controller = requested != null && _controllerCodes.Contains(requested);
+                conn.SendText(controller ? """{"t":"err","code":"controller"}""" : """{"t":"err","code":"no_room"}""");
+            }
+            return;
+        }
+        if (conn.Watching is { } watched)
         {
             await WithRoom(watched, r =>
             {
-                if (r.WatcherCommand(conn, t, Str(msg, "code")?.Trim().ToUpperInvariant(), Str(msg, "name"), now) is { } error)
+                if (r.WatcherCommand(conn, t, Str(msg, "code")?.Trim().ToUpperInvariant(), Str(msg, "name"), now, msg) is { } error)
                     conn.SendText($$"""{"t":"err","code":"{{error}}"}""");
                 return Task.CompletedTask;
             });
@@ -295,10 +312,10 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         switch (t)
         {
             case "hello": return;
-            case "create": await CreateAsync(conn, Str(msg, "party"), Str(msg, "name"), Flag(msg, "nearby") ?? true, now); return;
+            case "create": await CreateAsync(conn, Str(msg, "party"), Str(msg, "name"), Flag(msg, "nearby") ?? true, now, msg); return;
             case "join":
                 var code = msg.TryGetProperty("code", out var cdp) && cdp.ValueKind == JsonValueKind.String ? cdp.GetString() : null;
-                await JoinAsync(conn, code, Str(msg, "name"), now);
+                await JoinAsync(conn, code, Str(msg, "name"), now, msg);
                 return;
             case "find":
                 if (conn.Moves == Moves.Any && Flag(msg, "stay") == true)   // it could not load a kept version: no more of those
@@ -309,26 +326,27 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 await FindAsync(conn, now);
                 return;
             case "leave": await LeaveCurrentAsync(id, now); return;
-            case "near":   // Nearby.cs
-                if (Flag(msg, "look") is bool look) { conn.LooksNear = look; conn.NearTold = null; if (look) await Nearby.TellAsync(this, conn, now); }
-                if (Flag(msg, "show") is bool show && MemberOf.TryGetValue(id, out var shown))
-                    await WithRoom(shown, r => { r.ShowNear(conn, show); return Task.CompletedTask; });
-                return;
         }
 
         if (!MemberOf.TryGetValue(id, out var room)) { conn.SendText("""{"t":"err","code":"no_room"}"""); return; }
         await WithRoom(room, async r =>
         {
+            if (r.Find(id)?.Conn != conn) return;
             r.Touch(id, now);
+            var driver = r.DriverOn(id, Str(msg, "local"));
             switch (t)
             {
-                case "screen": r.SetScreen(id, Str(msg, "id")); break;
-                case "racer": r.SetRacer(id, Str(msg, "id")); break;
+                case "local": r.LocalDriver(conn, msg, now); break;
+                case "honk": r.Honk(id, now); break;
+                case "highlight": r.HighlightTrack(id, Str(msg, "id")); break;
+                case "back": r.Back(id); break;
+                case "screen": r.SetScreen(id, Str(msg, "id"), Str(msg, "racer")); break;
+                case "racer": if (driver.HasValue) r.SetRacer(driver.Value, Str(msg, "id")); break;
                 case "name": r.SetName(id, msg.TryGetProperty("name", out var nm) ? nm : default); break;
                 case "rules": r.SetRules(id, msg.TryGetProperty("rules", out var rl) ? rl : default); break;
                 case "start": r.Start(id, now); break;
-                case "track": await r.PickTrackAsync(id, Str(msg, "id"), now); break;
-                case "ready": await r.ReadyAsync(id, now); break;
+                case "track": if (driver.HasValue) await r.PickTrackAsync(driver.Value, Str(msg, "id"), now, Str(msg, "pick")); break;
+                case "ready": await r.ReadyAsync(id, now, Flag(msg, "replay") == true); break;
                 case "loaded": r.SendKarts(id, msg.TryGetProperty("showing", out var live) && live.ValueKind == JsonValueKind.True); break;
                 case "away":
                     if (msg.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False) r.SetAway(id, on.GetBoolean());
@@ -348,11 +366,11 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         });
     }
 
-    static bool? Flag(JsonElement msg, string name) =>
-        msg.TryGetProperty(name, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False ? p.GetBoolean() : null;
+    internal static bool? Flag(JsonElement msg, string name) =>
+        msg.ValueKind == JsonValueKind.Object && msg.TryGetProperty(name, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False ? p.GetBoolean() : null;
 
-    static string? Str(JsonElement msg, string name) =>
-        msg.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+    internal static string? Str(JsonElement msg, string name) =>
+        msg.ValueKind == JsonValueKind.Object && msg.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 
     bool IsCurrent(Connection c) => Version.Current is not { } now || now == c.Version;
     bool CanFind(Connection c) => Version.Runs(c.Version) && (c.Moves != Moves.Current || IsCurrent(c));
@@ -386,7 +404,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         if (MemberOf.TryGetValue(id, out var room)) await WithRoom(room, r => r.LeaveAsync(id, now));
     }
 
-    Room? NewRoom(bool isPublic, long now, string? party = null, Guid? partyBy = null)
+    Room? NewRoom(bool isPublic, long now, string? party = null, Guid? partyBy = null, bool unified = false)
     {
         if (Rooms.Count >= Settings.Current.MaxRooms) return null;
         for (int tries = 0; tries < 1000; tries++)
@@ -395,7 +413,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             {
                 for (int i = 0; i < span.Length; i++) span[i] = Wire.RoomCodeLetters[Random.Shared.Next(Wire.RoomCodeLetters.Length)];
             });
-            var room = new Room(code, isPublic, this, now) { Party = party, PartyBy = party == null ? null : partyBy };
+            var room = new Room(code, isPublic, this, now) { Unified = !isPublic && unified, Party = party, PartyBy = party == null ? null : partyBy };
             room.Setup();
             lock (_codeGate) if (!_controllerCodes.Contains(code) && Rooms.TryAdd(code, room)) return room;
         }
@@ -405,31 +423,31 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
     /// <summary>The rooms one player may have open for parties at a time. More than anyone needs: only a script makes them.</summary>
     const int PartiesPerPlayer = 5;
 
-    async Task CreateAsync(Connection conn, string? party, string? name, bool nearby, long now)
+    async Task CreateAsync(Connection conn, string? party, string? name, bool nearby, long now, JsonElement msg)
     {
         // Everyone in a party that Apple's Games app began comes with the same code: the first opens the room, the rest join it.
         if (party != null && !(PartyCode().IsMatch(party) && party.Length % 2 == 1 && party[party.Length / 2] == '-')) party = null;
-        if (party == null) { await OpenAsync(conn, null, name, nearby, now); return; }
+        if (party == null) { await OpenAsync(conn, null, name, nearby, now, msg); return; }
         await _partyGate.WaitAsync();
         try
         {
-            if (Rooms.Values.FirstOrDefault(r => r.Party == party && !r.Closed) is { } open) await JoinAsync(conn, open.Code, name, now);
+            if (Rooms.Values.FirstOrDefault(r => r.Party == party && !r.Closed) is { } open) await JoinAsync(conn, open.Code, name, now, msg);
             else if (Rooms.Values.Count(r => r.PartyBy == conn.PlayerId) >= PartiesPerPlayer) conn.SendText("""{"t":"err","code":"rate"}""");
-            else await OpenAsync(conn, party, name, nearby, now);
+            else await OpenAsync(conn, party, name, nearby, now, msg);
         }
         finally { _partyGate.Release(); }
     }
 
-    async Task OpenAsync(Connection conn, string? party, string? name, bool nearby, long now)
+    async Task OpenAsync(Connection conn, string? party, string? name, bool nearby, long now, JsonElement msg)
     {
         await LeaveCurrentAsync(conn.PlayerId, now);
-        var room = NewRoom(false, now, party, conn.PlayerId);
+        var room = NewRoom(false, now, party, conn.PlayerId, Flag(msg, "unified") == true);
         if (room == null) { conn.SendText("""{"t":"err","code":"full"}"""); return; }
         Log.LogInformation("Room {Room} created by {PlayerId}", room.Code, conn.PlayerId);
         await WithRoom(room, r =>
         {
-            r.Rules.Nearby = nearby;
-            r.Join(conn.Player, conn, now, name);
+            r.Rules.Nearby = !r.Unified && nearby;   // unified devices opt in individually with near.show
+            r.Join(conn.Player, conn, now, name, request: msg);
             return Task.CompletedTask;
         });
     }
@@ -439,16 +457,16 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
     [GeneratedRegex("^[0-9CFGHJMPQRVWX]{2,6}-[0-9CFGHJMPQRVWX]{2,6}$")]
     private static partial Regex PartyCode();
 
-    async Task JoinAsync(Connection conn, string? code, string? name, long now)
+    async Task JoinAsync(Connection conn, string? code, string? name, long now, JsonElement msg)
     {
         code = code?.Trim().ToUpperInvariant();
         if (code == null || !Rooms.TryGetValue(code, out var room)) { conn.SendText("""{"t":"err","code":"no_room"}"""); return; }
         string? err = null;
-        await WithRoom(room, r => { err = !r.CanSeat(conn) ? "version" : r.Find(conn.PlayerId) == null && r.IsFull(now) ? "full" : null; return Task.CompletedTask; });   // asked first, so nobody loses their own room over it
+        await WithRoom(room, r => { err = r.Admission(conn, msg, now, out _); return Task.CompletedTask; });   // asked first, so nobody loses their own room over it
         if (err == null)
         {
             if (MemberOf.TryGetValue(conn.PlayerId, out var current) && current != room) await LeaveCurrentAsync(conn.PlayerId, now);
-            await WithRoom(room, r => { err = r.Join(conn.Player, conn, now, name); return Task.CompletedTask; });
+            await WithRoom(room, r => { err = r.Join(conn.Player, conn, now, name, request: msg); return Task.CompletedTask; });
         }
         if (err == "version" && !conn.SaidMoves) err = "no_room";   // a page from before this code would say nothing at all
         if (err != null) conn.SendText($$"""{"t":"err","code":"{{err}}"}""");

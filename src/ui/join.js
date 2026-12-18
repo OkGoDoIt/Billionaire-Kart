@@ -36,7 +36,7 @@ export function pairScreen(M, h) {
       A.audio?.ui('select'); M.reset('main'); return;
     }
     p.show(p.link === 'on'); showCode(code, p.link === 'on' && p);
-    say.textContent = p.link === 'on' ? 'Scan with your camera or enter the code in Phone controllers.' :
+    say.textContent = p.link === 'on' ? 'Scan with your camera or enter the code in Join a race.' :
       p.link === 'opening' ? 'Connecting…' : 'Can’t connect. Check your connection.';
   };
   return { el, onOpen() {
@@ -135,7 +135,7 @@ export function joinScreen(M, h, colors, { cup = null, icon } = {}) {
     say.textContent = url ? `Scan to drive here${keys && `, or ${keys}`}.` : keys ? `On a keyboard, ${keys}.` : ' '; say.hidden = full;
     const how = !url ? 'Press a button to join' : remote() ? 'Scan the code' : 'Scan the code or press a button';
     t.seats(Array.from({ length: places }, (_, i) => (f.devices[i] ? { racer: f.racers[i], device: f.devices[i], name: seatName(A, i),
-      ...(phones()?.nameOf(f.devices[i]) ? {} : { pencil: icon('edit'), edit: () => M.open('localName', { seat:i }) }) }
+      ...(phones()?.nameOf(f.devices[i]) ? {} : { pencil: icon('edit'), edit: () => M.open(f.privatePlay && !P.communicationRestricted ? 'privateName' : 'localName', { seat:i, tag:'P' + (i + 1) }) }) }
       : { next: i === open, name: cup && ((!P.communicationRestricted && cup.names[i]) || seatName(A, i)), note: i !== open || (remote() && !url) ? (cup ? '' : 'Open') : how })));
     if (touch) {
       const i = f.devices.indexOf('touch');
@@ -176,7 +176,7 @@ export function joinScreen(M, h, colors, { cup = null, icon } = {}) {
   const onPads = A.input.onPads;
   A.input.onPads = () => { onPads?.(); sync(); };
   return {
-    el,
+    el, onNamesChanged: draw,
     onOpen() {
       // with only a remote there is nothing to press until somebody is in. On Back, its Select would leave, and end the code
       if (remote() && !count()) { M.focus(null, false); document.activeElement?.blur(); } else M.focus(head.querySelector('.back'), false);
@@ -212,7 +212,7 @@ function leavePhones(A) {
 
 /** Into a game that is under way (App.canAddPhone), from its pause menu and its results: the code, who plays, and who will. */
 export function addPhoneScreen(M, h, colors) {
-  const A = M.app, f = A.flow, phones = () => A.input.phones, t = table(h, colors);
+  const A = M.app, f = A.flow, phones = () => A.input.phones, places = A.localCapacity, t = table(h, colors, places);
   const done = M.btn('Done', () => M.back(), { cls: 'go', def: true, back: true }), foot = h('div', { class: 'pj-foot' }, done);
   const head = M.header('Join with a phone', ' '), say = head.querySelector('p'), el = h('div', {}, head, t.el, foot);
   head.classList.add('pj-head');
@@ -222,17 +222,17 @@ export function addPhoneScreen(M, h, colors) {
   const draw = () => {
     if (M.screen?.el !== el) return;
     const p = phones(), coming = p?.waiting() || [], seats = f.racers.map((racer, i) => ({ racer, device: held(i), name: seatName(A, i) }));
-    for (const s of coming) if (seats.length < 4) seats.push({ racer: s.racer, device: s.device, name: p.nameOf(s.device) || seatName(A, seats.length) });
-    p?.limit(Math.max(0, 4 - seats.length + p.ids().length));
-    const url = t.code(p, seats.length < 4), names = coming.map(s => p.nameOf(s.device) || `Player ${p._number(s)}`), list = names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
+    for (const s of coming) if (seats.length < places) seats.push({ racer: s.racer, device: s.device, name: p.nameOf(s.device) || seatName(A, seats.length) });
+    p?.limit(Math.max(0, places - seats.length + p.ids().length));
+    const url = t.code(p, seats.length < places), names = coming.map(s => p.nameOf(s.device) || `Player ${p._number(s)}`), list = names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
     say.textContent = names.length ? `${list} will be in the next race.` : url ? 'Point your phone’s camera at the code.' : ' ';
     foot.classList.toggle('mid', !url);
-    t.seats([0, 1, 2, 3].map(i => seats[i] || { next: i === seats.length, note: i === seats.length && url ? 'Scan the code' : 'Open' }));
+    t.seats(Array.from({ length: places }, (_, i) => seats[i] || { next: i === seats.length, note: i === seats.length && url ? 'Scan the code' : 'Open' }));
     if (was >= 0 && coming.length > was) A.audio?.ui('select');
     was = coming.length;
   };
   return {
-    el, onLayout: () => { for (const b of t.el.querySelectorAll('.pj-name')) fitName(b); },
+    el, onNamesChanged: draw, onLayout: () => { for (const b of t.el.querySelectorAll('.pj-name')) fitName(b); },
     onOpen() { draw(); A.openPhones().then(p => { if (M.screen?.el === el) { p.onChange = draw; draw(); } }).catch(() => {}); },
     onClose: () => leavePhones(A),
   };

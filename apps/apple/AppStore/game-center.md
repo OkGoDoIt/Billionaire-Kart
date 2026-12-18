@@ -48,9 +48,9 @@ Needed: two iPhones or iPads (or one and a Mac) with system 26 or later, two App
 TestFlight, so that both sign in to the same Game Center. Check the room activity before testing invitations. Check the trial activity, board links, and challenge versions before testing challenges. The steps below call the devices A and B.
 
 **A room**
-1. A: open the game, then Online, Race with Friends. Check that A’s row uses the in-game handle or a name A chose in the game. The Game Center nickname must never appear automatically.
+1. A: choose **Quick Race**, then **Add players**. Check that A’s row uses the in-game handle or a name A chose in the game. The Game Center nickname must never appear automatically.
 2. A: **Invite friends**. Apple's sheet comes up over the room, with Race with Friends and its picture. Choose B.
-3. B: with the game **closed** (swiped away), tap the notification. The game starts and lands in A's room. Nothing is typed.
+3. B: with the game **closed** (swiped away), tap the notification. The game opens A’s room without asking for a code. Check that B’s kart is on B’s screen.
 4. B: leave the room, and stay on the main menu. A: invite again. B: tap. The game goes to the room at once.
 5. B: start a Quick Race. A: invite again. B: tap. The race is not thrown away, and the room opens after it.
 6. A: lock the phone for a minute, and come back. The room is still there, and Invite friends still works.

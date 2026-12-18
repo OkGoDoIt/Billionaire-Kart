@@ -37,7 +37,7 @@ public sealed class RoomNews : IHostedService, IDisposable
 
         public News Now()
         {
-            var news = new News(Room.Members.Count, Room.Phase == Phase.Race ? "racing" : Wire.Name(Room.Phase));
+            var news = new News(Room.DriverCount, Room.Phase == Phase.Race ? "racing" : Wire.Name(Room.Phase));
             if (player is not { } me || Room.Find(me) == null) return news;
             return news with { Last = new(Room.Came, Room.Latest is { } l && l != me ? Room.Find(l)?.Name : null), Capacity = Room.Capacity };
         }
@@ -102,7 +102,7 @@ public sealed class RoomNews : IHostedService, IDisposable
         await RoomManager.WithRoom(room, r =>
         {
             waiter = new Waiter(r, address, asked, onlyStart, wait, player);
-            news = waiter.Look() ?? (wait == TimeSpan.Zero || !onlyStart && r.Members.Count > members ? waiter.Now() : null);   // somebody came while the phone was on its way out
+            news = waiter.Look() ?? (wait == TimeSpan.Zero || !onlyStart && r.DriverCount > members ? waiter.Now() : null);   // somebody came while the phone was on its way out
             if (news != null) return Task.CompletedTask;
             lock (_waiting)
             {

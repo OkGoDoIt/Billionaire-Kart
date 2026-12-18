@@ -6,17 +6,25 @@ import { TRACKS } from '../content/tracks.js';
 /** Those that lead online, as Online#enter knows them. */
 const ONLINE = { friends: 'create', create: 'create', find: 'find', join: 'join', online: 'online' };
 
+/** Start a private Quick Race from a shortcut or a closed invitation. */
+export function startFriends(M) {
+  if (M.screen?.spec.name !== 'main') M.reset('main');
+  M.beginEvent('vs');
+  M.open('privateRoom');
+}
+
 /** Open what a link names, from the menus. `link` is what goLink gives: { go, room?, party?, track?, cc? }. */
 export function goTo(app, link) {
   const M = app.menus, { go } = link;
   if (/^online/.test(M.screen?.spec.name || '')) app.online?.exit();
+  if (ONLINE[go] === 'create' && !link.room && !link.party) return startFriends(M);
   if (M.screen?.spec.name !== 'main') M.reset('main');
   if (ONLINE[go]) { app.goOnline({ ...link, go: ONLINE[go] }); return; }
   if (go === 'cup') app.continueCup?.();   // the cup that was left half way; with none, the main menu is the place
   else if (go === 'howto' || go === 'options' || go === 'records') M.open(go);
   else if (go === 'items') { M.open('howto'); M.open('items'); }
   else if (go === 'pair') M.open(app.input.phones?.ids().length ? 'phoneOptions' : 'pair');
-  else if (go === 'gp' || go === 'quick') { app.flow = { mode: go === 'quick' ? 'vs' : 'gp', players: 1 }; M.open('players'); }
+  else if (go === 'gp' || go === 'quick') M.beginEvent(go === 'quick' ? 'vs' : 'gp');
   else if (go === 'trial') {
     const track = TRACKS.find(t => t.id === link.track)?.id;   // with a track: choose a racer, then race it, in the class named or the one last raced
     app.flow = { mode: 'timetrial', players: 1, devices: ['any'], ...(track && { track }), ...((track || link.cc) && { cc: link.cc || app.save.data.last.trialCc }) };

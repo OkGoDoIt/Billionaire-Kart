@@ -269,7 +269,13 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     {
         var (pid, visitors) = await WhoIs(id, player);
         Visits = await db.AnalyticsVisits.AsNoTracking().Where(x => visitors.Contains(x.VisitorId)).OrderByDescending(x => x.StartedAt).Take(1000).ToListAsync();
-        if (Visits.Count == 0) return NotFound();
+        if (Visits.Count == 0)
+        {
+            // A new player or one with diagnostics off can have an online record but no visits.
+            if (id == null && player is Guid known && await db.Players.AnyAsync(p => p.Id == known))
+                return RedirectToPage("/Admin/Players", new { playerId = known });
+            return NotFound();
+        }
         // A test-only profile remains accessible for review and undo.
         if (Visits.Any(v => !v.Automated)) Visits.RemoveAll(v => v.Automated);
         Visitor = id ?? Visits[0].VisitorId;
@@ -280,7 +286,8 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
 
         var ids = Visits.Select(v => v.Id).ToArray();
         Races = await db.Database.SqlQuery<RaceRow>($"""
-            SELECT r.visit_id AS "VisitId", r.at AS "At", r.track AS "Track", r.mode AS "Mode", r.online AS "Online", r.cc AS "Cc", r.level AS "Level", r.racer AS "Racer", r.controls AS "Controls",
+            SELECT r.visit_id AS "VisitId", r.at AS "At", r.track AS "Track", r.mode AS "Mode", r.online AS "Online", r.cc AS "Cc",
+                   CASE WHEN r.mode <> 'timetrial' AND coalesce(r.field > r.humans, true) THEN r.level END AS "Level", r.racer AS "Racer", r.controls AS "Controls",
                    r.outcome AS "Outcome", r.place AS "Place", r.seconds AS "Seconds", r.fps AS "Fps"
             FROM analytics_races r WHERE r.visit_id = ANY({ids}) ORDER BY r.at DESC LIMIT {MostRaces}
             """).ToListAsync();

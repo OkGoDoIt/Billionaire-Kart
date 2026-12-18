@@ -17,7 +17,7 @@
 /* Identical geometry in both states. Only the choices above and below the tile unfold. */
 .name-picker .editor {
   --step:clamp(82px,15dvh,156px); --lever:clamp(44px,6.6dvh,70px);
-  flex:1; min-height:250px; max-height:min(75dvh,calc(93 * var(--u)));
+  flex:1; min-height:250px; max-height:min(86dvh,calc(105 * var(--u)));
   display:grid; grid-template-rows:calc(var(--lever) + 12px) minmax(0,1fr) auto;
 }
 .name-picker .rail { min-width:0; }
@@ -80,7 +80,7 @@
 .name-picker .strip {
   position:absolute; inset:0; scroll-snap-type:y mandatory; overflow-x:hidden; overflow-y:auto;
   scrollbar-width:none; touch-action:pan-y; overscroll-behavior:contain;
-  mask-image:linear-gradient(transparent,#0009 18%,black 40%,black 60%,#0009 82%,transparent);
+  mask-image:linear-gradient(transparent,#000a 3%,black 37%,black 63%,#000a 97%,transparent);
 }
 .name-picker .strip::before, .name-picker .strip::after { content:''; display:block; height:calc((100% - var(--row)) / 2); }
 .name-picker .strip:focus-visible { outline-offset:-3px; border-radius:var(--corner); }
@@ -118,8 +118,10 @@
 @keyframes rn-tumble { from {transform:rotate(-180deg) scale(.85);} to {transform:none;} }
 @media (orientation:portrait) {
   .name-picker { --gap:clamp(9px,1.55dvh,17px); }
+  .name-picker .menu-head, .name-picker .editor { min-width:min(100%,320px); }
+  .name-picker .menu-head h1 { font-size:max(21px,4.4 * var(--u)); }
   .name-picker .plate { gap:calc(var(--gap)*.65); }
-  .name-picker .editor { --step:clamp(80px,13dvh,132px); max-height:calc(92 * var(--u)); }
+  .name-picker .editor { --step:clamp(80px,13dvh,132px); max-height:calc(106 * var(--u)); }
   .name-picker .plate .number { font-size:clamp(21px,4.05 * var(--u),42px); }
   .name-picker .plate .piece { font-size:clamp(22px,var(--u) * 4.4,46px); }
   .name-picker .controls .btn { min-height:clamp(52px,7.7dvh,82px); font-size:clamp(19px,3.1 * var(--u),34px); }
@@ -130,21 +132,27 @@
   .name-picker { --gap:8px; padding:calc(8px + var(--safe-t)) calc(16px + var(--safe-r)) calc(8px + var(--safe-b)) calc(16px + var(--safe-l)); }
   .name-picker .menu-head { height:44px; }
   .name-picker .menu-head h1 { font-size:28px; }
-  .name-picker .editor { --step:clamp(65px,21dvh,86px); display:grid; width:min(100%,990px); grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+  .name-picker .editor { --step:clamp(60px,20dvh,86px); max-height:none; display:grid; width:min(100%,990px); grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
     grid-template-rows:1fr calc(var(--lever) + 12px) auto 1fr; gap:14px; min-height:180px; }
   .name-picker .plate { grid-area:1 / 1 / 5 / 2; height:100%; gap:5px; }
   .name-picker .rail { grid-area:2 / 2; width:100%; }
   .name-picker .shifter { width:100%; }
   .name-picker .gear { font-size:clamp(13px,1.73vw,19px); gap:.3em; }
   .name-picker .controls { grid-area:3 / 2; }
-  .name-picker .controls .btn { min-height:48px; }
-  .name-picker .controls .btn { font-size:clamp(15px,2.1vw,21px); }
+  .name-picker .controls .btn { min-height:48px; font-size:clamp(15px,2.1vw,21px); }
+}
+/* Stack the two actions in narrow windows so the wheel keeps its height. */
+@media (orientation:landscape) and (max-width:499px) {
+  .name-picker { padding-inline:calc(8px + var(--safe-l)) calc(8px + var(--safe-r)); }
+  .name-picker .editor { gap:8px; grid-template-rows:1fr calc(var(--lever) + 12px) auto 1fr; }
+  .name-picker .controls { grid-template-columns:1fr; }
+  .name-picker .gear { padding:0; font-size:12px; }
 }
 @media(max-width:365px),(max-width:660px) and (orientation:landscape) {
   .name-picker .mini { width:1.1em; height:.76em; }
   .name-picker .gear { gap:.32em; font-size:14px; }
 }
-@media(max-width:660px) and (orientation:landscape) { .name-picker .gear { font-size:13px; } .name-picker .mini { display:none; } }
+@media(max-width:660px) and (orientation:landscape) { .name-picker .gear { font-size:clamp(12px,2.6vw,13px); } .name-picker .mini { display:none; } }
 
 .seat-edit.chip { margin-left:auto; font-size:clamp(13px,calc(var(--u)*1.9),32px); display:flex; align-items:center; gap:.5em; max-width:51%; min-height:44px; white-space:normal; text-wrap:balance; line-height:1.05; }
 .seat-edit .menu-icon { width:1em; height:1em; flex:none; }

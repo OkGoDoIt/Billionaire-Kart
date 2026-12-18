@@ -344,6 +344,27 @@ async function nameCases() {
   const plate = () => page.locator('.name-picker .piece').first().textContent();
   const click = id => page.locator('[data-id="' + id + '"]').click();
   await click('part-title');
+  // Splitting animates from a smaller scale. Check the actual text after it grows back to full size.
+  await page.setViewportSize({ width:390, height:844 });
+  await wait(page, 300);
+  await click('pair');
+  const fits = () => page.locator('.plate .chip span').evaluateAll(labels => labels.length === 3 && labels.every(label => {
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const text = range.getBoundingClientRect(), tile = label.parentElement.getBoundingClientRect();
+    return text.left >= tile.left + 4 && text.right <= tile.right - 4 && Math.abs(text.left + text.right - tile.left - tile.right) < 3;
+  }));
+  await wait(page, 320);
+  ok(await fits(), 'both words and the number keep centered side margins after the split animation');
+  await click('part-last');
+  await page.locator('.strip [role=option]').filter({ hasText: /^Billionaire$/ }).first().evaluate(row => row.click());
+  await wait(page, 160);
+  ok(await fits(), 'a long second word fits while scrolling');
+  await page.setViewportSize({ width:844, height:390 });
+  await wait(page, 300);
+  ok(await fits(), 'the selected words fit after rotation');
+  await click('title');
+  await wait(page, 300);
   const point = await page.locator('[aria-selected=true]').evaluate(el => {
     const r = el.nextElementSibling.firstElementChild.getBoundingClientRect();
     return [r.x + r.width / 2, r.y + r.height / 2];

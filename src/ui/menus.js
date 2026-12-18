@@ -239,7 +239,9 @@ export class Menus {
       // Back to this screen puts the focus where it was (the button that opened the next one), for every input alike
       // (never moved, the ring still marks the screen's own first choice, which may be another by then: a room's Start)
       const spec = this.screen.spec, at = this.focusEl === this.screen.first ? -1 : [...this.screen.el.querySelectorAll('[data-f]')].indexOf(this.focusEl);
-      if (at >= 0) spec.focusAt = at; else delete spec.focusAt;
+      // While a picker is open, connecting a device or changing a name can move Watch or Remove into this slot.
+      if (spec.name === 'privatePlayer') spec.focusCommand = this.focusEl?.dataset.command;
+      else if (at >= 0) spec.focusAt = at; else delete spec.focusAt;
       this.stack.push(spec);
     }
     this._mount({ name, params });
@@ -273,7 +275,9 @@ export class Menus {
     this.layer.appendChild(def.el); this.screen = def; this.focusEl = null;
     this.app.online?.near?.mountRequests(def);
     this._scrollHint(def);
-    const was = spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
+    const was = spec.focusCommand ? def.el.querySelector(`[data-f][data-command="${spec.focusCommand}"]`)
+      : spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
+    delete spec.focusCommand;
     delete spec.focusAt;
     const first = (was && !was.disabled && !was.hidden ? was : null) || def.el.querySelector('[data-f][data-default]') || def.el.querySelector('[data-f]:not(.back):not(:disabled)') || def.el.querySelector('.back');
     def.first = first === was ? null : first;

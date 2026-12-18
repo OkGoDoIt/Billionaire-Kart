@@ -726,7 +726,8 @@ export function inputScreen(M, { change } = {}) {
     // another driver's gas keys. A fresh pad can still confirm straight away.
     joinKey(d,key) { if (changing || !A.input.keyBinds[d]?.gas.includes(key) || taken(d)) return false; choose(d); return true; },
     onAction(a,d) {
-      if (changing && !M.focusEl?.hasAttribute('data-default')) return false;
+      // A spare pad claims itself on any device row. Configure and Back keep normal focus behavior.
+      if (changing && !M.focusEl?.hasAttribute('data-device')) return false;
       if (d?.startsWith('pad') && a === 'confirm' && !taken(d) && !blocked()) {
         choose(d); return true;
       }
@@ -780,7 +781,7 @@ export function playerScreen(M, {id,locked}) {
   const rename = M.btn('Change name', () => M.open('privateName', {seat, key:r && !main ? local : null, tag:p.tag}),
     {cls:'c1', icon:icon('edit'), command:'roomName'});
   const controls = M.btn('Change controls', () => M.open('privateInputs', {change:local}),
-    {cls:'c3', icon:icon('wheel'), sub:' '});
+    {cls:'c3', icon:icon('wheel'), sub:' ', command:'changeControls'});
   const screen = M.btn('Change screen', () => M.open('privateScreens'),
     {cls:'go', icon:icon('display'), sub:' ', command:'screens'});
   const watch = M.btn('Watch instead', () => O.switchToWatch(), {icon:icon('watch'), command:'watchOnly'});

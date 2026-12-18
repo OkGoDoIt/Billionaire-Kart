@@ -354,6 +354,8 @@ async function lateJoin() {
   await button(mac, /Change controls/i).click();
   await button(mac, /^Phone Nora$/i).click();
   await phone.waitForFunction(() => BK.app.online.room.members.some(m => m.local === 'p3' && m.name === 'Nora'));
+  assert.equal(await mac.evaluate(() => BK.app.menus.focusEl.dataset.command), 'changeControls',
+    'hiding Change name for a named phone keeps focus on Change controls, away from Remove player');
   await mac.evaluate(() => {
     const phones = BK.app.input.phones;
     phones._said(phones.testController, {name:'Noor'});
@@ -406,12 +408,24 @@ async function separatePhones() {
   await button(host, /^Gamepad 2$/i).waitFor();
   assert.deepEqual(await host.locator('[data-device][aria-pressed=true]').evaluateAll(bs => bs.map(b => b.dataset.device)),
     ['touch'], 'connecting more controllers keeps exactly one active input');
-  await button(host, /Configure gamepad 2/i).tap();
+  const confirmWithFirstPad = async option => {
+    await host.waitForFunction(() => !BK.app.wipe.active);
+    await button(host, option).evaluate(el => {
+      BK.app.menus.focus(el);
+      window.pads[0].buttons[0] = { pressed:true, value:1 };
+    });
+    await host.waitForFunction(() => BK.app.menus.screen.spec.name !== 'privateInputs');
+    await host.evaluate(() => { window.pads[0].buttons[0] = { pressed:false, value:0 }; });
+  };
+  await confirmWithFirstPad(/Configure gamepad 2/i);
   await host.locator('.pad-row').first().waitFor();
   await host.locator('.back').tap();
   assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['touch']);
   await button(host, /^Gamepad 2$/i).tap();
   assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['pad1']);
+  await button(host, /Change controls/i).tap();
+  await confirmWithFirstPad(/^Gamepad 2$/i);
+  assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['pad0'], 'a spare pad selects itself even with another pad focused');
   await button(host, /Change controls/i).tap();
   await button(host, /^Touch$/i).tap();
   assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['touch']);

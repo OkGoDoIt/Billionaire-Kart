@@ -145,7 +145,7 @@ for (const size of SIZES) {
       });
       O.room = {unified:true, code:'RQST', phase:'lobby', rules:{mode:'single'}, members};
       A.menus.open('privateRoom');
-      O.near.knock({ id:'friend', label:'Red Kart' });
+      O.near.knock({ id:'friend', label:'Jordan' });
     });
     await page.waitForTimeout(850);
     const list = page.locator('.pr-roster');
@@ -191,6 +191,48 @@ for (const size of SIZES) {
       });
     });
     if (!whole) fails.push('Players: long preset names break inside a word or require scrolling');
+
+    // Every distribution of up to eight drivers, changing which group is
+    // using this screen. Remote group order doesn't change the seat counts.
+    const layouts = await page.evaluate(() => {
+      const A = BK.app, O = A.online;
+      const groups = (n, max = 4) => n === 0 ? [[]] : Array.from({length:Math.min(n,max)}, (_,i) =>
+        groups(n-i-1,i+1).map(rest => [i+1,...rest])).flat();
+      const kinds = ['phone','iPad','Mac','TV','tablet','phone','PC','TV'];
+      const colors = ['Blue','Green','Gold','Red','Purple','Pink','Silver','Orange'];
+      const errors = [];
+      let count = 0;
+      for (let n = 1; n <= 8; n++) for (const seats of groups(n)) for (const here of new Set(seats)) {
+        const sizes = seats.slice();
+        sizes.splice(sizes.indexOf(here),1);
+        sizes.unshift(here);
+        const members = [];
+        for (const [i,size] of sizes.entries()) {
+          const screen = members.length + 1, kind = kinds[i];
+          for (let j=0; j<size; j++) {
+            const id = members.length + 1;
+            O.names.set(id, {name:'Driver ' + id});
+            members.push({id, screen, kind:j ? 'phone' : kind, racer:window.__content.RACERS[id-1].id,
+              connected:true, label:colors[i] + ' ' + kind});
+          }
+        }
+        O.room.members = members;
+        A.menus.screen.onRoom(O.room);
+        const roster = document.querySelector('.pr-roster');
+        const cards = [...roster.querySelectorAll('.pr-pane')];
+        const labels = roster.querySelectorAll('.pr-label.named');
+        const withIndividuals = sizes.some(n => n > 1) && sizes.slice(1).includes(1);
+        if (!!roster.querySelector('.pr-others') !== withIndividuals) errors.push('group ' + sizes.join('+'));
+        if (cards.length !== n || new Set(cards.map(c => c.dataset.id)).size !== n ||
+            labels.length !== sizes.filter(s => s > 1).length ||
+            roster.scrollWidth > roster.clientWidth + 1 || cards.some(c => c.scrollWidth > c.clientWidth + 1))
+          errors.push(sizes.join('+'));
+        count++;
+      }
+      return { count, errors };
+    });
+    if (layouts.errors.length) fails.push('Players: missing or overflowing seats in ' + layouts.errors.join(', '));
+    log.push('Players: checked ' + layouts.count + ' screen arrangements');
   }
   if (errors.length) fails.push(`${sizeName}: page errors: ${[...new Set(errors)].join(' | ')}`);
   await ctx.close();

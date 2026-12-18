@@ -347,10 +347,11 @@ export class App {
     import('../pad/app.js').then(m => { this.pad = m.showPad(this, code, close); }).catch(() => close());
     return true;
   }
+  get localCapacity() { return this.gp ? Math.min(4, this.flow.racers.length + this.gp.grid.length) : 4; }
   /** Somebody can still come into this game with a phone, for its next race: there is a place, and a next race to be in. */
   canAddPhone() {
     const f = this.flow, s = this.attract ? null : this.session;
-    return this.canPair() && !s?.net && !f.challenge && f.mode !== 'timetrial' && !!f.racers?.length && f.racers.length + (this.input.phones?.waiting().length || 0) < 4;
+    return this.canPair() && !s?.net && !f.challenge && f.mode !== 'timetrial' && !!f.racers?.length && f.racers.length + (this.input.phones?.waiting().length || 0) < this.localCapacity;
   }
   /** A phone can supply a private name. Otherwise use the local preset in split screen and leave solo as You. */
   playerName(i) {
@@ -639,6 +640,7 @@ export class App {
     const M = this.menus, n = c.racers.length;
     if (M.screen?.spec.name === 'title') M.reset('main');
     this.flow = { mode: 'gp', players: n, handles: c.handles, racers: [...c.racers], devices: n > 1 ? [...c.devices] : ['any'], cc: c.cc, level: c.level };
+    if (c.privateSeats) Object.assign(this.flow, { privatePlay: true, privateSeats: c.privateSeats, cup: c.cup, cpus: c.grid.length + n === 8 });
     const ch = c.challenge;
     if (ch && ch.cup === c.cup.id && Number.isFinite(ch.points)) this.flow.challenge = { ...ch, cupDef: c.cup };
     const there = d => (d.startsWith('phone') ? this.input.phones?.seat(d) : d.startsWith('pad') ? this.input.pads().includes(d) : d.startsWith('kb') && hasKeyboard());
@@ -652,6 +654,7 @@ export class App {
     if (this._askFlick(() => this.resumeCup(c))) return;
     const f = this.flow, here = f.devices.map(d => !!d), grid = [...c.grid, ...f.racers.filter((_, i) => !here[i])];
     if (f.players > 1) f.handles = lineup(this).filter((_, i) => here[i]);
+    if (f.privateSeats) f.privateSeats = f.privateSeats.filter((_, i) => here[i]);
     f.racers = f.racers.filter((_, i) => here[i]); f.devices = f.devices.filter(Boolean); f.players = f.racers.length;
     if (f.devices.length === 1) f.devices = ['any'];
     this.gp = this._cupOf(c, grid);

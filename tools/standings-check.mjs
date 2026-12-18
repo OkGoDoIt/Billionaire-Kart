@@ -16,7 +16,9 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false });
 const { App } = await import('../src/game/app.js');
-const { keptCup, roomBefore } = await import('../src/game/resume.js');
+const { keptCup, dropCup, roomBefore } = await import('../src/game/resume.js');
+const { saveNickname } = await import('../src/game/local-names.js');
+const { Phones } = await import('../src/pad/screen.js');
 const { Save, trialKey } = await import('../src/core/save.js');
 globalThis.document = { body: { classList: { remove() {}, toggle() {} } } };
 
@@ -43,7 +45,7 @@ globalThis.document = { body: { classList: { remove() {}, toggle() {} } } };
     return (await import('../src/game/resume.js?reload=' + serial++)).keptCup();
   };
   assert.equal((await reloadCup({})).next, 0);
-  for (const patch of [{ cup: bad }, { at: bad }, { cc: bad }, { raced: 'false' }, { order: [...ids, ids[0]] }]) assert.equal(await reloadCup(patch), null);
+  for (const patch of [{ privateSeats: [4] }, { privateSeats: [] }, { cup: bad }, { at: bad }, { cc: bad }, { raced: 'false' }, { order: [...ids, ids[0]] }]) assert.equal(await reloadCup(patch), null);
   store.set(key + ':cup', JSON.stringify(cup).slice(0, -1) + ',"extra":' + '['.repeat(10000) + '0' + ']'.repeat(10000) + '}');
   const deep = await import('../src/game/resume.js?deep');
   assert.doesNotThrow(() => deep.keptCup());
@@ -129,6 +131,44 @@ const result = (racer, rank, extra = {}) => ({ kart: { lapTimes: [] }, racer, ra
   assert.equal(app.save.data.stats.races, tracks.length, 'each race counts once with two players');
   assert.equal(app.save.data.stats.wins, 1, 'a race any local player won counts once as a win');
   assert.equal(app.save.data.stats.coins, 2 * tracks.length, 'both players bank their coins');
+}
+
+/* A short private cup can resume more than once, even when a controller has left. */
+{
+  store.clear();
+  const loaded = () => {
+    const a = fakeApp();
+    a.input = { touch: { active: false }, pads: () => ['pad0', 'pad2'] };
+    a.canPair = () => true;
+    a._askFlick = () => false;
+    a._race = config => { a.config = config; };
+    a.menus.open = name => { a.opened = name; };
+    return a;
+  };
+  const app = loaded(), ids = RACERS.slice(0, 3).map(r => r.id);
+  ['Roger', 'Maya', 'Leo'].forEach((name, i) => saveNickname(app.save, i, name));
+  app.flow = { mode: 'gp', privatePlay: true, players: 3, racers: ids, devices: ['pad0', 'pad1', 'pad2'], cc: 100, level: 'normal', cpus: false };
+  app.startCup(CUP_BY_ID.seed);
+  assert.equal(app.canAddPhone(), false, 'no spare kart to take over');
+  assert.deepEqual(app.config.players.map(p => p.name), ['Roger', 'Maya', 'Leo']);
+  const second = loaded();
+  assert.ok(second.continueCup());
+  assert.equal(second.opened, 'join');
+  second.flow.devices[1] = null;
+  second.resumeCup(keptCup());
+  assert.deepEqual(second.config.players.map(p => p.name), ['Roger', 'Leo']);
+  assert.deepEqual(keptCup().grid, [ids[1]]);
+  assert.deepEqual(keptCup().privateSeats, [0, 2]);
+  const third = loaded();
+  assert.ok(third.continueCup());
+  assert.deepEqual(third.config.players.map(p => p.name), ['Roger', 'Leo']);
+  assert.ok(third.canAddPhone(), 'a phone can take over the missing player’s kart');
+  const phones = Object.assign(Object.create(Phones.prototype), { app: third,
+    seats: [{ real: true, device: 'phone0' }, { real: true, device: 'phone1' }] });
+  phones.lineup();
+  assert.deepEqual(third.flow.racers, [ids[0], ids[2], ids[1]], 'no fourth kart, even if two phones arrive together');
+  assert.deepEqual(third.flow.privateSeats, [0, 2, 1]);
+  dropCup();
 }
 
 /* ---------- split-screen records ---------- */

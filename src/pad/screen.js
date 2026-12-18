@@ -174,7 +174,15 @@ export class Phones {
   _said(s, m) {
     const A = this.app, g = this._picture(s);
     s.shown = ''; this.touchedAt = this.clock;
-    if (typeof m.name === 'string') { const name = tidy(m.name); if (name !== s.name) { s.name = name; this.onChange?.(this); } return; }
+    if (typeof m.name === 'string') {
+      const name = tidy(m.name);
+      if (name !== s.name) {
+        s.name = name;
+        A.online?.controllerRenamed?.(s.device);
+        this.onChange?.(this);
+      }
+      return;
+    }
     if (typeof m.racer === 'string' && RACER_BY_ID[m.racer] && !g.fixed && (!g.only || g.only.includes(m.racer)) && (g.phase === 'menu' || g.phase === 'done') && !this.taken(s.device)[m.racer]) {
       const i = this._player(s.device) - 1, from = A.flow.racers?.indexOf(m.racer) ?? -1, held = this.seats.find(q => q && q !== s && q.racer === m.racer);
       // somebody only started out with it: they get this one's in exchange
@@ -208,7 +216,7 @@ export class Phones {
     const A = this.app, f = A.flow, g = A.gp;
     if (!f.racers?.length || f.mode === 'timetrial') return;
     const here = this.seats.filter(s => s?.real), guests = here.filter(s => s.guest), alone = this._alone();
-    let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any', handle: f.handles?.[i] }));
+    let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any', handle: f.handles?.[i], seat: f.privateSeats?.[i] ?? i }));
     const extra = alone ? guests : here;
     // the one player who had the screen alone needs a device of their own now
     if (alone && extra.length) {
@@ -222,6 +230,8 @@ export class Phones {
         if (g) for (const p of left) g.grid.push(p.racer);
         for (const s of extra) {
           if (stay.length >= 4 || stay.some(p => p.device === s.device)) continue;
+          // A late phone can only take over an existing kart in a cup.
+          if (g && !g.grid.length) break;
           if (g) { if (!g.grid.includes(s.racer)) s.racer = g.grid[0]; g.grid.splice(g.grid.indexOf(s.racer), 1); s.chosen = true; }
           stay.push({ racer: s.racer, device: s.device });
         }
@@ -232,6 +242,10 @@ export class Phones {
     if (f.handles) {
       const spare = f.handles.filter(h => !list.some(entry => entry.handle === h));
       f.handles = list.map(entry => entry.handle || spare.shift()).concat(spare);
+    }
+    if (f.privatePlay) {
+      const free = [0, 1, 2, 3].filter(i => !list.some(p => p.seat === i));
+      f.privateSeats = list.map(p => p.seat ?? free.shift());
     }
     delete f.joined; f.racers = list.map(p => p.racer); f.devices = list.length > 1 ? list.map(p => p.device) : ['any']; f.players = list.length;
   }

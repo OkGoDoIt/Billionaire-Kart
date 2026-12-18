@@ -137,6 +137,10 @@ export function cleanSave(raw) {
   });
   if (isObj(r.racerNames)) {
     data.racerNames = {};
+    if (isObj(r.racerNames.private)) for (const i of [1, 2, 3]) {
+      const nickname = text(r.racerNames.private[i], 16);
+      if (nickname) (data.racerNames.private ||= {})[i] = nickname;
+    }
     for (const key of ['online', 0, 1, 2, 3]) {
       const h = r.racerNames[key];
       if (validHandle(h)) data.racerNames[key] = { title: h.title, number: h.number };

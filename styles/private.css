@@ -1,3 +1,4 @@
+@import url("./controller-name.css");
 /* Add players, Players, and editing a local driver. The room's QR and
    controls stay on screen while a long list of other screens scrolls. */
 .private-screen [hidden] { display: none !important; }
@@ -9,6 +10,7 @@
   gap: var(--space);
 }
 .private-screen .menu-head { margin-bottom: 0; overflow-wrap: anywhere; }
+.private-screen .menu-head p { text-wrap: balance; }
 .private-screen > :is(.pr-body,.pr-tools,.pr-requests,.pr-foot,.pr-note) {
   flex: none; width: 100%; max-width: var(--party-width);
 }
@@ -253,20 +255,20 @@ button.pr-pane:active, .near-race:active {
 @media (orientation: portrait) and (min-height: 720px) {
   .pr-open { flex-direction:column; gap:.7em; font-size:max(14px,var(--u) * 2.22); padding-inline:.3em; }
   .pr-open .menu-icon { font-size:1.5em; }
-  :is(.pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) {
+  :is(:where(.pr-roster:not(.dense)) .pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) {
     --portrait:clamp(40px,var(--u) * 7.5,88px);
     display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto;
     align-content:start; padding:calc(var(--u) * 1.5); gap:calc(var(--u) * 2.55) var(--u);
     min-height:max(134px,var(--u) * 19); font-size:max(15px,var(--u) * 2.35);
   }
-  :is(.pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child)::before {
+  :is(:where(.pr-roster:not(.dense)) .pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child)::before {
     width:100%; height:calc(var(--portrait) + var(--u) * 3.2);
     clip-path:polygon(0 0,100% 0,100% 79%,0 100%);
   }
-  :is(.pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) span { grid-column:1/-1; }
-  :is(.pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) strong { font-size:1.1em; }
-  :is(.pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) small { font-size:.86em; }
-  :is(.pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) button.pr-pane:not(:only-child)::after { grid-area:1 / 2; margin:0 .38em; }
+  :is(:where(.pr-roster:not(.dense)) .pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) span { grid-column:1/-1; }
+  :is(:where(.pr-roster:not(.dense)) .pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) strong { font-size:1.1em; }
+  :is(:where(.pr-roster:not(.dense)) .pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) small { font-size:.86em; }
+  :is(:where(.pr-roster:not(.dense)) .pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) button.pr-pane:not(:only-child)::after { grid-area:1 / 2; margin:0 .38em; }
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
@@ -315,7 +317,8 @@ button.pr-pane:active, .near-race:active {
   .pr-roster.strip .pr-set { display:grid; grid-row:span 2; grid-template-rows:subgrid; grid-template-columns:minmax(0,1fr); }
 }
 .pr-roster.strip .pr-remote { column-gap:max(9px,var(--u) * 1.12); }
-.pr-roster.strip .pr-set:only-child, .pr-roster.strip .pr-set:has(.pr-pane:nth-child(3)) { grid-column:1/-1; }
+/* Personal screens occupy their own row. A single shared group above them has the full width. */
+.pr-roster.strip .pr-set:is(:only-child, :first-child:has(+ .pr-others), :has(.pr-pane:nth-child(3))) { grid-column:1/-1; }
 .pr-roster.strip .pr-set .pr-label { margin:0; font-size:max(12px,var(--u) * 1.58); gap:.28em; }
 .pr-roster.strip .pr-set .pr-label b { gap:.35em; }
 .pr-roster.strip .away { grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:minmax(0,1fr); }
@@ -327,11 +330,11 @@ button.pr-pane:active, .near-race:active {
 .pr-roster.strip:not(.overflowing,.fold) .away:has(.pr-pane:nth-child(3)) .pr-pane:not(.reconnecting) small { display:none; }
 @media (max-width:760px) {
   .pr-roster.strip:not(.overflowing,.fold) .away:has(.pr-pane:nth-child(3)) .pr-pane,
-  .pr-roster.strip:not(.overflowing,.fold) .pr-set:not(:only-child) .away:has(.pr-pane:nth-child(2)) .pr-pane {
+  .pr-roster.strip:not(.overflowing,.fold) .pr-set:not(:only-child, :first-child:has(+ .pr-others)) .away:has(.pr-pane:nth-child(2)) .pr-pane {
     display:flex; flex-direction:column; gap:4px; padding:4px 2px; text-align:center;
   }
   .pr-roster.strip:not(.overflowing,.fold) .away:has(.pr-pane:nth-child(3)) .pr-pane::before,
-  .pr-roster.strip:not(.overflowing,.fold) .pr-set:not(:only-child) .away:has(.pr-pane:nth-child(2)) .pr-pane::before {
+  .pr-roster.strip:not(.overflowing,.fold) .pr-set:not(:only-child, :first-child:has(+ .pr-others)) .away:has(.pr-pane:nth-child(2)) .pr-pane::before {
     width:100%; height:calc(var(--portrait) + 6px); clip-path:polygon(0 0,100% 0,100% 75%,0 100%);
   }
   .pr-roster.strip .away .pr-pane span { max-width:100%; }
@@ -372,7 +375,7 @@ button.pr-pane:active, .near-race:active {
   .pr-roster.strip .pr-remote:has(.pr-set:nth-child(5)) .pr-label > span { display:none; }
 }
 @media (orientation:portrait) and (min-height:720px) {
-  .pr-roster.compact .pr-panes:not(.away) .pr-pane:not(:only-child) {
+  .pr-roster.compact:not(.dense) .pr-panes:not(.away) .pr-pane:not(:only-child) {
     padding-block:var(--u); row-gap:calc(var(--u) * 2.55);
   }
 }
@@ -390,7 +393,7 @@ button.pr-pane:active, .near-race:active {
    each remote pass. Never squeeze four text columns into a phone. */
 .pr-display { display:none; }
 .pr-roster.fold .pr-remote .pr-set, .pr-roster.fold .pr-set .away { display:contents; }
-.pr-roster.fold .pr-remote .pr-label, .pr-roster.fold .away .pr-pane:not(.reconnecting) small { display:none; }
+.pr-roster.fold .pr-remote .pr-label:not(.pr-others), .pr-roster.fold .away .pr-pane:not(.reconnecting) small { display:none; }
 .pr-roster.fold .pr-remote .pr-display {
   display:flex; align-items:center; gap:.3em; margin-top:.14em;
   font-size:max(11px,.9em); line-height:1; font-style:normal; color:#334363;
@@ -433,9 +436,13 @@ button.pr-pane:active, .near-race:active {
 .pr-panes > .pr-open:nth-child(3) .menu-icon, .pr-singles + .pr-open .menu-icon { font-size:inherit; }
 /* A driver with their own view needs no group heading. Keep the
    screen icon and type with them, even at the smallest size. */
+.pr-others { grid-column:1/-1; color:white; }
+.pr-roster .pr-label.pr-others { margin-top:var(--separation); }
+.pr-others .menu-icon { color:var(--muted); }
+.pr-roster.strip .pr-others { font-size:max(12px,var(--u) * 1.58); }
 .pr-personal {
   flex:none; display:grid; grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:var(--space); margin-top:var(--separation);
+  gap:var(--space);
 }
 .pr-personal .pr-pane {
   --portrait:clamp(28px,var(--u) * 3.9,68px); --gap:max(12px,var(--u) * 2);
@@ -473,14 +480,15 @@ button.pr-pane:active, .near-race:active {
 .pr-roster.snug .pr-singles { gap:max(6px,var(--u) * .88); }
 .pr-roster.compact .pr-singles .pr-pane { --portrait:max(30px,var(--u) * 4); min-height:max(48px,var(--u) * 6.6); }
 @media (orientation:portrait) {
-  .pr-roster.compact .pr-singles .pr-pane, .pr-roster.compact .pr-panes:not(.away) .pr-pane:only-child {
+  .pr-roster.compact .pr-singles .pr-pane, .pr-roster.compact .pr-panes:not(.away) .pr-pane:only-child,
+  .pr-roster.dense .pr-panes:not(.away) .pr-pane {
     --gap:max(10px,var(--u) * 1.6); --inset:max(4px,var(--u) * .72);
     padding-inline:var(--inset); font-size:max(12px,var(--u) * 1.9);
   }
 }
 /* Three independent drivers and the next seat make a square. Prefer
    the grid when each pass has room, or before shrinking to fit a request. */
-.pr-singles.wide, .pr-roster.strip .pr-singles:has(> .pr-pane:nth-child(3)) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.pr-singles.wide, .pr-roster.strip .pr-singles:has(> .pr-pane:nth-child(2)) { grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (orientation:landscape) {
   .pr-singles.wide .pr-pane {
     --gap:max(12px,var(--u) * 2);
@@ -518,3 +526,139 @@ button.pr-pane:active, .near-race:active {
 }
 .pr-viewport::before { top:3%; transform:translateX(-50%) rotate(225deg); }
 .pr-viewport::after { bottom:3%; transform:translateX(-50%) rotate(45deg); }
+
+/* your name on your own row in a friends' room: the name, and the same place as a field while you change it (src/ui/room-name.js) */
+.ol-name { align-self: flex-start; overflow-wrap: anywhere; cursor: pointer; }
+.ol-name-box { position: relative; display: block; }
+.ol-name-in { display: block; width: 100%; min-width: 0; margin: 0; font: 700 1em/1.2 var(--body); color: #fff; background: rgba(255,210,60,0.16); border: 0; border-radius: calc(var(--u) * 0.6); padding: calc(var(--u) * 0.35) calc(var(--u) * 0.7); outline: calc(var(--u) * 0.45) solid var(--gold); user-select: text; -webkit-user-select: text; touch-action: manipulation; -webkit-appearance: none; appearance: none; }
+.ol-name-in::selection { background: var(--gold); color: var(--ink); }
+.ol-name-in::-webkit-search-cancel-button, .ol-name-in::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+/* left empty, it is the preset name again */
+.ol-name-box:has(.ol-name-in:placeholder-shown)::after { content: attr(data-preset); font-size:var(--preset-size, 1em); overflow:hidden; position: absolute; inset: 0; display: flex; align-items: center; padding: 0 calc(var(--u) * 0.7); white-space: nowrap; color: rgba(255,255,255,0.6); pointer-events: none; }
+.ol-acts .btn.focus { transform: none; }   /* the ring stays inside the card */
+:is(.ol-member,.pr-edit-name).typing .btn.focus { outline: none; }   /* while typing it is on the field */
+/* (the fade at the foot of a screen that scrolls would lie over what is next to the row) */
+.menu-screen:has(> .typing-room) { scrollbar-width: none; }
+.menu-screen:has(> .typing-room) > .scroll-fade { opacity: 0; transition: none; }
+.typing-room { position: absolute; top: 0; width: 1px; visibility: hidden; pointer-events: none; }
+
+.private-screen .pr-edit-name {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  width: min(100%, max(380px, 59 * var(--u))); margin-block: auto; gap: max(12px, var(--space));
+  padding: max(12px, var(--space)); font: 600 clamp(16px, 3 * var(--u), 28px)/1.16 var(--body);
+}
+.pr-edit-driver { grid-column: 1/-1; display: flex; align-items: center; gap: .65em; text-align: left; }
+.pr-edit-driver img { width: 2.6em; aspect-ratio: 1; border: .14em solid var(--pc); border-radius: 50%; }
+.pr-edit-driver strong { display: block; font: 400 1.15em/1.15 var(--display); }
+.pr-edit-driver small { color: var(--muted); }
+.pr-edit-name .ol-name { align-self: center; }
+.pr-edit-name .btn.small {
+  min-height: 44px; min-width: 0; justify-content: center; padding: .48em .7em .32em;
+  font-size: clamp(16px, 2.4 * var(--u), 26px);
+}
+.pr-edit-name + .btn { width: min(100%, max(380px, 59 * var(--u))); min-height: 44px; }
+/* Keep the controls together above the keyboard. No guessed height or
+   scroll gesture: the stage tracks the visible area even while rotating. */
+.menu-layer .private-screen.screen-privateName:has(.pr-edit-name.typing) {
+  container: editor / size;
+  bottom: var(--keyboard, 0px);
+  padding-block: var(--safe-t) max(0px, var(--safe-b) - var(--keyboard, 0px));
+  overflow: clip;
+}
+.screen-privateName .menu-head { margin-top: var(--space); }
+.pr-edit-name.typing + .pr-back-player { display: none; }
+.pr-edit-name.typing .btn { background: linear-gradient(#80ffce, var(--mint)); }
+.pr-edit-name .ol-name-in { min-height: 44px; }
+.pr-edit-name .ol-name-in:not(:placeholder-shown) { padding-right: 44px; }
+.ol-name-in:placeholder-shown + .pr-clear-name { display: none; }
+.pr-clear-name {
+  position: absolute; inset: 0 0 0 auto; width: 44px; display: grid; place-items: center;
+  padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; touch-action: manipulation;
+}
+.pr-clear-name svg { width: clamp(18px, .95em, 24px); opacity: .78; }
+.pr-clear-name:is(:hover, :active) svg { opacity: 1; }
+.pr-clear-name:active svg { transform: scale(.9); }
+@container editor (height < 330px) {
+  .screen-privateName .menu-head { display: none; }
+  .private-screen .pr-edit-name { gap: 10px; padding-block: 10px; font-size: clamp(16px, 10cqh, 22px); }
+  .pr-edit-name .btn.small { font-size: 18px; }
+}
+@container editor (height < 140px) {
+  .pr-edit-driver { display: none; }
+  .private-screen .pr-edit-name { padding-block: clamp(0px, 50cqh - 24px, 10px); }
+  .pr-edit-name .ol-name-in { padding-block: 0; }
+}
+@container editor (height < 50px) {
+  .pr-edit-name .ol-name-in, .pr-edit-name .btn.small { min-height: calc(100cqh - 6px); padding-block: 0; font-size: 16px; }
+}
+
+/* Portrait dots stay with their track all the way through the draw. */
+.screen-onlineTrack :is(.pr-ballots,.pr-honk)[hidden] { display:none; }
+.ol-all.pr-vote .track-thumb { container-type:size; }
+.ol-all.pr-vote .ol-dots {
+  /* Use the top corner for one or two friends. Form a close row of
+     four, then two rows if needed, keeping the center of the photo clear. */
+  inset:5cqw 5cqw auto; width:90%; max-width:none; gap:2%;
+  --face:min(34cqw,35cqh);
+}
+.ol-all.pr-vote .ol-dots:has(:nth-child(3)) { --face:min(29cqw,32cqh); gap:1%; }
+.ol-all.pr-vote .ol-dots:has(:nth-child(4)) {
+  --face:min(26cqw,29cqh);
+  display:grid; grid-template-columns:repeat(4, calc(var(--face) * .82)); gap:0;
+}
+.ol-all.pr-vote .ol-dots:has(:nth-child(5)) { --face:min(24cqw,23cqh); }
+.ol-all.pr-vote .ol-dots i {
+  width:var(--face); height:auto; aspect-ratio:1;
+  border:max(1px,var(--u) * .16) solid var(--ink); overflow:hidden;
+  display:grid; place-items:center;
+}
+/* The roulette already lifts the card. Highlight the portrait in place. */
+.ol-all.pr-vote .ol-dots .ol-ballot {
+  transform:none; outline:none; border-color:white;
+  box-shadow:0 0 0 max(1px,var(--u) * .12) var(--ink), 0 calc(var(--u) * .25) 0 #060b2180;
+}
+.ol-all.pr-vote .ol-dots img { width:87%; height:87%; object-fit:cover; border-radius:50%; }
+.pr-vote .ol-random:has(.ol-dots i) small { display:none; }
+.pr-vote .ol-random:has(.ol-dots i) b { position:relative; top:19%; }
+.ol-all.pr-locked { pointer-events:none; }
+.pr-ballots {
+  display:flex; align-items:center; gap:max(8px,var(--u) * 1.3); min-height:44px;
+  margin-top:var(--u); width:min(100%,var(--u) * 70); flex:none;
+}
+.pr-picking { display:flex; padding-left:.4em; flex:none; }
+.pr-picking img {
+  width:clamp(26px,var(--u) * 4.25,64px); aspect-ratio:1; border-radius:50%; object-fit:cover;
+  margin-left:-.4em; border:max(2px,var(--u) * .24) solid var(--pc); box-shadow:0 .15em 0 var(--ink);
+}
+.pr-picking:has(:nth-child(4)) img { margin-left:-.65em; width:clamp(21px,var(--u) * 3.5,52px); }
+.pr-who { flex:1; min-width:0; font-size:max(14px,var(--u) * 2); line-height:1.1; }
+.pr-who small { white-space:nowrap; color:var(--gold); font-weight:700; }
+.pr-who strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pr-who strong.single { white-space:normal; overflow-wrap:anywhere; }
+.pr-ballots .pr-honk {
+  display:flex; flex:none; flex-direction:row; align-items:center; justify-content:center; min-height:44px;
+  width:7.25em; gap:.38em; padding-inline:0; font-size:max(16px,var(--u) * 2.3); line-height:1;
+}
+.pr-honk .btn-ico, .pr-honk .menu-icon, .pr-honk .menu-icon svg {
+  display:block; margin:0; width:1.16em; height:1.16em;
+}
+.pr-honk .btn-ico { transform:translateY(-.06em); }
+@media (max-width:420px) {
+  .pr-ballots .pr-honk { width:6.6em; }
+  .pr-picking:has(:nth-child(4)) img { margin-left:-8px; }
+  .pr-picking:has(:nth-child(4)) { padding-left:8px; }
+}
+@media (max-width:370px) {
+  .pr-picking:has(:nth-child(5)) { display:grid; grid-template-columns:repeat(4,14px); row-gap:2px; }
+  .pr-picking:has(:nth-child(5)) img { margin-left:-6px; }
+}
+.screen-onlineTrack .pr-beep { color:var(--gold); }
+.screen-onlineTrack:has(.pr-beep)::before {
+  content:''; position:absolute; pointer-events:none; inset:0;
+  box-shadow:inset 0 0 calc(var(--u) * 10) calc(var(--u) * 1.5) #ffd23c;
+  animation:pr-beep .95s ease-out both;
+}
+@keyframes pr-beep { 0% { opacity:0; } 14%,33% { opacity:1; } 100% { opacity:0; } }
+@media (prefers-reduced-motion:reduce) {
+  .screen-onlineTrack:has(.pr-beep)::before { display:none; }
+}

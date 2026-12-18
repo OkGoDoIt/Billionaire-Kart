@@ -162,10 +162,10 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     Guid? _nearBy;
     Guid? _legacyHiddenBy;
 
-    public void ShowNear(Connection conn, bool show)
+    public void ShowNear(Connection conn, bool show, string? name = null)
     {
         var id = conn.PlayerId;
-        if (Unified) { OfferNearby(conn, show); return; }
+        if (Unified) { OfferNearby(conn, show, name); return; }
         if (IsPublic || Host != id || Find(id)?.Conn != conn) return;
         (NearNetwork, _nearBy) = (show ? conn.Network : null, id);
         // Through 1986, Invited only and a cellular connection both sent show:false.
@@ -344,9 +344,9 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         }
         if (!IsPublic)
         {
-            if (Unified && Phase == Phase.Track && SharedPick == Until.HasValue)
+            if (Unified && Phase == Phase.Track && SharedPick != _sharedAtPick)
             {
-                Until = SharedPick ? null : now + Ms(S.TrackPickSeconds);
+                SetPickClock(now);
                 foreach (var m in Members) m.Track = null;
                 changed = true;
             }
@@ -426,6 +426,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (m == null) return;
         m.Player.HandleTitle = title;
         m.Player.HandleNumber = number;
+        RefreshNearbyName(m);
         Broadcast();
     }
 
@@ -530,6 +531,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (IsPublic || name.ValueKind != JsonValueKind.String) { Err(m, "bad"); return; }
         var was = m.Name;
         m.Name = CleanName(name.GetString());
+        RefreshNearbyName(m);
         if (m.Name != null && m.Name != was) manager.Stays.Named(m.Stay, m.Name);
         Broadcast();
     }
@@ -637,6 +639,8 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         {
             if (Phase != Phase.Track) return;   // another device already chose or went back
             if (UpdateMembers(now)) Broadcast();
+            // A pick arriving between the deadline and the next room tick is late.
+            if (Until is long end && now >= end) { await CheckPhaseDoneAsync(now); return; }
             // A screen may have joined or dropped while the tap was travelling.
             if (pick != null && pick != (SharedPick ? "shared" : "vote")) { SendRoom(m); return; }
         }
@@ -648,6 +652,10 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             if (!manager.Draining) StartRace(trackId!, now);
             return;
         }
+        // In a private room the picker advances to the next local racer
+        // after each ballot. A delayed tap must not replace an earlier pick.
+        if (Unified && m.Track != null) { SendRoom(m); return; }
+        if (Unified && Until == null) StartBallotClock(now);
         m.Track = trackId;
         Broadcast();
         await CheckPhaseDoneAsync(now);
@@ -678,7 +686,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     {
         Phase = Phase.Track;
         Highlight = null;
-        Until = SharedPick ? null : now + Ms(S.TrackPickSeconds);
+        SetPickClock(now);
         Race = null;
         foreach (var m in Members) { m.Track = null; m.Ready = false; }
         Offer = IsPublic ? S.Tracks.Where(HasTrack).OrderBy(_ => Rng.Next()).Take(Math.Max(1, S.PublicTrackOfferCount)).ToList() : null;
@@ -752,7 +760,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
 
         var race = new RaceState
         {
-            N = ++_raceCount, TrackId = trackId, Seed = Rng.Next(1, int.MaxValue),
+            N = ++_raceCount, TrackId = trackId, RandomPick = pick == "random", Seed = Rng.Next(1, int.MaxValue),
             StartAt = now + Ms(s.RaceStartLeadSeconds),
         };
         var first = humans.FirstOrDefault()?.Device ?? Host ?? Guid.Empty;

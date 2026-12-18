@@ -17,10 +17,10 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   const link = (page, url) => deliver(page, 'link.open', { url, source: 'test' });
 
   // A private invite is visible only while someone is showing it. Reading the
-  // anonymous list must not create a player or transmit a stored player token.
+  // list must not create a player or transmit a stored player token.
   {
     const shell = { mode: 'bundled', player: 'known-player', caps: ['store', 'links'] };
-    const flag = { id: 'fresh', label: 'Blue flag', mode: 'cup' };
+    const flag = { id: 'fresh', label: 'Roger', mode: 'cup' };
     const reads = [];
     const api = async ctx => {
       await ctx.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1 } }));
@@ -35,19 +35,45 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const ask = g.locator('.near-race');
     await ask.waitFor();
     ok(reads.length && reads.every(h => !h.cookie && !h['x-bk-player']) && await g.evaluate(() => !BK.app.online) &&
-      /Grand Prix.*Nearby.*Blue flag.*Ask to join/.test(await ask.textContent()) &&
+      /Grand Prix.*Roger’s room.*Ask to join/.test(await ask.textContent()) &&
       !/Private name|BCDF/.test(await g.locator('.pr-discovery').textContent()), 'the main menu finds a private race anonymously');
     await online(g);
     await wait(g, 700); await ask.click();
     await g.waitForFunction(() => __sent.some(m => m.t === 'near' && m.look && m.unified));
     await g.evaluate(f => BK.app.online.near.heard([f]), flag);
     const request = await sent(g);
-    ok(request.some(m => m.t === 'near' && m.ask === 'fresh') && !request.some(m => ['preview', 'join'].includes(m.t)), 'choosing a flag only asks permission');
-    const reply = (id, status) => g.evaluate(([id, status]) => BK.app.online.near.knock({ id, status, label: 'Blue Kart', code: status === 'accepted' ? 'BCDF' : undefined }), [id, status]);
+    ok(request.some(m => m.t === 'near' && m.ask === 'fresh') && !request.some(m => ['preview', 'join'].includes(m.t)), 'choosing a room only asks permission');
+    const reply = (id, status) => g.evaluate(([id, status]) => BK.app.online.near.knock({ id, status, label: 'Maya', code: status === 'accepted' ? 'BCDF' : undefined }), [id, status]);
     await reply('request1', 'pending');
     await reply('stale', 'accepted');
-    ok(!(await sent(g)).length && /Blue Kart/.test(await g.locator('.near-pending').textContent()), 'an old reply leaves the active request pending');
+    ok(!(await sent(g)).length && /Maya/.test(await g.locator('.near-pending').textContent()), 'an old reply leaves the active request pending');
+    await g.keyboard.type('BCDF');
+    await g.evaluate(() => BK.app.menus.screen.take('BCDF', { how:'paste' }));
+    ok(!(await sent(g)).length && !await g.locator('.ol-key,.ol-boxes,.ol-scan-btn').first().isVisible() &&
+      /Roger’s room/.test(await g.locator('.near-pending').textContent()), 'waiting for approval shows the destination and prevents entering a different code');
+    await g.getByRole('button', {name:'Cancel'}).click();
     await reply('request1', 'accepted');
+    const cancelled = await sent(g);
+    ok(cancelled.some(m => m.cancel === 'request1') && !cancelled.some(m => m.t === 'preview') &&
+      await g.locator('.ol-key').first().isVisible(), 'cancelling restores code entry and ignores late approval');
+    await deliver(g, 'device.changed', { network:'cellular' });
+    await g.waitForFunction(() => __sent.some(m => m.t === 'near' && m.look === false));
+    await g.evaluate(f => BK.app.online.near.heard([f]), flag);
+    ok(!await ask.isVisible(), 'switching to cellular clears nearby listings and ignores delayed replies');
+    await deliver(g, 'device.changed', { network:'wifi' });
+    await g.waitForFunction(() => __sent.some(m => m.t === 'near' && m.look));
+    await g.evaluate(f => BK.app.online.near.heard([f, { ...f, id:'other', label:'Jules' }]), flag);
+    await g.evaluate(() => BK.app.online.near.ask('other'));
+    await g.getByRole('button', {name:'Cancel'}).click();
+    await g.evaluate(() => BK.app.online.near.ask('fresh'));
+    ok((await sent(g)).filter(m => m.ask).length === 1, 'a second request waits for cancellation on the same connection');
+    await reply('abandoned', 'pending');
+    await reply('abandoned', 'accepted');
+    const retry = await sent(g);
+    ok(retry[0]?.cancel === 'abandoned' && retry[1]?.ask === 'fresh' && !retry.some(m => m.t === 'preview'),
+      'cancel before acknowledgement cannot redirect the next request to the previous room');
+    await reply('request2', 'pending');
+    await reply('request2', 'accepted');
     const accepted = await sent(g);
     ok(accepted.some(m => m.t === 'preview' && m.code === 'BCDF') && !accepted.some(m => m.t === 'join'), 'acceptance checks for available karts before joining');
     await g.evaluate(() => BK.app.online._joinInvitation({ code:'BCDF', phase:'lobby', unified:true, members:[] }));
@@ -60,13 +86,13 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const toggle = g.locator('.near-switch'), prompt = g.locator('.near-requests');
     const knock = (id, label) => g.evaluate(([id, label]) => BK.app.online.near.knock({ id, label }), [id, label]);
     ok(await toggle.getAttribute('aria-checked') === 'false' && !(await sent(g)).some(m => m.t === 'near' && m.show), 'joining a friend does not advertise on another network');
-    await knock('one', 'Blue Kart'); await knock('two', 'Gold Kart');
+    await knock('one', 'Maya'); await knock('two', 'Jules');
     await toggle.click();
     await g.waitForFunction(() => __sent.some(m => m.t === 'near' && m.show));
     await toggle.click();
-    ok((await sent(g)).some(m => m.t === 'near' && m.show === false) && /Blue Kart/.test(await prompt.textContent()), 'opting out stops this device advertising without discarding other invitations');
+    ok((await sent(g)).some(m => m.t === 'near' && m.show === false) && /Maya/.test(await prompt.textContent()), 'opting out stops this device advertising without discarding other invitations');
     await reply('one', 'declined');
-    ok(/Gold Kart/.test(await prompt.textContent()), 'the first reply anywhere in the room advances everyone to the next request');
+    ok(/Jules/.test(await prompt.textContent()), 'the first reply anywhere in the room advances everyone to the next request');
     await g.locator('.pr-foot .go').click();
     await g.locator('.screen-setup .near-requests').waitFor();
     await g.evaluate(() => BK.app.menus.focus(document.querySelector('.near-requests .go'), false));
@@ -74,6 +100,29 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok((await sent(g)).some(m => m.t === 'near' && m.reply === 'two' && m.accept), 'a guest can accept on the rules screen with the keyboard');
     await g.locator('.players-button').click();
     ok(await toggle.getAttribute('aria-checked') === 'false' && !(await sent(g)).some(m => m.t === 'near' && m.show), 'opening Players for settings keeps guest discovery off');
+    const seats = { ...group, members: [
+      { id:'m2', screen:'m2', racer:'elon', name:'Robin', connected:true },
+      { id:'m1', screen:'m1', racer:'sam', name:'Alex', connected:true },
+      { id:'m3', device:'m1', screen:'m1', local:'p2', racer:'zuck', name:'Lynn', connected:true }
+    ] };
+    await route(g, seats);
+    await sent(g);
+    await g.evaluate(() => {
+      const O = BK.app.online;
+      O.conn.ready = false;
+      O.renameSeat('p1', 'Ali'); O.renameSeat('p2', '');
+      O.conn.ready = true;
+      O.resumingSeats = true;
+    });
+    await route(g, seats);
+    const edits = await sent(g);
+    ok(edits.some(m => m.t === 'name' && m.name === 'Ali') && edits.some(m => m.t === 'local' && m.key === 'p2' && m.name === ''),
+      'edits and clears made while reconnecting reach their own seats');
+    seats.members[1].name = 'Ali'; seats.members[2].name = null;
+    await route(g, seats);
+    await g.evaluate(() => { BK.app.online.resumingSeats = true; });
+    await route(g, seats);
+    ok(!(await sent(g)).some(m => m.t === 'local' || m.t === 'name'), 'acknowledged edits are not repeated');
     await route(g, { ...group, watching:true }, [['m2', 'elon']]);
     await knock('three', 'Green Kart');
     await g.getByRole('button', { name: 'Accept' }).click();
@@ -98,7 +147,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const c = await host({}), p = c.page;
     await p.waitForFunction(() => __sent.some(m => m.t === 'near' && m.show));
     ok(await p.locator('.near-switch').getAttribute('aria-checked') === 'true', 'show nearby starts on when Add players opens');
-    await p.evaluate(() => BK.app.online.near.knock({ id: 'request1', label: 'Blue Kart' }));
+    await p.evaluate(() => BK.app.online.near.knock({ id: 'request1', label: 'Maya' }));
     await p.getByRole('button', { name: 'Accept' }).click();
     ok((await sent(p)).some(m => m.t === 'near' && m.reply === 'request1' && m.accept), 'accepting a nearby guest answers only their request');
     await p.locator('.pr-foot .go').click();

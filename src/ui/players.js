@@ -6,7 +6,7 @@ import { h, icon, selected, sectionTitle, engineCard, LEVELS, CC_LIST } from './
 
 export const colors = [...PLAYER_COLORS, '#a66bff', '#ff9f43', '#ff8ad8', '#b4f05a'];
 
-// The first word of a display, flag, or kart label identifies its color.
+// The first word of a shared display label identifies its color.
 const screenPalette = new Map(Object.entries({
   Blue: 'var(--sky)', Gold: 'var(--gold)', Green: 'var(--mint)', Red: '#ff657c',
   Purple: '#bc93ff', Orange: '#ffab54', Pink: '#ff9dda', Silver: '#d5ddef',

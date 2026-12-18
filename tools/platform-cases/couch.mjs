@@ -77,13 +77,19 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     await clean(d, 'cup, after');
 
     // The same race 2, with the tablet itself as player 2. No phone pairing server on this visit.
-    const key = KEY + ':cup', local = { ...copy, [key]: JSON.stringify({ ...JSON.parse(copy[key]), devices: ['pad0', 'touch'] }) };
+    const key = KEY + ':cup', local = { ...copy, [key]: JSON.stringify({ ...JSON.parse(copy[key]), devices: ['pad0', 'touch'], privateSeats: [0, 2] }) };
     const tablet = await open({ phone: true, viewport: { width: 1024, height: 768 }, shell: { form: 'tablet', os: 'ipados' }, init: pads, local }), t = tablet.page;
     await t.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 120000 });
     await t.locator('.screen-title').tap();
     await t.evaluate(() => window.__pad(0, 'Xbox Wireless Controller'));
     await t.locator('.cup-on').tap();
     ok(await on(t, 'join') && await t.evaluate(() => !BK.app.canPair() && !BK.app._phones && BK.app.flow.devices.join() === 'pad0,touch'), 'cup offline: a controller and touch keep their seats without opening phone pairing');
+    // Player 2 used to be in seat 3, before another player left the cup.
+    await t.locator('.pj-seat.in').nth(1).tap();
+    await t.getByLabel('Your name', { exact: true }).fill('Jules');
+    await t.locator('.ol-name-btn').tap();
+    await t.waitForFunction(() => BK.app.menus.screen.spec.name === 'join');
+    ok(await t.evaluate(() => BK.app.save.data.racerNames.private[2] === 'Jules' && BK.app.playerName(1) === 'Jules'), 'cup offline: edit the returning player’s private nickname in the original seat');
     const touch = t.locator('.pj-foot .small').first();
     await touch.tap();
     ok(await t.evaluate(() => BK.app.flow.devices.join() === 'pad0,'), 'cup offline: the touch player can sit out');

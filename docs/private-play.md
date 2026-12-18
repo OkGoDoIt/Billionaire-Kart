@@ -42,7 +42,7 @@ Roger chooses **Quick Race** and **Add players**. Maya taps the nearby race, and
 
 ![Maya sees her own card first and a phone icon on each card](../screenshots/private-play/three-phones.png)
 
-Compare [Roger’s view](../screenshots/private-play/three-phones-roger.png). Maya can tap [Change screen](../screenshots/private-play/phone-choices.png) and choose **Roger’s phone**. She now steers on her phone and sees her kart on [Roger’s split screen](../screenshots/private-play/sharing-phone.png). [Leo still drives on his own screen](../screenshots/private-play/own-phone.png). Maya can switch back at any time in the lobby. From [Race rules](../screenshots/private-play/three-phone-rules.png), any racer can start the vote.
+Compare [Roger’s view](../screenshots/private-play/three-phones-roger.png) and [Leo’s wider phone](../screenshots/private-play/own-phone.png). Maya can tap [Change screen](../screenshots/private-play/screens.png) and choose **Roger’s phone**. She now steers on her phone and sees her kart on [Roger’s split screen](../screenshots/private-play/sharing-phone.png). Leo still drives on his own screen. Maya can switch back at any time in the lobby. From [Engine class](../screenshots/private-play/three-phone-rules.png), any racer can start the vote.
 
 ### Four sharing a Mac, one driving on an iPad, and a friend watching
 
@@ -50,7 +50,7 @@ Compare [Roger’s view](../screenshots/private-play/three-phones-roger.png). Ma
 
 Here the Mac has two keyboard drivers, one phone controller, and a gamepad. The [four driving views](../screenshots/private-play/desktop-race.png) match the positions of the four cards, with the phone driver at the top right. The iPad has one touch driver. One more person is watching. Compare [the same room on the iPad](../screenshots/private-play/tablet-players.png) and [a five-driver layout at phone width](../screenshots/private-play/players-phone.png). Each device puts its own view first.
 
-A colored portrait belongs to a racer. A single driver’s card shows a neutral device symbol. A shared or dedicated display gets a name like **Blue Mac** so everyone can match it to the right screen. A solid heading marks the shared screen in front of you. Other shared screens use white text and a colored icon. The [dashed space](../screenshots/private-play/open-seat.png) lets another driver join here.
+A colored portrait belongs to a racer. A single driver’s card shows a neutral device symbol. In a mixed room, **On other screens** separates these cards from the group sharing a display. A shared or dedicated display gets a name like **Blue Mac** so everyone can match it to the right screen. A solid heading marks the shared screen in front of you. Other shared screens use white text and a colored icon. The [dashed space](../screenshots/private-play/open-seat.png) lets another driver join here.
 
 On a short screen the game first reduces gaps and optional details. Compare [seven racers on a small screen](../screenshots/private-play/small-rooms.png), [two groups of four](../screenshots/private-play/small-players.png), and [the same groups on a larger screen](../screenshots/private-play/eight-players.png). When the roster still needs more room, a [fade and chevron](../screenshots/private-play/scroll-hint.png) mark the edge. Swipe, scroll with the mouse or trackpad, or press up or down on the D-pad or keyboard. The chevron never takes focus. The code and bottom controls stay in reach.
 
@@ -60,14 +60,14 @@ The [old layout](../screenshots/private-play/before-request-grid.png) hid a driv
 
 ![Three racers, a join request, and an open spot in landscape](../screenshots/private-play/request-844.png)
 
-Compare long names on a small phone in [landscape](../screenshots/private-play/request-568.png) and [portrait](../screenshots/private-play/request-320.png), [a portrait tablet](../screenshots/private-play/request-820.png), and [a desktop window](../screenshots/private-play/request-1280.png). These examples use sample names and room codes and show both native sharing options.
+Compare the layout on a small phone in [landscape](../screenshots/private-play/request-568.png) and [portrait](../screenshots/private-play/request-320.png), [a portrait tablet](../screenshots/private-play/request-820.png), and [a desktop window](../screenshots/private-play/request-1280.png). These examples use sample names and room codes and show both native sharing options.
 
 ### Join on the same device
 
 - **Shared keyboard.** Use WASD for one person and the arrow keys for another. In **Players**, press the unused layout’s accelerator, normally W or ↑, or choose **Add a player here**. Remapped keys work too.
 - **Wired or Bluetooth gamepads.** Connect each pad to the device showing the race. Press confirm on an unused pad in **Players** or pick it from **Add a player here**.
 - **Touch and other controls.** A phone or tablet can use touch for one driver. Add a supported keyboard, gamepads, or phones for the others. Each driver needs their own controls. [Two people sharing a tablet](../screenshots/private-play/split-tablet-grid.png) see separate views.
-- **Names and controls.** Choose your card to change your racer, controls, or name. [Edit a local driver’s name](../screenshots/private-play/local-name.png) with the same picker used in public races. This changes only that seat’s preset. A private nickname takes priority in the room. Switching from a named phone controller to a gamepad restores that seat’s preset.
+- **Names and controls.** Choose your card to change your racer, controls, or name. [Type the name you want friends to see](../screenshots/private-play/local-name.png) and choose **Done**. Each local seat remembers its own name. Tap **×** to clear the field and use your public handle or that seat’s preset. A paired phone uses the name entered on the phone until you switch controls.
 - **Without a connection.** Local controls still work if the game cannot get a room code. Inviting other devices and watching remotely require access to the race server.
 
 ### Join from another device
@@ -95,15 +95,19 @@ To follow the race without driving, choose **Watch only** in the room. A watch l
 
 ### Find a nearby group without a code
 
-[The main menu](../screenshots/private-play/nearby.png) can show an anonymous invitation such as **Grand Prix · Blue flag**. Match the flag with your friend, then choose **Ask to join**. Everyone already inside can **Accept** or **Decline** the [anonymous request](../screenshots/private-play/accept.png), including [another racer](../screenshots/private-play/guest-approval.png) or [someone watching](../screenshots/private-play/spectator-approval.png). The first answer clears the request for everyone. Acceptance takes you straight into the room, just like a link. Only a direct invitation or an accepted request reveals the room.
+[The main menu](../screenshots/private-play/nearby.png) shows nearby races such as **Quick Race · Roger’s room**. Choose **Ask to join**. [The waiting screen](../screenshots/private-play/asking.png) shows the name your friends will see. Everyone already inside can **Accept** or **Decline** the [request](../screenshots/private-play/accept.png), including [another racer](../screenshots/private-play/guest-approval.png) or [someone watching](../screenshots/private-play/spectator-approval.png). The first answer clears the request for everyone. Acceptance takes you straight into the room, just like a link. Only a direct invitation or an accepted request reveals the room.
 
 **Show nearby** starts on the first time you choose **Add players**. Turn it off once and it stays off for rooms you start on that device, even after a restart. Joining someone else’s room leaves sharing off. You can turn it on for that visit to **Players**.
 
-The listing shows the race type and a flag. Names, portraits, and the code stay private. A listing is visible while someone on that network has the invitation open with sharing turned on. Starting the vote or race ends it. Requests expire after a minute. Shared networks can include strangers, so match the request with your friend before accepting.
+The listing shows the race type and one name, with no roster, portraits, or code. It uses the creator’s name if they’re sharing on this network. Otherwise it uses the name of someone who is. The name follows edits and falls back to a public handle when cleared. A listing is visible while someone on that network has the invitation open with sharing turned on. Starting the vote or race ends it. Requests expire after a minute. Shared networks can include strangers, so match the request with your friend before accepting.
 
 If the listing is missing, use the QR, link, or code. This works even if someone uses cellular data or is in another country. On supported iPhones, [Apple’s SharePlay gesture](https://support.apple.com/guide/iphone/start-shareplay-instantly-ipha845e253a/ios) can also offer the open room when you bring the tops of the phones together. Accept the system invitation to join.
 
 ## Choose what to race
+
+**Next · Engine class** on a guest’s Players screen opens speed and AI settings on that device. **Back to engine class** returns to those settings if you opened Players from there. Opening settings never starts the race. Changing a setting updates the room for everyone.
+
+There’s no separate Ready button. Check with friends before moving on. Any participating racer or shared display can advance the group, even if someone else is still changing a name or racer. Spectators can accept join requests but can’t start a race. If you opened Players from the solo track picker and another racing screen joined, press **Choose a track** to begin voting. Back returns to engine class without starting the timer.
 
 The [AI racers menu](../screenshots/private-play/ai.jpg) shows the driving style of the selected KartGPT model and offers **Off** once two humans are driving, even on a single keyboard. One person with a controller phone, an extra screen, and a spectator still has just one driver and races against AI.
 
@@ -115,6 +119,12 @@ The [AI racers menu](../screenshots/private-play/ai.jpg) shows the driving style
 
 In a two-phone cup, each phone identifies its driver at the start. Compare [the first phone](../screenshots/private-play/cup-race-one.png) and [the second phone](../screenshots/private-play/cup-race-two.png).
 
+Browse as long as you like until someone confirms a track. The first pick gives everyone else 45 seconds. Only the final 20 seconds appear on screen. The last pick starts the draw immediately. If time runs out, only the submitted picks go into the draw.
+
+Portraits mark each pick on the [track grid](../screenshots/private-play/vote-progress.png). A white ring follows the draw. Unpicked courses fade. When [Random wins](../screenshots/private-play/random.png), the question mark bounces, the courses light up again, and the highlight lands on the [chosen track](../screenshots/private-play/random-course.png). After your picks, you can see who’s still choosing. **Honk** sends those racers a two-note beep and a [gold reminder](../screenshots/private-play/vote-reminder.png).
+
+Each racing screen gets a horn once its drivers have picked and five seconds have passed since the first pick. After a honk, [that horn rests](../screenshots/private-play/vote-cooldown.png) for five seconds. Two phones driving on the same TV share a horn. A friend driving on a separate screen can honk independently.
+
 Only count screens with a driver’s view. Four people on one TV with four phone controllers share one picker. Two couples sharing a screen in each home get four votes. A mirrored TV, an empty display, or a friend watching does not change the choice.
 
 ## After the finish
@@ -123,7 +133,7 @@ Only count screens with a driver’s view. Four people on one TV with four phone
 
 - **Next race** keeps the room, racers, and controls together. In Quick Race it goes directly to the shared picker or vote. One person can advance the group. With a single racing display, [Replay track](../screenshots/private-play/desktop-replay.png) repeats the same course. In this example the iPad driver left, so the four remaining drivers can replay immediately.
 - **Players** reopens the invitation so someone can join or watch. From a solo Quick Race, use **Add players**. Choose **Change racer** or **Race rules** to adjust the next round without rebuilding the group.
-- **Grand Prix** advances to the next course, then **See final standings** after race four. In a shared cup, joining between races means taking an available AI kart with the points it already earned. With no available kart, watch until the next event. A solo cup does not open a new private room midway through the cup.
+- **Grand Prix** advances to the next course, then **See final standings** after race four. In a shared cup, joining between races means taking an available AI kart with the points it already earned. With no available kart, watch until the next event. A solo cup does not open a new private room midway through the cup. When you resume a local cup, each returning driver keeps their saved private name, even if someone else sits out.
 
 ## All 52 ways to divide the drivers
 

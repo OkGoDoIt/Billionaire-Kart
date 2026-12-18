@@ -6,8 +6,9 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUP_BY_ID } from '../content/cups.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { keyName } from '../core/keyboard.js';
-import { lineup, seatName } from '../game/local-names.js';
-import { validHandle } from '../content/handles.js';
+import { lineup, seatName, privateNickname, privateRoomName } from '../game/local-names.js';
+import { roomName } from './room-name.js';
+import { handleName, validHandle } from '../content/handles.js';
 import { connectButton } from './phone-rows.js';
 import P from '../platform/platform.js';
 
@@ -39,9 +40,16 @@ const binding = (A, d) => d === 'kb1' || d === 'kb2' ? keyboardLabel(A.input.key
   : d === 'touch' ? 'Touch' : d?.startsWith('pad') ? 'Gamepad ' + (Number(d.slice(3)) + 1) : d?.startsWith('phone') ? 'Phone' : 'Controller';
 // A local controller has a preset of its own even when it does not
 // have a player account. Keep a paired phone's nickname separate.
+export function roomNickname(save, seat = 0) {
+  return P.communicationRestricted ? '' : privateNickname(save, seat);
+}
+export function localNickname(O, key, device = O.localDevices.get(key)) {
+  const seat = Number(key.slice(1)) - 1;
+  return O.app.input.phones?.nameOf(device) || roomNickname(O.app.save, O.app.flow.privateSeats?.[seat] ?? seat);
+}
 export function addLocalSeat(O, key, racer) {
   const handle = lineup(O.app)[Number(key.slice(1)) - 1];
-  const name = O.app.input.phones?.nameOf(O.localDevices.get(key));
+  const name = localNickname(O, key);
   O.conn.send({ t:'local', key, racer, handle, name:name || undefined });
 }
 const empty = A => !hasKeyboard() && !hasTouchScreen() && !A.input.pads().length;
@@ -132,11 +140,15 @@ export function settingsScreen(M, edit = false) {
     if (f.cup) A.startCup(f.cup);
     else M.open('tracks');
   }, { cls: 'go' });
-  const el = h('div', { class: 'screen-setup' }, M.header(edit ? 'Race rules' : 'Engine class', cupTitle(f)));
+  const head = M.header(edit ? 'Race rules' : 'Engine class', cupTitle(f));
+  const el = h('div', { class: 'screen-setup' }, head);
   const foot = h('div', { class: 'foot engine-actions' }, !edit && peopleButton(M), next);
   const draw = () => {
     const r = privateRoom(A), people = roomPeople(A).filter(p => p.connected);
-    next.querySelector('.btn-label').textContent = edit ? 'Done' : f.cup ? 'Start cup' : r && multiScreen(r) ? 'Vote for a track' : 'Choose a track';
+    next.querySelector('.btn-label').textContent = edit ? 'Done' : f.cup ? 'Start cup' : 'Choose a track';
+    const hint = !edit && r && people.length > 1 && (f.cup ? 'Anyone can start the cup.' :
+      multiScreen(r) ? 'Anyone can start the vote.' : 'Anyone can open the track picker.');
+    head.querySelector('p').textContent = [cupTitle(f), hint].filter(Boolean).join(' · ');
     next.disabled = !edit && !people.length;
     const input = { cc: f.cc, level: f.level, cpus: people.length < 2 || f.cpus !== false, humanCount: people.length };
     const key = JSON.stringify(input);
@@ -226,8 +238,14 @@ export function groupScreen(M, { guest = false } = {}) {
   roster.addEventListener('scroll', hintScroll, {passive:true});
   const requests = h('div', { class: 'pr-requests' });
   const prev = M.stack.at(-1)?.name;
-  const done = M.btn(guest ? 'Race rules' : ({ racers:'Choose racer', setup:'Back to rules', results:'Back to results', onlineResults:'Back to results', tracks:'Back to tracks' }[prev] || 'Done'),
-    () => { if (guest) M.open('setup'); else M.back(); }, { cls: 'go', def: true });
+  const nextSetup = 'Next · Engine class';
+  const voteFromTracks = () => !guest && prev === 'tracks' && privateRoom(A) && multiScreen(privateRoom(A));
+  const done = M.btn(guest ? nextSetup : ({ racers:'Choose racer', setup:'Back to engine class', results:'Back to results', onlineResults:'Back to results' }[prev] || 'Done'),
+    () => {
+      if (guest) M.open('setup');
+      else if (voteFromTracks()) A.online.conn.send({ t:'start' });
+      else M.back();
+    }, { cls: 'go', def: true });
   // Only the next seat needs a join target. Keep it inside the grid so
   // a third driver never stretches across the fourth driver's spot.
   const add = h('button', { class:'pr-open', 'data-f':true, 'data-id':'add', onclick:() => M.open('privateInputs') },
@@ -280,7 +298,7 @@ export function groupScreen(M, { guest = false } = {}) {
     else invitation.style.removeProperty('--screen');
     const hint = singles && people.length > 1 ? people.length + ' racers on ' + people.length + (people.every(p => p.kind === 'phone') ? ' phones' : ' screens')
       : room && guest ? room.rules.cc + 'cc · ' + mode : room && (people.length >= 8 ? 'Scan to watch' : 'Scan to join or watch');
-    head.querySelector('p').textContent = [cupTitle(f), hint, watchers && watchers + ' watching'].filter(Boolean).join(' · ');
+    head.querySelector('p').textContent = [cupTitle(f), guest && room && privateRoomName(O, room), hint, watchers && watchers + ' watching'].filter(Boolean).join(' · ');
     // Watching would disconnect anyone still using this display or its controls.
     const sharing = here.some(p => p.id !== O?.you && !p.reclaimable);
     screen.hidden = !mine || mine.displayOnly || sharing;
@@ -288,7 +306,8 @@ export function groupScreen(M, { guest = false } = {}) {
     done.disabled = !people.length && !locked;
     race.hidden = !mine?.displayOnly || full || locked || empty(A);
     add.hidden = full || locked || !!target || !race.hidden;
-    if (!guest && prev === 'racers') done.querySelector('.btn-label').textContent = mine?.displayOnly ? 'Race rules' : 'Choose racer';
+    if (!guest && prev === 'racers') done.querySelector('.btn-label').textContent = mine?.displayOnly ? nextSetup : 'Choose racer';
+    if (!guest && prev === 'tracks') done.querySelector('.btn-label').textContent = voteFromTracks() ? 'Choose a track' : 'Back to tracks';
     const focused = M.focusEl && roster.contains(M.focusEl) ? M.focusEl.dataset.id : null;
     const cards = [], remote = h('div', {class:'pr-remote'});
     // Only a shared view needs a label and a screen color. For everyone
@@ -343,7 +362,11 @@ export function groupScreen(M, { guest = false } = {}) {
       const group = away.filter(p => p.screen === id);
       section(labelOf(room, group[0]), group, false, group.length === 1 && group[0].id === id);
     }
-    if (individual.childElementCount) remote.append(individual);
+    if (individual.childElementCount) {
+      const other = h('div', { class:'pr-label pr-others' },
+        h('b', { role:'heading', 'aria-level':2 }, icon('people'), 'On other screens'));
+      remote.append(other, individual);
+    }
     if (singles) {
       cards.push(singles);
       if (!add.hidden) {
@@ -430,6 +453,15 @@ export function groupScreen(M, { guest = false } = {}) {
     return false;
   }, onBack() {
     if (qr && !qr.big.hidden) { qr.setBig(false); return false; }
+    // The solo picker is no longer the right destination after another
+    // screen joins. Back mustn't start a timed vote for the whole room.
+    if (voteFromTracks()) {
+      M.stack.pop();
+      if (M.stack.at(-1)?.name !== 'setup') {
+        M.open('setup', {}, {replace:true});
+        return false;
+      }
+    }
     if (prev==='racers' && privateRoom(A) && A.online.mine()?.displayOnly) {
       M.stack.pop();
       M.open('setup', {}, { replace:true });
@@ -473,6 +505,7 @@ function addInput(M, d) {
   const id = saved && free(saved) ? saved.id : RACERS.find(free)?.id;
   if (!id) return;
   if (!r) {
+    if (f.privateSeats) f.privateSeats.push([0,1,2,3].find(i => !f.privateSeats.includes(i)));
     f.devices.push(d); f.racers.push(id); f.players = f.devices.length;
     // A local join can land after Create was sent but before its first snapshot.
     if (O?.openingGroup) {
@@ -508,10 +541,10 @@ export function inputScreen(M, { change } = {}) {
     if (changing) {
       if (r) {
         if (!drivers(r).some(m => localSeat(O,m) && keyOf(m) === key)) return M.back();
-        const nickname = input => A.input.phones?.nameOf(input) || '';
+        const nickname = input => localNickname(O, key, input);
         const previous = nickname(O.localDevices.get(key)), next = nickname(d);
         O.localDevices.set(key,d); O.rememberDevices(); syncLocal(O,r,false);
-        if (key !== 'p1' && next !== previous) O.conn.send({ t:'local', key, name:next });
+        if (next !== previous) O.renameSeat(key, next);
       } else if (typeof change === 'number') {
         A.flow.devices[change] = d;
         if (O?.openingGroup) O.localDevices.set(key,d);
@@ -554,6 +587,26 @@ export function inputScreen(M, { change } = {}) {
     joinKey(d,key) { if (!A.input.keyBinds[d]?.gas.includes(key) || taken(d)) return false; choose(d); return true; },
     onAction(a,d) { if (d?.startsWith('pad') && a === 'confirm' && !taken(d) && !blocked()) { choose(d); return true; } } };
 }
+export function privateNameScreen(M, { seat = 0, key, tag } = {}) {
+  const A = M.app, O = A.online, room = privateRoom(A);
+  const index = A.flow.privateSeats?.[seat] ?? seat;
+  const members = roomPeople(A);
+  const person = room ? members.find(p => localSeat(O,p) && (key ? p.local === key : p.id === O.you)) : members[seat];
+  const racer = RACER_BY_ID[person?.racer];
+  const row = h('div', { class:'panel pr-edit-name', style:'--pc:' + colors[members.indexOf(person)] });
+  const editor = roomName(M, { row, save:A.save, seat:index, read:() => roomNickname(A.save,index),
+    onDone:() => { if (row.isConnected) M.back(); }, send(name) {
+    if (P.communicationRestricted || !room || room.code !== privateRoom(A)?.code) return;
+    O.renameSeat(key || 'p1', name);
+  } });
+  row.append(h('div', {class:'pr-edit-driver'}, racer && h('img', {src:racer.portrait, alt:''}),
+    h('span', {}, h('strong', {}, racer?.name || 'Racer'), h('small', {}, 'Name for private races'))), editor.el, editor.btn);
+  const heading = tag && tag !== 'You' ? 'Player ' + tag.slice(1) + '’s name' : 'Your name';
+  const el = h('div', { class:'private-screen' }, M.header(heading, room ? 'Room ' + room.code : cupTitle(A.flow)),
+    row, M.btn('Back to player', () => M.back(), { cls:'go pr-back-player' }));
+  return { el, onOpen() { editor.draw(handleName(lineup(A)[seat])); editor.btn.click(); }, onClose:editor.done };
+}
+
 export function playerScreen(M, {id,locked}) {
   const A = M.app, f = A.flow, O = A.online, r = privateRoom(A), p = roomPeople(A).find(x => x.id === id);
   if (!p) return { el:h('div'), onOpen:()=>M.back() };
@@ -562,14 +615,17 @@ export function playerScreen(M, {id,locked}) {
     if (r) {
       O.localDevices.delete(local); O.rememberDevices();
       O.conn.send(main ? { t:'screen', id:'display' } : { t:'local', key:local, remove:true });
-    } else { f.devices.splice(id,1); f.racers.splice(id,1); f.handles?.splice(id,1); f.players=f.racers.length; }
+    } else {
+      f.privateSeats ||= f.devices.map((_,i) => i);
+      f.devices.splice(id,1); f.racers.splice(id,1); f.handles?.splice(id,1);
+      f.privateSeats.splice(id,1); f.players = f.racers.length;
+    }
     M.back();
   };
   const seat = r ? Number(local.slice(1)) - 1 : id;
   const head = M.header(p.name, [p.tag, RACER_BY_ID[p.racer]?.name].filter(Boolean).join(' · '));
-  const rename = r && main ? O.changeNameButton() :
-    !A.input.phones?.nameOf(r ? O.localDevices.get(local) : f.devices[seat]) &&
-    M.btn('Change name', () => M.open('localName', { seat, key:r ? local : null, tag:p.tag }));
+  const rename = !P.communicationRestricted && !A.input.phones?.nameOf(r ? O.localDevices.get(local) : f.devices[seat]) &&
+    M.btn('Change name', () => M.open('privateName', { seat, key:r && !main ? local : null, tag:p.tag }));
   return {el:h('div', {class:'private-screen'}, head,
     h('div', {class:'panel pr-options'},
       !locked && M.btn('Change racer',()=>chooseMember(M,p,id), {cls:'go',def:true}),

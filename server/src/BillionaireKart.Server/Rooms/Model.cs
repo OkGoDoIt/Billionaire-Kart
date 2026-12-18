@@ -133,6 +133,7 @@ public sealed class RaceState
 {
     public int N { get; init; }
     public required string TrackId { get; init; }
+    public bool RandomPick { get; init; }
     public int Seed { get; init; }
     public long StartAt { get; init; }
     public List<Slot> Slots { get; } = [];

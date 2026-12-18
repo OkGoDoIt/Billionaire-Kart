@@ -207,6 +207,54 @@ public sealed partial class Room
     internal Guid? DriverOn(Guid device, string? key) =>
         key == null ? device : Members.Find(m => m.LocalTo == device && m.Local == key)?.Id;
 
+    // A TV and the phones controlling its karts share one horn. Use the
+    // same active display as the track picker, including after a disconnect.
+    const int HornIntervalMs = 5000;
+    readonly Dictionary<Guid, long> _hornReady = [];
+    internal long? HonkAt { get; private set; }
+    internal int Honks { get; private set; }
+
+    // Both shared selection and a vote with no ballots are untimed.
+    bool _sharedAtPick;
+    void SetPickClock(long now)
+    {
+        _sharedAtPick = SharedPick;
+        Until = Unified ? null : now + Ms(S.TrackPickSeconds);
+        _hornReady.Clear();
+        Honks = 0;
+        HonkAt = null;
+    }
+
+    void StartBallotClock(long now)
+    {
+        var duration = Ms(S.PrivateTrackPickSeconds);
+        Until = now + duration;
+        HonkAt = duration > HornIntervalMs + 1000 ? now + HornIntervalMs : null;
+    }
+
+    internal long? NextHonk(Member member)
+    {
+        if (Phase != Phase.Track || HonkAt is not long first || !Present(member)) return null;
+        var screen = ActiveScreen(member);
+        bool hasDriver = false;
+        foreach (var m in Members)
+        {
+            if (!Driving(m) || ActiveScreen(m) != screen) continue;
+            if (m.Track == null) return null;
+            hasDriver = true;
+        }
+        return hasDriver ? _hornReady.GetValueOrDefault(screen, first) : null;
+    }
+
+    internal void Honk(Guid device, long now)
+    {
+        if (Find(device) is not { } m || NextHonk(m) is not long at || now < at ||
+            Until is not long end || now >= end || !Members.Any(x => Driving(x) && x.Track == null)) return;
+        _hornReady[ActiveScreen(m)] = now + HornIntervalMs;
+        Honks++;
+        Broadcast();
+    }
+
     internal void HighlightTrack(Guid id, string? track)
     {
         if (Phase != Phase.Track || !SharedPick || Find(id) is not { } m || !Present(m) ||

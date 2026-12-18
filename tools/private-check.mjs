@@ -133,11 +133,17 @@ async function lateJoin() {
   await button(phone, /Change screen/i).tap();
   await button(phone, /This device/i).tap();
   await mac.waitForFunction(() => BK.app.online.room.rules.pick === 'vote');
+  await button(mac, /Choose a track/i).waitFor();
+  await mac.keyboard.press('Escape');
+  await button(mac, /Choose a track/i).waitFor();
+  assert.equal(await mac.evaluate(() => BK.app.online.room.phase), 'lobby');
+  await mac.locator('.players-button').click();
   await button(phone, /Change screen/i).tap();
   await phone.locator('.pr-picker button').nth(1).tap();  // the Mac is the only other display
   await mac.waitForFunction(() => BK.app.online.room.rules.pick === 'shared');
   await kartCount(mac, 2);
-  await button(mac, /Back to tracks/i).click();
+  await button(mac, /Back to engine class/i).click();
+  await button(mac, /Choose a track/i).click();
   for (const p of [mac, phone]) {
     await p.waitForFunction(() => BK.app.online.room?.phase === 'track');
     assert.equal(await p.evaluate(() => BK.app.online.room.rules.pick), 'shared');
@@ -163,22 +169,32 @@ async function lateJoin() {
     const { Phones } = await import('/src/pad/screen.js');
     const paired = new Phones(BK.app);
     paired.ids = () => ['phone0'];
-    paired.nameOf = d => d === 'phone0' ? 'Nora' : '';
+    paired.testController = {device:'phone0', name:'Nora'};
+    paired.nameOf = d => d === 'phone0' ? paired.testController.name : '';
+    paired._picture = () => ({});
     BK.app.input.phones = paired;
   });
   const localName = () => mac.evaluate(() => {
     const O = BK.app.online;
     return O.nameOf(O.room.members.find(m => m.local === 'p3').id);
   });
-  const preset = await localName();
+  const preset = 'Casey';
   const pass = mac.locator('button.pr-pane');
   await pass.nth(2).click();
+  await button(mac, /Change name/i).click();
+  await mac.getByLabel('Your name').fill(preset);
+  await mac.keyboard.press('Enter');
   await button(mac, /Change controls/i).click();
   await button(mac, /^Phone$/i).click();
   await phone.waitForFunction(() => BK.app.online.room.members.some(m => m.local === 'p3' && m.name === 'Nora'));
+  await mac.evaluate(() => {
+    const phones = BK.app.input.phones;
+    phones._said(phones.testController, {name:'Noor'});
+  });
+  await phone.waitForFunction(() => BK.app.online.room.members.some(m => m.local === 'p3' && m.name === 'Noor'));
   await button(mac, /Change controls/i).click();
   await button(mac, /^Gamepad 1$/i).click();
-  for (const p of [phone, mac]) await p.waitForFunction(() => BK.app.online.room.members.some(m => m.local === 'p3' && !m.name));
+  for (const p of [phone, mac]) await p.waitForFunction(() => BK.app.online.room.members.some(m => m.local === 'p3' && m.name === 'Casey'));
   assert.equal(await localName(), preset);
   await mac.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privatePlayer' && !BK.app.wipe.active);
   await mac.keyboard.press('Escape');
@@ -199,7 +215,7 @@ async function lateJoin() {
 // are phones. Everyone sees their own race until they choose to share.
 async function separatePhones() {
   const host = await device('Roger', 390, 844, true);
-  await host.evaluate(() => { BK.app.save.roomName = 'Roger'; });
+  await host.evaluate(() => { BK.app.save.roomName = 'Rory'; });
   await button(host, /Quick Race/i).tap();
   await button(host, /Add players/i).tap();
   await host.waitForFunction(() => BK.app.online?.room?.unified);
@@ -217,22 +233,35 @@ async function separatePhones() {
         document.querySelectorAll('button.pr-pane').length === 1;
     }), 'one screen per driver and my own racer first');
   }
-  // A nickname entered on a guest phone takes precedence in this room.
-  for (const [p, name] of [[second,'Maya'], [third,'Leo']]) {
+  // Renaming the creator updates the room and its selectable screen for guests.
+  for (const [p, name] of [[host,'Roger'], [second,'Maya'], [third,'Leo']]) {
     await p.locator('button.pr-pane').tap();
     await button(p, /Change name/i).tap();
     await p.getByLabel('Your name').fill(name);
-    await p.keyboard.press('Enter');
+    if (p === second) {
+      await p.waitForTimeout(1300);
+      await screenshot(p, 'guest-name');
+      await button(p, /^Done$/i).tap();
+    } else await p.keyboard.press('Enter');
     await host.waitForFunction(n => BK.app.online.room.members.some(m => m.name === n), name);
-    await button(p, /Back to player/i).tap();
     await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privatePlayer' && !BK.app.wipe.active);
     await p.keyboard.press('Escape');
     await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom' && !BK.app.wipe.active);
   }
+  await screenshot(host, 'three-phones-roger');
+  await screenshot(third, 'own-phone');
   await screenshot(second, 'three-phones');
+  await button(second, /engine class/i).tap();
+  await button(second, /Choose a track/i).waitFor();
+  await screenshot(second, 'three-phone-rules');
+  await second.keyboard.press('Escape');
   await button(second, /Change screen/i).tap();
+  await second.locator('.menu-head p').filter({hasText:'Roger’s room'}).waitFor();
+  await screenshot(second,'screens');
   await button(second, /Roger’s phone/i).tap();
   await host.waitForFunction(() => BK.app.online.room.members.filter(m => m.screen === BK.app.online.you).length === 2);
+  await host.locator('.pr-others').waitFor();
+  assert.equal(await host.locator('.pr-personal .pr-pane').count(), 1);
   await screenshot(host, 'sharing-phone');
   await button(second, /Change screen/i).tap();
   await button(second, /This device/i).tap();
@@ -242,13 +271,22 @@ async function separatePhones() {
   // A spectator, a guest who isn't advertising, and the first driver
   // all see the same request. Only one answer should be needed.
   const friend = await device('friend', 390, 844, true);
+  await friend.evaluate(() => { BK.app.save.roomName = 'Jules'; });
   const ask = friend.locator('.near-race').first();
-  await ask.waitFor();
+  await ask.filter({hasText:'as Jules'}).waitFor();
+  assert.match(await ask.textContent(), /Roger’s room/);
+  await screenshot(friend, 'nearby');
   await friend.waitForTimeout(700); // ignore accidental taps as the nearby row slides in
   await ask.tap();
   const participants = [host, second, third];
   const accept = p => button(p, /^accept$/i);
-  for (const p of participants) await accept(p).waitFor();
+  for (const p of participants) {
+    await accept(p).waitFor();
+    assert.match(await p.locator('.near-requests').textContent(), /Jules/);
+  }
+  await friend.locator('.near-pending').filter({hasText:'Joining as Jules'}).waitFor();
+  assert.equal(await friend.locator('.ol-join button:visible').count(), 1);
+  await screenshot(friend, 'asking');
   // A new request takes away vertical space. Three separate screens and
   // the add control should stay fully visible as the phone rotates.
   for (const [width, height] of [[844,390], [568,320], [390,844]]) {
@@ -279,6 +317,39 @@ async function separatePhones() {
   await kartCount(friend, 3);
   await button(third, /Stop watching/i).tap();
   await third.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && !BK.app.online?.conn);
+  // Keep the browser profile, but load a fresh game each time. A name
+  // typed as a guest follows that player into both a new and a joined room.
+  const restart = async link => {
+    await second.evaluate(() => BK.app.online.leaveRoom());
+    await host.waitForFunction(() => !BK.app.online.room.members.some(m => m.name === 'Maya'));
+    await second.goto(link || url + '/play');
+    await second.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title');
+    await second.touchscreen.tap(195, 422);
+    if (!link) {
+      await second.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.onlineState === 'ok');
+      await button(second, /Quick Race/i).tap();
+      await button(second, /Add players/i).tap();
+    }
+    await second.waitForFunction(() => BK.app.online?.mine()?.name === 'Maya');
+  };
+  const original = await second.evaluate(() => BK.app.online.mine().handle);
+  await restart();
+  await second.locator('.near-switch').filter({hasText:'Maya’s room'}).waitFor();
+  await restart(await scan(host));
+  await host.waitForFunction(() => BK.app.online.room.members.some(m => m.name === 'Maya'));
+  await second.setViewportSize({width:820,height:1180});
+  await second.locator('button.pr-pane').tap();
+  await button(second, /Change name/i).tap();
+  await button(second, /^Clear name$/i).tap();
+  assert.equal(await second.getByLabel('Your name').inputValue(), '');
+  assert(await second.getByLabel('Your name').evaluate(el => document.activeElement === el));
+  await second.waitForTimeout(1300);
+  await screenshot(second,'name-fallback');
+  await second.keyboard.press('Enter');
+  await second.waitForFunction(() => !BK.app.online.mine().name && !BK.app.save.roomName);
+  assert.deepEqual(await second.evaluate(() => BK.app.online.mine().handle), original);
+  await host.waitForFunction(() => !BK.app.online.room.members.some(m => m.name === 'Maya'));
+  console.log('PASS  private names survive relaunch, creation and joining, clearing restores the same public handle');
   for (const p of [...participants, friend]) await p.context().close();
   pages.clear();
   console.log('PASS  a guest can admit a nearby friend for everyone');
@@ -318,7 +389,7 @@ async function race() {
   await host.locator('.pr-open').waitFor({ state:'detached' });
   await pad(host, false);
 
-  // A local player can change both parts of their preset without changing
+  // A local player can type a private name without changing
   // their kart, the phone driver's private nickname, or the other controls.
   const seat = p => p.evaluate(() => {
     const m = BK.app.online.room.members.find(m => m.local === 'p2');
@@ -328,16 +399,12 @@ async function race() {
   assert(before.handle.number > 0);
   await host.locator('button.pr-pane').nth(1).click();
   await button(host, /Change name/i).click();
-  await host.locator('.name-picker [data-id=all]').click();
+  await host.getByLabel('Your name').fill('Morgan');
   await screenshot(host, 'local-name');
-  await host.locator('.name-picker [data-id=save]').click();
-  await phone.waitForFunction(old => {
-    const h = BK.app.online.room.members.find(m => m.id === old.id)?.handle;
-    return h && (h.title !== old.handle.title || h.number !== old.handle.number);
-  }, before);
+  await host.keyboard.press('Enter');
+  await phone.waitForFunction(id => BK.app.online.room.members.find(m => m.id === id)?.name === 'Morgan', before.id);
   const changed = await seat(phone);
-  assert(changed.handle.number > 0);
-  assert.equal(changed.racer, before.racer);
+  assert.deepEqual(changed, before);
   await host.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privatePlayer' && !BK.app.wipe.active);
   assert.deepEqual(await seat(host), changed);
   await host.keyboard.press('Escape');
@@ -375,19 +442,53 @@ async function race() {
   console.log('PASS  five drivers, two screens, one spectator');
 
   // Start from the rules screen. Everyone votes for the same track to keep this check repeatable.
-  await button(tablet, /race rules/i).tap();
-  await button(phone, /race rules/i).tap();
+  await button(tablet, /engine class/i).tap();
+  await button(phone, /engine class/i).tap();
   await button(phone, /^off$/i).tap();
   await host.waitForFunction(() => !BK.app.online.room.rules.cpus);
   await tablet.waitForFunction(() => !BK.app.online.room.rules.cpus);
   await screenshot(phone, 'phone-rules');
   await screenshot(tablet, 'tablet-rules');
-  await button(phone, /vote for a track/i).tap();
+  await button(phone, /Choose a track/i).tap();
   for (const [i, p] of [host, host, host, phone, tablet].entries()) {
     const track = button(p, /Silicon Valley Circuit/i);
     if (i === 0) {
       await track.waitFor();
+      assert.equal(await host.evaluate(() => BK.app.online.room.until), null);
+      assert.equal(await host.locator('.ol-count').innerText(), '');
       await screenshot(host, 'desktop-vote');
+    }
+    if (i === 3) {
+      await host.locator('.pr-ballots').waitFor();
+      await host.locator('.card.track').filter({hasNotText:/Silicon Valley Circuit/i}).first().evaluate(b => b.click());
+      assert.equal(await host.evaluate(() => BK.app.online.room.members.filter(m => m.track === 'silicon-valley').length), 3);
+    }
+    if (i === 4) {
+      // Both controls on one display use the same horn. Only the tablet is still choosing.
+      await host.waitForFunction(() => document.querySelector('.pr-honk:enabled'));
+      assert.ok(await host.evaluate(() => BK.app.online.room.until - BK.app.online.now() > 20000));
+      assert.equal(await host.locator('.ol-count').innerText(), '');
+      await screenshot(host, 'vote-progress');
+      await screenshot(phone, 'phone-progress');
+      for (const page of [tablet, phone]) await page.evaluate(() => {
+        const audio = BK.app.audio, ui = audio.ui.bind(audio);
+        window.honks = 0;
+        audio.ui = (name, ...args) => {
+          if (name === 'honk') window.honks++;
+          return ui(name, ...args);
+        };
+      });
+      await host.locator('.pr-honk').click();
+      await tablet.locator('.pr-beep').waitFor();
+      await tablet.waitForTimeout(180);
+      await tablet.screenshot({path:join(out, 'vote-reminder.png')});
+      await phone.waitForFunction(() => BK.app.online.room.honks === 1 && document.querySelector('.pr-honk:disabled'));
+      await screenshot(host, 'vote-cooldown');
+      await phone.waitForFunction(() => document.querySelector('.pr-honk:enabled'));
+      await phone.locator('.pr-honk').tap();
+      await host.waitForFunction(() => BK.app.online.room.honks === 2 && document.querySelector('.pr-honk:disabled'));
+      await tablet.waitForFunction(() => window.honks === 2);
+      assert.equal(await phone.evaluate(() => window.honks), 0);
     }
     if (p === host) await track.click(); else await track.tap();
     // Check that all three votes from one device reach the other screens as separate picks.

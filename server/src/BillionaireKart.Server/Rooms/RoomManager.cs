@@ -336,6 +336,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             switch (t)
             {
                 case "local": r.LocalDriver(conn, msg, now); break;
+                case "honk": r.Honk(id, now); break;
                 case "highlight": r.HighlightTrack(id, Str(msg, "id")); break;
                 case "back": r.Back(id); break;
                 case "screen": r.SetScreen(id, Str(msg, "id"), Str(msg, "racer")); break;

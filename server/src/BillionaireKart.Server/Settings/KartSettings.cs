@@ -10,6 +10,7 @@ public sealed record KartSettings
     public int MaxMembersPerRoom { get; init; }
     public int NearbyRoomsMax { get; init; }
     public double TrackPickSeconds { get; init; }
+    public double PrivateTrackPickSeconds { get; init; }
     public double ResultsSeconds { get; init; }
     public double PublicWaitSeconds { get; init; }
     public int PublicTrackOfferCount { get; init; }
@@ -97,7 +98,8 @@ public sealed record SettingDef(
         new("HandoffMinutes", "Rooms", "Room link handoff", "A room link opened in Safari waits this long for the game on the Home Screen to pick it up.", SettingKind.Number, "10", 0, 1440, Unit: "minutes"),
         new("AppSeenDays", "Rooms", "Installed game memory", "A room link opened in the browser offers to open the installed game, not to install it, if the game was opened on that phone within this long.", SettingKind.Number, "30", 0, 3650, Unit: "days"),
 
-        new("TrackPickSeconds", "Timers", "Track pick time", "How long everyone has to pick a track.", SettingKind.Number, "20", 0, 300, Unit: "seconds"),
+        new("PrivateTrackPickSeconds", "Timers", "Private track vote", "Time after the first pick in a private race on multiple screens.", SettingKind.Number, "45", 0, 300, Unit: "seconds"),
+        new("TrackPickSeconds", "Timers", "Track pick time", "How long everyone has to pick in public and legacy rooms.", SettingKind.Number, "20", 0, 300, Unit: "seconds"),
         new("ResultsSeconds", "Timers", "Results time", "How long the results stay up before the next race.", SettingKind.Number, "25", 0, 300, Unit: "seconds"),
         new("RaceStartLeadSeconds", "Timers", "Time before the countdown", "Time for the track vote result, loading, and the opening flyover.", SettingKind.Number, "12", 0, 60, Unit: "seconds"),
         new("FinishGraceSeconds", "Timers", "Time after the first finish", "The race ends this long after the first person crosses the line.", SettingKind.Number, "30", 0, 600, Unit: "seconds"),
@@ -235,6 +237,7 @@ public sealed record SettingDef(
             MaxMembersPerRoom = I("MaxMembersPerRoom"),
             NearbyRoomsMax = I("NearbyRoomsMax"),
             TrackPickSeconds = D("TrackPickSeconds"),
+            PrivateTrackPickSeconds = D("PrivateTrackPickSeconds"),
             ResultsSeconds = D("ResultsSeconds"),
             PublicWaitSeconds = D("PublicWaitSeconds"),
             PublicTrackOfferCount = I("PublicTrackOfferCount"),

@@ -1,13 +1,14 @@
 /* Legacy rooms on Online and Join keep their direct invitations. Private races
-   created through Add players advertise only a flag and a mode. Their code is
+   created through Add players advertise one name and a mode. Their code is
    revealed to a nearby guest only after someone in the room accepts their request. */
-import { h, hex } from './menus.js';
+import { h, hex, icon } from './menus.js';
 import P from '../platform/platform.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { handleName } from '../content/handles.js';
 
-import { onMobile, privateRaces, askButton } from './discover.js';
-import { labelColor } from './players.js';
+import { onMobile, privateRaces, askButton, askingAs } from './discover.js';
+import { namedRoom } from '../game/local-names.js';
+import { roomNickname } from './private.js';
 
 const PHASE = { race: 'Racing now' };
 const SETTLE_MS = 600;   // a row that has just pushed a button down does not take the tap that was meant for it
@@ -55,12 +56,19 @@ export class Nearby {
     if (this.said === request && this.online.room?.code === key) this.online.conn?.send({ t: 'near', show });
   }
   disconnected() {
+    this.lookCheck = null; this.cancelling = false;
     this.said = null;
     this.clearRequests();
     this._unshow();
+    if (this.discovery && this.pending?.sent) {
+      this.pending = this.nearby = null;
+      this.notice = 'Connection lost';
+      this.discovery([]);
+    }
   }
   /** Connected, or connected again: the server starts from nothing. */
   connected() {
+    this.cancelling = false;
     this.said = null; this.looking = false;
     this.clearRequests();
     if (this.discovery) {
@@ -73,20 +81,25 @@ export class Nearby {
   /* ---------- the list ---------- */
   async _look() {
     const want = this.discovery ? 'private' : this.lists.size > 0;
-    if (want === this.looking || !this.online.conn?.ready) return;
-    this.looking = want;
-    if (want && await onMobile()) {
-      if (this.looking === want) { this.looking = false; if (this.discovery) this.heard([]); }
-      return;
+    const conn = this.online.conn;
+    if (!conn?.ready) return;
+    const check = this.lookCheck = {};
+    const mobile = want && await onMobile();
+    if (this.lookCheck !== check || this.online.conn !== conn || !conn.ready) return;
+    const next = mobile ? false : want;
+    if (next !== this.looking) {
+      this.looking = next;
+      conn.send({ t: 'near', look: !!next, unified: next === 'private' || undefined });
     }
-    if (this.looking === want) this.online.conn?.send({ t: 'near', look: !!want, unified: want === 'private' || undefined });
+    this.mobile = mobile;
+    if (mobile) this.heard([]);
   }
   /** The server's list. */
   heard(rooms) {
-    const all = Array.isArray(rooms) ? rooms : [];
+    const all = !this.mobile && Array.isArray(rooms) ? rooms : [];
     // Never show a server's legacy name or direct-join code on the main menu.
     if (this.discovery) {
-      this.nearby = privateRaces(rooms);
+      this.nearby = privateRaces(all);
       this._request();
       this.discovery(this.nearby);
     }
@@ -94,8 +107,8 @@ export class Nearby {
     for (const draw of [...this.lists]) draw();
   }
   /** The rows for a screen: { el, close }. Hidden while there is nobody near. */
-  list(watch = false, unified = false) {
-    if (unified) return this._nearbyRaces();
+  list(watch = false, unified = false, onWaiting) {
+    if (unified) return this._nearbyRaces(onWaiting);
     const M = this.online.menus, rows = new Map(), box = h('div', { class: 'ol-near-rows' });
     const el = h('div', { class: 'ol-near', hidden: true, role: 'group', 'aria-label': 'Rooms nearby' }, h('h3', { class: 'sub-h' }, 'Rooms nearby'), box);
     const draw = () => {
@@ -160,13 +173,12 @@ export class Nearby {
     const mobile = await onMobile();
     if (this.switch !== view || this.said !== request) return;
     if (mobile) { this._unshow(); view.name.textContent = 'Use Wi-Fi to show nearby'; return; }
-    if (this.online.conn?.ready) { view.visible = true; this._send({ show: true }); }
+    if (this.online.conn?.ready) { view.visible = true; this._send({ show: true, name:roomNickname(this._save) }); }
   }
 
   host({ label }) {
     if (!this.switch?.visible || !this.switch.enabled) return;
-    this.switch.name.textContent = label || '';
-    this.switch.name.style.color = labelColor(label);
+    this.switch.name.textContent = label && !P.communicationRestricted ? namedRoom(label) : '';
   }
 
   /** A guest must opt in on this visit, even if they later inherit the host role. */
@@ -215,7 +227,7 @@ export class Nearby {
         if (!this.waiting.delete(first.id)) return;
         this._send({ reply: first.id, accept }); draw();
       };
-      this._replace(el, h('span', {}, h('b', { style: 'color:' + labelColor(first.label) }, first.label), h('small', {}, 'Wants to join')),
+      this._replace(el, h('span', {}, h('b', {}, P.communicationRestricted ? 'Nearby racer' : first.label), h('small', {}, 'Wants to join')),
         M.btn('Accept', () => reply(true), { cls: 'go' }), M.btn('Decline', () => reply(false)));
     };
     draw();
@@ -231,13 +243,20 @@ export class Nearby {
       return;
     }
     if (this.waiting.delete(m.id)) { this.drawRequests?.(); return; }
+    // The first reply supplies the ID needed to cancel. Drain it before
+    // sending a new request so a late approval cannot join the previous room.
+    if (this.cancelling && (m.status === 'pending' || !m.id)) {
+      this.cancelling = false;
+      if (m.id) this._send({ cancel: m.id });
+      this._request(); this.discovery?.(); return;
+    }
     const pending = this.pending;
     if (!pending || !this.discovery) {
       if (m.status === 'pending') this._send({ cancel: m.id });
       return;
     }
     if (m.status === 'pending') {
-      pending.id = m.id; pending.label = m.label; this.discovery(); return;
+      pending.id = m.id; pending.label = m.label || pending.label; this.discovery(); return;
     }
     if (m.id && pending.id !== m.id) return;
     this.pending = null;
@@ -256,43 +275,59 @@ export class Nearby {
 
   ask(id) {
     if (!this.discovery || this.pending) return;
-    this.pending = { room: id };
+    this.pending = { room: id, label:askingAs(this.online.app) };
     this._request(); this.discovery();
   }
 
-  // A tap on the anonymous main menu may precede the first socket reply.
+  // A tap on the main menu may precede the first socket reply.
   _request() {
     if (!this.nearby || !this.pending || this.pending.sent) return;
-    if (!this.nearby.some(r => r.id === this.pending.room)) {
+    this.pending.destination = this.nearby.find(r => r.id === this.pending.room);
+    if (!this.pending.destination) {
       this.notice = 'Race no longer nearby'; this.pending = null; return;
     }
-    this.pending.sent = true; this._send({ ask: this.pending.room });
+    if (this.cancelling) return;
+    this.pending.sent = true; this._send({ ask:this.pending.room, name:roomNickname(this._save) });
   }
 
-  _nearbyRaces() {
+  _nearbyRaces(onWaiting) {
     const M = this.online.menus;
     const el = h('div', { class: 'near-races ol-near', hidden: true, role: 'group', 'aria-label': 'Nearby races' });
     let rooms = [];
     const cancel = () => {
       if (this.pending?.id) this._send({ cancel: this.pending.id });
+      else if (this.pending?.sent) this.cancelling = true;
       this.pending = null; this.notice = null;
     };
+    const dismiss = () => { cancel(); draw(); };
     const draw = this.discovery = (update = rooms) => {
       rooms = update;
       if (this.pending) {
-        const { label } = this.pending;
-        this._replace(el, h('div', { class: 'near-pending' },
-          h('span', {}, h('b', { style: 'color:' + labelColor(label) }, label ? 'You’re ' + label : 'Request sent'), h('small', {}, 'Waiting for approval')),
-          M.btn('Cancel', () => { cancel(); draw(); }, { back: true })));
+        const { label, destination } = this.pending;
+        const name = destination && !P.communicationRestricted ? namedRoom(destination.label) : 'Nearby race';
+        const mode = destination?.mode === 'cup' ? 'Grand Prix' : 'Quick Race';
+        this._replace(el, h('div', { class: 'near-pending awaiting' },
+          h('div', {class:'ask-race'}, icon('flag'), h('span', {}, h('strong', {}, name), destination && h('small', {}, mode))),
+          h('div', {class:'ask-status', role:'status'},
+            h('div', {class:'ask-lights', 'aria-hidden':'true'}, h('i'), h('i'), h('i')),
+            h('h1', {}, 'Waiting for approval'),
+            label && h('p', {}, 'Joining as ', h('b', {}, label)),
+            h('small', {}, 'Anyone in the room can let you in.')),
+          M.btn('Cancel', dismiss, { back: true })));
       } else if (this.notice) {
         this._replace(el, h('div', { class: 'near-pending' }, h('b', {}, this.notice),
-          M.btn('Dismiss', () => { cancel(); draw(); }, { back: true })));
+          M.btn('Dismiss', dismiss, { back: true })));
       } else {
-        this._replace(el, ...rooms.map(r => askButton(r, () => this.ask(r.id))));
+        this._replace(el, ...rooms.map(r => askButton(r, () => this.ask(r.id), askingAs(this.online.app))));
       }
+      onWaiting?.(!!this.pending);
     };
-    this._look();
-    return { el, close: () => {
+    const sync = () => this._look();
+    const off = P.on('device', sync);
+    navigator.connection?.addEventListener('change', sync);
+    sync();
+    return { el, dismiss, close: () => {
+      off(); navigator.connection?.removeEventListener('change', sync);
       if (this.discovery === draw) { cancel(); this.nearby = null; this.discovery = null; this._look(); }
     } };
   }

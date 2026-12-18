@@ -16,6 +16,8 @@ public static class RoomView
         unified = r.Unified,
         watchers = r.Unified ? r.Watchers : 0,
         highlight = r.Highlight,
+        honkAt = r.Phase == Phase.Track ? r.HonkAt : null,
+        honks = r.Phase == Phase.Track ? r.Honks : 0,
         host = r.Host,
         phase = Wire.Name(r.Phase),
         until = r.Until,
@@ -43,7 +45,7 @@ public static class RoomView
             displayOnly = m.DisplayOnly,
             reclaimable = r.Reclaimable(m, at ?? Clock.Now),
             handle = new { title = m.Player.HandleTitle, number = m.Player.HandleNumber },
-            name = r.IsPublic ? null : m.Name,   // a typed name is only ever seen by the people you invited
+            name = r.IsPublic ? null : m.Name,   // public races always use the account handle
             racer = m.Racer,
             screen = m.Screen,
             showing = m.Showing,
@@ -52,12 +54,14 @@ public static class RoomView
             spectating = m.Spectating,
             valuation = (long?)s.Valuation(m.Player.Mu, m.Player.Sigma),
             track = m.Track,
+            honkAt = r.NextHonk(m),
             away = m.Away,
         }),
         race = preview || r.Race is not { } race ? null : new
         {
             n = race.N,
             trackId = race.TrackId,
+            randomPick = race.RandomPick,
             seed = race.Seed,
             laps = (int?)null,
             startAt = race.StartAt,

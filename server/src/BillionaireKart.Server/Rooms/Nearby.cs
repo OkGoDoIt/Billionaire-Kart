@@ -7,7 +7,7 @@ using BillionaireKart.Server.Web;
 namespace BillionaireKart.Server.Rooms;
 
 /// <summary>
-/// New private rooms show anonymous flags and require approval. Older rooms retain their direct invitations. A network is an address as <see cref="RoomHandoff.Network"/> groups them; it is kept with the
+/// Private listings show one advertiser’s chosen name and require approval. Older rooms retain their direct invitations. A network is an address as <see cref="RoomHandoff.Network"/> groups them; it is kept with the
 /// connection and the room, in memory, and never stored, logged, or sent. Whoever looks is told once a second at most, and
 /// only of changes.
 /// </summary>
@@ -39,7 +39,7 @@ public sealed class Nearby(RoomManager rooms) : BackgroundService
         }
         var own = c.Watching ?? rooms.MemberOf.GetValueOrDefault(c.PlayerId);
         if (own != null && RoomManager.Flag(msg, "show") is bool show)
-            await RoomManager.WithRoom(own, r => { r.ShowNear(c, show); return Task.CompletedTask; });
+            await RoomManager.WithRoom(own, r => { r.ShowNear(c, show, RoomManager.Str(msg, "name")); return Task.CompletedTask; });
         if (RoomManager.Str(msg, "ask") is { } id)
         {
             // A nearby row alone never grants admission. Recheck eligibility under the room gate.
@@ -47,7 +47,7 @@ public sealed class Nearby(RoomManager rooms) : BackgroundService
                 ? rooms.Rooms.Values.FirstOrDefault(r => r.FlagOn(c.Network)?.Id == id) : null;
             bool sent = false;
             if (target != null)
-                await RoomManager.WithRoom(target, r => { sent = r.Knock(c, id, now); return Task.CompletedTask; });
+                await RoomManager.WithRoom(target, r => { sent = r.Knock(c, id, now, RoomManager.Str(msg, "name")); return Task.CompletedTask; });
             if (!sent) c.SendText("""{"t":"knock","status":"expired"}""");
         }
         if (own != null && RoomManager.Str(msg, "reply") is { } reply && RoomManager.Flag(msg, "accept") is bool yes)
@@ -103,46 +103,62 @@ public sealed class Nearby(RoomManager rooms) : BackgroundService
 public sealed partial class Room
 {
     // Listing and request ids are ephemeral, unrelated to either player id or the actual invitation code.
-    // Other rooms can look up the immutable listing without taking two gates. The devices
+    // Other rooms can look up the listing id without taking two gates. The devices
     // advertising it and the pending requests are only read or changed under this room's gate.
-    internal sealed record NearbyFlag(string Id, string Label, long Since)
+    internal sealed record NearbyFlag(string Id, long Since)
     {
-        internal HashSet<Connection> Devices { get; } = [];
+        internal Dictionary<Connection, string> Devices { get; } = [];
+        internal Connection? Advertiser;
+        internal string Label => Devices[Advertiser!];
+
+        // Prefer the original player when several people share this room on the same network.
+        internal void Announce(Connection? creator)
+        {
+            if (creator != null && Devices.ContainsKey(creator)) Advertiser = creator;
+            else if (Advertiser == null || !Devices.ContainsKey(Advertiser)) Advertiser = Devices.Keys.First();
+            var message = JsonSerializer.Serialize(new { t = "nearHost", id = Id, label = Label });
+            foreach (var device in Devices.Keys) device.SendText(message);
+        }
     }
     readonly ConcurrentDictionary<string, NearbyFlag> _flags = new();
     internal NearbyFlag? FlagOn(string network) => _flags.GetValueOrDefault(network);
     internal bool ListedOn(string network) => !IsPublic && (Unified ? _flags.ContainsKey(network) : NearNetwork == network);
     internal NearbyFlag? ActiveFlag(string network, long now) =>
-        Phase is Phase.Lobby or Phase.Results && FlagOn(network) is { } flag && flag.Devices.Any(c => c.IsActive(now)) ? flag : null;
+        Phase is Phase.Lobby or Phase.Results && FlagOn(network) is { } flag && flag.Advertiser?.IsActive(now) == true ? flag : null;
 
     sealed record Request(Connection Guest, string FlagId, string Id, string Label, long Expires);
     readonly List<Request> _requests = [];
     readonly Dictionary<Guid, long> _declined = [];
 
-    static string Alias(string noun, Func<string, bool> taken)
-    {
-        for (int i = 0; ; i++)
-        {
-            string alias = Colors[i % Colors.Length] + " " + noun + (i < Colors.Length ? "" : $" {i / Colors.Length + 1}");
-            if (!taken(alias)) return alias;
-        }
-    }
+    // Public handles belong to the authenticated connection. A typed nickname only
+    // travels with this particular offer or request and never changes that handle.
+    static string NearbyName(Connection c, string? name) =>
+        CleanName(name) ?? $"{Data.Handles.Title(c.Player.HandleTitle) ?? "Racer"} #{c.Player.HandleNumber}";
 
     bool Participant(Connection c) =>
         Unified && !IsPublic && !Closed && (Find(c.PlayerId)?.Conn == c || _watchers.Contains(c));
 
-    void OfferNearby(Connection c, bool show)
+    void OfferNearby(Connection c, bool show, string? name)
     {
         if (!Participant(c) || c.Network is not { } here) return;
         if (!show || Phase is not (Phase.Lobby or Phase.Results)) { StopOffering(c); return; }
         if (FlagOn(here) is not { } flag)
         {
-            string label = Alias("flag", text => manager.Rooms.Values.Any(r => r.FlagOn(here)?.Label == text));
-            _flags[here] = flag = new NearbyFlag(Guid.NewGuid().ToString("N"), label, Clock.Now);
+            _flags[here] = flag = new NearbyFlag(Guid.NewGuid().ToString("N"), Clock.Now);
         }
-        flag.Devices.Add(c);
+        flag.Devices[c] = NearbyName(c, c.Watching == this ? name : Find(c.PlayerId)?.Name);
         Rules.Nearby = true;
-        c.SendText(JsonSerializer.Serialize(new { t = "nearHost", id = flag.Id, label = flag.Label }));
+        flag.Announce(Members.FirstOrDefault(m => m.Local == null)?.Conn);
+    }
+
+    void RefreshNearbyName(Member member)
+    {
+        if (!Unified || member.Conn is not { Network: { } here } c || FlagOn(here) is not { } flag ||
+            !flag.Devices.ContainsKey(c)) return;
+        var name = NearbyName(c, member.Name);
+        if (flag.Devices[c] == name) return;
+        flag.Devices[c] = name;
+        if (flag.Advertiser == c) flag.Announce(c);
     }
 
     // A device can withdraw only its own offer. A vote or a race closes them all.
@@ -156,7 +172,12 @@ public sealed partial class Room
         }
         else
         {
-            if (c.Network is not { } here || FlagOn(here) is not { } flag || !flag.Devices.Remove(c) || flag.Devices.Count > 0) return;
+            if (c.Network is not { } here || FlagOn(here) is not { } flag || !flag.Devices.Remove(c)) return;
+            if (flag.Devices.Count > 0)
+            {
+                if (flag.Advertiser == c) flag.Announce(null);
+                return;
+            }
             _flags.TryRemove(here, out _);
             foreach (var ask in _requests.Where(k => k.Guest.Network == here).ToArray()) Complete(ask, "expired");
         }
@@ -185,14 +206,14 @@ public sealed partial class Room
         foreach (var c in _watchers) c.SendText(json);
     }
 
-    internal bool Knock(Connection guest, string id, long now)
+    internal bool Knock(Connection guest, string id, long now, string? name)
     {
         if (!CanAsk(guest, id, now) || _declined.GetValueOrDefault(guest.PlayerId) > now) return false;
         var pending = _requests.Find(k => k.Guest == guest);
         if (pending == null)
         {
             if (guest.Knocked != null) return false;
-            pending = new(guest, id, Guid.NewGuid().ToString("N"), Alias("Kart", label => _requests.Any(k => k.Label == label)), now + 60_000);
+            pending = new(guest, id, Guid.NewGuid().ToString("N"), NearbyName(guest, name), now + 60_000);
             guest.Knocked = this;
             _requests.Add(pending);
             BroadcastKnock(KnockMessage(pending));
@@ -228,7 +249,7 @@ public sealed partial class Room
     {
         if (_flags.IsEmpty) return;
         foreach (var (_, flag) in _flags)
-            foreach (var c in flag.Devices.Where(c => !c.IsActive(now)).ToArray()) StopOffering(c);
+            foreach (var c in flag.Devices.Keys.Where(c => !c.IsActive(now)).ToArray()) StopOffering(c);
         for (int i = _requests.Count - 1; i >= 0; i--)
         {
             var ask = _requests[i];

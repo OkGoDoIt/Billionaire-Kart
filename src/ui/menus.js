@@ -31,7 +31,7 @@ import { newVersionRow } from './new-version.js';
 import { soundOutputRow, homeScreenButton, pinTrack, connectButton } from './phone-rows.js';
 import { cupNow, keptCup, forgetRoom } from '../game/resume.js';
 import { colors } from './players.js';
-import { beginEvent, groupScreen, playerScreen, inputScreen, privateRoom, peopleButton, refreshPeople, settingsScreen, chooseMember, roomPeople, cupTitle, multiScreen } from './private.js';
+import { beginEvent, groupScreen, playerScreen, privateNameScreen, inputScreen, privateRoom, peopleButton, refreshPeople, settingsScreen, chooseMember, roomPeople, cupTitle, multiScreen } from './private.js';
 import { trialBoards, recordsBoard } from './boards.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -279,7 +279,7 @@ export class Menus {
     this.app.audio?.ui('back'); button.click();
   }
   _move(dir) {
-    const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled);
+    const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled && !e.closest('[inert]'));
     if (!all.length) return;
     if (!this.focusEl || !all.includes(this.focusEl)) return this.focus(all[0]);
     // value controls respond to left/right themselves
@@ -519,6 +519,8 @@ export class Menus {
   s_privateInputs(params) { return inputScreen(this, params); }
   s_privatePlayer(params) { return playerScreen(this, params); }
 
+  s_privateName(params) { return privateNameScreen(this, params); }
+
   s_localName({ seat, key, tag }) {
     const A = this.app, choice = localChoice(A, seat);
     if (tag) choice.heading = tag === 'You' ? 'Your name' : 'Player ' + tag.slice(1);
@@ -635,7 +637,7 @@ export class Menus {
     if (!heading && n > 1 && !privateRoom(A) && !A.input.phones?.nameOf(flow.devices?.[player])) {
       head.append(h('button', { class: 'chip seat-edit', 'data-f': true, onclick: () => {
         this.screen.spec.params.current = current.id;
-        this.open('localName', { seat: player });
+        this.open(flow.privatePlay && !P.communicationRestricted ? 'privateName' : 'localName', { seat:player, tag:'P' + (player + 1) });
       } }, seatName(A, player), icon('edit')));
     }
     const el = h('div', {}, head,

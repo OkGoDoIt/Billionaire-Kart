@@ -348,6 +348,44 @@ async function nameCases() {
     }
     await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); BK.app.save.roomName = ''; });
   }
+  // In the dedicated editor the keyboard can change height without losing focus.
+  // Rotate during a long edit, dismiss and reopen it, then tap Done on the shortest layout.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    const A = BK.app;
+    A.flow = { mode: 'vs', privatePlay: true, players: 2, devices: ['touch', 'kb2'], racers: ['elon', 'sam'] };
+    A.menus.open('privatePlayer', { id: 1 });
+  });
+  await page.getByRole('button', { name: 'Change name' }).tap();
+  const name = 'W'.repeat(16);
+  await page.keyboard.type(name); await page.keyboard.press('ArrowLeft');
+  for (const [width, height, seen, top] of [[320, 568, 274, 80], [320, 568, 179, 36], [568, 320, 72, 55], [568, 320, 320, 0], [568, 320, 54, 0]]) {
+    await page.setViewportSize({ width, height });
+    await keyboard(seen, top);
+    const state = await still();
+    const controls = await page.evaluate(() => {
+      const field = document.querySelector('input.ol-name-in'), done = document.querySelector('.ol-name-btn');
+      const fits = el => {
+        const r = el.getBoundingClientRect(), y = r.top + scrollY - visualViewport.pageTop;
+        return y >= 0 && y + r.height <= visualViewport.height && r.left >= 0 && r.right <= visualViewport.width && r.height >= 44;
+      };
+      return field && done && fits(field) && fits(done) && parseFloat(getComputedStyle(field).fontSize) >= 16;
+    });
+    ok(controls && state.typing && state.text === name && state.caret === 15 && !state.top,
+      `${width}×${height}, ${seen} above keyboard: field, Done, and caret stay in place: ` + JSON.stringify(state));
+  }
+  const clearName = page.getByRole('button', { name: 'Clear name' });
+  await clearName.tap();
+  const cleared = await still();
+  ok(cleared.typing && cleared.text === '' && cleared.caret === 0 && !await clearName.isVisible() &&
+    await page.evaluate(() => !BK.app.save.data.racerNames.private[1]), 'Clear name restores the default and keeps the keyboard and caret ready');
+  await page.keyboard.type('Maya');
+  await page.locator('.ol-name-btn').tap(); await keyboard(null, null);
+  const returned = await still();
+  ok(!returned.typing && !returned.top && await page.evaluate(value => {
+    const A = BK.app;
+    return A.menus.screen.spec.name === 'privatePlayer' && A.save.data.racerNames.private[1] === value && !A.save.roomName;
+  }, 'Maya'), 'Done returns to player two and changes only that seat');
   await clean(c, 'the name in a room');
 }
 
@@ -384,6 +422,46 @@ async function pickCases() {
     await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
   }
   await page.setViewportSize({ width: 402, height: 714 });
+  // The wire sends an explicit false outside private play. Public rooms
+  // still need to finish the draw without the private horn and roster.
+  await room({ public:true, unified:false, offer:['davos', 'bliss-hills'] }, 'davos');
+  const publicWinner = await page.evaluate(() => new Promise(resolve => {
+    const O = BK.app.online, screen = BK.app.menus.screen;
+    screen.roulette({ ...O.room, race:{ trackId:'davos', randomPick:false } },
+      () => resolve(screen.el.querySelector('.ol-won h2')?.textContent));
+  }));
+  ok(publicWinner === 'Davos Circuit', 'public draw hands off to the chosen race');
+  await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
+  // In a private vote only the last 20 seconds appear. The reveal must
+  // leave the same track under a finger, including on a narrow phone.
+  await room({ unified:true, until:null }, null, 'davos');
+  await wait(page, 300);
+  const phases = await page.evaluate(() => {
+    const O = BK.app.online, screen = BK.app.menus.screen;
+    return [null, 45000, 20001, 20000, 1000].map(until => {
+      O.room.until = until;
+      screen.onRoom(O.room);
+      return { clock:screen.el.querySelector('.ol-count').textContent,
+        top:screen.el.querySelector('.card.track').offsetTop };
+    });
+  });
+  ok(phases.map(p => p.clock).join('/') === '///0:20/0:01' && new Set(phases.map(p => p.top)).size === 1,
+    'private vote reveals the countdown without moving the cards ' + JSON.stringify(phases));
+  // A Random ballot may resolve to a course which also has a direct
+  // vote. Follow the server's two decisions rather than guessing from dots.
+  await page.evaluate(() => {
+    const O = BK.app.online;
+    O.room.members[0].track = 'random';
+    O.room.members[2].track = 'bliss-hills';
+    BK.app.menus.screen.roulette({ ...O.room, race:{ trackId:'davos', randomPick:true } }, () => {});
+  });
+  await page.locator('.ol-mystery').waitFor();
+  const dimmed = await page.evaluate(() => [...document.querySelectorAll('.card.track')].every(card =>
+    Number(getComputedStyle(card).opacity) === (card.querySelector('.ol-dots i') ? 1 : .6)));
+  await page.locator('.ol-won').waitFor();
+  ok(dimmed && await page.locator('.ol-won h2').textContent() === 'Davos Circuit',
+    'roulette dims only unpicked courses, stops on Random, and reveals the server’s course');
+  await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
   // keys and a controller: the ring moves and the pick stays, until it is confirmed
   await room({}, 'davos'); await wait(page, 200);
   const keys = await page.evaluate(() => { const M = BK.app.menus, O = BK.app.online, at = () => [M.focusEl?.querySelector('h2').textContent, document.querySelector('.card.track.sel h2')?.textContent].join(' / '), out = []; M.focus(document.querySelectorAll('.card.track')[8], false); M.handle('left', 'pad0'); out.push(at()); O.route({ ...O.room }); out.push(at()); M.handle('confirm', 'pad0'); out.push(at()); return out; });

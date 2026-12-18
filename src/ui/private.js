@@ -231,7 +231,10 @@ export function groupScreen(M, { guest = false } = {}) {
   // Only the next seat needs a join target. Keep it inside the grid so
   // a third driver never stretches across the fourth driver's spot.
   const add = h('button', { class:'pr-open', 'data-f':true, 'data-id':'add', onclick:() => M.open('privateInputs') },
-    h('span', { 'aria-hidden':'true' }, '+'), 'Add a player here');
+    h('span', { class:'menu-icon', 'aria-hidden':'true', html:
+      '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="currentColor"/>' +
+      '<path d="M7 12h10M12 7v10" stroke="var(--ink)" stroke-width="3.6" stroke-linecap="round"/></svg>' }),
+    h('span', { class:'pr-open-label' }, 'Add a player here'));
   const race = M.btn('Race here', () => {
     const device = firstInput(A);
     if (f.devices.includes(device) || device === 'any') M.open('privateInputs');

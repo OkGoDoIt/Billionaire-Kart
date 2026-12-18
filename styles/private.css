@@ -79,10 +79,11 @@
   min-width:0; min-height:44px; padding:.4em .7em; background:#10235061;
   font:400 max(14px,var(--u) * 1.88)/1.12 var(--display); text-wrap:balance;
 }
-.pr-open span {
-  display:grid; place-items:center; flex:none; width:1.35em; aspect-ratio:1; border-radius:50%;
-  color:var(--ink); background:white; box-shadow:var(--button-bevel),0 .12em 0 #060b218e;
-  font:700 1.25em/1 var(--body);
+.pr-open .menu-icon { width:1.5em; height:1.5em; }
+/* Center on the visible caps. Older webviews include the font's extra space below the baseline. */
+.pr-open-label { text-box:trim-both cap alphabetic; }
+@supports not (text-box:trim-both cap alphabetic) {
+  .pr-open-label { position:relative; top:.15em; }
 }
 .pr-open:active, .pr-open.focus { background:#ffffff25; border-color:white; }
 
@@ -251,7 +252,7 @@ button.pr-pane:active, .near-race:active {
    a long name can use the whole width without disturbing the chevron. */
 @media (orientation: portrait) and (min-height: 720px) {
   .pr-open { flex-direction:column; gap:.7em; font-size:max(14px,var(--u) * 2.22); padding-inline:.3em; }
-  .pr-open span { font-size:1.75em; }
+  .pr-open .menu-icon { font-size:1.5em; }
   :is(.pr-panes:not(.away), :where(.pr-roster:not(.strip)) .pr-singles.wide) .pr-pane:not(:only-child) {
     --portrait:clamp(40px,var(--u) * 7.5,88px);
     display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto;
@@ -429,7 +430,7 @@ button.pr-pane:active, .near-race:active {
   flex-direction:row; margin-top:calc(var(--u) * .7); padding:.65em;
   font-size:max(15px,var(--u) * 1.82); border-radius:var(--radius);
 }
-.pr-panes > .pr-open:nth-child(3) span, .pr-singles + .pr-open span { font-size:1.18em; }
+.pr-panes > .pr-open:nth-child(3) .menu-icon, .pr-singles + .pr-open .menu-icon { font-size:inherit; }
 /* A driver with their own view needs no group heading. Keep the
    screen icon and type with them, even at the smallest size. */
 .pr-personal {
@@ -468,7 +469,7 @@ button.pr-pane:active, .near-race:active {
   flex-direction:row; margin-top:calc(var(--u) * .7); padding:.65em;
   font-size:max(15px,var(--u) * 1.82); border-radius:var(--radius);
 }
-.pr-roster:not(.strip) .pr-singles:not(.wide) > .pr-open span { font-size:1.18em; }
+.pr-roster:not(.strip) .pr-singles:not(.wide) > .pr-open .menu-icon { font-size:inherit; }
 .pr-roster.snug .pr-singles { gap:max(6px,var(--u) * .88); }
 .pr-roster.compact .pr-singles .pr-pane { --portrait:max(30px,var(--u) * 4); min-height:max(48px,var(--u) * 6.6); }
 @media (orientation:portrait) {

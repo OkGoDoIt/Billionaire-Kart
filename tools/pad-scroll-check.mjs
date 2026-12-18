@@ -131,7 +131,11 @@ for (const size of SIZES) {
   // A short landscape roster mixes editable and read-only cards. The
   // controller must reach every driver without clicking a scroll control.
   if (sizeName === 'phone') {
+    // A touch start may have entered fullscreen. Chromium rejects a simulated rotation
+    // while that window is fullscreen, even though a real phone can rotate.
+    await page.evaluate(async () => { if (document.fullscreenElement) await document.exitFullscreen(); });
     await page.setViewportSize({ width:568, height:320 });
+    await page.waitForFunction(() => BK.gfx.width === 568 && BK.gfx.height === 320);
     await page.evaluate(() => {
       const A = BK.app, O = A.online;
       A.flow = { mode:'vs', privatePlay:true, players:1, devices:['pad0'], racers:['zuck'] };

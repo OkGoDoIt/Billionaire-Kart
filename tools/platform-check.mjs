@@ -1890,7 +1890,7 @@ try {
     await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/play/?race=mars-colony&racer=dario', source: 'universal' } }));
     await wait(page, 400);
-    const race = await page.evaluate(() => [BK.app.menus.screen?.spec.name, BK.app.menus.stack.map(s => s.name).join(), BK.app.flow.track, document.querySelector('.racer-tile.sel')?.innerText.trim()].join('|'));
+    const race = await page.evaluate(() => [BK.app.menus.screen?.spec.name, BK.app.menus.stack.map(s => s.name).join(), BK.app.flow.track, document.querySelector('.racer-tile.sel')?.getAttribute('aria-label')].join('|'));
     ok(race.toLowerCase() === 'racers|main|mars-colony|dario', 'the website\'s race link: the racers, on Dario, for a race on Mars Colony: ' + race);
     await page.evaluate(() => BK.app.menus.reset('main'));
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/t/davos/', source: 'applink' } }));

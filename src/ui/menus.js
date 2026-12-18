@@ -721,8 +721,9 @@ export class Menus {
           else show(fallback);
         }
       },
-      // Leave the attract race. The card carries the kart, so no turntable
-      // or 3D model needs to be built while browsing the roster.
+      // The opaque picker covers the studio. Keep resizing and input live
+      // without drawing an empty turntable at the display refresh rate.
+      stillBackdrop: true,
       onOpen: () => { A.showRoomFor([]); show(current); },
       onBack: () => {
         if (ordinary) { if (privateRoom(A) || A.online?.openingGroup) A.online.exit(); }

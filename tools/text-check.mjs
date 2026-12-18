@@ -254,7 +254,7 @@ async function fillWithLongest() {
   const racersIn = n => times(RACERS.slice(0, n).map(r => r.name)), tracksIn = list => times(list.map(t => t.name)), cupTracksOf = c => c.tracks.map(id => TRACK_BY_ID[id]);
   const people = (n, pub) => times(Array.from({ length: n }, (_, i) => (!pub && typed[i % 3]) || person));
   const exits = () => ['Race again', 'Change track', 'Main menu', !tv && '=Share', P.has('saveImage') && 'Save picture'].filter(Boolean);
-  const grid = [...racersIn(RACERS.length), title, special, 'Choose '], engines = [...classes, '50cc', '100cc', '150cc', '200cc'];
+  const grid = [{ portraits: RACERS.map(r => r.name) }, title, special, 'Choose '], engines = [...classes, '50cc', '100cc', '150cc', '200cc'];
   const roomOf = n => ['WMWM', ...people(n), ...racersIn(n), 'Change racer'];
   const publicRoom = n => [...people(n, true), ...racersIn(n), 'Change name', 'Change racer', ...(n <= 2 ? ['WMWM', 'Invite a friend', ...(!tv ? ['Share link'] : [])] : [])];
   const wants = {
@@ -419,9 +419,29 @@ function measure(wants) {
   const all = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '* { pointer-events: auto !important; } .scroll-fade { display: none !important; }' }));
   const solid = a => { const s = getComputedStyle(a), m = s.backgroundColor.match(/[\d.]+/g) || []; let o = 1; for (let b = a; b; b = b.parentElement) o *= +getComputedStyle(b).opacity; return o > 0.6 && s.visibility !== 'hidden' && ((m.length < 4 ? m.length > 0 : +m[3] > 0.6) || (s.backgroundImage !== 'none' && !/rgba\(|transparent/.test(s.backgroundImage)) || a.tagName === 'IMG' || a.tagName === 'CANVAS'); };
   const behind = ({ e, at }) => { if (!at) return false; for (const a of document.elementsFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2)) { if (a === e || a.contains(e) || e.contains(a)) return false; if (solid(a)) return true; } return false; };
-  const plain = showing.filter(t => !behind(t)).map(t => t.text); all.remove();
+  const visible = showing.filter(t => !behind(t)), plain = visible.map(t => t.text); all.remove();
   if (!wants) faults.push({ at: 'the check', text: '', what: 'has no list of what this screen must show' });
-  for (const w of wants || []) { const [ask, n] = [].concat(w), whole = ask[0] === '=', text = ask.slice(+whole).replace(/\s+/g, ' ').trim(), found = plain.filter(t => whole ? t === text : t.includes(text)).length; if (found < (n || 1)) faults.push({ at: 'the screen', text, what: 'does not show', few: `${found} of ${n || 1}` }); }
+  for (const w of wants || []) {
+    if (w.portraits) {
+      // Compact grids devote the whole button to the portrait. Every racer
+      // still needs an accessible name and the selected name on the card.
+      const tiles = [...ui.querySelectorAll('.racer-tile')];
+      const plates = tiles.some(t => t.querySelector('span')?.getClientRects().length);
+      if (tiles.length !== w.portraits.length) faults.push({ at: 'picker', text: '', what: 'missing portraits' });
+      for (const [i, tile] of tiles.entries()) {
+        const text = w.portraits[i];
+        if (tile.getAttribute('aria-label') !== text || !tile.getClientRects().length) faults.push({ at: 'portrait', text, what: 'missing or misnamed' });
+        if (plates && !visible.some(t => tile.contains(t.e) && t.text === text)) faults.push({ at: 'portrait', text, what: 'missing caption' });
+      }
+      const selected = tiles.filter(t => t.getAttribute('aria-pressed') === 'true');
+      const text = selected[0]?.getAttribute('aria-label');
+      if (selected.length !== 1 || !visible.some(t => t.e.matches('.racer-card h2') && t.text === text) || !plain.includes('Choose ' + text))
+        faults.push({ at: 'picker', text, what: 'selection, heading, and confirmation disagree' });
+      continue;
+    }
+    const [ask, n] = [].concat(w), whole = ask[0] === '=', text = ask.slice(+whole).replace(/\s+/g, ' ').trim(), found = plain.filter(t => whole ? t === text : t.includes(text)).length;
+    if (found < (n || 1)) faults.push({ at: 'the screen', text, what: 'does not show', few: `${found} of ${n || 1}` });
+  }
   // a name in a field: all of it, without moving the cursor
   for (const e of ui.querySelectorAll('input[type=text]')) {
     if (!e.getClientRects().length) continue;

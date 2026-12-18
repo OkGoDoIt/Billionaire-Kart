@@ -193,7 +193,8 @@ export class App {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
         if (this.blurred && !this.session?.net) this._pauseRacing();
-      } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
+      } else if (this.showroom && this.menus.screen?.stillBackdrop) this.gfx.still();
+      else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
       requestAnimationFrame(frame);

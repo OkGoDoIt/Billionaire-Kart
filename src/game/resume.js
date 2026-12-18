@@ -48,7 +48,7 @@ export function keptCup() {
   if (c.raced !== undefined && typeof c.raced !== 'boolean') return null;
   if (!racers(c.racers) || !racers(c.grid) || !c.racers.length || c.racers.length > 4 || (c.order && !racers(c.order))) return null;
   const field = [...c.grid, ...c.racers], n = c.index + (c.raced ? 1 : 0);
-  if (field.length !== 8 || new Set(field).size !== 8 || !isObj(c.totals) || !isObj(c.places)) return null;
+  if ((field.length !== 8 && (c.grid.length || field.length < 2)) || new Set(field).size !== field.length || !isObj(c.totals) || !isObj(c.places)) return null;
   if (Object.keys(c.totals).length !== field.length || (c.order && (c.order.length !== field.length || new Set(c.order).size !== field.length || c.order.some(id => !field.includes(id))))) return null;
   if (!field.every(id => Number.isFinite(c.totals[id]) && Array.isArray(c.places[id]) && c.places[id].every(p => Number.isInteger(p) && p >= 0 && p <= field.length))) return null;
   const list = v => c.racers.map((_, i) => text(v?.[i]));

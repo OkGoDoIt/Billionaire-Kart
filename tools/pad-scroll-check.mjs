@@ -128,6 +128,43 @@ for (const size of SIZES) {
       log.push(`${label}: last row in view after ${downs} down, first row back after ${ups} up`);
     } catch (e) { fails.push(`${label}: ${e.message.split('\n')[0]}`); }
   }
+  // A short landscape roster mixes editable and read-only cards. The
+  // controller must reach every driver without clicking a scroll control.
+  if (sizeName === 'phone') {
+    await page.setViewportSize({ width:568, height:320 });
+    await page.evaluate(() => {
+      const A = BK.app, O = A.online;
+      A.flow = { mode:'vs', privatePlay:true, players:1, devices:['pad0'], racers:['zuck'] };
+      O.me = { id:1 };
+      O.localDevices.set('p1','pad0');
+      const members = window.__content.RACERS.slice(0,8).map((r, i) => {
+        const id = i + 1, screen = i < 3 ? 1 : i < 7 ? 4 : 8;
+        O.names.set(id, {name:'Driver ' + id});
+        return {id, screen, racer:r.id, connected:true, kind:id===1?'Mac':id===4?'TV':'phone',
+          label:id===1?'Blue Mac':id===4?'Gold TV':null};
+      });
+      O.room = {unified:true, code:'RQST', phase:'lobby', rules:{mode:'single'}, members};
+      A.menus.open('privateRoom');
+      O.near.knock({ id:'friend', label:'Red Kart' });
+    });
+    await page.waitForTimeout(850);
+    const list = page.locator('.pr-roster');
+    const atTop = () => list.evaluate(e => e.scrollTop <= 1);
+    const atBottom = () => list.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop <= 1);
+    if (opt.shots) await page.screenshot({path:join(opt.shots,'players-start.png')});
+    for (let i=0; i<6 && !(await atBottom()); i++) await press(13);
+    if (!await atBottom()) fails.push('Players: D-pad down never reached the last racer');
+    if (opt.shots) await page.screenshot({path:join(opt.shots,'players-end.png')});
+    for (let i=0; i<6 && !(await atTop()); i++) await press(12);
+    if (!await atTop()) fails.push('Players: D-pad up never returned to the first racer');
+    await page.keyboard.press('ArrowDown'); await page.waitForTimeout(450);
+    if (!await atBottom() && await atTop()) fails.push('Players: keyboard did not scroll the roster');
+    await page.keyboard.press('ArrowUp'); await page.waitForTimeout(450);
+    if (!await atTop()) fails.push('Players: keyboard did not scroll back up');
+    await list.hover(); await page.mouse.wheel(0,500); await page.waitForTimeout(450);
+    if (!await atBottom()) fails.push('Players: wheel never reached the last racer');
+    log.push('Players: D-pad, keyboard, and scroll wheel exercised');
+  }
   if (errors.length) fails.push(`${sizeName}: page errors: ${[...new Set(errors)].join(' | ')}`);
   await ctx.close();
 }

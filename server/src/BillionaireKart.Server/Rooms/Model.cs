@@ -69,6 +69,14 @@ public sealed class Member
 {
     public required PlayerInfo Player { get; set; }
     public Guid Id => Player.Id;
+    // Extra people sharing a device keep separate karts but have only one socket and player account between them.
+    public Guid? LocalTo { get; init; }
+    public string? Local { get; init; }
+    public Guid Device => LocalTo ?? Id;
+    public bool DisplayOnly { get; set; }
+    public string? Kind { get; set; }
+    public string? Label { get; set; }
+    public string? ScreenHint { get; set; }
     public string? Racer { get; set; }
     /// <summary>A typed name, private rooms only. The room shows it; the admin's pages read it from the stay (RoomLog). Never logged.</summary>
     public string? Name { get; set; }
@@ -106,6 +114,7 @@ public sealed class Slot
     public int Index { get; init; }
     public required string Racer { get; init; }
     public Guid? Member { get; init; }
+    public Guid? Device { get; init; }
     public CpuLevel? Level { get; init; }
     public Guid Owner { get; set; }
     public bool HasSnapshot { get; set; }

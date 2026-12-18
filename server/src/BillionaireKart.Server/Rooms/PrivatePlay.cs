@@ -1,0 +1,213 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using static BillionaireKart.Server.Rooms.RoomManager;
+
+namespace BillionaireKart.Server.Rooms;
+
+public sealed partial class Room
+{
+    /// <summary>Only private rooms explicitly created through Add players use these rules.</summary>
+    public bool Unified { get; init; }
+    internal int Watchers => _watchers.Count;
+    public int DriverCount => Members.Count(m => !m.DisplayOnly);
+    int Minimum => Unified ? 1 : 2;
+    bool Driving(Member m) => !m.DisplayOnly && Present(m);
+    // Keep the assignment for a reconnect, but phones looking at their own fallback views
+    // while a TV is unavailable count as distinct displays for the next track.
+    Guid ActiveScreen(Member m) => m.Screen is Guid id && Find(id) is { } screen && Present(screen) ? id : m.Device;
+    public bool SharedPick => Unified && Rules.Mode == RaceMode.Single &&
+        Members.Where(Driving).Select(ActiveScreen).Distinct().Take(2).Count() <= 1;
+    public string? Highlight { get; private set; }
+
+    // Previewing the invitation neither takes a seat nor opens the stream.
+    internal void Preview(Connection c, long now)
+    {
+        if (Closed) { c.SendText("""{"t":"err","code":"no_room"}"""); return; }
+        object room = Unified ? RoomView.Build(this, S, at: now, preview: true) : new { code = Code, @public = IsPublic };
+        c.SendText(JsonSerializer.Serialize(new { t = "preview", room }, RoomView.Json));
+    }
+
+    // A QR may outlive the device that showed it. Never hand its destination to
+    // the next user of the same color, even when that person uses the same hardware.
+    readonly HashSet<string> _screenHints = [];
+    string NewScreenHint()
+    {
+        string hint;
+        do hint = RandomNumberGenerator.GetHexString(10, lowercase: true);
+        while (!_screenHints.Add(hint));
+        return hint;
+    }
+
+    void NameSharedScreens()
+    {
+        foreach (var m in Members)
+        {
+            if (m.Local != null || m.Screen != m.Id || m.Label != null) continue;
+            if (!m.DisplayOnly && !Members.Any(g => g != m && g.Screen == m.Id && !g.DisplayOnly)) continue;
+            m.Label = ScreenLabel(m.Kind!);
+            foreach (var seat in Members.Where(x => x.LocalTo == m.Id)) seat.Label = m.Label;
+        }
+    }
+
+    static readonly string[] Colors = ["Blue", "Gold", "Green", "Red", "Purple", "Orange", "Pink", "Silver"];
+    string ScreenLabel(string kind)
+    {
+        for (int i = 0; ; i++)
+        {
+            string color = i < Colors.Length ? Colors[i] : $"Extra {i - Colors.Length + 1}";
+            if (Members.All(m => m.Label?.StartsWith(color + " ", StringComparison.Ordinal) != true))
+                return $"{color} {kind}";
+        }
+    }
+
+    bool BetweenRounds => Unified && Phase == Phase.Results && Cup != null;
+    internal IEnumerable<string>? AvailableKarts => BetweenRounds
+        ? Cup!.CpuRacers.Where(id => Cup.Index + 1 < Cup.Tracks.Count && HasRacer(id) && Members.All(m => m.Racer != id))
+        : null;
+
+    string? FreeRacer(string? requested, Member m)
+    {
+        if (BetweenRounds)
+        {
+            if (m.Racer != null) return m.Racer;
+            var free = AvailableKarts!;
+            return requested != null && free.Contains(requested) ? requested : free.FirstOrDefault();
+        }
+        bool Free(string id) => HasRacer(id) && !Members.Any(x => x != m && x.Racer == id);
+        if (requested != null && S.Racers.Contains(requested) && Free(requested)) return requested;
+        return m.Racer ?? S.Racers.FirstOrDefault(Free);
+    }
+
+    internal bool Reclaimable(Member m, long now) => Unified && !m.DisplayOnly && AwayTooLong(m, now);
+    int ReclaimableCount(long now) => Unified ? Members.Count(m => Reclaimable(m, now)) : 0;
+    int _lastReclaimable;
+
+    // Test the view and kart together before giving up any held seat. Fill a vacant
+    // spot first. If a group dropped together, taking its primary would lose every seat.
+    string? SeatFor(Guid target, Member? current, long now, out Member? replace)
+    {
+        replace = null;
+        bool fullScreen = Members.Count(x => x != current && !x.DisplayOnly && x.Screen == target) >= 4;
+        if (!fullScreen && (current is { DisplayOnly: false } || !NoSeat)) return null;
+        replace = Members.Where(m => Reclaimable(m, now) && (!fullScreen || m.Screen == target))
+            .OrderBy(m => m.DisconnectedAt).ThenBy(m => m.Local == null).FirstOrDefault();
+        return replace != null ? null : fullScreen ? "screen" : "full";
+    }
+
+    bool Sharing(Guid id, long now) =>
+        Members.Any(x => x.Id != id && x.Screen == id && !Reclaimable(x, now));
+
+    bool CanUse(Guid id, string? screen, long now, out Guid target)
+    {
+        target = id;
+        if (screen is null or "own" or "display") return true;
+        if (!Guid.TryParse(screen, out target)) return false;
+        return target == id || Find(target) is { Local: null } other && other.Screen == target &&
+            Present(other) && !Sharing(id, now);
+    }
+
+    internal string? Admission(Connection c, JsonElement request, long now, out Member? replace)
+    {
+        replace = null;
+        if (!CanSeat(c)) return "version";
+        if (Find(c.PlayerId) != null) return null;
+        if (Unified)
+        {
+            if (Phase == Phase.Race) return "racing";
+            if (Flag(request, "displayOnly") == true) return null;
+            if (BetweenRounds && !AvailableKarts!.Any()) return "full";
+            if (!CanUse(c.PlayerId, Str(request, "screen"), now, out var target)) return "screen";
+            return SeatFor(target, null, now, out replace);
+        }
+        return IsFull(now) ? "full" : null;
+    }
+
+    void Configure(Member m, JsonElement request)
+    {
+        m.Kind = Str(request, "kind") switch
+        {
+            "tv" => "TV",
+            "TV" or "Mac" or "iPad" or "phone" or "tablet" or "PC" or "computer" or "browser" => Str(request, "kind"),
+            _ => "screen",
+        };
+        m.ScreenHint = NewScreenHint();
+        m.DisplayOnly = Flag(request, "displayOnly") == true;
+        m.Screen = !m.DisplayOnly && Guid.TryParse(Str(request, "screen"), out var target) ? target : m.Id;
+        if (!m.DisplayOnly) m.Racer = FreeRacer(Str(request, "racer"), m);
+    }
+
+    void ChangeScreen(Member m, string? screen, string? racer)
+    {
+        var now = Clock.Now;
+        if (!CanUse(m.Id, screen, now, out var target)) { Err(m, "screen"); return; }
+        bool display = screen == "display";
+        if (!display)
+        {
+            if (m.DisplayOnly && BetweenRounds && !AvailableKarts!.Any()) { Err(m, "full"); return; }
+            if (SeatFor(target, m, now, out var replace) is { } error) { Err(m, error); return; }
+            if (replace != null) Remove(replace, now);
+            if (m.DisplayOnly) (Came, Latest) = (Came + 1, m.Id);
+        }
+        if (target != m.Id && m.Screen == m.Id) ReleaseScreen(m);   // a late return now uses its own screen
+        m.DisplayOnly = display;
+        m.Screen = target;
+        m.Racer = display ? null : FreeRacer(m.Racer ?? racer, m);
+        ClearEmptyRace();
+        Broadcast();
+    }
+
+    // An extra pad or keyboard layout belongs to the authenticated device. Its key is local to that device.
+    // No player cookie, rating, additional network connection, or independently transferable seat is created.
+    internal void LocalDriver(Connection c, JsonElement request, long now)
+    {
+        if (Find(c.PlayerId) is not { } parent || parent.Conn != c) return;
+        var key = Str(request, "key");
+        if (!Unified || Phase is not (Phase.Lobby or Phase.Results) || !Present(parent) || parent.Screen != parent.Id ||
+            key is not { Length: > 0 and <= 40 } || key.Any(char.IsControl)) { Err(parent, "bad"); return; }
+        var m = Members.Find(x => x.LocalTo == parent.Id && x.Local == key);
+        if (Flag(request, "remove") == true)
+        {
+            if (m != null) Remove(m, now);
+            Broadcast();
+            return;
+        }
+        if (m == null)
+        {
+            if (BetweenRounds && !AvailableKarts!.Any()) { Err(parent, "full"); return; }
+            if (SeatFor(parent.Id, null, now, out var replace) is { } error) { Err(parent, error); return; }
+            if (replace != null) Remove(replace, now);
+            m = new Member
+            {
+                Player = new PlayerInfo { Id = Guid.NewGuid() }, LocalTo = parent.Id, Local = key,
+                Screen = parent.Id, Kind = parent.Kind, Label = parent.Label, ScreenHint = parent.ScreenHint, JoinedAt = now,
+                ConnectedSince = now, LastFrameAt = now, Conn = c, Version = c.Version, Moves = c.Moves,
+            };
+            Members.Add(m);
+            (Came, Latest) = (Came + 1, m.Id);
+        }
+        if (request.TryGetProperty("name", out _)) m.Name = CleanName(Str(request, "name"));
+        if (!BetweenRounds || m.Racer == null) m.Racer = FreeRacer(Str(request, "racer"), m);
+        Broadcast();
+    }
+
+    internal Guid? DriverOn(Guid device, string? key) =>
+        key == null ? device : Members.Find(m => m.LocalTo == device && m.Local == key)?.Id;
+
+    internal void HighlightTrack(Guid id, string? track)
+    {
+        if (Phase != Phase.Track || !SharedPick || Find(id) is not { } m || !Present(m) ||
+            track == null || track != "random" && (!S.Tracks.Contains(track) || !HasTrack(track))) return;
+        Highlight = track;
+        var json = JsonSerializer.Serialize(new { t = "highlight", id = track });
+        foreach (var x in Members) if (x.Local == null) x.Conn?.SendText(json);
+        foreach (var c in _watchers) c.SendText(json);
+    }
+
+    internal void Back(Guid id)
+    {
+        if (!Unified || Phase != Phase.Track || Find(id) is not { } m || !Present(m)) return;
+        BackToLobby();
+        if (Last != null) Phase = Phase.Results;
+        Broadcast();
+    }
+}

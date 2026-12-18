@@ -35,7 +35,7 @@ export function pairScreen(M, h) {
       A.audio?.ui('select'); M.reset('main'); return;
     }
     p.show(p.link === 'on'); showCode(code, p.link === 'on' && p);
-    say.textContent = p.link === 'on' ? 'Scan with your camera or enter the code in Phone controllers.' :
+    say.textContent = p.link === 'on' ? 'Scan with your camera or enter the code in Join a race.' :
       p.link === 'opening' ? 'Connecting…' : 'Can’t connect. Check your connection.';
   };
   return { el, onOpen() {

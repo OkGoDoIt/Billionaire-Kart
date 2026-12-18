@@ -14,7 +14,7 @@ function roomState(online, room, url) {
   for (const m of room.members) if (!seen.has(m.id)) { seen.add(m.id); if (m.id !== online.you) joined = m.id; }
   for (const id of seen) if (!room.members.some(m => m.id === id)) seen.delete(id);   // someone who comes back later has come in again
   return {
-    code, url, public: !!room.public, host: room.host === online.you, members: room.members.length, capacity: room.capacity || 8,
+    code, url, public: !!room.public, host: room.host === online.you, members: room.members.filter(m => !m.displayOnly).length, capacity: room.capacity || 8,
     phase: PHASE[room.phase] || 'lobby', title: roomTitle(online, room), joined: joined && online.nameOf(joined, room), holdMs: room.holdMs || 120000,
   };
 }

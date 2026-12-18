@@ -18,7 +18,7 @@ import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving, share, savedChoice, controller } from '../core/tally.js';
 import { step } from '../core/flight.js';
 import { watchPicture, watchOnline } from './troubles.js';
-import { hasServer, api, goQuery, freshFiles, lastMove, keptAt, roomOf } from '../core/server.js';
+import { hasServer, api, goQuery, freshFiles, lastMove, keptAt, roomOf, screenIn } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { smallScreen, hasKeyboard } from '../platform/device.js';
@@ -64,7 +64,7 @@ export class App {
     this.rng = makeRng(Date.now() & 0xffff);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
     this.input.onSystemKey = e => this._systemKey(e);
-    this.input.onJoinKey = (device, code) => this.menus.screen?.spec.name === 'join' && device !== 'kb' && (this.menus.screen.joinKey ? this.menus.screen.joinKey(device, code) : this.menus.handle('confirm', device));
+    this.input.onJoinKey = (device, code) => (this.menus.screen?.joinKey || this.menus.screen?.spec.name === 'join') && device !== 'kb' && (this.menus.screen.joinKey ? this.menus.screen.joinKey(device, code) : this.menus.handle('confirm', device));
     this.input.onAnyInput = () => { if (!this.pad) this.audio?.unlock?.(); };
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
     this.input.onPadLost = i => this._padLost('pad' + i);
@@ -106,12 +106,18 @@ export class App {
       const url = p?.targetURL, wasFirst = firstLaunch; firstLaunch = false;
       if (!url || (wasFirst && url === bootUrl)) return;
       const room = roomOf(url);
-      if (room) this.openRoomLink(room);
+      if (room) this.openRoomLink(room, screenIn(new URL(url).searchParams));
     });
     // the installed game: a room link opened in the browser a moment ago left its room for us (src/ui/install.js);
     // look when the game starts and whenever it comes back to the front
     // the App Store's app is a guest until it goes online: it leaves the server no note that this device has it
-    const claim = () => { if (P.edition !== 'store') announceApp(); takeRoom().then(room => { if (room) this.openRoomLink(room); }); };
+    const claim = () => {
+      if (P.edition !== 'store') announceApp();
+      takeRoom().then(link => {
+        if (link && !roomOf(location.href) && !this.online?.room && !this.online?.pendingJoin && !this.online?.joining)
+          this.openRoomLink(link.room, link.screen);
+      });
+    };
     claim();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) claim(); });
     watchRoom(this);
@@ -146,19 +152,19 @@ export class App {
   /** A room link arrived (or was left for the installed game): on the title it waits for the tap; mid-race it is
       dropped in a browser and, inside an app, kept until the player is back in the menus (src/platform/links.js);
       anywhere else in the menus it opens the room. */
-  openRoomLink(room) {
+  openRoomLink(room, screen) {
     if (P.multiplayerRestricted) return;
-    if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room })).catch(() => {}); return; }
-    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { this.titleOffers({ room }); this.menus.screen?.onRoomLink?.(); return; }
+    if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room, screen })).catch(() => {}); return; }
+    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { this.titleOffers({ room, screen }); this.menus.screen?.onRoomLink?.(); return; }
     if (this.online?.room?.code === room) return;
     this.titleOffers();
-    this.goOnline({ room });
+    this.goOnline({ room, screen });
   }
   /** What the title's tap leads to: the room or the friend's challenge of the last link ({ room } or { c }, kept in the
       address), or neither once another link was taken. */
   titleOffers(offer = {}) {
     const u = new URL(location.href);
-    for (const k of ['room', 'c']) if (offer[k]) u.searchParams.set(k, offer[k]); else u.searchParams.delete(k);
+    for (const k of ['room', 'c', 'screen']) if (offer[k]) u.searchParams.set(k, offer[k]); else u.searchParams.delete(k);
     history.replaceState(history.state, '', u);
     this.challengeAsk = null;
   }
@@ -364,7 +370,7 @@ export class App {
     const s = this.session;
     if (!s || this.attract || s.race.state === 'done' || this.menus.screen?.spec.name === 'results') return;
     // solo play merges every device: the pad only matters when it was the one driving
-    const player = this.input.assign.length === 1 ? (this.input.lastDevice === device ? 0 : -1) : this.input.assign.indexOf(device);
+    const player = this.input.assign[0] === 'any' ? (this.input.lastDevice === device ? 0 : -1) : this.input.assign.indexOf(device);
     const k = s.race.players[player];
     if (!k || k.finished || this.padsLost.includes(player)) return;
     this.padsLost.push(player);
@@ -372,13 +378,17 @@ export class App {
   }
   _padFound(device) {
     if (!this.padsLost.length) return;
-    const a = this.input.assign, solo = a.length === 1;
+    const a = this.input.assign, solo = a[0] === 'any';
     // the same controller back in its old slot, or any controller nobody is using: it goes to the first player without one
     const back = solo ? 0 : a.indexOf(device), player = back >= 0 ? back : this.padsLost[0];
     if (!this.padsLost.includes(player)) return;
     if (!solo && back < 0) {
       a[player] = device;
       const cfg = this.session?.config?.players?.[player]; if (cfg) cfg.device = device;   // a restart keeps the new pairing
+      if (cfg?.key && this.session.net?.room?.unified) {
+        this.online.localDevices.set(cfg.key, device);
+        this.online.rememberDevices();
+      }
       if (this.flow.devices?.[player] != null) this.flow.devices[player] = device;
     }
     this.padsLost = this.padsLost.filter(p => p !== player);
@@ -551,6 +561,13 @@ export class App {
     }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
     catch {
+      if (opts?.addPlayers) {
+        // Keep the event and local controls intact if the invitation module
+        // becomes unreachable after the online check.
+        const screen = this.menus.screen;
+        if (screen?.el === opts.addPlayers) screen.onError?.('No room code available. You can still race here.');
+        return;
+      }
       if (keptAt) { location.replace('/' + goQuery({ go: 'menu' })); return; }   // a kept version with no way online is no use: back to the game as it is now
       const say = text => { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = text; };
       // the server answers, so the file is there but does not fit this page, open since before a deploy: move to the
@@ -559,6 +576,10 @@ export class App {
       if (!h?.ok || lastMove.get() === race) { lastMove.set(null); say('Can’t reach the online server.'); return; }
       say('Updating the game…');
       lastMove.set(race); await freshFiles(); location.replace(location.pathname + goQuery(opts)); return;
+    }
+    if (opts?.addPlayers) {
+      if (this.menus.screen?.el === opts.addPlayers) this.online.openGroup(opts.addPlayers);
+      return;
     }
     if (opts?.controller) {
       // Reuse the code keypad and camera without entering a room or opening a race connection.
@@ -584,7 +605,7 @@ export class App {
     if (this._askFlick(() => this.startSingle(trackId))) return;
     const f = this.flow; this.gp = null; this.input.phones?.lineup();
     if (f.mode === 'timetrial') { this.save.data.last.trialTrack = trackId; /* (a field of `last` that the save only carries) */ this.save.write(); this.onShortcuts?.(); }
-    this._race({ trackId, cc: f.cc || this.save.data.last.cc, level: f.level || 'normal', players: this._players(), mode: f.mode === 'timetrial' ? 'timetrial' : 'race' });
+    this._race({ trackId, cc: f.cc || this.save.data.last.cc, level: f.level || 'normal', players: this._players(), ...(f.cpus === false && f.players > 1 && { grid: [] }), mode: f.mode === 'timetrial' ? 'timetrial' : 'race' });
   }
   /** A friend's challenge (ui/challenge.js), once the racer is picked: its track, or its cup. */
   startChallenge() { const c = this.flow.challenge; if (c.mode === 'cup') this.startCup(c.cupDef); else this.startSingle(c.trackDef.id); }
@@ -592,7 +613,7 @@ export class App {
     if (this._askFlick(() => this.startCup(cup, grid))) return;
     if (!grid) { this.gp = null; this.input.phones?.lineup(); }
     const f = this.flow, tracks = cupTracks(cup), humans = f.racers.map(id => RACER_BY_ID[id]);
-    const rivals = grid || this.rng.shuffle(RACERS.filter(r => !humans.includes(r))).slice(0, 8 - humans.length).map(r => r.id);
+    const rivals = grid || (f.cpus === false && humans.length > 1 ? [] : null) || this.rng.shuffle(RACERS.filter(r => !humans.includes(r))).slice(0, 8 - humans.length).map(r => r.id);
     const field = [...rivals, ...f.racers];
     // places: each racer's finish in every race so far, for the countback on a tie (cupOrder in content/cups.js)
     this.gp = { cup, tracks, index: 0, grid: rivals, totals: Object.fromEntries(field.map(id => [id, 0])), places: Object.fromEntries(field.map(id => [id, []])), order: null, cc: f.cc, level: f.level };

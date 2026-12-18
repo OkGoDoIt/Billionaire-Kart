@@ -142,7 +142,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
     for (const [w, h, tv] of SCREENS) {
       if (shots && !tv) continue;
       await page.setViewportSize({ width: w, height: h });
-      for (const names of shots ? ['plain', 'long', 'store'] : ['long', 'store']) for (const [name, n, code] of [['players', 0, true], ['empty', 0, true], ['one', 1, true], ['two', 2, true], ['three', 3, true], ['full', 4, true], ['nocode', 2, false], ['named', 4, true], ['named-three', 3, true], ['late', 2, true], ['late-full', 3, true], ['cup', 2, true], ['cup-full', 4, true]]) {
+      for (const names of shots ? ['plain', 'long', 'store'] : ['long', 'store']) for (const [name, n, code] of [['phoneOptions', 0, true], ['empty', 0, true], ['one', 1, true], ['two', 2, true], ['three', 3, true], ['full', 4, true], ['nocode', 2, false], ['named', 4, true], ['named-three', 3, true], ['late', 2, true], ['late-full', 3, true], ['cup', 2, true], ['cup-full', 4, true]]) {
         await page.evaluate(async ([w, h, tv, seats, name, n, code, store]) => {
           const A = BK.app, { RACER_BY_ID } = await import('/src/content/racers.js'), { encode } = await import('/vendor/uqr/uqr.js'), { Phones } = await import('/src/pad/screen.js');
           for (const [id, long] of Object.entries(store)) { const r = RACER_BY_ID[id]; window.__names[id] ||= r.name; r.name = long || window.__names[id]; }
@@ -154,8 +154,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
           Object.defineProperty(fake, 'url', { value: 'https://billionaire-kart.okgodoit.com/pad/#KMRT' });
           A.input.phones = fake; A.input.pads = () => ['pad0'];
           A.flow = { mode: 'vs', players: n, devices: there, racers: seats.slice(0, n) };
-          A.menus.reset('main'); A.menus.open(name === 'players' ? 'players' : late ? 'phones' : 'join', { n: 4, cup: cup ? { racers: seats.slice(0, name === 'cup' ? 3 : 4), devices: [...there, '', ''], names: ['', '', 'WWWWWWWWWWWWWWWW', ''] } : null });
-          if (name === 'players') A.menus.focus(A.menus.screen.el.querySelectorAll('.pcount')[1], false);
+          A.menus.reset('main'); A.menus.open(name === 'phoneOptions' ? name : late ? 'phones' : 'join', { n: 4, cup: cup ? { racers: seats.slice(0, name === 'cup' ? 3 : 4), devices: [...there, '', ''], names: ['', '', 'WWWWWWWWWWWWWWWW', ''] } : null });
           await new Promise(r => setTimeout(r, 60)); await document.fonts.ready; await Promise.all([...A.menus.screen.el.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
         }, [w, h, tv, SEATS[names], name, n, code, names === 'store' ? STORE_NAMES : Object.fromEntries(Object.keys(STORE_NAMES).map(k => [k, null]))]);
         if (shots) { await page.waitForFunction(() => !document.querySelector('.wipe.on'), null, { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(450); await page.screenshot({ path: join(out, `${names === 'plain' ? 'r' : names}-tv-${name}-${w}x${h}${tv ? '-tv' : ''}.png`) }); }

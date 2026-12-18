@@ -174,7 +174,7 @@ async function fillWithLongest() {
   const screens = window.__screens = {
     title: () => { noRace(); A.challengeAsk = Promise.resolve(challenge); M.reset('title'); },
     main: () => { noRace(); A.onlineState = 'ok'; A.checkOnline = () => Promise.resolve('ok'); M.reset('main'); },
-    players: menu('players'), setup: menu('setup'), 'setup-trial': menu('setup', {}, { mode: 'timetrial' }), cups: menu('cups'), tracks: menu('tracks', {}, { mode: 'vs' }),
+    players: menu('privateRoom', {}, { privatePlay:true, legacyPhones:true }), setup: menu('setup', {}, {mode:'vs', privatePlay:true}), 'setup-trial': menu('setup', {}, { mode: 'timetrial' }), cups: menu('cups'), tracks: menu('tracks', {}, { mode: 'vs' }),
     join: () => { A.canPair = () => false; menu('join', { n: 4 })(); for (const d of ['kb1', 'kb2', 'pad0']) M.handle('confirm', d); },
     'join-phones': () => { A.canPair = () => true; A.openPhones = () => new Promise(() => {}); menu('join', { n: 4 })(); M.screen.joinKey('kb1', 'KeyW'); M.screen.joinKey('kb2', 'ArrowUp'); M.handle('confirm', 'pad0'); },
     racers: menu('racers', { player: 0 }), 'racers-p4': menu('racers', { player: 3 }, { players: 4, racers: RACERS.slice(3, 6).map(r => r.id) }),
@@ -247,7 +247,7 @@ async function fillWithLongest() {
 
   /* what each screen has to show: a text, or [text, how many times]; '=Start' is the whole text, not part of one. The racers' names go round, so a list of eight has
      the first two three times and the third twice. */
-  const person = handleName(handle), classes = Object.values(CLASSES).map(c => c.name), levels = ['Relaxed', 'Competitive', 'Ruthless'], tv = P.form === 'tv', quits = P.has('quit');
+  const person = handleName(handle), classes = Object.values(CLASSES).map(c => c.name), levels = ['KartGPT Mini', 'KartGPT Pro', 'KartGPT AGI'], tv = P.form === 'tv', quits = P.has('quit');
   const times = list => [...new Set(list)].map(t => [t, list.filter(x => x === t).length]);
   const racersIn = n => times(RACERS.slice(0, n).map(r => r.name)), tracksIn = list => times(list.map(t => t.name)), cupTracksOf = c => c.tracks.map(id => TRACK_BY_ID[id]);
   const people = (n, pub) => times(Array.from({ length: n }, (_, i) => (!pub && typed[i % 3]) || person));
@@ -257,7 +257,7 @@ async function fillWithLongest() {
   const publicRoom = n => [...people(n, true), ...racersIn(n), 'Change name', 'Change racer', ...(n <= 2 ? ['WMWM', 'Invite a friend', ...(!tv ? ['Share link'] : [])] : [])];
   const wants = {
     title: ['A friend’s challenge', 'Beat 9:48.9', `${def.name} · 200cc`, 'to race'], main: ['Grand Prix', 'Quick Race', 'Time Trial', '=Online', 'How to play', '=Options', 'Records', ...(quits ? ['=Quit'] : [])],
-    players: ['How many players?', ['Players', 3]], setup: [...engines, ...levels, 'Choose a cup'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
+    players: ['Add players', 'Add a player here'], setup: [...engines, ['=KartGPT', 3], '=Mini', '=Pro', '=AGI', 'Choose a track', 'Add players'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
     tracks: [...tracksIn(TRACKS), ['9:48.9', TRACKS.length]], join: ['Keyboard P1', 'Keyboard P2', 'Controller 1', 'Press a button to join'], 'join-phones': ['P1', 'P2', 'P3', 'P4', tv ? '=Open' : 'Press a button to join', '=Start'], racers: [...grid, `Choose ${names[0]}`], 'racers-p4': [...grid, 'Player 4'],
     gasPedal: ['Gas pedal', '=Left', '=Right', 'Slide left or right', 'Flick up to use an item', 'Pull down to brake', '=Done'],
     options: ['Music', 'Sound effects', 'Graphics', 'Controller', 'Camera shake', 'Steering assist'], keyboard: [...Object.values(KEY_ACTIONS), ['Right Shift', 7], ['Num Multiply', 7], '=Solo', 'Player 1', 'Player 2', 'Restore this layout', '=Done'],
@@ -267,7 +267,7 @@ async function fillWithLongest() {
     quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'],
     'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()], 'results-4': [...racersIn(8), def.name, '8th place', '=P1', '=P2', '=P3', '=P4', 'Race stats', ['Hostile takeovers', 1], ['=88', 24], ...exits()],
     'results-photo': [...racersIn(8), 'Photo finish', `${names[0]} edged ${names[1]} by 100 ms`, ...exits()], 'results-cup': [...racersIn(8), def.name, 'Race 3 of 4', ['=+15', 8], 'See final standings'], 'results-trial': [def.name, 'New personal best', 'Lap 1', 'Lap 2', 'Lap 3', ...exits()],
-    'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Race with Friends', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
+    'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
     'online-failed': ['Can’t reach the online server', 'Try again', '=Back'], 'online-updating': ['Updating the game', ' MB'], 'online-store': ['Update needed', '=Back'], 'online-name': HANDLE_TITLES, 'online-join': [['=W', 3], ['=M', 3], '=B', '=Z', 'Type the code instead.'],
     'room-1': [...roomOf(1), 'Type their code', 'Change rules', 'Waiting for friends to join.'], 'room-4': [...roomOf(4), 'Change rules', '=Start', 'Reconnecting'], 'room-8': [...roomOf(8), cup.name, 'Change rules', '=Start', 'Reconnecting'],
     'room-race': [...roomOf(8), 'You’re racing next'],

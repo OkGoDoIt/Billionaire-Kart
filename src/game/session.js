@@ -43,7 +43,7 @@ export class RaceSession {
    * config: { trackId, cc, laps?, players: [{ racerId, device }], level, seed?, mode?, auto?, intro? , grid?: [racerId...] }
    * Online: config.net = { conn, room, me, NetRace } (NetRace is the class from src/net/netrace.js, which the
    * caller loads with import(), so the offline game never fetches it). Track, field, grid, laps, and seed then
-   * come from room.race; the local players are the slots whose member is `me` (none: watch a racer).
+   * come from room.race; input is local to the racers on this device, independent of which views are drawn.
    * config.names and config.open say who drives which kart there (setPeople).
    */
   constructor(app, config) {
@@ -62,7 +62,7 @@ export class RaceSession {
     if (config.order) entries.sort((a, b) => config.order.indexOf(a.racer.id) - config.order.indexOf(b.racer.id));
     if (config.net) {
       const { conn, room, me, NetRace } = config.net, ro = NetRace.raceOptions(room, me, RACER_BY_ID, getTrack);
-      for (const e of ro.entries) if (e.player >= 0 && config.players[e.player] && room.race.slots.some(s => s.member === me && RACER_BY_ID[s.racer] === e.racer)) {
+      for (const e of ro.entries) if (e.player >= 0 && config.players[e.player]) {
         const p = config.players[e.player]; e.autoTrick = p.autoTrick; e.assist = { steer: p.smartSteer ? 1 : 0 };
       }
       this.race = new Race(ro);
@@ -72,42 +72,50 @@ export class RaceSession {
     this.race = new Race({ track, cc: config.cc || 150, laps: config.laps, seed: (config.seed ?? 1) + 17, entries, mode: config.mode, countdown: config.countdown });
     this.trialBest = config.mode === 'timetrial' ? app.save?.bestFor(config.trackId, trialKey(config.cc || 150))?.race : null;
     // Additional cameras never grant control of a remote kart. Input, trophies, and haptics stay local.
-    const panes = [...this.race.players];
+    const panes = this.panes = this.net ? config.net.NetRace.screenSlots(this.net.room, this.net.me).map(s => this.race.karts[s.slot]) : this.race.players;
+    // A phone can join between two local controllers. Its pane has no corresponding local input.
+    this.playerPanes = this.race.players.map(k => panes.indexOf(k));
     if (this.net && panes.length && !this.net.room.public) {
       const { room, me, slots } = this.net;
       const screen = room.members?.find(m => m.id === me)?.screen;
-      if (screen === me) {
-        for (const m of room.members) {
-          if (m.id === me || m.screen !== me || !m.connected) continue;
-          const slot = slots.find(s => s.member === m.id);
-          if (slot && panes.length < 4) panes.push(this.race.karts[slot.slot]);
-        }
-        this.net.shared = new Set(panes.slice(1));
-      } else if (screen && slots.some(s => s.member === screen)) this.sharedScreen = screen;
+      if (screen === me) this.net.shared = new Set(panes.filter(k => !k.isPlayer));
+      else if (screen && (slots.some(s => s.member === screen) || room.members.some(m => m.id === screen && m.displayOnly))) this.sharedScreen = screen;
     }
     this.setPeople(config.names, config.open);
     this.view = new RaceView(app.gfx, this.race, def, { players: panes, who: k => this.who(k), onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
     this.routeCues = def.routeCues?.length && this.race.players.length ? new RouteCues(this.race, def.routeCues,
-      (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
+      (sound, kart) => app.audio?.routeCue(sound, this.view.views[this.playerPanes[kart.playerIndex]].rect, panes.length),
     ) : null;
     if (config.players.length === 1 && !config.auto) app.input.phones?.limit(1);
-    if (!config.quiet) app.input.assign = config.players.length === 1 ? ['any'] : config.players.map(p => p.device);
+    if (!config.quiet) app.input.assign = config.players.length === 1 && !this.net?.room.unified ? ['any'] : config.players.map(p => p.device);
     this.autopilots = config.auto ? this.race.players.map(k => new AIDriver(k, 'hard', makeRng(99))) : null;
     // HUD per player
     const n = panes.length;
     this.huds = panes.map((k, i) => new Hud(app.ui, this.race, k, this.view.views[i].rect, { compact: n > 2, showMap: true, trialBest: this.trialBest, who: k => this.who(k) }));
-    if (this.net && n > 1) {
-      for (const hud of this.huds) {
-        const tag = hud.paneName = document.createElement('span');
-        tag.className = 'ol-pane-name';
-        tag.textContent = this.who(hud.kart).first;
-        this._screenHeading(hud, tag);
+    // At the lights, match each pane to its portrait and control on the Players screen.
+    // Only a controller that hides the road keeps this reminder during the race.
+    this.showGrid = !!this.net?.room.unified;
+    if (this.net && (n > 1 || this.showGrid)) for (const hud of this.huds) {
+      const badge = document.createElement('span');
+      if (n > 1) badge.className = 'ol-pane-name';
+      if (this.showGrid) {
+        const face = document.createElement('img');
+        face.src = hud.kart.racer.portrait; face.alt = '';
+        hud.gridBadge = badge;
+        badge.classList.add('ol-grid-driver');
+        badge.style.setProperty('--pc', this.who(hud.kart).color);
+        badge.append(face);
+        hud.root.classList.add('ol-grid');
       }
+      hud.paneName = document.createElement('span');
+      hud.paneName.textContent = this._paneName(hud.kart);
+      badge.append(hud.paneName);
+      this._screenHeading(hud, badge);
     }
-    this.hudOf = new Map(this.race.players.map((k, i) => [k, this.huds[i]]));
+    this.hudOf = new Map(this.race.players.map((k, i) => [k, this.huds[this.playerPanes[i]]]));
     // three or four players share one field map and race clock, as in Mario Kart: on the board in the empty cell
     // when the grid leaves one (three on a two-by-two), otherwise small where the panes meet
-    this.board = n >= 3 ? new FieldBoard(app.ui, this.race, k => this.who(k)) : null;
+    this.board = n >= 3 ? new FieldBoard(app.ui, this.race, k => this.boardWho(k), this.net?.room.unified ? panes : this.race.players) : null;
     // the split follows the window's shape, so the HUDs and the board move whenever it is laid out again
     this.view.onLayout = view => {
       const W = view.gfx.width, H = view.gfx.height;
@@ -120,26 +128,28 @@ export class RaceSession {
     this.view.onLayout(this.view);
     // One set of touch controls belongs to the person holding this screen, in whichever seat they joined.
     this.touch = null;
-    const touchIndex = this.touchIndex = config.quiet ? -1 : this.race.players.length === 1 ? 0 : app.input.assign.indexOf('touch');
+    const touchIndex = this.touchIndex = config.quiet ? -1 : app.input.assign[0] === 'any' ? 0 : app.input.assign.indexOf('touch');
     if (touchIndex >= 0 && isTouchDevice() && !config.auto) {
-      const S = app.save?.settings || {}, driver = this.race.players[touchIndex], hud = this.huds[touchIndex];
+      const S = app.save?.settings || {}, driver = this.race.players[touchIndex], hud = this.hudOf.get(driver);
       // Keep both touch zones inside their own pane. A guest’s view switch shares that pane
       // so its button stays above the pedal when switching between controls and the race.
       const controls = n > 1 || this.sharedScreen ? hud.root : app.ui;
       this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, gasLeft: S.gasLeft, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
-      this.view.cams[touchIndex].pullBack = 1.24;
+      this.view.cams[this.playerPanes[touchIndex]].pullBack = 1.24;
       // An external display has no touch controls of its own.
       const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); this.applyDrivingSettings(); };
       this.offDisplay = P.on('display', away); away();
     } else app.input.touch.active = false;
     // Viewers on touch and desktop can open the menu to stop watching.
     this.watchPause = null;
-    if (this.net && !n) {
+    if (this.net && !this.race.players.length) {
       this.watchPause = new PauseButton(app.ui, () => app.pause?.());
+      // A spare screen has full race HUDs. Keep pause beside the map, clear of the clock.
+      if (n) this.watchPause.root.classList.remove('tc-watch');
       const away = () => this.watchPause.setAway(P.display.using === 'external');
       this.offDisplay = P.on('display', away); away();
     }
-    this.guides = app.save && !config.auto ? Array.from(this.hudOf.values(), h => new DrivingGuide(h, app.input, app.save, this.huds[touchIndex] === h ? this.touch : null)) : [];
+    this.guides = app.save && !config.auto ? Array.from(this.hudOf.values(), h => new DrivingGuide(h, app.input, app.save, h.kart.playerIndex === touchIndex ? this.touch : null)) : [];
     for (const c of this.view.cams) c.shakeScale = app.shake === false ? 0 : 1;
     // time trial: race your own best run, and record this one
     this.rec = null;
@@ -173,24 +183,50 @@ export class RaceSession {
       every person in the race; open: a race with strangers. Called again when somebody goes, comes back, or changes their name. */
   setPeople(names = null, open = false) {
     this.names = names; this.open = open;
-    const race = { karts: this.race.karts, players: this.config.players, names, open, shared: !!this.net?.shared?.size };
+    const race = { karts: this.race.karts, players: this.config.players, names, open, shared: !!this.net?.shared?.size || !!(this.net?.room.unified && this.panes.length > 1) };
     this.whos = new Map(race.karts.map(k => [k, whoIs(k, race)]));
+    // Name tags on the road still show the person's name for the other panes.
+    // The grid and boards identify this device's drivers in *input* order.
+    if (this.net?.room.unified) {
+      const local = this.race.players;
+      this.seats = new Map(local.map((k, i) => [k, {
+        ...this.who(k), first: local.length === 1 ? 'You' : 'P' + (i + 1), second: k.racer.name,
+      }]));
+    }
     for (const v of this.view?.karts || []) v.setWho(this.who(v.kart));
-    for (const hud of this.huds || []) if (hud.paneName) hud.paneName.textContent = this.who(hud.kart).first;
+    for (const hud of this.huds || []) if (hud.paneName) hud.paneName.textContent = this._paneName(hud.kart);
     if (this.screenTarget) this.screenTarget.textContent = this._targetName();
   }
   who(k) { return this.whos.get(k); }
+  boardWho(k) { return this.seats?.get(k) || this.who(k); }
+  _paneName(k) {
+    const { first, second } = this.boardWho(k);
+    return this.seats && second ? first + ' · ' + second : first;
+  }
   /** Whose racer talks: a computer driver's, and a friend's, under the friend's name. Not a stranger's, and not someone's on this screen. */
   _talks(k) { return !k.isPlayer && (!k.human || (!!this.names && !this.open)); }
 
   /** Online: the session's settings come from the room. */
   _onlineConfig(config) {
     const { room, me, conn } = config.net, rr = room.race, S = this.app.save?.settings || {};
-    const mine = rr.slots.filter(s => s.member === me).sort((a, b) => a.slot - b.slot);
+    const mine = config.net.NetRace.localSlots(room, me);
+    const keys = mine.map(s => room.members?.find(m => m.id === s.member)?.local || 'p1');
+    const assigned = keys.map(key => room.unified ? config.net.devices?.get(key) : null);
+    const local = (s, i) => {
+      let device = assigned[i];
+      if (mine.length === 1) device ||= 'any';
+      else if (!device || device === 'any' || assigned.indexOf(device) !== i) {
+        // If storage was lost across a reload, keep the surviving bindings and never
+        // let one input drive two karts.
+        const pads = this.app.input?.pads?.() || [];
+        assigned[i] = device = ['kb1', 'kb2', ...pads, 'pad0', 'pad1', 'pad2', 'pad3'].find(d => !assigned.includes(d));
+      }
+      return { racerId: s.racer, key: keys[i], device, autoTrick: !!S.autoTrick, smartSteer: !!S.smartSteer };
+    };
     Object.assign(config, {
       trackId: rr.trackId, cc: room.rules?.cc || 150, laps: rr.laps, seed: rr.seed, level: room.rules?.level || 'normal', mode: 'race',
       intro: conn.now() < rr.startAt,
-      players: config.players?.length === mine.length ? config.players : mine.map(s => ({ racerId: s.racer, device: 'any', autoTrick: !!S.autoTrick || !!this.app.input?.touch?.active, smartSteer: !!S.smartSteer })),
+      players: config.players?.length === mine.length ? config.players : mine.map(local),
       tv: false,   // a spectator follows a person with the chase camera; the title uses the TV cameras
     });
   }
@@ -391,6 +427,8 @@ export class RaceSession {
      behind), never pause or hit-stop, and take the results from the server when the room reaches results. */
   // The guest can always bring their view back. After a drop or pause, stay here until they choose otherwise.
   _targetName() {
+    const label = this.net.room.members?.find(m => m.id === this.sharedScreen)?.label;
+    if (label) return (this.net.room.unified ? 'on ' : 'On ') + label;
     const slot = this.net.slots.find(s => s.member === this.sharedScreen);
     const name = this.names?.get(slot?.slot)?.name || this.app.online.nameOf(this.sharedScreen);
     return 'On ' + name + '’s screen';
@@ -410,7 +448,10 @@ export class RaceSession {
       const label = this.screenTarget = document.createElement('span');
       label.className = 'ol-view-target';
       label.textContent = this._targetName();
-      this._screenHeading(this.huds[0], label, toggle);
+      if (this.huds[0].gridBadge) {
+        this.huds[0].gridBadge.append(' ', label);
+        this.huds[0].$.feed.before(toggle);
+      } else this._screenHeading(this.huds[0], label, toggle);
     }
     if (!available && (this.controlsOnly || !race.frozen)) this.showHere = true;
     const enabled = available && !race.players[0].finished && net.phase === 'race';
@@ -426,10 +467,10 @@ export class RaceSession {
   }
 
   _frameOnline(dt) {
-    if (this.net.shared?.size && !this.sentScreen && this.net.conn.ready) {
-      this.net.conn.send({ t: 'loaded', showing: true }); this.sentScreen = true;
-    }
     const { race, view, app, net } = this;
+    if (net.shared?.size && !net.sentScreen && net.conn.ready) {
+      net.conn.send({ t: 'loaded', showing: true }); net.sentScreen = true;
+    }
     if (this.phase === 'intro') {
       // The room owns the countdown. Even after a stall, run the first due step on this frame.
       view.syncIntro((net.startAt - net.conn.now()) / 1000);
@@ -452,8 +493,12 @@ export class RaceSession {
     while (net.n < target) { view.snapshot(); race.step(STEP, think()); this.routeCues?.step(!this.menuOpen); }
     this._keepCarry(inputs, net.n > n0);
     this._brakeFeel(inputs);
-    for (let i = 0; i < view.cams.length && i < race.players.length; i++) view.cams[i].rear = !!inputs[i]?.rear && !this.autopilots;
+    for (const [i, pane] of this.playerPanes.entries()) view.cams[pane].rear = !!inputs[i]?.rear && !this.autopilots;
     if (this.phase === 'countdown' && !race.frozen) this.phase = 'racing';
+    if (this.showGrid && race.time > 1) {
+      this.showGrid = false;
+      for (const h of this.huds) h.root.classList.remove('ol-grid');
+    }
     if (this.phase === 'racing' && net.phase === 'race') this.tally?.frame(dt);
     this.touch?.sync(dt);
     for (const [i, guide] of this.guides.entries()) { if (this.autopilots) guide.hide(); else guide.update(dt, inputs[i]); }
@@ -503,7 +548,7 @@ export class RaceSession {
       this.menuOpen = p; if (p) this.tally?.paused(); else this.net.wake();
       this.watchPause?.setVisible(!p);
       if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, FRESH); }
-      if (this.race.players.length) this.net.conn?.send?.({ t: 'away', on: !!p });
+      if (this.race.players.length || this.net.shared?.size) this.net.conn?.send?.({ t: 'away', on: !!p });
       return;
     }
     if (p && !this.paused) this.tally?.paused();

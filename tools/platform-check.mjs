@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms|w4b|ghosts] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms|nearby|words|navigation|w4b|ghosts] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -150,7 +150,7 @@ async function open({ shell = null, local = {}, query = '', phone = false, viewp
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   // (this test server has no race server, so a page that looks for one, as the copy on a device does, gets 404s)
-  page.on('console', m => { if (m.type() === 'error' && !quiet && !/favicon\.ico$|\/version\.txt$|\/healthz$|\/api\/(session|shares|app|handoff\/claim|tally)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
+  page.on('console', m => { if (m.type() === 'error' && !quiet && !/favicon\.ico$|\/version\.txt$|\/healthz$|\/api\/(session|nearby|shares|app|handoff\/claim|tally)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
   await page.goto(base + '__blank.html');
   await page.evaluate(l => { localStorage.clear(); for (const [k, v] of Object.entries(l)) localStorage.setItem(k, v); }, local);
   // fill this origin's storage to the last few bytes (the quota of a real browser: nothing more fits)
@@ -653,7 +653,7 @@ async function deviceCases() {
       const path = new URL(r.request().url()).pathname, cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
       (ctx.asked ||= []).push({ path, method: r.request().method(), headers: r.request().headers() });
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
-      const json = path === '/healthz' ? { ok: true, protocol: 1, minProtocol: 1, race: 'bbbbbbbbbbbbbb' } : path === '/api/session' ? { id: '00000000-0000-0000-0000-000000000001', token: 'tok_new', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } : null;
+      const json = path === '/api/nearby' ? { rooms: [] } : path === '/healthz' ? { ok: true, protocol: 1, minProtocol: 1, race: 'bbbbbbbbbbbbbb' } : path === '/api/session' ? { id: '00000000-0000-0000-0000-000000000001', token: 'tok_new', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } : null;
       return json ? r.fulfill({ status: 200, headers: cors, json }) : r.fulfill({ status: 204, headers: cors });
     });
     await ctx.addInitScript(([site, reply]) => {
@@ -838,7 +838,7 @@ async function onlineAlways() {
     const srv = { mode: 'silent' };
     const route = async ctx => {
       const answer = (path, body) => ctx.route(u => u.origin === 'https://race.example' && u.pathname === path, r => srv.mode === 'silent' ? undefined : srv.mode === 'down' ? r.abort() : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: JSON.stringify(body) }));
-      await answer('/healthz', { ok: true, protocol: 1 }); await answer('/api/session', { id: 'm1', handle: { title: 0, number: 1234 }, rating: { valuation: 0 } });
+      await answer('/api/nearby', { rooms: [] }); await answer('/healthz', { ok: true, protocol: 1 }); await answer('/api/session', { id: 'm1', handle: { title: 0, number: 1234 }, rating: { valuation: 0 } });
     };
     // Start at the device's size. A resize in the middle of boot measures the previous layout on the first frame.
     const c = await open({ phone: form !== 'desktop', viewport: { width: size[0], height: size[1] },
@@ -853,10 +853,10 @@ async function onlineAlways() {
     const down = await look();
     await page.evaluate(() => BK.app.onOnlineState?.('ok'));
     const up = await look();
-    ok(first.shown && first.inside && [first, down, up].every(s => s.sub === 'Friends, strangers, and CPUs') && down.boxes === up.boxes && first.boxes === up.boxes, `Online in ${label} app: there from the first frame, before any answer, down, and up, with nothing moving: ${JSON.stringify([first, down, up].map(s => [s.shown, s.inside, s.boxes === up.boxes]))}`);
+    ok(first.shown && first.inside && [first, down, up].every(s => s.sub === 'Public races') && down.boxes === up.boxes && first.boxes === up.boxes, `Online in ${label} app: there from the first frame, before any answer, down, and up, with nothing moving: ${JSON.stringify([first, down, up].map(s => [s.shown, s.inside, s.boxes === up.boxes]))}`);
     // offline, every way to play alone opens at once
     const quick = await page.evaluate(() => { const t = performance.now(), seen = []; for (const n of ['Grand Prix', 'Quick Race', 'Time Trial']) { BK.app.menus.reset('main'); [...document.querySelectorAll('.main-nav .btn')].find(b => b.querySelector('.btn-label').textContent === n).click(); seen.push(BK.app.menus.screen.spec.name); } BK.app.menus.reset('main'); return { seen: seen.join(), ms: performance.now() - t }; });
-    ok(quick.seen === 'players,players,racers' && quick.ms < 2000, `Online in ${label} app: with no answer, the other modes open at once (${Math.round(quick.ms)} ms)`);
+    ok(quick.seen === 'cups,racers,racers' && quick.ms < 2000, `Online in ${label} app: with no answer, the other modes open at once (${Math.round(quick.ms)} ms)`);
     // into Online before the first answer; then the server turns out to be down
     srv.mode = 'down';
     const press = async word => {
@@ -898,11 +898,11 @@ async function menubarCases() {
   ok((await can(page)) === MENUS, 'menu bar, title: every way to play, Settings, Records, and Help; and no race items: ' + await can(page));
   const went = [];
   for (const id of ['gp', 'quick', 'trial', 'settings', 'records', 'howto']) { await choose(page, id); went.push(await at(page)); }
-  ok(went.join() === 'players:gp,players:vs,racers:timetrial,options:timetrial,records:timetrial,howto:timetrial', 'menu bar: each item opens what its button opens: ' + went.join());
+  ok(went.join() === 'cups:gp,racers:vs,racers:timetrial,options:timetrial,records:timetrial,howto:timetrial', 'menu bar: each item opens what its button opens: ' + went.join());
   await choose(page, 'settings');
   ok((await page.evaluate(() => BK.app.menus.stack.map(s => s.name).join())) === 'main,racers', 'menu bar: Settings again goes back to the Options that are open underneath');
   const picking = [];
-  for (const name of ['players', 'racers', 'cups', 'tracks', 'options', 'howto', 'records']) { await page.evaluate(n => { const A = BK.app; A.flow = { mode: n === 'cups' ? 'gp' : 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.reset('main'); A.menus.open(n, { player: 0 }); }, name); await page.waitForFunction(() => !BK.app.wipe?.active, null, { timeout: 30000 }); picking.push(await can(page)); }
+  for (const name of ['setup', 'racers', 'cups', 'tracks', 'options', 'howto', 'records']) { await page.evaluate(n => { const A = BK.app; A.flow = { mode: n === 'cups' ? 'gp' : 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.reset('main'); A.menus.open(n, { player: 0 }); }, name); await page.waitForFunction(() => !BK.app.wipe?.active, null, { timeout: 30000 }); picking.push(await can(page)); }
   ok(picking.every(p => p === MENUS), 'menu bar: while a racer, a cup, or a track is picked, every way to play stays');
   await page.evaluate(() => { BK.app.goOnline = () => { window.__online = true; }; });
   await choose(page, 'online');
@@ -965,7 +965,7 @@ async function awayCases() {
     const route = async ctx => {
       await ctx.route(SITE + '/**', r => {
         const path = new URL(r.request().url()).pathname, headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
-        const json = path === '/healthz' ? { ok: true, protocol: 1, minProtocol: 1 } : path === '/api/session' ? { id: ME, token: 't', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } : null;
+        const json = path === '/api/nearby' ? { rooms: [] } : path === '/healthz' ? { ok: true, protocol: 1, minProtocol: 1 } : path === '/api/session' ? { id: ME, token: 't', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } : null;
         return r.request().method() !== 'OPTIONS' && json ? r.fulfill({ status: 200, headers, json }) : r.fulfill({ status: 204, headers });
       });
       await ctx.addInitScript(me => {
@@ -988,6 +988,9 @@ async function awayCases() {
     const back = async () => { await page.evaluate(() => __drop()); await page.waitForFunction(() => BK.app.online.conn?.ready, null, { timeout: 10000 }); };
     await toMain(page);
     await page.evaluate(() => BK.app.goOnline({ room: 'BCDF' }));
+    await page.waitForFunction(() => __socks.at(-1)?.sent.some(m => m.t === 'preview' && m.code === 'BCDF'), null, { timeout: 15000 });
+    ok(!(await said('join')).length, 'the code is checked before asking for a kart');
+    await page.evaluate(() => __say({ t: 'preview', room: { code: 'BCDF', public: false } }));
     await page.waitForFunction(() => __socks.at(-1)?.sent.some(m => m.t === 'join'), null, { timeout: 15000 });
     await room(); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineRoom', null, { timeout: 10000 });
     // back, and the server still has the seat: nothing is asked
@@ -1125,7 +1128,7 @@ async function ghostCases() {
 const SKIP = Symbol('skip');
 /* cases in files of their own (tools/platform-cases/), handed the tools above */
 const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
-const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCases(TOOLS);
+const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCases(TOOLS, ONLY === 'nearby');
 const cloud = async () => (await import('./platform-cases/apple-system.mjs')).appleSystemCases(TOOLS);
 const couch = async () => (await import('./platform-cases/couch.mjs')).couchCases(TOOLS);
 const android = async () => (await import('./platform-cases/android.mjs')).androidCases(TOOLS);
@@ -1139,11 +1142,13 @@ try {
   if (!ONLY || ONLY === 'linux') { await (await import('./platform-cases/linux.mjs')).linuxCases(TOOLS); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'apple') { await (await import('./platform-cases/apple.mjs')).appleCases(TOOLS); if (ONLY) throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
+  if (ONLY === 'navigation') { await navigationCases(); throw SKIP; }
+  if (ONLY === 'words') { await wordsCases(); throw SKIP; }
   if (ONLY === 'w4b') { await systemControlCases(); throw SKIP; }
   if (ONLY === 'title') { await titleCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'pick') { await pickCases(); throw SKIP; }
-  if (ONLY === 'rooms') { await rooms(); throw SKIP; }
+  if (ONLY === 'rooms' || ONLY === 'nearby') { await rooms(); throw SKIP; }
   if (ONLY === 'cloud') { await cloud(); throw SKIP; }
   if (ONLY === 'android') { await android(); throw SKIP; }
   if (ONLY === 'away') { await awayCases(); throw SKIP; }
@@ -1868,42 +1873,47 @@ try {
   await deviceCases();
   await onlineAlways();
 
-  // 18. words for the device in hand (4.4): the title prompt, How to play's controls, the players screen, and the
+  // 18. words for the device in hand (4.4): the title prompt, How to play's controls, Add players, and the
   //     join header, for each kind of app and for a browser with and without a touch screen. A TV is given a coarse
   //     pointer, as an Android TV's web view reports one. Nothing is pressed first: a key press would count as a keyboard.
-  {
+  await wordsCases();
+  async function wordsCases() {
     const words = page => page.evaluate(async () => {
       const M = BK.app.menus, text = s => document.querySelector(s)?.textContent.trim();
       const title = text('.press');
       M.reset('main'); M.open('howto');
       const chips = [...document.querySelectorAll('.howto-head .chip')].map(b => b.textContent.trim()), tips = text('.tips li:nth-child(2) b');
       const controls = document.querySelector('.howto .panel').innerText.replace(/\s+/g, ' ');
-      BK.app.flow = { mode: 'vs', players: 1 }; M.reset('main'); M.open('players');
-      const cards = [...document.querySelectorAll('.pcount')].map(b => !b.disabled), hint = text('.menu-head p');
+      M.reset('main'); M.beginEvent('vs');
+      const solo = M.screen.spec.name === 'racers' && !BK.app.online?.room && !document.querySelector('.pr-invite');
+      document.querySelector('.players-button').click();
+      const local = M.screen.spec.name === 'privateRoom' && document.querySelector('.pr-invite').hidden;
+      const bindings = BK.app.flow.devices.join();
+      // Resuming an interrupted local cup still reclaims the saved number of controllers.
       M.open('join', { n: 2 });
       const join = text('.menu-head p');
       M.reset('main');
-      return { title, chips: chips.join(', '), controls, tips, cards: cards.join(','), hint, join };
+      return { title, chips: chips.join(', '), controls, tips, bindings, join, solo: solo && local };
     });
     const KEYS = 'Each player presses a driving key or their controller’s confirm button. Shared keyboard: W for Player 1, ↑ for Player 2.';
     const PADS = 'Each player presses their controller’s confirm button.';
-    const ALONE = 'Connect controllers to race together on one screen.', FOUR = 'Up to four on one screen.';
     const cases = [
-      ['app tv', { form: 'tv', platform: 'android', os: 'android' }, true, { title: 'Press any button', chips: '', controls: 'Steer Left or Right', tips: 'Follow closely', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['app handheld', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, { title: 'Press any button', chips: '', controls: 'Steer Left stick or D-pad', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['app desktop', { form: 'desktop', platform: 'desktop', os: 'windows' }, false, { title: 'Press any button', chips: '', controls: 'Accelerate ↑W', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
-      ['app phone', { form: 'phone' }, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', tips: 'Collect coins', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['app tablet', { form: 'tablet', os: 'ipados' }, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['app tv', { form: 'tv', platform: 'android', os: 'android' }, true, { title: 'Press any button', chips: '', controls: 'Steer Left or Right', tips: 'Follow closely', bindings: '', join: PADS }],
+      ['app handheld', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, { title: 'Press any button', chips: '', controls: 'Steer Left stick or D-pad', bindings: '', join: PADS }],
+      ['app desktop', { form: 'desktop', platform: 'desktop', os: 'windows' }, false, { title: 'Press any button', chips: '', controls: 'Accelerate ↑W', bindings: 'kb1', join: KEYS }],
+      ['app phone', { form: 'phone' }, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', tips: 'Collect coins', bindings: 'touch', join: PADS }],
+      ['app tablet', { form: 'tablet', os: 'ipados' }, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', bindings: 'touch', join: PADS }],
       // a browser: the same rule
-      ['browser with touch', null, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['browser without touch', null, false, { title: 'Press any button', chips: '', controls: 'Accelerate ↑W', tips: 'Trick off ramps', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
+      ['browser with touch', null, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', bindings: 'touch', join: PADS }],
+      ['browser without touch', null, false, { title: 'Press any button', chips: '', controls: 'Accelerate ↑W', tips: 'Trick off ramps', bindings: 'kb1', join: KEYS }],
     ];
     for (const [label, shell, phone, want] of cases) {
       const c = await open({ shell, phone });
       if (await c.page.$('.install-overlay')) await c.page.evaluate(() => document.querySelector('.install-overlay').remove());
       const got = await words(c.page);
+      want.solo = true;
       const bad = Object.keys(want).filter(k => k === 'controls' ? !got[k].includes(want[k]) : got[k] !== want[k]);
-      ok(!bad.length, `words, ${label}: ${bad.length ? bad.map(k => `${k} "${got[k]}" (want "${want[k]}")`).join('; ') : `"${got.title}"; How to play: ${got.chips}; players ${got.cards}`}`);
+      ok(!bad.length, `words, ${label}: ${bad.length ? bad.map(k => `${k} "${got[k]}" (want "${want[k]}")`).join('; ') : `"${got.title}"; How to play: ${got.chips}; bindings ${got.bindings}`}`);
       await clean(c, `words, ${label}`);
     }
     // a tablet in the app once a keyboard is used: its keys are named, and a second player can join on them
@@ -1911,20 +1921,28 @@ try {
       const c = await open({ shell: { form: 'tablet', os: 'ipados' }, phone: true });
       await c.page.keyboard.press('Shift');
       const got = await words(c.page);
-      ok(got.chips === 'Touch, Keyboard' && got.cards === 'true,true,true,true' && got.join === KEYS, `words, app tablet after a key press: How to play ${got.chips}; players ${got.cards}`);
+      ok(got.chips === 'Touch, Keyboard' && got.solo && got.bindings === 'kb1' && got.join === KEYS, `words, app tablet after a key press: How to play ${got.chips}; bindings ${got.bindings}`);
       await clean(c, 'words, tablet with a keyboard');
     }
-    // a tablet in the app that reaches the players screen by touch, then presses a key there: the cards open at once,
-    // and the join screen, opened by touch, gains the keyboard sentence on its own first key press
+    // A tablet can add both keyboard layouts without giving up its touch player.
     {
       const c = await open({ shell: { form: 'tablet', os: 'ipados' }, phone: true });
-      const cards = () => c.page.evaluate(() => [...document.querySelectorAll('.pcount')].map(b => !b.disabled).join(','));
-      await c.page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 1 }; BK.app.menus.reset('main'); BK.app.menus.open('players'); });
-      const before = await cards();
-      await c.page.keyboard.press('Shift');
-      const after = await cards(), hint = await c.page.evaluate(() => document.querySelector('.menu-head p')?.textContent.trim());
-      ok(before === 'true,false,false,false' && after === 'true,true,true,true' && hint === FOUR, `words, app tablet, key pressed on the players screen: ${before} → ${after}; "${hint}"`);
-      await clean(c, 'words, key on the players screen');
+      await toMain(c.page);
+      await c.page.locator('.main-nav .c2').tap();
+      await c.page.locator('.players-button').tap();
+      const bindings = () => c.page.evaluate(() => BK.app.flow.devices.join());
+      const before = await bindings();
+      await c.page.keyboard.press('w');
+      await c.page.keyboard.press('ArrowUp');
+      await c.page.keyboard.press('w');
+      const after = await bindings();
+      ok(before === 'touch' && after === 'touch,kb1,kb2', `a tablet keeps its touch player and adds each keyboard layout once (${before} → ${after})`);
+      await c.page.locator('.pr-foot .go').tap();
+      ok(await c.page.evaluate(() => BK.app.menus.screen.spec.name === 'racers' && document.querySelector('.players-button .btn-label').textContent === 'Players'), 'the racer screen remembers everyone');
+      await c.page.locator('.r-go').tap();
+      await c.page.locator('[data-lv=off]').tap();
+      ok(await c.page.evaluate(() => !BK.app.flow.cpus && BK.app.flow.players === 3), 'three drivers can turn off AI racers');
+      await clean(c, 'tablet with touch and keyboard');
       const d = await open({ shell: { form: 'tablet', os: 'ipados' }, phone: true });
       const join = () => d.page.evaluate(() => document.querySelector('.menu-head p')?.textContent.trim());
       await d.page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 2 }; BK.app.menus.reset('main'); BK.app.menus.open('join', { n: 2 }); });
@@ -1960,7 +1978,7 @@ try {
       await page.evaluate(async () => {
         const [{ RACERS }, { TRACKS }] = await Promise.all(['racers', 'tracks'].map(n => import(`/src/content/${n}.js`)));
         const A = BK.app, results = RACERS.slice(0, 8).map((racer, i) => ({ racer, rank: i + 1, time: 95 + i, bestLap: 31, points: 0, isPlayer: i === 0, playerIndex: i ? -1 : 0, estimated: false, kart: { lapTimes: [31, 32, 32] }, stats: { drifts: 3, boosts: 2, topSpeed: 30, coins: 4 } }));
-        A.flow = { mode: 'vs', players: 1, cc: 150 }; A.menus.reset('main'); A.menus.open('results', { results, gp: null, track: TRACKS[0], records: null, best: 1 });
+        A.flow = { mode: 'vs', privatePlay: true, players: 1, racers: [results[0].racer.id], devices: ['any'], cc: 150 }; A.menus.reset('main'); A.menus.open('results', { results, gp: null, track: TRACKS[0], records: null, best: 1 });
       });
       await page.waitForFunction(() => document.querySelector('.panel.results .foot .btn'), null, { timeout: 30000 }); await wait(page, 300);
     };
@@ -1973,7 +1991,9 @@ try {
     const at = page => page.evaluate(() => BK.app.menus.screen?.spec.name + ': ' + BK.app.menus.focusEl?.querySelector('.btn-label')?.textContent);
     const footBtn = (page, word) => page.evaluate(w => [...document.querySelectorAll('.panel.results .foot .btn')].findIndex(b => b.querySelector('.btn-label').dataset.w === w || b.querySelector('.btn-label').textContent === w), word);
     /* press a results button and read what it then says; a card still being drawn ("One moment…") is pressed again, as a player would */
-    const tap = async (page, i) => {
+    const tap = async (page, word) => {
+      const i = await footBtn(page, word);
+      if (i < 0) throw new Error('Missing results action ' + word);
       for (let n = 0; ; n++) {
         const sent = await page.evaluate(i => { const b = document.querySelectorAll('.panel.results .foot .btn')[i], l = b.querySelector('.btn-label'), sent = window.__posts.length; l.dataset.w = l.textContent; b.click(); return sent; }, i);
         await page.waitForFunction(([i, sent]) => { const l = document.querySelectorAll('.panel.results .foot .btn')[i].querySelector('.btn-label'); return l.textContent !== l.dataset.w || window.__posts.slice(sent).some(m => /^(share\.open|media\.saveImage)$/.test(m.cmd)); }, [i, sent], { timeout: 30000 }).catch(() => {});
@@ -2024,7 +2044,7 @@ try {
       // Browsers without image clipboard support still share. The couch cases also copy a real PNG where supported.
       await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
       await results(page);
-      ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Change track,Main menu', 'W4b browser: one Share button without clipboard or photo access');
+      ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Next race,Add players,Replay track,Change racer,Race rules,Share,Main menu', 'W4b browser: one Share button without clipboard or photo access');
       await clean(c, 'W4b browser');
     }
     // a browser phone: the phone's own vibration does not bring the row (a browser player sees it only for a controller)
@@ -2154,12 +2174,12 @@ try {
       });
       await page.evaluate(() => BK.app.checkOnline());
       await results(page);
-      ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Save picture,Change track,Main menu', 'W4b phone app: results have Share and Save picture');
+      ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Next race,Add players,Replay track,Change racer,Race rules,Share,Save picture,Main menu', 'W4b phone app: results have Share and Save picture');
       const say = {};
       for (const [reply, key] of [[{ ok: true, value: { result: 'shared' } }, 'shared'], [{ ok: true, value: { result: 'cancelled' } }, 'cancelled'], [{ ok: false, error: { code: 'cancelled', message: '' } }, 'cancelled2'], [{ ok: false, error: { code: 'failed', message: '' } }, 'failed']]) {
         await page.evaluate(r => { window.__replies = { 'share.open': r }; }, reply);
         await wait(page, 2700);
-        say[key] = await tap(page, 1);
+        say[key] = await tap(page, 'Share');
       }
       const shares = (await posts(page)).filter(m => m.cmd === 'share.open');
       const a = shares[0]?.args;
@@ -2174,19 +2194,19 @@ try {
       ok(say.shared === 'Share' && say.cancelled === 'Share' && say.cancelled2 === 'Share' && say.failed === 'Try again', 'W4b phone app: shared and cancelled leave the label, a failure says Try again: ' + JSON.stringify(say));
       // Save picture: media.saveImage; saved, denied
       await page.evaluate(() => { window.__replies = { 'media.saveImage': { ok: true, value: { result: 'saved' } } }; }); await wait(page, 2700);
-      const saved = await tap(page, 2);
+      const saved = await tap(page, 'Save picture');
       await page.evaluate(() => { window.__replies = { 'media.saveImage': { ok: false, error: { code: 'denied', message: '' } } }; }); await wait(page, 2700);
-      const denied = await tap(page, 2);
+      const denied = await tap(page, 'Save picture');
       const saves = (await posts(page)).filter(m => m.cmd === 'media.saveImage');
       ok(saved === 'Saved to Photos' && denied === 'Allow Photos in Settings' && saves.length === 2 && saves[0].args.mime === 'image/jpeg' && saves[0].args.base64.length > 10000 && /\.jpg$/.test(saves[0].args.name),
         `W4b phone app: Save picture sends media.saveImage and says "${saved}", then "${denied}" when Photos is refused`);
       await wait(page, 600); await systemBack(page); await page.keyboard.press('Escape'); await wait(page, 900);
-      ok(await at(page) === 'results: Race again', 'iPhone app: Back on the results does nothing: ' + await at(page));
+      ok(await at(page) === 'results: Next race', 'iPhone app: Back on the results does nothing: ' + await at(page));
       // The network can disappear after the results open. Retry on the same result once it comes back.
       await page.route('**/api/shares', r => r.fulfill({ status: 503 }), { times: 1 });
       await page.evaluate(() => { window.__replies = { 'share.open': { ok: true, value: { result: 'shared' } } }; });
       await results(page);
-      await tap(page, 1); await tap(page, 1);
+      await tap(page, 'Share'); await tap(page, 'Share');
       const [fallback, retry] = (await posts(page)).filter(m => m.cmd === 'share.open').slice(-2).map(m => m.args);
       ok(fallback.image?.mime === 'image/jpeg' && !fallback.url && !fallback.text && retry.url && !retry.image && !retry.text,
         `W4b phone app: a failed upload shares just the poster, then a retry shares just the link: ${Object.keys(fallback)} then ${Object.keys(retry)}`);
@@ -2203,7 +2223,7 @@ try {
       await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       ok((await rowsOf(page)).includes('Vibration'), 'W4b Android tablet app: a controller that can rumble brings the Vibration row');
       await results(page); await wait(page, 1500);
-      const saved = await tap(page, 2);
+      const saved = await tap(page, 'Save picture');
       ok(saved === 'Picture saved', `W4b Android tablet app: Save picture says "${saved}"`);
       // Back is the device's own button here: between a cup's races it only moves to Main menu, after a single race it leaves
       await cupRace(page); const cup = [await at(page)];
@@ -2212,7 +2232,7 @@ try {
       await results(page); await wait(page, 900);
       await page.evaluate(() => BK.app.menus.handle('pause', 'pad0')); const still = await at(page);
       await systemBack(page); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
-      ok(still === 'results: Race again' && /^main/.test(await at(page)), `Android app: Back after a single race does what Main menu does (${still}, then ${await at(page)}); the pause button does nothing`);
+      ok(still === 'results: Next race' && /^main/.test(await at(page)), `Android app: Back after a single race does what Main menu does (${still}, then ${await at(page)}); the pause button does nothing`);
       await clean(c, 'W4b Android tablet');
     }
     // a handheld app that offers its own keyboard (Steam Deck, prepared): the D-pad passing over Change name opens nothing;
@@ -2244,7 +2264,7 @@ try {
       const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'share'], replies: { 'share.open': { ok: true, value: { result: 'shared' } } } } });
       await results(c.page);
       await wait(c.page, 1500);
-      const label = await tap(c.page, 1);
+      const label = await tap(c.page, 'Share');
       const s = (await posts(c.page)).filter(m => m.cmd === 'share.open');
       ok(s.length === 1 && !s[0].args.url && !s[0].args.text && s[0].args.image?.mime === 'image/jpeg' && s[0].args.image.base64.length > 10000 && label === 'Share', 'W4b app without the race server: Share sends the picture alone');
       await clean(c, 'W4b app, no server');
@@ -2268,8 +2288,8 @@ try {
         const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css;
         A.online.state = 'ready'; A.online.me = { id: 'm1', handle: { title: 0, n: 1234 }, rating: { valuation: 0 } };
         const t = A.online.s_online().el.textContent;
-        return /A private room\. Share the code\./.test(t) && !/link/i.test(t);
-      }), 'W4b TV: the Online screen speaks of a code, not a link');
+        return t.includes('Find a Race') && t.includes('Join with a code') && !/private room|link/i.test(t);
+      }), 'W4b TV: Online offers public play and a code shortcut');
       // the friends room: the D-pad passes over Change name; only confirming it opens the field; no Share link
       await page.evaluate(() => BK.app.quitToMenu());
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
@@ -2428,7 +2448,7 @@ try {
       await on('main'); choices.button = await felt('.btn', 'Options');
       choices.option = await felt('.opt[data-adjust]', 'Camera shake'); choices.volume = await felt('.volume button');
       backs.header = await felt('.back');
-      await on('players'); choices.players = await felt('.pcount');
+      await on('main'); choices.quick = await felt('.main-nav .btn', 'Quick Race');
       choices.racer = await felt('.racer-tile:not(.sel)'); choices.choose = await felt('.racer-card .btn');
       choices.engine = await felt('.card.cc:not(.sel)'); choices.rivals = await felt('.chip:not(.sel)');
       await on('cups'); choices.cup = await felt('.card.cup');
@@ -2522,6 +2542,9 @@ try {
       }
       await clean(c, label + ', upright');
     }
+  }
+  await navigationCases();
+  async function navigationCases() {
     // Back from a screen puts the focus on the button that opened it (a browser with the keyboard, as every input)
     {
       const c = await open({});
@@ -2537,17 +2560,16 @@ try {
       ok(back.join() === 'main:Options,main:Records,main:How to play', 'Back from Options, Records, and How to play puts the focus back on the button that opened them: ' + back.join());
       await clean(c, 'focus after Back');
     }
-    // Down and Up reach the second row from every button above and below: Quick Race alone in a browser with no server, beside
-    // Online in an app
+    // Apps have a full-width Join a race button between the race modes and the small buttons.
     for (const [label, opts, online] of [['a browser', {}], ['a TV app', { shell: { form: 'tv', platform: 'android', os: 'android', mode: 'bundled', insets: { t: 27, r: 48, b: 27, l: 48 } } }, true], ['a desktop app', { shell: { form: 'desktop', platform: 'desktop', os: 'macos', mode: 'bundled', caps: ['store', 'live', 'links', 'quit'] } }, true]]) {
       const c = await open(opts);
       await toMain(c.page);
-      const walk = await c.page.evaluate(() => {
+      const walk = await c.page.evaluate(online => {
         const M = BK.app.menus, name = e => e?.querySelector('.btn-label')?.textContent, at = l => [...document.querySelectorAll('.main-nav .btn')].find(b => name(b) === l);
         const go = (from, dir) => { M.focus(at(from), false); M.handle(dir); return name(M.focusEl); };
-        return [go('Grand Prix', 'down'), go('Time Trial', 'down'), ...[...document.querySelectorAll('.main-nav .row .btn')].map(name).map(l => go(l, 'up')), go('Quick Race', 'up'), go('Quick Race', 'down')];
-      });
-      if (online) ok(walk[0] === 'Quick Race' && walk[1] === 'Online' && walk.slice(2, -2).every(n => n === 'Quick Race' || n === 'Online') && walk.at(-2) === 'Grand Prix', `${label}: Online stands beside Quick Race, and Down and Up reach both: ` + walk.join(', '));
+        return [go('Grand Prix', 'down'), go('Time Trial', 'down'), ...[...document.querySelectorAll('.main-nav .row .btn')].map(name).map(l => go(l, 'up')), ...(online ? [go('Join a race', 'up')] : []), go('Quick Race', 'up'), go('Quick Race', 'down')];
+      }, online);
+      if (online) ok(walk[0] === 'Quick Race' && walk[1] === 'Online' && walk.slice(2, -3).every(n => n === 'Join a race') && ['Quick Race', 'Online'].includes(walk.at(-3)) && walk.at(-2) === 'Grand Prix' && walk.at(-1) === 'Join a race', `${label}: Up through Join a race reaches the racing modes: ` + walk.join(', '));
       else ok(walk.slice(0, -2).every(n => n === 'Quick Race') && ['Grand Prix', 'Time Trial'].includes(walk.at(-2)) && ['Options', 'Records'].includes(walk.at(-1)), `${label}, no Online: Down from each mode above and Up from each small button reach Quick Race: ` + walk.join(', '));
       await clean(c, 'menu walk');
     }

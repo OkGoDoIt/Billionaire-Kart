@@ -1,0 +1,415 @@
+#!/usr/bin/env node
+/* A private Quick Race with a shared keyboard, a gamepad, a phone on their screen, an
+   independent tablet, and a spectator. Each has its own page, storage, and connection.
+   Usage: node tools/private-check.mjs [--port 5217] [--out dir] */
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, openSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { launchBrowser } from './browser.mjs';
+import { takeSlot } from './slot.mjs';
+
+await takeSlot('private play');
+const arg = (name, fallback) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback;
+const site = fileURLToPath(new URL('../', import.meta.url)), project = join(site, 'server/src/BillionaireKart.Server');
+const out = resolve(arg('--out', join(tmpdir(), 'bk-private-check'))), port = Number(arg('--port', 5217));
+const url = 'http://localhost:' + port, db = 'billionaire_kart_private_check_' + process.pid;
+const errors = [], pages = new Map();
+let browser, server;
+mkdirSync(out, { recursive: true });
+
+async function start() {
+  const up = () => fetch(url + '/healthz').then(r => r.ok, () => false);
+  assert(!await up(), 'another server is using port ' + port);
+  execFileSync('dotnet', ['build', project, '-v', 'q', '-nologo'], { stdio: 'inherit' });
+  execFileSync('createdb', [db]);
+  process.on('exit', () => {
+    server?.kill('SIGKILL');
+    execFileSync('dropdb', ['--if-exists', '--force', db]);
+  });
+  const log = openSync(join(out, 'server.log'), 'w');
+  server = spawn('dotnet', [join(project, 'bin/Debug/net10.0/BillionaireKart.Server.dll'), '--urls', url], {
+    cwd: project, stdio: ['ignore', log, log], env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development',
+      ConnectionStrings__Kart: 'Host=localhost;Database=' + db, Kart__StaticRoot: site, Kart__KeyDirectory: join(out, 'keys') },
+  });
+  server.unref();
+  for (let n = 0; !await up(); n++) {
+    assert(n < 180 && server.exitCode == null, 'the server did not start, see ' + join(out, 'server.log'));
+    await new Promise(r => setTimeout(r, 250));
+  }
+  browser = await launchBrowser();
+}
+
+async function device(name, width, height, touch = false, link = '') {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => {
+    window.pads = [];
+    Object.defineProperty(navigator, 'getGamepads', { value: () => window.pads });
+  });
+  const p = await ctx.newPage();
+  pages.set(name, p);
+  p.setDefaultTimeout(20000);
+  p.on('pageerror', e => errors.push(name + ' ' + e.stack));
+  p.on('console', m => { if (m.type() === 'error') errors.push(name + ' ' + m.location().url + ' ' + m.text()); });
+  p.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (typeof payload === 'string' && payload.includes('"t":"err"')) errors.push(name + ' ' + payload);
+  }));
+  await p.goto(link || url + '/play');
+  await p.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title');
+  if (touch) await p.touchscreen.tap(width / 2, height / 2);
+  else await p.keyboard.press('Enter');
+  if (!link) await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.onlineState === 'ok');
+  return p;
+}
+async function screenshot(p, name) {
+  if (!name.endsWith('failed')) await p.waitForFunction(() => !BK.app.wipe.active && !BK.app.staging);
+  return p.screenshot({ path: join(out, name + '.png'), animations: 'disabled' });
+}
+const button = (p, name) => p.getByRole('button', { name });
+const kartCount = (p, n) => p.waitForFunction(n => BK.app.online?.room?.members.filter(m => !m.displayOnly).length === n, n);
+const pad = (p, pressed) => p.evaluate(pressed => {
+  const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: !i && pressed, value: Number(!i && pressed) }));
+  window.pads = [{ index: 0, id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons }];
+}, pressed);
+
+// Give the in-game reader pixels from the rendered invitation. This also catches
+// codes whose text is correct but whose size or contrast makes the QR unreadable.
+async function scan(p) {
+  await p.waitForFunction(() => !BK.app.wipe.active && !BK.app.staging);
+  await p.locator('.pr-invite .ol-qr').click();
+  const png = await p.locator('.ol-qr-big svg').screenshot({ path: join(out, 'qr.png'), animations: 'disabled' });
+  await p.locator('.ol-qr-big').click();
+  const link = await p.evaluate(async src => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const width = canvas.width = image.width, height = canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const reader = new Worker('/src/ui/qr-worker.js');
+    const result = new Promise((resolve, reject) => {
+      reader.onmessage = e => resolve(e.data);
+      reader.onerror = reject;
+    });
+    reader.postMessage({ width, height, data: ctx.getImageData(0, 0, width, height).data });
+    try { return await result; } finally { reader.terminate(); }
+  }, 'data:image/png;base64,' + png.toString('base64'));
+  assert(link && new URL(link).origin === url, 'expected a readable invitation for our server');
+  return link;
+}
+
+// Open the room late, directly from the solo track picker. A second input must
+// move the same selection, even though the phone runs on a separate connection.
+async function lateJoin() {
+  const mac = await device('late', 1280, 720);
+  await button(mac, /Quick Race/i).click();
+  await mac.locator('.r-go').click();
+  await button(mac, /Choose a track/i).click();
+  assert.equal(await mac.evaluate(() => !!BK.app.online?.room), false);
+  await button(mac, /Add players/i).click();
+  await mac.waitForFunction(() => BK.app.online?.room?.unified);
+  const phone = await device('controller', 390, 844, true, await scan(mac));
+  await phone.waitForFunction(() => !!BK.app.online?.room && BK.app.online.mine()?.screen === BK.app.online.room.host);
+  await button(phone, /Change screen/i).tap();
+  await button(phone, /This device/i).tap();
+  await mac.waitForFunction(() => BK.app.online.room.rules.pick === 'vote');
+  await button(phone, /Change screen/i).tap();
+  await phone.locator('.pr-picker button').nth(1).tap();  // the Mac is the only other display
+  await mac.waitForFunction(() => BK.app.online.room.rules.pick === 'shared');
+  await kartCount(mac, 2);
+  await button(mac, /Back to tracks/i).click();
+  for (const p of [mac, phone]) {
+    await p.waitForFunction(() => BK.app.online.room?.phase === 'track');
+    assert.equal(await p.evaluate(() => BK.app.online.room.rules.pick), 'shared');
+  }
+  await mac.keyboard.press('ArrowRight');
+  const active = await mac.evaluate(() => BK.app.online.room.highlight);
+  assert(active, 'a movement on the Mac sets a shared selection');
+  await phone.waitForFunction(id => BK.app.online.room.highlight === id, active);
+  await screenshot(mac, 'shared-track');
+  await button(mac, /Players/i).click();
+  await mac.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom');
+  for (const p of [mac, phone]) await p.context().close();
+  pages.clear();
+  console.log('PASS  adding a phone from solo track selection resumes a shared cursor');
+}
+
+// The same QR should do the opposite of lateJoin when both devices
+// are phones. Everyone sees their own race until they choose to share.
+async function separatePhones() {
+  const host = await device('Roger', 390, 844, true);
+  await host.evaluate(() => { BK.app.save.roomName = 'Roger'; });
+  await button(host, /Quick Race/i).tap();
+  await button(host, /Add players/i).tap();
+  await host.waitForFunction(() => BK.app.online?.room?.unified);
+  const second = await device('Maya', 390, 844, true, await scan(host));
+  await kartCount(second, 2);
+  const third = await device('Leo', 320, 568, true, await scan(host));
+  await kartCount(third, 3);
+  for (const p of [host, second, third]) {
+    await kartCount(p, 3);
+    assert(await p.evaluate(() => {
+      const { room, you } = BK.app.online;
+      const seats = document.querySelectorAll('.pr-pane');
+      return room.rules.pick === 'vote' && room.members.every(m => m.screen === m.id) &&
+        seats.length === 3 && seats[0].dataset.id === String(you) &&
+        document.querySelectorAll('button.pr-pane').length === 1;
+    }), 'one screen per driver and my own racer first');
+  }
+  await screenshot(second, 'three-phones');
+  await button(second, /Change screen/i).tap();
+  await button(second, /Roger’s phone/i).tap();
+  await host.waitForFunction(() => BK.app.online.room.members.filter(m => m.screen === BK.app.online.you).length === 2);
+  await screenshot(host, 'sharing-phone');
+  await button(second, /Change screen/i).tap();
+  await button(second, /This device/i).tap();
+  await host.waitForFunction(() => BK.app.online.room.members.every(m => m.screen === m.id));
+  console.log('PASS  three phones from the same QR can share a screen and split again');
+
+  // A spectator, a guest who isn't advertising, and the first driver
+  // all see the same request. Only one answer should be needed.
+  const friend = await device('friend', 390, 844, true);
+  const ask = friend.locator('.near-race').first();
+  await ask.waitFor();
+  await friend.waitForTimeout(700); // ignore accidental taps as the nearby row slides in
+  await ask.tap();
+  const participants = [host, second, third];
+  const accept = p => button(p, /^accept$/i);
+  for (const p of participants) await accept(p).waitFor();
+  // A new request takes away vertical space. Three separate screens and
+  // the add control should stay fully visible as the phone rotates.
+  for (const [width, height] of [[844,390], [568,320], [390,844]]) {
+    await host.setViewportSize({ width, height });
+    await host.waitForFunction(w => {
+      const list = document.querySelector('.pr-roster');
+      return innerWidth === w && list?.scrollHeight <= list?.clientHeight + 1;
+    }, width);
+    if (width === 844) await screenshot(host, 'request-landscape');
+  }
+  await button(third, /watch only/i).tap();
+  await host.waitForFunction(() => BK.app.online.room.watchers === 1);
+  await accept(third).waitFor();
+  assert.equal(await second.evaluate(() => BK.app.online.near.switch.visible), false);
+  await screenshot(second, 'guest-approval');
+  await screenshot(third, 'spectator-approval');
+  await accept(second).tap();
+  for (const p of participants) await accept(p).waitFor({ state:'hidden' });
+  await kartCount(friend, 3);
+  for (const p of [...participants, friend]) await p.context().close();
+  pages.clear();
+  console.log('PASS  a guest can admit a nearby friend for everyone');
+}
+
+async function race() {
+  const host = await device('desktop', 1280, 720);
+  await button(host, /Quick Race/i).click();
+  await button(host, /Add players/i).click();
+  await host.waitForFunction(() => BK.app.online?.room?.unified);
+  const code = await host.evaluate(() => BK.app.online.room.code);
+  // The next space in the grid is a real join control. A keyboard driver
+  // can reach it from their kart, inspect the choices, and back out.
+  await host.locator('button.pr-pane').first().focus();
+  await host.keyboard.press('ArrowRight');
+  await host.waitForFunction(() => document.activeElement.matches('.pr-open'));
+  await host.keyboard.press('Enter');
+  await host.waitForFunction(() => BK.app.menus.screen.spec.name === 'privateInputs' && !BK.app.wipe.active);
+  await host.keyboard.press('Escape');
+  await host.waitForFunction(() => document.activeElement.matches('.pr-open') && !BK.app.wipe.active);
+  await kartCount(host, 1);
+  const qr = await scan(host);
+  await screenshot(host, 'invitation');
+
+  // A phone scans first, so two local drivers will need to use panes 3 and 4.
+  const phone = await device('phone', 844, 390, true, qr);
+  await button(phone, /Change screen/i).waitFor();
+  await screenshot(phone, 'phone-joined');
+  await kartCount(host, 2);
+  await host.keyboard.press('ArrowUp');
+  await kartCount(host, 3);
+  await host.locator('.pr-open').waitFor();
+  await screenshot(host, 'open-seat');
+  assert.equal(await phone.locator('.pr-open').count(), 0, 'a phone controlling the host screen cannot claim a local seat');
+  await pad(host, true);
+  await kartCount(host, 4);
+  await host.locator('.pr-open').waitFor({ state:'detached' });
+  await pad(host, false);
+  const tablet = await device('tablet', 820, 1180, true, qr);
+  await kartCount(host, 5);
+  assert(await tablet.evaluate(() => BK.app.online.mine().screen === BK.app.online.you), 'a full screen sends the guest straight to their own');
+  await button(tablet, /Change screen/i).tap();
+  assert(await button(tablet, /Blue .*4 of 4/i).isDisabled(), 'no fifth driver on a screen');
+  await screenshot(tablet, 'tablet-choose-screen');
+  await button(tablet, /This device/i).tap();
+  await kartCount(host, 5);
+  const watcher = await device('watcher', 800, 450);
+  await button(watcher, /Join (a race|by code)/i).click();
+  await watcher.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineJoin');
+  await watcher.keyboard.type(code);
+  await kartCount(host, 6);
+  await button(watcher, /watch only/i).click();
+  await host.waitForFunction(() => BK.app.online.room.watchers === 1);
+  await button(watcher, /Join as racer/i).click();
+  await kartCount(host, 6);
+  await button(watcher, /watch only/i).click();
+  await host.waitForFunction(() => BK.app.online.room.watchers === 1);
+  const room = await host.evaluate(() => BK.app.online.room);
+  assert.equal(room.members.filter(m => m.screen === room.host).length, 4);
+  assert.equal(room.rules.pick, 'vote');
+  // Each device identifies its own controls, regardless of who joined first.
+  for (const [p, tags] of [[host, ['P1', 'P2', 'P3']], [phone, ['You']], [tablet, ['You']]]) {
+    assert.deepEqual(await p.locator('.pr-pane .pr-identity').allTextContents(), tags);
+  }
+  await screenshot(host, 'desktop-players');
+  await screenshot(phone, 'phone-players');
+  await screenshot(tablet, 'tablet-players');
+  console.log('PASS  five drivers, two screens, one spectator');
+
+  // Start from the rules screen. Everyone votes for the same track to keep this check repeatable.
+  await button(tablet, /race rules/i).tap();
+  await button(phone, /race rules/i).tap();
+  await button(phone, /^off$/i).tap();
+  await host.waitForFunction(() => !BK.app.online.room.rules.cpus);
+  await tablet.waitForFunction(() => !BK.app.online.room.rules.cpus);
+  await screenshot(phone, 'phone-rules');
+  await screenshot(tablet, 'tablet-rules');
+  await button(phone, /vote for a track/i).tap();
+  for (const [i, p] of [host, host, host, phone, tablet].entries()) {
+    const track = button(p, /Silicon Valley Circuit/i);
+    if (i === 0) {
+      await track.waitFor();
+      await screenshot(host, 'desktop-vote');
+    }
+    if (p === host) await track.click(); else await track.tap();
+    // Check that all three votes from one device reach the other screens as separate picks.
+    await watcher.waitForFunction(n => BK.app.online.room.members.filter(m => m.track === 'silicon-valley').length === n, i + 1);
+  }
+  console.log('PASS  one track vote per racer, including two extra local inputs');
+  await tablet.setViewportSize({ width: 1180, height: 820 });
+  const racing = p => p.waitForFunction(() => !!window.BK?.app?.session?.net && BK.app.session.race.time > 0, null, { timeout: 60000 });
+  await Promise.all([...pages.values()].map(racing));
+  await phone.waitForFunction(() => BK.app.session.controlsOnly);
+  const check = async (p, locals, panes) => {
+    const actual = await p.evaluate(() => {
+      const { race, net, view, playerPanes, hudOf, huds, panes } = BK.app.session;
+      return {
+        local: race.players.length, owners: race.karts.filter(k => net.owns(k)).length,
+        humans: race.humans.length, total: race.karts.length, panes: panes.length,
+        identified: race.humans.every(k => {
+          const i = race.players.indexOf(k), who = BK.app.session.boardWho(k);
+          if (i < 0) return who === BK.app.session.who(k); // guests and spectators keep the actual name
+          return who.first === (race.players.length === 1 ? 'You' : 'P' + (i + 1)) && who.second === k.racer.name;
+        }),
+        routed: race.players.every((k, i) => !k.ai && hudOf.get(k) === huds[playerPanes[i]] && view.cams[playerPanes[i]].kart === k),
+      };
+    });
+    assert.deepEqual(actual, { local: locals, owners: locals, humans: 5, total: 5, panes, identified: true, routed: true });
+  };
+  await check(host, 3, 4);
+  await check(phone, 1, 1);
+  await check(tablet, 1, 1);
+  await check(watcher, 0, 0);
+  assert.deepEqual(await host.evaluate(() => BK.app.input.assign), ['kb1', 'kb2', 'pad0']);
+  assert.deepEqual(await host.evaluate(() => BK.app.session.playerPanes), [0, 2, 3]);
+  console.log('PASS  no AI racers, separate controls, correct cameras, and HUDs');
+
+  // Steer each source independently. Only the correct pane and its network peer should move.
+  await host.keyboard.down('ArrowUp');
+  await host.waitForFunction(() => BK.app.session.panes[2].speed > 2);
+  assert(await host.evaluate(() => [0, 1, 3].every(i => BK.app.session.panes[i].speed < 1)));
+  await host.keyboard.down('Comma');
+  await host.waitForFunction(() => BK.app.session.view.cams[2].rear);
+  assert(await host.evaluate(() => [0, 1, 3].every(i => !BK.app.session.view.cams[i].rear)));
+  await host.keyboard.up('Comma');
+  await host.keyboard.down('w');
+  await pad(host, true);
+  const cdp = await phone.context().newCDPSession(phone);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 740, y: 280 }] });
+  await host.waitForFunction(() => BK.app.session.panes.every(k => k.speed > 2));
+  await watcher.waitForFunction(() => BK.app.session.race.humans.filter(k => k.speed > 1).length >= 4);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await pad(host, false); await host.keyboard.up('w'); await host.keyboard.up('ArrowUp');
+  await screenshot(host, 'desktop-race');
+  await screenshot(phone, 'phone-race');
+  await screenshot(tablet, 'tablet-race');
+  console.log('PASS  both keyboard layouts, gamepad, and phone touch drive independent karts');
+
+  await host.reload();
+  await phone.waitForFunction(() => !BK.app.session.controlsOnly);
+  await racing(host);
+  await host.waitForFunction(() => BK.app.session.race.players.every(k => !k.puppet));
+  await check(host, 3, 4);
+  assert.deepEqual(await host.evaluate(() => BK.app.input.assign), ['kb1', 'kb2', 'pad0']);
+  await pad(host, true);
+  await host.waitForFunction(() => BK.app.inputs[2]?.throttle === 1);
+  await pad(host, false);
+  await button(phone, /controls only/i).tap();
+  await phone.waitForFunction(() => BK.app.session.controlsOnly);
+  console.log('PASS  display loss restores phone camera and reconnect keeps the original local seats');
+
+  // Drive a complete lap with the built-in drivers. The real simulation still produces
+  // every checkpoint and finish, and the server decides the order.
+  for (const p of pages.values()) await p.evaluate(() => {
+    const s = BK.app.session;
+    s.race.laps = 1;
+    s.autopilots = s._standIns();
+  });
+  const first = await host.evaluate(() => BK.app.session.net.raceN);
+  let order;
+  for (const p of pages.values()) {
+    await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineResults', null, { timeout: 130000 });
+    const results = await p.evaluate(() => BK.app.online.room.last.results.map(r => r.member));
+    assert.equal(new Set(results).size, 5);
+    if (order) assert.deepEqual(results, order); else order = results;
+  }
+  for (const [p, n] of [[host, 3], [phone, 1], [tablet, 1], [watcher, 0]]) {
+    assert.equal(await p.locator('.ol-table .res-row.me').count(), n, 'results identify exactly the controlled drivers');
+  }
+  await screenshot(host, 'desktop-results');
+  await screenshot(phone, 'phone-results');
+  await tablet.setViewportSize({ width: 820, height: 1180 });
+  await screenshot(tablet, 'tablet-results');
+  console.log('PASS  completed a lap with the same five results at every seat');
+
+  // Next race takes this group right back to their picks. Back keeps the finish.
+  await button(host, /^Next race$/i).click();
+  await tablet.waitForFunction(() => BK.app.online.room.phase === 'track');
+  assert.equal(await tablet.evaluate(() => BK.app.online.room.rules.pick), 'vote');
+  await host.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineTrack' && !BK.app.wipe.active);
+  await host.keyboard.press('Escape');
+  await tablet.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineResults' && !BK.app.wipe.active);
+  console.log('PASS  Next race goes directly to the same group’s track picks');
+
+  // The independent screen leaves. Everyone remaining shares a screen and can replay.
+  await button(tablet, /^Leave$/i).tap();
+  await kartCount(host, 4);
+  await button(host, /Replay track/i).waitFor();
+  await screenshot(host, 'desktop-replay');
+  await button(phone, /Replay track/i).tap();
+  for (const p of [host, phone, watcher]) {
+    await p.waitForFunction(n => BK.app.session?.net?.raceN > n && BK.app.session.race.time > 0, first, { timeout: 60000 });
+    assert.equal(await p.evaluate(() => BK.app.session.race.karts.length), 4);
+  }
+  assert.deepEqual(await host.evaluate(() => BK.app.input.assign), ['kb1', 'kb2', 'pad0']);
+  assert.deepEqual(await host.evaluate(() => BK.app.session.playerPanes), [0, 2, 3]);
+  console.log('PASS  the last screen replays with the same controls and no extra race vote');
+}
+
+try {
+  await start();
+  await lateJoin();
+  await separatePhones();
+  await race();
+  assert.deepEqual(errors, []);
+  console.log('private-check: ok, screenshots at ' + out);
+} catch (e) {
+  console.error(e);
+  for (const [name, p] of pages) {
+    console.error(name, await p.evaluate(() => (document.querySelector('#ui') || document.body).innerText.slice(0, 500)).catch(() => 'closed'));
+    await screenshot(p, name + '-failed').catch(() => {});
+  }
+  console.error(errors, out);
+  process.exitCode = 1;
+} finally { await browser?.close(); }

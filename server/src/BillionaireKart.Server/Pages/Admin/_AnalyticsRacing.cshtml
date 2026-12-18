@@ -26,7 +26,7 @@
   </div>
   <div class="card">
     <h2>The very first race</h2>
-    <span class="sub">A new player’s first race beside everyone’s later ones, against the computer.</span>
+    <span class="sub">A new player’s first race beside everyone’s later ones, against AI racers.</span>
     @if (first == null) { <p class="empty">No first races in the last @range.</p> }
     else
     {
@@ -36,13 +36,13 @@
 </div>
 
 <div class="card section">
-  <div class="card-head"><h2>How hard is it?</h2><span class="sub">Races won against the computer, by engine class and CPU skill. One player in eight would win 13% by chance.</span></div>
-  @if (Model.Difficulty.Count == 0) { <p class="empty">No races against the computer in the last @range.</p> }
+  <div class="card-head"><h2>How hard is it?</h2><span class="sub">Races won against AI racers, by engine class and AI skill. One player in eight would win 13% by chance.</span></div>
+  @if (Model.Difficulty.Count == 0) { <p class="empty">No races against AI racers in the last @range.</p> }
   else
   {
     <div class="scroll plain">
       <table class="pivot matrix">
-        <thead><tr><th>CPU skill</th>@foreach (var cc in AnalyticsModel.Classes) { <th class="num">@(cc)cc</th> }</tr></thead>
+        <thead><tr><th>AI skill</th>@foreach (var cc in AnalyticsModel.Classes) { <th class="num">@(cc)cc</th> }</tr></thead>
         <tbody>
         @foreach (var skill in AnalyticsModel.Skills)
         {

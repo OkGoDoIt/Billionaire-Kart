@@ -68,8 +68,8 @@
 .fine { position: absolute; bottom: calc(var(--u) * 2 + var(--safe-b)); font-size: calc(var(--u) * 1.5); opacity: 0.75; text-shadow: 0 1px 3px #000; }
 
 /* main menu */
-.screen-main { justify-content: center; align-items: flex-start; padding-left: calc(var(--u) * 8 + var(--safe-l)); background: linear-gradient(90deg, rgba(11,13,32,0.72), rgba(11,13,32,0.25) 55%, rgba(11,13,32,0)); }
-.main-nav { display: flex; flex-direction: column; gap: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 2.4); width: calc(var(--u) * 42); }
+.screen-main { justify-content: center; justify-content: safe center; align-items: flex-start; padding-left: calc(var(--u) * 8 + var(--safe-l)); background: linear-gradient(90deg, rgba(11,13,32,0.72), rgba(11,13,32,0.25) 55%, rgba(11,13,32,0)); }
+.main-nav { display: flex; flex: none; flex-direction: column; gap: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 2.4); width: calc(var(--u) * 42); }
 .main-nav .btn { width: 100%; min-height: 44px; }
 .main-nav .btn.small { min-height: 44px; justify-content: center; }
 /* the fourth mode, Online, wears the logo's fourth color; sideways, the four modes stand two by two so the menu still fits a phone on its side */
@@ -83,16 +83,36 @@
   .screen-main:has(.has-cup) { --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 68)); }
   .main-nav.has-cup { gap: var(--u); margin-top: calc(var(--u) * 2); }
   .screen-main > .scroll-fade { margin-left: calc(var(--u) * -8 - var(--safe-l)); }
-  .main-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; width: calc(var(--u) * 74); }   /* down the first column, then the second: Down from Grand Prix is still Quick Race */
-  .main-nav .row { grid-column: 1 / -1; grid-row: 3; }
-  /* no Online (no race server here): Quick Race takes the whole second row, so the two by two has no hole */
-  .main-nav.no-online > .btn.c1 { grid-area: 1 / 1; }
-  .main-nav.no-online > .btn.c3 { grid-area: 1 / 2; }
-  .main-nav.no-online > .btn.c2 { grid-area: 2 / 1 / 3 / 3; }
-  .main-nav.has-cup { grid-template-rows: auto auto auto; } .main-nav.has-cup .row { grid-row: 4; }
-  .main-nav.has-cup .pj-controller { grid-row: 5; }
-  .main-nav.has-cup > .cup-on { grid-area: 1 / 1 / 2 / 3; } .main-nav.has-cup > .btn.c1 { grid-area: 2 / 1; } .main-nav.has-cup > .btn.c2 { grid-area: 3 / 1; } .main-nav.has-cup > .btn.c3 { grid-area: 2 / 2; } .main-nav.has-cup > .btn.c4 { grid-area: 3 / 2; }
-  .main-nav.has-cup.no-online > .btn.c2 { grid-area: 3 / 1 / 4 / 3; }
+  /* Pin Quick Race under Grand Prix. Other rows flow in source order, even
+     when a race appears nearby or someone reconnects a phone controller. */
+  .main-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: calc(var(--u) * 74); }
+  .main-nav > :is(.row,.cup-on,.pj-controller) { grid-column: 1 / -1; }
+  .main-nav > .btn.c2 { grid-row: 2; grid-column: 1; }
+  .main-nav.has-cup > .btn.c2 { grid-row: 3; }
+  .main-nav.no-online > .btn.c2 { grid-column: 1 / -1; }
+  .main-nav > .pr-discovery:not([hidden]) { display: contents; }
+  .main-nav:has(.pr-discovery > :last-child:nth-child(odd)) > .pr-join { grid-column: auto; }
+  .main-nav .near-race {
+    gap: .44em; padding: .25em .5em; font-size: max(13px, var(--u) * 1.62);
+  }
+  .main-nav .btn.pr-join { min-height: max(44px, var(--u) * 5.4); }
+  .screen-main:has(.pr-discovery > :nth-child(2)) {
+    --u: min(1vw, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 62);
+  }
+  .screen-main:has(.has-cup .pr-discovery > :nth-child(2)) {
+    --u: min(1vw, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 74);
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .menu-layer:not(.tv) .screen-main {
+    padding-block: calc(var(--safe-t) + var(--u) * 2) calc(var(--safe-b) + var(--u) * 2);
+  }
+  .main-nav { width: min(100%, max(420px, var(--u) * 74)); gap: var(--u); }
+  .main-nav .btn.small { font-size: max(13px, var(--u) * 1.9); }
+  .main-nav .near-race .menu-icon { width:2em; height:2em; padding:.25em; }
+  .main-nav .near-race small { font-size: .84em; }
+  .main-nav .near-race strong::after { display:none; }
+  .main-nav .near-race { padding-inline: .55em .78em; }
 }
 
 /* cards */
@@ -167,9 +187,6 @@
 .card h2 { font-size: calc(var(--u) * 3.6); -webkit-text-stroke: 0.12em var(--ink); }
 .card p { font-size: calc(var(--u) * 1.9); opacity: 0.9; margin-top: calc(var(--u) * 0.5); }
 .card.cup > p { margin-top: .05em; }
-.pcount { text-align: center; padding: calc(var(--u) * 4) 0; }
-.pcount-n { font-family: var(--display); font-size: calc(var(--u) * 13); line-height: 1; color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 0.1em var(--ink); }
-.pcount-l { font-weight: 600; font-size: calc(var(--u) * 2.4); }
 .cc { text-align: center; }
 .cc-n { font-family: var(--display); font-size: calc(var(--u) * 7); line-height: 1; color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 0.1em var(--ink); }
 .cc-l { font-weight: 700; font-size: calc(var(--u) * 2.4); margin-top: calc(var(--u) * 0.6); } .cc-d { font-size: calc(var(--u) * 1.8); opacity: 0.8; }
@@ -284,11 +301,12 @@
 .res-sub { font-weight: 600; opacity: 0.85; font-size: calc(var(--u) * 2); }
 .badge { display: inline-block; background: var(--gold); color: var(--ink); font-family: var(--display); font-size: calc(var(--u) * 2.2); border-radius: 2em; padding: 0.25em 1em 0.1em; margin-top: calc(var(--u) * 1); animation: hud-pop 0.4s cubic-bezier(.2,1.7,.4,1); }
 .res-table { display: flex; flex-direction: column; gap: calc(var(--u) * 0.4); margin-top: calc(var(--u) * 1); }
-.res-row { display: grid; grid-template-columns: calc(var(--u) * 4.4) calc(var(--u) * 5) 1fr auto; align-items: center; gap: calc(var(--u) * 1.4); background: rgba(255,255,255,0.08); border-radius: calc(var(--u) * 1.2); padding: calc(var(--u) * 0.25) calc(var(--u) * 1.6) calc(var(--u) * 0.25) calc(var(--u) * 0.8); font-weight: 600; font-size: calc(var(--u) * 1.95); border-left: calc(var(--u) * 0.8) solid var(--rc); animation: res-in 0.3s ease-out both; animation-delay: var(--d); }
+.res-row { display: grid; grid-template-columns: calc(var(--u) * 4.4) calc(var(--u) * 5) 1fr auto; align-items: center; gap: calc(var(--u) * 1.4); background: rgba(255,255,255,0.08); border-radius: calc(var(--u) * 1.2); padding: calc(var(--u) * 0.25) calc(var(--u) * 1.6) calc(var(--u) * 0.25) calc(var(--u) * 0.8); font-weight: 600; font-size: calc(var(--u) * 1.95); box-shadow: inset 0 0 0 max(1px, var(--u) * .12) #ffffff21; animation: res-in 0.3s ease-out both; animation-delay: var(--d); }
 .res-table.gp .res-row { grid-template-columns: calc(var(--u) * 4.4) calc(var(--u) * 5) 1fr auto calc(var(--u) * 6) calc(var(--u) * 6); }
 .res-table.final .res-row { grid-template-columns: calc(var(--u) * 4.4) calc(var(--u) * 4.4) 1fr calc(var(--u) * 6); font-size: calc(var(--u) * 2); }
 .res-row.me { background: var(--pc, var(--gold)); color: var(--ink); }
 .res-row img { width: calc(var(--u) * 3.9); height: calc(var(--u) * 3.9); border-radius: 50%; object-fit: cover; object-position: 50% 20%; border: calc(var(--u) * 0.3) solid var(--ink); background: var(--rc); }
+.res-row:not(.me) img { border-color: var(--pc, var(--rc)); }
 .res-table.final .res-row img { width: calc(var(--u) * 4.2); height: calc(var(--u) * 4.2); }
 .res-rank { font-family: var(--display); font-size: calc(var(--u) * 2.8); text-align: center; }
 :is(.screen-results, .screen-cupResults) .res-name { min-width: 0; white-space: nowrap; } .res-name em { font-style: normal; font-family: var(--display); font-size: 0.75em; margin-left: 0.8em; background: var(--ink); color: #fff; border-radius: 1em; padding: 0.2em 0.8em 0.05em; }
@@ -668,7 +686,7 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
 .panel.trial-results { text-align: left; }
 .trial-class, .trial-caption, .trial-laps li > span { font: 650 max(12px, calc(var(--u) * 1.6))/1.2 var(--body); }
 .panel .trial-class { color: var(--gold); margin: 0 0 .35em; }
-.trial-finish { background: #0e1024; border-left: calc(var(--u) * .65) solid var(--gold); border-radius: calc(var(--u) * 1.2); padding: calc(var(--u) * 1.35) calc(var(--u) * 1.8); margin: calc(var(--u) * 1.2) 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1); }
+.trial-finish { background: #0e1024; border: calc(var(--u) * .24) solid var(--gold); border-radius: calc(var(--u) * 1.2); padding: calc(var(--u) * 1.35) calc(var(--u) * 1.8); margin: calc(var(--u) * 1.2) 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1); }
 .trial-finish strong, .trial-caption, .trial-compare span { display: block; }
 .trial-finish strong { color: var(--gold); font: normal calc(var(--u) * 6.5)/1 var(--display); margin-top: .1em; }
 .trial-compare { font: 550 max(12px, calc(var(--u) * 1.6))/1.4 var(--body); }
@@ -682,7 +700,7 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
 
 /* one line on a menu while something is on its way (App#_note): under the heading, or pinned to the top of a screen without one */
 .menu-head p.noted { color: var(--gold); }
-.menu-note { position: fixed; left: 50%; top: calc(var(--u) * 1.4 + var(--safe-t)); transform: translateX(-50%); z-index: 30; pointer-events: none; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); --u: min(1vw, calc(var(--vh) * 1.78)); font-family: var(--body); font-weight: 700; font-size: calc(var(--u) * 2); text-align: center; color: #fff; background: rgba(18,20,43,0.92); padding: 0.45em 1.4em 0.4em; border-radius: calc(var(--u) * 1.2); border-left: calc(var(--u) * 0.6) solid var(--sky); }
+.menu-note { position: fixed; left: 50%; top: calc(var(--u) * 1.4 + var(--safe-t)); transform: translateX(-50%); z-index: 30; pointer-events: none; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); --u: min(1vw, calc(var(--vh) * 1.78)); font-family: var(--body); font-weight: 700; font-size: calc(var(--u) * 2); text-align: center; color: #fff; background: rgba(18,20,43,0.92); padding: 0.45em 1.4em 0.4em; border-radius: calc(var(--u) * 1.2); border: calc(var(--u) * .24) solid var(--sky); }
 @media (orientation: portrait) { .menu-note { --u: min(1.78vw, var(--vh)); } }
 /* The garage screens use a consistent backdrop even when the attract race changes tracks.
    Keep the live view for racing, the turntable, podium, and the title and main menus. */
@@ -741,15 +759,6 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
 .gears i.lit { background: var(--mint); }
 .sel .gears i { background: #181c4040; }
 .sel .gears i.lit { background: var(--ink); }
-.split-preview { display: grid; gap: .18em; width: 3em; aspect-ratio: 1.65; margin: 0 auto .85em; transform: skew(-8deg); }
-.split-preview:has(:nth-child(3)) { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-.split-preview i { border-radius: .16em; background: var(--pc); box-shadow: inset 0 .11em #ffffff4d; }
-.split-preview :only-child { background: var(--hot); }
-.pcount .pcount-n { color: white; font-size: calc(var(--u) * 11.5); line-height: 1.1; }
-.card.pcount:disabled > * { opacity: .58; }
-.pcount .pcount-l { color: var(--muted); }
-.screen-players .cards.four { margin-block: auto; }
-.screen-players .pj-with { margin-top: calc(var(--u) * 2); }
 @media (orientation: portrait) {
   .screen-setup .section-title { width: auto; }
   .screen-setup .gears { grid-row: 3; grid-column: 1; }
@@ -817,4 +826,28 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
 @media (orientation: landscape) and (max-height: 360px) {
   .opt { min-height: 38px; }
   .volume .opt-ctl button { width: 34px; }
+}
+
+/* The invitation and returning to the same group are actions in the ordinary menus. */
+.main-nav .pr-discovery:empty, .main-nav .pr-discovery[hidden] { display:none }
+.main-nav .near-race .menu-icon { position: static; transform: none; opacity: 1; }
+.main-nav .btn.pr-join { position:relative; grid-column:1/-1; flex:none; flex-direction:row; gap:.5em; padding-block:.55em .37em; }
+.main-nav .pr-join .menu-icon { position:static; transform:none; width:1.23em; height:1.23em; display:flex; margin-top:-.17em }
+.main-nav .pr-join .btn-ico { display:flex }
+/* With one shared screen, Replay is available. With more, the same row has three
+   actions. Let the visible buttons fill each row, including Leave during a cup. */
+.menu-screen .panel.results .foot.pr-results {
+  --gap: max(7px, var(--u) * 1.1);
+  display: flex; flex-wrap: wrap; align-items: stretch; width: 100%; gap: var(--gap);
+}
+.menu-screen .panel.results .pr-results .btn {
+  flex: 1 1 calc(25% - var(--gap)); min-width: 0; min-height: 44px; padding-inline: .48em;
+  white-space: normal; justify-content: center; text-wrap: balance; font-size: clamp(15px, var(--u) * 2, 26px);
+}
+.menu-screen .panel.results .pr-results .btn:is(.go,.players-button) { flex-basis: calc(50% - var(--gap)); }
+.menu-screen .panel.results .pr-results .btn.go { font-size: clamp(19px, var(--u) * 2.5, 32px); }
+.menu-screen .panel.results .pr-results .btn[hidden] { display: none; }
+@media (orientation: portrait), (max-width: 780px) {
+  .menu-screen .panel.results .pr-results .btn { flex-basis: calc(50% - var(--gap)); }
+  .menu-screen .panel.results .pr-results .btn:is(.go,.players-button) { flex-basis: 100%; }
 }

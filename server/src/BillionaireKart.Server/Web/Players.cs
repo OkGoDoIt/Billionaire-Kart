@@ -88,6 +88,14 @@ public static class PlayerApi
     {
         var api = app.MapGroup("/api");
 
+        // No session creation, socket replacement, or player identity exchange on the main menu.
+        api.MapGet("/nearby", async (HttpContext ctx, RoomManager rooms, Analytics.Cities cities, PlayerCookie cookie) =>
+        {
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            var network = Nearby.NetworkOf(ctx.Connection.RemoteIpAddress, cities);
+            return Results.Json(new { rooms = await Nearby.FindAsync(rooms, network, cookie.Read(ctx.Request), Clock.Now) });
+        });
+
         api.MapPost("/session", async (HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, NewPlayerLimit limit) =>
         {
             var now = DateTimeOffset.UtcNow;

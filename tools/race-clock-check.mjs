@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { takeSlot } from './slot.mjs';
 import { Track } from '../src/track/track.js';
 import { Race } from '../src/race/race.js';
-import { RACERS } from '../src/content/racers.js';
+import { RACERS, RACER_BY_ID } from '../src/content/racers.js';
+import { NetRace } from '../src/net/netrace.js';
 
 import { fmtTime, fmtGap } from '../src/core/util.js';
 
@@ -82,5 +83,38 @@ for (const fps of [120, 30, 15, 12, 10, 8, 6, 4]) assert.ok(Math.abs(sample(fps)
   assert.deepEqual(assists(), [1, 1]);
   config.mode = 'timetrial';
   assert.deepEqual(assists(), [0, 0]);
+}
+// A cup can reorder the grid between races. The TV here has no driver of its own. A
+// controller, a touch driver, and a local pad retain the panes they joined in.
+{
+  const members = [
+    { id: 'tv', displayOnly: true }, { id: 'phone' },
+    { id: 'a', device: 'tv', local: 'p3' }, { id: 'b', device: 'tv', local: 'p2' },
+  ].map(m => ({ connected: true, screen: 'tv', ...m }));
+  const slots = [members[3], members[1], members[2]].map(({ id, device }, slot) =>
+    ({ slot, member: id, owner: device || id, device: device || id, racer: RACERS[slot].id }));
+  const room = { unified: true, phase: 'race', members, race: { slots, startAt: 0, seed: 99, n: 2 } };
+  const me = 'tv', devices = new Map([['p2', 'pad0'], ['p3', 'touch']]);
+  let reclaim = false;
+  const conn = { on: () => noop, sendBinary: noop, send: noop, now: () => 0, ping: active => { reclaim = active; } };
+  const config = { net: { room, me, devices, NetRace, conn } };
+  RaceSession.prototype._onlineConfig.call({ app: {} }, config);
+  assert.deepEqual(config.players.map(p => p.device), ['touch', 'pad0']);
+  assert.deepEqual(NetRace.screenSlots(room, me).map(s => s.member), ['phone', 'a', 'b']);
+  assert.deepEqual(NetRace.screenSlots(room, 'phone').map(s => s.member), ['phone']);
+  const race = new Race({ ...NetRace.raceOptions(room, me, RACER_BY_ID, () => track), countdown: 0 });
+  const net = new NetRace({ race, room, me, conn });
+  assert.deepEqual(race.players.map(k => k.slot), [2, 0]);
+  for (let i = 0; i < 15; i++) race.step(STEP, [{}, { throttle: 1 }]);
+  assert(race.karts[0].speed > 1 && race.karts[1].puppet && race.karts[2].speed < 0.1, 'only the player on the gas accelerates: ' + race.karts.map(k => k.speed));
+  const sent = [];
+  conn.send = m => sent.push(m);
+  net._applyFinished([{ slot: 2, rank: 1, time: 0.24 }]);
+  net._scan();
+  assert(race.players[0].finished && !sent.some(m => m.t === 'finish'), 'resuming the first driver must not duplicate an existing finish');
+  net.heard[0] = 'phone'; net.pp[0].raw = {};
+  net._claim();
+  assert(reclaim, 'the first local driver finishing must not prevent the other reclaiming their kart');
+  net.dispose();
 }
 console.log('race-clock-check: ok');

@@ -152,6 +152,7 @@ const SHELL = [
   'styles/install.css',
   'styles/join.css',
   'styles/main.css',
+  'styles/menu-parts.css',
   'styles/menu.css',
   'styles/names.css',
   'styles/players.css',

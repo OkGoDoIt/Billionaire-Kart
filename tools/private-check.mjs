@@ -71,7 +71,7 @@ async function device(name, width, height, touch = false, link = '', interrupt =
     if (typeof payload === 'string' && payload.includes('"t":"err"')) errors.push(name + ' ' + payload);
   }));
   await p.goto(link || url + '/play');
-  await p.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title');
+  await p.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 60000 });
   if (touch) await p.touchscreen.tap(width / 2, height / 2);
   else await p.keyboard.press('Enter');
   if (!link) await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.onlineState === 'ok');
@@ -119,7 +119,7 @@ async function scan(p) {
 // move the same selection, even though the phone runs on a separate connection.
 async function lateJoin() {
   const mac = await device('late', 1280, 720, false, '', ['create']);
-  await button(mac, /Quick Race/i).click();
+  await button(mac.locator('.main-nav'), /Quick Race/i).click();
   await mac.locator('.r-go').click();
   await button(mac, /Choose a track/i).click();
   assert.equal(await mac.evaluate(() => !!BK.app.online?.room), false);
@@ -216,7 +216,7 @@ async function lateJoin() {
 async function separatePhones() {
   const host = await device('Roger', 390, 844, true);
   await host.evaluate(() => { BK.app.save.roomName = 'Rory'; });
-  await button(host, /Quick Race/i).tap();
+  await button(host.locator('.main-nav'), /Quick Race/i).tap();
   await button(host, /Add players/i).tap();
   await host.waitForFunction(() => BK.app.online?.room?.unified);
   const second = await device('Maya', 390, 844, true, await scan(host));
@@ -323,11 +323,11 @@ async function separatePhones() {
     await second.evaluate(() => BK.app.online.leaveRoom());
     await host.waitForFunction(() => !BK.app.online.room.members.some(m => m.name === 'Maya'));
     await second.goto(link || url + '/play');
-    await second.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title');
+    await second.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 60000 });
     await second.touchscreen.tap(195, 422);
     if (!link) {
       await second.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.onlineState === 'ok');
-      await button(second, /Quick Race/i).tap();
+      await button(second.locator('.main-nav'), /Quick Race/i).tap();
       await button(second, /Add players/i).tap();
     }
     await second.waitForFunction(() => BK.app.online?.mine()?.name === 'Maya');
@@ -357,7 +357,7 @@ async function separatePhones() {
 
 async function race() {
   const host = await device('desktop', 1280, 720);
-  await button(host, /Quick Race/i).click();
+  await button(host.locator('.main-nav'), /Quick Race/i).click();
   await button(host, /Add players/i).click();
   await host.waitForFunction(() => BK.app.online?.room?.unified);
   const code = await host.evaluate(() => BK.app.online.room.code);

@@ -517,6 +517,8 @@ export class AudioEngine {
   kartEvent(e, kart, local) {
     if (!this.ctx) return;
     const v = local ? 1 : this._nearness(kart); if (v <= 0.02) return;
+    // A pass on the finishing step can queue 'first_place' just before 'finish'.
+    if ((e.type === 'rankUp' || e.type === 'rankDown') && kart.finished && kart.race.net) return;
     switch (e.type) {
       case 'coin': if (local) this.play('coin', { rate: 1 + Math.min(kart.coins, 10) * 0.02 }); break;
       case 'hop': if (local) this.play('hop', { vol: 0.6 }); break;
@@ -541,7 +543,7 @@ export class AudioEngine {
       case 'robbed': if (local) this.play('steal'); break;
       case 'lap': if (local) { if (e.data === kart.race.laps && kart.race.laps > 1) { this._exciteCrowd(0.55); this.play('crowd', { vol: 0.55, gap: 0.6 }); } else if (e.data > 1) this._exciteCrowd(0.3); if (e.data > 1 && e.data <= kart.race.laps) { if (e.data === kart.race.laps) { this.play('final_sting'); this.say('final_lap', { force: true, delay: 0.35 }); } else this.play('lap'); } } break;
       case 'finish': if (local) {
-        const podium = kart.race.mode !== 'timetrial' && e.data <= 3;
+        const podium = !kart.race.net && kart.race.mode !== 'timetrial' && e.data <= 3;
         this.play('line'); this.play(podium ? 'finish_good' : 'finish');
         this.say(podium && e.data === 1 ? 'winner' : 'finish', { force: true, delay: .4 });
         this._exciteCrowd(1); this.play('crowd', { vol: podium ? .85 : .6, gap: .6 });

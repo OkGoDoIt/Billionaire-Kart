@@ -351,7 +351,10 @@ export class Phones {
       g.ready = k.grounded && k.hitT <= 0 && k.speed > k.baseTop * 0.52;
       return g;
     }
-    if (k) s.place = k.rank;
+    // Online the order at the line is provisional. The screen shows the server's
+    // results. Keep the phone usable for watching and choosing the next race.
+    if (r?.net) s.place = 0;
+    else if (k) s.place = k.rank;
     const cup = name === 'cupResults' ? screen.spec.params.standings.findIndex(x => x.racer.id === racer.id) + 1 : 0;
     if (cup || (s.place && (r || !name || name === 'results'))) { g.phase = 'done'; g.rank = cup || s.place; if (cup) g.cup = true; }
     else s.place = 0;
@@ -361,7 +364,7 @@ export class Phones {
     if (A.gp && !p) g.only = A.gp.grid;         // and somebody new takes over one of the rivals
     if (!g.lead) g.first = A.playerName(0) || undefined;   // who the others wait for
     g.taken = this.taken(s.device);
-    if (g.lead) { const acts = this._acts(); if (acts.length) g.acts = acts.map(b => b.querySelector('.btn-label').textContent); else g.nav = !!name && name !== 'join'; }
+    if (g.lead) { const acts = this._acts(); if (acts.length) g.acts = acts.map(b => b.querySelector('.btn-label').textContent); else g.nav = name ? name !== 'join' : !!(r?.net && k?.finished); }
     g.start = name === 'join';
     return g;
   }

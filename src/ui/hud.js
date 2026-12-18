@@ -245,7 +245,15 @@ export class Hud {
   onKartEvent(e) {
     switch (e.type) {
       case 'lap': if (e.data > 1 && e.data <= this.race.laps) { if (e.data === this.race.laps) this.banner('FINAL LAP!', 'final', 2200, 3); else this.banner(`LAP ${e.data}`, 'lap', 1300, 2); } break;
-      case 'finish': { const win = e.data === 1 && this.race.mode !== 'timetrial'; this.banner(win ? 'WINNER!' : 'FINISH!', 'finish' + (win ? ' win' : ''), 3000, 4); } this.$.talk.classList.remove('show'); this.$.rank.classList.remove('up', 'down'); this.$.rank.classList.add('done'); this.pop(this.$.rank); break;
+      case 'finish': {
+        // Online a close finish can still change order until the server sends results.
+        const win = !this.race.net && e.data === 1 && this.race.mode !== 'timetrial';
+        this.banner(win ? 'WINNER!' : 'FINISH!', win ? 'finish win' : 'finish', 3000, 4);
+        this.$.talk.classList.remove('show');
+        if (this.race.net) this.$.rank.hidden = true;
+        else { this.$.rank.classList.remove('up', 'down'); this.$.rank.classList.add('done'); this.pop(this.$.rank); }
+        break;
+      }
       case 'incoming': this.warningShot = e.data; this.warn(e.data.type); break;
       case 'itemReady': this.pop(this.$.item); break;
       case 'miniTurbo': break;
@@ -302,7 +310,10 @@ export class Hud {
       this.suitNotice.row.remove(); this.suitNotice = null;
     }
     // rank
-    if (k.rank !== this.lastRank) {
+    if (race.net && k.finished) {
+      // Joining or catching up can skip the finish event, including on a shared screen.
+      if (!$.rank.hidden) $.rank.hidden = true;
+    } else if (k.rank !== this.lastRank) {
       const up = this.lastRank && k.rank < this.lastRank, down = this.lastRank && k.rank > this.lastRank;
       this.lastRank = k.rank; $.rankN.textContent = k.rank; $.rankS.textContent = ordinalSuffix(k.rank);
       $.rank.dataset.r = Math.min(k.rank, 4);
@@ -466,8 +477,8 @@ export class FieldBoard {
     const done = race.players.length && race.players.every(k => k.finished);
     const time = done ? Math.max(...race.players.map(k => k.finishTime)) : race.time, tt = Math.round(time * 10);
     if (tt !== this.clockT) { this.clockT = tt; this.clock.textContent = fmtTime(time); }
-    const sig = order.map(k => k.id).join();
-    if (sig !== this.order) { this.order = sig; order.forEach((k, i) => { const r = this.rows.get(k); if (r) { r.li.style.order = i; r.rank.textContent = i + 1; } }); }
+    const sig = order.map(k => race.net && k.finished ? k.id + 'f' : k.id).join();
+    if (sig !== this.order) { this.order = sig; order.forEach((k, i) => { const r = this.rows.get(k); if (r) { r.li.style.order = i; r.rank.textContent = race.net && k.finished ? '–' : i + 1; } }); }
     const S = this.size, g = this.g; g.clearRect(0, 0, S, S); g.drawImage(this.bg, 0, 0);
     // The room can change a name or hand a kart to autopilot.
     for (const k of race.humans || []) {

@@ -242,6 +242,7 @@ export class Online {
   // Inspect the invitation in the background. Only the resulting room or watch appears.
   preview(code, hint = null) {
     if (this.previewing === code || this.pendingSeat) return;
+    this.leaving = false;
     this.previewing = this.joining = code;
     this.hint = hint;
     this.conn.send({ t: 'preview', code });
@@ -312,8 +313,27 @@ export class Online {
     // silent in a race without having closed (Conn.alive)
     conn.on('lost', () => { if (conn === this.conn && !this.bye && !this.updating) { this.setPresence(null); this.setPill('Reconnecting…'); } });
     conn.on('found', () => { if (conn === this.conn && !this.bye && !this.updating) this.setPill(null); });
+    // Hello restores a seat, if any, before the server answers a ping. Retry
+    // interrupted admissions only after that snapshot and queued commands.
+    let interrupted;
+    conn.on('pong', () => {
+      if (!interrupted || conn !== this.conn) return;
+      const request = interrupted;
+      interrupted = null;
+      if (this.room || this.updating || this.leaving) return;
+      if (request.create && this.openingGroup) {
+        this.waitingForGroup = request.create;
+        this._createGroup();
+      } else if (request.seat && request.seat === this.pendingSeat) conn.send(request.seat);
+      else if (request.preview && request.preview === this.previewing) conn.send({ t:'preview', code:request.preview });
+      else if (request.watch && this.asked === 'watch' && this.watchCode === request.watch) this.watch(request.watch);
+    });
     conn.on('close', () => {
       if (conn !== this.conn || this.updating) return;
+      if (!this.room) interrupted = {
+        create: this.openingGroup && this.menus.screen?.el, seat: this.pendingSeat,
+        preview: this.previewing, watch: this.asked === 'watch' && this.watchCode,
+      };
       this.near.disconnected();
       this.setPresence(null);
       this._reconnecting(conn);
@@ -351,7 +371,7 @@ export class Online {
     const racing = this.inRace(), onScreen = /^online/.test(this.menus.screen?.spec.name || '');
     const localSetup = !racing && (this.waitingForGroup || this.openingGroup || this.room?.unified && !this.room.watching);
     const current = this.menus.screen;
-    if (this.room || localSetup) this.leaveRoom();
+    if (this.room || localSetup || this.pendingSeat || this.previewing) this.leaveRoom();
     this.bye = this.byeClosed = false;
     this.conn?.close(); this.conn = null; this.state = state; this.setPresence(null);
     this.setPill(null); this.setBanner(null);
@@ -411,6 +431,16 @@ export class Online {
     if (racer) this.conn.send({ t: 'racer', id: racer });
   }
 
+  // Controller links, four-letter codes, and a scan from either menu
+  // must all protect a game already using this device.
+  _openController(code, say) {
+    if (this.app.input.phones?.ids().length) return say('Disconnect your phone controllers first.');
+    if (this.room || this.app.session?.net) return say('Leave the race first.');
+    if (!P.native) return location.replace('/pad/#' + code);
+    if (!this.app.openPad(code)) return say('Leave the race first.');
+    return true;
+  }
+
   _err(code) {
     const s = this.menus.screen;
     if (this.openingGroup && !this.room) {
@@ -420,8 +450,12 @@ export class Online {
       return;
     }
     if (code==='controller' && this.joining) {
-      const c=this.joining; this.joining=this.previewing=null;
-      if (P.native) this.app.openPad(c); else location.replace('/pad/#'+c);
+      const c = this.joining;
+      this.joining = this.previewing = this.joinedBy = null;
+      this._openController(c, message => {
+        if (s?.onError) s.onError(message);
+        else { this.notice = message; this.refreshHub(); }
+      });
       return;
     }
     const seat = this.pendingSeat;
@@ -651,6 +685,7 @@ export class Online {
   /* ---------- rooms ---------- */
 
   watch(code) {
+    this.watchCode = code;
     this.pendingSeat = this.previewing = null;
     this.leaving = false; this.joining = null; this.asked = 'watch';
     // A kept page gets one attempt at the exact room. It cannot start another move.
@@ -991,7 +1026,11 @@ export class Online {
   }
   showResults() { if (this.room?.last) this.show('onlineResults'); }
 
-  leaveRace() { const friends=this.room?.unified; this.leaveRoom(); this.toScene(() => friends ? this.menus.reset('main') : this.show('online')); }
+  leaveRace() {
+    const friends = this.room?.unified;
+    if (friends) this.exit(); else this.leaveRoom();
+    this.toScene(() => friends ? this.menus.reset('main') : this.show('online'));
+  }
 
   /* ---------- screens ---------- */
 
@@ -1112,7 +1151,7 @@ export class Online {
       if (full && M.focusEl === join) M.focus(leave, false);
     };
     update(room);
-    return { el, onRoom: update, onClose: tip.close, onError: msg => { line.textContent = msg; }, onBack: () => this.leaveRoom() };
+    return { el, onRoom: update, onClose: tip.close, onError: msg => { line.textContent = msg; }, onBack: () => room.unified ? this.exit() : this.leaveRoom() };
   }
 
   /** Keep the public queue and its clock visible while choosing. The room's phase change closes the picker. */
@@ -1164,10 +1203,7 @@ export class Online {
     const draw = () => boxes.forEach((b, i) => { b.textContent = text[i] || ''; b.classList.toggle('on', i === Math.min(text.length, 3) && !(stale && text.length === 4)); });
     const submit = (c, by = { how: 'typed' }) => {
       if (controller) {
-        // Stay on this origin: the app has its own controller, and only the four letters come from the QR.
-        if (this.app.input.phones?.ids().length) { say('Disconnect your phone controllers first.'); return; }
-        if (P.native) { if (this.app.openPad(c)) { text = ''; draw(); } else say('Leave the race first.'); }
-        else location.replace('/pad/#' + c);
+        if (this._openController(c, say)) { text = ''; draw(); }
         return;
       }
       if (c === this.room?.code) { say('That’s your own room.'); stale = true; draw(); return; }
@@ -1199,7 +1235,7 @@ export class Online {
       const c = controller ? pad : roomFromText(found);
       if (!controller && pad) {
         setScan(false);
-        if (P.native) this.app.openPad(pad); else location.replace('/pad/#'+pad);
+        this._openController(pad, say);
         return;
       }
       let screen;

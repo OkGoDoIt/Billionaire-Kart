@@ -257,7 +257,7 @@ export function groupScreen(M, { guest = false } = {}) {
     if (!personal && (target || mine?.label)) invitation.style.setProperty('--screen', labelColor(target || label));
     else invitation.style.removeProperty('--screen');
     const hint = singles && people.length > 1 ? people.length + ' racers on ' + people.length + (people.every(p => p.kind === 'phone') ? ' phones' : ' screens')
-      : guest ? room?.rules.cc + 'cc · ' + mode : room && (people.length >= 8 ? 'Scan to watch' : 'Scan to join or watch');
+      : room && guest ? room.rules.cc + 'cc · ' + mode : room && (people.length >= 8 ? 'Scan to watch' : 'Scan to join or watch');
     head.querySelector('p').textContent = [cupTitle(f), hint, watchers && watchers + ' watching'].filter(Boolean).join(' · ');
     // Watching would disconnect anyone still using this display or its controls.
     const sharing = here.some(p => p.id !== O?.you && !p.reclaimable);

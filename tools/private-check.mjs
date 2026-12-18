@@ -42,12 +42,26 @@ async function start() {
   browser = await launchBrowser();
 }
 
-async function device(name, width, height, touch = false, link = '') {
+async function device(name, width, height, touch = false, link = '', interrupt = []) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, serviceWorkers: 'block' });
   await ctx.addInitScript(() => {
     window.pads = [];
     Object.defineProperty(navigator, 'getGamepads', { value: () => window.pads });
   });
+  // Drop the connection right as a message leaves, before the server
+  // can process it. The same invitation should finish after reconnecting.
+  if (interrupt.length) await ctx.addInitScript(types => {
+    const send = WebSocket.prototype.send;
+    window.dropped = [];
+    WebSocket.prototype.send = function (message) {
+      if (types.length && typeof message === 'string' && JSON.parse(message).t === types[0]) {
+        window.dropped.push(types.shift());
+        this.close();
+        return;
+      }
+      return send.call(this, message);
+    };
+  }, interrupt);
   const p = await ctx.newPage();
   pages.set(name, p);
   p.setDefaultTimeout(20000);
@@ -104,15 +118,18 @@ async function scan(p) {
 // Open the room late, directly from the solo track picker. A second input must
 // move the same selection, even though the phone runs on a separate connection.
 async function lateJoin() {
-  const mac = await device('late', 1280, 720);
+  const mac = await device('late', 1280, 720, false, '', ['create']);
   await button(mac, /Quick Race/i).click();
   await mac.locator('.r-go').click();
   await button(mac, /Choose a track/i).click();
   assert.equal(await mac.evaluate(() => !!BK.app.online?.room), false);
   await button(mac, /Add players/i).click();
   await mac.waitForFunction(() => BK.app.online?.room?.unified);
-  const phone = await device('controller', 390, 844, true, await scan(mac));
+  const phone = await device('controller', 390, 844, true, await scan(mac), ['preview', 'join']);
   await phone.waitForFunction(() => !!BK.app.online?.room && BK.app.online.mine()?.screen === BK.app.online.room.host);
+  assert.deepEqual(await mac.evaluate(() => window.dropped), ['create']);
+  assert.deepEqual(await phone.evaluate(() => window.dropped), ['preview','join']);
+  console.log('PASS  interrupted room creation and join resume on the intended screen');
   await button(phone, /Change screen/i).tap();
   await button(phone, /This device/i).tap();
   await mac.waitForFunction(() => BK.app.online.room.rules.pick === 'vote');
@@ -198,6 +215,8 @@ async function separatePhones() {
   await accept(second).tap();
   for (const p of participants) await accept(p).waitFor({ state:'hidden' });
   await kartCount(friend, 3);
+  await button(third, /Stop watching/i).tap();
+  await third.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && !BK.app.online?.conn);
   for (const p of [...participants, friend]) await p.context().close();
   pages.clear();
   console.log('PASS  a guest can admit a nearby friend for everyone');
@@ -385,6 +404,7 @@ async function race() {
   // The independent screen leaves. Everyone remaining shares a screen and can replay.
   await button(tablet, /^Leave$/i).tap();
   await kartCount(host, 4);
+  await tablet.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && !BK.app.online?.conn);
   await button(host, /Replay track/i).waitFor();
   await screenshot(host, 'desktop-replay');
   await button(phone, /Replay track/i).tap();

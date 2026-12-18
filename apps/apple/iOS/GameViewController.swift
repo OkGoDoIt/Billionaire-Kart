@@ -29,8 +29,16 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private lazy var device = DeviceInfo(
         versions: versions, folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
         send: { [weak self] in self?.bridge.send(event: "device.changed", data: $0) })
+    private lazy var settings: DiagnosticSettings? = {
+        #if STORE_EDITION
+        return DiagnosticSettings(save: store.get(SaveStore.mainKey)?.v)
+        #else
+        return nil
+        #endif
+    }()
     /// What went wrong outside the page, until it has reached the server.
-    private lazy var problems = ProblemLog(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], server: config.liveOrigin, save: store.get(SaveStore.mainKey)?.v,
+    private lazy var problems = ProblemLog(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], server: config.liveOrigin, save: settings?.choice == nil ? store.get(SaveStore.mainKey)?.v : nil,
+                                           allowed: { [settings] in settings?.allowed ?? true },
                                            facts: { [unowned self] in DeviceInfo.facts(os: self.os, form: self.form, version: self.shellVersion, build: self.versions.running.sha) })
     private var diagnostics: Diagnostics?
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
@@ -126,7 +134,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.allowedOriginsForScript = config.allowedOrigins
         bridge.shellFields = { [unowned self] in self.shellFields() }
         bridge.isForeground = { UIApplication.shared.applicationState == .active }
-        bridge.onHello = { [weak self] in self?.windowInsets(newPage: true) }
+        bridge.onHello = { [weak self] in
+            guard let self else { return }
+            // The user script can predate a Settings change during navigation. Confirm for each new page.
+            if let settings = self.settings {
+                settings.refresh()
+                self.bridge.send(event: "statistics.changed", data: ["initial": true, "on": settings.choice as Any? ?? NSNull()])
+            }
+            self.windowInsets(newPage: true)
+        }
         loader.load = { [weak self] address, changed in
             guard let self, let url = URL(string: address) else { return }
             self.device.loading()
@@ -319,6 +335,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func lifecycle(pause: Bool, reason: String) {
+        if !pause { settings?.refresh() }
         if pause { audio.rest() } else { audio.look() }
         problems.state(reason == "background" && pause ? "background" : pause || reason == "background" ? "inactive" : "active")
         // Apply any Screen Time changes before the page resumes a room.
@@ -415,10 +432,25 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         NotificationCenter.default.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main) { [weak self] _ in
             self?.bridge.send(event: "app.screenshot")
         }
+        if let settings {
+            bridge.addCaps(["statistics"])
+            if !settings.allowed { device.forgetExit() }
+            settings.changed = { [weak self] on in
+                guard let self else { return }
+                self.problems.share(on)
+                if !on { self.device.forgetExit() }
+                self.bridge.send(event: "statistics.changed", data: ["on": on])
+            }
+            bridge.onNotice("statistics.set", cap: "statistics") { args in
+                guard let on = args.bool("on"), let migrate = args.bool("migrate") else { return }
+                settings.set(on, migrating: migrate)
+            }
+        }
         problems.listen(on: bridge)
         bridge.onRequest("device.info", cap: "deviceInfo") { [weak self] a, reply in
             guard a.isEmpty else { return reply(.failure(.invalid("device.info"))) }
             guard let self else { return }
+            guard self.problems.sharing, self.settings?.allowed != false else { return reply(.success([:])) }
             self.device.answer(screen: self.webView.window?.screen) { reply(.success($0)) }
         }
         loader.registerCameraAccess()
@@ -777,7 +809,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         // the reload commits a new page and resets this too; after repeated crashes nothing reloads
         resetScreenState(reason: "page ended")
         // off the screen the system takes memory back, which says nothing about the game
-        if UIApplication.shared.applicationState != .background { device.webProcessEnded() }
+        if problems.sharing, settings?.allowed != false, UIApplication.shared.applicationState != .background { device.webProcessEnded() }
         loader.webContentCrashed()
     }
 

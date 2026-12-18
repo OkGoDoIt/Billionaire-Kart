@@ -68,7 +68,7 @@ const begin = async () => {
     const { Save } = await import('../core/save.js');
     appSave = new Save();
     phone.setGasLeft(appSave.settings.gasLeft);
-    tally.savedChoice(appSave.settings.statistics);
+    tally.bindStatistics(appSave);
     if (edited) appSave.roomName = phone.name;
     else if (!P.communicationRestricted && appSave.roomName) phone.rename(appSave.roomName.slice(0, 16));
     tally.askApp();

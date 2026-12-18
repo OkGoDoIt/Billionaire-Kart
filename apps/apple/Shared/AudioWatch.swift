@@ -61,11 +61,9 @@ final class AudioWatch {
         later(AudioWatch.every, w)
     }
 
-    /// Both of the system's answers, for a look at a real phone: the Simulator gives neither. The hint leaves out sound that
-    /// mixes, which the game does not stop.
+    /// Use the hint we just read. Avoid two more audio session queries during a foreground transition.
     private func log(_ when: String) {
-        let s = AVAudioSession.sharedInstance()
-        BKLog.say("audio: \(when): others \(others) (hint \(s.secondaryAudioShouldBeSilencedHint), other playing \(s.isOtherAudioPlaying))")
+        BKLog.say("audio: \(when): others \(others)")
     }
 
     /// The app left the front.

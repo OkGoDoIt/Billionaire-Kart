@@ -334,7 +334,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         if pause && reason == "background" {
             UIApplication.shared.isIdleTimerDisabled = false
-            store.flush()
+            finishBackgroundWrites()
             system.flush()
             loader.wentToBackground()
         }
@@ -342,6 +342,31 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             UIApplication.shared.isIdleTimerDisabled = keepAwake
             webView?.becomeFirstResponder()
         }
+    }
+
+    /// Give queued writes time to finish without holding UIKit inside sceneDidEnterBackground.
+    /// Each trip away owns its own assertion. Expiry and completion both arrive on main.
+    private func finishBackgroundWrites() {
+        let app = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        func finish() {
+            guard task != .invalid else { return }
+            let id = task
+            task = .invalid
+            app.endBackgroundTask(id)
+        }
+        task = app.beginBackgroundTask(withName: "Save progress", expirationHandler: finish)
+        guard task != .invalid else {
+            // No extra time. Keep the original durability guarantee for player progress.
+            store.flush()
+            services.flushScores()
+            return
+        }
+        let group = DispatchGroup()
+        store.finishWrites(in: group)
+        services.finishWrites(in: group)
+        problems.finishWrites(in: group)
+        group.notify(queue: .main, execute: finish)
     }
 
     func cameToForeground(after away: TimeInterval) {
@@ -664,7 +689,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         let origin = ShellConfig.origin(of: url)
         if target.isMainFrame {
-            if let origin, config.isAllowed(origin: origin) { return decisionHandler(.allow) }
+            if let origin, config.isAllowed(origin: origin) {
+                bridge.prepareForNavigation()
+                return decisionHandler(.allow)
+            }
             openOutside(url)   // any web page, the game's own site included
             return decisionHandler(.cancel)
         }

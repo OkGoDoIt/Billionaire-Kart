@@ -148,7 +148,7 @@ const result = (racer, rank, extra = {}) => ({ kart: { lapTimes: [] }, racer, ra
   const app = loaded(), ids = RACERS.slice(0, 3).map(r => r.id);
   ['Roger', 'Maya', 'Leo'].forEach((name, i) => saveNickname(app.save, i, name));
   app.flow = { mode: 'gp', privatePlay: true, players: 3, racers: ids, devices: ['pad0', 'pad1', 'pad2'], cc: 100, level: 'normal', cpus: false };
-  app.startCup(CUP_BY_ID.seed);
+  await app.startCup(CUP_BY_ID.seed);
   assert.equal(app.canAddPhone(), false, 'no spare kart to take over');
   assert.deepEqual(app.config.players.map(p => p.name), ['Roger', 'Maya', 'Leo']);
   const second = loaded();

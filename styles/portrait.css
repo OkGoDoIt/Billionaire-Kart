@@ -46,29 +46,6 @@
   /* players: two by two */
   .cards.four { grid-template-columns: repeat(2, 1fr); margin-top: calc(var(--u) * 3); }
 
-  /* racer select: header, the turntable, who this is, then everyone. All of it fits the visible height, Safari's toolbars
-     included: the portraits get first claim on the room under the card (up to 10u square, or the width allows), the
-     turntable takes what is left, and on a short screen it has none and steps aside (menus.js). */
-  .screen-racers { background: linear-gradient(0deg, rgba(11,13,32,0.85), rgba(11,13,32,0.5) 45%, rgba(11,13,32,0) 70%); }
-  .racer-layout { grid-template-columns: minmax(0, 1fr); row-gap: calc(var(--u) * 1.6);
-    --plate: calc(var(--u) * 2.7); --gap-r: calc(var(--u) * 1.1); --gap-c: calc(var(--u) * 1.2);
-    --wide: calc((min(100vw - var(--safe-l) - var(--safe-r) - var(--u) * 6, var(--u) * 64) - var(--gap-c) * 3) / 4);
-    --side: min(var(--wide), calc(var(--u) * 9.2));   /* a little under a quarter of the width: the card above now carries the racer's special, and the kart keeps its room */
-    grid-template-rows: minmax(0, 1fr) auto minmax(0, calc((var(--side) + var(--plate)) * 4 + var(--gap-r) * 3)); }
-  .racer-grid-box { display: block; grid-row: 3; min-height: 0; container-type: size; }
-  .racer-grid { grid-row: auto; height: 100%; justify-content: center; align-content: center; gap: var(--gap-r) var(--gap-c);
-    --side: max(calc(var(--u) * 5), min(var(--wide), calc(var(--u) * 9.2), (100cqh - var(--gap-r) * 3) / 4 - var(--plate))); }
-  .r-stage { grid-row: 1; margin-top: 0; }
-  .racer-card { grid-row: 2; width: 100%; padding: calc(var(--u) * 1.3) calc(var(--u) * 2) calc(var(--u) * 1.6); }
-  .r-portrait { width: calc(var(--u) * 8.5); height: calc(var(--u) * 8.5); }
-  .r-top { gap: calc(var(--u) * 1.6); }
-  .racer-tile span { font-size: min(calc(var(--u) * 1.8), calc(var(--side) * 0.19)); }
-  .racer-tile.long span { font-size: min(calc(var(--u) * 1.35), calc(var(--side) * 0.14)); }
-  .r-bio { font-size: calc(var(--u) * 1.75); }
-  .r-stats { grid-template-columns: repeat(2, 1fr); column-gap: calc(var(--u) * 2.4); row-gap: calc(var(--u) * 0.9); }
-  .stat { font-size: calc(var(--u) * 1.75); }
-  .btn.r-go { padding: calc(var(--u) * 1.4) calc(var(--u) * 2) calc(var(--u) * 1.1); }
-
   /* engine class: one per row. Scoped to the setup screen: the grid's class is .four,
      shared with the player-count screen (true since 200cc became the fourth class), so an
      unscoped .four rule would restack the players too. As .three these rules matched
@@ -172,13 +149,6 @@
   .track-card { left: calc(var(--u) * 4 + var(--safe-l)); right: calc(var(--u) * 4 + var(--safe-r)); bottom: calc(var(--u) * 15 + var(--safe-b)); }
   .track-card h1 { font-size: calc(var(--u) * 7); }
   .track-card p { font-size: calc(var(--u) * 2.4); }
-
-  /* a short upright screen: under 90 px the turntable strip shows nothing (menus.js hides the model
-     there too), so its row goes away entirely and the portraits take the room instead */
-  @media (max-height: 640px) {
-    .racer-layout { grid-template-rows: 0 auto minmax(0, calc((var(--side) + var(--plate)) * 4 + var(--gap-r) * 3)); }
-    .r-stage { display: none; }
-  }
 
   /* an upright tablet: the same layouts, sized by height so they keep a phone's proportions */
   @media (min-aspect-ratio: 5/8) {

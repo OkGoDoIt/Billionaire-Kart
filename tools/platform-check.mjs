@@ -2744,7 +2744,7 @@ try {
       choices.option = await felt('.opt[data-adjust]', 'Camera shake'); choices.volume = await felt('.volume button');
       backs.header = await felt('.back');
       await on('main'); choices.quick = await felt('.main-nav .btn', 'Quick Race');
-      choices.racer = await felt('.racer-tile:not(.sel)'); choices.choose = await felt('.racer-card .btn');
+      choices.racer = await felt('.racer-tile:not(.sel)'); choices.choose = await felt('.r-go');
       choices.engine = await felt('.card.cc:not(.sel)'); choices.rivals = await felt('.chip:not(.sel)');
       await on('cups'); choices.cup = await felt('.card.cup');
       await on('tracks'); choices.track = await felt('.card.track');

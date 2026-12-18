@@ -926,6 +926,29 @@ async function deviceCases() {
     await page.evaluate(() => [...document.querySelectorAll('.panel.options .opt')].find(x => x.firstChild.textContent === 'Share play statistics').click());
     await page.evaluate(() => BK.app.menus.back()); await page.waitForTimeout(16000);
     ok(talk().filter(p => p === '/api/tally').length > sent, 'store edition: and on again when the player says so');
+    // A room can stay open while the player changes the switch in iOS Settings.
+    const codes = await page.evaluate(async () => {
+      const A = BK.app;
+      if (!A.online) await A.goOnline();
+      const O = A.online, urls = [], encode = await O.qr;
+      O.qr = Promise.resolve((url, opts) => { urls.push(new URL(url)); return encode(url, opts); });
+      const room = { code: 'BCDF', unified: true, members: [{ id: O.you, screenHint: 'Blue TV' }] };
+      const { qr, big } = O.invitation(room);
+      document.body.append(qr, big);
+      await O.qr;
+      const first = qr.innerHTML;
+      A.shareStatistics(false);
+      const off = qr.innerHTML, both = off === big.firstChild.innerHTML;
+      const second = O.invitation(room);
+      await O.qr;
+      A.shareStatistics(true);
+      const last = qr.innerHTML;
+      qr.remove(); big.remove();
+      return { both, off: !!off && off !== first && second.qr.innerHTML === off, fresh: last !== off && last !== first,
+        ids: urls.map(u => u.searchParams.get('i')), screens: urls.map(u => u.searchParams.get('screen')) };
+    });
+    ok(codes.both && codes.off && codes.fresh && codes.ids[0] && !codes.ids[1] && !codes.ids[2] && codes.ids[3] &&
+      codes.screens.every(s => s === 'Blue TV'), 'an open QR invitation drops the previous visit on opt-out, keeps the display, and gets a new code on opt-in');
     await clean(c, 'store edition');
   }
   {

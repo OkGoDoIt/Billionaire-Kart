@@ -19,7 +19,7 @@ import { rememberPublic } from '../game/local-names.js';
 import { handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
-import { track } from '../core/tally.js';
+import { track, onCodesChanged } from '../core/tally.js';
 import { roomName } from './room-name.js';
 import { syncLocal, localNickname, addLocalSeat, privateRules, roomKind, multiScreen, drivers, localSeat, driverTag, refreshPeople } from './private.js';
 import { directSeat, noSeat, screenChoices, privateFinish, voteProgress } from './private-guest.js';
@@ -163,6 +163,12 @@ export class Online {
     // back from another app, such as the one the invitation was sent in: the wait for the server starts again
     const back = () => { if (!document.hidden && this.state === 'ready' && this.conn && !this.conn.ready && !this.updating) this._reconnecting(this.conn); };
     P.on('resume', back); document.addEventListener('visibilitychange', back);
+    // Settings can change with an invitation still open. The page owns only the
+    // current cards, so closed lobbies and their rooms are never held by a listener.
+    onCodesChanged(() => {
+      this.qrFor = null;
+      for (const card of document.querySelectorAll('.ol-qr')) card.refreshCode?.();
+    });
     this.qr = import('../../vendor/uqr/uqr.js').then(m => m.encode).catch(() => null);   // the room card's QR code
   }
 
@@ -1527,7 +1533,15 @@ export class Online {
     const qr = h('button', { class: 'ol-qr', 'data-f': true, 'aria-label': 'Show the QR code bigger', onclick: () => setBig(true) });
     const big = h('button', { class: 'ol-qr-big', hidden: true, 'data-back': true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img' }), h('span', { class: 'ol-code' }, code));
     const setBig = on => { big.hidden = !on; M.focus(on ? big : qr, false); };
-    this.qr.then(encode => { if (!encode) { qr.hidden = true; return; } const svg = qrSvg(encode, code, this._qrCode(code), room.unified ? this.mine(room)?.screenHint || this.mine(room)?.label : null); qr.innerHTML = svg; big.firstChild.innerHTML = svg; });
+    this.qr.then(encode => {
+      if (!encode) { qr.hidden = true; return; }
+      const screen = room.unified ? this.mine(room)?.screenHint || this.mine(room)?.label : null;
+      qr.refreshCode = () => {
+        const svg = qrSvg(encode, code, this._qrCode(code), screen);
+        qr.innerHTML = svg; big.firstChild.innerHTML = svg;
+      };
+      qr.refreshCode();
+    });
     return { share, say, qr, big, setBig };
   }
 

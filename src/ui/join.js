@@ -176,7 +176,7 @@ export function joinScreen(M, h, colors, { cup = null, icon } = {}) {
   const onPads = A.input.onPads;
   A.input.onPads = () => { onPads?.(); sync(); };
   return {
-    el,
+    el, onNamesChanged: draw,
     onOpen() {
       // with only a remote there is nothing to press until somebody is in. On Back, its Select would leave, and end the code
       if (remote() && !count()) { M.focus(null, false); document.activeElement?.blur(); } else M.focus(head.querySelector('.back'), false);
@@ -232,7 +232,7 @@ export function addPhoneScreen(M, h, colors) {
     was = coming.length;
   };
   return {
-    el, onLayout: () => { for (const b of t.el.querySelectorAll('.pj-name')) fitName(b); },
+    el, onNamesChanged: draw, onLayout: () => { for (const b of t.el.querySelectorAll('.pj-name')) fitName(b); },
     onOpen() { draw(); A.openPhones().then(p => { if (M.screen?.el === el) { p.onChange = draw; draw(); } }).catch(() => {}); },
     onClose: () => leavePhones(A),
   };

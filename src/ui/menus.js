@@ -515,6 +515,17 @@ export class Menus {
     return { el };
   }
 
+  refreshLocalNames() {
+    if (!this.screen) return;
+    const { name, params } = this.screen.spec;
+    if (name === 'privateName' && P.communicationRestricted) this.back();
+    else if (name === 'privatePlayer' || (['results', 'cupResults'].includes(name) &&
+      !this.app.flow.challenge && this.app.flow.players > 1)) this.open(name, params, { replace: true });
+    else if (name === 'privateRoom' || name === 'setup' || name === 'racers') this.screen.onRoom?.();
+    else if (name === 'tracks') refreshPeople(this, this.screen.el);
+    else this.screen.onNamesChanged?.();
+  }
+
   beginEvent(mode) { beginEvent(this, mode); }
   s_privateRoom(params) { return groupScreen(this, params); }
   s_privateInputs(params) { return inputScreen(this, params); }
@@ -654,6 +665,8 @@ export class Menus {
     return {
       el, onRoom: () => {
         if (ordinary) refreshPeople(this,el,remember);
+        const label = head.querySelector('.seat-edit');
+        if (label) label.replaceChildren(seatName(A, player), icon('edit'));
         if (!privateRoom(A) || (!ordinary && memberId == null)) return;
         // Friends can change racers while this picker is open. Keep the
         // current seat's choice, and update every other portrait in place.

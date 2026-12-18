@@ -482,8 +482,8 @@ export class FieldBoard {
     const sig = order.map(k => race.net && k.finished ? k.id + 'f' : k.id).join();
     if (sig !== this.order) { this.order = sig; order.forEach((k, i) => { const r = this.rows.get(k); if (r) { r.li.style.order = i; r.rank.textContent = race.net && k.finished ? '–' : i + 1; } }); }
     const S = this.size, g = this.g; g.clearRect(0, 0, S, S); g.drawImage(this.bg, 0, 0);
-    // The room can change a name or hand a kart to autopilot.
-    for (const k of race.humans || []) {
+    // A local name can change with Screen Time as well.
+    for (const k of race.humans || race.players) {
       const row = this.rows.get(k), driver = this.who(k);
       if (row.driver !== driver) this._label(row, k, driver);
     }

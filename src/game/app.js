@@ -557,8 +557,17 @@ export class App {
     this.onOnlineState?.(this.onlineState);
     this.pad?.refreshName?.();
     const online = this.online;
-    if (!online || !(P.multiplayerRestricted || P.communicationRestricted)) return;
-    if (!online.room && !online.conn && online.state === 'idle') return;
+    if (!online || (!online.room && !online.conn && online.state === 'idle')) {
+      // A local roster and split-screen name tags can outlive a Screen Time change.
+      const local = !this.attract && this.session;
+      if (local && !local.net && local.config.players.length === this.flow.players) {
+        local.config.players.forEach((player, i) => { player.name = this.playerName(i); });
+        local.setPeople();
+      }
+      this.menus.refreshLocalNames();
+      return;
+    }
+    if (!(P.multiplayerRestricted || P.communicationRestricted)) return;
     const racing = online.inRace() || !!online.room && this._racing;
     online.exit();
     if (racing) online.toScene(() => this.menus.reset('main'));

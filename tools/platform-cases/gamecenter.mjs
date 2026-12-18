@@ -127,6 +127,25 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     await c.page.waitForFunction(() => !document.querySelector('.main-nav .c4')?.hidden);
     ok(await c.page.evaluate(async () => (await import('/src/platform/rooms.js')).roomNameOf(BK.app.save) === 'Saved nickname'),
       'a change in restrictions closes an active connection without deleting the saved name');
+    await c.page.evaluate(() => {
+      const A = BK.app;
+      A.flow = { mode: 'vs', privatePlay: true, racers: ['sam'], devices: ['touch'], players: 1 };
+      A.menus.open('privateRoom');
+      A.menus.open('privatePlayer', { id: 0 });
+      A.menus.open('privateName', { seat: 0 });
+    });
+    ok(await c.page.getByLabel('Your name').inputValue() === 'Saved nickname', 'offline roster opens with the saved nickname');
+    await limits(false, true);
+    await c.page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privatePlayer');
+    ok(await c.page.evaluate(() => !BK.app.menus.screen.el.textContent.includes('Saved nickname') &&
+      !BK.app.menus.screen.el.textContent.includes('Change name')), 'a new restriction closes the offline editor and masks the previous player card');
+    await c.page.evaluate(() => BK.app.menus.back());
+    await limits(false, false);
+    await c.page.waitForFunction(() => document.querySelector('.pr-roster')?.textContent.includes('Saved nickname'));
+    await limits(false, true);
+    await c.page.waitForFunction(() => !document.querySelector('.pr-roster')?.textContent.includes('Saved nickname'));
+    ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'privateRoom' && BK.app.save.roomName === 'Saved nickname'),
+      'local players keep their seats and saved names while the roster hides private text');
     await clean(c, 'Screen Time');
   }
   // With no nickname of our own the offer and our public handle stay identical.

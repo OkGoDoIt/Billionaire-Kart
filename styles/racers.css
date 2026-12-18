@@ -33,16 +33,23 @@
 }
 .racer-grid .racer-tile {
   container:racer / size; align-items:center; justify-content:end; min-width:0;
-  border:0; border-radius:.83em; background:linear-gradient(155deg,#ffffff0c,#00000012),var(--rc); box-shadow:0 .18em #03091f;
+  border:0; border-radius:.83em; background:var(--ink); isolation:isolate; box-shadow:0 .18em #03091f;
+}
+/* Keep the rounded lower edge the color of the plate. Stop the portrait
+   backdrop underneath the plate so fractional pixels can't show through. */
+.racer-grid .racer-tile::before {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(155deg,#ffffff0c,#00000012),var(--rc);
 }
 .racer-grid .racer-tile:is(.focus,:hover) { transform:none; }
-.racer-grid .racer-tile.sel { outline:max(2px,.22em) solid var(--gold); outline-offset:.05em; }
+.racer-grid .racer-tile.sel { background:var(--gold); outline:max(2px,.22em) solid var(--gold); outline-offset:.05em; }
 .racer-grid .racer-tile img {
   flex:none; width:min(100cqw,100cqh - var(--label)); height:auto; aspect-ratio:1;
   background:transparent; --label:0px;
 }
 .racer-grid .racer-tile span { display:none; }
-.racer-grid .racer-tile.taken { background:color-mix(in srgb,var(--rc) 30%,#17213c); filter:none; }
+.racer-grid .racer-tile.taken { filter:none; }
+.racer-grid .racer-tile.taken::before { background:color-mix(in srgb,var(--rc) 30%,#17213c); }
 .racer-grid .racer-tile.taken img { filter:grayscale(.8) brightness(.67); }
 @media (hover:hover) {
   .racer-grid .racer-tile:hover:enabled:not(.sel) { outline:.14em solid white; outline-offset:.04em; }
@@ -50,6 +57,7 @@
 /* Compact iPhone tiles use a thinner nameplate. Keep web logos in view.
    The Store portraits can tuck just the bottom of the shirt behind the plate. */
 @container racer (min-height:54px) and (height < 74px) and (min-width:50px) {
+  [data-iphone] .racer-tile::before { bottom:.9em; }
   [data-iphone] .racer-tile img { --label:1em; }
   [data-iphone="store"] .racer-tile img { --label:.5em; margin-bottom:-.5em; }
   [data-iphone] .racer-tile span {
@@ -60,6 +68,7 @@
 }
 /* Larger tiles fit a full, square portrait above the name. */
 @container racer (min-height: 74px) and (min-height: 3.7em) and (min-width: 4em) {
+  .racer-grid .racer-tile::before { bottom:1.08em; }
   .racer-grid .racer-tile img { --label:1.18em; }
   .racer-grid .racer-tile span {
     display:grid; width:100%; height:calc(1.18 * var(--unit)); padding:.16em 0 0;

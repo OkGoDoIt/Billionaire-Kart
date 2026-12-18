@@ -15,7 +15,7 @@ The front page only knows about the game what the game's own lists say. **After 
 
 Tracks outside the cups go under **Bonus tracks**, with the gold star and a sky-blue heading. Use the same 16:9 previews and grid as the cups. The mystery box follows the last playable track, beside it when a column is free or below a completed row. It announces more tracks, so it has no play button or race link. When every track belongs to a cup, the section disappears.
 
-On hover or keyboard focus, the portrait leans in and the kart lifts. Keep the names and stats aligned. The checkers and cup emblems move once as they come into view. With reduced motion, keep the color and focus cues and leave the art still.
+On hover or keyboard focus, only the portrait grows, anchored at the bottom center of its visible area. Keep the kart, name, and stats still. The checkers and cup emblems move once as they come into view. With reduced motion, keep the color and focus cues and leave the art still.
 
 ## A game already on someone's Home Screen
 

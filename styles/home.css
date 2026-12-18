@@ -171,7 +171,7 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
   .lead .tag { display: none; }
 }
 
-/* Keep the hit targets and the stats still. Only the artwork leans into the turn. */
+/* Hover, keyboard focus, and touch feedback */
 .racer:active { border-color: var(--gold); }
 .btn:active, .bar .btn:active { box-shadow: var(--button-bevel), 0 3px 0 #060b2180; }
 .track:focus-within { border-color: var(--cc); }
@@ -183,24 +183,17 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
   .also a:hover, .foot a:hover { color: var(--gold); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .racer {
-    --lean: translateX(2%) rotate(3deg) scale(1.045);
-    --boost: translate(-3%, -4%) rotate(-3deg) scale(1.08);
-    transition: border-color .16s, transform .16s;
-  }
-  .driver-art img { transition: transform .2s ease-out; }
-  .driver-art .driver { transform-origin: 45% 55%; }
-  .racer:focus-visible .driver { transform: var(--lean); }
-  .racer:focus-visible .kart { transform: var(--boost); }
-  .racer:active { transform: scale(.985); transition-duration: .06s; }
+  .racer { --zoom: scale(1.055); transition: border-color .16s; }
+  /* The portrait is 110% tall. Anchor it where the visible artwork meets the name. */
+  .driver-art .driver { transform-origin: center calc(100% / 1.1); transition: transform .22s ease-out; }
+  .racer:is(:focus-visible, :active) .driver { transform: var(--zoom); }
+  .racer:active .driver { transition-duration: .06s; }
   .btn { transition: transform .14s, box-shadow .14s; }
   .film button i { transition: opacity .2s, transform .16s; }
   .btn:active, .film button:active i { transform: translateY(3px); }
   .hero-pause:active { transform: scale(.94); }
   @media (hover: hover) {
-    .racer:hover img { transition: transform .32s cubic-bezier(.18,1.48,.35,1); }
-    .racer:hover .driver { transform: var(--lean); }
-    .racer:hover .kart { transform: var(--boost); transition-delay: 35ms; }
+    .racer:hover .driver { transform: var(--zoom); }
     .items img, .bar .logo, .hero-pause { transition: transform .22s cubic-bezier(.18,1.48,.35,1); }
     .items li:hover img { transform: translateY(-4px) rotate(-5deg) scale(1.05); }
     .bar a:hover .logo { transform: rotate(3deg) scale(1.04); }

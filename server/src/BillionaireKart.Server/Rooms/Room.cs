@@ -77,9 +77,18 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     public int Company(long now) => Members.Count(m => m.Conn?.IsActive(now) == true || (m.MovingTo != null && now < m.MoveBy));
 
     /// <summary>The tracks and racers that the room's version has: a kept one is from before the newest.</summary>
-    KeptVersion? Content => Version is { } v && v != manager.Version.Current ? manager.Version.Kept.GetValueOrDefault(v) : null;
+    // During a rollout or a site-only rollback the server can be ahead of the current site too.
+    KeptVersion? Content => Version is { } v ? manager.Version.Kept.GetValueOrDefault(v) : null;
     bool HasTrack(string id) => Content?.Tracks.Contains(id) ?? true;
     bool HasRacer(string id) => Content?.Racers.Contains(id) ?? true;
+
+    // These immutable builds through TestFlight 1986 offer “Host picks”. Their guests have
+    // no way to vote when it is selected. Never carry the setting over to a different game.
+    string? _hostPicksOn;
+    public bool HostPicks => _hostPicksOn != null && _hostPicksOn == Version;
+    static bool OffersHostPick(string? version) => version is
+        "1e659166ae77b1" or "1ccb0af5f6e5ba" or "0e6d1272d19cb9" or "1c511d25c70005" or "096146514c5162"
+        or "074efe70bc9db3" or "138aa968b1666d" or "1f24e177c03643" or "1a87474db3da67";
 
     /// <summary>A race is on that began on this version.</summary>
     public bool RacingOn(string version) => Phase == Phase.Race && Race != null && (_raceVersion == null || _raceVersion == version);
@@ -101,8 +110,16 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         foreach (var m in Members) if (m.MovingTo != null && m.Conn?.Version == want) { m.MovingTo = null; m.Told = null; }
         var stale = Members.Where(m => m.Connected && m.Conn!.Version != want && !(m.Told == m.Conn && m.MovingTo == want)
             && (m.Moves == Moves.Any || want == manager.Version.Current)).ToList();
-        if (stale.Count == 0) return;
-        foreach (var m in Members) if (m.Racer is { } r && !HasRacer(r)) m.Racer = null;   // they are asked to pick again
+        // A held seat can return already running the store build. Its old choice must
+        // still be cleared even when nobody connected needs to change versions.
+        bool changed = false;
+        if (_hostPicksOn != null && _hostPicksOn != want) { _hostPicksOn = null; changed = true; }
+        foreach (var m in Members)
+        {
+            if (m.Racer is { } r && !HasRacer(r)) { m.Racer = null; changed = true; }
+            if (m.Track is { } t && t != "random" && !HasTrack(t)) { m.Track = null; changed = true; }
+        }
+        if (stale.Count == 0 && !changed) return;
         foreach (var m in stale)
         {
             if (m.MovingTo != want) { m.MovingTo = want; m.MoveBy = now + Ms(S.UpdateWaitSeconds); }
@@ -348,7 +365,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     // ---------- watching without a seat ----------
 
     // A watcher never causes a room to change version, even when using a store build.
-    bool CanWatch(Connection c) => Phase == Phase.Race ? RacingOn(c.Version) : Version is not { } v || v == c.Version;
+    internal string? WatchVersion => Phase == Phase.Race ? _raceVersion : Version;
+    bool CanWatch(Connection c) => WatchVersion is not { } v || v == c.Version;
 
     internal async Task<string?> WatchAsync(Connection c, long now)
     {
@@ -485,7 +503,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             {
                 case "mode": ok &= p.Value.ValueKind == JsonValueKind.String && Wire.TryMode(p.Value.GetString(), out mode); break;
                 case "cup": cup = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : null; ok &= p.Value.ValueKind is JsonValueKind.String or JsonValueKind.Null; break;
-                case "cc": ok &= p.Value.TryGetInt32(out cc) && Wire.CcChoices.Contains(cc); break;
+                case "cc": ok &= p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetInt32(out cc) && Wire.CcChoices.Contains(cc); break;
                 case "level": ok &= p.Value.ValueKind == JsonValueKind.String && Wire.TryLevel(p.Value.GetString(), out level); break;
                 case "cpus": ok &= p.Value.ValueKind is JsonValueKind.True or JsonValueKind.False; if (ok) cpus = p.Value.GetBoolean(); break;
                 case "nearby": ok &= p.Value.ValueKind is JsonValueKind.True or JsonValueKind.False; if (ok) nearby = p.Value.GetBoolean(); break;
@@ -495,6 +513,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         if (mode == RaceMode.Cup && (cup == null || !S.Cups.ContainsKey(cup))) ok = false;
         if (!ok) { Err(m, "bad"); return; }
 
+        if (Host == id && OffersHostPick(m.Version) && rules.TryGetProperty("pick", out var pick))
+            _hostPicksOn = pick.ValueKind == JsonValueKind.String && pick.GetString() == "host" ? m.Version : null;
         Rules.Mode = mode; Rules.Cup = mode == RaceMode.Cup ? cup : null; Rules.Cc = cc; Rules.Level = level; Rules.Cpus = cpus; Rules.Nearby = nearby;
         Cup = null;
         Broadcast();
@@ -559,12 +579,12 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     }
 
     /// <summary>Turns a pick into a real track id.</summary>
-    string Resolve(string pick)
+    string? Resolve(string pick)
     {
-        if (pick != "random") return pick;
+        if (pick != "random" && HasTrack(pick)) return pick;   // voted for, or put in a cup, before the room's version changed
         var pool = (IsPublic && Offer is { Count: > 0 } ? Offer : S.Tracks).Where(HasTrack).ToList();
         if (pool.Count == 0) pool = S.Tracks.Where(HasTrack).ToList();   // the room's version changed after the offer was made
-        return pool[Rng.Next(pool.Count)];
+        return pool.Count == 0 ? null : pool[Rng.Next(pool.Count)];
     }
 
     /// <summary>One ticket per vote. Two people choosing the same track give it two chances.</summary>
@@ -576,10 +596,20 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
 
     // ---------- race ----------
 
-    void StartRace(string trackId, long now)
+    void StartRace(string pick, long now)
     {
         var s = S;
-        if (!HasTrack(trackId)) trackId = Resolve("random");   // picked, or put in a cup, before the room's version changed
+        var trackId = Resolve(pick);
+        if (trackId == null)
+        {
+            // The online track list can change while people vote. If the retained
+            // build has none of them, do not keep drawing from an empty list each tick.
+            manager.Log.LogWarning("No online tracks for room {Room} on version {Version}", Code, Version);
+            BackToLobby();
+            Broadcast();
+            return;
+        }
+        if (Cup != null) Cup.Tracks[Cup.Index] = trackId;
         var humans = Members.Where(Present).OrderBy(_ => Rng.Next()).ToList();
         foreach (var m in Members) { m.Spectating = !Present(m); m.Ready = false; m.Away = false; m.Showing = false; }
 
@@ -894,10 +924,15 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
                     BackToLobby();
                     Broadcast();
                 }
+                else if (HostPicks)
+                {
+                    var choice = Host is Guid id && Find(id) is { } host && Present(host) ? host.Track : null;
+                    if (due || choice != null) StartRace(choice ?? "random", now);
+                }
                 else if (due || Members.Where(Present).All(m => m.Track != null))
                 {
                     var pick = DrawTrack(Members.Where(Present).Select(m => m.Track), Rng);
-                    StartRace(Resolve(pick), now);
+                    StartRace(pick, now);
                 }
                 break;
             }

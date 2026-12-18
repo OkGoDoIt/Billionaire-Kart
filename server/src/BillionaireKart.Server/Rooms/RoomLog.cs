@@ -16,9 +16,16 @@ public sealed class RoomLog(IServiceScopeFactory scopes, ILogger<RoomLog> log) :
     /// <summary>A player took a seat. Returns the stay's id, for when they leave.</summary>
     public Guid Joined(Guid room, string code, bool isPublic, Guid player, bool host)
     {
-        var stay = new RoomStay { Id = Guid.NewGuid(), Room = room, Code = code, Public = isPublic, PlayerId = player, Host = host, JoinedAt = DateTimeOffset.UtcNow };
-        _work.Writer.TryWrite(async db => { db.RoomStays.Add(stay); await db.SaveChangesAsync(); });
-        return stay.Id;
+        var id = Guid.NewGuid();
+        var joined = DateTimeOffset.UtcNow;
+        // A queued stay can reach the database after deletion. Hold the player row
+        // through the insert, so deletion either finds this stay or prevents it.
+        _work.Writer.TryWrite(db => db.Database.ExecuteSqlAsync($"""
+            INSERT INTO room_stays (id, room, code, public, player_id, host, joined_at, races)
+            SELECT {id}, {room}, {code}, {isPublic}, id, {host}, {joined}, ARRAY[]::integer[]
+            FROM players WHERE id = {player} FOR KEY SHARE
+            """));
+        return id;
     }
 
     /// <summary>They typed a name for this friends' room.</summary>

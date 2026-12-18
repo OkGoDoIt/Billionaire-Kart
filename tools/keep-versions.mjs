@@ -22,6 +22,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, linkSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -45,8 +46,12 @@ export function readList(text, from = LIST) {
 export const strangers = (list, entry) => [...new Map(list.map(e => [e.store, e])).values()].filter(e => e.store !== entry.store && e.race !== entry.race);
 
 /** A store build speaks the protocol of its day for as long as it is on the list: throws when the server of this tree would refuse it. */
-export function speaks(entry, app, server) {
-  const its = +/const ONLINE_PROTO = (\d+)/.exec(app)?.[1], min = +/const int MinProto = (\d+)/.exec(server)?.[1], max = +/const int Proto = (\d+)/.exec(server)?.[1];
+export function speaks(entry, app, server, conn) {
+  const its = +/const ONLINE_PROTO = (\d+)/.exec(app)?.[1];
+  const min = server.minProtocol ?? +/const int MinProto = (\d+)/.exec(server)?.[1];
+  const max = server.protocol ?? +/const int Proto = (\d+)/.exec(server)?.[1];
+  const wire = +/const PROTO = (\d+)/.exec(conn)?.[1];
+  if (wire !== its) throw new Error(`${entry.store} ${entry.version} probes protocol ${its} but connects with ${wire}`);
   if (!(its >= min && its <= max)) throw new Error(`${entry.store} ${entry.version} speaks protocol ${its || '(not found)'}, and this server accepts ${min || '?'} to ${max || '?'}: nobody with that app could play online`);
 }
 
@@ -74,21 +79,60 @@ export function keep(site, built) {
   return { race, files: Object.keys(bundle.files).length, linked, bytes };
 }
 
-/** The site of one commit, built in a scratch folder from nothing but that commit. Returns the folder. */
-function build(commit, scratch) {
+function ensureCommit(commit) {
   try { git('cat-file', '-e', `${commit}^{commit}`); } catch { git('fetch', '-q', '--depth=1', 'origin', commit); }   // CI has the newest commit only
+}
+// The health probe lives outside the race hash. Check every app before sharing a copy.
+export function checkProtocols(entries, server) {
+  for (const e of new Map(entries.map(e => [e.commit, e])).values()) {
+    ensureCommit(e.commit);
+    speaks(e, git('show', `${e.commit}:src/game/app.js`), server, git('show', `${e.commit}:src/net/conn.js`));
+  }
+}
+
+// Unlike drivers in a room, phones and screens do not change versions to match each other.
+export async function checkControllers(entries, ref) {
+  const wire = commit => import('data:text/javascript;base64,' + Buffer.from(git('show', commit + ':src/pad/wire.js')).toString('base64'));
+  const site = await wire(ref);
+  let count = 0;
+  for (const e of entries) {
+    ensureCommit(e.commit);
+    const app = await wire(e.commit);
+    for (const [send, receive] of [[app, site], [site, app]]) {
+      const phone = new send.Sender(2), screen = new receive.Receiver();
+      for (const button of app.PRESSES.filter(Boolean)) {
+        phone.press(button, 100);
+        const frame = phone.frame({ throttle: 1, steer: -1, flags: send.FLAG.drift | (send.FLAG.gasLeft || 0) }, 150);
+        const got = screen.take(frame.bytes);
+        const label = `${e.store} ${e.version} controller ${button}`;
+        assert.deepEqual(got?.presses, [button], label);
+        assert.ok(got.steer === -1 && got.throttle === 1 && (got.flags & receive.FLAG.drift), label);
+        assert.equal(screen.take(frame.bytes), null, label + ' duplicate');
+        frame.did(); count++;
+      }
+    }
+  }
+  console.log(`keep-versions: checked ${count} controller frames in both directions`);
+}
+
+/** Build the archived commit with its own tools and lockfile. */
+export function build(commit, scratch, edition = false) {
+  ensureCommit(commit);
   const tree = join(scratch, commit, 'tree'), out = join(scratch, commit, 'site');
   mkdirSync(tree, { recursive: true });
   git('archive', '--format=tar', '-o', join(scratch, commit, 'tree.tar'), commit);
   execFileSync('tar', ['-xf', '../tree.tar', '--exclude', 'screenshots', '--exclude', 'docs'], { cwd: tree });
   execFileSync('npm', ['ci', '--ignore-scripts', '--silent', '--no-audit', '--no-fund'], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' });
-  execFileSync(process.execPath, ['tools/build-site.mjs', out, '--commit', commit, '--time', git('show', '-s', '--format=%ct', commit)], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync(process.execPath, ['tools/build-site.mjs', out, '--commit', commit, '--time', git('show', '-s', '--format=%ct', commit), ...(edition ? ['--edition', 'store'] : [])], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'] });
   return out;
 }
 
 const listAt = ref => { try { return readList(git('show', `${ref}:${LIST}`), `${LIST} at ${ref}`); } catch (e) { if (/does not exist|exists on disk|invalid object|unknown revision|bad revision/.test(String(e.stderr || ''))) return []; throw e; } };
 
-function main(args) {
+export const registered = ref => [ref, 'origin/main'].flatMap(listAt)
+  .filter((e, i, all) => all.findIndex(t => t.store === e.store && t.version === e.version && t.commit === e.commit) === i);
+
+async function main(args) {
   const scratch = mkdtempSync(join(tmpdir(), 'bk-keep-'));
   try {
     if (args[0] === '--add') {
@@ -108,19 +152,21 @@ function main(args) {
     if (!check && !(site && existsSync(join(site, 'index.html')))) throw new Error('usage: node tools/keep-versions.mjs <site folder> [<git ref> …]');
     // the list is about the apps in people's hands, not about the commit being deployed: an older commit, deployed to take
     // a bad one back, must not forget the apps released since. One build does for every entry with the same race version.
-    const kept = new Map();
-    for (const ref of [...(check || args.length < 2 ? ['HEAD'] : args.slice(1)), 'origin/main']) for (const e of listAt(ref)) kept.set(e.race, e);
-    const server = readFileSync(join(ROOT, 'server/src/BillionaireKart.Server/Rooms/Model.cs'), 'utf8');
+    const refs = check || args.length < 2 ? ['HEAD'] : args.slice(1);
+    const entries = [...registered(refs[0]), ...refs.slice(1).flatMap(listAt)];
+    if (!entries.length) return;
+    checkProtocols(entries, git('show', refs[0] + ':server/src/BillionaireKart.Server/Rooms/Model.cs'));
+    await checkControllers(entries, refs[0]);
+    const kept = new Map(entries.map(e => [e.race, e]));
     for (const e of kept.values()) {
       const t0 = Date.now(), built = build(e.commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim(), name = `${e.store} ${e.version} (${e.commit.slice(0, 7)})`;
       if (race !== e.race) throw new Error(`${name} now builds as race version ${race}, but the app in the store has ${e.race}: nobody could race with it`);
-      speaks(e, git('show', `${e.commit}:src/game/app.js`), server);
       const done = site && keep(site, built);
       console.log(`keep-versions: ${name}, race version ${race}${done ? `, at /v/${race}/: ${done.files} files, ${done.linked} of them shared, ${(done.bytes / 1048576).toFixed(1)} MB more` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
     }
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { main(process.argv.slice(2)); } catch (e) { console.error('keep-versions: ' + (e.stderr ? `${e.message}\n${e.stderr}` : e.message)); process.exit(1); }
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try { await main(process.argv.slice(2)); } catch (e) { console.error('keep-versions: ' + (e.stderr ? `${e.message}\n${e.stderr}` : e.message)); process.exit(1); }
 }

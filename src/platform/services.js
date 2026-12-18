@@ -46,6 +46,10 @@ export class Services {
   status() { return { kind: this.kind, signedIn: this.signedIn, alias: this.alias }; }
   _status(d) {
     if (!d || typeof d !== 'object') return;
+    const multi = P.multiplayerRestricted, names = P.communicationRestricted;
+    if (typeof d.multiplayerRestricted === 'boolean') P.multiplayerRestricted = d.multiplayerRestricted;
+    if (typeof d.communicationRestricted === 'boolean') P.communicationRestricted = d.communicationRestricted;
+    if (multi !== P.multiplayerRestricted || names !== P.communicationRestricted) this.app.restrictionsChanged?.();
     if (typeof d.kind === 'string') this.kind = d.kind;
     this.alias = typeof d.alias === 'string' ? d.alias : null;
     this.challenges = d.challenges === true;
@@ -61,7 +65,7 @@ export class Services {
   async show(view = 'dashboard', board) {
     if (!this.native || !has('services')) return false;
     const friends = view === 'playTogether' || view === 'addFriends';
-    if (friends && !this._can('services.friends')) return false;
+    if (friends && (P.multiplayerRestricted || !this._can('services.friends'))) return false;
     const args = { view: friends || ['dashboard', 'achievements', 'leaderboard'].includes(view) ? view : 'dashboard' };
     if (args.view === 'leaderboard' && board) args.board = String(board);
     return (await request('services.show', args)).ok;

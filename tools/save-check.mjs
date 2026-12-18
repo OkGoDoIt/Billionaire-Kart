@@ -23,7 +23,7 @@ function shapeProblem(d) {
   const S = d.settings, L = d.last;
   if (!isObj(S)) return 'settings';
   for (const k of ['music', 'sfx']) if (!(Number.isFinite(S[k]) && S[k] >= 0 && S[k] <= 1)) return 'settings.' + k;
-  for (const k of ['shake', 'autoGo', 'gasLeft', 'tilt', 'autoTrick', 'flickTrick', 'motionAsked', 'smartSteer', 'hudMap', 'nearby']) if (typeof S[k] !== 'boolean') return 'settings.' + k;
+  for (const k of ['shake', 'autoGo', 'gasLeft', 'tilt', 'autoTrick', 'flickTrick', 'motionAsked', 'smartSteer', 'touchSteer', 'hudMap', 'nearby']) if (typeof S[k] !== 'boolean') return 'settings.' + k;
   if (!['auto', 'low', 'medium', 'high', 'ultra'].includes(S.quality)) return 'settings.quality';
   if (!['both', 'stick', 'dpad'].includes(S.padSteer)) return 'settings.padSteer';
   if (S.padBinds !== null && !isObj(S.padBinds)) return 'settings.padBinds';
@@ -106,7 +106,7 @@ for (const [name, raw] of Object.entries(SHAPES)) {
 
 /* Settings the game has learned since the old copy, with their defaults, in the order cleanSave writes them: a save
    that does not hold one gets its default, which is the only difference from the old copy's result. */
-const ADDED = { rumble: true, gasLeft: false };
+const ADDED = { rumble: true, gasLeft: false, touchSteer: true };
 const GONE = 'pausePortrait';      // Options: Pause in portrait. A phone held upright races on now; the new setting stands where it stood
 const OLD_NOW = x => {
   const d = OLD(x), at = Object.keys(d.settings).indexOf(GONE), e = Object.entries(d.settings);
@@ -119,7 +119,11 @@ store.clear();
 const host = new Save();
 host.set('nearby', false);
 host.set('gasLeft', true);
+ok(host.settings.touchSteer && !host.settings.smartSteer, 'Only touch steering is assisted by default');
+host.set('touchSteer', false);
+host.set('smartSteer', true);
 writeAll(host);
+ok(!new Save().settings.touchSteer && new Save().settings.smartSteer, 'Touch and controller steering choices survive a reload independently');
 ok(new Save().settings.gasLeft === true, 'Left gas pedal survives a race, a settings change, and a reload');
 ok(new Save().settings.nearby === false, 'Invited only survives a race, a settings change, and a reload');
 store.clear();
@@ -319,6 +323,21 @@ ok(canon(unpack(pack(NEWER))) === canon(NEWER), 'merge: unpack reads what the #m
   // a copy of the game from before names had a time writes what it read, then a new name
   tab.roomName = 'Roger'; const was = now(); was.online.name = 'Rog'; localStorage.setItem('billionaire-kart-v2', JSON.stringify(was));
   ok(tab.roomName === 'Rog' && load().roomName === 'Rog', 'two tabs: a name typed in an older copy of the game counts too');
+  store.clear();
+  const fast = load(), slow = load();
+  const run = { racer: 'sam', time: 68, d: [1, 2, 3, 0, 2, 3, 4, 0] };
+  fast.recordRace('davos', 'tt:100', run.time, 21, run.racer, false);
+  fast.setGhost('davos', 100, run);
+  const later = slow.recordRace('davos', 'tt:100', 71, 22, 'elon', false);
+  if (later.newBestRace) slow.setGhost('davos', 100, { ...run, time: 71 });
+  ok(!later.newBestRace && !later.newBestLap && slow.ghost('davos', 100)?.time === 68 && now().stats.races === 2,
+    'two tabs: a slower finish counts without announcing a record or replacing the faster ghost');
+  ok(slow.ghost('davos', 100)?.d[4] === 2, 'a legacy ghost with no sample interval still plays');
+  const invalid = [{ d: '12345678' }, { d: [...run.d, 5] }, { d: [1, 2, 3, 0, null, 3, 4, 0] }, { d: Array(16004).fill(0) }, { time: -1 }];
+  ok(invalid.every(bad => {
+    localStorage.setItem(KEY + ':ghost:davos:100', JSON.stringify({ ...run, ...bad }));
+    return !load().ghost('davos', 100) && load().bestFor('davos', 'tt:100').race === 68;
+  }), 'damaged replays do not reach the renderer or cost the player their best time');
   store.clear(); delete globalThis.BKSaveMerge;
 }
 

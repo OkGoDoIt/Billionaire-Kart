@@ -313,9 +313,18 @@ function checkCodec() {
   const reached = ev => { try { NetRace.prototype._apply.call({ get race() { throw new Error('reached'); } }, ev); return false; } catch (e) { return e.message === 'reached'; } };
   const shot = { k: 'shot', nid: 'a1', type: 'tweet', s: 0, x: 1, y: 2, z: 3, vx: 4, vy: 0, vz: 5, yaw: 0.5, speed: 30, target: -1, phase: 'fly' };
   const leaks = [[{ ...shot, x: 'NaN' }, 'shot x string'], [{ ...shot, speed: 1e400 }, 'shot speed Infinity'], [{ ...shot, yaw: undefined }, 'shot no yaw'],
-    [{ k: 'hazard', s: 0, x: 1, y: null, z: 3 }, 'hazard y null'], [{ k: 'boom', s: 0, x: 1, y: 2 }, 'boom no z'], [{ k: 'shock', s: 0, x: {}, y: 0, z: 0 }, 'shock x object'],
+    [{ ...shot, x: 1e308 }, 'impossible coordinate'], [{ ...shot, type: 'antitrust', phase: 'dive' }, 'dive before target'], [{ ...shot, type: 'missing' }, 'unknown projectile'],
+    [{ k: 'use', s: 0, id: 'missing' }, 'unknown item'], [{ k: 'hazard', s: 0, type: 'leak', x: 1, y: null, z: 3 }, 'hazard y null'], [{ k: 'boom', s: 0, x: 1, y: 2 }, 'boom no z'], [{ k: 'shock', s: 0, x: {}, y: 0, z: 0 }, 'shock x object'],
     [{ k: 'ink', s: 0, rank: 'first' }, 'ink rank string'], ['ev', 'a string']].filter(([ev]) => reached(ev)).map(([, name]) => name);
-  result(!leaks.length && reached(shot) && reached({ k: 'coin', s: 0, i: 3 }), 'events: relayed events with non-finite numbers are dropped, good ones go through', leaks.join(', '));
+  result(!leaks.length && reached(shot) && reached({ ...shot, type: 'pinkslip', phase: 'arc' }) && reached({ k: 'coin', s: 0, i: 3 }), 'events: malformed items are dropped, good ones go through', leaks.join(', '));
+  const stolen = (id, item, goldenActive = false, itemUses = 1) => {
+    const victim = { item, itemUses, goldenActive, emit() {} };
+    NetRace.prototype._apply.call({ kart: s => s ? victim : { puppet: true }, stats: { rx: {} }, race: { emit() {} } },
+      { k: 'steal', s: 0, from: 1, id, uses: 1 });
+    return victim.item === null;
+  };
+  result(stolen('leak', 'leak') && !stolen('leak', 'boost') && !stolen('golden', 'golden', true) && !stolen('boost3', 'boost3', false, 3),
+    'a delayed steal takes the matching item and leaves replacement pickups and active boosts alone');
 }
 
 /* ---------- tracking and smoothness ---------- */
@@ -734,12 +743,25 @@ function checkConn() {
   result(early === 1 && made === 2 && closed === 1, 'conn: a socket that never opens is closed after 10 s and another is tried', `${made} sockets, ${closed} closed`);
   conn.close(); sched.until(120000);
   result(made === 2 && closed === 2, 'conn: close() stops the retrying, and no timer fires later', `${made} sockets, ${closed} closed`);
-  let t = null, shut = 0;
+  let t = null, shut = 0, silent = false;
   const live = () => (t = { open: true, onopen: null, onmessage: null, onclose: null, close() { shut++; },
-    send(d) { if (JSON.parse(d).t === 'hello') sched.after(80, () => t.onmessage(JSON.stringify({ t: 'welcome', you: 'A', now: 0 }))); } });
+    send(d) {
+      const m = JSON.parse(d);
+      if (m.t === 'hello') sched.after(80, () => this.onmessage?.(JSON.stringify({ t: 'welcome', you: 'A', now: 0 })));
+      else if (!silent) sched.after(80, () => this.onmessage?.(JSON.stringify({ t: 'pong', c: m.c, now: sched.t })));
+    } });
   const ok = new Conn({ transport: live, clock: () => sched.t, schedule });
   sched.until(sched.t + 40000);
-  result(ok.ready && shut === 0, 'conn: a welcomed socket is never timed out', `ready ${ok.ready}, closed ${shut} times`);
+  result(ok.ready && shut === 0, 'conn: a welcomed socket answering pings stays open', `ready ${ok.ready}, closed ${shut} times`);
+  silent = true;
+  // No race, so nothing calls alive(). A brief stall or a suspended tab is not a dead socket.
+  sched.until(sched.t + 7000);
+  sched.t += 60000;
+  silent = false; sched.until(sched.t + 6000);
+  result(ok.ready && shut === 0, 'conn: a sleeping lobby gives the socket a chance to answer when it wakes');
+  const first = t;
+  silent = true; sched.until(sched.t + 17000);
+  result(ok.ready && t !== first && shut === 1, 'conn: a silent lobby socket reconnects even without race frames');
   ok.close();
   // a page's clock stops while its device sleeps: the next pong puts the estimate right, whatever the best one before it said
   let slept = 0, link = 20;

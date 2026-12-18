@@ -21,8 +21,12 @@ import { ITEMS } from '../race/items.js';
 import { TUNE } from '../race/kart.js';
 import { makeRng, wrapAngle, lerp, clamp } from '../core/util.js';
 import { makeGroundHit } from '../track/track.js';
-/* Relayed events (NetRace#_apply): the numbers each kind of event needs, which must be finite. */
-const EVENT_NUMBERS = { shot: ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'speed'], hazard: ['x', 'y', 'z'], boom: ['x', 'y', 'z'], shock: ['x', 'y', 'z'], ink: ['rank'] };
+/* Relayed events (NetRace#_apply): the numbers each kind of event needs. */
+const EVENT_NUMBERS = {
+  shot: ['s', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'speed', 'target'], hazard: ['s', 'x', 'y', 'z'],
+  boom: ['s', 'x', 'y', 'z'], shock: ['s', 'x', 'y', 'z'], ink: ['s', 'rank'], hit: ['v', 'by'],
+  use: ['s'], steal: ['s', 'from'], coin: ['s', 'i'], box: ['s', 'i'], crash: ['s'], gone: [], commit: ['target'],
+};
 
 export const STEP_MS = 1000 / 60;
 const STEP = 1 / 60;
@@ -307,9 +311,13 @@ export class NetRace {
   }
 
   _apply(e, from) {
-    // relayed as sent: a position or speed that is not a finite number (missing, a string, 1e400) would carry NaN into
-    // shots, hazards, and explosions, and through them into our own karts, so such an event is dropped
-    if (!e || typeof e !== 'object' || !(EVENT_NUMBERS[e.k] || []).every(f => Number.isFinite(e[f]))) return;
+    // Like snapshots, events are relayed unchanged. Keep impossible numbers out of the
+    // simulation. A shot must start in flight: only a later commit can give it a dive target.
+    if (typeof e?.k !== 'string' || !Object.hasOwn(EVENT_NUMBERS, e.k) ||
+        !EVENT_NUMBERS[e.k].every(f => Number.isFinite(e[f]) && Math.abs(e[f]) <= 100000)) return;
+    if (e.k === 'shot' && (typeof e.type !== 'string' || !Object.hasOwn(LIFE, e.type) || e.phase !== (e.type === 'pinkslip' ? 'arc' : 'fly'))) return;
+    if (e.k === 'hazard' && e.type !== 'leak' && e.type !== 'pinkslip') return;
+    if ((e.k === 'use' || e.k === 'steal') && (typeof e.id !== 'string' || !Object.hasOwn(ITEMS, e.id))) return;
     const race = this.race, items = race.items, kart = this.kart(e.s);
     this.stats.rx[e.k] = (this.stats.rx[e.k] || 0) + 1;
     this.log?.push({ n: this.n, e, from });
@@ -357,7 +365,12 @@ export class NetRace {
       case 'ink': if (kart) items._smear(kart, e.rank); break;
       case 'steal': {
         const victim = this.kart(e.from); if (!kart || !victim) break;
-        if (!victim.puppet && victim.item) { victim.item = null; victim.itemUses = 0; victim.goldenActive = false; victim.emit('robbed', kart); victim.emit('itemGone'); }
+        // The thief saw an earlier snapshot. A replacement pickup and an already running Series F
+        // are not the item they took. A fresh stack can also have more uses than the one they saw.
+        if (!victim.puppet) {
+          if (!victim.item || victim.item !== e.id || victim.goldenActive || victim.itemUses > e.uses) break;
+          victim.item = null; victim.itemUses = 0; victim.emit('robbed', kart); victim.emit('itemGone');
+        }
         race.emit('steal', { by: kart, from: victim, id: e.id });
         break; }
     }

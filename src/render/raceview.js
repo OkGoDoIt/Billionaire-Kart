@@ -327,7 +327,8 @@ export class RaceView {
   /** Time trial: show a translucent replay of the best run. ghost: { racer, step, time, d: [x,y,z,yaw,...] } (src/core/ghost.js) */
   setGhost(ghost) {
     if (!ghost?.d?.length) return;
-    const rig = buildKart(RACER_BY_ID[ghost.racer] || this.race.players[0].racer, { shadow: false });
+    const racer = Object.hasOwn(RACER_BY_ID, ghost.racer) ? RACER_BY_ID[ghost.racer] : this.race.players[0].racer;
+    const rig = buildKart(racer, { shadow: false });
     const mat = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.3, depthWrite: false });
     rig.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; } });
     this.root.add(rig.root); this.ghost = { rig, data: ghost };
@@ -593,6 +594,8 @@ export class RaceView {
     scene.remove(this.root);
     this.cull?.dispose();
     pace(false);
+    // A rescue hides the original textures behind a plain material. Release those too.
+    for (const kart of this.karts) kart._ghost(false);
     this.root.traverse(o => {
       if (o.userData?.dispose) o.userData.dispose(); else if (o.isMesh || o.isPoints || o.isSprite || o.isLine) { o.geometry?.dispose?.(); }
       if (o.isInstancedMesh) o.dispose();     // its per-instance buffers

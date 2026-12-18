@@ -147,6 +147,7 @@ export class App {
       dropped in a browser and, inside an app, kept until the player is back in the menus (src/platform/links.js);
       anywhere else in the menus it opens the room. */
   openRoomLink(room) {
+    if (P.multiplayerRestricted) return;
     if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room })).catch(() => {}); return; }
     if (!this.menus.screen || this.menus.screen.spec.name === 'title') { this.titleOffers({ room }); this.menus.screen?.onRoomLink?.(); return; }
     if (this.online?.room?.code === room) return;
@@ -245,11 +246,7 @@ export class App {
     const session = this.session;
     if (session) {
       for (const cam of session.view.cams) cam.shakeScale = S.shake === false ? 0 : 1;
-      for (const kart of session.race.players) {
-        const touch = !!session.touch && kart.playerIndex === session.touchIndex;
-        kart.autoTrick = touch ? !this.flickReady() : S.autoTrick;
-        kart.assist.steer = session.config.mode !== 'timetrial' && (touch || S.smartSteer) ? 1 : 0;
-      }
+      session.applyDrivingSettings();
     }
   }
 
@@ -419,7 +416,13 @@ export class App {
   /** Take down what is on the stage. Its memory is free when `this.freed` resolves. */
   _clearScene() {
     this.staging = null;
-    if (this.session || this.showroom) this.freed = Promise.all([this.freed, this.session?.dispose(), this.showroom?.dispose()]);
+    if (this.session || this.showroom) {
+      // A second change can supersede one still releasing its scene. Wait for both,
+      // then drop the chain of completed disposals instead of retaining it for every race.
+      const free = Promise.all([this.freed, this.session?.dispose(), this.showroom?.dispose()])
+        .finally(() => { if (this.freed === free) this.freed = null; });
+      this.freed = free;
+    }
     this.session = null; this.attract = false; this.padsLost = [];
     this.showroom = null;
     this.trackCard?.remove(); this.trackCard = null;
@@ -430,17 +433,18 @@ export class App {
       meanwhile, so it belongs under the wipe, which stays until this resolves: to the session, or to null when something
       else has taken the stage. */
   async _stage(build, prepare) {
-    const had = !!(this.session || this.showroom);
     this._clearScene();
     if (this._racing && this.online?.room?.phase === 'race' && this.online.room.race) watchOnline(this.online);
     const turn = this.staging = {};
-    if (had) { await this.freed; await breath(50); }
     try {
-      if (prepare) await prepare;
+      const release = this.freed;
+      if (release) await Promise.all([release.then(() => breath(50)), prepare]);
+      else if (prepare) await prepare;
       if (this.staging !== turn) return null;
       const session = this.session = build();
       if (!session) return null;
       await breath();
+      if (this.staging !== turn) return null;
       await session.view.warm();
       if (this.staging !== turn) return null;
       if (session.touch) this.haptics.prepare();
@@ -526,7 +530,22 @@ export class App {
       return state;
     });
   }
+  /** An account or Screen Time change may arrive while connecting, naming a driver, or racing.
+      Close the old session before another player can see or send a name from it. */
+  restrictionsChanged() {
+    this.onOnlineState?.(this.onlineState);
+    this.pad?.refreshName?.();
+    const online = this.online;
+    if (!online || !(P.multiplayerRestricted || P.communicationRestricted)) return;
+    if (!online.room && !online.conn && online.state === 'idle') return;
+    const racing = online.inRace() || !!online.room && this._racing;
+    online.exit();
+    if (racing) online.toScene(() => this.menus.reset('main'));
+    else this.menus.reset('main');
+  }
+
   async goOnline(opts) {
+    if (P.multiplayerRestricted && !opts?.controller) return;
     if (!opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
       await freshFiles(); location.reload(); return;
     }
@@ -621,15 +640,17 @@ export class App {
   /** A track picked before it has arrived (seconds after the first ever visit's title, on a slow connection): say so,
       and start the race when it is in, unless the player has moved on to something else. */
   async _awaitTrack(config, cupLine) {
-    const from = this.menus.screen, waiting = this._waitingFor = config, still = () => this._waitingFor === waiting && this.menus.screen === from;
+    const from = this.menus.screen, waiting = this._waitingFor = {}, still = () => this._waitingFor === waiting && this.menus.screen === from;
     const slow = setTimeout(() => still() && this._note('Loading the track…'), 250);
     const ok = await loadTrack(config.trackId).then(() => true, () => false);
     clearTimeout(slow);
-    if (this._waitingFor === waiting) { this._waitingFor = null; this._note(null); }
-    if (this.menus.screen !== from || this._waitingFor) return;
+    if (this._waitingFor !== waiting) return;
+    this._waitingFor = null; this._note(null);
+    if (this.menus.screen !== from) return;
     if (ok) return this._race(config, cupLine);
     this._note('The track didn’t load. Check your connection, then try again.');
-    setTimeout(() => { if (!this._waitingFor) this._note(null); }, 5000);
+    const note = this.note;
+    setTimeout(() => { if (this.note === note) this._note(null); }, 5000);
   }
   /** One line on the menu screen that is up: under its heading, or at the top of a screen without one. null puts back what was there. */
   _note(text) {
@@ -646,6 +667,7 @@ export class App {
 
   _race(config, cupLine = '') {
     if (!trackReady(config.trackId)) return this._awaitTrack(config, cupLine);
+    this._waitingFor = null;
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine; this.flow.raced = true;
     step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players?.length, tv: config.auto || undefined });   // the trail: from here the next race is being made
@@ -660,7 +682,7 @@ export class App {
       const card = this.trackCard = el('div', 'track-card');
       card.innerHTML = `${cupLine ? `<div class="cup-line">${cupLine}</div>` : ''}<h1>${def.name}</h1><p>${def.tagline || ''}</p>`;
       this.ui.appendChild(card);
-      if (session.phase !== 'intro') setTimeout(() => this.onCountdown(), 1400);
+      if (session.phase !== 'intro') setTimeout(() => { if (this.session === session) this.onCountdown(); }, 1400);
       this.audio?.music?.(def.music || def.id);
       this.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
     });

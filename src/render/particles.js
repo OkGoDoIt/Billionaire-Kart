@@ -37,6 +37,7 @@ class Batch {
     g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aRot', new THREE.BufferAttribute(this.rot, 1).setUsage(THREE.DynamicDrawUsage));
+    this.attributes = Object.values(g.attributes);
     g.setDrawRange(0, 0);
     this.mat = new THREE.ShaderMaterial({ uniforms: { uMap: { value: map }, uScale: { value: 600 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending });
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; this.points.renderOrder = 20;
@@ -74,9 +75,15 @@ class Batch {
       this.col[c + 3] = this.alpha[i] * fin * (1 - t) * (1 - t * 0.3);
     }
     this.n = n;
-    const g = this.geo;
-    g.attributes.position.needsUpdate = true; g.attributes.aColor.needsUpdate = true; g.attributes.aSize.needsUpdate = true; g.attributes.aRot.needsUpdate = true;
-    g.setDrawRange(0, n);
+    this.geo.setDrawRange(0, n);
+    this.points.visible = n > 0;
+    // Swap-removal packs the live particles at the front. Draw range alone still
+    // uploads the full pool, even when no effects are visible.
+    if (n) for (const a of this.attributes) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * a.itemSize);
+      a.needsUpdate = true;
+    }
   }
   _move(from, to) {
     const a = from * 3, b = to * 3;

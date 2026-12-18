@@ -95,7 +95,7 @@ const GradeShader = {
       c = mix(vec3(l), c, uSat);
       c = max((c - 0.18) * uContrast + 0.18, 0.0);
       c = c * uGain + uLift;
-      float v = smoothstep(1.05, 0.3, length((vUv - 0.5) * vec2(1.0, 0.86)) * 1.25);
+      float v = smoothstep(-1.05, -0.3, -length((vUv - 0.5) * vec2(1.0, 0.86)) * 1.25);
       c *= mix(1.0, mix(1.0 - uVignette, 1.0, v), uSingle);
       // speed lines: thin pale wedges streaming out of the vanishing point, kept to the outer edge of the frame
       // so the road ahead stays clean. More rays and brighter dashes as the boost gets stronger.
@@ -104,7 +104,7 @@ const GradeShader = {
         float r = length(d), u = atan(d.y, d.x) / 6.2832 + 0.5, cell = floor(u * 110.0);
         float h = fract(sin(cell * 91.7) * 43758.5), h2 = fract(sin(cell * 17.3 + 4.1) * 1937.1);
         float ph = fract(r * 1.3 - uTime * (2.4 + h * 2.2) + h2);
-        float dash = smoothstep(0.0, 0.06, ph) * smoothstep(0.62, 0.18, ph);
+        float dash = smoothstep(0.0, 0.06, ph) * smoothstep(-0.62, -0.18, -ph);
         float thin = smoothstep(0.6, 1.0, 1.0 - abs(fract(u * 110.0) - 0.5) * 2.0);
         float mask = smoothstep(0.38 * uAspect / 1.78 + 0.08, 0.95 * uAspect / 1.78, r);
         float on = step(1.0 - uLines * 0.85, h);

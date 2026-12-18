@@ -9,7 +9,7 @@
    In a browser, or in an app without 'store', nothing here does anything. */
 import { shell, has, notify, on } from './bridge.js';
 import { cleanSave, laterName } from '../core/save.js';
-import { GHOST_SAMPLES } from '../core/ghost.js';
+import { isGhost } from '../core/ghost.js';
 
 const KEY = 'billionaire-kart-v2';
 const KEY_RE = /^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$/;   // the keys an app accepts (3.4)
@@ -165,11 +165,6 @@ if (active()) on('store.changed', arrived);
 
 /* What a #moved= link may bring: the main save, and time-trial ghosts for listed tracks under their own keys. */
 const GHOST_KEY = /^billionaire-kart-v2:ghost:([a-z0-9-]{1,60}):(50|100|150|200)$/;
-/** A ghost as src/core/ghost.js saves it: { racer, step, time, d: [x, y, z, yaw, …] }, at most GHOST_SAMPLES samples. */
-const isGhost = g => isObj(g) && Number.isFinite(g.time) && g.time > 0 && Number.isFinite(g.step) && g.step > 0
-  && Array.isArray(g.d) && g.d.length >= 8 && g.d.length % 4 === 0 && g.d.length <= 4 * GHOST_SAMPLES && g.d.every(Number.isFinite)
-  && (g.racer === undefined || (typeof g.racer === 'string' && g.racer.length <= 120));
-
 /** Read a #moved= link: all or nothing, as src/moved.js reads it. Only what a browser's own play earns comes in: best
     times, trophies (without fields this version does not know), the five counters, and racer counts for known racers
     (never achievement unlocks: they are earned again from the records, architecture 7.1), plus ghosts for listed

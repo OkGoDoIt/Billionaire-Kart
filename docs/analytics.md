@@ -272,7 +272,9 @@ WHERE NOT v.automated AND NOT v.back;
 
 In the App Store's edition of the game ([native/app-store-edition.md](native/app-store-edition.md)) statistics are on, as everywhere else, and the player can turn them off: **Share play statistics** in Options. Nothing asks about it at launch. A visit's `context` has `"edition": "store"`. Off means nothing is recorded, kept, or sent, script errors included. Turning it off also drops whatever had not been sent and forgets the visitor id, so turning it on again begins a new visitor's first visit. The answer is kept in the browser's storage and in the save (`settings.statistics`), because the app keeps the save even when the web view's storage is emptied.
 
-What was sent before stays on the server under the old visitor id. Every other copy of the game has no switch.
+Off clears the stored visitor ID. Until the page closes or sharing resumes, it holds a copy in memory solely for **My online data**. That way a player who has just switched sharing off can still delete earlier visits. A player with only a statistics ID should delete before closing the page. Turning sharing off alone leaves earlier reports on the server. A successful deletion clears the in-memory copy too. A guest account has a separate deletion path through the same button.
+
+The admin's suggested person matches exclude device observations from native apps and the Store edition before grouping visits. Other copies of the game have no statistics switch.
 
 ## Limits
 

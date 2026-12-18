@@ -225,7 +225,7 @@ const before = new Map(store);   // the checks after these two go on with the br
   const ours = () => [...store.keys()].filter(k => k.startsWith('billionaire-kart-tally')).sort().join();
   P.edition = 'store';
   store.clear();
-  const { track, context, sharing, share, whenLeaving, page } = await visit();
+  const { track, context, sharing, share, whenLeaving, page, eraseVisitor, hasVisitor } = await visit();
   whenLeaving(() => ({ screen: 'title' }));
   track('screen', { name: 'main' }); await page.pass(15);
   const first = page.sent[0];
@@ -236,6 +236,9 @@ const before = new Map(store);   // the checks after these two go on with the br
   track('screen', { name: 'main' }); context({ quality: 'high' }); await page.pass(30); page.listeners.pagehide?.(); await settle();
   page.hidden = true; page.listeners.visibilitychange(); await page.pass(2400); page.hidden = false; page.listeners.visibilitychange(); await page.pass(30);
   ok(!sharing() && page.sent.length === sent && ours() === 'billionaire-kart-tally-on', 'turned off: nothing more is sent, and the id and the unsent events are gone');
+  let erased;
+  await eraseVisitor(async id => { erased = id; });
+  ok(erased === first.v.visitor && !hasVisitor(), 'turning off still lets the player delete their previous visit on this page');
   store.set('billionaire-kart-tally:left-over', '{}');
   const later = await visit();
   later.track('screen', { name: 'title' }); await later.page.pass(60);
@@ -277,6 +280,20 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(v.page.sent.length === before && !v.hasVisitor(), 'nothing is recorded or sent for the rest of the visit');
   const next = await visit();
   ok(next.hasVisitor() && JSON.parse(store.get('billionaire-kart-tally')).visitor !== me, 'the next visit is a new visitor');
+}
+
+// A slow batch cannot overtake deletion, even when the device cannot write a visitor ID.
+{
+  const v = await visit({ brokenStorage: true });
+  let arrive, erased;
+  const post = globalThis.fetch;
+  globalThis.fetch = (...a) => new Promise(r => { arrive = () => r(post(...a)); });
+  v.track('screen', { name: 'main' }); await v.page.pass(15);
+  const done = v.eraseVisitor(async id => { erased = id; });
+  for (let i = 0; i < 52; i++) { clock += 100; await v.page.due(); }
+  ok(v.hasVisitor() && arrive && !erased, 'deletion waits for a slow statistics post');
+  globalThis.fetch = post; arrive?.(); await done;
+  ok(erased && erased === v.page.sent[0]?.v.visitor && !v.hasVisitor(), 'with no storage, delete the in-memory visit that was actually sent');
 }
 
 // 8. the codes in links: each device has one for its own address, each link sent gets another, and a visit says whose it came by

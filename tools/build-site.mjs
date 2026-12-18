@@ -230,7 +230,8 @@ try {
     if (refused.length) throw new Error(`the apps would refuse ${refused.join(', ')}: rename or shrink it`);
     if (Object.keys(files).length > APP_FILES || Object.values(files).reduce((n, [, size]) => n + size, 0) > APP_BYTES) throw new Error('more than the apps accept (MAX in apps/desktop/versions.js and its twins)');
     await writeFile(join(OUT, 'race.txt'), race + '\n');
-    await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ v: 1, sha, at, contract: CONTRACT, race, ...(EDITION && { edition: EDITION }), files }) + '\n');
+    // Older kept pages know only driver links. Advertise spectator links on web builds independently of the race fingerprint.
+    await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ v: 1, sha, at, contract: CONTRACT, race, ...(!APP && !EDITION && { watchLinks: true }), ...(EDITION && { edition: EDITION }), files }) + '\n');
   }
   if (sha && !APP && !EDITION && existsSync(join(from, 'editions/store/edition.json'))) {
     const spare = await mkdtemp(join(tmpdir(), 'bk-store-'));

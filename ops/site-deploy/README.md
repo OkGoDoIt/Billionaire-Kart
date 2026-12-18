@@ -5,7 +5,7 @@ After the checks pass on `main`, CI publishes the same tested commit to GitHub P
 1. Runs on `main` go one at a time, oldest first, and each one deploys, even when `main` has moved on: otherwise steady merging could keep the site from ever being updated. A run is skipped only when the live commit is already newer, so starting an old run again can never roll anything back.
 2. It builds the game files into `_upload/site` (`tools/build-site.mjs`, plus `version.txt`), and the versions that store builds carry into `_upload/site/v/` (`tools/keep-versions.mjs`; nothing while `apps/store-versions.json` is empty). It `dotnet publish`es the server into `_upload/server` only when the server's inputs (`server/src` and the embedded `src/content/handles.js`) changed since the commit the live `/healthz` reports. A restart drops live online rooms, so a game-only change never restarts the server. If that commit can't be found, the server ships.
 3. It rsyncs `_upload/` to `billionaire-kart-deploy@178.128.11.103:<sha>/`, then sends `activate <sha>`.
-4. It waits until `version.txt`, and `/healthz` when a server was included, report the new commit (fetched with a cache-busting query), and fails the run if they don't within a minute.
+4. It waits until `version.txt`, and `/healthz` when a server was included, report the new commit (fetched with a cache-busting query), and fails the run if they don't within a minute. It then runs `node tools/check-live-versions.mjs _upload/site` against the public domain. A failure here is after activation. Check which version is live before retrying.
 
 **The order is the point.** The server goes live first: a database dump, migrations as `billionaire-kart-migrate`, the swap, a restart, and a health check that must report the commit. If it isn't healthy, the previous server is put back and the game files are **not** swapped. So players never get a client that expects a server that isn't there, and nobody has to remember an order by hand.
 
@@ -34,10 +34,5 @@ After the checks pass on `main`, CI publishes the same tested commit to GitHub P
   3. Run `gh secret set OKGODOIT_DEPLOY_KEY < <new private key>`.
 - **`known_hosts`** pins the host's ed25519 key. It was checked against the key Roger's Mac already trusted. If the host is rebuilt, replace it.
 - **The game will check the server itself.** With the online work, the Online button appears only when `/healthz` answers with a protocol version the client supports, so a server that is down or out of date never shows players a broken button. (Requested from the online session for its PR.)
-- **To roll back by hand,** point the `current` link at an older release as root:
-
-  ```bash
-  ln -sfn /srv/billionaire-kart/releases/<sha> /srv/billionaire-kart/current
-  ```
-
-  An older release keeps the versions for store builds (`v/`) it had when it was last deployed. Once `apps/store-versions.json` has entries, roll back with `ops/deploy.sh <commit>` instead, which brings them up to date.
+- **To roll back the website**, run `ops/deploy.sh --site-only <sha>` from an up-to-date checkout. This rebuilds the retained games from the selected commit and current main without restarting rooms. A raw symlink change can strand a newer app.
+- **If the server also needs to roll back**, choose a commit supporting the room rules, routes, message meanings, and controller inputs of every submitted game. Check the [review plan](../../docs/native/offline-updates.md#keeping-an-apple-submission-playable-through-review) first. Run `ops/deploy.sh <sha>` and confirm the selected app and a current browser can host and join each other. Protocol numbers alone cannot prove this.

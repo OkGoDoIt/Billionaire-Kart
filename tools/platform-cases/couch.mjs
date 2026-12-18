@@ -75,8 +75,33 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     });
     ok(broken, 'cup: an unknown cup name cannot interrupt startup');
     await clean(d, 'cup, after');
+
+    // The same race 2, with the tablet itself as player 2. No phone pairing server on this visit.
+    const key = KEY + ':cup', local = { ...copy, [key]: JSON.stringify({ ...JSON.parse(copy[key]), devices: ['pad0', 'touch'] }) };
+    const tablet = await open({ phone: true, viewport: { width: 1024, height: 768 }, shell: { form: 'tablet', os: 'ipados' }, init: pads, local }), t = tablet.page;
+    await t.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 120000 });
+    await t.locator('.screen-title').tap();
+    await t.evaluate(() => window.__pad(0, 'Xbox Wireless Controller'));
+    await t.locator('.cup-on').tap();
+    ok(await on(t, 'join') && await t.evaluate(() => !BK.app.canPair() && !BK.app._phones && BK.app.flow.devices.join() === 'pad0,touch'), 'cup offline: a controller and touch keep their seats without opening phone pairing');
+    const touch = t.locator('.pj-foot .small').first();
+    await touch.tap();
+    ok(await t.evaluate(() => BK.app.flow.devices.join() === 'pad0,'), 'cup offline: the touch player can sit out');
+    await touch.tap();
+    await t.locator('.pj-foot .go').tap(); await scene(t);
+    ok(await standings(t) === was && await t.evaluate(() => BK.app.gp.index === 1 && BK.app.input.assign.join() === 'pad0,touch' && BK.app.session.touchIndex === 1 && !!BK.app.session.touch && BK.race.players.map(k => k.racer.id).join() === 'dario,bezos'), 'cup offline: race 2 resumes with the same standings and touch controls for player 2');
+    await clean(tablet, 'offline tablet cup');
+
     const bad = await open({ local: { 'billionaire-kart-v2:cup': '{"cup":"seed","index":2,"at":' + Date.now() + ',"cc":100,"racers":["nobody"],"grid":[],"totals":{},"places":{}}' } }); await toMain(bad.page);
     ok(await bad.page.evaluate(() => !document.querySelector('.cup-on')), 'cup: a damaged one is not offered');
+    await bad.page.evaluate(() => {
+      const m = BK.app.menus;
+      BK.app.flow = { mode: 'vs', players: 2 };
+      m.open('join', { n: 2 }); m.handle('confirm', 'kb1'); m.handle('confirm', 'kb2');
+      m.back(); m.open('join', { n: 2 });
+    });
+    await wait(bad.page, 600);
+    ok(await screen(bad.page) === 'join' && await bad.page.evaluate(() => !BK.app.flow.devices), 'join: reopening before the old countdown ends does not start the wrong players');
     await clean(bad, 'damaged cup');
   }
 

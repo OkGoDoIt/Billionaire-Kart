@@ -5,6 +5,15 @@
 export const GHOST_STEP = 0.1;          // seconds between samples while the run is short
 export const GHOST_SAMPLES = 4000;      // 400 s at the first interval; a longer run halves its resolution instead of being cut short
 
+/** Validate once when a replay is read, before a broken coordinate can reach the camera or GPU.
+    Older local runs have no sample interval. Imports from a link must use the current format. */
+export function isGhost(g, legacy = false) {
+  return Number.isFinite(g?.time) && g.time > 0
+    && (legacy || (Number.isFinite(g.step) && g.step > 0))
+    && Array.isArray(g.d) && g.d.length >= 8 && g.d.length % 4 === 0 && g.d.length <= 4 * GHOST_SAMPLES
+    && g.d.every(Number.isFinite) && (g.racer === undefined || (typeof g.racer === 'string' && g.racer.length <= 120));
+}
+
 export class GhostRecorder {
   constructor(racer, { step = GHOST_STEP, cap = GHOST_SAMPLES } = {}) {
     this.racer = racer; this.step = step; this.cap = Math.max(2, cap & ~1); this.d = [];
@@ -30,7 +39,7 @@ export class GhostRecorder {
 export function ghostAt(ghost, time) {
   const d = ghost?.d, n = d ? Math.floor(d.length / 4) : 0;
   if (n < 2) return null;
-  const step = ghost.step > 0 ? ghost.step : GHOST_STEP, f = Math.max(0, time) / step;
+  const step = Number.isFinite(ghost.step) && ghost.step > 0 ? ghost.step : GHOST_STEP, f = Math.max(0, time) / step;
   if (!(f < n - 1)) return null;
   const i = Math.floor(f), j = i + 1, t = f - i, a = i * 4, b = j * 4;
   const dy = d[b + 3] - d[a + 3];

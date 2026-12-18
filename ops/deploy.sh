@@ -43,7 +43,9 @@ if [[ $MODE == setup ]]; then
   exit 0
 fi
 
-git fetch -q origin || true
+# A rollback with a stale registry can strand a newer app that is already in review.
+git fetch -q origin
+git rev-parse --verify --quiet origin/main^{commit} >/dev/null
 SHA=$(git rev-parse --verify "$REF^{commit}")
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 echo "deploying $SHA ($REF) to $HOST"
@@ -79,9 +81,5 @@ rsync -rt ${LINKS[@]+"${LINKS[@]}"} --delete -e 'ssh -o BatchMode=yes' "$WORK/up
 live=$(curl -fsS "$SITE_URL/version.txt" || true)
 [[ $live == "$SHA" ]] || { echo "the site is not serving $SHA (got '${live}')" >&2; exit 1; }
 if [[ $MODE == full ]]; then curl -fsS "$SITE_URL/healthz" | grep -q "$SHA" || { echo "healthz does not report $SHA" >&2; exit 1; }; fi
-# the server reads the race version from the game files within a few seconds
-if [[ -f $WORK/up/site/race.txt ]]; then
-  sleep 4; race=$(cat "$WORK/up/site/race.txt")
-  curl -fsS "$SITE_URL/healthz" | grep -q "\"race\":\"$race\"" || echo "warning: healthz does not report race version $race, so nobody is held to it (see ops/README.md)" >&2
-fi
+node tools/check-live-versions.mjs "$WORK/up/site"
 echo "deployed $SHA: $SITE_URL"

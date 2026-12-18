@@ -173,7 +173,7 @@ export function singularity({ r = 21, ringIn = 24.5, ringOut = 30, ringTilt = 0.
   const lattice = new THREE.Group();
   const latM = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }); latM.color.setRGB(0.9, 1.6, 2.2);
   const lines = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(r * 1.07, 2)), latM); lines.renderOrder = 2; lattice.add(lines);
-  const ico = new THREE.IcosahedronGeometry(r * 1.07, 1).toNonIndexed(), pos = ico.attributes.position, seen = new Set(), nodes = [];
+  const ico = new THREE.IcosahedronGeometry(r * 1.07, 1), pos = ico.attributes.position, seen = new Set(), nodes = [];
   for (let k = 0; k < pos.count; k++) { const key = [pos.getX(k), pos.getY(k), pos.getZ(k)].map(v => v.toFixed(2)).join(); if (!seen.has(key)) { seen.add(key); nodes.push([pos.getX(k), pos.getY(k), pos.getZ(k)]); } }
   const nodeMesh = new THREE.InstancedMesh(sphere(0.55, 10, 8), glow(0x9fe8ff, 4), nodes.length), _m4 = new THREE.Matrix4();
   nodes.forEach((n, k) => nodeMesh.setMatrixAt(k, _m4.makeTranslation(n[0], n[1], n[2])));
@@ -198,7 +198,7 @@ export function singularity({ r = 21, ringIn = 24.5, ringOut = 30, ringTilt = 0.
       uniform float uTime; uniform vec3 uColor; varying vec2 vUv;
       void main() {
         float f = vUv.y;                                  // 1 at the orb, 0 at the far end
-        float fade = f * f * smoothstep(1.0, 0.97, f);
+        float fade = f * f * smoothstep(-1.0, -0.97, -f);
         float knots = 0.6 + 0.4 * sin(f * 60.0 + uTime * 6.0);
         float a = fade * knots * 0.8;
         gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.4 * f) * a * 1.8, a);

@@ -293,6 +293,35 @@ public sealed class WatchingTests(TestApp app)
     }
 
     [Fact]
+    public async Task Watch_live_can_follow_a_public_race_on_a_kept_version()
+    {
+        const string current = "cccccccccccccc", kept = "aaaaaaaaaaaaaa";
+        await app.UseSettings();
+        await app.Deploy(current, kept);
+        try
+        {
+            await using var a = await app.NewGamer(race: kept, move: "none");
+            await using var b = await app.NewGamer(race: kept, move: "none");
+            await using var view = await app.NewGamer(race: current, move: "any");
+            await a.Send(new { t = "find" });
+            var code = (await a.Room(_ => true)).Str("code");
+            await Refused(view, new { t = "watch", follow = true }, "no_race");
+            await b.Send(new { t = "find" });
+            await a.Room(r => r.Str("phase") == "track");
+            await a.Send(new { t = "track", id = "random" });
+            await b.Send(new { t = "track", id = "random" });
+            await a.Room(r => r.Str("phase") == "race");
+            await Refused(view, new { t = "watch" }, "no_race");
+            await view.Send(new { t = "watch", follow = true });
+            var hint = await view.Next("watchMove");
+            Assert.Equal((code, kept), (hint.Str("code"), hint.Str("race")));
+            Assert.Null(Rooms.Connections[view.Id].Watching);
+            Assert.False(Rooms.MemberOf.ContainsKey(view.Id));
+        }
+        finally { await app.Deploy(null); }
+    }
+
+    [Fact]
     public async Task A_viewer_cannot_move_the_room_to_another_version()
     {
         const string current = "cccccccccccccc", kept = "aaaaaaaaaaaaaa";
@@ -312,6 +341,25 @@ public sealed class WatchingTests(TestApp app)
             await store.Send(new { t = "join", code });
             Assert.Equal("version", (await view.Next("err")).Str("code"));
             Assert.Null(Rooms.Connections[view.Id].Watching);
+            // An older browser still gets a version error. Only an unseated browser
+            // asking to follow the room gets a hint, with no reservation or join.
+            await Refused(view, new { t = "watch", code }, "version");
+            await using var fixedViewer = await app.NewGamer(race: current, move: "none");
+            await Refused(fixedViewer, new { t = "watch", code, follow = true }, "version");
+            await view.Send(new { t = "watch", code, follow = true });
+            var hint = await view.Next("watchMove");
+            Assert.Equal((code, kept), (hint.Str("code"), hint.Str("race")));
+            Assert.Null(Rooms.Connections[view.Id].Watching);
+            Assert.False(Rooms.MemberOf.ContainsKey(view.Id));
+            await using var spectator = await app.NewGamer(race: kept, move: "any");
+            await spectator.Send(new { t = "watch", code });
+            Assert.Equal(2, (await spectator.Room(Watching)).Arr("members").Count());
+            await spectator.Send(new { t = "leave" });
+            await spectator.Send(new { t = "ping", c = 1 });
+            await spectator.Next("pong");
+            Assert.Null(Rooms.Connections[spectator.Id].Watching);
+            Assert.False(Rooms.MemberOf.ContainsKey(spectator.Id));
+            Assert.Equal(kept, Rooms.Rooms[code].Version);
             await store.Send(new { t = "leave" });
             await a.Room(r => r.Arr("members").Count() == 1);
             await view.Send(new { t = "watch", code });

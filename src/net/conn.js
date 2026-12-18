@@ -95,7 +95,7 @@ export class Conn {
     this.checkedAt = now;
     if (this.askedAt == null && (!this.ready || now - this.heardAt > ASK_MS)) { this.askedAt = now; this.ping(); }
     const waited = this._waited();
-    if (this.ready && waited > GIVE_UP_MS) { const t = this.t; t.onopen = t.onmessage = t.onclose = null; t.close?.(); this._closed(t); }
+    if (this.ready && waited > GIVE_UP_MS) this._drop();
     if (waited < DRIVING_MS - ASK_MS) return true;
     if (!this.lost) { this.lost = true; this.emit('lost', {}); }   // 'found' follows with the next word from the server
     return false;
@@ -113,7 +113,14 @@ export class Conn {
 
   /** After an 'old' that no longer counts: this connection is kept up again, and opened again if it has gone meanwhile. */
   stay() { if (!this.closed) return; this.closed = false; if (!this.ready) this._connect(); }
-  close() { this.closed = true; this.ready = false; for (const c of this.cancels) c(); this.cancels = []; this.t?.close?.(); }
+  close() { this.closed = true; this.ready = false; this._drop(); }
+
+  _drop() {
+    const t = this.t;
+    t.onopen = t.onmessage = t.onclose = null;
+    t.close?.();
+    this._closed(t);
+  }
 
   _connect() {
     const t = this.t = this.opts.transport();
@@ -124,8 +131,7 @@ export class Conn {
     // reconnecting carries on instead of waiting on it forever
     this.cancels.push(this.schedule(() => {
       if (this.t !== t || this.ready || this.closed) return;
-      t.onopen = t.onmessage = t.onclose = null; t.close?.();
-      this._closed(t);
+      this._drop();
     }, this.opts.openTimeout ?? OPEN_TIMEOUT));
     if (t.open) t.onopen();   // a test transport may be open already
   }
@@ -142,6 +148,7 @@ export class Conn {
       const n = this.opts.pings ?? 8;
       for (let i = 0; i < n; i++) this.cancels.push(this.schedule(() => this.ping(), i * 120));
       this._pingLoop();
+      this.cancels.push(() => this.cancelPing());
       const q = this.queue; this.queue = [];
       // what happened in a race a while ago is over: a shot relayed now would fly where nobody is any more
       for (const { obj, at } of q) if (obj.t !== 'ev' || this.clock() - at < DRIVING_MS) this.send(obj);
@@ -162,9 +169,16 @@ export class Conn {
     this.emit(m.t, m);
   }
 
-  _pingLoop() {
-    const every = this.opts.pingEvery ?? 5000;
-    this.cancels.push(this.schedule(() => { if (!this.ready) return; this.ping(); this._pingLoop(); }, every));
+  // Lobbies and results have no race frames to call alive(). Two unanswered pings can
+  // mean a silent socket. Give a page whose timer was suspended a fresh chance to hear back.
+  _pingLoop(missed = 0) {
+    const every = this.opts.pingEvery ?? 5000, at = this.clock();
+    this.cancelPing = this.schedule(() => {
+      if (!this.ready) return;
+      const quiet = this.heardAt <= at && this.clock() - at <= every + 1000 ? missed + 1 : 0;
+      if (quiet >= 2 && !this.closed) { this._drop(); return; }
+      this.ping(); this._pingLoop(quiet);
+    }, every);
   }
 
   _closed(t, why) {

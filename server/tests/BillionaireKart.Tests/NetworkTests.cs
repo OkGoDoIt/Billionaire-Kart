@@ -170,6 +170,10 @@ public sealed class NetworkTests(TestApp app)
         // The friend deletes their data: nothing of it is left to tie them to anyone.
         var delete = new HttpRequestMessage(HttpMethod.Post, "/api/player/delete") { Content = new StringContent(JsonSerializer.Serialize(new { visitor = friendAt }), Encoding.UTF8, "application/json"), Headers = { { "Cookie", friend.Cookie }, { "Origin", TestApp.Origin } } };
         Assert.Equal(HttpStatusCode.NoContent, (await app.Http().SendAsync(delete)).StatusCode);
+        var log = app.Factory.Services.GetRequiredService<RoomLog>();
+        var late = log.Joined(Guid.NewGuid(), "BCDF", false, friend.Id, false);
+        log.Named(late, "late nickname");
+        await log.FlushAsync();
         Assert.False(await Db(db => db.RoomStays.AnyAsync(s => s.PlayerId == friend.Id)));
         Assert.False(await Db(db => db.KnownPeople.AnyAsync(k => k.PlayerId == friend.Id || k.VisitorId == friendAt)));
         net = await Load();

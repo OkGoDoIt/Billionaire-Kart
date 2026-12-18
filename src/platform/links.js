@@ -110,6 +110,8 @@ function unreachable(app) {
 /** Take the game to what a parsed link asks for. Returns true if it was handled (or held for after the race). */
 export function routeLink(app, link) {
   if (!app || !link || typeof link !== 'object') return false;
+  if (P.multiplayerRestricted && (link.room || ['friends', 'create', 'join', 'find', 'online'].includes(link.go))) return false;
+  if (!link.moved) app.checkingChallenge = null;   // a later destination supersedes a pending challenge
   if (link.room && app.online?.room?.code === link.room) return true;   // the room the player is in already
   // a room with friends is open already, or is being looked at: nothing to open
   if (['friends', 'create'].includes(link.go) && app.online?.room && !app.online.room.public && (!link.party || app.online.party === link.party)) return true;
@@ -138,8 +140,16 @@ export function routeLink(app, link) {
     return true;
   }
   if (link.challenge) {
-    // asked first, because the title would only show nothing; the player may have started something meanwhile
-    if (!link.checked) { app.checkOnline().then(state => (state === 'down' ? unreachable(app) : routeLink(app, { ...link, checked: true }))); return true; }
+    // Both outcomes return through the busy check. A slow failure must not open an
+    // error panel over a race or a room that began while we waited for the answer.
+    if (!link.checked) {
+      app.checkingChallenge = link;
+      app.checkOnline().then(state => {
+        if (app.checkingChallenge === link) routeLink(app, { ...link, checked: state });
+      });
+      return true;
+    }
+    if (link.checked === 'down') { unreachable(app); return true; }
     // the title shows the challenge and its tap races it (src/ui/menus.js s_title)
     app.titleOffers({ c: link.challenge });
     M.reset('title');

@@ -205,7 +205,7 @@ export function temple({ h = 16 } = {}) {
 
 /* ---------- domes, tents, trailers ---------- */
 function hemiIco(r, detail = 1) {
-  const g = new THREE.IcosahedronGeometry(r, detail).toNonIndexed(), p = g.attributes.position, keep = [];
+  const g = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position, keep = [];
   for (let i = 0; i < p.count; i += 3) { const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3; if (cy > -0.12 * r) for (let k = 0; k < 3; k++) keep.push(p.getX(i + k), p.getY(i + k), p.getZ(i + k)); }
   const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); out.computeVertexNormals();
   return out;

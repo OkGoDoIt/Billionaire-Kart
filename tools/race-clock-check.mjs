@@ -22,6 +22,20 @@ const { RaceSession, MAX_FRAME_TIME, STEP } = await import('../src/game/session.
 await takeSlot('foreground race clock');
 const track = new Track({ id: 'flat', width: 40, path: [[-500, 0, -500], [-500, 0, 500], [500, 0, 500], [500, 0, -500]].map(p => ({ p })) });
 const noop = () => {};
+// A second transition can arrive while the first one is still releasing its track.
+{
+  const app = Object.create(App.prototype);
+  let release, built = 0;
+  app.session = { dispose: () => new Promise(resolve => { release = resolve; }) };
+  const start = () => app._stage(() => { built++; return { view: { warm: noop } }; });
+  const first = start(), second = start();
+  assert.equal(built, 0, 'a replacement waits for the original disposal');
+  release();
+  assert.equal(await first, null);
+  assert.ok(await second);
+  assert.equal(built, 1);
+  assert.equal(app.freed, null);
+}
 function sample(fps) {
   let next;
   globalThis.requestAnimationFrame = f => { next = f; };
@@ -37,9 +51,36 @@ function sample(fps) {
   assert.equal(race.time, end);
   next(from + 34000);
   assert.ok(race.time - end <= MAX_FRAME_TIME + STEP);
+  const lost = race.time;
+  app.gfx.contextLost = true;
+  next(from + 35000);
+  app.gfx.contextLost = false; app.gfx.restoring = {};
+  next(from + 36000);
+  assert.equal(race.time, lost, 'no local time charged during loss or texture restoration');
+  app.gfx.restoring = null;
+  next(from + 36100);
+  assert.ok(race.time > lost && race.time - lost <= 0.1 + STEP);
   return end;
 }
 const reference = sample(60);
 assert.ok(4 - reference <= 2 * STEP);
 for (const fps of [120, 30, 15, 12, 10, 8, 6, 4]) assert.ok(Math.abs(sample(fps) - reference) <= STEP + 1e-6, fps + ' fps lost race time');
+
+// Touch and a controller sharing the same race. Pause-menu changes apply now,
+// a phone dropping out cannot reset either driver's choice, and trials stay unassisted.
+{
+  const race = new Race({ track, seed: 1, entries: RACERS.slice(0, 2).map((racer, player) => ({ racer, player })) });
+  const app = { flickReady: () => true }, config = { mode: 'race', seed: 4 };
+  const session = Object.assign(Object.create(RaceSession.prototype), { app, config, race, touch: {}, touchIndex: 1 });
+  const assists = () => { session.applyDrivingSettings(); return race.players.map(k => k.assist.steer); };
+  assert.deepEqual(assists(), [0, 1]);
+  app.save = { settings: { touchSteer: false, smartSteer: true, autoTrick: false } };
+  assert.deepEqual(assists(), [1, 0]);
+  session._withAway([{ away: true }, {}]);
+  assert.deepEqual(race.players.map(k => k.autoTrick), [false, false]);
+  app.save.settings.touchSteer = true;
+  assert.deepEqual(assists(), [1, 1]);
+  config.mode = 'timetrial';
+  assert.deepEqual(assists(), [0, 0]);
+}
 console.log('race-clock-check: ok');

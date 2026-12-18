@@ -809,6 +809,21 @@ async function deviceCases() {
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'device copy, offline: a challenge link says the online server cannot be reached');
     await page.keyboard.press('Enter'); await wait(page, 400);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'device copy, offline: Back from that screen to the main menu');
+    const held = await page.evaluate(async () => {
+      const { routeLink } = await import('/src/platform/links.js');
+      const a = BK.app, original = a.checkOnline;
+      let reply;
+      a.checkOnline = () => new Promise(resolve => { reply = resolve; });
+      routeLink(a, { challenge: 'AbCdEf123456' });
+      a.checkOnline = original;
+      const online = a.online;
+      a.online = { room: { code: 'BCDF' } };
+      reply('down'); await Promise.resolve();
+      a.online = online;
+      return a.menus.screen?.spec.name === 'main' && a.pendingLink?.challenge === 'AbCdEf123456';
+    });
+    ok(held, 'device copy: a slow challenge failure waits while the player is in a room');
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'linkUnreachable');
     await clean(c, 'device copy offline');
   }
 }
@@ -2331,10 +2346,23 @@ try {
       await startRace(page);
       const away = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
       const awayHint = await hint(page);
+      // A motion event and the phone's automatic pedal cannot drive a kart from
+      // behind the hidden controls. The connected controller is at rest.
+      const tvInput = await page.evaluate(() => {
+        const { input, session } = BK.app;
+        session.touch.autoGo = true;
+        input.tilt.enabled = true; input.tilt.value = 0.8;
+        input.motion.enabled = true; input.motion.seq++;
+        session.touch.sync(1 / 60);
+        const { steer, throttle, trick } = input.poll(1 / 60)[0];
+        return { steer, throttle, trick, assist: session.race.players[0].assist.steer };
+      });
+      ok(!tvInput.steer && !tvInput.throttle && !tvInput.trick && tvInput.assist === 0,
+        'Play on TV: hidden controls leave the controller in charge: ' + JSON.stringify(tvInput));
       await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { width: 1920, height: 1080 }, using: 'device' } }));
       await wait(page, 300);
-      const back = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
-      ok(away.overlay === 'none' && !away.hudTouch && !/thumb|Hold right|Tap left/.test(awayHint) && back.overlay !== 'none' && back.hudTouch,
+      const back = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch'), active: BK.app.input.touch.active, assist: BK.app.session.race.players[0].assist.steer }));
+      ok(away.overlay === 'none' && !away.hudTouch && !/thumb|Hold right|Tap left/.test(awayHint) && back.overlay !== 'none' && back.hudTouch && back.active && back.assist === 1,
         'Play on TV: no touch controls or touch hints while the game is on the TV, and they come back with it: ' + JSON.stringify({ away, awayHint, back }));
       await clean(c, 'Play on TV touch');
     }

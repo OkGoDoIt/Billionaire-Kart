@@ -42,7 +42,8 @@ try {
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   const t0 = Date.now();
-  await page.goto(base, { waitUntil: 'load', timeout: 120000 });
+  // A bookmark from another version still boots and never requests missing game files.
+  await page.goto(base + '?track=retired-track&r=retired-racer&racer=constructor', { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });
   console.log(`boot-check: title screen after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   // the loading screen fades out once the title has drawn its first frame

@@ -143,7 +143,7 @@ export class Online {
     // the name an app suggests can come late (its game service signs in): to the room, if it is still the player's name there
     onSuggestedName(() => { if (!this.room || this.room.public || this.room.watching || this.app.save.nameTouched) return; this._sendName(); this.menus.screen?.onRoom?.(this.room); });
     // back from another app, such as the one the invitation was sent in: the wait for the server starts again
-    const back = () => { if (!document.hidden && this.state === 'ready' && this.conn && !this.conn.ready && !this.bye && !this.updating) this._reconnecting(this.conn); };
+    const back = () => { if (!document.hidden && this.state === 'ready' && this.conn && !this.conn.ready && !this.updating) this._reconnecting(this.conn); };
     P.on('resume', back); document.addEventListener('visibilitychange', back);
     this.qr = import('../../vendor/uqr/uqr.js').then(m => m.encode).catch(() => null);   // the room card's QR code
     // scanning needs a camera: phones and tablets have one; a computer is asked which devices it has
@@ -159,7 +159,7 @@ export class Online {
   mine(room = this.room) { return room?.members.find(m => m.id === this.you) || null; }
   colorOf(id, room = this.room) { const i = room ? room.members.findIndex(m => m.id === id) : -1; return COLORS[(i < 0 ? 0 : i) % COLORS.length]; }
   /** What a member is called here: a typed name in a friends' room, otherwise (and always in a public room) the handle. */
-  nameOf(id, room = this.room) { const n = this.names.get(id); return !n ? handleName(null) : !room?.public && n.name ? n.name : handleName(n.handle); }
+  nameOf(id, room = this.room) { const n = this.names.get(id); return !n ? handleName(null) : !P.communicationRestricted && !room?.public && n.name ? n.name : handleName(n.handle); }
   now() { return this.conn ? this.conn.now() : performance.now(); }
 
   // No counts yet (including on an older server) or three missing heartbeats: don't claim zero.
@@ -171,13 +171,15 @@ export class Online {
   }
 
   /** From the main menu (or a ?room= link): the hub, connecting first. */
-  async enter({ room: code = null, go = null, party = null, back = false, how = null } = {}) {
+  async enter({ room: code = null, watch = null, go = null, party = null, back = false, how = null } = {}) {
     how ||= howIn(new URLSearchParams(location.search)) || 'link';
     if ((code || party) && !keptAt) { const u = new URL(location.href); for (const k of ['room', 'a']) u.searchParams.delete(k); history.replaceState(history.state, '', u); }
     await this.css;
+    if (P.multiplayerRestricted) return;
     if (this.room?.watching) this.leaveRoom();   // a new invitation while watching a lobby
     this.notice = null;
-    this.pendingJoin = code ? roomFromText(code) : null;
+    this.pendingWatch = watch;
+    this.pendingJoin = code && !watch ? roomFromText(code) : null;
     this.joinedBy = code ? { how: go || back ? 'back' : how } : party ? { how } : null;   // how they came to the room, for the tally
     this.pendingGo = !code && ['find', 'create', 'join'].includes(go) ? go : null;   // what the website's link said, or what was asked for before an update
     this.back = back;          // back to a room after the game was started again: it may have closed meanwhile
@@ -189,13 +191,15 @@ export class Online {
   }
   /** Once connected: into the room, or the race, that was asked for. True if there was one. */
   _carryOn() {
-    const { pendingJoin: code, pendingGo: go } = this;
-    this.pendingJoin = this.pendingGo = null;
+    const { pendingWatch: watch, pendingJoin: code, pendingGo: go } = this;
+    this.pendingWatch = this.pendingJoin = this.pendingGo = null;
+    if (watch) { this.watch(watch); return true; }
     if (code) this.join(code); else if (go === 'find') this.find(); else if (go === 'create') this.create(); else if (go === 'join') this.menus.open('onlineJoin');
     return !!(code || go);
   }
 
   async connect() {
+    if (P.multiplayerRestricted) return;
     const attempt = ++this.attempt;
     this.state = 'connecting'; this.refreshHub(); this.connectAt = performance.now();
     // each leg of the way in (the session and the netcode, then the socket and its welcome) gets CONNECT_MS; a leg
@@ -237,22 +241,28 @@ export class Online {
     conn.on('close', () => {
       if (conn !== this.conn || this.updating) return;
       this.setPresence(null);
-      if (!this.bye) { this._reconnecting(conn); return; }
-      this.byeClosed = true; this.setPill(UPDATING, true);
+      this._reconnecting(conn);
+      if (!this.bye) return;
+      this.byeClosed = true;
       // cut off mid-race: the race is over; lobbies, track picks, and results wait for the server to come back
       if (this.room?.phase === 'race' && this.inRace()) this.roomClosed(UPDATED);
     });
     conn.on('replaced', () => { if (conn === this.conn) this.unreachable(this.attempt, 'elsewhere'); });
     conn.on('old', m => { if (conn === this.conn) this._old(m.race || 'protocol', /^\/v\/[0-9a-f]+\/$/.test(m.at) ? m.at : null); });
+    conn.on('watchMove', m => {
+      if (conn !== this.conn || this.asked !== 'watch' || this.room || this.updating || this.followCode == null || (this.followCode && this.followCode !== m.code)) return;
+      if (!ROOM_RE.test(m.code) || !/^[0-9a-f]{14}$/.test(m.race)) { this._err('version'); return; }
+      this._old(m.race, '/v/' + m.race + '/', m.code);
+    });
   }
 
   /** Conn reconnects on its own; a connection still gone after LOST_MS is given up on, out loud. Time that nobody was
       looking, or that the device had the page stopped (then the timer comes late), does not count. */
   _reconnecting(conn) {
-    this.setPill('Reconnecting…');
+    this.setPill(this.bye ? UPDATING : 'Reconnecting…', !!this.bye);
     const due = Date.now() + LOST_MS;
     clearTimeout(this.goneTimer); this.goneTimer = setTimeout(() => {
-      if (conn !== this.conn || conn.ready || this.bye) return;
+      if (conn !== this.conn || conn.ready) return;
       if (document.hidden || Date.now() - due > 1000) this._reconnecting(conn); else this.unreachable();
     }, LOST_MS);
   }
@@ -345,7 +355,7 @@ export class Online {
       h('div', { class: 'foot' }, why === 'full' && !own && code ? M.btn('Watch instead', () => this.watch(code), { def: true, cls: 'go' }) : why !== 'no_room' && M.btn('Try again', () => { if (code) this.join(code); else this.create(); }, { def: true, cls: 'go' }),
         !own && M.btn('Open your own room', () => { this.party = null; this.create(); }, { def: why === 'no_room', cls: why === 'no_room' ? 'go' : '' }),
         M.btn('Back', () => M.back(), { back: true, def: own && why === 'no_room' })))));
-    return { el };
+    return { el, onBack: () => this.cancelWatch() };
   }
 
   /** The server says that another race version is needed here, `race` (docs/online-protocol.md, "One version per race"):
@@ -353,7 +363,7 @@ export class Online {
       asked for: an app fetches the files that changed, a web page reloads. In a room this happens between races, and the
       seat waits, and the move is called off if it has no point any more (_stay). Told again about the version this page
       was loaded to get, it stops and says so, so it can never go round in circles. */
-  async _old(race, at = null) {
+  async _old(race, at = null, watch = null) {
     if (this.updating) {
       if (!this.move || this.move.race === race) return;
       this._stay();   // another version than a moment ago: straight to that one
@@ -374,6 +384,7 @@ export class Online {
     const strangers = this.room ? this.room.public : this.orFind || (this.asked || this.pendingGo) === 'find';
     const keptFailed = () => {
       if (gone()) return;
+      if (watch) { end('stuck'); this.pendingWatch = watch; return; }
       if (!strangers) { const code = this.room?.code || this.joining || this.pendingJoin; end('stuck'); this.pendingJoin = code; return; }
       stayHere.set(); lastMove.set(null);
       if (keptAt) { location.replace('/' + goQuery({ go: 'find' })); return; }
@@ -400,7 +411,7 @@ export class Online {
       this.move = null;   // from here on the page goes
       lastMove.set(at ? 'kept:' + race : race);
       try { if ((closed || this.notice === UPDATED) && !go && !room) sessionStorage.setItem(CLOSED_BY_UPDATE, '1'); } catch { /* no storage */ }
-      return { go, room, party: this.party };
+      return watch ? { watch } : { go, room, party: this.party };
     };
     if (P.mode === 'bundled') {
       let drawn = 0;
@@ -417,7 +428,10 @@ export class Online {
       return;
     }
     if (at) {
-      try { await Promise.all([wait, fetchKept(at, race, (done, total) => { if (!gone()) { this.progress = { done, total, files: true }; this.refreshHub(); } }, move.stop.signal)]); }
+      try {
+        const [, supported] = await Promise.all([wait, fetchKept(at, race, (done, total) => { if (!gone()) { this.progress = { done, total, files: true }; this.refreshHub(); } }, move.stop.signal, !!watch)]);
+        if (!supported && !gone()) { this.updating = false; this.state = 'ready'; this._err('version'); return; }
+      }
       catch { keptFailed(); return; }
     } else await Promise.all([wait, !here && keptAt ? null : freshFiles()]);   // (from a kept version, none of the site's own files are loaded)
     if (gone()) return;
@@ -506,7 +520,9 @@ export class Online {
 
   watch(code) {
     this.leaving = false; this.joining = null; this.asked = 'watch';
-    this.conn?.send({ t: 'watch', code });
+    // A kept page gets one attempt at the exact room. It cannot start another move.
+    this.followCode = P.mode === 'web' && !this.room && !keptAt ? code || '' : null;
+    this.conn?.send({ t: 'watch', code, follow: this.followCode != null || undefined });
   }
   create() { this.leaving = false; this.joining = null; this.asked = 'create'; this.conn?.send({ t: 'create', nearby: this.near.shows, name: roomNameOf(this.app.save) || undefined, party: this.party || undefined }); }
   find() { this.leaving = false; this.joining = null; this.asked = 'find'; this.conn?.send({ t: 'find', stay: stayHere.get() || undefined }); }
@@ -552,7 +568,7 @@ export class Online {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
     this.standBy(room);
     const prev = this.room, created = this.asked === 'create' && !this.party; this.room = room; this.asked = null; this.orFind = this.back = false;
-    if (prev?.code !== room.code || !!prev.watching !== !!room.watching) keepAddress(room.watching ? null : room.code);
+    if (prev?.code !== room.code || !!prev.watching !== !!room.watching) keepAddress(room.watching ? null : room.code, room.watching ? room.code : null);
     this.app.services?.refreshState();   // inside an app: the room it is told about (app.state)
     if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: room.watching ? 'watch' : this.joining ? 'join' : room.public ? 'find' : 'create', ...((this.joining || this.party) && this.joinedBy), members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = this.joinedBy = null;
@@ -711,7 +727,7 @@ export class Online {
         room = this.room;
         if (!current()) {
           A._wake(false); A._lockLandscape(false);
-          if (room) this.route(room); else this.show('online');
+          if (room) this.route(room); else if (P.multiplayerRestricted) this.menus.reset('main'); else this.show('online');
           return null;
         }
         // a file that arrived since we said hello can be from a newer deploy: never race on a mix (src/core/version.js)
@@ -1071,8 +1087,8 @@ export class Online {
           row.rename = M.btn('Change name', () => M.open('onlineName'), { cls: 'small' });
           row.acts.prepend(row.rename);
         }
-        if (card && !room.public) {
-          if (!name) { name = roomName(M, { row: row.el, save: this.app.save, send: n => { if (this.room && !this.room.public) this.conn?.send({ t: 'name', name: n }); } }); row.line.append(name.el); row.acts.prepend(name.btn); }
+        if (card && !room.public && !P.communicationRestricted) {
+          if (!name) { name = roomName(M, { row: row.el, save: this.app.save, send: n => { if (!P.communicationRestricted && this.room && !this.room.public) this.conn?.send({ t: 'name', name: n }); } }); row.line.append(name.el); row.acts.prepend(name.btn); }
           name.draw(handleName(m.handle));
         } else row.line.textContent = this.nameOf(m.id, room);
         const second = card ? (racer ? `${racer.name} · ${racer.title}` : room.public ? 'Random if you don’t pick' : 'No racer yet') : (racer ? racer.name : 'Choosing a racer') + (me ? ' (you)' : '') + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');

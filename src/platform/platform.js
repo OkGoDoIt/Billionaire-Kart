@@ -38,6 +38,9 @@ const download = (blob, name) => {
 
 const P = {
   native: !!shell,
+  // Screen Time applies before Game Center signs in. The app refreshes these on account and settings changes.
+  multiplayerRestricted: shell?.multiplayerRestricted === true,
+  communicationRestricted: shell?.communicationRestricted === true,
   /** 'bundled': this page runs from the device, inside an app. 'live': an app from before updates loaded the website. 'web': a browser. */
   mode: shell ? (shell.mode === 'bundled' ? 'bundled' : 'live') : 'web',
   platform: shell ? String(shell.platform || '') : 'web',

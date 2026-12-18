@@ -372,7 +372,7 @@ export class Menus {
     // a shared room link (?room=CODE) goes straight on into that room after this first tap
     // a friend's challenge (?c=ID, from a shared result's link) shows under the logo, and the tap goes to race it
     const A = this.app, coarse = matchMedia('(pointer: coarse)').matches;
-    const roomNow = () => { const code = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase(); return ROOM_RE.test(code) ? code : ''; };
+    const roomNow = () => { const code = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase(); return !P.multiplayerRestricted && ROOM_RE.test(code) ? code : ''; };
     const cid = new URLSearchParams(location.search).get('c');
     if (cid && !A.challengeAsk) A.challengeAsk = loadChallenge(cid);
     let challenge = null;
@@ -449,7 +449,7 @@ export class Menus {
       const n = A.input.phones?.ids().length || 0;
       controller.hidden = !A.canPair() && !n;
       controller.textContent = n ? (n === 1 ? '1 phone controller connected' : n + ' phone controllers connected') : mobile ? 'Phone controllers' : 'Pair a phone as a controller';
-      onlineBtn.hidden = !P.native && state !== 'ok' && state !== 'old';
+      onlineBtn.hidden = P.multiplayerRestricted || (!P.native && state !== 'ok' && state !== 'old');
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Friends, strangers, and CPUs';
       const nav = onlineBtn.closest('.main-nav');
       nav?.classList.toggle('no-online', onlineBtn.hidden);
@@ -543,7 +543,8 @@ export class Menus {
 
   s_phones() { return addPhoneScreen(this, h, PLAYER_COLORS); }
   s_join({ n, cup = null }) {
-    if (this.app.canPair()) return joinScreen(this, h, PLAYER_COLORS, { cup });   // phones can play too
+    // A returning touch player needs their seat even without the phone pairing server.
+    if (this.app.canPair() || (cup && hasTouchScreen() && P.display.using !== 'external')) return joinScreen(this, h, PLAYER_COLORS, { cup });
     const A = this.app, joined = [];
     const on = () => { A.flow.devices = joined.slice(); if (cup) A.resumeCup(cup); else this.open('racers', { player: 0 }); };   // a cup that goes on has its racers
     const list = h('div', { class: 'join-list' });
@@ -569,7 +570,7 @@ export class Menus {
         const d = dev;
         if (joined.includes(d) || joined.length >= n) { if (joined.length === n) on(); return true; }
         joined.push(d); A.audio?.ui('select'); draw();
-        if (joined.length === n) setTimeout(() => { if (this.screen?.spec.name === 'join') on(); }, 500);
+        if (joined.length === n) setTimeout(() => { if (this.screen?.el === el && this.screen.spec.name === 'join') on(); }, 500);
         return true;
       },
     };
@@ -870,6 +871,8 @@ export class Menus {
     // touch settings only where there is a touch screen (inside an app, the app says: never on a TV, a Deck only once touched)
     // and not while the phone's game plays on a TV, where a controller drives it; moving between the two redraws this screen
     const using = P.display.using, onoff = [[true, 'On'], [false, 'Off']], touch = touchHere();
+    const session = A.attract ? null : A.session;
+    const touchSteering = using !== 'external' && (session ? !!session.touch : hasTouchScreen());
     const pct = v => Math.round(v * 100) + '%';
     const offs = [];   // listeners to drop when Options closes
     // full screen is a row like the others; it follows the browser's own state (or the app window's), since Esc, F11, and
@@ -913,9 +916,10 @@ export class Menus {
       return row;
     };
     /* the App Store's edition: the switch for play statistics, which starts on */
+    const erase = (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, hidden: !hasOnlineData(), onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…')));
     const statsRow = () => {
       const val = h('b', {}, sharing() ? 'On' : 'Off');
-      return h('button', { class: 'opt', 'data-f': true, 'aria-pressed': String(sharing()), onclick: e => { A.shareStatistics(!sharing()); e.currentTarget.setAttribute('aria-pressed', String(sharing())); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
+      return h('button', { class: 'opt', 'data-f': true, 'aria-pressed': String(sharing()), onclick: e => { A.shareStatistics(!sharing()); if (erase) erase.hidden = !hasOnlineData(); e.currentTarget.setAttribute('aria-pressed', String(sharing())); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
     };
     const store = P.edition === 'store';
     // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
@@ -932,12 +936,13 @@ export class Menus {
           cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
           P.has('externalDisplay') && tvRow, P.fullscreen.supported && fullScreenRow(), cycle('Camera shake', 'shake', onoff))),
       h('div', { class: 'opt-column' },
-        group('wheel', 'Driving', keyRow, padRow, vibRow, tricksRow, cycle('Steering assist', 'smartSteer', onoff),
+        group('wheel', 'Driving', keyRow, padRow, vibRow, tricksRow,
+          session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
           touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
           touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
         group('info', 'Game', newVersionRow(A, offs), installRow(), store && statsRow(),
           // Only where there is something to delete, and not from a race's pause menu.
-          hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
+          erase,
           P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support'), detailsRow(A)))));
     // a controller connecting or leaving, a first key press, or a TV attached or detached redraws those rows in place
     offs.push(this._onHeld(live), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));

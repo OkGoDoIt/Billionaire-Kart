@@ -26,7 +26,7 @@ public static class RoomView
             cc = r.Rules.Cc,
             level = Wire.Name(r.Rules.Level),
             cpus = r.Rules.Cpus,
-            pick = "vote",   // older clients still read this field
+            pick = r.HostPicks ? "host" : "vote",
             nearby = !r.IsPublic && r.Rules.Nearby,
         },
         members = r.Members.Select(m => new

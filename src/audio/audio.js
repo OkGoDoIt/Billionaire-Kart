@@ -143,14 +143,16 @@ export class AudioEngine {
       category stops whatever else is playing, so beside the player's own music it is "ambient" after all. */
   _playbackSession() {
     try {
+      if (this.asleep || P.audioHeld) return;
       const type = this.others ? 'ambient' : 'playback';
       if (navigator.audioSession) { if (navigator.audioSession.type !== type) navigator.audioSession.type = type; return; }
-      if (this.sessionSet) return;
-      const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      if (!apple) { this.sessionSet = true; return; }
+      // On older WebKit the silent loop itself takes over playback, even with the music gain at zero.
+      if (this.others) { this.silent?.pause(); return; }
+      this.legacyApple ??= /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (!this.legacyApple || (this.silent && !this.silent.paused)) return;
       const a = this.silent || (this.silent = Object.assign(document.createElement('audio'), { loop: true, preload: 'auto', src: SILENT_WAV }));
       a.setAttribute('playsinline', ''); a.setAttribute('x-webkit-airplay', 'deny');
-      a.play().then(() => { this.sessionSet = true; }).catch(() => {});   // refused outside a gesture: the next one tries again
+      a.play().catch(() => {});   // refused outside a gesture: the next one tries again
     } catch { /* not supported here */ }
   }
   /** One silent sample, started inside the gesture: older iPhones only start the clock once something has played. */
@@ -162,11 +164,11 @@ export class AudioEngine {
     if (P.audioHeld) return;
     if (!this.ctx && P.platform === 'android') return this.unlock();
     this.asleep = false;
+    if (this.ctx) this._playbackSession();
     if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {});
-    this.silent?.play?.().catch(() => {});
   }
   /** The tab went to the background: stop making sound until it is back. */
-  suspend() { this.asleep = true; this.stopRouteCues(); if (this.ctx?.state === 'running') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
+  suspend() { this.asleep = true; this.stopRouteCues(); if (this.ctx?.state === 'running' || this.ctx?.state === 'interrupted') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
   get t() { return this.ctx.currentTime; }
   setVolumes(music, sfx, immediate = false) {
     this.vol.music = music; this.vol.sfx = sfx;

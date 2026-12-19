@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { RACERS } from '../src/content/racers.js';
 import { TRACKS } from '../src/content/tracks.js';
+import { results as licenses } from './quiz-copy.mjs';
 import { ITEMS } from '../src/race/items.js';
 import { takeSlot } from './slot.mjs';
 
@@ -40,8 +41,8 @@ const ok = (cond, msg) => { if (cond) console.log('ok   ' + msg); else { fails++
       !c.exclude && c['/'] === '/play' && c['?']?.race === '?*' && c['?'].quick === '1')), 'both app associations cover the race links');
 
   const originals = Object.getOwnPropertyDescriptors(globalThis);
-  async function tap(getInstalledRelatedApps, extra = {}, userAgent = 'Android') {
-    const link = Object.assign(new EventTarget(), { href, dataset: { race } });
+  async function tap(getInstalledRelatedApps, extra = {}, userAgent = 'Android', url = href) {
+    const link = Object.assign(new EventTarget(), { href: url, dataset: { race } });
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, getInstalledRelatedApps } });
     globalThis.location = { host, origin };
     globalThis.document = { querySelectorAll: () => [link] };
@@ -53,6 +54,9 @@ const ok = (cond, msg) => { if (cond) console.log('ok   ' + msg); else { fails++
     const installed = async () => [{ platform: 'play', id }];
     ok(await tap(installed) === `intent://${host}/play?race=${race}#Intent;scheme=https;package=${id};S.browser_fallback_url=${encodeURIComponent(href)};end`,
       'an installed Android game gets the track picker and falls back to the same guided web race');
+    const pick = `${origin}/play?race=${race}&racer=cook&quick=1`;
+    ok(await tap(installed, {}, 'Android', pick) === `intent://${host}/play?race=${race}&racer=cook#Intent;scheme=https;package=${id};S.browser_fallback_url=${encodeURIComponent(pick)};end`,
+      'the installed app and the web fallback both keep the chosen driver');
     for (const [key, value] of Object.entries({ ctrlKey: true, metaKey: true, shiftKey: true, altKey: true, button: 1 }))
       ok(await tap(installed, { [key]: value }) === href, `the browser keeps modified clicks (${key})`);
     const others = async () => [{ platform: 'webapp', id }, { platform: 'play', id: 'other' }];
@@ -236,15 +240,29 @@ try {
     await ctx.close();
   }
 
-  // A course name leads to a readable guide. Sharing the race itself must still
-  // take the other route (/t/), and the guide must offer the same playable track.
+  // The card itself races. The separate guide and share controls must still
+  // lead to the guide and the public picker link, even over the stretched link.
   {
     const { page, ctx, errors } = await open('/', { size: [390, 744], touch: true, calm: true });
-    const routes = await page.locator('.track').evaluateAll(cards => cards.map(card => [
-      card.querySelector('h4 a')?.pathname, new URL(card.querySelector('.track-share').dataset.url).pathname,
-    ]));
-    ok(TRACKS.every(({ id }) => routes.some(([guide, share]) => guide === '/tracks/' + id + '/' && share === '/t/' + id + '/')), 'every track offers a separate guide and race link');
-    await page.locator('#track-bliss-hills h4 a').tap();
+    const routes = await page.locator('.track').evaluateAll(cards => cards.map(card => {
+      const id = card.id.slice('track-'.length), race = card.querySelector('.go');
+      return race.pathname === '/play' && race.search === '?race=' + id + '&quick=1' &&
+        card.querySelector('.guide-link')?.pathname === '/tracks/' + id + '/' &&
+        new URL(card.querySelector('.track-share').dataset.url).pathname === '/t/' + id + '/';
+    }));
+    ok(routes.length === TRACKS.length && routes.every(Boolean), 'every track has its own guided race, guide, and share link');
+    const picks = await page.locator('.racer').evaluateAll(cards => cards.map(a => [a.id, a.pathname, a.search]));
+    ok(licenses.every(({ id, track }) => picks.some(([card, path, query]) => card === 'racer-' + id && path === '/play' &&
+      query === '?race=' + track + '&racer=' + id + '&quick=1')), 'each racer card starts on the course from that driver’s license');
+    const card = page.locator('#track-bliss-hills');
+    await card.evaluate(c => c.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const targets = await card.evaluate(c => ['.film', 'h4', '.about p', '.go', '.guide-link', '.track-share', '.film button'].map(sel => {
+      const rect = c.querySelector(sel).getBoundingClientRect();
+      const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('a,button');
+      return target === c.querySelector(['.film', 'h4', '.about p'].includes(sel) ? '.go' : sel);
+    }));
+    ok(targets.every(Boolean), 'the artwork, name, and description race without covering the other controls');
+    await card.locator('.guide-link').tap();
     await page.waitForURL('**/tracks/bliss-hills/');
     await page.waitForFunction(() => document.querySelector('link[rel=prefetch][href$="/assets/backdrops/bliss-hills.webp"]') ||
       performance.getEntriesByType('resource').some(r => r.name.endsWith('/assets/backdrops/bliss-hills.webp')));
@@ -275,17 +293,19 @@ try {
       dispatchEvent(Object.assign(new Event('devicemotion'), { rotationRate: { beta: 0 } }));
       return BK.app.flickReady() && !window.prompted;
     }), 'an existing sensor grant starts tricks without asking again');
-    await page.locator('.quick-menu').tap();
+    const leave = page.getByRole('button', { name: /Main menu/i });
+    ok(await leave.evaluate(b => !b.getAnimations({ subtree: true }).length), 'the grid exit stays still with reduced motion');
+    await leave.tap();
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 60000 });
     ok(await page.evaluate(() => !window.prompted && !BK.app.flow.quick && !BK.app.save.settings.touchSteer) && !errors.length,
       'the grid exit returns to the main menu without a permission prompt or changing saved controls');
     await ctx.close();
   }
 
-  // Run the actual race to the finish with an AI at the wheel. This browser
-  // has never raced before, and its embedder won't let it poll controllers.
+  // Demis on Bliss Hills would be Bill if the chosen driver got lost.
+  // Run through the podium with an AI at the wheel and gamepad access blocked.
   {
-    const { page, ctx, errors } = await open('/play?race=bliss-hills&quick=1', {
+    const { page, ctx, errors } = await open('/', {
       size: [390, 844], touch: true, ua: IPHONE, init: () => {
         Object.defineProperty(navigator, 'getGamepads', { value() { throw new DOMException('Blocked', 'SecurityError'); } });
         window.prompted = false;
@@ -293,12 +313,32 @@ try {
         DeviceMotionEvent.requestPermission = Element.prototype.requestFullscreen = async () => { window.prompted = true; return 'denied'; };
       },
     });
+    await page.locator('#racer-demis').tap();
+    await page.waitForFunction(() => window.BK?.app?.session?.config.quick && !BK.app.staging, null, { timeout: 90000 });
+    ok(await page.evaluate(() => {
+      const s = BK.app.session;
+      return s.phase === 'countdown' && s.quickMenu && !BK.app.menus.visible && !location.search &&
+        s.config.trackId === 'bliss-hills' && s.race.players[0].racer.id === 'demis' &&
+        new Set(s.race.karts.map(k => k.racer.id)).size === 8;
+    }), 'a lineup tap starts the selected driver at the lights with seven distinct rivals');
+    await page.waitForFunction(() => BK.race.time > .25);
+    ok(await page.evaluate(() => {
+      const app = BK.app, button = app.session.quickMenu;
+      if (!button) return false;
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const reachable = () => button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      const playing = reachable();
+      app.pause();
+      const covered = !reachable();
+      app.resume();
+      return playing && covered && reachable() && height >= 44;
+    }), 'the menu is tappable after GO and yields to pause until the driver resumes');
     await page.waitForFunction(() => window.BK?.app?.session?.race?.time > 3, null, { timeout: 90000 });
     ok(await page.evaluate(() => {
       const s = BK.app.session;
       return !window.prompted && !BK.app.input.motion.enabled && !s.quickMenu && s.guides[0].card.offsetHeight > 0 &&
         !document.querySelector('.install-overlay') && !BK.app.menus.visible;
-    }), 'the way out stays through GO, and instructions stay until a new driver moves');
+    }), 'the menu clears the road, and instructions stay until a new driver moves');
     await page.evaluate(async () => {
       const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js');
       const race = BK.app.session.race, pilot = new AIDriver(race.players[0], 'easy', makeRng(99));
@@ -316,7 +356,14 @@ try {
     await page.locator('.install-play').tap();
     await finish.locator('[data-command=next]').tap();
     await page.waitForFunction(() => BK.app.session?.config.trackId === 'crypto-cove' && !BK.app.staging, null, { timeout: 60000 });
-    ok(await page.evaluate(() => BK.app.flow.quick && !window.prompted) && !errors.length, 'install help returns to the podium and the next course starts directly');
+    ok(await page.evaluate(() => BK.app.flow.quick && BK.race.players[0].racer.id === 'demis' && !window.prompted) && !errors.length,
+      'install help returns to the podium and the next course keeps the selected driver');
+    const menu = page.getByRole('button', { name: /Main menu/i });
+    await menu.waitFor();
+    await menu.press('Space');
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main');
+    ok(await page.evaluate(() => !BK.app.flow.quick && !BK.app.flow.pickedRacer) && !errors.length,
+      'Space activates the focused shortcut and clears the lineup pick');
     await ctx.close();
   }
 
@@ -364,6 +411,8 @@ try {
     await saver.page.locator('.cover').evaluate(i => i.decode());
     ok(!trips.some(p => p.endsWith('.mp4') || p.endsWith('bridge-wide.webp')) && trips.filter(p => p.includes('/cover-')).length === 1,
       'data saving gets one sized picture without downloading the film');
+    await saver.page.locator('#racer-elon').focus();
+    ok(!trips.some(p => p === '/play' || p.includes('/backdrops/')), 'data saving also skips race prefetch on a driver card');
     await saver.page.locator('.hero-pause').tap();
     ok(await until(saver.page, s => s.on), 'a tap still plays the film with data saving on');
     await saver.ctx.close();
@@ -372,6 +421,12 @@ try {
     const racer = c.page.locator('.racer').first();
     await racer.hover();
     ok(await racer.evaluate(el => [...el.querySelectorAll('img')].every(i => getComputedStyle(i).transform === 'none')), 'hover leaves the artwork still with reduced motion');
+    const elon = c.page.locator('#racer-elon');
+    await elon.focus();
+    ok(await elon.evaluate(a => {
+      const files = [...document.querySelectorAll('link[rel=prefetch]')].map(link => link.href);
+      return files.includes(a.href) && files.filter(url => url.endsWith('/assets/backdrops/mars-colony.webp')).length === 1;
+    }), 'focusing a driver fetches that race and its panorama once');
     const item = c.page.locator('.pickup').first();
     await item.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const positions = () => c.page.locator('.pickup').evaluateAll(icons => icons.flatMap(icon => {
@@ -450,6 +505,7 @@ try {
     ['progress arriving from the old address', '/#moved=' + Buffer.from(JSON.stringify({ 'billionaire-kart-v2': JSON.stringify({ stats: { races: 7 } }) })).toString('base64url')],
     ['an invitation', '/?room=BCDF'], ['a challenge', '/?c=Abcdefghij12'],
     ['an invitation with an old course attached', '/play?room=BCDF&race=apple-park&quick=1'],
+    ['an invitation with a driver attached', '/play?room=BCDF&race=apple-park&racer=cook&quick=1'],
   ]) {
     const { ctx, page, errors } = await open(path, more);
     const title = () => page.evaluate(() => document.title);
@@ -465,10 +521,11 @@ try {
     } });
     const ready = await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'racers' && BK.app.flow.track === 'davos', null, { timeout: 90000 }).then(() => true, () => false);
     ok(ready, 'sharing a track opens the driver picker on that course');
-    await page.evaluate(() => window.launch({ targetURL: location.origin + '/play?race=apple-park&quick=1' }));
+    await page.evaluate(() => window.launch({ targetURL: location.origin + '/play?race=apple-park&racer=cook&quick=1' }));
     await page.waitForFunction(() => BK.app.flow.track === 'apple-park');
-    ok(await page.evaluate(() => !BK.app.flow.quick && BK.app.menus.screen?.spec.name === 'racers'),
-      'a returning installed web app accepts a second course at the driver picker');
+    ok(await page.evaluate(() => !BK.app.flow.quick && BK.app.menus.screen?.spec.name === 'racers' &&
+      document.querySelector('.racer-tile.sel span')?.textContent === 'Cook'),
+      'a returning installed web app opens the picker with the requested course and driver');
     await ctx.close();
   }
   {

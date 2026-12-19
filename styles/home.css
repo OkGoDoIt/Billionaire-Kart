@@ -199,17 +199,25 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
 }
 
 /* ---------- tracks ---------- */
-/* Keep the racing line clear while the full preview remains tappable. */
-.track .film button { place-items: end start; padding: clamp(12px, 1.25vw, 20px); }
+/* Stretch Race it over the card. Keep the film toggle, guide, and share
+   above the link, even while the film is playing. */
+.track { position: relative; isolation: isolate; }
+.track .go::before { content: ""; position: absolute; inset: 0; }
+.track .btn.go:is(:hover, :active) { transform: none; } /* keep the card as the containing block */
+.track .guide-link, .track-share { z-index: 1; }
+.track .film button { inset: auto auto clamp(12px, 1.25vw, 20px) clamp(12px, 1.25vw, 20px); width: auto; border-radius: 50%; }
+.track .film button:focus-visible { outline-offset: 2px; }
+.track .film.wanted button i { opacity: 1; }
+.track .film button[aria-pressed="true"] i::after { width: 6px; height: 18px; margin: 0; border: solid var(--ink); border-width: 0 5px; }
 .track .film button i { width: 48px; height: 48px; border: 3px solid var(--ink); background: #fff; }
 .track .film button i::after { border-left-width: 15px; border-block-width: 9px; margin-left: 4px; }
 .home main > .tracks { background: radial-gradient(ellipse 110% 720px at 10% 430px, #183c8a, transparent); }
 .tracks > h2 { max-width: 15em; }
 .field-trip { text-align: center; line-height: 1.45; margin-top: 18px; }
 .field-trip a { display: inline-block; color: var(--mint); font-size: clamp(20px, 2vw, 26px); font-weight: 600; padding: 6px; }
-.to-guide { display: inline-flex; align-items: center; text-decoration: none; }
-.to-guide::after { content: ""; flex: none; width: .39em; height: .39em; margin: 0 .12em .13em .22em; border-block-start: .13em solid var(--cc); border-inline-end: .13em solid var(--cc); transform: rotate(45deg); }
-.to-guide:hover, .to-guide:focus-visible { color: var(--cc); }
+.track h4 { display: flex; align-items: center; }
+.track h4::after { content: ""; flex: none; width: .39em; height: .39em; margin: 0 .12em .13em .22em; border-block-start: .13em solid var(--cc); border-inline-end: .13em solid var(--cc); transform: rotate(45deg); }
+.track:has(.go:is(:hover, :focus-visible)) h4 { color: var(--cc); }
 .home main > section > h2 { position: relative; isolation: isolate; text-shadow: 0 .07em #091334; }
 .home main > section > h2::after {
   content: ""; position: absolute; right: 0; top: 0; width: 33%; height: 1em; z-index: -1;

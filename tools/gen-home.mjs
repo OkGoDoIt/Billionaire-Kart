@@ -8,6 +8,7 @@ import { readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { courses } from './course-data.mjs';
+import { results as licenses } from './quiz-copy.mjs';
 import { trackCopy } from './track-copy.mjs';
 import { RACERS } from '../src/content/racers.js';
 import { TRACKS, TRACK_BY_ID } from '../src/content/tracks.js';
@@ -76,17 +77,23 @@ const DESC = `Serve your friends subpoenas at full speed. A free parody kart rac
 // Scale the traced 320 px outlines to the responsive image box.
 const clips = grid.filter(r => portraitClips[r.id]).map(r =>
   `<clipPath id="portrait-${r.id}" clipPathUnits="objectBoundingBox"><path transform="scale(.003125)" d="${portraitClips[r.id]}"/></clipPath>`).join('\n');
-const racer = (r, i) => `
-<li><a class="racer" id="racer-${r.id}" href="play?racer=${r.id}" style="--rc:${hex(r.color)}">
+// Use the same home course as the driver's license. Generate real links so
+// the browser and installed apps both receive the exact pick.
+const racer = (r, i) => {
+  const course = TRACK_BY_ID[licenses.find(l => l.id === r.id)?.track];
+  if (!course) throw Error('Missing home course for ' + r.id);
+  return `
+<li><a class="racer" id="racer-${r.id}" data-race="${course.id}" href="play?race=${course.id}&amp;racer=${r.id}&amp;quick=1" aria-label="Race as ${esc(r.name)} on ${esc(course.name)}" style="--rc:${hex(r.color)}">
 <div class="driver-art"><img class="driver"${portraitClips[r.id] ? ` style="clip-path:url(#portrait-${r.id})"` : ''} src="${r.portrait}" width="320" height="320" alt=""${i < 4 ? '' : ' loading="lazy"'} decoding="async">
 <img class="kart" src="assets/site/kart-${r.id}.webp" width="${dims(r.id)[0]}" height="${dims(r.id)[1]}" alt="${esc(r.name)}’s kart"${i < 4 ? '' : ' loading="lazy"'} decoding="async"></div>
 <h3>${esc(r.name)}</h3><p class="title">${esc(r.title)}</p>
 <q>${esc(r.quote)}</q>
 </a></li>`;
+};
 const track = t => `
 <article class="track" id="track-${t.id}">
 <div class="film" data-film="assets/site/track-${t.id}.mp4"><img src="assets/site/track-${t.id}.webp" width="960" height="540" alt="Racing on ${esc(t.name)}" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of ${esc(t.name)}"><i></i></button></div>
-<div class="about"><div><h4><a class="to-guide" href="tracks/${t.id}/" aria-label="${esc(t.name)} track guide">${esc(t.name)}</a></h4><p>${esc(trackCopy(t))}</p><p class="record" hidden></p></div><div class="track-actions"><a class="btn go" data-race="${t.id}" href="play?race=${t.id}&amp;quick=1" aria-label="Race ${esc(t.name)}">Race it</a>
+<div class="about"><div><h4>${esc(t.name)}</h4><p>${esc(trackCopy(t))}</p><p class="record" hidden></p></div><div class="track-actions"><a class="btn go" data-race="${t.id}" href="play?race=${t.id}&amp;quick=1" aria-label="Race ${esc(t.name)}">Race it</a>
 <a class="btn guide-link" href="tracks/${t.id}/" aria-label="Open the ${esc(t.name)} guide"><span>Track </span>guide</a>
 <span role="status"></span><button class="track-share" type="button" title="Share ${esc(t.name)}" data-url="${ORIGIN}/t/${t.id}/" aria-label="Share ${esc(t.name)}" disabled><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></svg></button></div></div>
 </article>`;

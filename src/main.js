@@ -5,7 +5,7 @@
      ?view=kart&r=elon,sam is a turntable of kart models
      ?debug=audio shows the state of the sound engine in a corner (for checking phones)
      ?go=<place> (src/platform/go.js), ?race=<track>, ?racer=<id>, ?get=app are the links into the game from the website and the apps
-     ?race=<track>&quick=1 starts a guided web race at the lights
+     ?race=<track>&quick=1 starts a guided web race at the lights, optionally as &racer=<id>
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
 import { App, FEATURED_TRACKS } from './game/app.js';
@@ -62,16 +62,16 @@ if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k =>
   history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
 }
 const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
-// Only a standalone website course link skips the picker. Never take over
+// A stale driver link should open the picker instead of racing as someone else. Never take over
 // another destination (a room, challenge, version handoff, or native app link).
 const race = TRACKS.find(t => t.id === q.get('race')), racer = RACERS.find(r => r.id === q.get('racer'));
 const otherDestination = go || ['room', 'c', 'get', 'app'].some(k => q.has(k)) || location.hash.startsWith('#moved=');
-const quick = P.mode === 'web' && toTitle && !keptAt && !otherDestination && !!race && !q.has('racer') && q.get('quick') === '1';
+const quick = P.mode === 'web' && toTitle && !keptAt && !otherDestination && !!race && (!q.has('racer') || !!racer) && q.get('quick') === '1';
 // the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest).
 // A previous visit can leave a track in storage that this edition only shows when selected.
 const firstTrack = quick ? race.id : q.get('track') || (toTitle && FEATURED_TRACKS.find(t => t.id === boot.track)?.id) || FEATURED_TRACKS[0].id;
 const rng = makeRng(Date.now() & 0xffff);
-const firstGrid = quick ? quickGrid(race.id, rng) : toTitle ? rng.shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
+const firstGrid = quick ? quickGrid(race.id, rng, racer?.id) : toTitle ? rng.shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
   document.fonts.load('40px "Luckiest Guy"').catch(() => {}),
   document.fonts.load('600 20px "Fredoka"').catch(() => {}),
@@ -158,7 +158,7 @@ if (q.get('view') === 'kart') {
 } else {
   // Keep the opening art behind the menu on a cold GPU. No intervening still of a different track.
   const preview = P.native && ['phone', 'tablet'].includes(P.form) && gfx.preview('assets/bridge-wide.webp');
-  const up = quick ? app.startQuick(firstTrack, firstGrid) : app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
+  const up = quick ? app.startQuick(firstTrack, firstGrid, racer?.id) : app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
   const title = app.menus.screen;
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
   if (preview) {

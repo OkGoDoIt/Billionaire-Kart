@@ -63,16 +63,51 @@
 .quick-menu {
   position: absolute; z-index: 6; pointer-events: auto; cursor: pointer;
   top: calc(var(--safe-t) + clamp(8px, 2.4vh, 24px)); left: calc((100% + var(--safe-l) - var(--safe-r)) / 2);
-  transform: translateX(-50%); min-height: 44px; padding: .56em .95em .36em;
-  font: clamp(17px, min(3.1vw, 3.4vh), 28px)/1 var(--display); letter-spacing: .02em;
-  color: var(--ink); background: linear-gradient(#fff, #e2edff); border: .17em solid var(--ink); border-radius: .8em;
-  box-shadow: var(--button-bevel), 0 .2em 0 #080e25aa;
+  translate: -50% 0; display: flex; align-items: center; gap: .43em; min-height: 44px;
+  font: clamp(17px, min(3.1vw, 3.65vh), 32px)/1 var(--display); white-space: nowrap;
+  text-align: left; padding: .33em .56em .38em .15em; color: white;
+  background: var(--surface); border-radius: 2em; border: .11em solid white;
+  box-shadow: 0 0 0 .105em var(--ink), 0 .22em 0 var(--ink);
 }
-.quick-menu:active { transform: translate(-50%, 2px); }
-.quick-menu:focus-visible, .quick-menu:hover { background: var(--gold); }
+.quick-menu span { padding-top: .12em; letter-spacing: .025em; }
+.quick-menu small { display: block; color: var(--gold); font: 600 .67em/1.06 var(--body); letter-spacing: .01em; }
+.quick-menu i { display: flex; padding-left: .86em; }
+.quick-menu img { width: 1.86em; height: 1.86em; border-radius: 50%; background: var(--sky); border: .1em solid #fff; box-shadow: 0 0 0 .09em var(--ink); margin-left: -.8em; }
+.quick-menu img:nth-child(2) { background: var(--hot); }
+.quick-menu img:last-child { background: var(--gold); }
+.quick-menu svg { width: 1.24em; height: 1.24em; padding: .19em; border-radius: 50%; background: var(--gold); color: var(--ink); }
+.quick-menu:is(:hover,:focus-visible) { border-color: var(--gold); }
+.quick-menu:focus-visible { outline: .12em solid white; outline-offset: .13em; }
+.quick-menu:active { translate: -50% 2px; }
+.quick-menu:not(.show,.out) { visibility: hidden; }
+/* Pause the motion in place. Removing the button from layout would replay its entrance on resume. */
+.quick-menu[hidden] { display: flex; visibility: hidden; }
+.quick-menu[hidden], .quick-menu[hidden] img { animation-play-state: paused !important; }
 #ui:has(> .quick-menu) .hud > .hud-feed { visibility: hidden; }
 @media (orientation: portrait) {
-  .quick-menu { top: calc(var(--safe-t) + clamp(72px, 21vw, 136px)); }
+  /* The shortcut borrows the empty item slot. Give it back on the first pickup. */
+  #ui:has(> .quick-menu) .hud > .hud-item:not(.has) { visibility: hidden; }
+  #ui:has(.hud > .hud-item.has) > .quick-menu { visibility: hidden; }
+  .quick-menu {
+    top: calc(var(--safe-t) + clamp(64px, min(18vw, 12vh), 136px));
+    left: calc((100% + var(--safe-l) - var(--safe-r)) * .4); font-size: clamp(16px, min(4.55vw, 3.4vh), 30px);
+  }
+}
+@media (orientation: landscape) and (max-width: 620px) {
+  .quick-menu { left: calc((100% + var(--safe-l) - var(--safe-r)) * .52); }
+  .quick-menu img:first-child { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quick-menu.show { animation: quick-menu-pop .35s cubic-bezier(.2,.9,.32,1.52) both; }
+  .quick-menu.show img { animation: quick-portrait .33s .12s cubic-bezier(.2,.9,.32,1.4) both; }
+  .quick-menu.show img:nth-child(2) { animation-delay: .17s; }
+  .quick-menu.show img:last-child { animation-delay: .22s; }
+  .quick-menu.out img { animation: quick-tuck .17s ease-in both; }
+  .quick-menu.out { animation: quick-away .21s .10s ease-in both; }
+  @keyframes quick-tuck { to { transform: translateX(.8em) scale(.3); opacity: 0; } }
+  @keyframes quick-away { to { transform: translateY(-40%) scale(.8); opacity: 0; visibility: hidden; } }
+  @keyframes quick-menu-pop { from { transform: scale(.7); opacity: 0; } }
+  @keyframes quick-portrait { from { transform: translateX(.8em) scale(.3); opacity: 0; } }
 }
 /* The invisible warm-up copy of the warning must not hide the driving lesson. */
 .hint-card[hidden], .hud:has(> .hud-warn.show) .hint-card { display: none; }

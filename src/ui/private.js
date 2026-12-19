@@ -204,7 +204,7 @@ export function waitingStatus(O, room) {
 const CODE_LINES = [
   ['Bidding on a vowel.', 'Outbid. Consonants it is.'],
   ['Four letters to go.', 'The fifth got laid off.'],
-  ['Trying CASH.', 'The bank declined it.'],
+  ['Trying ROOM.', 'Both O’s sold out.'],
   ['Asking for VIP.', 'One letter short.'],
 ];
 

@@ -610,24 +610,28 @@ export class App {
 
   async goOnline(opts) {
     if (P.multiplayerRestricted && !opts?.controller) return;
-    if (!opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
-      await freshFiles(); location.reload(); return;
-    }
     // Import and CSS can stall on a first visit. The same tap owns the
     // deadline through welcome. A late import must never reopen a menu.
     const from = this.menus.screen, pending = this.openingOnline;
+    const reload = !opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt;
+    if (reload && pending?.reload && pending.from === from) return;
     const started = pending && pending.from === from ? pending.started : performance.now();
     const remaining = () => Math.max(1, Math.ceil(started + CONNECT_MS - performance.now()));
-    const request = this.openingOnline = { from, started };
+    const request = this.openingOnline = { from, started, reload };
     const stale = () => this.openingOnline !== request || this.menus.screen !== from || (P.multiplayerRestricted && !opts?.controller);
     let timeout, hint, clearHint;
-    const expired = new Promise((_, reject) => {
+    const expired = !reload && new Promise((_, reject) => {
       timeout = setTimeout(() => reject(new DOMException('Online', 'TimeoutError')), remaining());
     });
     if (!opts?.addPlayers) hint = setTimeout(() => {
-      if (!stale()) clearHint = this.menuNotice('Calling the race server…');
+      if (!stale()) clearHint = this.menuNotice(reload ? 'Updating the game…' : 'Calling the race server…');
     }, 500);
     try {
+      if (reload) {
+        await freshFiles();
+        if (!stale()) location.reload();
+        return;
+      }
       if (!this.online) {
         const { Online } = await Promise.race([import('../ui/online.js'), expired]);
         if (stale()) return;
@@ -652,8 +656,8 @@ export class App {
       if (stale()) return;
       if (!h?.ok || lastMove.get() === race) { lastMove.set(null); this.menuNotice('Can’t connect. Give it another spin.'); return; }
       this.menuNotice('Updating the game…');
-      lastMove.set(race); await freshFiles();
-      if (!stale()) location.replace(location.pathname + goQuery(opts));
+      await freshFiles();
+      if (!stale()) { lastMove.set(race); location.replace(location.pathname + goQuery(opts)); }
       return;
     } finally {
       clearTimeout(timeout); clearTimeout(hint); clearHint?.();

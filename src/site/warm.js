@@ -36,9 +36,11 @@ function panorama(track) {
 // around already has a smaller illustration, so leave this one until intent.
 export function aimToPlay(course, entry) {
   if (slow()) return;
-  // On the homepage the common files may already be coming in for a random
-  // title track. Fetch the exact game URL and scenery for this card as well.
-  warm(entry ? undefined : course);
+  // A guide only needs its own course. On the homepage WebKit uses fetch
+  // for the common files. Leave that batch to the film or timer so a quick
+  // tap doesn't start 140 requests just as the game takes over.
+  if (!entry) warm(course);
+  else if (prefetches) warm();
   once(splash);
   if (course && entry) {
     once(entry);

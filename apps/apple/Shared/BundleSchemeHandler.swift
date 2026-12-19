@@ -40,11 +40,12 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
         var path = url.path   // percent-decoded
         if path.isEmpty || url.hasDirectoryPath { path = (path.hasSuffix("/") ? path : path + "/") + "index.html" }
         let parts = path.split(separator: "/", omittingEmptySubsequences: true)
-        if parts.contains(where: { $0 == ".." || $0 == "." }) { return nil }
-        if let find = downloaded() { return find(parts.joined(separator: "/")) }
-        let file = parts.reduce(root) { $0.appendingPathComponent(String($1)) }.standardizedFileURL
-        guard file.path.hasPrefix(root.path + "/") else { return nil }
-        return file
+        guard !parts.isEmpty, !path.utf8.contains(0), !parts.contains(where: { $0 == ".." || $0 == "." }) else { return nil }
+        let relative = parts.joined(separator: "/")
+        if let find = downloaded() { return find(relative) }
+        // The root is already standardized and the components are relative. Tell Foundation
+        // this is a file so it needn't probe each ancestor during a burst of module loads.
+        return root.appendingPathComponent(relative, isDirectory: false)
     }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
@@ -78,20 +79,21 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
     /// Status, headers, and body for one request (runs off the main thread).
     func respond(url: URL, range: String?) -> (Int, [String: String], Data) {
-        var isDir: ObjCBool = false
-        guard let file = fileURL(for: url),
-              FileManager.default.fileExists(atPath: file.path, isDirectory: &isDir), !isDir.boolValue else {
+        func missing() -> (Int, [String: String], Data) {
             BKLog.say("bundle: 404 \(url.path)")
             let body = Data("Not found".utf8)
             return (404, ["Content-Type": "text/plain; charset=utf-8", "Content-Length": "\(body.count)",
                           "Cache-Control": "no-cache"], body)
         }
+        guard let file = fileURL(for: url) else { return missing() }
         // by the name asked for: a downloaded file is stored under its hash
         let name = url.path.isEmpty || url.hasDirectoryPath ? "index.html" : url.path
         var headers = ["Content-Type": BundleSchemeHandler.mimeType(for: name), "Cache-Control": "no-cache",
                        "Accept-Ranges": "bytes"]
-        let total = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
-        if let range, let (lo, hi) = BundleSchemeHandler.parseRange(range, total: total) {
+        if let range, let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
+           attributes[.type] as? FileAttributeType == .typeRegular,
+           let total = (attributes[.size] as? NSNumber)?.intValue,
+           let (lo, hi) = BundleSchemeHandler.parseRange(range, total: total) {
             guard lo <= hi, let fh = try? FileHandle(forReadingFrom: file) else {
                 headers["Content-Range"] = "bytes */\(total)"
                 headers["Content-Length"] = "0"
@@ -104,7 +106,7 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
             headers["Content-Length"] = "\(body.count)"
             return (206, headers, body)
         }
-        let body = (try? Data(contentsOf: file, options: .mappedIfSafe)) ?? Data()
+        guard let body = try? Data(contentsOf: file, options: .mappedIfSafe) else { return missing() }
         headers["Content-Length"] = "\(body.count)"
         return (200, headers, body)
     }

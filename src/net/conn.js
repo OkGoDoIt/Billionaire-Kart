@@ -1,7 +1,7 @@
 /* The connection to the game server (docs/online-protocol.md): hello, clock sync,
    text and binary dispatch, and reconnecting. Works in the browser and in Node:
    give it a transport factory, a function returning an object shaped like a
-   WebSocket ({ send(data), close(), onopen, onmessage(data), onclose }), plus an
+   WebSocket ({ send(data), close(), onopen, onmessage(data), onclose(reason, event) }), plus an
    optional clock and scheduler so tests can run it on simulated time.
 
      const conn = Conn.open({ build, race });    // browser: wss://<host>/ws
@@ -17,6 +17,7 @@ const DRIVING_MS = 2000;
    STALE_MS after that: no more snapshots go out, for they would only pile up and arrive as a backlog (and break the limit
    on frames). None by DRIVING_MS after the last word: someone else drives by now. None for GIVE_UP_MS: another socket. */
 const ASK_MS = 400, STALE_MS = 300, GIVE_UP_MS = 4000;
+const FAST_RETRY_MS = 100, FAST_COOLDOWN_MS = 10000;
 
 /** How far past what its round trip allows a clock sample may be, ms, before the estimate it contradicts is dropped. */
 const CLOCK_SLACK = 25;
@@ -35,7 +36,7 @@ export function webSocketTransport(url, protocols) {
     };
     ws.onopen = () => t.onopen?.();
     ws.onmessage = ev => t.onmessage?.(ev.data);
-    ws.onclose = ev => t.onclose?.(ev.reason);
+    ws.onclose = ev => t.onclose?.(ev.reason, ev);
     ws.onerror = () => {};   // onclose follows
     return t;
   };
@@ -45,7 +46,8 @@ export class Conn {
   /**
    * opts: { transport: () => transport, build, race (this copy's race version, src/core/version.js), move (which others it
    *         can load, src/core/server.js canMove), to (the room or the race it is headed for), clock: () => localMs, schedule: (fn, ms) => cancel,
-   *         clearName: () => bool (remove the old nickname on return), reconnect: bool (default true), pings: 8, pingEvery: 5000, openTimeout: OPEN_TIMEOUT }
+   *         clearName: () => bool (remove the old nickname on return), racing: () => bool (race on screen),
+   *         reconnect: bool (default true), pings: 8, pingEvery: 5000, openTimeout: OPEN_TIMEOUT }
    */
   constructor(opts) {
     this.opts = opts;
@@ -54,6 +56,7 @@ export class Conn {
     this.handlers = new Map();
     this.offset = 0; this.bestRtt = Infinity; this.synced = false;
     this.you = null; this.ready = false; this.closed = false; this.tries = 0;
+    this.fastAt = -Infinity;
     this.queue = [];          // text sent while not connected, flushed after welcome
     this.droveAt = -Infinity; // when a kart snapshot last went out
     this.heardAt = this.checkedAt = this.clock(); this.askedAt = null; this.lost = false;   // see alive()
@@ -121,14 +124,14 @@ export class Conn {
     const t = this.t;
     t.onopen = t.onmessage = t.onclose = null;
     t.close?.();
-    this._closed(t);
+    this._closed(t, null, { timeout: !this.closed });
   }
 
   _connect() {
     const t = this.t = this.opts.transport();
     t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', race: this.opts.race || '', move: this.opts.move, to: this.opts.to, clearName: this.opts.clearName?.() || undefined, drive: this.clock() - this.droveAt < DRIVING_MS }));
     t.onmessage = data => this._message(data);
-    t.onclose = why => this._closed(t, why);
+    t.onclose = (why, event) => this._closed(t, why, event);
     // a socket that neither opens nor fails (a proxy holding the upgrade) or is never welcomed is given up on, so
     // reconnecting carries on instead of waiting on it forever
     this.cancels.push(this.schedule(() => {
@@ -183,17 +186,26 @@ export class Conn {
     }, every);
   }
 
-  _closed(t, why) {
+  _closed(t, why, { code, wasClean, timeout = false } = {}) {
     if (t !== this.t) return;
+    t.onopen = t.onmessage = t.onclose = null;
     const was = this.ready;
     this.ready = false;
     // the same player has come in on another page or device: to come back by itself would throw that one out, and so on for ever
     if (why === 'replaced' && !this.closed) { this.close(); this.emit('replaced', {}); return; }
     for (const c of this.cancels) c(); this.cancels = [];
-    if (was) this.emit('close', {});
+    // Only the replacement check sees free-form text from the socket.
+    if (was) this.emit('close', {
+      code: Number.isInteger(code) && code >= 1000 && code < 5000 ? code : undefined,
+      clean: typeof wasClean === 'boolean' ? wasClean : undefined, timeout,
+    });
     if (this.closed || this.opts.reconnect === false) return;
-    // back off: 0.5 s, 1 s, 2 s, ... up to 10 s, with a little jitter so a room does not reconnect in lockstep
-    const wait = Math.min(10000, 500 * 2 ** this.tries++) * (0.8 + Math.random() * 0.4);
+    // A kart has only two seconds to return still driving. Shorten the first wait in a visible race,
+    // retaining jitter and the usual backoff for failed opens or another loss soon after a welcome.
+    const fast = was && this.opts.racing?.() && this.clock() - this.fastAt >= FAST_COOLDOWN_MS;
+    if (fast) this.fastAt = this.clock();
+    const wait = fast ? FAST_RETRY_MS * Math.random() : Math.min(10000, 500 * 2 ** this.tries) * (0.8 + Math.random() * 0.4);
+    this.tries++;
     this.cancels.push(this.schedule(() => { if (!this.closed) { this._connect(); this.emit('reconnect', { tries: this.tries }); } }, wait));
   }
 }

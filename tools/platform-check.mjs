@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms|nearby|words|navigation|w4b|ghosts] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|motion|menubar|away|title|rooms|nearby|words|navigation|w4b|ghosts] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -1181,6 +1181,27 @@ async function deviceCases() {
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), `device copy, ${what}: Back leaves it`);
     await clean(c, what);
   }
+  {
+    // A deploy can land between welcome and Find. The same shell ships on TestFlight and the App Store.
+    const c = await open({ shell: device({ store: 'appstore', caps: ['store', 'links'] }), route: fakes() });
+    const { page } = c;
+    await toMain(page);
+    await page.locator('.main-nav .btn.c4').click();
+    await page.locator('.ol-modes .c1').click();
+    const reject = () => page.evaluate(() => __socks.at(-1).onmessage({ data: JSON.stringify({ t: 'old', race: 'bbbbbbbbbbbbbb' }) }));
+    await reject();
+    ok(await state(page, 'store') && !/App Store/.test(await words(page)) && !(await updates(page)).length,
+      'a fixed Apple build can retry without being sent to the wrong store');
+    await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    ok(await state(page, 'ready') && await page.evaluate(() => __socks.length === 2 && __socks.every(s => s.sent.filter(m => m.t === 'find').length === 1)),
+      'after the deploy, Try again resumes matchmaking once');
+    await reject();
+    await page.locator('.ol-state').getByRole('button', { name: 'Back', exact: true }).click();
+    await page.locator('.main-nav .btn.c4').click();
+    ok(await state(page, 'ready') && await page.evaluate(() => !__socks.at(-1).sent.some(m => m.t === 'find')),
+      'Back cancels the pending search');
+    await clean(c, 'TestFlight version mismatch');
+  }
   // which other versions an app can load, as it tells the server: none for a store build, the site's own for one whose
   // shell only knows that, any for one that can fetch the kept ones too, and then it is asked for that one
   for (const [caps, move] of [[['store', 'links'], 'none'], [['store', 'links', 'updates'], 'site'], [['store', 'links', 'updates', 'updates.kept'], 'any']]) {
@@ -1672,6 +1693,7 @@ const cloud = async () => (await import('./platform-cases/apple-system.mjs')).ap
 const couch = async () => (await import('./platform-cases/couch.mjs')).couchCases(TOOLS);
 const android = async () => (await import('./platform-cases/android.mjs')).androidCases(TOOLS);
 try {
+  if (ONLY === 'motion') { await motionCases(); throw SKIP; }
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (!ONLY || ONLY === 'ghosts') { await ghostCases(); if (ONLY) throw SKIP; }
@@ -2906,6 +2928,94 @@ try {
       await clean(c, 'TV app with a keyboard');
     }
   }
+  // motion, as iOS gives it: only while the page is handling a tap, or a message from the app (__gesture here)
+  async function motionCases() {
+    const ios = () => {
+      const live = { devicemotion: new Set(), deviceorientation: new Set() };
+      window.__sensors = () => [live.devicemotion.size, live.deviceorientation.size].join();
+      for (const [method, change] of [['addEventListener', 'add'], ['removeEventListener', 'delete']]) {
+        const original = window[method];
+        window[method] = function (name, fn, ...rest) {
+          if (Object.hasOwn(live, name)) live[name][change](fn);
+          return original.call(window, name, fn, ...rest);
+        };
+      }
+      const ask = () => window.__gesture ? Promise.resolve('granted') : Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
+      for (const n of ['DeviceMotionEvent', 'DeviceOrientationEvent']) { window[n] ||= class extends Event {}; Object.defineProperty(window[n], 'requestPermission', { configurable: true, writable: true, value: ask }); }
+      for (const ev of ['touchend', 'click']) { addEventListener(ev, () => { window.__gesture = true; setTimeout(() => { window.__gesture = false; }); }, true); }
+    };
+    const state = page => page.evaluate(() => { const A = BK.app, S = A.save.settings; return { motion: A.input.motion.enabled, tilt: A.input.tilt.enabled, asked: S.motionAsked, flick: S.flickTrick, screen: A.menus.screen?.spec.name }; });
+    const race = async page => { await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.menus.reset('main'); A.startSingle('silicon-valley'); }); await wait(page, 300); return page.evaluate(() => BK.app.menus.screen?.spec.name ?? 'race'); };
+    const APP = { form: 'phone', caps: ['store', 'motionGranted', 'orientation', 'orientation.lock'] };
+    const told = await open({ phone: true, init: ios, shell: APP, local: { [KEY]: save({ settings: { tilt: true } }) } });
+    const before = await state(told.page);
+    await told.page.evaluate(() => { window.__gesture = true; window.__deliver({ v: 1, ev: 'motion.ask', data: {} }); }); await wait(told.page, 200);
+    const after = await state(told.page);
+    ok(!before.motion && before.asked && after.motion && after.tilt, 'motion: the app says the page may ask, and flicks and tilt work without a tap: ' + JSON.stringify(after));
+    ok(await told.page.evaluate(() => BK.app.flickChosen() && __sensors() === '0,0'), 'motion: a grant in the menus preserves the flick choice with both sensors idle');
+    ok(await race(told.page) !== 'flick', 'motion: no flick card in an app that grants it');
+    await told.page.waitForFunction(() => !BK.app.attract && !BK.app.staging && !!BK.app.session, null, { timeout: 90000 });
+    const cycle = await told.page.evaluate(() => {
+      const A = BK.app, { motion, tilt } = A.input;
+      window.__gesture = false;
+      const drive = () => {
+        const before = motion.seq;
+        dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 14, gamma: 14 }));
+        dispatchEvent(Object.assign(new Event('devicemotion'), { acceleration: { x: 20 } }));
+        return __sensors() === '1,1' && A.flickReady() && motion.seq === before + 1 && Math.abs(tilt.value) === 0.5;
+      };
+      const race = drive();
+      A.pause();
+      const paused = __sensors() === '0,0' && tilt.value === 0;
+      A.resume();
+      A.session.touch.sync(1 / 60);
+      const resumed = !A.input.touch.trick && drive();
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      const hidden = __sensors() === '0,0';
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+      if (A.session.paused) A.resume();
+      const visible = drive();
+      A.quitToMenu();
+      return { race, paused, resumed, hidden, visible, left: __sensors() === '0,0' };
+    });
+    ok(Object.values(cycle).every(Boolean), 'motion: race and resume read fresh flicks and tilt, pause and quit release both: ' + JSON.stringify(cycle));
+    await clean(told, 'motion, told by the app');
+    const tap = await open({ phone: true, init: ios, shell: APP });
+    await tap.page.touchscreen.tap(400, 200); await wait(tap.page, 300);
+    const t = await state(tap.page), kept = await native(tap.page, KEY);
+    ok(t.motion && !t.tilt && kept?.data.settings.motionAsked === true, 'motion: an app that says nothing gives it at the first tap, and has the save that an earlier build of it goes by');
+    ok(await tap.page.evaluate(async () => {
+      const { PadPhone } = await import('/src/pad/phone.js');
+      const phone = new PadPhone({ input: BK.app.input });
+      const counts = [__sensors()];
+      phone.drive(document.createElement('div')); counts.push(__sensors());
+      phone._game({ phase: 'race', paused: true }); counts.push(__sensors());
+      phone._game({ phase: 'race' }); counts.push(__sensors());
+      phone.dispose(); counts.push(__sensors());
+      return counts.join(' ') === '0,0 1,0 0,0 1,0 0,0';
+    }), 'motion: a phone controller listens while driving and releases the sensor on pause and exit');
+    await clean(tap, 'motion at the first tap');
+    const auto = await open({ phone: true, init: ios, shell: APP, local: { [KEY]: save({ settings: { flickTrick: false, motionAsked: true } }) } });
+    await auto.page.touchscreen.tap(400, 200); await wait(auto.page, 300);
+    const a = await state(auto.page);
+    ok(!a.motion && a.flick === false, 'motion: a player who chose Automatic keeps it');
+    await race(auto.page);
+    ok(await auto.page.evaluate(async () => {
+      const sample = () => dispatchEvent(Object.assign(new Event('devicemotion'), { acceleration: { x: 20 }, accelerationIncludingGravity: { x: 9, y: 1 } }));
+      sample(); await new Promise(resolve => setTimeout(resolve, 450)); sample();
+      return __sensors() === '1,0' && __posts.filter(m => m.cmd === 'screen.orientation').at(-1).args.lock === 'landscape' && !BK.app.input.motion.seq;
+    }), 'motion: Automatic still detects a sideways phone under rotation lock without firing a trick');
+    await clean(auto, 'motion, Automatic');
+    const web = await open({ phone: true, init: ios });
+    await web.page.evaluate(() => document.querySelector('.install-overlay')?.remove());
+    ok(await race(web.page) === 'flick' && !(await state(web.page)).asked, 'motion: a browser that asks keeps its card before the first race');
+    await web.page.locator('.flick .go').tap();
+    await web.page.waitForFunction(() => BK.app._racing);
+    ok(await web.page.evaluate(() => __sensors() === '1,0' && BK.app.input.motion.enabled), 'motion: a tap on the card grants access for the race');
+    await clean(web, 'motion in a browser');
+  }
   // 20. the review's fixes: the TV race hint, the game on a TV (Play on TV), typing is not a keyboard, the app's own
   //     landscape, and the pause card's device word
   {
@@ -3022,38 +3132,7 @@ try {
       await clean(c, 'typing is not a keyboard');
     }
     await titleCases();
-    // motion, as iOS gives it: only while the page is handling a tap, or a message from the app (__gesture here)
-    {
-      const ios = () => {
-        const ask = () => window.__gesture ? Promise.resolve('granted') : Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
-        for (const n of ['DeviceMotionEvent', 'DeviceOrientationEvent']) { window[n] ||= class extends Event {}; Object.defineProperty(window[n], 'requestPermission', { configurable: true, writable: true, value: ask }); }
-        for (const ev of ['touchend', 'click']) { addEventListener(ev, () => { window.__gesture = true; setTimeout(() => { window.__gesture = false; }); }, true); }
-      };
-      const state = page => page.evaluate(() => { const A = BK.app, S = A.save.settings; return { motion: A.input.motion.enabled, tilt: A.input.tilt.enabled, asked: S.motionAsked, flick: S.flickTrick, screen: A.menus.screen?.spec.name }; });
-      const race = async page => { await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.menus.reset('main'); A.startSingle('silicon-valley'); }); await wait(page, 300); return page.evaluate(() => BK.app.menus.screen?.spec.name ?? 'race'); };
-      const APP = { form: 'phone', caps: ['store', 'motionGranted'] };
-      const told = await open({ phone: true, init: ios, shell: APP, local: { [KEY]: save({ settings: { tilt: true } }) } });
-      const before = await state(told.page);
-      await told.page.evaluate(() => { window.__gesture = true; window.__deliver({ v: 1, ev: 'motion.ask', data: {} }); }); await wait(told.page, 200);
-      const after = await state(told.page);
-      ok(!before.motion && before.asked && after.motion && after.tilt, 'motion: the app says the page may ask, and flicks and tilt work without a tap: ' + JSON.stringify(after));
-      ok(await race(told.page) !== 'flick', 'motion: no flick card in an app that grants it');
-      await clean(told, 'motion, told by the app');
-      const tap = await open({ phone: true, init: ios, shell: APP });
-      await tap.page.touchscreen.tap(400, 200); await wait(tap.page, 300);
-      const t = await state(tap.page), kept = await native(tap.page, KEY);
-      ok(t.motion && !t.tilt && kept?.data.settings.motionAsked === true, 'motion: an app that says nothing gives it at the first tap, and has the save that an earlier build of it goes by');
-      await clean(tap, 'motion at the first tap');
-      const auto = await open({ phone: true, init: ios, shell: APP, local: { [KEY]: save({ settings: { flickTrick: false, motionAsked: true } }) } });
-      await auto.page.touchscreen.tap(400, 200); await wait(auto.page, 300);
-      const a = await state(auto.page);
-      ok(!a.motion && a.flick === false, 'motion: a player who chose Automatic keeps it');
-      await clean(auto, 'motion, Automatic');
-      const web = await open({ phone: true, init: ios });
-      await web.page.evaluate(() => document.querySelector('.install-overlay')?.remove());
-      ok(await race(web.page) === 'flick' && !(await state(web.page)).asked, 'motion: a browser that asks keeps its card before the first race');
-      await clean(web, 'motion in a browser');
-    }
+    await motionCases();
     // a race goes on either way up: a small screen held upright gets a reminder at the bottom that goes away, a larger one
     // nothing; and a phone held sideways under the system's rotation lock is turned by the app (gravity says how it is held)
     for (const [label, shell, screen, want] of [

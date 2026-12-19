@@ -64,12 +64,13 @@ public static partial class ReportData
             if (field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetDouble(out double n) && double.IsFinite(n))
             {
                 if (k is "ms" or "cc" or "lap" or "field" or "players" or "humans" or "after" or "back" or "again" or "lived" or "silent" or "gap"
-                    or "code" or "code_no" or "left_mb" or "warned" or "app_mb" or "since" or "peak_mb" or "step" or "cut" or "stack_count" or "branch_points") result[k] = n;
+                    or "code" or "left_mb" or "warned" or "app_mb" or "since" or "peak_mb" or "step" or "cut" or "stack_count" or "branch_points") result[k] = n;
+                if (k == "code_no" && field.Value.TryGetInt32(out var code) && code is >= 1000 and < 5000) result[k] = code;
                 continue;
             }
             if (field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
             {
-                if (k is "online" or "racing" or "tv" or "ok" or "in_room" or "lowPower" or "kept" or "away" or "low" or "attributed" or "per_thread") result[k] = field.Value.GetBoolean();
+                if (k is "online" or "racing" or "tv" or "ok" or "in_room" or "lowPower" or "kept" or "away" or "low" or "attributed" or "per_thread" or "clean" or "timeout") result[k] = field.Value.GetBoolean();
                 continue;
             }
             if (field.Value.ValueKind != JsonValueKind.String || field.Value.GetString() is not { Length: > 0 and <= 120 } s) continue;
@@ -160,9 +161,15 @@ public static partial class ReportData
     {
         if (name is not ("error" or "load_fail" or "app_problem")) return "{}";
         using var doc = JsonDocument.Parse(raw);
-        if (name == "app_problem" && doc.RootElement.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "exits")
+        var kind = name == "app_problem" && doc.RootElement.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+        if (kind == "exits")
             return JsonSerializer.Serialize(doc.RootElement.EnumerateObject().Where(p => p.Name is "kind" or "foreground" or "background" or "peak_mb" or "since" or "app_build").ToDictionary(p => p.Name, p => p.Value));
         var fields = doc.RootElement.EnumerateObject().Where(p => p.Name is "message" or "where" or "tag" or "src" or "kind" or "online");
-        return JsonSerializer.Serialize(fields.ToDictionary(p => p.Name, p => p.Value));
+        var summary = fields.ToDictionary(p => p.Name, p => p.Value);
+        // LoadController measures from the previous page's start, including time off screen.
+        if (kind == "reloaded" && doc.RootElement.TryGetProperty("ms", out var ms) && ms.ValueKind == JsonValueKind.Number &&
+            ms.TryGetInt64(out long age) && age is >= 0 and < 1_000_000_000_000)
+            summary["page_age_ms"] = ms;
+        return JsonSerializer.Serialize(summary);
     }
 }

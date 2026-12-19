@@ -16,8 +16,8 @@ export class Wipe {
     this.el = document.createElement('div');
     this.el.className = 'wipe'; this.el.setAttribute('aria-hidden', 'true');
     parent.appendChild(this.el);
-    this.cells = []; this.cols = 0; this.rows = 0;
-    this.anims = new Set();
+    this.diagonals = []; this.cols = 0; this.rows = 0;
+    this.anims = [];
     this.state = 'idle';           // idle | covering | covered | revealing
     this.gen = 0;                  // bumped whenever a cycle is superseded or cancelled
     this.pendingFn = null;         // the swap to run at full cover
@@ -37,34 +37,43 @@ export class Wipe {
   _build() {
     const cols = Math.max(10, Math.min(24, Math.round(innerWidth / 76)));
     const rows = Math.max(6, Math.min(16, Math.round(innerHeight / 76)));
-    if (cols === this.cols && rows === this.rows && this.cells.length) return;
+    if (cols === this.cols && rows === this.rows) return;
     this.cols = cols; this.rows = rows;
-    this.el.replaceChildren(); this.cells = [];
+    this.el.replaceChildren();
+    // Tiles on a diagonal share a clock and an angle, but each turns about its own center.
+    // Keep their original grid order and perspective with boxless groups.
+    this.diagonals = Array.from({ length: rows + cols - 1 }, () => {
+      const group = document.createElement('div');
+      group.style.display = 'contents';
+      return this.el.appendChild(group);
+    });
     this.el.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     this.el.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const cell = document.createElement('div');
       cell.className = 'wipe-cell ' + ((r + c) % 2 ? 'b' : 'a');
-      cell.dataset.d = r + c;
-      this.el.appendChild(cell); this.cells.push(cell);
+      cell.style.order = r * cols + c;
+      this.diagonals[r + c].appendChild(cell);
     }
   }
 
   _animate(cover, total) {
-    const D = this.cols + this.rows - 1, dur = total * 0.5, step = (total - dur) / Math.max(1, D - 1);
-    for (const cell of this.cells) {
-      const d = +cell.dataset.d, delay = (cover ? d : D - 1 - d) * step;
-      const a = cell.animate(
-        cover ? [{ transform: 'rotateX(90deg)' }, { transform: 'rotateX(0deg)' }]
-              : [{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(-90deg)' }],
-        { duration: dur, delay, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' });
-      this.anims.add(a); a.finished.then(() => this.anims.delete(a), () => this.anims.delete(a));
+    const duration = total / 2, last = this.diagonals.length - 1, step = duration / last;
+    const angles = cover ? ['90deg', '0deg'] : ['0deg', '-90deg'];
+    for (let d = 0; d <= last; d++) {
+      const group = this.diagonals[cover ? d : last - d];
+      const timing = { duration, delay: d * step, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' };
+      if (CSS.registerProperty) this.anims.push(group.animate({ '--wipe-angle': angles }, timing));
+      else {   // older browsers would jump between untyped values
+        const transform = angles.map(angle => 'rotateX(' + angle + ')');
+        for (const cell of group.children) this.anims.push(cell.animate({ transform }, timing));
+      }
     }
   }
-  _cancelAnims() { for (const a of this.anims) a.cancel(); this.anims.clear(); }
-  _snapCovered() { this._cancelAnims(); for (const cell of this.cells) cell.style.transform = 'rotateX(0deg)'; }
-  _unsnap() { for (const cell of this.cells) cell.style.transform = ''; }
-  _hide() { this._cancelAnims(); this._unsnap(); this.el.classList.remove('on'); }
+  // Even finished animations still hold their last frame until cancelled.
+  _cancelAnims() { for (const a of this.anims) a.cancel(); this.anims.length = 0; }
+  _snapCovered() { this._cancelAnims(); this.el.classList.add('covered'); }
+  _hide() { this._cancelAnims(); this.el.classList.remove('on', 'covered'); }
   _settle() { const w = this.waiters; this.waiters = []; for (const r of w) r(); }
 
   /**
@@ -102,7 +111,7 @@ export class Wipe {
       this.el.classList.add('on');
       this.state = 'covering'; this.pendingFn = fn;
       this._animate(true, cover);
-      this._later(() => { if (gen === this.gen && this.state === 'covering') { this.state = 'covered'; this._swapAndReveal(reveal); } }, cover + 30);
+      this._later(() => { if (gen === this.gen && this.state === 'covering') { this._snapCovered(); this.state = 'covered'; this._swapAndReveal(reveal); } }, cover + 30);
       // watchdog: whatever went wrong, the board comes down
       this._watch(gen, cover + reveal + 2500);
     });
@@ -135,7 +144,6 @@ export class Wipe {
     const gen = this.gen, reveal = this.revealMs;
     this.state = 'revealing';
     this.sound?.('reveal');
-    this._unsnap();
     this._animate(false, reveal);
     this._later(() => { if (gen === this.gen && this.state === 'revealing') { this._hide(); this.state = 'idle'; this._settle(); } }, reveal + 30);
   }

@@ -152,8 +152,11 @@ export class Input {
     this.tilt = { enabled: false, value: 0, available: false };
     // flick to trick: `seq` counts flicks; `dir` is the last one's spin (-1 left, 1 right, 0 flip)
     this.heldSideways = null; this._heldFor = 0; this.onHeld = null;   // how a phone is held, from its motion sensor (see _hold)
-    this.motion = { enabled: false, available: false, seq: 0, dir: 0, at: -1e9, peak: { turn: 0, twist: 0, jolt: 0 } };
+    this.motion = { enabled: false, available: false, tried: false, seq: 0, dir: 0, at: -1e9, peak: { turn: 0, twist: 0, jolt: 0 } };
     this._tiltHist = []; this._tiltHoldUntil = 0;
+    this._readTilt = e => this._onTilt(e);
+    this._readMotion = e => this._onMotion(e);
+    this.motionGranted = false; this.motionActive = false;
     this.onMenu = null;                    // (action, device) => void
     this.onSystemKey = null;               // (keydown event) => void, a key pressed with Cmd held
     this.onAnyInput = null;                // first interaction (to unlock audio)
@@ -427,6 +430,37 @@ export class Input {
     if ((dev === 'any' || dev === 'touch') && this.touch.active && navigator.vibrate && strong > 0.5 && !has('haptics')) { try { navigator.vibrate(Math.min(60, ms / 3)); } catch { /* ignore */ } }
   }
 
+  /** Permission may arrive on a tap or from the app even while a menu is up.
+      Keep the grant, but only subscribe while playing. A race can need gravity
+      for rotation lock even when tricks are automatic. */
+  setMotionActive(active, followHold = false) {
+    this.motionActive = active;
+    this._followHold = followHold;
+    this._syncSensors();
+  }
+  _syncSensors() {
+    if (this.motionActive && this.motionGranted && (this.motion.enabled || this._followHold)) {
+      addEventListener('devicemotion', this._readMotion);
+      this.motion.tried = true;
+    } else {
+      removeEventListener('devicemotion', this._readMotion);
+      this._heldFor = 0; this.motion.at = -1e9;
+    }
+    if (this.motionActive && this.tilt.enabled) addEventListener('deviceorientation', this._readTilt);
+    else {
+      removeEventListener('deviceorientation', this._readTilt);
+      this.tilt.value = 0; this._tiltHist.length = 0; this._tiltHoldUntil = 0;
+    }
+  }
+  _onTilt(e) {
+    if (e.beta == null) return;
+    this.tilt.available = true;
+    const value = clamp(wheelAxis(e) / 28, -1, 1), now = performance.now();
+    this._tiltHist.push({ t: now, v: value }); if (this._tiltHist.length > 30) this._tiltHist.shift();
+    if (now < this._tiltHoldUntil) return;   // a flick just happened: it is not a steer
+    this.tilt.value = value;
+  }
+
   // A real sample means this page already has access. When returning from a
   // guide, defer any request that needs a gesture to normal game controls.
   async enableTilt({ sample, defer } = {}) {
@@ -435,23 +469,12 @@ export class Input {
       if (!sample && typeof DeviceOrientationEvent.requestPermission === 'function') {
         if (defer || await DeviceOrientationEvent.requestPermission() !== 'granted') return false;
       }
-      if (!this._tiltBound) {
-        const read = e => {
-          if (e.beta == null) return;
-          this.tilt.available = true;
-          const value = clamp(wheelAxis(e) / 28, -1, 1), now = performance.now();
-          this._tiltHist.push({ t: now, v: value }); if (this._tiltHist.length > 30) this._tiltHist.shift();
-          if (now < this._tiltHoldUntil) return;   // a flick just happened: it is not a steer
-          this.tilt.value = value;
-        };
-        addEventListener('deviceorientation', read);
-        this._tiltBound = true;
-        if (sample) read(sample);
-      }
-      this.tilt.enabled = true; return true;
+      this.tilt.enabled = true; this._syncSensors();
+      if (sample && this.motionActive) this._onTilt(sample);
+      return true;
     } catch { return false; }
   }
-  disableTilt() { this.tilt.enabled = false; this.tilt.value = 0; }
+  disableTilt() { this.tilt.enabled = false; this._syncSensors(); }
 
   static motionSupported() {
     if (typeof DeviceMotionEvent === 'undefined') return false;
@@ -473,15 +496,12 @@ export class Input {
         const [r] = await Promise.all(asks);
         if (r !== 'granted') return 'denied';
       }
-      if (!this._motionBound) { addEventListener('devicemotion', e => this._onMotion(e)); this._motionBound = true; }
-      this.motion.enabled = true;
-      if (sample) this._onMotion(sample);
+      this.motionGranted = true; this.motion.enabled = true; this._syncSensors();
+      if (sample && this.motionActive) this._onMotion(sample);
       return 'granted';
     } catch { return 'retry'; }   // NotAllowedError: not asked from a tap; ask again on the next one
   }
-  disableMotion() { this.motion.enabled = false; }
-  /** The motion sensor has been asked for and is listened to, whether or not flicks are on. */
-  get motionHeard() { return !!this._motionBound; }
+  disableMotion() { this.motion.enabled = false; this._syncSensors(); }
 
   /** How the phone is held, by gravity, once it has been held that way for a moment; flat on a table it stays as it was.
       The system's rotation lock does not change it, which is the point (App#_turnScreen). */
@@ -494,9 +514,9 @@ export class Input {
 
   _onMotion(e) {
     const r = e.rotationRate, a = e.acceleration, m = this.motion;
+    this._hold(e.accelerationIncludingGravity);
     if (r?.beta == null && a?.x == null) return;   // the browser fires empty events where there is no sensor
     m.available = true;
-    this._hold(e.accelerationIncludingGravity);
     if (!m.enabled) return;
     const side = screenTurn() % 180 !== 0;
     // twist: the same axis and sign tilt steering reads, so a twist right is positive

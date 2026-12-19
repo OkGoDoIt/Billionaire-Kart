@@ -230,7 +230,11 @@ export class TouchControls {
     $.stick.dataset.tier = k.drifting ? k.driftTier : '';
     this.root.classList.toggle('drifting', !!k.drifting);
   }
-  setVisible(v) { this.root.classList.toggle('hidden', !v); if (!v) { this._let(); this.rest(); } }
+  setVisible(v) {
+    this.root.classList.toggle('hidden', !v);
+    this.flickSeq = this.input.motion.seq;   // a flick before Pause or on the controller belongs to that screen
+    if (!v) { this._let(); this.rest(); }
+  }
   /** The game is on another screen (Play on TV): no controls on it until it comes back to this one. */
   setAway(away) {
     this.root.classList.toggle('away', !!away);

@@ -99,7 +99,10 @@ export class App {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else if (!this.pad && !P.has('audioMix') && !this.blurred) this.audio?.resumeIfAllowed?.(); });   // (that app first says whether something else is playing, then 'resume')
     document.addEventListener('visibilitychange', () => { if (!document.hidden && (this._raceAwake || this.input.phones?.busy)) this.keepAwake(); });   // a browser lets its wake lock go when the page is hidden
     this.input.onHeld = () => this._turnScreen();
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this._pauseRacing(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this._pauseRacing();
+      if (!this.pad) this._syncMotion();
+    });
     // inside an app (none of these fire in a browser): the app going to the background, losing focus, or covered by
     // the system pauses a race as a hidden page does; coming back resumes the sound only (the race waits for Resume);
     // the system Back button is Escape
@@ -116,7 +119,7 @@ export class App {
     P.on('back', () => (this.pad ? this.pad.back() : this.onMenu('back', 'kb')));
     if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
     this.applySettings(true);
-    if (quick) this._quickMotion(); else this._motionStart();
+    if (!quick) this._motionStart();
     this.checkOnline();
     // the network came back, or the game came back to the front: ask again now, and start the retries over
     const recheck = () => { this._onlineTries = 0; this.checkOnline(); };
@@ -297,7 +300,7 @@ export class App {
   _redrawOptions() { if (this.menus.screen?.spec.name === 'options') this.menus.open('options', {}, { replace: true }); }
 
   /* ---------- flick to trick (touch) ----------
-     On by default. On load it simply starts where the browser shares motion without a
+     On by default. On load it gets permission where the browser shares motion without a
      tap (Android, or iOS that already said yes this visit). iOS otherwise asks, and only
      from a tap: the first time, a card before the first touch race explains it and asks
      (s_flick in src/ui/menus.js); after that the first tap of each visit asks again,
@@ -306,15 +309,24 @@ export class App {
      Tilt to steer starts the same way, if it is on.
      An app with 'motionGranted' answers for the player: no card and no question. The iPhone's
      app says when the page may ask ('motion'), so there it does not even take a tap. An app
-     listens with flicks off too: the sensor also says how the phone is held (_turnScreen). */
+     listens during a race with flicks off too: gravity says how the phone is held (_turnScreen). */
   /** The touch player's tricks come from flicks right now. */
   flickReady() { const m = this.input.motion; return !!this.save.settings.flickTrick && m.enabled && m.available; }
-  /** The touch player is set up to flick (it may still be waiting for this visit's first tap). */
-  flickChosen() {
-    if (this.flow.quick) return this.flickReady();
+  /** Until the first race there has been no chance to check for a sensor. */
+  canFlick() {
     const m = this.input.motion;
-    return !!this.save.settings.flickTrick && Input.motionSupported() && (m.available || !m.enabled);
+    return Input.motionSupported() && (m.available || !this.flow.quick && (!m.enabled || !m.tried));
   }
+  flickChosen() { return !!this.save.settings.flickTrick && this.canFlick(); }
+
+  _syncMotion() {
+    const active = this._racing && !this.menus.visible && !this.pad && !document.hidden;
+    this.input.setMotionActive(active, P.has('motionGranted') && smallScreen());
+    this.stopQuickMotion?.();
+    this.stopQuickMotion = null;
+    if (active && this.flow.quick) this._quickMotion();
+  }
+
   // A guide race never asks for access. An embedded browser can send empty
   // samples before (or instead of) a reading. Wait for the first usable one.
   _quickMotion() {
@@ -334,8 +346,8 @@ export class App {
       removeEventListener('deviceorientation', tilt);
       removeEventListener('devicemotion', motion);
     };
-    if (S.tilt) addEventListener('deviceorientation', tilt);
-    if (S.flickTrick && (S.motionAsked || this.save.data.stats.races)) addEventListener('devicemotion', motion);
+    if (S.tilt && !this.input.tilt.enabled) addEventListener('deviceorientation', tilt);
+    if (S.flickTrick && !this.input.motion.enabled && (S.motionAsked || this.save.data.stats.races)) addEventListener('devicemotion', motion);
   }
 
   _motionStart(defer = false) {
@@ -359,7 +371,7 @@ export class App {
     const off = () => { this._tapAsk = false; offApp(); for (const ev of ['touchend', 'click']) removeEventListener(ev, ask, true); };
     const ask = () => {
       if (busy) return;
-      const flick = !input.motionHeard && (S.flickTrick || P.has('motionGranted')) || S.flickTrick && !input.motion.enabled, tilt = S.tilt && !input.tilt.enabled;
+      const flick = !input.motionGranted && (S.flickTrick || P.has('motionGranted')) || S.flickTrick && !input.motion.enabled, tilt = S.tilt && !input.tilt.enabled;
       if (!flick && !tilt) { off(); return; }
       busy = true;
       Promise.all([flick ? input.enableMotion() : 'granted', tilt ? input.enableTilt() : true]).then(([r, tilts]) => {
@@ -409,10 +421,11 @@ export class App {
     const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', media: 'not all', href: new URL('../../styles/pad.css', import.meta.url).href });
     const styled = new Promise((resolve, reject) => { css.onload = resolve; css.onerror = reject; });
     const pending = this.pad = { join: c => { code = c; }, back: () => cancel() };
+    this._syncMotion();   // the controller takes over the same input while driving
     this.audio?.suspend?.(); this.input.stopRumble(); controller(true);
     const close = failed => {
       css.remove();
-      this.pad = null; controller(false); if (!document.hidden && !this.blurred) this.audio?.resumeIfAllowed?.(); this._turnScreen(); this.keepAwake(); P.chrome(this._racing); this.services.refreshState();
+      this.pad = null; this._syncMotion(); controller(false); if (!document.hidden && !this.blurred) this.audio?.resumeIfAllowed?.(); this._turnScreen(); this.keepAwake(); P.chrome(this._racing); this.services.refreshState();
       if (failed && this.menus.screen === screen) this.menuNotice('Controller stalled. Give it another spin.');
     };
     let clearHint;
@@ -449,7 +462,11 @@ export class App {
     return this.input.phones?.nameOf(this.flow.devices?.[i]) || '';
   }
   /** A race starts or ends: the screen's turning, and inside an app the system's bars out of the way. */
-  _lockLandscape(on) { this._racing = on; this._turnScreen(); P.chrome(on); }
+  _lockLandscape(on) {
+    this._racing = on;
+    if (!on) this.input.heldSideways = null;
+    this._syncMotion(); this._turnScreen(); P.chrome(on);
+  }
   /** A race goes either way up, and the screen turns with the phone. It is held sideways, where the app or the browser can
       (Android's, in full screen), while tilt steers, because then the phone is turned like a wheel; and on a phone that is
       held sideways, because the system's rotation lock would show the race upright there. */
@@ -584,8 +601,6 @@ export class App {
     // Release the old grid now. A demo that finishes loading later must not clear controllers
     // assigned while the menu was already up.
     if (this.flow.quick) {
-      this.stopQuickMotion?.();
-      this.stopQuickMotion = null;
       delete this.flow.quick;
       // Returning to Main is not consent. Resume the normal flick card or
       // next-tap path without invoking a permission API on this action.
@@ -993,9 +1008,13 @@ export class App {
   /* ---------- pause ---------- */
   /** Nobody is at the game any more: a race that is being driven stops here. */
   _pauseRacing() { const s = this.session; if (s && !this.attract && s.phase === 'racing' && !s.paused && !this.menus.visible) this.pause(); }
-  pause() { if (!this.session || this.attract || this.session.paused || this.session.menuOpen) return; this.session.setPaused(true); this.session.touch?.setVisible(false); this.menus.reset(this.session.net ? 'onlinePause' : 'pause'); }
+  pause() {
+    if (!this.session || this.attract || this.session.paused || this.session.menuOpen) return;
+    this.session.setPaused(true); this.session.touch?.setVisible(false);
+    this.menus.reset(this.session.net ? 'onlinePause' : 'pause'); this._syncMotion();
+  }
   resume() {
-    this.menus.close(); this.session?.setPaused(false); this.session?.touch?.setVisible(this.session.phase !== 'intro');
+    this.menus.close(); this._syncMotion(); this.session?.setPaused(false); this.session?.touch?.setVisible(this.session.phase !== 'intro');
   }
 
   /* ---------- results ---------- */

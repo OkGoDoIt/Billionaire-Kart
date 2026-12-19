@@ -129,6 +129,7 @@ if (q.get('view') === 'kart') {
   // development: straight into a race
   const start = () => {
     app.session?.dispose();
+    app._lockLandscape(true);
     app.session = new RaceSession(app, {
       trackId: firstTrack, cc: +(q.get('cc') || 150), level: q.get('level') || 'normal',
       players: (q.get('r') || 'elon').split(',').map((racerId, i, a) => ({ racerId, device: a.length === 1 ? 'any' : ['kb1', 'kb2', 'pad0', 'pad1'][i] })),
@@ -137,7 +138,7 @@ if (q.get('view') === 'kart') {
     app.audio.music(app.session.def.music || app.session.def.id);
   };
   app.onRaceDone = () => setTimeout(start, 5000);
-  app.pause = () => app.session.setPaused(!app.session.paused);
+  app.pause = () => { app.session.setPaused(!app.session.paused); app._lockLandscape(!app.session.paused); };
   app.onMenu = (action, device) => { if (action === 'pause' || action === 'back') app.pause(); if (action === 'confirm') app.session.skipIntro(); if (action === 'reset') app.rescue(app.playerFor(device)); };
   app.input.onMenu = (a, d) => app.onMenu(a, d);
   if (q.get('fly')) {

@@ -12,6 +12,8 @@ For a scheduled check use `node tools/problems.mjs --check`. It exits 0 for no a
 
 ## What the game records
 
+A lost connection during a visible race records the numeric WebSocket close code and whether the close was clean when the browser supplies those details. A client timeout is labeled separately. Diagnostic events omit the socket’s free-form reason. A reconnect records the seconds from the loss until the server welcomes the player again, including fractions of a second.
+
 A visit keeps a short trail on the device. It records the last 30 steps and relative timings, the build stage and track, whether the race was online, and available counts of geometry, textures, shaders, and script memory. It leaves out names, room codes, and link details. The report sends up to 24 steps following an unexpected end, or eight with an error. Exceptions identify the class and the location of game code. Web scripts carry the commit that actually ran, even after another release goes live. The server archives compressed line and column mappings by commit for the normal and store editions.
 
 A page ending normally removes its trail. The next launch checks for abandoned trails and uses browser locks to avoid reporting another open tab. A native process failure is **certain** when the app observed it. A rapid return in the same tab, an app ending in use, or losing the page during a race build is **likely**. Other visible pages that disappear are **possible** and counted separately. A hidden page can end normally while its device reclaims memory. A missing trail alone never proves a crash.
@@ -19,6 +21,8 @@ A page ending normally removes its trail. The next launch checks for abandoned t
 The first boot event and reports go out after a quarter second, ahead of the usual ten-second batch. The server uses the old visit and a reserved event number for a recovered trail. The next launch sends its own batch as well. A failed start may also reach the separate problem endpoint directly. No game action waits for a report.
 
 ## From the apps
+
+When an app reloads the game, the visit marks the reload separately from startup and hangs. On Apple devices, `page_age_ms` measures how long the previous page had been open, including time away. The next boot records the new load time. A reload alone does not count as a problem.
 
 The native shell records unexpected exits, restarts, failed loads, operating system memory and hang signals where available, and a copy of the last trail. Apple diagnostics can arrive later and concern the app process. They cannot identify the cause of every WebKit termination. Android can report historical process exits on systems that provide them. Desktop records renderer and child process failures.
 

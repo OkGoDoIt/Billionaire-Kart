@@ -21,10 +21,12 @@ let keep = null, id = null, visit = null, trail = null, wrote = 0, release = nul
 const read = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
 
 /** What a step may say: a few plain facts, never a name, a code, or an address. */
-const KEEP = ['name', 'from', 'track', 'mode', 'online', 'cc', 'players', 'racers', 'field', 'humans', 'at', 'outcome', 'lap', 'quality', 'to', 'after', 'ok', 'was', 'racing', 'in_room', 'thermal', 'lowPower', 'network', 'ms', 'again', 'kept', 'cup', 'state', 'tv', 'reason', 'code_no', 'screen'];
+const KEEP = ['name', 'from', 'track', 'mode', 'online', 'cc', 'players', 'racers', 'field', 'humans', 'at', 'outcome', 'lap', 'quality', 'to', 'after', 'ok', 'was', 'racing', 'in_room', 'thermal', 'lowPower', 'network', 'ms', 'again', 'kept', 'cup', 'state', 'tv', 'reason', 'code_no', 'clean', 'timeout', 'screen'];
 function plain(step, details) {
   if (!details || typeof details !== 'object') return undefined;
   const out = {};
+  // The same ms field can mean the age of a page, a startup attempt, or a measured hang.
+  if (step === 'app_problem' && ['reloaded', 'start_failed', 'stopped', 'app_hang'].includes(details.kind)) out.kind = details.kind;
   for (const k of KEEP) { const v = details[k]; if ((k === 'to' && step !== 'quality_drop') || (k === 'name' && step !== 'screen' && step !== 'page') || v === undefined || v === null || v === '') continue; out[k] = Array.isArray(v) ? v.slice(0, 4).map(x => String(x).slice(0, 24)).join(',') : typeof v === 'string' ? v.slice(0, 120) : typeof v === 'object' ? undefined : v; }
   return Object.keys(out).length ? out : undefined;
 }

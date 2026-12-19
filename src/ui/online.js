@@ -359,7 +359,8 @@ export class Online {
     const clearName = () => P.communicationRestricted || (this.app.save.nameTouched && !this.app.save.roomName);
     let conn;
     try {
-      conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
+      conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, racing: () => this.raceVisible(),
+        to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
     } catch {
       this.unreachable(attempt, 'failed', 'socket');
       return;
@@ -668,6 +669,12 @@ export class Online {
     const end = state => {
       if (gone()) return;
       this.updating = false; this.move = null; this.setPill(null);
+      // A deploy between welcome and find/create/join can reject the request itself.
+      // Preserve it for Try again just as we do when hello is rejected.
+      if (state === 'store' && !this.room) {
+        if (this.joining) this.pendingJoin = this.joining;
+        else if (this.asked === 'find' || this.asked === 'create') this.pendingGo = this.asked;
+      }
       this.leaveRoom(); this.conn?.close(); this.conn = null; this.state = state; this.progress = null; this.setPresence(null);
       if (this.inRace()) this.toScene(() => this.show('online')); else this.show('online');
     };
@@ -813,6 +820,7 @@ export class Online {
     if (keptAt || P.update.kept) lastMove.set('menu');   // (the same visit goes on, for the tally)
     if (keptAt) setTimeout(() => location.replace('/' + goQuery({ go: 'menu' })));
     this.leaveRoom();
+    this.pendingWatch = this.pendingJoin = this.pendingGo = null;
     this.attempt++; this.move = null; clearTimeout(this.welcomeTimer); clearTimeout(this.lostTimer); clearTimeout(this.goneTimer); this.bye = this.byeClosed = this.updating = false;
     this.conn?.close(); this.conn = null; this.state = 'idle'; this.setPresence(null);
     this.setPill(null); this.setBanner(null);
@@ -862,6 +870,9 @@ export class Online {
 
   /** An online race is on screen (racing, or finished with its results over it). */
   inRace() { const s = this.app.session; return !!(s?.net && !this.app.attract); }
+
+  /** A broken socket interrupts play here. A hidden page, results, and a planned update can wait. */
+  raceVisible() { return !document.hidden && !this.bye && !this.updating && this.room?.phase === 'race' && this.inRace(); }
 
   /** Shows an online screen with the hub (and the main menu) behind it, so Back walks out the way the player came in. */
   show(name, params = {}) {
@@ -1309,7 +1320,8 @@ export class Online {
       } else if (this.state === 'stuck') {
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Couldn’t update the game'), h('p', { class: 'ol-line' }, CHECK_CONNECTION), retry()));
       } else if (this.state === 'store') {
-        const from = STORE_NAME[P.store];
+        // TestFlight and the App Store both identify as 'appstore' on fixed builds.
+        const from = P.store === 'appstore' && canMove() === 'none' ? null : STORE_NAME[P.store];
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Versions on different laps'), h('p', { class: 'ol-line' }, `Try again shortly or check${from ? ` ${from}` : ''} for an update.`), retry()));
       } else if (this.state === 'updating') {
         const { done = 0, total = 0 } = this.progress || {}, mb = n => (n / 1048576).toFixed(1);

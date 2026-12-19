@@ -190,6 +190,16 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
 
     // MARK: events
 
+    private var lastScreenshot: ContinuousClock.Instant?
+
+    /// iOS can announce a single capture twice, a few milliseconds apart. Send the first
+    /// immediately and ignore its echoes without extending the window for the next capture.
+    func screenshot(at now: ContinuousClock.Instant = .now) {
+        if let lastScreenshot, now - lastScreenshot < .milliseconds(50) { return }
+        lastScreenshot = now
+        send(event: "app.screenshot")
+    }
+
     /// Sends an event to the current page now if it has said hello, else queues it (max 256, oldest dropped).
     func send(event: String, data: Args = [:]) {
         guard let text = BridgeHost.json(["v": 1, "ev": event, "data": data]) else { return }

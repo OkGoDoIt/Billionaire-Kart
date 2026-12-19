@@ -7,6 +7,17 @@ final class BridgeHostTests: XCTestCase {
         BridgeHost(isAllowedOrigin: { _ in true })
     }
 
+    func testScreenshotEchoesDoNotHideSeparateRapidCaptures() {
+        let bridge = host(), start = ContinuousClock.now
+        bridge.screenshot(at: start)
+        bridge.screenshot(at: start + .milliseconds(8))
+        XCTAssertEqual(bridge.pending.map(\.ev), ["app.screenshot"])
+        bridge.screenshot(at: start + .milliseconds(50))
+        bridge.screenshot(at: start + .milliseconds(50))
+        bridge.screenshot(at: start + .milliseconds(150))
+        XCTAssertEqual(bridge.pending.map(\.ev), Array(repeating: "app.screenshot", count: 3))
+    }
+
     @MainActor func testReloadSupersedesBackgroundScriptAndLaterSavesStillReachWebKit() async throws {
         let bridge = host(), controller = WKUserContentController()
         bridge.install(in: controller)

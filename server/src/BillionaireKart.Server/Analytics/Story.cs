@@ -37,6 +37,9 @@ public static class Story
                 case "screenshot": Add(at, "Took a screenshot"); break;
                 case "press": Add(at, Flag(p, "play") ? "Pressed Play" : $"Pressed a link to {Str(p, "to") ?? "another page"}"); break;
                 case "boot": Add(at, Num(p, "ms") is double ms ? $"The game loaded in {(ms / 1000).ToString("0.0", CultureInfo.InvariantCulture)} seconds" : "The game loaded"); break;
+                case "app_problem" when Str(p, "kind") == "reloaded":
+                    Add(at, "The app reloaded the game", detail: PageAge(p));
+                    break;
                 case "screen":
                     if (Str(p, "name") is not { } screen || screen is "results" or "cupResults" or "pause") break;   // a race's own line says these
                     if (screens.Count == 0) screensAt = at;
@@ -93,6 +96,15 @@ public static class Story
         "onlinePause" => "the online pause menu", "onlinePublic" => "the public lobby", "onlineResults" => "the online results", "pause" => "the pause menu",
         "results" => "the results", "cupResults" => "the cup’s results", _ => string.Concat(name.SelectMany((c, i) => char.IsUpper(c) && i > 0 ? new[] { ' ', char.ToLowerInvariant(c) } : [c])),
     };
+
+    // The visit summary names this explicitly. A step in the problem trail has the shell's original ms field.
+    internal static string? PageAge(JsonElement p)
+    {
+        var age = Num(p, "page_age_ms") ?? Num(p, "ms");
+        if (age is not (>= 0 and < 1e12)) return null;
+        var elapsed = age < 1000 ? $"{age:0} ms" : Pages.Admin.Fmt.Duration(age.Value / 1000);
+        return $"Previous page open for {elapsed}, including time away";
+    }
 
     static string? DeviceChange(JsonElement p) => Str(p, "network") switch
     {

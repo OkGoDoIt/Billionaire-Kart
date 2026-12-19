@@ -120,12 +120,25 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
         bool inRace = doing is "building" or "grid" or "racing" || Flag(p, "racing");
         Facts Make(ProblemKind kind, string title, string? place, string key, string? stack = null, string? sure = null) =>
             new(kind, title, place, Sign($"{kind}|{key}"), message.Length > 0 ? message : null, stack, sure, inRace);
+        Facts Interruption(ProblemKind kind, string action, string? sure = null)
+        {
+            // The site and the controller share the recorder's initial phase. Follow the
+            // page in this trail, as a visit can continue from the site into a game.
+            var page = doing == "starting" ? PageInTrail(p) : null;
+            var title = page switch
+            {
+                "front" => $"The front page {action}",
+                "pad" => $"The phone controller {action}",
+                _ => $"The game {action} {While(doing)}",
+            };
+            return Make(kind, title, from.Family, $"{from.Family}|{page ?? Group(doing)}", sure: sure);
+        }
         switch (name)
         {
             case "crash":
-                return Make(ProblemKind.Crash, $"The game ended {While(doing)}", from.Family, $"{from.Family}|{Group(doing)}", sure: Text(p, "sure") ?? "likely");
+                return Interruption(ProblemKind.Crash, "ended", Text(p, "sure") ?? "likely");
             case "vanished":
-                return Make(ProblemKind.Vanished, $"The game was gone {While(doing)}", from.Family, $"{from.Family}|{Group(doing)}", sure: "possible");
+                return Interruption(ProblemKind.Vanished, "was gone", "possible");
             case "error":
             {
                 // Chrome and its relatives say "Uncaught TypeError: …" where the others only say the rest
@@ -151,7 +164,7 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
             case "gl_gone": return Make(ProblemKind.Picture, $"The picture was gone for at least 10 seconds {While(doing)}", from.Family, $"gone|{from.Family}|{Group(doing)}");
             case "shader_fail": return Make(ProblemKind.Shader, "A shader would not build" + (message.Length > 0 ? ": " + message.Split('\n')[0] : ""), Text(p, "where"), $"{Text(p, "where")}|{Plain(message)}");
             case "race_late": return Make(ProblemKind.Late, doing == "grid" ? "A race was built and did not begin" : "A race took more than a minute to build", from.Family, $"{from.Family}|{Group(doing)}");
-            case "freeze": return Make(ProblemKind.Freeze, $"The game stood still for seconds {While(doing)}", from.Family, $"{from.Family}|{Group(doing)}");
+            case "freeze": return Interruption(ProblemKind.Freeze, "stood still for seconds");
             case "online_lost":
                 // A phone that was just put away lost its connection there, as every phone does.
                 return !Flag(p, "racing") || p.TryGetProperty("back", out _) ? null : Make(ProblemKind.Online, "The connection broke in an online race", from.Family, from.Family);
@@ -177,6 +190,19 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
             "part_gone" => make(ProblemKind.App, $"A part of the app ended{about}", from.Family, $"part|{from.Family}|{Plain(message)}", null, null),
             _ => null,   // counts and reloads: in the visit's events, and no problem by themselves
         };
+    }
+
+    static string? PageInTrail(JsonElement p)
+    {
+        if (!p.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array) return null;
+        string? page = null;
+        foreach (var step in steps.EnumerateArray())
+        {
+            if (step.ValueKind != JsonValueKind.Array || step.GetArrayLength() < 2 || step[1].ValueKind != JsonValueKind.String) continue;
+            if (step[1].GetString() is "boot" or "screen" or "race" or "build") page = null;
+            else if (step[1].GetString() == "page") page = step.GetArrayLength() > 2 && Text(step[2], "name") is string name && name is "front" or "pad" ? name : null;
+        }
+        return page;
     }
 
     static string While(string doing) => doing switch

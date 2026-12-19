@@ -80,6 +80,8 @@ final class LinkAndBundleTests: XCTestCase {
         XCTAssertEqual(h.fileURL(for: URL(string: "bkapp://game/t/x/")!)?.path, "/tmp/Game/t/x/index.html")
         XCTAssertNil(h.fileURL(for: URL(string: "bkapp://game/../etc/passwd")!))
         XCTAssertNil(h.fileURL(for: URL(string: "bkapp://game/a/%2e%2e/%2e%2e/etc")!))
+        XCTAssertNil(h.fileURL(for: URL(string: "bkapp://game/src/%00main.js")!))
+        XCTAssertEqual(h.fileURL(for: URL(string: "bkapp://game//a//b%20c.js")!)?.path, "/tmp/Game/a/b c.js")
         XCTAssertNil(h.fileURL(for: URL(string: "bkapp://other/index.html")!))
         // a downloaded version answers from its own list, and only for paths on it
         h.downloaded = { { ["src/main.js": URL(fileURLWithPath: "/tmp/f/abc"), "index.html": URL(fileURLWithPath: "/tmp/f/def")][$0] } }
@@ -118,5 +120,14 @@ final class LinkAndBundleTests: XCTestCase {
         XCTAssertEqual(s3, 404)
         let (s4, h4, _) = h.respond(url: URL(string: "bkapp://game/a.mp3")!, range: "bytes=50-")
         XCTAssertEqual(s4, 416); XCTAssertEqual(h4["Content-Range"], "bytes */10")
+        let folder = root.appendingPathComponent("src", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try Data().write(to: folder.appendingPathComponent("empty.js"))
+        XCTAssertEqual(h.respond(url: URL(string: "bkapp://game/src/empty.js")!, range: nil).0, 200)
+        for path in ["src", "src/missing", "src/%2e%2e/a.mp3"] {
+            let url = URL(string: "bkapp://game/" + path)!
+            XCTAssertEqual(h.respond(url: url, range: nil).0, 404)
+            XCTAssertEqual(h.respond(url: url, range: "bytes=0-2").0, 404)
+        }
     }
 }

@@ -384,6 +384,14 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(!ids.length && restarted.page.sent[0].e.at(-1).p.uid === 'synthetic', 'a failed POST does not acknowledge an app report, even with the earlier trail matched');
   await restarted.page.pass(30);
   ok(ids.join() === 'synthetic' && restarted.page.sent.some(b => b.live && b.e.some(e => e.n === 'restart')), 'the app sees one acknowledgment after retry, and the restart reaches the server before boot finishes');
+
+  P.problems = [{ kind: 'reloaded', ms: 759885, id: 'age', at: clock }, { kind: 'app_hang', ms: 1018, id: 'hang', at: clock }];
+  const loaded = await visit();
+  loaded.savedChoice(true); await settle(); await settle();
+  const trail = (await import(`../src/core/flight.js?visit=${n}`)).now().steps;
+  ok(trail.some(([, name, p]) => name === 'app_problem' && p.kind === 'reloaded' && p.ms === 759885) &&
+    trail.some(([, name, p]) => name === 'app_problem' && p.kind === 'app_hang' && p.ms === 1018), 'the app trail distinguishes prior page age from a measured hang');
+  await loaded.page.pass(15);
 }
 
 // A bundled game's web view can go away between races, or return while a request from the old visit is pending.

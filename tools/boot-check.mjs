@@ -63,6 +63,19 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main', null, { timeout: 20000 });
   console.log('boot-check: main menu');
+  // Forward-filled tile animations used to stay alive both during race loading and after the wipe had gone.
+  await page.evaluate(async () => {
+    const wipe = BK.app.wipe, count = () => wipe.el.getAnimations({ subtree: true }).length;
+    wipe.cancel();
+    const calls = [];
+    const first = wipe.through(() => calls.push(['first', count()]), { cover: 200, reveal: 240 });
+    const started = count();
+    const second = wipe.through(() => calls.push(['second', count()]));
+    await Promise.all([first, second]);
+    if (!started || started > wipe.cols + wipe.rows - 1) throw new Error('the checkerboard needs one animation per diagonal');
+    if (calls.map(([swap]) => swap).join() !== 'first,second' || calls.some(([, n]) => n) || count() || wipe.active)
+      throw new Error('the checkerboard lost a scene change or retained animations');
+  });
   await page.goto(base + '?track=silicon-valley&r=elon&auto=1&intro=0&seed=4', { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.BK?.app?.session?.race, null, { timeout: 120000 });
   // CI's software renderer runs the countdown far slower than real time, so wait on the race clock, not the wall clock

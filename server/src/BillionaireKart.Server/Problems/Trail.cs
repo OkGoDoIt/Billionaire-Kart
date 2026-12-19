@@ -25,6 +25,21 @@ public static class Trail
         return told;
     }
 
+    // A loss is on its own report and may appear as an earlier step in a later report.
+    static string? SocketClose(JsonElement? props)
+    {
+        if (props is not { ValueKind: JsonValueKind.Object } p) return null;
+        if (p.TryGetProperty("timeout", out var timed) && timed.ValueKind == JsonValueKind.True) return "client timeout";
+        string? code = p.TryGetProperty("code_no", out var c) && c.ValueKind == JsonValueKind.Number ? "code " + c.GetRawText() : null;
+        string? status = p.TryGetProperty("clean", out var clean) ? clean.ValueKind switch
+        {
+            JsonValueKind.True => "clean close",
+            JsonValueKind.False => "unclean close",
+            _ => null,
+        } : null;
+        return status == null ? code : code == null ? status : $"{code}, {status}";
+    }
+
     static (string, string?) Say(string name, JsonElement? p)
     {
         string? T(string k) => p is { } o && o.TryGetProperty(k, out var v) ? v.ValueKind == JsonValueKind.String ? v.GetString() : v.ValueKind is JsonValueKind.Number ? v.GetRawText() : null : null;
@@ -37,6 +52,9 @@ public static class Trail
             "qr" => ("Showed the room’s QR code", null),
             "restart" => ("Opened the game after an unexpected stop", null),
             "boot" => ("The title was up", T("ms") is { } ms ? $"{ms} ms after the page began" : null),
+            "app_problem" when p is { } page && T("kind") == "reloaded" => ("The app reloaded the game", Story.PageAge(page)),
+            "app_problem" when T("kind") is "start_failed" or "stopped" => ("The game did not start", T("ms") is { } elapsed ? $"Startup attempt lasted {elapsed} ms" : null),
+            "app_problem" when T("kind") == "app_hang" => ("The app stood still", T("ms") is { } hang ? $"{hang} ms" : null),
             "race" => (B("online") ? "Started loading an online race" : "Started loading a race", Some(track, T("cc") is { } cc ? cc + "cc" : null, T("humans") switch { "1" => "1 person", { } h => h + " people", _ => null })),
             "build" => ((B("tv") ? "Building the race behind the title: " : "Building the race: ") + (T("at") switch { "track" => "the track", "scenery" => "the scenery", "karts" => "the pickups and karts", "shaders" => "drawing everything once", var x => x }), Some(track)),
             "built" => (B("tv") ? "The race behind the title was ready" : "The race was built", Some(track)),
@@ -48,7 +66,7 @@ public static class Trail
             "back" => ("Back on the screen", T("after") is { } s ? $"after {s} s" : null),
             "room_enter" => ("Went into a room", null),
             "online_connect" => (B("ok") ? "Connected to the server" : "Could not reach the server", null),
-            "online_lost" => ("The connection broke", T("code_no") is { } c ? "code " + c : null),
+            "online_lost" => ("The connection broke", SocketClose(p)),
             "online_back" => ("Connected again", T("after") is { } a ? $"after {a} s" : null),
             "quality_drop" => ($"The picture went from {T("from")} to {T("to")}", null),
             "device" => ("The device changed", Some(T("network"), T("thermal") is { } t ? "heat " + t : null, B("lowPower") ? "Low Power Mode" : null)),
@@ -80,7 +98,15 @@ public static class Trail
             ? string.Join(", ", m.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.Number).Select(x => x.Name == "heap" ? $"{x.Value.GetRawText()} MB of script memory" : $"{x.Value.GetRawText()} {x.Name}")) : null;
         if (Memory("mem") is { Length: > 0 } at) f.Add(("Held at the last step", at));
         if (Memory("most") is { Length: > 0 } most && most != Memory("mem")) f.Add(("At most before that", most));
-        if (T(p, "ms") is { } ms) f.Add(("Stood still for", ms + " ms"));
+        if (SocketClose(p) is { } close) f.Add(("WebSocket", close));
+        if (double.TryParse(r.ReconnectedAfter, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 0 and < 1e9)
+            f.Add(("Connected again", seconds == 0 ? "Under a second" : seconds.ToString("0.###", CultureInfo.InvariantCulture) + " s later"));
+        if (T(p, "ms") is { } ms) f.Add((T(p, "kind") switch
+        {
+            "start_failed" or "stopped" => "Startup attempt lasted",
+            "reloaded" => "Previous page age",
+            _ => "Stood still for",
+        }, ms + " ms"));
         if (T(p, "again") is { } again) f.Add(("Pressed Reload", again + (again == "1" ? " time" : " times")));
         if (r.CameBack) f.Add(("The picture", "Came back"));
         return f;

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Problems;
 using Microsoft.EntityFrameworkCore;
@@ -63,6 +64,74 @@ public sealed class ProblemTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_recovery_only_belongs_to_the_previous_loss_of_the_same_kind()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var book = scope.ServiceProvider.GetRequiredService<ProblemBook>();
+        var http = app.Http();
+        http.DefaultRequestHeaders.Add("User-Agent", "Test device");
+        var visit = Guid.NewGuid();
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), build = "aa12345" },
+            e = new object[]
+            {
+                new { s = 1, n = "online_lost", p = new { racing = true, code_no = 1006 } },
+                new { s = 2, n = "gl_lost", p = new { racing = true } },
+                new { s = 3, n = "online_lost", p = new { racing = true, code_no = 1001 } },
+                new { s = 4, n = "gl_back", p = new { ms = 200 } },
+                new { s = 5, n = "online_back", p = new { after = 0.402 } },
+            }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        async Task<ReportRow[]> Reports(int seq)
+        {
+            var id = await db.ProblemReports.Where(r => r.VisitId == visit && r.Seq == seq).Select(r => r.ProblemId).SingleAsync();
+            var detail = Assert.IsType<ProblemDetail>(await book.OneAsync(id, new(7)));
+            return detail.Reports.Where(r => r.VisitId == visit).OrderBy(r => r.Id).ToArray();
+        }
+        var lost = await Reports(1);
+        Assert.Equal(2, lost.Length);
+        Assert.All(lost, r => Assert.False(r.CameBack));
+        Assert.Null(lost[0].ReconnectedAfter);
+        Assert.Contains(("Connected again", "0.402 s later"), Trail.Facts(lost[1]));
+        var picture = Assert.Single(await Reports(2));
+        Assert.True(picture.CameBack);
+        Assert.Null(picture.ReconnectedAfter);
+    }
+
+    [Fact]
+    public async Task A_front_page_or_controller_interruption_is_distinct_from_starting_the_game()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var http = app.Http();
+        var visit = Guid.NewGuid();
+        object Event(int s, string n, string page, string next = "away") => new
+        {
+            s, n, p = new { doing = "starting", steps = new object[] { new object[] { -16, "page", new { name = page } }, new object[] { -1, next } } }
+        };
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), build = "aa12345", site = true },
+            e = new[] { Event(1, "crash", "front"), Event(2, "freeze", "front"), Event(3, "vanished", "pad"),
+                        Event(4, "crash", "front", "boot"), Event(5, "crash", "other") }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        var titles = await (from r in db.ProblemReports join p in db.Problems on r.ProblemId equals p.Id
+                            where r.VisitId == visit orderby r.Seq select p.Title).ToListAsync();
+        Assert.Equal(5, titles.Count);
+        Assert.StartsWith("The front page", titles[0]);
+        Assert.StartsWith("The front page", titles[1]);
+        Assert.StartsWith("The phone controller", titles[2]);
+        Assert.Contains("while it was starting", titles[3]);
+        Assert.Equal(titles[3], titles[4]);
+    }
+
+    [Fact]
     public async Task A_fallback_and_a_full_trail_are_one_report_from_the_original_build()
     {
         await app.UseSettings();
@@ -103,6 +172,61 @@ public sealed class ProblemTests(TestApp app)
             Assert.DoesNotContain("steps", e.Props);
             Assert.DoesNotContain("stack", e.Props);
         }
+    }
+
+    [Fact]
+    public async Task A_reload_records_the_previous_page_age_separately_from_loading_or_a_hang()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var http = app.Http();
+        var visit = Guid.NewGuid();
+        var reload = new { kind = "reloaded", ms = 759885 };
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), app = "ios", build = "ff23100" },
+            e = new object[]
+            {
+                new { s = 1, n = "app_problem", p = reload },
+                new { s = 2, n = "boot", p = new { ms = 1605 } },
+                new { s = 3, n = "app_problem", p = new { kind = "start_failed", ms = 30000 } },
+                new { s = 4, n = "app_problem", p = new { kind = "app_hang", ms = 1018 } },
+                new { s = 5, n = "freeze", p = new { ms = 12000, steps = new object[] { new object[] { -1, "app_problem", reload } } } },
+                new { s = 6, n = "app_problem", p = new { kind = "reloaded" } },
+            }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        var events = await db.AnalyticsEvents.Where(x => x.VisitId == visit).OrderBy(x => x.Seq).ToListAsync();
+        var story = Story.Tell(events, events[0].At);
+        Assert.Contains("page_age_ms", events[0].Props);
+        Assert.DoesNotContain("page_age_ms", events[3].Props);
+        Assert.Contains("13 min", story[0].Detail);
+        Assert.Contains("1.6 seconds", story[1].Text);
+        Assert.Null(story[2].Detail);
+        var reports = await db.ProblemReports.Where(x => x.VisitId == visit).OrderBy(x => x.Seq).ToListAsync();
+        Assert.Equal(3, reports.Count);
+        Assert.Contains(("Startup attempt lasted", "30000 ms"), Trail.Facts(new ReportRow { Props = reports[0].Props }));
+        Assert.Contains(("Stood still for", "1018 ms"), Trail.Facts(new ReportRow { Props = reports[1].Props }));
+        Assert.Contains(("Stood still for", "12000 ms"), Trail.Facts(new ReportRow { Props = reports[2].Props }));
+        Assert.Equal(story[0].Detail, Assert.Single(Trail.Read(reports[2].Props)).More);
+    }
+
+    [Fact]
+    public void Socket_close_details_survive_in_the_loss_report_and_in_a_later_trail()
+    {
+        const string lost = """{"code_no":1006,"clean":false,"timeout":false,"reason":"private text"}""";
+        const string timed = """{"timeout":true}""";
+        const string invalid = """{"code_no":5000,"clean":"no","timeout":"false","reason":"private text"}""";
+        foreach (var (details, expected) in new[] { (lost, "code 1006, unclean close"), (timed, "client timeout") })
+        {
+            var props = ReportData.Clean("online_lost", details);
+            Assert.DoesNotContain("private text", props);
+            Assert.Contains(("WebSocket", expected), Trail.Facts(new ReportRow { Props = props }));
+            var later = ReportData.Clean("crash", $$"""{"steps":[[-1,"online_lost",{{details}}]]}""");
+            Assert.Equal(expected, Assert.Single(Trail.Read(later)).More);
+        }
+        Assert.Equal("{}", ReportData.Clean("online_lost", invalid));
     }
 
     [Fact]

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /* No GPU needed. Watch actual three.js disposal events with Safari's bitmap copy failing or succeeding. */
 import assert from 'node:assert/strict';
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
+import { BoxGeometry, CanvasTexture, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
 import { releaseCanvases } from '../src/render/canvasmem.js';
+import { batchKart } from '../src/render/kartbatch.js';
 import { KartView } from '../src/render/kartview.js';
 import { RaceView } from '../src/render/raceview.js';
 import { Particles } from '../src/render/particles.js';
@@ -37,6 +38,35 @@ for (const mode of ['reject', 'throw', 'ok']) {
     assert.equal(shared.image.restored, bitmap);
   }
   assert.equal(shared.image.width, 256, mode + ': pictures remain available on demand');
+}
+// Repeated triangle corners can share a vertex. A hard edge, painted seam, or separate joint cannot.
+{
+  const box = new BoxGeometry(), body = box.toNonIndexed(), corners = body.attributes.position.count;
+  const colors = new Float32BufferAttribute(new Float32Array(corners * 3), 3);
+  colors.setXYZ(3, 1, 0, 0); // Only the second triangle paints this corner red.
+  body.setAttribute('color', colors);
+  const rig = { root: new Group(), tilt: new Group(), body: new Group(), steering: new Group(), wheels: [],
+    spinners: [], driver: new Group(), torso: new Group(), head: new Group() };
+  rig.root.add(rig.tilt); rig.tilt.add(rig.body, rig.steering, rig.torso, rig.head);
+  rig.body.add(new Mesh(body, new MeshStandardMaterial({ vertexColors: true })));
+  const paint = new MeshStandardMaterial();
+  rig.head.add(new Mesh(box, paint));
+  batchKart(rig, paint, true);
+  const mesh = rig.tilt.children.find(o => o.isSkinnedMesh), g = mesh.geometry;
+  const bytes = [g.index, ...Object.values(g.attributes)].reduce((n, a) => n + a.array.byteLength, 0);
+  assert.ok(bytes < 2 * corners * 96, 'smaller than expanded kart surfaces including the index');
+  assert.equal(g.index.count, 2 * corners);
+  assert.ok(g.attributes.position.count < corners + box.attributes.position.count, 'share repeated body corners');
+  const attrs = g.toNonIndexed().attributes;
+  for (const name of ['position', 'normal', 'color']) {
+    assert.deepEqual(attrs[name].array.slice(0, corners * 3), body.attributes[name].array, name);
+  }
+  for (let i = 0; i < 2 * corners; i++) {
+    const pivot = i < corners ? rig.body : rig.head;
+    assert.equal(mesh.skeleton.bones[attrs.skinIndex.getX(i)], pivot);
+    assert.equal(attrs.skinWeight.getX(i), 1);
+    assert.equal(attrs.paintMask.getX(i), Number(pivot === rig.head));
+  }
 }
 // Leaving a race during rescue must also release the hidden face and plate textures.
 {

@@ -20,6 +20,66 @@
 .ol-state { margin: auto; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2.4); text-align: center; }
 .ol-state h2 { font-size: calc(var(--u) * 4.2); }
 .ol-state .foot { margin-top: 0; }
+.ol-link { width: 100%; font-size: calc(var(--u) * 2.65); gap: .8em; }
+.ol-link h2 { font-size: 1.95em; line-height: 1.05; text-shadow: 0 .08em #090f2c; padding-top: .13em; }
+.ol-link .ol-bid {
+  font-weight: 600; color: var(--gold); font-size: 1.21em; line-height: 1.16;
+  max-width: 13em; text-wrap: balance; min-height: 2.32em; display: grid; align-items: center;
+}
+.ol-link .ask-lights { font-size: .77em; }
+.ol-signal { display: grid; place-items: center; position: relative; isolation: isolate; width: 100%; margin-bottom: .5em; }
+.ol-signal::before {
+  content: ""; position: absolute; inset: 10% 3% 20%; z-index: -1;
+  background: var(--checkers) center / 2.8em 2.8em; transform: skew(-17deg) rotate(-4deg);
+  mask-image: linear-gradient(90deg, transparent, #000 36% 64%, transparent); opacity: .3;
+}
+.ol-signal svg { width: 9.6em; filter: drop-shadow(0 .3em 0 #070e28aa); color: var(--mint); }
+.ol-signal path:nth-child(2) { color: var(--sky); --wave: .36s; }
+.ol-signal path:nth-child(4) { color: #32ddcb; --wave: .18s; }
+.ol-signal b {
+  position: absolute; bottom: 0; font: 400 1.95em/1.42 var(--display); width: 1.38em; height: 1.38em;
+  background: var(--accent); border: .09em solid var(--ink); color: #9c4706;
+  box-shadow: inset 0 -.13em #e99209, 0 .13em #070e28aa; border-radius: 50%; text-shadow: 0 .05em #fff38a;
+}
+.ol-offline .ol-signal path:nth-child(even) { color: var(--hot); }
+.ol-offline .foot { width: 100%; }
+.ol-offline .btn { min-width: 0; width: min(44%, var(--u) * 22); min-height: 44px; padding-inline: .4em; justify-content: center; }
+.ol-chat, .ol-texts { display: grid; gap: .72em; }
+.ol-chat { width: min(93%, 20em); margin-top: .6em; font-size: 1.04em; }
+.ol-texts { min-height: 8.28em; align-content: start; }
+.ol-texts b {
+  font-weight: 600; line-height: 1.16; justify-self: end; border-radius: 1em 1em .2em 1em;
+  color: var(--ink); background: var(--accent); padding: .56em .9em; box-shadow: var(--lift);
+  transform-origin: right bottom; text-wrap: balance;
+}
+.ol-chat > span { font-size: .85em; display: flex; gap: .45em; justify-self: start; font-weight: 600; color: var(--muted); align-items: center; }
+.ol-chat > span:first-child { justify-self: end; }
+.ol-chat .ask-lights { margin-top: -.2em; border-radius: 1em 1em 1em .2em; background: var(--panel); box-shadow: var(--lift); padding: 1em 1.4em; justify-self: start; }
+.ol-photos { width: min(97%, 19em); margin-bottom: 1em; transform: rotate(-3deg); }
+.ol-meme {
+  border: var(--ring) solid var(--ink); border-radius: 1.14em; box-shadow: var(--lift);
+  padding: .9em .4em .6em; height: 13.8em; display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(#08112a99, transparent 42% 56%, #08112abd), var(--photo) center/cover, var(--surface);
+}
+.ol-meme h3 { font-size: 1.43em; line-height: 1.04; text-shadow: 0 .09em var(--ink); text-wrap: balance; }
+.ol-meme h3:last-child { color: var(--gold); }
+@media (prefers-reduced-motion: no-preference) {
+  .ol-texts b, .ol-bid span, .ol-meme { animation: ol-pop .28s cubic-bezier(.2,1.55,.4,1) both; }
+  .ol-meme h3:last-child { animation: ol-pop .28s .48s cubic-bezier(.2,1.55,.4,1) both; }
+  .ol-link:not(.ol-offline) .ol-signal path:nth-child(even) { animation: ol-wave 1.65s ease-in-out var(--wave, 0s) infinite; }
+}
+@keyframes ol-pop { from { opacity: 0; transform: scale(.84); } to { opacity: 1; transform: none; } }
+@keyframes ol-wave { 0%, 88%, 100% { opacity: .55; } 36% { opacity: 1; } }
+@media (orientation: landscape) {
+  .ol-link { font-size: min(var(--u) * 2.2, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 26); }
+  .ol-link .ol-bid { max-width: 23em; min-height: 1.16em; }
+  .ol-link .ol-signal { width: 23em; }
+  .ol-meme { height: 12em; }
+  .ol-offline .ol-signal { font-size: .8em; }
+}
+@media (orientation: portrait) and (min-aspect-ratio: 4/5) {
+  .ol-link { font-size: calc(var(--u) * 2.35); }
+}
 .ol-pill, .ol-note, .ol-banner { position: fixed; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; --u: min(1vw, calc(var(--vh) * 1.78)); font-family: var(--body); font-weight: 700; color: #fff; background: rgba(18,20,43,0.92); white-space: nowrap; }
 .ol-pill, .ol-note { top: calc(var(--u) * 1.4 + var(--safe-t)); font-size: calc(var(--u) * 1.9); border: calc(var(--u) * 0.35) solid var(--gold); border-radius: 2em; padding: 0.35em 1.2em 0.3em; box-shadow: 0 calc(var(--u) * 0.5) 0 rgba(0,0,0,0.4); animation: hud-pop 0.3s ease-out; }
 .ol-banner { top: calc(var(--u) * 1.4 + var(--safe-t)); font-size: calc(var(--u) * 2); border-radius: calc(var(--u) * 1.2); padding: 0.45em 1.4em 0.4em; border: calc(var(--u) * .24) solid var(--sky); }

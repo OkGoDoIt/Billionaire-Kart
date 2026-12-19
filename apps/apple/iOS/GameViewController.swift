@@ -441,7 +441,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         // only the fact: iOS does not hand over the picture, and the app does not look for it
         NotificationCenter.default.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.bridge.send(event: "app.screenshot")
+            self?.bridge.screenshot()
         }
         if let settings {
             bridge.addCaps(["statistics"])

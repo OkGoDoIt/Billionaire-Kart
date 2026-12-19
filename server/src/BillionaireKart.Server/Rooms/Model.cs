@@ -144,6 +144,8 @@ public sealed class RaceState
 
 public sealed class CupState
 {
+    // A local cup can have fewer than eight karts. Preserve the same field across the handoff.
+    public int? LocalFieldSize { get; set; }
     public int Index { get; set; }
     public required List<string> Tracks { get; init; }
     public Dictionary<string, int> Totals { get; } = [];

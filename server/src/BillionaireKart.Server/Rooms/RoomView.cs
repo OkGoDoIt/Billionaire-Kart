@@ -25,7 +25,7 @@ public static class RoomView
         phase = Wire.Name(r.Phase),
         until = r.Until,
         capacity = r.Capacity,
-        full = (queued && r.Solo != null) || r.IsFull(at ?? Clock.Now),
+        full = (queued && r.Solo != null) || r.Solo?.Scores?.Count <= r.DriverCount || r.IsFull(at ?? Clock.Now),
         holdMs = r.HoldMs,
         rules = new
         {

@@ -285,6 +285,7 @@ export class Online {
     this.openingGroup = true; this.leaving = false; this.asked = 'create';
     this.localDevices = new Map(f.devices.map((d,i) => ['p' + (i+1),d]));
     this.conn.send({ t:'create', unified:true, nearby:false, rules:privateRules(f), kind:roomKind(),
+      hold:this.app.editingPlayers ? this.app.lastConfig.trackId : undefined,
       name:localNickname(this, 'p1') || undefined, racer:first, displayOnly:!first });
     others.forEach((racer,i) => addLocalSeat(this, 'p' + (i+2), racer));
   }
@@ -552,6 +553,13 @@ export class Online {
 
   _err(code) {
     if (this.solo) {
+      this.sharingRace = false;
+      if (this.app.editingPlayers && (code === 'full' || code === 'bad')) {
+        this.pruneDevices();
+        this.menus.screen?.onRoom?.(this.room);
+        this.app.menuNotice(code === 'full' ? 'All karts are taken.' : 'Check the lineup and try again.');
+      }
+      if (code === 'lineup') this.app.menuNotice('Check the lineup and try again.');
       if (code === 'no_room' || code === 'version') this.exit();
       return;
     }
@@ -649,6 +657,7 @@ export class Online {
       was loaded to get, it stops and says so, so it can never go round in circles. */
   async _old(race, at = null, watch = null) {
     if (this.solo) return this.exit();
+    if (this.app.editingPlayers) return this.unreachable(this.attempt, 'store');
     if (this.updating) {
       if (!this.move || this.move.race === race) return;
       this._stay();   // another version than a moment ago: straight to that one
@@ -782,7 +791,7 @@ export class Online {
       }
       return;
     }
-    if ((!this.solo && this.room?.phase === 'lobby') || this.asking || this.updating) return;
+    if (this.app.editingPlayers || (!this.solo && this.room?.phase === 'lobby') || this.asking || this.updating) return;
     this.clearNote();
     this.note = h('div', { class: 'ol-note', role: 'status' }, words());
     this.placeNote(M.screen?.noteAt || this.app.ui);
@@ -796,7 +805,7 @@ export class Online {
     if (prev?.code !== room.code) { this.forgetOthers(); for (const m of room.members) if (!m.connected) gone.set(m.id, 'dropped'); return; }
     if (this.solo) {
       for (const m of room.members) {
-        if (m.id !== this.you && !prev.members.some(p => p.id === m.id))
+        if (!localSeat(this, m) && !prev.members.some(p => p.id === m.id))
           this.tell(m.id, m.displayOnly ? 'joined the room' : 'is ready to race');
       }
     }
@@ -845,6 +854,7 @@ export class Online {
   /** The name my friends see: sent along with create and join, and again when it is not what the room shows. */
   _sendName(name = roomNameOf(this.app.save)) { this.conn?.send({ t: 'name', name }); }
   leaveRoom() {
+    this.sharingRace = false;
     if (this.solo) {
       this.solo = false;
       this.menus.screen?.onWaiting?.();
@@ -895,6 +905,15 @@ export class Online {
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
     if (this.openingGroup) clearTimeout(this.welcomeTimer);
+    if (this.solo && this.sharingRace && room.code === this.room.code && room.phase === 'race') {
+      // Only release the paused scene after the server accepts the entire grid.
+      this.sharingRace = this.solo = false;
+      this.app.savePlayers();
+      this.app.nextPlayers = this.app.gp = null;
+      if (this.app.session?.paused) this.app.session.tally?.end('restart');
+      delete this.app.flow.quick;
+      this.clearNote();
+    }
     if (this.solo && (room.code !== this.room.code || room.solo?.owner !== this.you)) return this.exit();
     if (!room.queued) this.queuedSeat = null;
     if (this.pendingSeat?.code === room.code) {
@@ -917,7 +936,25 @@ export class Online {
     this.others(prev, room);
     // A local race owns its inputs, save, menus, and clock. A guest joining the
     // waiting room must not replace any of them, even across a reconnect.
+    if (this.openingGroup && this.app.editingPlayers) {
+      this.openingGroup = false;
+      if (room.solo?.owner !== this.you || !room.solo.canShare) {
+        this.exit();
+        this.menus.screen?.onError?.('No room code available. You can still race here.');
+        return;
+      }
+      this.solo = true;
+    }
     if (this.solo) {
+      if (this.resumingSeats) {
+        this.pruneDevices();
+        this.sharingRace = this.resumingSeats = false;
+      }
+      if (this.app.gp && !room.solo.scores && !prev?.solo) this.publishGrid();
+      if (this.app.editingPlayers) {
+        this.editLocalRace();
+        this.menus.screen?.onRoom?.(room);
+      }
       this.soloStatus();
       this.menus.screen?.onWaiting?.();
       return;
@@ -1179,8 +1216,37 @@ export class Online {
     else if (trackId) A.startSingle(trackId);
   }
 
-  // Only a waiting guest needs progress. The room supplies the last published
-  // state, so a reconnect or new arrival also catches up without a timer.
+  // Only update the proposed lineup. The paused race keeps its own seats.
+  editLocalRace() {
+    if (!this.solo || !this.app.editingPlayers) return;
+    syncLocal(this, this.room, false);
+    this.rememberDevices();
+  }
+
+  hasGuests() {
+    return this.solo && (this.room.watchers > 0 || this.room.members.some(m => !localSeat(this, m) && m.connected));
+  }
+
+  publishGrid() {
+    const g = this.app.gp;
+    if (g && this.solo && this.room.solo?.canShare && this.conn?.ready)
+      this.conn.send({ t:'shareRace', places:g.places });
+  }
+
+  shareRace() {
+    if (!this.conn?.ready || !this.room.solo?.canShare) {
+      this.app.menuNotice('Waiting for the room to reconnect.');
+      return;
+    }
+    if (this.sharingRace) return;
+    // Older clients wait as spectators until the room can move versions.
+    // Use the normal lobby handoff before starting a race with them.
+    if (this.room.queuedCount) return this.playTogether();
+    this.sharingRace = true;
+    this.conn.send({ t:'shareRace', start:true, places:this.app.gp?.places });
+  }
+
+  // Only a waiting guest needs progress. A reconnect catches up without a timer.
   soloStatus() {
     if (!this.friendsWaiting() || !this.conn.ready) return;
     const s = this.app.session, published = this.room.solo;
@@ -1193,7 +1259,7 @@ export class Online {
 
   finishSolo() {
     if (!this.solo) return;
-    this.solo = false;
+    this.solo = this.sharingRace = false;
     this.clearNote();
     this.conn.send({ t:'soloDone' });
   }
@@ -1240,6 +1306,7 @@ export class Online {
         if (raceVersion() !== this.conn.opts.race) { this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this._old('mixed'); return null; }
         this.restoreDevices();
         this.rememberDevices();
+        A.input.phones?.settle();
         const made = new RaceSession(A, { staged: true, net: { conn: this.conn, room, me: room.watching ? '' : this.you, NetRace: this.NetRace, devices: this.localDevices }, auto: this.auto, names: this.peopleIn(room), open: room.public });
         if (this.laps) made.race.laps = this.laps;
         return made;

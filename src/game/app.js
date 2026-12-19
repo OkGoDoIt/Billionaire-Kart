@@ -462,6 +462,60 @@ export class App {
     }).catch(() => cancel(true));
     return true;
   }
+  // The editor owns a separate lineup. Until the next grid, driver indexes
+  // in the simulation, HUD, results and saved cup still refer to this race.
+  canManagePlayers() {
+    const f = this.flow;
+    return !this.session?.net && !f.challenge && f.mode !== 'timetrial' && !!f.racers?.length;
+  }
+  editPlayers() {
+    if (!this.canManagePlayers() || this.editingPlayers) return;
+    const current = this.flow;
+    this.editingPlayers = current;
+    this.flow = this.nextPlayers || { ...current, privatePlay: true, cup: this.gp?.cup,
+      racers: [...current.racers], devices: [...current.devices], handles: [...(current.handles || [])],
+      privateSeats: current.racers.map((_, i) => current.privateSeats?.[i] ?? i) };
+    this.online?.editLocalRace();
+    this.menus.open('privateRoom');
+  }
+  savePlayers() {
+    if (!this.editingPlayers) return;
+    const draft = this.flow, live = this.editingPlayers;
+    // Looking at the room code shouldn't change a solo race or its results.
+    this.nextPlayers = draft.racers.join() !== live.racers.join() || this.online?.hasGuests() ||
+      draft.devices.some((device, i) => live.devices[i] !== 'any' && live.devices[i] !== device) ? draft : null;
+    this.flow = live;
+    this.editingPlayers = null;
+  }
+  // Control changes take effect on the existing kart, even if another
+  // device is still deciding whether to race next.
+  rebindPlayer(seat, device) {
+    const live = this.editingPlayers, s = this.session;
+    if (!live || !s?.paused) return;
+    const index = live.racers.findIndex((_, i) => (live.privateSeats?.[i] ?? i) === seat);
+    if (index < 0 || this.input.assign.some((d, i) => i !== index && d === device)) return;
+    live.devices[index] = device;
+    this.input.assign[index] = device;
+    s.config.players[index].device = device;
+    this.padsLost = this.padsLost.filter(i => i !== index);
+    s.refreshControls();
+  }
+  // Start on the shared clock only when somebody is on another device.
+  // A keyboard and a gamepad on the same screen can still pause together.
+  preparePlayers() {
+    if (this.online?.solo && this.online.hasGuests()) {
+      this.online.shareRace();
+      return false;
+    }
+    this.savePlayers();
+    const f = this.nextPlayers;
+    if (f) {
+      this.flow = f;
+      this.nextPlayers = null;
+      if (this.gp) this.gp.grid = Object.keys(this.gp.totals).filter(id => !f.racers.includes(id));
+    }
+    return true;
+  }
   get localCapacity() { return this.gp ? Math.min(4, this.flow.racers.length + this.gp.grid.length) : 4; }
   /** Somebody can still come into this game with a phone, for its next race: there is a place, and a next race to be in. */
   canAddPhone() {
@@ -514,7 +568,16 @@ export class App {
         this.online.localDevices.set(cfg.key, device);
         this.online.rememberDevices();
       }
-      if (this.flow.devices?.[player] != null) this.flow.devices[player] = device;
+      const live = this.editingPlayers || this.flow;
+      if (live.devices?.[player] != null) live.devices[player] = device;
+      const draft = this.editingPlayers ? this.flow : this.nextPlayers;
+      const seat = live.privateSeats?.[player] ?? player;
+      const pending = draft?.privateSeats?.indexOf(seat);
+      if (pending >= 0) draft.devices[pending] = device;
+      if (this.online?.solo) {
+        this.online.localDevices.set('p' + (seat + 1), device);
+        this.online.rememberDevices();
+      }
     }
     this.padsLost = this.padsLost.filter(p => p !== player);
     this._redrawPause();
@@ -727,6 +790,10 @@ export class App {
     // Import and CSS can stall on a first visit. The same tap owns the
     // deadline through welcome. A late import must never reopen a menu.
     const from = this.menus.screen, pending = this.openingOnline;
+    if (opts?.addPlayers && this.editingPlayers && this.onlineState === 'old') {
+      from.onError?.('Update after this race to invite other devices.');
+      return;
+    }
     const reload = !opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt;
     if (reload && pending?.reload && pending.from === from) return;
     const started = pending && pending.from === from ? pending.started : performance.now();
@@ -848,6 +915,7 @@ export class App {
     keepCup(this, false); this.onShortcuts?.();
     if (this.online?.solo && this.online.room.solo?.trackId !== g.tracks[g.index])
       this.online.conn.send({ t:'soloTrack', id:g.tracks[g.index] });
+    this.online?.publishGrid();
     this._race({ trackId: g.tracks[g.index], cc: g.cc, level: g.level, players: this._players(), grid: g.grid, order: g.order, mode: 'race' }, `${g.cup.name} · Race ${g.index + 1} of ${g.tracks.length}`);
   }
   /** Go on with the cup that was under way when the game was closed or left (src/game/resume.js): the standings as they
@@ -993,6 +1061,15 @@ export class App {
   onCountdown() { const c = this.trackCard; if (c) { c.classList.add('out'); setTimeout(() => c.remove(), 450); this.trackCard = null; } this._showPadNotice(); }
 
   restartRace() {
+    if ((this.editingPlayers || this.nextPlayers || this.online?.solo && this.online.hasGuests()) && !this.flow.challenge) {
+      if (!this.preparePlayers()) return;
+      this.session?.tally?.end('restart');
+      this.input.phones?.lineup();
+      if (this.gp) return this._gpRace();
+      const config = this.lastConfig;
+      return this._race({ ...config, players: this._players(), grid: this.flow.cpus === false && this.flow.players > 1 ? [] : undefined,
+        quickAction: config.quick ? 'again' : undefined });
+    }
     const config = this.lastConfig;
     if (!config) return;
     if (this.input.phones && !this.gp && !this.flow.challenge) {
@@ -1010,7 +1087,7 @@ export class App {
      standings start empty. The recorded result in the save is untouched — a better run replaces it. */
   restartCup() { const g = this.gp; if (g) { this.input.phones?.lineup(); this.startCup(g.cup, g.grid); } }
   /** Out of a race, its results, or a cup. A cup with a race behind it can be gone on with later (Continue cup). */
-  _leave() { if (this.gp && !this.gp.index && !keptCup()?.raced) dropCup(); this.gp = null; this.flow.raced = false; this.input.phones?.settle(); this.onShortcuts?.(); }
+  _leave() { this.nextPlayers = this.editingPlayers = null; if (this.gp && !this.gp.index && !keptCup()?.raced) dropCup(); this.gp = null; this.flow.raced = false; this.input.phones?.settle(); this.onShortcuts?.(); }
   backToRacers() {
     this._leave(); this._wake(false); this._lockLandscape(false);
     this.transition(() => {
@@ -1033,6 +1110,7 @@ export class App {
     this.menus.reset(this.session.net ? 'onlinePause' : 'pause'); this._syncMotion();
   }
   resume() {
+    this.savePlayers();
     this.menus.close(); this._syncMotion(); this.session?.setPaused(false); this.session?.touch?.setVisible(this.session.phase !== 'intro');
   }
 
@@ -1062,7 +1140,10 @@ export class App {
       g.order = results.map(r => r.racer.id);
       gp = { totals: g.totals, index: g.index, count: g.tracks.length, last: g.index === g.tracks.length - 1 };
       keepCup(this, true); this.onShortcuts?.();
-      if (this.online?.solo) this.online.soloStatus();
+      if (this.online?.solo) {
+        this.online.soloStatus();
+        if (!gp.last) this.online.publishGrid();
+      }
     }
     for (const h of session.huds) h.setVisible(false);
     session.touch?.setVisible(false); this._lockLandscape(false);
@@ -1076,10 +1157,19 @@ export class App {
   /* The finish uses the menu's kart portraits. Retire the race under the wipe
      without building another 3D scene behind the opaque results. */
   _raceFinish({ results, track, records }) {
+    // A new lineup can replace or remove a seat. Credit the driver who finished.
+    const names = this.flow.racers.map((_, i) => this.playerName(i));
+    if (names.length > 1) results = results.map(r => r.isPlayer ? { ...r, alias:names[r.playerIndex] } : r);
     this.menus.close();
     this.transition(() => {
       this._clearScene();
-      this.menus.reset('results', { results, gp: null, track, records });
+      if (this.nextPlayers || this.online?.solo && this.online.friendsWaiting()) {
+        if (this.nextPlayers) this.flow = this.nextPlayers;
+        this.nextPlayers = null;
+        this.flow.privatePlay = true;
+      }
+      if (!this.flow.privatePlay && this.online?.solo) this.online.exit();
+      this.menus.reset('results', { results, gp: null, track, records, names });
       // Let guests advance only once a late podium wipe can't steal their picker.
       this.online?.finishSolo();
     });
@@ -1095,6 +1185,7 @@ export class App {
     if (next) {
       // Results stay interactive while loading. A retry must ask for the same race.
       if (!trackReady(next)) return this._awaitTrack(next, () => this.gpNext());
+      if (!this.preparePlayers()) return;
       g.index++; this.input.phones?.lineup(); this._gpRace(); return;
     }
     // final standings and podium

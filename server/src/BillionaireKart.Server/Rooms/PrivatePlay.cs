@@ -22,8 +22,87 @@ public sealed partial class Room
     // A local race has no network grid or clock. Keep just the driver's latest
     // progress so a late arrival can see how long they might have to wait.
     internal sealed record SoloRun(Guid Owner, string TrackId, int? Lap = null, int? Laps = null,
-        bool Paused = false, string Stage = "racing");
+        bool Paused = false, string Stage = "racing", bool CanShare = true, Dictionary<string, int>? Scores = null);
     internal SoloRun? Solo { get; private set; }
+
+    // A local game can open its first invitation from pause. Reserve the lobby
+    // before publishing its code so a guest cannot start another race over it.
+    void HoldRace(Member owner, JsonElement request)
+    {
+        if (owner.DisplayOnly || Str(request, "hold") is not { } track || !S.Tracks.Contains(track) || !HasTrack(track)) return;
+        if (Rules.Mode == RaceMode.Cup && (Rules.Cup == null || !S.Cups[Rules.Cup].Contains(track))) return;
+        Solo = new(owner.Id, track, Paused: true);
+    }
+
+    // In a private cup only, carry completed rounds into the shared race.
+    // Rebuild points from complete permutations of the same field. Never
+    // import a rating, a player's identity, or a result into a public room.
+    CupState? ReadGrid(JsonElement msg)
+    {
+        if (Rules.Cup == null || !S.Cups.TryGetValue(Rules.Cup, out var tracks) ||
+            !msg.TryGetProperty("places", out var rows) || rows.ValueKind != JsonValueKind.Object) return null;
+        var cup = new CupState { Tracks = tracks.ToList() };
+        foreach (var row in rows.EnumerateObject())
+        {
+            if (cup.Places.Count == 8 || !S.Racers.Contains(row.Name) || !HasRacer(row.Name) ||
+                row.Value.ValueKind != JsonValueKind.Array || row.Value.GetArrayLength() >= tracks.Count ||
+                cup.Places.Count > 0 && row.Value.GetArrayLength() != cup.Index) return null;
+            cup.Index = row.Value.GetArrayLength();
+            var ranks = new int[tracks.Count];
+            if (!cup.Places.TryAdd(row.Name, ranks)) return null;
+            int points = 0, i = 0;
+            foreach (var rank in row.Value.EnumerateArray())
+            {
+                if (rank.ValueKind != JsonValueKind.Number || !rank.TryGetInt32(out var n) || n is < 1 or > 8) return null;
+                ranks[i++] = n;
+                points += Wire.CupPoints[n - 1];
+            }
+            cup.Totals.Add(row.Name, points);
+            cup.CpuRacers.Add(row.Name);
+        }
+        int count = cup.Places.Count;
+        if (count is < 2 or > 8 || count != 8 && Rules.Cpus) return null;
+        for (int i = 0; i < cup.Index; i++)
+            if (!cup.Places.Values.Select(row => row[i]).Order().SequenceEqual(Enumerable.Range(1, count))) return null;
+        cup.LocalFieldSize = count;
+        return cup;
+    }
+
+    internal void ShareRace(Guid id, JsonElement msg, long now)
+    {
+        if (!Unified || IsPublic || Solo?.Owner != id || Phase != Phase.Lobby || Find(id) is not { } owner) return;
+        bool start = Flag(msg, "start") == true;
+        var track = Solo.TrackId;
+        CupState? grid = null;
+        if (Rules.Mode == RaceMode.Cup)
+        {
+            grid = ReadGrid(msg);
+            if (grid == null || !grid.Places.ContainsKey(owner.Racer ?? "") ||
+                (grid.Tracks[grid.Index] != track && (grid.Index == 0 || grid.Tracks[grid.Index - 1] != track)) ||
+                Members.Count(m => !m.DisplayOnly) > grid.Places.Count)
+            { Err(owner, "lineup"); return; }
+            track = grid.Tracks[grid.Index];
+            if (!start)
+            {
+                // Guests may have selected a racer before the first grid update.
+                var free = new Queue<string>(grid.Places.Keys.Where(k => Members.All(m => m.Racer != k)));
+                foreach (var m in Members.Where(m => !m.DisplayOnly && !grid.Places.ContainsKey(m.Racer ?? "")))
+                    m.Racer = free.Dequeue();
+                Solo = Solo with { Scores = grid.Totals };
+                Broadcast();
+                return;
+            }
+            if (Members.Any(m => Driving(m) && !grid.Places.ContainsKey(m.Racer ?? ""))) { Err(owner, "lineup"); return; }
+        }
+        if (!start || !HasTrack(track) || !Driving(owner) || WaitingForUpdate(now) || manager.Draining ||
+            (Version is { } version && owner.Conn?.Version != version))
+        { Err(owner, "lineup"); return; }
+        StopOffering();
+        Solo = null;
+        Cup = grid;
+        Last = null;
+        StartRace(track, now);
+    }
 
     internal void SoloDone(Guid id, long now)
     {
@@ -51,7 +130,7 @@ public sealed partial class Room
             !total.TryGetInt32(out var laps) || laps is < 1 or > 99 ||
             !msg.TryGetProperty("lap", out var current) || current.ValueKind != JsonValueKind.Number ||
             !current.TryGetInt32(out var lap) || lap < 1 || lap > laps) return;
-        var status = new SoloRun(id, Solo.TrackId, lap, laps, paused, stage);
+        var status = Solo with { Lap = lap, Laps = laps, Paused = paused, Stage = stage };
         if (Solo == status) return;
         Solo = status;
         Broadcast();
@@ -150,7 +229,7 @@ public sealed partial class Room
             var free = AvailableKarts!;
             return requested != null && free.Contains(requested) ? requested : free.FirstOrDefault();
         }
-        bool Free(string id) => HasRacer(id) && !Members.Any(x => x != m && x.Racer == id);
+        bool Free(string id) => (Solo?.Scores?.ContainsKey(id) ?? true) && HasRacer(id) && !Members.Any(x => x != m && x.Racer == id);
         if (requested != null && S.Racers.Contains(requested) && Free(requested)) return requested;
         return m.Racer ?? S.Racers.FirstOrDefault(Free);
     }
@@ -197,7 +276,7 @@ public sealed partial class Room
         {
             if (Phase == Phase.Race) return "racing";
             if (DisplayOnlyRequested(request)) return null;
-            if (BetweenRounds && !AvailableKarts!.Any()) return "full";
+            if (BetweenRounds && !AvailableKarts!.Any() || Solo?.Scores?.Count <= DriverCount) return "full";
             if (!CanUse(c.PlayerId, Str(request, "screen"), now, out var target)) return "screen";
             return SeatFor(target, null, now, out replace);
         }
@@ -236,7 +315,7 @@ public sealed partial class Room
         }
         else
         {
-            if (m.DisplayOnly && BetweenRounds && !AvailableKarts!.Any()) { Err(m, "full"); return; }
+            if (m.DisplayOnly && (BetweenRounds && !AvailableKarts!.Any() || Solo?.Scores?.Count <= DriverCount)) { Err(m, "full"); return; }
             if (SeatFor(target, m, now, out var replace) is { } error) { Err(m, error); return; }
             if (replace != null) Remove(replace, now);
             if (m.DisplayOnly) (Came, Latest) = (Came + 1, m.Id);
@@ -279,7 +358,7 @@ public sealed partial class Room
         }
         if (m == null)
         {
-            if (BetweenRounds && !AvailableKarts!.Any()) { Err(parent, "full"); return; }
+            if (BetweenRounds && !AvailableKarts!.Any() || Solo?.Scores?.Count <= DriverCount) { Err(parent, "full"); return; }
             if (SeatFor(parent.Id, null, now, out var replace) is { } error) { Err(parent, error); return; }
             if (replace != null) Remove(replace, now);
             m = new Member

@@ -13,7 +13,7 @@ Written on 16 December 2026, for playing on one screen: cups, phones, and contro
   `src/core/keyboard.js`). Digits keep their digit. Keys still work by their place.
 - **`pad.offer { url }`** (capability `padOffer`): the address of the controller page while its code is on the screen, and
   `{ url: null }` when it goes.
-- **`app.state`** says screen `pad` while this phone is a controller for another screen, `phones` on Join with a phone.
+- **`app.state`** says screen `pad` while this phone is a controller for another screen, `phones` on Phone controller.
 - **`screen.keepAwake`** is also asked for while somebody at a phone has pressed something in the last ten minutes.
 
 ## The save

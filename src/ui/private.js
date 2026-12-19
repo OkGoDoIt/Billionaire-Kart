@@ -68,6 +68,8 @@ export function addLocalSeat(O, key, racer) {
   O.conn.send({ t:'local', key, racer, handle, name:name || undefined });
 }
 const empty = A => !hasKeyboard() && !hasTouchScreen() && !A.input.pads().length;
+const cupScores = (A, room) => A.editingPlayers && A.gp?.totals || room?.solo?.scores ||
+  (room?.phase === 'results' && room.cupState?.totals);
 const keyOf = m => m.local || 'p1';
 export function beginEvent(M, mode) {
   const A = M.app, last = A.save.data.last;
@@ -104,6 +106,7 @@ export function syncLocal(O, r, first) {
   // The seat key survives a driver leaving from the middle of a group.
   for (const m of local) if (validHandle(m.handle)) (f.handles ||= [])[Number(keyOf(m).slice(1)) - 1] = m.handle;
   f.players = local.length;
+  if (A.editingPlayers) f.privateSeats = local.map(m => Number(keyOf(m).slice(1)) - 1);
   f.racers = local.map(m => m.racer || RACERS[0].id);
   if (local.some(m => !m.local) && !O.localDevices.has('p1')) O.localDevices.set('p1', 'any');
   if (O.mine(r)?.displayOnly) O.localDevices.delete('p1');
@@ -275,11 +278,14 @@ export function groupScreen(M, { guest = false } = {}) {
   roster.addEventListener('scroll', hintScroll, {passive:true});
   const requests = h('div', { class: 'pr-requests' });
   const prev = M.stack.at(-1)?.name;
+  const changed = () => A.editingPlayers && (A.online?.hasGuests() || A.input.phones?.waiting().length ||
+    f.racers.join() !== A.editingPlayers.racers.join() || f.devices.length !== A.editingPlayers.devices.length);
   const nextSetup = 'Next · Engine class';
   const voteFromTracks = () => !guest && prev === 'tracks' && privateRoom(A) && multiScreen(privateRoom(A));
   const done = M.btn(guest ? nextSetup : ({ racers:'Choose racer', setup:'Back to engine class', results:'Back to results', onlineResults:'Back to results' }[prev] || 'Done'),
     () => {
-      if (guest) M.open('setup');
+      if (prev === 'pause' && changed()) M.open('lineup');
+      else if (guest) M.open('setup');
       else if (voteFromTracks()) A.online.conn.send({ t:'start' });
       else M.back();
     }, { cls: 'go', def: true });
@@ -326,7 +332,8 @@ export function groupScreen(M, { guest = false } = {}) {
   let offered = null, nearby, pending, qr;
   const input = A.input, oldPads = input.onPads;
   if (f.devices[0] === 'any') {
-    const initial = input.phones?.ids()[0] || firstInput(A);
+    const held = A.editingPlayers && input.lastDevice;
+    const initial = held && connectedInputs(A).includes(held) ? held : input.phones?.ids()[0] || firstInput(A);
     if (!f.devices.includes(initial)) {
       f.devices[0] = initial;
       if (privateRoom(A)) {
@@ -335,7 +342,7 @@ export function groupScreen(M, { guest = false } = {}) {
       }
     }
   }
-  if (!privateRoom(A) && empty(A) && !input.phones?.ids().length) { f.players = 0; f.racers = []; f.devices = []; }
+  if (!A.editingPlayers && !privateRoom(A) && empty(A) && !input.phones?.ids().length) { f.players = 0; f.racers = []; f.devices = []; }
   const defaultFocus = () => footer.querySelector('button:not([hidden])') || roster.querySelector('button.pr-pane') ||
     tools.querySelector('button:not([hidden])') || head.querySelector('.back');
   const closeOffer = () => { nearby?.close(); pending?.close(); qr?.offWays?.(); nearby = pending = qr = null; };
@@ -343,8 +350,10 @@ export function groupScreen(M, { guest = false } = {}) {
     const O = A.online, room = privateRoom(A), people = roomPeople(A), watchers = room?.watchers || 0, mine = room && O.mine();
     const here = room ? people.filter(p => p.screen === O.you) : people;
     const away = people.filter(p => !here.includes(p));
-    const full = here.filter(p => !p.reclaimable).length >= 4 || (room?.full ?? people.length >= (room?.capacity || 8));
+    const scores = cupScores(A, room);
+    const full = scores && people.length >= Object.keys(scores).length || here.filter(p => !p.reclaimable).length >= 4 || (room?.full ?? people.length >= (room?.capacity || 8));
     const locked = room?.phase === 'results' && room.rules.mode === 'cup';
+    const noKart = locked && !room.cupState?.available?.length;
     const target = mine?.screen && mine.screen !== O.you ? labelOf(room, mine) : null;
     const label = mine?.label || 'This device';
     const waiting = guest && !!room?.solo && room.solo.owner !== O.you;
@@ -367,15 +376,18 @@ export function groupScreen(M, { guest = false } = {}) {
     } else line.textContent = [cupTitle(f), guest && room && privateRoomName(O, room), hint, watchers && watchers + ' watching'].filter(Boolean).join(' · ');
     // Watching would disconnect anyone still using this display or its controls.
     const sharing = here.some(p => p.id !== O?.you && !p.reclaimable);
-    screen.hidden = waiting || !mine || mine.displayOnly || sharing;
+    screen.hidden = !mine || mine.displayOnly || sharing;
     watch.hidden = !mine || sharing || locked;
     watch.querySelector('.btn-label').textContent = waiting ? 'Watch next race' : 'Watch only';
     leave.hidden = !waiting;
     change.hidden = !waiting || !mine || mine.displayOnly;
     done.hidden = waiting;
-    done.disabled = waiting || !people.length && !locked;
-    race.hidden = !mine?.displayOnly || full || locked || empty(A);
-    add.hidden = full || locked || !!target || !race.hidden;
+    if (prev === 'pause') done.querySelector('.btn-label').textContent = changed() ? 'Continue' : 'Done';
+    // A device is reserved before the server sends its kart. Don't commit a partial roster.
+    const pendingSeat = A.editingPlayers && room && O.localDevices.size !== f.racers.length;
+    done.disabled = waiting || pendingSeat || !people.length && !locked;
+    race.hidden = !mine?.displayOnly || full || noKart || empty(A);
+    add.hidden = full || noKart || !!target || !race.hidden;
     if (!guest && prev === 'racers') done.querySelector('.btn-label').textContent = mine?.displayOnly ? nextSetup : 'Choose racer';
     if (!guest && prev === 'tracks') done.querySelector('.btn-label').textContent = voteFromTracks() ? 'Choose a track' : 'Back to tracks';
     screen.hidden ||= !otherScreenAvailable(room, mine);
@@ -409,7 +421,7 @@ export function groupScreen(M, { guest = false } = {}) {
         const face = RACER_BY_ID[p.racer];
         const primary = own || local ? who : single ? deviceName(kind) : null;
         const what = !p.connected ? 'Reconnecting…' : primary
-          ? [h('i', {}, single && screenIcon(kind), primary), face && h('b', {}, ' · ' + face.name)] : face?.name;
+          ? [h('i', {}, single && screenIcon(kind), primary), face && h('b', {}, ' · ' + face.name + (scores ? ' · ' + (scores[p.racer] || 0) + ' pts' : ''))] : face?.name;
         const tile = h(own ? 'button' : 'div', { class:'pr-pane', 'data-id':p.id, 'data-f':own, style:`--pc:${colors[i]}`,
           onclick: own ? () => M.open('privatePlayer', { id:p.id, locked }) : null },
           face && h('i', {class:'pr-portrait'}, h('img', { src:face.portrait, alt:'', draggable:'false' }),
@@ -498,6 +510,7 @@ export function groupScreen(M, { guest = false } = {}) {
   };
   const pads = () => { oldPads?.(); draw(); };
   return { el, onOpen() {
+    if (A.editingPlayers) A.online?.clearNote();
     input.onPads = pads; draw();
     // The roster is built after the menu's usual focus restoration.
     const seat = M.screen.spec?.seat;
@@ -564,23 +577,26 @@ function OHas(A,d) { return !!privateRoom(A) && [...A.online.localDevices.values
 // have taken the last spot while someone was choosing a local control.
 function seatUnavailable(A) {
   const r = privateRoom(A), O = A.online;
+  const scores = cupScores(A, r);
+  if (scores && roomPeople(A).length >= Object.keys(scores).length) return 'All karts are taken.';
   if (!r) return A.flow.devices.length >= 4 ? 'This screen is full.' : '';
   const mine = O.mine(), racers = drivers(r).filter(m => !m.reclaimable);
   if (!mine || !O.conn?.ready) return 'Reconnecting…';
   if (mine.screen !== O.you) return 'Switch to this screen to add a player.';
-  if (r.phase === 'results' && r.rules.mode === 'cup') return 'The cup is already underway.';
+  if (r.phase === 'results' && r.rules.mode === 'cup' && !r.cupState?.available?.length) return 'All karts are taken.';
   if (mine.displayOnly && O.localDevices.has('p1')) return 'Joining…';
   const pending = [...O.localDevices.keys()].filter(k => !racers.some(m => localSeat(O, m) && keyOf(m) === k)).length;
   const capacity = r.capacity || 8;
   if ((r.full ?? racers.length >= capacity) || (pending && racers.length + pending >= capacity)) return 'All karts are taken.';
   return racers.filter(m => m.screen === O.you).length + pending >= 4 ? 'This screen is full.' : '';
 }
-function addInput(M, d) {
+export function addInput(M, d, preferred) {
   const A = M.app, O = A.online, f = A.flow, r = privateRoom(A);
   if (f.devices.includes(d) || OHas(A,d) || seatUnavailable(A)) return;
   const people = roomPeople(A);
-  const free = x => !people.some(p => p.racer === x.id);
-  const saved = RACER_BY_ID[A.save.data.last.racer[f.devices.length]];
+  const scores = cupScores(A, r);
+  const free = x => (!scores || x.id in scores) && (!r?.cupState?.available || r.cupState.available.includes(x.id)) && !people.some(p => p.racer === x.id);
+  const saved = RACER_BY_ID[preferred || A.save.data.last.racer[f.devices.length]];
   const id = saved && free(saved) ? saved.id : RACERS.find(free)?.id;
   if (!id) return;
   if (!r) {
@@ -693,6 +709,7 @@ export function inputScreen(M, { change } = {}) {
         A.flow.devices[change] = d;
         if (O?.openingGroup) O.localDevices.set(key,d);
       }
+      A.rebindPlayer(r ? Number(key.slice(1)) - 1 : A.flow.privateSeats?.[change] ?? change, d);
     } else addInput(M,d);
     M.back();
   };
@@ -723,16 +740,18 @@ export function inputScreen(M, { change } = {}) {
       return;
     }
     const connect = !reason && connectButton(M), invite = !reason && privateRoom(A);
+    const pair = !reason && A.editingPlayers && A.canAddPhone() && M.btn('Pair phone controller', () => M.open('phones', {}, {replace:true}));
     head.querySelector('p').textContent = reason || (free.length ? 'Pick your controls or press confirm on a gamepad.'
       : invite ? 'Use a gamepad or scan with another device.' : 'Connect a gamepad and press confirm.');
-    options.classList.toggle('ol-code-card', !!invite && !free.length);
-    if (invite && !free.length) {
+    options.classList.toggle('ol-code-card', !!invite && !free.length && !pair);
+    if (invite && !free.length && !pair) {
       card ??= A.online.invitation(invite);
       const code = h('div', {class:'ol-code', 'aria-label':'Room code ' + invite.code.split('').join(' ')}, invite.code);
       options.replaceChildren(card.qr, h('div', {class:'ol-code-side'}, code, connect || (P.form !== 'tv' && card.share)), card.big);
     } else {
       card = null;
       const buttons = free.map(d => M.btn(binding(A,d), () => choose(d)));
+      if (pair) buttons.push(pair);
       if (connect) buttons.push(connect);
       if (invite) buttons.push(M.btn('Show room code', () => { M.back(); M.screen?.showCode?.(); }));
       else if (!free.length) buttons.push(M.btn('Back to players', () => M.back(), {cls:'go'}));
@@ -803,9 +822,10 @@ export function playerScreen(M, {id,locked}) {
   const actions = h('div', {class:'pr-actions'});
   const el = h('div', {class:'private-screen'}, head, actions);
   const portrait = h('img', {alt:'', draggable:'false'});
-  const racer = locked ? h('div', {class:'pr-driver'}, h('strong')) :
+  const fixed = A.editingPlayers && A.gp && A.editingPlayers.racers.includes(p.racer);
+  const racer = locked || fixed ? h('div', {class:'pr-driver'}, h('strong')) :
     M.btn('Change racer', () => chooseMember(M, p, id), {cls:'pr-driver', def:true, command:'changeRacer', sub:' '});
-  const title = racer.querySelector(locked ? 'strong' : '.btn-sub');
+  const title = racer.querySelector(locked || fixed ? 'strong' : '.btn-sub');
   racer.prepend(portrait);
   const rename = M.btn('Change name', () => M.open('privateName', {seat, key:r && !main ? local : null, tag:p.tag}),
     {cls:'c1', icon:icon('edit'), command:'roomName'});
@@ -836,9 +856,9 @@ export function playerScreen(M, {id,locked}) {
     const choices = [
       !P.communicationRestricted && !A.input.phones?.nameOf(d) && rename,
       availableInputs(A).length && controls,
-      main && canChangeScreen(room, id) && screen,
-      room && main && !locked && !sharingScreen(room, id) && watch,
-      !locked && (room ? !main || canDisplay() : f.players > 1) && leave,
+      !A.editingPlayers && main && canChangeScreen(room, id) && screen,
+      !A.editingPlayers && room && main && !locked && !sharingScreen(room, id) && watch,
+      !(A.editingPlayers && main) && !locked && (room ? !main || canDisplay() : f.players > 1) && leave,
     ].filter(Boolean);
     const compact = choices.length >= 4 || locked;
     screen.classList.toggle('go', compact);

@@ -130,18 +130,8 @@ export class RaceSession {
     this.view.onLayout(this.view);
     // One set of touch controls belongs to the person holding this screen, in whichever seat they joined.
     this.touch = null;
-    const touchIndex = this.touchIndex = config.quiet ? -1 : app.input.assign[0] === 'any' ? 0 : app.input.assign.indexOf('touch');
-    if (touchIndex >= 0 && isTouchDevice() && !config.auto) {
-      const S = app.save?.settings || {}, driver = this.race.players[touchIndex], hud = this.hudOf.get(driver);
-      // Keep both touch zones inside their own pane. A guest’s view switch shares that pane
-      // so its button stays above the pedal when switching between controls and the race.
-      const controls = n > 1 || this.sharedScreen ? hud.root : app.ui;
-      this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, gasLeft: S.gasLeft, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
-      this.view.cams[this.playerPanes[touchIndex]].pullBack = 1.24;
-      // An external display has no touch controls of its own.
-      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); this.applyDrivingSettings(); };
-      this.offDisplay = P.on('display', away); away();
-    } else app.input.touch.active = false;
+    this.refreshControls();
+    const touchIndex = this.touchIndex;
     // Viewers on touch and desktop can open the menu to stop watching.
     this.watchPause = null;
     if (this.net && !this.race.players.length) {
@@ -168,6 +158,31 @@ export class RaceSession {
     this.acc = 0; this.phase = config.intro === false ? 'countdown' : 'intro'; this.paused = false; this.doneT = 0; this.reported = false;
     if (this.phase === 'intro') { this.view.startIntro(); for (const h of this.huds) h.setVisible(false); this.board?.setVisible(false); this.touch?.setVisible(false); app.audio?.event('introStart', def); }
     else if (!config.quiet) app.audio?.event('countdownStart', def);
+  }
+
+  refreshControls() {
+    const { app, config } = this;
+    if (this.touch) {
+      this.touch.dispose();
+      this.offDisplay?.();
+      this.hudOf.get(this.race.players[this.touchIndex]).root.classList.remove('hud-touch');
+      this.view.cams[this.playerPanes[this.touchIndex]].pullBack = 1;
+      this.touch = null;
+    }
+    const touchIndex = this.touchIndex = config.quiet ? -1 : app.input.assign[0] === 'any' ? 0 : app.input.assign.indexOf('touch');
+    if (touchIndex >= 0 && isTouchDevice() && !config.auto) {
+      const S = app.save?.settings || {}, driver = this.race.players[touchIndex], hud = this.hudOf.get(driver);
+      // Keep both touch zones inside their own pane. A guest’s view switch shares that pane
+      // so its button stays above the pedal when switching between controls and the race.
+      const controls = this.panes.length > 1 || this.sharedScreen ? hud.root : app.ui;
+      this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, gasLeft: S.gasLeft, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
+      this.view.cams[this.playerPanes[touchIndex]].pullBack = 1.24;
+      // An external display has no touch controls of its own.
+      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); this.applyDrivingSettings(); };
+      this.offDisplay = P.on('display', away); away();
+    } else app.input.touch.active = false;
+    if (this.paused) this.touch?.setVisible(false);
+    this.guides?.forEach((g, i) => { g.touch = i === touchIndex ? this.touch : null; });
   }
 
   /** Touch starts assisted, keyboards and controllers start unassisted. Each keeps the player's choice

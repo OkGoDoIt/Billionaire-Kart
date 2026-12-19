@@ -8,7 +8,7 @@ Choose **Quick Race** for one track or **Grand Prix** for a four-race cup. If so
 
 You can open **Add players** and still race solo. When you choose a track, replay one, or start a cup with no other players or spectators, the race runs on your device. Double-tap the flyover to skip it, pause or restart at any time, and keep your results on this device. Your invitation stays open.
 
-If someone follows the link while you’re racing, you’ll see their name on screen. Friends can choose racers and see your lap and whether you’ve paused. Finish the race, or pause and choose **Quit & join friends** to go straight to the group. Quitting leaves the unfinished race out of your records.
+If someone follows the link while you’re racing, you’ll see their name on screen. Friends can choose racers and see your lap and whether you’ve paused. When your game pauses, open **Add players** or **Players**. A friend can scan the code, or choose **Add a player here** for another controller. Choose **Continue**, then **Restart with everyone** or **Join next race**. In a cup the new driver takes over an available kart and its points. The last race can only be restarted together. If the race keeps running while the menu is open, manage players between races.
 
 The game remembers your last racer, engine class, and AI difficulty.
 
@@ -141,7 +141,7 @@ Only count screens with a driver’s view. Four people on one TV with four phone
 
 - **Next race** keeps the room, racers, and controls together. In Quick Race it goes directly to the shared picker or vote. One person can advance the group. With a single racing display, [Replay track](../screenshots/private-play/desktop-replay.png) repeats the same course. In this example the iPad driver left, so the four remaining drivers can replay immediately.
 - **Players** reopens the invitation so someone can join or watch. From a solo Quick Race, use **Add players**. Choose **Change racer** or **Race rules** to adjust the next round without rebuilding the group.
-- **Grand Prix** advances to the next course, then **See final standings** after race four. In a shared cup, joining between races means taking an available AI kart with the points it already earned. With no available kart, watch until the next event. If friends joined a solo cup’s waiting room, choose **Race together** between courses. **Continue cup** on the main menu brings you back to your saved solo standings later. When you resume a local cup, each returning driver keeps their saved private name, even if someone else sits out.
+- **Grand Prix** advances to the next course, then **See final standings** after race four. In a shared cup, joining between races means taking an available AI kart with the points it already earned. With no available kart, watch until the next event. If friends joined a solo cup’s waiting room, choose **Next race** to continue together with the same standings. **Continue cup** on the main menu brings you back to your saved solo standings later. When you resume a local cup, each returning driver keeps their saved private name, even if someone else sits out.
 
 ## All 52 ways to divide the drivers
 

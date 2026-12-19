@@ -349,6 +349,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 case "racer": if (driver.HasValue) r.SetRacer(driver.Value, Str(msg, "id")); break;
                 case "name": r.SetName(id, msg.TryGetProperty("name", out var nm) ? nm : default); break;
                 case "rules": r.SetRules(id, msg.TryGetProperty("rules", out var rl) ? rl : default); break;
+                case "shareRace": r.ShareRace(id, msg, now); break;
                 case "soloDone": r.SoloDone(id, now); break;
                 case "soloTrack": r.SoloTrack(id, Str(msg, "id")); break;
                 case "soloStatus": r.SoloStatus(id, msg); break;

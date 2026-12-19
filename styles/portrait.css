@@ -29,7 +29,7 @@
 
   /* The main menu fits the visible browser height, including its toolbars and safe
      area. Keep the mode labels and secondary actions readable as spacing shrinks. */
-  .screen-main { --u: min(1.78vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 112)); align-items: center; padding-left: calc(var(--u) * 3 + var(--safe-l)); background: linear-gradient(180deg, rgba(11,13,32,0.3), rgba(11,13,32,0.72) 45%, rgba(11,13,32,0.8)); }
+  .screen-main { --u: min(1.78vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 112)); align-items: center; padding-left: calc(var(--u) * 3 + var(--safe-l)); background: linear-gradient(180deg, rgba(11,13,32,calc(.3 * var(--menu-shade, 1))), rgba(11,13,32,calc(.72 * var(--menu-shade, 1))) 45%, rgba(11,13,32,calc(.8 * var(--menu-shade, 1)))); }
   .screen-main > * { max-width: calc(min(1.78vw, var(--vh)) * 56); }
   .screen-main .logo { flex: none; }
   .logo.small { text-align: center; }

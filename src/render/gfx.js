@@ -610,7 +610,15 @@ export class Gfx {
     drain(this.renderer);
     this.scene.updateMatrixWorld();
     this.composer.render(dt);
-    if (this.cover && !this.renderer.getContext().isContextLost()) { this.cover.remove(); this.cover = null; }
+    if (this.cover && !this.renderer.getContext().isContextLost()) {
+      const image = this.cover;
+      this.cover = null;
+      // A new context loss gets a fresh cover. This fade can only remove its own image.
+      if (image.naturalWidth && this.stage.querySelector('.screen-main, .screen-title') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const fade = image.animate({ opacity: [1, 0] }, { duration: 480, easing: 'ease-out', fill: 'forwards' });
+        fade.onfinish = fade.oncancel = () => image.remove();
+      } else image.remove();
+    }
     this._autoScale(frameTime);
   }
 

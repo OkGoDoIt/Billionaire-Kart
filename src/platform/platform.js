@@ -2,7 +2,7 @@
    browser (no BKShell) P.native is false, P.has() is false for everything, P.on() never fires, and every method runs
    the browser code the game used before. Inside an app the same calls go through the bridge (./bridge.js) when the
    app offers the capability. Imports nothing from the game or its screens. */
-import { shell, has, request, notify, on as onEvent, audioState } from './bridge.js';
+import { shell, has, request, notify, on as onEvent, audioState, linkWaiting } from './bridge.js';
 import { formFactor, racingCursor } from './device.js';
 import { onRemoteSave } from './store.js';
 import edition from '../core/edition.js';
@@ -55,7 +55,7 @@ const P = {
   edition,
   version: shell ? (shell.shellVersion ?? null) : null,
   /** A game link opened the app (src/platform/links.js takes it once the title is up). */
-  openedByLink: typeof shell?.launchUrl === 'string' && !!shell.launchUrl,
+  get openedByLink() { return (typeof shell?.launchUrl === 'string' && !!shell.launchUrl) || linkWaiting(); },
   /** What the player is listening to can change before the title has its audio engine. */
   get otherAudio() { return audioState.other; },
   get audioHeld() { return audioState.holds.size > 0; },

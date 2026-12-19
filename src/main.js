@@ -8,7 +8,7 @@
      ?race=<track>&quick=1 starts a guided web race at the lights
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
-import { App } from './game/app.js';
+import { App, FEATURED_TRACKS } from './game/app.js';
 import { quickGrid } from './game/guide-race.js';
 import { RaceSession } from './game/session.js';
 import { preloadFaces } from './models/driver.js';
@@ -68,7 +68,8 @@ const race = TRACKS.find(t => t.id === q.get('race')), racer = RACERS.find(r => 
 const otherDestination = go || ['room', 'c', 'get', 'app'].some(k => q.has(k)) || location.hash.startsWith('#moved=');
 const quick = P.mode === 'web' && toTitle && !keptAt && !otherDestination && !!race && !q.has('racer') && q.get('quick') === '1';
 // the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest).
-const firstTrack = quick ? race.id : q.get('track') || (toTitle && boot.track) || TRACKS[0].id;
+// A previous visit can leave a track in storage that this edition only shows when selected.
+const firstTrack = quick ? race.id : q.get('track') || (toTitle && FEATURED_TRACKS.find(t => t.id === boot.track)?.id) || FEATURED_TRACKS[0].id;
 const rng = makeRng(Date.now() & 0xffff);
 const firstGrid = quick ? quickGrid(race.id, rng) : toTitle ? rng.shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
@@ -154,10 +155,10 @@ if (q.get('view') === 'kart') {
   app.run();
   boot.done();
 } else {
-  // Starting the menu can let the other tracks arrive before the demo. Keep the one whose picture we show.
-  const cover = P.native && ['phone', 'tablet'].includes(P.form) && TRACKS.find(t => t.id === firstTrack)?.thumb;
-  const preview = cover && gfx.preview(cover);
+  // Keep the opening art behind the menu on a cold GPU. No intervening still of a different track.
+  const preview = P.native && ['phone', 'tablet'].includes(P.form) && gfx.preview('assets/bridge-wide.webp');
   const up = quick ? app.startQuick(firstTrack, firstGrid) : app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
+  const title = app.menus.screen;
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
   if (preview) {
     await Promise.race([up, preview.decode().catch(() => up)]);
@@ -200,5 +201,10 @@ if (q.get('view') === 'kart') {
     if (P.has('shortcuts')) import('./platform/shortcuts.js').then(m => m.startShortcuts(app)).catch(() => {});
   };
   // Lift the loading screen once the title has drawn.
-  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); if (P.native) { app.titleUp(); forApp(); } track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); askApp(); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    boot.done(theRest(), P.native ? () => app.titleUp(title) : null);
+    if (P.native) forApp();
+    track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() });
+    askApp();
+  }));
 }

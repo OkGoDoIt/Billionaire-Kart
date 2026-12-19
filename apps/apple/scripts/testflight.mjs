@@ -4,8 +4,8 @@
      node apps/apple/scripts/testflight.mjs ["What to test"] [--only ios|mac] [--commit <commit>] [--dry]
 
    It builds the commit that the live site serves, in a scratch copy of its own, signs it with the Apple account in Xcode,
-   uploads it, waits until Apple has worked through it, and adds the words for the testers (by default, the titles of what was
-   merged since the last build). The internal group gets every build by itself. A commit that is there already is left
+   checks that the live server accepts the archived game, uploads it, waits for Apple, and adds the words for the testers
+   (by default, the titles merged since the last build). The internal group gets every build by itself. A commit that is there already is left
    alone, so it can be run after every deploy. It never submits anything for review. It puts the build on the list of versions
    that the site keeps for online races (apps/store-versions.json): commit that.
 
@@ -13,6 +13,7 @@
    ~/.appstoreconnect/private_keys/AuthKey_<keyId>.p8. Nothing here prints the key or a token.  --dry stops before the upload. */
 import { execFileSync } from 'node:child_process';
 import { appId, token } from './connect.mjs';
+import { checkArchive } from './check-archive.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -73,6 +74,7 @@ try {
       const { scheme, destination } = APPS[app], archive = join(scratch, `${app}.xcarchive`);
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', 'archive', '-project', 'BillionaireKart.xcodeproj', '-scheme', scheme, '-destination', destination,
         '-archivePath', archive, '-derivedDataPath', join(scratch, 'derived'), '-allowProvisioningUpdates', `CURRENT_PROJECT_VERSION=${number}`], dir);
+      if (!dry) say(`${app}: production accepts race ${await checkArchive(app, archive)}`);
       // Apple's own rsync, not Homebrew's, or the export stops with "Copy failed"
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', '-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
       say(`${app}: ${dry ? 'signed, and not sent (--dry)' : 'sent to Apple'}`);

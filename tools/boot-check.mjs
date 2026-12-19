@@ -48,7 +48,18 @@ try {
   console.log(`boot-check: title screen after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   // the loading screen fades out once the title has drawn its first frame
   await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 }).catch(() => { throw new Error('the loading screen is still showing over the title'); });
-  await page.waitForTimeout(800);
+  // A still title should not run the demo behind the cover. Changing the preference revives the same race.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const clock = await page.evaluate(async () => {
+    const frame = () => new Promise(requestAnimationFrame);
+    await frame();
+    const race = BK.race, now = race.time - race.countdown;
+    await frame(); await frame(); await frame();
+    if (race.time - race.countdown !== now) throw new Error('the demo kept running behind the still title');
+    return now;
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForFunction(t => BK.race.time - BK.race.countdown > t, clock, { timeout: 60000 });
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main', null, { timeout: 20000 });
   console.log('boot-check: main menu');

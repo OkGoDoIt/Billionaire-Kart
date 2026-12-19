@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 174">
+ <defs>
+  <pattern id="chess" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M0 0h36v36H0z" fill="white"/><path d="M0 0h18v18H0zm18 18h18v18H18z" fill="#152044"/></pattern>
+  <pattern id="rule" width="32" height="38" patternUnits="userSpaceOnUse"><path d="M2 0v24m8-24v8m8-8v14m8-14v8" stroke="#482b1b" stroke-width="3"/></pattern>
+ </defs>
+ <g stroke="#152044" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="rotate(13 230 123)"><path d="M208 8q34-7 62 4t42 0v73q-16 13-46 1t-58-6Z" fill="url(#chess)"/><path d="M208 6v144" stroke-width="9"/></g>
+  <g transform="rotate(-7 170 112)"><rect x="34" y="91" width="277" height="51" rx="6" fill="#ffbd37"/>
+   <rect x="41" y="95" width="263" height="37" rx="3" fill="#ffe17a" stroke="none"/><path d="M48 91h245v30H48z" fill="url(#rule)" stroke="none"/>
+  </g>
+  <path d="M70 128 38 158q-12 9-20-4-5-8 2-14l35-29z" fill="#d63459"/>
+  <circle cx="113" cy="74" r="64" fill="#396197"/><circle cx="113" cy="74" r="53" fill="#b9edff"/>
+  <path d="m67 92 97-11q-3 27-24 38-39 22-69-17Z" stroke="none" fill="#ffd963"/>
+  <path d="m77 94 2 14m34-18 3 25m34-31 2 14" stroke-width="6"/>
+  <path d="M77 71V49m72 22V49m0 11H77m9-8-9 8 9 8m54-16 9 8-9 8" stroke="#e62650" fill="none"/>
+  <path d="M103 33q18-5 30 1" stroke="white" stroke-width="7" fill="none"/>
+ </g>
+</svg>

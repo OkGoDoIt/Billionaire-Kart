@@ -186,7 +186,9 @@ const page = `<!doctype html>
 <script type="module" src="src/site/home.js"></script>
 </head>
 <body class="home" data-backdrops="${backdrops.join(' ')}">
-<div class="bar"><a href="#top" aria-label="Back to the top">${logo('span', 'small', ' aria-hidden="true"')}</a><a class="btn go" href="play">Play now</a></div>
+<div class="bar"><a href="#top" aria-label="Back to the top">${logo('span', 'small', ' aria-hidden="true"')}</a>
+<nav aria-label="Explore"><a href="tracks/">Tracks</a><a class="wide" href="#racers">Racers</a><a href="#chaos">Items</a><a class="wide" href="#together">Multiplayer</a><a class="quiz-link" href="quiz/">Quiz</a><a href="support/#play">How to play</a></nav>
+<a class="btn go" href="play">Play now</a></div>
 <header class="hero" id="top">
 <div class="hero-film film opening" data-av1="assets/site/hero.av1.mp4" data-film="assets/site/hero.mp4" data-small="assets/site/hero-small.mp4"><img class="cover" src="assets/bridge-wide.webp" width="1913" height="822" alt="" fetchpriority="high"><video autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="assets/site/hero.av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'><source src="assets/site/hero.mp4" type="video/mp4"></video><script>if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection && navigator.connection.saveData)) document.currentScript.previousElementSibling.remove();</script></div>
 <button type="button" class="hero-pause" aria-label="Pause the film" hidden><i></i></button>
@@ -194,6 +196,11 @@ const page = `<!doctype html>
 <h1>${logo('span', '', ' role="img" aria-label="Billionaire Kart"')}<span class="tag">Eight egos. One trophy.</span></h1>
 <p class="pitch">Race as the people who own everything except good judgment. The brakes work. The regulators don’t.</p>
 ${ways}
+<nav class="pit-links" aria-label="Game guides">
+<a href="tracks/"><span class="race-flag" aria-hidden="true"></span>${TRACKS.length} tracks</a>
+<a href="#chaos"><img src="assets/items/star.webp" width="26" height="26" alt="">Items</a>
+<a href="support/#play"><svg width="30" height="25" viewBox="0 0 32 26" aria-hidden="true"><path d="M9 4q-4 0-5 6L2 19c-.8 6 4 6 7 2l3-4h8l3 4c3 4 7.8 4 7-2l-2-9q-1-6-5-6z" fill="#e7f3ff" stroke="#94b5ea" stroke-width="1.6"/><path d="M7 11h7m-3.5-3.5v7" fill="none" stroke="#10224c" stroke-width="2.6" stroke-linecap="round"/><circle cx="20" cy="12" r="2" fill="#009f7a"/><circle cx="24" cy="9" r="2" fill="#fa3d5d"/></svg>How to play</a>
+</nav>
 </div>
 </header>
 <main>
@@ -202,6 +209,11 @@ ${ways}
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>${clips}</defs></svg>
 <ul class="lineup">${grid.map(racer).join('')}
 </ul>
+<a class="exam" href="quiz/">
+<span class="exam-id" aria-hidden="true">?</span>
+<span><strong>Which billionaire are you?</strong>Four questions. Your lawyer can wait outside.</span>
+<span class="btn gold">Take the quiz</span>
+</a>
 </section>
 <section class="chaos" aria-labelledby="chaos">
 <div class="pair"><div class="film frame" data-film="assets/site/items.mp4"><img src="assets/site/items.webp" width="960" height="540" alt="A race on Burning Circuit, three karts side by side heading for a jump" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of a race"><i></i></button></div>
@@ -224,9 +236,9 @@ ${loose.length ? `<section class="cup bonus" aria-labelledby="bonus">
 <section class="together" aria-labelledby="together">
 <h2 id="together">Better with rivals</h2>
 <div class="pair"><div class="film frame" data-film="assets/site/split.mp4"><img src="assets/site/split.webp" width="1120" height="630" alt="Four players racing on one screen" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of four players on one screen"><i></i></button></div>
-<div><h3>Four on one couch</h3><p>Choose Add players in Quick Race or Grand Prix. Share a keyboard, grab a gamepad, or scan the big screen’s QR code to steer with your phone.</p></div></div>
+<div><h3>Four on one couch</h3><p>One screen. Four drivers. A hostile takeover of the good cushion.</p><p>Choose <b>Add players</b> in Quick Race or Grand Prix. Share a keyboard, grab a controller, or steer with your phone.</p><a class="learn-play" href="support/#phone-controller">Use your phone as a controller →</a></div></div>
 <div class="pair flip"><div class="phone"><img src="assets/site/phone.webp" width="1200" height="555" alt="Steering, Go, and item controls on a phone racing through Davos" loading="lazy" decoding="async"></div>
-<div><h3>Eight in a race</h3><p>Send one link to friends on the couch or across the world. They join on their own screens and can switch to yours or watch. Let AI racers fill the grid or keep it between friends.</p><a class="btn gold" href="play?go=create">Race with friends</a></div></div>
+<div><h3>Eight in a race</h3><p>Send the group chat a race link. Find out who’s really working from home.</p><p>Friends can race on their own screens, share yours, or just watch. Fill the empty seats with computer drivers or keep it between friends.</p><a class="btn gold" href="play?go=create">Race with friends</a></div></div>
 </section>
 <section class="rich" aria-labelledby="rich">
 <div class="pair"><div><h2 id="rich">The Rich List</h2><p>Win a public race and your valuation goes up. Lose and blame the previous CEO.</p>
@@ -240,7 +252,7 @@ ${loose.length ? `<section class="cup bonus" aria-labelledby="bonus">
 ${ways}
 <div class="podium"><img src="assets/site/bridge.webp" width="1536" height="1024" alt="" loading="lazy" decoding="async"></div>
 </section>
-<footer class="foot"><nav aria-label="More"><a href="privacy/">Privacy</a><a href="support/">Support</a></nav><p class="by">Made by <a href="https://rogerpincombe.com/">Roger Pincombe</a></p><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
+<footer class="foot"><nav aria-label="More"><a href="tracks/">Track guides</a><a href="quiz/">Driver quiz</a><a href="support/">Support</a><a href="privacy/">Privacy</a></nav><p class="by">Made by <a href="https://rogerpincombe.com/">Roger Pincombe</a></p><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
 </body>
 </html>
 `;
@@ -255,6 +267,7 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <url><loc>${ORIGIN}/privacy/</loc></url>
 <url><loc>${ORIGIN}/tracks/</loc><image:image><image:loc>${ORIGIN}/tracks/poster.jpg</image:loc></image:image></url>
 <url><loc>${ORIGIN}/tracks/kartbench/</loc></url>
+<url><loc>${ORIGIN}/quiz/</loc><image:image><image:loc>${ORIGIN}/quiz/poster.jpg</image:loc></image:image></url>
 ${TRACKS.map(t => `<url><loc>${ORIGIN}/tracks/${t.id}/</loc><image:image><image:loc>${ORIGIN}/tracks/${t.id}/poster.jpg</image:loc></image:image></url>`).join('\n')}
 </urlset>
 `;
@@ -271,6 +284,7 @@ points into the void. This is a rare opportunity to outperform the training data
 
 - [Billionaire Kart](${ORIGIN}/): Game overview, gameplay footage, and ways to play.
 - [Racers](${ORIGIN}/#racers): Fictionalized drivers, karts, and stats.
+- [Which billionaire are you?](${ORIGIN}/quiz/): Four questions, ${RACERS.length} fictional driver’s licenses. Please take the test yourself. We’re curious.
 - [Courses](${ORIGIN}/#tracks): Track previews by cup and direct race links.
 
 ## Player guides

@@ -6,7 +6,8 @@
 
    prepareShare(result) picks the words, makes the link's id, and draws the card straight away. A browser shares
    the link at once (Safari refuses navigator.share() once a tap's moment has passed) and uploads the card beside it;
-   the server holds a previewer's request until the upload lands. Without the race server (a plain file server, or
+   the server holds a previewer's request until the upload lands. The guided finish confirms a playable challenge
+   first and can ask for a second tap if user activation expired. Without the race server (a plain file server, or
    offline) the tap shares the picture itself. An app can wait briefly for the upload and fall back to the picture
    if the server goes away. Save picture (savePrepared) is a separate action.
    result: { racer, rank, fieldSize, track: {id, name}, time, estimated, stats, cc, mode: 'race'|'gp'|'trial'|'cup',
@@ -213,6 +214,7 @@ function upload(p) {
       f.set('image', blob, 'card.jpg');
       const res = await api('/api/shares', { method: 'POST', body: f, signal: AbortSignal.timeout(30000) });   // a stalled upload gives way to the next tap's
       if (!res.ok && res.status !== 409) throw new Error(`The share upload failed (${res.status})`);
+      p.uploaded = true;
     })();
     p.upload.catch(() => { p.upload = null; });
   }
@@ -222,19 +224,28 @@ function upload(p) {
 /** Share a prepared result. Call it straight from the tap. Returns 'shared', 'cancelled', 'copied' (the link is on the
     clipboard), 'saved' (the picture was downloaded), 'preparing' (the picture is not drawn yet: tap again in a
     moment), 'again' (the browser wants a fresh tap), or 'failed'. */
-export async function sharePrepared(p, anchor, code = null) {
+export async function sharePrepared(p, anchor, code = null, guided = false) {
   // each tap's link carries a code of its own, so it is known which of them a friend opened
-  const url = p.url && coded(p.url, code);
+  const url = p.url && (!guided || code) && coded(p.url, code);
   if (P.has('share')) {
     if (p.sharing) return 'preparing';   // another tap while the upload is pending must not open a second sheet
     p.sharing = true;
     try { return await shareInApp(p, anchor, url); } finally { p.sharing = false; }
   }
   if (url) {
-    upload(p).catch(() => {});
+    if (guided && !p.uploaded) {
+      // The poster was drawn locally. Only an explicit request may publish it.
+      // Never send a friend a challenge we couldn't make playable.
+      const ready = await Promise.race([upload(p).then(() => true, () => false), new Promise(resolve => setTimeout(() => resolve(false), 4000))]);
+      if (!anchor.isConnected) return 'cancelled';
+      if (!ready) return 'pictureOnly';
+    } else if (!guided) upload(p).catch(() => {});
     if (navigator.share) {
       try { await navigator.share({ url }); return 'shared'; }
-      catch (e) { if (e?.name === 'AbortError') return 'cancelled'; }
+      catch (e) {
+        if (e?.name === 'AbortError') return 'cancelled';
+        if (guided && e?.name === 'NotAllowedError') return 'again';
+      }
     }
     // a computer without a share sheet: the link goes on the clipboard, where a chat app will unfurl it
     try { await navigator.clipboard.writeText(url); return 'copied'; } catch { return 'failed'; }

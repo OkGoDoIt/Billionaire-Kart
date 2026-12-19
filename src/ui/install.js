@@ -244,7 +244,7 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
   const play = el('button', { class: 'btn install-play', onclick: () => { if (room) forgetRoom(); closeSheet(true); } }, results ? 'Back to results' : `Play in ${browserName()}`);
   const main = () => {
     const kids = [
-      el('h2', {}, room ? `Join room ${room}` : 'Get the app'),
+      el('h2', {}, room ? `Join room ${room}` : results && kind !== 'inapp' ? 'Add to Home Screen' : 'Get the app'),
       el('p', { class: 'install-blurb' }, kind === 'inapp' ? 'This in-app browser can\u2019t install games. Open the page in your browser first.'
         : room ? 'Get the app first. It plays full screen, with no browser bars, and opens straight into this room.'
         : 'Billionaire Kart plays full screen from your Home Screen, with no browser bars in the way.'),
@@ -318,22 +318,29 @@ export function installButton({ results = false } = {}) {
 
 // A guide race only. The live store list belongs to the website and isn't in the
 // native bundle. Don't require the network to use the Home Screen instructions.
-let checkedStores = false, storeForDevice;
+let checkedStores = false, storeForDevice, installedHere = false;
 function finishInstall() {
-  if (P.native || P.edition || installContext().standalone || store.read().installed) return null;
+  if (P.native || P.edition || installContext().standalone || store.read().installed || installedHere) return null;
   if (!checkedStores && navigator.onLine) {
     checkedStores = true;
+    // Only a positive signal hides an offer. Never gate the next race on it.
+    navigator.getInstalledRelatedApps?.().then(apps => {
+      if (apps.some(a => a.platform === 'webapp' || a.platform === 'play' && a.id === 'com.okgodoit.billionairekart')) {
+        installedHere = true;
+        notify();
+      }
+    }).catch(() => {});
     import('../site/stores.js').then(({ STORES, device }) => {
       const here = device();
       storeForDevice = STORES.find(s => s.url && s.leads.includes(here));
       if (storeForDevice) notify();
     }).catch(() => { /* an offline race can still finish */ });
   }
-  if (storeForDevice) return { label: 'Get the app', sub: storeForDevice.name, act: () => P.openExternal(storeForDevice.url) };
+  if (storeForDevice && navigator.onLine) return { label: storeForDevice.name, sub: storeForDevice.button, act: () => P.openExternal(storeForDevice.url) };
   const kind = installOffer();
   if (!kind) return null;
   if (kind === 'prompt') return { label: 'Install app', sub: 'Play full screen', act: () => promptInstall() };
-  return { label: 'Get the app', sub: 'Add to Home Screen', act: trigger => openInstall(trigger, { results: true }) };
+  return { label: kind === 'inapp' ? 'How to install' : 'Add to Home Screen', sub: 'Play full screen', act: trigger => openInstall(trigger, { results: true }) };
 }
 
 /** The How to Play panel. Null when there's nothing to offer. */

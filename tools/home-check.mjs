@@ -11,7 +11,7 @@ import http from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { RACERS } from '../src/content/racers.js';
 import { TRACKS } from '../src/content/tracks.js';
@@ -26,6 +26,44 @@ if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
 let fails = 0;
 const ok = (cond, msg) => { if (cond) console.log('ok   ' + msg); else { fails++; console.error('FAIL ' + msg); } };
+
+/* A local browser cannot report an app installed for the production origin. Exercise
+   the published click handler with a real cancelable event and no external launches. */
+{
+  const { connectRaces } = await import(pathToFileURL(join(ROOT, 'src/site/warm.js')));
+  const host = 'billionaire-kart.okgodoit.com', origin = 'https://' + host, race = 'apple-park';
+  const href = `${origin}/play?race=${race}&quick=1`, id = 'com.okgodoit.billionairekart';
+  const manifest = JSON.parse(await readFile(join(ROOT, 'manifest.webmanifest'), 'utf8'));
+  const apple = JSON.parse(await readFile(join(ROOT, '.well-known/apple-app-site-association'), 'utf8'));
+  ok(manifest.related_applications.some(a => a.platform === 'play' && a.id === id) &&
+    apple.applinks.details.some(d => d.appIDs.includes('R73F7TNT65.' + id) && d.components.some(c =>
+      !c.exclude && c['/'] === '/play' && c['?']?.race === '?*' && c['?'].quick === '1')), 'both app associations cover the race links');
+
+  const originals = Object.getOwnPropertyDescriptors(globalThis);
+  async function tap(getInstalledRelatedApps, extra = {}, userAgent = 'Android') {
+    const link = Object.assign(new EventTarget(), { href, dataset: { race } });
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, getInstalledRelatedApps } });
+    globalThis.location = { host, origin };
+    globalThis.document = { querySelectorAll: () => [link] };
+    await connectRaces();
+    const event = Object.assign(new Event('click', { cancelable: true }), extra);
+    return link.dispatchEvent(event) ? !location.href && link.href : location.href;
+  }
+  try {
+    const installed = async () => [{ platform: 'play', id }];
+    ok(await tap(installed) === `intent://${host}/play?race=${race}#Intent;scheme=https;package=${id};S.browser_fallback_url=${encodeURIComponent(href)};end`,
+      'an installed Android game gets the track picker and falls back to the same guided web race');
+    for (const [key, value] of Object.entries({ ctrlKey: true, metaKey: true, shiftKey: true, altKey: true, button: 1 }))
+      ok(await tap(installed, { [key]: value }) === href, `the browser keeps modified clicks (${key})`);
+    const others = async () => [{ platform: 'webapp', id }, { platform: 'play', id: 'other' }];
+    ok(await tap(others) === href && await tap() === href && await tap(async () => { throw Error(); }) === href &&
+      await tap(installed, {}, 'iPhone') === href, 'web apps, unrelated apps, unavailable detection, and iOS keep the HTTPS link');
+  } finally {
+    for (const key of ['navigator', 'location', 'document']) {
+      if (originals[key]) Object.defineProperty(globalThis, key, originals[key]); else delete globalThis[key];
+    }
+  }
+}
 
 /* ---------- the stand-in server ---------- */
 const conf = await readFile(join(REPO, 'ops/nginx/billionaire-kart.conf'), 'utf8');
@@ -210,6 +248,44 @@ try {
     await ctx.close();
   }
 
+  // Run the actual race to the finish with an AI at the wheel. This browser
+  // has never raced before, and its embedder won't let it poll controllers.
+  {
+    const { page, ctx, errors } = await open('/play?race=bliss-hills&quick=1', {
+      size: [390, 844], touch: true, ua: IPHONE, init: () => {
+        Object.defineProperty(navigator, 'getGamepads', { value() { throw new DOMException('Blocked', 'SecurityError'); } });
+        window.prompted = false;
+        window.DeviceMotionEvent ||= class extends Event {};
+        DeviceMotionEvent.requestPermission = Element.prototype.requestFullscreen = async () => { window.prompted = true; return 'denied'; };
+      },
+    });
+    await page.waitForFunction(() => window.BK?.app?.session?.race?.time > 3, null, { timeout: 90000 });
+    ok(await page.evaluate(() => {
+      const s = BK.app.session;
+      return !window.prompted && !BK.app.input.motion.enabled && !s.quickMenu && s.guides[0].card.offsetHeight > 0 &&
+        !document.querySelector('.install-overlay') && !BK.app.menus.visible;
+    }), 'the way out stays through GO, and instructions stay until a new driver moves');
+    await page.evaluate(async () => {
+      const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js');
+      const race = BK.app.session.race, pilot = new AIDriver(race.players[0], 'easy', makeRng(99));
+      for (let i = 0; i < 36000 && race.state !== 'done'; i++) {
+        race.step(1 / 60, [pilot.think(1 / 60)]);
+        for (const kart of race.karts) kart.events.length = 0;
+        race.events.length = 0;
+      }
+    });
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'results' && !BK.app.wipe?.active, null, { timeout: 60000 });
+    const finish = page.locator('.finish');
+    ok(await finish.locator('[data-command=shareResult]').isVisible() && await finish.locator('[data-command=again]').isVisible(),
+      'a guide finish keeps replay and the shareable results poster');
+    await finish.locator('.finish-install').tap();
+    await page.locator('.install-play').tap();
+    await finish.locator('[data-command=next]').tap();
+    await page.waitForFunction(() => BK.app.session?.config.trackId === 'crypto-cove' && !BK.app.staging, null, { timeout: 60000 });
+    ok(await page.evaluate(() => BK.app.flow.quick && !window.prompted) && !errors.length, 'install help returns to the podium and the next course starts directly');
+    await ctx.close();
+  }
+
   /* ---------- the film behind the title, and the game behind Play ---------- */
   {
     const film = page => page.evaluate(() => { const f = document.querySelector('.hero-film'), v = f.querySelector('video'); return { on: !!v && !v.paused && +getComputedStyle(v).opacity > 0.9, says: document.querySelector('.hero-pause').getAttribute('aria-label') }; });
@@ -295,6 +371,7 @@ try {
     ['one put there since', '/?app=1', { standalone: true, ua: IPHONE, touch: true, size: [844, 390] }],
     ['progress arriving from the old address', '/#moved=' + Buffer.from(JSON.stringify({ 'billionaire-kart-v2': JSON.stringify({ stats: { races: 7 } }) })).toString('base64url')],
     ['an invitation', '/?room=BCDF'], ['a challenge', '/?c=Abcdefghij12'],
+    ['an invitation with an old course attached', '/play?room=BCDF&race=apple-park&quick=1'],
   ]) {
     const { ctx, page, errors } = await open(path, more);
     const title = () => page.evaluate(() => document.title);
@@ -305,9 +382,15 @@ try {
     await ctx.close();
   }
   {
-    const { ctx, page } = await open('/t/davos/');
+    const { ctx, page } = await open('/t/davos/', { init: () => {
+      Object.defineProperty(window, 'launchQueue', { value: { setConsumer(fn) { window.launch = fn; } } });
+    } });
     const ready = await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'racers' && BK.app.flow.track === 'davos', null, { timeout: 90000 }).then(() => true, () => false);
     ok(ready, 'sharing a track opens the driver picker on that course');
+    await page.evaluate(() => window.launch({ targetURL: location.origin + '/play?race=apple-park&quick=1' }));
+    await page.waitForFunction(() => BK.app.flow.track === 'apple-park');
+    ok(await page.evaluate(() => !BK.app.flow.quick && BK.app.menus.screen?.spec.name === 'racers'),
+      'a returning installed web app accepts a second course at the driver picker');
     await ctx.close();
   }
   {

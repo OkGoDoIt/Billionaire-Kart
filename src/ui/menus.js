@@ -379,8 +379,8 @@ export class Menus {
   /** A Share button for a result. The words, the link, and the card are made as soon as the screen opens, so the tap
       itself can open the share sheet (Safari only allows that inside the tap). With the race server there, what is
       shared is one link whose preview is the card (see ui/share.js). */
-  shareButtons(result) {
-    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null, ios = P.os === 'ios' || P.os === 'ipados';
+  shareButtons(result, guided = false) {
+    const A = this.app, base = guided || A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null, ios = P.os === 'ios' || P.os === 'ipados';
     // a TV and a Steam Deck send nothing themselves: the link goes to a phone. With no server there is no link
     const byCode = P.form === 'tv' || P.form === 'handheld';
     if (byCode && !base) return [];
@@ -390,22 +390,52 @@ export class Menus {
     prepare();
     const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again', picture: 'Picture copied' };
     const button = (word, act, sends = false) => {
+      const guide = sends && guided && !byCode;
+      let pictureOnly = false;
+      const canChallenge = () => !pictureOnly && !result.estimated && Number.isFinite(result.time) &&
+        A.canPair() && navigator.onLine !== false && !!(navigator.share || navigator.clipboard?.writeText);
       const b = this.btn(word, async () => {
+        if (b.hasAttribute('aria-busy')) return;
         const label = b.querySelector('.btn-label');
         if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
-        const code = sends && p?.url ? newCode() : null, how = p ? await act(p, b, code) : failed ? 'failed' : 'preparing';
-        track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, code: code || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
+        const code = sends && p?.url && (!guide || canChallenge()) ? newCode() : null;
+        if (guide) {
+          b.setAttribute('aria-busy', 'true');
+          if (code) label.textContent = 'Getting link…';
+        }
+        const how = p ? await act(p, b, code) : failed ? 'failed' : 'preparing';
+        if (guide) {
+          b.removeAttribute('aria-busy');
+          if (how === 'pictureOnly') pictureOnly = true;
+          b.refresh();
+        }
+        track('share', { how: how === 'photos' ? 'saved' : how === 'pictureOnly' ? 'failed' : how, id: p?.url && (!guided || code) ? p.id : undefined, code: code || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
         if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
           clearTimeout(b.t); if (!b.style.width && !b.closest('.finish')) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
-          b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; }, how === 'preparing' ? 1200 : 2600);
+          b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; b.refresh?.(); }, how === 'preparing' ? 1200 : 2600);
         }
       });
       b.classList.add('share');
       if (sends) b.dataset.command = 'shareResult';
+      if (guide) {
+        const label = b.querySelector('.btn-label');
+        label.setAttribute('aria-live', 'polite');
+        const time = h('span', { class: 'challenge-target' }, icon('clock'), 'Beat ', fmtTime(result.time));
+        b.refresh = () => {
+          if (b.hasAttribute('aria-busy')) return;
+          const timed = canChallenge();
+          b.classList.toggle('timed-challenge', timed);
+          if (timed && !time.parentNode) b.append(time);
+          if (!timed) time.remove();
+          label.textContent = timed ? navigator.share ? 'Challenge a friend' : 'Copy challenge link'
+            : navigator.share && navigator.canShare ? 'Share picture' : 'Save picture';
+        };
+        b.refresh();
+      }
       return b;
     };
     if (byCode) return [button('Share', async (q, el, code) => { this.showQr(await mod.codePrepared(q, code)); return 'qr'; }, true)];
-    const out = [button('Share', (q, el, code) => mod.sharePrepared(q, el, code), true)];
+    const out = [button('Share', (q, el, code) => mod.sharePrepared(q, el, code, guided), true)];
     // a computer's chats take a picture from the clipboard
     if (P.form === 'desktop' && navigator.clipboard?.write && globalThis.ClipboardItem && (ClipboardItem.supports?.('image/png') ?? true)) out.push(button('Copy picture', q => mod.copyPrepared(q)));
     // inside an app that can put a picture in the player's photos, the card can go there too
@@ -903,9 +933,11 @@ export class Menus {
   s_results({ results, gp, track, records, trialCc, trialBest }) {
     const A = this.app;
     const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
+    const guide = A.flow?.quick && !A.flow.privatePlay && !gp && !trialCc && humans.length === 1 && !P.native && !P.edition;
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
     const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu(), { command: 'main' });
-    const buttons = gp
+    let stopInstall;
+    const buttons = guide ? [] : gp
       ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true, command: gp.last ? 'standings' : 'next' }), leave].filter(Boolean)
       : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true, command: 'again' }), this.btn('Change track', () => A.backToTracks(), { command: 'tracks' }), leave];
     const leaveBy = { button: leave || buttons[0], ask: !!gp };
@@ -918,13 +950,46 @@ export class Menus {
         trial = diff == null ? 'first' : diff < 0 ? 'best' : diff === 0 ? 'matched' : 'slower';
         if (diff > 0) delta = fmtGap(diff).replace(' ', '\u00a0');
       }
-      buttons.splice(1, 0, ...this.shareButtons({
+      const sharing = this.shareButtons({
         racer: me.racer, rank: me.rank, fieldSize: results.length, track, time: me.time, estimated: me.estimated, stats: me.stats,
         cc: trialCc || A.gp?.cc || A.flow?.cc || A.save.data.last?.cc, mode: trialCc ? 'trial' : gp ? 'gp' : 'race', trial, delta,
-      }));
+      }, guide);
+      if (guide) {
+        // Enter or A always starts a race. Give the winner a new course,
+        // and anyone else another shot at first place.
+        const course = TRACKS[(TRACKS.findIndex(t => t.id === track.id) + 1) % TRACKS.length];
+        const won = me.rank === 1 && !me.estimated;
+        const primary = { cls: 'go', def: true };
+        const next = this.btn(won ? 'Race ' + course.name : 'Next track', () => A.startQuick(course.id), { command: 'next', ...(won && primary) });
+        next.title = course.name;
+        const again = this.btn(me.estimated ? 'Try again' : 'Race again', () => A.restartRace(), { command: 'again', ...(!won && primary) });
+        let offer;
+        const install = this.btn('', () => offer?.act(install), { cls: 'finish-install' });
+        const refresh = () => {
+          sharing[0]?.refresh?.();
+          offer = installButton({ results: true });
+          install.hidden = !offer;
+          if (offer) {
+            install.querySelector('.btn-label').textContent = offer.label;
+            install.title = offer.sub;
+          }
+        };
+        refresh();
+        const off = onInstallChange(refresh);
+        A.onOnlineState = refresh;
+        addEventListener('offline', refresh);
+        addEventListener('online', refresh);
+        stopInstall = () => {
+          off();
+          if (A.onOnlineState === refresh) A.onOnlineState = null;
+          removeEventListener('offline', refresh);
+          removeEventListener('online', refresh);
+        };
+        buttons.push(won ? next : again, sharing[0], won ? again : next, ...sharing.slice(1), install, leave);
+      } else buttons.splice(1, 0, ...sharing);
     }
     // around a big screen, somebody may want to come in for the next race
-    if ((!A.flow?.privatePlay || gp) && (P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join', command: 'phones' }));
+    if (!guide && (!A.flow?.privatePlay || gp) && (P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join', command: 'phones' }));
     const privateResult = !gp && !trialCc && A.flow?.privatePlay;
     if (privateResult) {
       const next = this.btn('Next race', () => {
@@ -960,7 +1025,7 @@ export class Menus {
     if (vs?.beat) A.services?.challengeBeaten();
     this.challengeRaced(vs);
     if (trialCc) buttons.push(trialBoards(this, track, trialCc));
-    const screen = finishScreen(this, { results, gp, track, trialCc, trialBest, records, vsLine, buttons:buttons.filter(Boolean),
+    const screen = finishScreen(this, { results, gp, track, trialCc, trialBest, records, vsLine, guide, buttons:buttons.filter(Boolean),
       cup:A.gp?.cup, badges:!trialCc && recordBadges(records, i => A.playerName(i)), phones:!!A.input.phones, waiting:together && !together.hidden });
     const { el } = screen;
     const onRoom = privateResult ? r => {
@@ -968,7 +1033,7 @@ export class Menus {
       buttons[2].hidden = multiScreen(r);
     } : undefined;
     if (onRoom && privateRoom(A)) onRoom(A.online.room);
-    return { ...screen, leaveBy, onRoom, onWaiting };
+    return { ...screen, leaveBy, onRoom, onWaiting, onClose() { stopInstall?.(); screen.onClose(); } };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {

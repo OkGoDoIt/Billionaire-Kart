@@ -235,7 +235,7 @@ export function finishScreen(M, opt) {
     h('header', {}, h('div', {}, gp && h('small', {}, 'Race ' + (gp.index + 1) + ' of ' + gp.count),
       h('h2', { class:'fit-result' }, (final ? cup : track)?.name || 'Results')), stats),
     standings(rows, opt), strip);
-  const foot = h('div', { class:'foot' }, buttons);
+  const foot = h('div', { class:opt.guide ? 'foot guide-actions' : 'foot' }, buttons);
   const panel = h('div', { class:'panel results finish-grid' + (final ? ' cupres' : '') + (online ? ' ol-res' : '') + (trialCc ? ' trial-results' : '') },
     podium(rows, outcome(rows, opt), opt), board, foot);
   const scene = track?.backdrop?.img || track?.thumb;
@@ -248,11 +248,12 @@ export function finishScreen(M, opt) {
     // Another screen can join while a driver has Replay or Change racer focused.
     if (foot.contains(M.focusEl) && M.focusEl?.hidden) M.focus(visible.find(b => !b.disabled), false);
     const compact = matchMedia('(orientation:portrait), (max-height:500px)').matches;
-    const cols = compact || visible.length > 7 ? 3 : 2;
+    const timed = opt.guide && visible[1]?.classList.contains('timed-challenge');
+    const cols = timed ? (visible.length === 5 ? 3 : 2) : compact || visible.length > 7 ? 3 : 2;
     const share = compact && visible.length === 8 && visible.find(b => b.classList.contains('share'));
     if (share) visible.splice(visible.indexOf(share), 1);
     foot.classList.toggle('share-beside', !!share);
-    const main = visible[0]?.classList.contains('go') ? 1 : 0;
+    const main = timed ? 2 : visible[0]?.classList.contains('go') ? 1 : 0;
     // Leave the primary action full-width, then balance any short final row.
     const count = visible.length - main, last = count % cols;
     const pair = cols === 3 && last === 1 && count > 1;

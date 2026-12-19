@@ -583,10 +583,19 @@ export class Gfx {
   }
 
   /** Keep the menu background until the first complete frame, even through a second context loss. */
-  preview(url) {
-    const image = this.cover || new Image();
-    image.alt = ''; image.className = 'track-preview'; image.src = url;
-    this.canvas.after(image);
+  preview(url, portrait) {
+    this.cover?.parentElement.remove();
+    const picture = document.createElement('picture'), image = new Image();
+    if (portrait) {
+      const source = document.createElement('source');
+      source.media = '(orientation: portrait)';
+      source.srcset = portrait;
+      picture.append(source);
+    }
+    picture.className = 'track-preview';
+    picture.append(image);
+    image.alt = ''; image.src = url;
+    this.canvas.after(picture);
     return this.cover = image;
   }
 
@@ -621,13 +630,13 @@ export class Gfx {
     this.scene.updateMatrixWorld();
     this.composer.render(dt);
     if (this.cover && !this.renderer.getContext().isContextLost()) {
-      const image = this.cover;
+      const image = this.cover, picture = image.parentElement;
       this.cover = null;
       // A new context loss gets a fresh cover. This fade can only remove its own image.
       if (image.naturalWidth && this.stage.querySelector('.screen-main, .screen-title') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const fade = image.animate({ opacity: [1, 0] }, { duration: 480, easing: 'ease-out', fill: 'forwards' });
-        fade.onfinish = fade.oncancel = () => image.remove();
-      } else image.remove();
+        fade.onfinish = fade.oncancel = () => picture.remove();
+      } else picture.remove();
     }
     this._autoScale(frameTime);
   }

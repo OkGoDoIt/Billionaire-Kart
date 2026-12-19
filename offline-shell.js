@@ -2,6 +2,7 @@
    checks the complete graph on a cold offline launch. The installed web app also
    handles course links. Only the native apps load menubar.js and shortcuts.js. */
 const SHELL = [
+  'assets/bridge-portrait.webp',
   'assets/bridge-wide.webp',
   'assets/fonts/fredoka-latin.woff2',
   'assets/fonts/luckiestguy-latin.woff2',

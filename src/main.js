@@ -165,7 +165,7 @@ if (q.get('view') === 'kart') {
   boot.done();
 } else {
   // Keep the opening art behind the menu on a cold GPU. No intervening still of a different track.
-  const preview = P.native && ['phone', 'tablet'].includes(P.form) && gfx.preview('assets/bridge-wide.webp');
+  const preview = P.native && ['phone', 'tablet'].includes(P.form) && gfx.preview('assets/bridge-wide.webp', 'assets/bridge-portrait.webp');
   const up = quick ? app.startQuick(firstTrack, firstGrid, racer?.id) : app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
   const title = app.menus.screen;
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)

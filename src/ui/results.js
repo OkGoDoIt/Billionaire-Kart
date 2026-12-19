@@ -22,7 +22,8 @@ function statsCover(M, players, pause) {
     M.cover = null;
     sheet.remove();
     M.screen.el.inert = false;
-    if (previous?.isConnected) previous.focus({ preventScroll:true });
+    const target = M.focusEl || previous;
+    if (target?.isConnected && !target.hidden) target.focus({ preventScroll:true });
     pause(false);
   }};
   sheet.onclick = e => { if (e.target === sheet) cover.close(); };
@@ -244,6 +245,8 @@ export function finishScreen(M, opt) {
 
   function layout() {
     const visible = [...foot.querySelectorAll('.btn')].filter(b => !b.hidden);
+    // Another screen can join while a driver has Replay or Change racer focused.
+    if (foot.contains(M.focusEl) && M.focusEl?.hidden) M.focus(visible.find(b => !b.disabled), false);
     const compact = matchMedia('(orientation:portrait), (max-height:500px)').matches;
     const cols = compact || visible.length > 7 ? 3 : 2;
     const share = compact && visible.length === 8 && visible.find(b => b.classList.contains('share'));

@@ -29,6 +29,7 @@ import { cameraHelp } from './camera-access.js';
 import { hasCamera, readInvitation, scanQR } from './qr-scanner.js';
 import { hasQRPhoto, choosePhoto, nativeQR } from './qr-photo.js';
 import { Nearby } from './nearby.js';
+import { connecting, signalMark } from './connecting.js';
 import { startFriends } from '../platform/go.js';
 import { roomTitle, tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
@@ -45,6 +46,7 @@ const PHOTO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" strok
 const SETTINGS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.6 2.8 1.5.6 2.5-1.5 2.8 2.8-1.5 2.5.6 1.5 2.5.5v3.6l-2.5.5-.6 1.5 1.5 2.5-2.8 2.8-2.5-1.5-1.5.6L14 23h-4l-.6-2.8-1.5-.6-2.5 1.5-2.8-2.8 1.5-2.5-.6-1.5-2.5-.5v-3.6l2.5-.5.6-1.5-1.5-2.5 2.8-2.8 2.5 1.5 1.5-.6zM16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg>';
 const KEYS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online server', CHECK_CONNECTION = 'Check your connection and try again.';
+const NO_CODE = 'No room code. The server missed the start.';
 const CONNECT_MS = 10000, LOST_MS = 30000, ASK_MS = 10000;   // the whole way in, a lost connection, any other request
 const NBSP = '\u00a0';
 const STANDS_MS = 2500;         // how long a choice just made stands against room messages that do not have it yet
@@ -463,7 +465,7 @@ export class Online {
       if (current.spec.name === 'privateRoom') {
         current.onRoom?.();
         current.onError?.(state === 'store' ? 'No room code. Our game versions are on different laps.' :
-          state === 'elsewhere' ? 'You’re playing on another device.' : 'No room code. The server missed the start.');
+          state === 'elsewhere' ? 'You’re playing on another device.' : NO_CODE);
       } else if (['racers', 'setup', 'tracks', 'results'].includes(current.spec.name) && !current.spec.params?.onChoose) {
         this.menus.open(current.spec.name, current.spec.params, { replace:true });
       } else {
@@ -535,7 +537,7 @@ export class Online {
       clearTimeout(this.welcomeTimer);
       this.openingGroup = false;
       this.localDevices.clear();
-      s?.onError?.('No room code. The server missed the start.');
+      s?.onError?.(NO_CODE);
       return;
     }
     if (code==='controller' && this.joining) {
@@ -1263,17 +1265,25 @@ export class Online {
   /** Hub: who you are, and the ways in. */
   s_online() {
     const M = this.menus, body = h('div', { class: 'ol-hub' });
-    let near = null;
+    let near = null, waiting;
+    const retry = () => h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }));
     const draw = () => {
-      if (this.state === 'failed') {
-        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, UNREACHABLE), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
+      if (this.state === 'connecting' && waiting) return;
+      const punchline = waiting?.failure || 'All that net worth. Still no network.';
+      waiting?.close(); waiting = null;
+      if (this.state === 'connecting') {
+        waiting = connecting();
+        body.replaceChildren(waiting.el);
+      } else if (this.state === 'failed' || this.state === 'idle') {
+        body.replaceChildren(h('div', { class:'ol-state ol-link ol-offline' }, signalMark(),
+          h('h2', { role:'status' }, 'Can’t connect'), h('p', { class:'ol-bid' }, punchline), retry()));
       } else if (this.state === 'elsewhere') {
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'You’re playing on another device'), h('div', { class: 'foot' }, M.btn('Play here', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
       } else if (this.state === 'stuck') {
-        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Couldn’t update the game'), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Couldn’t update the game'), h('p', { class: 'ol-line' }, CHECK_CONNECTION), retry()));
       } else if (this.state === 'store') {
         const from = STORE_NAME[P.store];
-        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Update needed'), h('p', { class: 'ol-line' }, `Get the latest version${from ? ` from ${from}` : ''} to race online.`), h('div', { class: 'foot' }, M.btn('Back', () => M.back(), { def: true, back: true }))));
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Versions on different laps'), h('p', { class: 'ol-line' }, `Try again shortly or check${from ? ` ${from}` : ''} for an update.`), retry()));
       } else if (this.state === 'updating') {
         const { done = 0, total = 0 } = this.progress || {}, mb = n => (n / 1048576).toFixed(1);
         const state = body.querySelector('.ol-update') || h('div', { class: 'ol-state ol-update' }, h('h2', {}, 'Updating the game'), h('span', { class: 'ol-bar', role: 'progressbar', 'aria-label': 'Updating the game' }, h('i', {})), h('p', { class: 'ol-line' }));
@@ -1282,8 +1292,6 @@ export class Online {
         state.querySelector('.ol-line').textContent = total && !this.progress.files ? `${mb(done)} of ${mb(total)} MB` : NBSP;
         if (state.isConnected) return;   // only the numbers moved: focus stays where it is
         body.replaceChildren(state);
-      } else if (this.state !== 'ready' || !this.me) {
-        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Connecting…')));
       } else {
         const v = this.me.rating?.valuation ?? 0, t = tierOf(v);
         body.replaceChildren(...[
@@ -1312,7 +1320,7 @@ export class Online {
     };
     const el = h('div', {}, head, body);
     draw(); onPresence();
-    return { el, refresh: draw, onPresence, onClose: () => near?.close(), onBack: () => { this.exit(); } };
+    return { el, refresh: draw, onPresence, onClose: () => { waiting?.close(); near?.close(); }, onBack: () => { this.exit(); } };
   }
 
   /** Watch a public race or enter an exact room code, without taking a seat. */

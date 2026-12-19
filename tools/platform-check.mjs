@@ -1098,8 +1098,8 @@ async function deviceCases() {
   }
   for (const [what, cfg, want] of [
     ['a failed update', { replies: { 'update.get': { ok: true, value: { result: 'failed' } } } }, /Couldn’t update the game Check your connection and try again\. Try again Back/],
-    ['an app that cannot run the new version', { store: 'appstore', replies: { 'update.get': { ok: true, value: { result: 'store' } } } }, /Update needed Get the latest version from the App Store to race online\. Back/],
-    ['an app without updates', { caps: ['store', 'links'] }, /Update needed Get the latest version to race online\. Back/],
+    ['an app that cannot run the new version', { store: 'appstore', replies: { 'update.get': { ok: true, value: { result: 'store' } } } }, /Versions on different laps .*App Store.*Try again Back/],
+    ['an app without updates', { caps: ['store', 'links'] }, /Versions on different laps .*update\. Try again Back/],
   ]) {
     const c = await open({ shell: device(cfg), route: fakes({ hello: 'old' }) });
     const { page } = c;
@@ -1198,12 +1198,29 @@ async function privateCode(device, fakes) {
   await reply(2, welcome);
   const request = await page.evaluate(() => __socks[2].sent.find(m => m.t === 'create'));
   ok(request?.unified && request.rules.cup === await page.evaluate(() => window.__cup), 'Try again asks for the original cup on the new socket');
+  await reply(2, { t: 'err', code: 'full' });
+  await again();
+  ok(await page.evaluate(() => __socks.length === 3 && __socks[2].sent.filter(m => m.t === 'create').length === 2),
+    'a rejected code can be retried on the same live connection');
   await reply(2, { t: 'room', room: { code: 'BCDF', phase: 'lobby', unified: true, host: 'm1', rules: request.rules,
     members: [{ id: 'm1', screen: 'm1', connected: true, handle: { title: 0, number: 1 }, racer: request.racer }] } });
   await page.clock.fastForward(11000);
   ok(await page.evaluate(() => document.querySelector('.pr-code strong')?.textContent === 'BCDF' &&
     BK.app.menus.screen.spec.name === 'privateRoom'), 'the new code stays on the same screen past the deadline');
   await clean(c, 'private code retry');
+
+  // A copy that can update should hand off once, without Players canceling it.
+  const moving = await open({ shell: device({ hold: ['update.get'] }), route: fakes({ hello: 'old' }) });
+  const p = moving.page;
+  await toMain(p);
+  await p.locator('.main-nav .c2').click();
+  await p.locator('.players-button').click();
+  await p.waitForFunction(() => window.__posts.some(m => m.cmd === 'update.get'));
+  await p.evaluate(() => window.__answer('update.get', { result: 'ready' }));
+  await wait(p, 400);
+  ok((await posts(p)).some(m => m.cmd === 'update.use' && m.args.url.endsWith('/?go=create')),
+    'closing Players for an update hands the pending invitation to the new copy');
+  await clean(moving, 'private code update');
 }
 
 /** Online is always on an app's main menu: from the first frame, in the same place, whatever the server does. Pressed while it

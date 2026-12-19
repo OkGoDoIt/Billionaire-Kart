@@ -168,6 +168,7 @@ if (frame) {
     if (!paused) race?.pause();
     update();
   };
+  show(false);
   setTimeout(() => { ready = true; update(); }, 1000);
   calm.addEventListener('change', () => { if (calm.matches && !manual) { paused = true; update(); } });
   document.addEventListener('visibilitychange', update);

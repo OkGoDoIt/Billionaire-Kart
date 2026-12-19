@@ -9,6 +9,7 @@
    front of a sign does not, since it does not cut into it). Points where the sign's picture is transparent are skipped,
    and so are a small sign model's own parts (a receipt's curl, a board's frame). A sign is flagged when two or more points are
    buried. A separate check catches pairs of posts protruding through the left and right ends of a panel.
+   Check the feet too: a long upright meeting the bottom of a sign can sit on the road even if the face is clear (#576).
    Something travelling past is not what a sign is sunk in (a bulge running down a pipe, a drone, a train): the scene is
    looked at twice, a little apart, and whatever has moved more than half a metre in between is left out. Without that
    the result depends on the moment the track is looked at.
@@ -172,12 +173,29 @@ const scan = ([DEPTH, MIN]) => {
         hidden += 4; total += 6; by.set('support posts', 4); where.push('lower left and right'); break;
       }
     }
-    if (hidden < MIN) continue;
+    // Follow vertical edges from the bottom of a panel down to the road. Use the actual
+    // foot, including its level at overpasses: it can be on a different bend from the sign.
+    let post = null;
+    if (w >= 3 && Math.abs(n[1]) < 0.1) {
+      const along = norm(sub(b, a)), bottom = Math.min(a[1], d[1]);
+      findPost: for (const id of cand) for (let k = 0; k < 3; k++) {
+        const foot = tris[id + k], top = tris[id + (k + 1) % 3];
+        if (top[1] - foot[1] < 2.5 || Math.abs(top[1] - bottom) > 0.5) continue;
+        if (Math.hypot(top[0] - foot[0], top[2] - foot[2]) > 0.15) continue;
+        const delta = sub(top, a), u = dot(delta, along);
+        if (u < 0 || u > w || Math.abs(dot(delta, n)) > 0.6) continue;
+        const g = tr.ground(foot[0], foot[2], -1, {}, foot[1]);
+        if (g.onRoad && !tr.gap[g.i] && foot[1] <= g.y + 0.3 && top[1] >= g.y + 2) {
+          post = foot.map(x => +x.toFixed(2)); break findPost;
+        }
+      }
+    }
+    if (hidden < MIN && !post) continue;
     // a crop of the sign's own picture, so the report says which sign it is
     const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(Math.min(400, sw))); cv.height = Math.max(1, Math.round(cv.width * sh / Math.max(1, sw)));
     try { cv.getContext('2d').drawImage(s.img, sx, sy, sw, sh, 0, 0, cv.width, cv.height); } catch {}
     const mid = mul(add(a, c), 0.5);
-    out.push({ n, kind: s.kind, mesh: s.mesh.name || s.mesh.parent?.name || '', cp: cpOf(mid), at: mid.map(x => +x.toFixed(1)), size: [+w.toFixed(1), +h.toFixed(1)], hidden, total, by: [...by].map(([k, v]) => `${k || '(unnamed)'} x${v}`).join(', '), where: [...new Set(where)].join(' '), crop: cv.toDataURL('image/png') });
+    out.push({ n, post, kind: s.kind, mesh: s.mesh.name || s.mesh.parent?.name || '', cp: cpOf(mid), at: mid.map(x => +x.toFixed(1)), size: [+w.toFixed(1), +h.toFixed(1)], hidden, total, by: [...by].map(([k, v]) => `${k || '(unnamed)'} x${v}`).join(', '), where: [...new Set(where)].join(' '), crop: cv.toDataURL('image/png') });
   }
   return { signs: signs.length, tris: tris.length / 4, flagged: out };
 };
@@ -206,7 +224,7 @@ try {
         await page.waitForTimeout(500);
         await page.screenshot({ path: file.replace(/\.png$/, '-view.jpg'), type: 'jpeg', quality: 80 });
       }
-      console.log(`   cp ${f.cp} | ${f.kind} ${f.size[0]}x${f.size[1]} m at ${f.at.join(',')} | ${f.hidden}/${f.total} points hidden (${f.where}) by ${f.by} | ${file}`);
+      console.log(`   cp ${f.cp} | ${f.kind} ${f.size[0]}x${f.size[1]} m at ${f.at.join(',')} | ${f.post ? `post on road at ${f.post.join(',')}` : `${f.hidden}/${f.total} points hidden (${f.where}) by ${f.by}`} | ${file}`);
     }
     total += res.flagged.length;
     await page.close();

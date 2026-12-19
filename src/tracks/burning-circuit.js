@@ -521,10 +521,17 @@ export default {
 
       // the Gate: an arch over the Esplanade just past the start line, and the
       // greeters who staff it. You are now entering Black Rock City.
-      const gg = sc.beside(0.55, 1, 0), gspan = track.hwL[gg.i] + track.hwR[gg.i] + 1.5;
+      const gateAt = 0.55, gg = sc.beside(gateAt, 0, 0), gspan = track.hwL[gg.i] + track.hwR[gg.i] + 1.5;
       {
-        const cx = Math.cos(gg.along), cz = -Math.sin(gg.along), mb = new ModelBuilder();
-        for (const sx of [-1, 1]) mb.add('m', cyl(0.24, 0.28, 8, 8), { p: [gg.x + cx * sx * (gspan / 2 + 1.2), gg.roadY + 3.8, gg.z + cz * sx * (gspan / 2 + 1.2)] });
+        // Keep the panel over the centre line. The beam reaches past the open
+        // runoff and greeter booth on the left, and just beyond the wall on the right.
+        const left = sc.beside(gateAt, 1, track.outerL[gg.i] + 3), right = sc.beside(gateAt, -1, 2);
+        const mb = new ModelBuilder(), beamY = gg.roadY + 7.5;
+        for (const p of [left, right]) {
+          const foot = track.terrainHeight(p.x, p.z) - 0.2;
+          mb.add('m', cyl(0.24, 0.28, beamY - foot, 8), { p: [p.x, (foot + beamY) / 2, p.z] });
+        }
+        mb.add('m', strutGeo([left.x, beamY, left.z], [right.x, beamY, right.z], 0.5));
         mb.add('m', box(gspan + 4, 4.2, 0.3, 0.05, 1), { p: [gg.x, gg.roadY + 9.8, gg.z], r: [0, gg.along, 0] });
         const g = mb.build({ m: plastic(0x3a2c34, 0.6) }); ctx.group.add(g); bake.add(g);
         const front = atlas.add(1536, 260, B.board('WELCOME TO BLACK ROCK CITY', { bg: '#fff6e6', fg: '#1a1d29', stripe: '#ff6a2a', size: 175, lines: 1, pad: 0.03 }));
@@ -534,7 +541,7 @@ export default {
         atlas.place(back, [gg.x - Math.sin(yawF) * 0.19, gg.roadY + 9.8, gg.z - Math.cos(yawF) * 0.19], gg.along, gspan + 3.6, 3.9);
       }
       for (const side of [-1, 1]) {
-        const bp = sc.beside(0.55, side, (side < 0 ? track.hwL[gg.i] : track.hwR[gg.i]) + (side < 0 ? 4.5 : 3.5));
+        const bp = sc.beside(gateAt, side, (side < 0 ? track.hwL[gg.i] : track.hwR[gg.i]) + (side < 0 ? 4.5 : 3.5));
         const booth = B.greeterBooth(); sc.place(booth, bp.x, bp.z, { yaw: bp.yaw, y: bp.y }); bake.add(booth);
       }
     }

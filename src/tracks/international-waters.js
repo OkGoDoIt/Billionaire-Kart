@@ -445,8 +445,8 @@ function decorate(ctx) {
 
   /* ----- the sand spit at the hairpin: palms, a beach bar, the tide board ----- */
   {
-    const shell = W.shellOffice(), office = at(3.05, -21);
-    shell.position.set(office.x, sc.y(office.x, office.z) - 0.5, office.z);
+    const shell = W.shellOffice(), office = at(3.05, -26);
+    shell.position.set(office.x, Math.max(WL, sc.y(office.x, office.z) - 0.5), office.z);
     shell.rotation.y = faceApproach(office, 1.6); shell.scale.setScalar(1.3); group.add(shell); bake.add(shell);
     const spots = sc.scatter({ count: 46, min: 3.5, max: 40, maxSlope: 0.5, minGap: 6, where: (x, z, h) => Math.hypot(x - office.x, z - office.z) > 29 && h > WL + 0.6 && spitE(x, z) > 1.85 && spitE(x, z) < 3.6 });
     sc.instances(plant(P.palm(3, { h: 10 })), spots.filter((_, i) => i % 2 === 0), { scale: [0.9, 1.25], yaw: 'random', tilt: 0.08 });
@@ -498,9 +498,9 @@ function decorate(ctx) {
 
   /* ----- jokes at the road ----- */
   {
-    const mw = at(7.5, 21);
+    const mw = at(7.5, 23);
     const wall = W.mailboxWall(); wall.position.set(mw.x, WL, mw.z); wall.rotation.y = faceApproach(mw, 6.15); wall.scale.set(0.85, 1.45, 1); group.add(wall); fbake.add(wall);
-    const fs = at(14.7, -19);
+    const fs = at(14.7, -22);
     const shop = W.flagShop(); shop.position.set(fs.x, WL, fs.z); shop.rotation.y = faceApproach(fs, 13.4); shop.scale.setScalar(1.45); group.add(shop); fbake.add(shop);
     const sb = W.signBuoy(), ss = at(0.25, 20);
     sb.position.set(ss.x, WL - 0.15, ss.z); sb.rotation.y = faceRoad(ss, 1); group.add(sb); fbake.add(sb);

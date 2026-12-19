@@ -574,14 +574,15 @@ export function boreTube(track, uTime, junction, bays = []) {
  * tub hanging from it, and a big sign panel facing the karts (-Z is the
  * driving direction it reads against: the panel faces +Z, so place it
  * with the road's yaw and drivers approaching from -Z see the sign).
- * span = distance between leg centres; the panel is span-3 wide.
+ * span = distance between leg centres; the panel fits inside the bore.
  */
 export function digGantry(tex, { span = 23, beamY = 8.0 } = {}) {
   const grp = new THREE.Group(), b = new ModelBuilder();
   for (const s of [-1, 1]) {
     b.add('leg', box(1.1, beamY, 1.1, 0.12, 2), { p: [s * span / 2, beamY / 2, 0] });
     b.add('foot', box(2.2, 0.7, 2.2, 0.1, 1), { p: [s * span / 2, 0.35, 0] });
-    b.add('brace', box(0.28, beamY * 0.72, 0.28, 0.05, 1), { p: [s * span / 4, beamY * 0.42, 0], r: [0, 0, s * 0.62] });
+    // Brace the top corners, with both ends attached to the frame above the karts.
+    b.add('brace', box(0.28, 4.25, 0.28, 0.05, 1), { p: [s * (span / 2 - 1.5), beamY - 1.5, 0], r: [0, 0, s * Math.PI / 4] });
   }
   b.add('leg', box(span + 1.6, 1.15, 1.3, 0.12, 2), { p: [0, beamY + 0.55, 0] });
   b.add('leg', box(span + 1.6, 0.5, 0.9, 0.08, 1), { p: [0, beamY - 0.35, 0] });
@@ -589,7 +590,7 @@ export function digGantry(tex, { span = 23, beamY = 8.0 } = {}) {
   b.add('cable', cyl(0.05, 0.05, 0.85, 6), { p: [4.6, beamY - 0.45, 0] });
   b.add('lamp', box(0.5, 0.3, 0.14, 0.04, 1), { p: [-span / 4, beamY - 0.85, 0.72] });
   b.add('lamp', box(0.5, 0.3, 0.14, 0.04, 1), { p: [span / 4, beamY - 0.85, 0.72] });
-  const w = span - 4, h = 2.5;
+  const w = Math.min(span - 4, 12.4), h = 2.5;
   if (tex) b.add('back', new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.1), { p: [0, beamY - 1.85, 0.79] });
   grp.add(b.build({
     leg: paint(YELLOW, { rough: 0.45, metal: 0.25 }),

@@ -55,6 +55,8 @@ export const nextRaceNumber = () => ++races;
 let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, saveTimer = 0;
 let hiddenAt = 0, hurry = false, hurryTimer = 0, told = {}, seen = new Map(), leaving = null;   // leaving: what the game says it was doing when it left the screen
 let aside = PAD;             // this device is another screen's controller: that screen's race is counted there, and no time is counted here
+const pauses = new Set();   // a native overlay, lost focus and backgrounding can overlap
+const hidden = () => document.hidden || pauses.size > 0;
 
 const now = () => Date.now();
 const short = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
@@ -217,6 +219,7 @@ function start() {
   older.sort((a, b) => a.v.started - b.v.started || a.e[0].s - b.e[0].s);
   on = true; lastTick = lastSend = now();
   flight.open(() => ctx, P.keepTrail);
+  flight.hidden(hidden());
   if (!SITE && !PAD && P.mode === 'web') recoverPress();
   findEnded().catch(() => {});
   if (P.native && older.length) soon();
@@ -232,19 +235,33 @@ function start() {
     save(); flush(); leaveHand();
   };
   flight.whenLate(doing => track('race_late', doing));
-  document.addEventListener('visibilitychange', () => {
-    flight.hidden(document.hidden);
-    if (document.hidden) return leave();
+  const resume = () => {
+    if (hidden()) return;
+    flight.hidden(false);
     const gone = hiddenAt ? now() - hiddenAt : 0;
     hiddenAt = 0; lastTick = hiddenLast = now();
     if (gone >= AWAY_MS) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
     reconnect();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return resume();
+    flight.hidden(true);
+    leave();
   });
   addEventListener('online', reconnect);
   addEventListener('pagehide', () => { leave(); flight.end(); });
   // an app says when it is being put away or covered, which comes before the page is hidden, or instead of it
-  P.on('pause', d => { if (d.reason !== 'headphones') { flight.hidden(true); save(); } });
-  P.on('resume', () => { if (!document.hidden) { flight.hidden(false); reconnect(); } });
+  P.on('pause', d => {
+    if (d.reason === 'headphones') return;   // audio interruption, no matching resume
+    clock();
+    pauses.add(d.reason);
+    flight.hidden(true);
+    save();
+  });
+  P.on('resume', d => {
+    pauses.delete(d?.reason);
+    resume();
+  });
   // back to a page the browser had kept: the pages since then used up some of the visit's event numbers
   addEventListener('pageshow', e => {
     if (!e.persisted || !ctx) return;
@@ -310,6 +327,7 @@ function renew() {
   ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
   seq = 0; active = 0; told = {}; seen = new Map();
   flight.open(() => ctx);
+  flight.hidden(hidden());
 }
 
 /** A picture, sound, or script the page asked for and did not get. */
@@ -367,7 +385,7 @@ async function findEnded() {
 /** Seconds the game has been on screen this visit. */
 function clock() {
   const t = now();
-  if (on && !document.hidden && !aside) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
+  if (on && !hidden() && !aside) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
   lastTick = t;
 }
 
@@ -377,7 +395,7 @@ function tick() {
     clock(); flight.beat();
     const t = now();
     if (t < waitUntil) return;
-    if (older.length || (queue.length && t - lastSend >= SEND_MS) || (!document.hidden && t - lastSend >= BEAT_MS)) flush();
+    if (older.length || (queue.length && t - lastSend >= SEND_MS) || (!hidden() && t - lastSend >= BEAT_MS)) flush();
   } catch { /* never the game's problem */ }
 }
 
@@ -386,7 +404,7 @@ function tick() {
 let ticked = 0, ran = 0;
 function stood() {
   const t = now(), r = performance.now(), gap = t - ticked - TICK_MS, real = r - ran - TICK_MS;
-  if (ticked > hiddenLast && !document.hidden && gap > FREEZE_MS && real > FREEZE_MS && gap < ASLEEP_MS) track('freeze', { ms: Math.round(gap) });
+  if (ticked > hiddenLast && !hidden() && gap > FREEZE_MS && real > FREEZE_MS && gap < ASLEEP_MS) track('freeze', { ms: Math.round(gap) });
   ticked = t; ran = r;
 }
 let hiddenLast = 0;

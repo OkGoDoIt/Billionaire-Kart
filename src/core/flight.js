@@ -73,7 +73,16 @@ function size() {
 }
 
 /* A race that was asked for and is not being driven a minute later. The clock stands still while the page is hidden. */
-function arm() { disarm(); let left = LATE_MS; const tick = () => { if (!document.hidden) left -= 5000; if (left > 0) late = setTimeout(tick, 5000); else { late = 0; onLate?.(now()); } }; late = setTimeout(tick, 5000); }
+function arm() {
+  disarm();
+  let left = LATE_MS;
+  const tick = () => {
+    if (!document.hidden && !trail?.hid) left -= 5000;
+    if (left > 0) late = setTimeout(tick, 5000);
+    else { late = 0; onLate?.(now()); }
+  };
+  late = setTimeout(tick, 5000);
+}
 function disarm() { clearTimeout(late); late = 0; }
 export function whenLate(fn) { onLate = fn; }
 

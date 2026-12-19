@@ -42,6 +42,10 @@ import { siteMaker } from './site-variants.mjs';
 import { build, keep, readList } from './keep-versions.mjs';
 import { checkArchive } from '../apps/apple/scripts/check-archive.mjs';
 
+// Outside the local server range (src/core/server.js) the game runs
+// offline, so waiting for a room there would only time out.
+const PORT = Number(process.env.BK_PORT || 5213);
+if (!Number.isInteger(PORT) || PORT < 5200 || PORT > 5399) throw new Error('BK_PORT must be 5200–5399 for online play on localhost');
 await takeSlot('version check');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const apple = process.argv.includes('--apple');
@@ -50,7 +54,7 @@ const i = process.argv.indexOf('--out'), out = resolve(i > 0 ? process.argv[i + 
 mkdirSync(out, { recursive: true });
 const scratch = mkdtempSync(join(tmpdir(), 'bk-version-sites-'));
 process.on('exit', () => rmSync(scratch, { recursive: true, force: true }));
-const PORT = +process.env.BK_PORT || 5213, DB = `billionaire_kart_version_check_${process.pid}`, BASE = `http://localhost:${PORT}/`, PROJECT = join(ROOT, 'server/src/BillionaireKart.Server');
+const DB = `billionaire_kart_version_check_${process.pid}`, BASE = `http://localhost:${PORT}/`, PROJECT = join(ROOT, 'server/src/BillionaireKart.Server');
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
 

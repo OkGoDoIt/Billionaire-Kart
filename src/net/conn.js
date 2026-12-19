@@ -61,7 +61,7 @@ export class Conn {
     this.droveAt = -Infinity; // when a kart snapshot last went out
     this.heardAt = this.checkedAt = this.clock(); this.askedAt = null; this.lost = false;   // see alive()
     this.cancels = [];
-    this._connect();
+    this._connect(opts.transport());   // the caller handles a rejected first open
   }
 
   /** Browser: connect to wss://<this host>/ws, or to `url` (an app's copy, with its token in `protocols`). */
@@ -117,7 +117,7 @@ export class Conn {
   }
 
   /** After an 'old' that no longer counts: this connection is kept up again, and opened again if it has gone meanwhile. */
-  stay() { if (!this.closed) return; this.closed = false; if (!this.ready) this._connect(); }
+  stay() { if (!this.closed) return; this.closed = false; if (!this.ready) this._reopen(); }
   close() { this.closed = true; this.ready = false; this._drop(); }
 
   _drop() {
@@ -127,8 +127,17 @@ export class Conn {
     this._closed(t, null, { timeout: !this.closed });
   }
 
-  _connect() {
-    const t = this.t = this.opts.transport();
+  _reopen() {
+    // A rejected WebSocket constructor has no close event to drive another
+    // attempt. Keep the queue and back off as for an unsuccessful handshake.
+    let t;
+    try { t = this.opts.transport(); }
+    catch { this._retry(false); return; }
+    this._connect(t);
+  }
+
+  _connect(t) {
+    this.t = t;
     t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', race: this.opts.race || '', move: this.opts.move, to: this.opts.to, clearName: this.opts.clearName?.() || undefined, drive: this.clock() - this.droveAt < DRIVING_MS }));
     t.onmessage = data => this._message(data);
     t.onclose = (why, event) => this._closed(t, why, event);
@@ -199,6 +208,10 @@ export class Conn {
       code: Number.isInteger(code) && code >= 1000 && code < 5000 ? code : undefined,
       clean: typeof wasClean === 'boolean' ? wasClean : undefined, timeout,
     });
+    this._retry(was);
+  }
+
+  _retry(was) {
     if (this.closed || this.opts.reconnect === false) return;
     // A kart has only two seconds to return still driving. Shorten the first wait in a visible race,
     // retaining jitter and the usual backoff for failed opens or another loss soon after a welcome.
@@ -206,6 +219,12 @@ export class Conn {
     if (fast) this.fastAt = this.clock();
     const wait = fast ? FAST_RETRY_MS * Math.random() : Math.min(10000, 500 * 2 ** this.tries) * (0.8 + Math.random() * 0.4);
     this.tries++;
-    this.cancels.push(this.schedule(() => { if (!this.closed) { this._connect(); this.emit('reconnect', { tries: this.tries }); } }, wait));
+    const tries = this.tries;
+    this.cancels.push(this.schedule(() => {
+      if (this.closed) return;
+      this.cancels = [];   // this retry was the only timer left after close
+      this._reopen();
+      this.emit('reconnect', { tries });
+    }, wait));
   }
 }

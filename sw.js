@@ -76,6 +76,7 @@ self.addEventListener('activate', event => {
 
 async function fetchAndStore(request, cache) {
   const response = await fetch(request);
+  if (!cache) return response;
   if (/\b(?:no-store|private)\b/i.test(response.headers.get('Cache-Control') || '')) {
     await cache.delete(request).catch(() => {});
   } else if (response.ok && response.status !== 206 && !response.redirected) {
@@ -124,9 +125,11 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (!publicFile(path)) return;
-  const cache = caches.open(CACHE);
+  // Losing access to Cache Storage after installation must not take a
+  // connected game down with it. A read error is a miss, too.
+  const cache = caches.open(CACHE).catch(() => null);
   if (ASSET.test(new URL(request.url).pathname)) {
-    const hit = cache.then(c => c.match(request));
+    const hit = cache.then(c => c?.match(request)).catch(() => null);
     const fresh = cache.then(c => fetchAndStore(request, c));
     // Register the lifetime promise immediately, including when a cached
     // response finishes before the network update.
@@ -135,11 +138,19 @@ self.addEventListener('fetch', event => {
     return;
   }
   event.respondWith(cache.then(async c => {
-    try { return await fetchAndStore(request, c); }
+    try {
+      const response = await fetchAndStore(request, c);
+      // A gateway failure can arrive as an HTML page instead of a module.
+      // Only a previously installed copy of this exact game file can help.
+      if ([502, 503, 504].includes(response.status) && /^(src|styles|vendor|editions)\//.test(path)) {
+        return (await c?.match(request).catch(() => null)) || response;
+      }
+      return response;
+    }
     catch {
-      const hit = await c.match(request);
+      const hit = await c?.match(request);
       if (hit) return hit;
-      if (request.mode === 'navigate') return (await c.match(shellPage)) || Response.error();
+      if (request.mode === 'navigate') return (await c?.match(shellPage)) || Response.error();
       return Response.error();
     }
   }));

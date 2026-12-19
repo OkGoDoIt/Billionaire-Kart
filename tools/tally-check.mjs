@@ -449,6 +449,38 @@ const before = new Map(store);   // the checks after these two go on with the br
   const advance = async (page, ms) => { clock += ms; await page.due(); };
   store.clear(); tab.clear();
 
+  // Native overlays and inactive windows can suspend timers while the web
+  // view remains visible. Returning from one pause can leave another in force.
+  const covered = await app(() => 204), view = covered.page;
+  performance.now = () => clock;
+  covered.track('screen', { name: 'main' });
+  await view.pass(10);
+  const report = await import(`../src/core/flight.js?visit=${n}`);
+  report.step('race', { track: 'davos' });
+  listeners.pause({ reason: 'inactive' });
+  listeners.pause({ reason: 'background' });
+  view.hidden = true; view.listeners.visibilitychange();
+  view.hidden = false; view.listeners.visibilitychange();
+  listeners.resume({ reason: 'background' });
+  await view.pass(70);
+  clock += 20000;
+  await advance(view, 0);
+  listeners.resume({ reason: 'inactive' });
+  listeners.pause({ reason: 'headphones' });   // no matching resume
+  await view.pass(5);
+  report.step('racing');
+  covered.track('screen', { name: 'options' });
+  await view.pass(10);
+  const eventsBeforeStall = view.sent.flatMap(b => b.e);
+  ok(view.sent.at(-1)?.active === 25 && !eventsBeforeStall.some(e => e.n === 'freeze' || e.n === 'race_late') &&
+    eventsBeforeStall.filter(e => e.n === 'back').length === 1,
+    'overlapping native pauses do not count as play or a frozen game when the web view is visible');
+  clock += 20000;
+  await view.pass(10);
+  ok(view.sent.flatMap(b => b.e).filter(e => e.n === 'freeze').length === 1,
+    'after a native resume a later visible stall still reports once');
+  store.clear(); tab.clear();
+
   // Longer than the browser's 400-event buffer. The last few events have no timer turn to reach storage.
   const first = await app(() => 0);
   first.context({ build: 'old-build', hw: { network: 'none' } });

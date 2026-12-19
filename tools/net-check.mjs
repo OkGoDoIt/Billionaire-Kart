@@ -788,6 +788,28 @@ function checkConn() {
   result(ok.ready && t !== first && shut === 1 && timeout?.timeout && timeout.code == null && timeout.clean == null,
     'conn: a silent lobby socket reports a client timeout and reconnects even without race frames');
   ok.close();
+  // A browser may reject construction synchronously. There is no socket to
+  // fire a close event in that case, and a queued room choice must survive.
+  let attempts = 0, losses = 0, choices = 0;
+  const flaky = new Conn({ clock: () => sched.t, schedule, transport() {
+    if (++attempts === 2 || attempts === 4) throw new Error('transport unavailable');
+    const socket = live(), send = socket.send;
+    socket.send = d => { if (JSON.parse(d).t === 'pick') choices++; else send.call(socket, d); };
+    return socket;
+  } });
+  flaky.on('close', () => losses++);
+  sched.until(sched.t + 100);
+  t.onclose();
+  flaky.send({ t: 'pick' });
+  sched.until(sched.t + 700);
+  const waiting = !flaky.ready && attempts === 2 && !choices;
+  sched.until(sched.t + 1500);
+  result(waiting && flaky.ready && attempts === 3 && losses === 1 && choices === 1,
+    'conn: an exception opening a replacement backs off and then delivers queued choices once');
+  t.onclose();
+  sched.until(sched.t + 700);
+  flaky.close(); sched.until(sched.t + 20000);
+  result(attempts === 4 && losses === 2, 'conn: closing after a rejected open cancels the next retry');
   // Run the browser wrapper too. Only the numeric code and flags may reach the close listeners.
   const original = globalThis.WebSocket;
   try {

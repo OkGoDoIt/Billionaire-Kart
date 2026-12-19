@@ -162,6 +162,11 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 }
 .ol-asking .ask-status h1 { font-size:1.83em; padding-top:.1em; }
 .ask-status p { font-size:1.24em; }
+.ol-asking .ask-quip {
+  display:grid; align-content:center; min-height:2lh; padding:0 var(--gap);
+  line-height:1.18; color:var(--gold);
+}
+@media (max-height:430px) { .ol-asking .ask-quip { display:none; } }
 .ask-lights { display:flex; gap:.48em; margin:.22em 0; }
 .ask-lights i { width:.78em; height:.78em; background:var(--mint); border-radius:50%; box-shadow:0 .14em var(--ink); }
 @media (prefers-reduced-motion:no-preference) {
@@ -523,6 +528,12 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-board-me { width: min(100%, calc(var(--u) * 84)); margin-top: calc(var(--u) * 1); flex: none; }
 .ol-board-me .res-row { margin: 0 calc(var(--u) * 1.8); grid-template-columns: minmax(calc(var(--u) * 5), max-content) minmax(0, 1fr) auto; }   /* your own place can have four digits */
 .ol-board .ol-line { padding: calc(var(--u) * 3) 0; }
+.ol-board .ol-counting { gap: var(--u); padding: calc(var(--u) * 2) 0; }
+.ol-counting h3 { font-size: max(17px, var(--u) * 2.5); }
+.ol-counting .ol-line {
+  display: grid; align-content: center; min-height: 2lh; padding: 0;
+  color: var(--gold); font-size: max(14px, var(--u) * 2); text-wrap: balance;
+}
 
 /* ---------- a phone on its side: ~56u tall, so the chrome gives way, never the content ---------- */
 @media (max-height: 500px) and (orientation: landscape) {

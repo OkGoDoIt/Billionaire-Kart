@@ -116,6 +116,42 @@ const RACE_TIPS = [
   ['star', 'Hype Cycle', 'While you’re invincible, bump a rival to spin them out.'],
   ['golden', 'Series F', 'Keep tapping for more boosts before the funding runs out.'],
 ];
+const SOLO_TIPS = [
+  ['antitrust', 'Market share', 'One kart. 100% of the market. Expect a subpoena.'],
+  ['pr', 'Investor update', 'One more racer and we can report 100% growth.'],
+  ['star', 'Focus group', '100% of racers here love your odds.'],
+  ['golden', 'Now hiring', 'Seeking a rival. Must bring own grudge.'],
+  ['tweet', 'Group chat', '“I’m joining now” is a forward-looking statement.'],
+  ['insider', 'Insider tip', 'That code gets a friend in. Pick a slow one.'],
+  ['subpoena', 'Class action', 'You’re first and last. Both sides plan to appeal.'],
+  ['dividend', 'Public offering', 'Going public is easy. Finding the public, less so.'],
+  ['pr', 'Pitch deck', 'Call it an exclusive lobby. Never say “empty.”'],
+  ['pinkslip', 'Hiring freeze', 'We may have laid off too many rivals.'],
+  ['tweet', 'Left on read', 'Try sending the code with “bet you can’t beat me.”'],
+  ['antitrust', 'Monopoly', 'For once, we’d love a little competition.'],
+];
+const BOARD_LINES = {
+  all: [
+    'Counting the yachts. Including the little yachts on the yachts.',
+    'Checking the couch cushions for loose millions.',
+    'Someone put “priceless” in the net worth column.',
+    'The top ten all claim to be self-made. Even the heirs.',
+    'Sorting by net worth. The ethics column is blank.',
+    'Adding up the offshore accounts. We found another island.',
+    'Someone bought the spreadsheet to get on top.',
+    'Converting “a small loan from Dad” to dollars.',
+  ],
+  week: [
+    'Subtracting last week’s yacht from today’s yacht.',
+    'A seven-day week? The interns counted nine.',
+    'Checking who bought the dip and who drove into it.',
+    'One racer filed a speed boost as capital gains.',
+    'Separating this week’s gains from last week’s excuses.',
+    'Checking whether a lap counts as a fiscal quarter.',
+    'Someone wants to start the week right after their crash.',
+    'A single good Tuesday is carrying this entire portfolio.',
+  ],
+};
 const levelName = id => (LEVELS.find(l => l[0] === id) || LEVELS[1])[1];
 /** "Single races · 150cc · KartGPT Pro · Everyone picks the track" */
 function rulesLine(rules) {
@@ -1914,17 +1950,25 @@ export class Online {
   raceTip() {
     const art = h('img', { alt: '' }), title = h('h3'), line = h('p');
     const el = h('div', { class: 'panel ol-tip' }, art, h('div', {}, title, line));
+    let alone = false, joking = false;
     const draw = () => {
-      const [item, name, text] = RACE_TIPS[this.tipIndex ??= 0];
+      const [item, name, text] = joking ? SOLO_TIPS[this.soloIndex] : RACE_TIPS[this.tipIndex ??= 0];
       art.src = itemIcon(item); title.textContent = name; line.textContent = text;
     };
     draw();
     const timer = setInterval(() => {
       if (document.hidden || !el.offsetWidth || (this.room?.until && this.room.until - this.now() <= 3000)) return;
-      this.tipIndex = (this.tipIndex + 1) % RACE_TIPS.length;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      joking = alone && !joking && this.conn?.ready && !this.bye;
+      if (joking) this.soloIndex = this.soloIndex == null ? Math.floor(Math.random() * SOLO_TIPS.length) : (this.soloIndex + 1) % SOLO_TIPS.length;
+      else this.tipIndex = (this.tipIndex + 1) % RACE_TIPS.length;
       draw();
     }, 8000);
-    return { el, close: () => clearInterval(timer) };
+    const setAlone = value => {
+      alone = value;
+      if (!alone && joking) { joking = false; draw(); }
+    };
+    return { el, setAlone, close: () => clearInterval(timer) };
   }
 
   /** A public room waits for company, then counts down to the vote on the server's clock. */
@@ -1984,6 +2028,7 @@ export class Online {
       lobby.classList.toggle('full', full);
       invite.hidden = racing || !spaces;
       tip.el.hidden = racing || r.members.length > 2;
+      tip.setAlone(r.phase === 'lobby' && !r.watching && !timed && r.members.length === 1);
       if (invite.hidden && !big.hidden) setBig(false);
       if (invite.hidden && invite.contains(M.focusEl)) M.focus(list.el.querySelector('.mine .btn:enabled'), false);
       status.hidden = racing;
@@ -2317,7 +2362,7 @@ export class Online {
   /** Rich List: everyone who has raced in public, by valuation, or by this week's gain. */
   s_onlineBoard() {
     const M = this.menus;
-    let board = 'all', seq = 0;
+    let board = 'all', seq = 0, timer;
     const list = h('div', { class: 'res-table' }), meSlot = h('div', { class: 'ol-board-me' });
     const row = (r, me) => {
       const t = tierOf(r.current ?? r.valuation);
@@ -2328,14 +2373,28 @@ export class Online {
     const load = async () => {
       const n = ++seq;
       for (const [id, b] of chips) { b.classList.toggle('sel', id === board); b.setAttribute('aria-pressed', String(id === board)); }
+      const active = chips.find(([id]) => id === board)[1], retry = list.contains(M.focusEl);
+      if (retry) M.focus(active, false);
+      const line = h('p', { class: 'ol-line' }), lines = BOARD_LINES[board];
+      list.replaceChildren(h('div', { class: 'ol-state ol-counting' },
+        h('h3', { role: 'status' }, board === 'week' ? 'Loading this week’s gains…' : 'Loading all-time rankings…'), line));
+      meSlot.replaceChildren();
+      clearTimeout(timer);
+      let next = Math.floor(Math.random() * lines.length);
+      const quip = () => {
+        if (!document.hidden) line.textContent = lines[next++ % lines.length];
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setTimeout(quip, 4200);
+      };
+      timer = setTimeout(quip, 2000);
       let data;
       try { const res = await api(`/api/leaderboard?board=${board}&limit=50`, { signal: AbortSignal.timeout(ASK_MS) }); if (!res.ok) throw 0; data = await res.json(); if (!Array.isArray(data?.rows)) throw 0; }
       catch {
         if (n !== seq) return;
-        const again = M.btn('Try again', () => { const f = M.focusEl === again; load().then(() => { if (f && !again.isConnected) M.focus(list.querySelector('[data-f]') || chips.find(([id]) => id === board)[1], false); }); }, { cls: 'small' });
-        list.replaceChildren(h('div', { class: 'ol-state' }, h('p', { class: 'ol-line' }, UNREACHABLE + '.'), again)); meSlot.replaceChildren();
+        const again = M.btn('Try again', load, { cls: 'small' });
+        list.replaceChildren(h('div', { class: 'ol-state' }, h('p', { class: 'ol-line' }, UNREACHABLE + '.'), again));
+        if (retry && M.focusEl === active) M.focus(again, false);
         return;
-      }
+      } finally { if (n === seq) clearTimeout(timer); }
       if (n !== seq) return;
       const rows = listOf(data.rows).filter(r => Number.isFinite(r.valuation));
       list.replaceChildren(...(rows.length ? rows.map(r => row(r, r.me)) : [h('p', { class: 'ol-line' }, 'Nobody has raced yet. Somebody has to be first.')]));
@@ -2346,7 +2405,7 @@ export class Online {
     const chips = [['all', 'All time'], ['week', 'This week']].map(([id, label]) => [id, h('button', { class: 'chip', 'data-f': true, 'data-default': id === 'all', onclick: () => { if (board !== id) { board = id; load(); } } }, label)]);
     load();
     const el = h('div', {}, M.header('Rich List'), h('div', { class: 'chips' }, chips.map(([, b]) => b)), h('div', { class: 'panel ol-board' }, list), meSlot);
-    return { el };
+    return { el, onClose: () => { ++seq; clearTimeout(timer); } };
   }
 
   /** The pause menu online: the race goes on (nobody else stops, and a stand-in drives this player's kart), so it offers only Resume, Options, and Leave race. */

@@ -12,6 +12,20 @@ import { roomNickname } from './private.js';
 
 const PHASE = { race: 'Racing now' };
 const SETTLE_MS = 600;   // a row that has just pushed a button down does not take the tap that was meant for it
+const AT_THE_DOOR = [
+  'Same Wi-Fi. Different tax brackets.',
+  'Getting into Davos was easier.',
+  '“I’m with the band” rarely works on a pit crew.',
+  'The velvet rope is an Ethernet cable.',
+  'Your kart is double-parked outside.',
+  'So close, you could just yell “LET ME IN.”',
+  'Your other kart is on the guest list.',
+  'You can buy the track. You still have to knock.',
+  'Petition to replace the doorbell with a horn.',
+  'Try looking more like a sponsor.',
+  'The bouncer recognizes your yacht.',
+  'Your plus-one is a set of spare tires.',
+];
 
 export class Nearby {
   constructor(online) {
@@ -293,6 +307,8 @@ export class Nearby {
   _nearbyRaces(onWaiting) {
     const M = this.online.menus;
     const el = h('div', { class: 'near-races ol-near', hidden: true, role: 'group', 'aria-label': 'Nearby races' });
+    const aside = h('small', { class: 'ask-quip' });
+    let timer, next = Math.floor(Math.random() * AT_THE_DOOR.length);
     let rooms = [];
     const cancel = () => {
       if (this.pending?.id) this._send({ cancel: this.pending.id });
@@ -302,6 +318,16 @@ export class Nearby {
     const dismiss = () => { cancel(); draw(); };
     const draw = this.discovery = (update = rooms) => {
       rooms = update;
+      // Repeated room updates mustn't restart the wait or move the Cancel button.
+      if (!this.pending) {
+        clearInterval(timer); timer = null; aside.textContent = '';
+      } else if (this.pending.id && !timer) {
+        timer = setInterval(() => {
+          if (document.hidden || !aside.offsetWidth) return;
+          if (aside.textContent && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          aside.textContent = AT_THE_DOOR[next++ % AT_THE_DOOR.length];
+        }, 7000);
+      }
       if (this.pending) {
         const { label, destination } = this.pending;
         const name = destination && !P.communicationRestricted ? namedRoom(destination.label) : 'Nearby race';
@@ -313,6 +339,7 @@ export class Nearby {
             h('h1', {}, 'Waiting for approval'),
             label && h('p', {}, 'Joining as ', h('b', {}, label)),
             h('small', {}, 'Anyone in the room can let you in.')),
+          aside,
           M.btn('Cancel', dismiss, { back: true })));
       } else if (this.notice) {
         this._replace(el, h('div', { class: 'near-pending' }, h('b', {}, this.notice),
@@ -327,6 +354,7 @@ export class Nearby {
     navigator.connection?.addEventListener('change', sync);
     sync();
     return { el, dismiss, close: () => {
+      clearInterval(timer);
       off(); navigator.connection?.removeEventListener('change', sync);
       if (this.discovery === draw) { cancel(); this.nearby = null; this.discovery = null; this._look(); }
     } };

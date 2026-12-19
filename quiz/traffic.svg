@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 174">
+ <defs>
+  <g id="car" stroke="#152044" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+   <path d="M12 63h15v15H12zm62 0h15v15H74z" fill="#142447"/>
+   <path fill="currentColor" d="M10 38 22 12Q24 5 36 5h30q10 0 13 7l11 26q6 2 6 10v19H5V48q0-6 5-10Z"/>
+   <path fill="#2f5487" d="m21 35 8-20h42l8 20Z" stroke-width="3"/>
+   <path stroke="#97d2fb" stroke-width="4" d="m42 20-8 10m18-10-8 10"/>
+   <path stroke="#941d4c" d="M15 50h14m43 0h14" stroke-width="9"/>
+   <path stroke="#ffdebc" stroke-width="3" d="M13 48h13m49 0h13"/>
+   <path fill="white" stroke-width="3" d="M38 48h25v11H38z"/>
+  </g>
+ </defs>
+ <path d="M26 159 137 52h72l106 107" fill="#8eadd7"/>
+ <path d="m50 62-17-9m53 0-16-18m222 28 17-9m-55-1 16-18" stroke="#eba637" stroke-width="6" stroke-linecap="round"/>
+ <use href="#car" x="53" y="35" color="#299eff"/><use href="#car" x="181" y="35" color="#eb4264"/>
+ <use href="#car" x="10" y="82" color="#ed4569"/><use href="#car" x="229" y="82" color="#37c880"/><use href="#car" x="120" y="88" color="#ffd23c"/>
+ <path d="M152 38q-34 21-24 39c10 15 32 15 43 13 32 4 57-23 15-52l7-21q-1-12-13-5l-10 3-10-7q-14-5-13 7Z" fill="#ffd23c" stroke="#152044" stroke-width="5"/>
+ <g stroke-linecap="round"><path d="M148 37h41" stroke="#59342a" stroke-width="8"/><path d="M149 35h39" stroke="#ff8055" stroke-width="4"/>
+ <path d="M178 54q-14-5-16 2-1 5 8 7t8 8q-2 6-17 2m9-26v32" stroke="#8e4f17" stroke-width="4.5" fill="none"/></g>
+</svg>

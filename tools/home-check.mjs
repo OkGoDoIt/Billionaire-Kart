@@ -302,6 +302,39 @@ try {
     await ctx.close();
   }
 
+  // A mouse and keyboard get Pause without the touch driving zones.
+  {
+    const { page, ctx, errors } = await open('/', { size: [1440, 900] });
+    await page.locator('#racer-sam').click();
+    await page.waitForFunction(() => window.BK?.app?.session?.race.time > 3, null, { timeout: 90000 });
+    const pause = page.getByRole('button', { name: 'Pause', exact: true });
+    const menu = page.getByRole('button', { name: /Main menu/i });
+    await pause.click();
+    const resume = page.getByRole('button', { name: 'Resume' });
+    await resume.waitFor();
+    const time = await page.evaluate(() => BK.race.time);
+    await page.waitForTimeout(250);
+    ok(await page.evaluate(t => BK.app.session.paused && BK.race.time === t, time) &&
+      !await menu.isVisible() && !await pause.isVisible(), 'desktop Pause stops the race and hides both shortcuts');
+    await resume.click();
+    await page.waitForFunction(t => BK.race.time > t + .2, time);
+    await page.setViewportSize({ width: 820, height: 430 });
+    ok(await pause.isVisible() && !await menu.isVisible(), 'a small window keeps Pause after the grid exit expires');
+    await page.setViewportSize({ width: 1024, height: 576 });
+    await page.evaluate(() => { BK.app.session.huds[0].feed('Race message'); });
+    ok(await menu.isVisible() && await page.locator('.hud-feed-row').first().isVisible() &&
+      await page.evaluate(() => {
+        const rect = sel => document.querySelector(sel).getBoundingClientRect();
+        const pause = rect('.tc-pause');
+        return rect('.quick-menu').right < pause.left && pause.right < rect('.hud-time').left && pause.bottom < rect('.hud-map').top;
+      }), 'the desktop exit leaves race messages, Pause, the clock, and the map clear');
+    await menu.click();
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main');
+    ok(await page.evaluate(() => !BK.app.flow.quick) && !await pause.count() && !errors.length,
+      'Main menu still works mid-race and removes the race controls');
+    await ctx.close();
+  }
+
   // Demis on Bliss Hills would be Bill if the chosen driver got lost.
   // Run through the podium with an AI at the wheel and gamepad access blocked.
   {
@@ -338,7 +371,8 @@ try {
       const s = BK.app.session;
       return !window.prompted && !BK.app.input.motion.enabled && !s.quickMenu && s.guides[0].card.offsetHeight > 0 &&
         !document.querySelector('.install-overlay') && !BK.app.menus.visible;
-    }), 'the menu clears the road, and instructions stay until a new driver moves');
+    }) && await page.getByRole('button', { name: 'Pause', exact: true }).count() === 1,
+      'the menu clears the road, leaving one touch pause button and the driving instructions');
     await page.evaluate(async () => {
       const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js');
       const race = BK.app.session.race, pilot = new AIDriver(race.players[0], 'easy', makeRng(99));

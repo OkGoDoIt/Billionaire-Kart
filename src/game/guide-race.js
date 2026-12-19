@@ -1,6 +1,7 @@
 /* Only the solo browser race reached through the marketing pages.
    Keep its local controls out of the shared multiplayer session. */
 import { track } from '../core/tally.js';
+import { PauseButton } from '../ui/touch.js';
 import { RaceSession } from './session.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS } from '../content/tracks.js';
@@ -24,6 +25,11 @@ export class GuideRace extends RaceSession {
     super(app, config);
     this._poleSpoke = true;  // leave the countdown clear for the controls
     for (const guide of this.guides) guide.teachFromStart();
+    // Touch drivers already have Pause with their steering and pedal.
+    if (!this.touch) {
+      this.quickPause = new PauseButton(app.ui, () => app.pause());
+      this.quickPause.root.classList.replace('tc-watch', 'quick-pause');
+    }
     const leave = this.quickMenu = document.createElement('button');
     leave.type = 'button';
     leave.className = 'quick-menu';
@@ -36,6 +42,7 @@ export class GuideRace extends RaceSession {
     leave.onkeydown = e => {
       if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
     };
+    if (this.quickPause) this.quickPause.root.onkeydown = leave.onkeydown;
     leave.onclick = () => {
       if (leave.disabled || this.paused || app.session !== this) return;
       leave.disabled = true;
@@ -54,9 +61,20 @@ export class GuideRace extends RaceSession {
     super.frame(dt);
     const menu = this.quickMenu;
     if (!menu || this.paused) return;
+    if (this.race.state === 'done') {
+      this.quickPause?.setVisible(false);
+      menu.remove();
+      this.quickMenu = null;
+      return;
+    }
+    if (this.gridMenuEnded) return;
     // Let the first countdown number land before the portraits arrive.
     // The player gets 2.5 seconds after GO even if the race was paused.
-    if (this.race.time >= 2.9) { // allow the 310 ms exit to finish on a slow frame
+    if (this.quickPause && this.race.time >= 2.5) {
+      // CSS keeps the shortcut beside Pause when the window has room, even after resizing.
+      this.gridMenuEnded = true;
+      menu.classList.replace('show', 'driving');
+    } else if (this.race.time >= 2.9) { // allow the 310 ms exit to finish on a slow frame
       menu.remove();
       this.quickMenu = null;
     } else if (this.race.time >= 2.5) {
@@ -68,10 +86,12 @@ export class GuideRace extends RaceSession {
 
   setPaused(paused) {
     super.setPaused(paused);
+    this.quickPause?.setVisible(!paused);
     if (this.quickMenu) this.quickMenu.hidden = paused;
   }
 
   dispose() {
+    this.quickPause?.dispose();
     this.quickMenu?.remove();
     return super.dispose();
   }

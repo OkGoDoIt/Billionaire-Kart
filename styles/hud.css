@@ -83,10 +83,24 @@
 /* Pause the motion in place. Removing the button from layout would replay its entrance on resume. */
 .quick-menu[hidden] { display: flex; visibility: hidden; }
 .quick-menu[hidden], .quick-menu[hidden] img { animation-play-state: paused !important; }
-#ui:has(> .quick-menu) .hud > .hud-feed { visibility: hidden; }
+#ui:has(> .quick-menu:not(.driving)) .hud > .hud-feed { visibility: hidden; }
+/* Desktop quick races keep the clock. Leave the centre for race messages. */
+.quick-pause .tc-pause { cursor: pointer; right: calc(var(--safe-r) + 33 * var(--hu)); width: calc(7 * var(--hu)); height: calc(7 * var(--hu)); font-size: max(18px, 3.3 * var(--hu)); }
+@media (orientation: landscape) and (min-width: 1024px) and (min-height: 576px) {
+  .quick-pause .tc-pause { right: calc(var(--safe-r) + 19.5 * var(--hu)); }
+  #ui:has(> .quick-pause) :is(.hud-map, .hud-speed) { margin-top: max(14px, 2 * var(--u)); }
+  .quick-pause + .quick-menu {
+    --hu: min(1vh, .5625vw);
+    left: auto; right: calc(var(--safe-r) + 29 * var(--hu)); top: calc(var(--safe-t) + 2.4 * var(--hu));
+    translate: none; font-size: min(26px, 2.8 * var(--hu)); min-height: max(44px, 6.6 * var(--hu)); padding-inline: .6em .4em;
+  }
+  .quick-pause + .quick-menu :is(i, small) { display: none; }
+  .quick-pause + .quick-menu.driving:not([hidden]) { visibility: visible; }
+}
 @media (orientation: portrait) {
+  #ui:has(> .quick-pause) .hud-time { right: calc(var(--safe-r) + max(10px, 3vw) + clamp(44px, 7vw, 49px) + 2 * var(--u)); }
   /* The shortcut borrows the empty item slot. Give it back on the first pickup. */
-  #ui:has(> .quick-menu) .hud > .hud-item:not(.has) { visibility: hidden; }
+  #ui:has(> .quick-menu:not(.driving)) .hud > .hud-item:not(.has) { visibility: hidden; }
   #ui:has(.hud > .hud-item.has) > .quick-menu { visibility: hidden; }
   .quick-menu {
     top: calc(var(--safe-t) + clamp(64px, min(18vw, 12vh), 136px));

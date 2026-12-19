@@ -25,7 +25,7 @@ Edit the questions, punchlines, and course pairings in `tools/quiz-copy.mjs`. Ke
 
 The landing page and chat previews use the same lines from `tools/track-copy.mjs`. After editing them, run `node tools/gen-home.mjs` and `node tools/gen-track-pages.mjs`. The game supplies the opening jokes. Extra punchlines stay on the web.
 
-Each track’s Share button sends its own `/t/<id>/` link or copies it when native sharing is unavailable. The title opens the guide. Race it goes straight to the start lights on the web. Sharing from the guide itself sends the guide with its own illustrated poster. Keep these redirects out of the sitemap. Only index pages with content of their own. Check the [website media list](site-media.md) when gameplay or artwork changes.
+Each track’s Share button sends its own `/t/<id>/` link or copies it when native sharing is unavailable. Tap the picture, title, description, or Race it to start racing on the web. The round play button starts and stops the preview. Track guide opens the guide. Sharing from the guide itself sends the guide with its own illustrated poster. Keep these redirects out of the sitemap. Only index pages with content of their own. Check the [website media list](site-media.md) when gameplay or artwork changes.
 
 Tracks outside the cups go under **Bonus tracks**, with the gold star and a sky-blue heading. Use the same 16:9 previews and grid as the cups. The mystery box follows the last playable track, beside it when a column is free or below a completed row. It announces more tracks, so it has no play button or race link. When every track belongs to a cup, the section disappears.
 
@@ -59,7 +59,9 @@ A copy installed before the front page existed opens `/`. The first script in `h
 
 `/play?go=create` (a new room), `?go=find`, `?race=<track>`, `?racer=<id>`, and `?get=app` (the Home Screen instructions). They are read in `src/main.js`.
 
-The track buttons link to `/play?race=<track>&quick=1`. On the web the game loads that course and the grid together, skips the flyby, and starts the countdown. `src/game/guide-race.js` picks a driver for each setting, or anyone on the roster for a course without a clear match. The field uses 150cc, easy opponents, steering help, and fresh hints. Main menu stays up through the countdown and the first 2.5 seconds of racing. A saved motion preference requires a sensor sample before it takes effect. Entry never requests sensor access, full screen, or an install.
+A front-page racer card links to `/play?race=<track>&racer=<id>&quick=1`. Use the course from the driver’s license in `tools/quiz-copy.mjs`. The player keeps that driver through replays and later courses. A missing or retired driver ID on a link with `racer=` falls back to the picker.
+
+The track cards and guide buttons link to `/play?race=<track>&quick=1`. On the web the game loads that course and the grid together, skips the flyby, and starts the countdown. `src/game/guide-race.js` picks a driver for each setting, or anyone on the roster for a course without a clear match. The field uses 150cc, easy opponents, steering help, and fresh hints. Main menu stays up through the countdown and the first 2.5 seconds of racing. A saved motion preference requires a sensor sample before it takes effect. Entry never requests sensor access, full screen, or an install.
 
 Normal `?race=` links, shared race links, and links delivered to an installed native app open the picker. OS link routing depends on the browser and installation. On Android, Chrome can also identify a related installed app. A failed handoff returns to the same web race. See [post-race.md](post-race.md) for the finish actions.
 
@@ -69,7 +71,7 @@ A visit's referrer and campaign tags would stop at the front page, so `src/site/
 
 While someone looks at the page, `src/site/warm.js` fetches the game's startup files, so Play now opens sooner. They are only fetched, not run, and not at all for someone who asked their browser to save data. The list is the game's own (`offline-shell.js`). The title shows one track picked at random: the page picks it and leaves it in `sessionStorage` (`bk-next-track`) for `index.html`.
 
-The game’s full-size loading picture waits for a focus, hover, or press on a game link. A course guide preloads the selected track’s own panorama when it has one. Leave the original splash in the offline game.
+The game’s full-size loading picture waits for a focus, hover, or press on a game link. A course guide preloads the selected track’s own panorama when it has one. Hovering, focusing, or touching a racer or track card also fetches that card’s game URL and panorama, even if a different title track has already loaded. Leave the original splash in the offline game.
 
 ## Stores
 

@@ -587,6 +587,7 @@ export class App {
       this.stopQuickMotion?.();
       this.stopQuickMotion = null;
       delete this.flow.quick;
+      delete this.flow.pickedRacer;
       // Returning to Main is not consent. Resume the normal flick card or
       // next-tap path without invoking a permission API on this action.
       this._motionStart(true);
@@ -766,11 +767,11 @@ export class App {
     const f = this.flow;
     return f.racers.map((racerId, i) => ({ racerId, device: f.devices[i] || 'any', name: this.playerName(i), autoTrick: this.save.settings.autoTrick || this.input.touch.active, smartSteer: f.quick || this.save.settings.smartSteer }));
   }
-  // Play from the course guide. Only the first run has a loading screen
-  // already covering the stage. Replays and other tracks use the usual wipe.
-  startQuick(trackId, firstGrid) {
+  // A lineup pick follows the player to the next course. Track links let
+  // each course pick its own host. Only the first grid is behind the loader.
+  startQuick(trackId, firstGrid, pickedRacer = this.flow.pickedRacer) {
     if (P.native || !TRACKS.some(t => t.id === trackId)) return;
-    if (!trackReady(trackId)) return this._awaitTrack(trackId, () => this.startQuick(trackId));
+    if (!trackReady(trackId)) return this._awaitTrack(trackId, () => this.startQuick(trackId, firstGrid, pickedRacer));
     // A guest can join after the podium appears, even while the new track
     // loads. Honor their seat and any new driver pick before building the grid.
     const last = this.lastConfig;
@@ -780,8 +781,8 @@ export class App {
       this.flow.track = trackId;
       return this._race({ ...last, trackId, grid: undefined, players: this._players() });
     }
-    const field = firstGrid || quickGrid(trackId, this.rng);
-    this.flow = { quick: true, mode: 'vs', players: 1, devices: ['any'], racers: [field.at(-1)], track: trackId, cc: 150, level: 'easy' };
+    const field = firstGrid || quickGrid(trackId, this.rng, pickedRacer);
+    this.flow = { quick: true, pickedRacer, mode: 'vs', players: 1, devices: ['any'], racers: [field.at(-1)], track: trackId, cc: 150, level: 'easy' };
     this.gp = null;
     return this._race({ quick: true, guideAssist: true, mode: 'race', trackId, cc: 150, level: 'easy', intro: false,
       grid: field.slice(0, -1), players: this._players() }, '', !!firstGrid);
@@ -931,7 +932,7 @@ export class App {
   }
 
   _race(config, cupLine = '', booting = false) {
-    if (!trackReady(config.trackId)) return this._awaitTrack(config.trackId, () => this._race(config, cupLine));
+    if (!trackReady(config.trackId)) return this._awaitTrack(config.trackId, () => this._race(config, cupLine, booting));
     this.cancelTrackWait?.();
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine; this.flow.raced = true;

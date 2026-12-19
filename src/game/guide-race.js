@@ -13,8 +13,7 @@ const hosts = {
   'international-waters': ['bezos', 'ellison'], 'wework-memorial': ['holmes'],
   'boring-tunnel': ['elon'], 'apple-park': ['cook'],
 };
-export function quickGrid(trackId, rng) {
-  const driver = rng.pick(hosts[trackId] || RACERS.map(r => r.id));
+export function quickGrid(trackId, rng, driver = rng.pick(hosts[trackId] || RACERS.map(r => r.id))) {
   return [...rng.shuffle(RACERS.map(r => r.id).filter(id => id !== driver)).slice(0, 7), driver];
 }
 

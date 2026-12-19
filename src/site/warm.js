@@ -22,13 +22,28 @@ function get(file) {
 const list = () => new Promise((res, rej) => document.head.append(Object.assign(document.createElement('script'), { src: '/offline-shell.js', onload: () => res(SHELL), onerror: rej })));   // eslint-disable-line no-undef
 
 const splash = 'assets/bridge-wide.webp';
-let begun = null, picture = null;
+let begun = null;
+const requested = new Set();
+function once(file) {
+  if (requested.has(file)) return;
+  requested.add(file);
+  return get(file).catch(() => {});
+}
+function panorama(track) {
+  if ((document.body.dataset.backdrops || '').split(' ').includes(track)) return once(`assets/backdrops/${track}.webp`);
+}
 // Play can use the full-size loading screen. A reader who is just looking
 // around already has a smaller illustration, so leave this one until intent.
-export function aimToPlay(course) {
+export function aimToPlay(course, entry) {
   if (slow()) return;
-  warm(course);
-  picture ||= get(splash).catch(() => {});
+  // On the homepage the common files may already be coming in for a random
+  // title track. Fetch the exact game URL and scenery for this card as well.
+  warm(entry ? undefined : course);
+  once(splash);
+  if (course && entry) {
+    once(entry);
+    panorama(course);
+  }
 }
 
 /** Starts the fetching, once. Resolves when all of it is in. */
@@ -41,10 +56,10 @@ export function warm(course) {
     const track = guide ? course : tracks[Math.floor(Math.random() * tracks.length)];
     if (!guide) try { sessionStorage.setItem('bk-next-track', track); } catch { /* the game picks its own */ }
     const others = p => /^src\/(tracks\/|models\/props-)/.test(p) && p !== `src/tracks/${track}.js` && !p.startsWith(`src/models/props-${track}`);
-    const faces = Object.keys(FACES), backdrop = (document.body.dataset.backdrops || '').split(' ').includes(track) ? [`assets/backdrops/${track}.webp`] : [];
+    const faces = Object.keys(FACES);
     const entry = guide ? 'play?race=' + track + '&quick=1' : 'play';
     await Promise.all([entry, ...all.filter(p => p !== 'index.html' && !others(p))].map(get));
-    await Promise.all([...faces.map(f => FACES[f].img), ...faces.filter(f => !f.endsWith('2')).map(f => `assets/portraits/${f}.webp`), ...backdrop].map(get));
+    await Promise.all([panorama(track), ...faces.map(f => get(FACES[f].img)), ...faces.filter(f => !f.endsWith('2')).map(f => get(`assets/portraits/${f}.webp`))]);
     if (!guide) await Promise.all(all.filter(others).map(get));
   })().catch(() => {});   // the game loads as it always did
 }
@@ -62,11 +77,13 @@ export async function connectRaces() {
     for (const link of document.querySelectorAll('a[data-race]')) {
       link.addEventListener('click', event => {
         if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-        const course = link.dataset.race;
-        if (!/^[a-z0-9-]+$/.test(course)) return;
+        const { searchParams } = new URL(link.href);
+        const course = searchParams.get('race'), racer = searchParams.get('racer');
+        if (!course || !/^[a-z0-9-]+$/.test(course) || (racer !== null && !/^[a-z0-9-]+$/.test(racer))) return;
+        const pick = racer ? '&racer=' + racer : '';
         event.preventDefault();
         const fallback = encodeURIComponent(link.href);
-        location.href = `intent://${location.host}/play?race=${course}#Intent;scheme=https;package=${id};S.browser_fallback_url=${fallback};end`;
+        location.href = `intent://${location.host}/play?race=${course}${pick}#Intent;scheme=https;package=${id};S.browser_fallback_url=${fallback};end`;
       });
     }
   } catch { /* Browsers can withhold the list. The HTTPS links still work. */ }

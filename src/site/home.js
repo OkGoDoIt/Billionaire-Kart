@@ -138,7 +138,10 @@ function heroFilm() {
 /* ---------- the game, fetched ahead of time ---------- */
 /** Once the page is in and its film is moving, or at once when someone reaches for a way into the game. */
 function ahead() {
-  for (const type of ['pointerover', 'touchstart', 'focusin']) document.addEventListener(type, e => { if (e.target.closest?.('a[href^="play"]')) aimToPlay(); }, { passive: true });
+  for (const type of ['pointerover', 'touchstart', 'focusin']) document.addEventListener(type, e => {
+    const link = e.target.closest?.('a[href^="play"]');
+    if (link) aimToPlay(link.dataset.race, link.getAttribute('href'));
+  }, { passive: true });
   // everything warm() asks for gives way to what the page itself still needs, so it need not wait for the whole page
   const v = $('.hero-film video');
   if (v && !v.paused && v.readyState > 2) warm(); else v?.addEventListener('playing', () => warm(), { once: true });

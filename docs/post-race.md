@@ -8,7 +8,7 @@ The winners’ circle pairs the podium with the standings and gives the racers s
 - The bubble can cross a row boundary. Any partly covered time or score disappears until the bubble leaves. The bubble never captures a tap or changes the grid. With reduced motion, the board stays still. A time trial has no ranked opponents, so a line can appear in the space below the lap times.
 - The optional highlight rotates every 5.4 seconds. It favors an unusual result relative to the other finishers and takes turns across local players. Race stats opens all nine counters. Online races use the times the server actually supplies. The phone used as a controller retains its own place and actions.
 
-## A first race from a track page
+## A first race from the homepage or a track guide
 
 The solo browser race keeps the same podium and stats. Enter or A always starts a race. A win offers the next course by name. After any other finish, replay is first. The other route stays available below.
 

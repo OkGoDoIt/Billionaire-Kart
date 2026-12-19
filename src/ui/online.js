@@ -494,6 +494,9 @@ export class Online {
     this.setPill(null); this.setBanner(null);
     if (racing) this.toScene(() => this.show('online'));
     else if (localSetup && !onScreen && current) {
+      // The failure belongs to the invitation. Later local edits and
+      // Screen Time changes must still behave as they do offline.
+      this.state = 'idle';
       const f = this.app.flow;
       if (!f.players) {
         f.players = 1; f.devices = ['any']; f.racers = [this.app.save.data.last.racer[0]];

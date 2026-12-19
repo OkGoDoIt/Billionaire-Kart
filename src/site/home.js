@@ -171,6 +171,24 @@ async function numbers() {
   }
 }
 
+// Share the public track card, never the visitor’s query string or session.
+for (const button of $$('.track-share')) {
+  const status = button.previousElementSibling, url = button.dataset.url;
+  let timer;
+  button.disabled = false;
+  button.addEventListener('click', async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Billionaire Kart — ' + $('h4', button.closest('.track')).textContent, url }); return; }
+      catch (error) { if (error.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); }
+    catch { window.prompt('Copy this race link', url); return; }
+    status.textContent = 'Copied!';
+    clearTimeout(timer);
+    timer = setTimeout(() => { status.textContent = ''; }, 2200);
+  });
+}
+
 waysIn();
 films();
 ahead();

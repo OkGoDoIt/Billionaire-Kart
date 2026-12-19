@@ -19,7 +19,7 @@ public static class InviteApi
     public static void Map(WebApplication app) => app.MapGet("/r/{key}", Page);
 
     /// <summary>The picture of every other link to the site.</summary>
-    const string PlainPicture = "/assets/og.jpg";
+    const string PlainPicture = "/assets/site/og.jpg";
 
     sealed record Invite(bool Public, string? Name = null, string? Racer = null);
 

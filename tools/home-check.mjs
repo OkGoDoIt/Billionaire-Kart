@@ -20,7 +20,7 @@ import { takeSlot } from './slot.mjs';
 
 const args = process.argv.slice(2), opt = k => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1] : null);
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ROOT = resolve(opt('root') || REPO), SHOTS = opt('shots');
-execFileSync('node', [join(REPO, 'tools/gen-home.mjs'), '--check'], { stdio: 'inherit' });
+for (const generator of ['gen-home', 'gen-track-pages']) execFileSync('node', [join(REPO, 'tools', generator + '.mjs'), '--check'], { stdio: 'inherit' });
 await takeSlot('home-check');
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
@@ -257,6 +257,12 @@ try {
     ok(there && await title() === 'Billionaire Kart', `${what} opens the game${errors.length ? ': ' + errors[0] : ''}`);
     if (what.startsWith('progress')) ok(await page.evaluate(() => BK.app.save.data.stats.races === 7 && !location.hash), 'and the progress came along');
     if (what.startsWith('an invitation')) ok(/BCDF/.test(await page.evaluate(() => document.querySelector('.press')?.textContent || '')), 'and the room is waiting on the title');
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open('/t/davos/');
+    const ready = await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'racers' && BK.app.flow.track === 'davos', null, { timeout: 90000 }).then(() => true, () => false);
+    ok(ready, 'sharing a track opens the driver picker on that course');
     await ctx.close();
   }
   {

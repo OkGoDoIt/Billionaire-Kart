@@ -3,29 +3,39 @@
 <head>
 <meta charset="utf-8">
 <title>Billionaire Kart — WeWork Memorial</title>
-<meta name="description" content="A facilities tour of a dead coworking empire. Race WeWork Memorial in Billionaire Kart: eight egos, one trophy, in your browser.">
+<meta name="description" content="A facilities tour of a dead coworking empire. The office is now a racetrack. Your badge still logs attendance.">
 <link rel="canonical" href="https://billionaire-kart.okgodoit.com/t/wework-memorial/">
+<meta property="og:site_name" content="Billionaire Kart">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Billionaire Kart — WeWork Memorial">
-<meta property="og:description" content="A facilities tour of a dead coworking empire. Race WeWork Memorial in Billionaire Kart: eight egos, one trophy, in your browser.">
+<meta property="og:description" content="A facilities tour of a dead coworking empire. The office is now a racetrack. Your badge still logs attendance.">
 <meta property="og:url" content="https://billionaire-kart.okgodoit.com/t/wework-memorial/">
 <meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/tracks/og/wework-memorial.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="A race on WeWork Memorial in Billionaire Kart">
 <meta name="twitter:card" content="summary_large_image">
-<meta http-equiv="refresh" content="0; url=/?track=wework-memorial">
+<meta name="twitter:title" content="Billionaire Kart — WeWork Memorial">
+<meta name="twitter:description" content="A facilities tour of a dead coworking empire. The office is now a racetrack. Your badge still logs attendance.">
+<meta name="twitter:image" content="https://billionaire-kart.okgodoit.com/assets/tracks/og/wework-memorial.jpg">
+<meta name="twitter:image:alt" content="A race on WeWork Memorial in Billionaire Kart">
+<noscript><meta http-equiv="refresh" content="0; url=/play?race=wework-memorial"></noscript>
 <script>
-/* Into the race at once, keeping any extra parameters the link carried
-   (engine class, racers, seed...) instead of dropping them on the floor. */
+/* Social apps may append tracking parameters. Only explicit race options
+   should enter the development loop that skips racer selection. */
 (() => {
   const q = new URLSearchParams(location.search);
   q.delete('track');
+  q.delete('race');
+  const configured = ['cc', 'r', 'seed', 'level', 'laps', 'auto', 'fly', 'intro', 'q'].some(key => q.has(key));
+  const target = configured ? '/?track=wework-memorial' : '/play?race=wework-memorial';
   const rest = q.toString();
-  location.replace('/?track=wework-memorial' + (rest ? '&' + rest : '') + location.hash);
+  location.replace(target + (rest ? '&' + rest : '') + location.hash);
 })();
 </script>
 </head>
 <body>
-<p>Racing to <a href="/?track=wework-memorial">WeWork Memorial</a>…</p>
+<p>Racing to <a href="/play?race=wework-memorial">WeWork Memorial</a>…</p>
 </body>
 </html>

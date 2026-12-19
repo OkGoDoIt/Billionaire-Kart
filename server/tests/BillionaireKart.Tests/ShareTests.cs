@@ -141,7 +141,7 @@ public sealed class ShareTests(TestApp app)
         Assert.Contains($"Join room {code} in Billionaire Kart.", privateLink);
         Assert.DoesNotContain("wants to race you", privateLink);
         Assert.DoesNotContain("public race", privateLink);
-        Assert.Equal("/assets/og.jpg", privateImage);
+        Assert.Equal("/assets/site/og.jpg", privateImage);
 
         // Anyone can share a public room. It never names a player or draws a personal card.
         await using var stranger = await app.NewGamer();
@@ -150,7 +150,7 @@ public sealed class ShareTests(TestApp app)
         var preview = await (await Get(http, $"/r/{open}", ApplePreview)).Content.ReadAsStringAsync();
         Assert.Contains("Join a public race in Billionaire Kart", preview);
         Assert.DoesNotContain("wants to race you", preview);
-        Assert.Contains("/assets/og.jpg", preview);
+        Assert.Contains("/assets/site/og.jpg", preview);
         Assert.Contains($"/play?room={open}", await (await Get(http, $"/r/{open}", Safari)).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await Get(http, $"/r/{open}.jpg", ApplePreview)).StatusCode);
         var gone = new[] { "ZZZZ", "ZZZX", "ZZZW" }.First(c => c != code && c != open);

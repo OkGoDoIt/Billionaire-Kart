@@ -67,8 +67,16 @@ async function open({ track, r = 'elon', seed = 4, cc = 150, size = [1280, 720],
   const page = await ctx.newPage();
   page.on('pageerror', e => console.error('pageerror:', e.message));
   await page.clock.install();
-  await page.goto(`http://127.0.0.1:${server.address().port}/?track=${track}&r=${r}&cc=${cc}&auto=1&intro=0&q=ultra&seed=${seed}&${query}`, { waitUntil: 'load' });
+  await page.goto(`http://127.0.0.1:${server.address().port}/?track=${track}&r=${r}&cc=${cc}&auto=${touch ? 0 : 1}&intro=0&q=ultra&seed=${seed}&${query}`, { waitUntil: 'load' });
   await page.waitForFunction('window.BK && BK.race', null, { timeout: 60000 });
+  // auto=1 hides the phone controls and uses a different camera. Start a normal
+  // phone race, then hand the wheel to the same driver used by RaceSession.
+  if (touch) await page.evaluate(async () => {
+    const session = window.BK.app.session;
+    if (!session.touch) throw new Error('Phone capture requires visible touch controls');
+    const [{ AIDriver }, { makeRng }] = await Promise.all([import('/src/race/ai.js'), import('/src/core/util.js')]);
+    session.autopilots = session.race.players.map(k => new AIDriver(k, 'hard', makeRng(99)));
+  });
   await page.evaluate('BK.gfx.fixedScale = true');
   if (!hud) await page.addStyleTag({ content: '#ui { visibility: hidden !important; }' });
   await page.waitForTimeout(500);

@@ -14,6 +14,8 @@
        the silent pre-race tours on the track guides
      node tools/site-media.mjs og
        the picture link previews show (1200 by 630)
+     node tools/site-media.mjs bridge
+       responsive encodings of the two approved bridge illustrations, for the website only
      node tools/site-media.mjs [name...]
        makes the clips and pictures in SHOTS (all of them, or the ones named) */
 import http from 'node:http';
@@ -53,6 +55,18 @@ export const SHOTS = {
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
 await takeSlot('site-media');   // four heavy jobs at a time on this machine: see slot.mjs
+
+if (args[0] === 'bridge') {
+  for (const [name, master, widths] of [
+    ['cover', join(ROOT, 'assets/bridge-wide.webp'), [720, 1200, 1913]],
+    ['podium', join(OUT, 'bridge.webp'), [840, 1536]],
+  ]) for (const width of widths) {
+    const file = join(OUT, `${name}-${width}.webp`);
+    execFileSync('magick', [master, '-resize', width + 'x>', '-strip', '-quality', '89', '-define', 'webp:method=6', file]);
+    console.log(file, (await readFile(file)).length, 'bytes');
+  }
+  process.exit(0);
+}
 
 let source = ROOT;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };

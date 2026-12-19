@@ -6,6 +6,7 @@ Before capturing, fetch main, confirm that the checkout contains the latest rele
 
 | When this changes | Refresh from the repo root | Check before publishing |
 | --- | --- | --- |
+| Opening panorama or closing bridge illustration | `node tools/site-media.mjs bridge` | Keep both originals intact. Check the three opening and two closing sizes, an explicit Play tap with data saving on, and a cold phone visit. |
 | Phone controls, touch camera, item labels, or Davos | `node tools/site-media.mjs phone` | Steering, Go, pause, and the item control are visible. The phone shot starts a normal touch race before handing the wheel to the autopilot. |
 | HUD, item effects, local players, or split layout | `node tools/site-media.mjs items split` | Both posters and movies. Read the labels in all four panes. Also refresh the phone for shared HUD changes. |
 | Course art, signs, or the camera | `node tools/site-media.mjs track-bliss-hills` and `node tools/track-og-shots.mjs bliss-hills` (replace the course ID) | Check the WebP poster, MP4, and 1200 × 630 JPEG individually. Watch for loading graphics, blocked signs, and a kart facing a wall. |

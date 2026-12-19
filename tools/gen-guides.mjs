@@ -85,7 +85,7 @@ function page(t, body) {
 ${t ? `<link rel="stylesheet" href="/tracks/${section(t)}.css">
 <script type="module" src="/tracks/${section(t)}.js"></script>` : '<link rel="stylesheet" href="/tracks/directory.css">'}
 </head>
-<body class="guides ${section(t)} ${theme ? 'is-' + theme.type : 'directory'}"${theme ? ` style="--accent:${theme.color};--shade:${theme.shade}"` : ''}>
+<body class="guides ${section(t)} ${theme ? 'is-' + theme.type : 'directory'}"${t?.backdrop?.img ? ` data-backdrops="${t.id}"` : ''}${theme ? ` style="--accent:${theme.color};--shade:${theme.shade}"` : ''}>
 <header class="mast"><div class="game-brand">${logo}${kart(theme?.driver || 'elon')}</div>
 <nav>${t ? '<a href="/tracks/">All tracks</a>' : '<a href="/#tracks">Home</a>'}
 ${play(t)}</nav>

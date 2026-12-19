@@ -123,6 +123,11 @@ const data = {
   ],
 };
 
+// The phone cover is cropped to the height of the scene. Give it enough
+// horizontal pixels for the full panorama, including what lies offscreen.
+const covers = [720, 1200, 1913].map(w => `assets/site/cover-${w}.webp ${w}w`).join(', ');
+const coverSizes = '(max-width: 620px) 149vw, (orientation: portrait) 145vw, 100vw';
+
 const page = `<!doctype html>
 <html lang="en">
 <head>
@@ -178,7 +183,7 @@ const page = `<!doctype html>
 <link rel="apple-touch-icon" href="assets/icons/icon-180.png">
 <link rel="preload" href="assets/fonts/luckiestguy-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/bridge-wide.webp" as="image" fetchpriority="high">
+<link rel="preload" as="image" imagesrcset="${covers}" imagesizes="${coverSizes}" fetchpriority="high">
 <link rel="stylesheet" href="styles/main.css">
 <link rel="stylesheet" href="styles/site.css">
 <link rel="stylesheet" href="styles/home.css">
@@ -190,7 +195,15 @@ const page = `<!doctype html>
 <nav aria-label="Explore"><a href="tracks/">Tracks</a><a class="wide" href="#racers">Racers</a><a href="#chaos">Items</a><a class="wide" href="#together">Multiplayer</a><a class="quiz-link" href="quiz/">Quiz</a><a href="support/#play">How to play</a></nav>
 <a class="btn go" href="play">Play now</a></div>
 <header class="hero" id="top">
-<div class="hero-film film opening" data-av1="assets/site/hero.av1.mp4" data-film="assets/site/hero.mp4" data-small="assets/site/hero-small.mp4"><img class="cover" src="assets/bridge-wide.webp" width="1913" height="822" alt="" fetchpriority="high"><video autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="assets/site/hero.av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'><source src="assets/site/hero.mp4" type="video/mp4"></video><script>if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection && navigator.connection.saveData)) document.currentScript.previousElementSibling.remove();</script></div>
+<div class="hero-film film opening" data-av1="assets/site/hero.av1.mp4" data-film="assets/site/hero.mp4" data-small="assets/site/hero-small.mp4"><img class="cover" srcset="${covers}" sizes="${coverSizes}" src="assets/site/cover-1913.webp" width="1913" height="822" alt="" fetchpriority="high"><template><video autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="assets/site/hero.av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'><source src="assets/site/hero.mp4" type="video/mp4"></video></template>
+<script>
+// A detached template keeps the browser from starting the download before we know whether to play it.
+{
+  const film = document.currentScript.previousElementSibling, connection = navigator.connection;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || connection?.saveData || /2g/.test(connection?.effectiveType)) film.remove();
+  else film.replaceWith(film.content);
+}
+</script></div>
 <button type="button" class="hero-pause" aria-label="Pause the film" hidden><i></i></button>
 <div class="lead">
 <h1>${logo('span', '', ' role="img" aria-label="Billionaire Kart"')}<span class="tag">Eight egos. One trophy.</span></h1>
@@ -250,7 +263,7 @@ ${loose.length ? `<section class="cup bonus" aria-labelledby="bonus">
 <section class="end" aria-labelledby="end">
 <h2 id="end">Your bailout came through</h2>
 ${ways}
-<div class="podium"><img src="assets/site/bridge.webp" width="1536" height="1024" alt="" loading="lazy" decoding="async"></div>
+<div class="podium"><img srcset="assets/site/podium-840.webp 840w, assets/site/podium-1536.webp 1536w" sizes="100vw" src="assets/site/podium-1536.webp" width="1536" height="1024" alt="" loading="lazy" decoding="async"></div>
 </section>
 <footer class="foot"><nav aria-label="More"><a href="tracks/">Track guides</a><a href="quiz/">Driver quiz</a><a href="support/">Support</a><a href="privacy/">Privacy</a></nav><p class="by">Made by <a href="https://rogerpincombe.com/">Roger Pincombe</a></p><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
 </body>
@@ -321,5 +334,6 @@ for (const [file, text] of [['home.html', page], ['sitemap.xml', sitemap], ['llm
 }
 // every picture and film the page names is there
 for (const [, src] of page.matchAll(/(?:src|data-film|data-av1|data-small)="([^"]+)"/g)) await access(join(ROOT, src)).catch(() => { stale = true; console.error(`gen-home: ${src} is missing`); });
+for (const [, src] of page.matchAll(/(assets\/site\/(?:cover|podium)-\d+\.webp) \d+w/g)) await access(join(ROOT, src));
 if (stale) process.exit(1);
 if (process.argv.includes('--check')) console.log('gen-home: ok');

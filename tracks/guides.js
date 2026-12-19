@@ -1,9 +1,10 @@
-import { aimToPlay, warm } from '../src/site/warm.js';
+import { aimToPlay, connectRaces, warm } from '../src/site/warm.js';
 
 const find = selector => document.querySelector(selector);
 
 const play = find('.mast .btn');
 const course = play.dataset.race;
+connectRaces();
 const prepare = () => warm(course);
 for (const link of document.querySelectorAll('a[href^="/play"]')) {
   for (const event of ['pointerenter', 'pointerdown', 'focus']) link.addEventListener(event, () => aimToPlay(course), { once: true });

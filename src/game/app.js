@@ -10,6 +10,7 @@ import { Menus } from '../ui/menus.js';
 import { handleInstallAction, takeRoom, announceApp } from '../ui/install.js';
 import { Wipe } from '../ui/wipe.js';
 import { Showroom } from '../render/showroom.js';
+import { GuideRace, quickGrid } from './guide-race.js';
 import { RaceSession, MAX_FRAME_TIME } from './session.js';
 import { AudioEngine } from '../audio/audio.js';
 import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
@@ -54,7 +55,7 @@ const TRACK_WAITS = {
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class App {
-  constructor(canvas, ui, { quality = null } = {}) {
+  constructor(canvas, ui, { quality = null, quick = false } = {}) {
     this.ui = ui; this.save = new Save();
     // the App Store's edition: the save, which the app keeps, remembers that statistics are off even if the web view's storage was emptied
     bindStatistics(this.save, () => this._describeVisit());
@@ -75,7 +76,7 @@ export class App {
     this.services.bootCheck();   // inside an app: what the save has already earned (nothing in a browser)
     installBring(this.menus, this);
     this.audio = new AudioEngine(this.save);
-    this.session = null; this.showroom = null; this.attract = false; this.flow = {}; this.gp = null; this.inputs = []; this._racing = false;
+    this.session = null; this.showroom = null; this.attract = false; this.flow = quick ? { quick: true } : {}; this.gp = null; this.inputs = []; this._racing = false;
     this.wipe = new Wipe(canvas.parentElement);
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
@@ -115,21 +116,27 @@ export class App {
     P.on('back', () => (this.pad ? this.pad.back() : this.onMenu('back', 'kb')));
     if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
     this.applySettings(true);
-    this._motionStart();
+    if (quick) this._quickMotion(); else this._motionStart();
     this.checkOnline();
     // the network came back, or the game came back to the front: ask again now, and start the retries over
     const recheck = () => { this._onlineTries = 0; this.checkOnline(); };
     addEventListener('online', recheck);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
-    // an installed copy opened by a room link (Chrome on Android and computers): the manifest's launch_handler
-    // keeps the running game, which takes the link here; the launch that started the page is the title's (?room=)
+    // An installed web app keeps its running game on a second launch.
+    // A course that arrives mid-race waits for the menus, as in the native app.
     const bootUrl = location.href;
     let firstLaunch = true;
     window.launchQueue?.setConsumer?.(p => {
       const url = p?.targetURL, wasFirst = firstLaunch; firstLaunch = false;
       if (!url || (wasFirst && url === bootUrl)) return;
-      const room = roomOf(url);
-      if (room) this.openRoomLink(room, screenIn(new URL(url).searchParams));
+      const target = new URL(url), room = roomOf(url);
+      if (room) this.openRoomLink(room, screenIn(target.searchParams));
+      else if (target.origin === location.origin && target.searchParams.has('race')) {
+        import('../platform/links.js').then(({ parseGameLink, routeLink }) => {
+          const link = parseGameLink(url);
+          if (link?.race) routeLink(this, link);
+        }).catch(() => {});
+      }
     });
     // The Store app gets its own universal links. A browser handoff can belong to
     // another phone on the same Wi-Fi, even when the OS versions match.
@@ -267,10 +274,13 @@ export class App {
       this.session.touch.autoGo = S.autoGo;
       this.session.touch.setGasLeft(S.gasLeft);
     }
-    if (!S.tilt) this.input.disableTilt(); else if (!initial && !this.input.tilt.enabled) this.input.enableTilt().then(ok => { if (!ok) { S.tilt = false; this.save.write(); this._redrawOptions(); } });
+    if (!S.tilt) this.input.disableTilt();
+    else if (this.flow.quick && this.input.tilt.available) this.input.tilt.enabled = true;
+    else if (!initial && !this.flow.quick && !this.input.tilt.enabled) this.input.enableTilt().then(ok => { if (!ok) { S.tilt = false; this.save.write(); this._redrawOptions(); } });
     // flick to trick: turning it on in Options is a tap, so iOS can ask right there
     if (!S.flickTrick) this.input.disableMotion();
-    else if (!initial && !this.input.motion.enabled && isTouchDevice()) {
+    else if (this.flow.quick && this.input.motion.available) this.input.motion.enabled = true;
+    else if (!initial && !this.flow.quick && !this.input.motion.enabled && isTouchDevice()) {
       S.motionAsked = true; this.save.write();
       this.input.enableMotion().then(r => { if (r === 'denied' || r === 'unavailable') { S.flickTrick = false; this.save.write(); this._redrawOptions(); } else if (r === 'retry') this._askOnFirstTap(); });
     }
@@ -300,15 +310,42 @@ export class App {
   /** The touch player's tricks come from flicks right now. */
   flickReady() { const m = this.input.motion; return !!this.save.settings.flickTrick && m.enabled && m.available; }
   /** The touch player is set up to flick (it may still be waiting for this visit's first tap). */
-  flickChosen() { const m = this.input.motion; return !!this.save.settings.flickTrick && Input.motionSupported() && (m.available || !m.enabled); }
-  _motionStart() {
+  flickChosen() {
+    if (this.flow.quick) return this.flickReady();
+    const m = this.input.motion;
+    return !!this.save.settings.flickTrick && Input.motionSupported() && (m.available || !m.enabled);
+  }
+  // A guide race never asks for access. An embedded browser can send empty
+  // samples before (or instead of) a reading. Wait for the first usable one.
+  _quickMotion() {
+    if (!isTouchDevice() || !Input.motionSupported()) return;
+    const S = this.save.settings;
+    const tilt = e => {
+      if (e.beta == null) return;
+      removeEventListener('deviceorientation', tilt);
+      if (this.flow.quick && S.tilt) this.input.enableTilt({ sample: e });
+    };
+    const motion = e => {
+      if (e.rotationRate?.beta == null && e.acceleration?.x == null) return;
+      removeEventListener('devicemotion', motion);
+      if (this.flow.quick && S.flickTrick) this.input.enableMotion({ sample: e });
+    };
+    this.stopQuickMotion = () => {
+      removeEventListener('deviceorientation', tilt);
+      removeEventListener('devicemotion', motion);
+    };
+    if (S.tilt) addEventListener('deviceorientation', tilt);
+    if (S.flickTrick && (S.motionAsked || this.save.data.stats.races)) addEventListener('devicemotion', motion);
+  }
+
+  _motionStart(defer = false) {
     const S = this.save.settings;
     if (!isTouchDevice() || !Input.motionSupported()) return;
     const app = P.has('motionGranted');
     if (app && !S.motionAsked) { S.motionAsked = true; this.save.write(); }   // an earlier app grants only what the save says was answered
-    if (S.tilt) this.input.enableTilt().then(ok => { if (!ok) this._askOnFirstTap(); });
-    if (!S.flickTrick && !app) return;
-    this.input.enableMotion().then(r => {
+    if (S.tilt && !this.input.tilt.enabled) this.input.enableTilt({ defer }).then(ok => { if (!ok) this._askOnFirstTap(); });
+    if (this.input.motion.enabled || (!S.flickTrick && !app)) return;
+    this.input.enableMotion({ defer }).then(r => {
       if (!S.flickTrick) this.input.disableMotion();
       if (r === 'granted' || r === 'unavailable') return;
       this.motionNeedsTap = true;               // only a tap may ask (iOS)
@@ -546,6 +583,14 @@ export class App {
   _attract(grid, track, prepare) {
     // Release the old grid now. A demo that finishes loading later must not clear controllers
     // assigned while the menu was already up.
+    if (this.flow.quick) {
+      this.stopQuickMotion?.();
+      this.stopQuickMotion = null;
+      delete this.flow.quick;
+      // Returning to Main is not consent. Resume the normal flick card or
+      // next-tap path without invoking a permission API on this action.
+      this._motionStart(true);
+    }
     this.input.assign = [];
     return this._stage(() => this._attractRace(grid, track), prepare);
   }
@@ -719,8 +764,29 @@ export class App {
   /* ---------- starting races ---------- */
   _players() {
     const f = this.flow;
-    return f.racers.map((racerId, i) => ({ racerId, device: f.devices[i] || 'any', name: this.playerName(i), autoTrick: this.save.settings.autoTrick || this.input.touch.active, smartSteer: this.save.settings.smartSteer }));
+    return f.racers.map((racerId, i) => ({ racerId, device: f.devices[i] || 'any', name: this.playerName(i), autoTrick: this.save.settings.autoTrick || this.input.touch.active, smartSteer: f.quick || this.save.settings.smartSteer }));
   }
+  // Play from the course guide. Only the first run has a loading screen
+  // already covering the stage. Replays and other tracks use the usual wipe.
+  startQuick(trackId, firstGrid) {
+    if (P.native || !TRACKS.some(t => t.id === trackId)) return;
+    if (!trackReady(trackId)) return this._awaitTrack(trackId, () => this.startQuick(trackId));
+    // A guest can join after the podium appears, even while the new track
+    // loads. Honor their seat and any new driver pick before building the grid.
+    const last = this.lastConfig;
+    if (!firstGrid && this.flow.quick && last?.quick && this.flow.racers?.length &&
+        (this.input.phones?.waiting().length || this.flow.racers.length > 1 || this.flow.racers[0] !== last.players[0].racerId)) {
+      this.input.phones?.lineup();
+      this.flow.track = trackId;
+      return this._race({ ...last, trackId, grid: undefined, players: this._players() });
+    }
+    const field = firstGrid || quickGrid(trackId, this.rng);
+    this.flow = { quick: true, mode: 'vs', players: 1, devices: ['any'], racers: [field.at(-1)], track: trackId, cc: 150, level: 'easy' };
+    this.gp = null;
+    return this._race({ quick: true, guideAssist: true, mode: 'race', trackId, cc: 150, level: 'easy', intro: false,
+      grid: field.slice(0, -1), players: this._players() }, '', !!firstGrid);
+  }
+
   startSingle(trackId) {
     if (this._askFlick(() => this.startSingle(trackId))) return;
     const f = this.flow; this.gp = null; this.input.phones?.lineup();
@@ -864,28 +930,30 @@ export class App {
     if (!line) (head ? head.parentElement : screen).appendChild(p);
   }
 
-  _race(config, cupLine = '') {
+  _race(config, cupLine = '', booting = false) {
     if (!trackReady(config.trackId)) return this._awaitTrack(config.trackId, () => this._race(config, cupLine));
     this.cancelTrackWait?.();
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine; this.flow.raced = true;
     step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players?.length, tv: config.auto || undefined });   // the trail: from here the next race is being made
     this.menus.close(); this._wake(true); this._lockLandscape(true);
-    return this.transition(async () => {
+    const stage = async () => {
       const session = await this._stage(() => {
         config.seed = Math.floor(this.rng() * 1e6); config.staged = true;
-        return new RaceSession(this, config);
-      });
+        return config.quick ? new GuideRace(this, config) : new RaceSession(this, config);
+      }, booting ? this.gfx.prepareTitle() : undefined);
       if (!session) return;
       if (this.online?.solo) this.online.soloStatus();
       const def = TRACK_BY_ID[config.trackId];
+      if (config.quick) { this.audio?.music?.(def.music || def.id); return; }
       const card = this.trackCard = el('div', 'track-card');
       card.innerHTML = `${cupLine ? `<div class="cup-line">${cupLine}</div>` : ''}<h1>${def.name}</h1><p>${def.tagline || ''}</p>`;
       this.ui.appendChild(card);
       if (session.phase !== 'intro') setTimeout(() => { if (this.session === session) this.onCountdown(); }, 1400);
       this.audio?.music?.(def.music || def.id);
       this.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
-    });
+    };
+    return booting ? stage() : this.transition(stage);
   }
   /** Called by the session when the flyover ends. */
   onCountdown() { const c = this.trackCard; if (c) { c.classList.add('out'); setTimeout(() => c.remove(), 450); this.trackCard = null; } this._showPadNotice(); }
@@ -893,10 +961,15 @@ export class App {
   restartRace() {
     const config = this.lastConfig;
     if (!config) return;
-    if (this.input.phones && !this.gp && !this.flow.challenge) { this.input.phones.lineup(); config.players = this._players(); }
+    if (this.input.phones && !this.gp && !this.flow.challenge) {
+      const previous = config.players[0]?.racerId;
+      this.input.phones.lineup(); config.players = this._players();
+      // A phone can also pick a driver who was one of the preloaded rivals.
+      if (config.quick && (config.players.length > 1 || config.players[0]?.racerId !== previous)) delete config.grid;
+    }
     this.session?.tally?.end('restart');
     const { autoTrick, smartSteer } = this.save.settings;
-    const players = config.players.map(player => ({ ...player, autoTrick, smartSteer }));
+    const players = config.players.map(player => ({ ...player, autoTrick, smartSteer: config.guideAssist ?? smartSteer }));
     this._race({ ...config, players }, this.lastCupLine);
   }
   /* Run the finished cup again from race 1: same cup, class, level, racer picks, and rival grid; the

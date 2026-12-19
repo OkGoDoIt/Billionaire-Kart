@@ -1,10 +1,10 @@
 /* The website's front page (home.html, styles/home.css): the films, the live numbers, and the right way in for this
    device. The words and pictures are already in the page (tools/gen-home.mjs), so it reads the same without this. */
-import { STORES } from './stores.js';
+import { STORES, device } from './stores.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
 import { handleName } from '../content/handles.js';
 import { fmtTime } from '../core/util.js';
-import { aimToPlay, warm } from './warm.js';
+import { aimToPlay, connectRaces, warm } from './warm.js';
 
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
@@ -18,11 +18,9 @@ try {
 } catch { /* no storage */ }
 
 /* ---------- the way in ---------- */
-export function device(ua = navigator.userAgent, touches = navigator.maxTouchPoints) {
-  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touches > 1)) return 'ios';
-  return /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : 'other';
-}
+export { device };
 function waysIn() {
+  connectRaces();
   const here = device(), live = STORES.filter(s => s.url), lead = live.find(s => s.leads.includes(here)), rest = live.filter(s => s !== lead);
   const link = (href, cls, ...kids) => { const a = el('a', cls, ...kids); a.href = href; return a; };
   for (const box of $$('.ways')) {

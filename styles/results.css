@@ -76,7 +76,7 @@
 .finish .finish-grid .res-row:nth-child(3) .res-rank { color:#ff9f53 }
 .finish .finish-grid .res-table .res-row img { width:calc(var(--u) * 3.64); height:auto; aspect-ratio:1; max-height:91%; object-fit:cover; border:calc(var(--u) * .14) solid var(--ink); justify-self:center }
 .finish .finish-grid .res-row .res-name { display:grid; grid-template-columns:minmax(0,auto) auto; justify-self:start; align-items:center; max-width:100%; width:max-content; min-width:0; text-align:left }
-.finish .res-row .res-name small { grid-column:1; font-size:.71em; color:var(--muted); opacity:1 }
+.finish .res-row .res-name small { grid-column:1; white-space:nowrap; font-size:.71em; color:var(--muted); opacity:1 }
 .finish .res-row .res-name em { grid-column:2; grid-row:1/-1; font:normal .71em/1 var(--display); margin-left:.5em; padding:.24em .66em .06em; color:var(--ink); background:var(--pc); max-width:9em }
 .finish .res-row .res-time, .finish .res-row .finish-lap, .finish .res-row .ol-delta { opacity:1; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
 .finish .finish-grid .res-row .ol-delta.up { color:var(--mint) }
@@ -122,7 +122,7 @@
 }
 .finish .panel.results .foot .btn[hidden] { display:none }
 .finish .panel.results .foot .btn-label { min-width:0; max-width:100%; padding:0; white-space:nowrap }
-.finish .panel.results .foot .btn:is(.players-button,[data-command=again],[data-command=tracks],[data-command=next]) {
+.finish .panel.results .foot .btn:is(.players-button,.finish-install,[data-command=again],[data-command=tracks],[data-command=next]) {
   color:var(--ink); background:linear-gradient(#fff,#e8ecf7); box-shadow:var(--button-bevel),0 calc(var(--u) * .3) calc(var(--u) * .25) #050a26;
 }
 .finish .panel.results .foot .btn.go {
@@ -176,7 +176,8 @@
   .finish .finish-stage h1 { font-size:calc(var(--u) * 4.7) }
   .finish-title { min-width:0 }
   .finish-title img { width:calc(var(--u) * 4.65) }
-  .finish .panel.results .finish-heading .badges { flex-direction:column; align-items:center; gap:calc(var(--u) * .3); max-width:45% }
+  /* Keep the badge column stable while the winner's name is fitted beside it. */
+  .finish .panel.results .finish-heading .badges { flex-shrink:0; flex-direction:column; align-items:center; gap:calc(var(--u) * .3); max-width:45% }
   .finish .finish-heading .badge { font-size:calc(var(--u) * 1.92) }
   .finish-karts { max-width:calc(var(--u) * 50) }
   .finish-recap { font-size:calc(var(--u) * 2.1) }
@@ -211,5 +212,28 @@
   .finish .finish-grid .res-table .res-row:has(.res-name small) { font-size:calc(var(--u) * 2.03) }
   .finish .finish-grid .res-row .res-name small { font-size:.79em }
   .finish .panel.results .foot .menu-icon { display:none }
+}
+/* On a guided finish the checkerboard always races. Only a playable time
+   gets a gold ticket. Offline, the picture sits with the other controls. */
+.finish .panel.results .guide-actions .btn.timed-challenge {
+  background:linear-gradient(#ffe790, var(--gold)); color:var(--ink);
+  box-shadow:var(--button-bevel), 0 .17em .14em #050a26; gap:.72em;
+  font-size:max(14px,calc(var(--u) * 1.94));
+}
+.challenge-target {
+  display:flex; align-items:center; gap:.3em; flex:none;
+  padding:.25em .72em .3em .47em; margin-top:-.23em; border-radius:2em;
+  font:700 .91em/1 var(--body); color:var(--gold); background:var(--ink);
+}
+.finish .panel.results .guide-actions .challenge-target .menu-icon { display:block; margin:0 }
+.finish .panel.results .guide-actions .finish-install .btn-label { white-space:normal; text-wrap:balance }
+.finish .panel.results .guide-actions .btn { min-height:min(44px,calc(var(--fh) * .113)) }
+@media (orientation:portrait) {
+  .finish .panel.results .guide-actions .btn.timed-challenge { font-size:max(15px,calc(var(--u) * 2.5)) }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  .finish .panel.results .guide-actions .btn:not(.go) { font-size:max(12px,calc(var(--u) * 1.85)) }
+  .finish .panel.results .guide-actions .btn.timed-challenge { gap:.45em }
+  .finish .panel.results .guide-actions .btn.finish-install { font-size:calc(var(--u) * 1.75); padding-inline:.15em }
 }
 @media (prefers-reduced-motion:reduce) { .menu-layer .menu-screen.finish { animation:none } }

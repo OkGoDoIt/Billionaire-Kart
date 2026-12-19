@@ -24,7 +24,7 @@ const logo = `<a class="logo" href="/" aria-label="Billionaire Kart"><span class
 const all = 'Track guides';
 const label = t => t ? (editorial[t.id].headline + ' · ' + t.name) : 'Thirteen tracks. One very nervous legal department.';
 const play = (t, label = 'Play now') => t
-  ? `<a class="btn go" data-race="${t.id}" href="/play?race=${t.id}" aria-label="Race ${esc(t.name)} now">${label}</a>`
+  ? `<a class="btn go" data-race="${t.id}" href="/play?race=${t.id}&amp;quick=1" aria-label="Race ${esc(t.name)} now">${label}</a>`
   : '<a class="btn go" href="/play">Play now</a>';
 const mapLabels = { report: 'Roadmap', window: 'Map', exchange: 'Exit map', bill: 'Site map',
   filing: 'District map', festival: 'Playa map', listing: 'Directions', chat: 'Star map',

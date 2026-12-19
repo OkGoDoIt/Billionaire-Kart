@@ -59,7 +59,23 @@
    hides .hud-item-info span again. */
 /* Control reminders belong to each racer's bottom lane. The item warning takes precedence. */
 .hint-card { position: absolute; bottom: calc(var(--edge) + var(--safe-b)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(60%, calc(100% - 2 * (max(var(--hub-bl), var(--hub-br)) + var(--u) * 36))); box-sizing: border-box; padding: 0.3em 0.7em; border-radius: 1em; border: 0.1em solid rgba(255,255,255,0.72); background: rgba(18,20,43,0.88); font: 600 clamp(11px, calc(var(--u) * 2.9), 23px)/1.45 var(--body); text-align: center; text-wrap: balance; }
-.hint-card[hidden], .hud:has(.hud-warn.show) .hint-card { display: none; }
+.hint-card.guided { font-size: clamp(14px, min(2.3vw, 3.1vh), 24px); background: #0b1026f2; border-color: white; }
+.quick-menu {
+  position: absolute; z-index: 6; pointer-events: auto; cursor: pointer;
+  top: calc(var(--safe-t) + clamp(8px, 2.4vh, 24px)); left: calc((100% + var(--safe-l) - var(--safe-r)) / 2);
+  transform: translateX(-50%); min-height: 44px; padding: .56em .95em .36em;
+  font: clamp(17px, min(3.1vw, 3.4vh), 28px)/1 var(--display); letter-spacing: .02em;
+  color: var(--ink); background: linear-gradient(#fff, #e2edff); border: .17em solid var(--ink); border-radius: .8em;
+  box-shadow: var(--button-bevel), 0 .2em 0 #080e25aa;
+}
+.quick-menu:active { transform: translate(-50%, 2px); }
+.quick-menu:focus-visible, .quick-menu:hover { background: var(--gold); }
+#ui:has(> .quick-menu) .hud > .hud-feed { visibility: hidden; }
+@media (orientation: portrait) {
+  .quick-menu { top: calc(var(--safe-t) + clamp(72px, 21vw, 136px)); }
+}
+/* The invisible warm-up copy of the warning must not hide the driving lesson. */
+.hint-card[hidden], .hud:has(> .hud-warn.show) .hint-card { display: none; }
 .hint-card kbd { display: inline-block; line-height: 1.15; white-space: nowrap; }
 /* coins and lap, bottom-left */
 .hud-bl { position: absolute; left: calc(var(--edge) + var(--safe-l) + var(--hub-bl)); bottom: calc(var(--edge) + var(--safe-b)); display: flex; gap: calc(var(--u) * 1.6); align-items: center; }

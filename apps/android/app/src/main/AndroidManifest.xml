@@ -41,6 +41,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:supportsRtl="false">
 
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
 
         <!-- configChanges: every change the shell can take in place (onConfigurationChanged only re-applies immersive

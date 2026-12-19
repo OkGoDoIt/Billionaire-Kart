@@ -126,7 +126,8 @@ export function selected(button, on) {
 // so swapping thumbs or remapping a button updates both guides.
 export function touchDiagram(app, preview = false) {
   const S = app.save.settings;
-  const whole = [S.tilt && 'Tilt to steer', app.flickChosen() && 'Flick off a ramp to trick'].filter(Boolean);
+  const tilt = app.flow?.quick ? app.input.tilt.enabled : S.tilt;
+  const whole = [tilt && 'Tilt to steer', app.flickChosen() && 'Flick off a ramp to trick'].filter(Boolean);
   const steer = ['Slide to steer', 'Tap to use an item'];
   const pedal = [S.autoGo ? 'Auto gas' : 'Hold to accelerate', 'Pull down to brake', 'Flick up to use an item'];
   const half = (who, lines) => h('span', { class: 'pd-half' }, h('b', {}, who), lines.map(l => h('span', {}, l)),
@@ -378,10 +379,11 @@ export class Menus {
   /** A Share button for a result. The words, the link, and the card are made as soon as the screen opens, so the tap
       itself can open the share sheet (Safari only allows that inside the tap). With the race server there, what is
       shared is one link whose preview is the card (see ui/share.js). */
-  shareButtons(result) {
-    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null, ios = P.os === 'ios' || P.os === 'ipados';
+  shareButtons(result, guided = false) {
+    const A = this.app, ios = P.os === 'ios' || P.os === 'ipados';
     // a TV and a Steam Deck send nothing themselves: the link goes to a phone. With no server there is no link
     const byCode = P.form === 'tv' || P.form === 'handheld';
+    const base = (guided && !byCode) || A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null;
     if (byCode && !base) return [];
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
@@ -389,22 +391,76 @@ export class Menus {
     prepare();
     const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again', picture: 'Picture copied' };
     const button = (word, act, sends = false) => {
+      const guide = sends && guided && !byCode;
+      let pictureOnly = false, sheetBlocked = false, chosePicture = false;
+      const choice = () => {
+        const sheet = !sheetBlocked && navigator.share;
+        const online = A.canPair() && navigator.onLine !== false;
+        if (!online) pictureOnly = false;  // allow a fresh attempt after reconnecting
+        if (online && !pictureOnly && !result.estimated && Number.isFinite(result.time)) {
+          if (sheet && (navigator.canShare?.({ url: p?.url || base }) ?? true)) return 'challenge';
+          if (navigator.clipboard?.writeText) return 'copy';
+        }
+        return sheet && navigator.canShare && (!p?.ready || navigator.canShare({ files: [p.ready.file] })) ? 'picture' : 'save';
+      };
       const b = this.btn(word, async () => {
+        if (b.hasAttribute('aria-busy')) return;
         const label = b.querySelector('.btn-label');
         if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
-        const code = sends && p?.url ? newCode() : null, how = p ? await act(p, b, code) : failed ? 'failed' : 'preparing';
-        track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, code: code || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
+        // A challenge is still a link when the optional analytics code is absent.
+        const intent = guide ? choice() : null;
+        const timed = intent === 'challenge' || intent === 'copy';
+        const code = sends && p?.url && (!guide || timed) ? newCode() : null;
+        if (guide) {
+          b.setAttribute('aria-busy', 'true');
+          if (timed) label.textContent = 'Getting link…';
+          else chosePicture = true;
+        }
+        const how = p ? await act(p, b, code, intent) : failed ? 'failed' : 'preparing';
+        if (guide) {
+          b.removeAttribute('aria-busy');
+          if (how === 'blocked') sheetBlocked = true;
+          if (how === 'pictureOnly') {
+            pictureOnly = true;
+            // A slow upload can still finish. Restore the link if the player
+            // hasn't moved on to the picture. Never reopen the sheet for them.
+            if (!p.uploaded) p.upload?.then(() => {
+              if (b.isConnected && !chosePicture) { pictureOnly = false; b.refresh(); }
+            }, () => {});
+          }
+          b.refresh();
+        }
+        const unavailable = how === 'pictureOnly' || how === 'blocked';
+        const linked = p?.url && (!guided || (timed && !unavailable));
+        track('share', { how: how === 'photos' ? 'saved' : unavailable ? 'failed' : how, id: linked ? p.id : undefined, code: (linked && code) || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
         if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
           clearTimeout(b.t); if (!b.style.width && !b.closest('.finish')) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
-          b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; }, how === 'preparing' ? 1200 : 2600);
+          b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; b.refresh?.(); }, how === 'preparing' ? 1200 : 2600);
         }
       });
       b.classList.add('share');
       if (sends) b.dataset.command = 'shareResult';
+      if (guide) {
+        const label = b.querySelector('.btn-label');
+        label.setAttribute('aria-live', 'polite');
+        const time = h('span', { class: 'challenge-target' }, icon('clock'), 'Beat ', fmtTime(result.time));
+        b.refresh = () => {
+          if (b.hasAttribute('aria-busy')) return;
+          const intent = choice(), timed = intent === 'challenge' || intent === 'copy';
+          b.classList.toggle('timed-challenge', timed);
+          if (timed && !time.parentNode) b.append(time);
+          if (!timed) time.remove();
+          label.textContent = { challenge:'Challenge a friend', copy:'Copy challenge link', picture:'Share picture', save:'Save picture' }[intent];
+        };
+        b.refresh();
+        prepare().then(() => p?.card).then(() => {
+          if (b.isConnected && !b.classList.contains('said')) b.refresh();
+        }).catch(() => {});
+      }
       return b;
     };
     if (byCode) return [button('Share', async (q, el, code) => { this.showQr(await mod.codePrepared(q, code)); return 'qr'; }, true)];
-    const out = [button('Share', (q, el, code) => mod.sharePrepared(q, el, code), true)];
+    const out = [button('Share', (q, el, code, intent) => mod.sharePrepared(q, el, code, intent), true)];
     // a computer's chats take a picture from the clipboard
     if (P.form === 'desktop' && navigator.clipboard?.write && globalThis.ClipboardItem && (ClipboardItem.supports?.('image/png') ?? true)) out.push(button('Copy picture', q => mod.copyPrepared(q)));
     // inside an app that can put a picture in the player's photos, the card can go there too
@@ -930,9 +986,14 @@ export class Menus {
   s_results({ results, gp, track, records, trialCc, trialBest }) {
     const A = this.app;
     const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
+    // A phone invited during Pause has a seat in the next race. Keep the
+    // normal group actions once anybody else is waiting to take the wheel.
+    const guide = A.flow?.quick && !A.flow.privatePlay && !gp && !trialCc && humans.length === 1 &&
+      !P.native && !P.edition && !A.input.phones?.waiting().length;
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
     const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu(), { command: 'main' });
-    const buttons = gp
+    let stopInstall;
+    const buttons = guide ? [] : gp
       ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true, command: gp.last ? 'standings' : 'next' }), leave].filter(Boolean)
       : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true, command: 'again' }), this.btn('Change track', () => A.backToTracks(), { command: 'tracks' }), leave];
     const leaveBy = { button: leave || buttons[0], ask: !!gp };
@@ -945,13 +1006,46 @@ export class Menus {
         trial = diff == null ? 'first' : diff < 0 ? 'best' : diff === 0 ? 'matched' : 'slower';
         if (diff > 0) delta = fmtGap(diff).replace(' ', '\u00a0');
       }
-      buttons.splice(1, 0, ...this.shareButtons({
+      const sharing = this.shareButtons({
         racer: me.racer, rank: me.rank, fieldSize: results.length, track, time: me.time, estimated: me.estimated, stats: me.stats,
         cc: trialCc || A.gp?.cc || A.flow?.cc || A.save.data.last?.cc, mode: trialCc ? 'trial' : gp ? 'gp' : 'race', trial, delta,
-      }));
+      }, guide);
+      if (guide) {
+        // Enter or A always starts a race. Give the winner a new course,
+        // and anyone else another shot at first place.
+        const course = TRACKS[(TRACKS.findIndex(t => t.id === track.id) + 1) % TRACKS.length];
+        const won = me.rank === 1 && !me.estimated;
+        const primary = { cls: 'go', def: true };
+        const next = this.btn(won ? 'Race ' + course.name : 'Next track', () => A.startQuick(course.id), { command: 'next', ...(won && primary) });
+        next.title = course.name;
+        const again = this.btn(me.estimated ? 'Try again' : 'Race again', () => A.restartRace(), { command: 'again', ...(!won && primary) });
+        let offer;
+        const install = this.btn('', () => offer?.act(install), { cls: 'finish-install' });
+        const refresh = () => {
+          sharing[0]?.refresh?.();
+          offer = installButton({ results: true });
+          install.hidden = !offer;
+          if (offer) {
+            install.querySelector('.btn-label').textContent = offer.label;
+            install.title = offer.sub;
+          }
+        };
+        refresh();
+        const off = onInstallChange(refresh);
+        A.onOnlineState = refresh;
+        addEventListener('offline', refresh);
+        addEventListener('online', refresh);
+        stopInstall = () => {
+          off();
+          if (A.onOnlineState === refresh) A.onOnlineState = null;
+          removeEventListener('offline', refresh);
+          removeEventListener('online', refresh);
+        };
+        buttons.push(won ? next : again, sharing[0], won ? again : next, ...sharing.slice(1), install, leave);
+      } else buttons.splice(1, 0, ...sharing);
     }
     // around a big screen, somebody may want to come in for the next race
-    if ((!A.flow?.privatePlay || gp) && (P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join', command: 'phones' }));
+    if (!guide && (!A.flow?.privatePlay || gp) && (P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join', command: 'phones' }));
     const privateResult = !gp && !trialCc && A.flow?.privatePlay;
     if (privateResult) {
       const next = this.btn('Next race', () => {
@@ -987,7 +1081,7 @@ export class Menus {
     if (vs?.beat) A.services?.challengeBeaten();
     this.challengeRaced(vs);
     if (trialCc) buttons.push(trialBoards(this, track, trialCc));
-    const screen = finishScreen(this, { results, gp, track, trialCc, trialBest, records, vsLine, buttons:buttons.filter(Boolean),
+    const screen = finishScreen(this, { results, gp, track, trialCc, trialBest, records, vsLine, guide, buttons:buttons.filter(Boolean),
       cup:A.gp?.cup, badges:!trialCc && recordBadges(records, i => A.playerName(i)), phones:!!A.input.phones, waiting:together && !together.hidden });
     const { el } = screen;
     const onRoom = privateResult ? r => {
@@ -995,7 +1089,7 @@ export class Menus {
       buttons[2].hidden = multiScreen(r);
     } : undefined;
     if (onRoom && privateRoom(A)) onRoom(A.online.room);
-    return { ...screen, leaveBy, onRoom, onWaiting };
+    return { ...screen, leaveBy, onRoom, onWaiting, onClose() { stopInstall?.(); screen.onClose(); } };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
@@ -1030,17 +1124,25 @@ export class Menus {
       const change = (d, symbol) => h('button', { 'data-f': true, 'aria-label': `${d < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`, onclick: () => set(S[key] + d * step) }, symbol);
       return h('div', { class: 'opt volume' }, h('span', {}, label, meter), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
     };
-    const cycle = (label, key, options) => {
-      const val = h('b', {}, options.find(o => o[0] === S[key])?.[1] || '');
-      const set = d => { const i = options.findIndex(o => o[0] === S[key]); const n = options[(i + d + options.length) % options.length]; S[key] = n[0]; val.textContent = n[1]; if (options === onoff) row.setAttribute('aria-pressed', String(n[0])); A.save.write(); A.applySettings(); A.audio?.ui('move'); };
+    const cycle = (label, key, options, values = S) => {
+      const val = h('b', {}, options.find(o => o[0] === values[key])?.[1] || '');
+      const set = d => {
+        const i = options.findIndex(o => o[0] === values[key]);
+        const [value, name] = options[(i + d + options.length) % options.length];
+        values[key] = value; val.textContent = name;
+        if (options === onoff) row.setAttribute('aria-pressed', String(value));
+        if (values === S) A.save.write();
+        A.applySettings(); A.audio?.ui('move');
+      };
       const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, val));
-      if (options === onoff) row.setAttribute('aria-pressed', String(S[key]));
+      if (options === onoff) row.setAttribute('aria-pressed', String(values[key]));
       row.addEventListener('adjust', e => set(e.detail)); return row;
     };
     // touch settings only where there is a touch screen (inside an app, the app says: never on a TV, a Deck only once touched)
     // and not while the phone's game plays on a TV, where a controller drives it; moving between the two redraws this screen
     const using = P.display.using, onoff = [[true, 'On'], [false, 'Off']], touch = touchHere();
     const session = A.attract ? null : A.session;
+    const guided = session?.config?.quick;
     const touchSteering = using !== 'external' && (session ? !!session.touch : hasTouchScreen());
     const pct = v => Math.round(v * 100) + '%';
     const offs = [];   // listeners to drop when Options closes
@@ -1069,7 +1171,7 @@ export class Menus {
     const keyRow = door('Keyboard', 'Keys…', 'keyboard'), padRow = door('Controller', 'Buttons…', 'pad');
     // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
     // only a controller has the plain switch, as everywhere else
-    const flicks = touch && Input.motionSupported() && !(A.input.motion.enabled && !A.input.motion.available);
+    const flicks = touch && Input.motionSupported() && (guided ? A.input.motion.available : !A.input.motion.enabled || A.input.motion.available);
     const tricksRow = flicks ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']]) : cycle('Automatic tricks', 'autoTrick', onoff);
     const live = () => {
       keyRow.hidden = !hasKeyboard(); padRow.hidden = !A.input.hasPad();
@@ -1117,8 +1219,10 @@ export class Menus {
       h('div', { class: 'opt-column' },
         group('wheel', 'Driving', keyRow, padRow,
           !session && !A.online?.room && A.canPair() && door('Phone controllers', 'Pair', 'phoneOptions'), vibRow, tricksRow,
-          session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
-          touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
+          guided ? cycle('Steering assist', 'guideAssist', onoff, session.config)
+            : session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
+          touch && cycle('Automatic accelerate', 'autoGo', onoff),
+          touch && (!guided || A.input.tilt.available) && cycle('Tilt to steer', 'tilt', onoff),
           touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
         group('info', 'Game', newVersionRow(A, offs), installRow(), store && statsRow(),
           // Only where there is something to delete, and not from a race's pause menu.

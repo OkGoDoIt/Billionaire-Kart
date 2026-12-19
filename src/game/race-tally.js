@@ -26,6 +26,7 @@ export class RaceTally {
       race: ++races, track: cfg.trackId, mode: cfg.mode === 'timetrial' ? 'timetrial' : cup ? 'cup' : 'race', online: !!net,
       cc: cfg.cc || 150, level: cfg.level || 'normal', laps: race.laps, players: race.players.length,
       cup: cup || undefined, cup_race: cup && Number.isInteger(cupRace) ? cupRace + 1 : undefined,
+      guide: cfg.quick || undefined,
       public: net ? !!net.room.public : undefined,
       room: net ? net.room.code : undefined,
       challenge: !net && app.flow?.challenge?.id || undefined,

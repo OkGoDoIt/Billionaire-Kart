@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Let only our own site recognize this package for a tap on Play now. -->
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://billionaire-kart.okgodoit.com\"}}]</string>
     <string name="app_name" translatable="false">Billionaire Kart</string>
     <!-- DRAFT for the owner: shown only when the app that draws web pages on this device (Android System WebView, or
          Chrome on Android 8 and 9) is too old to run the game. %1$s is that app's own name as the device shows it. -->

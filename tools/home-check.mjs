@@ -293,7 +293,9 @@ try {
       dispatchEvent(Object.assign(new Event('devicemotion'), { rotationRate: { beta: 0 } }));
       return BK.app.flickReady() && !window.prompted;
     }), 'an existing sensor grant starts tricks without asking again');
-    await page.locator('.quick-menu').tap();
+    const leave = page.getByRole('button', { name: /Main menu/i });
+    ok(await leave.evaluate(b => !b.getAnimations({ subtree: true }).length), 'the grid exit stays still with reduced motion');
+    await leave.tap();
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 60000 });
     ok(await page.evaluate(() => !window.prompted && !BK.app.flow.quick && !BK.app.save.settings.touchSteer) && !errors.length,
       'the grid exit returns to the main menu without a permission prompt or changing saved controls');
@@ -319,12 +321,24 @@ try {
         s.config.trackId === 'bliss-hills' && s.race.players[0].racer.id === 'demis' &&
         new Set(s.race.karts.map(k => k.racer.id)).size === 8;
     }), 'a lineup tap starts the selected driver at the lights with seven distinct rivals');
+    await page.waitForFunction(() => BK.race.time > .25);
+    ok(await page.evaluate(() => {
+      const app = BK.app, button = app.session.quickMenu;
+      if (!button) return false;
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const reachable = () => button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      const playing = reachable();
+      app.pause();
+      const covered = !reachable();
+      app.resume();
+      return playing && covered && reachable() && height >= 44;
+    }), 'the menu is tappable after GO and yields to pause until the driver resumes');
     await page.waitForFunction(() => window.BK?.app?.session?.race?.time > 3, null, { timeout: 90000 });
     ok(await page.evaluate(() => {
       const s = BK.app.session;
       return !window.prompted && !BK.app.input.motion.enabled && !s.quickMenu && s.guides[0].card.offsetHeight > 0 &&
         !document.querySelector('.install-overlay') && !BK.app.menus.visible;
-    }), 'the way out stays through GO, and instructions stay until a new driver moves');
+    }), 'the menu clears the road, and instructions stay until a new driver moves');
     await page.evaluate(async () => {
       const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js');
       const race = BK.app.session.race, pilot = new AIDriver(race.players[0], 'easy', makeRng(99));

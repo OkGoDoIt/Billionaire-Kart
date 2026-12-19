@@ -1,7 +1,8 @@
 /* Only the solo browser race reached through the marketing pages.
    Keep its local controls out of the shared multiplayer session. */
 import { RaceSession } from './session.js';
-import { RACERS } from '../content/racers.js';
+import { RACERS, RACER_BY_ID } from '../content/racers.js';
+import { TRACKS } from '../content/tracks.js';
 
 // A website race brings its own field. Put the player last, as on the race grid,
 // and ask for the same faces during startup that we will actually draw.
@@ -25,7 +26,10 @@ export class GuideRace extends RaceSession {
     const leave = this.quickMenu = document.createElement('button');
     leave.type = 'button';
     leave.className = 'quick-menu';
-    leave.textContent = 'Main menu';
+    const faces = ['bill', 'jensen', 'elon'].map(id => `<img src="${RACER_BY_ID[id].portrait}" alt="">`);
+    leave.innerHTML = `<i>${faces.join('')}</i>
+      <span>Main menu<small>${RACERS.length} racers · ${TRACKS.length} tracks</small></span>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14L10 3m0 14 7-7" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.6"/></svg>`;
     leave.onclick = () => {
       if (leave.disabled || this.paused || app.session !== this) return;
       leave.disabled = true;
@@ -41,10 +45,17 @@ export class GuideRace extends RaceSession {
 
   frame(dt) {
     super.frame(dt);
-    // Use the race clock so interruptions never eat into the exit window.
-    if (this.quickMenu && this.race.time >= 2.5) {
-      this.quickMenu.remove();
+    const menu = this.quickMenu;
+    if (!menu || this.paused) return;
+    // Let the first countdown number land before the portraits arrive.
+    // The player gets 2.5 seconds after GO even if the race was paused.
+    if (this.race.time >= 2.9) { // allow the 310 ms exit to finish on a slow frame
+      menu.remove();
       this.quickMenu = null;
+    } else if (this.race.time >= 2.5) {
+      menu.classList.replace('show', 'out');
+    } else if (this.race.countdown <= 2.72 && menu.className === 'quick-menu') {
+      menu.classList.add('show');
     }
   }
 

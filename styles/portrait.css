@@ -99,7 +99,6 @@
   .item-card { grid-row: 1; flex-direction: row; text-align: left; align-items: center; gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.8) calc(var(--u) * 2.2); min-height: calc(var(--u) * 15); }
   .i-icon { width: calc(var(--u) * 10); height: calc(var(--u) * 10); flex: none; }
   .item-card h2 { font-size: calc(var(--u) * 3); }
-  .i-desc { font-size: calc(var(--u) * 1.9); }
   .item-grid { grid-row: 2; grid-template-columns: repeat(2, 1fr); gap: calc(var(--u) * 1) calc(var(--u) * 1.2); }
   .item-tile { flex-direction: row; text-align: left; gap: calc(var(--u) * 0.9); border-radius: calc(var(--u) * 4); padding: calc(var(--u) * 0.35) calc(var(--u) * 1.2) calc(var(--u) * 0.35) calc(var(--u) * 0.5); }
   .item-tile span { min-height: 0; display: block; }

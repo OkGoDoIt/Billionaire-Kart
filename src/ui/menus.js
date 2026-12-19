@@ -1527,17 +1527,18 @@ export class Menus {
       const keys = input.keyBinds[layout], rescue = rescueKey(layout, input.keyBinds);
       return [...Object.entries(KEY_ACTIONS).map(([action, label]) => [label, key(...keys[action].map(keyName))]), rescue && ['Rescue', key(keyName(rescue))], ['Pause', key('Esc')]].filter(Boolean);
     };
-    const tips = () => kind === 'touch' ? [
-      ['Drift for speed', 'Steer hard through a turn and the kart hops into a drift. Sparks go blue, orange, then purple. Straighten up to boost.'],
-      ['Collect coins', 'Each coin makes you faster, up to ten.'],
-      ['Follow closely', 'Tuck in behind a kart to slingshot past.'],
-      ['Throw it backward', 'Use an item while braking to send it behind you.'],
-    ] : [
-      ['Drift for speed', 'Hold drift through a turn. Sparks go blue, orange, then purple. Let go to boost.'],
-      ['Trick off ramps', 'Press drift as you leave a ramp for a boost.'],
-      ['Collect coins', 'Each coin makes you faster, up to ten.'],
-      ['Follow closely', 'Tuck in behind a kart to slingshot past.'],
-    ].slice(kind === 'remote' ? 2 : 0);   // no button of a remote drifts or tricks
+    const tips = () => {
+      const coins = ['Collect coins', 'Each coin raises your top speed, up to ten.'];
+      const draft = ['Follow closely', 'Stay right behind a kart until the boost kicks in, then pull out to pass.'];
+      if (kind === 'remote') return [coins, draft];   // the remote has no drift or trick button
+      const onTouch = kind === 'touch';
+      const turn = onTouch ? 'Steer hard into a turn. Straighten up when sparks fly.' : 'Hold drift in a turn. Release when sparks fly.';
+      const drift = ['Drift for speed', turn + ' Blue gives a short boost, orange lasts longer, and purple lasts longest.'];
+      const manual = onTouch ? this.app.flickChosen() : !this.app.save.settings.autoTrick;
+      const trick = onTouch ? `Flick your ${handheldWord()} at takeoff` : 'Press drift at takeoff';
+      const ramps = ['Trick off ramps', manual ? trick + ' for a boost on landing.' : 'Automatic tricks boost you on landing.'];
+      return onTouch ? [drift, coins, draft, ramps] : [drift, ramps, coins, draft];
+    };
     const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract && !input.assign.includes('kb');   // (one keyboard player among phones has the whole keyboard)
     const kinds = () => {
       const list = [touch && ['touch', 'Touch'], input.remoteAlone() && ['remote', 'Remote'],
@@ -1572,23 +1573,54 @@ export class Menus {
       controls,
       h('div', { class: 'panel' }, h('h3', {}, 'Go faster'), tipList),
       installPanel()),
-      h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true, back: true }), buttons, this.btn('See the items', () => this.open('items'))));
+      h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true, back: true }), buttons, this.btn('See the items', () => this.open('items', { kind }))));
     draw();
     return { el, onClose: this._onHeld(draw) };
   }
 
   /* ---------- the items: what each one is called, and what it does ---------- */
-  s_items() {
+  s_items({ kind }) {
     const list = Object.values(ITEMS);
-    const icon = h('img', { class: 'i-icon', alt: '' }), name = h('h2', {}), desc = h('p', { class: 'i-desc' });
+    // Keep the longer guide separate from the quick descriptions beside the race item slot.
+    const input = this.app.input;
+    kind ??= input.remoteAlone() ? 'remote' : input.lastDevice.startsWith('pad') ? 'pad' : touchHere() ? 'touch' : 'kb';
+    const backShot = kind === 'pad' ? 'To fire backward, pull the left stick back.'
+      : kind === 'touch' ? 'To shoot backward, brake and tap the steering side.'
+      : kind === 'remote' ? 'Hold Down and press Select to fire backward.'
+      : 'To fire backward, let off the gas and hold the brake.';
+    const help = {
+      boost: ['One quick burst of speed.', 'Boost onto the grass to cut a corner.'],
+      boost3: ['Three boosts to use one at a time.', 'Let each burst finish before you use the next.'],
+      golden: ['Unlimited boosts for a few seconds.', 'Save it for a straight and keep tapping.'],
+      leak: ['Drop a puddle that spins out karts.', 'Save it to block a shot from behind.'],
+      subpoena: ['A straight shot that bounces off walls.', backShot],
+      subpoena3: ['Three Subpoenas orbit your kart.', 'Fire two and save the last to block a shot.'],
+      tweet: ['Chases the kart ahead and spins it out.', 'Wait for a clear shot. Walls stop it cold.'],
+      antitrust: ['Circles the leader twice, then explodes.', 'Gold ring? Use Series A, Triple Round, or Series F to dodge.'],
+      star: ['Go faster and spin out rivals on contact.', 'Cut across grass while you’re invincible.'],
+      crash: ['Shrinks rivals and shakes loose their items.', 'Use it just after the pack hits the boxes.'],
+      pr: ['Spins out nearby rivals and clears shots.', 'Blast an Antitrust Suit as it circles you.'],
+      pinkslip: ['Lob a bomb with a short fuse.', 'Brake as you throw to drop it behind you.'],
+      smear: ['Splashes ink on the screens of racers ahead.', 'Use it just before a tight turn.'],
+      insider: ['Turn untouchable and steal a rival’s item.', 'Nothing to steal? You get a Series A.'],
+      bailout: ['A rocket takes the wheel and flattens rivals.', 'Use it before a tricky jump to fly over the gap.'],
+      dividend: ['Adds two coins, up to ten.', 'Cash in early to raise your top speed.'],
+    };
+    const icon = h('img', { class: 'i-icon', alt: '' }), name = h('h2', {}), desc = h('p', { class: 'i-desc' }), tip = h('p', { class: 'i-tip' });
     const tiles = new Map();
-    const show = it => { icon.src = itemIcon(it.id); name.textContent = it.name; desc.textContent = it.desc; for (const [id, t] of tiles) selected(t, id === it.id); };
+    const show = it => {
+      icon.src = itemIcon(it.id);
+      name.textContent = it.name;
+      [desc.textContent, tip.textContent] = help[it.id] || [it.desc, ''];
+      for (const [id, t] of tiles) selected(t, id === it.id);
+    };
     const grid = h('div', { class: 'item-grid' }, list.map((it, i) => {
       const t = h('button', { class: 'item-tile', 'data-f': true, 'data-nohover': true, 'data-default': i === 0, onclick: () => this.focus(t, false) }, h('img', { src: itemIcon(it.id), alt: '', draggable: 'false' }), (it.uses || 0) > 1 && h('em', {}, `×${it.uses}`), h('span', {}, it.name));
       t.addEventListener('menufocus', () => show(it)); tiles.set(it.id, t); return t;
     }));
-    const el = h('div', {}, this.header('Items', 'Drive through a box to get one. The further back you are, the better your odds of something big.'),
-      h('div', { class: 'item-layout' }, grid, h('aside', { class: 'item-card' }, icon, h('div', {}, name, desc))));
+    const press = kind === 'touch' ? 'Tap the steering side' : kind === 'remote' ? 'Press Select' : 'Press the item button';
+    const el = h('div', {}, this.header('Items', `Drive through a box. ${press} to stop the spin early, then again to use the item.`),
+      h('div', { class: 'item-layout' }, grid, h('aside', { class: 'item-card', 'aria-live': 'polite', 'aria-atomic': 'true' }, icon, h('div', {}, name, desc, tip))));
     return { el, onOpen: () => show(list[0]) };
   }
 

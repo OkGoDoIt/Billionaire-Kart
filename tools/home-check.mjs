@@ -335,6 +335,41 @@ try {
     await ctx.close();
   }
 
+  // Tablets keep the grid shortcut through rotation, including with a held item.
+  {
+    const { page, ctx, errors } = await open('/', { size: [1180, 820], touch: true });
+    await page.locator('#racer-sam').tap();
+    const menu = page.getByRole('button', { name: /Main menu/i });
+    await menu.waitFor({ timeout: 90000 });
+    await page.waitForFunction(() => BK.race.time > .1);
+    const grid = await menu.boundingBox();
+    ok(grid && Math.abs(grid.x + grid.width / 2 - 590) < 2, 'the tablet menu starts centered through GO');
+    await page.waitForFunction(() => BK.race.time > 3.3);
+    await page.evaluate(() => {
+      BK.race.players[0].item = 'antitrust';
+      BK.app.session.huds[0].feed('Race message', 30000);
+    });
+    await page.locator('.hud-item-info.show').first().waitFor();
+    for (const [width, height] of [[1180, 820], [600, 960], [820, 1180]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => document.querySelector('.hud').offsetWidth === innerWidth);
+      ok(await menu.evaluate((b, start) => {
+        const r = b.getBoundingClientRect();
+        const clear = [...document.querySelectorAll('.tc-pause, .hud-bl, .hud-item-info.show, .hud-feed-row, .hud-map')].every(el => {
+          const box = el.getBoundingClientRect();
+          return box.left >= r.right || box.right <= r.left || box.top >= r.bottom || box.bottom <= r.top;
+        });
+        return clear && r.width < start.width && r.height >= 44 && r.left + r.width / 2 > innerWidth / 2 &&
+          [...b.querySelectorAll('img')].filter(img => img.naturalWidth && img.offsetWidth).length === 3 &&
+          b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }, grid), 'the smaller tablet shortcut keeps its portraits and clears the race controls at ' + width);
+    }
+    await menu.tap();
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main');
+    ok(!errors.length && !await menu.count(), 'the tablet shortcut exits to the main menu');
+    await ctx.close();
+  }
+
   // Demis on Bliss Hills would be Bill if the chosen driver got lost.
   // Run through the podium with an AI at the wheel and gamepad access blocked.
   {

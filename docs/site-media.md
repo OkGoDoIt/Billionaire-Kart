@@ -1,6 +1,12 @@
 # Website capture checklist
 
-The racing footage, phone screenshot, and 13 course share pictures use the merged web game at `789414f1`. The 13 guide flybys and 14 guide posters use `7b278c86`, which has the same game and refreshed website media. The bridge art and driver cutouts have independent sources. Support tracks its four menu pictures in [support-shots.json](support-shots.json).
+The last full capture used `789414f1` for racing footage, the phone screenshot, and 13 course share pictures. The guide flybys and 14 posters used `7b278c86`, which has the same game and refreshed website media. The bridge art and driver cutouts have independent sources. Support tracks its four menu pictures in [support-shots.json](support-shots.json).
+
+After the sign changes in #582, the refresh for #584 used merged web build `65a3486b09c439a449bc70197626a689bb2b7a2e` for these pictures and films.
+
+- For Silicon Valley, Burning Circuit, Davos, Capitol Hill, Boring Tunnel, Crypto Cove, Apple Park, International Waters, and Mars Colony, refresh the opening and sharing JPEGs, the gameplay WebP and movie, and the guide flyby.
+- On the homepage, refresh all three encodings of the opening movie, the items and split-screen clips, their three stills, and the Davos phone image.
+- Check the left lane under the Silicon Valley start line and the Black Rock City gate at the end of the Burning Circuit flyby. Both roads should be clear of posts.
 
 Before capturing, fetch main, confirm that the checkout contains the latest release changes, and keep local game edits out of the pictures. Use the web edition. Each tool below reserves a shared slot automatically.
 

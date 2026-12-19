@@ -380,9 +380,10 @@ export class Menus {
       itself can open the share sheet (Safari only allows that inside the tap). With the race server there, what is
       shared is one link whose preview is the card (see ui/share.js). */
   shareButtons(result, guided = false) {
-    const A = this.app, base = guided || A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null, ios = P.os === 'ios' || P.os === 'ipados';
+    const A = this.app, ios = P.os === 'ios' || P.os === 'ipados';
     // a TV and a Steam Deck send nothing themselves: the link goes to a phone. With no server there is no link
     const byCode = P.form === 'tv' || P.form === 'handheld';
+    const base = (guided && !byCode) || A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null;
     if (byCode && !base) return [];
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
@@ -391,25 +392,47 @@ export class Menus {
     const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again', picture: 'Picture copied' };
     const button = (word, act, sends = false) => {
       const guide = sends && guided && !byCode;
-      let pictureOnly = false;
-      const canChallenge = () => !pictureOnly && !result.estimated && Number.isFinite(result.time) &&
-        A.canPair() && navigator.onLine !== false && !!(navigator.share || navigator.clipboard?.writeText);
+      let pictureOnly = false, sheetBlocked = false, chosePicture = false;
+      const choice = () => {
+        const sheet = !sheetBlocked && navigator.share;
+        const online = A.canPair() && navigator.onLine !== false;
+        if (!online) pictureOnly = false;  // allow a fresh attempt after reconnecting
+        if (online && !pictureOnly && !result.estimated && Number.isFinite(result.time)) {
+          if (sheet && (navigator.canShare?.({ url: p?.url || base }) ?? true)) return 'challenge';
+          if (navigator.clipboard?.writeText) return 'copy';
+        }
+        return sheet && navigator.canShare && (!p?.ready || navigator.canShare({ files: [p.ready.file] })) ? 'picture' : 'save';
+      };
       const b = this.btn(word, async () => {
         if (b.hasAttribute('aria-busy')) return;
         const label = b.querySelector('.btn-label');
         if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
-        const code = sends && p?.url && (!guide || canChallenge()) ? newCode() : null;
+        // A challenge is still a link when the optional analytics code is absent.
+        const intent = guide ? choice() : null;
+        const timed = intent === 'challenge' || intent === 'copy';
+        const code = sends && p?.url && (!guide || timed) ? newCode() : null;
         if (guide) {
           b.setAttribute('aria-busy', 'true');
-          if (code) label.textContent = 'Getting link…';
+          if (timed) label.textContent = 'Getting link…';
+          else chosePicture = true;
         }
-        const how = p ? await act(p, b, code) : failed ? 'failed' : 'preparing';
+        const how = p ? await act(p, b, code, intent) : failed ? 'failed' : 'preparing';
         if (guide) {
           b.removeAttribute('aria-busy');
-          if (how === 'pictureOnly') pictureOnly = true;
+          if (how === 'blocked') sheetBlocked = true;
+          if (how === 'pictureOnly') {
+            pictureOnly = true;
+            // A slow upload can still finish. Restore the link if the player
+            // hasn't moved on to the picture. Never reopen the sheet for them.
+            if (!p.uploaded) p.upload?.then(() => {
+              if (b.isConnected && !chosePicture) { pictureOnly = false; b.refresh(); }
+            }, () => {});
+          }
           b.refresh();
         }
-        track('share', { how: how === 'photos' ? 'saved' : how === 'pictureOnly' ? 'failed' : how, id: p?.url && (!guided || code) ? p.id : undefined, code: code || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
+        const unavailable = how === 'pictureOnly' || how === 'blocked';
+        const linked = p?.url && (!guided || (timed && !unavailable));
+        track('share', { how: how === 'photos' ? 'saved' : unavailable ? 'failed' : how, id: linked ? p.id : undefined, code: (linked && code) || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
         if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
           clearTimeout(b.t); if (!b.style.width && !b.closest('.finish')) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
           b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; b.refresh?.(); }, how === 'preparing' ? 1200 : 2600);
@@ -423,19 +446,21 @@ export class Menus {
         const time = h('span', { class: 'challenge-target' }, icon('clock'), 'Beat ', fmtTime(result.time));
         b.refresh = () => {
           if (b.hasAttribute('aria-busy')) return;
-          const timed = canChallenge();
+          const intent = choice(), timed = intent === 'challenge' || intent === 'copy';
           b.classList.toggle('timed-challenge', timed);
           if (timed && !time.parentNode) b.append(time);
           if (!timed) time.remove();
-          label.textContent = timed ? navigator.share ? 'Challenge a friend' : 'Copy challenge link'
-            : navigator.share && navigator.canShare ? 'Share picture' : 'Save picture';
+          label.textContent = { challenge:'Challenge a friend', copy:'Copy challenge link', picture:'Share picture', save:'Save picture' }[intent];
         };
         b.refresh();
+        prepare().then(() => p?.card).then(() => {
+          if (b.isConnected && !b.classList.contains('said')) b.refresh();
+        }).catch(() => {});
       }
       return b;
     };
     if (byCode) return [button('Share', async (q, el, code) => { this.showQr(await mod.codePrepared(q, code)); return 'qr'; }, true)];
-    const out = [button('Share', (q, el, code) => mod.sharePrepared(q, el, code, guided), true)];
+    const out = [button('Share', (q, el, code, intent) => mod.sharePrepared(q, el, code, intent), true)];
     // a computer's chats take a picture from the clipboard
     if (P.form === 'desktop' && navigator.clipboard?.write && globalThis.ClipboardItem && (ClipboardItem.supports?.('image/png') ?? true)) out.push(button('Copy picture', q => mod.copyPrepared(q)));
     // inside an app that can put a picture in the player's photos, the card can go there too
@@ -961,7 +986,10 @@ export class Menus {
   s_results({ results, gp, track, records, trialCc, trialBest }) {
     const A = this.app;
     const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
-    const guide = A.flow?.quick && !A.flow.privatePlay && !gp && !trialCc && humans.length === 1 && !P.native && !P.edition;
+    // A phone invited during Pause has a seat in the next race. Keep the
+    // normal group actions once anybody else is waiting to take the wheel.
+    const guide = A.flow?.quick && !A.flow.privatePlay && !gp && !trialCc && humans.length === 1 &&
+      !P.native && !P.edition && !A.input.phones?.waiting().length;
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
     const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu(), { command: 'main' });
     let stopInstall;

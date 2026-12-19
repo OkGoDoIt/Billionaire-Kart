@@ -224,8 +224,8 @@
   padding:.25em .72em .3em .47em; margin-top:-.23em; border-radius:2em;
   font:700 .91em/1 var(--body); color:var(--gold); background:var(--ink);
 }
-.finish .guide-actions .challenge-target .menu-icon { display:block; margin:0 }
-.finish .guide-actions .finish-install .btn-label { white-space:normal; text-wrap:balance }
+.finish .panel.results .guide-actions .challenge-target .menu-icon { display:block; margin:0 }
+.finish .panel.results .guide-actions .finish-install .btn-label { white-space:normal; text-wrap:balance }
 .finish .panel.results .guide-actions .btn { min-height:min(44px,calc(var(--fh) * .113)) }
 @media (orientation:portrait) {
   .finish .panel.results .guide-actions .btn.timed-challenge { font-size:max(15px,calc(var(--u) * 2.5)) }
@@ -233,5 +233,6 @@
 @media (orientation:landscape) and (max-height:500px) {
   .finish .panel.results .guide-actions .btn:not(.go) { font-size:max(12px,calc(var(--u) * 1.85)) }
   .finish .panel.results .guide-actions .btn.timed-challenge { gap:.45em }
+  .finish .panel.results .guide-actions .btn.finish-install { font-size:calc(var(--u) * 1.75); padding-inline:.15em }
 }
 @media (prefers-reduced-motion:reduce) { .menu-layer .menu-screen.finish { animation:none } }

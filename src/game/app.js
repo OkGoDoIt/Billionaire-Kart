@@ -694,6 +694,15 @@ export class App {
   startQuick(trackId, firstGrid) {
     if (P.native || !TRACKS.some(t => t.id === trackId)) return;
     if (!trackReady(trackId)) return this._awaitTrack(trackId, () => this.startQuick(trackId));
+    // A guest can join after the podium appears, even while the new track
+    // loads. Honor their seat and any new driver pick before building the grid.
+    const last = this.lastConfig;
+    if (!firstGrid && this.flow.quick && last?.quick && this.flow.racers?.length &&
+        (this.input.phones?.waiting().length || this.flow.racers.length > 1 || this.flow.racers[0] !== last.players[0].racerId)) {
+      this.input.phones?.lineup();
+      this.flow.track = trackId;
+      return this._race({ ...last, trackId, grid: undefined, players: this._players() });
+    }
     const field = firstGrid || quickGrid(trackId, this.rng);
     this.flow = { quick: true, mode: 'vs', players: 1, devices: ['any'], racers: [field.at(-1)], track: trackId, cc: 150, level: 'easy' };
     this.gp = null;
@@ -839,9 +848,10 @@ export class App {
     const config = this.lastConfig;
     if (!config) return;
     if (this.input.phones && !this.gp && !this.flow.challenge) {
+      const previous = config.players[0]?.racerId;
       this.input.phones.lineup(); config.players = this._players();
-      // The guide preloads a solo grid. Rebuild the field if a phone takes a seat.
-      if (config.quick && config.players.length > 1) delete config.grid;
+      // A phone can also pick a driver who was one of the preloaded rivals.
+      if (config.quick && (config.players.length > 1 || config.players[0]?.racerId !== previous)) delete config.grid;
     }
     this.session?.tally?.end('restart');
     const { autoTrick, smartSteer } = this.save.settings;

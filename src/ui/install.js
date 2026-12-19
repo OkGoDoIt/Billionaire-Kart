@@ -84,12 +84,15 @@ export function announceApp() {
   try { localStorage.setItem(APP_KEY, String(Date.now())); } catch { /* private mode */ }
   server('POST', '/api/app').catch(() => {});
 }
+function seenInstalledHere() {
+  try { return Date.now() - +localStorage.getItem(APP_KEY) < APP_MS; } catch { return false; }
+}
 /** In a phone browser: does this player probably have the game installed? Every signal we have, any one will do:
     the game's own mark (Android), Chrome's list of installed web apps (Android), and the race server (iPhone). */
 export async function likelyHasApp() {
   const f = installContext().forced;
   if (f) return new URLSearchParams(location.search).get('hasapp') === '1';
-  try { if (Date.now() - +localStorage.getItem(APP_KEY) < APP_MS) return true; } catch { /* private mode */ }
+  if (seenInstalledHere()) return true;
   const checks = [
     navigator.getInstalledRelatedApps?.().then(a => a.some(app => app.platform === 'webapp')).catch(() => false),
     server('GET', '/api/app').then(r => r.ok ? r.json() : null).then(j => !!j?.app).catch(() => false),
@@ -319,11 +322,11 @@ export function installButton({ results = false } = {}) {
 
 // A guide race only. The live store list belongs to the website and isn't in the
 // native bundle. Don't require the network to use the Home Screen instructions.
-let checkedStores = false, storeForDevice, installedHere = false;
+let checkedStores = false, storeForDevice, checkedApps = false, installedHere = false;
 function finishInstall() {
-  if (P.native || P.edition || installContext().standalone || store.read().installed || installedHere) return null;
-  if (!checkedStores && navigator.onLine) {
-    checkedStores = true;
+  if (P.native || P.edition || installContext().standalone || store.read().installed || installedHere || seenInstalledHere()) return null;
+  if (!checkedApps) {
+    checkedApps = true;
     // Only a positive signal hides an offer. Never gate the next race on it.
     navigator.getInstalledRelatedApps?.().then(apps => {
       if (apps.some(a => a.platform === 'webapp' || a.platform === 'play' && a.id === 'com.okgodoit.billionairekart')) {
@@ -331,6 +334,9 @@ function finishInstall() {
         notify();
       }
     }).catch(() => {});
+  }
+  if (!checkedStores && navigator.onLine) {
+    checkedStores = true;
     import('../site/stores.js').then(({ STORES, device }) => {
       const here = device();
       storeForDevice = STORES.find(s => s.url && s.leads.includes(here));

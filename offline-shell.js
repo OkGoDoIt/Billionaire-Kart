@@ -40,6 +40,7 @@ const SHELL = [
   'src/game/route-cues.js',
   'src/game/resume.js',
   'src/game/session.js',
+  'src/game/guide-race.js',
   'src/game/who.js',
   'src/main.js',
   'src/models/build.js',

@@ -8,7 +8,8 @@
      ?race=<track>&quick=1 starts a guided web race at the lights
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
-import { App, quickGrid } from './game/app.js';
+import { App } from './game/app.js';
+import { quickGrid } from './game/guide-race.js';
 import { RaceSession } from './game/session.js';
 import { preloadFaces } from './models/driver.js';
 import { buildKart } from './models/kart.js';

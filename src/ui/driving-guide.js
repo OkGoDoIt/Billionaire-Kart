@@ -10,15 +10,17 @@ import P from '../platform/platform.js';
 const USES_TO_LEARN = 3, MAX_SHOWS = 5, REST = 6;
 
 export class DrivingGuide {
-  constructor(hud, input, save, touch, guided = false) {
-    // Website races teach from the beginning without using up a returning
-    // player's hint budget or changing what the normal game has learned.
-    this.practice = guided ? {} : null;
+  constructor(hud, input, save, touch) {
     this.hud = hud; this.kart = hud.kart; this.input = input; this.save = save; this.touch = touch;
     this.card = document.createElement('div'); this.card.className = 'hint-card'; this.card.hidden = true;
-    if (guided) this.card.classList.add('guided');
     hud.root.append(this.card);
     this.shown = new Set(); this.active = ''; this.clock = 0; this.next = 0; this.restUntil = 0;
+  }
+
+  // Guide races never spend a returning driver's saved hints.
+  teachFromStart() {
+    this.practice = {};
+    this.card.classList.add('guided');
   }
 
   controls() {

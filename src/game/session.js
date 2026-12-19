@@ -151,21 +151,7 @@ export class RaceSession {
       const away = () => this.watchPause.setAway(P.display.using === 'external');
       this.offDisplay = P.on('display', away); away();
     }
-    this.guides = app.save && !config.auto ? this.race.players.map((k, i) => new DrivingGuide(this.hudOf.get(k), app.input, app.save, i === touchIndex ? this.touch : null, config.quick)) : [];
-    if (config.quick) {
-      // Above both touch zones. The countdown runs in race time, so the way
-      // out stays available through loading, interruptions, and pauses.
-      const leave = this.quickMenu = document.createElement('button');
-      leave.type = 'button';
-      leave.className = 'quick-menu';
-      leave.textContent = 'Main menu';
-      leave.onclick = () => {
-        if (leave.disabled || this.paused || app.session !== this) return;
-        leave.disabled = true;
-        app.quitToMenu();
-      };
-      app.ui.append(leave);
-    }
+    this.guides = app.save && !config.auto ? this.race.players.map((k, i) => new DrivingGuide(this.hudOf.get(k), app.input, app.save, i === touchIndex ? this.touch : null)) : [];
     for (const c of this.view.cams) c.shakeScale = app.shake === false ? 0 : 1;
     // time trial: race your own best run, and record this one
     this.rec = null;
@@ -191,8 +177,7 @@ export class RaceSession {
     for (const kart of this.race.players) {
       const touch = this.touch && kart.playerIndex === this.touchIndex && P.display.using !== 'external';
       kart.autoTrick = touch ? !this.app.flickReady?.() : S.autoTrick;
-      const steer = this.config.guideAssist ?? (touch ? S.touchSteer !== false : S.smartSteer);
-      kart.assist.steer = this.config.mode !== 'timetrial' && steer ? 1 : 0;
+      kart.assist.steer = this.config.mode !== 'timetrial' && (touch ? S.touchSteer !== false : S.smartSteer) ? 1 : 0;
     }
   }
 
@@ -320,7 +305,7 @@ export class RaceSession {
       if (e.type === 'count') {
         for (const h of this.huds) h.countdown(e.data);
         // on the first count, whoever starts on pole says their piece
-        if (!this._poleSpoke && !this.config.quick) {
+        if (!this._poleSpoke) {
           this._poleSpoke = true;
           const pole = this.race.order[0] || this.race.karts[0], hud = this.huds[0];
           if (this.huds.length > 1) this._gridLines();
@@ -392,10 +377,6 @@ export class RaceSession {
       this._brakeFeel(inputs);
       for (let i = 0; i < view.cams.length && i < race.players.length; i++) view.cams[i].rear = !!inputs[i]?.rear && !this.autopilots;
       if (this.phase === 'countdown' && !race.frozen) this.phase = 'racing';
-      if (this.quickMenu && race.time >= 2.5) {
-        this.quickMenu.remove();
-        this.quickMenu = null;
-      }
       if (this.phase === 'racing' && race.state !== 'done') this.tally?.frame(frameTime);
       this.touch?.sync(dt);
       for (const [i, guide] of this.guides.entries()) {
@@ -585,7 +566,6 @@ export class RaceSession {
       if (this.race.players.length || this.net.shared?.size) this.net.conn?.send?.({ t: 'away', on: !!p });
       return;
     }
-    if (this.quickMenu) this.quickMenu.hidden = p;
     if (p && !this.paused) this.tally?.paused();
     if (p) this.app.input.stopRumble(); for (const g of this.guides) g.card.hidden = p || !g.active; this.paused = p; this.app.audio?.event(p ? 'pause' : 'resume');
     if (this.app.online?.solo) this.app.online.soloStatus();
@@ -597,7 +577,6 @@ export class RaceSession {
     if (track && track.deckRace === this.race) { track.deckRace = null; track.deckTime = 0; }
     this.offDisplay?.(); this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble();
     if (this.routeCues) this.app.audio?.stopRouteCues();
-    this.quickMenu?.remove();
     for (const h of this.huds) h.dispose();
     this.board?.dispose(); this.touch?.dispose(); this.watchPause?.dispose();
     return this.view.dispose();

@@ -10,6 +10,7 @@ import { Menus } from '../ui/menus.js';
 import { handleInstallAction, takeRoom, announceApp } from '../ui/install.js';
 import { Wipe } from '../ui/wipe.js';
 import { Showroom } from '../render/showroom.js';
+import { GuideRace, quickGrid } from './guide-race.js';
 import { RaceSession, MAX_FRAME_TIME } from './session.js';
 import { AudioEngine } from '../audio/audio.js';
 import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
@@ -36,21 +37,6 @@ const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
    screen takes the first half second to lift, which leaves two to read it. */
 const TITLE_MS = 2500;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-
-// A website race brings its own field. Put the player last, as on the race grid,
-// and ask for the same faces during startup that we will actually draw.
-const hosts = {
-  'silicon-valley': ['larrysergey', 'zuck', 'jensen'],
-  'bliss-hills': ['bill'], 'crypto-cove': ['thiel', 'trump'],
-  'datacenter-dash': ['jensen', 'satya', 'ellison'], 'capitol-hill': ['trump'],
-  'mars-colony': ['elon'], 'singularity-speedway': ['sam', 'demis', 'dario'],
-  'international-waters': ['bezos', 'ellison'], 'wework-memorial': ['holmes'],
-  'boring-tunnel': ['elon'], 'apple-park': ['cook'],
-};
-export function quickGrid(trackId, rng) {
-  const driver = rng.pick(hosts[trackId] || RACERS.map(r => r.id));
-  return [...rng.shuffle(RACERS.map(r => r.id).filter(id => id !== driver)).slice(0, 7), driver];
-}
 
 export class App {
   constructor(canvas, ui, { quality = null, quick = false } = {}) {
@@ -824,7 +810,7 @@ export class App {
     const stage = async () => {
       const session = await this._stage(() => {
         config.seed = Math.floor(this.rng() * 1e6); config.staged = true;
-        return new RaceSession(this, config);
+        return config.quick ? new GuideRace(this, config) : new RaceSession(this, config);
       }, booting ? this.gfx.prepareTitle() : undefined);
       if (!session) return;
       if (this.online?.solo) this.online.soloStatus();

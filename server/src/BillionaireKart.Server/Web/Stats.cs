@@ -61,11 +61,11 @@ public sealed class StatsService(IServiceScopeFactory scopes, SettingsService se
         var track = await db.Database.SqlQuery<Favorite>($"""
             SELECT r.track AS "Id" FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id
             WHERE NOT v.automated AND r.outcome = 'finished' AND r.track = ANY({tracks}) GROUP BY r.track ORDER BY count(*) DESC, r.track LIMIT 1
-            """).FirstOrDefaultAsync();
+            """).SingleOrDefaultAsync();
         var racer = await db.Database.SqlQuery<Favorite>($"""
             SELECT r.racer AS "Id" FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id
             WHERE NOT v.automated AND r.outcome = 'finished' AND r.racer = ANY({racers}) GROUP BY r.racer ORDER BY count(*) DESC, r.racer LIMIT 1
-            """).FirstOrDefaultAsync();
+            """).SingleOrDefaultAsync();
         // the fastest rated finish on each track, at the engine class public races use
         var best = await db.Database.SqlQuery<Best>($"""
             SELECT DISTINCT ON (r.track_id) r.track_id AS "Track", r.cc AS "Cc", x.time_seconds AS "Seconds", p.handle_title AS "Title", p.handle_number AS "Number", x.racer AS "Racer"

@@ -252,7 +252,11 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
         var person = await db.AnalyticsVisits.Where(x => id != null ? x.VisitorId == id : x.PlayerId == player && player != null).OrderByDescending(x => x.StartedAt).Select(x => (Guid?)x.PersonId).FirstOrDefaultAsync();
         if (person == null) return (player, []);
         var pid = await db.AnalyticsVisits.Where(x => x.PersonId == person && x.PlayerId != null).OrderByDescending(x => x.StartedAt).Select(x => x.PlayerId).FirstOrDefaultAsync();
-        return (pid, await db.AnalyticsVisits.Where(x => x.PersonId == person).Select(x => x.VisitorId).Distinct().Take(200).ToListAsync());
+        // The profile and its actions must cover the same devices, including the one just selected.
+        var visitors = await db.AnalyticsVisits.Where(x => x.PersonId == person).GroupBy(x => x.VisitorId)
+            .OrderByDescending(g => g.Key == id).ThenByDescending(g => g.Max(v => v.LastSeenAt)).ThenBy(g => g.Key)
+            .Select(g => g.Key).Take(200).ToListAsync();
+        return (pid, visitors);
     }
 
     /// <summary>The admin's own name for this person; an empty one takes it away.</summary>

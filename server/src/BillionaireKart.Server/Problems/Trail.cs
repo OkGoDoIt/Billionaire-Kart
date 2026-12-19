@@ -52,6 +52,9 @@ public static class Trail
             "qr" => ("Showed the room’s QR code", null),
             "restart" => ("Opened the game after an unexpected stop", null),
             "boot" => ("The title was up", T("ms") is { } ms ? $"{ms} ms after the page began" : null),
+            "app_problem" when p is { } page && T("kind") == "reloaded" => ("The app reloaded the game", Story.PageAge(page)),
+            "app_problem" when T("kind") is "start_failed" or "stopped" => ("The game did not start", T("ms") is { } elapsed ? $"Startup attempt lasted {elapsed} ms" : null),
+            "app_problem" when T("kind") == "app_hang" => ("The app stood still", T("ms") is { } hang ? $"{hang} ms" : null),
             "race" => (B("online") ? "Started loading an online race" : "Started loading a race", Some(track, T("cc") is { } cc ? cc + "cc" : null, T("humans") switch { "1" => "1 person", { } h => h + " people", _ => null })),
             "build" => ((B("tv") ? "Building the race behind the title: " : "Building the race: ") + (T("at") switch { "track" => "the track", "scenery" => "the scenery", "karts" => "the pickups and karts", "shaders" => "drawing everything once", var x => x }), Some(track)),
             "built" => (B("tv") ? "The race behind the title was ready" : "The race was built", Some(track)),
@@ -98,7 +101,12 @@ public static class Trail
         if (SocketClose(p) is { } close) f.Add(("WebSocket", close));
         if (double.TryParse(r.ReconnectedAfter, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 0 and < 1e9)
             f.Add(("Connected again", seconds == 0 ? "Under a second" : seconds.ToString("0.###", CultureInfo.InvariantCulture) + " s later"));
-        if (T(p, "ms") is { } ms) f.Add(("Stood still for", ms + " ms"));
+        if (T(p, "ms") is { } ms) f.Add((T(p, "kind") switch
+        {
+            "start_failed" or "stopped" => "Startup attempt lasted",
+            "reloaded" => "Previous page age",
+            _ => "Stood still for",
+        }, ms + " ms"));
         if (T(p, "again") is { } again) f.Add(("Pressed Reload", again + (again == "1" ? " time" : " times")));
         if (r.CameBack) f.Add(("The picture", "Came back"));
         return f;

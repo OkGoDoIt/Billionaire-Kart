@@ -22,6 +22,8 @@ The first boot event and reports go out after a quarter second, ahead of the usu
 
 ## From the apps
 
+When an app reloads the game, the visit marks the reload separately from startup and hangs. On Apple devices, `page_age_ms` measures how long the previous page had been open, including time away. The next boot records the new load time. A reload alone does not count as a problem.
+
 The native shell records unexpected exits, restarts, failed loads, operating system memory and hang signals where available, and a copy of the last trail. Apple diagnostics can arrive later and concern the app process. They cannot identify the cause of every WebKit termination. Android can report historical process exits on systems that provide them. Desktop records renderer and child process failures.
 
 The app keeps a report until the game acknowledges delivery. If the page never comes up, the app can send a report directly with the same random report ID. A fuller report joins that record to the visit when it becomes available. A standalone report has no player identity. Storage and network failure can still prevent delivery.

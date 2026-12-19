@@ -25,6 +25,8 @@ const KEEP = ['name', 'from', 'track', 'mode', 'online', 'cc', 'players', 'racer
 function plain(step, details) {
   if (!details || typeof details !== 'object') return undefined;
   const out = {};
+  // The same ms field can mean the age of a page, a startup attempt, or a measured hang.
+  if (step === 'app_problem' && ['reloaded', 'start_failed', 'stopped', 'app_hang'].includes(details.kind)) out.kind = details.kind;
   for (const k of KEEP) { const v = details[k]; if ((k === 'to' && step !== 'quality_drop') || (k === 'name' && step !== 'screen' && step !== 'page') || v === undefined || v === null || v === '') continue; out[k] = Array.isArray(v) ? v.slice(0, 4).map(x => String(x).slice(0, 24)).join(',') : typeof v === 'string' ? v.slice(0, 120) : typeof v === 'object' ? undefined : v; }
   return Object.keys(out).length ? out : undefined;
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Problems;
 using Microsoft.EntityFrameworkCore;
@@ -171,6 +172,44 @@ public sealed class ProblemTests(TestApp app)
             Assert.DoesNotContain("steps", e.Props);
             Assert.DoesNotContain("stack", e.Props);
         }
+    }
+
+    [Fact]
+    public async Task A_reload_records_the_previous_page_age_separately_from_loading_or_a_hang()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var http = app.Http();
+        var visit = Guid.NewGuid();
+        var reload = new { kind = "reloaded", ms = 759885 };
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), app = "ios", build = "ff23100" },
+            e = new object[]
+            {
+                new { s = 1, n = "app_problem", p = reload },
+                new { s = 2, n = "boot", p = new { ms = 1605 } },
+                new { s = 3, n = "app_problem", p = new { kind = "start_failed", ms = 30000 } },
+                new { s = 4, n = "app_problem", p = new { kind = "app_hang", ms = 1018 } },
+                new { s = 5, n = "freeze", p = new { ms = 12000, steps = new object[] { new object[] { -1, "app_problem", reload } } } },
+                new { s = 6, n = "app_problem", p = new { kind = "reloaded" } },
+            }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        var events = await db.AnalyticsEvents.Where(x => x.VisitId == visit).OrderBy(x => x.Seq).ToListAsync();
+        var story = Story.Tell(events, events[0].At);
+        Assert.Contains("page_age_ms", events[0].Props);
+        Assert.DoesNotContain("page_age_ms", events[3].Props);
+        Assert.Contains("13 min", story[0].Detail);
+        Assert.Contains("1.6 seconds", story[1].Text);
+        Assert.Null(story[2].Detail);
+        var reports = await db.ProblemReports.Where(x => x.VisitId == visit).OrderBy(x => x.Seq).ToListAsync();
+        Assert.Equal(3, reports.Count);
+        Assert.Contains(("Startup attempt lasted", "30000 ms"), Trail.Facts(new ReportRow { Props = reports[0].Props }));
+        Assert.Contains(("Stood still for", "1018 ms"), Trail.Facts(new ReportRow { Props = reports[1].Props }));
+        Assert.Contains(("Stood still for", "12000 ms"), Trail.Facts(new ReportRow { Props = reports[2].Props }));
+        Assert.Equal(story[0].Detail, Assert.Single(Trail.Read(reports[2].Props)).More);
     }
 
     [Fact]

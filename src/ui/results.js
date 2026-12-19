@@ -141,28 +141,13 @@ function stories(board, strip, rows, opt) {
       }, 180);
     }, jitter(3950, 5750) + line.text.length * 65);
   }
-  function uncover() {
-    for (const cell of board.querySelectorAll('.borrowed')) cell.classList.remove('borrowed');
-  }
   function positionBubble() {
     if (!bubble) return;
     const seat = bubble.parentElement, name = seat.querySelector('.res-name');
     const left = Math.min(seat.clientWidth * .57, name.offsetLeft + name.offsetWidth + seat.clientWidth * .035);
     bubble.style.setProperty('--at', left + 'px');
-    // A partly obscured time can look like a different result. Hide the
-    // whole value for the duration of the line and restore it on pop-out.
-    uncover();
-    const bounds = seat.getBoundingClientRect(), ink = document.createRange();
-    const edge = bounds.left + left + bubble.offsetWidth + 4, center = bounds.top + bounds.height / 2;
-    for (const cell of board.querySelectorAll('.res-name ~ span:not(.finish-speech)')) {
-      ink.selectNodeContents(cell);
-      const box = ink.getBoundingClientRect();
-      if (box.left < edge && Math.abs(box.top + box.height / 2 - center) < (box.height + bubble.offsetHeight) / 2)
-        cell.classList.add('borrowed');
-    }
   }
   function clearBubble() {
-    uncover();
     bubble?.parentElement?.classList.remove('speaking');
     bubble?.remove();
     bubble = null;

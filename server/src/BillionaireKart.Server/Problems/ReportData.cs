@@ -64,12 +64,13 @@ public static partial class ReportData
             if (field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetDouble(out double n) && double.IsFinite(n))
             {
                 if (k is "ms" or "cc" or "lap" or "field" or "players" or "humans" or "after" or "back" or "again" or "lived" or "silent" or "gap"
-                    or "code" or "code_no" or "left_mb" or "warned" or "app_mb" or "since" or "peak_mb" or "step" or "cut" or "stack_count" or "branch_points") result[k] = n;
+                    or "code" or "left_mb" or "warned" or "app_mb" or "since" or "peak_mb" or "step" or "cut" or "stack_count" or "branch_points") result[k] = n;
+                if (k == "code_no" && field.Value.TryGetInt32(out var code) && code is >= 1000 and < 5000) result[k] = code;
                 continue;
             }
             if (field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
             {
-                if (k is "online" or "racing" or "tv" or "ok" or "in_room" or "lowPower" or "kept" or "away" or "low" or "attributed" or "per_thread") result[k] = field.Value.GetBoolean();
+                if (k is "online" or "racing" or "tv" or "ok" or "in_room" or "lowPower" or "kept" or "away" or "low" or "attributed" or "per_thread" or "clean" or "timeout") result[k] = field.Value.GetBoolean();
                 continue;
             }
             if (field.Value.ValueKind != JsonValueKind.String || field.Value.GetString() is not { Length: > 0 and <= 120 } s) continue;

@@ -25,6 +25,21 @@ public static class Trail
         return told;
     }
 
+    // A loss is on its own report and may appear as an earlier step in a later report.
+    static string? SocketClose(JsonElement? props)
+    {
+        if (props is not { ValueKind: JsonValueKind.Object } p) return null;
+        if (p.TryGetProperty("timeout", out var timed) && timed.ValueKind == JsonValueKind.True) return "client timeout";
+        string? code = p.TryGetProperty("code_no", out var c) && c.ValueKind == JsonValueKind.Number ? "code " + c.GetRawText() : null;
+        string? status = p.TryGetProperty("clean", out var clean) ? clean.ValueKind switch
+        {
+            JsonValueKind.True => "clean close",
+            JsonValueKind.False => "unclean close",
+            _ => null,
+        } : null;
+        return status == null ? code : code == null ? status : $"{code}, {status}";
+    }
+
     static (string, string?) Say(string name, JsonElement? p)
     {
         string? T(string k) => p is { } o && o.TryGetProperty(k, out var v) ? v.ValueKind == JsonValueKind.String ? v.GetString() : v.ValueKind is JsonValueKind.Number ? v.GetRawText() : null : null;
@@ -48,7 +63,7 @@ public static class Trail
             "back" => ("Back on the screen", T("after") is { } s ? $"after {s} s" : null),
             "room_enter" => ("Went into a room", null),
             "online_connect" => (B("ok") ? "Connected to the server" : "Could not reach the server", null),
-            "online_lost" => ("The connection broke", T("code_no") is { } c ? "code " + c : null),
+            "online_lost" => ("The connection broke", SocketClose(p)),
             "online_back" => ("Connected again", T("after") is { } a ? $"after {a} s" : null),
             "quality_drop" => ($"The picture went from {T("from")} to {T("to")}", null),
             "device" => ("The device changed", Some(T("network"), T("thermal") is { } t ? "heat " + t : null, B("lowPower") ? "Low Power Mode" : null)),
@@ -80,6 +95,7 @@ public static class Trail
             ? string.Join(", ", m.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.Number).Select(x => x.Name == "heap" ? $"{x.Value.GetRawText()} MB of script memory" : $"{x.Value.GetRawText()} {x.Name}")) : null;
         if (Memory("mem") is { Length: > 0 } at) f.Add(("Held at the last step", at));
         if (Memory("most") is { Length: > 0 } most && most != Memory("mem")) f.Add(("At most before that", most));
+        if (SocketClose(p) is { } close) f.Add(("WebSocket", close));
         if (T(p, "ms") is { } ms) f.Add(("Stood still for", ms + " ms"));
         if (T(p, "again") is { } again) f.Add(("Pressed Reload", again + (again == "1" ? " time" : " times")));
         if (r.CameBack) f.Add(("The picture", "Came back"));

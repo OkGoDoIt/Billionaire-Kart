@@ -240,7 +240,10 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (!IsPublic && CleanName(name) is { } typed) { m.Name = typed; manager.Stays.Named(m.Stay, typed); }
 
         if (Unified && Members.Count == 1 && RoomManager.Str(request, "t") == "create" && request.TryGetProperty("rules", out var rules))
+        {
             SetRules(m.Id, rules, publish: false);
+            HoldRace(m, request);
+        }
         if (publish)
         {
             MembersChanged(now);
@@ -541,7 +544,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     {
         var m = Find(id);
         if (m == null) return;
-        if (Unified && (m.DisplayOnly || Cup != null && Phase == Phase.Results)) { SendRoom(m); return; }
+        if (Unified && (m.DisplayOnly || Cup != null && Phase == Phase.Results || Solo?.Scores is { } scores && !scores.ContainsKey(racer ?? ""))) { SendRoom(m); return; }
         if (racer == null || !S.Racers.Contains(racer) || !HasRacer(racer)) { Err(m, "bad"); return; }
         if (Phase == Phase.Race && Race != null && Race.Slots.Any(sl => sl.Member == id)) { SendRoom(m); return; }
         if (Members.Any(x => x != m && x.Racer == racer)) { SendRoom(m); return; }
@@ -789,9 +792,9 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             return;
         }
 
-        bool soloFill = Unified && humans.Count == 1 && !Rules.Cpus;
+        bool soloFill = Unified && humans.Count == 1 && !Rules.Cpus && Cup?.LocalFieldSize == null;
         if (soloFill) Rules.Cpus = true;
-        int slotCount = Rules.Cpus ? 8 : humans.Count;
+        int slotCount = Cup?.LocalFieldSize ?? (Rules.Cpus ? 8 : humans.Count);
         int cpuCount = Math.Max(0, slotCount - humans.Count);
         var taken = humans.Select(h => h.Racer!).ToHashSet();
         var cpuRacers = new List<string>();

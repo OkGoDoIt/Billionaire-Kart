@@ -51,7 +51,7 @@ struct GameCommand {
     static let race: [[GameCommand]] = [
         [.init("pause", "Pause"),
          .init("rescue", "Rescue Kart"),
-         .init("phones", "Join with a Phone…"),
+         .init("phones", "Players…"),
          .init("raceHelp", "How to Play"),
          .init("raceSettings", "Settings…")],
         [.init("again", "Race Again"),

@@ -32,7 +32,7 @@ import { newVersionRow } from './new-version.js';
 import { soundOutputRow, homeScreenButton, pinTrack, connectButton } from './phone-rows.js';
 import { cupNow, keptCup, forgetRoom } from '../game/resume.js';
 import { colors } from './players.js';
-import { beginEvent, groupScreen, playerScreen, privateNameScreen, inputScreen, privateRoom, peopleButton, refreshPeople, settingsScreen, chooseMember, roomPeople, cupTitle, multiScreen } from './private.js';
+import { addInput, beginEvent, groupScreen, playerScreen, privateNameScreen, inputScreen, privateRoom, peopleButton, refreshPeople, settingsScreen, chooseMember, roomPeople, cupTitle, multiScreen } from './private.js';
 import { trialBoards, recordsBoard } from './boards.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -259,6 +259,7 @@ export class Menus {
     if (this.screen?.spec.name !== spec.name) track('screen', { name: spec.name, from: this.screen?.spec.name });
     P.state(P.native && this.app.services ? this.app.services.state(spec.name) : { screen: spec.name }); P.backHandling(spec.name !== 'title');   // an app hears which screen is up, and for which way of playing (nothing in a browser; a new screen in a flow joins FLOW_SCREENS in src/platform/services.js)
     if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); }
+    if (spec.name === 'pause' || spec.name === 'results') this.app.savePlayers();
     const def = this['s_' + spec.name](spec.params || {});
     def.spec = spec; def.el.classList.add('menu-screen', 'screen-' + spec.name);
     this.layer.appendChild(def.el); this.screen = def; this.focusEl = null;
@@ -703,7 +704,14 @@ export class Menus {
     return { el: h('div', {}, this.header('Phone controllers'), panel), onClose: () => { if (phones?.onChange === refresh) phones.onChange = null; } };
   }
 
-  s_phones() { return addPhoneScreen(this, h, PLAYER_COLORS); }
+  s_phones() {
+    const screen = addPhoneScreen(this, h, PLAYER_COLORS);
+    screen.onBack = () => {
+      if (this.app.editingPlayers) for (const seat of this.app.input.phones?.waiting() || [])
+        addInput(this, seat.device, seat.racer);
+    };
+    return screen;
+  }
   s_join({ n, cup = null }) {
     // A private cup can continue with missing controllers even when pairing is offline.
     if (this.app.canPair() || cup?.privateSeats || (cup && hasTouchScreen() && P.display.using !== 'external')) return joinScreen(this, h, PLAYER_COLORS, { cup, icon });
@@ -750,6 +758,11 @@ export class Menus {
       takenBy = Object.fromEntries(roomPeople(A).flatMap((p,i) =>
         p.id === (privateRoom(A) ? A.online.you : player) ? [] : [[p.racer, colors[i]]]));
     }
+    let scores = onChoose && (A.gp?.totals || privateRoom(A)?.solo?.scores);
+    const reserveGrid = () => {
+      if (scores) for (const racer of RACERS) if (!(racer.id in scores)) takenBy[racer.id] = 'transparent';
+    };
+    reserveGrid();
     const taken = takenBy ? Object.keys(takenBy) : flow.racers.slice(0, player);
     const chip = id => takenBy ? h('em', { style: `background:${takenBy[id]}` }, ' ') : h('em', { style: `background:${PLAYER_COLORS[taken.indexOf(id)]}` }, `P${taken.indexOf(id) + 1}`);
     let current = RACER_BY_ID[startOn] || RACER_BY_ID[A.save.data.last.racer[player]] || RACERS[player];
@@ -790,6 +803,7 @@ export class Menus {
       headingText.show(r); quote.show(r); bio.show(r); special.show(r);
       stats.replaceChildren(...STAT_LABELS.map(([k, label]) => h('div', { class: 'stat stat-' + k, role: 'img', 'aria-label': `${label}: ${r.stats[k]} of 5` }, h('span', {}, label), h('i', {}, ...Array.from({ length: 5 }, (_, i) => h('b', { class: i < r.stats[k] ? 'on' : '' }))))));
       goLabel.show(r);
+      if (scores && head.querySelector('p')) head.querySelector('p').textContent = 'Take over with ' + scores[r.id] + (scores[r.id] === 1 ? ' point' : ' points');
       for (const [id, t] of tiles) {
         t.classList.toggle('sel', id === r.id);
         t.setAttribute('aria-pressed', String(id === r.id));
@@ -839,6 +853,11 @@ export class Menus {
         const mine = people.find(p => p.id === id);
         if (!mine) return;
         takenBy = Object.fromEntries(people.flatMap((p,i) => p.id === id ? [] : [[p.racer, colors[i]]]));
+        if (onChoose && !A.gp && privateRoom(A)?.solo?.scores) {
+          scores = privateRoom(A).solo.scores;
+          show(current);
+        }
+        reserveGrid();
         for (const [key,tile] of tiles) {
           tile.disabled = !!takenBy[key];
           tile.classList.toggle('taken', tile.disabled);
@@ -854,7 +873,7 @@ export class Menus {
       // The opaque picker covers the studio. Keep resizing and input live
       // without drawing an empty turntable at the display refresh rate.
       stillBackdrop: true,
-      onOpen: () => { A.showRoomFor([]); if (!tiles.get(current.id).classList.contains('sel')) show(current); },
+      onOpen: () => { if (!A.editingPlayers) A.showRoomFor([]); if (!tiles.get(current.id).classList.contains('sel')) show(current); },
       onBack: () => {
         if (ordinary) { if (privateRoom(A) || A.online?.openingGroup) A.online.exit(); }
         else if (!onChoose) flow.racers.length = player;
@@ -946,21 +965,41 @@ export class Menus {
   }
 
   /* ---------- pause ---------- */
+  racePlayersButton() {
+    const A = this.app;
+    return this.btn(this.racePlayersLabel(), () => {
+      if (this.screen.spec.name === 'results' && !A.gp) {
+        A.flow.privatePlay = true;
+        this.open('privateRoom');
+      } else A.editPlayers();
+    }, { command:'phones' });
+  }
+  racePlayersLabel() {
+    const A = this.app;
+    return (A.nextPlayers || A.flow).players > 1 || A.online?.friendsWaiting() || A.input.phones?.waiting().length ? 'Players' : 'Add players';
+  }
+  s_lineup() {
+    const A = this.app;
+    const last = A.gp && A.gp.index + 1 === A.gp.tracks.length;
+    const el = h('div', { class:'screen-pause' }, h('div', { class:'panel narrow' },
+      h('h1', {}, 'Players'),
+      last && h('p', {class:'turn-sub'}, 'This is the final race of the cup.'),
+      !last && this.btn('Join next race', () => { A.savePlayers(); A.resume(); }, {cls:'go', def:true}),
+      this.btn('Restart with everyone', () => A.restartRace()),
+      this.btn('Back', () => this.back(), {back:true, def:!!last})));
+    return { el };
+  }
   s_pause() {
     const A = this.app, lost = A.padNotice();
-    const together = A.online?.solo && this.btn('Quit & join friends', () => A.online.playTogether());
-    const onWaiting = together ? () => {
-      together.hidden = !A.online.friendsWaiting();
-      if (together.hidden && this.focusEl === together) this.focus(el.querySelector('[data-default]'), false);
-    } : undefined;
+    const players = A.canManagePlayers() && this.racePlayersButton();
+    const onWaiting = () => { if (players) players.querySelector('.btn-label').textContent = this.racePlayersLabel(); };
     // A controller that dropped out says whose it was (#353); Resume stays, for anyone who wants to race on without it.
     const el = h('div', {}, h('div', { class: 'panel narrow' + (lost ? ' notice' : '') },
       lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), this.btn('Resume', () => A.resume(), { cls: 'go', def: true })]
         : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { cls: 'go', def: true })],
-      together,
       // solo play: a rescue for the player whose controls have no rescue button (touch); split screen has one per device
       A.canRescue() && this.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
-      this.btn('Restart race', () => A.restartRace()), !A.flow.privatePlay && A.canAddPhone() && this.btn('Join with a phone', () => this.open('phones')), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
+      this.btn('Restart race', () => A.restartRace()), players, this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
     onWaiting?.();
     return { el, onWaiting, onBack: () => { A.resume(); return false; }, onAction: a => { if (a === 'pause') { A.resume(); return true; } } };
   }
@@ -987,13 +1026,13 @@ export class Menus {
   challengeRaced(vs) { if (vs) track('challenge_result', { id: this.app.flow.challenge.id, beat: !!vs.beat }); }
 
   /* ---------- results ---------- */
-  s_results({ results, gp, track, records, trialCc, trialBest }) {
+  s_results({ results, gp, track, records, trialCc, trialBest, names }) {
     const A = this.app;
     const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
     // A phone invited during Pause has a seat in the next race. Keep the
     // normal group actions once anybody else is waiting to take the wheel.
     const guide = A.flow?.quick && !A.flow.privatePlay && !gp && !trialCc && humans.length === 1 &&
-      !P.native && !P.edition && !A.input.phones?.waiting().length;
+      !P.native && !P.edition && !A.input.phones?.waiting().length && !privateRoom(A);
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
     const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu(), { command: 'main' });
     let stopInstall;
@@ -1048,9 +1087,9 @@ export class Menus {
         buttons.push(won ? next : again, sharing[0], won ? again : next, ...sharing.slice(1), install, leave);
       } else buttons.splice(1, 0, ...sharing);
     }
-    // around a big screen, somebody may want to come in for the next race
-    if (!guide && (!A.flow?.privatePlay || gp) && (P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join', command: 'phones' }));
-    const privateResult = !gp && !trialCc && A.flow?.privatePlay;
+    const privateResult = !gp && !trialCc && !A.flow.challenge && !guide && A.flow.privatePlay;
+    const players = !privateResult && !gp?.last && !trialCc && A.canManagePlayers() && this.racePlayersButton();
+    if (players) buttons.splice(buttons.length - (leave ? 1 : 0), 0, players);
     if (privateResult) {
       const next = this.btn('Next race', () => {
         if (privateRoom(A)) A.online.startPrivate({ t:'start' }); else A.backToTracks();
@@ -1065,20 +1104,7 @@ export class Menus {
         else chooseMember(this, A.online?.mine());
       }, {command:'racers'}), this.btn('Race rules', () => this.open('setup',{edit:true}), {command:'rules'}), ...share, leave);
     }
-    // Keep the solo standings available under Continue cup when friends arrive.
-    const together = gp && !gp.last && A.online?.solo && this.btn('Race together', () => A.online.playTogether(), { cls:'go' });
-    const next = buttons[0];
-    if (together) buttons.unshift(together);
-    const onWaiting = together ? () => {
-      const waiting = A.online.friendsWaiting();
-      together.hidden = !waiting;
-      together.toggleAttribute('data-default', waiting);
-      next.toggleAttribute('data-default', !waiting);
-      next.classList.toggle('go', !waiting);
-      next.querySelector('.btn-label').textContent = waiting ? 'Continue cup' : 'Next race';
-      if (!waiting && this.focusEl === together) this.focus(next, false);
-    } : undefined;
-    onWaiting?.();
+    const onWaiting = () => { if (players) players.querySelector('.btn-label').textContent = this.racePlayersLabel(); };
     // racing a friend's challenge: how this run did against it
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
     const vsLine = vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text);
@@ -1086,7 +1112,7 @@ export class Menus {
     this.challengeRaced(vs);
     if (trialCc) buttons.push(trialBoards(this, track, trialCc));
     const screen = finishScreen(this, { results, gp, track, trialCc, trialBest, records, vsLine, guide, buttons:buttons.filter(Boolean),
-      cup:A.gp?.cup, badges:!trialCc && recordBadges(records, i => A.playerName(i)), phones:!!A.input.phones, waiting:together && !together.hidden });
+      cup:A.gp?.cup, badges:!trialCc && recordBadges(records, i => names?.[i] ?? A.playerName(i)), phones:!!A.input.phones, waiting:A.online?.friendsWaiting() });
     const { el } = screen;
     const onRoom = privateResult ? r => {
       refreshPeople(this,el);

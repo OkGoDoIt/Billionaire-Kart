@@ -125,7 +125,7 @@ export class Phones {
     if (on) this.relay.text({ t: 'fx', seat: i, m: { roster: RACERS.map(r => [r.id, r.name, hex(r.color)]), rolls: ROULETTE.map(id => ITEMS[id].img), store: P.edition === 'store' || undefined } });
     if (known) return;
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;
-    s.guest = at < 0 && !!f.raced && !A.online?.room && !A.padsLost.length && (!this._alone() || this._driverHere());
+    s.guest = at < 0 && !!f.raced && (!A.online?.room || !!A.editingPlayers) && !A.padsLost.length && (!this._alone() || this._driverHere());
     // A remembered code can outlive the last available kart in a humans-only cup.
     // Joining a saved cup or replacing a lost controller takes over an existing seat.
     const seat = at >= 0 ? at : A.padsLost[0] ?? (A.menus.screen?.spec?.name === 'join' ? f.devices?.indexOf(null) : -1);
@@ -195,7 +195,7 @@ export class Phones {
       s.racer = m.racer; s.chosen = true;
       if (i >= 0 && A.flow.racers?.[i]) { A.flow.racers[i] = m.racer; A.save.data.last.racer[i] = m.racer; A.save.write(); A.audio?.racerPicked?.(RACER_BY_ID[m.racer]); }
       this.onChange?.(this);
-    } else if (m.resume && g.paused) A.resume();
+    } else if (m.resume && g.paused && !A.editingPlayers) A.resume();
     else if (Number.isInteger(m.act) && g.lead) this._acts()[m.act]?.click();
   }
 

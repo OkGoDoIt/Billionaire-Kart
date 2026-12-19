@@ -47,7 +47,7 @@ thumbs -> src/pad/phone.js -> /ws/pad on our server -> src/pad/screen.js -> src/
 | `pad/index.html`, `src/pad/main.js` | The page the QR code opens, around it |
 | `src/pad/app.js` | The same screen inside our own app, over the game ([amendments-couch.md](amendments-couch.md)) |
 | `src/pad/screen.js` | `Phones`: the screen's side, loaded on first pairing or when restoring a pairing |
-| `src/ui/join.js`, `styles/join.css` | The Join screen where phones can play too, and Join with a phone during a game |
+| `src/ui/join.js`, `styles/join.css` | The Join screen where phones can play too, and the dedicated phone controller screen |
 
 **A phone is a device**, `phone0` to `phone3`, beside `kb1` and `pad0`. It joins, drives, pauses, works the menus, and rumbles
 by the same calls a controller makes. A player on a phone gets what a touch player gets: the steering help, and tricks by
@@ -67,7 +67,7 @@ sends it, of which 32 KB is code and 47 KB the two fonts. The portraits, 196 KB,
 - The other phones wait. Between races, but not within a cup, everyone can change their racer, also on the results.
 - Any phone can pause, resume, and leave. Leaving gives up the place, and the race goes on. The pause ignores presses for its
   first half second, because its buttons come up under the thumb on Go.
-- A phone can join at any time: the pause menu has Join with a phone, and so have the results around a big screen. It is in the
+- A phone can join a paused local race through **Players**, **Add a player here**, then **Pair phone controller**. It is in the
   next race, or takes over the kart of a phone that has left. One player who had the screen alone, with a controller or the
   keyboard, becomes Player 1 of two, and until then the new phone drives nothing (`guest`). Within a cup a new player takes over
   a rival, points and all, and a rival takes over from a player who left.

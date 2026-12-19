@@ -229,7 +229,7 @@ function leavePhones(A) {
 export function addPhoneScreen(M, h, colors) {
   const A = M.app, f = A.flow, phones = () => A.input.phones, places = A.localCapacity, t = table(M, h, colors, places);
   const done = M.btn('Done', () => M.back(), { cls: 'go', def: true, back: true }), foot = h('div', { class: 'pj-foot' }, done);
-  const head = M.header('Join with a phone', ' '), say = head.querySelector('p'), el = h('div', {}, head, t.el, foot);
+  const head = M.header('Phone controller', ' '), say = head.querySelector('p'), el = h('div', {}, head, t.el, foot);
   head.classList.add('pj-head');
   // one player alone: what they hold now
   const held = i => (f.devices[i] !== 'any' ? f.devices[i] : A.input.lastDevice);
@@ -240,7 +240,7 @@ export function addPhoneScreen(M, h, colors) {
     for (const s of coming) if (seats.length < places) seats.push({ racer: s.racer, device: s.device, name: p.nameOf(s.device) || seatName(A, seats.length) });
     p?.limit(Math.max(0, places - seats.length + p.ids().length));
     const url = t.code(p, seats.length < places), names = coming.map(s => p.nameOf(s.device) || `Player ${p._number(s)}`), list = names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
-    say.textContent = names.length ? `${list} will be in the next race.` : url ? 'Point your phone’s camera at the code.' : ' ';
+    say.textContent = names.length ? `${list} will be in the next race.` : url ? 'Scan to steer on your phone and race here.' : ' ';
     foot.classList.toggle('mid', !url);
     t.seats(Array.from({ length: places }, (_, i) => seats[i] || { next: i === seats.length, note: i === seats.length && url ? 'Scan the code' : 'Open' }));
     if (was >= 0 && coming.length > was) A.audio?.ui('select');

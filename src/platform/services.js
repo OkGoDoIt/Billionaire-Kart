@@ -22,7 +22,7 @@ const RACE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'race' && CHECKS[a.id]).map
 const ONLINE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'online').map(a => a.id);
 /* screens that belong to one way of playing: the app hears which (app.state mode). A new screen in a flow
    (src/ui/menus.js) belongs in this list too, or its app.state has no mode. */
-const FLOW_SCREENS = new Set(['players', 'privateRoom', 'privateInputs', 'privatePlayer', 'privateName', 'privateScreens', 'localName', 'join', 'phones', 'racers', 'setup', 'cups', 'tracks', 'flick', 'results', 'cupResults']);
+const FLOW_SCREENS = new Set(['players', 'privateRoom', 'lineup', 'privateInputs', 'privatePlayer', 'privateName', 'privateScreens', 'localName', 'join', 'phones', 'racers', 'setup', 'cups', 'tracks', 'flick', 'results', 'cupResults']);
 const FLOW_MODE = { gp: 'grandprix', vs: 'quick', timetrial: 'timetrial', online: 'online' };
 
 /** One per game (app.services, P.services). */

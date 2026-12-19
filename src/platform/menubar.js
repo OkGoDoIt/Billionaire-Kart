@@ -46,7 +46,7 @@ export function menuState(app) {
     settings: over, keyboard: over, pad: over, pair: free && home && !!(app.canPair?.() || app.input?.phones?.ids().length),
     gp: free, quick: free, trial: free, online: free && !P.multiplayerRestricted,
     pause: driving, rescue: driving && !!app.canRescue?.(), restart: driving && !net, leave: driving,
-    phones: driving && !net && !app.flow?.privatePlay && !!app.canAddPhone?.(), raceSettings: driving, raceHelp: driving && !net,
+    phones: driving && !net && !!app.canManagePlayers?.(), raceSettings: driving, raceHelp: driving && !net,
     records: free, howto: over && !net, items: over && !net, sound: true,
   };
   items.create = items.online;
@@ -119,7 +119,8 @@ export function choose(app, id) {
   else if (id === 'rescue') { if (paused) app.resume(); app.rescue(0); }
   else if (id === 'raceHelp') open(app, 'howto');
   else if (id === 'settings' || id === 'raceSettings') open(app, 'options');
-  else if (['howto', 'records', 'items', 'keyboard', 'pad', 'phones'].includes(id)) open(app, id);
+  else if (id === 'phones') { open(app, 'pause'); app.editPlayers(); }
+  else if (['howto', 'records', 'items', 'keyboard', 'pad'].includes(id)) open(app, id);
   else if (id === 'pause') paused ? app.resume() : app.pause();
   else if (id === 'restart') app.restartRace();
   else if (id === 'leave') leave(app);

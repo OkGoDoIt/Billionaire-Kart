@@ -10,6 +10,35 @@ public sealed class PrivatePlayTests(TestApp app)
 {
     static string? Pick(JsonElement room) => room.GetProperty("rules").Str("pick");
 
+    [Theory]
+    [InlineData(8)]
+    [InlineData(3)]
+    public async Task Only_the_paused_driver_can_continue_a_private_cup_with_complete_rounds(int size)
+    {
+        await app.UseSettings();
+        await using var host = await app.NewGamer();
+        await using var guest = await app.NewGamer();
+        var tracks = app.Settings.Current.Cups["seed"];
+        var grid = app.Settings.Current.Racers.Take(size).ToArray();
+        await host.Send(new { t = "create", unified = true, hold = tracks[0], racer = grid[0], rules = new { mode = "cup", cup = "seed", cpus = size == 8 } });
+        var code = (await host.Room(r => !r.IsNull("solo"))).Str("code");
+        var places = grid.Select((racer, i) => (racer, rank: i + 1)).ToDictionary(x => x.racer, x => new[] { x.rank });
+        await host.Send(new { t = "shareRace", places });
+        await guest.Send(new { t = "join", code, racer = grid[1] });
+        await guest.Room(r => r.Arr("members").Count() == 2);
+        await guest.Send(new { t = "shareRace", start = true, places });
+        await host.Send(new { t = "shareRace", start = true, places = grid.ToDictionary(x => x, _ => new[] { 1 }) });
+        Assert.Equal("lineup", (await host.Next("err")).Str("code"));
+        await host.Send(new { t = "shareRace", start = true, places });
+        var started = await guest.Room(r => r.Str("phase") == "race");
+        Assert.True(started.IsNull("solo"));
+        Assert.Equal(tracks[1], started.GetProperty("race").Str("trackId"));
+        var cup = started.GetProperty("cupState");
+        Assert.Equal(1, cup.Int("index"));
+        Assert.Equal(12, cup.GetProperty("totals").Int(grid[1]));
+        Assert.Equal(grid.Order(), started.GetProperty("race").Arr("slots").Select(x => x.Str("racer")).Order());
+    }
+
     [Fact]
     public async Task Private_discovery_needs_an_active_offer_and_a_matching_approved_request()
     {

@@ -104,7 +104,7 @@ function menuTemplate(name, fullscreen, game, choose, mac, about) {
     ] },
     { label: 'Race', submenu: [
       own('pause', game?.paused ? game.watching ? 'Resume Watching' : 'Resume' : game?.net ? 'Open Race Menu' : 'Pause'),
-      own('rescue', 'Rescue Kart'), own('phones', 'Join with a Phone…'), own('raceHelp', 'How to Play'), own('raceSettings', 'Settings…'),
+      own('rescue', 'Rescue Kart'), own('phones', 'Players…'), own('raceHelp', 'How to Play'), own('raceSettings', 'Settings…'),
       sep(), own('again', 'Race Again'), own('tracks', 'Change Track…'), own('next', 'Next Race'), own('standings', 'Final Standings'),
       own('replayCup', 'Replay Cup'), own('racers', 'Change Racer…'), own('shareResult', 'Share Result…'), own('main', 'Main Menu'),
       sep(), own('restart', 'Restart Race'), own('leave', game?.watching ? 'Stop Watching' : game?.net ? 'Leave Race' : 'Quit to Main Menu'),

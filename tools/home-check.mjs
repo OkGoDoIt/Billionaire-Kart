@@ -358,6 +358,12 @@ try {
     await page.waitForFunction(() => BK.app.session?.config.trackId === 'crypto-cove' && !BK.app.staging, null, { timeout: 60000 });
     ok(await page.evaluate(() => BK.app.flow.quick && BK.race.players[0].racer.id === 'demis' && !window.prompted) && !errors.length,
       'install help returns to the podium and the next course keeps the selected driver');
+    const menu = page.getByRole('button', { name: /Main menu/i });
+    await menu.waitFor();
+    await menu.press('Space');
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main');
+    ok(await page.evaluate(() => !BK.app.flow.quick && !BK.app.flow.pickedRacer) && !errors.length,
+      'Space activates the focused shortcut and clears the lineup pick');
     await ctx.close();
   }
 

@@ -30,6 +30,11 @@ export class GuideRace extends RaceSession {
     leave.innerHTML = `<i>${faces.join('')}</i>
       <span>Main menu<small>${RACERS.length} racers · ${TRACKS.length} tracks</small></span>
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14L10 3m0 14 7-7" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.6"/></svg>`;
+    // Only when focused, let the browser activate the button before the
+    // game's item bindings can consume Space or Enter.
+    leave.onkeydown = e => {
+      if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+    };
     leave.onclick = () => {
       if (leave.disabled || this.paused || app.session !== this) return;
       leave.disabled = true;

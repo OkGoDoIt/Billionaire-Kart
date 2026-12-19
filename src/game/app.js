@@ -368,7 +368,7 @@ export class App {
     if (s && !this.attract && s.phase !== 'intro' && s.race.state !== 'done' && !this.menus.visible) this.pause();
     // Keep the current screen visible and Back usable while the controller loads.
     // A second scan changes the destination without starting the clock over.
-    const deadline = performance.now() + 10000, screen = this.menus.screen, onClose = screen?.onClose;
+    const deadline = performance.now() + CONNECT_MS, screen = this.menus.screen, onClose = screen?.onClose;
     const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', media: 'not all', href: new URL('../../styles/pad.css', import.meta.url).href });
     const styled = new Promise((resolve, reject) => { css.onload = resolve; css.onerror = reject; });
     const pending = this.pad = { join: c => { code = c; }, back: () => cancel() };

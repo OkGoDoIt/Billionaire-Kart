@@ -468,9 +468,11 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
 /* the checker wipe: a board of start-line tiles (ink and off-white, the start line's own
    checker) that flips over the screen while the scene swaps underneath. It never takes
    pointer events, so it cannot trap input; the tiles rest edge-on, which is invisible. */
-.wipe { position: fixed; inset: 0; z-index: 50; display: none; pointer-events: none; perspective: 700px; }
+@property --wipe-angle { syntax: '<angle>'; inherits: true; initial-value: 90deg; }
+.wipe { position: fixed; inset: 0; z-index: 50; display: none; pointer-events: none; perspective: 700px; --wipe-angle: 90deg; }
 .wipe.on { display: grid; }
-.wipe-cell { transform: rotateX(90deg); }
+.wipe.covered { --wipe-angle: 0deg; }
+.wipe-cell { transform: rotateX(var(--wipe-angle)); }
 .wipe-cell.a { background: var(--ink); }
 .wipe-cell.b { background: #f5f5f0; }
 /* the pause panel's notice when a controller drops out (#353): a heading that may name a player, so it may wrap */

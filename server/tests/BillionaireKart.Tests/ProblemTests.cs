@@ -63,6 +63,35 @@ public sealed class ProblemTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_front_page_or_controller_interruption_is_distinct_from_starting_the_game()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var http = app.Http();
+        var visit = Guid.NewGuid();
+        object Event(int s, string n, string page, string next = "away") => new
+        {
+            s, n, p = new { doing = "starting", steps = new object[] { new object[] { -16, "page", new { name = page } }, new object[] { -1, next } } }
+        };
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), build = "aa12345", site = true },
+            e = new[] { Event(1, "crash", "front"), Event(2, "freeze", "front"), Event(3, "vanished", "pad"),
+                        Event(4, "crash", "front", "boot"), Event(5, "crash", "other") }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        var titles = await (from r in db.ProblemReports join p in db.Problems on r.ProblemId equals p.Id
+                            where r.VisitId == visit orderby r.Seq select p.Title).ToListAsync();
+        Assert.Equal(5, titles.Count);
+        Assert.StartsWith("The front page", titles[0]);
+        Assert.StartsWith("The front page", titles[1]);
+        Assert.StartsWith("The phone controller", titles[2]);
+        Assert.Contains("while it was starting", titles[3]);
+        Assert.Equal(titles[3], titles[4]);
+    }
+
+    [Fact]
     public async Task A_fallback_and_a_full_trail_are_one_report_from_the_original_build()
     {
         await app.UseSettings();
@@ -103,6 +132,23 @@ public sealed class ProblemTests(TestApp app)
             Assert.DoesNotContain("steps", e.Props);
             Assert.DoesNotContain("stack", e.Props);
         }
+    }
+
+    [Fact]
+    public void Socket_close_details_survive_in_the_loss_report_and_in_a_later_trail()
+    {
+        const string lost = """{"code_no":1006,"clean":false,"timeout":false,"reason":"private text"}""";
+        const string timed = """{"timeout":true}""";
+        const string invalid = """{"code_no":5000,"clean":"no","timeout":"false","reason":"private text"}""";
+        foreach (var (details, expected) in new[] { (lost, "code 1006, unclean close"), (timed, "client timeout") })
+        {
+            var props = ReportData.Clean("online_lost", details);
+            Assert.DoesNotContain("private text", props);
+            Assert.Contains(("WebSocket", expected), Trail.Facts(new ReportRow { Props = props }));
+            var later = ReportData.Clean("crash", $$"""{"steps":[[-1,"online_lost",{{details}}]]}""");
+            Assert.Equal(expected, Assert.Single(Trail.Read(later)).More);
+        }
+        Assert.Equal("{}", ReportData.Clean("online_lost", invalid));
     }
 
     [Fact]

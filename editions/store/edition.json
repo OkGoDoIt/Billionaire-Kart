@@ -14,6 +14,9 @@
       ["<meta name=\"twitter:card\" content=\"summary_large_image\">\n", ""],
       [" Plays in your browser.\">", "\">"]
     ],
+    "src/content/finish-lines.js": [
+      ["One more thing. Where’s my kart?", "Wait. Where’s my kart?"]
+    ],
     "src/content/handles.js": [
       ["'Macro Doser'", "'Supplement Stack'"]
     ],
@@ -174,6 +177,11 @@
     "src/tracks/wework-memorial.js": [
       ["name: 'WeWork Memorial'", "name: 'WeWere Memorial'"],
       ["'WEWORK MEMORIAL'", "'WEWERE MEMORIAL'"]
+    ],
+    "src/ui/menus.js": [
+      ["'PlayStation'", "'Shape buttons'"],
+      ["'Nintendo'", "'B A Y X'"],
+      ["'Xbox'", "'A B X Y'"]
     ],
     "src/ui/private.js": [
       ["(/iPad|Macintosh/.test(navigator.userAgent) ? 'iPad' : 'tablet')", "'tablet'"],

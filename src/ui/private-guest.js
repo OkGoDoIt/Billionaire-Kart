@@ -1,9 +1,9 @@
 /* A private invitation joins the room directly. The screen picker changes an existing seat. */
-import { h, icon } from './menus.js';
+import { h, icon, selected } from './menus.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { privateRoomName } from '../game/local-names.js';
 import { labelColor } from './players.js';
-import { drivers, driverTag, roomNickname, roomKind, screenIcon, localSeat, peopleButton, chooseMember, refreshPeople, multiScreen } from './private.js';
+import { offered, onScreen, canChangeScreen, closePicker, drivers, driverTag, roomNickname, roomKind, screenIcon, localSeat, peopleButton, chooseMember, refreshPeople, multiScreen } from './private.js';
 import { hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { handleName } from '../content/handles.js';
 import P from '../platform/platform.js';
@@ -11,17 +11,6 @@ import P from '../platform/platform.js';
 const displayLabel = m => m.label || 'Shared screen';
 const memberName = m => !P.communicationRestricted && m.name || handleName(m.handle);
 const natural = new Intl.ListFormat('en-US', {type:'conjunction', style:'long'});
-const offered = (r, me) => r.members.filter(m => m.connected && !m.local && m.screen === m.id && m.id !== me);
-const onScreen = (r, target, me) => drivers(r).filter(m => m.id !== me && !m.reclaimable && m.screen === target);
-const description = (r, m, me, personal) => {
-  const friends = onScreen(r, m.id, me).map(memberName);
-  const who = P.form === 'phone' ? 'phone' : P.form === 'tablet' ? 'tablet' : 'device';
-  if (friends.length >= 4) return 'All four spots are taken.';
-  if (personal) return `Use your ${who} as a controller. Share the screen with ${friends[0]}.`;
-  return `Use your ${who} as a controller. ` + (friends.length
-    ? `Share ${displayLabel(m)} with ${natural.format(friends)}.` : `See your kart on ${displayLabel(m)}.`);
-};
-const following = (r, me) => r.members.some(m => m.id !== me && !m.reclaimable && m.screen === me);
 export const noSeat = r => (r.full ?? drivers(r).length >= (r.capacity || 8)) || r.cupState?.available?.length === 0;
 
 // The server resolves a taken racer to a free one, including a continuing kart between cup races.
@@ -42,39 +31,50 @@ export function directSeat(O, r, hint) {
 }
 
 export function screenChoices(O) {
-  const M=O.menus, r=O.room, me=O.you;
-  const select = id => { O.conn.send({t:'screen',id}); M.back(); };
-  const head=M.header('Choose a screen','Room ' + r.code), box=h('div',{class:'panel pr-picker'});
-  const make = (id, kind, title, desc, disabled=false, accent=null) => {
-    const b=M.btn(title,()=>select(id),{sub:desc,icon:screenIcon(kind),def:id==='own'});
-    if (accent) b.style.setProperty('--screen', labelColor(accent));
-    b.dataset.screen = id;
-    b.disabled=disabled; box.append(b);
-    return b;
-  };
+  const M = O.menus, me = O.you;
+  const head = M.header('Choose a screen', ' '), box = h('div', {class:'pr-picker pr-choices'});
+  const el = h('div', {class:'private-screen'}, head, box);
   const draw = r => {
+    if (!canChangeScreen(r, me)) { if (el.isConnected) closePicker(M); return; }
     const title = privateRoomName(O, r);
-    head.querySelector('p').textContent = (title ? title + ' · ' : 'Room ') + r.code;
+    head.querySelector('p').textContent = (title ? title + ' · ' : 'Room ') + r.code + ' · Keep steering here.';
     const focused = box.contains(M.focusEl) && M.focusEl.dataset.screen;
-    box.replaceChildren();
-    const own = make('own',roomKind(),'This device','Drive and see your kart here.');
-    const displays = offered(r,me);
-    for (const m of displays) {
-      const n=onScreen(r,m.id).length;
-      const current = r.members.some(p => p.id === me && p.screen === m.id);
-      const locked=following(r,me);
-      const personal = !m.displayOnly && n === 1;
+    const mine = r.members.find(m => m.id === me);
+    const displays = offered(r, me);
+    const buttons = [mine, ...displays].map(m => {
+      const own = m === mine, id = own ? 'own' : m.id, current = mine.screen === m.id;
+      const seats = onScreen(r, m.id), full = seats.length >= 4 && !current;
+      const personal = !m.displayOnly && seats.length === 1;
       const duplicate = personal && displays.some(other => other !== m && other.kind === m.kind && memberName(other) === memberName(m));
       const name = duplicate ? RACER_BY_ID[m.racer]?.name || memberName(m) : memberName(m);
-      const title = personal ? name + '’s ' + (m.kind || 'screen') : m.label + ' · ' + n + ' of 4';
-      const desc = locked ? 'Others are still using your screen.' :
-        description(r, m, me, personal);
-      make(m.id, m.kind, title, desc, (!current && n>=4)||locked, personal ? null : m.label);
-    }
-    if (focused) M.focus([...box.children].find(b => b.dataset.screen === focused && !b.disabled) || own, false);
+      const label = own ? 'This device' : personal ? name + '’s ' + (m.kind || 'screen') : displayLabel(m);
+      const desc = current ? 'Your screen' : own ? 'See your kart here' : full ? 'Full' :
+        seats.length ? 'Split screen' : 'Show your kart here';
+      const labelEl = h('span', {class:'btn-label'}, h('span', {class:'btn-ico'}, screenIcon(own ? roomKind() : m.kind)), label);
+      const b = h('button', {class:'card', 'data-f':true, 'data-default':current, 'data-screen':id, onclick() {
+        if (!current) O.conn.send({t:'screen', id});
+        M.back();
+      }}, labelEl, h('span', {class:'btn-sub'}, desc));
+      selected(b, current);
+      if (!own && !personal) b.style.setProperty('--screen', labelColor(m.label));
+      b.disabled = full;
+      // Preview the resulting split, in the same room order as the race.
+      const views = own ? [mine] : r.members.filter(p => seats.includes(p) || (!full && p === mine));
+      const preview = h('span', {class:'pr-views'});
+      for (const seat of views) {
+        const racer = RACER_BY_ID[seat.racer];
+        preview.append(h('span', {class:seat === mine ? 'mine' : ''},
+          racer && h('img', {src:racer.portrait, alt:seat === mine ? 'You' : memberName(seat), draggable:'false'})));
+      }
+      b.prepend(preview);
+      if (!own && !personal) labelEl.append(h('small', {}, ' · ' + seats.length + ' of 4'));
+      return b;
+    });
+    box.replaceChildren(...buttons);
+    if (focused) M.focus(buttons.find(b => b.dataset.screen === focused && !b.disabled) || buttons[0], false);
   };
-  draw(r);
-  return {el:h('div',{class:'pr-guest'},head,box), onRoom:draw,
+  draw(O.room);
+  return {el, onRoom:draw, onOpen() { if (!box.childElementCount) closePicker(M); },
     onError:msg=>{head.querySelector('p').textContent=msg;}};
 }
 

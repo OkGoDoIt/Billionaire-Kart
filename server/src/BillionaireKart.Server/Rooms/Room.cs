@@ -520,11 +520,11 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     }
 
     // Only change where this member watches. The member, grid slot, and controller stay together.
-    public void SetScreen(Guid id, string? screen, string? racer = null)
+    public void SetScreen(Guid id, string? screen, string? racer = null, string? kind = null)
     {
         if (Find(id) is not { } m) return;
         if (IsPublic || Phase is not (Phase.Lobby or Phase.Results) || !Present(m)) { Err(m, "screen"); return; }
-        if (Unified) { ChangeScreen(m, screen, racer); return; }
+        if (Unified) { ChangeScreen(m, screen, racer, kind); return; }
         Guid? next = null;
         if (screen != "own")
         {

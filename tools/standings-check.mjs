@@ -8,6 +8,9 @@
 import assert from 'node:assert/strict';
 import { cupOrder, CUP_BY_ID, cupTracks, GP_POINTS } from '../src/content/cups.js';
 import { GhostRecorder, ghostAt, GHOST_SAMPLES } from '../src/core/ghost.js';
+import { makeRng } from '../src/core/util.js';
+import { dialogue, speechRotation, highlights, photoFinish } from '../src/ui/finish-stories.js';
+import { rivalLines } from '../src/content/finish-lines.js';
 import { RACERS } from '../src/content/racers.js';
 
 const store = new Map();
@@ -259,5 +262,51 @@ function roundTrip(ghost) { const s = new Save(); s.setGhost('silicon-valley', 1
   const saved = app.save.ghost('silicon-valley', 150);
   assert.equal(saved.time, 95); assert.equal(saved.step, 0.1); assert.equal(saved.d.length, rec.d.length);
   assert.equal(app.save.bestFor('silicon-valley', trialKey(150)).race, 95);
+}
+// The final order decides who can speak. A DNF can still have a joke,
+// but never supplies a time, an opponent's benchmark, or half an exchange.
+{
+  const [a, b] = rivalLines[0];
+  const driver = id => RACERS.find(r => r.id === id);
+  const win = result(driver(a), 1, { isPlayer:true, time:50, stats:{ boosts:10, coins:12 } });
+  const other = result(driver(b), 2, { time:50.025, stats:{ boosts:2, coins:11 } });
+  const out = result(RACERS[0], 3, { time:50.026, estimated:true, stats:{ boosts:100, coins:0 } });
+  const field = [win, other, out];
+  assert.equal(Math.round(photoFinish(field).gap * 1000), 25);
+  assert.equal(photoFinish([win, out]), undefined);
+  assert.deepEqual(highlights(field, {}), highlights([win, other], {}));
+  const lines = dialogue(field, {});
+  assert.ok(lines.every(line => field.includes(line.row) && line.text));
+  const setup = lines.findIndex(line => line.setup);
+  assert.ok(setup >= 0 && lines[setup].row === win && lines[setup+1].reply && lines[setup+1].row === other);
+  assert.ok(!dialogue([win, { ...other, estimated:true }], {}).some(line => line.setup || line.reply));
+  const rotation = speechRotation(field, {}, makeRng(17));
+  const firstSpeakers = new Set(), starts = new Set();
+  let last;
+  for (let pass = 0; pass < 20; pass++) {
+    const round = lines.map(() => rotation.draw());
+    assert.deepEqual(round.map(l => l.text).sort(), lines.map(l => l.text).sort(), 'each pass plays every eligible line once');
+    assert.notEqual(round[0].row, last, 'the last speaker rests on reshuffle');
+    firstSpeakers.add(round[0].row);
+    starts.add(round.findIndex(l => l.setup));
+    assert.ok(round[round.findIndex(l => l.setup) + 1]?.reply);
+    last = round.at(-1).row;
+  }
+  assert.ok(firstSpeakers.size > 1 && starts.size > 1, 'vary both the opener and when the rivals speak');
+  const solo = speechRotation([win], { trialCc:150 }, makeRng(582));
+  let previous;
+  for (let i = 0; i < 100; i++) {
+    const line = solo.draw();
+    assert.notEqual(line.text, previous, 'the only racer changes lines even across reshuffles');
+    previous = line.text;
+  }
+  for (const racer of RACERS) {
+    const rival = RACERS[(RACERS.indexOf(racer) + 1) % RACERS.length];
+    const grid = [result(racer, 1), result(rival, 2)];
+    for (const [type, index] of [['win', 0], ['lose', 1]]) {
+      const r = grid[index];
+      assert.ok(dialogue(grid, {}).some(line => line.row === r && line.text === r.racer.barks[type]));
+    }
+  }
 }
 console.log('standings-check: ok');

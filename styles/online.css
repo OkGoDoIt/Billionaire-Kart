@@ -195,7 +195,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-match p { font-size: max(13px, var(--u) * 1.85); font-weight: 500; max-width: 22em; line-height: 1.18; text-shadow: 0 1px 4px #070e28; text-wrap: balance; }
 .ol-match .ol-activity { color: var(--mint); font-weight: 700; }
 .ol-match .ol-estimate { display: flex; align-items: center; gap: .35em; font-weight: 700; color: var(--gold); }
-.ol-picker-status { flex: none; margin-left: auto; align-self: center; display: flex; align-items: center; gap: .5em; background: #0b1439ec; border-radius: 2em; padding: .5em 1em; color: white; font: 700 max(13px, var(--u) * 1.85)/1.15 var(--body); }
+.ol-picker-status { flex: none; margin-left: auto; align-self: center; display: flex; align-items: center; gap: .5em; background: var(--surface); border-radius: .7em; padding: .5em 1em; color: white; font: 700 max(13px, var(--u) * 1.85)/1.15 var(--body); }
 .ol-picker-status .ol-count { font-size: 1.65em; margin-top: .12em; }
 .ol-picker-status .ol-count:empty { display: none; }
 .ol-lobby .ol-acts.closing { visibility: hidden; }
@@ -549,14 +549,18 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 }
 .hud-touch.hud-nomap .ol-screen-heading { right: calc(var(--edge) + max(44px, var(--u) * 12) + 6px); }
 .ol-screen-heading .hud-feed { position: static; transform: none; width: 100%; }
-.ol-pane-name, .ol-view-toggle, .ol-view-target { max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding: 0.3em 0.8em; color: white; background: #12142bda; border-radius: 2em; font: 700 max(12px, 3.4cqmin)/1.25 var(--body); }
-.hud .ol-view-toggle { pointer-events: auto; border: 2px solid var(--gold); min-height: 44px; cursor: pointer; }
+.ol-pane-name, .ol-view-toggle, .ol-view-target { max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding: 0.3em 0.8em; color: white; background: var(--surface); border-radius: .7em; font: 700 max(12px, 3.4cqmin)/1.25 var(--body); }
+.hud .ol-view-toggle {
+  pointer-events: auto; min-height: 44px; cursor: pointer;
+  color: var(--ink); background: linear-gradient(#ffe680, var(--gold));
+  border: 2px solid var(--ink); box-shadow: var(--button-bevel); text-shadow: none;
+}
 .ol-view-target { display: none; }
 /* The private starting grid uses the same portraits and colors as Players. */
 .ol-grid-driver:not(.ol-pane-name), .ol-grid-driver img { display: none; }
 .hud:is(.ol-grid,.ol-controls) .ol-grid-driver {
   display: flex; align-items: center; gap: .5em; max-width: 100%;
-  padding: .2em .85em .2em .2em; border-radius: 2em; background: #12142bf0;
+  padding: .2em .85em .2em .2em; border-radius: .7em; background: var(--surface);
   color: white; font: 700 clamp(12px, 3.8cqmin, 24px)/1.1 var(--body); overflow-wrap: anywhere;
 }
 .hud:is(.ol-grid,.ol-controls) .ol-grid-driver img { display: block; width: 2em; height: 2em; border: 2px solid var(--pc); border-radius: 50%; object-fit: cover; }
@@ -628,25 +632,4 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-rules .cc-l { font-size: max(11px, var(--u) * 1.6); }
 }
 
-/* Change screen and edit name in a private room. */
-.pr-guest { --gap:clamp(10px, calc(1.8 * var(--u)), 23px); --font:clamp(15px,calc(2.15 * var(--u)),25px) }
-.pr-guest .pr-picker {
-  margin-block:auto; max-width:calc(90 * var(--u)); width:100%; flex:none; display:grid; gap:var(--gap);
-  font:550 var(--font)/1.18 var(--body);
-}
-.pr-guest .btn {font-size:clamp(18px,calc(2.7*var(--u)),32px);min-height:48px;min-width:0;white-space:normal;text-wrap:balance;justify-content:center}
-.pr-guest .btn.small {font-size:clamp(16px,calc(2.15*var(--u)),27px);padding: .64em .4em .48em}
-.pr-guest .pr-picker {grid-auto-rows:1fr; padding:var(--gap)}
-.pr-guest .pr-picker .btn {position:relative;text-align:left;align-items:start;display:grid;grid-template-columns:auto 1fr;align-content:center;gap:5px .45em;padding:.7em .84em .62em; }
-.pr-guest .pr-picker .menu-icon {width:1.28em;height:1.28em;display:flex}
-.pr-guest .pr-picker .menu-icon {
-  background:var(--screen,#e0e8fa); color:var(--ink); padding:.14em; border-radius:.3em;
-  box-shadow:inset 0 0 0 1px #12142b30; box-sizing:border-box;
-}
-.pr-guest .pr-picker .btn-sub {grid-column:1/-1; font-size:var(--font);line-height:1.16; text-wrap:pretty; overflow-wrap:anywhere;}
-@media (max-height:500px) and (orientation:landscape) {
- .pr-guest {--gap:8px; --font:14px}
- .pr-guest .pr-picker {max-width:min(96%,770px)}
- .pr-guest .pr-picker .btn {padding:.4em .66em .38em}
-}
 .ol-modes > :only-child { grid-column: 1/-1; }

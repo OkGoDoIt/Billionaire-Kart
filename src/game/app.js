@@ -214,7 +214,7 @@ export class App {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
         if (this.blurred && !this.session?.net) this._pauseRacing();
-      } else if (this.showroom && this.menus.screen?.stillBackdrop) this.gfx.still();
+      } else if (this.menus.screen?.stillBackdrop) this.gfx.still();
       else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
@@ -918,19 +918,13 @@ export class App {
     this.audio?.event?.('results', cfg.mode === 'timetrial' ? null : mine?.rank);
     this.audio?.music?.('results');
   }
-  /* A Quick Race's one final screen (#243): the showroom podium stands behind the full
-     results table, which wears the podium framing — no separate podium step any more,
-     and no "Full results" detour behind it. */
+  /* The finish uses the menu's kart portraits. Retire the race under the wipe
+     without building another 3D scene behind the opaque results. */
   _raceFinish({ results, track, records }) {
-    const top3 = [...results].sort((a, b) => a.rank - b.rank).slice(0, 3);
-    const mine = results.filter(r => r.isPlayer);
-    const best = mine.length ? Math.min(...mine.map(r => r.rank)) : 1;
     this.menus.close();
     this.transition(() => {
       this._clearScene();
-      this.showroom = new Showroom(this.gfx);
-      this.showroom.setPodium(top3.map(r => r.racer));
-      this.menus.reset('results', { results, gp: null, track, records, best });
+      this.menus.reset('results', { results, gp: null, track, records });
       // Let guests advance only once a late podium wipe can't steal their picker.
       this.online?.finishSolo();
     });
@@ -959,7 +953,6 @@ export class App {
     this.menus.close();
     this.transition(() => {
       this._clearScene();
-      this.showroom = new Showroom(this.gfx); this.showroom.setPodium(standings.slice(0, 3).map(s => s.racer));
       this.menus.reset('cupResults', { cup: g.cup, standings, playerRanks, stars });
       this.audio?.event?.('podium', best);
     });

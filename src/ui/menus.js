@@ -250,7 +250,7 @@ export class Menus {
     // animation. Scene changes are the ones that swap under full cover, via
     // App.transition. Screens over a live race (pause, results) get no wipe.
     const A = this.app;
-    if (A.wipe && this.screen && this.screen.spec.name !== spec.name && (!A.session || A.attract)) A.wipe.through(null, { cover: 200, reveal: 240 });
+    if (A.wipe && this.screen && this.screen.spec.name !== spec.name && (!A.session || A.attract) && !document.querySelector('#boot:not(.out)')) A.wipe.through(null, { cover: 200, reveal: 240 });
     this._doMount(spec);
   }
   _doMount(spec) {
@@ -440,15 +440,19 @@ export class Menus {
     const go = () => {
       if (this.screen?.el !== el) return;
       A.titled = true;
-      if (coarse && P.fullscreen.supported) A.fullscreen(true); A.audio?.unlock?.(); A.audio?.ui('start'); A.audio?.say?.('title', { force: true, delay: 0.25 }); this.reset('main');
-      const room = roomNow(); if (room) return A.goOnline({ room });
+      if (coarse && P.fullscreen.supported) A.fullscreen(true);
+      A.audio?.unlock?.(); A.audio?.ui('start');
+      const room = roomNow();
+      if (room || challenge) this.reset('main');
+      else this._enterMain(el);
+      if (room) return A.goOnline({ room });
       if (challenge) { A.challengeAsk = Promise.resolve(null); const q = new URLSearchParams(location.search); q.delete('c'); history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '')); this.raceChallenge(challenge); }
     };
     const card = h('div', { class: 'challenge', hidden: true }), press = h('div', { class: 'press' });
     const label = () => {
       // the words follow what the player holds: a touch screen in hand says Tap, a controller, a remote, or keys say Press
       const room = roomNow(), touch = primaryInput() === 'touch', tap = touch ? 'Tap' : 'Press any button';
-      press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : A.titlePasses ? '\u00a0' : touch ? 'Tap to start' : 'Press any button';
+      press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : touch ? 'Tap to start' : 'Press any button';
     };
     const asked = A.challengeAsk;
     asked?.then(c => {
@@ -465,11 +469,35 @@ export class Menus {
       h('div', { class: 'fine' }, 'A parody. Not affiliated with, or endorsed by, anyone in it.'));
     label();
     // in a phone browser the get-the-app sheet comes first; its "Play in Safari" is this same first tap
-    autoInstall({ room: roomNow() || null, onPlay: go, when: () => this.screen?.el === el });
     return {
+      onClose: autoInstall({ room: roomNow() || null, onPlay: go }),
       el, onAction: a => { if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); },
-      pass: on => { if (on && !roomNow() && !cid) go(); else label(); },   // App#titleUp: on to the menu by itself, or the words that ask for a press
+      pass: on => {
+        if (on && !roomNow() && !cid) this._enterMain(document.getElementById('boot'));
+        else label();
+      },
     };
+  }
+  /** Carry the two lines of the logo into their menu positions. The menu is live throughout,
+      even on a cold start where the first race frame is still being prepared. */
+  _enterMain(from) {
+    const motion = from && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const lines = root => [...root.querySelectorAll('.logo-top, .logo-main')];
+    // Rotated bounds include a little of the line width. Scale by type size, even on a full-width portrait row.
+    const start = motion && lines(from).map(line => ({ rect: line.getBoundingClientRect(), size: parseFloat(getComputedStyle(line).fontSize) }));
+    this.stack.length = 0;
+    this._doMount({ name: 'main', params: {} });
+    const menu = this.screen.el;
+    menu.classList.add('from-title');
+    if (from?.id === 'boot') from.classList.add('into-menu');
+    if (start) lines(menu).forEach((line, i) => {
+      const a = start[i]?.rect, b = line.getBoundingClientRect();
+      if (!a?.height || !b.height) return;
+      const x = a.left - b.left + (a.width - b.width) / 2, y = a.top - b.top + (a.height - b.height) / 2;
+      line.animate([{ translate: `${x}px ${y}px`, scale: String(start[i].size / parseFloat(getComputedStyle(line).fontSize)) }, { translate: '0 0', scale: '1' }],
+        { duration: 440, easing: 'cubic-bezier(.32,.12,.22,1)' });
+    });
+    this.app.audio?.say?.('title', { force: true, delay: 0.25 });
   }
   /** Race a friend's challenge: pick a racer, then straight onto its track (or into its cup) at its engine class. */
   raceChallenge(c) {

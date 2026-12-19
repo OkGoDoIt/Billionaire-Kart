@@ -45,8 +45,8 @@
      - the App Store's edition: a launch makes no player and leaves no note that the device has the game, one switch in
        Options turns statistics off and on, its two pages open outside the game, and a friends' room takes and shows typed
        names as everywhere else, while a public room shows none;
-     - the first title goes on to the main menu by itself in a phone, tablet, or desktop app, and waits for a press in a
-       browser, on a TV, with a controller connected, and when a link opened the app; an app's sound starts without a tap;
+     - the loading screen reveals Main in a phone, tablet, or desktop app, even while the demo is being built;
+       browsers, TVs, controllers, and challenges keep their prompts; an app's sound starts without a tap;
      - motion: an app with 'motionGranted' shows no flick card, gets flicks (and tilt to steer, if it is on) when the app
        says it may ask ('motion.ask') or else at the first tap, and leaves Automatic alone; a browser keeps its card;
      - Controller and Keyboard (Options, How to play) come and go with the thing itself, in a browser too;
@@ -121,8 +121,23 @@ function fakeShell(cfg) {
     bundledBuild: '0'.repeat(40), kept: cfg.kept, otherAudio: cfg.otherAudio, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets, ...cfg.more,
     post(text) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
-      // The title's menu exists while its race is still being built. Check sound on the first drawn title.
-      if (m.cmd === 'app.ready') window.__titleSound = !!window.BK?.app?.audio.ctx;
+      if (m.cmd === 'app.ready') {
+        const app = window.BK.app;
+        window.__titleSound = !!app.audio.ctx;
+        // Other cases drive the title by hand. Keep it here, including on reload, before Playwright gets control.
+        if (!cfg.passes) app.titled = true;
+        else {
+          if (cfg.pads) deliver({ v: 1, ev: 'pads.changed', data: { pads: cfg.pads } });
+          // Sample the very first screen uncovered by the loading fade, even on a slow test runner.
+          const boot = document.getElementById('boot');
+          const observe = new MutationObserver(() => {
+            if (!boot.classList.contains('out')) return;
+            observe.disconnect();
+            window.__reveal = { screen: app.menus.screen?.spec.name, wipe: app.wipe.active };
+          });
+          observe.observe(boot, { attributes: true, attributeFilter: ['class'] });
+        }
+      }
       if (m.cmd === 'store.set') {
         const a = m.args, cur = kept[a.key];
         if (!cur || a.base === cur.at) kept[a.key] = { v: a.value, at: a.at };
@@ -140,7 +155,7 @@ function fakeShell(cfg) {
 }
 
 /** A fresh browser profile with `local` in this origin's storage, then the game with (or without) an app. */
-async function open({ shell = null, local = {}, query = '', phone = false, viewport, fill = false, noMerge = false, init = null, initArg, route = null, quiet = false, first = ['title'], passes = false } = {}) {
+async function open({ shell = null, local = {}, query = '', phone = false, viewport, fill = false, noMerge = false, init = null, initArg, route = null, quiet = false, passes = false, first = passes ? ['title', 'main'] : ['title'] } = {}) {
   const ctx = await browser.newContext(phone
     ? { viewport: viewport ?? { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
     : { viewport: viewport ?? { width: 1280, height: 720 }, serviceWorkers: 'block' });
@@ -161,13 +176,11 @@ async function open({ shell = null, local = {}, query = '', phone = false, viewp
     let i = 0;
     for (let size = 1 << 20; size >= 1;) { try { localStorage.setItem('fill:' + i++, 'x'.repeat(size)); } catch { size = Math.floor(size / 2); } }
   });
-  if (shell) await ctx.addInitScript(fakeShell, shell);
+  if (shell) await ctx.addInitScript(fakeShell, { ...shell, passes });
   if (init) await ctx.addInitScript(init, initArg);
   if (noMerge) await ctx.addInitScript(() => Object.defineProperty(window, 'BKSaveMerge', { configurable: true, get: () => undefined, set: () => {} }));
   await page.goto(base + query, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(names => names.includes(window.BK?.app?.menus?.screen?.spec.name), first, { timeout: 120000 });
-  // an app's first title goes on to the menu by itself; a case that is not about that keeps it, with its prompt
-  if (shell && !passes) await page.evaluate(() => { BK.app.titled = true; BK.app.menus.screen.pass?.(false); });
   return { ctx, page, errors };
 }
 /* Give the page `ms` of time and, in it, the frames that 25 a second would draw (12 at most): a machine without a GPU may
@@ -232,8 +245,10 @@ async function titleCases() {
       } });
     } });
     const { page } = c;
-    await page.waitForFunction(() => window.releaseDemo && BK.app.menus.screen.spec.name === 'main');
-    ok(await page.evaluate(() => BK.app.staging && BK.gfx.cover?.naturalWidth > 0 && !document.getElementById('boot')), platform + ' menu works over the track preview while shaders are pending');
+    await page.waitForFunction(() => window.releaseDemo && !document.getElementById('boot'));
+    ok(await page.evaluate(() => window.__reveal?.screen === 'main' && !__reveal.wipe && BK.app.staging &&
+      BK.gfx.cover?.naturalWidth > 0 && BK.gfx.cover.src.endsWith('/bridge-wide.webp')),
+      platform + ' opens directly onto the menu over the same bridge artwork while shaders are pending');
     if (hold === 'prepareTitle') ok(await page.evaluate(() => !BK.session && window.__posts.some(m => m.cmd === 'app.ready')), 'iPhone is ready before the demo race is constructed');
     await page.setViewportSize({ width: 402, height: 874 });
     await page.waitForFunction(() => BK.gfx.stage.clientHeight === 874 && BK.gfx.cover?.clientHeight === 874);
@@ -296,30 +311,94 @@ async function titleCases() {
       b.textures <= a.textures && b.geometries <= a.geometries, 'Bliss Hills: rebuilding the same grid stays flat: ' + JSON.stringify(builds));
     await clean(c, 'iPhone interrupted demo');
   }
+  // A Store launch cannot promote Cupertino Circuit, even with an old track hint or saved Time Trial.
+  {
+    const c = await open({ shell: { mode: 'bundled', form: 'phone' }, phone: true, passes: true,
+      route: async ctx => {
+        await ctx.route('**/src/core/edition.js', r => r.fulfill({ contentType: 'text/javascript', body: "export default 'store';" }));
+        await ctx.route('**/src/ui/install.js', r => r.fulfill({ contentType: 'text/javascript', path: fileURLToPath(new URL('../editions/store/files/src/ui/install.js', import.meta.url)) }));
+      },
+      init: () => sessionStorage.setItem('bk-next-track', 'apple-park') });
+    const { page } = c;
+    await page.waitForFunction(() => BK.app.attract && !BK.app.staging && !document.getElementById('boot') && BK.app.menus.screen?.spec.name === 'main', null, { timeout: 60000 });
+    const tracks = await page.evaluate(async () => {
+      const a = BK.app, first = a.session.config.trackId;
+      const { TRACKS, loadTrack } = await import('/src/content/tracks.js');
+      await Promise.all(TRACKS.map(t => loadTrack(t.id)));
+      // The last track in the full rotation is Cupertino Circuit.
+      a.rng = () => 0.999999;
+      const next = (await a._attract()).config.trackId;
+      a.motionNeedsTap = false;
+      a.save.data.last.trialTrack = 'apple-park';
+      const shortcut = a.shortcuts().track;
+      a.flow = { mode: 'timetrial', players: 1, devices: ['any'], racers: ['elon'], cc: 150 };
+      a.menus.open('tracks');
+      return { first, next, shortcut };
+    });
+    ok(tracks.first !== 'apple-park' && tracks.next !== 'apple-park' && !tracks.shortcut, 'the Store keeps Cupertino Circuit out of launch, demo rotation, and suggested trials');
+    await page.getByRole('button', { name: /Apple Park|Cupertino Circuit/ }).tap();
+    await page.waitForFunction(() => !BK.app.attract && BK.session && !BK.app.staging, null, { timeout: 60000 });
+    ok(await page.evaluate(() => BK.session.config.trackId === 'apple-park'), 'Cupertino Circuit remains playable from the track picker');
+    await clean(c, 'Store track choices');
+  }
+  // The installation check can finish before the browser routes a link to its destination.
+  {
+    const c = await open({ phone: true, query: '?install=ios&go=options', first: ['options'] });
+    await c.page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
+    ok(!await c.page.$('.install-overlay'), 'a browser shortcut opens Options without the title’s installation sheet');
+    await c.page.keyboard.press('Escape');
+    await c.page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main');
+    await clean(c, 'phone browser shortcut');
+  }
+  const pads = [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }];
+  const connected = { ev: 'pads.changed', data: { pads } };
   for (const [label, shell, phone, on, words] of [
     ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],
     ['a TV app', { form: 'tv', platform: 'android', os: 'android' }, true, false, 'Press any button'], ['a Steam Deck', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, false, 'Press any button'],
-    ['a phone app with a controller', { form: 'phone', caps: ['store', 'padRumble'] }, true, false, 'Tap to start'],
+    ['a phone app with a controller already connected', { form: 'phone', caps: ['store', 'padRumble'], early: [connected] }, true, false, 'Tap to start'],
+    ['a phone app with a controller connecting at app.ready', { form: 'phone', caps: ['store', 'padRumble'], pads }, true, false, 'Tap to start'],
+    ['a desktop app after an early disconnect', { form: 'desktop', platform: 'desktop', os: 'windows', early: [connected, { ev: 'pads.changed', data: { pads: [] } }] }, false, true],
     ['a phone app opened by a challenge', { form: 'phone', mode: 'bundled', caps: ['store', 'links'], launchUrl: '/?c=abcdefghij' }, true, false, 'Tap to race'],
+    ['a challenge delivered during boot', { form: 'phone', mode: 'bundled', early: [{ ev: 'link.open', data: { url: '/?c=abcdefghij', source: 'scheme' } }] }, true, false, 'Tap to race'],
     ['a phone browser', null, true, false, 'Tap to start'],
   ]) {
-    // A real challenge needs a reachable server. The device cases separately check an offline link.
-    const route = shell?.launchUrl ? async ctx => {
-      await ctx.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1, minProtocol: 1 } }));
+    // Hold the server's reply to a queued link through the reveal. Main must not flash behind the challenge.
+    const queued = shell?.early?.some(e => e.ev === 'link.open');
+    let answer;
+    const pending = queued && new Promise(resolve => { answer = resolve; });
+    const route = shell?.launchUrl || queued ? async ctx => {
+      await ctx.route('**/healthz', async r => {
+        if (pending) await pending;
+        await r.fulfill({ json: { ok: true, protocol: 1, minProtocol: 1 } });
+      });
       await ctx.route('**/api/shares/abcdefghij', r => r.fulfill({ json: { id: 'abcdefghij', mode: 'trial', racer: 'elon', track: 'datacenter-dash', cc: 150, timeMs: 90000 } }));
     } : null;
     const c = await open({ shell, phone, route, passes: true });
-    if (/controller/.test(label)) await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }] } }));
+    if (queued) {
+      await c.page.waitForFunction(() => window.__reveal);
+      answer();
+    }
     await c.page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
     const sound = await c.page.evaluate(() => !!BK.app.audio.ctx);
-    if (shell) ok(await c.page.evaluate(() => window.__titleSound), `sound in ${label} is ready at the first drawn title`);
+    if (shell) {
+      const reveal = await c.page.evaluate(() => window.__reveal);
+      ok(reveal?.screen === (on ? 'main' : 'title') && !reveal.wipe, `${label} reveals the right screen without a checker wipe: ${JSON.stringify(reveal)}`);
+      ok(await c.page.evaluate(() => window.__titleSound), `sound in ${label} is ready when the app opens`);
+    }
     await wait(c.page, 2800);
     const at = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, press: document.querySelector('.press')?.textContent.trim() }));
     ok(on ? at.screen === 'main' : at.screen === 'title' && at.press === words, `the title in ${label} ${on ? 'goes on to the menu by itself' : 'waits for a press'}: ${JSON.stringify(at)}`);
     ok(sound === !!shell, `sound in ${label} ${shell ? 'starts with the title' : 'waits for a tap'}`);
     if (label === 'a phone app') {   // once only: Back to the title stays there
+      await c.page.waitForFunction(() => BK.app.attract && !BK.app.staging && !document.querySelector('.track-preview'), null, { timeout: 60000 });
+      ok(await c.page.evaluate(() => BK.app.menus.screen.spec.name === 'main' && !BK.app.wipe.active), 'the first live demo frame leaves the menu in place');
       await c.page.evaluate(() => BK.app.menus.back()); await wait(c.page, 3000);
       ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'title' && document.querySelector('.press').textContent === 'Tap to start'), 'back on the title, it waits for a tap');
+    }
+    if (shell?.launchUrl || queued) {
+      await c.page.locator('.challenge').tap();
+      await c.page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers');
+      ok(await c.page.evaluate(() => BK.app.flow.challenge?.id === 'abcdefghij' && BK.app.flow.mode === 'timetrial'), 'a tap takes the player into the offered challenge');
     }
     await clean(c, `title, ${label}`);
   }

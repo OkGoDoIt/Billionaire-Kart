@@ -11,7 +11,7 @@ App Review is likely to accept. When in doubt, keep the original.
 
 | Changed | Where |
 |---|---|
-| Everything about Apple | Apple Park is Cupertino Circuit, with its own signs and exhibits. Cook is Baker, with his own lines. ONE MORE THING on Datacenter Dash. |
+| Everything about Apple | Apple Park is Cupertino Circuit, with its own signs and exhibits. It stays in track selection but never appears in the opening demo, menu rotation, or automatic Time Trial shortcut. Cook is Baker, with his own lines. ONE MORE THING on Datacenter Dash. |
 | The racers' names | Everywhere a name shows: the roster, the robots on Singularity Speedway, two boards on Burning Circuit, and the few lines that only work with a real name |
 | Companies' logos | The portraits, the drivers' marks, the flame on Besos's rocket, and on Mars Colony the letter on the headquarters and the chatbot's picture |
 | WeWork Memorial's name | WeWere Memorial, on its signs, in the announcer's line, and on its leaderboard |

@@ -282,18 +282,19 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
   if (hasApp && kind !== 'inapp' && kind !== 'prompt') { if (room) waiting(); else haveIt(); } else main();
   return true;
 }
-/** On the title, in a phone browser: the sheet, once per visit and for every room link, opened on what fits this
-    player (install steps, or "open the app" when they seem to have it). True if it will open. */
-export function autoInstall({ room = null, onPlay, when = () => true }) {
+/** On the title, in a phone browser: the sheet, once per visit and for every room link. A shortcut can
+    leave the title either before or after the installation check finishes. Cancel only this title's sheet. */
+export function autoInstall({ room = null, onPlay }) {
   const c = installContext(), kind = installOffer();
-  if (!kind || !(c.coarse || c.forced)) return false;
+  if (!kind || !(c.coarse || c.forced)) return;
   const asked = new URLSearchParams(location.search).get('get') === 'app';   // the website's "Get the app" link
   let seen = false; try { seen = sessionStorage.getItem(SEEN_KEY) === '1'; sessionStorage.setItem(SEEN_KEY, '1'); } catch { /* private mode */ }
-  if (seen && !room && !asked) return false;
+  if (seen && !room && !asked) return;
   // a link: give this browser its player now, so a game installed from here (which copies its cookies) is the same player
   if (room) server('POST', '/api/session').catch(() => {});
-  likelyHasApp().then(hasApp => { if (!overlay && when()) openInstall(null, { room, onPlay, hasApp }); });
-  return true;
+  let closed = false;
+  likelyHasApp().then(hasApp => { if (!closed && !overlay) openInstall(null, { room, onPlay, hasApp }); });
+  return () => { closed = true; if (onDone === onPlay) closeSheet(); };
 }
 async function promptInstall(room) {
   const e = deferredPrompt; if (!e) return;

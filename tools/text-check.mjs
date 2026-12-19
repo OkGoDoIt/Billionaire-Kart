@@ -474,7 +474,7 @@ async function screens() {
     await ctx.addInitScript(() => { try { sessionStorage.setItem('bk-sheet-seen', '1'); } catch { /* no storage */ } });
     const page = await ctx.newPage(); page.on('pageerror', e => { bad++; console.log(`FAIL ${place.name}: page error: ${e.message}`); });
     await page.goto(`http://${LOCAL}/?q=low${place.name === 'touch' ? '&install=ios' : ''}`, { waitUntil: 'load' });   // a phone's browser, which offers the app
-    await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'), null, { timeout: 120000 });
+    await page.waitForFunction(() => ['title', 'main'].includes(window.BK?.app?.menus?.screen?.spec.name) && !document.getElementById('boot'), null, { timeout: 120000 });
     const known = await page.evaluate(fillWithLongest);
     const list = known.screens.filter(n => (only ? only.some(o => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1)))) : true)
       && !(place.name !== 'touch' && /^(install|gasPedal)/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard/.test(n)));

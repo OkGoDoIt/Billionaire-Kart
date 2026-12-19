@@ -42,7 +42,14 @@
 .fine { position: absolute; bottom: calc(var(--u) * 2 + var(--safe-b)); font-size: calc(var(--u) * 1.5); opacity: 0.75; text-shadow: 0 1px 3px #000; }
 
 /* main menu */
-.screen-main { justify-content: center; justify-content: safe center; align-items: flex-start; padding-left: calc(var(--u) * 8 + var(--safe-l)); background: linear-gradient(90deg, rgba(11,13,32,0.72), rgba(11,13,32,0.25) 55%, rgba(11,13,32,0)); }
+@property --menu-shade { syntax: '<number>'; inherits: false; initial-value: 1; }
+.screen-main { justify-content: center; justify-content: safe center; align-items: flex-start; padding-left: calc(var(--u) * 8 + var(--safe-l)); background: linear-gradient(90deg, rgba(11,13,32,calc(.72 * var(--menu-shade, 1))), rgba(11,13,32,calc(.25 * var(--menu-shade, 1))) 55%, rgba(11,13,32,0)); }
+.screen-main.from-title, .screen-main.from-title .logo-main span { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .screen-main.from-title { animation: shade-in .4s ease-out; }
+  @keyframes shade-in { from { --menu-shade: 0; } to { --menu-shade: 1; } }
+  .screen-main.from-title .main-nav { animation: menu-in .36s ease-out .06s backwards; }
+}
 .main-nav { display: flex; flex: none; flex-direction: column; gap: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 2.4); width: calc(var(--u) * 42); }
 .main-nav .btn { width: 100%; min-height: 44px; }
 .main-nav .btn.small { min-height: 44px; justify-content: center; }

@@ -305,7 +305,10 @@ try {
     }, [BASE.slice(0, -1), shell]);
     await page.context().grantPermissions(['local-network-access'], { origin: APP }).catch(() => {});   // Chrome asks before a page of a public address talks to this machine
     page.on('console', m => { if (m.type() === 'error') console.log(`     ${name}: ${m.text()}`); });
-    await page.goto(APP + '/'); await enterTitle(page); await screen(page, 'main');
+    // Both a frozen store game with a timed title and a current app reveal Main on their own.
+    await page.goto(APP + '/');
+    await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main' && !document.getElementById('boot'), null, { timeout: 60000 });
+    page.loads = 0;
     await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 20000 });
     await press(page, 'Online');
     return page;

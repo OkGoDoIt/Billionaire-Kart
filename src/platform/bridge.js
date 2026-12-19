@@ -24,11 +24,13 @@ const SLOW = { 'share.open': 600000, 'invite.open': 600000, 'media.saveImage': 6
 let nextId = 0;
 const pending = new Map();          // id -> { resolve, timer }
 const handlers = new Map();         // event name -> Set of functions
-/* Events that come before anything listens for them, kept and handed in order to the first listener: links while the game is
+/* Events that come before anything listens for them, kept and handed in order to the first listener: the initial controller list, links while the game is
    still booting (src/platform/links.js starts once the title is up; contract amendment 10), and the name and the ways to
    invite of a game service that signs in before the player goes online (src/platform/rooms.js). */
-const kept = new Map([['link.open', []], ['identity.changed', []], ['invites.changed', []]]);
+const kept = new Map([['link.open', []], ['pads.changed', []], ['identity.changed', []], ['invites.changed', []]]);
 const KEPT_MAX = 32;
+// A native link can be waiting before the module that routes it has loaded.
+export const linkWaiting = () => kept.get('link.open').length > 0;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const err = (code, message) => ({ ok: false, error: { code, message } });

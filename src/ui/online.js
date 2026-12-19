@@ -684,7 +684,7 @@ export class Online {
     const end = state => {
       if (gone()) return;
       this.updating = false; this.move = null; this.setPill(null);
-      this.leaveRoom(); this.conn?.close(); this.conn = null; this.state = state; this.progress = null;
+      this.leaveRoom(); this.conn?.close(); this.conn = null; this.state = state; this.progress = null; this.setPresence(null);
       if (this.inRace()) this.toScene(() => this.show('online')); else this.show('online');
     };
     // a kept version that cannot be had: no reason to miss a race with strangers, so on to one without it. A friend's
@@ -704,7 +704,7 @@ export class Online {
     this.move = this.room && !here && this.conn?.ready ? move : null;
     if (this.room) this.setPill('Updating the game…', true);
     const hub = () => {   // how far it is
-      this.state = 'updating'; this.progress = null; this.setPill(null);
+      this.state = 'updating'; this.progress = null; this.setPill(null); this.setPresence(null);
       // (called off while the wipe closes: the room that we are still in)
       if (this.inRace()) this.toScene(() => { if (this.room && !this.updating) this.route(this.room); else this.show('online'); }); else if (this.menus.screen?.spec.name === 'online') this.refreshHub(); else this.show('online');
     };

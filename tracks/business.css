@@ -199,7 +199,7 @@
   .cove .tape-feed, .cove > header span { font-size: 12px; gap: 7px; }
   .cove header:not(.story header), .tube > header { gap: 9px; }
   .cove .orderbook { font-size: 13px; }
-  .business main .btn.go { font-size: 17px; padding: 9px 13px 6px; }
+  .business main .btn.map-jump { font-size: 17px; padding: 9px 13px 6px; }
   .district-pair,.district .survey > div, .district .stub, .staff, .rooms, .pass-ticket { grid-template-columns: 1fr; }
   .district .survey small { grid-column: auto; }
   .district .utility { gap: 4px; }
@@ -229,7 +229,7 @@
   .cove > header img { width: 34px; }
   .cove h1 { font-size: 23px; }
   .cove .markets .orderbook div { grid-template-columns: auto auto 1fr; }
-  .business main .btn.go { padding-inline: 9px; }
+  .business main .btn.map-jump { padding-inline: 9px; }
   .cove .tape-feed :nth-child(3) { display: none; }
   .credential strong { font-size: 13px; }
 }

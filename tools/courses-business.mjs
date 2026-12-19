@@ -25,14 +25,14 @@ const rug = `<div class="rug">
 ${tab('rug','Pull the rug')}<p role="status">The contract is between a rug and a speedboat.</p></div>`;
 
 function exchange(ctx) {
-  const { t, story, map, notes, clip, play, poster } = ctx;
+  const { t, story, map, notes, clip, route, poster } = ctx;
   const prices = [270,242,260,230,178,212,183,191,158,122,148,109,79,88,48,137,111,235,201,219,254,234,251,267,249,280,278,290,288,292];
   const candles = prices.slice(1).map((p,i) => {
     const prev = prices[i], x = 21 + i * 20;
     return `<g stroke="${p < prev ? '#42f9b8' : '#ff526d'}"><path d="M${x} ${prev}V${p}" stroke-width="13"/><path d="M${x} ${Math.min(p,prev)-14}V${Math.max(p,prev)+13}" stroke-width="2"/></g>`;
   }).join('');
   return `<div class="cove">
-<header><img src="/assets/tracks/crypto-cove/mint.webp" alt="" width="72" height="72"><div><h1>${t.name}</h1><span>SPOT · $COVE</span></div>${play}</header>
+<header><img src="/assets/tracks/crypto-cove/mint.webp" alt="" width="72" height="72"><div><h1>${t.name}</h1><span>SPOT · $COVE</span></div>${route}</header>
 <div class="tape-feed"><b>● &nbsp;Markets open</b><span>$COVE <em>−99%</em></span><span>$YACHT <b>+1</b></span><span>$RUG <em>pulled</em></span><span>$CEO &nbsp; last seen typing…</span></div>
 <div class="markets">
 <section class="token"><h2>Proof of reserves</h2>${ctx.flyby}<p>One inflatable dog. An independent auditor kicked it twice and confirmed it was full of something.</p><p class="offline">Auditor’s disclosure · I’m his cousin.</p></section>
@@ -74,12 +74,12 @@ const hearing = `<div class="public-comment">
 ${tab('comment','Read the district’s reply')}<p role="status"></p></div></div>`;
 
 function water(ctx) {
-  const { t, story, map, notes, clip, play, poster } = ctx;
+  const { t, story, map, notes, clip, route, poster } = ctx;
   const pine = (x,y,s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 0l-17 33h9l-15 26h18v15H5V59h18L8 33h9Z"/>`;
   return `<div class="district">
 <header><div class="utility"><svg viewBox="0 0 80 86" aria-hidden="true"><path d="M40 0Q7 34 7 52a33 33 0 0 0 66 0Q73 34 40 0Z" fill="#0884a3"/><path d="M12 52Q26 40 40 52T68 52M17 64Q28 54 40 64T63 64" stroke="white" stroke-width="5" fill="none"/></svg>
 <b>Valley Water<br>District</b></div><div class="due">Balance due<strong>$0.00</strong><span>Corporate rate</span></div></header>
-<div class="customer"><div><span>Water service statement · Account 000000009</span><h1>${t.name}</h1><p>Training Hall 9, DeepThirst Campus</p></div>${play}</div>
+<div class="customer"><div><span>Water service statement · Account 000000009</span><h1>${t.name}</h1><p>Training Hall 9, DeepThirst Campus</p></div>${route}</div>
 <div class="district-pair"><div>${ctx.flyby}<small>Parcel 09 · Before</small></div><div class="basin">
 <div class="usage"><b>Lake remaining</b><strong>100%</strong></div>
 <svg viewBox="0 0 900 282" role="img" aria-label="The reservoir below Training Hall 9. Summarizing the bill draws down the water.">
@@ -125,10 +125,10 @@ const neon = `<div class="repair">
 ${tab('repair','Put it back')}<p role="status"></p></div>`;
 
 function intranet(ctx) {
-  const { t, story, map, notes, clip, play, poster, flyby } = ctx;
+  const { t, story, map, notes, clip, route, poster, flyby } = ctx;
   const bars = Array.from({length:34},(_,i)=>`<rect x="${i*5+5}" width="${[1,4,3,2,1,3,2][i%7]}" height="25"/>`).join('');
   return `<div class="workspace">
-<header><span>we<span>worked.</span></span><p>Company directory &nbsp; / &nbsp; 1 active user</p>${play}</header>
+<header><span>we<span>worked.</span></span><p>Company directory &nbsp; / &nbsp; 1 active user</p>${route}</header>
 <div class="staff">
 <aside>
 <div class="credential"><div class="cord"></div>
@@ -167,9 +167,9 @@ ${tab('snail','Start time trial')}<p role="status">Both competitors have had a f
 </g></svg></section>`;
 
 function transit(ctx) {
-  const { t, story, map, notes, clip, play, poster, flyby } = ctx;
+  const { t, story, map, notes, clip, route, poster, flyby } = ctx;
   return `<div class="tube">
-<header><span>GP</span><div><h1>${t.name}</h1><p>Local service via Casino Station</p></div>${play}</header>
+<header><span>GP</span><div><h1>${t.name}</h1><p>Local service via Casino Station</p></div>${route}</header>
 <div class="bulletin"><b>Service alert</b><span>Robotaxi stopped at Casino Station. It’s waiting for the other robotaxi to wave it through.</span></div>
 <div class="tunnel-pair"><section class="platform">${flyby}
 <div class="led"><span>Next departure</span><b>2 min</b></div>

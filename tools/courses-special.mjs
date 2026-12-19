@@ -1,10 +1,10 @@
 // Five self-contained publications. The race data, and only the race data,
 // comes from the guide builder. All the graphics here are drawn for the site.
 const cone = `<svg viewBox="0 0 164 154" aria-hidden="true"><ellipse cx="83" cy="131" rx="77" ry="15" fill="#080e3a" opacity=".2"/><path d="M23 100H134L158 121V135H6V121Z" fill="#1e2237" stroke="#111" stroke-width="4"/><path d="M37 111L74 12Q81 1 90 12L127 111Q79 126 37 111Z" fill="#ff612e" stroke="#111" stroke-width="4"/><path d="M59 59L68 34Q82 38 97 34L105 59Q82 63 59 59M45 94L52 76Q83 81 112 76L119 94Q81 102 45 94Z" fill="white"/></svg>`;
-const venture = ({ t, flyby, play, story, clip, notes, map, poster, next }) => `
+const venture = ({ t, flyby, route, story, clip, notes, map, poster, next }) => `
 <section class="fund">
   <div class="round"><b>↗ SERIES A</b><span>Confidential. Please go viral.</span><span>01 / 03</span></div>
-  <div class="fund-cover"><div><h1>Silicon <br>Valley <br><em>Circuit</em></h1><p>We’re raising $40 million to do left turns at scale.</p>${play}</div>
+  <div class="fund-cover"><div><h1>Silicon <br>Valley <br><em>Circuit</em></h1><p>We’re raising $40 million to do left turns at scale.</p>${route}</div>
   <div class="slides">${flyby}
     <div class="pivot-box">
       <div aria-live="polite"><span id="pitch-stage">Pre-seed · 0 customers</span><h2>Uber for <s>pets</s> scooters.</h2><p>The scooters walk your dog. Neither of them comes back.</p></div>
@@ -45,12 +45,12 @@ const desktopIcons = [
   ['Recycle Bin', '#recycle', '<path d="M7 9H40L36 42H12Z" fill="#ebf7ff"/><path d="M6 6H42V12H6Z" fill="#9edbea"/><path d="M18 24l5-7 5 7M31 25l2 7h-7M21 32h-7l3-6" fill="none" stroke="#2d9c41" stroke-width="4"/>'],
   ['Mines', '#mines', '<path d="M23 1V45M1 23H45M7 7L39 39M7 39L39 7" stroke="#172330" stroke-width="4"/><circle cx="23" cy="23" r="16" fill="#212839"/><circle cx="17" cy="17" r="5" fill="white"/>'],
 ];
-const desktop = ({ flyby, play, story, clip, notes, map, poster, next }) => `
+const desktop = ({ flyby, route, story, clip, notes, map, poster, next }) => `
 <section class="xp">
  <div class="xp-screen">${flyby}
  <nav>${desktopIcons.map(([title, href, shape]) => `<a href="${href}"><svg viewBox="0 0 46 46" aria-hidden="true">${shape}</svg>${title}</a>`).join('')}</nav>
  <h1>Bliss Hills</h1></div>
- <div class="taskbar">${play}<a href="#ticket">Help and Support</a><a href="#screensaver">Media Player</a><span>4:04 PM</span></div>
+ <div class="taskbar">${route}<a href="#ticket">Help and Support</a><a href="#screensaver">Media Player</a><span>4:04 PM</span></div>
 </section>
 <div class="xp-files">
  <div class="xp-win" id="machine"><h2>My Kart Properties</h2>
@@ -74,9 +74,9 @@ const desktop = ({ flyby, play, story, clip, notes, map, poster, next }) => `
 ${next}`;
 
 const capitol = `<svg class="rotunda" viewBox="0 0 300 150" aria-hidden="true" fill="currentColor"><path d="M10 143h280v5H10zm12-7h256v5H22zm3-38h250v6H25zm38-7h174l-87-30zm24-26h126v5H87zm9-6q11-32 44-37V12h6V4h8v8h6v10q34 5 44 37z"/><g stroke="currentColor" fill="none" stroke-width="6"><path d="${Array.from({length:20},(_,i)=>`M${36+12*i} 105v29`).join('')}"/></g><path d="M114 56q6-23 29-31M137 56l9-30m9 1 6 29m-2-28q20 7 24 28" fill="none" stroke="#fff9e9" stroke-width="3"/></svg>`;
-const paper = ({ play, flyby, notes, map, clip, story, poster, next }) => `
+const paper = ({ route, flyby, notes, map, clip, story, poster, next }) => `
 <div class="newsprint">
-  <header class="banner"><div class="station">${capitol}<span>C-SPIN<small>Public access for the 1%</small></span></div><h1>Capitol Hill Climb</h1>${play}</header>
+  <header class="banner"><div class="station">${capitol}<span>C-SPIN<small>Public access for the 1%</small></span></div><h1>Capitol Hill Climb</h1>${route}</header>
   <article class="scoop">
     <div class="air">${flyby}<b class="rec">● REPLAY</b><span class="chan">CH. 3</span></div>
     <div class="tally"><b>House vote 404</b><h2>Should Congress<br>get a speed limit?</h2>
@@ -110,12 +110,12 @@ const paper = ({ play, flyby, notes, map, clip, story, poster, next }) => `
   <div>${poster}<small>Save today’s front page ↑</small></div></section>
 </div>${next}`;
 
-const cosmos = ({ flyby, play, notes, map, clip, story, poster, next }) => `
+const cosmos = ({ flyby, route, notes, map, clip, story, poster, next }) => `
 <section class="orbit">
   ${flyby}
   <div class="countdown"><span>AGI estimated arrival</span><output id="forecast">2 years</output><button id="predict" hidden>Check progress ↻</button></div>
   <h1>Singularity<br><em>Speedway</em></h1>
-  <p>One small step for man. Seven fingers on the steering wheel.</p>${play}
+  <p>One small step for man. Seven fingers on the steering wheel.</p>${route}
 </section>
 <section class="labs">
   <div class="maximizer">
@@ -138,10 +138,11 @@ const cosmos = ({ flyby, play, notes, map, clip, story, poster, next }) => `
 <div>${poster}<a href="model-card.txt">Read our model card ↗</a></div></div>${next}`;
 
 const wheels = `<svg viewBox="0 0 360 180" role="img" aria-label="A set of four highly polished tiny caster wheels"><defs><linearGradient id="titanium" x2=".75" y2="1"><stop stop-color="#5f6878"/><stop offset=".33" stop-color="white"/><stop offset=".58" stop-color="#9ea5ae"/><stop offset=".86" stop-color="#eceff1"/><stop offset="1" stop-color="#485463"/></linearGradient></defs>${[0,1,2,3].map((i)=>`<g transform="translate(${i*84} ${i%2===0?0:16})"><ellipse cx="54" cy="146" rx="38" ry="7" opacity=".12"/><rect x="44" y="11" width="18" height="52" rx="7" fill="url(#titanium)"/><circle cx="46" cy="109" r="34" fill="#17171a"/><circle cx="55" cy="109" r="34" fill="#27272c"/><circle cx="55" cy="109" r="24" fill="url(#titanium)"/><path fill="url(#titanium)" d="M29 41h48l-7 66a16 16 0 1 1-32 0Z"/><circle cx="54" cy="108" r="8" fill="#747985"/></g>`).join('')}</svg>`;
-const store = ({ flyby, play, notes, map, clip, story, poster, next }) => `
+const store = ({ flyby, route, notes, map, clip, story, poster, next }) => `
 <div class="park">
- <div class="shop-nav"><b>Park</b><a href="#compare">Compare corners</a><a href="#accessories">Accessories</a>${play}</div>
+ <div class="shop-nav"><b>Park</b><a href="#compare">Compare corners</a><a href="#accessories">Accessories</a>${route}</div>
  <section class="unbox"><h1>Apple Park</h1><h2>It’s a loop.<br>We call it an ecosystem.</h2>
+ <p class="courage">Removing the exit took <strong>courage.</strong></p>
  ${flyby}<p>Three floors. Three separate invoices. And a revolutionary new way to leave the building through the roof.</p></section>
  <section id="compare">
    <div>${story}</div>
@@ -156,6 +157,42 @@ const store = ({ flyby, play, notes, map, clip, story, poster, next }) => `
     <label><input type="checkbox" value="19"> Cloth for looking at it <b>$19</b></label>
     <label><input type="checkbox" value="49"> Cloth compatibility adapter <b>$49</b></label>
     <output aria-live="polite">$0</output><p>The box is included.</p></div>
+ </section>
+ <section class="park-tracking">
+   <div>
+     <h2>Privacy.<br>Right on track.</h2>
+     <p>Let this kart track you across laps and turns owned by other companies?</p>
+     <button id="ask-kart" hidden>Ask Kart Not to Track</button>
+     <output role="status"></output>
+   </div>
+   <div class="park-ring" aria-hidden="true">
+     <svg viewBox="0 0 460 240" fill="none">
+       <ellipse cx="230" cy="129" rx="178" ry="72" stroke="#3e424d" stroke-width="56"/>
+       <ellipse cx="230" cy="112" rx="178" ry="72" stroke="url(#ring-silver)" stroke-width="62"/>
+       <ellipse cx="230" cy="112" rx="178" ry="72" stroke="#30323a" stroke-width="44"/>
+       <ellipse cx="230" cy="112" rx="178" ry="72" stroke="#fff" stroke-width="3" stroke-dasharray="13 10"/>
+       <path d="M230 162v44" stroke="#fff" stroke-width="16" stroke-dasharray="7 7"/>
+       <path d="M246 169v37" stroke="#fff" stroke-width="16" stroke-dasharray="7 7"/>
+       <defs><linearGradient id="ring-silver"><stop stop-color="#787c83"/><stop offset=".25" stop-color="#fff"/><stop offset=".8" stop-color="#8e929f"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+     </svg>
+     <img src="/assets/site/kart-cook.webp" loading="lazy" alt="">
+   </div>
+ </section>
+ <section class="lap-review">
+   <div class="review">
+     <h2>Lap Review</h2>
+     <div role="status">
+       <strong>Rejected</strong>
+       <p>Your lap contains a link to an outside road. Please remove the exit and resubmit.</p>
+     </div>
+     <button id="resubmit" hidden>Remove exit and resubmit</button>
+   </div>
+   <div class="commission">
+     <h2>You earned 10 coins.<br>Here are 7.</h2>
+     <div class="ten" aria-hidden="true">${Array.from({length:10}, () => '<i>$</i>').join('')}</div>
+     <div class="split"><span>You</span><span>App Store</span></div>
+     <p>We take a 30% commission. The other 70% is yours to spend on the exit.</p>
+   </div>
  </section>
  <section class="levels"><h2>Getting around.</h2><div>${notes}${map}</div></section>
  <section class="one-more"><h2>One more thing.</h2><p>We put a free album in your garage. To remove it, simply remove your garage.</p>${poster}<a href="poster.jpg" download="park.jpg">Save the poster for free ↗</a></section>

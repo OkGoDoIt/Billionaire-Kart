@@ -1,4 +1,14 @@
+import { warm } from '../src/site/warm.js';
+
 const find = selector => document.querySelector(selector);
+
+const play = find('.mast .btn');
+const course = play.dataset.race;
+const prepare = () => warm(course);
+for (const event of ['pointerenter', 'pointerdown', 'focus']) play.addEventListener(event, prepare, { once: true });
+// Give the opening picture priority. Only the selected course is needed.
+if (document.visibilityState === 'visible') setTimeout(prepare, 1200);
+else document.addEventListener('visibilitychange', prepare, { once: true });
 
 const send = find('.send');
 const url = find('link[rel="canonical"]').href;

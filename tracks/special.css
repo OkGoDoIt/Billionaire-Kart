@@ -178,12 +178,11 @@
 /* The world's thinnest race guide. */
 .guides.is-keynote { background:#fff; color:#111114; }
 .is-keynote .mast .logo { background:#0b1026; border-radius:12px; padding:8px 5px; --ls:3.6px; }
-.is-keynote .mast .send { background:#ececef; color:#111; border:0; }
 .is-keynote .mast a { text-decoration-color:currentColor; }
 .is-keynote .fine { color:#45454d; }
 .park { font: 500 19px/1.38 -apple-system, BlinkMacSystemFont, Arial, sans-serif; letter-spacing:-.02em; }
 .park h1,.park h2,.park h3 { font-family:inherit; font-weight:650; letter-spacing:-.048em; }
-.shop-nav { position:sticky; top:0; z-index:3; border-block:1px solid #cfcfd5; background:#fffe; display:flex; justify-content:flex-end; gap:26px; align-items:center; padding:9px 0; }
+.shop-nav { position:sticky; top:0; z-index:3; border-block:1px solid #cfcfd5; background:#fff; display:flex; justify-content:flex-end; gap:26px; align-items:center; padding:9px 0; }
 .shop-nav b { margin-right:auto; font-size:24px; }
 .shop-nav a { text-decoration:none; font-size:15px; }
 .shop-nav .btn { font:500 16px Arial; min-height:40px; border-radius:28px; border:0; background:#0067c7; color:white; box-shadow:none; padding:8px 18px; }
@@ -317,3 +316,47 @@
   #accessories { padding:22px 14px; }
 }
 @media(prefers-reduced-motion:reduce) { .lobby .doors { transition:none; } }
+
+/* The keynote and its product demos */
+.unbox .courage { margin: -12px auto 22px; font-size: clamp(17px, 1.8vw, 24px); }
+.courage strong { color: #17171a; }
+.park-tracking, .lap-review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin-top: 24px; }
+.park-tracking { padding: 6% 5%; align-items: center; color: #fff; border-radius: 32px; background: radial-gradient(ellipse at 71% 95%, #263859, #06080d 63%); }
+.park-tracking h2, .lap-review h2 { font-size: clamp(34px, 4.2vw, 62px); line-height: 1.03; }
+.park-tracking p, .lap-review p { margin-block: 18px; text-wrap: pretty; }
+.park-tracking output { display: block; margin-top: 16px; min-height: 2.8em; color: #b6deff; }
+.park-ring { position: relative; }
+.park-ring svg { width: 100%; display: block; }
+.park-ring img { display: block; position: absolute; width: 41%; right: 14%; bottom: 18%; filter: drop-shadow(0 8px 6px #0007); }
+.park-tracking.untracked svg { opacity: 0; }
+.park-tracking.untracked img { transform: translate(-36%, 28%) rotate(-30deg); }
+.park-tracking button, .lap-review button { background: #0067cb; color: #fff; border: none; border-radius: 28px; padding: 12px 20px; font-size: 17px; font-weight: 500; min-height: 44px; }
+.park-tracking button { background: #fff; color: #11111a; }
+.park-tracking button:hover, .lap-review button:hover { filter: brightness(.93); }
+.lap-review > div { background: #f5f5f7; display: flex; flex-direction: column; align-items: start; padding: clamp(22px, 4vw, 56px); border-radius: 32px; }
+.lap-review h2 { font-size: clamp(31px, 3.4vw, 51px); }
+.review strong { display: inline-flex; align-items: center; gap: 9px; margin-top: 22px; color: #ad212a; }
+.review strong::before { content: ""; width: 12px; height: 12px; background: currentColor; border-radius: 50%; }
+.review.approved strong { color: #137448; }
+.review button { margin-top: auto; }
+.commission p { margin-bottom: 0; }
+.ten, .split { width: 100%; display: flex; gap: 1%; }
+.ten { margin-top: 30px; }
+.ten i { color: #73400a; flex: 1; font: 700 clamp(15px, 2vw, 28px)/1 Arial,sans-serif; display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 2px #f5b32b, 0 2px #b87413; background: linear-gradient(150deg,#fff7ab,#ffbe29); }
+.ten i:nth-last-child(-n+3) { background: linear-gradient(150deg,#c5eaff,#80bffe); color: #004488; box-shadow: inset 0 0 0 2px #6aa9ef, 0 2px #4174b2; }
+.split { margin-top: 14px; font-size: 14px; color: #6e4b00; text-align: center; font-weight: 600; }
+.split span { flex: 7; border-top: 2px solid; padding-top: 7px; }
+.split span + span { flex: 3; color: #035cba; }
+@media (max-width: 870px) {
+  .park-tracking, .lap-review { grid-template-columns: minmax(0,1fr); }
+  .park-tracking { padding: 28px 22px; gap: 4px; }
+  .park-ring { grid-row: 1; width: min(100%, 360px); margin-inline: auto; }
+  .park-tracking output:empty { display: none; }
+  .park-tracking h2 { margin-top: 18px; }
+  .unbox .courage { margin-top: -5px; margin-bottom: 18px; }
+  .split { font-size: clamp(13px, 4vw, 16px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .park-ring svg { transition: opacity .32s; }
+  .park-ring img { transition: transform .5s .12s cubic-bezier(.3, .04, .3, 1.5); }
+}

@@ -41,7 +41,7 @@ const stories = {
   transit: e => `<div class="line-sign"><b>T</b><span>Local service</span></div>${heading(e)}${lines(e)}
     <div class="train" aria-hidden="true">${kart('elon')}${kart('larrysergey')}${kart('zuck')}</div>${footer('Increase capacity')}`,
   keynote: e => `${heading(e)}
-    <div class="podium">${kart('cook')}<span>Designed in a circle.</span></div>
+    <div class="charge-stand">${kart('cook')}<span>Designed in a circle.</span></div>
     ${lines(e)}${footer('Charge your kart')}`,
 };
 export function story(t, design) {

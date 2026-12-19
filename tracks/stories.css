@@ -171,9 +171,9 @@
 /* Apple Park • product launch */
 .story.keynote { background: radial-gradient(ellipse at top,#303a53,#070911 62%); color: #fff; --accent-ink: #c5e1ff; --action: #fff; border-color: #515b73; text-align: center; }
 .story.keynote h2 { font: 650 clamp(34px,8cqi,56px)/1 var(--body); letter-spacing: -.035em; }
-.story .podium { display: grid; justify-items: center; gap: 10px; padding-bottom: 18px; color: #c5e1ff; }
-.story .podium img { width: 56%; max-height: 230px; }
-.story.keynote.acted .podium img { transform: rotate(180deg); }
+.story .charge-stand { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding-bottom: 18px; color: #c5e1ff; }
+.story .charge-stand img { width: 56%; max-height: 230px; }
+.story.keynote.acted .charge-stand img { transform: rotate(180deg); }
 .story.keynote .twist { justify-content: center; }
 @container (max-width: 340px) {
   .story .ticker { grid-template-columns: 1fr; }

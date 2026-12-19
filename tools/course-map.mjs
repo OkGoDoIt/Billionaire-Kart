@@ -36,7 +36,7 @@ export function courseMap(t, notes) {
     const offset = notes[i][3] ?? 0;
     return `<g transform="translate(${x} ${y + offset})"><circle r="20"/><text y="8" text-anchor="middle">${i + 1}</text></g>`;
   }).join('');
-  const svg = `<svg class="road" viewBox="-28 -28 466 320" role="img" aria-label="${t.name} course map. ${notes.map(([, n], i) => (i + 1) + '. ' + n).join('. ')}">
+  const svg = `<svg id="route" class="road" viewBox="-28 -28 466 320" role="img" aria-label="${t.name} course map. ${notes.map(([, n], i) => (i + 1) + '. ' + n).join('. ')}">
 <path d="${route}"/><path d="${route}" class="line"/>${dots}</svg>`;
   const text = Array.from({ length: 17 }, () => new Array(53).fill(' '));
   function plot(p, char) {

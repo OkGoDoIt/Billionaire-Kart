@@ -1,5 +1,5 @@
 // Four decidedly unreliable publications. The racing notes and maps come from the game.
-const port = ({ flyby, play, map, notes, story, clip, poster, next }) => `
+const port = ({ flyby, route, map, notes, story, clip, poster, next }) => `
 <div class="gazette">
   <div class="gaz-top"><span>Offshore edition</span><span>Public record • Private island</span><span>Price $1 plus tax*</span></div>
   <div class="gaz-name">
@@ -14,7 +14,7 @@ const port = ({ flyby, play, map, notes, story, clip, poster, next }) => `
       <div class="gaz-flash">The marina files</div>
       <h2>Local man owns no boats.<br><em>All three are his.</em></h2>
       <p>“I’m as shocked as you are,” he told reporters from his fourth boat.</p>
-      ${play}
+      ${route}
     </div>
     <figure>${flyby}<figcaption>The vessels, left to right, belong to nobody, nobody, and a mailbox in Delaware.</figcaption></figure>
   </div>
@@ -69,7 +69,7 @@ const port = ({ flyby, play, map, notes, story, clip, poster, next }) => `
   </div>
 </div>${next}`;
 
-const peak = ({ flyby, play, map, notes, story, clip, poster, next }) => `
+const peak = ({ flyby, route, map, notes, story, clip, poster, next }) => `
 <div class="forum">
   <div class="forum-opener">
     <div class="forum-wordmark"><b>World<br>Economic<br>Ski Forum</b><span>Annual meeting<br>Delegate program</span></div>
@@ -82,7 +82,7 @@ const peak = ({ flyby, play, map, notes, story, clip, poster, next }) => `
       <g fill="none" stroke="#fc4936" stroke-width="4"><path d="M141 188L330 89L513 55"/><path d="M330 89V180M314 91H346M217 148V166M434 69V88"/></g>
       <g fill="#fc4936"><rect x="200" y="163" width="34" height="24" rx="6"/><rect x="417" y="85" width="34" height="24" rx="6"/></g>
     </svg>
-    <div class="forum-theme"><h2>Making the future accessible to everyone on this list.</h2>${play}</div>
+    <div class="forum-theme"><h2>Making the future accessible to everyone on this list.</h2>${route}</div>
   </div>
   <div class="forum-strip"><b>70 m summit</b><b>2 switchbacks</b><b>1% attendance</b></div>
   <section class="forum-session">
@@ -126,7 +126,7 @@ const peak = ({ flyby, play, map, notes, story, clip, poster, next }) => `
 </div>${next}`;
 
 const sun = Array.from({length: 36}, (_, i) => `<path d="M0 -84l-5 -10 5 -${i % 2 ? 10 : 24} 5 ${i % 2 ? 10 : 24}Z" transform="rotate(${10 * i})"/>`).join('');
-const dust = ({ flyby, play, map, notes, story, clip, poster, next }) => `
+const dust = ({ flyby, route, map, notes, story, clip, poster, next }) => `
 <div class="playa">
   <div class="playa-poster">
     <div class="playa-promoter">✴ Camp Disrupt presents ✴</div>
@@ -142,7 +142,7 @@ const dust = ({ flyby, play, map, notes, story, clip, poster, next }) => `
           <path fill="#fff0c4" d="M-11 44L2 25L12 44Q0 51 -11 44"/>
         </svg>
         <b>No money.<br>No phones.<br>No refunds.</b>
-        ${play}
+        ${route}
       </div>
     </div>
     <div class="playa-headliners">
@@ -189,7 +189,7 @@ const dust = ({ flyby, play, map, notes, story, clip, poster, next }) => `
   <div class="playa-bootleg"><div><span>Merch tent</span><h2>Steal this poster</h2><p>Leave no trace. The private jet will come back for the second refrigerator.</p></div>${poster}</div>
 </div>${next}`;
 
-const mars = ({ flyby, play, map, notes, story, clip, poster, next }) => `
+const mars = ({ flyby, route, map, notes, story, clip, poster, next }) => `
 <div class="habitat">
   <div class="hab-head">
     <span><svg viewBox="0 0 62 54" aria-hidden="true"><path fill="currentColor" d="M0 27L31 1L62 27H54V52H37V33H25V52H8V27Z"/><circle cx="31" cy="20" r="6" fill="white"/></svg>Crater<span>Realty</span></span>
@@ -202,7 +202,7 @@ const mars = ({ flyby, play, map, notes, story, clip, poster, next }) => `
       <h1>Mars Colony</h1>
       <strong>$49,999</strong><p>1 bed • 1 bath • 0 atmosphere</p>
       <p>1 Launchpad Lane, Crater View</p>
-      ${play}
+      ${route}
       <a href="#interior">See floor plan ↓</a>
     </div>
   </div>

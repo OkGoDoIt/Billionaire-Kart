@@ -14,6 +14,8 @@ This is a guide to what’s in the game, including details meant for people who 
 
 ## Apple Park
 
+The website opens by removing the exit in an act of courage. Ask Kart Not to Track takes away the road itself. Lap Review rejects the exit and then rejects its absence. Appeal for approval and see how ten coins become seven. These are interactive parodies of the race’s toll gate, barricades, and privacy signs. They do not request permissions, send a submission, or change the player’s coins.
+
 **Three floors. Three different invoices.** The [lap counter](../src/tracks/apple-park.js#L475) tracks three stages of one continuous trip. You start on the Visitor Floor, climb the stairs into the Design Gallery, and take an emergency exit onto the Solar Roof. A fourth lap is offered for sale at the finish. Try to get a refund.
 
 ### Visitor Floor

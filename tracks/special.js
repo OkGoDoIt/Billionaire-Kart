@@ -121,3 +121,25 @@ if ($('.basket')) $('.basket').onchange = () => {
     [true, 'The box is included.'],
   ].find(([applies]) => applies)[1];
 };
+
+action('#ask-kart', () => {
+  const untracked = $('.park-tracking').classList.toggle('untracked');
+  $('#ask-kart').textContent = untracked ? 'Put the track back' : 'Ask Kart Not to Track';
+  $('.park-tracking output').textContent = untracked
+    ? 'We’ve removed the track. Good luck with the next corner.'
+    : 'We knew you’d be back. We saw you coming.';
+});
+
+const reviews = [
+  ['Rejected', 'We couldn’t exit the track during testing. Please provide a working exit.', 'Appeal'],
+  ['Approved', 'Thank you for making the exit an in-app purchase.', 'Submit another lap'],
+  ['Rejected', 'Your lap contains a link to an outside road. Please remove the exit and resubmit.', 'Remove exit and resubmit'],
+];
+let review = 0;
+action('#resubmit', () => {
+  const [label, message, button] = reviews[review++ % reviews.length];
+  $('.review').classList.toggle('approved', label === 'Approved');
+  $('.review strong').textContent = label;
+  $('.review p').textContent = message;
+  $('#resubmit').textContent = button;
+});

@@ -774,10 +774,11 @@ export function playerScreen(M, {id,locked}) {
   const head = M.header(p.name, [p.tag, cupTitle(f)].filter(Boolean).join(' · '));
   const actions = h('div', {class:'pr-actions'});
   const el = h('div', {class:'private-screen'}, head, actions);
-  const portrait = h('img', {alt:'', draggable:'false'}), title = h('strong');
-  const racer = locked ? h('div', {class:'pr-driver'}) :
-    M.btn('Change racer', () => chooseMember(M, p, id), {cls:'pr-driver', def:true, command:'changeRacer'});
-  racer.prepend(portrait, title);
+  const portrait = h('img', {alt:'', draggable:'false'});
+  const racer = locked ? h('div', {class:'pr-driver'}, h('strong')) :
+    M.btn('Change racer', () => chooseMember(M, p, id), {cls:'pr-driver', def:true, command:'changeRacer', sub:' '});
+  const title = racer.querySelector(locked ? 'strong' : '.btn-sub');
+  racer.prepend(portrait);
   const rename = M.btn('Change name', () => M.open('privateName', {seat, key:r && !main ? local : null, tag:p.tag}),
     {cls:'c1', icon:icon('edit'), command:'roomName'});
   const controls = M.btn('Change controls', () => M.open('privateInputs', {change:local}),

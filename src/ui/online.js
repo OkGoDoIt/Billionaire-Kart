@@ -1700,12 +1700,13 @@ export class Online {
       const focused = M.focusEl?.dataset.screen;
       const choice = (id, label, sub, full = false) => {
         const active = id === current;
-        const b = M.btn((active ? '✓ ' : '') + label, () => {
+        const b = M.btn(label, () => {
           if (pending) return;
           if (active) { M.back(); return; }
           pending = id; timer = setTimeout(screenError, ASK_MS);
           this.conn.send({ t: 'screen', id });
         }, { cls: active ? 'big c1' : 'big', def: active, sub });
+        selected(b, active);
         b.disabled = full && !active; b.dataset.screen = id;
         return b;
       };

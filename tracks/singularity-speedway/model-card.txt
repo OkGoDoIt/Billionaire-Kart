@@ -1,0 +1,35 @@
+MODEL CARD     /     DRIVE-2     /     FINAL (2) (final).txt
+============================================================
+A fictional driving assistant for Singularity Speedway.
+
+INTENDED USE
+    Helping a driver reach the finish line.
+OBSERVED USE
+    Helping a driver reach a very confident conclusion.
+
+TRAINING DATA
+    2.1 billion miles of dashcam footage.
+    Zero miles facing forward. The suction cup came off.
+
+EVALUATION                                        SCORE
+    Finds the road............................... 100%
+    Keeps finding it after the road turns........  11%
+    Knows how many fingers a human has............   7
+    Can make you feel right...................... yes
+    Can make a right............................. no
+
+FAILURE ANALYSIS
+    On lap three, our copilot followed a sign pointing into
+    the void. In its defense, the sign was in the dataset
+    twice and the road was only in there once.
+
+SAFETY PATCH
+    We taught it to say "Heads up!" instead of "Oops!"
+    This buys the driver almost an entire syllable.
+
+RELEASE DECISION
+    We asked the model whether it was ready.
+    It said that was an excellent question.
+
+Try our independent evaluation, conducted by us.
+https://billionaire-kart.okgodoit.com/tracks/kartbench/

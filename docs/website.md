@@ -6,8 +6,11 @@ The page at https://billionaire-kart.okgodoit.com/ is a website about the game. 
 |---|---|
 | `/` | `home.html`, the front page. Written by `tools/gen-home.mjs`, styled by `styles/site.css` and `styles/home.css`, with films and live numbers from `src/site/home.js`. |
 | `/play` | `index.html`, the game. |
+| `/tracks/`, `/tracks/<id>/` | The track directory and individual guides, written by `tools/gen-guides.mjs`. |
+| `/tracks/kartbench/` | A playable joke about self-driving karts and a traffic cone. |
+| `/t/<id>/` | The short race link, which opens the driver picker on that track. |
 | `/?room=`, `/?c=`, `/?track=`, and the game's other links | The game, as before. The list is in `ops/nginx/billionaire-kart.conf`, `Program.cs` (the development server), and the first script in `home.html`. |
-| `/privacy/`, `/support/` | Plain pages, written by hand. The apps and the store listings link to exactly these. Every sentence of the privacy policy has to match what the code does: change them together. |
+| `/privacy/`, `/support/` | Plain pages, written by hand. The apps and the store listings link to exactly these. Flag any privacy concerns to Roger. Only change the policy with his explicit approval of that specific edit. |
 
 The front page only knows about the game what the game's own lists say. **After changing a racer, a track, a cup, or an item, run `node tools/gen-home.mjs`** and commit `home.html`, `sitemap.xml`, and `llms.txt`. `tools/home-check.mjs` fails until you do.
 
@@ -15,13 +18,29 @@ The front page only knows about the game what the game's own lists say. **After 
 
 The landing page and chat previews use the same lines from `tools/track-copy.mjs`. After editing them, run `node tools/gen-home.mjs` and `node tools/gen-track-pages.mjs`. The game supplies the opening jokes. Extra punchlines stay on the web.
 
-Each track’s Share button sends its own `/t/<id>/` link or copies it when native sharing is unavailable. Regular links go to the driver picker. Keep these redirects out of the sitemap. Only index pages with content of their own. Check the [website media list](site-media.md) when gameplay or artwork changes.
+Each track’s Share button sends its own `/t/<id>/` link or copies it when native sharing is unavailable. The title opens the guide. Race it opens the driver picker. Sharing from the guide itself sends the guide with its own illustrated poster. Keep these redirects out of the sitemap. Only index pages with content of their own. Check the [website media list](site-media.md) when gameplay or artwork changes.
 
 Tracks outside the cups go under **Bonus tracks**, with the gold star and a sky-blue heading. Use the same 16:9 previews and grid as the cups. The mystery box follows the last playable track, beside it when a column is free or below a completed row. It announces more tracks, so it has no play button or race link. When every track belongs to a cup, the section disappears.
 
 Keep the full portrait visible down to the badge or pendant. The outlines in `src/ui/portrait-clips.js` follow the 320 × 320 source portraits. Update the matching outline when replacing a portrait. On hover or keyboard focus, the portrait grows straight up from its bottom center, past the top edge. The border glows in the racer's color. Keep the kart, name, and stats still.
 
 Hover over an item to play its effect. Press the badge to replay it with a mouse, keyboard, or touch. Keep the item name and description in place. The checkers, cup emblems, and mystery box move once as they come into view. With reduced motion, keep the color and focus cues and leave the art still.
+
+## Track guides
+
+The game logo, small driver in a kart, and Race now link identify the game. Let the rest of the page belong to the setting. Each publication has its own layout, artwork, and interactions. Use the joke inventories to find the in-game references and the website’s additions.
+
+| Courses | Inventory | Page source |
+| --- | --- | --- |
+| Silicon Valley, Bliss Hills, Capitol Hill, Singularity, and Apple Park | [Roadside jokes](course-jokes-special.md) | [Special editions](../tools/courses-special.mjs) |
+| Crypto Cove, Datacenter Dash, WeWork, and Boring Tunnel | [Commercial breaks](course-jokes-business.md) | [Business pages](../tools/courses-business.mjs) |
+| International Waters, Davos, Burning Circuit, and Mars Colony | [Travel notes](course-jokes-resorts.md) | [Travel pages](../tools/courses-resorts.mjs) |
+
+When a track changes, check `tools/course-data.mjs` against the actual road and update the numbered directions. The map and `tracks/pit-wall.txt` use those control points. Check that the numbers are legible in both. Update `tools/course-editorial.mjs` for headlines and `tools/course-stories.mjs` for the interactive illustrations. The matching CSS and JS live in `tracks/`.
+
+Run `node tools/gen-guides.mjs` after editing the sources. Also run `node tools/gen-home.mjs` for changes to the topic, catalog, or sitemap. Commit the generated pages and text. For pictures, films, and posters see [the media checklist](site-media.md). The game’s offline bundle excludes the whole `tracks/` directory.
+
+`node tools/home-check.mjs` checks the generated output, opens a guide from the front page on a phone, and checks the selected race and the reduced-motion fallback. Inspect each affected guide on phone, tablet, and desktop. Try the joke, the video controls, the share link, and Race now.
 
 ## A game already on someone's Home Screen
 

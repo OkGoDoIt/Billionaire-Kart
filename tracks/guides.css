@@ -1,0 +1,74 @@
+@import url("stories.css");
+
+.guides { --gutter: clamp(14px, 4.2vw, 68px); color: var(--paper); font-weight: 500; line-height: 1.42; background: radial-gradient(ellipse 120% 900px at 66% 0, var(--shade, #23468d), #111d45 66%, #0b1026); }
+.guides [hidden] { display: none !important; }
+.guides :where(button, input, label) { cursor: pointer; }
+.guides button { font: inherit; }
+.guides :is(a, button, input):focus-visible { outline: 4px solid white; box-shadow: 0 0 0 7px var(--ink); outline-offset: 0; }
+.mast, .guides main, .fine { max-width: 1240px; width: calc(100% - 2 * var(--gutter) - var(--safe-l) - var(--safe-r)); margin-inline: auto; }
+.mast, .mast nav, .fine, .send, .calls, .cupmark, .next-guide { display: flex; align-items: center; gap: 14px; }
+.mast { justify-content: space-between; min-height: 90px; padding-block: calc(13px + var(--safe-t)) 17px; }
+.mast .logo { --ls: 4.8px; }
+.game-brand { display: flex; align-items: center; gap: 15px; }
+.game-brand img { max-width: 76px; height: 56px; object-fit: contain; }
+@media (max-width: 760px) {
+  .game-brand { gap: 8px; }
+  .game-brand img { width: 57px; height: 48px; }
+}
+@media (max-width: 360px) {
+  .mast .game-brand .logo { --ls: 3.2px; }
+  .game-brand { gap: 5px; }
+  .game-brand img { width: 43px; height: 40px; }
+}
+.mast nav { position: relative; gap: clamp(12px, 2vw, 28px); font-weight: 600; }
+.mast nav a:not(.btn) { padding-block: 12px; text-decoration-thickness: 2px; text-decoration-color: var(--accent, var(--mint)); }
+.end-links { display: flex; position: relative; margin: 26px auto 0; align-items: center; justify-content: center; gap: 20px; }
+.end-links .send { display: inline-flex; gap: 7px; min-height: 48px; align-items: center; justify-content: center; background: none; border: none; color: inherit; font-weight: 600; font-size: 16px; }
+.end-links .send:hover span { text-decoration: underline; }
+.end-links .copied { position: absolute; top: 100%; font-size: 16px; }
+.guides .road { scroll-margin-block-start: clamp(40px, 13vh, 126px); }
+.guides .btn { padding: 14px 22px 10px; font-size: clamp(19px, 2vw, 25px); }
+.guides .btn:hover { filter: brightness(1.07); transform: translateY(-2px); }
+.guides .btn:active { box-shadow: var(--button-bevel); transform: translateY(4px); }
+.calls { flex-wrap: wrap; }
+.fine { justify-content: center; flex-wrap: wrap; gap: 12px 26px; padding-block: 36px calc(var(--safe-b) + 44px); font-size: 16px; color: var(--muted); }
+.fine a { padding-block: 7px; }
+
+/* Playback, the map, and the link out are shared across the different publications. */
+.guides .flyby { position: relative; aspect-ratio: 16 / 9; overflow: hidden; isolation: isolate; }
+.flyby .vista, .flyby video { position: absolute; inset: 0; display: block; height: 100%; width: 100%; object-fit: cover; }
+.flyby video { opacity: 0; transition: opacity 850ms ease-out; }
+.flyby.started video { opacity: 1; }
+.flyby .fly-control { z-index: 3; width: 44px; height: 44px; background: #080f26d9; color: white; border: 2px solid #fff; border-radius: 50%; position: absolute; inset: auto 14px 14px auto; padding: 0; display: grid; place-items: center; }
+.fly-control::after { content: ""; width: 0; height: 0; border: 9px solid transparent; border-left: 14px solid; border-right: none; margin-left: 3px; }
+.playing .fly-control::after { width: 6px; height: 17px; border: 0; border-inline: 5px solid; margin: 0; }
+.race-video, .poster, .poster img { width: 100%; display: block; height: auto; }
+.race-video { aspect-ratio: 16/9; background: var(--ink); }
+.road { width: 100%; max-height: 345px; display: block; margin-inline: auto; margin-block: 12px; }
+.road path { stroke: #071029; fill: none; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+.road .line { stroke-width: 6; stroke: var(--accent); }
+.road circle { fill: var(--gold); stroke: #071029; stroke-width: 4; }
+.road text { fill: #071029; font: 700 26px var(--body); }
+.next-guide { padding: 16px; background: var(--surface); border: 2px solid var(--rim); color: white; text-decoration: none; border-radius: 19px; gap: clamp(14px, 2.5vw, 32px); margin-top: 46px; }
+.next-guide:hover { border-color: var(--accent); }
+.next-guide img { width: clamp(75px, 16vw, 180px); height: auto; border-radius: 10px; }
+.next-guide span { font: 500 16px var(--body); color: var(--muted); }
+.next-guide b { display: block; font: clamp(21px, 3vw, 40px)/1.12 var(--display); color: white; padding-top: 6px; }
+.next-guide strong { margin-left: auto; font-size: clamp(25px, 4vw, 44px); color: var(--mint); }
+@media (max-width: 610px) {
+  .mast { min-height: 76px; }
+  .mast .logo { --ls: 3.7px; }
+  .mast nav { font-size: 16px; }
+  .guides .mast .btn { padding: 10px 13px 6px; font-size: 18px; min-height: 44px; border-radius: 14px; }
+  .mast nav { gap: 10px; }
+  .game-brand img { width: clamp(36px, 12vw, 56px); }
+  .game-brand { gap: 4px; }
+  .guides .btn { font-size: 18px; padding: 12px 15px 8px; }
+  .next-guide { padding: 10px; }
+  .fine { gap: 4px 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .flyby video { transition: none; } }
+@media (max-width: 370px) {
+  .guides .mast .btn { padding-inline: 8px; font-size: 16px; }
+  .mast nav { font-size: 14px; gap: 7px; }
+}

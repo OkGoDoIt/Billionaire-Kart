@@ -6,7 +6,9 @@ const slow = () => { const c = navigator.connection; return !!c && (c.saveData |
 const TYPES = { js: 'script', css: 'style', woff2: 'font', webp: 'image', png: 'image' };
 // asked for this way, Chrome and its relatives use a file without asking the server about it again. The others ask, and are told that nothing changed
 const prefetches = (() => { try { return document.createElement('link').relList.supports('prefetch'); } catch { return false; } })();
-function get(path) {
+// The same module runs at / and /tracks/<course>/.
+function get(file) {
+  const path = '/' + file;
   // WebKit cancels outstanding fetches as the page closes. Let warm's catch
   // stop the next batch before it requests portraits or tracks from a detached page.
   if (!prefetches) return fetch(path, { priority: 'low', credentials: 'same-origin' }).then(r => r.arrayBuffer());
@@ -17,20 +19,22 @@ function get(path) {
     document.head.append(link);
   });
 }
-const list = () => new Promise((res, rej) => document.head.append(Object.assign(document.createElement('script'), { src: 'offline-shell.js', onload: () => res(SHELL), onerror: rej })));   // eslint-disable-line no-undef
+const list = () => new Promise((res, rej) => document.head.append(Object.assign(document.createElement('script'), { src: '/offline-shell.js', onload: () => res(SHELL), onerror: rej })));   // eslint-disable-line no-undef
 
 let begun = null;
 /** Starts the fetching, once. Resolves when all of it is in. */
-export function warm() {
+export function warm(course) {
   return begun ||= slow() ? Promise.resolve() : (async () => {
     const all = await list(), tracks = all.map(p => /^src\/tracks\/(.+)\.js$/.exec(p)?.[1]).filter(Boolean);
     // the title shows one track, picked at random: picked here, its files can be among the first. index.html reads this
-    const track = tracks[Math.floor(Math.random() * tracks.length)];
+    const guide = tracks.includes(course);
+    const track = guide ? course : tracks[Math.floor(Math.random() * tracks.length)];
     try { sessionStorage.setItem('bk-next-track', track); } catch { /* the game picks its own */ }
     const others = p => /^src\/(tracks\/|models\/props-)/.test(p) && p !== `src/tracks/${track}.js` && !p.startsWith(`src/models/props-${track}`);
     const faces = Object.keys(FACES), backdrop = (document.body.dataset.backdrops || '').split(' ').includes(track) ? [`assets/backdrops/${track}.webp`] : [];
-    await Promise.all(['play', ...all.filter(p => p !== 'index.html' && !others(p))].map(get));
+    const entry = guide ? 'play?race=' + track : 'play';
+    await Promise.all([entry, ...all.filter(p => p !== 'index.html' && !others(p))].map(get));
     await Promise.all([...faces.map(f => FACES[f].img), ...faces.filter(f => !f.endsWith('2')).map(f => `assets/portraits/${f}.webp`), ...backdrop].map(get));
-    await Promise.all(all.filter(others).map(get));
+    if (!guide) await Promise.all(all.filter(others).map(get));
   })().catch(() => {});   // the game loads as it always did
 }

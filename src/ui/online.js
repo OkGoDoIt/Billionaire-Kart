@@ -378,7 +378,8 @@ export class Online {
     const clearName = () => P.communicationRestricted || (this.app.save.nameTouched && !this.app.save.roomName);
     let conn;
     try {
-      conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
+      conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, racing: () => this.raceVisible(),
+        to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
     } catch {
       this.unreachable(attempt, 'failed', 'socket');
       return;
@@ -888,6 +889,9 @@ export class Online {
 
   /** An online race is on screen (racing, or finished with its results over it). */
   inRace() { const s = this.app.session; return !!(s?.net && !this.app.attract); }
+
+  /** A broken socket interrupts play here. A hidden page, results, and a planned update can wait. */
+  raceVisible() { return !document.hidden && !this.bye && !this.updating && this.room?.phase === 'race' && this.inRace(); }
 
   /** Shows an online screen with the hub (and the main menu) behind it, so Back walks out the way the player came in. */
   show(name, params = {}) {

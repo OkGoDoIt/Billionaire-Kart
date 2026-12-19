@@ -116,6 +116,9 @@ try {
   });
   assert(!/BCDF|Synthetic failure/.test(JSON.stringify(reports())), 'no error values or room codes in reports');
   assert(reports().every(r => r.build === sha), 'report build is the commit of the script that ran');
+  const loss = reports().find(r => r.kind === 'Online').props;
+  assert(Number.isInteger(loss.code_no) && loss.code_no >= 1000 && loss.code_no < 5000 && typeof loss.clean === 'boolean' && loss.timeout === false,
+    'a WebSocket close retains its status separately from a client timeout');
   await page.waitForFunction(() => BK.app.online.conn.ready && window.__recovery.frames >= 2);
   const recovery = await page.evaluate(() => window.__recovery);
   assert.equal(recovery.uploads, 1, 'recovery used the batched race upload once');
@@ -217,12 +220,22 @@ try {
   };
   await admin.goto(base + '/admin/problems');
   await checkNav(false);
-  const id = (await summary()).problems.find(p => p.kind === 'Crash').id;
+  const { problems } = await summary();
+  const id = problems.find(p => p.kind === 'Crash').id;
   const detail = base + '/admin/problem?id=' + id + '&tests=true';
+  const online = problems.find(p => p.kind === 'Online').id;
   // The reports above are entirely synthetic. No screenshots of live records.
   for (const [width, height, colorScheme] of [[390, 844, 'light'], [820, 1180, 'dark'], [1280, 900, 'light']]) {
     await admin.setViewportSize({ width, height });
     await admin.emulateMedia({ colorScheme });
+    await admin.goto(base + '/admin/problem?id=' + online + '&tests=true');
+    await admin.locator('#report').waitFor();
+    assert((await admin.locator('.facts-list').innerText()).includes(String(loss.code_no)), 'the connection report shows the socket code');
+    assert(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'online report overflows at width ' + width);
+    if (shots) {
+      mkdirSync(shots, { recursive: true });
+      await admin.screenshot({ path: join(shots, 'online-' + width + '.png'), fullPage: true });
+    }
     await admin.goto(base + '/admin/problems?tests=true');
     for (const name of ['problems', 'detail']) {
       if (name === 'detail') await admin.locator('a.problem[href*="id=' + id + '&"]').click();

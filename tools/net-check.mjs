@@ -143,7 +143,8 @@ class Device {
     this.world = world; this.id = id; this.idx = idx; this.frozen = false; this.hidden = false; this.held = [];
     this.offset = 1000 * (idx + 1) * 7.3 + 123.4;    // its own clock, unrelated to the server's
     const w = world; this.rng = makeRng(31 + idx * 17); this.gone = null; this.sockets = 0;
-    this.conn = new Conn({ transport: () => this._socket(), clock: () => w.sched.t + this.offset, schedule: (fn, ms) => w.sched.after(ms, () => this._deliver(fn)) });
+    this.conn = new Conn({ transport: () => this._socket(), clock: () => w.sched.t + this.offset, schedule: (fn, ms) => w.sched.after(ms, () => this._deliver(fn)),
+      racing: () => !this.hidden && w.room.phase === 'race' });
     // a page that comes in during the race builds it from the room it is sent, as the game does
     if (comesIn) { const off = this.conn.on('room', m => { off(); this._load(m.room); }); } else this._load(JSON.parse(JSON.stringify(w.relay.room)));
   }
@@ -554,6 +555,22 @@ function watch(dev, slots, from) {
 function checkAway() {
   const START = COUNTDOWN_STEPS + 25 * 60;
   const all = [0, 1, 2, 3, 4, 5, 6, 7], kartsOf = { A: [0, 1, 2, 3, 4, 5, 6], B: [7] };
+  // Two brief socket resets during the same race (#591). Opening and greeting alone take 360 ms on this link.
+  {
+    const w = new World({ trackId: 'singularity-speedway', latency: 120, jitter: 0, slots: field() });
+    const { B } = w.dev, times = [];
+    w.runTo(START);
+    for (let i = 0; i < 2; i++) {
+      const at = w.sched.t;
+      B.cut('refused'); B.mend();
+      w.run(2000, () => B.conn.ready);
+      times.push(w.sched.t - at);
+      w.run(12000);
+    }
+    const slot = w.room.race.slots[7];
+    result(times.every(t => t < 500) && B.sockets === 3 && slot.moves === 4 && slot.owner === 'B' && B.net.mine.has(7),
+      'away: two brief resets on Singularity Speedway each restore the same driver on the first retry', times.join(' ms, ') + ' ms');
+  }
   for (const [who, id, seer] of [['guest', 'B', 'A'], ['host', 'A', 'B']]) for (const [what, go, back, latency = 80] of [
     ['reloads, back after 7 s', w => w.reload(id, 7000), () => {}],
     ['is hidden for 13 s', w => w.dev[id].hide(), w => w.dev[id].show()],
@@ -753,6 +770,8 @@ function checkConn() {
       else if (!silent) sched.after(80, () => this.onmessage?.(JSON.stringify({ t: 'pong', c: m.c, now: sched.t })));
     } });
   const ok = new Conn({ transport: live, clearName: () => clearName, clock: () => sched.t, schedule });
+  let timeout;
+  ok.on('close', event => { timeout = event; });
   sched.until(sched.t + 40000);
   result(ok.ready && shut === 0, 'conn: a welcomed socket answering pings stays open', `ready ${ok.ready}, closed ${shut} times`);
   silent = true;
@@ -766,8 +785,44 @@ function checkConn() {
   silent = true; sched.until(sched.t + 17000);
   result(greetings.length === 2 && greetings[0].clearName === true && !('clearName' in greetings[1]),
     'conn: a held nickname can be cleared before rejoining, without clearing a later choice on reconnect');
-  result(ok.ready && t !== first && shut === 1, 'conn: a silent lobby socket reconnects even without race frames');
+  result(ok.ready && t !== first && shut === 1 && timeout?.timeout && timeout.code == null && timeout.clean == null,
+    'conn: a silent lobby socket reports a client timeout and reconnects even without race frames');
   ok.close();
+  // Run the browser wrapper too. Only the numeric code and flags may reach the close listeners.
+  const original = globalThis.WebSocket;
+  try {
+    const sockets = [], reports = [];
+    let racing = false, replaced = false;
+    globalThis.WebSocket = class {
+      constructor() { sockets.push(this); this.readyState = 1; }
+      send() {}
+      close() { this.readyState = 3; }
+    };
+    const mobile = Conn.open({ url: 'ws://localhost/ws', racing: () => racing, clock: () => sched.t, schedule });
+    mobile.on('close', event => reports.push(event));
+    mobile.on('replaced', () => { replaced = true; });
+    const welcome = () => sockets.at(-1).onmessage({ data: JSON.stringify({ t: 'welcome', you: 'A', now: sched.t }) });
+    const drop = (code = 1006, wasClean = false, reason = 'private') => sockets.at(-1).onclose({ code, wasClean, reason });
+    const wait = ms => sched.until(sched.t + ms);
+    welcome(); drop(); wait(399);
+    const held = sockets.length === 1;
+    wait(201);
+    result(held && sockets.length === 2, 'conn: a hidden race or lobby keeps the normal first wait');
+    racing = true; welcome(); drop(1001, true); wait(100);
+    result(sockets.length === 3 && reports[0].code === 1006 && reports[0].clean === false && reports[0].timeout === false &&
+      reports[1].code === 1001 && reports[1].clean && !JSON.stringify(reports).includes('private'),
+      'conn: visible race retries within 100 ms and distinguishes a clean close from an unclean one');
+    drop(); wait(650);
+    const backedOff = sockets.length === 3;
+    wait(550);
+    result(backedOff && sockets.length === 4 && reports.length === 2, 'conn: a failed retry backs off without reporting a second interruption');
+    welcome(); drop(); wait(399);
+    const cooled = sockets.length === 4;
+    wait(201);
+    result(cooled && sockets.length === 5, 'conn: a welcome followed by another quick loss does not accelerate another retry');
+    welcome(); drop(1000, true, 'replaced'); wait(15000);
+    result(replaced && sockets.length === 5 && reports.length === 3, 'conn: replacement on another page neither reconnects nor reports a loss');
+  } finally { globalThis.WebSocket = original; }
   // a page's clock stops while its device sleeps: the next pong puts the estimate right, whatever the best one before it said
   let slept = 0, link = 20;
   const timed = () => (t = { open: true, onopen: null, onmessage: null, onclose: null, close() {},

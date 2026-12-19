@@ -40,13 +40,13 @@ export function watchOnline(online) {
   if (!conn || watched.has(conn)) return;
   watched.add(conn);
   let lost = 0;
-  conn.on('close', () => {
-    if (online.conn !== conn || online.bye || online.updating || !online.inRace() || document.hidden) return;
+  conn.on('close', ({ code, clean, timeout }) => {
+    if (online.conn !== conn || !online.raceVisible()) return;
     lost = Date.now();
-    track('online_lost', { racing: true, state: online.room?.phase });
+    track('online_lost', { racing: true, state: online.room.phase, code_no: code, clean, timeout });
   });
   conn.on('welcome', () => {
-    if (lost && online.conn === conn) track('online_back', { after: Math.round((Date.now() - lost) / 1000), racing: online.inRace() });
+    if (lost && online.conn === conn) track('online_back', { after: (Date.now() - lost) / 1000, racing: online.inRace() });
     lost = 0;
   });
 }

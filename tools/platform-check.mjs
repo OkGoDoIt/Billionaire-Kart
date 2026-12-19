@@ -906,19 +906,21 @@ async function servicesCases() {
    app's address for it, and a stand-in WebSocket answers hello as the case says. */
 async function deviceCases() {
   const SITE = 'http://localhost:59999';   // nothing listens there; every answer below is made up
-  const fakes = ({ up = true, hello = 'welcome' } = {}) => async ctx => {
+  const fakes = ({ up = true, hello = 'welcome', firstSessionMs = 0 } = {}) => async ctx => {
+    if (firstSessionMs) await ctx.clock.install();
     await ctx.route(SITE + '/**', async r => {
       if (!up) return r.abort();
       const path = new URL(r.request().url()).pathname, cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
       (ctx.asked ||= []).push({ path, method: r.request().method(), headers: r.request().headers() });
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+      if (path === '/api/session' && firstSessionMs) { await ctx.clock.fastForward(firstSessionMs); firstSessionMs = 0; }
       const json = path === '/api/nearby' ? { rooms: [] } : path === '/healthz' ? { ok: true, protocol: 1, minProtocol: 1, race: 'bbbbbbbbbbbbbb' } : path === '/api/session' ? { id: '00000000-0000-0000-0000-000000000001', token: 'tok_new', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } : null;
       return json ? r.fulfill({ status: 200, headers: cors, json }) : r.fulfill({ status: 204, headers: cors });
     });
     await ctx.addInitScript(([site, reply]) => {
       window.__socks = [];
       window.WebSocket = class { constructor(url, protocols) { this.url = url; this.protocols = protocols; this.readyState = 0; this.sent = []; window.__socks.push(this); setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 20); }
-        send(d) { const m = JSON.parse(d); this.sent.push(m); if (m.t === 'hello') setTimeout(() => this.onmessage?.({ data: JSON.stringify(reply === 'old' ? { t: 'old', race: 'bbbbbbbbbbbbbb' } : reply === 'kept' ? { t: 'old', race: 'aaaaaaaaaaaaaa', at: '/v/aaaaaaaaaaaaaa/' } : { t: 'welcome', you: '00000000-0000-0000-0000-000000000001', now: 0 }) }), 20); }
+        send(d) { const m = JSON.parse(d); this.sent.push(m); if (m.t === 'hello' && reply !== 'silent') setTimeout(() => this.onmessage?.({ data: JSON.stringify(reply === 'old' ? { t: 'old', race: 'bbbbbbbbbbbbbb' } : reply === 'kept' ? { t: 'old', race: 'aaaaaaaaaaaaaa', at: '/v/aaaaaaaaaaaaaa/' } : { t: 'welcome', you: '00000000-0000-0000-0000-000000000001', now: 0 }) }), 20); }
         close() { this.readyState = 3; } };
     }, [SITE, hello]);
   };
@@ -947,6 +949,35 @@ async function deviceCases() {
     ok(!/statistics|Privacy|Support/i.test(rows) && await page.evaluate(() => /"billionaire-kart-tally"/.test(JSON.stringify(Object.keys(localStorage)))), 'every copy but the App Store\'s: statistics as before, with no switch');
     await clean(c, 'device copy online');
   }
+  {
+    // A slow session and then a silent socket. The original deadline also covers a second tap while loading.
+    const c = await open({ shell: device(), route: fakes({ hello: 'silent', firstSessionMs: 6000 }) });
+    const { page } = c;
+    const hello = i => page.waitForFunction(i => __socks[i]?.sent[0]?.t === 'hello', i);
+    const welcome = i => page.evaluate(i => __socks[i].onmessage({ data: JSON.stringify({ t: 'welcome', you: '00000000-0000-0000-0000-000000000001', now: 0 }) }), i);
+    await toMain(page);
+    await page.evaluate(() => { BK.app.goOnline({ go: 'join' }); BK.app.goOnline({ go: 'join' }); });
+    await hello(0);
+    ok(await page.evaluate(() => __socks.length === 1 && BK.app.online.state === 'connecting'), 'two quick taps share one connection while the session is loading');
+    await page.clock.fastForward(4100);
+    ok(await page.evaluate(() => __socks[0].readyState === 3 && !BK.app.online.conn && BK.app.online.state === 'failed'), 'one ten-second deadline covers the session and the welcome');
+    await page.keyboard.press('Enter');
+    await hello(1);
+    await welcome(0);
+    ok(await page.evaluate(() => BK.app.online.state === 'connecting'), 'a late welcome cannot take over a retry');
+    await welcome(1);
+    await page.clock.fastForward(11000);
+    ok(await page.evaluate(() => BK.app.online.state === 'ready' && BK.app.menus.screen.spec.name === 'onlineJoin'), 'retry keeps the destination and cancels the deadline on welcome');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => BK.app.goOnline());
+    await hello(2);
+    await page.keyboard.press('Escape');
+    await welcome(2);
+    await page.clock.fastForward(11000);
+    ok(await page.evaluate(() => __socks.length === 3 && __socks[2].readyState === 3 && BK.app.online.state === 'idle' && BK.app.menus.screen.spec.name === 'main'), 'Back closes the socket and cancels the deadline, even with a late reply');
+    await clean(c, 'connection deadline');
+  }
+  await privateCode(device, fakes);
   // an app that never says what the device is, and one from a later day with news this page does not know
   {
     const c = await open({ shell: device({ caps: ['store', 'links', 'updates', 'deviceInfo'], hold: ['device.info'] }), route: fakes({ up: false }) });
@@ -1134,6 +1165,45 @@ async function deviceCases() {
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'linkUnreachable');
     await clean(c, 'device copy offline');
   }
+}
+
+async function privateCode(device, fakes) {
+  // Build 2250 hit a version refusal while asking for a code. Closing Players
+  // to show an update used to cancel that update and leave an idle Online hub.
+  const c = await open({ phone: true, viewport: { width: 402, height: 874 },
+    shell: device({ store: 'appstore', caps: ['store', 'links'] }),
+    route: async ctx => { await ctx.clock.install(); await fakes({ hello: 'silent' })(ctx); } });
+  const { page } = c;
+  await toMain(page);
+  for (const sel of ['.main-nav .c1', '.card.cup', '.players-button']) await page.locator(sel).first().tap();
+  const reply = (i, m) => page.evaluate(([i, m]) => __socks[i].onmessage({ data: JSON.stringify(m) }), [i, m]);
+  const hello = i => page.waitForFunction(i => __socks[i]?.sent[0]?.t === 'hello', i);
+  const players = () => page.evaluate(() => {
+    const { menus, flow, online } = BK.app;
+    return menus.screen.spec.name === 'privateRoom' && flow.cup.id === window.__cup && !online.conn &&
+      !online.updating && !online.waitingForGroup && !online.openingGroup && !document.querySelector('.pr-foot .go').disabled;
+  });
+  await hello(0);
+  await page.evaluate(() => { window.__cup = BK.app.flow.cup.id; });
+  await reply(0, { t: 'old', race: 'bbbbbbbbbbbbbb' });
+  await page.clock.fastForward(11000);
+  ok(await players(), 'a version refusal keeps the cup and local controls in Players');
+  const again = () => page.getByRole('button', { name: 'Try again', exact: true }).tap({ timeout: 5000 });
+  const welcome = { t: 'welcome', you: 'm1', now: 0 };
+  await again(); await hello(1);
+  await reply(1, welcome);
+  await page.clock.fastForward(11000);
+  ok(await players(), 'a missing room code after welcome gives local players another try');
+  await again(); await hello(2);
+  await reply(2, welcome);
+  const request = await page.evaluate(() => __socks[2].sent.find(m => m.t === 'create'));
+  ok(request?.unified && request.rules.cup === await page.evaluate(() => window.__cup), 'Try again asks for the original cup on the new socket');
+  await reply(2, { t: 'room', room: { code: 'BCDF', phase: 'lobby', unified: true, host: 'm1', rules: request.rules,
+    members: [{ id: 'm1', screen: 'm1', connected: true, handle: { title: 0, number: 1 }, racer: request.racer }] } });
+  await page.clock.fastForward(11000);
+  ok(await page.evaluate(() => document.querySelector('.pr-code strong')?.textContent === 'BCDF' &&
+    BK.app.menus.screen.spec.name === 'privateRoom'), 'the new code stays on the same screen past the deadline');
+  await clean(c, 'private code retry');
 }
 
 /** Online is always on an app's main menu: from the first frame, in the same place, whatever the server does. Pressed while it

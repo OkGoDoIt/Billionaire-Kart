@@ -597,7 +597,12 @@ export class App {
     if (!opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
       await freshFiles(); location.reload(); return;
     }
-    try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
+    try {
+      if (!this.online) {
+        const { Online } = await import('../ui/online.js');
+        this.online ??= new Online(this);   // two taps while the module loads must share one socket
+      }
+    }
     catch {
       if (opts?.addPlayers) {
         // Keep the event and local controls intact if the invitation module

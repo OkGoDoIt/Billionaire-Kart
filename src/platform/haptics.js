@@ -132,11 +132,22 @@ export function padUsb(id) {
   return m ? `${m[1].padStart(4, '0')}:${m[2].padStart(4, '0')}`.toLowerCase() : '';
 }
 const STEAM = '28de:11ff';
+let controllersBlocked = false;
 /** The controllers the game reads, by their index: at most eight, with null where there is none. Steam gives a game a virtual
     controller for each real one, and both can show up: where the app says which are doubled (pads.changed 'hide'), one of the
     two is left out, and only while the other is there. */
 export function gamepads() {
-  const all = g?.navigator?.getGamepads?.() || globalThis.navigator?.getGamepads?.() || [], out = [];
+  // Some embedded browsers expose the API but block polling. The rest of
+  // the frame (including touch and keyboard input) must still run.
+  if (controllersBlocked) return [];
+  let all;
+  try { all = g?.navigator?.getGamepads?.() || globalThis.navigator?.getGamepads?.() || []; }
+  catch (error) {
+    if (error.name !== 'SecurityError') throw error;
+    controllersBlocked = true;
+    return [];
+  }
+  const out = [];
   for (let i = 0; i < Math.min(PADS, all.length); i++) out.push(all[i] && all[i].connected !== false ? all[i] : null);
   if (!doubled.size) return out;
   const ours = !doubled.has(STEAM), there = out.some(p => p && (padUsb(p.id) === STEAM) === ours);   // the ones that stay: Steam's, or the real ones

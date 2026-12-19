@@ -349,7 +349,8 @@ export class Input {
          (A confirms, B goes back). alt/alt2 stay on X/Y as before (nothing remaps them) */
       const now = { up: b(12) || gp.axes[1] < -0.6, down: b(13) || gp.axes[1] > 0.6, left: b(14) || gp.axes[0] < -0.6, right: b(15) || gp.axes[0] > 0.6, confirm: confirm.some(b), back: back.some(b), pause: !editor && has('pause'), reset: !editor && has('rescue'), alt: b(2), alt2: b(3) };
       // A trigger or shoulder button can be the first driving input on a hybrid device.
-      if (gp.buttons.some((button, j) => button.pressed && !prev.buttons?.[j])) { this.lastDevice = dev; notePad(); }
+      const pressed = gp.buttons.some((button, j) => button.pressed && !prev.buttons?.[j]);
+      if (pressed) { this.lastDevice = dev; notePad(); this.onAnyInput?.(); }
       this.padPrev[i] = { ...now, buttons: gp.buttons.map(button => button.pressed) };
       if (captured || editor?.exclusive()) {
         this.padRepeat[i] = 0.38; continue;
@@ -357,7 +358,11 @@ export class Input {
       let anyDir = false;
       for (const k in now) {
         if (editor !== this.padEditor || editor?.exclusive()) break;
-        if (now[k] && !prev[k]) { this.lastDevice = dev; notePad(); this.onAnyInput?.(); this._menu(k, dev); if (['up', 'down', 'left', 'right'].includes(k)) this.padRepeat[i] = 0.38; }
+        if (now[k] && !prev[k]) {
+          if (!pressed) { this.lastDevice = dev; notePad(); this.onAnyInput?.(); }
+          this._menu(k, dev);
+          if (['up', 'down', 'left', 'right'].includes(k)) this.padRepeat[i] = 0.38;
+        }
         if (now[k] && ['up', 'down', 'left', 'right'].includes(k)) anyDir = k;
       }
       if (anyDir) { this.padRepeat[i] -= dt; if (this.padRepeat[i] <= 0) { this.padRepeat[i] = 0.12; this._menu(anyDir, dev); } }
@@ -422,43 +427,56 @@ export class Input {
     if ((dev === 'any' || dev === 'touch') && this.touch.active && navigator.vibrate && strong > 0.5 && !has('haptics')) { try { navigator.vibrate(Math.min(60, ms / 3)); } catch { /* ignore */ } }
   }
 
-  /** Tilt steering. Must be called from a user gesture on iOS. Resolves to true when granted. */
-  async enableTilt() {
+  // A real sample means this page already has access. When returning from a
+  // guide, defer any request that needs a gesture to normal game controls.
+  async enableTilt({ sample, defer } = {}) {
     try {
       if (typeof DeviceOrientationEvent === 'undefined') return false;
-      if (typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false; }
+      if (!sample && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        if (defer || await DeviceOrientationEvent.requestPermission() !== 'granted') return false;
+      }
       if (!this._tiltBound) {
-        this._tiltBound = true;
-        addEventListener('deviceorientation', e => {
+        const read = e => {
           if (e.beta == null) return;
           this.tilt.available = true;
           const value = clamp(wheelAxis(e) / 28, -1, 1), now = performance.now();
           this._tiltHist.push({ t: now, v: value }); if (this._tiltHist.length > 30) this._tiltHist.shift();
           if (now < this._tiltHoldUntil) return;   // a flick just happened: it is not a steer
           this.tilt.value = value;
-        });
+        };
+        addEventListener('deviceorientation', read);
+        this._tiltBound = true;
+        if (sample) read(sample);
       }
       this.tilt.enabled = true; return true;
     } catch { return false; }
   }
   disableTilt() { this.tilt.enabled = false; this.tilt.value = 0; }
 
-  static motionSupported() { return typeof DeviceMotionEvent !== 'undefined'; }
+  static motionSupported() {
+    if (typeof DeviceMotionEvent === 'undefined') return false;
+    // Embedded browsers can expose the API but prohibit even listening.
+    const policy = globalThis.document?.permissionsPolicy || globalThis.document?.featurePolicy;
+    return !!shell || (policy?.allowsFeature?.('accelerometer') !== false && policy?.allowsFeature?.('gyroscope') !== false);
+  }
 
   /** Flick to trick. Where the browser asks first (iOS), it must be called from a tap unless already allowed this visit.
       Resolves to 'granted', 'denied', 'unavailable' (no motion API), or 'retry' (not asked from a tap). */
-  async enableMotion() {
+  async enableMotion({ sample, defer } = {}) {
     try {
       if (!Input.motionSupported()) return 'unavailable';
-      if (typeof DeviceMotionEvent.requestPermission === 'function') {   // iOS asks, and only from a tap; Chrome has it too and just says yes
+      if (!sample && typeof DeviceMotionEvent.requestPermission === 'function') {
+        if (defer) return 'retry';
         // ask for orientation in the same tap: iOS shares both under one permission, and tilt steering needs it too
         const asks = [DeviceMotionEvent.requestPermission()];
         if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') asks.push(DeviceOrientationEvent.requestPermission().catch(() => 'denied'));
         const [r] = await Promise.all(asks);
         if (r !== 'granted') return 'denied';
       }
-      if (!this._motionBound) { this._motionBound = true; addEventListener('devicemotion', e => this._onMotion(e)); }
-      this.motion.enabled = true; return 'granted';
+      if (!this._motionBound) { addEventListener('devicemotion', e => this._onMotion(e)); this._motionBound = true; }
+      this.motion.enabled = true;
+      if (sample) this._onMotion(sample);
+      return 'granted';
     } catch { return 'retry'; }   // NotAllowedError: not asked from a tap; ask again on the next one
   }
   disableMotion() { this.motion.enabled = false; }

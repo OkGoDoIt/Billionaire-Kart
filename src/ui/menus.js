@@ -1044,17 +1044,25 @@ export class Menus {
       const change = (d, symbol) => h('button', { 'data-f': true, 'aria-label': `${d < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`, onclick: () => set(S[key] + d * step) }, symbol);
       return h('div', { class: 'opt volume' }, h('span', {}, label, meter), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
     };
-    const cycle = (label, key, options) => {
-      const val = h('b', {}, options.find(o => o[0] === S[key])?.[1] || '');
-      const set = d => { const i = options.findIndex(o => o[0] === S[key]); const n = options[(i + d + options.length) % options.length]; S[key] = n[0]; val.textContent = n[1]; if (options === onoff) row.setAttribute('aria-pressed', String(n[0])); A.save.write(); A.applySettings(); A.audio?.ui('move'); };
+    const cycle = (label, key, options, values = S) => {
+      const val = h('b', {}, options.find(o => o[0] === values[key])?.[1] || '');
+      const set = d => {
+        const i = options.findIndex(o => o[0] === values[key]);
+        const [value, name] = options[(i + d + options.length) % options.length];
+        values[key] = value; val.textContent = name;
+        if (options === onoff) row.setAttribute('aria-pressed', String(value));
+        if (values === S) A.save.write();
+        A.applySettings(); A.audio?.ui('move');
+      };
       const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, val));
-      if (options === onoff) row.setAttribute('aria-pressed', String(S[key]));
+      if (options === onoff) row.setAttribute('aria-pressed', String(values[key]));
       row.addEventListener('adjust', e => set(e.detail)); return row;
     };
     // touch settings only where there is a touch screen (inside an app, the app says: never on a TV, a Deck only once touched)
     // and not while the phone's game plays on a TV, where a controller drives it; moving between the two redraws this screen
     const using = P.display.using, onoff = [[true, 'On'], [false, 'Off']], touch = touchHere();
     const session = A.attract ? null : A.session;
+    const guided = session?.config?.quick;
     const touchSteering = using !== 'external' && (session ? !!session.touch : hasTouchScreen());
     const pct = v => Math.round(v * 100) + '%';
     const offs = [];   // listeners to drop when Options closes
@@ -1083,7 +1091,7 @@ export class Menus {
     const keyRow = door('Keyboard', 'Keys…', 'keyboard'), padRow = door('Controller', 'Buttons…', 'pad');
     // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
     // only a controller has the plain switch, as everywhere else
-    const flicks = touch && Input.motionSupported() && !(A.input.motion.enabled && !A.input.motion.available);
+    const flicks = touch && Input.motionSupported() && (guided ? A.input.motion.available : !A.input.motion.enabled || A.input.motion.available);
     const tricksRow = flicks ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']]) : cycle('Automatic tricks', 'autoTrick', onoff);
     const live = () => {
       keyRow.hidden = !hasKeyboard(); padRow.hidden = !A.input.hasPad();
@@ -1131,8 +1139,10 @@ export class Menus {
       h('div', { class: 'opt-column' },
         group('wheel', 'Driving', keyRow, padRow,
           !session && !A.online?.room && A.canPair() && door('Phone controllers', 'Pair', 'phoneOptions'), vibRow, tricksRow,
-          session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
-          touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
+          guided ? cycle('Steering assist', 'guideAssist', onoff, session.config)
+            : session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
+          touch && cycle('Automatic accelerate', 'autoGo', onoff),
+          touch && (!guided || A.input.tilt.available) && cycle('Tilt to steer', 'tilt', onoff),
           touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
         group('info', 'Game', newVersionRow(A, offs), installRow(), store && statsRow(),
           // Only where there is something to delete, and not from a race's pause menu.
@@ -1465,7 +1475,8 @@ export class Menus {
       if (kind === 'touch') {
         // the gestures this player's settings actually use: automatic accelerate leaves the pedal thumb only braking and items;
         // tilt steering and flick to trick appear only when they are on (otherwise ramps trick by themselves)
-        const S = this.app.save.settings, whole = [S.tilt && 'Tilt to steer', this.app.flickChosen() && 'Flick off a ramp to trick'].filter(Boolean);
+        const S = this.app.save.settings, tilt = this.app.flow.quick ? this.app.input.tilt.enabled : S.tilt;
+        const whole = [tilt && 'Tilt to steer', this.app.flickChosen() && 'Flick off a ramp to trick'].filter(Boolean);
         const steer = ['Slide to steer', 'Tap to use an item'];
         const pedal = [!S.autoGo && 'Hold to accelerate', 'Pull down to brake', 'Flick up to use an item'].filter(Boolean);
         content.replaceChildren(h('div', { class: 'pad-diagram' },

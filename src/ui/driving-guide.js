@@ -10,9 +10,13 @@ import P from '../platform/platform.js';
 const USES_TO_LEARN = 3, MAX_SHOWS = 5, REST = 6;
 
 export class DrivingGuide {
-  constructor(hud, input, save, touch) {
+  constructor(hud, input, save, touch, guided = false) {
+    // Website races teach from the beginning without using up a returning
+    // player's hint budget or changing what the normal game has learned.
+    this.practice = guided ? {} : null;
     this.hud = hud; this.kart = hud.kart; this.input = input; this.save = save; this.touch = touch;
     this.card = document.createElement('div'); this.card.className = 'hint-card'; this.card.hidden = true;
+    if (guided) this.card.classList.add('guided');
     hud.root.append(this.card);
     this.shown = new Set(); this.active = ''; this.clock = 0; this.next = 0; this.restUntil = 0;
   }
@@ -57,7 +61,7 @@ export class DrivingGuide {
 
   lesson(skill, c) {
     const binding = skill === 'start' ? c.gas + ' ' + c.steer : skill === 'item' ? c.item : skill === 'trick' && c.trick ? c.trick : skill === 'turn' ? 'sideways' : c.drift;
-    const profile = this.save.data.drivingGuide[c.profile] ||= {};
+    const profile = (this.practice || this.save.data.drivingGuide)[c.profile] ||= {};
     if (profile[skill]?.binding !== binding) profile[skill] = { binding, uses: 0, shows: 0 };
     return profile[skill];
   }
@@ -66,7 +70,7 @@ export class DrivingGuide {
     const c = this.controls();
     if (!c) return;
     const lesson = this.lesson(skill, c);
-    if (lesson.uses < USES_TO_LEARN) { lesson.uses++; this.save.write(); }
+    if (lesson.uses < USES_TO_LEARN) { lesson.uses++; if (!this.practice) this.save.write(); }
     if (this.active === skill) this.hide();
   }
 
@@ -99,6 +103,13 @@ export class DrivingGuide {
     // a flick is explained by nothing but this (only a browser on an iPhone asks first, on a card), and without one the kart
     // no longer tricks: the first ramp teaches it, over any other lesson
     const upright = c.touch && !!this.touch && smallScreen() && innerWidth < innerHeight;
+    // Give someone reading the controls as long as they need. A false start
+    // or a change of controller can hide this card before they get moving.
+    if (this.practice && !this.launched) {
+      this.active = 'start';
+      this.draw('start', c);
+      return;
+    }
     if (!upright) this.shown.delete(c.profile + '/turn/sideways');   // turned upright again later in the race: it may say so again
     const flick = c.touch && ramp && !this.lesson('trick', c).shows;
     const candidates = flick ? [['trick', true]] : [
@@ -118,7 +129,7 @@ export class DrivingGuide {
       const lesson = this.lesson(skill, c);
       const key = c.profile + '/' + skill + '/' + lesson.binding;
       if (this.shown.has(key) || lesson.uses >= USES_TO_LEARN || lesson.shows >= MAX_SHOWS) continue;
-      lesson.shows++; this.save.write(); this.shown.add(key);
+      lesson.shows++; if (!this.practice) this.save.write(); this.shown.add(key);
       this.active = skill; this.until = this.clock + (skill === 'start' ? 7 : skill === 'turn' ? 5 : 3.4);
       this.draw(skill, c); break;
     }

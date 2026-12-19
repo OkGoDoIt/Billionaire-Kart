@@ -1,9 +1,10 @@
-import { warm } from '../src/site/warm.js';
+import { connectRaces, warm } from '../src/site/warm.js';
 
 const find = selector => document.querySelector(selector);
 
 const play = find('.mast .btn');
 const course = play.dataset.race;
+connectRaces();
 const prepare = () => warm(course);
 for (const event of ['pointerenter', 'pointerdown', 'focus']) play.addEventListener(event, prepare, { once: true });
 // Give the opening picture priority. Only the selected course is needed.

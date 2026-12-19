@@ -91,7 +91,7 @@ export async function likelyHasApp() {
   if (f) return new URLSearchParams(location.search).get('hasapp') === '1';
   try { if (Date.now() - +localStorage.getItem(APP_KEY) < APP_MS) return true; } catch { /* private mode */ }
   const checks = [
-    navigator.getInstalledRelatedApps?.().then(a => a.length > 0).catch(() => false),
+    navigator.getInstalledRelatedApps?.().then(a => a.some(app => app.platform === 'webapp')).catch(() => false),
     server('GET', '/api/app').then(r => r.ok ? r.json() : null).then(j => !!j?.app).catch(() => false),
   ].filter(Boolean);
   const any = new Promise(resolve => { let left = checks.length; if (!left) resolve(false); for (const c of checks) c.then(v => { if (v) resolve(true); else if (!--left) resolve(false); }); });
@@ -232,7 +232,7 @@ function onSheetKey(e) {
 
 /** The get-the-app sheet. room: a room link's code (the sheet is then that room's landing); onPlay: what
     "Play in Safari" (or closing) does. From a menu button, closing just returns to the menu. */
-export function openInstall(trigger = document.activeElement, { room = null, onPlay = null, hasApp = false } = {}) {
+export function openInstall(trigger = document.activeElement, { room = null, onPlay = null, hasApp = false, results = false } = {}) {
   const kind = installOffer();
   if (!kind) { onPlay?.(); return false; }
   track('install_open', { kind, room: !!room, has_app: !!hasApp });
@@ -241,7 +241,7 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
   opener?.classList.remove('focus');
   onDone = onPlay;
   const sheet = el('div', { class: 'install-sheet' });
-  const play = el('button', { class: 'btn install-play', onclick: () => { if (room) forgetRoom(); closeSheet(true); } }, `Play in ${browserName()}`);
+  const play = el('button', { class: 'btn install-play', onclick: () => { if (room) forgetRoom(); closeSheet(true); } }, results ? 'Back to results' : `Play in ${browserName()}`);
   const main = () => {
     const kids = [
       el('h2', {}, room ? `Join room ${room}` : 'Get the app'),
@@ -309,11 +309,33 @@ async function promptInstall(room) {
 
 /* ---------- pieces the menus place ---------- */
 /** A persistent menu button (label + action) for the main menu row / Options. Null when there's nothing to offer. */
-export function installButton() {
+export function installButton({ results = false } = {}) {
+  if (results) return finishInstall();
   const kind = installOffer();
   if (!kind) return null;
   return { label: kind === 'prompt' ? 'Install app' : 'Get the app', act: trigger => likelyHasApp().then(hasApp => openInstall(trigger, { hasApp })) };
 }
+
+// A guide race only. The live store list belongs to the website and isn't in the
+// native bundle. Don't require the network to use the Home Screen instructions.
+let checkedStores = false, storeForDevice;
+function finishInstall() {
+  if (P.native || P.edition || installContext().standalone || store.read().installed) return null;
+  if (!checkedStores && navigator.onLine) {
+    checkedStores = true;
+    import('../site/stores.js').then(({ STORES, device }) => {
+      const here = device();
+      storeForDevice = STORES.find(s => s.url && s.leads.includes(here));
+      if (storeForDevice) notify();
+    }).catch(() => { /* an offline race can still finish */ });
+  }
+  if (storeForDevice) return { label: 'Get the app', sub: storeForDevice.name, act: () => P.openExternal(storeForDevice.url) };
+  const kind = installOffer();
+  if (!kind) return null;
+  if (kind === 'prompt') return { label: 'Install app', sub: 'Play full screen', act: () => promptInstall() };
+  return { label: 'Get the app', sub: 'Add to Home Screen', act: trigger => openInstall(trigger, { results: true }) };
+}
+
 /** The How to Play panel. Null when there's nothing to offer. */
 export function installPanel() {
   const kind = installOffer();

@@ -5,9 +5,10 @@
      ?view=kart&r=elon,sam is a turntable of kart models
      ?debug=audio shows the state of the sound engine in a corner (for checking phones)
      ?go=<place> (src/platform/go.js), ?race=<track>, ?racer=<id>, ?get=app are the links into the game from the website and the apps
+     ?race=<track>&quick=1 starts a guided web race at the lights
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
-import { App } from './game/app.js';
+import { App, quickGrid } from './game/app.js';
 import { RaceSession } from './game/session.js';
 import { preloadFaces } from './models/driver.js';
 import { buildKart } from './models/kart.js';
@@ -60,8 +61,15 @@ if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k =>
   history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
 }
 const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
+// Only a standalone website course link skips the picker. Never take over
+// another destination (a room, challenge, version handoff, or native app link).
+const race = TRACKS.find(t => t.id === q.get('race')), racer = RACERS.find(r => r.id === q.get('racer'));
+const otherDestination = go || ['room', 'c', 'get', 'app'].some(k => q.has(k)) || location.hash.startsWith('#moved=');
+const quick = P.mode === 'web' && toTitle && !keptAt && !otherDestination && !!race && !q.has('racer') && q.get('quick') === '1';
 // the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest).
-const firstTrack = q.get('track') || (toTitle && boot.track) || TRACKS[0].id, firstGrid = toTitle ? makeRng(Date.now() & 0xffff).shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
+const firstTrack = quick ? race.id : q.get('track') || (toTitle && boot.track) || TRACKS[0].id;
+const rng = makeRng(Date.now() & 0xffff);
+const firstGrid = quick ? quickGrid(race.id, rng) : toTitle ? rng.shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
   document.fonts.load('40px "Luckiest Guy"').catch(() => {}),
   document.fonts.load('600 20px "Fredoka"').catch(() => {}),
@@ -78,7 +86,7 @@ async function runTheRest() {
 const theRest = () => { const files = boot.more?.(); return Promise.race([files, runTheRest()]); };
 boot.step(4);
 const cadence = await boot.cadence?.() || 0;   // read before anything is drawn: from here on the gaps between frames are the game's own doing
-const app = new App(document.getElementById('game'), document.getElementById('ui'), { quality: q.get('q') });
+const app = new App(document.getElementById('game'), document.getElementById('ui'), { quality: q.get('q'), quick });
 const gfx = app.gfx;
 gfx.beat(cadence);
 // A hot phone should already be drawing less when the title race starts.
@@ -148,7 +156,7 @@ if (q.get('view') === 'kart') {
   // Starting the menu can let the other tracks arrive before the demo. Keep the one whose picture we show.
   const cover = P.native && ['phone', 'tablet'].includes(P.form) && TRACKS.find(t => t.id === firstTrack)?.thumb;
   const preview = cover && gfx.preview(cover);
-  const up = app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
+  const up = quick ? app.startQuick(firstTrack, firstGrid) : app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
   if (preview) {
     await Promise.race([up, preview.decode().catch(() => up)]);
@@ -158,7 +166,6 @@ if (q.get('view') === 'kart') {
   app.run();
   // ?go=: straight on to one place. The website's links say it (a room to share, a race with strangers), and so does
   // a page that has just reloaded itself for a new version (Online#_old), with the room to go back to.
-  const race = TRACKS.find(t => t.id === q.get('race')), racer = RACERS.find(r => r.id === q.get('racer'));
   if (go) {
     q.delete('room');
     goTo(app, go);
@@ -166,12 +173,12 @@ if (q.get('view') === 'kart') {
     if (matchMedia('(pointer: coarse)').matches && P.fullscreen.supported) addEventListener('pointerup', () => app.fullscreen(true), { once: true, capture: true });
   }
   // ?race=<track> and ?racer=<id> (its racers and tracks): choose a racer, then the race
-  else if (race || racer) {
+  else if (!quick && !otherDestination && (race || racer)) {
     app.menus.reset('main');
     app.flow = { mode: 'vs', players: 1, devices: ['any'], track: race?.id };
     app.menus.open('racers', { player: 0, current: racer?.id });
   }
-  for (const used of ['go', 'race', 'racer', 'get', 'app']) q.delete(used);
+  for (const used of ['go', 'race', 'racer', 'quick', 'get', 'app']) q.delete(used);
   // The game's own address is /play, and the website is at / (ops/nginx/billionaire-kart.conf). A link that opened the
   // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);

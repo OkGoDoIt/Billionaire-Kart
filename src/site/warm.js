@@ -29,12 +29,35 @@ export function warm(course) {
     // the title shows one track, picked at random: picked here, its files can be among the first. index.html reads this
     const guide = tracks.includes(course);
     const track = guide ? course : tracks[Math.floor(Math.random() * tracks.length)];
-    try { sessionStorage.setItem('bk-next-track', track); } catch { /* the game picks its own */ }
+    if (!guide) try { sessionStorage.setItem('bk-next-track', track); } catch { /* the game picks its own */ }
     const others = p => /^src\/(tracks\/|models\/props-)/.test(p) && p !== `src/tracks/${track}.js` && !p.startsWith(`src/models/props-${track}`);
     const faces = Object.keys(FACES), backdrop = (document.body.dataset.backdrops || '').split(' ').includes(track) ? [`assets/backdrops/${track}.webp`] : [];
-    const entry = guide ? 'play?race=' + track : 'play';
+    const entry = guide ? 'play?race=' + track + '&quick=1' : 'play';
     await Promise.all([entry, ...all.filter(p => p !== 'index.html' && !others(p))].map(get));
     await Promise.all([...faces.map(f => FACES[f].img), ...faces.filter(f => !f.endsWith('2')).map(f => `assets/portraits/${f}.webp`), ...backdrop].map(get));
     if (!guide) await Promise.all(all.filter(others).map(get));
   })().catch(() => {});   // the game loads as it always did
+}
+
+// Use a normal HTTPS link for Universal Links and Android App Links. A matched
+// Android package also works from Chrome on the same site. Never wait on
+// detection during a click or mistake a Home Screen icon for the native app.
+export async function connectRaces() {
+  const id = 'com.okgodoit.billionairekart';
+  if (location.origin !== 'https://billionaire-kart.okgodoit.com' ||
+      !/Android/.test(navigator.userAgent) || !navigator.getInstalledRelatedApps) return;
+  try {
+    const apps = await navigator.getInstalledRelatedApps();
+    if (!apps.some(app => app.platform === 'play' && app.id === id)) return;
+    for (const link of document.querySelectorAll('a[data-race]')) {
+      link.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const course = link.dataset.race;
+        if (!/^[a-z0-9-]+$/.test(course)) return;
+        event.preventDefault();
+        const fallback = encodeURIComponent(link.href);
+        location.href = `intent://${location.host}/play?race=${course}#Intent;scheme=https;package=${id};S.browser_fallback_url=${fallback};end`;
+      });
+    }
+  } catch { /* Browsers can withhold the list. The HTTPS links still work. */ }
 }

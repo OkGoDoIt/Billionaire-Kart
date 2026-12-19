@@ -177,7 +177,36 @@ try {
     await page.waitForURL('**/tracks/bliss-hills/');
     await page.waitForTimeout(1200);
     ok(await page.locator('.flyby video').evaluate(v => v.paused && !v.currentSrc), 'the guide respects reduced motion without fetching its flyby');
-    ok(await page.locator('a[href="/play?race=bliss-hills"]').first().isVisible() && !errors.length, 'the guide offers the same race');
+    // A guide visit should teach even a returning player without rewriting their controls.
+    await page.addInitScript(() => {
+      localStorage.setItem('billionaire-kart-v2', JSON.stringify({ settings: { touchSteer: false, motionAsked: true } }));
+      window.prompted = false;
+      window.DeviceMotionEvent ||= class extends Event {};
+      DeviceMotionEvent.requestPermission = Element.prototype.requestFullscreen = async () => { window.prompted = true; return 'denied'; };
+    });
+    await page.locator('.mast a[data-race]').tap();
+    await page.waitForFunction(() => {
+      const s = window.BK?.app?.session;
+      return s && !BK.app.staging && s.race.countdown < 2.6;
+    }, null, { timeout: 90000 });
+    const start = await page.evaluate(() => {
+      const a = BK.app, s = a.session, k = s.race.players[0], hint = s.guides[0]?.card;
+      const box = hint?.getBoundingClientRect();
+      return s.phase === 'countdown' && !a.menus.visible && s.config.trackId === 'bliss-hills' && k?.racer.id === 'bill' &&
+        s.config.cc === 150 && s.config.level === 'easy' && k.assist.steer && k.autoTrick && !a.input.motion.enabled &&
+        hint?.innerText && box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+    });
+    ok(start, 'Play on a guide goes straight to the assisted starting grid with visible driving instructions');
+    ok(await page.evaluate(() => {
+      // Some browsers deliver an empty sample before the first usable reading.
+      dispatchEvent(new Event('devicemotion'));
+      dispatchEvent(Object.assign(new Event('devicemotion'), { rotationRate: { beta: 0 } }));
+      return BK.app.flickReady() && !window.prompted;
+    }), 'an existing sensor grant starts tricks without asking again');
+    await page.locator('.quick-menu').tap();
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 60000 });
+    ok(await page.evaluate(() => !window.prompted && !BK.app.flow.quick && !BK.app.save.settings.touchSteer) && !errors.length,
+      'the grid exit returns to the main menu without a permission prompt or changing saved controls');
     await ctx.close();
   }
 

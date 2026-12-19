@@ -83,6 +83,8 @@ try {
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main', null, { timeout: 60000 });
     await page.locator('#boot').waitFor({ state: 'detached', timeout: 30000 });
     await page.evaluate(install);
+    if (!option('--before') && form !== 'browser') await checkInvitation(page, touch);
+    await page.evaluate(() => mount({}));
     await page.waitForFunction(() => !BK.app.wipe?.active);
     const button = page.locator('.ol-scan-btn');
     const press = () => touch ? button.tap() : button.click();
@@ -208,12 +210,52 @@ try {
         await page.keyboard.type('ghjk');
         assert.equal(await page.evaluate(() => !scanning() && taken.shift()), 'join GHJK');
       }
-      console.log('ok', form, 'recovery, retry and routing');
+      console.log('ok', form, 'recovery, retry, routing, and invitation dismissal');
     }
     await page.close();
   }
   assert.deepEqual(problems, []);
 } finally { await browser?.close(); server.close(); }
+
+async function checkInvitation(page, touch) {
+  await page.evaluate(() => {
+    const o = BK.app.online;
+    o.me = { id: 'host' };
+    o.room = { public: true, code: 'FJNR', phase: 'lobby', rules: { cc: 150 }, members: [{ id: o.you, connected: true }] };
+    o.show('onlinePublic');
+  });
+  await checkZoom(page, touch, '.ol-qr');
+  await page.evaluate(async () => {
+    const a = BK.app, { Phones } = await import('/src/pad/screen.js');
+    a.online.room = null; a.online.me = null;
+    const phones = new Phones(a);
+    phones.code = 'FJNR'; phones.link = 'on';
+    const open = a.openPhones;
+    a.openPhones = async () => a.input.phones = phones;
+    a.menus.reset('pair');
+    a.openPhones = open;
+  });
+  await checkZoom(page, touch, '.pj-qr');
+}
+
+async function checkZoom(page, touch, selector) {
+  await page.waitForFunction(s => !BK.app.wipe.active && document.querySelector(s + ' svg'), selector);
+  const qr = page.locator(selector), big = page.locator('.qr-big');
+  const { width, height } = page.viewportSize();
+  const title = page.locator('.menu-head h1');
+  const heading = await title.boundingBox();
+  // The heading stays visible, but even a tap there should only dismiss the code.
+  for (const [x, y] of [[heading.x + 5, heading.y + 5], [5, 5], [width - 5, height - 5], [width / 2, height / 2]]) {
+    if (touch) await qr.tap(); else await qr.click();
+    assert.deepEqual(await big.boundingBox(), { x: 0, y: 0, width, height });
+    const frame = await big.locator('.qr-big-img').boundingBox();
+    assert.ok(Math.abs(frame.width - frame.height) < 1, 'square invitation frame');
+    assert.ok(await title.isVisible() && heading.y + heading.height < frame.y, 'room title above the code');
+    if (touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y);
+    await big.waitFor({ state: 'hidden' });
+    assert.ok(await qr.evaluate(el => BK.app.menus.focusEl === el));
+  }
+}
 
 async function install() {
   const A = BK.app, M = A.menus, { Online } = await import('/src/ui/online.js');
@@ -266,7 +308,6 @@ async function install() {
   O.watch = c => taken.push('watch ' + c);
   const mount = async params => { M.reset('onlineJoin', params); await new Promise(r => setTimeout(r, 100)); };
   Object.assign(window, { pending, streams, taken, video, scanning, released, press, feed, mount });
-  await mount({});
 }
 
 async function edgeCases() {

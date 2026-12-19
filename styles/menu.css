@@ -551,9 +551,34 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
   .panel.cupres .foot.five .btn { white-space: nowrap; font-size: calc(var(--u) * 1.55); padding-left: calc(var(--u) * 0.5); padding-right: calc(var(--u) * 0.5); }
 }
 
-/* a link for a phone to take, as big as the screen allows (Menus.showQr): the online room's own (.ol-qr-big), where Online was never opened */
-.qr-big { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 2.4); border: 0; padding: 0; color: #fff; pointer-events: auto; outline: none; background: rgba(8,10,28,0.9); cursor: zoom-out; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.qr-big-img { width: min(80vw, calc(var(--vh) * 66)); aspect-ratio: 1; background: #fff; border-radius: calc(var(--u) * 2); padding: calc(var(--u) * 1); box-shadow: 0 calc(var(--u) * 1) 0 rgba(0,0,0,0.45); } .qr-big-img svg { display: block; width: 100%; height: 100%; }
+/* Keep the menu heading on its normal background. The transparent close
+   button covers even the back arrow and the title. */
+.menu-screen:has(.qr-big:not([hidden])) > :not(.menu-head, .qr-big) { visibility: hidden; }
+.menu-screen:has(.qr-big:not([hidden])) > .menu-head { position: sticky; top: 0; }
+.menu-screen:has(.qr-big:not([hidden])) > .menu-head .ol-screen-btn { display: none; }
+.menu-layer .qr-big {
+  position: fixed; inset: 0; z-index: 40; width: 100%; height: 100%; max-width: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 3);
+  visibility: visible; pointer-events: auto; color: white; appearance: none; border: 0; background: transparent; outline: none; cursor: zoom-out;
+  padding: calc(var(--safe-t) + var(--u) * 12) 0 var(--safe-b);
+}
+.qr-big-img {
+  --side: min(80vw, calc(var(--vh) * 66), calc(var(--vh) * 100 - var(--safe-t) - var(--safe-b) - var(--u) * 26));
+  flex: none; width: var(--side); height: var(--side);
+  background: #fff; border-radius: calc(var(--u) * 2); padding: var(--u);
+  box-shadow: 0 0 0 calc(var(--u) * .4) var(--ink), 0 0 0 var(--u) var(--gold), 0 calc(var(--u) * 1.6) 0 var(--ink);
+}
+.qr-big-img svg { display: block; width: 100%; height: 100%; }
+.qr-big-code {
+  font: 400 calc(var(--u) * 7)/1 var(--display); letter-spacing: .16em; padding-left: .16em;
+  color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: .1em var(--ink);
+}
+.menu-layer > .qr-big {
+  padding: var(--safe-t) 0 var(--safe-b); background: rgba(8,10,28,.9);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.menu-layer > .qr-big .qr-big-img { --side: min(80vw, calc(var(--vh) * 66), calc(var(--vh) * 100 - var(--safe-t) - var(--safe-b) - var(--u) * 19)); }
+.qr-big-title { font: 400 calc(var(--u) * 4)/1.05 var(--display); max-width: 90%; text-wrap: balance; }
 .qr-big-say { font: 600 calc(var(--u) * 2.8)/1.2 var(--body); text-wrap: balance; }
 
 /* what a Share button answers ("Saved to Downloads") stands in the button's own box (menus.js shareButtons), on two lines if need be */

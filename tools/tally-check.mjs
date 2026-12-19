@@ -20,13 +20,13 @@ let clock = 1_800_000_000_000, n = 0;
 Date.now = () => clock;
 
 const tab = new Map();   // this tab's own storage, which outlives a page but not the tab
-async function visit({ host = 'localhost:5210', respond = () => 204, brokenStorage = false, search = '?utm_source=check', referrer = 'https://example.com/a', site = false, type = 'navigate', hints = null, net = null, died = false, locks = undefined } = {}) {
+async function visit({ host = 'localhost:5210', respond = () => 204, brokenStorage = false, search = '?utm_source=check', path, referrer = 'https://example.com/a', site = false, type = 'navigate', hints = null, net = null, died = false, locks = undefined } = {}) {
   const trails = () => [...store.keys()].filter(k => k.startsWith('billionaire-kart-tally:trail:'));
   if (!died) for (const k of trails()) store.delete(k);   // the page before this one is taken to have ended in an orderly way
   const page = { sent: [], listeners: {}, tick: null, hidden: false };
   const g = globalThis;
   g.window = g;
-  g.location = { host, search, pathname: site ? '/' : '/play', hash: '', origin: `http://${host}` };
+  g.location = { host, search, pathname: path || (site ? '/' : '/play'), hash: '', origin: `http://${host}` };
   g.BKTallyPage = site ? 'site' : undefined;
   g.sessionStorage = { getItem: k => tab.get(k) ?? null, setItem: (k, v) => tab.set(k, String(v)), removeItem: k => tab.delete(k) };
   Object.defineProperty(g, 'performance', { configurable: true, value: { now: () => 0, getEntriesByType: () => [{ type }] } });
@@ -180,6 +180,51 @@ const before = new Map(store);   // the checks after these two go on with the br
     ok(!tab.has('bk-early-play') && (type === 'navigate' ? b.v.entry?.kind === 'guide' && b.e.map(e => e.n).join() === 'page,press,boot' : !b.v.entry && b.e.length === 1), 'early Play handoff on ' + type);
     store.clear(); tab.clear();
   }
+}
+
+// A site navigation, a second website page, and Play are one arrival. The
+// click can beat the first import and a later app link cannot rewrite it.
+{
+  store.clear(); tab.clear();
+  const referrer = 'http://localhost:5210/';
+  tab.set('bk-early-play', JSON.stringify({ at: clock, page: { name: 'front' }, press: { on: 'front', to: '/tracks/' } }));
+  const directory = await visit({ site: true, path: '/tracks/', referrer, search: '' });
+  directory.track('page', { name: 'directory' });
+  directory.track('press', { to: '/tracks/davos/' });
+  directory.page.hidden = true; directory.page.listeners.pagehide();
+  const guide = await visit({ site: true, path: '/tracks/davos/', referrer: referrer + 'tracks/', search: '' });
+  guide.track('page', { name: 'guide', track: 'davos' });
+  guide.track('press', { play: true, entry: 'guide', track: 'davos' });
+  guide.page.hidden = true; guide.page.listeners.pagehide();
+  const game = await visit({ referrer: referrer + 'tracks/davos/', search: '?race=davos&quick=1' });
+  game.track('game_open', { route: 'quick' }); game.track('link_open', { room: 'BCDF' });
+  await game.page.pass(5);
+  const b = game.page.sent.at(-1);
+  ok(b.v.first_page === 'front' && b.v.visit === directory.page.sent[0].v.visit && b.v.entry.kind === 'guide' && b.v.nth === 1, 'a fast directory click and a guide retain the first page, Play link, and one game visit');
+  game.page.hidden = true; game.page.listeners.pagehide();
+  tab.set('bk-came-from', JSON.stringify({ query: 'utm_campaign=old' }));
+  const external = await visit({ referrer: referrer + 't/davos/', search: '?race=davos' });
+  external.track('game_open', { route: 'tracklink' }); await external.page.pass(5);
+  const direct = external.page.sent.at(-1).v;
+  ok(direct.first_page === 'tracklink' && direct.visit !== b.v.visit && !direct.entry && !direct.utm_campaign, 'a shared track redirect in an existing tab starts fresh');
+  external.page.hidden = true; external.page.listeners.pagehide();
+  const fresh = await visit({ referrer: referrer + 'r/BCDF?utm_campaign=invite', search: '?room=BCDF&i=abcdefghij' });
+  fresh.track('game_open', { route: 'room' }); await fresh.page.pass(5);
+  const v = fresh.page.sent.at(-1).v;
+  ok(v.first_page === 'room' && v.via === 'abcdefghij' && !v.entry && v.visit !== direct.visit && v.utm_campaign === 'invite', 'an external invitation is a new direct arrival with its own sending code');
+  const launch = await visit({ search: '' });
+  launch.track('link_open', { launch: 'room', code: 'abcdefghij', room: 'BCDF' });
+  launch.track('link_open', { share: 'mnopqrstuv', code: 'zyxwvutsrq' });
+  launch.track('boot'); await launch.page.pass(5);
+  const from = launch.page.sent.at(-1).v;
+  ok(from.first_page === 'room' && from.launch_code === 'abcdefghij' && !from.via, 'the launch code survives a warm link without counting the sender twice');
+  for (const [code, expected] of [['000-443', 'room'], ['CCH-HHC', 'home'], ['invalid', 'home'], ['BCDFGH2345', 'challenge']]) {
+    const arrival = await visit({ search: '?c=' + code });
+    arrival.track('boot'); await arrival.page.pass(5);
+    const context = arrival.page.sent.at(-1).v;
+    ok(context.landing === expected && (context.share === code) === (expected === 'challenge'), 'distinguish party, room, and result links for ' + code);
+  }
+  store.clear(); tab.clear();
 }
 
 // No milestone twice after losing ground, no missing quarters on a slow frame.

@@ -103,9 +103,12 @@ public static partial class TallyApi
         else if (visit.VisitorId != visitorId) return Results.NoContent();   // not this browser's visit: nothing to say, nothing stored
         if (seen > visit.LastSeenAt) visit.LastSeenAt = seen;
         if (active > visit.ActiveSeconds) visit.ActiveSeconds = active;
-        // The website's front page reports its visits too, and the game carries the same visit on. A copy of the game from
-        // before that says nothing either way, and is always the game.
-        visit.Opened = visit.Opened || !Flag(v, "site");
+        // An app launched as a controller boots the game behind the controller.
+        // It sets game only on switching back to playing. Older games omit both flags.
+        var landing = Text(v, "landing", 16);
+        bool siteOnly = Flag(v, "site") || landing == "pad" && !Flag(v, "game");
+        bool latePage = visit.Opened && siteOnly;
+        visit.Opened |= !siteOnly;
         // An app's page names its player in the body: a header would need a preflight, which a closing page cannot wait for.
         // Either can outlive its player: another of their devices still has it after they deleted their data.
         if ((cookie.Read(ctx.Request) ?? cookie.ReadToken(Text(root, "player", 1000))) is Guid pid && pid != visit.PlayerId && await db.Players.AnyAsync(p => p.Id == pid, ctx.RequestAborted)) visit.PlayerId = pid;
@@ -116,7 +119,7 @@ public static partial class TallyApi
         visit.Browser = Text(v, "browser", 24) ?? visit.Browser;
         visit.Device = Text(v, "device", 16) ?? visit.Device;
         visit.Language = Text(v, "lang", 16) ?? visit.Language;
-        visit.Landing = Text(v, "landing", 16) ?? visit.Landing;
+        if (!latePage) visit.Landing = landing ?? visit.Landing;
         visit.Referrer = referrer?.AbsoluteUri is { Length: <= 300 } r ? r : visit.Referrer;
         // a referrer on the game's own address is a page of the game (a track page), not where the visitor came from
         visit.ReferrerHost = referrer != null && !string.Equals(referrer.Host, ctx.Request.Host.Host, StringComparison.OrdinalIgnoreCase) && referrer.Host.Length is > 0 and <= 120
@@ -126,7 +129,8 @@ public static partial class TallyApi
         visit.UtmCampaign = Text(v, "utm_campaign", 80) ?? visit.UtmCampaign;
         visit.UserAgent = userAgent.Length > 300 ? userAgent[..300] : userAgent;
         // A recovered trail deliberately omits link data. Do not remove the existing visit’s attribution.
-        if (visit.Context == "{}" || events.Count == 0 || events.Any(e => e.Name is not ("crash" or "vanished")))
+        // A website beacon arriving after the game must not erase the first Play link or game details.
+        if (!latePage && (visit.Context == "{}" || events.Count == 0 || events.Any(e => e.Name is not ("crash" or "vanished"))))
             visit.Context = Json(v, MaxContextChars);
         visit.Browser ??= Devices.Browser(userAgent);   // the front page does not say
         var provider = cities.Network(ctx.Connection.RemoteIpAddress);

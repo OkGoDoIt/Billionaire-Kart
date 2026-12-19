@@ -116,6 +116,7 @@ ${result ? '<meta name="robots" content="noindex,follow">' : `<script type="appl
 <link rel="stylesheet" href="${home}styles/main.css">
 <link rel="stylesheet" href="${home}styles/site.css">
 <link rel="stylesheet" href="${home}quiz/quiz.css">
+<script type="module" src="/src/site/visits.js"></script>
 ${result ? '<script defer src="../share.js"></script>' : ''}
 </head><body>
 <nav><a href="${home}" aria-label="Billionaire Kart home">${logo}</a><a href="${home}tracks/">Tracks</a><a class="play" href="${home}play">Play now</a></nav>

@@ -11,7 +11,7 @@ It is best effort on purpose. The game never waits on it and never fails because
 | The tracker | `src/core/tally.js` | `track(name, details)` queues an event; `context({...})` adds to what is known about the visit. Sends boot and problem events promptly, otherwise a batch every 10 seconds while there is something to send, once a minute otherwise (so the server knows the game is still open), and when the page is hidden. |
 | The race's part | `src/game/race-tally.js` | Turns one race into `race_start`, `race_progress`, `lap`, and `race_end`. |
 | The endpoint | `server/.../Web/Tally.cs` | `POST /api/tally`. Checks sizes and names, places each event in time, stores it. |
-| The tables | `analytics_visits`, `analytics_events` | One row per visit (a page load), one row per event. |
+| The tables | `analytics_visits`, `analytics_events` | One row per visit, one row per event. |
 | The tables | `analytics_races` (a view) | One row per race: what its start said and how its end says it went. |
 | The tables | `analytics_people` (a view) | One row per person: how they first arrived and how much they have played since. |
 | The tables | `analytics_zones` | Which country each time zone is in. |
@@ -31,15 +31,19 @@ The game retries on launch, on return to the foreground, and when a connection r
 
 Replay keeps the original visit, event numbers, and times. The server places each event by its age at upload (up to 30 days), ignores duplicate visit and sequence pairs, and counts an earlier visit as last seen at its last event. Turning off statistics or successfully deleting online data clears the queue.
 
-### The website's front page
+### From arrival to racing
 
-The front page (`home.html`, `src/site/home.js`) reports its visits through the same tracker, loaded once the page has nothing better to do. Pressing Play carries the same visit on in the game: the tracker leaves it in the tab's own storage (`bk-visit`), and the next page of the site picks it up if it was opened from there within half an hour. A reload is a new visit.
+The top of **Overview** and **Arriving** counts visits from the first recorded page, including people who leave without playing. **First pages** and **Links and launches** break down the totals. Select a destination to follow those visits in **Journeys**. A visit belongs to one group. Each percentage uses the visits in that group. Controller-only visits, resumes, and unknown origins appear separately. Filtering on a race hides the arrival comparison because it would exclude everyone who stopped earlier.
 
-A visit that never got past the front page has `opened` false. It is in the funnels, the paths, the People list, and on a person's own page, and in no figure about playing. It does not count towards "has been here before" either: a person is new until they have opened the game.
+`src/site/visits.js` records the front page, track directory, individual guides, KartBench, the quiz, driver’s licenses, and How to play. The first page goes into `context.first_page`. The first game link goes into `context.entry`. They answer different questions. Each subsequent page, including returning via Back, and each game link has its own event. A second page and a game link are independent actions before opening the game. Neither is required to race. Playing again in this report means starting another race after a finish in the same visit.
+
+The tracker hands off the visit and its event numbers through this tab’s `bk-visit` for half an hour. A reload, a separate tab, and a new external arrival start separate visits. If a same-tab tap outruns the analytics import, the next matching destination can recover the page and press once. Script blocking, closed storage, or a missing referrer can leave a gap. A website-only visit has `opened` false and does not count towards game time, races, or returning players.
+
+A room or result QR link requires a match to the sender’s recorded QR code of that kind. It identifies how a link was issued. Someone may have copied it instead of using a camera. Other room and result links keep their general labels. The report uses existing event codes and never needs a camera image. Web redirects and preview requests do not create separate website steps. A launch link can establish an app’s first destination. Opening a link in a running game leaves the first destination intact. Older visits use the earliest recorded page or a known launch type where available, otherwise unknown.
 
 ## What a visit records
 
-A visit is one stretch of play: a page load, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`, and so is that of a page that reloaded itself for a new version). A browser or app keeps a random **visitor** id in its own storage. Several visitors can belong to one person (see **Who is one person**). When the browser has an online player's cookie, the visit also carries that player's id.
+A visit is one stretch of browsing and play, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`, and so is that of a page that reloaded itself for a new version). A browser or app keeps a random **visitor** id in its own storage. Several visitors can belong to one person (see **Who is one person**). When the browser has an online player's cookie, the visit also carries that player's id.
 
 Columns on `analytics_visits`: `started_at`, `last_seen_at`, `active_seconds` (time on screen), `events` (how many were stored), `automated` (a test browser or crawler; left out of the admin's figures), `standalone` (the installed game), `build` (the commit, live site only), `platform` (`ios`, `android`, `desktop`), `browser`, `device` (`phone`, `tablet`, `desktop`), `language`, `landing` (`home`, `room`, `challenge`, `track-page`), `referrer`, `referrer_host`, `utm_source`, `utm_medium`, `utm_campaign`, `user_agent`, and `context`.
 
@@ -94,8 +98,11 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 | Name | When | Details |
 |---|---|---|
-| `page` | The website's front page, a track guide, or a phone's controller page, is opened (in our app too: no time is counted there, and an app opened only for that is no visit to the game) | `name` (`front`, `guide`, `pad`), `track` (guide), `pad` (the pairing's code) |
-| `press` | A link on the front page or a track guide is pressed | `on`, `to`, `store`, `play` (leads to the game), `entry` (hero, bar, end, friends, find, install, racer, track, or guide), `track`, `racer` |
+| `page` | A website or phone controller page is opened (in our app too: no time is counted there, and an app opened only for that is no visit to the game) | `name` (`front`, `directory`, `guide`, `bench`, `quiz`, `license`, `support`, `pad`), `back`, `track` (guide), `racer` (license), `pad` (the pairing's code) |
+| `press` | A website link is pressed | `on`, `to`, `store`, `play` (leads to the game), `entry` (hero, bar, end, friends, find, install, racer, track, or the page name), `track`, `racer` |
+| `section` | A section of the front page comes into view for the first time | `part` |
+| `preview` | The track preview button was pressed to play | `track` |
+| `game_open` | The web game starts loading before the title or race | `route`, `track`, `racer` |
 | `device` | The connection changes, or an app's device turns Low Power Mode on or off or runs hotter | What changed: `network`, `metered`, `lowPower`, `thermal` |
 | `boot` | The game loads, sometimes after the start of a quick race | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
 | `away`, `back` | The game leaves the screen (a tab switch, the phone locked, the page closed); it returns within 30 minutes | `screen`, `racing`, `track`, `race`, `phase`, `progress` (0–1), `race_time`, or from the front page `part` and `deep` (how far down the reader got); `after` (seconds away) |
@@ -136,7 +143,7 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 `/admin/analytics` shows one **slice** of the data: a span of time (24 hours to a year), narrowed by whatever has been clicked. Everything on it is for that slice, beside the same span before it.
 
 - **People who raced** counts distinct people who started a matching race in the span, including unfinished races and races on visits that began earlier. The comparison, chart, and breakdown count each person once per span, time bucket, or row. A person can appear in several hours and still count once for the day.
-- **Visits** counts visits that began in the span and shows how many distinct people made them, including anyone who stayed in the menus. The overview funnel counts each person once and follows ordered steps across matching game visits. People and Journeys also include front-page arrivals. Journeys can explicitly count visits instead. Paths follow each person’s first qualifying visit, including visits without a recorded next step.
+- **Visits** counts visits that began in the span and shows how many distinct people made them, including anyone who stayed in the menus. The overview funnel counts each person once and follows ordered steps across matching game visits. People, Journeys, and the arrival comparison include website-only arrivals. Journeys can explicitly count visits instead. Paths follow each person’s first qualifying visit, including visits without a recorded next step.
 - Clicking a track card, a bar, or a table row narrows the whole page to that value; the chips under the heading show what it is narrowed to, and their ✕ widens it again. Narrowed to one track, the page adds where its races were given up and where players placed.
 - **Break it down** cuts the slice by any dimension (track, racer, mode, engine class, CPU skill, controls, device, browser, how the visitor arrived, the linking site, new or returning, and more), with the same columns for each; a heading sorts by it.
 - The address holds the whole state (`?days=30&track=davos&device=phone&by=racer&sort=quit`), so a view can be bookmarked.
@@ -220,7 +227,7 @@ The steps are in `Moment.All` (`Analytics/Journeys.cs`): a label and the SQL tha
 
 In **Journeys**, choose **From the front page** or **Race progress** and compare by **First Play link**, **Starting track**, or **Racer card**. The visit keeps the first choice in `context.entry` across pages in the same tab. Each later click has its own `press`. No selection is inferred for old visits. A quick race skips the menu and can start before `boot`, so the overview accepts a race start at both steps.
 
-**Race progress** counts visits reaching each milestone in order. To follow a single race, pair the visit ID and race number. **After a quick start** counts people who finish, play again, and return at least 24 hours later within the selected dates. Comparisons by person use the first matching visit in the period. Use individual steps for the Main menu shortcut, replays, next tracks, and sharing. A saved picture and a cancelled share are separate from sharing or copying a link.
+**Race progress** counts visits reaching each milestone in order. To follow a single race, pair the visit ID and race number. **After a quick start** counts people who finish, play again, and return at least 24 hours later within the selected dates. Comparisons by person use the first matching visit in the period. In Journeys, a first page, game link, campaign, or referrer filter selects the cohort. A later return can arrive by another route. Use individual steps for the Main menu shortcut, replays, next tracks, and sharing. A saved picture and a cancelled share are separate from sharing or copying a link.
 
 An accepted install prompt, a browser-confirmed install, a store visit, and a later launch in the installed game are separate steps. A store link cannot confirm a download. Counting a return in another browser or the app requires an existing person match.
 

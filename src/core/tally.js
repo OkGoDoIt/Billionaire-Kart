@@ -15,14 +15,14 @@
 
    The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
 import P from '../platform/platform.js';
-import { hasServer, api, playerToken, lastMove } from './server.js';
+import { hasServer, api, playerToken, lastMove, roomIn } from './server.js';
 import { gameFile, scriptFault } from './fault.js';
 import * as flight from './flight.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
 const HAND = 'bk-visit';                      // this tab's visit, on its way from one page of the site to the next
 const PAD = P.native && /\/pad\/?#/.test(globalThis.BKShell?.launchUrl || '');   // the app was opened by another screen's code, to be its controller (src/pad/app.js)
-const SITE = !!globalThis.BKTallyPage;        // a page beside the game: the website's front page (src/site/home.js), or a phone that is a controller (src/pad/page.js)
+const SITE = !!globalThis.BKTallyPage;        // a website page (src/site/visits.js), or a phone controller (src/pad/main.js)
 const CHOICE = 'billionaire-kart-tally-on';   // the App Store's edition: '0' once the player has turned statistics off
 const TICK_MS = 5000;        // the one timer: keeps the play clock and decides when to send
 const SEND_MS = 10000;       // queued events wait at most this long
@@ -84,23 +84,40 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const load = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
 const store = (key, value) => { try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or full: the events stay in memory */ } };
 
+// The redirect page for a shared link is on our own host, too. It must
+// not adopt the visit that happened to be open in this tab beforehand.
+function previousPage() {
+  try {
+    const u = new URL(document.referrer);
+    if (u.origin !== location.origin) return null;
+    const redirect = /^\/(?:r|s|t)\//.test(u.pathname) ||
+      (u.pathname === '/' && /[?&](room|c|track|race|racer|go|get|app|view|r|fly|auto|debug|install)=/.test(u.search));
+    return { redirect, query: u.search };
+  } catch { return null; }
+}
+
 /** What can be known about this visit without asking the game: where it came from and what it is running on. */
 function describe() {
   const q = new URLSearchParams(location.search);
   const moved = q.has('go') && lastMove.get() !== null;   // the page reloaded itself for a new version (src/ui/online.js): the same player, carrying on
   let ref = document.referrer || '', came = null;
-  // the website's front page stands between a link and the game: it notes who sent the visitor (src/site/home.js)
-  try { if (ref && new URL(ref).host === location.host) came = JSON.parse(sessionStorage.getItem('bk-came-from')); if (!SITE) sessionStorage.removeItem('bk-came-from'); } catch { /* no storage, or not ours */ }
+  // the website notes who sent the visitor (src/site/visits.js)
+  const prior = previousPage();
+  try {
+    if (prior) came = prior.redirect ? prior : JSON.parse(sessionStorage.getItem('bk-came-from'));
+    if (!SITE) sessionStorage.removeItem('bk-came-from');
+  } catch { /* no storage */ }
   const from = new URLSearchParams(typeof came?.query === 'string' ? came.query : ''), tag = k => short(q.get(k) || from.get(k), 80);
   if (typeof came?.ref === 'string') ref = came.ref;
-  let landing = moved ? 'resume' : q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
-  try { const r = ref && new URL(ref); if (SITE && location.pathname?.startsWith('/tracks/')) landing = 'track-page'; else if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
+  const room = !SITE && !moved && roomIn(q);
+  let landing = moved ? 'resume' : room ? 'room' : !SITE && /^[A-Za-z0-9]{10,16}$/.test(q.get('c') || '') ? 'challenge' : 'home';
+  try { const r = ref && new URL(ref); if (!SITE && landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
   const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
   if (PAD || globalThis.BKTallyPage === 'pad') landing = 'pad';
   return {
     landing, ref: moved ? undefined : short(ref, 300),
     // the shared result or the room whose link brought this visit: who sent it is worked out from these
-    share: short(q.get('c'), 16), room: moved ? undefined : short(q.get('room'), 8),
+    share: landing === 'challenge' ? short(q.get('c'), 16) : undefined, room: room || undefined,
     via: moved ? undefined : short(q.get('i') || from.get('i'), 16),   // the code in the link: whose it was
     utm_source: tag('utm_source'), utm_medium: tag('utm_medium'), utm_campaign: tag('utm_campaign'),
     lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
@@ -196,7 +213,7 @@ function start() {
     // how the visit arrived was settled on its first page, unless the front page was left by a link that says more
     const { ref, share, room, via, utm_source, utm_medium, utm_campaign } = hand.v;
     ctx = { ...page, landing: !hand.v.game && hand.v.landing === 'home' && (page.landing === 'room' || page.landing === 'challenge') ? page.landing : hand.v.landing, ref, share: page.share || share, room: page.room || room, via: via || page.via, code, utm_source, utm_medium, utm_campaign, visitor, visit: hand.v.visit, started: hand.v.started, first, nth: Math.max(1, visits), game: !SITE || hand.v.game || undefined, site: SITE || undefined };
-    ctx.entry = hand.v.entry;
+    ctx.entry = hand.v.entry; ctx.first_page = hand.v.first_page;
     seq = hand.seq; races = Number.isSafeInteger(hand.races) ? hand.races : 0;
     queue = (load(`${KEY}:${hand.v.visit}`)?.e || []).slice(-MAX_KEPT);
   } else ctx = { ...page, code, visitor, visit: uuid(), started: now(), nth: Math.max(1, visits), first, game: (!SITE && !PAD) || undefined, site: SITE || undefined };
@@ -217,7 +234,7 @@ function start() {
   older.sort((a, b) => a.v.started - b.v.started || a.e[0].s - b.e[0].s);
   on = true; lastTick = lastSend = now();
   flight.open(() => ctx, P.keepTrail);
-  if (!SITE && !PAD && P.mode === 'web') recoverPress();
+  if (globalThis.BKTallyPage !== 'pad' && P.mode === 'web') recoverPress();
   findEnded().catch(() => {});
   if (P.native && older.length) soon();
   askBrowser();
@@ -251,7 +268,7 @@ function start() {
     flight.again();
     const h = readHand();
     if (h?.v?.visit === ctx.visit && h.seq > seq) {
-      seq = h.seq; ctx.entry ||= h.v.entry;
+      seq = h.seq; ctx.entry ||= h.v.entry; ctx.first_page ||= h.v.first_page; ctx.game ||= h.v.game;
       if (Number.isSafeInteger(h.races)) races = Math.max(races, h.races);
     }
   });
@@ -268,15 +285,15 @@ function start() {
 }
 
 // A quick same-tab tap can beat the website's analytics import. Only recover
-// that click on the matching game navigation, never on reload or a later visit.
+// that click on the matching navigation, never on reload or a later visit.
 function recoverPress() {
   try {
     const early = sessionStorage.getItem('bk-early-play');
     if (!early) return;
     sessionStorage.removeItem('bk-early-play');
     const { page, press, at } = JSON.parse(early);
-    if (!(now() - at >= 0 && now() - at < 60000) || new URL(document.referrer).origin !== location.origin ||
-        performance.getEntriesByType('navigation')[0]?.type !== 'navigate' || !press.play ||
+    if (!(now() - at >= 0 && now() - at < 60000) || previousPage()?.redirect !== false ||
+        performance.getEntriesByType('navigation')[0]?.type !== 'navigate' || !!press.play === SITE ||
         press.to !== location.pathname + location.search + location.hash) return;
     track('page', page);
     track('press', press);
@@ -295,7 +312,7 @@ function takeHand(visitor) {
   try { sessionStorage.removeItem(HAND); } catch { /* no storage */ }
   if (!h || h.v?.visitor !== visitor || !UUID.test(h.v.visit || '') || !Number.isFinite(h.v.started) || !Number.isInteger(h.seq) || !(now() - h.at < AWAY_MS)) return null;
   // Back and Forward stay in the visit, whoever first linked to the page they land on
-  try { const how = performance.getEntriesByType('navigation')[0]?.type; if (how === 'reload' || (how !== 'back_forward' && new URL(document.referrer).host !== location.host)) return null; } catch { return null; }
+  try { const how = performance.getEntriesByType('navigation')[0]?.type; if (how === 'reload' || (how !== 'back_forward' && previousPage()?.redirect !== false)) return null; } catch { return null; }
   return h;
 }
 
@@ -307,7 +324,7 @@ function renew() {
   part = '';
   const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + (SITE ? 0 : 1);
   store(KEY, { visitor: ctx.visitor, first: ctx.first, visits, code: ctx.code });
-  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
+  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', first_page: 'resume', launch_code: undefined, entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
   seq = 0; active = 0; told = {}; seen = new Map();
   flight.open(() => ctx);
 }
@@ -514,6 +531,15 @@ export function track(name, props, at = now()) {
       if ((told[name] = (told[name] || 0) + 1) > most) return;
       if (WITH_TRAIL.has(name)) props = { ...flight.now(), ...props };
     }
+    // Freeze the original destination separately from the link used to start playing.
+    if (name === 'link_open' && props?.launch && !ctx.first_page) {
+      ctx.first_page = props.launch;
+      // The network report already counts the app's link_open event. Putting
+      // the code in via as well would credit a second arrival to the sender.
+      ctx.launch_code = props.code;
+    }
+    if (name === 'page' && (SITE || PAD || props?.name !== 'pad')) ctx.first_page ||= props?.name;
+    if (name === 'game_open') ctx.first_page ||= props?.route;
     // Compare visits by the first Play link. Keep each later choice on its own event.
     if (name === 'press' && props?.play && props.entry && !ctx.entry)
       ctx.entry = { kind: props.entry, track: props.track, racer: props.racer };
@@ -522,7 +548,7 @@ export function track(name, props, at = now()) {
     if (P.native && queue.length >= APP_CHUNK) { archive(); part = ':' + seq; }
     queue.push({ n: String(name), t: at, s: ++seq, p: props == null ? undefined : fit(props, most ? MAX_PROBLEM : MAX_PROPS) });
     if (queue.length > MAX_KEPT) queue.splice(0, queue.length - MAX_KEPT);
-    const urgent = most || name === 'boot' || name === 'restart';
+    const urgent = most || name === 'boot' || name === 'restart' || name === 'game_open' || name === 'grid_menu' || (SITE && name === 'page');
     if (P.native || urgent) save(); else saveSoon();
     if (urgent) soon();
   } catch { /* never the game's problem */ }

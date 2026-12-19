@@ -1,6 +1,6 @@
 /* The website's front page (home.html, styles/home.css): the films, the live numbers, and the right way in for this
    device. The words and pictures are already in the page (tools/gen-home.mjs), so it reads the same without this. */
-import { siteVisit } from './visits.js';
+import { shared } from './visits.js';
 import { STORES, device } from './stores.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
 import { handleName } from '../content/handles.js';
@@ -11,22 +11,6 @@ const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = d
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
 const hover = matchMedia('(hover: hover)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !!navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType);
-
-/* Who sent this visitor: the game's own statistics would otherwise see every visit come from this page (src/core/tally.js). */
-try {
-  const ref = document.referrer, outside = ref && new URL(ref).host !== location.host;
-  if (outside || /[?&]utm_/.test(location.search)) sessionStorage.setItem('bk-came-from', JSON.stringify({ ref: outside ? ref : '', query: location.search }));
-} catch { /* no storage */ }
-
-const parts = $$('.hero, main > section, .foot');
-let deepest = -1;
-const shared = siteVisit('front', undefined, () => ({
-  screen: 'front', part: parts[deepest]?.classList[0], deep: parts.length ? Math.round((deepest + 1) / parts.length * 100) / 100 : undefined,
-}));
-const seen = new IntersectionObserver(list => {
-  for (const { target, isIntersecting } of list) if (isIntersecting) deepest = Math.max(deepest, parts.indexOf(target));
-}, { threshold: 0.1 });
-for (const part of parts) seen.observe(part);
 
 /* ---------- the way in ---------- */
 export { device };

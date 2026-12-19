@@ -193,6 +193,7 @@ const page = `<!doctype html>
 <link rel="stylesheet" href="styles/site.css">
 <link rel="stylesheet" href="styles/home.css">
 <script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
+<script type="module" src="/src/site/visits.js"></script>
 <script type="module" src="src/site/home.js"></script>
 </head>
 <body class="home" data-backdrops="${backdrops.join(' ')}">

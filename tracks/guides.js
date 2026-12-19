@@ -1,11 +1,10 @@
-import { siteVisit } from '../src/site/visits.js';
+import { shared } from '../src/site/visits.js';
 import { aimToPlay, connectRaces, warm } from '../src/site/warm.js';
 
 const find = selector => document.querySelector(selector);
 
 const play = find('.mast .btn');
 const course = play.dataset.race;
-const shared = siteVisit('guide', course);
 connectRaces();
 const prepare = () => warm(course);
 for (const link of document.querySelectorAll('a[href^="/play"]')) {

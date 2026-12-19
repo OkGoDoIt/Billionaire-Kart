@@ -40,8 +40,10 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("store", "App from", false, "v.context->>'app_store'", v => v switch { "appstore" => "App Store", "play" => "Google Play", "amazon" => "Amazon Appstore", "steam" => "Steam", "direct" => "A download", "dev" => "A test build", _ => v }, Empty: "Not the app"),
         new("visitor", "New or returning", false, "CASE WHEN v.back THEN 'back' ELSE 'new' END", v => v == "back" ? "Returning" : "New"),
         new("arrived", "Arrived by", false, "v.channel", Channel),
+        new("firstpage", "First stop", false, Entrance.FirstStop, Entrance.Name),
         new("entry", "First Play link", false, "v.context->'entry'->>'kind'", v => v switch
         {
+            "directory" or "quiz" or "license" or "support" or "bench" => Entrance.Name(v),
             "racer" => "Racer card", "track" => "Track card", "guide" => "Track guide", "hero" => "Play at the top",
             "bar" => "Play in the bar", "end" => "Play at the bottom", "friends" => "Race with friends",
             "find" => "Find a race", "install" => "Add to Home Screen", _ => v,

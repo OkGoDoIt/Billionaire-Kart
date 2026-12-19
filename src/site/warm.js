@@ -21,7 +21,7 @@ function get(file) {
 }
 const list = () => new Promise((res, rej) => document.head.append(Object.assign(document.createElement('script'), { src: '/offline-shell.js', onload: () => res(SHELL), onerror: rej })));   // eslint-disable-line no-undef
 
-const splash = 'assets/bridge-wide.webp';
+const wide = 'assets/bridge-wide.webp', portrait = 'assets/bridge-portrait.webp';
 let begun = null;
 const requested = new Set();
 function once(file) {
@@ -41,7 +41,7 @@ export function aimToPlay(course, entry) {
   // tap doesn't start 140 requests just as the game takes over.
   if (!entry) warm(course);
   else if (prefetches) warm();
-  once(splash);
+  once(matchMedia('(orientation: portrait)').matches ? portrait : wide);
   if (course && entry) {
     once(entry);
     panorama(course);
@@ -51,7 +51,7 @@ export function aimToPlay(course, entry) {
 /** Starts the fetching, once. Resolves when all of it is in. */
 export function warm(course) {
   return begun ||= slow() ? Promise.resolve() : (async () => {
-    const all = (await list()).filter(p => p !== splash);
+    const all = (await list()).filter(p => p !== wide && p !== portrait);
     const tracks = all.map(p => /^src\/tracks\/(.+)\.js$/.exec(p)?.[1]).filter(Boolean);
     // the title shows one track, picked at random: picked here, its files can be among the first. index.html reads this
     const guide = tracks.includes(course);

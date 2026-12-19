@@ -137,7 +137,7 @@ async function karts(only, picker = false) {
   await page.close();
 }
 
-/* Image generation prompts, condensed from the two approved compositions. Keep the filenames and aspect ratios.
+/* Image generation prompts, condensed from the approved compositions. Keep the filenames and aspect ratios.
    bridge-wide.webp (21:9). Draw four caricature racers drifting toward us on the Golden Gate Bridge in sunny
    San Francisco. Low central camera, glossy arcade illustration, sparks, big gold dollar coins, blue bay, palms,
    and the skyline. Two close rivals in front, Jensen in a lime green GPU kart on the left and Elon in a brushed
@@ -145,6 +145,10 @@ async function karts(only, picker = false) {
    pod on the right. Match the head proportions, determined expressions, no grins. Real suspension geometry, a small
    Mars rocket over the Marin hills and a distant wooden effigy. Left amber sign “IGNORE PREVIOUS INSTRUCTIONS. HONK.”
    Right blue screen “:( ENJOY THE VIEW. WE OWN IT.” Leave clear space above the drivers. No logos or title.
+   bridge-portrait.webp (9:19.5). Recompose the wide illustration for a full-bleed phone launch screen. Match the
+   four racers, karts, lighting and Golden Gate setting. Tuck the two smaller racers inward behind the leads, with
+   faces and karts visible. Keep the leaders prominent, wheels touching with sparks. Center the action between 40%
+   and 73% of the height, streaked asphalt below, open blue sky above for the title. No signs, text, coins, or logo.
    bridge.webp (3:2). Keep those four, but swap the two leaders, add a gold coin above them, and bend the road
    past a striped curb. Keep the pack centered. Left sign “MOVE FAST. BREAK LAWS.” Right blue screen
    “THOUGHT FOR 47 SECONDS. STILL WRONG.” Keep the skyline, rocket, and suspension bridge.

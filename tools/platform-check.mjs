@@ -247,11 +247,12 @@ async function titleCases() {
     const { page } = c;
     await page.waitForFunction(() => window.releaseDemo && !document.getElementById('boot'));
     ok(await page.evaluate(() => window.__reveal?.screen === 'main' && !__reveal.wipe && BK.app.staging &&
-      BK.gfx.cover?.naturalWidth > 0 && BK.gfx.cover.src.endsWith('/bridge-wide.webp')),
+      BK.gfx.cover?.naturalWidth > 0 && BK.gfx.cover.currentSrc.endsWith('/bridge-wide.webp')),
       platform + ' opens directly onto the menu over the same bridge artwork while shaders are pending');
     if (hold === 'prepareTitle') ok(await page.evaluate(() => !BK.session && window.__posts.some(m => m.cmd === 'app.ready')), 'iPhone is ready before the demo race is constructed');
     await page.setViewportSize({ width: 402, height: 874 });
-    await page.waitForFunction(() => BK.gfx.stage.clientHeight === 874 && BK.gfx.cover?.clientHeight === 874);
+    await page.waitForFunction(() => BK.gfx.stage.clientHeight === 874 && BK.gfx.cover?.clientHeight === 874 &&
+      BK.gfx.cover.currentSrc.endsWith('/bridge-portrait.webp') && BK.gfx.cover.naturalWidth > 0);
     await page.getByRole('button', { name: /Time Trial/ }).tap();
     await page.waitForFunction(() => BK.app.showroom && !BK.gfx.cover);
     await page.evaluate(() => window.releaseDemo());

@@ -21,8 +21,12 @@ export class RelayLink {
   _connect() {
     clearTimeout(this._retry);
     if (this.closed) return;
-    const at = new URL('/ws/pad', siteOrigin()); at.protocol = at.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = this.ws = new WebSocket(at.href); ws.binaryType = 'arraybuffer';
+    let ws;
+    try {
+      const at = new URL('/ws/pad', siteOrigin()); at.protocol = at.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = this.ws = new WebSocket(at.href);
+    } catch { this._lost(null); return; }
+    ws.binaryType = 'arraybuffer';
     this.heardAt = Date.now();
     this._late = setTimeout(() => this._lost(ws), OPEN_MS);
     ws.onopen = () => { if (ws !== this.ws) return; clearTimeout(this._late); this.heardAt = Date.now(); ws.send(JSON.stringify(this.hello())); this._pinging(); };
@@ -44,7 +48,7 @@ export class RelayLink {
   _lost(ws) {
     if (ws !== this.ws) return;
     this.ws = null; clearInterval(this._ping); clearTimeout(this._late);
-    try { ws.close(); } catch { /* already gone */ }
+    try { ws?.close(); } catch { /* already gone */ }
     const was = this.up; this.up = false;
     if (was) this.onLink(false);
     if (!this.closed) this._retry = setTimeout(() => this._connect(), (this.tries < HURRIED ? WAITS[Math.min(this.tries, WAITS.length - 1)] : PATIENT) * (0.75 + Math.random() / 2)); this.tries++;

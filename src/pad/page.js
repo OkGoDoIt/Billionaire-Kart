@@ -22,6 +22,11 @@ const logo = () => h('div', 'logo', h('div', 'logo-top', 'BILLIONAIRE'), h('div'
 
 const PHONE = '<svg viewBox="0 0 30 20" aria-hidden="true"><rect x="1.8" y="1.8" width="26.4" height="16.4" rx="4" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M23.4 8v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';   // KINDS.phone in src/ui/symbols.js
 const SETTLE_MS = 500;
+const PITCHES = [
+  ['Turning a $1,000 phone into a $20 controller.', 'Calling it a company car.', 'Writing off both thumbs.'],
+  ['Taking your thumbs public.', 'Left thumb buys out right thumb.', 'Regulators demand a hands-off approach.'],
+  ['Giving your thumbs stock options.', 'Vesting starts at the finish line.', 'The pit crew gets exposure.'],
+];
 
 /** el: the `.pad` element that is there now; views take its place. code: the screen's, or null to ask for one.
     name, onName(name): what this player is called, and the way to keep it. onCode(code): another screen was joined.
@@ -30,6 +35,7 @@ const SETTLE_MS = 500;
     input, haptics: that game's. Returns { phone, join(code), ended(), back(), close() }. */
 export function showPad({ el, code = null, gasLeft = false, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
 let view = '', roster = null, ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
+let pitch = Math.floor(Math.random() * PITCHES.length), nextLine;
 const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, gasLeft, name });
 // The screen may be newer than a bundled controller. Keep a new racer selectable by ID,
 // without borrowing its name from a different edition or requesting art the app lacks.
@@ -80,6 +86,12 @@ const nameView = () => {
 const keep = text => { if (P.communicationRestricted) return; const to = [...text.replace(/\s+/g, ' ').trim()].slice(0, NAME).join(''); if (to === phone.name) return; phone.rename(to); onName(to); };
 const ENDED = {
   code: () => ask('Controller code'),
+  timeout: () => {
+    const another = () => { onCode(null); phone.state.why = 'code'; phone.state.code = null; draw(); el.querySelector('input').focus(); };
+    const e = plain(out('Couldn’t pair'), h('p', '', 'The big screen left us on read.'), btn('Try again', again, 'go'), btn('Enter a new code', another));
+    e.classList.add('pad-timeout');
+    return e;
+  },
   room_code: () => plain(out('That’s a room code'), h('p', '', 'Join to race on this device.'),
     btn('Join room ' + phone.state.code, () => location.replace((P.mode === 'bundled' ? '/' : '/play') + '?go=online&room=' + phone.state.code), 'go')),
   dropped: () => plain(out('No open spots'), btn('Try again', again)),
@@ -99,7 +111,20 @@ const change = () => btn('Change racer', () => { picking = true; looking = null;
 const acts = g => (g.acts || []).map((label, i) => btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : '')));
 const first = g => (!P.communicationRestricted && g.first) || 'Player 1';
 const VIEWS = {
-  connecting: () => plain(logo(), out('Connecting…')),
+  connecting: () => {
+    const lines = PITCHES[pitch];
+    pitch = (pitch + 1) % PITCHES.length;
+    let i = 0;
+    const line = h('p', 'pad-pitch', lines[i]);
+    const advance = () => {
+      line.textContent = lines[++i];
+      if (i + 1 < lines.length) nextLine = setTimeout(advance, 3300);
+    };
+    nextLine = setTimeout(advance, 3300);
+    const status = h('div', 'pad-pairing', out('Connecting…'), line);
+    status.setAttribute('role', 'status');
+    return plain(logo(), status);
+  },
   pick: g => {
     if (!phone.state.roster.some(r => r[0] === looking)) looking = g.racer;
     const choose = btn('', () => { picking = false; phone.say({ racer: looking }); phone.state.game.chosen = true; phone.state.game.racer = looking; draw(); }, 'go');
@@ -137,7 +162,7 @@ const lost = () => h('div', 'pad-ask', out('Reconnecting…'), driven(phone.stat
 function choose(s) {
   const g = s.game;
   if (s.link === 'ended') { if (view && !ENDED[view.split('|')[0]]) onEnd(); picking = leaving = naming = false; return [ENDED[s.why] ? s.why : 'ended']; }
-  if (!g.phase || !s.roster.length) return ['connecting'];
+  if (s.pairing || !g.phase || !s.roster.length) return ['connecting'];
   const free = g.phase === 'menu' || g.phase === 'done', away = s.link !== 'on' || !s.screen;
   if (!free || g.fixed) picking = false;
   if (!free) naming = false;
@@ -154,8 +179,9 @@ function draw(s = phone.state) {
   const [name, over = false, front = ''] = choose(s), g = s.game, r = me();
   if (name === 'name' && view.startsWith('name|')) return;   // nothing moves under the keyboard
   // everything a view is built from; the rest is update()'s
-  const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.handle?.title, g.handle?.number, g.lead, g.start, g.out, g.next, g.fixed, g.first, name === 'wait' && !!phone.name, g.acts, name === 'done' && g.rank].join('|');
+  const key = name === 'connecting' ? name + '|' + s.code : [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.handle?.title, g.handle?.number, g.lead, g.start, g.out, g.next, g.fixed, g.first, name === 'wait' && !!phone.name, g.acts, name === 'done' && g.rank].join('|');
   if (key !== view || (name === 'pick' && roster !== s.roster)) {
+    clearTimeout(nextLine);
     view = key; roster = s.roster;
     P.chrome(name === 'road' && !front);
     if (name !== 'road') phone.drive(null);
@@ -165,6 +191,7 @@ function draw(s = phone.state) {
     next.querySelector(':scope > .pad-ask')?.remove();
     next.classList.toggle('away', over);
     if (next !== el) { el.replaceWith(next); el = next; }
+    if (name === 'timeout') el.querySelector('.go').focus({ preventScroll: true });
     // a pause stands in front of the controls and does not take them away: a thumb still on GO goes on when the race does
     ahead?.remove(); ahead = front ? VIEWS[front](g) : null;
     // held upright, its buttons come up where the thumb on GO is: a thumb that lets go and presses again at once means GO
@@ -226,7 +253,7 @@ function go(code) { onCode(code); picking = leaving = naming = false; looking = 
 /** The device's own Back, inside an app: what the button on the view does, and in a race a pause. */
 function backOut() {
   const s = phone.state, g = s.game;
-  if (s.link === 'ended' || !g.phase) return home?.();
+  if (s.link === 'ended' || s.pairing || !g.phase) return home?.();
   if (leaving || naming || (picking && g.chosen)) { leaving = naming = picking = false; return draw(); }
   if (g.phase === 'race' || g.phase === 'intro') { if (!g.paused) return phone.press('pause'); }
   else if (g.nav) return phone.press('back');
@@ -240,7 +267,7 @@ return {
   },
   phone, join: c => { if (c !== phone.state.code || phone.state.link === 'ended') go(c); }, back: backOut,
   /** The code is gone from the address: ask for one, unless a place is held. */
-  ended() { const s = phone.state; if (s.link === 'ended') { s.why = 'code'; draw(); } },
-  close() { removeEventListener('resize', size); document.removeEventListener('contextmenu', still); clearInterval(rolling); phone.dispose(); ahead?.remove(); return el; },
+  ended() { const s = phone.state; if (s.pairing) phone.leave('code'); else if (s.link === 'ended') { s.why = 'code'; draw(); } },
+  close() { removeEventListener('resize', size); document.removeEventListener('contextmenu', still); clearInterval(rolling); clearTimeout(nextLine); phone.dispose(); ahead?.remove(); return el; },
 };
 }

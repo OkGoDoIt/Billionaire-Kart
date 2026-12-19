@@ -3,6 +3,7 @@
    and phones on others, two in Chromium with real touches and two in WebKit, each on a network of its own that the
    check can slow, hold, and cut.
      - the wire alone: frames lost, repeated, late, and out of order, and every press still counts exactly once
+     - initial pairing times out even if the relay answers but the screen never sends the roster or the first game state
      - every screen of it, at every size, with the longest names (tools/pad-looks.mjs)
      - without phones nothing of them is loaded, and the phone's page loads nothing of the 3D game (its size is printed);
        without the server the phone choice is not there
@@ -59,6 +60,56 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); 
   ok(made.length > 100 && got.join() === made.join(), `wire: ${made.length} presses over a network that loses, repeats, and reorders frames arrive once each, in order`);
   const old = new Sender(); old.press('item', 0);
   ok(!new Receiver().take(old.frame({}, 1500).bytes).presses.length, 'wire: a press that could not be sent for over a second never goes off');
+}
+
+/** The phone's first connection, with a relay that can stop at any step. */
+async function pairing(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    await ctx.clock.install();
+    await ctx.addInitScript(() => {
+      window.sockets = [];
+      window.WebSocket = class {
+        constructor() { sockets.push(this); this.readyState = 1; this.sent = []; setTimeout(() => this.onopen(), 1); }
+        send(data) { if (typeof data === 'string') this.sent.push(JSON.parse(data)); }
+        close() { this.readyState = 3; }
+      };
+    });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => ok(false, 'pairing: ' + e.message));
+    const reply = (...messages) => page.evaluate(ms => { for (const m of ms) sockets.at(-1).onmessage({ data: JSON.stringify(m) }); }, messages);
+    const waitForScreen = async () => {
+      // A responsive relay can keep the socket open even when the screen sends nothing.
+      for (let i = 0; i < 3; i++) { await reply({ t: 'pong' }); await page.clock.fastForward(3400); }
+    };
+    const timeout = async () => {
+      await waitForScreen();
+      return page.evaluate(() => BKPad.state.why === 'timeout' && BKPad.link.closed && sockets.at(-1).readyState === 3);
+    };
+    const retry = () => page.getByRole('button', { name: 'Try again' }).tap({ timeout: 3000 });
+    const seat = { t: 'seat', code: 'BCDF', key: 'key', screen: true };
+    const roster = { t: 'fx', m: { roster: [['dario', 'Dario', '#123456']] } };
+    const game = { t: 'game', m: { phase: 'menu', chosen: true, lead: true, nav: true, racer: 'dario', p: 1 } };
+    await page.goto(base + 'pad/#BCDF');
+    await page.waitForFunction(() => window.BKPad?.state.link === 'joining');
+    ok(await timeout(), 'a silent pairing closes the link and stops retrying after ten seconds');
+    await retry();
+    await reply(seat, roster);
+    ok(await timeout() && await page.evaluate(() => sockets.at(-1).sent.some(m => m.t === 'leave')), 'a roster without a first picture gives up its seat');
+    await retry();
+    await reply(seat, game);
+    ok(await timeout(), 'a first picture cannot use a roster from the previous attempt');
+    await page.getByRole('button', { name: 'Enter a new code' }).tap();
+    await page.getByRole('textbox').fill('KMRT');
+    await page.getByRole('button', { name: 'Pair' }).tap();
+    await page.waitForFunction(() => sockets.at(-1).sent.some(m => m.t === 'phone' && m.code === 'KMRT'));
+    await reply({ ...seat, code: 'KMRT' }, game, roster);
+    await waitForScreen();
+    ok(await page.evaluate(() => BKPad.state.code === 'KMRT' && !BKPad.link.closed && document.querySelectorAll('.pad-keys button').length === 4), 'a fresh code pairs in either message order and keeps all four arrows past the deadline');
+    await page.evaluate(() => { BKPad.leave(); BKPad.join('BCDF'); BKPad.leave(); });
+    await page.clock.fastForward(11000);
+    ok(await page.evaluate(() => BKPad.state.why === 'left' && BKPad.link.closed), 'leaving during pairing cancels the deadline');
+  } finally { await ctx.close(); }
 }
 
 /* ---------- a network for each device: a proxy that can delay, jitter, lose, hold, and cut ---------- */
@@ -119,6 +170,7 @@ try {
   // The quick checks read controller layouts and input. On software GL, drawing the TV's 3D
   // scene can take longer than a button press. Keep drawing for pictures and latency measurements.
   browser = await launchBrowser({ draw: !QUICK || args.includes('--shots') });
+  if (!LOOKS) await pairing(browser, `http://localhost:${PORT}/`);
   if (!args.includes('--no-looks')) await looks(browser, `http://localhost:${PORT}/`, { out: join(out, 'looks'), ok, shots: args.includes('--shots') });
   safari = await webkit.launch().catch(() => null);
   if (safari && !args.includes('--no-looks')) await looks(safari, `http://localhost:${PORT}/`, { out: join(out, 'looks-safari'), ok, only: 'phone', shots: args.includes('--shots'), engine: 'Safari’s engine, ' });

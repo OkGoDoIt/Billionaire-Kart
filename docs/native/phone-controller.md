@@ -29,6 +29,8 @@ The browser check is `node tools/private-check.mjs`. It starts a local server wi
 
 To use the smaller web controller, open **Options → Driving → Phone controllers** on the screen where you want to play. It drives a local player through the paired screen and has no room membership. The rest of this document describes that controller, including the fallback for older copies of the game. A room QR joins the race. A controller QR opens the web controller.
 
+Pairing allows ten seconds for the connection, a seat, the racer list, and the first game state from the screen. If any of those are missing, the phone gives up the pending place and offers **Try again** or **Enter a new code**. Once the controls are ready, a dropped connection recovers automatically during play.
+
 ## How it works
 
 ```

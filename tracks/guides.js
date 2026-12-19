@@ -131,54 +131,90 @@ const frame = find('.flyby');
 if (frame) {
   const tour = frame.querySelector('video'), button = frame.querySelector('button');
   const race = find('.race-video'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  let visible = false, ready = false, pending = false, manual = false;
-  let paused = calm.matches || !!navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType);
+  const thrifty = !!navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType);
+  let visible = false, choice = null, picture = null, attempt = 0;
+  const wanted = () => (choice ?? !(calm.matches || thrifty)) && visible && !document.hidden && (!race || race.paused);
   const show = playing => {
     frame.classList.toggle('playing', playing);
     button.setAttribute('aria-label', playing ? 'Pause flyby' : 'Play flyby');
     button.hidden = false;
   };
-  const update = () => {
-    if (paused || !visible || document.hidden || (race && !race.paused)) {
+  // Like the homepage, Safari can display a silent MP4 as an animated image
+  // when video autoplay is unavailable. Keep the still until it actually loads.
+  function removePicture() {
+    if (!picture) return;
+    picture.remove();
+    picture = null;
+    frame.classList.remove('started');
+  }
+  function asPicture() {
+    if (picture || !/^Apple/.test(navigator.vendor)) return;
+    const img = picture = new Image();
+    img.alt = '';
+    img.className = 'moving';
+    img.onload = () => {
+      if (img !== picture || !wanted() || !tour.paused) return;
+      tour.after(img);
+      frame.classList.add('started');
+      show(true);
+    };
+    img.onerror = () => { if (img === picture) removePicture(); };
+    img.src = tour.dataset.src;
+  }
+  function update() {
+    if (!wanted()) {
+      attempt++;
       tour.pause();
+      removePicture();
       show(false);
       return;
     }
-    if (!ready || pending || !tour.paused) return;
+    if (!tour.paused || picture?.isConnected) return;
+    const id = ++attempt;
+    tour.muted = true;
     if (!tour.src) tour.src = tour.dataset.src;
-    pending = true;
     tour.play().catch(error => {
-      if (error.name !== 'AbortError') paused = true;
+      if (id !== attempt || !wanted()) return;
       show(false);
-    }).finally(() => { pending = false; });
-  };
+      if (error.name === 'NotAllowedError') asPicture();
+    });
+  }
   tour.onplaying = () => {
-    if (paused || document.hidden || !visible) { update(); return; }
+    if (!wanted()) return update();
+    if (tour.paused) return;
+    removePicture();
+    frame.classList.add('started');
     show(true);
-    const reveal = () => { if (!tour.paused) frame.classList.add('started'); };
-    if (tour.requestVideoFrameCallback) tour.requestVideoFrameCallback(reveal);
-    else requestAnimationFrame(reveal);
   };
-  tour.onpause = () => show(false);
+  tour.onpause = () => { if (tour.paused && !picture?.isConnected) show(false); };
   tour.onerror = () => {
-    frame.classList.remove('started', 'playing');
-    button.hidden = true;
-    paused = true;
+    removePicture();
+    frame.classList.remove('started');
+    show(false);
   };
-  button.onclick = () => {
-    paused = !tour.paused;
-    manual = ready = true;
-    if (!paused) race?.pause();
+  // The whole picture is a tap target. Keep the button for keyboard and VoiceOver.
+  frame.onclick = () => {
+    choice = !frame.classList.contains('playing');
+    if (choice) {
+      if (tour.error) tour.load();
+      race?.pause();
+    }
     update();
   };
   show(false);
-  setTimeout(() => { ready = true; update(); }, 1000);
-  calm.addEventListener('change', () => { if (calm.matches && !manual) { paused = true; update(); } });
+  calm.addEventListener('change', () => { if (choice !== false) choice = null; update(); });
   document.addEventListener('visibilitychange', update);
+  window.addEventListener('pageshow', update);
   race?.addEventListener('play', update);
   race?.addEventListener('pause', update);
-  new IntersectionObserver(([entry]) => {
-    visible = entry.intersectionRatio >= .15;
+  // Retry synchronously on a user gesture. A refusal isn't a deliberate pause.
+  for (const type of ['touchend', 'click', 'keydown']) {
+    document.addEventListener(type, e => {
+      if (!frame.contains(e.target) && !race?.contains(e.target) && tour.paused && wanted()) update();
+    }, { passive: true });
+  }
+  new IntersectionObserver(entries => {
+    visible = entries.at(-1).intersectionRatio >= .15;
     update();
   }, { threshold: [0, .15] }).observe(frame);
 }

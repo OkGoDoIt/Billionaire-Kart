@@ -203,6 +203,39 @@ try {
     await ctx.close();
   }
 
+  // A browser refusal is temporary. A visitor's Pause must stick, including
+  // after a trip offscreen. No video-frame callback is guaranteed on iPhone.
+  {
+    const { page, ctx, errors } = await open('/tracks/apple-park/', { size: [390, 744], touch: true, init: () => {
+      let touched = false;
+      addEventListener('touchend', () => { touched = true; }, true);
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        if (touched) return play.call(this);
+        window.refused = true;
+        return Promise.reject(new DOMException('Tap to play', 'NotAllowedError'));
+      };
+      HTMLVideoElement.prototype.requestVideoFrameCallback = () => 1;
+    } });
+    if (await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))) {
+      await page.waitForFunction(() => window.refused);
+      const frame = page.locator('.flyby');
+      await page.locator('h1').tap();
+      await page.waitForFunction(() => document.querySelector('.flyby video').currentTime > 0.1 &&
+        +getComputedStyle(document.querySelector('.flyby .vista')).opacity < 0.05);
+      await frame.getByRole('button', { name: 'Pause flyby' }).tap();
+      await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+      await page.waitForTimeout(250);
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await page.locator('h1').tap();
+      ok(await frame.locator('video').evaluate(v => v.paused), 'a deliberate pause survives scrolling back and another touch');
+      await frame.tap();
+      await page.waitForFunction(() => !document.querySelector('.flyby video').paused);
+      ok(!errors.length, 'a blocked guide recovers on touch, reveals the flyby, and accepts taps on the picture');
+    }
+    await ctx.close();
+  }
+
   // A course name leads to a readable guide. Sharing the race itself must still
   // take the other route (/t/), and the guide must offer the same playable track.
   {

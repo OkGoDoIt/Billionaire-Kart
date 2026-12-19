@@ -36,9 +36,11 @@
 
 /* Playback, the map, and the link out are shared across the different publications. */
 .guides .flyby { position: relative; aspect-ratio: 16 / 9; overflow: hidden; isolation: isolate; }
-.flyby .vista, .flyby video { position: absolute; inset: 0; display: block; height: 100%; width: 100%; object-fit: cover; }
-.flyby video { opacity: 0; transition: opacity 850ms ease-out; }
-.flyby.started video { opacity: 1; }
+.flyby img, .flyby video { position: absolute; inset: 0; display: block; height: 100%; width: 100%; object-fit: cover; }
+/* Keep Safari's video visible to the renderer. Fade the cover once playback starts. */
+.flyby .vista { z-index: 1; }
+.flyby.started .vista { opacity: 0; transition: opacity 650ms ease-out 250ms; }
+.js .flyby { cursor: pointer; }
 .flyby .fly-control { z-index: 3; width: 44px; height: 44px; background: #080f26d9; color: white; border: 2px solid #fff; border-radius: 50%; position: absolute; inset: auto 14px 14px auto; padding: 0; display: grid; place-items: center; }
 .fly-control::after { content: ""; width: 0; height: 0; border: 9px solid transparent; border-left: 14px solid; border-right: none; margin-left: 3px; }
 .playing .fly-control::after { width: 6px; height: 17px; border: 0; border-inline: 5px solid; margin: 0; }
@@ -67,7 +69,7 @@
   .next-guide { padding: 10px; }
   .fine { gap: 4px 15px; }
 }
-@media (prefers-reduced-motion: reduce) { .flyby video { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .flyby.started .vista { transition: none; } }
 @media (max-width: 370px) {
   .guides .mast .btn { padding-inline: 8px; font-size: 16px; }
   .mast nav { font-size: 14px; gap: 7px; }

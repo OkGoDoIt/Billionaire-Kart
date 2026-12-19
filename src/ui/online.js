@@ -45,7 +45,7 @@ const PHOTO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" strok
 const SETTINGS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.6 2.8 1.5.6 2.5-1.5 2.8 2.8-1.5 2.5.6 1.5 2.5.5v3.6l-2.5.5-.6 1.5 1.5 2.5-2.8 2.8-2.5-1.5-1.5.6L14 23h-4l-.6-2.8-1.5-.6-2.5 1.5-2.8-2.8 1.5-2.5-.6-1.5-2.5-.5v-3.6l2.5-.5.6-1.5-1.5-2.5 2.8-2.8 2.5 1.5 1.5-.6zM16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg>';
 const KEYS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online server', CHECK_CONNECTION = 'Check your connection and try again.';
-const CONNECT_MS = 10000, LOST_MS = 30000, ASK_MS = 10000;   // the way in, per leg; a lost connection; any other request
+const CONNECT_MS = 10000, LOST_MS = 30000, ASK_MS = 10000;   // the whole way in, a lost connection, any other request
 const NBSP = '\u00a0';
 const STANDS_MS = 2500;         // how long a choice just made stands against room messages that do not have it yet
 const LATE_MS = 8000;           // the time to pick a track is nearly up
@@ -208,8 +208,8 @@ export class Online {
     this.party = party;        // Apple's Games app began it: every friend who comes with it gets the same room
     this.orFind = !!code && go === 'find';   // back to a race with strangers: if it has gone meanwhile, any other will do
     this.show('online');
-    if (!this.conn) this.connect();
-    else if (this.conn.ready) this._carryOn();
+    if (this.conn?.ready) this._carryOn();
+    else if (!this.conn && this.state !== 'connecting') this.connect();
   }
   /** Once connected: into the room, or the race, that was asked for. True if there was one. */
   _carryOn() {
@@ -231,10 +231,12 @@ export class Online {
   }
 
   openGroup(el) {
-    if (this.openingGroup) return;
+    if (this.openingGroup || this.waitingForGroup) return;
     this.waitingForGroup = el;
-    if (this.conn?.ready) this._createGroup();
-    else if (!this.conn) this.connect();
+    if (this.state === 'connecting') return;
+    if (!this.conn) return this.connect();
+    this._startDeadline('socket');   // reuse a live or reconnecting socket
+    if (this.conn.ready) this._createGroup();
   }
   // A paired controller owns its name. Changing it on the phone updates
   // just the assigned seat without overwriting the display's saved name.
@@ -257,9 +259,10 @@ export class Online {
   _createGroup() {
     const screen = this.waitingForGroup;
     this.waitingForGroup = null;
-    if (!screen || screen !== this.menus.screen?.el || this.room) return;
+    if (!screen || screen !== this.menus.screen?.el || this.room) { clearTimeout(this.welcomeTimer); return; }
     const f = this.app.flow, [first, ...others] = f.racers;
     this.party = this.hint = null;
+    this.connectStage = 'room';
     this.openingGroup = true; this.leaving = false; this.asked = 'create';
     this.localDevices = new Map(f.devices.map((d,i) => ['p' + (i+1),d]));
     this.conn.send({ t:'create', unified:true, nearby:false, rules:privateRules(f), kind:roomKind(),
@@ -293,39 +296,53 @@ export class Online {
   }
   switchToWatch() { this.watch(this.room.code); }
 
+  // One budget for the session, modules, and socket retries. Players also needs a room code to finish.
+  _startDeadline(stage) {
+    const attempt = this.attempt;
+    this.connectAt = performance.now();
+    this.connectStage = stage;
+    clearTimeout(this.welcomeTimer);
+    this.welcomeTimer = setTimeout(() => this.unreachable(attempt, 'failed', this.connectStage + '_timeout'), CONNECT_MS);
+  }
+
   async connect() {
     if (P.multiplayerRestricted) return;
     const attempt = ++this.attempt;
-    this.state = 'connecting'; this.refreshHub(); this.connectAt = performance.now();
-    // each leg of the way in (the session and the netcode, then the socket and its welcome) gets CONNECT_MS; a leg
-    // that goes quiet ends on the can't-reach screen instead of "Connecting…" forever
-    const deadline = () => { clearTimeout(this.welcomeTimer); this.welcomeTimer = setTimeout(() => this.unreachable(attempt), CONNECT_MS); };
-    deadline();
+    this.state = 'connecting';
+    this._startDeadline('session');
+    this.refreshHub();
     try {
       const me = await openSession(CONNECT_MS);
       if (attempt !== this.attempt) return;
       this.me = me;
       rememberPublic(this.app.save, me.handle);
-    } catch {
-      this.unreachable(attempt);
+    } catch (e) {
+      this.unreachable(attempt, 'failed', e?.name === 'TimeoutError' ? 'session_timeout' : 'session');
       return;
     }
+    this.connectStage = 'modules';
     try {
       if (!this.NetRace) {
         const [c, n] = await Promise.all([import('../net/conn.js'), import('../net/netrace.js')]);
+        if (attempt !== this.attempt) return;
         this.Conn = c.Conn; this.NetRace = n.NetRace;
       }
-      if (attempt !== this.attempt) return;
     } catch {
       // the server has just answered: these files are from a newer deploy than the page, and do not fit it
       if (attempt === this.attempt) this._old('files');
       return;
     }
-    deadline();
+    this.connectStage = 'socket';
     // A seat can outlive a name change or a new communication limit. Clear
     // the old nickname before the server tells other players we are back.
     const clearName = () => P.communicationRestricted || (this.app.save.nameTouched && !this.app.save.roomName);
-    const conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
+    let conn;
+    try {
+      conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
+    } catch {
+      this.unreachable(attempt, 'failed', 'socket');
+      return;
+    }
     conn.on('welcome', () => this._welcome(conn));
     conn.on('presence', m => { if (conn === this.conn && !this.bye) this.setPresence(m); });
     conn.on('room', m => {
@@ -409,14 +426,15 @@ export class Online {
 
   /** The way in failed, or the connection has been gone too long: close it and show the hub's can't-reach screen
       (Try again, Back), from wherever online the player is. The same when this player has come in somewhere else ('elsewhere'). A stale attempt (the player left, or tried again) is ignored. */
-  unreachable(attempt = this.attempt, state = 'failed') {
+  unreachable(attempt = this.attempt, state = 'failed', why = state) {
     if (attempt !== this.attempt) return;
     if (this.solo) return this.exit();
     if (state === 'failed' && this.alone() && this.menus.screen?.spec.name === 'onlineTrack') {
       this.exit();
       return this.startSolo();
     }
-    track('online_connect', { ok: false, was: this.state, why: state === 'failed' ? undefined : state, in_room: !!this.room, racing: this.inRace() });
+    const ms = this.state === 'connecting' || this.waitingForGroup || this.openingGroup ? Math.round(performance.now() - this.connectAt) : undefined;
+    track('online_connect', { ok: false, was: this.state, why, ms, in_room: !!this.room, racing: this.inRace() });
     this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     const racing = this.inRace(), onScreen = /^online/.test(this.menus.screen?.spec.name || '');
     const localSetup = !racing && (this.waitingForGroup || this.openingGroup || this.room?.unified && !this.room.watching);
@@ -444,7 +462,8 @@ export class Online {
       // Drop any editors tied to network IDs. Leave local racers and controls intact.
       if (current.spec.name === 'privateRoom') {
         current.onRoom?.();
-        current.onError?.('Offline · Play with local controls.');
+        current.onError?.(state === 'store' ? 'No room code. Our game versions are on different laps.' :
+          state === 'elsewhere' ? 'You’re playing on another device.' : 'No room code. The server missed the start.');
       } else if (['racers', 'setup', 'tracks', 'results'].includes(current.spec.name) && !current.spec.params?.onChoose) {
         this.menus.open(current.spec.name, current.spec.params, { replace:true });
       } else {
@@ -457,7 +476,8 @@ export class Online {
 
   _welcome(conn) {
     if (conn !== this.conn) return;
-    clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
+    if (!this.waitingForGroup && !this.openingGroup) clearTimeout(this.welcomeTimer);
+    clearTimeout(this.goneTimer);
     this.setPill(null);
     lastMove.arrived(conn.opts.race);
     try { if (sessionStorage.getItem(CLOSED_BY_UPDATE)) { sessionStorage.removeItem(CLOSED_BY_UPDATE); this.notice = UPDATED; } } catch { /* no storage */ }
@@ -512,9 +532,10 @@ export class Online {
     }
     const s = this.menus.screen;
     if (this.openingGroup && !this.room) {
+      clearTimeout(this.welcomeTimer);
       this.openingGroup = false;
       this.localDevices.clear();
-      s?.onError?.('No room code available. You can still race here.');
+      s?.onError?.('No room code. The server missed the start.');
       return;
     }
     if (code==='controller' && this.joining) {
@@ -610,6 +631,14 @@ export class Online {
     if (at && !this.room && this.leaving && this.conn?.ready) { this.conn.stay(); return; }   // meant for the room we have just left
     const again = lastMove.is(race), here = ['files', 'mixed'].includes(race);   // here: the same version, with its files put right
     track('online_update', { race, again, kept: !!at || undefined, in_room: !!this.room, phase: this.room?.phase });
+    if (this.waitingForGroup || this.openingGroup) {
+      // Players owns a pending code request and cancels it on close. Stay
+      // there on a fixed build. Otherwise hand it to the updater *before*
+      // mounting Online, so closing Players cannot cancel the update too.
+      if (canMove() === 'none') return this.unreachable(this.attempt, 'store');
+      this.waitingForGroup = this.openingGroup = null;
+      this.pendingGo = 'create';
+    }
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer); clearTimeout(this.lostTimer);
     const attempt = ++this.attempt, gone = () => attempt !== this.attempt, seated = !!this.room && !this.inRace(), reading = this.room?.phase === 'results' ? RESULTS_MS : 0;
     const end = state => {
@@ -791,6 +820,7 @@ export class Online {
     if (this.room?.unified && !this.room.watching) forgetRoom();
     if (this.room && this.updating && this.move?.at) this._stay();
     if ((this.room || this.openingGroup) && this.conn) this.conn.send({ t: 'leave' });
+    if (this.waitingForGroup || this.openingGroup) clearTimeout(this.welcomeTimer);
     this.localDevices.clear(); this.seatEdits?.clear(); this.resumingSeats = false;
     this.previewing=this.pendingSeat=this.queuedSeat=this.openingGroup=this.waitingForGroup=this.pendingTrack=this.pendingAsk=this.editGroup=null;
     this.room = null; this.leaving = true; this.asked = null; this.joining = null; this.nameSentFor = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
@@ -829,6 +859,7 @@ export class Online {
   /** Every room message: follow the room to the screen for its phase. */
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
+    if (this.openingGroup) clearTimeout(this.welcomeTimer);
     if (this.solo && (room.code !== this.room.code || room.solo?.owner !== this.you)) return this.exit();
     if (!room.queued) this.queuedSeat = null;
     if (this.pendingSeat?.code === room.code) {

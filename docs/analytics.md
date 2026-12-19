@@ -113,7 +113,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `pad_join` | A phone takes a seat as a controller | `pad` (the pairing's code), `seat` |
 | `qr` | A room's QR code is drawn | `room`, `code` |
 | `install_open`, `install_prompt`, `installed` | The get-the-app sheet opens; the browser's own prompt is answered; the game is installed | `kind`, `room`, `has_app`; `outcome` |
-| `online_connect` | Going online works or fails | `ok`, `ms`, or `was`, `in_room`, `racing` |
+| `online_connect` | Going online works or fails | `ok`, `ms` on initial connection or room setup, and on failure `was`, `why` (including `session_timeout`, `modules_timeout`, `socket_timeout`, or `room_timeout`), `in_room`, and `racing` |
 | `room_enter` | The player is in a room | `room` (its code), `host`, `public`, `by` (`create`, `join`, `find`, `watch`), `how` (joining: `link`, `scan`, `typed`, `near`, `paste`, `gamecenter`, `back`) and the scanned `code`, `members`, `phase`, `mode` |
 | `invite` | The room's Share link button is tapped, or an app's own invite button | `room`, `code`, `via` (for an app's button `gamecenter`, `shareplay`, or `steam`), `how` (`shared`, `copied`, `cancelled`, and `menu`: the system's own screen was shown, and nobody knows what was done there), `members` |
 | `gl_lost`, `gl_back` | The device takes the drawing surface away (a phone short of memory); it comes back | `racing`, `track`, `quality` |

@@ -1,0 +1,185 @@
+/* Each souvenir fits in either a column or a full-width row. Size to the paper. */
+.story {
+  --pad: clamp(18px, 3vw, 36px);
+  --accent-ink: #144e8a;
+  --action: var(--mint);
+  --rule: color-mix(in srgb, currentColor 20%, transparent);
+  container-type: inline-size;
+  position: relative;
+  min-width: 0;
+  align-self: start;
+  padding: var(--pad);
+  background: var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 24px;
+  box-shadow: 0 9px #04082173;
+  font: 450 18px/1.4 var(--body);
+  overflow-wrap: anywhere;
+}
+.story :is(header, .inbox) { margin-bottom: 20px; }
+.story h2 { font: 42px/1.04 var(--display); font-size: clamp(30px, 8cqi, 49px); letter-spacing: .01em; margin: 10px 0; }
+.story p, .story dd { margin: 0; }
+.story .memo-tag { display: block; font-size: 15px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--accent-ink); }
+.story dl { margin: 0; }
+.story dl > div { padding: 13px 0; border-top: 1px solid var(--rule); }
+.story dt { font-weight: 650; color: var(--accent-ink); }
+.story .twist { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; margin-top: 12px; }
+.story .twist a { font-size: 16px; font-weight: 600; }
+.story .gag {
+  font: 650 18px/1.1 var(--body);
+  text-align: center;
+  color: var(--ink);
+  background: var(--action);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  min-height: 48px;
+  padding: 10px 18px;
+  box-shadow: var(--button-bevel), 0 4px #04082159;
+  cursor: pointer;
+}
+.story .gag:hover { filter: brightness(1.08); }
+.story .gag:active { transform: translateY(2px); }
+.story :is(button, input, a):focus-visible { outline: 3px solid currentColor; outline-offset: 3px; box-shadow: 0 0 0 6px var(--gold); }
+.story .punch { display: block; color: var(--accent-ink); font-weight: 600; }
+.story .twist .punch { order: 2; flex-basis: 100%; }
+.story .punch:empty { display: none; }
+.story .souvenir-kart { object-fit: contain; }
+
+/* Silicon Valley • source control timeline */
+.story.report { background: #0a1b2a; color: #ecfaff; --accent-ink: #77ffcb; border-color: #43797e; }
+.story .terminal, .story .titlebar, .story .passband, .story .mailhead, .story .line-sign {
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 24px;
+  padding: 14px var(--pad);
+  border-radius: 20px 20px 0 0;
+}
+.story .terminal { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; background: #193747; font: 600 15px monospace; }
+.story .terminal span { color: var(--mint); }
+.story .terminal code { margin-left: auto; color: #ffa6b2; }
+.story.report dl { border-left: 2px solid #426277; margin-left: 6px; }
+.story.report dl > div { padding: 6px 0 12px 20px; border: 0; position: relative; }
+.story.report dt { font: bold 15px/1.6 monospace; }
+.story.report dt::before { content: ''; position: absolute; left: -8px; top: 12px; width: 8px; height: 8px; background: #0a1b2a; border: 3px solid var(--mint); border-radius: 50%; }
+
+/* Bliss Hills • desktop support window */
+.story.window { background: #f2f1df; border: 5px solid #2863da; border-radius: 17px 17px 7px 7px; --action: #f9fbff; }
+.story .titlebar { background: linear-gradient(#387df5,#1042b6); color: white; display: flex; align-items: center; gap: 10px; font-weight: 600; border-radius: 10px 10px 0 0; }
+.story .titlebar i { margin-left: auto; background: linear-gradient(140deg,#ff977a,#bc2013); padding: 0 8px; border: 2px solid white; border-radius: 7px; font: bold 27px/1.15 var(--body); }
+.story .inbox { display: flow-root; }
+.story .inbox img { float: right; width: 29%; max-width: 150px; margin-left: 12px; }
+.story.window dl { padding: 4px 16px; border: 2px inset #c7cddd; background: white; }
+.story.window dl > div:first-child { border: 0; }
+.story.window dl > div:nth-child(even) dt { color: #9a2818; }
+.story.window .gag { border: 2px solid #194995; border-radius: 6px; }
+
+/* Crypto Cove • condensed price terminal */
+.story.exchange { background: linear-gradient(145deg,#163c40,#0b192b 65%); color: white; --accent-ink: #ffe054; --action: var(--gold); border-color: #387b78; }
+.story .ticker { color: var(--mint); display: grid; align-items: center; grid-template-columns: auto 1fr; gap: 14px; border: 2px solid #347068; border-radius: 16px; background: #03181f; padding: 16px; }
+.story .ticker strong { display: block; font: 650 clamp(24px,7cqi,40px) var(--body); }
+.story .ticker small { color: white; }
+.story .ticker svg { width: 100%; overflow: visible; background: repeating-linear-gradient(#ffffff15 0 1px,transparent 1px 25%); }
+.story .ticker polyline { fill: none; stroke: currentColor; stroke-width: 4px; stroke-linejoin: round; stroke-dasharray: 47 100; }
+.story.exchange[data-step="1"] .ticker { color: #ff758e; }
+.story.exchange[data-step="1"] polyline { stroke-dasharray: 64 100; }
+.story.exchange[data-step="2"] .ticker { color: #ff758e; }
+.story.exchange[data-step="2"] polyline { stroke-dasharray: 100 100; }
+.story.exchange dl { margin-top: 24px; }
+
+/* Datacenter Dash • municipal utility statement */
+.story.bill { border-radius: 5px; background: #f0fbff; border-top: 10px solid #0b8db2; --accent-ink: #075778; --action: #83eeff; }
+.story .reading { background: #d0f0fa; border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+.story .reading label { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+.story .reading meter { width: 100%; height: 28px; display: block; }
+.story .reading meter::-webkit-meter-bar { background: #effaff; border: 1px solid #5397b6; }
+.story .reading meter::-webkit-meter-optimum-value { background: #0782be; }
+.story .reading meter::-moz-meter-bar { background: #0782be; }
+.story.bill dl > div { border-top: 2px dashed #a7cada; }
+.story.bill dl > div:nth-child(3) { font-weight: 600; font-size: 1.15em; }
+
+/* Capitol Hill • disclosure with reversible redactions */
+.story.filing { --accent-ink: #942237; --action: #ffcb83; border-radius: 6px; outline: 4px double #24355c; outline-offset: -12px; background: #fff8e6; }
+.story .seal { float: right; border-radius: 50%; border: 6px double; padding: 12px; margin: 0 0 10px 12px; transform: rotate(13deg); color: #263d65; text-align: center; font: bold 20px/1.1 Georgia,serif; }
+.story.filing dl { border-block: 3px double; }
+.story.filing dt { font: bold 18px Georgia,serif; margin-bottom: 4px; }
+.story.filing.js:not(.acted) dl > div:nth-child(even) dd { color: transparent; background: var(--ink); border-radius: 3px; }
+.story.filing .twist { margin-block: 18px 6px; }
+
+/* Burning Circuit • festival pass */
+.story.festival { background: linear-gradient(150deg,#fff3b0,#ffb484 70%,#ff9398); --accent-ink: #6c1940; }
+.story .passband { background: #621537; color: #fff1b0; text-align: center; letter-spacing: .09em; font: 23px/1.25 var(--display); }
+.story.festival ul { list-style: none; margin: 0; padding: 0; }
+.story.festival li { padding: 14px 0; border-top: 2px dashed #a7424d80; }
+.story.festival label { display: flex; align-items: center; min-height: 44px; gap: 10px; font: 24px var(--display); cursor: pointer; }
+.story.festival input { width: 28px; height: 28px; flex: none; accent-color: #761745; margin: 0; }
+.story.festival input:checked + span { text-decoration: line-through; }
+.story.festival li p { margin-left: 38px; }
+
+/* Mars • property card */
+.story.listing { --accent-ink: #9e3718; --action: #ffad7c; }
+.story .house { position: relative; margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 26px; }
+.story .house img { display: block; width: 100%; height: auto; aspect-ratio: 2.7; object-fit: cover; border-radius: 21px 21px 0 0; }
+.story .house b { position: absolute; left: var(--pad); bottom: -10px; transform: rotate(-3deg); color: white; background: #b92924; border: 3px solid white; border-radius: 6px; padding: 8px 14px 4px; font: 22px var(--display); }
+.story.listing dl > div { display: grid; grid-template-columns: minmax(100px,30%) 1fr; gap: 10px; }
+
+/* Singularity Speedway • chat log */
+.story.chat { background: linear-gradient(125deg,#291851,#140e2b); color: #fff; --accent-ink: #f0a3ff; --action: #f0a3ff; border-color: #735a90; }
+.story.chat dl > div { border: 0; background: #45346d; margin: 12px 7% 12px 0; padding: 14px 18px; border-radius: 20px 20px 20px 3px; }
+.story.chat dl > div:nth-child(2) { margin: 12px 0 12px auto; width: fit-content; color: #201031; --accent-ink: #580463; background: #f2c0ff; border-radius: 20px 20px 3px 20px; }
+.story.chat dl > div:last-child { margin-right: 0; background: transparent; border: 2px dashed #8c73a8; border-radius: 16px; }
+
+/* Davos • punched conference badge */
+.story.summit { background: linear-gradient(140deg,#ecf8ff,white 60%); --accent-ink: #114f91; --action: #94e3ff; border-top: 12px solid #367abc; }
+.story .lanyard { width: 75px; height: 13px; background: #0b1026; border-radius: 9px; box-shadow: 0 -3px #adc1d4; margin: 0 auto 18px; }
+.story.summit header { text-align: center; }
+.story .badge { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 18px; border-top: 3px dashed #8db7d8; }
+.story .badge img { width: 88px; }
+.story .badge > div { flex: 1 1 112px; }
+.story .badge b { font: 22px var(--display); }
+
+/* International Waters • airmail stationery */
+.story.postcard {
+  --accent-ink: #005a78;
+  --action: #ffd95c;
+  border: 10px solid transparent;
+  border-radius: 10px;
+  background: linear-gradient(#fff8de,#fff8de) padding-box, repeating-linear-gradient(135deg,#17669e 0 16px,white 16px 23px,#ce3443 23px 39px,white 39px 46px) border-box;
+}
+.story.postcard dt { font: italic bold 22px Georgia,serif; }
+.story.postcard dl > div { border-top-color: #aed2db; }
+.story.postcard .stamp { display: none; color: #a41b28; font: 34px/1 var(--display); border: 8px double; border-radius: 8px; padding: 9px 14px 3px; transform: rotate(-8deg); margin: 12px 0; }
+.story.postcard.acted .stamp { display: inline-block; }
+
+/* WeWork • an all-staff email */
+.story.memo { --accent-ink: #82420a; --action: #ffcd78; background: white; }
+.story .mailhead { background: #f5e8d7; color: #775841; border-bottom: 2px solid #dbc4af; }
+.story .mailhead b { color: var(--ink); margin-left: 8px; }
+.story.memo dl { padding-left: 18px; border-left: 5px solid #efb16d; }
+.story.memo dl > div { border: 0; padding: 6px 0 12px; }
+.story.memo dl > div:last-child { border-top: 1px solid var(--rule); padding-top: 14px; font-style: italic; }
+
+/* Boring Tunnel • route diagram and linked cars */
+.story.transit { color: white; background: #191c32; border-color: #606988; --accent-ink: #7dffbe; }
+.story .line-sign { background: #070918; border-bottom: 4px solid white; font: bold 24px var(--body); }
+.story .line-sign b { display: inline-grid; place-items: center; width: 44px; height: 44px; margin-right: 12px; border-radius: 50%; background: var(--accent-ink); color: #070918; }
+.story.transit dl > div { border: none; border-left: 6px solid var(--accent-ink); padding: 4px 0 13px 22px; margin-left: 10px; position: relative; }
+.story.transit dt::before { content: ''; position: absolute; top: 6px; left: -14px; border: 4px solid black; background: white; width: 14px; height: 14px; border-radius: 50%; }
+.story .train { display: flex; justify-content: space-between; align-items: end; margin: 16px 0; }
+.story .train img { width: 24%; height: auto; }
+.story.acted .train { justify-content: center; gap: 4px; border-bottom: 6px double #c1d3ff; background: linear-gradient(transparent 75%, #7dffbe 75% 80%, transparent 80%); }
+.story.acted .train img { width: 30%; height: 22cqi; padding: 5px; border-radius: 12px 12px 5px 5px; background: linear-gradient(#8fadc1 10%,#303c5a 10% 70%,#8fadc1 70% 78%,#7dffbe 78% 86%,#8fadc1 86%); border-bottom: 8px dashed #080a14; }
+
+/* Apple Park • product launch */
+.story.keynote { background: radial-gradient(ellipse at top,#303a53,#070911 62%); color: #fff; --accent-ink: #c5e1ff; --action: #fff; border-color: #515b73; text-align: center; }
+.story.keynote h2 { font: 650 clamp(34px,8cqi,56px)/1 var(--body); letter-spacing: -.035em; }
+.story .charge-stand { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding-bottom: 18px; color: #c5e1ff; }
+.story .charge-stand img { width: 56%; max-height: 230px; }
+.story.keynote.acted .charge-stand img { transform: rotate(180deg); }
+.story.keynote .twist { justify-content: center; }
+@container (max-width: 340px) {
+  .story .ticker { grid-template-columns: 1fr; }
+  .story .ticker > div { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .story .seal { font-size: 14px; padding: 7px; }
+  .story.listing dl > div { display: block; }
+  .story .line-sign { font-size: 19px; }
+  .story .gag { width: 100%; }
+}

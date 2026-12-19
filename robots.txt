@@ -6,3 +6,6 @@ Disallow: /v/
 Allow: /
 
 Sitemap: https://billionaire-kart.okgodoit.com/sitemap.xml
+
+# Robots get a track too. The cone has right of way.
+# https://billionaire-kart.okgodoit.com/tracks/kartbench/

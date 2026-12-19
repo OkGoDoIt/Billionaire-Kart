@@ -20,7 +20,7 @@ import { takeSlot } from './slot.mjs';
 
 const args = process.argv.slice(2), opt = k => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1] : null);
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ROOT = resolve(opt('root') || REPO), SHOTS = opt('shots');
-for (const generator of ['gen-home', 'gen-track-pages']) execFileSync('node', [join(REPO, 'tools', generator + '.mjs'), '--check'], { stdio: 'inherit' });
+for (const generator of ['gen-home', 'gen-track-pages', 'gen-guides']) execFileSync('node', [join(REPO, 'tools', generator + '.mjs'), '--check'], { stdio: 'inherit' });
 await takeSlot('home-check');
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
@@ -162,6 +162,22 @@ try {
       await film.locator('button').click();
       ok(await film.locator('video').evaluate(v => v.paused), 'a second press stops the preview');
     }
+    await ctx.close();
+  }
+
+  // A course name leads to a readable guide. Sharing the race itself must still
+  // take the other route (/t/), and the guide must offer the same playable track.
+  {
+    const { page, ctx, errors } = await open('/', { size: [390, 744], touch: true, calm: true });
+    const routes = await page.locator('.track').evaluateAll(cards => cards.map(card => [
+      card.querySelector('h4 a')?.pathname, new URL(card.querySelector('.track-share').dataset.url).pathname,
+    ]));
+    ok(TRACKS.every(({ id }) => routes.some(([guide, share]) => guide === '/tracks/' + id + '/' && share === '/t/' + id + '/')), 'every track offers a separate guide and race link');
+    await page.locator('#track-bliss-hills h4 a').tap();
+    await page.waitForURL('**/tracks/bliss-hills/');
+    await page.waitForTimeout(1200);
+    ok(await page.locator('.flyby video').evaluate(v => v.paused && !v.currentSrc), 'the guide respects reduced motion without fetching its flyby');
+    ok(await page.locator('a[href="/play?race=bliss-hills"]').first().isVisible() && !errors.length, 'the guide offers the same race');
     await ctx.close();
   }
 

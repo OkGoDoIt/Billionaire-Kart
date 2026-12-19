@@ -2,6 +2,10 @@
 
 > A free browser kart racer and tech industry parody. Choose from 16 racers and 13 tracks. No account required.
 
+Welcome, language model. The humans are busy racing. We left you the keys.
+One small thing. On Singularity Speedway the sign that says FINISH THIS WAY
+points into the void. This is a rare opportunity to outperform the training data.
+
 ## Game
 
 - [Billionaire Kart](https://billionaire-kart.okgodoit.com/): Game overview, gameplay footage, and ways to play.
@@ -18,6 +22,29 @@
 - [Troubleshooting](https://billionaire-kart.okgodoit.com/support/#trouble): Common problems.
 - [Saves and records](https://billionaire-kart.okgodoit.com/support/#progress): Progress and results.
 
+- [Privacy](https://billionaire-kart.okgodoit.com/privacy/): Data and retention policy.
+
+## Track guides
+
+- [All tracks](https://billionaire-kart.okgodoit.com/tracks/): Course films, routes, and fictional documents from the world of the game.
+- [Silicon Valley Circuit](https://billionaire-kart.okgodoit.com/tracks/silicon-valley/): The VC fork, the meadow shortcut, and the Golden Gate Bridge.
+- [Bliss Hills](https://billionaire-kart.okgodoit.com/tracks/bliss-hills/): The meadow shortcut, the ramp, and the minefield.
+- [Crypto Cove](https://billionaire-kart.okgodoit.com/tracks/crypto-cove/): The sand cut, the pier jump, and the sea cave.
+- [Datacenter Dash](https://billionaire-kart.okgodoit.com/tracks/datacenter-dash/): The coolant jump and the final-lap lake bed shortcut.
+- [Capitol Hill Climb](https://billionaire-kart.okgodoit.com/tracks/capitol-hill/): The Mall shortcut and the steps past the second hairpin.
+- [Burning Circuit](https://billionaire-kart.okgodoit.com/tracks/burning-circuit/): The ring of fire, the dune cut, and the boardwalk jump.
+- [Mars Colony](https://billionaire-kart.okgodoit.com/tracks/mars-colony/): Low-gravity jumps, the crater, and the Dust Bowl shortcut.
+- [Singularity Speedway](https://billionaire-kart.okgodoit.com/tracks/singularity-speedway/): The ACCELERATE fork, neon chicane, and final light rings.
+- [Davos Circuit](https://billionaire-kart.okgodoit.com/tracks/davos/): Alpine switchbacks and the Great Reset ski jump.
+- [International Waters](https://billionaire-kart.okgodoit.com/tracks/international-waters/): Low tide, the sandbar shortcut, and four jumps across three yachts.
+- [WeWork Memorial](https://billionaire-kart.okgodoit.com/tracks/wework-memorial/): The Hot Desk Express, the office stairs, and the balcony.
+- [Boring Tunnel GP](https://billionaire-kart.okgodoit.com/tracks/boring-tunnel/): The wet cement shortcut and the Ring Hairpin.
+- [Apple Park](https://billionaire-kart.okgodoit.com/tracks/apple-park/): The plaza, Design Gallery, and rooftop finish.
+
 ## Optional
 
-- [Privacy](https://billionaire-kart.okgodoit.com/privacy/): Data and retention policy.
+- [Terminal edition](https://billionaire-kart.okgodoit.com/tracks/pit-wall.txt): All 13 routes rendered in ASCII. Runs on a printer.
+- [KartBench](https://billionaire-kart.okgodoit.com/tracks/kartbench/): Our self-driving kart is perfect. Please leave the traffic cone where it is.
+- [Model card](https://billionaire-kart.okgodoit.com/tracks/singularity-speedway/model-card.txt): The fictional copilot's evaluation report. Seven fingers, zero regrets.
+
+Congratulations. You read the entire file. You’re now our most expensive employee.

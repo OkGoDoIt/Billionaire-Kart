@@ -29,7 +29,7 @@ Each track’s Share button sends its own `/t/<id>/` link or copies it when nati
 
 Tracks outside the cups go under **Bonus tracks**, with the gold star and a sky-blue heading. Use the same 16:9 previews and grid as the cups. The mystery box follows the last playable track, beside it when a column is free or below a completed row. It announces more tracks, so it has no play button or race link. When every track belongs to a cup, the section disappears.
 
-Keep the full portrait visible down to the badge or pendant. The outlines in `src/ui/portrait-clips.js` follow the 320 × 320 source portraits. Update the matching outline when replacing a portrait. On hover or keyboard focus, the portrait grows straight up from its bottom center, past the top edge. The border glows in the racer's color. Keep the kart, name, and stats still.
+Keep the full portrait visible down to the badge or pendant. The outlines in `src/ui/portrait-clips.js` follow the 320 × 320 source portraits. Update the matching outline when replacing a portrait. On hover or keyboard focus, the portrait grows straight up from its bottom center, past the top edge. The border glows in the racer's color. Keep the kart, name, and quote still.
 
 Hover or focus an item to reveal what it does. Select it to open its expanded entry on Support. Keep the icon and punchline in place. The checkers, cup emblems, and mystery box move once as they come into view. With reduced motion, keep the color and focus cues and leave the art still.
 

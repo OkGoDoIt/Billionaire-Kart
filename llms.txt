@@ -9,7 +9,7 @@ points into the void. This is a rare opportunity to outperform the training data
 ## Game
 
 - [Billionaire Kart](https://billionaire-kart.okgodoit.com/): Game overview, gameplay footage, and ways to play.
-- [Racers](https://billionaire-kart.okgodoit.com/#racers): Fictionalized drivers, karts, and stats.
+- [Racers](https://billionaire-kart.okgodoit.com/#racers): Fictionalized drivers, karts, and quotes.
 - [Which billionaire are you?](https://billionaire-kart.okgodoit.com/quiz/): Four questions, 16 fictional driver’s licenses. Please take the test yourself. We’re curious.
 - [Courses](https://billionaire-kart.okgodoit.com/#tracks): Track previews by cup and direct race links.
 

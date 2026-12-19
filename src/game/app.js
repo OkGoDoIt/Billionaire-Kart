@@ -656,7 +656,16 @@ export class App {
   restrictionsChanged() {
     this.onOnlineState?.(this.onlineState);
     this.pad?.refreshName?.();
-    const online = this.online;
+    const online = this.online, spec = this.menus.screen?.spec;
+    // Until a code arrives, Players belongs to the local event. Cancel a
+    // request carrying the old name and rebuild the invitation under the
+    // new limits. The same seats and cup stay on the stack.
+    if (!online?.room && spec?.name === 'privateRoom') {
+      this.openingOnline = null;
+      if (online?.conn || online?.state === 'connecting') online.exit();
+      this.menus.open(spec.name, spec.params, { replace: true });
+      return;
+    }
     if (!online || (!online.room && !online.conn && online.state === 'idle')) {
       // A local roster and split-screen name tags can outlive a Screen Time change.
       const local = !this.attract && this.session;

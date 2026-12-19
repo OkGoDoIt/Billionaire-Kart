@@ -4,16 +4,17 @@
      node apps/apple/scripts/testflight.mjs ["What to test"] [--only ios|mac] [--commit <commit>] [--dry]
 
    It builds the commit that the live site serves, in a scratch copy of its own, signs it with the Apple account in Xcode,
-   checks that the live server accepts the archived game, uploads it, waits for Apple, and adds the words for the testers
+   waits for the live server to keep the archived game, uploads it, waits for Apple, and adds the words for the testers
    (by default, the titles merged since the last build). The internal group gets every build by itself. A commit that is there already is left
-   alone, so it can be run after every deploy. It never submits anything for review. It puts the build on the list of versions
-   that the site keeps for online races (apps/store-versions.json): commit that.
+   alone, so it can be run after every deploy. It never submits anything for review. Commit the apps/store-versions.json
+   entry it prepares before building. If this is a new race, the upload waits for that deploy.
 
    The App Store Connect API key stays outside the repository: ~/.appstoreconnect/config.json { keyId, issuerId, appId } and
    ~/.appstoreconnect/private_keys/AuthKey_<keyId>.p8. Nothing here prints the key or a token.  --dry stops before the upload. */
 import { execFileSync } from 'node:child_process';
 import { appId, token } from './connect.mjs';
 import { checkArchive } from './check-archive.mjs';
+import { readList } from '../../../tools/keep-versions.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -49,8 +50,12 @@ const project = git('show', `${commit}:apps/apple/project.yml`);
 const marketing = project.match(/^\s*MARKETING_VERSION:\s*["']?(\d+(?:\.\d+){0,2})["']?\s*$/m)?.[1];
 if (!marketing) throw new Error('Cannot read the app version from project.yml');
 const version = `${marketing}-${number}`;
-const kept = JSON.parse(readFileSync(join(ROOT, 'apps/store-versions.json'), 'utf8')).find(e => e.store === 'testflight' && e.version === version);
-if (kept && kept.commit !== commit) throw new Error(`TestFlight ${version} already points to ${kept.commit}, not ${commit}`);
+const registry = 'apps/store-versions.json';
+const matches = e => e.store === 'testflight' && e.version === version;
+const local = () => readList(readFileSync(join(ROOT, registry), 'utf8')).find(matches);
+const published = readList(git('show', `origin/main:${registry}`)).find(matches);
+let kept = local() || published;
+for (const e of [kept, published]) if (e && e.commit !== commit) throw new Error(`TestFlight ${version} already points to ${e.commit}, not ${commit}`);
 const scratch = mkdtempSync(join(tmpdir(), 'bk-testflight-')), tree = join(scratch, 'tree');
 try {
   const todo = [], there = [];
@@ -59,6 +64,13 @@ try {
     if (!project.includes(`${APPS[app].scheme}:`)) say(`${app}: ${commit.slice(0, 8)} has no such app yet`);
     else if (await uploaded(app, number) || await underWay(app, number)) { say(`${app}: build ${number} is there already`); there.push(app); }
     else todo.push(app);
+  }
+  // Prepare one record for both platforms before Apple can distribute either.
+  // Also repair a previous upload that stopped before recording its version.
+  if (!dry && !kept && (todo.length || there.length)) {
+    run(process.execPath, [join(ROOT, 'tools/with-slot.mjs'), process.execPath, join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', version, commit], ROOT);
+    kept = local();
+    say(`added TestFlight ${version} (race ${kept.race}). Commit ${registry} and let it deploy.`);
   }
   if (todo.length) {
     say(`building ${number} from ${commit.slice(0, 8)} for ${todo.join(' and ')}`);
@@ -74,7 +86,13 @@ try {
       const { scheme, destination } = APPS[app], archive = join(scratch, `${app}.xcarchive`);
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', 'archive', '-project', 'BillionaireKart.xcodeproj', '-scheme', scheme, '-destination', destination,
         '-archivePath', archive, '-derivedDataPath', join(scratch, 'derived'), '-allowProvisioningUpdates', `CURRENT_PROJECT_VERSION=${number}`], dir);
-      if (!dry) say(`${app}: production accepts race ${await checkArchive(app, archive)}`);
+      if (!dry) {
+        const race = await checkArchive(app, archive, SITE + '/healthz', {
+          entry: kept, waitMs: 30 * 60000,
+          onWait: race => say(`waiting up to 30 minutes for race ${race}. Commit and deploy ${registry} if pending. Upload will resume automatically.`),
+        });
+        say(`${app}: production keeps race ${race}`);
+      }
       // Apple's own rsync, not Homebrew's, or the export stops with "Copy failed"
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', '-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
       say(`${app}: ${dry ? 'signed, and not sent (--dry)' : 'sent to Apple'}`);
@@ -94,12 +112,6 @@ try {
     await (have ? apple('PATCH', `/betaBuildLocalizations/${have.id}`, { type: 'betaBuildLocalizations', id: have.id, attributes: { whatsNew } })
       : apple('POST', '/betaBuildLocalizations', { type: 'betaBuildLocalizations', attributes: { locale: 'en-US', whatsNew }, relationships: { build: { data: { type: 'builds', id: build.id } } } }));
     say(`${app}: build ${number} is on TestFlight`);
-  }
-  // A previous run can stop after uploading, before processing or writing this record.
-  // Retrying must still keep its version for online play, even when both uploads already exist.
-  if (!dry && !kept && (todo.length || there.length)) {
-    run(process.execPath, [join(ROOT, 'tools/with-slot.mjs'), process.execPath, join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', version, commit], ROOT);
-    say('added to apps/store-versions.json. Commit it, and let it deploy before race code changes on the site. Take out the builds that nobody has any more.');
   }
 } catch (e) {
   console.error(`testflight: ${e.message}\n${String(e.stdout || '').split('\n').filter(l => /error:|FAILED/.test(l)).slice(0, 12).join('\n')}${String(e.stderr || '').slice(-1500)}`); process.exitCode = 1;

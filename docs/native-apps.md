@@ -343,9 +343,11 @@ To do:
 
 ### Before sending a build to TestFlight
 
-Internal testers can receive a build as soon as Apple finishes processing it. Check each iOS and Mac archive against the live server **before uploading**. The server must accept its online protocol and list its race version as current or kept. The website can be on a different commit.
+Internal testers can receive the app as soon as Apple finishes processing it. The server must accept the archive's online protocol and include its race in `/healthz` under `kept`. A race that only matches the current website can disappear during the next deploy.
 
-If the race version is missing, let the deploy finish. To keep a build that the site won't serve directly, run `node tools/with-slot.mjs node tools/keep-versions.mjs --add testflight <marketing-version>-<build-number> <archive-commit>` from the repository root, commit `apps/store-versions.json`, and let it deploy. Run the archive check again before uploading.
+Run `node apps/apple/scripts/testflight.mjs` from the repository root. It uses the live commit unless you pass `--commit <commit>`, prepares one TestFlight entry in `apps/store-versions.json` for both platforms, and checks each archive against that entry before uploading. Commit the entry and let it deploy as usual. If production already keeps this race, uploading can proceed immediately. For a new race, the uploader waits up to 30 minutes for that deploy and resumes automatically. If interrupted, run the same command with `--commit <original-commit>` to resume the same build. It reuses existing entries and skips uploads Apple already has.
+
+For a manual upload, add any missing entry with `node tools/with-slot.mjs node tools/keep-versions.mjs --add testflight <marketing-version>-<build-number> <archive-commit>`, commit the file, and let it deploy. Run the archive check below before uploading.
 
 ### App Store (iPhone and iPad)
 

@@ -338,6 +338,10 @@ is; after a race, once the results have been up for five seconds.
 ]
 ```
 
+For TestFlight, [the uploader](../native-apps.md#before-sending-a-build-to-testflight) prepares one entry for both Apple
+platforms before uploading. Commit it and let it deploy. The uploader waits for production to keep the race even if
+the site currently runs that same race.
+
 When a build goes to review: `node tools/keep-versions.mjs --add appstore 1.0 <commit>`, commit the file, and let it deploy
 **before** the app is released. The iPhone and iPad app is `appstore` and the Mac app `macappstore`: two lines, also for the
 same version. Two store builds with different race versions can never race each other (K12), so build a release for every

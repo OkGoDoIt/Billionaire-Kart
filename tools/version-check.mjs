@@ -271,7 +271,9 @@ try {
   let K = A, appFiles = A;
   const N = B;
   const archive = join(scratch, 'Test.xcarchive');
-  const checkUpload = app => checkArchive(app, archive, BASE + 'healthz');
+  const checkUpload = (app, options) => checkArchive(app, archive, BASE + 'healthz', options);
+  let keptStats;
+  const deployKept = () => { keptStats = keep(N.dir, K.dir); deploy(N); };
   if (apple) {
     const list = readList(readFileSync(join(ROOT, 'apps/store-versions.json'), 'utf8'));
     const ios = list.findLast(e => e.store === 'appstore'), mac = list.findLast(e => e.store === 'macappstore');
@@ -292,13 +294,17 @@ try {
       symlinkSync(appFiles.dir, join(dir, 'Game'));
     }
     deploy(K);
-    ok(await serverHas(K.race) && await checkUpload('ios') === K.race, 'the current race can go to TestFlight');
+    ok(await serverHas(K.race) && await checkUpload('ios').then(() => false, e => e.message.includes(K.race) && e.message.includes('--add testflight')),
+      'the current race alone cannot go to TestFlight because the next deploy could remove it');
     deploy(N);
     ok(await serverHas(N.race) && await checkUpload('mac').then(() => false, e => e.message.includes(K.race)),
       'a healthy server without the archived race blocks the upload');
-  }
-  const keptStats = keep(N.dir, K.dir), folder = `/v/${K.race}/`;
-  deploy(N);
+    ok(await checkUpload('ios', { entry: ios, waitMs: 20000, onWait: deployKept }) === K.race,
+      'the pending iOS upload resumes after the registered release deploys');
+    ok(await checkUpload('mac', { entry: { ...mac, race: N.race } }).then(() => false, e => e.message.includes('does not match')),
+      'an archive with the wrong race for its registration cannot be uploaded');
+  } else deployKept();
+  const folder = `/v/${K.race}/`;
   const keeps = async (...races) => { for (let n = 0; n < 40; n++) { if (JSON.stringify((await health())?.kept) === JSON.stringify(races)) return true; await new Promise(r => setTimeout(r, 250)); } return false; };
   ok(await serverHas(N.race) && await keeps(K.race), `the site serves ${N.race} and keeps ${K.race}: ${keptStats.files} files, ${keptStats.linked} of them shared, ${Math.round(keptStats.bytes / 1024)} KB more`);
   if (apple) ok(await checkUpload('mac') === K.race, 'the same archive can go to TestFlight once its race is kept');

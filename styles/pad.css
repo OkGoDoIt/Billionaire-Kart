@@ -156,6 +156,11 @@
 .pad.plain p { font: 600 calc(var(--p) * 23)/1.25 var(--body); } .pad.plain form { display: flex; flex-direction: column; align-items: center; gap: calc(var(--p) * 18); }
 .pad-code { box-sizing: border-box; width: calc(var(--p) * 260); height: max(48px, var(--p) * 84); border: calc(var(--p) * 5) solid #fff; border-radius: calc(var(--p) * 20); background: rgba(18,20,43,0.9); color: var(--gold); font: normal calc(var(--p) * 54)/1 var(--display); letter-spacing: 0.12em; text-align: center; text-transform: uppercase; padding: 0.14em 0 0 0.12em; outline: none; touch-action: auto; user-select: text; -webkit-user-select: text; }
 .pad-code:focus { border-color: var(--gold); }
+.pad-pairing { display: grid; justify-items: center; gap: calc(var(--p) * 12); }
+.pad-pairing .pad-pitch, .pad.pad-timeout p { color: var(--gold); text-wrap: balance; font-size: max(16px, var(--p) * 22); }
+.pad-pairing .pad-pitch { max-width: 25em; min-height: 2.5em; }
+.pad.pad-timeout .btn { min-width: calc(var(--p) * 300); }
+.pad.pad-timeout .btn:focus-visible { outline: calc(var(--p) * 4) solid var(--gold); outline-offset: calc(var(--p) * 3); }
 
 /* inside our app the game's upright styles are here too (styles/portrait.css): the logo keeps the page's own sizes */
 .pad .logo-top { font-size: calc(var(--u) * 7.2); } .pad .logo-main { font-size: calc(var(--u) * 19); }

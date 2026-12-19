@@ -113,6 +113,57 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     await clean(bad, 'damaged cup');
   }
 
+  // The first native pairing shares one deadline across the controller module, stylesheet, and relay.
+  {
+    const c = await open({ phone: true, quiet: true, shell: { platform: 'android', os: 'android', caps: ['store', 'links'], mode: 'bundled', site: 'http://127.0.0.1:1' },
+      route: ctx => ctx.clock.install() }), { page } = c;
+    await toMain(page);
+    await page.evaluate(() => {
+      BK.app.menus.open('options');
+      window.sockets = [];
+      window.WebSocket = class {
+        constructor() { sockets.push(this); this.readyState = 1; setTimeout(() => this.onopen(), 1); }
+        send() {}
+        close() { this.readyState = 3; }
+      };
+    });
+    const openWithDelay = async path => {
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      await page.route(path, async r => { await held; await r.continue(); });
+      const started = page.waitForRequest(path);
+      await page.evaluate(() => BK.app.openPad('BCDF'));
+      await started;
+      return release;
+    };
+    const back = () => deliver(page, 'app.back', {});
+    const free = () => page.evaluate(() => !BK.app.pad && !BK.app.ui.inert && !document.querySelector('.pad-over') && BK.app.menus.screen.spec.name === 'options');
+    const releaseScript = await openWithDelay('**/src/pad/app.js');
+    await page.clock.fastForward(700);
+    ok(await page.evaluate(() => BK.app.note && !BK.app.ui.inert), 'pad: a delayed import leaves the menu visible with a pairing notice');
+    await back(); releaseScript();
+    await page.evaluate(() => import('/src/pad/app.js').then(() => {}));
+    ok(await free() && await page.evaluate(() => !sockets.length && !BK.app.note), 'pad: Back during import cancels it even if the script arrives later');
+    const releaseStyle = await openWithDelay('**/styles/pad.css');
+    await page.clock.fastForward(10100);
+    ok(await free() && await page.evaluate(() => !!BK.app.note), 'pad: a stalled stylesheet gives the menu back with an error');
+    // The browser may share an in-flight stylesheet request across both links.
+    await page.evaluate(() => BK.app.openPad('BCDF'));
+    await page.clock.fastForward(6000); releaseStyle();
+    await page.waitForFunction(() => sockets.length);
+    await page.clock.fastForward(4200);
+    ok(await page.evaluate(() => sockets.length === 1 && BKPad.state.why === 'timeout'), 'pad: late styles cannot reopen an old attempt, and the socket gets only the remaining time');
+    await page.getByRole('button', { name: 'Try again' }).tap();
+    await page.evaluate(() => {
+      const reply = msg => sockets.at(-1).onmessage({ data: JSON.stringify(msg) });
+      reply({ t: 'seat', code: 'BCDF', key: 'key', screen: true });
+      reply({ t: 'fx', m: { roster: [['dario', 'Dario', '#123456']] } });
+      reply({ t: 'game', m: { phase: 'menu', chosen: true, lead: true, nav: true, racer: 'dario', p: 1 } });
+    });
+    ok(await page.evaluate(() => sockets.length === 2 && !BKPad.state.pairing && !!document.querySelector('.pad-over .pad-keys')), 'pad: retry after a slow first load can drive the menu');
+    await clean(c, 'pad startup');
+  }
+
   // the controller screen inside a phone app: over the game, which stands still, and back to exactly where it was
   {
     const c = await open({ phone: true, quiet: true, shell: { platform: 'android', os: 'android', caps: ['store', 'links', 'haptics', 'keepAwake'], mode: 'bundled', site: 'http://127.0.0.1:1' } }), { page } = c;

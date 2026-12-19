@@ -54,7 +54,7 @@ const VIEWS = (seat, names, racers) => {
   const g = (o = {}) => ({ p: seat + 1, lead: seat === 0, racer: SEATS[names][seat], phase: 'race', rank: 2, ready: true, desc: ITEMS[o.item]?.desc, ...o });
   const menu = o => g({ phase: 'menu', next: true, chosen: true, taken: {}, ...o }), other = seat ? 0 : 1, lead = seat === 0;
   return {
-    connecting: { link: 'joining' },
+    connecting: { link: 'joining' }, timeout: { link: 'ended', why: 'timeout' },
     code: { link: 'ended', why: 'code' }, no_code: { link: 'ended', why: 'no_code' }, ended: { link: 'ended', why: 'ended' }, full: { link: 'ended', why: 'full' }, tries: { link: 'ended', why: 'tries' }, left: { link: 'ended', why: 'left' }, replaced: { link: 'ended', why: 'replaced' },
     pick: { game: menu({ chosen: false, start: true, taken: { [SEATS[names][other]]: other + 1 } }) },
     wait: { game: menu({ start: true, acts: lead ? ['Start'] : undefined }) },
@@ -102,7 +102,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
     for (const names of sets) for (let seat = 0; seat < 4; seat++) {
       const views = VIEWS(seat, names);
       for (const [name, v] of Object.entries(views)) {
-        if (seat && ['connecting', 'code', 'no_code', 'ended', 'full', 'tries', 'left', 'replaced'].includes(name)) continue;
+        if (seat && ['connecting', 'timeout', 'code', 'no_code', 'ended', 'full', 'tries', 'left', 'replaced'].includes(name)) continue;
         await page.evaluate(async ([v, store, name]) => {
           const pad = BKPad, roster = window.__racers.map(([id, n, c]) => [id, store?.[id] || n, c]);
           pad.setGasLeft(!!v.gasLeft); pad.name = v.called || ''; pad.state.link = v.link || 'on'; pad.state.game = {};

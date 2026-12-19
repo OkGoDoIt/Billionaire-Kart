@@ -628,7 +628,7 @@ try {
   await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
   rmSync(join(N.dir, 'v'), { recursive: true }); await keeps();
   await createRoom(shop);
-  ok(await shop.waitForFunction(() => BK.app.online?.state === 'store', null, { timeout: 20000 }).then(() => true, () => false), `K2: no longer kept: "${await words(shop)}"`);
+  ok(await shop.waitForFunction(() => BK.app.online?.state === 'store' && !BK.app.online.presence, null, { timeout: 20000 }).then(() => true, () => false), `K2: no longer kept: "${await words(shop)}"`);
   await shot(shop, 'update-needed');
   keep(N.dir, K.dir); await keeps(K.race);
   await shop.keyboard.press('Escape'); await screen(shop, 'main'); await press(shop, 'Online'); await ready(shop);

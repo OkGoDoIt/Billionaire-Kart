@@ -77,14 +77,14 @@ export class PadPhone {
   }
 
   /** Join the screen that shows this code, in the place this phone had there if it had one. */
-  join(code) {
+  join(code, deadline = performance.now() + PAIR_MS) {
     clearTimeout(this.pairTimer);
     if (this.state.link !== 'ended' && code !== this.state.code) this.link.text({ t: 'leave' });
     let kept = null; try { kept = JSON.parse(localStorage.getItem(STORE)); } catch { /* none */ }
     this.link.close(); this.sender = new Sender();   // a new place: what was pressed in the last one is over
     this.ask = code; this.key = kept?.code === code ? kept.key : undefined; this.lostAt = 0;
     this._set({ link: 'joining', why: null, code, pairing: true, screen: false, game: {}, roster: [], rolls: [], store: false });
-    this.pairTimer = setTimeout(() => this.leave('timeout'), PAIR_MS);
+    this.pairTimer = setTimeout(() => this.leave('timeout'), deadline - performance.now());
     P.keepAwake(true);
     this.link.open();
   }

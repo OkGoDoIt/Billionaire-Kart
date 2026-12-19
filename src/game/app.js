@@ -366,12 +366,38 @@ export class App {
     if (this.pad) { this.pad.join(code); return true; }
     const s = this.session;
     if (s && !this.attract && s.phase !== 'intro' && s.race.state !== 'done' && !this.menus.visible) this.pause();
-    this.pad = { join: c => { code = c; }, back() {} };   // until it is there
+    // Keep the current screen visible and Back usable while the controller loads.
+    // A second scan changes the destination without starting the clock over.
+    const deadline = performance.now() + 10000, screen = this.menus.screen, onClose = screen?.onClose;
+    const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', media: 'not all', href: new URL('../../styles/pad.css', import.meta.url).href });
+    const styled = new Promise((resolve, reject) => { css.onload = resolve; css.onerror = reject; });
+    const pending = this.pad = { join: c => { code = c; }, back: () => cancel() };
     this.audio?.suspend?.(); this.input.stopRumble(); controller(true);
-    const close = () => {
+    const close = failed => {
+      css.remove();
       this.pad = null; controller(false); if (!document.hidden && !this.blurred) this.audio?.resumeIfAllowed?.(); this._turnScreen(); this.keepAwake(); P.chrome(this._racing); this.services.refreshState();
+      if (failed && this.menus.screen === screen) this.menuNotice('Controller stalled. Give it another spin.');
     };
-    import('../pad/app.js').then(m => { this.pad = m.showPad(this, code, close); }).catch(() => close());
+    let clearHint;
+    const hint = setTimeout(() => { clearHint = this.menuNotice('Warming up your thumbs…'); }, 500);
+    const timeout = setTimeout(() => cancel(true), deadline - performance.now());
+    const leaving = () => { cancel(); onClose?.(); };
+    const stop = () => {
+      clearTimeout(timeout); clearTimeout(hint); clearHint?.();
+      if (screen?.onClose === leaving) screen.onClose = onClose;
+    };
+    const cancel = failed => {
+      if (this.pad !== pending) return;
+      stop(); close(failed);
+    };
+    if (screen) screen.onClose = leaving;
+    document.head.append(css);
+    Promise.all([import('../pad/app.js'), styled]).then(([m]) => {
+      if (this.pad !== pending) return;
+      if (performance.now() >= deadline) return cancel(true);
+      stop(); css.media = 'all';
+      this.pad = m.showPad(this, code, close, deadline);
+    }).catch(() => cancel(true));
     return true;
   }
   get localCapacity() { return this.gp ? Math.min(4, this.flow.racers.length + this.gp.grid.length) : 4; }

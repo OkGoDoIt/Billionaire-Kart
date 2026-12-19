@@ -33,7 +33,7 @@ const PITCHES = [
     onEnd(): a place was given up. home(): the way back to the game this runs inside, if it does.
     names: that game's own words and art, { racer(id), item(id), rolls }, used in place of the screen's.
     input, haptics: that game's. Returns { phone, join(code), ended(), back(), close() }. */
-export function showPad({ el, code = null, gasLeft = false, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
+export function showPad({ el, code = null, deadline, gasLeft = false, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
 let view = '', roster = null, ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
 let pitch = Math.floor(Math.random() * PITCHES.length), nextLine;
 const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, gasLeft, name });
@@ -249,7 +249,7 @@ const root = document.documentElement.style, size = () => { root.setProperty('--
 addEventListener('resize', size); size();
 const still = e => e.preventDefault();
 document.addEventListener('contextmenu', still);
-function go(code) { onCode(code); picking = leaving = naming = false; looking = null; phone.join(code); }
+function go(code, until) { onCode(code); picking = leaving = naming = false; looking = null; phone.join(code, until); }
 /** The device's own Back, inside an app: what the button on the view does, and in a race a pause. */
 function backOut() {
   const s = phone.state, g = s.game;
@@ -259,7 +259,7 @@ function backOut() {
   else if (g.nav) return phone.press('back');
   leaving = true; draw();
 }
-if (code) go(code); else { phone.state.why = 'code'; draw(); }
+if (code) go(code, deadline); else { phone.state.why = 'code'; draw(); }
 return {
   refreshName() {
     if (P.communicationRestricted) { naming = false; phone.rename(''); }

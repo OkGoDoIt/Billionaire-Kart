@@ -183,6 +183,11 @@ public sealed partial class Room
             Present(other) && !Sharing(id, now);
     }
 
+    // A phone can share its own race, but cannot give up its kart to become a display.
+    // Older clients without a device kind still get their existing display behavior.
+    static bool DisplayOnlyRequested(JsonElement request) =>
+        Flag(request, "displayOnly") == true && Str(request, "kind") is not ("phone" or "handheld");
+
     internal string? Admission(Connection c, JsonElement request, long now, out Member? replace)
     {
         replace = null;
@@ -191,7 +196,7 @@ public sealed partial class Room
         if (Unified)
         {
             if (Phase == Phase.Race) return "racing";
-            if (Flag(request, "displayOnly") == true) return null;
+            if (DisplayOnlyRequested(request)) return null;
             if (BetweenRounds && !AvailableKarts!.Any()) return "full";
             if (!CanUse(c.PlayerId, Str(request, "screen"), now, out var target)) return "screen";
             return SeatFor(target, null, now, out replace);
@@ -204,21 +209,32 @@ public sealed partial class Room
         m.Kind = Str(request, "kind") switch
         {
             "tv" => "TV",
-            "TV" or "Mac" or "iPad" or "phone" or "tablet" or "PC" or "computer" or "browser" => Str(request, "kind"),
+            "TV" or "Mac" or "iPad" or "phone" or "handheld" or "tablet" or "PC" or "computer" or "browser" => Str(request, "kind"),
             _ => "screen",
         };
         m.ScreenHint = NewScreenHint();
-        m.DisplayOnly = Flag(request, "displayOnly") == true;
+        m.DisplayOnly = DisplayOnlyRequested(request);
         m.Screen = !m.DisplayOnly && Guid.TryParse(Str(request, "screen"), out var target) ? target : m.Id;
         if (!m.DisplayOnly) m.Racer = FreeRacer(Str(request, "racer"), m);
     }
 
-    void ChangeScreen(Member m, string? screen, string? racer)
+    void ChangeScreen(Member m, string? screen, string? racer, string? kind)
     {
         var now = Clock.Now;
         if (!CanUse(m.Id, screen, now, out var target)) { Err(m, "screen"); return; }
         bool display = screen == "display";
-        if (!display)
+        if (display)
+        {
+            // A phone may have opened into a tablet or connected to a TV since joining.
+            // Kept builds omit kind here and have already released their local controls.
+            if (kind is "phone" or "handheld") { Err(m, "screen"); return; }
+            if (kind is "tablet" or "TV" && kind != m.Kind)
+            {
+                m.Kind = kind;
+                m.Label = null;
+            }
+        }
+        else
         {
             if (m.DisplayOnly && BetweenRounds && !AvailableKarts!.Any()) { Err(m, "full"); return; }
             if (SeatFor(target, m, now, out var replace) is { } error) { Err(m, error); return; }

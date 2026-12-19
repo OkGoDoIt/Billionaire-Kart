@@ -215,6 +215,31 @@ public sealed class PrivatePlayTests(TestApp app)
     }
 
     [Fact]
+    public async Task Phones_keep_their_karts_until_opened_as_tablets()
+    {
+        await app.UseSettings();
+        await using var phone = await app.NewGamer();
+        await using var friend = await app.NewGamer();
+        await phone.Send(new { t = "create", unified = true, kind = "phone", displayOnly = true, racer = "sam" });
+        var first = await phone.Room(_ => true);
+        Assert.Equal("sam", first.MemberOf(phone.Id).Str("racer"));
+        await friend.Send(new { t = "join", code = first.Str("code"), kind = "phone", displayOnly = true, screen = phone.Id });
+        var shared = await phone.Room(r => r.Arr("members").Count() == 2);
+        Assert.Equal(phone.Id.ToString(), shared.MemberOf(friend.Id).Str("screen"));
+        await phone.Send(new { t = "screen", id = "display", kind = "phone" });
+        Assert.Equal("screen", (await phone.Next("err")).Str("code"));
+        await phone.Send(new { t = "screen", id = "display", kind = "tablet" });
+        var display = await phone.Room(r => r.MemberOf(phone.Id).GetProperty("displayOnly").GetBoolean());
+        Assert.Equal("Blue tablet", display.MemberOf(phone.Id).Str("label"));
+        Assert.Equal(phone.Id.ToString(), display.MemberOf(friend.Id).Str("screen"));
+
+        // A kept build that attached a TV after joining can only send the original message.
+        await friend.Send(new { t = "screen", id = "display" });
+        var legacy = await friend.Room(r => r.MemberOf(friend.Id).GetProperty("displayOnly").GetBoolean());
+        Assert.True(legacy.MemberOf(friend.Id).IsNull("racer"));
+    }
+
+    [Fact]
     public async Task One_shared_selector_four_views_and_then_individual_votes_without_repairing()
     {
         await app.UseSettings();

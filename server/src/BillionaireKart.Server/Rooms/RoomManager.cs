@@ -345,7 +345,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 case "honk": r.Honk(id, now); break;
                 case "highlight": r.HighlightTrack(id, Str(msg, "id")); break;
                 case "back": r.Back(id); break;
-                case "screen": r.SetScreen(id, Str(msg, "id"), Str(msg, "racer")); break;
+                case "screen": r.SetScreen(id, Str(msg, "id"), Str(msg, "racer"), Str(msg, "kind")); break;
                 case "racer": if (driver.HasValue) r.SetRacer(driver.Value, Str(msg, "id")); break;
                 case "name": r.SetName(id, msg.TryGetProperty("name", out var nm) ? nm : default); break;
                 case "rules": r.SetRules(id, msg.TryGetProperty("rules", out var rl) ? rl : default); break;

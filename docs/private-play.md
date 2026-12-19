@@ -40,6 +40,8 @@ Open **Add players** while picking a racer, choosing race settings, picking a Qu
 
 Once two people are present, including anyone watching, the button says **Players**. Each named screen lists the drivers who see their karts there. Open one of your own cards to change its racer or controls. Look for **You** when you control one kart. If people use multiple controls on the same device, **P1** through **P4** identify whose controls are whose.
 
+Your [player card](../screenshots/private-play/player-card.png) opens with your current racer. Choose the portrait to change racers. The [grid](../screenshots/private-play/player-grid.png) adapts to the controls and screens you can use. Compare a [small landscape phone](../screenshots/private-play/player-landscape.png), [tablet](../screenshots/private-play/player-tablet.png), and [computer](../screenshots/private-play/player-desktop.png).
+
 ### Three friends with three phones
 
 Roger chooses **Quick Race** and **Add players**. Maya taps the nearby race, and Leo enters the code. All three now have the same room and three independent views. No one needs to choose a screen. On each phone, the first card is yours. Only the raised card with an arrow opens for editing. [Turn a phone sideways](../screenshots/private-play/request-landscape.png) to see the same group as a grid, even with a nearby request open.
@@ -70,7 +72,7 @@ Compare the layout on a small phone in [landscape](../screenshots/private-play/r
 
 - **Shared keyboard.** Use WASD for one person and the arrow keys for another. In **Players**, press the unused layout’s accelerator, normally W or ↑, or choose **Add a player here**. Remapped keys work too.
 - **Wired or Bluetooth gamepads.** Connect each pad to the device showing the race. Press confirm on an unused pad in **Players** or pick it from **Add a player here**.
-- **Touch and other controls.** A phone or tablet can use touch for one driver. Add a supported keyboard, gamepads, or phones for the others. Each driver needs their own controls. [Two people sharing a tablet](../screenshots/private-play/split-tablet-grid.png) see separate views.
+- **Touch and other controls.** A phone or tablet can use touch for one driver. Add a supported keyboard, gamepads, or phones for the others. Each driver needs their own controls. [Change controls](../screenshots/private-play/change-controls.png) appears on your player card when another input is free. Your current controls are gold. With [several gamepads](../screenshots/private-play/multiple-gamepads.png), tap a row or press the button shown on the gamepad you want. The [selected gamepad](../screenshots/private-play/selected-gamepad.png) shows your driving controls. Choose **Configure** or the pencil to swap the gas pedal side, change gamepad buttons, or edit your [keyboard layout](../screenshots/private-play/keyboard-controls.png) without switching controls. [Two people sharing a tablet](../screenshots/private-play/split-tablet-grid.png) see separate views.
 - **Names and controls.** Choose your card to change your racer, controls, or name. [Type the name you want friends to see](../screenshots/private-play/local-name.png) and choose **Done**. Each local seat remembers its own name. Tap **×** to clear the field and use your public handle or that seat’s preset. A paired phone uses the name entered on the phone until you switch controls.
 - **Without a connection.** Local controls still work if the game cannot get a room code. Inviting other devices and watching remotely require access to the race server.
 
@@ -91,7 +93,7 @@ Scan the QR code, follow the link, or choose **Join a race** and enter the code.
 | Follow an invitation during a multiplayer race | Watch live. You’ll get a kart at the finish if there’s room. |
 | Join a full grid or a cup with no spare AI kart | Watch until a place opens. Choose **Join as racer** in the lobby or **Race next** at results. |
 
-**Change screen** lets you move your kart while keeping your controls. Choose **This device** or a named display with space. Each display shows who is sharing it and how many of the four places are occupied. If others are using your screen, they’ll need to move first. To free your own kart while they continue, open your card and choose **Use as display only**.
+**Change screen** lets you move your kart while keeping your controls. It appears when another screen has space or you can return to **This device**. Your current screen is gold. A gold ring marks your racer in each preview. If others are using your screen, they’ll need to move first. On a tablet, computer, or TV, choose **Use as display only** to give up your kart while friends keep racing there. An open folding phone with a tablet-sized screen counts as a tablet. On a smaller phone you can share while racing or watch as a spectator.
 
 ![Choose this device or share the named phone display](../screenshots/private-play/screens.png)
 

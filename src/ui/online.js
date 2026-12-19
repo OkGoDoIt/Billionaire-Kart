@@ -908,6 +908,9 @@ export class Online {
       }
       this.resumingSeats = false;
       this.rememberDevices();
+      // Another player changing their seat shouldn't close a control editor.
+      if (!first && prev?.phase === room.phase && ['lobby','results'].includes(room.phase) &&
+          M.stack.at(-1)?.name === 'privateInputs' && ['gasPedal','keyboard','pad'].includes(name)) return;
       if (room.phase === 'lobby') {
         if (this.inRace()) { this.toScene(() => { if (this.room) this.route(this.room); }); return; }
         if ((opening || !first) && ['privateRoom','setup','tracks','racers','privateInputs','privatePlayer','privateName','localName','privateScreens','results'].includes(name)) {
@@ -1697,12 +1700,13 @@ export class Online {
       const focused = M.focusEl?.dataset.screen;
       const choice = (id, label, sub, full = false) => {
         const active = id === current;
-        const b = M.btn((active ? '✓ ' : '') + label, () => {
+        const b = M.btn(label, () => {
           if (pending) return;
           if (active) { M.back(); return; }
           pending = id; timer = setTimeout(screenError, ASK_MS);
           this.conn.send({ t: 'screen', id });
         }, { cls: active ? 'big c1' : 'big', def: active, sub });
+        selected(b, active);
         b.disabled = full && !active; b.dataset.screen = id;
         return b;
       };

@@ -69,7 +69,20 @@ const PAD_SVG = `<svg class="pad-svg" viewBox="0 0 360 216" role="img" aria-labe
   <g class="pb" data-btn="14"><rect x="125" y="139" width="17" height="15" rx="2"/></g>
   <g class="pb" data-btn="15"><rect x="157" y="139" width="17" height="15" rx="2"/></g>
 </svg>`;
-const DIAGRAM_TEXT = { xb: { 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT' }, ps: { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2' }, nin: { 4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR' }, deck: { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2' } };
+function labelPad(diagram, family) {
+  diagram.classList.toggle('fam-ps', family === 'ps');
+  for (const el of diagram.querySelectorAll('[data-txt]')) el.textContent = buttonName(+el.dataset.txt, family);
+  for (const el of diagram.querySelectorAll('.tx'))
+    el.textContent = family === 'ps' ? '' : buttonName(+el.closest('[data-btn]').dataset.btn, family);
+}
+
+// Use the same picture as the controller editor, with the actual confirm button lit.
+export function padPicture(family, confirm) {
+  const art = h('span', { class: 'pr-pad-art fam-' + family, 'aria-hidden': 'true', html: PAD_SVG });
+  labelPad(art, family);
+  art.querySelector(`[data-btn="${confirm}"]`)?.classList.add('lit');
+  return art;
+}
 const STEER_CHOICES = [['stick', 'Left stick'], ['both', 'Stick + D-pad'], ['dpad', 'D-pad']];
 /** A touch screen is what this player drives with: not a phone whose game plays on a TV, where a controller does. */
 const touchHere = () => P.display.using !== 'external' && (P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
@@ -97,6 +110,11 @@ const icons = {
   tv: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm3 13-3 4m13-4 3 4',
   display: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm8 13v4m-4 0h8',
   edit: 'M4 16L16 4l4 4L8 20H4v-4ZM13 7l4 4',
+  touch: 'M4 10a6 6 0 1 1 11-3M8 13V7a2 2 0 0 1 4 0v4l6 1q3 1 2 5l-1 5H9l-6-7q-1-4 3-3l2 2',
+  watch: 'M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 0-6 0a3 3 0 1 0 6 0',
+  pad: 'M8 6h8q4 0 5 5l1 6q0 4-4 1l-3-3H9l-3 3q-4 3-4-1l1-6q1-5 5-5ZM6 11h4M8 9v4m7-1h.1m2.8-2h.1',
+  keyboard: 'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6',
+  remove: 'M5 12h14',
   wheel: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM3 10q9-3 18 0M3 13q7 0 7 8m4 0q0-8 7-8M12 12v1',
   info: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM12 7v.2M11 11h1v6m-1 0h2',
 };
@@ -105,6 +123,37 @@ export const sectionTitle = (id, label) => h('h3', { class: 'section-title' }, i
 export function selected(button, on) {
   button.classList.toggle('sel', on);
   button.setAttribute('aria-pressed', String(on));
+}
+// Shared by How to play and Change controls. Read the current settings each time
+// so swapping thumbs or remapping a button updates both guides.
+export function touchDiagram(app, preview = false) {
+  const S = app.save.settings;
+  const whole = [S.tilt && 'Tilt to steer', app.flickChosen() && 'Flick off a ramp to trick'].filter(Boolean);
+  const steer = ['Slide to steer', 'Tap to use an item'];
+  const pedal = [S.autoGo ? 'Auto gas' : 'Hold to accelerate', 'Pull down to brake', 'Flick up to use an item'];
+  const half = (who, lines) => h('span', { class: 'pd-half' }, h('b', {}, who), lines.map(l => h('span', {}, l)),
+    preview && h('span', {class:'pr-thumb', 'aria-hidden':'true'}, lines === steer
+      ? h('span', {class:'tc-stick'}, h('span', {class:'tc-knob'}))
+      : h('span', {class:'tc-foot'}, h('span', {}, S.autoGo ? 'Auto' : 'Go'))));
+  return h('span', { class: 'pad-diagram' },
+    half('Left thumb', S.gasLeft ? pedal : steer), half('Right thumb', S.gasLeft ? steer : pedal),
+    whole.length > 0 && h('span', { class: 'pd-whole' }, h('b', {}, `Whole ${handheldWord()}`), whole.map(line => h('span', {}, line))));
+}
+export function padGuide(input, index) {
+  const pads = gamepads(), gp = index == null ? pads.find(Boolean) : pads[index];
+  const family = padFamily(gp?.id, gp?.index), B = input.padBinds;
+  const button = a => describePadBind(B, a, family);
+  const pedal = (a, idx, trigger) => input.pedals[a].includes(idx) && !B[a].includes(idx)
+    ? `${button(a)} or ${index == null ? trigger : buttonName(idx, family)}` : button(a);
+  return {
+    family, confirm: button('accelerate'),
+    // The fallback uses Xbox button names even on an unidentified pad.
+    name: { ps: 'PlayStation', nin: 'Nintendo', deck: 'Steam Deck' }[family] ||
+      (/xbox|xinput|045e:/i.test(gp?.id) ? 'Xbox' : 'Controller'),
+    steer: input.padSteer === 'dpad' ? 'D-pad' : input.padSteer === 'stick' ? 'Left stick' : 'Left stick or D-pad',
+    gas: pedal('accelerate', 7, 'right trigger'), brake: pedal('brake', 6, 'left trigger'),
+    drift: button('drift'), item: button('item'), rear: button('rear'), rescue: button('rescue'), pause: button('pause'),
+  };
 }
 export function engineCard(cc, onclick, description = null) {
   return h('button', { class: 'card cc', 'data-f': true, 'data-cc': cc, onclick },
@@ -190,7 +239,9 @@ export class Menus {
       // Back to this screen puts the focus where it was (the button that opened the next one), for every input alike
       // (never moved, the ring still marks the screen's own first choice, which may be another by then: a room's Start)
       const spec = this.screen.spec, at = this.focusEl === this.screen.first ? -1 : [...this.screen.el.querySelectorAll('[data-f]')].indexOf(this.focusEl);
-      if (at >= 0) spec.focusAt = at; else delete spec.focusAt;
+      // While a picker is open, connecting a device or changing a name can move Watch or Remove into this slot.
+      if (spec.name === 'privatePlayer') spec.focusCommand = this.focusEl?.dataset.command;
+      else if (at >= 0) spec.focusAt = at; else delete spec.focusAt;
       this.stack.push(spec);
     }
     this._mount({ name, params });
@@ -224,7 +275,9 @@ export class Menus {
     this.layer.appendChild(def.el); this.screen = def; this.focusEl = null;
     this.app.online?.near?.mountRequests(def);
     this._scrollHint(def);
-    const was = spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
+    const was = spec.focusCommand ? def.el.querySelector(`[data-f][data-command="${spec.focusCommand}"]`)
+      : spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
+    delete spec.focusCommand;
     delete spec.focusAt;
     const first = (was && !was.disabled && !was.hidden ? was : null) || def.el.querySelector('[data-f][data-default]') || def.el.querySelector('[data-f]:not(.back):not(:disabled)') || def.el.querySelector('.back');
     def.first = first === was ? null : first;
@@ -1167,11 +1220,11 @@ export class Menus {
     return { el, onBack: () => (busy ? false : undefined) };
   }
 
-  s_keyboard() {
+  s_keyboard({ layout = 'kb' } = {}) {
     const A = this.app, input = A.input, bindings = input.keyBinds;
     const persist = () => { A.save.set('keyBinds', bindings); };
     const list = h('div', { class: 'key-rows' }), message = h('p', { class: 'key-message', role: 'status' });
-    let layout = 'kb', field = null;
+    let field = null;
     const rows = new Map();
     const clearCapture = () => {
       input.captureKey = null; field?.button.classList.remove('listening'); field = null;
@@ -1248,20 +1301,20 @@ export class Menus {
      listen for the next press — there are no per-row Remap links. Menus
      derive confirm/back from the Accelerate/Brake buttons, so they are not
      rows of their own. The "also" buttons keep working but are never shown. */
-  s_pad() {
+  s_pad({ device } = {}) {
     const A = this.app, S = A.save.settings, input = A.input;
     const persist = () => { S.padBinds = JSON.parse(JSON.stringify(input.padBinds)); S.padSteer = input.padSteer; A.save.write(); A.applySettings(); };
     let fam;
     const idlePrompt = 'Choose an action to change its button.';
     const readout = h('div', { class: 'pad-readout', role: 'status' }, idlePrompt);
     const diagram = h('div', { class: 'pad-diagram-wrap', html: PAD_SVG });
-    const btnEls = new Map(), txtEls = new Map();
+    const btnEls = new Map();
     diagram.querySelectorAll('[data-btn]').forEach(el => btnEls.set(+el.dataset.btn, el));
-    diagram.querySelectorAll('[data-txt]').forEach(el => txtEls.set(+el.dataset.txt, el));
     const pedalNote = 'Triggers give you gradual acceleration and braking when set as pedals.';
     const note = h('p', { class: 'pad-note' }, pedalNote);
     let capturing = null, capturePad = null, releasePad = null, hold = null;
-    let displayPad = input.lastDevice.startsWith('pad') ? Number(input.lastDevice.slice(3)) : null;
+    const preferred = device || input.lastDevice;
+    let displayPad = preferred.startsWith('pad') ? Number(preferred.slice(3)) : null;
     let previous = new Map(), flashN = -1, flashUntil = 0;
     const rows = new Map();
     const labelOf = id => PAD_ACTIONS.find(a => a.id === id).label;
@@ -1273,11 +1326,10 @@ export class Menus {
     };
     const drawAll = () => { for (const a of PAD_ACTIONS) drawRow(a); };
     const setFamily = (f, changedPad) => {
-      if (!changedPad && f === fam && diagram.classList.contains('fam-set')) return;
+      if (!changedPad && f === fam) return;
       note.textContent = displayPad == null ? pedalNote : `Tap a button to identify it. Hold ${buttonName(0, f)} on a row to change it.`;
-      fam = f; diagram.classList.add('fam-set'); diagram.classList.toggle('fam-ps', fam === 'ps');
-      for (const [n, el] of txtEls) el.textContent = DIAGRAM_TEXT[fam][n] || el.textContent;
-      for (const n of [0, 1, 2, 3]) btnEls.get(n).querySelector('.tx').textContent = fam === 'ps' ? '' : buttonName(n, fam);   // the letters printed on it
+      fam = f;
+      labelPad(diagram, fam);
       drawAll();
     };
     const startCapture = (id, pad = null) => {
@@ -1427,13 +1479,10 @@ export class Menus {
     // while one is connected, and a TV's remote while none is. They come and go while the screen is up
     const input = this.app.input, touch = touchHere();
     const key = (...k) => h('span', { class: 'keys' }, k.map(x => h('kbd', {}, x)));
-    // each action, and how to do it on each kind of control; the screen shows one kind at a time
-    // the controller column is read from the live bindings, so it stays true after a remap
     const padRows = () => {
-      const B = input.padBinds, gp0 = gamepads().find(Boolean), D = a => describePadBind(B, a, padFamily(gp0?.id, gp0?.index)), withTrig = (a, idx, word) => input.pedals[a].includes(idx) && !B[a].includes(idx) ? `${D(a)} or ${word}` : D(a);
-      return [['Steer', input.padSteer === 'dpad' ? 'D-pad' : input.padSteer === 'stick' ? 'Left stick' : 'Left stick or D-pad'],
-        ['Accelerate', withTrig('accelerate', 7, 'right trigger')], ['Drift and hop', D('drift')], ['Use item', D('item')],
-        ['Brake and reverse', withTrig('brake', 6, 'left trigger')], ['Look behind', D('rear')], ['Rescue', D('rescue')], ['Pause', D('pause')]];
+      const b = padGuide(input);
+      return [['Steer', b.steer], ['Accelerate', b.gas], ['Drift and hop', b.drift], ['Use item', b.item],
+        ['Brake and reverse', b.brake], ['Look behind', b.rear], ['Rescue', b.rescue], ['Pause', b.pause]];
     };
     const remoteRows = [['Steer', 'Left or Right'], ['Accelerate', 'Automatic'], ['Tricks', 'Automatic'], ['Use item', 'Select'], ['Brake and reverse', 'Down'],
       ['Pause', P.os === 'tvos' ? 'Menu or Back' : 'Back']];   // Apple's older remote says Menu, its newer one has an arrow
@@ -1459,19 +1508,9 @@ export class Menus {
       return list.length ? list : [['pad', 'Controller']];   // a phone whose game is on the TV, and whose controller has just left
     };
     let kind = input.lastDevice.startsWith('pad') ? 'pad' : '', chips = [];
-    const half = (who, ...lines) => h('div', { class: 'pd-half' }, h('b', {}, who), lines.map(l => h('span', {}, l)));
     const content = h('div');
     const show = () => {
-      if (kind === 'touch') {
-        // the gestures this player's settings actually use: automatic accelerate leaves the pedal thumb only braking and items;
-        // tilt steering and flick to trick appear only when they are on (otherwise ramps trick by themselves)
-        const S = this.app.save.settings, whole = [S.tilt && 'Tilt to steer', this.app.flickChosen() && 'Flick off a ramp to trick'].filter(Boolean);
-        const steer = ['Slide to steer', 'Tap to use an item'];
-        const pedal = [!S.autoGo && 'Hold to accelerate', 'Pull down to brake', 'Flick up to use an item'].filter(Boolean);
-        content.replaceChildren(h('div', { class: 'pad-diagram' },
-          half('Left thumb', ...(S.gasLeft ? pedal : steer)), half('Right thumb', ...(S.gasLeft ? steer : pedal)),
-          whole.length > 0 && h('div', { class: 'pd-whole' }, h('b', {}, `Whole ${handheldWord()}`), whole.map(line => h('span', {}, line)))));
-      }
+      if (kind === 'touch') content.replaceChildren(touchDiagram(this.app));
       else {
         const rows = kind === 'pad' ? padRows() : kind === 'remote' ? remoteRows : keyboardHelp(kind);
         content.replaceChildren(h('table', { class: 'ctl' }, h('tbody', {}, rows.map(([label, how]) => h('tr', {}, h('th', {}, label), h('td', {}, h('span', { class: 'ctl-how' }, how)))))));

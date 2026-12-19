@@ -352,8 +352,10 @@ async function lateJoin() {
   await mac.getByLabel('Your name').fill(preset);
   await mac.keyboard.press('Enter');
   await button(mac, /Change controls/i).click();
-  await button(mac, /^Phone$/i).click();
+  await button(mac, /^Phone Nora$/i).click();
   await phone.waitForFunction(() => BK.app.online.room.members.some(m => m.local === 'p3' && m.name === 'Nora'));
+  assert.equal(await mac.evaluate(() => BK.app.menus.focusEl.dataset.command), 'changeControls',
+    'hiding Change name for a named phone keeps focus on Change controls, away from Remove player');
   await mac.evaluate(() => {
     const phones = BK.app.input.phones;
     phones._said(phones.testController, {name:'Noor'});
@@ -386,6 +388,58 @@ async function separatePhones() {
   await button(host.locator('.main-nav'), /Quick Race/i).tap();
   await button(host, /Add players/i).tap();
   await host.waitForFunction(() => BK.app.online?.room?.unified);
+  await host.locator('button.pr-pane').tap();
+  const choices = button(host, /Change screen|Change controls|display only/i);
+  assert.equal(await choices.count(), 0, 'a lone phone has neither a spare input nor another screen');
+  await screenshot(host, 'player-solo');
+  await pad(host, false);
+  await button(host, /Change controls/i).tap();
+  await screenshot(host, 'change-controls');
+  await button(host, /Configure touch/i).tap();
+  await button(host, /^Left$/i).tap();
+  await button(host, /^Done$/i).tap();
+  assert.equal(await host.evaluate(() => BK.app.save.settings.gasLeft), true);
+  assert.equal(await button(host, /^Touch$/i).getAttribute('aria-pressed'), 'true');
+  await button(host, /Configure gamepad 1/i).tap();
+  await host.locator('.pad-row').first().waitFor();
+  await host.locator('.back').tap();
+  assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['touch'], 'configuring a spare pad never assigns it');
+  await host.evaluate(() => window.pads.push({ ...structuredClone(window.pads[0]), index:1, id:'Sony DualSense' }));
+  await button(host, /^Gamepad 2$/i).waitFor();
+  assert.deepEqual(await host.locator('[data-device][aria-pressed=true]').evaluateAll(bs => bs.map(b => b.dataset.device)),
+    ['touch'], 'connecting more controllers keeps exactly one active input');
+  const confirmWithFirstPad = async option => {
+    await host.waitForFunction(() => !BK.app.wipe.active);
+    await button(host, option).evaluate(el => {
+      BK.app.menus.focus(el);
+      window.pads[0].buttons[0] = { pressed:true, value:1 };
+    });
+    await host.waitForFunction(() => BK.app.menus.screen.spec.name !== 'privateInputs');
+    await host.evaluate(() => { window.pads[0].buttons[0] = { pressed:false, value:0 }; });
+  };
+  await confirmWithFirstPad(/Configure gamepad 2/i);
+  await host.locator('.pad-row').first().waitFor();
+  await host.locator('.back').tap();
+  assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['touch']);
+  await button(host, /^Gamepad 2$/i).tap();
+  assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['pad1']);
+  await button(host, /Change controls/i).tap();
+  await confirmWithFirstPad(/^Gamepad 2$/i);
+  assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['pad0'], 'a spare pad selects itself even with another pad focused');
+  await button(host, /Change controls/i).tap();
+  await button(host, /^Touch$/i).tap();
+  assert.deepEqual(await host.evaluate(() => BK.app.flow.devices), ['touch']);
+  await button(host, /Change controls/i).tap();
+  await host.evaluate(() => { window.pads = []; });
+  await host.waitForFunction(() => BK.app.menus.screen.spec.name === 'privatePlayer');
+  assert.equal(await choices.count(), 0, 'disconnecting the only spare pad closes its picker');
+  assert.equal(await host.evaluate(() => document.activeElement.dataset.command), 'changeRacer',
+    'disconnect never puts focus on Watch instead');
+  await host.setViewportSize({width:720, height:820});
+  await button(host, /Use as display only/i).waitFor();
+  await host.setViewportSize({width:390, height:844});
+  await button(host, /Use as display only/i).waitFor({state:'hidden'});
+  await host.locator('.back').tap();
   const second = await device('Maya', 390, 844, true, await scan(host));
   await kartCount(second, 2);
   const third = await device('Leo', 320, 568, true, await scan(host));
@@ -428,6 +482,10 @@ async function separatePhones() {
   await button(second, /Roger’s phone/i).tap();
   await host.waitForFunction(() => BK.app.online.room.members.filter(m => m.screen === BK.app.online.you).length === 2);
   await host.locator('.pr-others').waitFor();
+  await host.locator('button.pr-pane').tap();
+  assert.equal(await button(host, /Change screen|Watch instead|display only/i).count(), 0,
+    'a phone showing a shared race keeps its driver and screen');
+  await host.locator('.back').tap();
   assert.equal(await host.locator('.pr-personal .pr-pane').count(), 1);
   await screenshot(host, 'sharing-phone');
   await button(second, /Change screen/i).tap();
@@ -580,17 +638,24 @@ async function race() {
   const tablet = await device('tablet', 820, 1180, true, qr);
   await kartCount(host, 5);
   assert(await tablet.evaluate(() => BK.app.online.mine().screen === BK.app.online.you), 'a full screen sends the guest straight to their own');
-  await button(tablet, /Change screen/i).tap();
-  assert(await button(tablet, /Blue .*4 of 4/i).isDisabled(), 'no fifth driver on a screen');
-  await screenshot(tablet, 'tablet-choose-screen');
-  await button(tablet, /This device/i).tap();
+  await tablet.locator('button.pr-pane').waitFor();
+  assert.equal(await button(tablet, /Change screen/i).count(), 0, 'no guest shortcut to a full screen');
+  await tablet.locator('button.pr-pane').tap();
+  assert.equal(await button(tablet, /Change screen/i).count(), 0, 'no fifth driver on a screen');
+  await button(tablet, /Use as display only/i).waitFor();
+  await tablet.locator('.back').tap();
   await kartCount(host, 5);
   const watcher = await device('watcher', 800, 450);
   await button(watcher, /Join (a race|by code)/i).click();
   await watcher.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineJoin');
   await watcher.keyboard.type(code);
   await kartCount(host, 6);
+  await button(tablet, /Change screen/i).tap();
+  assert(await button(tablet, /Blue .*4 of 4/i).isDisabled(), 'the full display stays unavailable');
+  await screenshot(tablet, 'tablet-choose-screen');
   await button(watcher, /watch only/i).click();
+  await tablet.waitForFunction(() => BK.app.menus.screen.spec.name === 'privateRoom');
+  assert.equal(await button(tablet, /Change screen/i).count(), 0, 'last open screen left while choosing');
   await host.waitForFunction(() => BK.app.online.room.watchers === 1);
   await button(watcher, /Join as racer/i).click();
   await kartCount(host, 6);

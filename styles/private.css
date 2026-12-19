@@ -119,7 +119,8 @@
 .pr-identity {
   position:absolute; bottom:0; left:50%; transform:translate(-50%,27%);
   min-width:2em; padding:.22em .4em .06em; border-radius:.4em;
-  color:white; background:var(--ink); font:400 max(10px,.68em)/1 var(--display); text-align:center;
+  color:var(--ink); background:var(--accent); box-shadow:0 0 0 .14em var(--ink);
+  font:400 max(10px,.68em)/1 var(--display); text-align:center;
 }
 .pr-pane > span { flex:1; min-width:0; overflow-wrap:anywhere; text-wrap:balance; }
 .pr-roster.measuring .pr-pane strong { min-width:min-content; overflow-wrap:normal; }
@@ -661,4 +662,311 @@ button.pr-pane:active, .near-race:active {
 @keyframes pr-beep { 0% { opacity:0; } 14%,33% { opacity:1; } 100% { opacity:0; } }
 @media (prefers-reduced-motion:reduce) {
   .screen-onlineTrack:has(.pr-beep)::before { display:none; }
+}
+
+/* Player pass and device choices. Let the last tile fill an incomplete pair. */
+.pr-choices, .pr-actions {
+  --tile-gap: max(12px, var(--u) * 1.95);
+  display: grid; gap: var(--tile-gap); grid-template-columns: repeat(2,minmax(0,1fr));
+  width: min(100%,var(--u) * 68); flex: none; margin: auto;
+}
+.private-screen .pr-actions .btn { flex-direction: column; }
+.pr-choices .card, .pr-actions .btn {
+  min-width: 0; min-height: 48px; justify-content: center;
+  padding: .85em .48em; gap: .4em;
+  font-size: max(17px, var(--u) * 2.5); text-wrap: balance; overflow-wrap: anywhere;
+}
+:is(.pr-choices,.pr-actions) .btn-ico { display: flex; }
+:is(.pr-choices,.pr-actions) .menu-icon svg { width: 100%; height: 100%; margin: 0; }
+:is(.pr-choices,.pr-actions) .menu-icon { width: 1.9em; transform: rotate(-7deg); }
+:is(.pr-choices,.pr-actions) .btn-sub { font: 600 max(14px,var(--u) * 1.87)/1.12 var(--body); opacity: 1; }
+:is(.pr-choices,.pr-actions) .btn-label { padding-top: .14em; line-height: 1.05; }
+.pr-choices .card {
+  display: flex; align-items: center; flex-direction: column; min-height: 8em;
+  text-align: center; font-family: var(--display);
+}
+.pr-choices .card:disabled { opacity: .66; cursor: default; }
+.pr-views {
+  display: grid; width: min(100%,8.6em); aspect-ratio: 1.85; gap: .12em; overflow: hidden;
+  background: var(--ink); border: .24em solid var(--ink); border-radius: .72em;
+  box-shadow: 0 .18em #0c163631; margin-bottom: .28em;
+}
+.pr-views:has(> :nth-child(2)) { grid-template-columns: repeat(2,1fr); }
+.pr-views:has(> :nth-child(3)) { grid-template-rows: repeat(2,1fr); }
+.pr-views > span {
+  position: relative; background: center / cover url("../assets/tracks/silicon-valley.webp");
+}
+.pr-views img {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  height: 80%; aspect-ratio: 1; object-fit: cover; object-position: 50% 25%;
+  border: .12em solid var(--ink); border-radius: 50%; box-shadow: 0 .1em .15em #070e28a6;
+}
+.pr-views .mine img { border-color: var(--gold); }
+.pr-picker .btn-label .btn-ico {
+  display: inline-flex; vertical-align: middle; padding: .14em; margin: -.18em .25em 0 0;
+  border-radius: .36em; background: var(--screen,transparent); box-shadow: none;
+}
+.pr-picker .btn-label .menu-icon { width: 1.2em; transform: none; }
+.pr-picker small { font: 600 .85em var(--body); }
+@media (orientation: portrait) {
+  .pr-choices .card:first-child:nth-last-child(odd) { grid-column: 1/-1; }
+}
+@media (orientation: landscape) {
+  .pr-choices:has(> :nth-child(3)):not(:has(> :nth-child(4))), .pr-choices:has(> :nth-child(5)) {
+    grid-template-columns: repeat(3,minmax(0,1fr)); width: min(100%,var(--u) * 88);
+  }
+  .pr-choices:has(> :nth-child(7)) { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+.pr-choices:has(> :nth-child(5)) .card { min-height: 0; padding: .48em .35em; gap: .22em; }
+
+.pr-choices:has(> :nth-child(5)) .btn-ico { font-size: .78em; }
+.pr-actions .pr-driver {
+  position: relative; overflow: hidden; isolation: isolate; grid-column: 1/-1;
+  padding: 1.45em .7em 1.1em;
+}
+.pr-driver::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: var(--checkers) center / 2em 2em;
+  transform: skew(-15deg) scale(1.4); opacity: .32;
+  mask-image: linear-gradient(to right,black,transparent);
+}
+.pr-driver img {
+  width: 7.5em; aspect-ratio: 1; object-fit: cover; object-position: 50% 20%;
+  border: .21em solid var(--ink); border-radius: 50%;
+  box-shadow: 0 0 0 .2em white, 0 .48em 0 #10143d55;
+}
+.pr-driver strong { font: 400 1.48em/1 var(--display); margin-top: .32em; }
+.pr-driver .btn-label { margin-top: .48em; }
+.pr-actions .btn:not(.pr-driver) { min-height: 6.4em; }
+.pr-actions .btn:last-child:nth-child(even) {
+  grid-column: 1/-1; flex-direction: row; min-height: 3.5em; gap: .75em;
+}
+.pr-actions .btn:last-child:nth-child(even) .menu-icon { width: 1.45em; }
+@media (orientation: portrait) and (max-height: 670px) {
+  .pr-actions .pr-driver { padding-block: .85em; }
+  .pr-actions .pr-driver img { width: 5.5em; }
+  .pr-actions .btn:not(.pr-driver) { min-height: 5em; padding-block: .58em; }
+  .pr-choices:has(> :nth-child(4)) .card { min-height: 0; padding-block: .45em; }
+}
+.pr-actions.compact .pr-driver, .pr-actions div.pr-driver {
+  display: grid; grid-template-columns: auto 1fr; justify-items: center; align-items: center;
+  padding: 1em; gap: .28em 1.2em;
+}
+.pr-actions.compact .pr-driver img, .pr-actions div.pr-driver img { grid-row: span 2; width: 5.6em; }
+.pr-actions.compact .pr-driver::before, .pr-actions div.pr-driver::before {
+  transform: none; width: 8.8em; clip-path: polygon(0 0,100% 0,78% 100%,0 100%);
+  background-color: var(--pc); mask-image: none; opacity: .86;
+}
+@media (orientation: portrait) {
+  .pr-actions.compact .pr-driver .btn-label { align-self: end; margin-top: 0; }
+  .pr-actions.compact .pr-driver .btn-sub { align-self: start; }
+}
+.pr-actions div.pr-driver { background: var(--surface); border-radius: var(--radius); font-size: max(17px,var(--u) * 2.5); }
+@media (orientation: landscape) {
+  .pr-actions { width: min(100%,var(--u) * 88); grid-template-columns: 1.4fr 1fr 1fr; }
+  .pr-actions .btn:not(.pr-driver) { padding: .55em .32em; gap: .25em; min-height: 5em; }
+  .pr-actions .btn { font-size: max(15px, var(--u) * 2.3); }
+  .pr-actions .menu-icon { width: 1.55em; }
+  .pr-actions .pr-driver, .pr-actions.compact .pr-driver, .pr-actions div.pr-driver {
+    grid-column: 1; grid-row: 1/span 2; display: flex; flex-direction: column;
+    padding: 1em .32em; justify-content: center;
+  }
+  .pr-actions .btn:last-child:nth-child(even), .pr-actions .btn:nth-child(2):nth-last-child(2),
+  .pr-actions .btn:last-child:nth-child(3) { grid-column: 2/-1; }
+  .pr-actions .pr-driver:has(~ :nth-child(6)) { grid-row: 1/span 3; }
+  .pr-actions .pr-driver:only-child { grid-column: 1/-1; }
+  .pr-actions .btn:nth-child(2):last-child { grid-row: 1/span 2; }
+  .pr-actions .btn:last-child:nth-child(6) { display: grid; grid-template-columns: auto auto; gap: .1em .5em; }
+  .pr-actions .btn:last-child:nth-child(6) .btn-ico { grid-row: span 2; }
+  .pr-actions .btn:last-child:nth-child(6) .btn-sub { font-size: max(13px,var(--u) * 1.65); }
+  .pr-actions.compact .pr-driver::before, .pr-actions div.pr-driver::before {
+    clip-path: none; width: 100%; height: 58%; mask-image: linear-gradient(black,transparent);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 440px) {
+  .pr-actions .btn:not(.pr-driver) { min-height: 44px; padding: .4em .3em; gap: .18em; }
+  .pr-actions .btn-sub { font-size: 13px; }
+  .pr-actions .pr-driver img { width: 5.4em; }
+  .pr-actions:has(> :nth-child(6)) .btn:not(.pr-driver) .btn-ico { display: none; }
+  .pr-actions:has(> :nth-child(6)) .btn:last-child { display: flex; flex-direction: column; }
+  .pr-choices .card { font-size: 15px; padding: .55em .32em; }
+  .pr-choices:has(> :nth-child(4)) .pr-views { width: 4.2em; }
+}
+
+/* The card chooses the device. The smaller, independent button edits it. */
+.pr-inputs {
+  --card-gap: clamp(10px,1.65vmin,24px);
+  display: grid; gap: var(--card-gap); width: min(100%,var(--u) * 68);
+  flex: none; margin: auto; font: 600 clamp(14px,var(--u) * 2.05,23px)/1.18 var(--body);
+}
+.pr-input { position: relative; min-width: 0; container-type: inline-size; }
+.pr-input .card {
+  --guide-fill: #060d2733; --guide-line: #ffffff52;
+  display: flex; flex-direction: column; gap: .8em; width: 100%; height: 100%;
+  padding: var(--inset, .8em); font-size: clamp(13px,4.15cqw,1.12em); overflow-wrap: break-word;
+}
+.pr-input .card.sel { --guide-fill: #ffffff30; --guide-line: #12142b42; }
+.pr-input-title {
+  display: flex; gap: .44em; align-items: center; padding-inline-end: 5.5em;
+  min-height: max(44px,2em); font: 400 1.45em/1.05 var(--display);
+}
+.pr-input-title .menu-icon { width: 1.6em; transform: rotate(-8deg); }
+.pr-configure.chip {
+  display: flex; align-items: center; justify-content: center; gap: .32em;
+  position: absolute; z-index: 3; top: var(--inset, .8em); right: var(--inset, .8em); padding: 0 .72em;
+  min-height: max(44px,2.9em); font-size: clamp(13px,4.15cqw,1.12em); border-radius: 2em;
+}
+.pr-input .pad-diagram, .pr-map { flex: auto; width: 100%; margin: 0; background: var(--guide-fill); }
+/* Keep How to play's thumb zones and motion row. On gold, use the title's ink. */
+.pr-input .pad-diagram {
+  border-width: max(2px,.15em); border-radius: 1.45em;
+  font-weight: 450; grid-template-rows: 1fr auto;
+}
+.pr-input .pd-half, .pr-input .pd-whole {
+  padding: 1em .88em; min-height: 0; font-size: 1.03em; gap: .55em; line-height: 1.16;
+  text-wrap: balance;
+}
+.pr-input .pd-half b, .pr-input .pd-whole b { font-size: 1.18em; }
+.pr-input .pd-whole {
+  display: grid; grid-template-columns: auto 1fr; gap: .35em .7em;
+  padding-block: .84em; border-top-width: max(2px,.12em);
+}
+.pr-input .pd-whole > span { grid-column: 2; }
+.pr-input .pd-half + .pd-half { border-left-width: max(2px,.12em); }
+.pr-input .sel .pad-diagram { border-color: #12142bb3; }
+.pr-input .sel .pad-diagram b { color: inherit; }
+.pr-input .sel .pd-half + .pd-half { background: #f698002b; border-left-color: #12142b66; }
+.pr-input .sel .pd-whole { border-top-color: #12142b66; }
+.pr-thumb {
+  --b: .32em; --r: 2.25em; position: relative; height: 4em; margin-top: auto;
+  font-family: var(--display); pointer-events: none;
+}
+.pr-thumb .tc-stick, .pr-thumb .tc-foot { top: 55%; left: 50%; opacity: 1; }
+.pr-thumb .tc-stick::before { background: var(--ink); }
+.pr-thumb .tc-foot { width: 3.4em; height: 3.4em; }
+.pr-thumb .tc-foot span { font-size: .92em; }
+.pr-map {
+  display: grid; grid-template-columns: 1fr 1fr; padding: .25em .85em; column-gap: .6em;
+  border-radius: 1em; border: 2px solid var(--guide-line);
+}
+.pr-map > span { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; padding-block: .57em; }
+.pr-map > span:first-child { grid-column: 1/-1; border-bottom: 1px dashed var(--guide-line); }
+.pr-map kbd {
+  font: 700 1em/1.1 var(--body); text-align: center; color: var(--ink); background: white;
+  border-radius: .42em; min-width: 2em; padding: .32em .45em .44em; box-shadow: inset 0 -.2em #bec9e8;
+}
+.pr-input:not(:has(.pr-configure)) .pr-input-title { padding: 0; }
+.pr-phone-name { margin: auto; font-size: 1.35em; }
+
+/* Share the editor's picture. With just two choices keep both full guides. */
+.pr-pad-art { display: grid; place-items: center; pointer-events: none; }
+.pr-pad-art .pad-svg { width: 100%; }
+.pr-pad-art .pad-body { fill: #313e69; stroke: #bcd3ff; stroke-width: 3; }
+.pr-pad-art.fam-ps .pad-body { fill: #526894; }
+.pr-pad-art.fam-nin .pad-body { fill: #69364c; }
+.pr-inputs > .pr-input .pr-pad-art { width: min(65%,30vh); align-self: center; margin-block: auto; }
+.pr-inputs:not(:has(.pr-spares)) .pr-pad-art { display: none; }
+
+/* A separate edit target leaves the rest of the row available to switch. */
+.pr-spares { display: grid; min-width: 0; gap: var(--card-gap); grid-auto-rows: 1fr; }
+.pr-spares .card {
+  flex-direction: row; align-items: center; gap: .62em; padding: .55em .75em; min-height: max(56px,4.6em);
+}
+.pr-spares .card:has(+ .pr-configure) { padding-right: calc(max(44px,2.7em) + 1.35em); }
+.pr-spares .pr-configure {
+  width: max(44px,2.7em); min-height: max(44px,2.7em); right: .55em; top: 50%; translate: 0 -50%;
+  border-radius: 50%; background: #ffffff0f; padding: 0; box-shadow: none;
+}
+.pr-spares .pr-configure .menu-icon { width: 1.25em; }
+.pr-spares .pr-pad-art { width: 5.1em; min-width: 0; }
+.pr-pad-art + .pr-input-copy { flex: none; }
+.pr-spares .card > .menu-icon { width: 3em; margin-inline: 1.05em; }
+.pr-input-copy { display: grid; min-width: 0; gap: .14em; }
+.pr-input-copy b { font: 400 1.25em/1.05 var(--display); padding-top: .14em; }
+.pr-input-copy span { color: var(--muted); font-weight: 500; }
+.pr-confirm {
+  margin-left: auto; font: 700 1em/1.1 var(--body); color: var(--ink); background: var(--gold);
+  border-radius: .55em; box-shadow: inset 0 -.18em #bb7b1c; min-width: 2em;
+  text-align: center; padding: .32em .55em .48em; max-width: 6.1em; text-wrap: balance; overflow-wrap: normal;
+}
+@media (orientation: landscape) {
+  .pr-inputs { grid-template-columns: repeat(2,minmax(0,1fr)); width: min(100%,var(--u) * 124); --card-gap: clamp(12px,2.4vh,32px); }
+  .pr-inputs > :only-child { grid-column: 1/-1; width: 60%; justify-self: center; }
+  .pr-inputs:has(.pr-spares > :nth-child(5)) { grid-template-columns: .96fr 1.3fr; width: 100%; }
+}
+@media (orientation: landscape), (min-width: 600px) {
+  /* Size all rows from the grid, including an odd row that spans both columns. */
+  .pr-spares:has(> :nth-child(5)) { container-type: inline-size; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pr-spares:has(> :nth-child(5)) > .pr-input { font-size: clamp(13px,2.32cqw,1.12em); }
+  .pr-spares:has(> :nth-child(5)) :is(.card,.pr-configure) { font-size: inherit; }
+  .pr-spares:has(> :nth-child(5)) > :first-child:nth-last-child(odd) { grid-column: 1/-1; }
+}
+@container (width < 360px) {
+  .pr-input-title { font-size: 1.32em; padding-right: 6em; }
+  .pr-configure.chip { padding-inline: .56em; }
+  .pr-spares .pr-configure { padding: 0; }
+  .pr-spares .card { gap: .45em; padding-left: .46em; }
+  .pr-spares .pr-pad-art { width: 4.15em; }
+  .pr-spares .card > .menu-icon { width: 2.55em; margin-inline: .8em; }
+  .pr-input-copy b { font-size: 1.16em; }
+  .pr-confirm { font-size: .94em; padding-inline: .4em; }
+}
+@container (width < 300px) {
+  .pr-input .pd-half b, .pr-input .pd-whole b { font-size: 1.08em; }
+  .pr-input-title { padding-right: 4.9em; }
+  .pr-inputs > .pr-input .pr-configure .menu-icon { display: none; }
+  .pr-spares .pr-pad-art { width: 3.75em; }
+  .pr-input-copy b { font-size: 1.1em; }
+}
+@media (max-height: 700px), (orientation: landscape) and (max-height: 800px) {
+  .pr-inputs { --inset: .68em; }
+  .pr-inputs > .pr-input .card { gap: .55em; }
+  .pr-input .pd-half, .pr-input .pd-whole { padding: .82em; row-gap: .35em; }
+  .pr-map > span { padding-block: .34em; }
+  .pr-thumb { height: 3.6em; font-size: .85em; }
+}
+@media (max-height: 700px) and (orientation: portrait), (max-height: 460px) and (orientation: landscape) {
+  .pr-inputs { --card-gap: 8px; }
+  .pr-input .pd-half, .pr-input .pd-whole { font-size: .94em; }
+  .pr-thumb { font-size: .78em; }
+  .pr-inputs > .pr-input .pr-pad-art { display: none; }
+  .pr-spares .card { min-height: clamp(48px,8.4vh,56px); padding-block: .25em; }
+  .pr-spares .card:has(+ .pr-configure) { padding-right: 54px; }
+  .pr-spares .pr-pad-art { width: 4em; }
+  /* Inset the pencil ring without shrinking the button's 44px hit area. */
+  .pr-spares .pr-configure { border: 0; background: none; right: .32em; }
+  .pr-spares .pr-configure::before {
+    content: ''; position: absolute; inset: 5px; border: 1px solid var(--rim);
+    border-radius: 50%; background: #ffffff0f;
+  }
+}
+@media (orientation: landscape) and (max-width: 620px) {
+  .screen-privateInputs:has(.pr-inputs) {
+    padding-inline: calc(12px + var(--safe-l)) calc(12px + var(--safe-r));
+  }
+  .pr-inputs:has(> .pr-input:first-child .pad-diagram) { grid-template-columns: 1.12fr 1fr; }
+  .pr-inputs:has(> .pr-input:nth-child(2) .pad-diagram) { grid-template-columns: 1fr 1.12fr; }
+  .pr-input .pd-half, .pr-input .pd-whole { font-size: 12px; }
+}
+@media (orientation: portrait) and (max-height: 860px) {
+  .screen-privateInputs:has(.pd-whole > :nth-child(3)) {
+    padding-block: calc(9px + var(--safe-t)) calc(9px + var(--safe-b));
+  }
+  .pr-inputs:has(.pd-whole > :nth-child(3)) .pr-spares .card { min-height: max(46px,7.6vh); }
+}
+/* Two motion tips need another line. Move the prompt beside the title on short screens. */
+@media (orientation: landscape) and (max-height: 400px) {
+  .screen-privateInputs:has(.pd-whole > :nth-child(3)) {
+    padding-block: calc(6px + var(--safe-t)) calc(6px + var(--safe-b));
+  }
+  .screen-privateInputs:has(.pd-whole > :nth-child(3)) .menu-head > div {
+    display: flex; align-items: center; gap: 1em;
+  }
+  .pr-input .pd-whole:has(> :nth-child(3)) { padding-block: .72em; row-gap: .2em; line-height: 1.08; }
+}
+@media (orientation: portrait) and (min-width: 600px) and (max-height: 960px) {
+  .pr-inputs { font-size: 15px; }
+  .pr-inputs > .pr-input .pr-pad-art { width: 16vh; }
+  .pr-spares .card { min-height: 4em; padding-block: .32em; }
 }

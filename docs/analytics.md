@@ -9,7 +9,7 @@ It is best effort on purpose. The game never waits on it and never fails because
 | Piece | Where | What it does |
 |---|---|---|
 | The tracker | `src/core/tally.js` | `track(name, details)` queues an event; `context({...})` adds to what is known about the visit. Sends boot and problem events promptly, otherwise a batch every 10 seconds while there is something to send, once a minute otherwise (so the server knows the game is still open), and when the page is hidden. |
-| The race's part | `src/game/race-tally.js` | Turns one race into `race_start`, `lap`, and `race_end`. |
+| The race's part | `src/game/race-tally.js` | Turns one race into `race_start`, `race_progress`, `lap`, and `race_end`. |
 | The endpoint | `server/.../Web/Tally.cs` | `POST /api/tally`. Checks sizes and names, places each event in time, stores it. |
 | The tables | `analytics_visits`, `analytics_events` | One row per visit (a page load), one row per event. |
 | The tables | `analytics_races` (a view) | One row per race: what its start said and how its end says it went. |
@@ -94,16 +94,20 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 | Name | When | Details |
 |---|---|---|
-| `page` | The website's front page, or a phone's controller page, is opened (in our app too: no time is counted there, and an app opened only for that is no visit to the game) | `name` (`front`, `pad`), `pad` (the pairing's code) |
-| `press` | A link on the front page is pressed | `to`, `play` (it leads to the game) |
+| `page` | The website's front page, a track guide, or a phone's controller page, is opened (in our app too: no time is counted there, and an app opened only for that is no visit to the game) | `name` (`front`, `guide`, `pad`), `track` (guide), `pad` (the pairing's code) |
+| `press` | A link on the front page or a track guide is pressed | `on`, `to`, `store`, `play` (leads to the game), `entry` (hero, bar, end, friends, find, install, racer, track, or guide), `track`, `racer` |
 | `device` | The connection changes, or an app's device turns Low Power Mode on or off or runs hotter | What changed: `network`, `metered`, `lowPower`, `thermal` |
-| `boot` | The title screen has drawn | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
-| `away`, `back` | The game leaves the screen (a tab switch, the phone locked, the page closed); it returns within 30 minutes | `screen`, `racing`, `track`, or from the front page `part` and `deep` (how far down the reader got); `after` (seconds away) |
+| `boot` | The game loads, sometimes after the start of a quick race | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
+| `away`, `back` | The game leaves the screen (a tab switch, the phone locked, the page closed); it returns within 30 minutes | `screen`, `racing`, `track`, `race`, `phase`, `progress` (0–1), `race_time`, or from the front page `part` and `deep` (how far down the reader got); `after` (seconds away) |
 | `screen` | A menu screen opens | `name`, `from`. Every screen, online ones included (`title`, `main`, `players`, `racers`, `setup`, `cups`, `tracks`, `pause`, `results`, `cupResults`, `options`, `howto`, `items`, `records`, `online`, `onlineRoom`, …) |
-| `race_start` | A race someone on this screen drives begins | `race` (this visit's race number; the race's laps and end carry the same one), `track`, `mode` (`race`, `cup`, `timetrial`), `online`, `cc`, `level`, `laps`, `players` (on this screen), `racers`, `field`, `humans`, `controls` (`touch`, `keyboard`, `pad`, or `phone`, a phone used as a controller, per player), `cup`, `cup_race`, `public`, `guide` (true for a guided web race), `challenge`, `career` (races the save had finished before), `settings` (`quality`, `tilt`, `auto_go`, `flick`, `smart_steer`, `auto_trick`, `shake`, `map`, `portrait`); online also `room` (its code), `with` (the other people's player ids), `host` |
+| `race_start` | A race someone on this screen drives begins | `race` (this visit's race number; the race's laps and end carry the same one), `track`, `mode` (`race`, `cup`, `timetrial`), `online`, `cc`, `level`, `laps`, `players` (on this screen), `racers`, `field`, `humans`, `controls` (`touch`, `keyboard`, `pad`, or `phone`, a phone used as a controller, per player), `cup`, `cup_race`, `public`, `guide` (true for a guided web race), `action` (entry, next, or again), `challenge`, `career` (races the save had finished before), `settings` (`quality`, `tilt`, `auto_go`, `flick`, `smart_steer`, `auto_trick`, `shake`, `map`, `portrait`); online also `room` (its code), `with` (the other people's player ids), `host` |
+| `race_progress` | GO and the first time a local driver reaches 5%, 25%, 50%, and 75% of the whole race | `race`, `track`, `percent` (0 at GO), `race_time` |
+| `grid_menu` | Used the Main menu shortcut on the starting grid | `race`, `track`, `phase`, `progress`, `race_time` |
 | `lap` | A local player completes a lap | the race's fields, plus `racer`, `lap`, `time`, `rank`, `at` (race clock) |
 | `race_end` | The race finishes, or is left or restarted | the race's fields, plus `outcome` (`finished`, `quit`, `restart`), `race_time`, and for the screen's best player `rank`, `finished`, `time`, `best_lap`, `progress` (0 to 1), `gap` (seconds behind the winner; for the winner, seconds ahead of second, as a negative); totals `rescues`, `walls`, `hits_taken`, `hits_given`; `fps`, `slow_frames` (share of frames slower than 30 a second), `pauses`, `quality`; and `p`, one entry per local player with `racer`, `rank`, `finished`, `time`, `best_lap`, `lap_times`, `progress`, `hits_given`, `hits_taken`, `drifts`, `boosts`, `coins`, `items`, `overtakes`, `top_speed`, `airtime`, `rescues`, `walls`, `tricks`, `ranks` (place at the end of each lap), `used` (items used, by id), `hit_by` and `hit_with` (hits, by item), `rating_change` (online) |
 | `cup_start`, `cup_end` | A cup begins; its last race ends | `cup`, `cc`, `level`, `players`; at the end `rank`, `points`, `stars` |
+| `track_share` | Used Share on the front page or guide | `on`, `track`, `how` (shared, copied, manual, or cancelled) |
+| `store_open` | Followed a store link from the results | `on`, `store` |
 | `share` | The Share button is tapped | `how` (`shared`, `copied`, `saved`, `failed`, `preparing`, `again`, `picture`: copied as a picture, `qr`: shown as a QR code on a TV or a Steam Deck), `id` (the shared link's id; a visit it brings carries the same id as its `share`), `code` (this sending's own), `via` (the app it was sent with, where an app can tell), `mode` (`track` for a track page's link), `track`, `cup`, `cc`, `rank`, `racer` |
 | `challenge_open` | A shared result's challenge shows on the title | `id`, `mode`, `track`, `cup`, `cc` |
 | `challenge_result` | The race taken on is over | `id`, `beat` |
@@ -121,7 +125,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `quality_drop` | Automatic quality steps down | `from`, `to`, `track`, `attract` |
 | `error` | A script error or unhandled rejection (10 a visit at most) | `message`, `where`, `stack` |
 
-A race with a `race_start` and no `race_end` was abandoned by closing or leaving the page; its `lap` events say how far it got. The `analytics_races` view pairs each start with its end and calls such a race `closed`; its columns are `visit_id`, `visitor_id`, `at`, `track`, `mode`, `online`, `cc`, `level`, `players`, `racer`, `controls`, `laps`, `outcome` (`finished`, `quit`, `restart`, `closed`), `place`, `seconds`, `progress`, `rescues`, `walls`, `fps`, `race_no`, `career`, `humans`, `field`, `room`, `gap`, `slow`, `hits_taken`, `hits_given`, `pauses`, `quality`, `ended_at`, and `detail` (each local player's details, as sent).
+A race with a `race_start` and no `race_end` was abandoned by closing or leaving the page; its checkpoints, laps, and last `away` event show how far it got. The `analytics_races` view pairs each start with its end and calls such a race `closed`; its columns are `visit_id`, `visitor_id`, `at`, `track`, `mode`, `online`, `cc`, `level`, `players`, `racer`, `controls`, `laps`, `outcome` (`finished`, `quit`, `restart`, `closed`), `place`, `seconds`, `progress`, `rescues`, `walls`, `fps`, `race_no`, `career`, `humans`, `field`, `room`, `gap`, `slow`, `hits_taken`, `hits_given`, `pauses`, `quality`, `ended_at`, and `detail` (each local player's details, as sent).
 
 `analytics_people` has one row per person: `person_id`, `first_visit`, `first_at`, `known_before` (it had played before the analytics first saw it), the `channel`, `source`, `country`, `region`, `city`, `device`, `platform`, and `landing` of its first visit, and `visits`, `days` (different UTC days played), `seconds`, `last_at`, and `player_id` since. The title screen's background race, spectating, and autopilot runs are not counted.
 
@@ -213,6 +217,12 @@ What can be a shape is one (`Pages/Admin/Viz.cs`, `_Twins.cshtml`): twelve weeks
 ### Funnels
 
 The steps are in `Moment.All` (`Analytics/Journeys.cs`): a label and the SQL that recognizes the event. To add one, add a line. Steps are taken in order and other things may happen between them. By visit, every step has to happen in the same visit; by person, after the preceding step and before the window ends, counted from their first visit in the span. "Came back another day" follows people by its nature.
+
+In **Journeys**, choose **From the front page** or **Race progress** and compare by **First Play link**, **Starting track**, or **Racer card**. The visit keeps the first choice in `context.entry` across pages in the same tab. Each later click has its own `press`. No selection is inferred for old visits. A quick race skips the menu and can start before `boot`, so the overview accepts a race start at both steps.
+
+**Race progress** counts visits reaching each milestone in order. To follow a single race, pair the visit ID and race number. **After a quick start** counts people who finish, play again, and return at least 24 hours later within the selected dates. Comparisons by person use the first matching visit in the period. Use individual steps for the Main menu shortcut, replays, next tracks, and sharing. A saved picture and a cancelled share are separate from sharing or copying a link.
+
+An accepted install prompt, a browser-confirmed install, a store visit, and a later launch in the installed game are separate steps. A store link cannot confirm a download. Counting a return in another browser or the app requires an existing person match.
 
 How the figures are defined:
 

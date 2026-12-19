@@ -31,6 +31,50 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task Quick_races_reach_the_funnel_before_boot_and_keep_their_first_link()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds(), started = sent - 2 * 86_400_000;
+        string campaign = Guid.NewGuid().ToString("N");
+        var visitor = Guid.NewGuid();
+        var v = new { visitor, visit = Guid.NewGuid(), started, utm_campaign = campaign, device = "phone", entry = new { kind = "racer", racer = "demis", track = "bliss-hills" } };
+        var events = new List<object>();
+        void Emit(string n, object p) => events.Add(new { n, s = events.Count + 1, t = started + events.Count * 1000L, p });
+        Emit("page", new { name = "front" });
+        Emit("press", new { on = "front", play = true, entry = "racer" });
+        Emit("race_start", new { race = 1, track = "bliss-hills", guide = true, action = "entry" });
+        Emit("boot", new { });
+        foreach (int percent in new[] { 0, 5, 25, 50, 75 }) Emit("race_progress", new { race = 1, percent });
+        Emit("race_end", new { race = 1, outcome = "finished", rank = 1 });
+        Emit("track_share", new { how = "copied" });
+        Emit("share", new { how = "cancelled" });
+        Emit("share", new { how = "saved" });
+        Emit("store_open", new { on = "results" });
+        Emit("install_prompt", new { outcome = "accepted" });
+        Emit("race_start", new { race = 2, track = "davos", guide = true, action = "next" });
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, e = events }))).StatusCode);
+        var back = new { visitor, visit = Guid.NewGuid(), started = sent - 60_000, utm_campaign = campaign, standalone = true };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v = back, sent, e = new[] { new { n = "boot", s = 1, t = sent - 50_000 } } }))).StatusCode);
+
+        var slice = new Slice(now.AddDays(-3), now, new Dictionary<string, string> { ["campaign"] = campaign });
+        async Task<string[]> Steps(string keys, string by = "entry", bool people = false)
+        {
+            var steps = keys.Split(',').Select(k => Moment.ByKey[k]).ToList();
+            var rows = await Db(db => slice.FunnelSteps(db, steps, people, Dimension.ByKey[by]));
+            return rows.OrderBy(r => r.K).Select(r => r.K2).ToArray();
+        }
+        Assert.Equal(1, (await Db(db => slice.Funnel(db))).Finished);
+        Assert.Equal(Enumerable.Repeat("racer", 5), await Steps("front,play,started,finished,started"));
+        Assert.Equal(Enumerable.Repeat("demis", 7), await Steps("started,go,driving,quarter,half,threequarters,finished", "entryracer"));
+        Assert.Equal(Enumerable.Repeat("bliss-hills", 5), await Steps("quick,finished,next,returned,appopen", "entrytrack", true));
+        Assert.Equal(["racer"], await Steps("trackshare,shared"));
+        Assert.Equal(["racer", "racer"], await Steps("storelink,accepted,installed"));
+        Assert.Empty(await Steps("menu,started"));
+    }
+
+    [Fact]
     public async Task Human_only_races_count_as_races_but_do_not_affect_AI_difficulty()
     {
         await app.UseSettings();

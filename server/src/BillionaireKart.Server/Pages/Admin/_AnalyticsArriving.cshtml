@@ -5,7 +5,7 @@
   var arrived = Dimension.ByKey["arrived"]; 
   int people = Math.Max(1, Model.Now.People);
   var f = Model.NewFunnel;
-  (string Label, int N)[] steps = [("Opened the game", f.People), ("Saw it load", f.Loaded), ("Reached the main menu", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
+  (string Label, int N)[] steps = [("Opened the game", f.People), ("Saw it load", f.Loaded), ("Reached the menu or a race", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
   int searchPeople = Model.Channels.Where(c => c.Value == "search").Sum(c => c.People);
   int loads = Math.Max(1, Model.LoadBuckets.Sum(l => l.Count));
 }

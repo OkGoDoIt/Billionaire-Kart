@@ -134,7 +134,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
 
     /// <summary>The steps from opening the game to racing, with the share of people lost before each next one.</summary>
     public (string Label, int N)[] Steps => Funnel is not { } f ? [] :
-        [("Opened the game", f.People), ("Saw it load", f.Loaded), ("Reached the main menu", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
+        [("Opened the game", f.People), ("Saw it load", f.Loaded), ("Reached the menu or a race", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
     public double Lost(int step) => Steps[step - 1].N > 0 ? 1 - (double)Steps[step].N / Steps[step - 1].N : 0;
     public int WorstStep => Steps.Length == 0 ? 0 : Enumerable.Range(1, Steps.Length - 1).MaxBy(Lost);
 
@@ -152,7 +152,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
                 Findings.Add(new(true, w switch
                 {
                     1 => $"The biggest loss is while it loads: {Fmt.Rate(Lost(w))} of people leave before the game appears.",
-                    2 => $"The biggest loss is at the title screen: {Fmt.Rate(Lost(w))} of people who see it never reach the main menu.",
+                    2 => $"The biggest loss is at the title screen: {Fmt.Rate(Lost(w))} of people who see it never reach the menu or a race.",
                     3 => $"The biggest loss is at the menu: {Fmt.Rate(Lost(w))} of people who reach it never start a race.",
                     4 => $"The biggest loss is mid-race: {Fmt.Rate(Lost(w))} of people who start a race never finish one.",
                     _ => $"The biggest loss is after one race: {Fmt.Rate(Lost(w))} of people who finish a race stop there.",

@@ -1,9 +1,11 @@
+import { siteVisit } from '../src/site/visits.js';
 import { aimToPlay, connectRaces, warm } from '../src/site/warm.js';
 
 const find = selector => document.querySelector(selector);
 
 const play = find('.mast .btn');
 const course = play.dataset.race;
+const shared = siteVisit('guide', course);
 connectRaces();
 const prepare = () => warm(course);
 for (const link of document.querySelectorAll('a[href^="/play"]')) {
@@ -21,13 +23,15 @@ send.addEventListener('click', async () => {
   if (navigator.share) {
     try {
       await navigator.share({ title: document.title, url });
+      shared(course, 'shared');
       return;
     } catch (error) {
-      if (error.name === 'AbortError') return;
+      if (error.name === 'AbortError') return shared(course, 'cancelled');
     }
   }
   try { await navigator.clipboard.writeText(url); }
-  catch { window.prompt('Copy this link', url); return; }
+  catch { window.prompt('Copy this link', url); return shared(course, 'manual'); }
+  shared(course, 'copied');
   find('.copied').textContent = 'Link copied!';
   clearTimeout(timer);
   timer = setTimeout(() => { find('.copied').textContent = ''; }, 2000);

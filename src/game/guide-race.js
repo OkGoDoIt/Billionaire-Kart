@@ -1,5 +1,6 @@
 /* Only the solo browser race reached through the marketing pages.
    Keep its local controls out of the shared multiplayer session. */
+import { track } from '../core/tally.js';
 import { RaceSession } from './session.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS } from '../content/tracks.js';
@@ -38,6 +39,7 @@ export class GuideRace extends RaceSession {
     leave.onclick = () => {
       if (leave.disabled || this.paused || app.session !== this) return;
       leave.disabled = true;
+      track('grid_menu', { track: config.trackId, ...this.tally?.snapshot() });
       app.quitToMenu();
     };
     app.ui.append(leave);

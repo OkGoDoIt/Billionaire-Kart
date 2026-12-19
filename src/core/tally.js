@@ -49,6 +49,9 @@ let ctx = null;              // this visit: ids and what the device is (sent wit
 let queue = [];              // this visit's unsent events
 const older = [];            // earlier visits and full chunks of this one: [{ v, e, a, key, size }]
 let part = '', reconnecting = false;
+// One visit can include several game pages. The server pairs starts and ends by this number.
+let races = 0;
+export const nextRaceNumber = () => ++races;
 let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, saveTimer = 0;
 let hiddenAt = 0, hurry = false, hurryTimer = 0, told = {}, seen = new Map(), leaving = null;   // leaving: what the game says it was doing when it left the screen
 let aside = PAD;             // this device is another screen's controller: that screen's race is counted there, and no time is counted here
@@ -91,7 +94,7 @@ function describe() {
   const from = new URLSearchParams(typeof came?.query === 'string' ? came.query : ''), tag = k => short(q.get(k) || from.get(k), 80);
   if (typeof came?.ref === 'string') ref = came.ref;
   let landing = moved ? 'resume' : q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
-  try { const r = ref && new URL(ref); if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
+  try { const r = ref && new URL(ref); if (SITE && location.pathname?.startsWith('/tracks/')) landing = 'track-page'; else if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
   const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
   if (PAD || globalThis.BKTallyPage === 'pad') landing = 'pad';
   return {
@@ -162,11 +165,11 @@ export function share(yes) {
 function forget() {
   sendingController?.abort();
   on = false; ctx = null; queue = []; older.length = 0;
-  seq = active = 0; part = ''; reconnecting = false; told = {}; seen = new Map(); flight.stop();
+  seq = races = active = 0; part = ''; reconnecting = false; told = {}; seen = new Map(); flight.stop();
   P.shareProblems(false);
   P.problems = []; P.lastTrail = null;   // never restore these if the player immediately switches back on
   clearTimeout(hurryTimer); hurryTimer = 0; hurry = false; waitUntil = refusals = misses = 0;
-  try { sessionStorage.removeItem(HAND); sessionStorage.removeItem('bk-tab'); } catch { /* no storage */ }
+  try { sessionStorage.removeItem(HAND); sessionStorage.removeItem('bk-tab'); sessionStorage.removeItem('bk-early-play'); } catch { /* no storage */ }
   clearTimeout(saveTimer); saveTimer = 0;
   try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key === KEY || key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
 }
@@ -193,7 +196,8 @@ function start() {
     // how the visit arrived was settled on its first page, unless the front page was left by a link that says more
     const { ref, share, room, via, utm_source, utm_medium, utm_campaign } = hand.v;
     ctx = { ...page, landing: !hand.v.game && hand.v.landing === 'home' && (page.landing === 'room' || page.landing === 'challenge') ? page.landing : hand.v.landing, ref, share: page.share || share, room: page.room || room, via: via || page.via, code, utm_source, utm_medium, utm_campaign, visitor, visit: hand.v.visit, started: hand.v.started, first, nth: Math.max(1, visits), game: !SITE || hand.v.game || undefined, site: SITE || undefined };
-    seq = hand.seq;
+    ctx.entry = hand.v.entry;
+    seq = hand.seq; races = Number.isSafeInteger(hand.races) ? hand.races : 0;
     queue = (load(`${KEY}:${hand.v.visit}`)?.e || []).slice(-MAX_KEPT);
   } else ctx = { ...page, code, visitor, visit: uuid(), started: now(), nth: Math.max(1, visits), first, game: (!SITE && !PAD) || undefined, site: SITE || undefined };
   // what earlier visits could not send (closed mid-request, offline): each goes out as its own batch
@@ -213,6 +217,7 @@ function start() {
   older.sort((a, b) => a.v.started - b.v.started || a.e[0].s - b.e[0].s);
   on = true; lastTick = lastSend = now();
   flight.open(() => ctx, P.keepTrail);
+  if (!SITE && !PAD && P.mode === 'web') recoverPress();
   findEnded().catch(() => {});
   if (P.native && older.length) soon();
   askBrowser();
@@ -241,7 +246,15 @@ function start() {
   P.on('pause', d => { if (d.reason !== 'headphones') { flight.hidden(true); save(); } });
   P.on('resume', () => { if (!document.hidden) { flight.hidden(false); reconnect(); } });
   // back to a page the browser had kept: the pages since then used up some of the visit's event numbers
-  addEventListener('pageshow', e => { if (!e.persisted || !ctx) return; flight.again(); const h = readHand(); if (h?.v?.visit === ctx.visit && h.seq > seq) seq = h.seq; });
+  addEventListener('pageshow', e => {
+    if (!e.persisted || !ctx) return;
+    flight.again();
+    const h = readHand();
+    if (h?.v?.visit === ctx.visit && h.seq > seq) {
+      seq = h.seq; ctx.entry ||= h.v.entry;
+      if (Number.isSafeInteger(h.races)) races = Math.max(races, h.races);
+    }
+  });
   navigator.connection?.addEventListener?.('change', () => { const c = connection(), was = ctx?.net_type; context(c); deviceChanged(was && { network: was }, { network: c.net_type }); });
   if (P.has('screenshots')) P.on('screenshot', () => track('screenshot'));   // the apps can tell: a picture of the game is often on its way to a friend
   P.on('device', d => { const was = ctx?.hw; context({ hw: { ...was, ...d } }); deviceChanged(was, d); });
@@ -254,11 +267,27 @@ function start() {
   addEventListener('storage', e => { if (e.key === KEY && !e.newValue) forget(); });
 }
 
+// A quick same-tab tap can beat the website's analytics import. Only recover
+// that click on the matching game navigation, never on reload or a later visit.
+function recoverPress() {
+  try {
+    const early = sessionStorage.getItem('bk-early-play');
+    if (!early) return;
+    sessionStorage.removeItem('bk-early-play');
+    const { page, press, at } = JSON.parse(early);
+    if (!(now() - at >= 0 && now() - at < 60000) || new URL(document.referrer).origin !== location.origin ||
+        performance.getEntriesByType('navigation')[0]?.type !== 'navigate' || !press.play ||
+        press.to !== location.pathname + location.search + location.hash) return;
+    track('page', page);
+    track('press', press);
+  } catch { /* unavailable storage or referrer */ }
+}
+
 const readHand = () => { try { return JSON.parse(sessionStorage.getItem(HAND)); } catch { return null; } };
 /** Leave this tab's visit where the site's next page finds it. */
 function leaveHand() {
   if (!on || !ctx || P.mode === 'bundled') return;
-  try { sessionStorage.setItem(HAND, JSON.stringify({ v: ctx, seq, at: now() })); } catch { /* no storage: the next page is a visit of its own */ }
+  try { sessionStorage.setItem(HAND, JSON.stringify({ v: ctx, seq, races, at: now() })); } catch { /* no storage: the next page is a visit of its own */ }
 }
 /** The visit the page before this one left, when this page was opened from it just now: not a reload, not a new arrival. */
 function takeHand(visitor) {
@@ -278,7 +307,7 @@ function renew() {
   part = '';
   const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + (SITE ? 0 : 1);
   store(KEY, { visitor: ctx.visitor, first: ctx.first, visits, code: ctx.code });
-  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
+  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
   seq = 0; active = 0; told = {}; seen = new Map();
   flight.open(() => ctx);
 }
@@ -485,7 +514,11 @@ export function track(name, props, at = now()) {
       if ((told[name] = (told[name] || 0) + 1) > most) return;
       if (WITH_TRAIL.has(name)) props = { ...flight.now(), ...props };
     }
-    flight.step(name, props);
+    // Compare visits by the first Play link. Keep each later choice on its own event.
+    if (name === 'press' && props?.play && props.entry && !ctx.entry)
+      ctx.entry = { kind: props.entry, track: props.track, racer: props.racer };
+    // Distance checkpoints have no place in the synchronous crash trail.
+    if (name !== 'race_progress') flight.step(name, props);
     if (P.native && queue.length >= APP_CHUNK) { archive(); part = ':' + seq; }
     queue.push({ n: String(name), t: at, s: ++seq, p: props == null ? undefined : fit(props, most ? MAX_PROBLEM : MAX_PROPS) });
     if (queue.length > MAX_KEPT) queue.splice(0, queue.length - MAX_KEPT);

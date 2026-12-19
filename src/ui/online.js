@@ -687,6 +687,12 @@ export class Online {
     const end = state => {
       if (gone()) return;
       this.updating = false; this.move = null; this.setPill(null);
+      // A deploy between welcome and find/create/join can reject the request itself.
+      // Preserve it for Try again just as we do when hello is rejected.
+      if (state === 'store' && !this.room) {
+        if (this.joining) this.pendingJoin = this.joining;
+        else if (this.asked === 'find' || this.asked === 'create') this.pendingGo = this.asked;
+      }
       this.leaveRoom(); this.conn?.close(); this.conn = null; this.state = state; this.progress = null; this.setPresence(null);
       if (this.inRace()) this.toScene(() => this.show('online')); else this.show('online');
     };
@@ -832,6 +838,7 @@ export class Online {
     if (keptAt || P.update.kept) lastMove.set('menu');   // (the same visit goes on, for the tally)
     if (keptAt) setTimeout(() => location.replace('/' + goQuery({ go: 'menu' })));
     this.leaveRoom();
+    this.pendingWatch = this.pendingJoin = this.pendingGo = null;
     this.attempt++; this.move = null; clearTimeout(this.welcomeTimer); clearTimeout(this.lostTimer); clearTimeout(this.goneTimer); this.bye = this.byeClosed = this.updating = false;
     this.conn?.close(); this.conn = null; this.state = 'idle'; this.setPresence(null);
     this.setPill(null); this.setBanner(null);
@@ -1328,7 +1335,8 @@ export class Online {
       } else if (this.state === 'stuck') {
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Couldn’t update the game'), h('p', { class: 'ol-line' }, CHECK_CONNECTION), retry()));
       } else if (this.state === 'store') {
-        const from = STORE_NAME[P.store];
+        // TestFlight and the App Store both identify as 'appstore' on fixed builds.
+        const from = P.store === 'appstore' && canMove() === 'none' ? null : STORE_NAME[P.store];
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Versions on different laps'), h('p', { class: 'ol-line' }, `Try again shortly or check${from ? ` ${from}` : ''} for an update.`), retry()));
       } else if (this.state === 'updating') {
         const { done = 0, total = 0 } = this.progress || {}, mb = n => (n / 1048576).toFixed(1);

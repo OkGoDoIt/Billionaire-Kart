@@ -1181,6 +1181,27 @@ async function deviceCases() {
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), `device copy, ${what}: Back leaves it`);
     await clean(c, what);
   }
+  {
+    // A deploy can land between welcome and Find. The same shell ships on TestFlight and the App Store.
+    const c = await open({ shell: device({ store: 'appstore', caps: ['store', 'links'] }), route: fakes() });
+    const { page } = c;
+    await toMain(page);
+    await page.locator('.main-nav .btn.c4').click();
+    await page.locator('.ol-modes .c1').click();
+    const reject = () => page.evaluate(() => __socks.at(-1).onmessage({ data: JSON.stringify({ t: 'old', race: 'bbbbbbbbbbbbbb' }) }));
+    await reject();
+    ok(await state(page, 'store') && !/App Store/.test(await words(page)) && !(await updates(page)).length,
+      'a fixed Apple build can retry without being sent to the wrong store');
+    await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    ok(await state(page, 'ready') && await page.evaluate(() => __socks.length === 2 && __socks.every(s => s.sent.filter(m => m.t === 'find').length === 1)),
+      'after the deploy, Try again resumes matchmaking once');
+    await reject();
+    await page.locator('.ol-state').getByRole('button', { name: 'Back', exact: true }).click();
+    await page.locator('.main-nav .btn.c4').click();
+    ok(await state(page, 'ready') && await page.evaluate(() => !__socks.at(-1).sent.some(m => m.t === 'find')),
+      'Back cancels the pending search');
+    await clean(c, 'TestFlight version mismatch');
+  }
   // which other versions an app can load, as it tells the server: none for a store build, the site's own for one whose
   // shell only knows that, any for one that can fetch the kept ones too, and then it is asked for that one
   for (const [caps, move] of [[['store', 'links'], 'none'], [['store', 'links', 'updates'], 'site'], [['store', 'links', 'updates', 'updates.kept'], 'any']]) {

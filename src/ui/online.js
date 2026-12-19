@@ -5,6 +5,7 @@
 
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
+import { RACE_TIPS, SOLO_JOKES } from '../content/lobby.js';
 import { finishScreen } from './results.js';
 import { colors as COLORS } from './players.js';
 import { h, hex, LEVELS, CC_LIST, icon, sectionTitle, engineCard, selected } from './menus.js';
@@ -109,27 +110,7 @@ function activity(p, inLobby = false) {
   return (inLobby ? counts.slice(0, 2) : counts).join(' · ');
 }
 
-const RACE_TIPS = [
-  ['dividend', 'Collect coins', 'Each coin makes you faster, up to ten.'],
-  ['antitrust', 'Dodge the suit', 'Use a funding boost just as the Antitrust Suit dives.'],
-  ['pr', 'Save your PR Blitz', 'Use it to knock away incoming items.'],
-  ['star', 'Hype Cycle', 'While you’re invincible, bump a rival to spin them out.'],
-  ['golden', 'Series F', 'Keep tapping for more boosts before the funding runs out.'],
-];
-const soloTip = deck([
-  ['antitrust', 'Market share', 'One kart. 100% of the market. Expect a subpoena.'],
-  ['pr', 'Investor update', 'One more racer and we can report 100% growth.'],
-  ['star', 'Focus group', '100% of racers here love your odds.'],
-  ['golden', 'Now hiring', 'Seeking a rival. Must bring own grudge.'],
-  ['tweet', 'Group chat', '“I’m joining now” is a forward-looking statement.'],
-  ['insider', 'Insider tip', 'That code gets a friend in. Pick a slow one.'],
-  ['subpoena', 'Class action', 'You’re first and last. Both sides plan to appeal.'],
-  ['dividend', 'Public offering', 'Going public is easy. Finding the public, less so.'],
-  ['pr', 'Pitch deck', 'Call it an exclusive lobby. Never say “empty.”'],
-  ['pinkslip', 'Hiring freeze', 'We may have laid off too many rivals.'],
-  ['tweet', 'Left on read', 'Try sending the code with “bet you can’t beat me.”'],
-  ['antitrust', 'Monopoly', 'For once, we’d love a little competition.'],
-]);
+const nextTip = deck(RACE_TIPS), soloJoke = deck(SOLO_JOKES);
 const boardLine = {
   all: deck([
     'Counting the yachts. Including the little yachts on the yachts.',
@@ -1973,19 +1954,25 @@ export class Online {
 
   /** Leave time to read each tip. The vote clock gets the last few seconds to itself. */
   raceTip() {
-    const art = h('img', { alt: '' }), title = h('h3'), line = h('p');
-    const el = h('div', { class: 'panel ol-tip' }, art, h('div', {}, title, line));
-    let alone = false, joking = false;
+    const el = h('div', { class: 'panel ol-tip' });
+    const copy = (title, text) => h('div', {}, h('h3', {}, title), h('p', {}, text));
+    let alone = false, joking = false, tip = nextTip();
     const draw = () => {
-      const [item, name, text] = joking ? soloTip() : RACE_TIPS[this.tipIndex ??= 0];
-      art.src = itemIcon(item); title.textContent = name; line.textContent = text;
+      el.classList.toggle('ol-joke', joking);
+      if (joking) {
+        el.replaceChildren(copy(...soloJoke()));
+        return;
+      }
+      const [item, title, text] = tip;
+      const art = item ? h('img', { alt: '', src: itemIcon(item) }) : icon('wheel');
+      el.replaceChildren(art, copy(title, text));
     };
     draw();
     const timer = setInterval(() => {
       if (document.hidden || !el.offsetWidth || (this.room?.until && this.room.until - this.now() <= 3000)) return;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       joking = alone && !joking && this.conn?.ready && !this.bye;
-      if (!joking) this.tipIndex = (this.tipIndex + 1) % RACE_TIPS.length;
+      if (!joking) tip = nextTip();
       draw();
     }, 8000);
     const setAlone = value => {

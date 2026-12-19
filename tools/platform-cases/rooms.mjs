@@ -171,6 +171,37 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   }
   if (nearbyOnly) return;
 
+  // Walk the two shuffled decks in a solo lobby. A rival ends the joke immediately.
+  {
+    const c = await open({ phone: true, viewport: { width: 390, height: 844 }, route: ctx => ctx.clock.install() });
+    const { page } = c;
+    await page.waitForFunction(() => !document.getElementById('boot'));
+    await toMain(page); await online(page); await route(page, { public: true });
+    const card = page.locator('.ol-lobby .ol-tip');
+    await card.waitFor();
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
+    const { tips, jokes } = await page.evaluate(async () => {
+      const { RACE_TIPS, SOLO_JOKES } = await import('/src/content/lobby.js');
+      return { tips: RACE_TIPS.length, jokes: SOLO_JOKES.length };
+    });
+    const read = () => card.evaluate(el => ({ text: el.innerText, art: !!el.querySelector('img, svg') }));
+    const advice = new Set(), humor = new Set();
+    let tip;
+    for (let i = 0; i < Math.max(tips, jokes); i++) {
+      if (i) await page.clock.fastForward(8000);
+      tip = await read();
+      if (i < tips && tip.art && tip.text) advice.add(tip.text);
+      await page.clock.fastForward(8000);
+      const joke = await read();
+      if (i < jokes && !joke.art && joke.text) humor.add(joke.text);
+    }
+    ok(advice.size === tips && humor.size === jokes, 'illustrated driving tips alternate with text-only jokes without repeats');
+    await route(page, { public: true, until: await page.evaluate(() => performance.now() + 20000) }, [['m1', 'elon'], ['m2', 'sam']]);
+    const restored = await read();
+    ok(restored.text === tip.text && restored.art, 'a rival immediately restores the illustrated tip');
+    await clean(c, 'public lobby rotation');
+  }
+
   // what the app is told, its invite buttons, and the name it suggests
   {
     const c = await open({ phone: true, shell: { caps: ['store', 'live', 'links', 'rooms', 'invite', 'suggestedName', 'shortcuts', 'share'], more: { suggestedName: 'Sam\nthe  Great and more', invites: [{ kind: 'gamecenter', label: 'Invite friends' }] }, replies: { 'share.open': { ok: true, value: { result: 'shared' } }, 'invite.open': { ok: true, value: { result: 'sent' } } } } });

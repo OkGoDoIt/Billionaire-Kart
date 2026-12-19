@@ -302,16 +302,20 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-lobby .ol-members { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ol-invite h3 { font-size: calc(var(--u) * 2.05); text-align: center; text-wrap: balance; }
 .ol-lobby .mine { order: -1; }
-.panel.ol-tip { display: flex; align-items: center; gap: calc(var(--u) * 1.7); padding: calc(var(--u) * .7) calc(var(--u) * 1.8); }
-.ol-tip img { width: calc(var(--u) * 7); filter: drop-shadow(0 .18em .1em #080d20a8); }
+.panel.ol-tip { --tip-art: calc(var(--u) * 7); display: flex; align-items: center; gap: calc(var(--u) * 1.7); padding: calc(var(--u) * .7) calc(var(--u) * 1.8); }
+.ol-tip :is(img, .menu-icon) { flex: none; width: var(--tip-art); height: var(--tip-art); filter: drop-shadow(0 .18em .1em #080d20a8); }
+.ol-tip .menu-icon { color: var(--gold); padding: calc(var(--u) * .8); }
 .ol-tip h3 { color: var(--gold); }
-.ol-tip p { font-size: max(13px, var(--u) * 1.85); font-weight: 500; }
+.ol-tip p { font-size: max(13px, var(--u) * 1.85); font-weight: 500; text-wrap: balance; }
+/* Only driving tips carry item art. Keep the same space as the icon when the joke is short. */
+.ol-lobby .ol-tip > div { min-height: var(--tip-art); display: grid; align-content: center; }
+.ol-tip.ol-joke { justify-content: center; text-align: center; }
+.ol-tip.ol-joke h3 { color: var(--mint); }
 /* In a friends' room the tip gets only space left over after the invitation, racer, and controls. */
 .ol-spare { flex: 1 0 0; align-self: stretch; container-type: size; font-size: max(14px, var(--u) * 1.55); }
 .ol-spare .ol-tip { display: none; }
 @container (min-height: 5.3em) {
-  .ol-spare .ol-tip { display: flex; margin-top: var(--u); padding-block: calc(var(--u) * .45); }
-  .ol-spare .ol-tip img { width: calc(var(--u) * 5.5); }
+  .ol-spare .ol-tip { --tip-art: calc(var(--u) * 5.5); display: flex; margin-top: var(--u); padding-block: calc(var(--u) * .45); }
 }
 @media (orientation: landscape) {
   .ol-lobby:not(.ol-viewers) .ol-members:has(> :nth-child(2):last-child) { grid-template-columns: 1.9fr 1fr; }
@@ -339,14 +343,15 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .panel.ol-match { min-height: calc(var(--u) * 23); gap: var(--u); }
   .panel.ol-broadcast { flex-direction: column; align-items: stretch; gap: calc(var(--u) * 2); padding: calc(var(--u) * 3); }
   .ol-hub .ol-actions .btn { font-size: max(14px, var(--u) * 2.2); }
-  .ol-match p, .ol-tip p { font-size: max(14px, var(--u) * 2.1); }
+  .ol-match p, .ol-tip p, .ol-lobby .ol-tip > div { font-size: max(14px, var(--u) * 2.1); }
   .ol-invite .ol-qr { width: calc(var(--u) * 18); }
   .ol-invite h3, .ol-tip h3 { font-size: calc(var(--u) * 2.9); }
   .ol-invite .ol-code { font-size: calc(var(--u) * 4); }
   .ol-deadline h2 { font-size: calc(var(--u) * 4.5); }
   .ol-deadline .ol-count { font-size: calc(var(--u) * 7.5); }
   .panel.ol-tip { padding-block: calc(var(--u) * 1.4); }
-  .ol-lobby .ol-tip p { min-height: 2lh; }
+  /* Reserve the heading and two lines, centering shorter cards as a unit. */
+  .ol-lobby .ol-tip > div { min-height: calc(var(--u) * 2.9 * 1.05 + 2lh); }
   .ol-lobby.crowded { gap: calc(var(--u) * 1.25); }
   .crowded .ol-search { gap: calc(var(--u) * 1.25); }
   .crowded .ol-match { min-height: 0; }

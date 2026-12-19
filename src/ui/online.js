@@ -29,7 +29,7 @@ import { cameraHelp } from './camera-access.js';
 import { hasCamera, readInvitation, scanQR } from './qr-scanner.js';
 import { hasQRPhoto, choosePhoto, nativeQR } from './qr-photo.js';
 import { Nearby } from './nearby.js';
-import { connecting, signalMark } from './connecting.js';
+import { connecting, deck, intermission, signalMark } from './connecting.js';
 import { startFriends } from '../platform/go.js';
 import { roomTitle, tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
@@ -45,7 +45,7 @@ const CAMERA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A
 const PHOTO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="17" rx="3"/><path d="m3 18 5-5 3 3 5-6 5 6"/><circle cx="8" cy="9" r="1" fill="currentColor"/></svg>';
 const SETTINGS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.6 2.8 1.5.6 2.5-1.5 2.8 2.8-1.5 2.5.6 1.5 2.5.5v3.6l-2.5.5-.6 1.5 1.5 2.5-2.8 2.8-2.5-1.5-1.5.6L14 23h-4l-.6-2.8-1.5-.6-2.5 1.5-2.8-2.8 1.5-2.5-.6-1.5-2.5-.5v-3.6l2.5-.5.6-1.5-1.5-2.5 2.8-2.8 2.5 1.5 1.5-.6zM16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg>';
 const KEYS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online server', CHECK_CONNECTION = 'Check your connection and try again.';
+const CLOSED = 'That room has closed.', CHECK_CONNECTION = 'Check your connection and try again.';
 const NO_CODE = 'No room code. The server missed the start.';
 const LOST_MS = 30000, ASK_MS = 10000;   // a lost connection, any other request
 const NBSP = '\u00a0';
@@ -116,7 +116,7 @@ const RACE_TIPS = [
   ['star', 'Hype Cycle', 'While you’re invincible, bump a rival to spin them out.'],
   ['golden', 'Series F', 'Keep tapping for more boosts before the funding runs out.'],
 ];
-const SOLO_TIPS = [
+const soloTip = deck([
   ['antitrust', 'Market share', 'One kart. 100% of the market. Expect a subpoena.'],
   ['pr', 'Investor update', 'One more racer and we can report 100% growth.'],
   ['star', 'Focus group', '100% of racers here love your odds.'],
@@ -129,9 +129,9 @@ const SOLO_TIPS = [
   ['pinkslip', 'Hiring freeze', 'We may have laid off too many rivals.'],
   ['tweet', 'Left on read', 'Try sending the code with “bet you can’t beat me.”'],
   ['antitrust', 'Monopoly', 'For once, we’d love a little competition.'],
-];
-const BOARD_LINES = {
-  all: [
+]);
+const boardLine = {
+  all: deck([
     'Counting the yachts. Including the little yachts on the yachts.',
     'Checking the couch cushions for loose millions.',
     'Someone put “priceless” in the net worth column.',
@@ -140,8 +140,8 @@ const BOARD_LINES = {
     'Adding up the offshore accounts. We found another island.',
     'Someone bought the spreadsheet to get on top.',
     'Converting “a small loan from Dad” to dollars.',
-  ],
-  week: [
+  ]),
+  week: deck([
     'Subtracting last week’s yacht from today’s yacht.',
     'A seven-day week? The interns counted nine.',
     'Checking who bought the dip and who drove into it.',
@@ -150,7 +150,7 @@ const BOARD_LINES = {
     'Checking whether a lap counts as a fiscal quarter.',
     'Someone wants to start the week right after their crash.',
     'A single good Tuesday is carrying this entire portfolio.',
-  ],
+  ]),
 };
 const levelName = id => (LEVELS.find(l => l[0] === id) || LEVELS[1])[1];
 /** "Single races · 150cc · KartGPT Pro · Everyone picks the track" */
@@ -1373,22 +1373,39 @@ export class Online {
     const live = M.btn('Watch live', () => this.watch(), { cls: 'go' });
     const find = M.btn('Find a race', () => this.find(), { cls: 'small' });
     const friends = M.btn('Watch friends', () => M.open('onlineJoin', { watch: true }), { cls: 'small', sub: 'Enter a room code' });
+    const card = h('div', { class:'ol-intermission', hidden:true });
+    let timer;
+    const showCard = () => card.replaceChildren(intermission());
     const panel = h('div', { class: 'panel ol-match ol-broadcast' },
-      h('div', { role: 'status' }, h('div', { class: 'ol-deadline' }, title), line), live);
+      h('div', { role: 'status' }, h('div', { class: 'ol-deadline' }, title), line), live, card);
     const el = h('div', {}, M.header('Watch a race', 'Follow a racer without taking a seat.'),
       h('div', { class: 'ol-hub' }, panel, h('div', { class: 'row ol-actions' }, friends, find)));
     const update = error => {
       const n = this.presence?.racing;
       live.hidden = !!error || n === 0;
       title.textContent = error || (n === 0 ? 'No public races live' : 'Public race');
-      line.textContent = live.hidden ? 'Watch a friend’s room or join the queue to race.' :
+      const waiting = this.presence?.waiting;
+      const empty = !error && n === 0;
+      // A heartbeat shouldn't reset the joke or announce it again. When the
+      // next race goes live, put Watch live back without grabbing focus.
+      if (empty && card.hidden) {
+        card.hidden = false;
+        showCard();
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => {
+          if (!document.hidden) showCard();
+        }, 8000);
+      } else if (!empty && !card.hidden) {
+        clearInterval(timer); card.hidden = true; card.replaceChildren();
+      }
+      line.textContent = empty && waiting ? (waiting === 1 ? 'One racer is waiting. Join them on the grid.' : `${waiting} racers are waiting. Join them on the grid.`) :
+        live.hidden ? 'Watch a friend’s room or join the queue to race.' :
         n ? `${n} ${n === 1 ? 'player is' : 'players are'} racing now.` : 'Look for a public race in progress.';
       live.toggleAttribute('data-default', !live.hidden);
       friends.toggleAttribute('data-default', live.hidden);
       if (live.hidden && M.focusEl === live) M.focus(friends, false);
     };
     update();
-    return { el, onPresence: () => update(), onError: update, onBack: () => this.cancelWatch() };
+    return { el, onPresence: () => update(), onError: update, onClose: () => clearInterval(timer), onBack: () => this.cancelWatch() };
   }
 
   cancelWatch() {
@@ -1957,7 +1974,7 @@ export class Online {
     const el = h('div', { class: 'panel ol-tip' }, art, h('div', {}, title, line));
     let alone = false, joking = false;
     const draw = () => {
-      const [item, name, text] = joking ? SOLO_TIPS[this.soloIndex] : RACE_TIPS[this.tipIndex ??= 0];
+      const [item, name, text] = joking ? soloTip() : RACE_TIPS[this.tipIndex ??= 0];
       art.src = itemIcon(item); title.textContent = name; line.textContent = text;
     };
     draw();
@@ -1965,8 +1982,7 @@ export class Online {
       if (document.hidden || !el.offsetWidth || (this.room?.until && this.room.until - this.now() <= 3000)) return;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       joking = alone && !joking && this.conn?.ready && !this.bye;
-      if (joking) this.soloIndex = this.soloIndex == null ? Math.floor(Math.random() * SOLO_TIPS.length) : (this.soloIndex + 1) % SOLO_TIPS.length;
-      else this.tipIndex = (this.tipIndex + 1) % RACE_TIPS.length;
+      if (!joking) this.tipIndex = (this.tipIndex + 1) % RACE_TIPS.length;
       draw();
     }, 8000);
     const setAlone = value => {
@@ -2380,14 +2396,13 @@ export class Online {
       for (const [id, b] of chips) { b.classList.toggle('sel', id === board); b.setAttribute('aria-pressed', String(id === board)); }
       const active = chips.find(([id]) => id === board)[1], retry = list.contains(M.focusEl);
       if (retry) M.focus(active, false);
-      const line = h('p', { class: 'ol-line' }), lines = BOARD_LINES[board];
+      const line = h('p', { class: 'ol-line' });
       list.replaceChildren(h('div', { class: 'ol-state ol-counting' },
         h('h3', { role: 'status' }, board === 'week' ? 'Loading this week’s gains…' : 'Loading all-time rankings…'), line));
       meSlot.replaceChildren();
       clearTimeout(timer);
-      let next = Math.floor(Math.random() * lines.length);
       const quip = () => {
-        if (!document.hidden) line.textContent = lines[next++ % lines.length];
+        if (!document.hidden) line.textContent = boardLine[board]();
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setTimeout(quip, 4200);
       };
       timer = setTimeout(quip, 2000);
@@ -2396,13 +2411,13 @@ export class Online {
       catch {
         if (n !== seq) return;
         const again = M.btn('Try again', load, { cls: 'small' });
-        list.replaceChildren(h('div', { class: 'ol-state' }, h('p', { class: 'ol-line' }, UNREACHABLE + '.'), again));
+        list.replaceChildren(h('div', { class: 'ol-state' }, h('p', { class: 'ol-line' }, 'Rich List unavailable. The books are cooked.'), again));
         if (retry && M.focusEl === active) M.focus(again, false);
         return;
       } finally { if (n === seq) clearTimeout(timer); }
       if (n !== seq) return;
       const rows = listOf(data.rows).filter(r => Number.isFinite(r.valuation));
-      list.replaceChildren(...(rows.length ? rows.map(r => row(r, r.me)) : [h('p', { class: 'ol-line' }, 'Nobody has raced yet. Somebody has to be first.')]));
+      list.replaceChildren(...(rows.length ? rows.map(r => row(r, r.me)) : [h('p', { class: 'ol-line' }, board === 'week' ? 'No rankings this week. First place is up for grabs.' : 'No rankings yet. You could be the entire Rich List.')]));
       const listed = rows.some(r => r.me);
       meSlot.replaceChildren(...(!listed && Number.isFinite(data.me?.valuation) && this.me ? [row({ rank: data.me.rank, handle: this.me.handle, valuation: data.me.valuation, current: this.me.rating?.valuation }, true)] : []));
       M.screen?._scrollCheck?.();

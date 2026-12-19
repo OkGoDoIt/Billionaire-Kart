@@ -1,6 +1,7 @@
 /* Legacy rooms on Online and Join keep their direct invitations. Private races
    created through Add players advertise one name and a mode. Their code is
    revealed to a nearby guest only after someone in the room accepts their request. */
+import { deck } from './connecting.js';
 import { h, hex, icon } from './menus.js';
 import P from '../platform/platform.js';
 import { RACER_BY_ID } from '../content/racers.js';
@@ -12,7 +13,7 @@ import { roomNickname } from './private.js';
 
 const PHASE = { race: 'Racing now' };
 const SETTLE_MS = 600;   // a row that has just pushed a button down does not take the tap that was meant for it
-const AT_THE_DOOR = [
+const atTheDoor = deck([
   'Same Wi-Fi. Different tax brackets.',
   'Getting into Davos was easier.',
   '“I’m with the band” rarely works on a pit crew.',
@@ -25,7 +26,7 @@ const AT_THE_DOOR = [
   'Try looking more like a sponsor.',
   'The bouncer recognizes your yacht.',
   'Your plus-one is a set of spare tires.',
-];
+]);
 
 export class Nearby {
   constructor(online) {
@@ -308,7 +309,7 @@ export class Nearby {
     const M = this.online.menus;
     const el = h('div', { class: 'near-races ol-near', hidden: true, role: 'group', 'aria-label': 'Nearby races' });
     const aside = h('small', { class: 'ask-quip' });
-    let timer, next = Math.floor(Math.random() * AT_THE_DOOR.length);
+    let timer;
     let rooms = [];
     const cancel = () => {
       if (this.pending?.id) this._send({ cancel: this.pending.id });
@@ -325,7 +326,7 @@ export class Nearby {
         timer = setInterval(() => {
           if (document.hidden || !aside.offsetWidth) return;
           if (aside.textContent && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-          aside.textContent = AT_THE_DOOR[next++ % AT_THE_DOOR.length];
+          aside.textContent = atTheDoor();
         }, 7000);
       }
       if (this.pending) {

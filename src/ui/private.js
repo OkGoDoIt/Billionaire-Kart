@@ -200,6 +200,14 @@ export function waitingStatus(O, room) {
   return `${name} is racing${track ? ' on ' + track : ''}.`;
 }
 
+// Room codes use four consonants. Keep local players and their controls in view.
+const CODE_LINES = [
+  ['Bidding on a vowel.', 'Outbid. Consonants it is.'],
+  ['Four letters to go.', 'The fifth got laid off.'],
+  ['Trying CASH.', 'The bank declined it.'],
+  ['Asking for VIP.', 'One letter short.'],
+];
+
 // Activated only by pressing Add players. Keys and pads still work if the server can't be reached.
 export function groupScreen(M, { guest = false } = {}) {
   const A = M.app, f = A.flow;
@@ -296,11 +304,18 @@ export function groupScreen(M, { guest = false } = {}) {
   const change = M.btn('Change racer', () => chooseMember(M, A.online.mine()), {cls:'go',command:'changeRacer'});
   const leave = M.btn('Leave room', () => M.back(), { cls:'small', back:true, command:'leaveRoom' });
   change.hidden = leave.hidden = true;
+  let codeTimer, joke = Math.floor(Math.random() * CODE_LINES.length);
   const getCode = () => {
     if (P.multiplayerRestricted || privateRoom(A)) return;
     retry.hidden = true;
     if (M.focusEl === retry) M.focus(defaultFocus(), false);
+    const lines = CODE_LINES[joke++ % CODE_LINES.length];
     status.textContent = 'Getting a room code…';
+    clearTimeout(codeTimer);
+    codeTimer = setTimeout(() => {
+      status.textContent = 'Room code pending. ' + lines[0];
+      codeTimer = setTimeout(() => { status.textContent = 'Room code pending. ' + lines[1]; }, 3500);
+    }, 2800);
     A.goOnline({ addPlayers:el });
   };
   const retry = M.btn('Try again', getCode, { cls:'small' });
@@ -437,6 +452,7 @@ export function groupScreen(M, { guest = false } = {}) {
       invitation.replaceChildren(); requests.replaceChildren();
     }
     if (room && offered !== room.code) {
+      clearTimeout(codeTimer);
       closeOffer(); offered = room.code;
       retry.hidden = true;
       status.textContent = '';
@@ -495,6 +511,7 @@ export function groupScreen(M, { guest = false } = {}) {
     // used to spend five extra seconds and silently give up when offline.
     if (!f.legacyPhones && hasServer()) getCode();
   }, onRoom:draw, showCode:() => qr?.setBig(true), onError: msg => {
+    clearTimeout(codeTimer);
     status.textContent = msg;
     retry.hidden = guest || !!privateRoom(A) || P.multiplayerRestricted;
   },
@@ -534,6 +551,7 @@ export function groupScreen(M, { guest = false } = {}) {
   }, onClose() {
     const prior = M.stack.at(-1);
     if (prior?.name === 'privateRoom' && roster.contains(M.focusEl)) prior.seat = M.focusEl.dataset.id;
+    clearTimeout(codeTimer);
     cancelAnimationFrame(pendingFit); resize.disconnect(); closeOffer(); input.onPads = oldPads;
     // Before a code is visible, exiting this panel keeps the event local.
     // A late snapshot must not replace a seat that is already being edited.

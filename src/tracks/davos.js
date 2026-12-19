@@ -318,8 +318,14 @@ function dress(ctx) {
   view.startLights = gantry.userData.lights;
   const stand = P.grandstand({ w: 30, rows: 6, color: 0x1f2a44 }), stand2 = P.grandstand({ w: 30, rows: 6, color: 0x8a2f2a });
   const seats = [], Mx = new THREE.Matrix4(), V = new THREE.Vector3();
-  const putStand = (proto, p, keep = 0.8) => {
-    const g = proto.group.clone(); sc.place(g, p.x, p.z, { yaw: p.yaw, y: p.y }); take(p.x, p.z, 18);
+  const putStand = (proto, p, keep = 0.8, drop = 0) => {
+    const g = proto.group.clone();
+    if (drop) {
+      const base = g.getObjectByName('base');
+      base.scale.y = 1 + drop / 1.1;
+      base.position.y = -drop;
+    }
+    sc.place(g, p.x, p.z, { yaw: p.yaw, y: p.y }); take(p.x, p.z, 18);
     g.updateMatrixWorld(true); Mx.copy(g.matrixWorld);
     for (const s of proto.seats) if (rng() < keep) { V.set(s[0], s[1], s[2]).applyMatrix4(Mx); seats.push({ x: V.x, y: V.y, z: V.z, yaw: p.yaw + rng.range(-0.4, 0.4) }); }
     bake.add(g);
@@ -534,7 +540,7 @@ function dress(ctx) {
     group.add(jumpFace);
     atlas.place(board('ENJOY THE VIEW. WE OWN IT.', { bg: GOLD, fg: NAVY, size: 120 }, 1024, 200), [cx + fx * 0.45, cy, cz + fz * 0.45], yawT, span - 0.4, 3.0);
     // the big-air kicker's own sign
-    const k0 = sc.beside(21.4, 1, 1.2);
+    const k0 = sc.beside(21.4, 1, 4);   // keep the inside post of the 5.5 m board behind the wall
     put(M.signFrame(5.5, 2, 2.6, frameMat(0xe23b3b), sc.footY(k0.x, k0.roadY, k0.z, k0.along + Math.PI)), k0.x, k0.z, { yaw: k0.along + Math.PI, y: k0.roadY });
     atlas.place(board('BIG AIR', { bg: '#e23b3b', fg: '#ffffff', size: 140, lines: 1 }, 512, 186), local({ ...k0, yaw: k0.along + Math.PI }, 0, 0.09, k0.roadY + 2.6 + 1), k0.along + Math.PI, 5.5, 2);
     // Three snowy delegates hold up their scores beyond the outrun. The
@@ -583,7 +589,15 @@ function dress(ctx) {
       group.add(stripe); bake.add(stripe, false);
     }
     // the outrun stadium: stands both sides, the panel stage straight ahead
-    for (const [at, side] of [[24.3, 1], [24.3, -1], [24.85, 1]]) { const p = sc.beside(at, side, 4); putStand(side > 0 ? stand2 : stand, p, 0.9); }
+    // The left stands span the inside of the bend. Clear the road at both ends
+    // and extend the foundation to the snow at the downhill corner.
+    for (const [at, side] of [[24.3, 1], [24.3, -1], [24.85, 1]]) {
+      const p = sc.beside(at, side, side > 0 ? 11 : 4);
+      const proto = side > 0 ? stand2 : stand;
+      const foot = sc.footY(p.x, p.y, p.z, p.yaw);
+      const drop = -Math.min(foot(-15.4, 1.3), foot(15.4, 1.3), foot(-15.4, -8.3), foot(15.4, -8.3));
+      putStand(proto, p, 0.9, drop);
+    }
   }
   // Start and outrun grandstands share one instanced crowd. Leave aisles
   // open and thin the far seats so phones can afford the whole stadium.

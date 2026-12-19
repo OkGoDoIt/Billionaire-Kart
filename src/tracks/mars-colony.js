@@ -568,12 +568,13 @@ function dress(ctx) {
     // blast wedges flanking the trench line, lightning masts, and the scorch disc centred under the
     // rocket — the road runs through the flame trench now
     const mb = new ModelBuilder(), LEG = plastic(0xb8bcc6, 0.7), BEAM = plastic(0x8a8f9a, 0.55, 0.4);
-    for (const sx of [-1, 1]) for (const zz of [-10, 0, 10]) mb.add('leg', box(1.8, MOUNT, 1.8, 0.2, 1), { p: [sx * 13.5, MOUNT / 2, zz] });
-    for (const zz of [-10, 10]) mb.add('beam', box(29.5, 1.4, 2.6, 0.1, 1), { p: [0, MOUNT - 1.5, zz] });
-    for (const sx of [-1, 1]) mb.add('beam', box(2.6, 1.4, 17.4, 0.1, 1), { p: [sx * 13.5, MOUNT - 1.5, 0] });
+    const halfSpan = 16;   // the road curves toward the last pair of legs
+    for (const sx of [-1, 1]) for (const zz of [-10, 0, 10]) mb.add('leg', box(1.8, MOUNT, 1.8, 0.2, 1), { p: [sx * halfSpan, MOUNT / 2, zz] });
+    for (const zz of [-10, 10]) mb.add('beam', box(2 * halfSpan + 2.5, 1.4, 2.6, 0.1, 1), { p: [0, MOUNT - 1.5, zz] });
+    for (const sx of [-1, 1]) mb.add('beam', box(2.6, 1.4, 17.4, 0.1, 1), { p: [sx * halfSpan, MOUNT - 1.5, 0] });
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) mb.add('beam', box(6, 1.0, 1.8, 0.1, 1), { p: [sx * 8.3, MOUNT - 1.1, sz * 8.3], r: [0, sx * sz * Math.PI / 4, 0] });
     mb.add('ring', cyl(9.8, 9.8, 1.6, 24), { p: [0, MOUNT - 0.8, 0] });
-    for (const sx of [-1, 1]) for (const zz of [-5.5, 5.5]) mb.add('wedge', box(3.6, 1.3, 6, 0.1, 1), { p: [sx * 12.6, 0.65, zz], r: [0, 0, sx * 0.45] });
+    for (const sx of [-1, 1]) for (const zz of [-5.5, 5.5]) mb.add('wedge', box(3.6, 1.3, 6, 0.1, 1), { p: [sx * (halfSpan - 0.9), 0.65, zz], r: [0, 0, sx * 0.45] });
     for (const [mx, mz] of [[19, -16], [-19, 16]]) { mb.add('leg', cyl(0.16, 0.3, 26, 6), { p: [mx, 13, mz] }); mb.add('tip', sphere(0.35, 8, 6), { p: [mx, 26.2, mz] }); }
     mb.add('scorch', cyl(13, 15, 0.2, 24), { p: [0, 0.12, 0] });
     const g = mb.build({ leg: LEG, beam: BEAM, ring: plastic(0x6b6f78, 0.5, 0.5), wedge: plastic(0x6b6f78, 0.6, 0.3), tip: plastic(0xff2a1a, 0.4), scorch: plastic(0x2a1c18, 0.95) });

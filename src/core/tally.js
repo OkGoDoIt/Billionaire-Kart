@@ -219,12 +219,12 @@ function start() {
   older.sort((a, b) => a.v.started - b.v.started || a.e[0].s - b.e[0].s);
   on = true; lastTick = lastSend = now();
   flight.open(() => ctx, P.keepTrail);
-  flight.hidden(hidden());
   if (!SITE && !PAD && P.mode === 'web') recoverPress();
   findEnded().catch(() => {});
   if (P.native && older.length) soon();
   askBrowser();
   if (up) askApp();
+  flight.hidden(hidden());   // also when statistics are re-enabled behind a native overlay
   if (listening) return;   // turned off and on again: the page is already watched
   listening = true;
   setInterval(tick, TICK_MS);
@@ -327,7 +327,6 @@ function renew() {
   ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
   seq = 0; active = 0; told = {}; seen = new Map();
   flight.open(() => ctx);
-  flight.hidden(hidden());
 }
 
 /** A picture, sound, or script the page asked for and did not get. */

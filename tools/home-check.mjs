@@ -321,6 +321,8 @@ try {
     await page.setViewportSize({ width: 820, height: 430 });
     ok(await pause.isVisible() && !await menu.isVisible(), 'a small window keeps Pause after the grid exit expires');
     await page.setViewportSize({ width: 1024, height: 576 });
+    // The viewport can change a frame before the race HUD follows it.
+    await page.waitForFunction(() => document.querySelector('.hud').offsetWidth === innerWidth);
     await page.evaluate(() => { BK.app.session.huds[0].feed('Race message'); });
     ok(await menu.isVisible() && await page.locator('.hud-feed-row').first().isVisible() &&
       await page.evaluate(() => {

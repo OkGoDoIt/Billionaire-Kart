@@ -181,6 +181,11 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
 .track .film button i::after { border-left-width: 15px; border-block-width: 9px; margin-left: 4px; }
 .home main > .tracks { background: radial-gradient(ellipse 110% 720px at 10% 430px, #183c8a, transparent); }
 .tracks > h2 { max-width: 15em; }
+.field-trip { text-align: center; line-height: 1.45; margin-top: 18px; }
+.field-trip a { display: inline-block; color: var(--mint); font-size: clamp(20px, 2vw, 26px); font-weight: 600; padding: 6px; }
+.to-guide { text-decoration: none; }
+.to-guide::after { content: ""; display: inline-block; width: .39em; height: .39em; margin: 0 .12em .13em .22em; border-block-start: .13em solid var(--cc); border-inline-end: .13em solid var(--cc); transform: rotate(45deg); }
+.to-guide:hover, .to-guide:focus-visible { color: var(--cc); }
 .home main > section > h2 { position: relative; isolation: isolate; text-shadow: 0 .07em #091334; }
 .home main > section > h2::after {
   content: ""; position: absolute; right: 0; top: 0; width: 33%; height: 1em; z-index: -1;

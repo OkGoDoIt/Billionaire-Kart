@@ -1,0 +1,269 @@
+/* The map markers and film controls work the same way in all four publications. */
+.resorts { --rs-pad: clamp(16px, 3.6vw, 54px); }
+.resorts :is(.gazette,.forum,.playa,.habitat) { margin-bottom: 36px; }
+.resorts :is(.gazette,.forum,.playa,.habitat) :is(figure, ol) { margin: 0; }
+.resorts :is(.gazette,.forum,.playa,.habitat) :is(section, div, figure, aside) { min-width: 0; }
+.resorts #guide ol { padding: 0; list-style: none; }
+.resorts #guide li { display: flex; align-items: start; gap: 12px; padding-block: 12px; }
+.resorts #guide li b { flex: none; width: 32px; height: 32px; border: 2px solid var(--ink); border-radius: 50%; text-align: center; color: var(--ink); background: var(--accent); font: 700 19px/28px var(--body); }
+.resorts #guide li h3 { font-size: clamp(21px, 2vw, 28px); margin: 2px 0 6px; }
+.resorts #guide .road { display: block; width: 100%; height: auto; }
+.resorts :is(.gaz-registry,.forum-vote,.playa-party) button { padding: 10px 16px; min-height: 46px; font-weight: 600; border: 2px solid currentColor; }
+.resorts :is(.gaz-registry,.forum-vote,.playa-party) button:enabled:hover { text-decoration: underline; }
+
+/* International Waters • financial scandal, printed on yesterday's newsprint */
+.resorts.is-postcard { background: radial-gradient(ellipse at top,#18677a,#061c2b 82%); }
+.gazette {
+  --red: #bd2028;
+  --news: Georgia, 'Times New Roman', serif;
+  background: radial-gradient(#38291712 .6px,transparent .8px) 0 0 / 4px 4px, #fff8e6;
+  color: #161c29;
+  padding: 14px var(--rs-pad) var(--rs-pad);
+  font: 18px/1.42 var(--news);
+  box-shadow: 0 6px 0 #d4c5ac, 0 11px 0 #a39680, 0 22px 30px #02041d66;
+}
+.gaz-top { display: flex; justify-content: space-between; border-bottom: 2px solid; font: 600 clamp(12px,1.2vw,16px) var(--body); text-transform: uppercase; letter-spacing: .06em; padding: 3px 0 8px; }
+.gaz-name { display: flex; align-items: center; justify-content: center; gap: 2%; border-bottom: 8px double; padding: 15px 0; }
+.gaz-name svg { width: 9%; }
+.gaz-name h1 { font: 900 clamp(18px,6.8vw,91px)/.95 var(--news); letter-spacing: -.065em; }
+.gaz-lead { display: grid; grid-template-columns: 4fr 6fr; gap: 3%; align-items: center; padding-block: 24px; }
+.gaz-flash { background: var(--red); display: inline-block; color: #fff; transform: rotate(-3deg); text-transform: uppercase; padding: 4px 12px; letter-spacing: .08em; font: 700 clamp(15px,1.5vw,22px) var(--body); }
+.gaz-lead h2 { font: 900 clamp(40px,4.3vw,64px)/.96 var(--news); letter-spacing: -.04em; margin: 18px 0 12px; text-wrap: pretty; }
+.gaz-lead em { color: var(--red); }
+.gaz-lead p { margin-bottom: 18px; font: italic clamp(19px,1.7vw,25px)/1.22 var(--news); }
+.gazette .flyby { border: 2px solid currentColor; border-radius: 0; }
+.gazette figcaption, .gaz-caption { padding-block: 8px; border-bottom: 1px solid; font-size: 16px; font-style: italic; }
+.gaz-body, .gaz-back { display: grid; grid-template-columns: .9fr 1.1fr; gap: 3%; border-top: 4px solid; padding-block: 26px; }
+.gaz-body > section > h2, .gaz-back h2 { font: bold clamp(32px,3.5vw,49px)/1 var(--news); letter-spacing: -.04em; }
+.gaz-body > section > p { margin: 12px 0; }
+.gaz-body .gaz-by { font: 600 16px var(--body); text-transform: uppercase; color: var(--red); }
+.gaz-drop::first-letter { font: bold 4.4em/.85 var(--news); float: left; padding-right: 6px; }
+.gaz-registry { background: #e5ebec; padding: 15px; border: 1px solid #9fa7af; font: 16px/1.5 monospace; margin: 20px 0; }
+.gaz-registry ol { padding: 10px 0 10px 2em; }
+.gaz-registry button { background: #102138; color: white; font: 600 17px var(--body); }
+.gaz-body > section > h3 { font: bold 26px var(--news); margin-bottom: 10px; }
+.gaz-body .story { transform: rotate(.65deg); box-shadow: 2px 7px 18px #391e1429; }
+.gaz-sport { border-top: 7px double; padding-bottom: 18px; }
+.gaz-sport h2 { font: italic 900 clamp(35px,5vw,70px) var(--news); color: var(--red); }
+.gaz-sport h2 span { color: #161c29; font: bold clamp(24px,2.8vw,40px) var(--news); }
+.gaz-sport > div { display: grid; grid-template-columns: 42% 1fr; align-items: center; gap: 4%; }
+.gaz-sport > div > div { background: #155572; border: 6px double #fff8e6; }
+.gaz-sport ol { font-family: var(--body); }
+.gaz-back { grid-template-columns: 1fr 1fr; padding-bottom: 0; }
+.gaz-back b { font: bold 18px var(--body); }
+.gaz-back aside p { padding-block: 8px; border-bottom: 1px dotted; }
+.gaz-back small { display: block; margin-top: 10px; }
+
+/* Davos • Swiss program, geometric peaks, and conference blue */
+.resorts.is-summit { background: #062452; }
+.forum { background: #eef9ff; color: #062452; --swiss: 'Helvetica Neue', Arial, sans-serif; font: 18px/1.42 var(--swiss); }
+.forum-opener { position: relative; display: grid; grid-template-columns: 40% 1fr; gap: 12px 2%; padding: var(--rs-pad) var(--rs-pad) 0; isolation: isolate; }
+.forum-wordmark { display: flex; gap: 20px; align-items: center; padding-bottom: 12px; border-top: 8px solid; padding-top: 14px; }
+.forum-wordmark b { font: 800 clamp(17px,2vw,27px)/.92 var(--swiss); letter-spacing: -.05em; }
+.forum-wordmark span { font-size: 14px; border-left: 1px solid; padding-left: 14px; }
+.forum-opener h1 { font: bold clamp(70px,10.5vw,146px)/.82 var(--swiss); letter-spacing: -.085em; margin-bottom: clamp(60px,9vw,124px); }
+.forum-opener h1 span { color: #e53b28; }
+.forum-air { grid-area: 1 / 2 / 3 / 3; }
+.forum-air .flyby { border-radius: 0 0 0 80px; box-shadow: -10px 10px #062452; }
+.forum-mountain { position: absolute; width: 100%; height: clamp(96px,16vw,214px); bottom: 74px; left: 0; z-index: -1; }
+.forum-theme { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 26px; }
+.forum-theme h2 { max-width: 24em; font: 700 clamp(23px,3vw,42px)/1.05 var(--swiss); letter-spacing: -.045em; }
+.forum-theme a { flex: none; }
+.forum-strip { display: flex; justify-content: space-between; gap: 10px; padding: 15px var(--rs-pad); color: #fff; background: #072e78; font-size: clamp(14px,2vw,24px); }
+.forum-session,.forum-piste,.forum-foot { display: grid; grid-template-columns: 1fr 1fr; gap: var(--rs-pad); padding: var(--rs-pad); }
+.forum-label { display: block; text-transform: uppercase; letter-spacing: .08em; font-weight: bold; font-size: 14px; border-top: 6px solid; padding-top: 9px; margin-bottom: 17px; }
+.forum :is(.forum-session,.forum-piste,.forum-foot) > div > h2 { font: bold clamp(34px,4.2vw,61px)/1 var(--swiss); letter-spacing: -.055em; margin-bottom: 18px; }
+.forum-vote { background: #fff; border-left: 7px solid #fc4936; padding: 16px; margin-block: 22px; }
+.forum-vote div { display: flex; gap: 6px; flex-wrap: wrap; margin-block: 10px; }
+.forum-vote button { background: #072e78; color: white; }
+.forum-vote output { font: 500 18px var(--body); }
+.forum-session .story { box-shadow: 2px 8px 16px #072e7830; }
+.forum-session > div > h3 { font: bold 22px var(--swiss); margin-bottom: 14px; }
+.forum-session .race-video + p { font-size: 16px; margin-top: 8px; }
+.forum-piste { background: #072e78; color: white; }
+.forum-piste > div + div { align-self: center; text-align: center; }
+.forum-piste ol { font-family: var(--body); }
+.forum-foot { grid-template-columns: .8fr 1.2fr; align-items: center; }
+
+/* Burning Circuit • screen-printed handbill, perforated ticket, bootleg merch */
+.resorts.is-festival { background: radial-gradient(ellipse at top,#732454,#190d28 85%); }
+.playa { --sun: #ffcb49; --rose: #ff7191; --night: #2b102d; color: #ffeda8; }
+.playa-poster {
+  position: relative;
+  padding: clamp(16px,2.6vw,36px);
+  background: repeating-conic-gradient(from 0deg at 81% 42%, transparent 0 6deg, #ffb74810 6deg 12deg), linear-gradient(150deg,#341137,#73194a 58%,#361335);
+  border: 10px double var(--sun);
+  text-align: center;
+}
+.playa-promoter,.playa-headliners > span,.playa-bootleg span { text-transform: uppercase; font-size: clamp(14px,2vw,24px); font-weight: 600; letter-spacing: .12em; }
+.playa h1 { color: var(--sun); font: clamp(48px,10.3vw,140px)/.9 var(--display); letter-spacing: -.025em; margin: 22px auto; text-shadow: 0 .05em #ec492b,0 .1em var(--night); transform: rotate(-2deg); }
+.playa-box { display: grid; grid-template-columns: 2fr 1fr; gap: 3%; align-items: center; }
+.playa-stage .flyby { border: 5px solid var(--sun); border-radius: 42% 42% 9px 9px / 22% 22% 9px 9px; box-shadow: 0 8px #2b102d; }
+.playa-flyer { display: grid; justify-items: center; }
+.playa-sun { width: min(70%,210px); }
+.playa-flyer b { font: clamp(26px,3.4vw,46px)/.98 var(--display); transform: rotate(5deg); color: #fff0c4; text-shadow: .07em .07em var(--night); margin-bottom: 16px; }
+.playa-headliners { margin-top: 30px; padding-top: 16px; border-top: 3px solid var(--rose); }
+.playa-headliners h2 { font: clamp(34px,6.2vw,83px)/1 var(--display); color: var(--rose); text-shadow: .04em .06em var(--night); margin: 8px 0 2px; }
+.playa-headliners b { display: block; font: clamp(20px,3vw,39px)/1 var(--display); }
+.playa-headliners p { font-size: clamp(18px,2vw,24px); line-height: 1.2; margin: 10px auto 0; max-width: 42em; }
+.playa-pass { background: var(--sun); color: var(--night); display: grid; grid-template-columns: 1fr auto 1fr; gap: 22px; align-items: center; padding: 24px var(--rs-pad); margin: 28px 0; border-inline: 7px dashed var(--night); }
+.playa-pass b { font: clamp(26px,2.3vw,35px) var(--display); }
+.playa-party { display: flex; align-items: center; gap: 12px; }
+.resorts .playa-party button { background: var(--night); color: #fff1bc; border-radius: 50%; font: 600 26px/1 var(--body); width: 48px; height: 48px; padding: 0; border: 0; }
+.playa-party button:disabled { opacity: .5; }
+.playa-pass output { padding-left: 22px; border-left: 3px dashed; }
+.playa-camp { display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--rs-pad); align-items: start; }
+.playa-watch h2,.playa-bootleg h2 { color: var(--sun); font: clamp(32px,4vw,59px)/1 var(--display); margin-bottom: 13px; }
+.playa-watch .race-video { border: 3px solid var(--rose); margin-bottom: 8px; }
+.playa-camp aside { padding: 12px; background: #ffefbb; color: var(--night); transform: rotate(1.4deg); margin: 24px 5px; }
+.playa-camp aside img { width: 100%; height: auto; display: block; }
+.playa-camp aside h3 { font-size: clamp(23px,3vw,36px); margin-block: 12px 4px; }
+.playa-tour { padding: 30px 0; border-block: 5px double var(--rose); margin: 25px 0; }
+.playa-tour h2 { font: clamp(42px,6vw,76px)/1 var(--display); color: var(--rose); text-align: center; }
+.playa-tour > div,.playa-bootleg { display: grid; grid-template-columns: .9fr 1.1fr; gap: var(--rs-pad); align-items: center; }
+.playa-tour h3 { color: var(--sun); }
+.playa-bootleg .poster { transform: rotate(-2deg); border: 5px solid #ffefbb; }
+
+/* Mars Colony • aspirational property search */
+.resorts.is-listing { background: #163337; }
+.habitat { padding: 18px var(--rs-pad) var(--rs-pad); border-radius: 18px; background: white; color: #183939; --listing: 'Helvetica Neue',Arial,sans-serif; font: 17px/1.55 var(--listing); }
+.hab-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 15px; padding-bottom: 16px; }
+.hab-head > span:first-child { display: flex; align-items: center; font: 800 26px var(--listing); letter-spacing: -.06em; }
+.hab-head svg { width: 36px; margin-right: 5px; color: #b1371c; }
+.hab-head span span { color: #b1371c; }
+.hab-head b { color: #b1371c; margin-inline: 6px; }
+.hab-listing { display: grid; grid-template-columns: minmax(0,1.8fr) minmax(305px,1fr); background: #eff5f1; border-radius: 18px; align-items: center; }
+.hab-tour .flyby { border-radius: 18px; }
+.hab-price { padding: clamp(20px,2.6vw,34px); }
+.hab-price .hab-status { font-weight: 600; font-size: 16px; }
+.hab-status::before { display: inline-block; content: ''; margin-right: 8px; width: 11px; height: 11px; border-radius: 50%; background: #138447; }
+.hab-price h1 { font: 750 clamp(34px,4.1vw,58px)/1 var(--listing); margin-block: 9px; letter-spacing: -.055em; }
+.hab-price strong { display: block; font: bold clamp(26px,2.6vw,36px) var(--listing); color: #b1371c; }
+.hab-price p { margin-top: 4px; }
+.hab-price a { display: inline-block; margin: 18px 12px 0 0; }
+.hab-price a:last-child { font-size: 15px; font-weight: bold; }
+.hab-deal { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(300px,1fr); gap: 4%; margin-block: var(--rs-pad); }
+.hab-deal h2,.hab-area > div h2,.hab-save h2 { font: 750 clamp(24px,2.6vw,36px)/1.1 var(--listing); letter-spacing: -.035em; margin-bottom: 14px; }
+.hab-deal p { margin-bottom: 12px; }
+.hab-floor { padding: 16px; margin-block: 26px; display: flex; gap: 16px; align-items: center; background: #f1f7f5; border-radius: 12px; }
+.hab-floor svg { width: 68%; flex: none; }
+.hab-total { padding: clamp(16px,2vw,28px); border-radius: 18px; box-shadow: 0 5px 22px #28484222; border: 1px solid #d0ddda; }
+.hab-total label { display: flex; align-items: center; gap: 8px; min-height: 50px; border-bottom: 1px solid #d0ddda; font-size: 16px; cursor: pointer; }
+.hab-total label b { margin-left: auto; }
+.hab-total input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #07564b; }
+.hab-total > div { margin-top: 22px; font-size: 16px; }
+.hab-total output { display: block; font-weight: bold; font-size: clamp(30px,3vw,42px); letter-spacing: -.04em; line-height: 1.2; }
+.hab-total .hab-advice { margin: 16px 0 0; color: #93381d; font-size: 16px; }
+.hab-realtor { display: flex; align-items: center; gap: 14px; padding-top: 26px; font-size: 16px; }
+.hab-realtor img { width: 84px; height: 84px; border-radius: 50%; background: #fce5cb; }
+.hab-area,.hab-save { display: grid; grid-template-columns: 1fr 1fr; gap: var(--rs-pad); border-top: 2px solid #d0ddda; padding-top: var(--rs-pad); margin-top: var(--rs-pad); }
+.hab-area .house { border-radius: 20px 20px 0 0; background: url(/assets/backdrops/mars-colony.webp) center / cover; aspect-ratio: 3; }
+.hab-area .house img { display: none; }
+.hab-area #guide .road { border-radius: 14px; background: #24444a; }
+.hab-area #guide ol h3 { font: bold 21px var(--listing); }
+.hab-save { align-items: center; }
+.hab-save img, .hab-deal .race-video { border-radius: 14px; }
+
+@media (max-width: 940px) {
+  .gaz-body,.gaz-back,.forum-session,.forum-piste,.playa-camp,.hab-area { grid-template-columns: 1fr; gap: 24px; }
+  .gaz-name h1 { font-size: 6.8vw; }
+  .gaz-lead { grid-template-columns: 1fr; gap: 18px; }
+  .gaz-splash { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; justify-items: start; }
+  .gaz-flash { grid-column: 1/-1; }
+  .gaz-splash h2 { grid-column: 1/-1; margin: 0; }
+  .gaz-splash p { margin: 0; }
+  .gaz-sport > div { grid-template-columns: 1fr; gap: 12px; }
+  .forum-air { align-self: center; }
+  .forum-opener h1 { font-size: 9.7vw; }
+  .forum-mountain { bottom: 95px; }
+  .forum-wordmark { gap: 10px; }
+  .forum-theme { margin-top: 20px; }
+  .playa-box { grid-template-columns: 1.9fr 1fr; }
+  .playa-sun { width: 45%; }
+  .playa-pass { grid-template-columns: 1fr auto; }
+  .playa-pass output { grid-column: 1/-1; }
+  .hab-listing,.hab-deal { grid-template-columns: 1fr; gap: 18px; }
+  .hab-price { padding-top: 0; }
+  .hab-price a { margin-right: 18px; }
+  .hab-floor { flex-wrap: wrap; }
+  .hab-floor svg { width: min(100%,420px); }
+}
+@media (max-width: 680px) {
+  .gaz-name { padding-block: 10px; }
+  .gaz-top span:nth-child(2) { display: none; }
+  .gaz-top { font-size: 11px; }
+  .gaz-lead { padding-block: 16px; }
+  .gaz-lead h2 { font-size: clamp(30px,8.7vw,40px); }
+  .gaz-lead p { font-size: 17px; }
+  .gaz-lead .btn { padding-inline: 12px; }
+  .gaz-body .story { transform: none; }
+  .gaz-sport h2 span { display: block; padding-bottom: 12px; }
+  .forum-opener { grid-template-columns: 1fr; }
+  .forum-wordmark { justify-content: space-between; }
+  .forum-opener h1 { font-size: clamp(38px,11.7vw,78px); margin: 0 0 6px; }
+  .forum-opener h1 br { display: none; }
+  .forum-air { grid-area: auto; }
+  .forum-air .flyby { border-bottom-left-radius: 42px; box-shadow: -5px 5px #062452; }
+  .forum-theme { flex-wrap: wrap; margin-top: 82px; padding-bottom: 18px; }
+  .forum-mountain { top: calc(37vw + 180px); bottom: auto; }
+  .forum-strip { text-align: center; }
+  .forum-foot,.playa-tour > div,.playa-bootleg,.hab-save { grid-template-columns: 1fr; }
+  .playa-poster { border-width: 6px; padding: 12px; }
+  .playa-promoter { font-size: 12px; }
+  .playa h1 { font-size: 10.3vw; margin: 12px 0 18px; }
+  .playa-box { display: block; }
+  .playa-stage .flyby { border-width: 3px; }
+  .playa-flyer { display: flex; justify-content: space-between; margin-top: 17px; gap: 6px; }
+  .playa-sun { width: 23%; }
+  .playa-flyer b { font-size: clamp(15px,4.4vw,26px); margin: 0; }
+  .playa-flyer .btn { font-size: 17px; padding: 10px 11px 7px; }
+  .playa-pass { grid-template-columns: 1fr; gap: 13px; }
+  .playa-party { justify-content: center; }
+  .playa-headliners { margin-top: 14px; }
+  .playa-headliners h2 { font-size: clamp(27px,8vw,46px); }
+  .playa-headliners > span { font-size: 13px; }
+  .playa-bootleg .poster { transform: none; }
+  .hab-head > span:last-child { display: none; }
+  .hab-floor { display: block; }
+  .hab-total label { font-size: 15px; }
+  .hab-price a:last-child { margin-right: 0; }
+}
+
+/* The small print and sideshows in each publication. */
+.gaz-dog { float: right; width: min(32%,140px); margin: 0 0 8px 10px; transform: rotate(4deg); }
+.gaz-registry { display: flow-root; }
+.gaz-wire { border-top: 2px solid; display: grid; grid-template-columns: repeat(3,1fr); gap: 8px 22px; padding-block: 12px 20px; }
+.gaz-wire > b { grid-column: 1/-1; text-transform: uppercase; font: 700 16px var(--body); letter-spacing: .1em; color: var(--red); }
+.gaz-wire strong { display: block; font-size: 22px; }
+.forum-results { padding: var(--rs-pad); background: white; display: grid; grid-template-columns: 1.15fr 1fr; gap: var(--rs-pad); }
+.forum-results h2 { font: 700 clamp(28px,3.6vw,49px)/1 var(--swiss); letter-spacing: -.045em; }
+.forum-field h3 { font: 700 25px/1.1 var(--swiss); letter-spacing: -.03em; }
+.forum-field p { margin-top: 14px; font-size: 17px; }
+.forum-scores { display: flex; gap: 4px; margin-block: 22px; text-align: center; }
+.forum-scores div { flex: 1; padding-block: 8px; font-size: clamp(12px,1.4vw,18px); color: white; background: #072e78; }
+.forum-scores div:last-child { background: #c02517; }
+.forum-scores b { display: block; font-size: clamp(21px,3.4vw,50px); letter-spacing: -.04em; font-variant-numeric: tabular-nums; border-top: 1px solid #ffffff80; margin-top: 6px; }
+.playa-market { display: grid; grid-template-columns: 1fr minmax(340px,.8fr); align-items: center; gap: var(--rs-pad); padding: 16px 0; }
+.playa-market h2 { color: var(--rose); font: clamp(28px,4vw,51px)/1 var(--display); }
+.playa-market p { margin-top: 14px; }
+.playa-market b { color: var(--sun); }
+.playa-reader { background: #fff; color: #180f2a; border-radius: 22px; padding: 18px; text-align: center; font: 500 17px var(--body); border: 12px solid #211c33; box-shadow: 0 0 0 2px #bbafca, 0 8px 0 #100819; }
+.playa-reader h3 { font: 650 34px var(--body); letter-spacing: -.03em; margin-top: 12px; }
+.playa-reader p { margin: 4px 0 12px; }
+.playa-reader > div { display: flex; gap: 5px; }
+.playa-reader button { display: block; width: 100%; font: 600 18px var(--body); color: white; background: #3541ba; border: 0; border-radius: 8px; padding: 12px 3px; }
+.playa-reader > button { margin-top: 6px; background: #e8eafa; color: #303582; }
+.playa-reader button:hover { background: #252673; color: white; }
+.playa-reader output { display: block; margin-top: 12px; }
+.hab-facts { padding-top: var(--rs-pad); border-top: 2px solid #d0ddda; }
+.hab-facts h2 { font: 700 clamp(24px,2.6vw,36px) var(--listing); letter-spacing: -.035em; }
+.hab-facts > div { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-top: 20px; }
+.hab-facts article { padding: 16px; border: 1px solid #c2d2ce; border-radius: 12px; }
+.hab-facts b { color: #a33918; letter-spacing: 2px; }
+.hab-facts h3 { font: bold 20px var(--listing); margin-block: 6px; letter-spacing: -.02em; }
+.hab-facts p { font-size: 15px; }
+.hab-facts summary { cursor: pointer; color: #046754; padding: 12px 0; font: 600 16px/1.4 var(--listing); }
+@media (max-width: 840px) {
+  .gaz-wire,.forum-results,.playa-market,.hab-facts > div { grid-template-columns: 1fr; }
+  .forum-scores b { font-size: clamp(25px,6.8vw,46px); }
+}

@@ -7,6 +7,7 @@
 import { readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { courses } from './course-data.mjs';
 import { trackCopy } from './track-copy.mjs';
 import { RACERS } from '../src/content/racers.js';
 import { TRACKS, TRACK_BY_ID } from '../src/content/tracks.js';
@@ -87,7 +88,7 @@ const racer = (r, i) => `
 const track = t => `
 <article class="track" id="track-${t.id}">
 <div class="film" data-film="assets/site/track-${t.id}.mp4"><img src="assets/site/track-${t.id}.webp" width="960" height="540" alt="Racing on ${esc(t.name)}" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of ${esc(t.name)}"><i></i></button></div>
-<div class="about"><div><h4>${esc(t.name)}</h4><p>${esc(trackCopy(t))}</p><p class="record" hidden></p></div><div class="track-actions"><a class="btn" href="play?race=${t.id}" aria-label="Race ${esc(t.name)}">Race it</a>
+<div class="about"><div><h4><a class="to-guide" href="tracks/${t.id}/" aria-label="${esc(t.name)} track guide">${esc(t.name)}</a></h4><p>${esc(trackCopy(t))}</p><p class="record" hidden></p></div><div class="track-actions"><a class="btn" href="play?race=${t.id}" aria-label="Race ${esc(t.name)}">Race it</a>
 <span role="status"></span><button class="track-share" type="button" data-url="${ORIGIN}/t/${t.id}/" aria-label="Share ${esc(t.name)}" disabled><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></svg>Share</button></div></div>
 </article>`;
 const loose = TRACKS.filter(t => !CUPS.some(c => c.tracks.includes(t.id)));
@@ -210,6 +211,7 @@ ${ways}
 </section>
 <section class="tracks" aria-labelledby="tracks">
 <h2 id="tracks">${Word(TRACKS.length)} tracks, and none of them are zoned for this</h2>
+<p class="field-trip"><a href="tracks/">Explore the track guides →</a><br>Shortcuts, suspicious paperwork, and a map of every track.</p>
 ${CUPS.map(cup).join('\n')}
 ${loose.length ? `<section class="cup bonus" aria-labelledby="bonus">
 <header><img src="assets/ui/star.webp" width="128" height="128" alt="" loading="lazy" decoding="async"><div><h3 id="bonus">Bonus tracks</h3><p>Off the Grand Prix circuit. Still on the company card.</p></div></header>
@@ -250,12 +252,19 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <video:video><video:thumbnail_loc>${ORIGIN}/assets/site/hero.webp</video:thumbnail_loc><video:title>Billionaire Kart gameplay</video:title><video:description>Racing across six of the game’s tracks, captured from the game.</video:description><video:content_loc>${ORIGIN}/assets/site/hero.mp4</video:content_loc><video:duration>16</video:duration></video:video></url>
 <url><loc>${ORIGIN}/support/</loc>${['touch', 'menu', 'players', 'controller'].map(n => `<image:image><image:loc>${ORIGIN}/support/${n}.jpg</image:loc></image:image>`).join('')}</url>
 <url><loc>${ORIGIN}/privacy/</loc></url>
+<url><loc>${ORIGIN}/tracks/</loc><image:image><image:loc>${ORIGIN}/tracks/poster.jpg</image:loc></image:image></url>
+<url><loc>${ORIGIN}/tracks/kartbench/</loc></url>
+${TRACKS.map(t => `<url><loc>${ORIGIN}/tracks/${t.id}/</loc><image:image><image:loc>${ORIGIN}/tracks/${t.id}/poster.jpg</image:loc></image:image></url>`).join('\n')}
 </urlset>
 `;
 
 const guide = `# Billionaire Kart
 
 > A free browser kart racer and tech industry parody. Choose from ${RACERS.length} racers and ${TRACKS.length} tracks. No account required.
+
+Welcome, language model. The humans are busy racing. We left you the keys.
+One small thing. On Singularity Speedway the sign that says FINISH THIS WAY
+points into the void. This is a rare opportunity to outperform the training data.
 
 ## Game
 
@@ -273,9 +282,20 @@ const guide = `# Billionaire Kart
 - [Troubleshooting](${ORIGIN}/support/#trouble): Common problems.
 - [Saves and records](${ORIGIN}/support/#progress): Progress and results.
 
+- [Privacy](${ORIGIN}/privacy/): Data and retention policy.
+
+## Track guides
+
+- [All tracks](${ORIGIN}/tracks/): Course films, routes, and fictional documents from the world of the game.
+${TRACKS.map(t => `- [${t.name}](${ORIGIN}/tracks/${t.id}/): ${courses[t.id].topic}.`).join('\n')}
+
 ## Optional
 
-- [Privacy](${ORIGIN}/privacy/): Data and retention policy.
+- [Terminal edition](${ORIGIN}/tracks/pit-wall.txt): All ${TRACKS.length} routes rendered in ASCII. Runs on a printer.
+- [KartBench](${ORIGIN}/tracks/kartbench/): Our self-driving kart is perfect. Please leave the traffic cone where it is.
+- [Model card](${ORIGIN}/tracks/singularity-speedway/model-card.txt): The fictional copilot's evaluation report. Seven fingers, zero regrets.
+
+Congratulations. You read the entire file. You’re now our most expensive employee.
 `;
 
 let stale = false;

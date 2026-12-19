@@ -1,0 +1,22 @@
+body { width:1200px; height:630px; overflow:hidden; position:relative; }
+.scene { position:absolute; inset:0 0 0 auto; height:100%; width:730px; object-fit:cover; }
+.slant { position:absolute; inset:0 auto 0 -68px; width:780px; transform:skewX(-11deg); border-right:10px solid var(--accent);
+  background:repeating-conic-gradient(at 10% 60%, #ffffff06 0 6deg, transparent 6deg 12deg), linear-gradient(135deg,var(--shade),#070e29 94%); }
+main { position:absolute; inset:50px auto 52px 55px; width:595px; display:flex; flex-direction:column; justify-content:space-between; align-items:start; }
+.logo { --ls:10px; }
+h1 { font:86px/1.01 var(--display); letter-spacing:0; text-wrap:balance; text-shadow:0 7px 0 #06102a; }
+.ribbon { font:43px/1 var(--display); padding:15px 25px 8px; color:var(--ink); background:var(--accent); box-shadow:0 8px 0 #06102a; transform:rotate(-2deg); border-radius:10px; }
+.kart { position:absolute; right:8px; bottom:18px; width:535px; height:372px; object-fit:contain; object-position:bottom right; filter:drop-shadow(0 14px 12px #02061e99); }
+.sticker { position:absolute; right:52px; top:52px; font:38px/1 var(--display); color:var(--ink); background:var(--paper); border:5px solid; padding:16px 22px 10px; border-radius:14px; transform:rotate(6deg); box-shadow:0 7px #09122b80; }
+.report .sticker,.filing .sticker,.postcard .sticker { border:10px double; color:#b11631; }
+.window .sticker { background:linear-gradient(#679bff,#1659c9); color:white; border:4px solid #163879; transform:none; font:600 34px var(--body); }
+.window .sticker::after { content:'\00d7'; background:#c42a17; padding:0 12px; margin-left:20px; border:3px solid; border-radius:6px; }
+.exchange .sticker { color:#ff5d79; background:var(--ink); font-size:58px; }
+.bill .sticker { border-style:dashed; }
+.festival .sticker,.index .sticker { background:var(--gold); border-radius:50px; }
+.listing .sticker { background:#b3172f; color:white; transform:rotate(-5deg); }
+.chat .sticker { border-radius:36px 36px 36px 0; color:var(--shade); }
+.summit .sticker,.memo .sticker { border-top:24px solid var(--shade); }
+.transit .sticker { background:#151822; color:white; }
+.transit .sticker::before { content:'B'; display:inline-block; color:#141524; border-radius:50%; padding:8px 14px 2px; margin-right:12px; background:var(--gold); }
+.keynote .sticker { color:white; background:#141524; border-color:#cedbe5; border-radius:30px; }

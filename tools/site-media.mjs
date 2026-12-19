@@ -10,12 +10,14 @@
        smaller stills shared by both game editions, using the Store edition's driver marks
      node tools/site-media.mjs views <track>[:side[:height[:look ahead]]]... [--n 20] [--out folder]
        the empty road, all the way round, to find a background
+     node tools/site-media.mjs flyby [track-id ...]
+       the silent pre-race tours on the track guides
      node tools/site-media.mjs og
        the picture link previews show (1200 by 630)
      node tools/site-media.mjs [name...]
        makes the clips and pictures in SHOTS (all of them, or the ones named) */
 import http from 'node:http';
-import { readFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, readFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -62,12 +64,12 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
 /** A race on the autopilot, its clock held. `step(ms)` moves it on; `at()` is the race clock. */
-async function open({ track, r = 'elon', seed = 4, cc = 150, size = [1280, 720], hud = false, query = '', touch = false, scale = 1 }) {
+async function open({ track, r = 'elon', seed = 4, cc = 150, size = [1280, 720], hud = false, query = '', introduction = false, touch = false, scale = 1 }) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', e => console.error('pageerror:', e.message));
   await page.clock.install();
-  await page.goto(`http://127.0.0.1:${server.address().port}/?track=${track}&r=${r}&cc=${cc}&auto=${touch ? 0 : 1}&intro=0&q=ultra&seed=${seed}&${query}`, { waitUntil: 'load' });
+  await page.goto(`http://127.0.0.1:${server.address().port}/?track=${track}&r=${r}&cc=${cc}&auto=${touch ? 0 : 1}&intro=${introduction ? 1 : 0}&q=ultra&seed=${seed}&${query}`, { waitUntil: 'load' });
   await page.waitForFunction('window.BK && BK.race', null, { timeout: 60000 });
   // auto=1 hides the phone controls and uses a different camera. Start a normal
   // phone race, then hand the wheel to the same driver used by RaceSession.
@@ -78,7 +80,7 @@ async function open({ track, r = 'elon', seed = 4, cc = 150, size = [1280, 720],
     session.autopilots = session.race.players.map(k => new AIDriver(k, 'hard', makeRng(99)));
   });
   await page.evaluate('BK.gfx.fixedScale = true');
-  if (!hud) await page.addStyleTag({ content: '#ui { visibility: hidden !important; }' });
+  if (!hud) await page.addStyleTag({ content: '#boot, #ui { visibility: hidden !important; }' });
   await page.waitForTimeout(500);
   await page.clock.pauseAt(await page.evaluate('Date.now() + 50'));
   // the page's own animations are not on that clock: hold them, and move them on by hand
@@ -154,9 +156,53 @@ async function og() {
   await page.close();
 }
 
+// Capture just the pre-race camera, never a race or menus. The site gets the
+// game's actual sequence. Bliss gets its own tour instead of the cut to grid.
+async function flybys(ids, dir) {
+  const { TRACKS } = await import('../src/content/tracks.js');
+  for (const id of ids.length ? ids : TRACKS.map(t => t.id)) {
+    if (!TRACKS.some(t => t.id === id)) throw Error('Unknown course ' + id);
+    const folder = join(ROOT, 'tracks', id), frames = join(dir, id);
+    await mkdir(folder, { recursive: true });
+    await mkdir(frames);
+    const g = await open({ track: id, introduction: true });
+    try {
+      const shots = await g.page.evaluate(bliss => {
+        const view = BK.app.session.view, cam = view.intro;
+        if (!cam || cam.done) throw Error('The flyby has already ended');
+        // Keep IntroCam fixed to exact video time while scenery ticks on the page clock.
+        view.introDuration = 1;
+        cam.t = 0;
+        if (bliss) {
+          // A crane move out of the iconic wallpaper, a flight down the three
+          // crests toward the bowl, then a low pass across the minefield.
+          cam.shots = [
+            { pos: [146, 6.6, -18], look: [246, 6.6, -18], pos1: [54, 41, -34], look1: [151, 9, 23], fov: 43, dur: 3.8, grade: { sat: 1, contrast: 1, vignette: 0 }, fadeGrade: true },
+            { pos: [72, 39, 242], look: [-41, 15, 259], pos1: [-42, 28, 253], look1: [-145, 8, 219], fov: 55, dur: 3.6 },
+            { pos: [-96, 24, 184], look: [-12, 6, 142], pos1: [-30, 17, 175], look1: [-8, 6, 101], fov: 56, dur: 3.4 },
+          ];
+          cam.total = cam.shots.reduce((s, shot) => s + shot.dur, 0);
+        }
+        return cam.shots.map(shot => shot.dur);
+      }, id === 'bliss-hills');
+      const duration = shots.reduce((a, d) => a + d, 0);
+      for (let n = 0; n < Math.floor(duration * FPS); n++) {
+        await g.page.evaluate(time => { BK.app.session.view.intro.t = time; }, n / FPS);
+        await g.step(n % 3 === 2 ? 34 : 33);
+        await g.page.screenshot({ path: join(frames, String(n).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 94 });
+      }
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(frames, '%05d.jpg'), '-vf', 'scale=1024:576:flags=lanczos', '-c:v', 'libx264', '-threads', '3', '-preset', 'slow', '-crf', '28', '-maxrate', '1600k', '-bufsize', '2000k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(frames, 'flyby.mp4')]);
+      await copyFile(join(frames, 'flyby.mp4'), join(folder, 'flyby.mp4'));
+      console.log('Flyby:', id, shots.join(' + '), 'seconds');
+    } finally { await g.ctx.close(); await rm(frames, { recursive: true, force: true }); }
+  }
+}
+
 const dir = await mkdtemp(join(tmpdir(), 'bk-site-'));
 try {
-  if (args[0] === 'scout') {
+  if (args[0] === 'flyby') {
+    await flybys(args.slice(1), dir);
+  } else if (args[0] === 'scout') {
     // several races in one go: scout davos:elon mars-colony:sam:hud:players=…
     const folder = opt('out', tmpdir()), from = +opt('from', 2), to = +opt('to', 40), every = +opt('every', 2);
     for (const item of args.slice(1).filter((a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'))) {

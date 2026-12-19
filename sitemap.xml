@@ -4,4 +4,19 @@
 <video:video><video:thumbnail_loc>https://billionaire-kart.okgodoit.com/assets/site/hero.webp</video:thumbnail_loc><video:title>Billionaire Kart gameplay</video:title><video:description>Racing across six of the game’s tracks, captured from the game.</video:description><video:content_loc>https://billionaire-kart.okgodoit.com/assets/site/hero.mp4</video:content_loc><video:duration>16</video:duration></video:video></url>
 <url><loc>https://billionaire-kart.okgodoit.com/support/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/support/touch.jpg</image:loc></image:image><image:image><image:loc>https://billionaire-kart.okgodoit.com/support/menu.jpg</image:loc></image:image><image:image><image:loc>https://billionaire-kart.okgodoit.com/support/players.jpg</image:loc></image:image><image:image><image:loc>https://billionaire-kart.okgodoit.com/support/controller.jpg</image:loc></image:image></url>
 <url><loc>https://billionaire-kart.okgodoit.com/privacy/</loc></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/kartbench/</loc></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/silicon-valley/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/silicon-valley/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/bliss-hills/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/bliss-hills/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/crypto-cove/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/crypto-cove/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/datacenter-dash/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/datacenter-dash/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/capitol-hill/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/capitol-hill/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/burning-circuit/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/burning-circuit/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/mars-colony/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/mars-colony/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/singularity-speedway/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/singularity-speedway/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/davos/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/davos/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/international-waters/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/international-waters/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/wework-memorial/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/wework-memorial/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/boring-tunnel/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/boring-tunnel/poster.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/tracks/apple-park/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/apple-park/poster.jpg</image:loc></image:image></url>
 </urlset>

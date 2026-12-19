@@ -146,6 +146,13 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     await c.page.waitForFunction(() => !document.querySelector('.pr-roster')?.textContent.includes('Saved nickname'));
     ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'privateRoom' && BK.app.save.roomName === 'Saved nickname'),
       'local players keep their seats and saved names while the roster hides private text');
+    await limits(true, true);
+    ok(await c.page.evaluate(() => {
+      const A = BK.app;
+      return A.menus.screen.spec.name === 'privateRoom' && A.flow.racers[0] === 'sam' &&
+        !A.online?.conn && !A.online?.waitingForGroup && !A.openingOnline &&
+        !document.querySelector('.pr-roster').textContent.includes('Saved nickname');
+    }), 'disabling multiplayer cancels the invitation without losing the local driver');
     await clean(c, 'Screen Time');
   }
   // With no nickname of our own the offer and our public handle stay identical.

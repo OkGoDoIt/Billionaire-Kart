@@ -79,8 +79,10 @@ export function api(path, { headers, ...init } = {}) {
   if (!onDevice) return fetch(base() + path, { credentials: 'same-origin', headers, ...init });
   return fetch(base() + path, { ...init, keepalive: false, credentials: 'omit', headers: { ...headers, ...(token ? { 'X-BK-Player': token } : {}) } });
 }
+// From the first tap through loading the Online screen, session, and welcome.
+export const CONNECT_MS = 10000;
 /** Who this player is, made on the spot for a new one: { id, handle, rating }. Throws when the server does not answer. */
-export function openSession(ms = 10000) {
+export function openSession(ms = CONNECT_MS) {
   if (deleting) return Promise.reject(new Error('Deleting online data'));
   if (opening) return opening;
   const request = session(ms).then(me => {

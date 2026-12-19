@@ -370,7 +370,9 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   }
   // pasting, a room that cannot be joined, and rooms nearby
   {
-    const c = await open({}), { page } = c;
+    // The static test page has no server. Give the room flow a real server
+    // address as well as the recording connection installed by online().
+    const c = await open({ shell: { mode: 'bundled', caps: ['links'] } }), { page } = c;
     await page.waitForFunction(() => !document.getElementById('boot'));
     await toMain(page); await online(page);
     const paste = text => page.evaluate(text => { const d = new DataTransfer(); d.setData('text/plain', text); (document.activeElement || document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
@@ -394,7 +396,6 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await page.locator('.ol-state .btn', { hasText: 'Try again' }).click();
     ok((await sent(page)).some(m => m.t === 'preview' && m.code === 'BCDF'), 'retry checks the private invitation again before taking a seat');
     await err('no_room');
-    await page.evaluate(() => { BK.app.checkOnline = async () => 'ok'; });
     await page.locator('.ol-state .btn', { hasText: 'Open your own room' }).click();
     await page.waitForFunction(() => __sent.some(m => m.t === 'create'));
     ok((await at(page)).screen === 'privateRoom' && (await sent(page)).some(m => m.t === 'create' && m.unified && m.rules.mode === 'single'),

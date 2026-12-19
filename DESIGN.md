@@ -27,6 +27,8 @@
 
 **Connecting.** Shuffle three short routines without repeating the last one. Pulse the dollar Wi-Fi mark as the offers escalate, let three unanswered messages arrive one by one, or deal three track photos with internet punchlines. Keep Connecting and Back visible. Respect reduced motion, stop immediately on a reply, and finish a silent attempt at ten seconds with Try again and Back. Keep a local cup playable on Add Players if its invitation fails.
 
+**Other waits.** Keep the real state and the way out in view. A solo lobby alternates driving tips with jokes until a rival arrives. [Watch a race](screenshots/online-extras/phone-broadcast-after.png) gets track intermissions only while the live count is zero. Nearby, room codes, and the Rich List save their lines for slow answers. Use the selected course for a delayed download and the phone’s role when pairing a controller. Nothing waits for the end of a joke.
+
 **Online.** [Trackside](docs/research/online-play.md) is the public lobby design. Keep the wait, the next action, and the invitation in view together. Watching is a separate way to join, with a clear choice to take a seat between races.
 
 **Research.** `docs/research/` holds notes on how the reference games work mechanically, what players and reviewers praise and criticise, and a visual study of their composition, HUD, and track dressing.

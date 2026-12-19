@@ -10,7 +10,7 @@
      phone.dispose();              // in our app: this phone is a game again
 
    state.link: 'joining' | 'on' | 'lost' (coming back by itself) | 'ended' (it will not: see state.why)
-   state.why, when ended: 'no_code' | 'full' | 'closed' | 'tries' | 'ended' | 'expired' | 'dropped' | 'gone' | 'replaced' | 'left'
+   state.why, when ended: 'no_code' | 'full' | 'closed' | 'tries' | 'ended' | 'expired' | 'dropped' | 'gone' | 'replaced' | 'left' | 'timeout'
    state.screen: the other screen is there. state.game: what it last said (src/pad/screen.js `_picture`). state.roster:
    the racers to choose from, [id, name, color]. state.rolls: the pictures an item box rolls through.
    The page loads no part of the 3D game: keep it so (tools/pad-check.mjs measures it). */
@@ -26,6 +26,7 @@ const RATE_MS = 1000 / 60 - 1, KEEP_MS = 150;   // at most 60 a second, and this
 /* A change is followed by this many frames at full rate even if nothing else changes. A lost packet is sent again as soon as
    three later ones have arrived, but only after a timer of 200 ms or more when nothing follows it. */
 const FOLLOW = 3;
+const PAIR_MS = 10000;                          // one deadline through the first usable picture from the screen
 const BACK_MS = 25000;                          // how long a phone that had a place tries to get it back: longer than a server update takes
 const STORE = 'bk-pad';
 const CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
@@ -46,7 +47,7 @@ export class PadPhone {
     this.kart = { race: { frozen: true }, grounded: true, hitT: 0, finished: false, speed: 0, baseTop: 1, drifting: false, driftDir: 0, driftTier: 0, item: null, autoTrick: true };
     this.haptics = haptics || new Haptics(null);
     this.link = new RelayLink({ pingEvery: 500, hello: () => ({ t: 'phone', key: this.key, code: this.ask }), onText: m => this._heard(m),
-      onLink: up => { if (!up) { this.lostAt = Date.now(); this._set({ link: 'lost' }); } } });
+      onLink: up => { if (!up && !this.link.closed) { this.lostAt = Date.now(); this._set({ link: 'lost' }); } } });
     const gone = this.gone = new AbortController(), heard = (target, names, fn, o) => { for (const ev of names) target.addEventListener(ev, fn, { ...o, signal: gone.signal }); };
     onWake(() => { if (this.state.link === 'ended') return; P.keepAwake(true); this.link.wake(); }, gone.signal);
     heard(document, ['visibilitychange'], () => { this.controls?.setVisible(!document.hidden); if (document.hidden) this.frame(true); });
@@ -64,23 +65,43 @@ export class PadPhone {
     this.gone.abort(); clearInterval(this.timer); this.drive(null);
   }
 
-  _set(change) { Object.assign(this.state, change); this.onChange(this.state); }
+  _set(change) {
+    const s = Object.assign(this.state, change);
+    // A seat at the relay is only half a pairing. Once the controls work, a dropped link
+    // or a screen reload uses normal race recovery without any new pairing deadline.
+    if (s.pairing && s.link === 'on' && s.screen && s.game.phase && s.roster.length) {
+      clearTimeout(this.pairTimer);
+      s.pairing = false;
+    }
+    this.onChange(s);
+  }
 
   /** Join the screen that shows this code, in the place this phone had there if it had one. */
-  join(code) {
+  join(code, deadline = performance.now() + PAIR_MS) {
+    clearTimeout(this.pairTimer);
+    if (this.state.link !== 'ended' && code !== this.state.code) this.link.text({ t: 'leave' });
     let kept = null; try { kept = JSON.parse(localStorage.getItem(STORE)); } catch { /* none */ }
     this.link.close(); this.sender = new Sender();   // a new place: what was pressed in the last one is over
     this.ask = code; this.key = kept?.code === code ? kept.key : undefined; this.lostAt = 0;
-    this._set({ link: 'joining', why: null, code, game: {} });
+    this._set({ link: 'joining', why: null, code, pairing: true, screen: false, game: {}, roster: [], rolls: [], store: false });
+    this.pairTimer = setTimeout(() => this.leave('timeout'), deadline - performance.now());
     P.keepAwake(true);
     this.link.open();
   }
   /** Give the place up. */
-  leave() { this.link.text({ t: 'leave' }); try { localStorage.removeItem(STORE); } catch { /* none */ } this._end('left'); }
+  leave(why = 'left') {
+    this.link.text({ t: 'leave' });
+    try { if (JSON.parse(localStorage.getItem(STORE))?.key === this.key) localStorage.removeItem(STORE); } catch { /* none */ }
+    this._end(why);
+  }
   /** The name goes along whenever there is a screen to tell, and a screen that comes back has to be told again. */
   rename(name) { this.name = name; this._tellName(); }
   _tellName() { if (this.state.link === 'on' && this.state.screen && (this.name || this.told)) { this.told = this.name; this.say({ name: this.name }); } }
-  _end(why) { this.link.close(); P.keepAwake(false); this._set({ link: 'ended', why, screen: false }); }
+  _end(why) {
+    clearTimeout(this.pairTimer);
+    this.link.close(); P.keepAwake(false);
+    this._set({ link: 'ended', why, pairing: false, screen: false });
+  }
 
   _heard(m) {
     if (m.t === 'seat') {
@@ -89,8 +110,8 @@ export class PadPhone {
       this._set({ link: 'on', code: m.code, screen: m.screen });
       this.sender.sent = ''; this.frame(); this._tellName();
     } else if (m.t === 'screen') { this._set({ screen: m.on }); this._tellName(); }
-    else if (m.t === 'game') this._game(m.m);
-    else if (m.t === 'fx') { if (m.m.r) this.buzz(...m.m.r); if (m.m.roster) this._set({ roster: m.m.roster, rolls: m.m.rolls || [], store: !!m.m.store }); }
+    else if (m.t === 'game' && m.m?.phase) this._game(m.m);
+    else if (m.t === 'fx' && m.m) { if (m.m.r) this.buzz(...m.m.r); if (Array.isArray(m.m.roster) && m.m.roster.length) this._set({ roster: m.m.roster, rolls: m.m.rolls || [], store: !!m.m.store }); }
     else if (m.t === 'err') {
       // the server is restarting, or has and the screen is not back yet: the link asks again by itself
       if (m.code === 'busy') return;
@@ -133,6 +154,7 @@ export class PadPhone {
   press(name) { this.sender.press(name, performance.now()); this.frame(); }
   /** Keys and a controller's buttons on the phone itself: while driving, only those that mean something then. */
   _menu(action) {
+    if (this.state.pairing || this.state.link === 'ended') return false;
     const g = this.state.game, racing = g.phase && g.phase !== 'menu' && !g.paused;
     if (racing && !(action === 'pause' || action === 'reset' || (action === 'confirm' && g.phase === 'intro'))) return false;
     if (!racing && !g.lead) return false;

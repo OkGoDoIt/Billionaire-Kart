@@ -24,7 +24,7 @@ const data = P.mode === 'bundled' ? {} : saved(), called = data.online?.name;
 const pad = showPad({
   gasLeft: data.settings?.gasLeft === true,
   el: document.querySelector('.pad'), code: codeFrom(location.hash), name: typeof called === 'string' ? called.slice(0, 16) : '', onName: keepName,
-  onCode: code => { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + '#' + code); },
+  onCode: code => { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + (code ? '#' + code : '')); },
   home: () => {
     if (phone.state.link !== 'ended') phone.leave();
     location.replace(P.mode === 'bundled' ? '/?go=menu' : '/play?go=menu');

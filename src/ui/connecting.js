@@ -5,7 +5,7 @@ import { TRACK_BY_ID } from '../content/tracks.js';
 import P from '../platform/platform.js';
 
 // Draw every entry before reusing one, including across a string of retries.
-function deck(entries) {
+export function deck(entries) {
   let pool = [], previous;
   return () => {
     if (!pool.length) pool = entries.slice();
@@ -59,8 +59,25 @@ export function signalMark() {
     '</svg><b>$</b>' });
 }
 
-function photo() {
-  const [id, setup, payoff] = meme();
+// A different program during breaks in public racing. These pictures never stand in for a live feed.
+const intermissions = deck([
+  ['davos', 'Our commentators', 'are on a panel about panels'],
+  ['international-waters', 'Broadcast rights', 'moved offshore'],
+  ['datacenter-dash', 'Instant replay', 'still rendering'],
+  ['silicon-valley', 'Our camera crew', 'pivoted to podcasts'],
+  ['boring-tunnel', 'Tunnel cam', 'A breakthrough is imminent'],
+  ['wework-memorial', 'The commentary booth', 'has been sublet'],
+  ['mars-colony', 'Live from Mars', 'Give or take 20 minutes'],
+  ['crypto-cove', 'Tonight’s sponsor', 'no longer exists'],
+  ['bliss-hills', 'Exclusive footage', 'of a perfectly still hill'],
+  ['capitol-hill', 'We interrupt this broadcast', 'for a very long speech'],
+  ['singularity-speedway', 'AI race recap', 'All eight drivers won'],
+  ['burning-circuit', 'Our field reporter', 'is finding himself'],
+]);
+
+export function intermission() { return photo(intermissions()); }
+
+function photo([id, setup, payoff]) {
   const src = new URL(TRACK_BY_ID[id].thumb, document.baseURI).href;
   return h('div', { class: 'ol-meme', style: `--photo:url("${src}")` },
     h('h3', {}, setup), h('h3', {}, payoff));
@@ -79,7 +96,7 @@ export function connecting() {
   } else if (kind === 'meme') {
     const slot = h('div', { class:'ol-photos' });
     el.prepend(slot); el.append(lights);
-    next = () => slot.replaceChildren(photo());
+    next = () => slot.replaceChildren(photo(meme()));
   } else {
     const caption = h('p', { class:'ol-bid' });
     el.prepend(signalMark()); el.append(caption, lights);

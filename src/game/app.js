@@ -19,7 +19,7 @@ import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving, share, bindStatistics, controller } from '../core/tally.js';
 import { step } from '../core/flight.js';
 import { watchPicture, watchOnline } from './troubles.js';
-import { hasServer, api, goQuery, freshFiles, lastMove, keptAt, roomOf, screenIn } from '../core/server.js';
+import { hasServer, api, CONNECT_MS, goQuery, freshFiles, lastMove, keptAt, roomOf, screenIn } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { smallScreen, hasKeyboard } from '../platform/device.js';
@@ -35,6 +35,22 @@ export const FEATURED_TRACKS = TRACKS.filter(t => P.edition !== 'store' || t.id 
 const ONLINE_PROTO = 1;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
+// The track module itself is still on the way. Keep these available before it arrives.
+const TRACK_WAITS = {
+  'silicon-valley': ['Pivoting the hairpin to AI.', 'Buying the competition for parts.'],
+  'bliss-hills': ['Installing hill 1 of 1.', 'The paperclip would like to drive.'],
+  'crypto-cove': ['Nailing down the rug.', 'Inflating the tires and the token.'],
+  'datacenter-dash': ['Refilling the lake. Again.', 'Plugging in a second power grid.'],
+  'capitol-hill': ['Gerrymandering the hairpin.', 'The starting flag is in committee.'],
+  'burning-circuit': ['Flying in the self-reliance coach.', 'Valet parking the art cars.'],
+  'mars-colony': ['Terraforming the parking lot.', 'Packing air for the pit crew.'],
+  'singularity-speedway': ['Selecting all squares with karts.', 'Teaching the AI to count down from 3.'],
+  davos: ['Flying in the climate panel.', 'Checking the mountain’s credentials.'],
+  'international-waters': ['Listing the yacht as a home office.', 'Registering the finish line offshore.'],
+  'wework-memorial': ['Leasing one desk to eight drivers.', 'Subletting the starting grid.'],
+  'boring-tunnel': ['Reinventing traffic underground.', 'Boring a hole in the budget.'],
+  'apple-park': ['Finding the steering wheel adapter.', 'Charging the mouse upside down.'],
+};
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class App {
@@ -350,12 +366,38 @@ export class App {
     if (this.pad) { this.pad.join(code); return true; }
     const s = this.session;
     if (s && !this.attract && s.phase !== 'intro' && s.race.state !== 'done' && !this.menus.visible) this.pause();
-    this.pad = { join: c => { code = c; }, back() {} };   // until it is there
+    // Keep the current screen visible and Back usable while the controller loads.
+    // A second scan changes the destination without starting the clock over.
+    const deadline = performance.now() + CONNECT_MS, screen = this.menus.screen, onClose = screen?.onClose;
+    const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', media: 'not all', href: new URL('../../styles/pad.css', import.meta.url).href });
+    const styled = new Promise((resolve, reject) => { css.onload = resolve; css.onerror = reject; });
+    const pending = this.pad = { join: c => { code = c; }, back: () => cancel() };
     this.audio?.suspend?.(); this.input.stopRumble(); controller(true);
-    const close = () => {
+    const close = failed => {
+      css.remove();
       this.pad = null; controller(false); if (!document.hidden && !this.blurred) this.audio?.resumeIfAllowed?.(); this._turnScreen(); this.keepAwake(); P.chrome(this._racing); this.services.refreshState();
+      if (failed && this.menus.screen === screen) this.menuNotice('Controller stalled. Give it another spin.');
     };
-    import('../pad/app.js').then(m => { this.pad = m.showPad(this, code, close); }).catch(() => close());
+    let clearHint;
+    const hint = setTimeout(() => { clearHint = this.menuNotice('Warming up your thumbs…'); }, 500);
+    const timeout = setTimeout(() => cancel(true), deadline - performance.now());
+    const leaving = () => { cancel(); onClose?.(); };
+    const stop = () => {
+      clearTimeout(timeout); clearTimeout(hint); clearHint?.();
+      if (screen?.onClose === leaving) screen.onClose = onClose;
+    };
+    const cancel = failed => {
+      if (this.pad !== pending) return;
+      stop(); close(failed);
+    };
+    if (screen) screen.onClose = leaving;
+    document.head.append(css);
+    Promise.all([import('../pad/app.js'), styled]).then(([m]) => {
+      if (this.pad !== pending) return;
+      if (performance.now() >= deadline) return cancel(true);
+      stop(); css.media = 'all';
+      this.pad = m.showPad(this, code, close, deadline);
+    }).catch(() => cancel(true));
     return true;
   }
   get localCapacity() { return this.gp ? Math.min(4, this.flow.racers.length + this.gp.grid.length) : 4; }
@@ -569,7 +611,16 @@ export class App {
   restrictionsChanged() {
     this.onOnlineState?.(this.onlineState);
     this.pad?.refreshName?.();
-    const online = this.online;
+    const online = this.online, spec = this.menus.screen?.spec;
+    // Until a code arrives, Players belongs to the local event. Cancel a
+    // request carrying the old name and rebuild the invitation under the
+    // new limits. The same seats and cup stay on the stack.
+    if (!online?.room && spec?.name === 'privateRoom') {
+      this.openingOnline = null;
+      if (online?.conn || online?.state === 'connecting') online.exit();
+      this.menus.open(spec.name, spec.params, { replace: true });
+      return;
+    }
     if (!online || (!online.room && !online.conn && online.state === 'idle')) {
       // A local roster and split-screen name tags can outlive a Screen Time change.
       const local = !this.attract && this.session;
@@ -594,43 +645,69 @@ export class App {
 
   async goOnline(opts) {
     if (P.multiplayerRestricted && !opts?.controller) return;
-    if (!opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
-      await freshFiles(); location.reload(); return;
-    }
+    // Import and CSS can stall on a first visit. The same tap owns the
+    // deadline through welcome. A late import must never reopen a menu.
+    const from = this.menus.screen, pending = this.openingOnline;
+    const reload = !opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt;
+    if (reload && pending?.reload && pending.from === from) return;
+    const started = pending && pending.from === from ? pending.started : performance.now();
+    const remaining = () => Math.max(1, Math.ceil(started + CONNECT_MS - performance.now()));
+    const request = this.openingOnline = { from, started, reload };
+    const stale = () => this.openingOnline !== request || this.menus.screen !== from || (P.multiplayerRestricted && !opts?.controller);
+    let timeout, hint, clearHint;
+    const expired = !reload && new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new DOMException('Online', 'TimeoutError')), remaining());
+    });
+    if (!opts?.addPlayers) hint = setTimeout(() => {
+      if (!stale()) clearHint = this.menuNotice(reload ? 'Updating the game…' : 'Calling the race server…');
+    }, 500);
     try {
-      if (!this.online) {
-        const { Online } = await import('../ui/online.js');
-        this.online ??= new Online(this);   // two taps while the module loads must share one socket
-      }
-    }
-    catch {
-      if (opts?.addPlayers) {
-        // Keep the event and local controls intact if the invitation module
-        // becomes unreachable after the online check.
-        const screen = this.menus.screen;
-        if (screen?.el === opts.addPlayers) screen.onError?.('No room code available. You can still race here.');
+      if (reload) {
+        await freshFiles();
+        if (!stale()) location.reload();
         return;
       }
+      if (!this.online) {
+        const { Online } = await Promise.race([import('../ui/online.js'), expired]);
+        if (stale()) return;
+        this.online = new Online(this);
+      }
+      if (!opts?.addPlayers) await Promise.race([this.online.css, expired]);
+      if (stale()) return;
+    } catch (err) {
+      if (stale()) return;
+      if (err.name === 'TimeoutError') {
+        track('online_connect', { ok:false, was:'connecting', why:'modules_timeout', ms:Math.round(performance.now() - started) });
+      }
+      if (opts?.addPlayers) {
+        if (from?.el === opts.addPlayers) from.onError?.('No room code. The server missed the start.');
+        return;
+      }
+      if (err.name === 'TimeoutError') { this.menuNotice('Can’t connect. Give it another spin.'); return; }
       if (keptAt) { location.replace('/' + goQuery({ go: 'menu' })); return; }   // a kept version with no way online is no use: back to the game as it is now
-      const say = text => { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = text; };
       // the server answers, so the file is there but does not fit this page, open since before a deploy: move to the
       // version the site serves now and carry on, once, as Online#_old does
-      const h = P.mode !== 'bundled' && await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null), race = h?.race || 'files';
-      if (!h?.ok || lastMove.get() === race) { lastMove.set(null); say('Can’t reach the online server.'); return; }
-      say('Updating the game…');
-      lastMove.set(race); await freshFiles(); location.replace(location.pathname + goQuery(opts)); return;
+      const h = P.mode !== 'bundled' && await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(Math.min(5000, remaining())) }).then(r => r.json()).catch(() => null), race = h?.race || 'files';
+      if (stale()) return;
+      if (!h?.ok || lastMove.get() === race) { lastMove.set(null); this.menuNotice('Can’t connect. Give it another spin.'); return; }
+      this.menuNotice('Updating the game…');
+      await freshFiles();
+      if (!stale()) { lastMove.set(race); location.replace(location.pathname + goQuery(opts)); }
+      return;
+    } finally {
+      clearTimeout(timeout); clearTimeout(hint); clearHint?.();
+      if (this.openingOnline === request) this.openingOnline = null;
     }
     if (opts?.addPlayers) {
-      if (this.menus.screen?.el === opts.addPlayers) this.online.openGroup(opts.addPlayers);
+      if (this.menus.screen?.el === opts.addPlayers) this.online.openGroup(opts.addPlayers, started);
       return;
     }
     if (opts?.controller) {
       // Reuse the code keypad and camera without entering a room or opening a race connection.
-      await this.online.css;
       if (this.menus.screen?.spec.name === 'phoneOptions') this.menus.open('onlineJoin', { controller: true });
       return;
     }
-    this.online.enter(opts);
+    this.online.enter(opts, started);
   }
 
   /* ---------- showroom ---------- */
@@ -713,21 +790,58 @@ export class App {
     const c = cupNow(), last = this.save.data.last, t = FEATURED_TRACKS.find(t => t.id === last.trialTrack);
     return { cup: c && { title: c.title, race: c.race, races: c.races }, track: t ? { id: t.id, name: t.name, best: this.save.bestFor(t.id, trialKey(last.trialCc))?.race ?? null } : null };
   }
+  /** Local picks and online race starts both wait on the same track file. The
+      menu remains usable, and leaving it disarms even a request that never settles. */
+  waitForTrack(id, { current, leave } = {}) {
+    this.cancelTrackWait?.();
+    const screen = this.menus.screen, close = screen?.onClose, back = screen?.onBack;
+    const plain = P.edition === 'store' && id === 'apple-park';
+    const name = plain ? 'the track' : TRACK_BY_ID[id]?.name || 'the track', lines = !plain && TRACK_WAITS[id];
+    return new Promise(resolve => {
+      let note = this.note, message, retry, shown = false;
+      const done = result => {
+        if (this.cancelTrackWait !== cancel) return;
+        this.cancelTrackWait = null;
+        clearTimeout(message); clearTimeout(retry); clearTimeout(deadline);
+        if (screen) { screen.onClose = close; screen.onBack = back; }
+        if (shown && this.note === note) this._note(null);
+        resolve(result);
+      };
+      const cancel = this.cancelTrackWait = () => done(null);
+      if (screen) {
+        screen.onClose = () => { done(current ? null : false); close?.(); };
+        if (leave) screen.onBack = () => { cancel(); leave(); return false; };
+      }
+      const deadline = setTimeout(() => done(false), 10000);
+      const show = i => {
+        if (!screen || this.menus.screen !== screen || this.note !== note || (shown && note?.el.textContent !== note?.text)) return;
+        this._note(`Loading ${name}…` + (lines ? ' ' + lines[i] : ''));
+        note = this.note; shown = true;
+        if (!i && lines) message = setTimeout(() => show(1), 4000);
+      };
+      message = setTimeout(() => show(0), 250);
+      const load = () => {
+        if (current && !current()) return cancel();
+        loadTrack(id).then(() => done(true), () => {
+          // Online the race has already started. Retry until the deadline.
+          if (!current) done(false);
+          else if (this.cancelTrackWait === cancel) retry = setTimeout(load, 1000);
+        });
+      };
+      load();
+    });
+  }
   /** A track picked before it has arrived (seconds after the first ever visit's title, on a slow connection): say so,
       and start the race when it is in, unless the player has moved on to something else. */
   async _awaitTrack(trackId, start) {
-    const from = this.menus.screen, waiting = this._waitingFor = {}, still = () => this._waitingFor === waiting && this.menus.screen === from;
-    const slow = setTimeout(() => still() && this._note('Loading the track…'), 250);
-    const ok = await loadTrack(trackId).then(() => true, () => false);
-    clearTimeout(slow);
-    if (this._waitingFor !== waiting) return;
-    this._waitingFor = null; this._note(null);
+    const from = this.menus.screen, ok = await this.waitForTrack(trackId);
+    if (ok == null) return;
     if (ok && this.menus.screen === from) return start();
     // Cancelling a first download releases the lobby. Between courses the
     // standings still own it, so a retry can safely continue the same cup.
     if (this.online?.solo && !this.gp) this.online.finishSolo();
     if (this.menus.screen !== from) return;
-    this.menuNotice('The track didn’t load. Check your connection, then try again.');
+    this.menuNotice('Track didn’t load. Give it another spin.');
   }
   /** A retry may clear its own message early, without erasing a newer one. */
   menuNotice(text) {
@@ -752,7 +866,7 @@ export class App {
 
   _race(config, cupLine = '') {
     if (!trackReady(config.trackId)) return this._awaitTrack(config.trackId, () => this._race(config, cupLine));
-    this._waitingFor = null;
+    this.cancelTrackWait?.();
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine; this.flow.raced = true;
     step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players?.length, tv: config.auto || undefined });   // the trail: from here the next race is being made

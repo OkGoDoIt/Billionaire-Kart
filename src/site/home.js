@@ -1,5 +1,6 @@
 /* The website's front page (home.html, styles/home.css): the films, the live numbers, and the right way in for this
    device. The words and pictures are already in the page (tools/gen-home.mjs), so it reads the same without this. */
+import { siteVisit } from './visits.js';
 import { STORES, device } from './stores.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
 import { handleName } from '../content/handles.js';
@@ -17,22 +18,37 @@ try {
   if (outside || /[?&]utm_/.test(location.search)) sessionStorage.setItem('bk-came-from', JSON.stringify({ ref: outside ? ref : '', query: location.search }));
 } catch { /* no storage */ }
 
+const parts = $$('.hero, main > section, .foot');
+let deepest = -1;
+const shared = siteVisit('front', undefined, () => ({
+  screen: 'front', part: parts[deepest]?.classList[0], deep: parts.length ? Math.round((deepest + 1) / parts.length * 100) / 100 : undefined,
+}));
+const seen = new IntersectionObserver(list => {
+  for (const { target, isIntersecting } of list) if (isIntersecting) deepest = Math.max(deepest, parts.indexOf(target));
+}, { threshold: 0.1 });
+for (const part of parts) seen.observe(part);
+
 /* ---------- the way in ---------- */
 export { device };
 function waysIn() {
   connectRaces();
   const here = device(), live = STORES.filter(s => s.url), lead = live.find(s => s.leads.includes(here)), rest = live.filter(s => s !== lead);
-  const link = (href, cls, ...kids) => { const a = el('a', cls, ...kids); a.href = href; return a; };
+  const link = (store, cls, ...kids) => {
+    const a = el('a', cls, ...kids);
+    a.href = store.url;
+    if (store.id) a.dataset.store = store.id;
+    return a;
+  };
   for (const box of $$('.ways')) {
     if (lead) {   // its own store first, the browser right beside it
       $('.play', box).classList.remove('go', 'big');
-      box.prepend(link(lead.url, 'btn go big store', lead.button, el('small', '', lead.on)));
+      box.prepend(link(lead, 'btn go big store', lead.button, el('small', '', lead.on)));
     }
     const also = $('.also', box.parentNode);
     // a phone without a store app can still have the game on its Home Screen; the game's own sheet says how
-    if (!lead && (here === 'ios' || here === 'android')) also.append(link('play?get=app', '', 'Add it to your Home Screen'));
-    const others = [...(lead?.more?.url ? [lead.more] : []), ...rest];
-    if (others.length) also.append(el('span', '', 'Also on'), ...others.map(s => link(s.url, '', s.name)));
+    if (!lead && (here === 'ios' || here === 'android')) also.append(link({ url: 'play?get=app' }, '', 'Add it to your Home Screen'));
+    const others = [...(lead?.more?.url ? [{ ...lead.more, id: lead.id }] : []), ...rest];
+    if (others.length) also.append(el('span', '', 'Also on'), ...others.map(s => link(s, '', s.name)));
     also.hidden = !also.childElementCount;
   }
 }
@@ -175,15 +191,17 @@ async function numbers() {
 // Share the public track card, never the visitor’s query string or session.
 for (const button of $$('.track-share')) {
   const status = button.previousElementSibling, url = button.dataset.url;
+  const record = how => shared(button.closest('.track').querySelector('[data-race]').dataset.race, how);
   let timer;
   button.disabled = false;
   button.addEventListener('click', async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: 'Billionaire Kart — ' + $('h4', button.closest('.track')).textContent, url }); return; }
-      catch (error) { if (error.name === 'AbortError') return; }
+      try { await navigator.share({ title: 'Billionaire Kart — ' + $('h4', button.closest('.track')).textContent, url }); record('shared'); return; }
+      catch (error) { if (error.name === 'AbortError') return record('cancelled'); }
     }
     try { await navigator.clipboard.writeText(url); }
-    catch { window.prompt('Copy this race link', url); return; }
+    catch { window.prompt('Copy this race link', url); return record('manual'); }
+    record('copied');
     status.textContent = 'Copied!';
     clearTimeout(timer);
     timer = setTimeout(() => { status.textContent = ''; }, 2200);
@@ -257,25 +275,3 @@ new IntersectionObserver(([e]) => $('.bar').classList.toggle('in', !e.isIntersec
 const once = (sel, fn) => new IntersectionObserver((list, self) => { if (list.some(e => e.isIntersecting)) { self.disconnect(); fn().catch(() => {}); } }, { rootMargin: '600px' }).observe($(sel));
 once('.tracks', numbers);
 once('.rich', board);
-
-/* ---------- statistics (docs/analytics.md) ---------- */
-/* That the page was opened, which link was pressed, and how far down the reader got. The game carries the same visit on.
-   Asked for once the page has nothing better to do, and the page is the same without it. */
-function tally() {
-  globalThis.BKTallyPage = 'site';
-  Promise.all([import('../core/tally.js'), import('../core/links.js')]).then(([{ track, whenLeaving }, { markAddress }]) => {
-    markAddress();
-    const parts = $$('.hero, main > section, .foot').map(part => ({ part, name: part.classList[0] }));
-    let deepest = -1;
-    const seen = new IntersectionObserver(list => { for (const { target, isIntersecting } of list) if (isIntersecting) deepest = Math.max(deepest, parts.findIndex(p => p.part === target)); }, { threshold: 0.1 });
-    for (const { part } of parts) seen.observe(part);
-    track('page', { name: 'front' });
-    whenLeaving(() => ({ screen: 'front', part: parts[deepest]?.name, deep: parts.length ? Math.round((deepest + 1) / parts.length * 100) / 100 : undefined }));
-    document.addEventListener('click', e => {
-      const a = e.target.closest?.('a[href]'); if (!a) return;
-      const to = new URL(a.href, location.href), inside = to.host === location.host;
-      track('press', { on: 'front', to: inside ? (to.pathname + to.search + to.hash).slice(0, 80) : to.host, play: (inside && to.pathname === '/play') || undefined });
-    }, { capture: true });
-  }).catch(() => { /* the page goes without */ });
-}
-(globalThis.requestIdleCallback || (fn => setTimeout(fn, 300)))(tally, { timeout: 1500 });

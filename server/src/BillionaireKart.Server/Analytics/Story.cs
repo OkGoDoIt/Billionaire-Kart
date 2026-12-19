@@ -18,6 +18,15 @@ public static class Story
         var ends = new Dictionary<string, JsonElement>();
         foreach (var e in events.Where(e => e.Name == "race_end")) { var p = Props(e); ends.TryAdd(Raw(p, "race"), p); }
 
+        // Include the last known distance when there is no result (for example, the tab closed).
+        var progress = new Dictionary<string, double>();
+        foreach (var e in events.Where(e => e.Name is "away" or "race_progress"))
+        {
+            var p = Props(e);
+            if ((Num(p, "percent") ?? Num(p, "progress") * 100) is double percent && percent is >= 0 and <= 100)
+                progress[Raw(p, "race")] = percent;
+        }
+
         void Flush()
         {
             if (screens.Count > 0) lines.Add(new(screensAt, "Looked at " + List(screens.Distinct().ToList())));
@@ -30,11 +39,17 @@ public static class Story
             var e = events[i]; var p = Props(e); double at = Math.Max(0, (e.At - started).TotalSeconds);
             switch (e.Name)
             {
+                case "page" when Str(p, "name") == "guide": Add(at, $"Opened the {Names.Track(Str(p, "track") ?? "")} guide"); break;
                 case "page": Add(at, Str(p, "name") == "pad" ? "Joined a friend’s screen, with their phone as the controller" : "Opened the front page"); break;
                 case "pad_join": Add(at, "A friend joined with their phone as a controller", "good"); break;
                 case "link_open": Add(at, "Opened a friend’s link in the app"); break;
                 case "challenge_result": Add(at, Flag(p, "beat") ? "Beat the friend’s result" : "Did not beat the friend’s result", Flag(p, "beat") ? "good" : ""); break;
                 case "screenshot": Add(at, "Took a screenshot"); break;
+                case "press" when Str(p, "entry") == "racer": Add(at, $"Picked {Names.Racer(Str(p, "racer") ?? "")} on the front page"); break;
+                case "press" when Str(p, "entry") is "track" or "guide": Add(at, $"Picked {Names.Track(Str(p, "track") ?? "")} from the {(Str(p, "entry") == "guide" ? "guide" : "front page")}"); break;
+                case "grid_menu": Add(at, "Used Main menu on the starting grid"); break;
+                case "store_open":
+                case "press" when Str(p, "store") != null: Add(at, "Followed a store link"); break;
                 case "press": Add(at, Flag(p, "play") ? "Pressed Play" : $"Pressed a link to {Str(p, "to") ?? "another page"}"); break;
                 case "boot": Add(at, Num(p, "ms") is double ms ? $"The game loaded in {(ms / 1000).ToString("0.0", CultureInfo.InvariantCulture)} seconds" : "The game loaded"); break;
                 case "app_problem" when Str(p, "kind") == "reloaded":
@@ -48,12 +63,14 @@ public static class Story
                 case "race_start": Race(at, p, ends.GetValueOrDefault(Raw(p, "race"))); break;
                 case "cup_start": Add(at, $"Started the {Names.Cup(Str(p, "cup") ?? "")}", "", CupDetail(p)); break;
                 case "cup_end": Add(at, $"Finished the {Names.Cup(Str(p, "cup") ?? "")}{(Num(p, "rank") is double cupRank ? " " + Ordinal((int)cupRank) : "")}", Num(p, "rank") is 1 ? "good" : ""); break;
+                case "track_share": Add(at, Str(p, "how") switch { "shared" => "Shared a track", "copied" => "Copied a track link", _ => "Tapped Share on a track" }); break;
                 case "share": Add(at, Str(p, "how") switch { "shared" => "Shared the result", "copied" => "Copied a link to the result", "saved" => "Saved the result’s picture", _ => "Tapped Share and did not send it" }, Str(p, "how") is "shared" or "copied" or "saved" ? "good" : ""); break;
                 case "invite": Add(at, Str(p, "how") is "cancelled" or "menu" ? "Began sending a room link" : "Sent a link to their room", Str(p, "how") == "cancelled" ? "" : "good"); break;
                 case "challenge_open": Add(at, "Opened someone’s shared result"); break;
                 case "room_enter": Add(at, $"{(Str(p, "by") switch { "create" => "Opened", "find" => "Was matched into", _ => "Joined" })} a {(Flag(p, "public") ? "public" : "friends’")} room", "", Num(p, "members") is > 1 and var m ? $"{m:0} people in it" : null); break;
                 case "online_connect": if (p.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.False) Add(at, Flag(p, "racing") ? "Lost the connection in a race" : "Lost the connection", "bad"); break;
                 case "install_open": Add(at, "Opened Get the App"); break;
+                case "install_prompt" when Str(p, "outcome") == "accepted": Add(at, "Accepted the install prompt"); break;
                 case "installed": Add(at, "Installed the game", "good"); break;
                 case "quality_drop": Add(at, $"The picture stepped down to {Str(p, "to")}", "bad"); break;
                 case "gl_lost": Add(at, "The device took the picture away", "bad", "Short of memory"); break;
@@ -77,7 +94,12 @@ public static class Story
             if (online) facts.Add(Num(start, "humans") is > 1 and var people ? $"online with {people - 1:0} other{(people > 2 ? "s" : "")}" : "online");
             else if (trial) facts.Add("Time Trial");
             else if (!humansOnly && Str(start, "level") is { } level) facts.Add(Dimension.ByKey["level"].NameOf(level) + " AI racers");
-            if (!over) { Add(at, $"Left in the middle of a race at {track}", "bad", List(facts, " · "), id); return; }
+            if (!over)
+            {
+                if (progress.TryGetValue(Raw(start, "race"), out var percent)) facts.Add($"Last seen at {percent:0}%");
+                Add(at, $"Left in the middle of a race at {track}", "bad", List(facts, " · "), id);
+                return;
+            }
             if (Num(end, "time") is double time) facts.Add(Clock(time));
             if (Num(end, "rescues") is >= 1 and var falls) facts.Add(falls == 1 ? "1 fall" : $"{falls:0} falls");
             string outcome = Str(end, "outcome") ?? "";

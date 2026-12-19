@@ -14,13 +14,26 @@ public sealed record Moment(string Key, string Label, string Group, string Match
     public static readonly IReadOnlyList<Moment> All =
     [
         new(Arrived, "Arrived", "Arriving", ""),
-        new("front", "Saw the front page", "Arriving", "e.name = 'page'"),
+        new("front", "Saw the front page", "Arriving", "e.name = 'page' AND e.props->>'name' = 'front'"),
+        new("guide", "Saw a track guide", "Arriving", "e.name = 'page' AND e.props->>'name' = 'guide'"),
         new("play", "Pressed Play", "Arriving", "e.name = 'press' AND e.props->>'play' = 'true'"),
         new("loaded", "Saw the game load", "Arriving", "e.name = 'boot'"),
+        // A quick race can start before boot and skips the title and menu.
+        new("ready", "Game loaded or race started", "Arriving", "e.name IN ('boot', 'race_start')"),
+        new("setup", "Reached the menu or a race", "Arriving", "(e.name = 'race_start' OR (e.name = 'screen' AND e.props->>'name' = 'main'))"),
         new("menu", "Reached the main menu", "Arriving", "e.name = 'screen' AND e.props->>'name' = 'main'"),
         new("racers", "Chose a racer", "Setting up", "e.name = 'screen' AND e.props->>'name' = 'racers'"),
         new("tracks", "Chose a track", "Setting up", "e.name = 'screen' AND e.props->>'name' = 'tracks'"),
         new("started", "Started a race", "Racing", "e.name = 'race_start'"),
+        new("quick", "Started a quick race", "Racing", "e.name = 'race_start' AND e.props->>'guide' = 'true'"),
+        new("gridmenu", "Used Main menu on the grid", "Racing", "e.name = 'grid_menu'"),
+        new("again", "Replayed the quick race", "Racing", "e.name = 'race_start' AND e.props->>'action' = 'again'"),
+        new("next", "Took the next track", "Racing", "e.name = 'race_start' AND e.props->>'action' = 'next'"),
+        new("go", "Reached GO", "Racing", "e.name = 'race_progress' AND e.props->>'percent' = '0'"),
+        new("driving", "Drove 5%", "Racing", "e.name = 'race_progress' AND e.props->>'percent' = '5'"),
+        new("quarter", "Drove 25%", "Racing", "e.name = 'race_progress' AND e.props->>'percent' = '25'"),
+        new("half", "Drove 50%", "Racing", "e.name = 'race_progress' AND e.props->>'percent' = '50'"),
+        new("threequarters", "Drove 75%", "Racing", "e.name = 'race_progress' AND e.props->>'percent' = '75'"),
         new("lap", "Finished a lap", "Racing", "e.name = 'lap'"),
         new("finished", "Finished a race", "Racing", "e.name = 'race_end' AND e.props->>'outcome' = 'finished'"),
         new("won", "Won a race", "Racing", "e.name = 'race_end' AND e.props->>'outcome' = 'finished' AND e.props->>'rank' = '1' AND e.props->>'mode' <> 'timetrial'"),
@@ -31,9 +44,15 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new("online", "Opened online play", "Online", "e.name = 'screen' AND e.props->>'name' LIKE 'online%'"),
         new("room", "Got into a room", "Online", "e.name = 'room_enter'"),
         new("raced", "Raced online", "Online", "e.name = 'race_start' AND e.props->>'online' = 'true'"),
-        new("shared", "Shared a result", "Sharing", "e.name = 'share' AND e.props->>'how' IN ('shared', 'copied', 'saved')"),
+        new("shared", "Shared a result", "Sharing", "e.name = 'share' AND e.props->>'how' IN ('shared', 'copied')"),
+        new("saved", "Saved a result picture", "Sharing", "e.name = 'share' AND e.props->>'how' = 'saved'"),
+        new("trackshare", "Shared a track link", "Sharing", "e.name = 'track_share' AND e.props->>'how' IN ('shared', 'copied')"),
         new("invited", "Sent a room link", "Sharing", "e.name = 'invite' AND e.props->>'how' NOT IN ('cancelled', 'menu')"),
-        new("getapp", "Opened Get the App", "Sharing", "e.name = 'install_open'"),
+        new("getapp", "Opened Get the App", "Installing", "e.name = 'install_open'"),
+        new("storelink", "Followed a store link", "Installing", "(e.name = 'store_open' OR (e.name = 'press' AND e.props->>'store' IS NOT NULL))"),
+        new("accepted", "Accepted the install prompt", "Installing", "e.name = 'install_prompt' AND e.props->>'outcome' = 'accepted'"),
+        new("installed", "Browser confirmed installation", "Installing", "e.name = 'installed'"),
+        new("appopen", "Opened the installed game", "Installing", "e.name = 'boot' AND EXISTS (SELECT 1 FROM analytics_visits a WHERE a.id = e.visit_id AND (a.standalone OR a.browser = 'app'))"),
         new(Returned, "Came back another day", "Coming back", ""),
     ];
     public static readonly IReadOnlyDictionary<string, Moment> ByKey = All.ToDictionary(m => m.Key);
@@ -41,8 +60,11 @@ public sealed record Moment(string Key, string Label, string Group, string Match
     /// <summary>Ready-made funnels, for the questions asked most. The last says whether it follows people over time or one visit.</summary>
     public static readonly (string Label, string Steps, bool People)[] Ready =
     [
-        ("First race", "arrived,loaded,menu,started,finished,finished", true),
-        ("From the front page", "front,play,loaded,started,finished", true),
+        ("First race", "arrived,ready,setup,started,finished,finished", true),
+        ("From the front page", "front,play,started,finished,started", false),
+        ("Race progress", "started,go,driving,quarter,half,threequarters,finished", false),
+        ("After a quick start", "quick,finished,started,returned", true),
+        ("From the grid to the menu", "quick,gridmenu,menu,started", false),
         ("Coming back", "arrived,started,finished,returned,returned", true),
         ("Going online", "arrived,menu,online,room,raced", true),
         ("Sharing", "finished,shared,returned", true),
@@ -128,7 +150,7 @@ public sealed partial class Slice
 
     /// <summary>What a visitor is looking at or doing, as a step of a path. A finished race is followed by its results screen, so it needs no step of its own.</summary>
     const string PathKey = """
-        CASE e.name WHEN 'page' THEN 'front' WHEN 'screen' THEN 'screen:' || left(coalesce(e.props->>'name', ''), 40) WHEN 'race_start' THEN 'race' WHEN 'room_enter' THEN 'room'
+        CASE e.name WHEN 'page' THEN CASE e.props->>'name' WHEN 'guide' THEN 'guide' ELSE 'front' END WHEN 'screen' THEN 'screen:' || left(coalesce(e.props->>'name', ''), 40) WHEN 'race_start' THEN 'race' WHEN 'room_enter' THEN 'room'
           WHEN 'race_end' THEN CASE WHEN e.props->>'outcome' IN ('quit', 'restart') THEN 'end:' || (e.props->>'outcome') END
           WHEN 'share' THEN 'share' WHEN 'invite' THEN 'invite' WHEN 'installed' THEN 'installed' END
         """;

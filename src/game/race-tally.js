@@ -1,13 +1,13 @@
 /* What one race tells the tally (src/core/tally.js): a race_start when it begins, a lap as each local player
    completes one, and a race_end with how it went. A race that is neither finished nor left (the tab was closed)
-   has no race_end; its laps say how far it got. The fields are listed in docs/analytics.md. */
-import { track } from '../core/tally.js';
+   has no race_end; its checkpoints and last away event say how far it got. The fields are listed in docs/analytics.md. */
+import { nextRaceNumber, track } from '../core/tally.js';
 import { step } from '../core/flight.js';
 
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 const bump = (map, key) => { if (key != null) map[key] = (map[key] || 0) + 1; };
 const total = (list, key) => list.reduce((n, p) => n + (p[key] || 0), 0);
-let races = 0;   // this visit's races, numbered: a race's start, laps, and end carry the same number
+const checkpoints = [0, .05, .25, .5, .75];   // GO, actually driving, then quarters of the full course
 
 export class RaceTally {
   /** A tally for this race, or null if making one failed: a race never fails to start over its analytics. */
@@ -16,6 +16,7 @@ export class RaceTally {
   constructor(session) {
     const app = session.app, cfg = session.config, race = session.race, net = cfg.net, S = app.save?.settings || {};
     this.session = session; this.over = false;
+    this.checkpoint = 0; this.nextCheck = 0;
     this.frames = 0; this.slow = 0; this.clock = 0; this.pauses = 0;
     this.per = new Map(race.players.map(k => [k, { rescues: 0, walls: 0, tricks: 0, used: {}, hit_by: {}, hit_with: {}, ranks: [] }]));
     const cup = net ? (net.room.rules?.mode === 'cup' ? net.room.rules.cup : null) : app.gp?.cup.id ?? null;
@@ -23,7 +24,7 @@ export class RaceTally {
     // what the player holds: the touch screen, or whichever of keyboard and controller they last used
     const solo = race.players.length === 1, pad = d => (/^(pad|phone|touch)/.exec(d)?.[0] || 'keyboard');
     this.base = {
-      race: ++races, track: cfg.trackId, mode: cfg.mode === 'timetrial' ? 'timetrial' : cup ? 'cup' : 'race', online: !!net,
+      race: nextRaceNumber(), track: cfg.trackId, mode: cfg.mode === 'timetrial' ? 'timetrial' : cup ? 'cup' : 'race', online: !!net,
       cc: cfg.cc || 150, level: cfg.level || 'normal', laps: race.laps, players: race.players.length,
       cup: cup || undefined, cup_race: cup && Number.isInteger(cupRace) ? cupRace + 1 : undefined,
       guide: cfg.quick || undefined,
@@ -35,6 +36,7 @@ export class RaceTally {
     const me = app.online?.you, others = net ? (net.room.members || []).map(m => m.id).filter(id => id && id !== me).slice(0, 7) : undefined;
     track('race_start', {
       ...this.base,
+      action: cfg.quickAction,
       racers: race.players.map(k => k.racer.id), field: race.karts.length,
       humans: net ? race.karts.filter(k => k.isPlayer || k.human).length : race.players.length,
       with: others, host: net ? net.room.host === me : undefined,
@@ -64,10 +66,31 @@ export class RaceTally {
     } catch { /* never the race's problem */ }
   }
 
+  // Match the race summary: the furthest local player represents the screen.
+  distance() {
+    const { race } = this.session;
+    let far = 0;
+    for (const k of race.players) far = Math.max(far, k.raceDistance);
+    return Math.min(1, far / race.distance);
+  }
+
+  snapshot() {
+    if (this.over) return;
+    return { race: this.base.race, phase: this.session.phase, progress: r3(this.distance()), race_time: r1(this.session.race.time) };
+  }
+
   /** One drawn frame of racing, for the frame rate. */
   frame(dt) {
     if (!this.frames++) setTimeout(() => { if (!this.over) step('racing', { track: this.base.track, online: this.base.online || undefined }); });
     this.clock += dt; if (dt > 0.034) this.slow++;
+    // No event per frame. Poll only four times a second, once per milestone even after a rescue.
+    if (this.checkpoint >= checkpoints.length || this.session.race.time < this.nextCheck) return;
+    this.nextCheck = this.session.race.time + .25;
+    const progress = this.distance();
+    while (this.checkpoint < checkpoints.length && progress >= checkpoints[this.checkpoint]) {
+      const percent = checkpoints[this.checkpoint++] * 100;
+      track('race_progress', { race: this.base.race, track: this.base.track, percent, race_time: r1(this.session.race.time) });
+    }
   }
   paused() { this.pauses++; }
 

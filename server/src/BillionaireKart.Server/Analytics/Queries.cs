@@ -40,6 +40,14 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("store", "App from", false, "v.context->>'app_store'", v => v switch { "appstore" => "App Store", "play" => "Google Play", "amazon" => "Amazon Appstore", "steam" => "Steam", "direct" => "A download", "dev" => "A test build", _ => v }, Empty: "Not the app"),
         new("visitor", "New or returning", false, "CASE WHEN v.back THEN 'back' ELSE 'new' END", v => v == "back" ? "Returning" : "New"),
         new("arrived", "Arrived by", false, "v.channel", Channel),
+        new("entry", "First Play link", false, "v.context->'entry'->>'kind'", v => v switch
+        {
+            "racer" => "Racer card", "track" => "Track card", "guide" => "Track guide", "hero" => "Play at the top",
+            "bar" => "Play in the bar", "end" => "Play at the bottom", "friends" => "Race with friends",
+            "find" => "Find a race", "install" => "Add to Home Screen", _ => v,
+        }),
+        new("entrytrack", "Starting track", false, "v.context->'entry'->>'track'", Names.Track, Picture: "tracks"),
+        new("entryracer", "Racer card", false, "v.context->'entry'->>'racer'", Names.Racer, Picture: "portraits"),
         new("from", "Sent by", false, "v.source", Empty: "Nothing said who"),
         new("country", "Country", false, "v.country", v => $"{Countries.Flag(v)} {Countries.Name(v)}", Empty: "Unknown"),
         new("region", "State or region", false, "CASE WHEN v.region IS NOT NULL THEN concat_ws('|', v.region, v.country) END", Countries.Place, Empty: "Not known"),

@@ -343,7 +343,7 @@ function finishInstall() {
       if (storeForDevice) notify();
     }).catch(() => { /* an offline race can still finish */ });
   }
-  if (storeForDevice && navigator.onLine) return { label: storeForDevice.name, sub: storeForDevice.button, act: () => P.openExternal(storeForDevice.url) };
+  if (storeForDevice && navigator.onLine) return { label: storeForDevice.name, sub: storeForDevice.button, act: () => { track('store_open', { on: 'results', store: storeForDevice.id }); P.openExternal(storeForDevice.url); } };
   const kind = installOffer();
   if (!kind) return null;
   if (kind === 'prompt') return { label: 'Install app', sub: 'Play full screen', act: () => promptInstall() };

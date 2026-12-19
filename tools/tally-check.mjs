@@ -8,7 +8,7 @@
 import { registerHooks } from 'node:module';
 
 // every page has its own copy of the trail's module, as it has of the tally's
-registerHooks({ resolve: (spec, context, next) => { const page = /[?]visit=\d+$/.exec(context.parentURL || '')?.[0]; return next(spec === './flight.js' && page ? spec + page : spec, context); } });
+registerHooks({ resolve: (spec, context, next) => { const page = /[?]visit=\d+$/.exec(context.parentURL || '')?.[0]; return next(['./flight.js', '../core/tally.js', '../core/flight.js'].includes(spec) && page ? spec + page : spec, context); } });
 
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
@@ -26,7 +26,7 @@ async function visit({ host = 'localhost:5210', respond = () => 204, brokenStora
   const page = { sent: [], listeners: {}, tick: null, hidden: false };
   const g = globalThis;
   g.window = g;
-  g.location = { host, search, origin: `http://${host}` };
+  g.location = { host, search, pathname: site ? '/' : '/play', hash: '', origin: `http://${host}` };
   g.BKTallyPage = site ? 'site' : undefined;
   g.sessionStorage = { getItem: k => tab.get(k) ?? null, setItem: (k, v) => tab.set(k, String(v)), removeItem: k => tab.delete(k) };
   Object.defineProperty(g, 'performance', { configurable: true, value: { now: () => 0, getEntriesByType: () => [{ type }] } });
@@ -136,7 +136,7 @@ const before = new Map(store);   // the checks after these two go on with the br
   await front.page.pass(15);
   const first = front.page.sent[0];
   ok(first.v.site === true && !first.v.game && first.active === 0 && first.v.nth === 1 && JSON.parse(store.get('billionaire-kart-tally')).visits === 0, 'reading the front page is reported, and does not count as having played');
-  front.track('press', { to: '/play', play: true });
+  front.track('press', { to: '/play?race=bliss-hills&racer=demis&quick=1', play: true, entry: 'racer', racer: 'demis', track: 'bliss-hills' });
   front.page.hidden = true; front.page.listeners.pagehide();   // the request may or may not make it out; the game carries the rest either way
   const game = await visit({ referrer: 'http://localhost:5210/', search: '' });
   game.track('boot', { ms: 900 });
@@ -145,19 +145,59 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(b.v.visit === first.v.visit && b.v.started === first.v.started && b.v.game === true && !b.v.site && b.v.nth === 1, 'the game carries the same visit on, as its first');
   ok(b.v.ref === 'https://news.ycombinator.com/item?id=1' && b.v.utm_campaign === 'launch' && b.v.landing === 'home', 'and still says who sent the visitor to the front page');
   ok([...new Map(all.map(e => [e.s, e.n])).entries()].sort((x, y) => x[0] - y[0]).map(([, name]) => name).join() === 'page,press,away,boot', 'its events carry on the numbering, none lost and none numbered twice');
+  ok(b.v.entry?.kind === 'racer' && b.v.entry.racer === 'demis' && b.v.entry.track === 'bliss-hills', 'the race knows which racer card started it');
   ok(!tab.has('bk-visit'), 'the hand-over is used once');
+  ok(game.nextRaceNumber() === 1, 'this visit starts a first race');
   game.page.hidden = true; game.page.listeners.pagehide();
   const again = await visit({ site: true, referrer: 'https://news.ycombinator.com/item?id=1', search: '?utm_campaign=launch', type: 'back_forward' });
   again.track('page', { name: 'front' }); await again.page.pass(15);
   ok(again.page.sent.at(-1).v.visit === first.v.visit && again.page.sent.at(-1).e.at(-1).s > 4 && JSON.parse(store.get('billionaire-kart-tally')).visits === 1, 'Back to the front page is still the same visit');
+  again.track('press', { play: true, entry: 'track', track: 'davos' });
   again.page.hidden = true; again.page.listeners.pagehide();
+  ok(again.page.sent.at(-1).v.entry.kind === 'racer', 'a second choice does not change which Play link was first');
+  const next = await visit({ referrer: 'http://localhost:5210/', search: '?race=davos&quick=1' });
+  ok(next.nextRaceNumber() === 2, 'a new game page in the visit cannot reuse the first race’s result');
+  next.page.hidden = true; next.page.listeners.pagehide();
   const reload = await visit({ referrer: 'http://localhost:5210/', search: '', type: 'reload' });
   reload.track('boot', {}); await reload.page.pass(15);
-  ok(reload.page.sent.at(-1).v.visit !== first.v.visit && reload.page.sent.at(-1).v.nth === 2, 'loading the game again is a new visit');
+  ok(reload.page.sent.at(-1).v.visit !== first.v.visit && reload.page.sent.at(-1).v.nth === 2 && !reload.page.sent.at(-1).v.entry, 'loading the game again is a new visit');
   reload.page.hidden = true; reload.page.listeners.pagehide(); clock += 3600000;
   const late = await visit({ referrer: 'http://localhost:5210/', search: '' });
   late.track('boot', {}); await late.page.pass(15);
   ok(late.page.sent.at(-1).v.visit !== reload.page.sent.at(-1).v.visit, 'and an hour later it is another, whatever the tab remembers');
+  store.clear(); tab.clear();
+}
+
+// A tap before the site's import completed is counted once on the matching navigation.
+{
+  const search = '?race=davos&quick=1', referrer = 'http://localhost:5210/tracks/davos/';
+  const early = JSON.stringify({ at: clock, page: { name: 'guide' }, press: { play: true, entry: 'guide', track: 'davos', to: '/play' + search } });
+  for (const type of ['navigate', 'reload']) {
+    tab.set('bk-early-play', early);
+    const game = await visit({ referrer, search, type });
+    game.track('boot'); await game.page.pass(15);
+    const b = game.page.sent.at(-1);
+    ok(!tab.has('bk-early-play') && (type === 'navigate' ? b.v.entry?.kind === 'guide' && b.e.map(e => e.n).join() === 'page,press,boot' : !b.v.entry && b.e.length === 1), 'early Play handoff on ' + type);
+    store.clear(); tab.clear();
+  }
+}
+
+// No milestone twice after losing ground, no missing quarters on a slow frame.
+{
+  store.clear(); tab.clear();
+  const { page, whenLeaving } = await visit();
+  const { RaceTally } = await import(`../src/game/race-tally.js?visit=${n}`);
+  const kart = { racer: { id: 'demis' }, raceDistance: 0 };
+  const race = { time: 0, distance: 1000, players: [kart], karts: [kart] };
+  const tally = new RaceTally({ race, app: { input: {}, gfx: {} }, phase: 'racing', config: { quick: true, quickAction: 'entry', trackId: 'bliss-hills' } });
+  whenLeaving(() => tally.snapshot());
+  for (const d of [0, 52, 10, 52, 600, 761, 752]) {
+    kart.raceDistance = d; race.time += .5; tally.frame(.016);
+  }
+  page.hidden = true; page.listeners.pagehide(); await settle();
+  const events = page.sent.flatMap(b => b.e);
+  ok(events[0].p.action === 'entry' && events.filter(e => e.n === 'race_progress').map(e => e.p.percent).join() === '0,5,25,50,75', 'each milestone fires once, even across a rescue or a jump in distance');
+  ok(events.at(-1).p.progress === .752 && events.every(e => e.p.race === 1), 'a tab closed between milestones keeps the actual distance for the same race');
   store.clear(); tab.clear();
 }
 

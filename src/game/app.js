@@ -65,7 +65,7 @@ export class App {
     this.gfx.onStruggle = () => { const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.gfx.qualityName); if (this.save.settings.quality === 'auto' && !quality && i >= 0 && i < order.length - 1) { this.autoQuality = order[i + 1]; this.gfx.scale = 1; this.gfx.applyQuality(this.autoQuality, { live: true }); track('quality_drop', { from: order[i], to: order[i + 1], track: this.session?.config.trackId, attract: this.attract }); } };
     this._describeVisit();
     // what the game was doing each time it left the screen, and the drawing surface being taken away (a phone under memory pressure)
-    whenLeaving(() => this.pad ? { screen: 'pad' } : ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined }));
+    whenLeaving(() => this.pad ? { screen: 'pad' } : ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined, ...this.session?.tally?.snapshot() }));
     watchPicture(this, canvas);
     this.input = new Input();
     this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds); readLayout();
@@ -794,12 +794,12 @@ export class App {
         (this.input.phones?.waiting().length || this.flow.racers.length > 1 || this.flow.racers[0] !== last.players[0].racerId)) {
       this.input.phones?.lineup();
       this.flow.track = trackId;
-      return this._race({ ...last, trackId, grid: undefined, players: this._players() });
+      return this._race({ ...last, trackId, quickAction: 'next', grid: undefined, players: this._players() });
     }
     const field = firstGrid || quickGrid(trackId, this.rng, pickedRacer);
     this.flow = { quick: true, pickedRacer, mode: 'vs', players: 1, devices: ['any'], racers: [field.at(-1)], track: trackId, cc: 150, level: 'easy' };
     this.gp = null;
-    return this._race({ quick: true, guideAssist: true, mode: 'race', trackId, cc: 150, level: 'easy', intro: false,
+    return this._race({ quick: true, quickAction: firstGrid ? 'entry' : 'next', guideAssist: true, mode: 'race', trackId, cc: 150, level: 'easy', intro: false,
       grid: field.slice(0, -1), players: this._players() }, '', !!firstGrid);
   }
 
@@ -986,7 +986,7 @@ export class App {
     this.session?.tally?.end('restart');
     const { autoTrick, smartSteer } = this.save.settings;
     const players = config.players.map(player => ({ ...player, autoTrick, smartSteer: config.guideAssist ?? smartSteer }));
-    this._race({ ...config, players }, this.lastCupLine);
+    this._race({ ...config, players, quickAction: config.quick ? 'again' : undefined }, this.lastCupLine);
   }
   /* Run the finished cup again from race 1: same cup, class, level, racer picks, and rival grid; the
      standings start empty. The recorded result in the save is untouched — a better run replaces it. */

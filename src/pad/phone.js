@@ -50,7 +50,7 @@ export class PadPhone {
       onLink: up => { if (!up && !this.link.closed) { this.lostAt = Date.now(); this._set({ link: 'lost' }); } } });
     const gone = this.gone = new AbortController(), heard = (target, names, fn, o) => { for (const ev of names) target.addEventListener(ev, fn, { ...o, signal: gone.signal }); };
     onWake(() => { if (this.state.link === 'ended') return; P.keepAwake(true); this.link.wake(); }, gone.signal);
-    heard(document, ['visibilitychange'], () => { this.controls?.setVisible(!document.hidden); if (document.hidden) this.frame(true); });
+    heard(document, ['visibilitychange'], () => { this._syncMotion(); this.controls?.setVisible(!document.hidden); if (document.hidden) this.frame(true); });
     // a thumb that lands or lifts goes out at once, not with the next frame
     heard(window, ['pointerdown', 'pointerup', 'pointercancel'], () => setTimeout(() => this.frame()), { passive: true });
     // Safari keeps the screen on only when asked in a press: the page asks as it opens, and again with every one until it may
@@ -127,7 +127,9 @@ export class PadPhone {
     const k = this.kart;
     k.race.frozen = g.phase !== 'race' || !!g.frozen; k.finished = g.phase === 'done'; k.speed = g.ready ? 1 : 0; k.item = g.item || null;
     k.drifting = !!g.drift; k.driftDir = g.drift || 0;
+    const pauseChanged = !!this.state.game.paused !== !!g.paused;
     this._set({ game: g });
+    if (pauseChanged) this._syncMotion();
   }
 
   /* ---------- feeling it ----------
@@ -144,10 +146,12 @@ export class PadPhone {
     this.controls?.setGasLeft(left);
     this.controls?.root.parentElement.classList.toggle('gas-left', left);
   }
+  _syncMotion() { this.input.setMotionActive(!!this.controls && !this.state.game.paused && !document.hidden); }
   drive(root) {
     this.controls?.dispose();
     root?.classList.toggle('gas-left', this.gasLeft);
     this.controls = root && new TouchControls(root, this.input, this.kart, { haptics: this.haptics, keepLabel: true, gasLeft: this.gasLeft, flickReady: () => this.input.motion.enabled && this.input.motion.available });
+    this._syncMotion();
   }
   say(m) { this.link.text({ t: 'say', m }); }
   /** One press, delivered once. */

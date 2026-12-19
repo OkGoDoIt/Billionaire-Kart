@@ -9,9 +9,13 @@ The page at https://billionaire-kart.okgodoit.com/ is a website about the game. 
 | `/?room=`, `/?c=`, `/?track=`, and the game's other links | The game, as before. The list is in `ops/nginx/billionaire-kart.conf`, `Program.cs` (the development server), and the first script in `home.html`. |
 | `/privacy/`, `/support/` | Plain pages, written by hand. The apps and the store listings link to exactly these. Every sentence of the privacy policy has to match what the code does: change them together. |
 
-The front page only knows about the game what the game's own lists say. **After changing a racer, a track, a cup, or an item, run `node tools/gen-home.mjs`** and commit `home.html` and `sitemap.xml`. `tools/home-check.mjs` fails until you do.
+The front page only knows about the game what the game's own lists say. **After changing a racer, a track, a cup, or an item, run `node tools/gen-home.mjs`** and commit `home.html`, `sitemap.xml`, and `llms.txt`. `tools/home-check.mjs` fails until you do.
 
 ## Track grid and motion
+
+The landing page and chat previews use the same lines from `tools/track-copy.mjs`. After editing them, run `node tools/gen-home.mjs` and `node tools/gen-track-pages.mjs`. The game supplies the opening jokes. Extra punchlines stay on the web.
+
+Each track’s Share button sends its own `/t/<id>/` link or copies it when native sharing is unavailable. Regular links go to the driver picker. Keep these redirects out of the sitemap. Only index pages with content of their own. Check the [website media list](site-media.md) when gameplay or artwork changes.
 
 Tracks outside the cups go under **Bonus tracks**, with the gold star and a sky-blue heading. Use the same 16:9 previews and grid as the cups. The mystery box follows the last playable track, beside it when a column is free or below a completed row. It announces more tracks, so it has no play button or race link. When every track belongs to a cup, the section disappears.
 

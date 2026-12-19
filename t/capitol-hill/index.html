@@ -3,29 +3,39 @@
 <head>
 <meta charset="utf-8">
 <title>Billionaire Kart — Capitol Hill Climb</title>
-<meta name="description" content="Three laps: the only term limit in town. Race Capitol Hill Climb in Billionaire Kart: eight egos, one trophy, in your browser.">
+<meta name="description" content="Three laps: the only term limit in town. Watch how fast Congress moves when you put a billionaire behind it.">
 <link rel="canonical" href="https://billionaire-kart.okgodoit.com/t/capitol-hill/">
+<meta property="og:site_name" content="Billionaire Kart">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Billionaire Kart — Capitol Hill Climb">
-<meta property="og:description" content="Three laps: the only term limit in town. Race Capitol Hill Climb in Billionaire Kart: eight egos, one trophy, in your browser.">
+<meta property="og:description" content="Three laps: the only term limit in town. Watch how fast Congress moves when you put a billionaire behind it.">
 <meta property="og:url" content="https://billionaire-kart.okgodoit.com/t/capitol-hill/">
 <meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/tracks/og/capitol-hill.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="A race on Capitol Hill Climb in Billionaire Kart">
 <meta name="twitter:card" content="summary_large_image">
-<meta http-equiv="refresh" content="0; url=/?track=capitol-hill">
+<meta name="twitter:title" content="Billionaire Kart — Capitol Hill Climb">
+<meta name="twitter:description" content="Three laps: the only term limit in town. Watch how fast Congress moves when you put a billionaire behind it.">
+<meta name="twitter:image" content="https://billionaire-kart.okgodoit.com/assets/tracks/og/capitol-hill.jpg">
+<meta name="twitter:image:alt" content="A race on Capitol Hill Climb in Billionaire Kart">
+<noscript><meta http-equiv="refresh" content="0; url=/play?race=capitol-hill"></noscript>
 <script>
-/* Into the race at once, keeping any extra parameters the link carried
-   (engine class, racers, seed...) instead of dropping them on the floor. */
+/* Social apps may append tracking parameters. Only explicit race options
+   should enter the development loop that skips racer selection. */
 (() => {
   const q = new URLSearchParams(location.search);
   q.delete('track');
+  q.delete('race');
+  const configured = ['cc', 'r', 'seed', 'level', 'laps', 'auto', 'fly', 'intro', 'q'].some(key => q.has(key));
+  const target = configured ? '/?track=capitol-hill' : '/play?race=capitol-hill';
   const rest = q.toString();
-  location.replace('/?track=capitol-hill' + (rest ? '&' + rest : '') + location.hash);
+  location.replace(target + (rest ? '&' + rest : '') + location.hash);
 })();
 </script>
 </head>
 <body>
-<p>Racing to <a href="/?track=capitol-hill">Capitol Hill Climb</a>…</p>
+<p>Racing to <a href="/play?race=capitol-hill">Capitol Hill Climb</a>…</p>
 </body>
 </html>

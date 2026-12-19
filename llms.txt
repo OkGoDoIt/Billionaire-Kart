@@ -1,0 +1,23 @@
+# Billionaire Kart
+
+> A free browser kart racer and tech industry parody. Choose from 16 racers and 13 tracks. No account required.
+
+## Game
+
+- [Billionaire Kart](https://billionaire-kart.okgodoit.com/): Game overview, gameplay footage, and ways to play.
+- [Racers](https://billionaire-kart.okgodoit.com/#racers): Fictionalized drivers, karts, and stats.
+- [Courses](https://billionaire-kart.okgodoit.com/#tracks): Track previews by cup and direct race links.
+
+## Player guides
+
+- [How to play](https://billionaire-kart.okgodoit.com/support/#play): Getting started and touch controls.
+- [Items](https://billionaire-kart.okgodoit.com/support/#items): Effects and strategies for every item.
+- [Driving](https://billionaire-kart.okgodoit.com/support/#driving): Drifting and boosts.
+- [Multiplayer](https://billionaire-kart.okgodoit.com/support/#friends): Local and online play.
+- [Controllers](https://billionaire-kart.okgodoit.com/support/#controllers): Phones and gamepads.
+- [Troubleshooting](https://billionaire-kart.okgodoit.com/support/#trouble): Common problems.
+- [Saves and records](https://billionaire-kart.okgodoit.com/support/#progress): Progress and results.
+
+## Optional
+
+- [Privacy](https://billionaire-kart.okgodoit.com/privacy/): Data and retention policy.

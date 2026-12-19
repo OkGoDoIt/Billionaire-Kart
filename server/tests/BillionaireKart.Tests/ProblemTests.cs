@@ -63,6 +63,45 @@ public sealed class ProblemTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_recovery_only_belongs_to_the_previous_loss_of_the_same_kind()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var book = scope.ServiceProvider.GetRequiredService<ProblemBook>();
+        var http = app.Http();
+        http.DefaultRequestHeaders.Add("User-Agent", "Test device");
+        var visit = Guid.NewGuid();
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), build = "aa12345" },
+            e = new object[]
+            {
+                new { s = 1, n = "online_lost", p = new { racing = true, code_no = 1006 } },
+                new { s = 2, n = "gl_lost", p = new { racing = true } },
+                new { s = 3, n = "online_lost", p = new { racing = true, code_no = 1001 } },
+                new { s = 4, n = "gl_back", p = new { ms = 200 } },
+                new { s = 5, n = "online_back", p = new { after = 0.402 } },
+            }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        async Task<ReportRow[]> Reports(int seq)
+        {
+            var id = await db.ProblemReports.Where(r => r.VisitId == visit && r.Seq == seq).Select(r => r.ProblemId).SingleAsync();
+            var detail = Assert.IsType<ProblemDetail>(await book.OneAsync(id, new(7)));
+            return detail.Reports.Where(r => r.VisitId == visit).OrderBy(r => r.Id).ToArray();
+        }
+        var lost = await Reports(1);
+        Assert.Equal(2, lost.Length);
+        Assert.All(lost, r => Assert.False(r.CameBack));
+        Assert.Null(lost[0].ReconnectedAfter);
+        Assert.Contains(("Connected again", "0.402 s later"), Trail.Facts(lost[1]));
+        var picture = Assert.Single(await Reports(2));
+        Assert.True(picture.CameBack);
+        Assert.Null(picture.ReconnectedAfter);
+    }
+
+    [Fact]
     public async Task A_front_page_or_controller_interruption_is_distinct_from_starting_the_game()
     {
         await app.UseSettings();

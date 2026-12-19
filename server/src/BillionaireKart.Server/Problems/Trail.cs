@@ -96,6 +96,8 @@ public static class Trail
         if (Memory("mem") is { Length: > 0 } at) f.Add(("Held at the last step", at));
         if (Memory("most") is { Length: > 0 } most && most != Memory("mem")) f.Add(("At most before that", most));
         if (SocketClose(p) is { } close) f.Add(("WebSocket", close));
+        if (double.TryParse(r.ReconnectedAfter, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 0 and < 1e9)
+            f.Add(("Connected again", seconds == 0 ? "Under a second" : seconds.ToString("0.###", CultureInfo.InvariantCulture) + " s later"));
         if (T(p, "ms") is { } ms) f.Add(("Stood still for", ms + " ms"));
         if (T(p, "again") is { } again) f.Add(("Pressed Reload", again + (again == "1" ? " time" : " times")));
         if (r.CameBack) f.Add(("The picture", "Came back"));

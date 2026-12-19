@@ -79,6 +79,8 @@ public sealed class ReportRow
     public string Props { get; set; } = "{}";
     /// <summary>For a picture that was lost: whether the visit got it back.</summary>
     public bool CameBack { get; set; }
+    /// <summary>For a broken race connection, the time in seconds reported at the next welcome.</summary>
+    public string? ReconnectedAfter { get; set; }
 }
 
 public sealed record ProblemOverview(ProblemState State, string[] Why, VersionRow Now, VersionRow Before, List<VersionRow> Versions, List<ProblemRow> Problems, string? Live);
@@ -101,10 +103,17 @@ public sealed class ProblemBook(KartDb db, SettingsService settings, ReleaseWatc
         // however long ago: the page of one problem is about all of it
         var row = (await RowsAsync(span with { Days = 3650 }, true, id, ct)).FirstOrDefault();
         if (row == null) return null;
+        // Only the next matching event can close a gap. Another loss starts a new one.
+        var kind = Kind(row);
         var reports = await db.Database.SqlQuery<ReportRow>($"""
             SELECT f.id AS "Id", f.visit_id AS "VisitId", f.person AS "Person", f.player_id AS "PlayerId", f.at AS "At", f.received_at AS "ReceivedAt", f.build AS "Build", f.app_version AS "AppVersion", f.edition AS "Edition",
                    f.on_what AS "On", f.device AS "Device", f.model AS "Model", f.system AS "System", f.city AS "City", f.country AS "Country", f.sure AS "Sure", f.track AS "Track", f.online AS "Online", f.in_race AS "InRace", f.message AS "Message", f.stack AS "Stack", f.props::text AS "Props",
-                   EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = f.visit_id AND e.name = 'gl_back' AND e.seq > f.seq) AS "CameBack"
+                   (SELECT e.name = 'gl_back' FROM analytics_events e
+                    WHERE {kind == ProblemKind.Picture} AND e.visit_id = f.visit_id AND e.seq > f.seq
+                      AND e.name IN ('gl_back', 'gl_lost') ORDER BY e.seq LIMIT 1) IS TRUE AS "CameBack",
+                   (SELECT CASE WHEN e.name = 'online_back' THEN e.props->>'after' END FROM analytics_events e
+                    WHERE {kind == ProblemKind.Online} AND e.visit_id = f.visit_id AND e.seq > f.seq
+                      AND e.name IN ('online_back', 'online_lost', 'online_connect') ORDER BY e.seq LIMIT 1) AS "ReconnectedAfter"
             FROM problem_facts f WHERE f.problem_id = {id} AND f.automated = {span.Tests} ORDER BY f.at DESC LIMIT {most}
             """).ToListAsync(ct);
         return new(row, reports);

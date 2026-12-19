@@ -28,13 +28,13 @@ import { Services } from '../platform/services.js';
 import { installBring } from '../ui/bring.js';
 import { keepCup, dropCup, keptCup, cupNow, watchRoom, roomBefore } from './resume.js';
 
+// Cupertino Circuit remains a normal race choice. The Store edition never promotes it in a demo or shortcut.
+export const FEATURED_TRACKS = TRACKS.filter(t => P.edition !== 'store' || t.id !== 'apple-park');
+
 /* The online protocol this build speaks (the same number as PROTO in src/net/conn.js, which is only loaded on demand). */
 const ONLINE_PROTO = 1;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
-/* Inside an app the first title goes on to the main menu by itself this long after it is drawn (App#titleUp). The loading
-   screen takes the first half second to lift, which leaves two to read it. */
-const TITLE_MS = 2500;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class App {
@@ -179,6 +179,7 @@ export class App {
 
   /* ---------- loop ---------- */
   run() {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let last = performance.now();
     const frame = now => {
       // Clamped both ways. The frame clock can step backwards (a GPU process restart, a tab frozen and restored, and the
@@ -188,12 +189,14 @@ export class App {
       const began = performance.now();
       this.inputs = this.input.poll(dt);
       if (this.staging) { /* the next scene is being made (_stage): nothing is drawn until it is whole */ }
+      // Give the TV camera a frame to find the grid before holding the menu backdrop still.
+      else if (this.attract && reduced.matches && this.session.view.time > 0) this.gfx.still();
       else if (this.quiet?.holds()) this.gfx.still();   // behind another window (src/platform/quiet.js)
       else if (this.session) {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
         if (this.blurred && !this.session?.net) this._pauseRacing();
-      } else if (this.showroom && this.menus.screen?.stillBackdrop) this.gfx.still();
+      } else if (this.menus.screen?.stillBackdrop) this.gfx.still();
       else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
@@ -491,14 +494,12 @@ export class App {
   /** The first title will go on by itself: in an app nothing waits for a tap, sound included. Not where a controller or a
       remote drives, whose press says which one it is (a TV, a Steam Deck, a controller that is connected), and not for a
       link, which may have something to ask there. */
-  get titlePasses() { return P.native && !this.titled && !this.pad && !P.openedByLink && ['phone', 'tablet', 'desktop'].includes(P.form) && !this.input.hasPad(); }
-  /** The first title has been drawn (src/main.js). */
-  titleUp() {
-    const title = this.menus.screen;
-    setTimeout(() => {
-      const go = this.titlePasses; this.titled = true;
-      if (title && this.menus.screen === title) title.pass?.(go);   // no screen: a link or a test went straight into a race
-    }, TITLE_MS);
+  get titlePasses() { return P.native && !this.titled && !this.pad && !this.checkingChallenge && !P.openedByLink && ['phone', 'tablet', 'desktop'].includes(P.form) && !this.input.hasPad(); }
+  /** Decide as the start lights lift. A controller or an invitation may have arrived during loading. */
+  titleUp(title) {
+    const go = this.titlePasses;
+    this.titled = true;
+    if (title && this.menus.screen === title) title.pass?.(go);
   }
   _attract(grid, track, prepare) {
     // Release the old grid now. A demo that finishes loading later must not clear controllers
@@ -507,7 +508,8 @@ export class App {
     return this._stage(() => this._attractRace(grid, track), prepare);
   }
   _attractRace(grid, first) {
-    const ready = TRACKS.filter(t => trackReady(t.id)), id = first || ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
+    const ready = FEATURED_TRACKS.filter(t => trackReady(t.id));
+    const id = ready.find(t => t.id === first)?.id || ready[Math.floor(this.rng() * ready.length)].id;
     const session = new RaceSession(this, { staged: true, trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
     this.attract = true;
     return session;
@@ -595,7 +597,12 @@ export class App {
     if (!opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
       await freshFiles(); location.reload(); return;
     }
-    try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
+    try {
+      if (!this.online) {
+        const { Online } = await import('../ui/online.js');
+        this.online ??= new Online(this);   // two taps while the module loads must share one socket
+      }
+    }
     catch {
       if (opts?.addPlayers) {
         // Keep the event and local controls intact if the invitation module
@@ -703,7 +710,7 @@ export class App {
   _cupOf(c, grid) { return { cup: c.cup, tracks: c.tracks, index: c.index, grid, totals: c.totals, places: c.places, order: c.order || null, cc: c.cc, level: c.level }; }
   /** For the icon menus of the apps (shortcuts.state in docs/native/architecture.md): the cup to continue, and the last Time Trial. onShortcuts() is called when either changes. */
   shortcuts() {
-    const c = cupNow(), last = this.save.data.last, t = TRACK_BY_ID[last.trialTrack];
+    const c = cupNow(), last = this.save.data.last, t = FEATURED_TRACKS.find(t => t.id === last.trialTrack);
     return { cup: c && { title: c.title, race: c.race, races: c.races }, track: t ? { id: t.id, name: t.name, best: this.save.bestFor(t.id, trialKey(last.trialCc))?.race ?? null } : null };
   }
   /** A track picked before it has arrived (seconds after the first ever visit's title, on a slow connection): say so,
@@ -841,19 +848,13 @@ export class App {
     this.audio?.event?.('results', cfg.mode === 'timetrial' ? null : mine?.rank);
     this.audio?.music?.('results');
   }
-  /* A Quick Race's one final screen (#243): the showroom podium stands behind the full
-     results table, which wears the podium framing — no separate podium step any more,
-     and no "Full results" detour behind it. */
+  /* The finish uses the menu's kart portraits. Retire the race under the wipe
+     without building another 3D scene behind the opaque results. */
   _raceFinish({ results, track, records }) {
-    const top3 = [...results].sort((a, b) => a.rank - b.rank).slice(0, 3);
-    const mine = results.filter(r => r.isPlayer);
-    const best = mine.length ? Math.min(...mine.map(r => r.rank)) : 1;
     this.menus.close();
     this.transition(() => {
       this._clearScene();
-      this.showroom = new Showroom(this.gfx);
-      this.showroom.setPodium(top3.map(r => r.racer));
-      this.menus.reset('results', { results, gp: null, track, records, best });
+      this.menus.reset('results', { results, gp: null, track, records });
       // Let guests advance only once a late podium wipe can't steal their picker.
       this.online?.finishSolo();
     });
@@ -882,7 +883,6 @@ export class App {
     this.menus.close();
     this.transition(() => {
       this._clearScene();
-      this.showroom = new Showroom(this.gfx); this.showroom.setPodium(standings.slice(0, 3).map(s => s.racer));
       this.menus.reset('cupResults', { cup: g.cup, standings, playerRanks, stars });
       this.audio?.event?.('podium', best);
     });

@@ -13,6 +13,6 @@ export const takeRoom = async () => null;
 export const announceApp = () => {};
 export const onInstallChange = () => () => {};
 export const handleInstallAction = () => false;
-export const autoInstall = () => false;
+export const autoInstall = () => {};
 export const installButton = () => null;
 export const installPanel = () => null;

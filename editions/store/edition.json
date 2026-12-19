@@ -14,6 +14,9 @@
       ["<meta name=\"twitter:card\" content=\"summary_large_image\">\n", ""],
       [" Plays in your browser.\">", "\">"]
     ],
+    "src/content/finish-lines.js": [
+      ["One more thing. Where’s my kart?", "Wait. Where’s my kart?"]
+    ],
     "src/content/handles.js": [
       ["'Macro Doser'", "'Supplement Stack'"]
     ],

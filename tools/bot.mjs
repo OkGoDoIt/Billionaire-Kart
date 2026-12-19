@@ -308,14 +308,30 @@ try {
   if (await screen()) fails.push('pause menu did not close on Resume');
   // let an AI driver finish a shortened race for us
   await page.evaluate(`(async () => { const { AIDriver } = await import('./src/race/ai.js'); const { makeRng } = await import('./src/core/util.js'); const s = BK.session; s.race.laps = 1; s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5))); })()`);
-  // a Quick Race ends on one final screen (#243): the full table under the podium framing,
-  // with the showroom's three-kart podium behind it
+  // A Quick Race ends on one screen (#243). The podium, standings and actions fit together.
   await page.waitForFunction('BK.app.menus.screen?.spec.name === "results"', null, { timeout: CI ? 300000 : 120000 });
   await page.waitForTimeout(1500); await shot('13-results');
   const midRace = await page.evaluate('window.__midRace');
   if (!midRace) fails.push('the race ended without the mid-race shader watch reporting');
   else if (midRace.length) fails.push(`${midRace.length} shader(s) compiled mid-race (${midRace.join(', ')}): each one stalls the frame that first draws it. See "Staying smooth" in docs/track-authoring.md`);
-  if (!(await page.evaluate("!!BK.app.showroom?.podium && BK.app.showroom.slots.length === 3"))) fails.push('quick race finish: the showroom is not showing a three-kart podium');
+  const finish = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.screen-results .res-row')];
+    const karts = [...document.querySelectorAll('.finish-karts img')];
+    const actions = [...document.querySelectorAll('.screen-results .foot .btn:not([hidden])')];
+    const inView = element => {
+      const r = element.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+    };
+    const mine = rows.findIndex(r => r.classList.contains('me'));
+    const podium = mine < 3 && !rows[mine]?.classList.contains('dnf');
+    return rows.length && actions.length && mine >= 0 && [...rows, ...actions, ...karts].every(inView) &&
+      karts.length === (podium ? rows.slice(0, 3).filter(r => !r.classList.contains('dnf')).length : 1) &&
+      karts.every(img => img.naturalWidth);
+  });
+  if (!finish) fails.push('quick race finish: missing podium art, standings, or an action outside the screen');
+  await page.click('.finish-stats');
+  await page.click('.finish-detail .btn');
+  if (await page.$('.finish-detail')) fails.push('race stats did not return to results');
   const res = await page.evaluate('[...document.querySelectorAll(".screen-results .res-row")].map(r => r.textContent.trim().replace(/\\s+/g, " ")).join(" | ")');
   console.log('results:', res);
   // Share without the race server (this bot serves plain files): the phone way, a stand-in share sheet takes the

@@ -395,7 +395,9 @@ export class RaceSession {
     view.update(dt, alpha);
     app.afterUpdate?.(this);
     app.audio?.frame(dt, race, view);
-    if (!this._controlsOnly()) app.gfx.render(dt, frameTime);
+    // The opaque results menu needs no live 3D scene. Keep network and audio updates running.
+    if (this.reported && app.menus.screen?.stillBackdrop) app.gfx.still();
+    else if (!this._controlsOnly()) app.gfx.render(dt, frameTime);
     // Turning a controller still changes the viewport. Do the resize work normally run by render.
     else if (app.gfx.fitStage()) app.gfx.resize();
   }

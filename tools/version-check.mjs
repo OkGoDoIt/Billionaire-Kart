@@ -40,6 +40,7 @@ import { chromium, webkit } from 'playwright';
 import { takeSlot } from './slot.mjs';
 import { siteMaker } from './site-variants.mjs';
 import { build, keep, readList } from './keep-versions.mjs';
+import { checkArchive } from '../apps/apple/scripts/check-archive.mjs';
 
 await takeSlot('version check');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -269,6 +270,8 @@ try {
   const step = msg => console.log(`     ${msg}`);
   let K = A, appFiles = A;
   const N = B;
+  const archive = join(scratch, 'Test.xcarchive');
+  const checkUpload = app => checkArchive(app, archive, BASE + 'healthz');
   if (apple) {
     const list = readList(readFileSync(join(ROOT, 'apps/store-versions.json'), 'utf8'));
     const ios = list.findLast(e => e.store === 'appstore'), mac = list.findLast(e => e.store === 'macappstore');
@@ -282,11 +285,23 @@ try {
     K = frozen(false); appFiles = frozen(true);
     if (K.race === N.race) throw new Error('This case needs a different web race version');
     step(`Apple ${ios.version} at ${ios.commit} with web race ${N.race}`);
+    // TestFlight can deliver the app before its race version has been deployed.
+    for (const product of ['BillionaireKart.app', 'Billionaire Kart.app/Contents/Resources']) {
+      const dir = join(archive, 'Products/Applications', product);
+      mkdirSync(dir, { recursive: true });
+      symlinkSync(appFiles.dir, join(dir, 'Game'));
+    }
+    deploy(K);
+    ok(await serverHas(K.race) && await checkUpload('ios') === K.race, 'the current race can go to TestFlight');
+    deploy(N);
+    ok(await serverHas(N.race) && await checkUpload('mac').then(() => false, e => e.message.includes(K.race)),
+      'a healthy server without the archived race blocks the upload');
   }
   const keptStats = keep(N.dir, K.dir), folder = `/v/${K.race}/`;
   deploy(N);
   const keeps = async (...races) => { for (let n = 0; n < 40; n++) { if (JSON.stringify((await health())?.kept) === JSON.stringify(races)) return true; await new Promise(r => setTimeout(r, 250)); } return false; };
   ok(await serverHas(N.race) && await keeps(K.race), `the site serves ${N.race} and keeps ${K.race}: ${keptStats.files} files, ${keptStats.linked} of them shared, ${Math.round(keptStats.bytes / 1024)} KB more`);
+  if (apple) ok(await checkUpload('mac') === K.race, 'the same archive can go to TestFlight once its race is kept');
 
   /* A store build as the server sees it: the game from its own files at an app's own address, with no way to update them. */
   const APP = 'https://appassets.androidplatform.net', TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', webp: 'image/webp', png: 'image/png', mp3: 'audio/mpeg', woff2: 'font/woff2' };
@@ -305,7 +320,10 @@ try {
     }, [BASE.slice(0, -1), shell]);
     await page.context().grantPermissions(['local-network-access'], { origin: APP }).catch(() => {});   // Chrome asks before a page of a public address talks to this machine
     page.on('console', m => { if (m.type() === 'error') console.log(`     ${name}: ${m.text()}`); });
-    await page.goto(APP + '/'); await enterTitle(page); await screen(page, 'main');
+    // Both a frozen store game with a timed title and a current app reveal Main on their own.
+    await page.goto(APP + '/');
+    await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main' && !document.getElementById('boot'), null, { timeout: 60000 });
+    page.loads = 0;
     await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 20000 });
     await press(page, 'Online');
     return page;

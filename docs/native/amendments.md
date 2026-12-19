@@ -366,9 +366,9 @@ Written on 16 December 2026. The owner asked that the apps stop asking and waiti
 48. **Event `motion.ask {}`** (iPhone and iPad), sent at every `app.ready`: the page may ask for motion now. WebKit lets a page ask
     only while it handles a tap, and counts a message from the app as one (`callAsyncJavaScript`), so flicks and tilt to
     steer work before anybody touches the screen. Seen in the Simulator on iOS 27.0. Without the event the first tap asks, as silently.
-49. **The first title goes on by itself** in an app whose `form` is `phone`, `tablet`, or `desktop`: 2.5 seconds after it is
-    drawn (`App#titleUp`), or at the first tap or press. It waits for a press on a TV and on a Steam Deck, while a controller is
-    connected, and when a link opened the app. Back on the title later, it waits too.
+49. **The start lights reveal the main menu** in a phone, tablet, or desktop app. At the reveal, `App#titleUp` checks
+    for a controller or invitation that arrived during loading. The title still waits for a press on a TV, on a Steam Deck,
+    with a controller, when a link needs a response, and after going Back. The first race can finish loading behind the menu.
 50. **Sound starts with the title** in every app. All four already let a page play without a tap.
 51. **Nothing is paced for a network in a copy on the device** (`mode: 'bundled'`): the tracks that the title does
     without come in together as soon as it is drawn, not 50 ms apart. The iPhone, iPad, and Apple TV apps load the page at once, and look for an

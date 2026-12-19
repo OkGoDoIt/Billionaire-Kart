@@ -7,7 +7,7 @@
      ?go=<place> (src/platform/go.js), ?race=<track>, ?racer=<id>, ?get=app are the links into the game from the website and the apps
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
-import { App } from './game/app.js';
+import { App, FEATURED_TRACKS } from './game/app.js';
 import { RaceSession } from './game/session.js';
 import { preloadFaces } from './models/driver.js';
 import { buildKart } from './models/kart.js';
@@ -61,7 +61,9 @@ if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k =>
 }
 const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
 // the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest).
-const firstTrack = q.get('track') || (toTitle && boot.track) || TRACKS[0].id, firstGrid = toTitle ? makeRng(Date.now() & 0xffff).shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
+// A previous visit can leave a track in storage that this edition only shows when selected.
+const firstTrack = q.get('track') || (toTitle && FEATURED_TRACKS.find(t => t.id === boot.track)?.id) || FEATURED_TRACKS[0].id;
+const firstGrid = toTitle ? makeRng(Date.now() & 0xffff).shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
   document.fonts.load('40px "Luckiest Guy"').catch(() => {}),
   document.fonts.load('600 20px "Fredoka"').catch(() => {}),
@@ -145,10 +147,10 @@ if (q.get('view') === 'kart') {
   app.run();
   boot.done();
 } else {
-  // Starting the menu can let the other tracks arrive before the demo. Keep the one whose picture we show.
-  const cover = P.native && ['phone', 'tablet'].includes(P.form) && TRACKS.find(t => t.id === firstTrack)?.thumb;
-  const preview = cover && gfx.preview(cover);
+  // Keep the opening art behind the menu on a cold GPU. No intervening still of a different track.
+  const preview = P.native && ['phone', 'tablet'].includes(P.form) && gfx.preview('assets/bridge-wide.webp');
   const up = app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
+  const title = app.menus.screen;
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
   if (preview) {
     await Promise.race([up, preview.decode().catch(() => up)]);
@@ -192,5 +194,10 @@ if (q.get('view') === 'kart') {
     if (P.has('shortcuts')) import('./platform/shortcuts.js').then(m => m.startShortcuts(app)).catch(() => {});
   };
   // Lift the loading screen once the title has drawn.
-  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); if (P.native) { app.titleUp(); forApp(); } track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); askApp(); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    boot.done(theRest(), P.native ? () => app.titleUp(title) : null);
+    if (P.native) forApp();
+    track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() });
+    askApp();
+  }));
 }

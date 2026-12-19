@@ -7,6 +7,7 @@ import { TRACK_BY_ID } from '../content/tracks.js';
 import { CUP_BY_ID } from '../content/cups.js';
 import { primaryInput, hasKeyboard, hasTouchScreen, smallScreen } from '../platform/device.js';
 import { keyName } from '../core/keyboard.js';
+import { hasServer } from '../core/server.js';
 import { lineup, seatName, privateNickname, privateRoomName } from '../game/local-names.js';
 import { roomName } from './room-name.js';
 import { handleName, validHandle } from '../content/handles.js';
@@ -295,10 +296,19 @@ export function groupScreen(M, { guest = false } = {}) {
   const change = M.btn('Change racer', () => chooseMember(M, A.online.mine()), {cls:'go',command:'changeRacer'});
   const leave = M.btn('Leave room', () => M.back(), { cls:'small', back:true, command:'leaveRoom' });
   change.hidden = leave.hidden = true;
-  const tools = h('div', { class:'pr-tools' }, race, connectButton(M), guest && screen, guest && watch, guest && leave);
+  const getCode = () => {
+    if (P.multiplayerRestricted || privateRoom(A)) return;
+    retry.hidden = true;
+    if (M.focusEl === retry) M.focus(defaultFocus(), false);
+    status.textContent = 'Getting a room code…';
+    A.goOnline({ addPlayers:el });
+  };
+  const retry = M.btn('Try again', getCode, { cls:'small' });
+  retry.hidden = true;
+  const tools = h('div', { class:'pr-tools' }, race, connectButton(M), guest && screen, guest && watch, guest && leave, retry);
   const footer = h('div', { class: 'foot pr-foot' }, done, guest && change);
   const el = h('div', { class: 'private-screen' }, head, requests, body, tools, status, footer);
-  let active = true, offered = null, nearby, pending, qr;
+  let offered = null, nearby, pending, qr;
   const input = A.input, oldPads = input.onPads;
   if (f.devices[0] === 'any') {
     const initial = input.phones?.ids()[0] || firstInput(A);
@@ -428,6 +438,7 @@ export function groupScreen(M, { guest = false } = {}) {
     }
     if (room && offered !== room.code) {
       closeOffer(); offered = room.code;
+      retry.hidden = true;
       status.textContent = '';
       qr = O.invitation(room);
       Object.assign(qr, O.inviteWays(room.code, qr.share, qr.say));
@@ -480,14 +491,13 @@ export function groupScreen(M, { guest = false } = {}) {
     }
     resize.observe(viewport);
     document.fonts.ready.then(fit);
-    if (!privateRoom(A) && !f.legacyPhones && !P.multiplayerRestricted) {
-      A.checkOnline().then(state => {
-        if (!active || state !== 'ok' || privateRoom(A)) return;
-        status.textContent = 'Getting a room code…';
-        A.goOnline({ addPlayers:el });
-      });
-    }
-  }, onRoom:draw, showCode:() => qr?.setBig(true), onError: msg => { status.textContent = msg; },
+    // Asking for the code already tests connectivity. A second health probe
+    // used to spend five extra seconds and silently give up when offline.
+    if (!f.legacyPhones && hasServer()) getCode();
+  }, onRoom:draw, showCode:() => qr?.setBig(true), onError: msg => {
+    status.textContent = msg;
+    retry.hidden = guest || !!privateRoom(A) || P.multiplayerRestricted;
+  },
   joinKey(d, key) {
     if (!input.keyBinds[d]?.gas.includes(key) || (qr && !qr.big.hidden)) return false;
     // Arrow Up and W can both be accelerators. Navigation wins while reading a long list.
@@ -524,7 +534,7 @@ export function groupScreen(M, { guest = false } = {}) {
   }, onClose() {
     const prior = M.stack.at(-1);
     if (prior?.name === 'privateRoom' && roster.contains(M.focusEl)) prior.seat = M.focusEl.dataset.id;
-    active = false; cancelAnimationFrame(pendingFit); resize.disconnect(); closeOffer(); input.onPads = oldPads;
+    cancelAnimationFrame(pendingFit); resize.disconnect(); closeOffer(); input.onPads = oldPads;
     // Before a code is visible, exiting this panel keeps the event local.
     // A late snapshot must not replace a seat that is already being edited.
     if (A.online?.waitingForGroup === el || (A.online?.openingGroup && !privateRoom(A))) A.online.exit();

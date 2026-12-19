@@ -341,6 +341,12 @@ To do:
 - [x] A privacy policy page, a support page, and a way to delete a player's online data.
 - [ ] Optional: a 1024-pixel icon master. Every app icon is enlarged from `assets/icons/icon-512.png`.
 
+### Before sending a build to TestFlight
+
+Internal testers can receive a build as soon as Apple finishes processing it. Check each iOS and Mac archive against the live server **before uploading**. The server must accept its online protocol and list its race version as current or kept. The website can be on a different commit.
+
+If the race version is missing, let the deploy finish. To keep a build that the site won't serve directly, run `node tools/with-slot.mjs node tools/keep-versions.mjs --add testflight <marketing-version>-<build-number> <archive-commit>` from the repository root, commit `apps/store-versions.json`, and let it deploy. Run the archive check again before uploading.
+
 ### App Store (iPhone and iPad)
 
 Done in code:
@@ -367,8 +373,9 @@ To do:
 xcodegen generate --spec project.yml
 node ../../tools/with-slot.mjs xcodebuild archive -project BillionaireKart.xcodeproj -scheme "Billionaire Kart (App Store)" \
   -destination "generic/platform=iOS" -archivePath build/Store.xcarchive -derivedDataPath build/DerivedData \
-  -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)
-PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive -archivePath build/Store.xcarchive \
+  -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD) && \
+node scripts/check-archive.mjs ios build/Store.xcarchive && \
+node ../../tools/with-slot.mjs env PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive -archivePath build/Store.xcarchive \
   -exportOptionsPlist AppStore/upload.plist -exportPath build/upload -allowProvisioningUpdates
 ```
 
@@ -385,8 +392,9 @@ The same App Store Connect record as the iPhone app, with its own build, screens
 xcodegen generate --spec project.yml
 node ../../tools/with-slot.mjs xcodebuild archive -project BillionaireKart.xcodeproj -scheme "Billionaire Kart (Mac App Store)" \
   -destination "generic/platform=macOS" -archivePath build/StoreMac.xcarchive -derivedDataPath build/DerivedData \
-  -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)
-PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive -archivePath build/StoreMac.xcarchive \
+  -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD) && \
+node scripts/check-archive.mjs mac build/StoreMac.xcarchive && \
+node ../../tools/with-slot.mjs env PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive -archivePath build/StoreMac.xcarchive \
   -exportOptionsPlist AppStore/upload.plist -exportPath build/upload-mac -allowProvisioningUpdates
 ```
 

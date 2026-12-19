@@ -256,7 +256,9 @@ function decorate(ctx) {
           faces.push(start, start + 1, start + 2, start + 1, start + 3, start + 2);
         }
       }
-      const x = ax - nx * 4, z = az - nz * 4, y = track.ground(x, z, -1, hit).y;
+      // The shortcut starts on the road. Plant the first flag farther along the grooves.
+      const t = j === 1 ? 0.5 : 0;
+      const x = ax + (bx - ax) * t - nx * 4, z = az + (bz - az) * t - nz * 4, y = track.ground(x, z, -1, hit).y;
       marks.add('mast', cyl(0.09, 0.13, 3.1, 6), { p: [x, y + 1.5, z] });
       sails.push(x, y + 3.1, z, x, y + 1.8, z, x - 1.65, y + 2.64, z + 0.12);
     }

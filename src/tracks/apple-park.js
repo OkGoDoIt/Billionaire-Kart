@@ -413,7 +413,8 @@ function chapterTurnBoards({ track }, sc) {
     [43.96, 1, solar], [54.79, 1, solar],
   ]) {
     const s = track.sAtCp(cp), i = track.indexAtCp(cp), side = -turn;
-    const lateral = side * ((side > 0 ? track.hwL[i] : track.hwR[i]) + 1.25);
+    // The board faces the approach, so one end swings toward the road.
+    const lateral = side * ((side > 0 ? track.hwL[i] : track.hwR[i]) + 2.9);
     const p = track.pointAt(s, lateral, {}), approach = track.pointAt(s - 27, 0, {});
     const sign = sc.place(board.clone(), p.x, p.z, {
       y: p.y + 0.22, yaw: Math.atan2(approach.x - p.x, approach.z - p.z), scale: 1.17, cast: false,

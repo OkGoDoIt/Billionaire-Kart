@@ -921,7 +921,12 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
   /* ---- 2. the Avenue: the congressional portfolio, on a stock ticker you cannot miss ---- */
   const tickAt = sc.beside(44.15, -1, 29), tickYaw = yawTo(tickAt, roadPt(43.05)), tickY = tickAt.y + 13;   // 29 m out: at 23 its left post stood in the start grandstand (#389)
   const ticker = C.ledPanel(group, 1024, 300, [{ c: [tickAt.x, tickY, tickAt.z], yaw: tickYaw }], 36, 10.5);
-  for (const d of [-12, 12]) pole(tickAt.x + Math.cos(tickYaw) * d - Math.sin(tickYaw) * 0.4, tickAt.z - Math.sin(tickYaw) * d - Math.cos(tickYaw) * 0.4, tickAt.y - 0.5, tickY - 4, 0.45);
+  // The other side of the ticker backs onto the second hairpin, uphill from the Avenue.
+  for (const d of [-12, 9]) {
+    const x = tickAt.x + Math.cos(tickYaw) * d - Math.sin(tickYaw) * 0.4;
+    const z = tickAt.z - Math.sin(tickYaw) * d - Math.cos(tickYaw) * 0.4;
+    pole(x, z, track.terrainHeight(x, z) - 0.5, tickY - 4, 0.45);
+  }
   const TAPE = 'BOUGHT DEFENSE STOCK ▲ DAY BEFORE THE VOTE ▲ SOLD EVERYTHING ▲ DAY BEFORE THE CRASH ▲ STOCK ACT? NEVER HEARD OF IT ▲ DISCLOSURE FILED 2 YEARS LATE ▲ ';
   let tapeW = 0;
   const drawTicker = time => ticker.draw((g, w, h) => {

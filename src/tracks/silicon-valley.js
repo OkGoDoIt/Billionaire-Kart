@@ -921,7 +921,8 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
 
   // ---- extras: the rocket's schedule, and the Ring's rooftop ----
   {
-    const p = { x: ROCKET.x - 26, z: ROCKET.z - 14 }; p.y = track.terrainHeight(p.x, p.z); p.yaw = facing(p, 196, 100);
+    // North of the launch pad, clear of the extra lane around the VC island.
+    const p = { x: ROCKET.x, z: ROCKET.z - 26 }; p.y = track.terrainHeight(p.x, p.z); p.yaw = facing(p, track.px[0], track.pz[0]);
     legs(p, 18, 9);
     const r = sign('mars', 768, 300, (g, w, h) => {
       g.fillStyle = '#1a1d29'; g.fillRect(0, 0, w, h);

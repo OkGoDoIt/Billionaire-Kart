@@ -446,11 +446,10 @@ export default {
       }
     });
 
-    // the dig gantry straddling the road just past the Machine (span/beam
-    // shrunk for the 7 m bore: legs bed into the shell base, as they did at 24)
+    // The dig gantry has 2.2 m feet. Clear the wider side of the bend with both feet.
     const gp = atPos(4.75, 0);
     const gTex = signTex('MIND THE MACHINE', { w: 1150, h: 225, size: 150, bg: '#f7b500', fg: '#1a1d29' });
-    sc.place(T.digGantry(gTex, { span: 16.4, beamY: 7.35 }), gp.x, gp.z, { yaw: gp.yaw + Math.PI, y: gp.y });
+    sc.place(T.digGantry(gTex, { span: 19.5, beamY: 7.35 }), gp.x, gp.z, { yaw: gp.yaw + Math.PI, y: gp.y });
 
     // the loop-the-loop ring at the hairpin apex: visual only, drive through it mid-drift.
     // Sunk 2.5 m for the 7 m bore (#234 item 2): the 18.3 m ring keeps its size, its top
@@ -522,6 +521,12 @@ export default {
         const i = (c.i0 + Math.round(((k + 0.6) / n) * (c.len / track.ds))) % track.N;
         if (track.cp[i] > 3.5 && track.cp[i] < 4.28 && side < 0) continue; // keep the cutter's face clear
         const hx = Math.hypot(track.lx[i], track.lz[i]) || 1, lx = track.lx[i] / hx, lz = track.lz[i] / hx;
+        // Along the open shortcut the arrows stand on the ground, outside the kerb.
+        if (side > 0 && track.cp[i] >= JUNCTION.from && track.cp[i] <= JUNCTION.to) {
+          const p = sc.beside(track.cp[i], side, 1.5);
+          if (!track.def.lake.inside(p.x, p.z)) boards.push(p);
+          continue;
+        }
         const lat = side * ((side > 0 ? track.hwL[i] : track.hwR[i]) - 1.15);
         boards.push({ x: track.px[i] + lx * lat, y: track.py[i] + 0.9, z: track.pz[i] + lz * lat, yaw: Math.atan2(-side * lx, -side * lz) });
       }

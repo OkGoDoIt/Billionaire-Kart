@@ -344,6 +344,13 @@ try {
   await tv.screenshot({ path: join(out, 'results.png') });
   await byPlayer[0].screenshot({ path: join(out, 'results-lead.png') });
   await byPlayer[1].screenshot({ path: join(out, 'results-guest.png') });
+  await tv.locator('.finish-stats').click();
+  ok(await tv.evaluate(() => {
+    const phone = BK.app.input.phones, picture = phone._picture(phone.seat(BK.app.input.assign[0]));
+    return BK.app.menus.cover && picture.nav && picture.phase === 'menu' && !picture.acts && !phone._acts().length;
+  }), 'while Race stats is open, a paired phone can navigate but cannot start a rematch behind it');
+  await tv.locator('.finish-detail .btn').click();
+  ok(await byPlayer[0].sees(/Race again Change track/i), 'closing Race stats restores the rematch choices');
   await byPlayer[1].press('Change racer'); await byPlayer[1].evaluate(() => { document.querySelector('.racer-tile[data-id="satya"]').click(); document.querySelector('.pad .btn.go').click(); });
   ok(await until(tv, () => BK.app.flow.racers[1] === 'satya') && await sleep(300) === undefined && await byPlayer[1].sees(/(1ST|2ND|3RD|\dTH)/i) && await byPlayer[1].evaluate(() => /satya/.test(document.querySelector('.pad-face').src)), 'one that does is back at its place, with the new racer on its card');
   await byPlayer[0].press('Race again');

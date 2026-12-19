@@ -877,15 +877,12 @@ export class Online {
     if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
     const M = this.menus, s = M.screen, name = s?.spec.name;
-    if (!room.public && room.phase === 'lobby' && cs?.tracks && room.last && CUP_BY_ID[room.rules.cup] &&
-      this.standingsSeen !== this.cupKey(room) && (cs.index >= cs.tracks.length - 1 || cs.ended)) {
-      if (this.inRace()) this.toScene(() => this.room && this.route(this.room));
-      else if (name !== 'privateStandings') M.reset('privateStandings');
-      return;
-    }
-    if (room.unified && !room.watching) {
-      const first = prev?.code !== room.code || !!prev.watching;
-      const opening = this.openingGroup;
+    const localRoom = room.unified && !room.watching;
+    const first = prev?.code !== room.code || !!prev.watching;
+    const opening = this.openingGroup;
+    // A rejoining driver may land on the podium first. Restore the seats before
+    // returning there, since Done routes the same room again.
+    if (localRoom) {
       syncLocal(this, room, first);
       // Don't drop pending local joins that follow a create message. A restored
       // roster, on the other hand, can be smaller after a seat expired.
@@ -903,6 +900,14 @@ export class Online {
       }
       this.resumingSeats = false;
       this.rememberDevices();
+    }
+    if (!room.public && room.phase === 'lobby' && cs?.tracks && room.last && CUP_BY_ID[room.rules.cup] &&
+      this.standingsSeen !== this.cupKey(room) && (cs.index >= cs.tracks.length - 1 || cs.ended)) {
+      if (this.inRace()) this.toScene(() => this.room && this.route(this.room));
+      else if (name !== 'privateStandings') M.reset('privateStandings');
+      return;
+    }
+    if (localRoom) {
       // Another player changing their seat shouldn't close a control editor.
       if (!first && prev?.phase === room.phase && ['lobby','results'].includes(room.phase) &&
           M.stack.at(-1)?.name === 'privateInputs' && ['gasPedal','keyboard','pad'].includes(name)) return;

@@ -40,10 +40,10 @@ function outcome(rows, opt) {
   let title = solo ? rank === 1 ? final ? 'Champion!' : 'You win!' : ordinal(rank) + ' place' : hero.name + ' wins!';
   let recap = null, kicker = null;
   if (trialCc) {
-    const diff = trialBest == null ? null : Math.round(hero.time * 1000) - Math.round(trialBest * 1000);
+    const diff = trialBest == null ? null : hero.time - trialBest;
     title = fmtTime(hero.time);
     kicker = diff == null ? 'First finish' : diff < 0 ? 'New personal best' : diff === 0 ? 'Matched your best' : 'Finish time';
-    recap = diff ? [fmtGap(Math.abs(diff)/1000), diff < 0 ? 'faster' : 'off your best'] : ['Time Trial', CLASSES[trialCc].label];
+    recap = diff ? [fmtGap(Math.abs(diff)), diff < 0 ? 'faster' : 'off your best'] : ['Time Trial', CLASSES[trialCc].label];
   } else if (hero.estimated) {
     title = 'DNF';
     recap = [ordinal(rank), 'Didn’t finish'];

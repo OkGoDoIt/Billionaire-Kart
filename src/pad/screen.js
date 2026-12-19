@@ -345,8 +345,8 @@ export class Phones {
       not Change racer, which every phone has of its own). */
   _acts() {
     const screen = this.app.menus.screen, name = screen?.spec.name;
-    if (!['join', 'results', 'cupResults'].includes(name)) return [];
-    return [...screen.el.querySelectorAll('.foot .btn, .pj-foot .go')].filter(b => !b.disabled && !b.matches('.share, .join') && b.textContent !== 'Change racer').slice(0, 2);
+    if (this.app.menus.cover || !['join', 'results', 'cupResults'].includes(name)) return [];
+    return [...screen.el.querySelectorAll('.foot .btn, .pj-foot .go')].filter(b => !b.disabled && !b.closest('[hidden], [inert]') && !b.matches('.share, .join') && b.textContent !== 'Change racer').slice(0, 2);
   }
   /** The phone that leads: Player 1's, or the first one there when Player 1's phone is gone or nobody plays yet. */
   _leads(s) {
@@ -393,6 +393,8 @@ export class Phones {
     }
     g.taken = this.taken(s.device);
     if (g.lead) { const acts = this._acts(); if (acts.length) g.acts = acts.map(b => b.querySelector('.btn-label').textContent); else g.nav = name ? name !== 'join' : !!(r?.net && k?.finished); }
+    // A modal on the results screen owns Back and Confirm until it closes.
+    if (g.lead && A.menus.cover && g.phase === 'done') { g.phase = 'menu'; g.fixed = true; }
     g.start = name === 'join';
     return g;
   }

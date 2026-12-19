@@ -913,9 +913,9 @@ export class Menus {
     if (me) {
       let trial = null, delta = null;
       if (trialCc) {
-        const diff = trialBest == null ? null : Math.round(me.time * 1000) - Math.round(trialBest * 1000);
+        const diff = trialBest == null ? null : me.time - trialBest;
         trial = diff == null ? 'first' : diff < 0 ? 'best' : diff === 0 ? 'matched' : 'slower';
-        if (diff > 0) delta = fmtGap(diff / 1000).replace(' ', '\u00a0');
+        if (diff > 0) delta = fmtGap(diff).replace(' ', '\u00a0');
       }
       buttons.splice(1, 0, ...this.shareButtons({
         racer: me.racer, rank: me.rank, fieldSize: results.length, track, time: me.time, estimated: me.estimated, stats: me.stats,

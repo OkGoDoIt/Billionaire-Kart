@@ -10,4 +10,4 @@ The winners’ circle pairs the podium with the standings and gives the racers s
 
 ## Examples
 
-Compare the same private race [before](../screenshots/private-play/desktop-results.png) and [after](../screenshots/winners-circle/desktop-results.png), or see the [tablet](../screenshots/winners-circle/tablet-results.png). The sample races show [a photo finish](../screenshots/winners-circle/desk.png), [a phone in portrait](../screenshots/winners-circle/phone.png), and [four players in landscape](../screenshots/winners-circle/land8.png).
+Compare the same private race setup [before](../screenshots/private-play/desktop-results.png) and [after](../screenshots/winners-circle/desktop-results.png), or see the [tablet](../screenshots/winners-circle/tablet-results.png). The sample races show [a photo finish](../screenshots/winners-circle/desk.png), [a phone in portrait](../screenshots/winners-circle/phone.png), and [four players in landscape](../screenshots/winners-circle/land8.png).

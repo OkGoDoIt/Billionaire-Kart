@@ -950,8 +950,39 @@ async function deviceCases() {
     await clean(c, 'device copy online');
   }
   {
-    // A slow session and then a silent socket. The original deadline also covers a second tap while loading.
-    const c = await open({ shell: device(), route: fakes({ hello: 'silent', firstSessionMs: 6000 }) });
+    // A stalled first import may finish after timeout or after leaving for a local race.
+    let release;
+    const delayed = new Promise(resolve => { release = resolve; });
+    const c = await open({ shell: device(), route: async ctx => {
+      await ctx.clock.install();
+      await fakes()(ctx);
+      await ctx.route('**/src/ui/online.js', async route => { await delayed; await route.continue(); });
+    } });
+    const { page } = c;
+    await toMain(page);
+    await page.evaluate(() => { BK.app.goOnline(); });
+    await page.clock.fastForward(10100);
+    ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'main' && BK.app.note && !BK.app.online),
+      'a stalled Online import ends with a notice on the playable main menu');
+    await page.evaluate(() => { BK.app.goOnline(); BK.app.menus.open('options'); });
+    release();
+    await page.evaluate(() => import('/src/ui/online.js').then(() => {}));
+    ok(await page.evaluate(() => !__socks.length && BK.app.menus.screen.spec.name === 'options'),
+      'a late module never steals a screen or opens a socket');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => BK.app.goOnline());
+    ok(await state(page, 'ready'), 'the next tap connects after a delayed import');
+    await clean(c, 'stalled Online import');
+  }
+  {
+    // A slow first visit and then a silent socket. The deadline includes screen assets and a second tap.
+    const c = await open({ shell: device(), route: async ctx => {
+      await fakes({ hello: 'silent', firstSessionMs: 3000 })(ctx);
+      await ctx.route('**/styles/online.css', async route => {
+        await ctx.clock.fastForward(3000);
+        await route.continue();
+      });
+    } });
     const { page } = c;
     const hello = i => page.waitForFunction(i => __socks[i]?.sent[0]?.t === 'hello', i);
     const welcome = i => page.evaluate(i => __socks[i].onmessage({ data: JSON.stringify({ t: 'welcome', you: '00000000-0000-0000-0000-000000000001', now: 0 }) }), i);

@@ -33,7 +33,7 @@ import { connecting, signalMark } from './connecting.js';
 import { startFriends } from '../platform/go.js';
 import { roomTitle, tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
-import { roomOf, screenIn, howIn, api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
+import { roomOf, screenIn, howIn, api, CONNECT_MS, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
 
@@ -47,7 +47,7 @@ const SETTINGS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="cu
 const KEYS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online server', CHECK_CONNECTION = 'Check your connection and try again.';
 const NO_CODE = 'No room code. The server missed the start.';
-const CONNECT_MS = 10000, LOST_MS = 30000, ASK_MS = 10000;   // the whole way in, a lost connection, any other request
+const LOST_MS = 30000, ASK_MS = 10000;   // a lost connection, any other request
 const NBSP = '\u00a0';
 const STANDS_MS = 2500;         // how long a choice just made stands against room messages that do not have it yet
 const LATE_MS = 8000;           // the time to pick a track is nearly up
@@ -192,7 +192,7 @@ export class Online {
   }
 
   /** From the main menu (or a ?room= link): the hub, connecting first. */
-  async enter({ room: code = null, watch = null, go = null, party = null, back = false, how = null, askNearby = null, screen = null } = {}) {
+  async enter({ room: code = null, watch = null, go = null, party = null, back = false, how = null, askNearby = null, screen = null } = {}, started = performance.now()) {
     how ||= howIn(new URLSearchParams(location.search)) || 'link';
     this.hint = code && (screen || screenIn(new URLSearchParams(location.search)));
     this.pendingAsk = askNearby;
@@ -209,9 +209,9 @@ export class Online {
     this.back = back;          // back to a room after the game was started again: it may have closed meanwhile
     this.party = party;        // Apple's Games app began it: every friend who comes with it gets the same room
     this.orFind = !!code && go === 'find';   // back to a race with strangers: if it has gone meanwhile, any other will do
+    if (!this.conn && this.state !== 'connecting') this.connect(started);
     this.show('online');
     if (this.conn?.ready) this._carryOn();
-    else if (!this.conn && this.state !== 'connecting') this.connect();
   }
   /** Once connected: into the room, or the race, that was asked for. True if there was one. */
   _carryOn() {
@@ -232,12 +232,12 @@ export class Online {
     return !!(code || go);
   }
 
-  openGroup(el) {
+  openGroup(el, started) {
     if (this.openingGroup || this.waitingForGroup) return;
     this.waitingForGroup = el;
     if (this.state === 'connecting') return;
-    if (!this.conn) return this.connect();
-    this._startDeadline('socket');   // reuse a live or reconnecting socket
+    if (!this.conn) return this.connect(started);
+    this._startDeadline('socket', started);   // reuse a live or reconnecting socket
     if (this.conn.ready) this._createGroup();
   }
   // A paired controller owns its name. Changing it on the phone updates
@@ -299,22 +299,24 @@ export class Online {
   switchToWatch() { this.watch(this.room.code); }
 
   // One budget for the session, modules, and socket retries. Players also needs a room code to finish.
-  _startDeadline(stage) {
+  _startDeadline(stage, started = performance.now()) {
     const attempt = this.attempt;
-    this.connectAt = performance.now();
+    this.connectAt = started;
     this.connectStage = stage;
     clearTimeout(this.welcomeTimer);
-    this.welcomeTimer = setTimeout(() => this.unreachable(attempt, 'failed', this.connectStage + '_timeout'), CONNECT_MS);
+    const remaining = Math.max(1, Math.ceil(started + CONNECT_MS - performance.now()));
+    this.welcomeTimer = setTimeout(() => this.unreachable(attempt, 'failed', this.connectStage + '_timeout'), remaining);
+    return remaining;
   }
 
-  async connect() {
+  async connect(started) {
     if (P.multiplayerRestricted) return;
     const attempt = ++this.attempt;
     this.state = 'connecting';
-    this._startDeadline('session');
+    const remaining = this._startDeadline('session', started);
     this.refreshHub();
     try {
-      const me = await openSession(CONNECT_MS);
+      const me = await openSession(remaining);
       if (attempt !== this.attempt) return;
       this.me = me;
       rememberPublic(this.app.save, me.handle);

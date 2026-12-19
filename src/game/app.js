@@ -19,7 +19,7 @@ import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving, share, bindStatistics, controller } from '../core/tally.js';
 import { step } from '../core/flight.js';
 import { watchPicture, watchOnline } from './troubles.js';
-import { hasServer, api, goQuery, freshFiles, lastMove, keptAt, roomOf, screenIn } from '../core/server.js';
+import { hasServer, api, CONNECT_MS, goQuery, freshFiles, lastMove, keptAt, roomOf, screenIn } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { smallScreen, hasKeyboard } from '../platform/device.js';
@@ -597,40 +597,62 @@ export class App {
     if (!opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
       await freshFiles(); location.reload(); return;
     }
+    // Import and CSS can stall on a first visit. The same tap owns the
+    // deadline through welcome. A late import must never reopen a menu.
+    const from = this.menus.screen, pending = this.openingOnline;
+    const started = pending && pending.from === from ? pending.started : performance.now();
+    const remaining = () => Math.max(1, Math.ceil(started + CONNECT_MS - performance.now()));
+    const request = this.openingOnline = { from, started };
+    const stale = () => this.openingOnline !== request || this.menus.screen !== from || (P.multiplayerRestricted && !opts?.controller);
+    let timeout, hint, clearHint;
+    const expired = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new DOMException('Online', 'TimeoutError')), remaining());
+    });
+    if (!opts?.addPlayers) hint = setTimeout(() => {
+      if (!stale()) clearHint = this.menuNotice('Calling the race server…');
+    }, 500);
     try {
       if (!this.online) {
-        const { Online } = await import('../ui/online.js');
-        this.online ??= new Online(this);   // two taps while the module loads must share one socket
+        const { Online } = await Promise.race([import('../ui/online.js'), expired]);
+        if (stale()) return;
+        this.online = new Online(this);
       }
-    }
-    catch {
+      if (!opts?.addPlayers) await Promise.race([this.online.css, expired]);
+      if (stale()) return;
+    } catch (err) {
+      if (stale()) return;
+      if (err.name === 'TimeoutError') {
+        track('online_connect', { ok:false, was:'connecting', why:'modules_timeout', ms:Math.round(performance.now() - started) });
+      }
       if (opts?.addPlayers) {
-        // Keep the event and local controls intact if the invitation module
-        // becomes unreachable after the online check.
-        const screen = this.menus.screen;
-        if (screen?.el === opts.addPlayers) screen.onError?.('No room code available. You can still race here.');
+        if (from?.el === opts.addPlayers) from.onError?.('No room code. The server missed the start.');
         return;
       }
+      if (err.name === 'TimeoutError') { this.menuNotice('Can’t connect. Give it another spin.'); return; }
       if (keptAt) { location.replace('/' + goQuery({ go: 'menu' })); return; }   // a kept version with no way online is no use: back to the game as it is now
-      const say = text => { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = text; };
       // the server answers, so the file is there but does not fit this page, open since before a deploy: move to the
       // version the site serves now and carry on, once, as Online#_old does
-      const h = P.mode !== 'bundled' && await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null), race = h?.race || 'files';
-      if (!h?.ok || lastMove.get() === race) { lastMove.set(null); say('Can’t reach the online server.'); return; }
-      say('Updating the game…');
-      lastMove.set(race); await freshFiles(); location.replace(location.pathname + goQuery(opts)); return;
+      const h = P.mode !== 'bundled' && await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(Math.min(5000, remaining())) }).then(r => r.json()).catch(() => null), race = h?.race || 'files';
+      if (stale()) return;
+      if (!h?.ok || lastMove.get() === race) { lastMove.set(null); this.menuNotice('Can’t connect. Give it another spin.'); return; }
+      this.menuNotice('Updating the game…');
+      lastMove.set(race); await freshFiles();
+      if (!stale()) location.replace(location.pathname + goQuery(opts));
+      return;
+    } finally {
+      clearTimeout(timeout); clearTimeout(hint); clearHint?.();
+      if (this.openingOnline === request) this.openingOnline = null;
     }
     if (opts?.addPlayers) {
-      if (this.menus.screen?.el === opts.addPlayers) this.online.openGroup(opts.addPlayers);
+      if (this.menus.screen?.el === opts.addPlayers) this.online.openGroup(opts.addPlayers, started);
       return;
     }
     if (opts?.controller) {
       // Reuse the code keypad and camera without entering a room or opening a race connection.
-      await this.online.css;
       if (this.menus.screen?.spec.name === 'phoneOptions') this.menus.open('onlineJoin', { controller: true });
       return;
     }
-    this.online.enter(opts);
+    this.online.enter(opts, started);
   }
 
   /* ---------- showroom ---------- */

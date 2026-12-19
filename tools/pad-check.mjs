@@ -339,7 +339,11 @@ try {
   });
   await race(4, 1); await racing(); await finish();
   ok(await on('results', 15000) && await byPlayer[0].sees(/Race again Change track/i) && await byPlayer[1].sees(/(1ST|2ND|3RD|\dTH).*Player 1 is choosing the next race.*Change racer/i), 'the race ends: every phone shows its place, Player 1 has Race again and Change track, and the others can change racer');
+  // The server can send the places to the phones while the TV is still under the checkered wipe.
+  await tv.waitForFunction(() => !BK.app.wipe.active && document.querySelector('.finish .res-row.me'));
   await tv.screenshot({ path: join(out, 'results.png') });
+  await byPlayer[0].screenshot({ path: join(out, 'results-lead.png') });
+  await byPlayer[1].screenshot({ path: join(out, 'results-guest.png') });
   await byPlayer[1].press('Change racer'); await byPlayer[1].evaluate(() => { document.querySelector('.racer-tile[data-id="satya"]').click(); document.querySelector('.pad .btn.go').click(); });
   ok(await until(tv, () => BK.app.flow.racers[1] === 'satya') && await sleep(300) === undefined && await byPlayer[1].sees(/(1ST|2ND|3RD|\dTH)/i) && await byPlayer[1].evaluate(() => /satya/.test(document.querySelector('.pad-face').src)), 'one that does is back at its place, with the new racer on its card');
   await byPlayer[0].press('Race again');

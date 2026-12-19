@@ -5,6 +5,7 @@
 
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
+import { finishScreen } from './results.js';
 import { colors as COLORS } from './players.js';
 import { h, hex, LEVELS, CC_LIST, icon, sectionTitle, engineCard, selected } from './menus.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
@@ -148,13 +149,7 @@ export class Online {
     this.pill = null; this.banner = null; this.note = null;
     this.localDevices = new Map();
     this.menus.s_privateScreens = () => screenChoices(this);
-    this.menus.s_privateStandings = () => {
-      const el = h('div'), standings = h('div', { style:'display:contents' });
-      const done = () => this.route(this.room);
-      el.append(standings);
-      this.drawStandings(this.room, standings, done);
-      return {el, onBack: () => { standings.querySelector('.go')?.click(); return false; }};
-    };
+    this.menus.s_privateStandings = () => this.cupFinish(this.room);
     this.near = new Nearby(this);   // friends' rooms on this network
     this.gone = new Map();     // members who dropped or left this room: id -> 'left', 'dropped', or the timer that will say so
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.inRace()) this.app.session.net.rest(); });
@@ -882,8 +877,8 @@ export class Online {
     if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
     const M = this.menus, s = M.screen, name = s?.spec.name;
-    if (room.unified && room.phase === 'lobby' && cs?.tracks && room.last && !this.standingsSeen &&
-      (cs.index >= cs.tracks.length - 1 || cs.ended)) {
+    if (!room.public && room.phase === 'lobby' && cs?.tracks && room.last && CUP_BY_ID[room.rules.cup] &&
+      this.standingsSeen !== this.cupKey(room) && (cs.index >= cs.tracks.length - 1 || cs.ended)) {
       if (this.inRace()) this.toScene(() => this.room && this.route(this.room));
       else if (name !== 'privateStandings') M.reset('privateStandings');
       return;
@@ -1790,24 +1785,25 @@ export class Online {
     return { ways, offWays };
   }
 
-  drawStandings(r, standings, dismiss) {
-    const M = this.menus, code = r.code;
-      // a cup that just ended: its final standings over the room, until the player is done with them
-      const cs = r.cupState, cup = CUP_BY_ID[r.rules.cup], key = cs && Array.isArray(cs.tracks) && r.last && `${code}:${cs.tracks.join()}:${r.last.trackId}`;
-      if (key && cup && (cs.index >= cs.tracks.length - 1 || cs.ended) && this.standingsSeen !== key) {
-        if (!standings.firstChild) {
-          const totals = cs.totals || {}, rows = cupOrder(totals, cs.places || {}).map(id => [id, totals[id]]);   // ties on countback; a server without places sorts on points alone
-          const humans = new Map(listOf(r.last.results).filter(x => x.member).map(x => [x.racer, x.member]));
-          const done = M.btn('Done', () => { this.standingsSeen = key; standings.replaceChildren(); if (dismiss) { dismiss(); return; } M.focus(M.screen.el.querySelector('[data-f]:not(.back):not(:disabled)'), false); }, { cls: 'small go', def: true });
-          standings.replaceChildren(h('div', { class: 'panel ol-standings' }, h('h3', {}, `${cup.name} · Final standings`),
-            cs.ended && h('p', { class: 'ol-line' }, `Ended after race ${cs.index + 1} of ${cs.tracks.length}. Everyone else left.`),
-            h('div', { class: 'res-table final' }, rows.map(([id, pts], i) => { const racer = RACER_BY_ID[id], who = humans.get(id);
-              const tag = r.unified ? driverTag(this, r, r.members.find(m => m.id === who)) : who === this.you ? 'you' : '';
-              return h('div', { class: 'res-row' + (tag ? ' me' : ''), style: `--d:${i * 50}ms;--rc:${hex(racer?.color || 0xffffff)}` + (who ? `;--pc:${this.colorOf(who, r)}` : '') }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: racer?.portrait, alt: '' }), h('span', { class: 'res-name' }, who ? this.nameOf(who, r) : racer?.name || id, who && h('small', {}, (racer?.name || id) + (tag ? ' (' + tag + ')' : ''))), h('span', { class: 'res-total' }, String(pts))); })),
-            h('div', { class: 'foot' }, done)));
-          if (standings.isConnected) M.focus(done, false);
-        }
-      } else standings.replaceChildren();
+  cupKey(room) {
+    return `${room.code}:${room.cupState.tracks.join()}:${room.last.trackId}`;
+  }
+
+  // Keep the final standings up until Done, even as the room reconnects.
+  cupFinish(room) {
+    const cs = room.cupState, totals = cs.totals || {}, key = this.cupKey(room);
+    const humans = new Map(listOf(room.last.results).filter(r => r.member).map(r => [r.racer, r.member]));
+    const results = cupOrder(totals, cs.places || {}).map((id, i) => {
+      const racer = RACER_BY_ID[id], who = humans.get(id);
+      const tag = room.unified ? driverTag(this, room, room.members.find(m => m.id === who)) : !room.watching && who === this.you ? 'You' : '';
+      return { racer, rank:i + 1, points:totals[id], places:cs.places?.[id], name:who ? this.nameOf(who, room) : racer?.name || id,
+        alias:who && racer?.name, tag, isPlayer:!!tag, color:this.colorOf(who, room) };
+    });
+    const done = this.menus.btn('Done', () => { this.standingsSeen = key; this.route(this.room); }, { cls:'go', def:true });
+    const ended = cs.ended && ['Everyone else left', `Ended after race ${cs.index + 1} of ${cs.tracks.length}`];
+    const screen = finishScreen(this.menus, { results, final:true, online:true, cup:CUP_BY_ID[room.rules.cup],
+      track:TRACK_BY_ID[room.last.trackId], ended, buttons:[done] });
+    return { ...screen, onBack:() => { done.click(); return false; } };
   }
 
   s_onlineRoom() {
@@ -1834,7 +1830,6 @@ export class Online {
     const rulesBtn = M.btn('Change rules', () => M.open('onlineRules'), { cls: 'small', command: 'rules' });
     const foot = h('div', { class: 'foot ol-foot' });
     const start = M.btn('Start', () => this.conn.send({ t: 'start' }), { cls: 'go', command: 'start' }), startLabel = start.querySelector('.btn-label');
-    const standings = h('div', { style: 'display:contents' });
     const tip = this.raceTip();
     let footShown;   // the line in place of Start, null for Start itself
     const update = r => {
@@ -1858,13 +1853,11 @@ export class Online {
       // (never while the player types their name)
       const typing = document.activeElement?.tagName === 'INPUT' && members.contains(document.activeElement);
       if (!typing && (M.focusEl?.disabled || (M.focusEl && (!M.focusEl.isConnected || M.focusEl.offsetParent === null) && M.focusEl !== big))) M.focus(M.screen?.el.querySelector('[data-f]:not(.back):not(:disabled)'), false);
-      this.drawStandings(r, standings);
     };
     const head = M.header('Race with Friends', 'Scan to join as a racer. Up to eight can race.');
     this.placePill(head);
     head.append(display.button);
     const el = h('div', {}, head,
-      standings,
       grid, h('div', { class: 'ol-spare' }, tip.el),
       h('div', { class: 'ol-bottom' }, h('div', { class: 'ol-rules-line' }, rules, rulesBtn), foot), big);
     update(room);
@@ -2224,14 +2217,9 @@ export class Online {
         : !room.watching && r.member && r.member === this.you ? 'you' : '';
       const me = !!tag;
       const name = racer?.name || r.racer, who = r.member ? this.nameOf(r.member, room) : 'AI', [first, second] = r.member && !pub ? [who, name] : [name, who];   // friends by their own name first
-      const time = r.estimated || r.time == null ? h('span', { class: 'res-time dnf' }, h('b', {}, 'DNF')) : h('span', { class: 'res-time' }, fmtTime(r.time));
       const delta = pub && r.member && r.before != null && r.after != null ? r.after - r.before : null;
-      return h('div', { class: 'res-row' + (me ? ' me' : '') + (r.estimated ? ' dnf' : ''), style: `--d:${i * 70}ms;--rc:${hex(racer?.color || 0xffffff)}` + (me || room.unified && r.member ? `;--pc:${this.colorOf(r.member, room)}` : '') },
-        h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: racer?.portrait, alt: '' }),
-        h('span', { class: 'res-name' }, first, h('small', {}, second + (tag ? ' (' + tag + ')' : ''))),
-        time,
-        inCup && h('span', { class: 'res-pts' }, `+${r.points}`), inCup && h('span', { class: 'res-total' }, String(cs.totals?.[r.racer] ?? r.points)),
-        pub && h('span', { class: 'ol-delta' + (delta > 0 ? ' up' : delta < 0 ? ' down' : '') }, delta == null ? '' : fmtMoneyChange(delta)));
+      return { ...r, racer, name:first, alias:second, tag, isPlayer:me, color:this.colorOf(r.member, room),
+        estimated:r.estimated || r.time == null, delta, change:delta == null ? '' : fmtMoneyChange(delta) };
     });
     const mine = !room.watching && results.find(r => r.member === this.you);
     let card = null;
@@ -2270,14 +2258,14 @@ export class Online {
     };
     const tick = () => { const r = this.room; if (!nextSub.hidden) nextSub.textContent = !this.bye && r?.phase === 'results' && r.until ? clockText(r.until - this.now()) : ''; };
     const timer = setInterval(tick, 250);
-    const panel = h('div', { class: 'panel results ol-res' + (card ? ' with-card' : '') },
-      h('h1', {}, track?.name || ''), room.watching && !inCup && h('p', { class: 'res-sub' }, 'Watching · Stay for the next race'), inCup && h('p', { class: 'res-sub' }, `${CUP_BY_ID[room.rules.cup]?.name || 'Cup'} · Race ${cs.index + 1} of ${cs.tracks.length}`),
-      h('div', { class: 'ol-res-body' }, card, h('div', { class: 'res-table ol-table' + (inCup ? ' cup' : '') + (pub ? ' pub' : '') }, rows)),
-      h('div', { class: 'foot' }, next, display.button, leave)), el = h('div', { class: 'screen-results' }, panel);
+    const screen = finishScreen(M, { results:rows, track, online:true, pub, watching:room.watching, card,
+      cup:CUP_BY_ID[room.rules.cup], gp:inCup && { index:cs.index, count:cs.tracks.length, totals:cs.totals },
+      buttons:[next, display.button, leave] });
+    const { el, panel } = screen;
     const finish = room.unified && !room.watching ? privateFinish(this,panel,leave,next) : null;
     const refresh = r => { if (finish) finish(r); else update(r); };
     refresh(room); this.placeNote(panel);
-    return { el, noteAt: panel, onRoom: refresh, onError: msg => { nextLabel.textContent = msg; }, onClose: () => clearInterval(timer), onBack: () => false };
+    return { ...screen, noteAt: panel, onRoom: refresh, onError: msg => { nextLabel.textContent = msg; }, onClose: () => { clearInterval(timer); screen.onClose(); }, onBack: () => false };
   }
 
   /** Rich List: everyone who has raced in public, by valuation, or by this week's gain. */

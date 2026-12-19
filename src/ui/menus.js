@@ -13,7 +13,7 @@ import { installButton, installPanel, onInstallChange, autoInstall, ROOM_RE } fr
 import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/keyboard.js';
 import { trialKey } from '../core/save.js';
 import { fmtTime, fmtGap, ordinalSuffix } from '../core/util.js';
-import { SPEED_UNIT, speedShown } from '../core/units.js';
+import { finishScreen } from './results.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track, sharing } from '../core/tally.js';
 import { newCode } from '../core/links.js';
@@ -89,8 +89,6 @@ const touchHere = () => P.display.using !== 'external' && (P.native ? hasTouchSc
 /* Cup art: a gold, silver, or bronze trophy for a podium finish, and a three-star rating. */
 const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', src: `assets/ui/trophy-${['gold', 'silver', 'bronze'][rank - 1]}.webp`, alt: '' }) : null;
 const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
-/* The larger of the two areas a panel leaves free: beside it (landscape) or above it (portrait). The 3D scene is framed there. */
-const freeRect = (panel, { width: W, height: H }) => { const r = panel.getBoundingClientRect(); return r.left * H >= W * r.top ? { left: 0, top: 0, width: r.left, height: H } : { left: 0, top: 0, width: W, height: r.top }; };
 const LEVELS = [['easy', 'KartGPT Mini', 'Rivals cruise, sit on their items, and stay on the main road.'], ['normal', 'KartGPT Pro', 'Rivals race hard, use their items well, and know a shortcut or two.'], ['hard', 'KartGPT AGI', 'Rivals drive the perfect line, take every shortcut, and fire items the moment they land.']];
 const CC_LIST = [50, 100, 150, 200];
 // One set of line icons for mode buttons and section headings. All labels remain text.
@@ -163,16 +161,6 @@ export function engineCard(cc, onclick, description = null) {
     h('span', { class: 'gears', 'aria-hidden': 'true' }, CC_LIST.map(n => h('i', { class: n <= cc ? 'lit' : '' }))));
 }
 const STAT_LABELS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];
-
-/* Player names, on the results and the standings: each is set a little smaller where it would not fit beside what
-   is there already. It is never cut. Run when the layout is settled. */
-function fitNames(root) {
-  const fit = (el, room) => { el.style.fontSize = ''; const { width } = el.getBoundingClientRect(), left = room(); if (width > left && left > 0) el.style.fontSize = Math.floor(parseFloat(getComputedStyle(el).fontSize) * left / width * 98) / 100 + 'px'; };
-  for (const em of root.querySelectorAll('.res-name em')) fit(em, () => em.parentElement.getBoundingClientRect().right - em.getBoundingClientRect().left);
-  const head = root.querySelector('.panel.results h1'), ink = document.createRange();
-  if (head) ink.selectNodeContents(head);
-  for (const b of root.querySelectorAll('.badges .badge')) fit(b, () => { const h = ink.getBoundingClientRect(), q = b.getBoundingClientRect(); return h.bottom <= q.top || h.top >= q.bottom ? Infinity : q.right - h.right - parseFloat(getComputedStyle(head).fontSize) / 2; });
-}
 
 /* The results screen's record callouts, as saved (App._finishRace): with several players racing, each names who set it.
    One player's new best time covers their best lap too. */
@@ -407,7 +395,7 @@ export class Menus {
         const code = sends && p?.url ? newCode() : null, how = p ? await act(p, b, code) : failed ? 'failed' : 'preparing';
         track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, code: code || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
         if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
-          clearTimeout(b.t); if (!b.style.width) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
+          clearTimeout(b.t); if (!b.style.width && !b.closest('.finish')) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
           b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; }, how === 'preparing' ? 1200 : 2600);
         }
       });
@@ -911,50 +899,9 @@ export class Menus {
   challengeRaced(vs) { if (vs) track('challenge_result', { id: this.app.flow.challenge.id, beat: !!vs.beat }); }
 
   /* ---------- results ---------- */
-  s_results({ results, gp, track, records, best, trialCc, trialBest }) {
+  s_results({ results, gp, track, records, trialCc, trialBest }) {
     const A = this.app;
-    // One final screen (#243): a single race's finish wears the podium framing — the place
-    // headline and trophy — over this same full table, instead of a separate podium step
-    // with the table behind a button. GP races and time trials keep the plain header.
-    const head = best == null ? null : best === 1 ? 'You win!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
-    const rows = results.map((r, i) => {
-      const total = gp ? gp.totals[r.racer.id] : null;
-      // A kart classified on an estimate never crossed the line: the cell says DNF and labels the
-      // estimate as one, instead of dressing a guess up as a finish time (#144). A finisher's cell
-      // carries their best lap under the total (#143).
-      const lapsDone = r.kart.lapTimes.length;
-      const time = r.estimated
-        ? h('span', { class: 'res-time dnf' }, h('b', {}, 'DNF'), h('small', { class: 'res-best' }, `${lapsDone ? `${lapsDone} lap${lapsDone > 1 ? 's' : ''} done` : 'on lap 1'} · est. ${fmtTime(r.time)}`))
-        : h('span', { class: 'res-time' }, fmtTime(r.time), isFinite(r.bestLap) && h('small', { class: 'res-best' }, `Best lap ${fmtTime(r.bestLap)}`));
-      return h('div', { class: 'res-row' + (r.isPlayer ? ' me' : '') + (r.estimated ? ' dnf' : ''), style: `--d:${i * 70}ms;--rc:${hex(r.racer.color)}` + (r.isPlayer ? `;--pc:${PLAYER_COLORS[r.playerIndex]}` : '') },
-        h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: r.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, r.racer.name, r.isPlayer && h('em', {}, humans.length > 1 ? A.playerName(r.playerIndex) || `P${r.playerIndex + 1}` : 'You')),
-        time, gp && h('span', { class: 'res-pts' }, `+${r.points}`), gp && h('span', { class: 'res-total' }, String(total)));
-    });
-    // Show each stat once, with a column per player in split-screen order.
-    const stats = [
-      ['Hostile takeovers', 'hitsGiven'], ['Lawsuits weathered', 'hitsTaken'], ['Drifts', 'drifts'],
-      ['Boosts', 'boosts'], ['Overtakes', 'overtakes'], [`Top speed (${SPEED_UNIT})`, 'topSpeed'], ['Coins banked', 'coins'],
-    ];
-    const comparison = humans.length > 1 && h('table', { class: 'comparison' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Race stats'), humans.map(r =>
-        h('th', { scope: 'col', style: `--pc:${PLAYER_COLORS[r.playerIndex]}` }, `P${r.playerIndex + 1}`)))),
-      h('tbody', {}, stats.map(([label, key]) => h('tr', {}, h('th', { scope: 'row' }, label),
-        humans.map(r => {
-          const n = r.stats?.[key] || 0;
-          return h('td', {}, key === 'topSpeed' ? speedShown(n) : n);
-        })))));
-    let strip;
-    if (humans.length === 1) {
-      const s = humans[0].stats || {}, parts = [];
-      if (s.hitsGiven) parts.push(`Hostile takeovers: ${s.hitsGiven} served`);
-      if (s.hitsTaken) parts.push(`Lawsuits weathered: ${s.hitsTaken}`);
-      parts.push(`Drifts: ${s.drifts || 0}`, `Boosts: ${s.boosts || 0}`);
-      if (s.overtakes) parts.push(`Overtakes: ${s.overtakes}`);
-      parts.push(`Top speed: ${speedShown(s.topSpeed || 0)} ${SPEED_UNIT}`, `Coins banked: ${s.coins || 0}`);
-      strip = h('div', { class: 'res-strip' },
-        h('b', {}, 'Your race in numbers'), h('span', {}, parts.join(' · ')));
-    }
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
     const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu(), { command: 'main' });
     const buttons = gp
@@ -1006,59 +953,21 @@ export class Menus {
       if (!waiting && this.focusEl === together) this.focus(next, false);
     } : undefined;
     onWaiting?.();
-    const many = buttons.length > 5 ? ' five six' : buttons.length > 4 ? ' five' : '';
     // racing a friend's challenge: how this run did against it
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
     const vsLine = vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text);
     if (vs?.beat) A.services?.challengeBeaten();
     this.challengeRaced(vs);
-    if (trialCc) {
-      const run = humans[0], laps = run.kart.lapTimes;
-      const difference = trialBest == null ? null : Math.round(run.time * 1000) - Math.round(trialBest * 1000);
-      const improved = difference < 0;
-      const delta = difference == null ? null : difference === 0 ? 'Matched your best' :
-        `${fmtGap(Math.abs(difference) / 1000)} ${improved ? 'faster' : 'off your best'}`;
-      const quickest = track.lapNames ? -1 : laps.indexOf(Math.min(...laps));
-      return { leaveBy, el: h('div', {}, h('div', { class: 'panel results trial-results' },
-        h('p', { class: 'trial-class' }, `Time Trial · ${CLASSES[trialCc].label}`),
-        h('h1', {}, track.name),
-        h('div', { class: 'trial-finish' }, h('div', {}, h('span', { class: 'trial-caption' }, improved ? 'New personal best' : trialBest == null ? 'First finish' : 'Finish time'), h('strong', {}, fmtTime(run.time))),
-          delta && h('div', { class: 'trial-compare' }, h('b', { class: improved ? 'faster' : '' }, delta), difference !== 0 && h('span', {}, `${improved ? 'Previous best' : 'Personal best'} ${fmtTime(trialBest)}`))),
-        h('ol', { class: 'trial-laps' }, laps.map((lap, i) => h('li', { class: i === quickest ? 'fastest' : '' },
-          h('span', {}, track.lapNames?.[i] ?? `Lap ${i + 1}`), h('b', {}, fmtTime(lap)), i === quickest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap')))),
-        trialBoards(this, track, trialCc), vsLine, strip, h('div', { class: 'foot' + many }, buttons))) };
-    }
-    // A close finish is about the two karts that actually crossed. Estimates can't make a photo finish.
-    const measured = results.filter(r => !r.estimated);
-    let photo = null;
-    for (let i = 1; i < measured.length; i++) {
-      const ahead = measured[i - 1], behind = measured[i], gap = behind.time - ahead.time;
-      if ((ahead.isPlayer || behind.isPlayer) && gap >= 0 && gap <= 0.30 && (!photo || gap < photo.gap)) photo = { ahead, behind, gap };
-    }
-    const el = h('div', {}, h('div', { class: 'panel results' + (head ? ' podium' : '') },
-      head
-        ? h('div', { class: 'cupres-head' }, trophyImg(best), h('div', {}, h('h1', {}, head), h('p', { class: 'res-sub' }, track.name)))
-        : h('h1', {}, track.name),
-      gp && h('p', { class: 'res-sub' }, `Race ${gp.index + 1} of ${gp.count}`),
-      recordBadges(records, i => A.playerName(i)),
-      !gp && vsLine,
-      h('div', { class: 'res-table' + (gp ? ' gp' : '') }, rows),
-      comparison || (strip && h('div', { class: 'res-strips' }, strip)),
-      // The winner's and last finisher's lines stay in one piece.
-      photo ? h('p', { class: 'res-photo' }, h('b', {}, 'Photo finish'), ` ${photo.ahead.racer.name} edged ${photo.behind.racer.name} by ${fmtGap(photo.gap)}`) :
-      humans.length < 3 && h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),
-        results.length > 2 && h('span', {}, h('b', {}, results[results.length - 1].racer.name + ': '), `“${results[results.length - 1].racer.barks.lose}”`)),
-      h('div', { class: privateResult ? 'foot pr-results' : 'foot' + many }, buttons)));
+    if (trialCc) buttons.push(trialBoards(this, track, trialCc));
+    const screen = finishScreen(this, { results, gp, track, trialCc, trialBest, records, vsLine, buttons:buttons.filter(Boolean),
+      cup:A.gp?.cup, badges:!trialCc && recordBadges(records, i => A.playerName(i)), phones:!!A.input.phones, waiting:together && !together.hidden });
+    const { el } = screen;
     const onRoom = privateResult ? r => {
       refreshPeople(this,el);
       buttons[2].hidden = multiScreen(r);
     } : undefined;
     if (onRoom && privateRoom(A)) onRoom(A.online.room);
-    // With the podium framing, the showroom's three-kart podium stands behind this screen,
-    // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
-    return head
-      ? { el, leaveBy, onRoom, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } }
-      : { el, leaveBy, onRoom, onWaiting, onLayout: () => fitNames(el) };
+    return { ...screen, leaveBy, onRoom, onWaiting };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
@@ -1071,16 +980,12 @@ export class Menus {
     const replay = this.btn('Replay cup', () => A.online?.friendsWaiting() ? A.online.playTogether() : A.restartCup(), { def: true, command: 'replayCup' });
     const onWaiting = () => { replay.querySelector('.btn-label').textContent = A.online?.friendsWaiting() ? 'Race together' : 'Replay cup'; };
     onWaiting();
-    const called = s => A.playerName(A.flow.racers.indexOf(s.racer.id));   // who raced as this one
-    const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
-    const el = h('div', {}, h('div', { class: 'panel cupres' },
-      h('div', { class: 'cupres-head' }, trophyImg(best), h('div', {}, h('h1', {}, head), h('p', { class: 'res-sub' }, cup.name), best === 1 && starRow(stars))),
-      vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text),
-      h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name, s.isPlayer && called(s) && h('em', {}, called(s))), h('span', { class: 'res-total' }, String(s.points))))),
-      // four equal exits: after a whole cup, no one of them is the obvious next step
-      // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
-      h('div', { class: 'foot' + (share?.length > 2 ? ' five six' : share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, replay, share, this.btn('Change racer', () => A.backToRacers(), { command: 'racers' }), leave)));
-    return { el, onWaiting, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } };
+    replay.classList.add('go');
+    const results = standings.map((r,i) => ({ ...r, rank:i + 1, playerIndex:A.flow.racers.indexOf(r.racer.id), places:A.gp?.places?.[r.racer.id] }));
+    const screen = finishScreen(this, { results, final:true, cup, track:TRACK_BY_ID[cupTracks(cup).at(-1)], stars:best === 1 && starRow(stars),
+      vsLine:vs && h('p', { class:'res-vs' + (vs.beat ? ' beat' : '') }, vs.text),
+      buttons:[replay, ...(share || []), this.btn('Change racer', () => A.backToRacers(), { command:'racers' }), leave] });
+    return { ...screen, onWaiting, leaveBy:{ button:leave, ask:true } };
   }
 
   /* ---------- options ---------- */

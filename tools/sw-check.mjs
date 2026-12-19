@@ -58,7 +58,7 @@ for (const dir of ['portraits', 'faces', 'items', 'ui', 'tracks']) {
   for (const file of await readdir(join(ROOT, 'assets', dir))) if (file.endsWith('.webp')) art.push(`assets/${dir}/${file}`);
 }
 const manifest = JSON.stringify({ files: Object.fromEntries(art.map(path => [path, ['fixture', 1]])) });
-let replacement = false, disconnected = false, rootBundleReads = 0;
+let replacement = false, disconnected = false, gateway = false, rootBundleReads = 0;
 const KEPT = 'v/aaaaaaaaaaaaaa/', asked = [];
 const HARNESS = `<!doctype html><meta charset="utf-8"><title>sw-check</title>
 <style>html,body{margin:0;height:100%;background:#111}img{width:100%;height:100%;object-fit:cover;display:block}
@@ -95,6 +95,9 @@ const server = http.createServer(async (req, res) => {
   if (path === '/neighbor/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<title>Sibling app</title>'); return; }
   // The root scope mirrors production, the nested one the previous site.
   const relative = path.startsWith(PREFIX) ? path.slice(PREFIX.length) : path.slice(1);
+  if (gateway && ['src/main.js', 'src/absent.js'].includes(relative)) {
+    res.writeHead(502, { 'Content-Type': 'text/html' }); res.end('gateway'); return;
+  }
   if (path === PREFIX + 'sw.js') {
     res.writeHead(200, { 'Content-Type': 'text/javascript' });
     res.end("const __BK_BUILD__ = 'fixture';\n" + await readFile(join(ROOT, 'sw.js'), 'utf8')); return;
@@ -176,6 +179,19 @@ try {
   await first.goto(GAME, { waitUntil: 'load', timeout: 90000 });
   await first.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.endsWith('/Billionaire-Kart/sw.js'), null, { timeout: 45000 });
   await verify(first, GAME);
+  gateway = true;
+  const recovered = await first.evaluate(async () => {
+    const code = await fetch('src/main.js', { cache: 'reload' }), miss = await fetch('src/absent.js');
+    return code.ok && code.headers.get('content-type') === 'text/javascript' && miss.status === 502;
+  });
+  gateway = false;
+  check('a temporary gateway error uses only an exact installed module and preserves errors on misses', recovered);
+  const worker = ctx.serviceWorkers().find(w => w.url().endsWith(PREFIX + 'sw.js'));
+  await worker.evaluate(() => { caches.open = async () => { throw new Error('storage unavailable'); }; });
+  try {
+    check('network code and art still load when Cache Storage becomes unavailable', await first.evaluate(async () =>
+      (await fetch('src/main.js')).ok && (await fetch('assets/backdrops/datacenter-dash.webp')).ok));
+  } finally { await worker.evaluate(() => { delete caches.open; }); }
   const isolation = await first.evaluate(async () => {
     const cache = await caches.open('billionaire-kart:' + new URL('./', location.href).href);
     const read = async (name, url) => (await (await caches.open(name)).match(url))?.text();

@@ -62,7 +62,18 @@ export class App {
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);
     this.gfx = new Gfx(canvas, { quality: q });
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
-    this.gfx.onStruggle = () => { const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.gfx.qualityName); if (this.save.settings.quality === 'auto' && !quality && i >= 0 && i < order.length - 1) { this.autoQuality = order[i + 1]; this.gfx.scale = 1; this.gfx.applyQuality(this.autoQuality, { live: true }); track('quality_drop', { from: order[i], to: order[i + 1], track: this.session?.config.trackId, attract: this.attract }); } };
+    this.gfx.onStruggle = () => {
+      if (this.save.settings.quality !== 'auto' || quality) return;
+      const from = this.gfx.qualityName, to = { ultra: 'high', high: 'medium', medium: 'low' }[from];
+      if (!to) return;
+      // A busy menu or showroom can shed work without deciding the quality
+      // of every race to come. Remember any earlier drop earned while driving.
+      if (this.attract || !this.session) this.menuQuality = to;
+      else this.autoQuality = to;
+      this.gfx.scale = 1;
+      this.gfx.applyQuality(to, { live: true });
+      track('quality_drop', { from, to, track: this.session?.config.trackId, attract: this.attract });
+    };
     this._describeVisit();
     // what the game was doing each time it left the screen, and the drawing surface being taken away (a phone under memory pressure)
     whenLeaving(() => this.pad ? { screen: 'pad' } : ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined, ...this.session?.tally?.snapshot() }));
@@ -270,7 +281,8 @@ export class App {
 
   applySettings(initial = false) {
     const S = this.save.settings;
-    const want = S.quality === 'auto' ? (this.autoQuality || detectQuality()) : S.quality;
+    if (S.quality !== 'auto') this.menuQuality = null;
+    const want = S.quality === 'auto' ? (this.menuQuality || this.autoQuality || detectQuality()) : S.quality;
     if (!initial && want !== this.gfx.qualityName) this.gfx.applyQuality(want);
     this.input.setPadBindings(S.padBinds, S.padSteer);
     if (this.session?.touch) {
@@ -556,7 +568,7 @@ export class App {
       scenes at once, and a whole race made in one go, took more memory than an iPhone gives a page. Nothing is drawn
       meanwhile, so it belongs under the wipe, which stays until this resolves: to the session, or to null when something
       else has taken the stage. */
-  async _stage(build, prepare) {
+  async _stage(build, prepare, { demo = false } = {}) {
     this._clearScene();
     if (this._racing && this.online?.room?.phase === 'race' && this.online.room.race) watchOnline(this.online);
     const turn = this.staging = {};
@@ -565,6 +577,12 @@ export class App {
       if (release) await Promise.all([release.then(() => breath(50)), prepare]);
       else if (prepare) await prepare;
       if (this.staging !== turn) return null;
+      // Restore under the wipe, before either a local or an online race
+      // builds its scenery and warms its shaders. A new demo stays cheap.
+      if (!demo && this.menuQuality) {
+        this.menuQuality = null;
+        if (this.save.settings.quality === 'auto') this.gfx.startRaceQuality(this.autoQuality || detectQuality());
+      }
       const session = this.session = build();
       if (!session) return null;
       await breath();
@@ -608,7 +626,7 @@ export class App {
       this._motionStart(true);
     }
     this.input.assign = [];
-    return this._stage(() => this._attractRace(grid, track), prepare);
+    return this._stage(() => this._attractRace(grid, track), prepare, { demo: true });
   }
   _attractRace(grid, first) {
     const ready = FEATURED_TRACKS.filter(t => trackReady(t.id));

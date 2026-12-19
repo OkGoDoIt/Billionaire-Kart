@@ -222,9 +222,9 @@ export class Gfx {
       });
     });
     canvas.addEventListener('webglcontextrestored', () => this._restored());
-    this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
+    this.time = 0; this._vsync = 16.7;
     this._beat = 0; this._early = 0;   // see beat()
-    this._jitter = 0; this._fullFt = 0; this._fullAt = 0;   // how steady the frames are, and the frame time when the picture was last whole
+    this._resetScale();
     this.post = { blur: 0, lines: 0, edge: 0, edgeColor: new THREE.Color(1, 0.2, 0.3), flash: 0, flashColor: new THREE.Color(1, 1, 1), vignette: 0.26, sat: 1.18, contrast: 1.08 };
 
     // lights (configured by setSky)
@@ -305,6 +305,16 @@ export class Gfx {
   get pace() { return { frame: this._ft, beat: this._vsync }; }
   /** Finish a tier change that was made live. For when the screen is covered: a race is about to be built. */
   settle() { if (this.built !== this.q) this.applyQuality(this.qualityName); }
+
+  // Keep the display's measured cadence and thermal limits. Only the
+  // previous scene's rendering costs and failed scale changes are stale.
+  _resetScale() {
+    this.scale = 1; this._ft = this._beat || 16; this._work = 0; this._scaleCooldown = 2;
+    this._slowT = 0; this._raisedAgo = 99; this._bounces = 0;
+    this._jitter = 0; this._fullFt = 0; this._fullAt = 0;
+  }
+
+  startRaceQuality(name) { this._resetScale(); this.applyQuality(name); }
 
   resize() {
     this._stillDrawn = 0;   // the canvas may have been cleared: see still()

@@ -1,5 +1,4 @@
 using System.Net.WebSockets;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -13,8 +12,8 @@ namespace BillionaireKart.Tests;
 /// <summary>One app for the whole run, on a fresh database of its own, with timers made tiny through the settings service.</summary>
 public sealed class TestApp : IAsyncLifetime
 {
-    /// <summary>Named after this checkout's folder, so that two worktrees can run the tests at once. Dropped at the end.</summary>
-    public static readonly string Database = "billionaire_kart_test_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(AppContext.BaseDirectory)))[..8];
+    /// <summary>Each test process owns its database, including concurrent runs from the same checkout.</summary>
+    public static readonly string Database = $"billionaire_kart_test_{Guid.NewGuid():N}";
     /// <summary>BK_TEST_PG names the database server (CI: "Host=localhost;Username=postgres;Password=postgres"); a developer machine needs nothing.</summary>
     static readonly string Server = Environment.GetEnvironmentVariable("BK_TEST_PG") is { Length: > 0 } s ? s.TrimEnd(';') : "Host=localhost";
     public static readonly string ConnectionString = $"{Server};Database={Database}";
@@ -47,7 +46,6 @@ public sealed class TestApp : IAsyncLifetime
         await using (var conn = new NpgsqlConnection($"{Server};Database=postgres"))
         {
             await conn.OpenAsync();
-            await Drop(conn);
             await using var create = new NpgsqlCommand($"CREATE DATABASE {Database}", conn);
             await create.ExecuteNonQueryAsync();
         }
@@ -58,10 +56,10 @@ public sealed class TestApp : IAsyncLifetime
         BillionaireKart.Server.Web.NewPlayerLimit.PerWindow = 10_000;
         BillionaireKart.Server.Rooms.RaceVersion.Every = TimeSpan.FromMilliseconds(50);
         // databases dated far ahead, so the server opens them and never goes looking for newer ones
-        var cities = Directory.CreateTempSubdirectory("bk-cities-").FullName;
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "cities-test.mmdb"), Path.Combine(cities, "cities-2099-12.mmdb"));
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "networks-test.mmdb"), Path.Combine(cities, "networks-2099-12.mmdb"));
-        Environment.SetEnvironmentVariable("Kart__CityDirectory", cities);
+        var cities = SiteRoot.CreateSubdirectory("cities");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "cities-test.mmdb"), Path.Combine(cities.FullName, "cities-2099-12.mmdb"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "networks-test.mmdb"), Path.Combine(cities.FullName, "networks-2099-12.mmdb"));
+        Environment.SetEnvironmentVariable("Kart__CityDirectory", cities.FullName);
         // Development: migrates on start and allows plain-http cookies.
         Factory = new WebApplicationFactory<Program>();
         _ = Factory.Server;

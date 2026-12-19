@@ -92,6 +92,15 @@ try {
     await page.evaluate('BK.app.menus.back()'); await page.waitForTimeout(350); await expect('main', 'back from ' + name);
   }
   // Quick Race
+  // A slow background demo must not permanently demote Auto for real
+  // races. Use the normal menu path, including the showroom in between.
+  const demo = await page.evaluate(() => {
+    const { app, gfx } = BK, before = gfx.qualityName;
+    if (!app.attract || before === 'low') return null;
+    gfx.onStruggle();
+    return { before, after: gfx.qualityName };
+  });
+  if (demo && demo.after === demo.before) fails.push('Auto did not shed work in the menu demo');
   if (mobile) await page.locator('.main-nav .btn.c2').tap(); else { await key('ArrowDown'); await key('Enter'); }
   // A race starts as solo. Opening the invitation is always a deliberate choice.
   await page.waitForTimeout(900); await expect('racers', 'one player'); await shot('04-racers');
@@ -131,6 +140,8 @@ try {
     }
   }
   await page.waitForFunction('BK.race && !BK.app.attract', null, { timeout: 20000 });
+  if (demo && !await page.evaluate(q => BK.gfx.qualityName === q && BK.gfx.built === BK.gfx.q, demo.before))
+    fails.push('the menu demo lowered the quality of a playable race');
   await page.waitForTimeout(1500); await shot('08-intro');
   // skip the flyover, hand the kart to the autopilot, shorten to one lap
   if (mobile) {

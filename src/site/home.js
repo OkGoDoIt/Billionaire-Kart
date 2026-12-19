@@ -4,12 +4,12 @@ import { STORES, device } from './stores.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
 import { handleName } from '../content/handles.js';
 import { fmtTime } from '../core/util.js';
-import { connectRaces, warm } from './warm.js';
+import { aimToPlay, connectRaces, warm } from './warm.js';
 
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
 const hover = matchMedia('(hover: hover)');
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !!navigator.connection?.saveData;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !!navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType);
 
 /* Who sent this visitor: the game's own statistics would otherwise see every visit come from this page (src/core/tally.js). */
 try {
@@ -138,7 +138,7 @@ function heroFilm() {
 /* ---------- the game, fetched ahead of time ---------- */
 /** Once the page is in and its film is moving, or at once when someone reaches for a way into the game. */
 function ahead() {
-  for (const type of ['pointerover', 'touchstart', 'focusin']) document.addEventListener(type, e => { if (e.target.closest?.('a[href^="play"]')) warm(); }, { passive: true });
+  for (const type of ['pointerover', 'touchstart', 'focusin']) document.addEventListener(type, e => { if (e.target.closest?.('a[href^="play"]')) aimToPlay(); }, { passive: true });
   // everything warm() asks for gives way to what the page itself still needs, so it need not wait for the whole page
   const v = $('.hero-film video');
   if (v && !v.paused && v.readyState > 2) warm(); else v?.addEventListener('playing', () => warm(), { once: true });

@@ -67,6 +67,8 @@ A visit's referrer and campaign tags would stop at the front page, so `src/site/
 
 While someone looks at the page, `src/site/warm.js` fetches the game's startup files, so Play now opens sooner. They are only fetched, not run, and not at all for someone who asked their browser to save data. The list is the game's own (`offline-shell.js`). The title shows one track picked at random: the page picks it and leaves it in `sessionStorage` (`bk-next-track`) for `index.html`.
 
+The game’s full-size loading picture waits for a focus, hover, or press on a game link. A course guide preloads the selected track’s own panorama when it has one. Leave the original splash in the offline game.
+
 ## Stores
 
 `src/site/stores.js` is the one place for store links. A store with no `url` does not show. The one that suits the visitor's device comes first.
@@ -76,6 +78,8 @@ While someone looks at the page, `src/site/warm.js` fetches the game's startup f
 The films and track stills in `assets/site/` come from the game. In `tools/site-media.mjs`, the autopilot drives, and the clock is stepped a frame at a time so the film is smooth. `SHOTS` in that file says which race and which seconds. `scout` and `views` find new ones, `karts` cuts out each racer's kart, and `og` makes the link preview.
 
 The closing picture (`assets/site/bridge.webp`) and panorama (`assets/bridge-wide.webp`) are the two Golden Gate illustrations. The first appears at the foot of the page. The panorama opens the landing page and the game, returns when the film is paused, and appears in the link preview. Keep the logo in HTML so it stays sharp across screen sizes. Run `node tools/site-media.mjs og` after changing the panorama. Each driver card pairs the portrait from the roster with a cutout of the actual kart.
+
+After updating either bridge illustration, run `node tools/site-media.mjs bridge`. The landing page uses `cover-*.webp` and `podium-*.webp` in `assets/site/`. The preload and the first picture must use the same source set and sizes. A browser that reports data saving or a 2G connection waits for a tap before downloading video. The game keeps the original panorama.
 
 The landing page begins fading into gameplay after one second. In the browser game, the start lights reveal the title over the live race in one fade. A tap, key, or controller press carries the logo into the menu. With reduced motion, the panorama stays on the title and the menu backdrop holds still. Challenge links keep their original title. The panorama ships in the game and the offline startup cache.
 

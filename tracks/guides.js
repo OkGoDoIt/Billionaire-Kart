@@ -1,4 +1,4 @@
-import { connectRaces, warm } from '../src/site/warm.js';
+import { aimToPlay, connectRaces, warm } from '../src/site/warm.js';
 
 const find = selector => document.querySelector(selector);
 
@@ -6,7 +6,9 @@ const play = find('.mast .btn');
 const course = play.dataset.race;
 connectRaces();
 const prepare = () => warm(course);
-for (const event of ['pointerenter', 'pointerdown', 'focus']) play.addEventListener(event, prepare, { once: true });
+for (const link of document.querySelectorAll('a[href^="/play"]')) {
+  for (const event of ['pointerenter', 'pointerdown', 'focus']) link.addEventListener(event, () => aimToPlay(course), { once: true });
+}
 // Give the opening picture priority. Only the selected course is needed.
 if (document.visibilityState === 'visible') setTimeout(prepare, 1200);
 else document.addEventListener('visibilitychange', prepare, { once: true });
@@ -130,7 +132,7 @@ if (frame) {
   const tour = frame.querySelector('video'), button = frame.querySelector('button');
   const race = find('.race-video'), calm = matchMedia('(prefers-reduced-motion: reduce)');
   let visible = false, ready = false, pending = false, manual = false;
-  let paused = calm.matches || !!navigator.connection?.saveData;
+  let paused = calm.matches || !!navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType);
   const show = playing => {
     frame.classList.toggle('playing', playing);
     button.setAttribute('aria-label', playing ? 'Pause flyby' : 'Play flyby');

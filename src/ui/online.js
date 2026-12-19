@@ -9,7 +9,7 @@ import { finishScreen } from './results.js';
 import { colors as COLORS } from './players.js';
 import { h, hex, LEVELS, CC_LIST, icon, sectionTitle, engineCard, selected } from './menus.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
-import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
+import { TRACKS, TRACK_BY_ID, trackReady } from '../content/tracks.js';
 import { CUPS, CUP_BY_ID, cupOrder } from '../content/cups.js';
 import { CLASSES } from '../race/kart.js';
 import { forgetRoom } from '../game/resume.js';
@@ -1223,7 +1223,12 @@ export class Online {
     const A = this.app, { code, race } = this.room || {}, id = race?.trackId;
     const current = () => this.room?.code === code && this.room?.phase === 'race' && this.room.race?.n === race?.n;
     // nearly always in long before this; the server gives everyone time to load
-    while (id && current() && !trackReady(id)) await loadTrack(id).catch(() => new Promise(r => setTimeout(r, 1000)));
+    if (id && current() && !trackReady(id)) {
+      // The draw normally locks Back briefly. Hand it back while the file loads.
+      const ok = await A.waitForTrack(id, { current, leave: () => this.roomClosed(null) });
+      if (ok == null || !current()) return;
+      if (!ok) return this.roomClosed('Track didn’t load. Give it another spin.');
+    }
     if (!id || !current()) return;   // The second driver may have left during loading.
     A.menus.close(); A._turnOk = false; A._wake(true); A._lockLandscape(true);
     this.clearRace();

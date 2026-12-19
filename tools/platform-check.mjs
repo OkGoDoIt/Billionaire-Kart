@@ -543,7 +543,14 @@ async function nameCases() {
 
 /* ---------- what was tapped is what is chosen, and stays so: the track pick and the rules ---------- */
 async function pickCases() {
-  const c = await open({ phone: true, init: noFullScreen });
+  // Delay the actual course module, including the title's background import.
+  const c = await open({ phone: true, init: noFullScreen, route: async ctx => {
+    await ctx.addInitScript(() => sessionStorage.setItem('bk-next-track', 'silicon-valley'));
+    await ctx.route('**/src/tracks/davos.js', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: 'await new Promise(r => window.releaseTrack = r);\n' + await response.text() });
+    });
+  } });
   const { page } = c;
   // as in Safari: a tap does not give a button the focus
   await page.evaluate(() => addEventListener('mousedown', e => e.preventDefault(), true));
@@ -583,6 +590,15 @@ async function pickCases() {
       () => resolve(screen.el.querySelector('.ol-won h2')?.textContent));
   }));
   ok(publicWinner === 'Davos Circuit', 'public draw hands off to the chosen race');
+  await page.evaluate(() => {
+    const O = BK.app.online;
+    O.state = 'ready'; O.room.phase = 'race'; O.room.race = { trackId:'davos', n:1 };
+    O.startRace();
+  });
+  await page.waitForFunction(() => window.releaseTrack && BK.app.note);
+  await page.locator('.menu-head .back').tap();
+  ok(await page.evaluate(() => !BK.app.note && !BK.app.online.room && BK.app.menus.screen.spec.name === 'online'),
+    'Back leaves the draw if the winning track is still downloading');
   await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
   // In a private vote only the last 20 seconds appear. The reveal must
   // leave the same track under a finger, including on a narrow phone.
@@ -640,6 +656,28 @@ async function pickCases() {
   await page.locator('.racer-tile').nth(9).tap(); const seen = () => page.evaluate(() => [document.querySelector('.r-title')?.textContent, document.querySelectorAll('.racer-tile.sel').length, document.querySelectorAll('.racer-tile.taken').length]);
   const before = await seen(); await page.evaluate(() => { const O = BK.app.online, r = structuredClone(O.room); r.members[1].racer = 'bezos'; r.members.push({ id: 'm4', handle: { title: 4, number: 4 }, racer: 'thiel', connected: true, track: null }); O.route(r); }); await wait(page, 200); const after = await seen();
   ok(before[0] && after[0] === before[0] && after[1] === 1 && after[2] === before[2] + 1, 'racers: when a friend takes one, the one being looked at stays: ' + JSON.stringify([before, after]));
+  await page.evaluate(() => {
+    const A = BK.app;
+    A.online.leaveRoom(); A.motionNeedsTap = false;
+    A.flow = { mode:'vs', players:1, devices:['any'], racers:['elon'], cc:150, level:'normal' };
+    A.menus.reset('main'); A.menus.open('tracks');
+  });
+  const davos = page.locator('.card.track').filter({ hasText:'Davos' });
+  await davos.tap();
+  await page.waitForFunction(() => BK.app.note && BK.app.cancelTrackWait);
+  const first = await page.evaluate(() => BK.app.note.text);
+  await page.waitForFunction(text => BK.app.note?.text !== text && !!BK.app.cancelTrackWait, first, { timeout:8000 });
+  await page.waitForFunction(() => !BK.app.cancelTrackWait && BK.app.note, null, { timeout:8000 });
+  ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'tracks' && !BK.app.flow.raced),
+    'a stalled course times out on the picker with the controls available');
+  await page.evaluate(() => window.releaseTrack());
+  await page.waitForFunction(async () => (await import('/src/content/tracks.js')).trackReady('davos'));
+  await wait(page, 200);
+  ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'tracks' && !BK.app.flow.raced && !BK.app.online.room),
+    'the late download starts neither the canceled online race nor the expired local race');
+  await davos.tap();
+  ok(await page.evaluate(() => BK.app.flow.raced && !BK.app.note && !BK.app.cancelTrackWait),
+    'a second tap starts the now-ready course immediately');
   await clean(c, 'track pick, rules, and racers');
 }
 

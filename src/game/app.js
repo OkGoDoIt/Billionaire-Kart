@@ -35,6 +35,22 @@ export const FEATURED_TRACKS = TRACKS.filter(t => P.edition !== 'store' || t.id 
 const ONLINE_PROTO = 1;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
+// The track module itself is still on the way. Keep these available before it arrives.
+const TRACK_WAITS = {
+  'silicon-valley': ['Pivoting the hairpin to AI.', 'Buying the competition for parts.'],
+  'bliss-hills': ['Installing hill 1 of 1.', 'The paperclip would like to drive.'],
+  'crypto-cove': ['Nailing down the rug.', 'Inflating the tires and the token.'],
+  'datacenter-dash': ['Refilling the lake. Again.', 'Plugging in a second power grid.'],
+  'capitol-hill': ['Gerrymandering the hairpin.', 'The starting flag is in committee.'],
+  'burning-circuit': ['Flying in the self-reliance coach.', 'Valet parking the art cars.'],
+  'mars-colony': ['Terraforming the parking lot.', 'Packing air for the pit crew.'],
+  'singularity-speedway': ['Selecting all squares with karts.', 'Teaching the AI to count down from 3.'],
+  davos: ['Flying in the climate panel.', 'Checking the mountain’s credentials.'],
+  'international-waters': ['Listing the yacht as a home office.', 'Registering the finish line offshore.'],
+  'wework-memorial': ['Leasing one desk to eight drivers.', 'Subletting the starting grid.'],
+  'boring-tunnel': ['Reinventing traffic underground.', 'Boring a hole in the budget.'],
+  'apple-park': ['Finding the steering wheel adapter.', 'Charging the mouse upside down.'],
+};
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class App {
@@ -735,21 +751,58 @@ export class App {
     const c = cupNow(), last = this.save.data.last, t = FEATURED_TRACKS.find(t => t.id === last.trialTrack);
     return { cup: c && { title: c.title, race: c.race, races: c.races }, track: t ? { id: t.id, name: t.name, best: this.save.bestFor(t.id, trialKey(last.trialCc))?.race ?? null } : null };
   }
+  /** Local picks and online race starts both wait on the same track file. The
+      menu remains usable, and leaving it disarms even a request that never settles. */
+  waitForTrack(id, { current, leave } = {}) {
+    this.cancelTrackWait?.();
+    const screen = this.menus.screen, close = screen?.onClose, back = screen?.onBack;
+    const plain = P.edition === 'store' && id === 'apple-park';
+    const name = plain ? 'the track' : TRACK_BY_ID[id]?.name || 'the track', lines = !plain && TRACK_WAITS[id];
+    return new Promise(resolve => {
+      let note = this.note, message, retry, shown = false;
+      const done = result => {
+        if (this.cancelTrackWait !== cancel) return;
+        this.cancelTrackWait = null;
+        clearTimeout(message); clearTimeout(retry); clearTimeout(deadline);
+        if (screen) { screen.onClose = close; screen.onBack = back; }
+        if (shown && this.note === note) this._note(null);
+        resolve(result);
+      };
+      const cancel = this.cancelTrackWait = () => done(null);
+      if (screen) {
+        screen.onClose = () => { done(current ? null : false); close?.(); };
+        if (leave) screen.onBack = () => { cancel(); leave(); return false; };
+      }
+      const deadline = setTimeout(() => done(false), 10000);
+      const show = i => {
+        if (!screen || this.menus.screen !== screen || this.note !== note || (shown && note?.el.textContent !== note?.text)) return;
+        this._note(`Loading ${name}…` + (lines ? ' ' + lines[i] : ''));
+        note = this.note; shown = true;
+        if (!i && lines) message = setTimeout(() => show(1), 4000);
+      };
+      message = setTimeout(() => show(0), 250);
+      const load = () => {
+        if (current && !current()) return cancel();
+        loadTrack(id).then(() => done(true), () => {
+          // Online the race has already started. Retry until the deadline.
+          if (!current) done(false);
+          else if (this.cancelTrackWait === cancel) retry = setTimeout(load, 1000);
+        });
+      };
+      load();
+    });
+  }
   /** A track picked before it has arrived (seconds after the first ever visit's title, on a slow connection): say so,
       and start the race when it is in, unless the player has moved on to something else. */
   async _awaitTrack(trackId, start) {
-    const from = this.menus.screen, waiting = this._waitingFor = {}, still = () => this._waitingFor === waiting && this.menus.screen === from;
-    const slow = setTimeout(() => still() && this._note('Loading the track…'), 250);
-    const ok = await loadTrack(trackId).then(() => true, () => false);
-    clearTimeout(slow);
-    if (this._waitingFor !== waiting) return;
-    this._waitingFor = null; this._note(null);
+    const from = this.menus.screen, ok = await this.waitForTrack(trackId);
+    if (ok == null) return;
     if (ok && this.menus.screen === from) return start();
     // Cancelling a first download releases the lobby. Between courses the
     // standings still own it, so a retry can safely continue the same cup.
     if (this.online?.solo && !this.gp) this.online.finishSolo();
     if (this.menus.screen !== from) return;
-    this.menuNotice('The track didn’t load. Check your connection, then try again.');
+    this.menuNotice('Track didn’t load. Give it another spin.');
   }
   /** A retry may clear its own message early, without erasing a newer one. */
   menuNotice(text) {
@@ -774,7 +827,7 @@ export class App {
 
   _race(config, cupLine = '') {
     if (!trackReady(config.trackId)) return this._awaitTrack(config.trackId, () => this._race(config, cupLine));
-    this._waitingFor = null;
+    this.cancelTrackWait?.();
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine; this.flow.raced = true;
     step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players?.length, tv: config.auto || undefined });   // the trail: from here the next race is being made

@@ -243,7 +243,7 @@
 </details>
 
 <h2 id="controllers">Phones and controllers</h2>
-<details>
+<details id="phone-controller">
 <summary>Can I use my phone as a controller?</summary>
 <p><b>Racing with friends?</b> Scan the QR code in <b>Add players</b> on the bigger screen. If there’s a spot, you’ll steer on your phone and see your kart up there. If all four spots are taken, you’ll race on your phone.</p>
 <p><b>Just need a controller?</b> On the screen you’ll watch, open <a href="../play?go=options">Options</a>, then <b>Phone controllers</b>, and pick <a href="../play?go=pair">Pair a phone as a controller</a>. Scan the code with your phone. Both devices need internet.</p>
@@ -314,16 +314,16 @@
 </main>
 <footer><a href="../">Home</a><a href="../privacy/">Privacy</a></footer>
 <script>
-// Open both levels when someone follows a pickup from the front page.
-function showItem() {
+// Open the linked answer, including any outer group.
+function showAnswer() {
   const item = document.getElementById(location.hash.slice(1));
-  if (!item?.matches('.item-guide details')) return;
-  item.parentElement.closest('details').open = true;
+  if (!item?.matches('details')) return;
+  for (let group = item.parentElement.closest('details'); group; group = group.parentElement.closest('details')) group.open = true;
   item.open = true;
   item.scrollIntoView();
 }
-showItem();
-addEventListener('hashchange', showItem);
+showAnswer();
+addEventListener('hashchange', showAnswer);
 </script>
 </body>
 </html>

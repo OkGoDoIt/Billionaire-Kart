@@ -1,0 +1,170 @@
+/* The Department of Motor Ventures. Players see paper, pocket-sized ID cards,
+   and the game's own drivers, colors, and buttons. */
+body {
+  background:radial-gradient(ellipse at 50% 0,#2b52a1,transparent 65%),
+    linear-gradient(155deg,#102254,#0b1026);
+  min-height:100svh;
+  padding:calc(14px + var(--safe-t)) calc(16px + var(--safe-r)) calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
+  text-align:center;
+  font-weight:500;
+}
+nav, .links, .pass { display:flex; gap:clamp(14px,4vw,32px); align-items:center; justify-content:center; }
+nav { max-width:1060px; margin:auto; }
+nav a:first-child { margin-right:auto; text-decoration:none; }
+.logo { display:block; --ls:clamp(3.6px,1vw,5.4px); }
+nav a, .links a, .pass > *, .undo {
+  display:inline-flex; align-items:center; min-height:44px; text-decoration-color:var(--mint);
+  text-decoration-thickness:2px; font-size:clamp(16px,1.6vw,19px); font-weight:600;
+}
+.links { padding-top:clamp(28px,5vh,64px); color:var(--muted); }
+.play, .again {
+  display:flex; align-items:center; justify-content:center; padding:13px 18px 9px;
+  background:linear-gradient(#89ffda,var(--mint)); border:3px solid var(--ink); border-radius:16px;
+  color:var(--ink); text-decoration:none; box-shadow:var(--button-bevel),0 5px #070923ab;
+  font:clamp(20px,2.8vw,28px)/1.1 var(--display);
+}
+nav .play { font-size:clamp(18px,2.4vw,23px); padding:10px 18px 6px; }
+main { margin:clamp(26px,5svh,56px) auto 0; }
+.quiz h1 { font-size:clamp(36px,5.8vw,73px); text-shadow:0 .07em var(--ink); line-height:1.04; }
+.quiz em { font-style:normal; color:var(--gold); }
+.quiz > p { font-size:clamp(17px,2.1vw,24px); margin:8px auto 0; text-wrap:balance; color:#e3edff; }
+.book { margin:clamp(20px,3.6vh,40px) auto 0; max-width:690px; }
+.round {
+  display:none; position:relative; background:var(--paper); color:var(--ink);
+  border:4px solid var(--ink); border-radius:24px; padding:clamp(16px,3vw,30px);
+  box-shadow:0 6px #baccef,0 10px var(--ink),0 18px #05071e9e; scroll-margin-top:25vh;
+}
+.round:focus { outline:none; }
+.start, .round:target { display:block; }
+.round:target ~ .start { display:none; }
+.progress { display:flex; align-items:center; justify-content:space-between; color:#354c83; }
+.progress b { font-size:clamp(16px,2vw,20px); }
+.progress span { display:flex; gap:5px; transform:skew(-15deg); }
+.progress i { display:block; height:14px; width:clamp(20px,4vw,34px); background:#d1dcf2; border-radius:3px; }
+.progress i.on { background:#09725c; }
+.round > img { display:block; max-width:92%; height:clamp(100px,20svh,184px); width:auto; object-fit:contain; margin:2px auto 12px; }
+.round h2 { font:600 clamp(22px,3.2vw,33px)/1.15 var(--body); letter-spacing:-.02em; margin:0 auto; max-width:25ch; }
+.answers { display:grid; gap:13px; margin-top:clamp(16px,3.2vh,32px); }
+.answers a {
+  display:flex; align-items:center; background:linear-gradient(#fff,#e6eeff); border-radius:16px; text-decoration:none;
+  border:3px solid var(--ink); padding:10px 12px; gap:.65em; color:var(--ink); box-shadow:var(--button-bevel),0 4px var(--ink);
+  font-size:clamp(17px,2.3vw,23px); font-weight:600; text-align:left; line-height:1.16;
+}
+.answers a span { flex:none; width:1.53em; height:1.53em; border-radius:50%; padding-top:.18em; background:var(--ink); color:white; text-align:center; font:1.15em var(--display); }
+.answers a:focus-visible, .answers a:active { background:var(--gold); outline-color:var(--ink); }
+.undo { margin-top:12px; color:#354c83; text-decoration-color:#9aadd6; }
+
+/* Each license is also the actual artwork on the shared link. */
+.result { max-width:780px; }
+.license {
+  display:grid; grid-template-rows:auto 1fr auto; position:relative; overflow:hidden;
+  color:var(--ink); background:
+    linear-gradient(115deg,#fff3cd91,transparent 48%,#90fff166 82%,#ffb5e844),
+    repeating-radial-gradient(ellipse 72% 110% at 110% 110%,transparent 0 5px,#5282c720 6px 7px), #f4f6ee;
+  border:4px solid #f6faff; border-radius:clamp(20px,4vw,34px); text-align:left;
+  box-shadow:0 0 0 4px var(--ink),0 8px #7d9eba,0 12px var(--ink),0 22px 36px #080f3280;
+}
+.license header {
+  color:white; display:flex; justify-content:space-between; gap:10px; align-items:center;
+  font:clamp(19px,4.9vw,44px)/1 var(--display); padding:12px 5%;
+  background-image:linear-gradient(115deg,#1a3879 42%,#173579db),var(--checkers);
+  background-size:100%,31px 31px; background-color:#0c1b47;
+}
+.license header > span + span { padding-top:.2em; }
+.license .logo { --ls:clamp(3.4px,.94vw,6.5px); }
+.bio { display:grid; grid-template-columns:32% auto; gap:4%; align-items:center; padding:4% 5%; }
+.photo {
+  aspect-ratio:1; width:100%; position:relative; align-self:center;
+  background:repeating-linear-gradient(-55deg,transparent 0 14px,#fff2 14px 22px),
+    linear-gradient(color-mix(in srgb,var(--paint),white 25%),color-mix(in srgb,var(--paint),#13204a 55%));
+  border:3px solid var(--ink); border-radius:15px; box-shadow:0 4px #203c6233;
+}
+.photo svg { position:absolute; }
+.photo img { width:100%; height:100%; object-fit:contain; object-position:bottom; display:block; position:absolute; bottom:0; border-radius:11px; }
+.verdict h1 { font-size:clamp(39px,9.6vw,79px); text-wrap:balance; line-height:1; color:#153679; }
+.verdict .duo { font-size:clamp(27px,6vw,49px); }
+.verdict p { font-size:clamp(19px,3.5vw,28px); line-height:1.2; font-weight:550; text-wrap:pretty; }
+.license footer {
+  position:relative; display:flex; margin:0 5%; align-items:center; border-top:2px dashed #819db4; gap:4%; padding:3% 0;
+}
+.plate { flex:none; min-width:26%; background:linear-gradient(white,#ffe67f 34%,var(--gold)); border:3px solid #1b2a54; padding:.28em .5em; box-shadow:inset 0 0 0 2px #ffeea0,0 2px #1b2a5480; font:bold clamp(17px,3vw,28px)/1.25 monospace; text-align:center; border-radius:9px; }
+.plate::before { content:"✦  K A R T  ✦"; display:block; font:700 .48em/1.25 var(--body); letter-spacing:.16em; }
+.seal { font:700 clamp(13px,2.5vw,20px)/1 var(--body); text-transform:uppercase; color:#315377; letter-spacing:.025em; }
+.license footer img { height:108%; width:29%; object-fit:contain; position:absolute; right:-2%; bottom:4%; filter:drop-shadow(0 4px 1px #19296166); }
+.actions { display:grid; grid-template-columns:1.45fr 1fr; gap:12px; margin-top:34px; }
+.again { background:linear-gradient(#ffef8b,var(--gold)); }
+.pass { margin:13px auto 0; }
+.pass button { cursor:pointer; color:inherit; font-family:inherit; background:none; border:0; padding:0; text-decoration-line:underline; text-underline-offset:.2em; }
+.pass [hidden] { display:none; }
+[role=status] { color:var(--mint); }
+[role=status] input { font:16px var(--body); width:100%; padding:10px; border-radius:8px; }
+.pick { display:grid; grid-template-columns:32% auto; gap:5%; align-items:center; margin-top:22px; text-align:left; line-height:1.3; text-decoration:none; color:#deebff; }
+.pick img { display:block; width:100%; height:auto; border-radius:16px; border:2px solid #658adb; }
+.pick b { display:block; color:var(--mint); font:clamp(22px,3.6vw,32px)/1.1 var(--display); margin-bottom:5px; }
+@media (hover:hover) {
+  .play:hover, .again:hover, .answers a:hover { background:var(--gold); transform:translateY(-2px); }
+  .pick:hover b, nav a:not(.play):hover, .links a:hover, .pass > :hover { color:var(--gold); }
+}
+@media (max-width:560px) {
+  .actions { gap:8px; grid-template-columns:1.2fr 1fr; }
+  .actions a { font-size:clamp(18px,4.7vw,21px); padding:13px 7px 9px; min-height:56px; }
+  .quiz h1 { max-width:12em; margin:auto; }
+  .bio { grid-template-columns:36% 60%; padding:5%; }
+  .verdict { display:contents; }
+  .verdict p { grid-column:1/-1; margin-top:6px; font-size:clamp(18px,5vw,23px); }
+  .verdict h1 { font-size:clamp(32px,10vw,54px); }
+  .verdict .duo { font-size:clamp(25px,7.6vw,40px); }
+  .photo { width:95%; }
+  .license footer { gap:3%; padding:4% 0; }
+  .license footer img { width:25%; }
+  .seal { font-size:clamp(10px,2.7vw,14px); }
+  .plate { padding:.22em .4em; font-size:clamp(14px,3.7vw,20px); min-width:30%; }
+  .pick { grid-template-columns:34% auto; gap:12px; font-size:16px; }
+}
+@media (max-width:360px) {
+  .license footer { gap:2%; }
+  .plate { padding-inline:.18em; font-size:13px; }
+}
+@media (max-height:680px) {
+  main { margin-top:16px; }
+  .quiz > p { display:none; }
+  .round > img { height:16vh; }
+  .book { margin-top:15px; }
+  .answers a { padding:7px 9px; }
+  .round { padding:12px; }
+}
+@media (orientation:landscape) and (max-height:540px) {
+  .quiz h1 { font-size:28px; }
+  .round { grid-template-columns:30% 1fr; column-gap:12px; }
+  .round:target, .round.start { display:grid; }
+  .progress, .round h2, .answers, .undo { grid-column:2; }
+  .round > img { grid-column:1; grid-row:1/4; height:auto; width:100%; margin:auto; }
+  .round h2 { font-size:20px; }
+  .answers { margin-top:8px; gap:8px; }
+  .answers a { font-size:16px; padding:4px 8px; }
+  .undo { margin:6px auto 0; }
+}
+
+/* The site’s unlinked build-time crop, including the joke in small previews. */
+.poster { display:grid; place-items:center; padding:0; height:630px; }
+.poster > :not(main), .poster .result > :not(.license), .poster .quiz .round > :not(img) { display:none; }
+.poster .result, .poster .quiz { width:1110px; max-width:none; margin:0; }
+.poster .license { height:548px; }
+.poster .license header { padding:11px 42px; font-size:55px; }
+.poster .logo { --ls:7.8px; }
+.poster .bio { padding:20px 42px; grid-template-columns:264px auto; gap:38px; }
+.poster .photo { height:256px; width:256px; }
+.poster .verdict h1 { font-size:86px; }
+.poster .verdict h1.duo { font-size:70px; }
+.poster .verdict p { font-size:36px; }
+.poster .license footer { margin-inline:42px; padding:18px 0; }
+.poster .license footer img { height:131px; }
+.poster .plate { font-size:33px; }
+.poster .seal { font-size:26px; }
+.poster .quiz { display:grid; grid-template-columns:52% 48%; text-align:left; align-items:center; }
+.poster .quiz h1 { font-size:95px; }
+.poster .quiz > p { display:block; font-size:39px; grid-column:1; }
+.poster .book { grid-area:1/2/3/3; transform:rotate(7deg); width:90%; }
+.poster .round { padding:20px; }
+.poster .round img { max-width:100%; width:100%; height:auto; margin:0; }
+.poster .round::after { content:"BILLIONAIRE KART"; font:56px var(--display); display:block; text-align:center; }

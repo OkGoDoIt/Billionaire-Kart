@@ -6,6 +6,7 @@ The page at https://billionaire-kart.okgodoit.com/ is a website about the game. 
 |---|---|
 | `/` | `home.html`, the front page. Written by `tools/gen-home.mjs`, styled by `styles/site.css` and `styles/home.css`, with films and live numbers from `src/site/home.js`. |
 | `/play` | `index.html`, the game. |
+| `/quiz/`, `/quiz/<driver>/` | Which billionaire are you? and the 16 driver’s licenses. |
 | `/tracks/`, `/tracks/<id>/` | The track directory and individual guides, written by `tools/gen-guides.mjs`. |
 | `/tracks/kartbench/` | A playable joke about self-driving karts and a traffic cone. |
 | `/t/<id>/` | The short race link, which opens the driver picker on that track. |
@@ -13,6 +14,12 @@ The page at https://billionaire-kart.okgodoit.com/ is a website about the game. 
 | `/privacy/`, `/support/` | Plain pages, written by hand. The apps and the store listings link to exactly these. Flag any privacy concerns to Roger. Only change the policy with his explicit approval of that specific edit. |
 
 The front page only knows about the game what the game's own lists say. **After changing a racer, a track, a cup, or an item, run `node tools/gen-home.mjs`** and commit `home.html`, `sitemap.xml`, and `llms.txt`. `tools/home-check.mjs` fails until you do.
+
+## Driver quiz
+
+The quiz starts at the lineup and in the navigation bar. Each answer links to a fragment on the same page. Back changes the last answer. The four choices lead to one of 16 public license pages. Only that final address goes in the share sheet, with its own preview image. The quiz belongs in the sitemap. The individual results have `noindex`.
+
+Edit the questions, punchlines, and course pairings in `tools/quiz-copy.mjs`. Keep each fork tied to the answer above it. Edit the plate names and layout in `tools/gen-quiz.mjs` and `quiz/quiz.css`. Run `node tools/gen-quiz.mjs --posters` to write the pages and pictures, then `node tools/home-check.mjs`. The race button carries the matching driver and track to the normal picker. The quiz stays out of the apps.
 
 ## Track grid and motion
 
@@ -24,7 +31,7 @@ Tracks outside the cups go under **Bonus tracks**, with the gold star and a sky-
 
 Keep the full portrait visible down to the badge or pendant. The outlines in `src/ui/portrait-clips.js` follow the 320 × 320 source portraits. Update the matching outline when replacing a portrait. On hover or keyboard focus, the portrait grows straight up from its bottom center, past the top edge. The border glows in the racer's color. Keep the kart, name, and stats still.
 
-Hover over an item to play its effect. Press the badge to replay it with a mouse, keyboard, or touch. Keep the item name and description in place. The checkers, cup emblems, and mystery box move once as they come into view. With reduced motion, keep the color and focus cues and leave the art still.
+Hover or focus an item to reveal what it does. Select it to open its expanded entry on Support. Keep the icon and punchline in place. The checkers, cup emblems, and mystery box move once as they come into view. With reduced motion, keep the color and focus cues and leave the art still.
 
 ## Track guides
 
@@ -79,6 +86,7 @@ The film at the top is in `home.html` itself, so it starts with the page. A brow
 | Published picture | Review when this changes | How to refresh |
 | --- | --- | --- |
 | [Item guide](../support/index.html#items) | Items added, renamed, removed, or changed | Uses the game’s own images. Check each tip against [items.js](../src/race/items.js). The support check compares names, icons, and the in-game descriptions. Keep a practical hint visible below each game line and save the longer advice for the expandable row. In the landing page generator, `pitch` supplies the joke and `effect` explains what the item does on hover or keyboard focus. Keep tips and tricks on Support. Run `node tools/gen-home.mjs` after changing either landing page line. |
+| [Quiz and licenses](../quiz/index.html) | Driver art, roster, portraits, plates, license copy, or quiz design | Run `node tools/gen-quiz.mjs --posters`. Inspect the quiz, a short and a long verdict, and the two founders on phones and in the 1200 × 630 images. |
 | [Main menu](../support/menu.jpg) | Quick Race, Grand Prix, Online, nearby races, or Join a race | Support capture below |
 | [Add players](../support/players.jpg) | Racer picker, private races, shared screens, or the Players button | Support capture below |
 | [Phone controllers](../support/controller.jpg) | Phone controllers menu, pairing roles, or button labels | Support capture below |

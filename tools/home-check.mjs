@@ -20,7 +20,7 @@ import { takeSlot } from './slot.mjs';
 
 const args = process.argv.slice(2), opt = k => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1] : null);
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ROOT = resolve(opt('root') || REPO), SHOTS = opt('shots');
-for (const generator of ['gen-home', 'gen-track-pages', 'gen-guides']) execFileSync('node', [join(REPO, 'tools', generator + '.mjs'), '--check'], { stdio: 'inherit' });
+for (const generator of ['gen-home', 'gen-track-pages', 'gen-guides', 'gen-quiz']) execFileSync('node', [join(REPO, 'tools', generator + '.mjs'), '--check'], { stdio: 'inherit' });
 await takeSlot('home-check');
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
@@ -68,7 +68,7 @@ const ok = (cond, msg) => { if (cond) console.log('ok   ' + msg); else { fails++
 /* ---------- the stand-in server ---------- */
 const conf = await readFile(join(REPO, 'ops/nginx/billionaire-kart.conf'), 'utf8');
 const gameLink = new RegExp(/"~(.+?)" \/index\.html;/.exec(conf)[1]);   // the live rule itself, so the two cannot differ
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4' };
 let api = {}, down = false;
 const missing = new Set();
 const server = http.createServer(async (req, res) => {
@@ -341,6 +341,31 @@ try {
     ok(await tip.locator('p').isVisible() && await tip.locator('b').textContent() === ITEMS.boost.name,
       'an item opens its full tip on Support, including the enclosing question');
     await c.ctx.close();
+  }
+
+  /* ---------- from the lineup to a license and back to a race ---------- */
+  {
+    const { ctx, page, errors } = await open('/', { size: [390, 844], touch: true, ua: IPHONE, calm: true });
+    await page.locator('.learn-play').tap();
+    await page.waitForURL('**/support/#phone-controller');
+    ok(await page.locator('#phone-controller p').first().isVisible(), 'the phone link opens the controller answer');
+    await page.goBack();
+    await page.locator('.exam').tap();
+    await page.waitForURL('**/quiz/');
+    const choices = page.locator('.round:visible .answers a');
+    await choices.first().tap();
+    await page.goBack();
+    ok(await page.locator('.start').isVisible(), 'Back undoes a quiz answer');
+    for (const i of [1, 0, 1, 0]) await choices.nth(i).tap();
+    await page.waitForURL('**/quiz/*/');
+    const dest = new URL(await page.locator('.actions .play').getAttribute('href'), page.url());
+    const id = page.url().split('/').at(-2);
+    ok(dest.pathname === '/play' && dest.searchParams.get('racer') === id && RACERS.some(r => r.id === id)
+      && TRACKS.some(t => t.id === dest.searchParams.get('race')), 'a license opens its own driver and suggested track');
+    await page.locator('.again').tap();
+    await page.waitForURL('**/quiz/');
+    ok(await page.locator('.start').isVisible() && !errors.length, 'a shared result leads back to the first question');
+    await ctx.close();
   }
 
   /* ---------- stores ---------- */

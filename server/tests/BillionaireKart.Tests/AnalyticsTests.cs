@@ -588,6 +588,45 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task Overlapping_batches_share_one_visit_and_only_new_events_take_space()
+    {
+        await app.UseSettings(new() { ["AnalyticsEventsPerVisit"] = "100" });
+        try
+        {
+            using var http = app.Http();
+            Guid visitor = Guid.NewGuid(), visit = Guid.NewGuid();
+            long sent = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), started = sent - 60_000;
+            async Task<HttpStatusCode> Send(Guid who, bool site, int active, params int[] seqs)
+            {
+                var v = new { visitor = who, visit, started, site, landing = site ? "home" : "race" };
+                var e = seqs.Select(s => new { s, n = s == 9 ? "freeze" : "screen", t = site ? started : sent });
+                using var response = await http.SendAsync(Batch(new { v, sent, active, e }));
+                return response.StatusCode;
+            }
+            Task<AnalyticsVisit> Read() => Db(db => db.AnalyticsVisits.SingleAsync(v => v.Id == visit));
+
+            // The game's first post can arrive with the previous page's last beacons. They replay a shared report.
+            var first = await Task.WhenAll(Enumerable.Range(1, 8).Select(i => Send(visitor, i != 8, i, i, 9)));
+            Assert.All(first, status => Assert.Equal(HttpStatusCode.NoContent, status));
+            Assert.Equal(HttpStatusCode.NoContent, await Send(Guid.NewGuid(), false, 999, 999));
+            var row = await Read();
+            Assert.Equal((visitor, true, "race", 8, 9), (row.VisitorId, row.Opened, row.Landing, row.ActiveSeconds, row.Events));
+            Assert.Equal(Enumerable.Range(1, 9), await Db(db => db.AnalyticsEvents.Where(e => e.VisitId == visit).OrderBy(e => e.Seq).Select(e => e.Seq).ToListAsync()));
+            Assert.Equal(row.LastSeenAt, await Db(db => db.AnalyticsEvents.Where(e => e.VisitId == visit).MaxAsync(e => e.At)));
+            Assert.Equal(1, await Db(db => db.ProblemReports.CountAsync(r => r.VisitId == visit)));
+
+            // One place left. Both requests start with an event we already have.
+            Assert.Equal(HttpStatusCode.NoContent, await Send(visitor, false, 10, Enumerable.Range(10, 90).ToArray()));
+            var last = await Task.WhenAll(Send(visitor, false, 20, 1, 100), Send(visitor, false, 15, 1, 101));
+            Assert.All(last, status => Assert.Equal(HttpStatusCode.NoContent, status));
+            row = await Read();
+            Assert.Equal((20, 100), (row.ActiveSeconds, row.Events));
+            Assert.Equal(100, await Db(db => db.AnalyticsEvents.CountAsync(e => e.VisitId == visit)));
+        }
+        finally { await app.UseSettings(); }
+    }
+
+    [Fact]
     public async Task Limits_hold_and_old_visits_are_let_go()
     {
         var http = app.Http();

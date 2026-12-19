@@ -92,6 +92,11 @@ public static partial class TallyApi
         var userAgent = ctx.Request.Headers.UserAgent.ToString();
         Uri.TryCreate(Text(v, "ref", 300), UriKind.Absolute, out var referrer);
 
+        // A page's last beacon and the game's first batch can arrive together, even before a row exists
+        // to lock. Serialize that visit from the first read through its reports, events and count. A dropped
+        // request rolls them back together and releases the lock for the next batch.
+        await using var batch = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({visitId}::text, 0))", ctx.RequestAborted);
         var visit = await db.AnalyticsVisits.FindAsync([visitId], ctx.RequestAborted);
         if (visit == null)
         {
@@ -144,7 +149,7 @@ public static partial class TallyApi
         try { await db.SaveChangesAsync(ctx.RequestAborted); }
         catch (DbUpdateException)
         {
-            // two first batches for one visit at once: the other one made the row; the game sends these events again
+            // A failed save still needs a retry from the game.
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
@@ -158,28 +163,39 @@ public static partial class TallyApi
               back = analytics_known(v.context, v.person_id, v.visitor_id, v.started_at)
             WHERE v.id = {visitId}
             """, ctx.RequestAborted);
-        // A simulator may only say so once its app has answered: what it sent before that was a test as well.
-        if (visit.Automated) await db.AnalyticsVisits.Where(x => x.VisitorId == visitorId && !x.Automated).ExecuteUpdateAsync(u => u.SetProperty(x => x.Automated, true), ctx.RequestAborted);
 
-        await problems.TakeAsync(db, visit, v, events, ctx.RequestAborted);   // what among these is wrong with the game (docs/problems.md)
+        if (events.Any(e => Problems.Intake.Reported.Contains(e.Name)))
+        {
+            // Two visits can report the same new problems in opposite order. Only report batches
+            // share this lock. PostgreSQL keeps the two-integer key space separate from visit locks.
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(0, 1)", ctx.RequestAborted);
+            await problems.TakeAsync(db, visit, v, events, ctx.RequestAborted);
+        }
 
         int room = s.AnalyticsEventsPerVisit - visit.Events;
-        if (events.Count > room) events = events.Take(Math.Max(0, room)).ToList();
-        if (events.Count > 0)
+        if (room > 0 && events.Count > 0)
         {
             var seqs = events.Select(e => e.Seq).ToArray();
             var ats = events.Select(e => e.At).ToArray();
             var names = events.Select(e => e.Name).ToArray();
             var props = events.Select(e => Problems.Intake.Reported.Contains(e.Name) ? Problems.ReportData.Summary(e.Name, e.Props) : e.Props).ToArray();
+            // Near the limit a replay must not take a new event's place.
             int stored = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO analytics_events (visit_id, visitor_id, seq, at, name, props)
                 SELECT {visitId}, {visitorId}, t.seq, t.at, t.name, t.props::jsonb
-                FROM unnest({seqs}, {ats}, {names}, {props}) AS t(seq, at, name, props)
+                FROM unnest({seqs}, {ats}, {names}, {props}) WITH ORDINALITY AS t(seq, at, name, props, pos)
+                WHERE NOT EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = {visitId} AND e.seq = t.seq)
+                ORDER BY t.pos LIMIT {room}
                 ON CONFLICT (visit_id, seq) DO NOTHING
                 """, ctx.RequestAborted);
             if (stored > 0)
                 await db.AnalyticsVisits.Where(x => x.Id == visitId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Events, x => x.Events + stored), ctx.RequestAborted);
         }
+
+        await batch.CommitAsync(ctx.RequestAborted);
+
+        // A simulator may only say so once its app has answered: what it sent before that was a test as well.
+        if (visit.Automated) await db.AnalyticsVisits.Where(x => x.VisitorId == visitorId && !x.Automated).ExecuteUpdateAsync(u => u.SetProperty(x => x.Automated, true), ctx.RequestAborted);
 
         // Old visits and old shared pictures go as new visits arrive, at most once an hour: no timer to run.
         long ticks = now.UtcTicks, last = Interlocked.Read(ref _prunedAt);

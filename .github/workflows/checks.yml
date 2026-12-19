@@ -160,11 +160,13 @@ jobs:
           node tools/keep-versions.mjs _upload/site
           links=""; if [ -d _upload/site/v ]; then links="-H"; fi   # files they share with the site go up once
           # The server ships only when what it is built from changed since the commit it reports, because a restart
-          # drops live online rooms. Its inputs: server/src and the handle list it embeds. Unknown? Ship it.
+          # drops live online rooms. Keep the paths outside server/src in sync with the project's EmbeddedResource entries.
           server=""
           if ls server/src/*/*.Server.csproj >/dev/null 2>&1; then
             running=$(curl -fsS https://billionaire-kart.okgodoit.com/healthz | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sha",""))' 2>/dev/null || true)
-            if [ -n "$running" ] && git fetch -q --depth=1 origin "$running" 2>/dev/null && git diff --quiet "$running" "$SHA" -- server/src src/content/handles.js; then
+            if [ -n "$running" ] && git fetch -q --depth=1 origin "$running" 2>/dev/null &&
+               git diff --quiet "$running" "$SHA" -- server/src src/content/handles.js src/content/racer-words.js \
+                 src/content/cups.js src/race/items.js ':(glob)t/**/index.html'; then
               echo "the live server (${running:0:7}) is built from the same sources; leaving it running"
             else
               echo "the server changed since ${running:0:7}; shipping it with this deploy"

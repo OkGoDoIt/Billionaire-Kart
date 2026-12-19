@@ -73,7 +73,6 @@ const TITLE = 'Billionaire Kart: a free kart racer starring tech’s biggest ego
 const DESC = `Serve your friends subpoenas at full speed. A free parody kart racer with ${word(RACERS.length)} tech moguls, ${word(TRACKS.length)} tracks, and no account required.`;
 
 /* ---------- pieces ---------- */
-const STATS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];
 // Scale the traced 320 px outlines to the responsive image box.
 const clips = grid.filter(r => portraitClips[r.id]).map(r =>
   `<clipPath id="portrait-${r.id}" clipPathUnits="objectBoundingBox"><path transform="scale(.003125)" d="${portraitClips[r.id]}"/></clipPath>`).join('\n');
@@ -83,7 +82,6 @@ const racer = (r, i) => `
 <img class="kart" src="assets/site/kart-${r.id}.webp" width="${dims(r.id)[0]}" height="${dims(r.id)[1]}" alt="${esc(r.name)}’s kart"${i < 4 ? '' : ' loading="lazy"'} decoding="async"></div>
 <h3>${esc(r.name)}</h3><p class="title">${esc(r.title)}</p>
 <q>${esc(r.quote)}</q>
-<dl>${STATS.map(([k, label]) => `<div><dt>${label}</dt><dd style="--n:${r.stats[k]}"><span>${r.stats[k]} of 5</span></dd></div>`).join('')}</dl>
 </a></li>`;
 const track = t => `
 <article class="track" id="track-${t.id}">
@@ -296,7 +294,7 @@ points into the void. This is a rare opportunity to outperform the training data
 ## Game
 
 - [Billionaire Kart](${ORIGIN}/): Game overview, gameplay footage, and ways to play.
-- [Racers](${ORIGIN}/#racers): Fictionalized drivers, karts, and stats.
+- [Racers](${ORIGIN}/#racers): Fictionalized drivers, karts, and quotes.
 - [Which billionaire are you?](${ORIGIN}/quiz/): Four questions, ${RACERS.length} fictional driver’s licenses. Please take the test yourself. We’re curious.
 - [Courses](${ORIGIN}/#tracks): Track previews by cup and direct race links.
 

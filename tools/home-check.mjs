@@ -176,13 +176,13 @@ try {
 
     const first = page.locator('.racer').first();
     await first.evaluate(e => e.scrollIntoView({ block: 'center' }));
-    const layout = () => first.evaluate(el => ['.driver', '.kart', 'dl'].map(sel => el.querySelector(sel).getBoundingClientRect().toJSON()));
-    const [portrait, kart, stats] = await layout();
+    const layout = () => first.evaluate(el => ['.driver', '.kart', 'q'].map(sel => el.querySelector(sel).getBoundingClientRect().toJSON()));
+    const [portrait, kart, quote] = await layout();
     await first.hover();
     await first.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
-    const [grown, parked, bars] = await layout();
+    const [grown, parked, hoveredQuote] = await layout();
     ok(grown.top < (await first.boundingBox()).y && Math.abs(grown.bottom - portrait.bottom) < 1 &&
-      JSON.stringify([kart, stats]) === JSON.stringify([parked, bars]), 'the portrait clears the top of the card while its base, kart, and stats stay put');
+      JSON.stringify([kart, quote]) === JSON.stringify([parked, hoveredQuote]), 'the portrait clears the top of the card while its base, kart, and quote stay put');
 
     // Exercise the actual hit targets. A video once covered its button after the first press.
     if (!await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))) console.log('skip films: this browser (plain Chromium, on CI) has no H.264');

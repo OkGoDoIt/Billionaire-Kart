@@ -49,6 +49,8 @@ Run `node tools/gen-guides.mjs` after editing the sources. Also run `node tools/
 
 `node tools/home-check.mjs` checks the generated output, opens a guide from the front page on a phone, and checks the selected race and the reduced-motion fallback. Inspect each affected guide on phone, tablet, and desktop. Try the joke, the video controls, the share link, and Race now.
 
+On iPhone, check that the opening picture fades into a moving flyby without a tap. If Safari refuses video autoplay, it can play the same silent MP4 as an animated image. Check two different shots, since the opening frame can look much like the still. Tap the picture to pause, scroll away, and come back. It should stay paused. With Reduce Motion or data saving enabled, check that the flyby stays unloaded until tapped.
+
 ## A game already on someone's Home Screen
 
 A copy installed before the front page existed opens `/`. The first script in `home.html` sees that it was opened as an app and goes to `/play` before anything shows. It works offline too, because the game's offline copy covers both addresses. New installs open `/?app=1`, which the server answers with the game. `id` in `manifest.webmanifest` keeps old and new installs the same app.

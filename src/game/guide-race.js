@@ -1,7 +1,7 @@
 /* Only the solo browser race reached through the marketing pages.
    Keep its local controls out of the shared multiplayer session. */
 import { track } from '../core/tally.js';
-import { PauseButton } from '../ui/touch.js';
+import { handheldWord, PauseButton } from '../ui/touch.js';
 import { RaceSession } from './session.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS } from '../content/tracks.js';
@@ -70,10 +70,19 @@ export class GuideRace extends RaceSession {
     if (this.gridMenuEnded) return;
     // Let the first countdown number land before the portraits arrive.
     // The player gets 2.5 seconds after GO even if the race was paused.
-    if (this.quickPause && this.race.time >= 2.5) {
+    if (this.race.time >= 2.5 && (this.quickPause || handheldWord() === 'tablet')) {
       // CSS keeps the shortcut beside Pause when the window has room, even after resizing.
       this.gridMenuEnded = true;
+      const from = menu.getBoundingClientRect();
       menu.classList.replace('show', 'driving');
+      // Animate from the grid position to the responsive layout, then let CSS handle rotation.
+      if (getComputedStyle(menu).visibility === 'visible' && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        const to = menu.getBoundingClientRect();
+        const dx = from.x - to.x + (from.width - to.width) / 2;
+        const dy = from.y - to.y + (from.height - to.height) / 2;
+        this.slide = menu.animate([{ transform: `translate(${dx}px,${dy}px) scale(${from.width / to.width},${from.height / to.height})` }, { transform: 'none' }],
+          { duration: 540, easing: 'cubic-bezier(.4,0,.16,1)' });
+      }
     } else if (this.race.time >= 2.9) { // allow the 310 ms exit to finish on a slow frame
       menu.remove();
       this.quickMenu = null;
@@ -86,6 +95,7 @@ export class GuideRace extends RaceSession {
 
   setPaused(paused) {
     super.setPaused(paused);
+    if (this.slide && this.slide.playState !== 'finished') paused ? this.slide.pause() : this.slide.play();
     this.quickPause?.setVisible(!paused);
     if (this.quickMenu) this.quickMenu.hidden = paused;
   }

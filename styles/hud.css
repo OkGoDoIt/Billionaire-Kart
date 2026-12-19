@@ -86,22 +86,56 @@
 #ui:has(> .quick-menu:not(.driving)) .hud > .hud-feed { visibility: hidden; }
 /* Desktop quick races keep the clock. Leave the centre for race messages. */
 .quick-pause .tc-pause { cursor: pointer; right: calc(var(--safe-r) + 33 * var(--hu)); width: calc(7 * var(--hu)); height: calc(7 * var(--hu)); font-size: max(18px, 3.3 * var(--hu)); }
-@media (orientation: landscape) and (min-width: 1024px) and (min-height: 576px) {
+/* On roomy screens the grid button settles beside Pause. Phones keep the timed exit. */
+@media (min-width: 600px) and (min-height: 576px) {
+  .quick-menu.driving:not([hidden]) { visibility: visible; }
+  .quick-menu.driving { left: auto; translate: none; }
+  .quick-menu.driving:active { translate: 0 2px; }
+}
+@media (orientation: landscape) and (min-width: 600px) and (min-height: 576px) {
+  #ui:has(> .quick-menu) {
+    --hu: min(1vh, .5625vw);
+    --menu-edge: max(29 * var(--hu), 19.5 * var(--hu) + 54px);
+    --menu-size: clamp(16px, min(1.7vw, 2.5vh), 23px);
+  }
+  #ui:has(> .quick-menu):has(> .hud-touch) { --menu-edge: max(74px, 14 * var(--hu)); }
+  .quick-menu.driving {
+    top: calc(var(--safe-t) + clamp(10px, 1.7vh, 20px));
+    right: calc(var(--safe-r) + var(--menu-edge)); font-size: var(--menu-size);
+  }
   .quick-pause .tc-pause { right: calc(var(--safe-r) + 19.5 * var(--hu)); }
   #ui:has(> .quick-pause) :is(.hud-map, .hud-speed) { margin-top: max(14px, 2 * var(--u)); }
-  .quick-pause + .quick-menu {
-    --hu: min(1vh, .5625vw);
-    left: auto; right: calc(var(--safe-r) + 29 * var(--hu)); top: calc(var(--safe-t) + 2.4 * var(--hu));
-    translate: none; font-size: min(26px, 2.8 * var(--hu)); min-height: max(44px, 6.6 * var(--hu)); padding-inline: .6em .4em;
+  #ui:has(> .quick-menu) > .tc:not(.quick-pause) .tc-pause {
+    right: calc(var(--safe-r) + max(12px, 2.4 * var(--hu)));
+    width: max(48px, 9 * var(--hu)); height: max(48px, 9 * var(--hu)); font-size: calc(4 * var(--hu));
   }
-  .quick-pause + .quick-menu :is(i, small) { display: none; }
-  .quick-pause + .quick-menu.driving:not([hidden]) { visibility: visible; }
+  /* Leave the item lane clear and wrap longer messages before the 13em button. */
+  #ui:has(> .quick-menu.driving) .hud-feed {
+    --feed-end: calc(var(--safe-r) + var(--menu-edge) + 13.5 * var(--menu-size));
+    right: var(--feed-end); transform: none;
+  }
+  #ui:has(> .quick-menu.driving) .hud:not(.hud-touch) .hud-feed {
+    left: clamp(var(--side), 82% - var(--feed-end), 41%);
+    max-width: 18%;
+  }
+  #ui:has(> .quick-menu.driving) .hud-feed-row { max-width: 100%; }
+  #ui:has(> .hud-touch) > .quick-menu.show { font-size: clamp(17px, min(2.65vw, 3.65vh), 32px); }
+  #ui:has(> .quick-menu) .hud-touch :is(.hud-map, .hud-speed) { margin-top: max(50px, 10 * var(--u)); }
+}
+@media (orientation: portrait) and (min-width: 600px) {
+  .quick-menu.driving {
+    top: calc(var(--safe-t) + max(12px, 2.6vw));
+    right: calc(var(--safe-r) + max(10px, 3vw) + min(12vw, 84px) + 2vw);
+    font-size: clamp(16px, 2.6vw, 22px);
+  }
+  #ui:has(> .quick-menu) .hud.hud-solo .hud-bl { justify-self: start; --u: min(6px, 1vw - 2px); }
+  #ui:has(> .quick-pause) .hud.hud-solo .hud-time { right: var(--edge); top: max(65px, var(--edge) + 10 * var(--u)); }
 }
 @media (orientation: portrait) {
   #ui:has(> .quick-pause) .hud-time { right: calc(var(--safe-r) + max(10px, 3vw) + clamp(44px, 7vw, 49px) + 2 * var(--u)); }
   /* The shortcut borrows the empty item slot. Give it back on the first pickup. */
   #ui:has(> .quick-menu:not(.driving)) .hud > .hud-item:not(.has) { visibility: hidden; }
-  #ui:has(.hud > .hud-item.has) > .quick-menu { visibility: hidden; }
+  #ui:has(.hud > .hud-item.has) > .quick-menu:not(.driving) { visibility: hidden; }
   .quick-menu {
     top: calc(var(--safe-t) + clamp(64px, min(18vw, 12vh), 136px));
     left: calc((100% + var(--safe-l) - var(--safe-r)) * .4); font-size: clamp(16px, min(4.55vw, 3.4vh), 30px);
@@ -109,7 +143,7 @@
 }
 @media (orientation: landscape) and (max-width: 620px) {
   .quick-menu { left: calc((100% + var(--safe-l) - var(--safe-r)) * .52); }
-  .quick-menu img:first-child { display: none; }
+  .quick-menu:not(.driving) img:first-child { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .quick-menu.show { animation: quick-menu-pop .35s cubic-bezier(.2,.9,.32,1.52) both; }

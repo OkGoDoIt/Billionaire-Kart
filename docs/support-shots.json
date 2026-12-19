@@ -1,17 +1,17 @@
 {
-  "commit": "e02c91147eca728891e918bea3f8305dfb42aff8",
+  "commit": "a9a7fb45bd9210bfd673cd82f3d365f4a4ff53c1",
   "inputs": {
     "styles/main.css": "2244ba764ebd8efd",
-    "styles/menu.css": "e621251e462ee40d",
+    "styles/menu.css": "f046d877d6efec8f",
     "styles/menu-parts.css": "a209646e3a52995a",
-    "styles/portrait.css": "af7599c93e31e589",
+    "styles/portrait.css": "69f89f1f469244c3",
     "assets/fonts/fredoka-latin.woff2": "99d6c78e043710d4",
     "assets/fonts/luckiestguy-latin.woff2": "3877b522181765ad",
-    "src/ui/menus.js": "9fa727e9589cf542",
+    "src/ui/menus.js": "d4d788322466aa2f",
     "src/ui/discover.js": "b6e0a97c40a71943",
     "styles/private.css": "cd7ea50fc4ad1408",
     "src/ui/players.js": "156c69fe95f1381a",
-    "src/ui/private.js": "40fe2cfe1610f1fd",
+    "src/ui/private.js": "90c7290cae75239a",
     "styles/players.css": "18e6d2ddf1170de8",
     "styles/racers.css": "2e81875d09367308",
     "styles/join.css": "624e61d68aca3a1f",
@@ -20,7 +20,7 @@
     "styles/touch.css": "de5639c92b3a81ab"
   },
   "images": {
-    "menu": "ec9f157c52574cfc",
+    "menu": "1c381c183624a9d2",
     "players": "fb362151861fa21a",
     "controller": "58efa5cf36c12f86",
     "touch": "0945383d29003d62"

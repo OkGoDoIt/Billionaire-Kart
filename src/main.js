@@ -67,6 +67,14 @@ const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
 const race = TRACKS.find(t => t.id === q.get('race')), racer = RACERS.find(r => r.id === q.get('racer'));
 const otherDestination = go || ['room', 'c', 'get', 'app'].some(k => q.has(k)) || location.hash.startsWith('#moved=');
 const quick = P.mode === 'web' && toTitle && !keptAt && !otherDestination && !!race && (!q.has('racer') || !!racer) && q.get('quick') === '1';
+// Record reaching the game even if loading fails or the player leaves before the grid.
+if (P.mode === 'web') {
+  if (document.prerendering) await new Promise(resolve => document.addEventListener('prerenderingchange', resolve, { once: true }));
+  const route = keptAt ? 'resume' : roomIn(q) ? 'room' : /^[A-Za-z0-9]{10,16}$/.test(q.get('c') || '') ? 'challenge'
+    : quick ? 'quick' : race || racer || q.has('track') ? 'tracklink' : go ? 'shortcut'
+    : navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'installed' : 'play';
+  track('game_open', { route, track: race?.id, racer: racer?.id });
+}
 // the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest).
 // A previous visit can leave a track in storage that this edition only shows when selected.
 const firstTrack = quick ? race.id : q.get('track') || (toTitle && FEATURED_TRACKS.find(t => t.id === boot.track)?.id) || FEATURED_TRACKS[0].id;

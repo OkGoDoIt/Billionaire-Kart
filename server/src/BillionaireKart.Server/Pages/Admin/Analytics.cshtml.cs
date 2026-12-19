@@ -56,7 +56,8 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     public List<Finding> Findings { get; } = [];
     public List<ErrorRow> Errors { get; private set; } = [];
     public List<VisitRow> Latest { get; private set; } = [];
-    public bool Empty => Now.Visits == 0 && Now.Races == 0 && Tests.Count == 0 && Next.Count == 0 && NetPeople.Count == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
+    public List<Entrance> Entrances { get; private set; } = [];
+    public bool Empty => Entrances.Count == 0 && Now.Visits == 0 && Now.Races == 0 && Tests.Count == 0 && Next.Count == 0 && NetPeople.Count == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
 
     /// <summary>The dimensions not already narrowed to one value: the ways the slice can still be cut.</summary>
     public IEnumerable<Dimension> Open => Dimension.All.Where(d => !Filters.ContainsKey(d.Key));
@@ -89,6 +90,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
         Before = await before.Totals(db);
         Series = await Slice.Series(db, Step);
         SeriesBefore = await before.Series(db, Step);
+        if (!Slice.HasRaceFilter && View is "" or "arriving") Entrances = await Slice.Entrances(db);
         if (View.Length > 0)
         {
             // the front page's visits count in these two, so they can have something to show when nobody has played
@@ -146,7 +148,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
         if (Empty) return;
         if (Funnel is { People: > 0 } f && Now.Races > 0)
         {
-            Findings.Add(new(false, $"{Fmt.Share(f.Started, f.People)} of people got as far as a race, and {Fmt.Share(Now.Finished, Now.Races)} of races were finished."));
+            Findings.Add(new(false, $"{Fmt.Share(f.Started, f.People)} of people who opened the game raced, and {Fmt.Share(Now.Finished, Now.Races)} of races were finished."));
             int w = WorstStep;
             if (Lost(w) >= 0.15)
                 Findings.Add(new(true, w switch
@@ -155,7 +157,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
                     2 => $"The biggest loss is at the title screen: {Fmt.Rate(Lost(w))} of people who see it never reach the menu or a race.",
                     3 => $"The biggest loss is at the menu: {Fmt.Rate(Lost(w))} of people who reach it never start a race.",
                     4 => $"The biggest loss is mid-race: {Fmt.Rate(Lost(w))} of people who start a race never finish one.",
-                    _ => $"The biggest loss is after one race: {Fmt.Rate(Lost(w))} of people who finish a race stop there.",
+                    _ => $"{Fmt.Rate(Lost(w))} of people who finished a race didn’t finish a second one.",
                 }));
         }
         else if (Now.Races > 0)

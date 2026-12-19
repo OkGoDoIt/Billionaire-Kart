@@ -82,7 +82,7 @@ public sealed partial class AnalyticsModel
     public List<StepRow> FunnelRows { get; private set; } = [];
     public List<(string Value, int[] N)> CompareRows { get; private set; } = [];
     /// <summary>What a funnel can be compared by: things about the visit, where it makes sense to.</summary>
-    public static readonly IReadOnlyList<Dimension> Comparable = new[] { "device", "system", "entry", "entrytrack", "entryracer", "arrived", "from", "country", "visitor", "connection", "browser", "installed", "language" }.Select(k => Dimension.ByKey[k]).ToList();
+    public static readonly IReadOnlyList<Dimension> Comparable = new[] { "device", "system", "firstpage", "entry", "entrytrack", "entryracer", "arrived", "from", "campaign", "country", "visitor", "connection", "browser", "installed", "language" }.Select(k => Dimension.ByKey[k]).ToList();
 
     public string PathStart { get; private set; } = "";
     public List<string> Path { get; private set; } = [];
@@ -140,7 +140,9 @@ public sealed partial class AnalyticsModel
 
     public static string PathName(string key) => key switch
     {
-        "" => "No further step recorded", "front" => "The front page", "guide" => "A track guide", "race" => "A race", "end:quit" => "Quit the race", "end:restart" => "Restarted the race", "room" => "Got into a room", "share" => "Tapped Share",
+        "" => "No further step recorded", "front" => "The front page", "guide" => "A track guide", "game" => "Opened the game", "play" => "Pressed Play", "preview" => "Watched a track preview",
+        "part:racers" => "Racer cards", "part:tracks" => "Track cards", "part:chaos" => "Items", "part:together" => "Multiplayer", "part:rich" => "Rich List", "part:end" => "Bottom of the front page",
+        "directory" or "quiz" or "license" or "support" or "bench" or "pad" => Entrance.Name(key), "race" => "A race", "end:quit" => "Quit the race", "end:restart" => "Restarted the race", "room" => "Got into a room", "share" => "Tapped Share",
         "invite" => "Sent a room link", "installed" => "Installed the game", _ when key.StartsWith("screen:", StringComparison.Ordinal) => Capital(Story.ScreenName(key[7..])), _ => Title(key),
     };
     static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];

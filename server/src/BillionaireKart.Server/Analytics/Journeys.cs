@@ -14,6 +14,16 @@ public sealed record Moment(string Key, string Label, string Group, string Match
     public static readonly IReadOnlyList<Moment> All =
     [
         new(Arrived, "Arrived", "Arriving", ""),
+        new("website", "Visited the website", "Arriving", "e.name = 'page' AND e.props->>'name' IN ('front','directory','guide','quiz','license','support','bench')"),
+        new("roster", "Saw the racer cards", "Arriving", "e.name = 'section' AND e.props->>'part' = 'racers'"),
+        new("courses", "Saw the track cards", "Arriving", "e.name = 'section' AND e.props->>'part' = 'tracks'"),
+        new("directory", "Opened the track directory", "Arriving", "e.name = 'page' AND e.props->>'name' = 'directory'"),
+        new("preview", "Played a track preview", "Arriving", "e.name = 'preview'"),
+        new("quiz", "Opened the driver quiz", "Arriving", "e.name = 'page' AND e.props->>'name' = 'quiz'"),
+        new("license", "Saw a driver’s license", "Arriving", "e.name = 'page' AND e.props->>'name' = 'license'"),
+        new("support", "Opened How to play", "Arriving", "e.name = 'page' AND e.props->>'name' = 'support'"),
+        new("bench", "Opened KartBench", "Arriving", "e.name = 'page' AND e.props->>'name' = 'bench'"),
+        new("opened", "Opened the game", "Arriving", "e.name IN ('game_open','boot','race_start','screen') AND EXISTS (SELECT 1 FROM analytics_visits a WHERE a.id = e.visit_id AND a.opened)"),
         new("front", "Saw the front page", "Arriving", "e.name = 'page' AND e.props->>'name' = 'front'"),
         new("guide", "Saw a track guide", "Arriving", "e.name = 'page' AND e.props->>'name' = 'guide'"),
         new("play", "Pressed Play", "Arriving", "e.name = 'press' AND e.props->>'play' = 'true'"),
@@ -61,7 +71,11 @@ public sealed record Moment(string Key, string Label, string Group, string Match
     public static readonly (string Label, string Steps, bool People)[] Ready =
     [
         ("First race", "arrived,ready,setup,started,finished,finished", true),
-        ("From the front page", "front,play,started,finished,started", false),
+        ("Arrival to racing", "arrived,opened,started,finished,started", false),
+        ("From the front page", "front,play,opened,started,finished,started", false),
+        ("Website to game", "website,play,opened,started,finished", false),
+        ("Driver quiz", "quiz,license,play,opened,started", false),
+        ("Across pages", "website,website,play,opened,started", false),
         ("Race progress", "started,go,driving,quarter,half,threequarters,finished", false),
         ("After a quick start", "quick,finished,started,returned", true),
         ("From the grid to the menu", "quick,gridmenu,menu,started", false),
@@ -110,6 +124,16 @@ public sealed partial class Slice
     {
         string cut = by == null ? "''" : $"left(coalesce({by.Sql}, ''), {Dimension.MaxValue})";
         var sql = new System.Text.StringBuilder($"eligible AS (SELECT v.* FROM analytics_visits v WHERE {(gameOnly ? VisitWhere : ArrivalWhere)}), ");
+        // A campaign, first page, or Play link selects the cohort. Someone who
+        // returns via a different route still belongs to their original cohort.
+        string follow = "eligible";
+        if (people && !gameOnly && !HasRaceFilter && Filters.Keys.Any(IsSource))
+        {
+            string other = string.Concat(Chosen(false).Where(x => !IsSource(x.Dim.Key)).Select(x => $" AND coalesce({x.Dim.Sql}, '') = {x.Param}"));
+            sql.Append($"later AS (SELECT v.* FROM analytics_visits v WHERE NOT v.automated AND v.started_at >= @from AND v.started_at < @to{other}), ");
+            follow = "later";
+        }
+        static bool IsSource(string key) => key is "firstpage" or "entry" or "entrytrack" or "entryracer" or "arrived" or "from" or "campaign";
         string first = newOnly ? "WHERE NOT v.back" : "";
         bool arrived = steps[0].Key == Moment.Arrived;
         // people: their first matching visit in the span, and everything after it
@@ -124,10 +148,10 @@ public sealed partial class Slice
             string after = i > 0 && steps[i - 1].Key == m.Key ? ">" : ">=";
             string next = m.Key switch
             {
-                Moment.Returned => "SELECT w.started_at AS at, -1 AS seq FROM eligible w WHERE w.person_id = f.person_id AND w.opened AND w.started_at >= f.t + interval '1 day' ORDER BY w.started_at LIMIT 1",
-                Moment.Arrived => "SELECT w.started_at AS at, -1 AS seq FROM eligible w WHERE w.person_id = f.person_id AND w.started_at > f.t ORDER BY w.started_at LIMIT 1",
+                Moment.Returned => $"SELECT w.started_at AS at, -1 AS seq FROM {follow} w WHERE w.person_id = f.person_id AND w.opened AND w.started_at >= f.t + interval '1 day' ORDER BY w.started_at LIMIT 1",
+                Moment.Arrived => $"SELECT w.started_at AS at, -1 AS seq FROM {follow} w WHERE w.person_id = f.person_id AND w.started_at > f.t ORDER BY w.started_at LIMIT 1",
                 _ => people
-                    ? $"SELECT e.at, e.seq FROM eligible w JOIN analytics_events e ON e.visit_id = w.id WHERE w.person_id = f.person_id AND e.at < @to AND e.at {after} f.t AND {m.Match} ORDER BY e.at LIMIT 1"
+                    ? $"SELECT e.at, e.seq FROM {follow} w JOIN analytics_events e ON e.visit_id = w.id WHERE w.person_id = f.person_id AND e.at < @to AND (e.at, e.seq) {after} (f.t, f.seq) AND {m.Match} ORDER BY e.at, e.seq LIMIT 1"
                     : $"SELECT e.at, e.seq FROM analytics_events e WHERE e.visit_id = f.who AND {EventTime} AND e.seq {after} f.seq AND {m.Match} ORDER BY e.seq LIMIT 1",
             };
             sql.Append($", s{i} AS (SELECT f.who, f.person_id, n.at AS t, f.t AS p, n.seq, f.k FROM {from} f JOIN LATERAL ({next}) n ON true)");
@@ -150,7 +174,10 @@ public sealed partial class Slice
 
     /// <summary>What a visitor is looking at or doing, as a step of a path. A finished race is followed by its results screen, so it needs no step of its own.</summary>
     const string PathKey = """
-        CASE e.name WHEN 'page' THEN CASE e.props->>'name' WHEN 'guide' THEN 'guide' ELSE 'front' END WHEN 'screen' THEN 'screen:' || left(coalesce(e.props->>'name', ''), 40) WHEN 'race_start' THEN 'race' WHEN 'room_enter' THEN 'room'
+        CASE e.name WHEN 'page' THEN CASE WHEN e.props->>'name' IN ('guide','directory','quiz','license','support','bench','pad') THEN e.props->>'name' ELSE 'front' END
+          WHEN 'press' THEN CASE WHEN e.props->>'play' = 'true' THEN 'play' END
+          WHEN 'section' THEN CASE WHEN e.props->>'part' IN ('racers','tracks','chaos','together','rich','end') THEN 'part:' || (e.props->>'part') END
+          WHEN 'game_open' THEN 'game' WHEN 'preview' THEN 'preview' WHEN 'screen' THEN 'screen:' || left(coalesce(e.props->>'name', ''), 40) WHEN 'race_start' THEN 'race' WHEN 'room_enter' THEN 'room'
           WHEN 'race_end' THEN CASE WHEN e.props->>'outcome' IN ('quit', 'restart') THEN 'end:' || (e.props->>'outcome') END
           WHEN 'share' THEN 'share' WHEN 'invite' THEN 'invite' WHEN 'installed' THEN 'installed' END
         """;
@@ -158,7 +185,7 @@ public sealed partial class Slice
     string Paths => $"""
         eligible AS (SELECT v.id, v.person_id, v.started_at FROM analytics_visits v WHERE {ArrivalWhere}),
         m AS (SELECT e.visit_id, e.seq, {PathKey} AS key FROM analytics_events e JOIN eligible v ON v.id = e.visit_id
-              WHERE {EventTime} AND e.name IN ('page', 'screen', 'race_start', 'race_end', 'room_enter', 'share', 'invite', 'installed')),
+              WHERE {EventTime} AND e.name IN ('page', 'press', 'section', 'game_open', 'preview', 'screen', 'race_start', 'race_end', 'room_enter', 'share', 'invite', 'installed')),
         d AS (SELECT visit_id, seq, key FROM (SELECT m.*, lag(key) OVER (PARTITION BY visit_id ORDER BY seq) AS was FROM m WHERE key IS NOT NULL) x WHERE key IS DISTINCT FROM was)
         """;
 

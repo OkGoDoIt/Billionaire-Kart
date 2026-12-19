@@ -591,3 +591,27 @@ td.raced { white-space: nowrap; }
   .problem .weeks { display: none; }
   .problem .count { text-align: left; }
 }
+
+#entrances { margin-bottom: 14px; }
+#entrances h3 { font-size: 14px; margin: 0 0 6px; }
+#entrances p { margin: 9px 0; }
+#entrances .every summary { font-size: 14px; color: var(--accent); }
+#entrances .grid { column-gap: 40px; }
+#entrances .scroll { margin: 0; }
+#entrances .name { min-width: 0; }
+#entrances .name a { color: var(--accent); }
+#entrances .name a:hover { text-decoration: underline; }
+#entrances th, #entrances td { padding-inline: 6px; }
+#entrances .section { margin: 14px 0 0; }
+#entrances .section a { display: inline-block; }
+@media (min-width: 901px) {
+  #entrances .cols-2 > div { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; }
+  #entrances .steps { align-self: end; }
+}
+@media (max-width: 540px) {
+  #entrances .step { gap: 4px; }
+  #entrances .fill { height: 14px; }
+  #entrances th, #entrances td { padding-inline: 3px; font-size: 13px; }
+  #entrances th { font-size: 12px; white-space: normal; }
+  #entrances .name { overflow-wrap: anywhere; }
+}

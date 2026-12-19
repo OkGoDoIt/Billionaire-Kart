@@ -1,0 +1,80 @@
+@model AnalyticsModel
+@using BillionaireKart.Server.Analytics
+@{
+  var rows = Model.Entrances;
+  var comparisons = new[] { "arrived", "from", "campaign", "entry" }.Where(k => !Model.Filters.ContainsKey(k)).ToList();
+  var paths = rows.Where(e => e.Route is not ("pad" or "resume" or "unknown")).GroupBy(e => e.Website).OrderByDescending(g => g.Key).ToList();
+  var other = rows.Where(e => e.Route is "pad" or "resume" or "unknown").ToList();
+  string Visits(int n) => n == 1 ? "1 visit" : Fmt.Count(n) + " visits";
+  string[] stepsToRace = ["arrived", "opened", "started", "finished", "started"];
+  string Follow(string route) => Model.JourneyLink(steps: stepsToRace, people: false,
+    more: Model.Filters.ContainsKey("firstpage") ? [] : [("firstpage", route)]);
+}
+<section id="entrances" class="card">
+  <div class="card-head">
+    <h2>From arrival to racing</h2>
+    <a href="@Model.JourneyLink(steps: stepsToRace, people: false, more: [("compare", "firstpage")])">@Visits(rows.Sum(r => r.Visits)) · Explore journeys →</a>
+  </div>
+  <div class="grid @(paths.Count == 2 ? "cols-2" : "")">
+    @foreach (var group in paths)
+    {
+      var total = group.Sum(r => r.Visits);
+      var steps = new (string Name, int Count)[] {
+        (group.Key ? "Visited website" : "Opened game", total),
+        ("Opened game", group.Sum(r => r.Opened)), ("Started race", group.Sum(r => r.Started)),
+        ("Finished race", group.Sum(r => r.Finished)), ("Raced again", group.Sum(r => r.Again)),
+      };
+      <div>
+        <h3>@(group.Key ? "Website first" : "Straight to the game")</h3>
+        <div class="steps funnel">
+          @for (var i = 0; i < steps.Length; i++)
+          {
+            if (!group.Key && i == 1) continue;
+            var step = steps[i];
+            <div class="step"><span>@step.Name</span><span>@if (step.Count > 0) { <span class="fill" style="width:@Fmt.Width(step.Count, total)"></span> }</span><span class="figure">@Fmt.Count(step.Count)<small>@Fmt.Percent(step.Count, total)</small></span></div>
+          }
+        </div>
+        @if (group.Key)
+        {
+          <p class="sub">@Fmt.Count(group.Sum(r => r.Browsed)) viewed another page · @Fmt.Count(group.Sum(r => r.Pressed)) pressed a game link</p>
+        }
+        else
+        {
+          <p class="sub">Includes game links, QR links, and app launches.</p>
+        }
+        <details class="every" open="@(Model.View == "arriving")">
+          <summary>@(group.Key ? "First pages" : "Links and launches")</summary>
+          <div class="scroll plain">
+            <table class="pivot">
+              <thead><tr><th>First stop</th><th class="num">Visits</th>@if (group.Key) { <th class="num">Opened</th> }<th class="num">Raced</th><th class="num">Finished</th></tr></thead>
+              <tbody>
+                @foreach (var r in group)
+                {
+                  <tr><td class="name"><a href="@Follow(r.Route)">@Entrance.Name(r.Route)</a></td><td class="num">@Fmt.Count(r.Visits)</td>@if (group.Key) { <td class="num">@Fmt.Count(r.Opened)</td> }<td class="num">@Fmt.Count(r.Started)</td><td class="num">@Fmt.Count(r.Finished)</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    }
+  </div>
+  @if (Model.View == "arriving" && comparisons.Count > 0)
+  {
+    <div class="section sub">Compare visits
+      @foreach (string key in comparisons)
+      {
+        <span> · <a href="@Model.JourneyLink(steps: stepsToRace, people: false, more: [("compare", key)])">@(key switch { "arrived" => "Channel", "from" => "Referrer", _ => Dimension.ByKey[key].Label })</a></span>
+      }
+    </div>
+  }
+  @if (other.Count > 0)
+  {
+    <div class="section sub">Counted separately
+      @foreach (var r in other)
+      {
+        <span> · <a href="@Follow(r.Route)">@Entrance.Name(r.Route) (@Fmt.Count(r.Visits))</a></span>
+      }
+    </div>
+  }
+</section>

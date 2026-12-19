@@ -9,6 +9,10 @@
   int searchPeople = Model.Channels.Where(c => c.Value == "search").Sum(c => c.People);
   int loads = Math.Max(1, Model.LoadBuckets.Sum(l => l.Count));
 }
+@if (Model.Entrances.Count > 0)
+{
+  <h2 class="section-title">People who opened the game</h2>
+}
 <div class="stats">
   <partial name="_Stat" model='Model.Tile("New people", AnalyticsModel.Num(a.N), a.N, b.N, spark: Model.Spark(x => x.NewPeople))' />
   <partial name="_Stat" model='Model.Tile("Raced on their first visit", Fmt.Rate(a.A), a.A, b.A, points: true)' />

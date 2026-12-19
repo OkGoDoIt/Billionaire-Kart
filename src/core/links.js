@@ -36,9 +36,9 @@ export function markAddress() {
 }
 
 /** An app was opened by a link, or handed one while it ran: there is no address bar to read it from. */
-export function linkOpened(url) {
+export function linkOpened(url, launch) {
   try {
     const u = new URL(url), share = /^\/s\/([A-Za-z0-9]{10,16})\/?$/.exec(u.pathname)?.[1] || u.searchParams.get('c') || undefined;
-    track('link_open', { code: codeIn(url), room: roomOf(u.href) || undefined, share: share?.slice(0, 16) });
+    track('link_open', { launch, code: codeIn(url), room: roomOf(u.href) || undefined, share: share?.slice(0, 16) });
   } catch { /* not an address */ }
 }

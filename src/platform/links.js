@@ -178,13 +178,21 @@ let started = false;
 export function startLinks(app) {
   if (started || !P.native) return;
   started = true;
-  const take = url => { const link = parseGameLink(url); if (!link) return; linkOpened(url); routeLink(app, link); };
+  const take = (url, launch = false) => {
+    const link = parseGameLink(url);
+    if (!link) return;
+    // A warm link belongs to the current visit. Only a launch can establish its origin.
+    const route = link.room ? 'room' : link.challenge ? 'challenge' : link.pad ? 'pad'
+      : link.go ? 'shortcut' : link.track || link.race || link.racer ? 'tracklink' : 'app';
+    linkOpened(url, launch ? route : undefined);
+    routeLink(app, link);
+  };
   const here = new URL(location.href);
   if (here.hash.startsWith(MARK)) {   // progress in this page's own address (src/moved.js leaves it to the game in an app)
     const packed = here.hash.slice(MARK.length);
     history.replaceState(history.state, '', location.pathname + location.search);
     routeLink(app, { moved: packed });
   }
-  if (typeof shell?.launchUrl === 'string' && shell.launchUrl) take(shell.launchUrl);
+  if (typeof shell?.launchUrl === 'string' && shell.launchUrl) take(shell.launchUrl, true);
   P.on('link', d => take(d.url));
 }

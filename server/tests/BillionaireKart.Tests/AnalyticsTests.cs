@@ -31,6 +31,60 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task Website_bounces_and_direct_links_have_separate_denominators()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds(), started = sent - 600_000;
+        string campaign = Guid.NewGuid().ToString("N"), qr = campaign[..10], result = campaign[10..20];
+        async Task Visit(string? page, string landing, bool site, string? via, params (string Name, object Props)[] events)
+        {
+            var v = new { visitor = Guid.NewGuid(), visit = Guid.NewGuid(), started, utm_campaign = campaign, landing, site, via, first_page = page };
+            var e = events.Select((item, i) => new { n = item.Name, s = i + 1, t = started + i * 1000, p = item.Props });
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, e }))).StatusCode);
+        }
+        var front = ("page", new { name = "front" });
+        var game = ("game_open", new { route = "play" });
+        var play = ("press", new { play = true });
+        var start = ("race_start", new { race = 1, track = "davos" });
+        await Visit("front", "home", true, null, front);
+        await Visit("front", "home", true, null, front, play);
+        var admin = await app.Admin;
+        string path = $"/admin/analytics?days=7&campaign={campaign}";
+        // A website-only slice still renders a funnel on both views.
+        foreach (string url in new[] { path, path + "&view=arriving" })
+            Assert.Contains("id=\"entrances\"", await admin.GetStringAsync(url));
+        await Visit("front", "home", false, null, front, ("page", new { name = "directory" }), ("page", new { name = "guide" }),
+            play, play, game, start, ("race_end", new { outcome = "finished" }), ("race_start", new { race = 2, track = "davos" }));
+        await Visit(null, "home", true, null, ("page", new { name = "quiz" }), ("page", new { name = "license" }));
+        await Visit("play", "home", false, null, game, ("qr", new { code = qr }), ("share", new { code = result, how = "qr" }), front, play);
+        await Visit("room", "room", false, qr, game, start);
+        await Visit("room", "room", false, "otherlink1", game);
+        await Visit("challenge", "challenge", false, result, game);
+        await Visit("pad", "pad", true, null, ("page", new { name = "pad" }));
+        await Visit("pad", "pad", false, null, ("boot", new { }), ("page", new { name = "pad" }));
+        var slice = new Slice(now.AddHours(-1), now, new Dictionary<string, string> { ["campaign"] = campaign });
+        var rows = (await Db(db => slice.Entrances(db))).ToDictionary(r => r.Route);
+        var home = rows["front"];
+        Assert.Equal((3, 1, 2, 1, 1, 1, 1), (home.Visits, home.Browsed, home.Pressed, home.Opened, home.Started, home.Finished, home.Again));
+        Assert.Equal(10, rows.Values.Sum(r => r.Visits));
+        Assert.Equal(5, rows.Values.Sum(r => r.Opened));
+        Assert.Equal(0, rows["play"].Pressed);
+        Assert.Equal(1, rows["quiz"].Browsed);
+        Assert.Equal(1, rows["roomqr"].Started);
+        Assert.Equal(0, rows["room"].Started);
+        Assert.Equal(1, rows["resultqr"].Opened);
+        Assert.Equal(2, rows["pad"].Visits);
+        Assert.Equal(0, rows["pad"].Opened);
+        Assert.Equal(5, (await Db(db => slice.Totals(db))).Visits);
+        var filtered = new Slice(now.AddHours(-1), now, new Dictionary<string, string> { ["campaign"] = campaign, ["firstpage"] = "front" });
+        Assert.Equal(3, Assert.Single(await Db(db => filtered.Entrances(db))).Visits);
+        Assert.Equal(1, (await Db(db => filtered.Totals(db))).Visits);
+        Assert.Contains("id=\"funnel\"", await admin.GetStringAsync(path + "&view=journeys&compare=firstpage&per=visit"));
+    }
+
+    [Fact]
     public async Task Quick_races_reach_the_funnel_before_boot_and_keep_their_first_link()
     {
         await app.UseSettings();
@@ -55,7 +109,11 @@ public sealed class AnalyticsTests(TestApp app)
         Emit("install_prompt", new { outcome = "accepted" });
         Emit("race_start", new { race = 2, track = "davos", guide = true, action = "next" });
         Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, e = events }))).StatusCode);
-        var back = new { visitor, visit = Guid.NewGuid(), started = sent - 60_000, utm_campaign = campaign, standalone = true };
+        // A previous page's queued beacon can arrive last. Its duplicate event and
+        // older context must leave the first Play link and opening intact.
+        var delayed = new { visitor, v.visit, started, site = true, first_page = "front" };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v = delayed, sent, e = events.Take(1) }))).StatusCode);
+        var back = new { visitor, visit = Guid.NewGuid(), started = sent - 60_000, standalone = true };
         Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v = back, sent, e = new[] { new { n = "boot", s = 1, t = sent - 50_000 } } }))).StatusCode);
 
         var slice = new Slice(now.AddDays(-3), now, new Dictionary<string, string> { ["campaign"] = campaign });
@@ -500,8 +558,9 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal(["Arrived 3", "Started a race 1", "Came back another day 1"], Figures(overTime));
         Assert.Contains("2 stopped here", overTime);
         Assert.Contains("2 people who stopped after “Arrived”", await Page($"?days=7&campaign={tag}&view=people&step=arrived&step=started&per=person&stopped=0"));
-        // where visits go: one of the two that saw the front page went on to the main menu
-        Assert.Contains("The main menu", await Page($"?days=7&campaign={tag}&view=journeys&path=front"));
+        // The website step now includes the Play click before the main menu.
+        Assert.Contains("Pressed Play", await Page($"?days=7&campaign={tag}&view=journeys&path=front"));
+        Assert.Contains("The main menu", await Page($"?days=7&campaign={tag}&view=journeys&path=front&path=play"));
         // only Ann raced, though Cat opened the game too
         Assert.Contains("<div class=\"hero-figure\">1</div>", await Page($"?days=7&campaign={tag}"));
         var devices = await Page($"?days=7&campaign={tag}&view=devices");

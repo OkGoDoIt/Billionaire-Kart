@@ -40,7 +40,15 @@ public static class Story
             switch (e.Name)
             {
                 case "page" when Str(p, "name") == "guide": Add(at, $"Opened the {Names.Track(Str(p, "track") ?? "")} guide"); break;
-                case "page": Add(at, Str(p, "name") == "pad" ? "Joined a friend’s screen, with their phone as the controller" : "Opened the front page"); break;
+                case "page" when Str(p, "name") == "license": Add(at, $"Viewed the driver’s license for {Names.Racer(Str(p, "racer") ?? "")}"); break;
+                case "page": Add(at, Str(p, "name") switch
+                {
+                    "pad" => "Joined a friend’s screen, with their phone as the controller", "directory" => "Opened the track directory",
+                    "quiz" => "Opened the driver quiz", "support" => "Opened How to play", "bench" => "Opened KartBench", _ => "Opened the front page",
+                }); break;
+                case "preview": Add(at, $"Played the {Names.Track(Str(p, "track") ?? "")} preview"); break;
+                case "game_open": Add(at, "Opened the game", detail: Entrance.Name(Str(p, "route") ?? "")); break;
+                case "press" when Str(p, "to") == "question": break;
                 case "pad_join": Add(at, "A friend joined with their phone as a controller", "good"); break;
                 case "link_open": Add(at, "Opened a friend’s link in the app"); break;
                 case "challenge_result": Add(at, Flag(p, "beat") ? "Beat the friend’s result" : "Did not beat the friend’s result", Flag(p, "beat") ? "good" : ""); break;

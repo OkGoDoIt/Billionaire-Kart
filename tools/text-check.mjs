@@ -161,16 +161,21 @@ async function fillWithLongest() {
     if (O.room?.watching) { O.conn = { ...conn, you: 'viewer' }; O.me.id = 'viewer'; }
     O.show(screen, params);
   };
-  const cupState = { tracks: cup.tracks, index: 2, totals: Object.fromEntries(RACERS.slice(0, 8).map(r => [r.id, 60])), places: {}, ended: true };
+  const cupState = { tracks: cup.tracks, index: 2, totals: Object.fromEntries(RACERS.slice(0, 8).map(r => [r.id, 60])), places: {} };
   const cupRules = { mode: 'cup', cup: cup.id, cc: 200, level: 'normal', cpus: true, pick: 'vote' };
-  const lastRace = people => ({ trackId, results: RACERS.slice(0, 8).map((r, i) => ({ racer: r.id, rank: i + 1, member: i < people ? 'm' + i : null, time, estimated: i === 5, points: 15, before: money / 2, after: money })) });
+  const lastRace = (people, gap = 0) => ({ trackId, results: RACERS.slice(0, 8).map((r, i) => ({ racer: r.id, rank: i + 1, member: i < people ? 'm' + i : null, time: time + i * gap, estimated: i === 5, points: 15, before: money / 2, after: money })) });
 
   const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.clearNote?.(); document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
   // the controller's rows, tab, and button are there while one is connected
   const held = on => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => (on ? [pad] : []) });
   const withPad = open => () => { held(true); open(); held(false); };
   const menu = (name, params, flow = {}) => () => { noRace(); A.flow = { mode: 'gp', players: 1, racers: [RACERS[0].id], devices: ['any'], cc: 200, level: 'normal', ...flow }; M.reset('main'); M.open(name, params); };
-  const result = (people, o = {}) => RACERS.slice(0, 8).map((r, i) => ({ racer: r, rank: i + 1, time, bestLap: 388.888, estimated: i === 6, isPlayer: i < people, playerIndex: i, points: 15, kart: { lapTimes: [time, time, time] }, stats: { hitsGiven: 88, hitsTaken: 88, drifts: 88, boosts: 88, overtakes: 88, topSpeed: 88, coins: 88 }, ...o }));
+  const result = people => RACERS.slice(0, 8).map((r, i) => ({ racer: r, rank: i + 1, time, bestLap: 388.888, estimated: i === 6, isPlayer: i < people, playerIndex: i, points: 15, kart: { lapTimes: [time, time, time] }, stats: { hitsGiven: 88, hitsTaken: 88, drifts: 88, boosts: 88, overtakes: 88, topSpeed: 88, coins: 88, airtime: 88.8, items: 89 } }));
+  const seats = players => ({ players, racers: RACERS.slice(0, players).map(r => r.id) });
+  const cupResults = players => menu('cupResults', {
+    cup, standings: RACERS.slice(0, 8).map((racer, i) => ({ racer, points: 60, isPlayer: i < players })),
+    playerRanks: Array.from({ length: players }, (_, i) => i + 1), stars: 3,
+  }, { ...seats(players), challenge: { mode: 'cup', cup: cup.id, points: 8 } });
   const records = n => ({ newBestRace: true, newBestLap: true, raceBy: 0, lapBy: 1, players: n });
   const challenge = { mode: 'race', track: trackId, trackDef: def, cc: 200, time, racer: RACERS[0], id: 'x' };
   const screens = window.__screens = {
@@ -189,11 +194,19 @@ async function fillWithLongest() {
     pause: () => { noRace(); const can = A.canRescue; A.canRescue = () => true; M.reset('pause'); A.canRescue = can; },
     'pause-pads': () => { noRace(); const was = A.padNotice; A.padNotice = () => ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', 'Reconnect them to keep racing.']; M.reset('pause'); A.padNotice = was; },
     results: menu('results', { results: result(1), gp: null, track: def, records: records(1), best: 1 }, { challenge }),
-    'results-4': menu('results', { results: result(4), gp: null, track: def, records: records(4), best: 8 }),
-    'results-photo': menu('results', { results: result(2).map((r, i) => ({ ...r, time: time + i * 0.1 })), gp: null, track: def, records: null, best: 1 }),
-    'results-cup': menu('results', { results: result(4), gp: { totals: Object.fromEntries(RACERS.map(r => [r.id, 60])), index: 2, count: 4, last: true }, track: def, records: records(4) }),
+    'results-last': menu('results', { results: result(0).map((r, i) => ({ ...r, time: time + i, estimated: false, isPlayer: i === 7, playerIndex: 0 })), track: def }, { racers: [RACERS[7].id] }),
+    'results-4': menu('results', { results: result(4), track: def, records: records(4) }, seats(4)),
+    // The short P1/P2 badges put the winner's headline right at the tablet width limit.
+    'results-4-numbered': () => {
+      const name = A.playerName;
+      A.playerName = () => '';
+      try { screens['results-4'](); } finally { A.playerName = name; }
+    },
+    'results-stats': () => { screens['results-4'](); M.screen.el.querySelector('.finish-stats').click(); },
+    'results-photo': menu('results', { results: result(2).map((r, i) => ({ ...r, time: time + i * 0.1 })), track: def }, seats(2)),
+    'results-cup': menu('results', { results: result(4), gp: { totals: cupState.totals, index: 3, count: 4, last: true }, track: def, records: records(4) }, seats(4)),
     'results-trial': menu('results', { results: result(1).slice(0, 1), gp: null, track: def, records: records(1), trialCc: 200, trialBest: time + 88.888 }),
-    'cup-results': menu('cupResults', { cup, standings: RACERS.slice(0, 8).map((racer, i) => ({ racer, points: 60, isPlayer: i < 2 })), playerRanks: [1, 2], stars: 3 }, { challenge: { mode: 'cup', cup: cup.id, points: 8 } }),
+    'cup-results': cupResults(2), 'cup-results-solo': cupResults(1),
     online: () => { online('online', () => null)(); O.notice = 'Every room is taken right now. Try again soon.'; O.refreshHub(); },
     'online-connecting': () => { noRace(); O.conn = null; O.state = 'connecting'; O.show('online'); },
     'online-failed': () => { noRace(); O.conn = null; O.state = 'failed'; O.show('online'); },
@@ -204,7 +217,13 @@ async function fillWithLongest() {
     'room-8': online('onlineRoom', () => room(8, { rules: cupRules, host: 'm1' })),
     'room-race': online('onlineRoom', () => room(8, { phase: 'race', host: 'm1' })),   // with a newer version than the race that is on: this room until the next one
     'room-waiting': online('onlineRoom', () => { const r = room(8); r.members[5].racer = null; return r; }),
-    'room-standings': () => { O.standingsSeen = null; online('onlineRoom', () => room(8, { rules: cupRules, cupState, last: lastRace(8) }))(); },
+    // A completed cup routes through its own standings screen. Done returns the same players to the room.
+    'room-standings': () => {
+      noRace(); O.standingsSeen = null;
+      inRoom(room(8, { rules: cupRules, cupState: { ...cupState, index: cup.tracks.length - 1 }, last: lastRace(8) }));
+      O.route(O.room);
+    },
+    'room-after-standings': () => { screens['room-standings'](); M.screen.el.querySelector('.foot .btn.go').click(); },
     'public-1': online('onlinePublic', () => room(1, { public: true, until: null }), {}, { online: 0, waiting: 0, racing: 0 }),
     'public-estimate': online('onlinePublic', () => room(1, { public: true, until: null }), {}, { online: 12, available: 3, waitSamples: 5, waitSeconds: 25 }),
     'public-2': online('onlinePublic', () => room(2, { public: true, until: 18000 })),
@@ -223,7 +242,8 @@ async function fillWithLongest() {
     rules: online('onlineRules', () => room(2)), 'rules-cup': online('onlineRules', () => room(2, { rules: cupRules })),
     'track-pick': online('onlineTrack', () => room(8, { phase: 'track' })), 'track-vote': online('onlineTrack', () => room(8, { public: true, phase: 'track', offer: TRACKS.slice(0, 3).map(t => t.id) })),
     'online-results': online('onlineResults', () => room(8, { phase: 'results', last: lastRace(8) })),
-    'online-results-cup': online('onlineResults', () => room(8, { phase: 'results', rules: cupRules, cupState: { ...cupState, ended: false }, last: lastRace(8) })),
+    // A photo finish takes precedence over the cup recap, so give these drivers a one-second gap.
+    'online-results-cup': online('onlineResults', () => room(8, { phase: 'results', rules: cupRules, cupState, last: lastRace(8, 1) })),
     'online-results-public': online('onlineResults', () => { const r = room(8, { public: true, phase: 'results', last: lastRace(8) }); r.members[0].ready = true; return r; }),
     // a line about someone else, on each screen that has a place for it, and while watching
     'track-note': () => { screens['track-pick'](); O.tell?.('m3', 'is reconnecting'); }, 'results-note': () => { screens['online-results-cup'](); O.tell?.('m3', 'is reconnecting'); },
@@ -257,6 +277,9 @@ async function fillWithLongest() {
   const exits = () => ['Race again', 'Change track', 'Main menu', !tv && '=Share', P.has('saveImage') && 'Save picture'].filter(Boolean);
   const grid = [{ portraits: RACERS.map(r => r.name) }, title, special, 'Choose '], engines = [...classes, '50cc', '100cc', '150cc', '200cc'];
   const roomOf = n => ['WMWM', ...people(n), ...racersIn(n), 'Change racer'];
+  const winner = '=' + names[0] + ' wins!', fourPlayers = ['=P1', '=P2', '=P3', '=P4'];
+  const sharedFinish = [...racersIn(8), def.name, winner, ...fourPlayers, '=DNF', 'Race stats', ...exits()];
+  const cupFinish = [...racersIn(8), cup.name, ['=60', 8], 'Challenge beaten by 52 points', 'Replay cup', 'Change racer', 'Main menu'];
   const publicRoom = n => [...people(n, true), ...racersIn(n), 'Change name', 'Change racer', ...(n <= 2 ? ['WMWM', 'Invite a friend', ...(!tv ? ['Share link'] : [])] : [])];
   const wants = {
     title: ['A friend’s challenge', 'Beat 9:48.9', `${def.name} · 200cc`, 'to race'], main: ['Grand Prix', 'Quick Race', 'Time Trial', '=Online', 'How to play', '=Options', 'Records', ...(quits ? ['=Quit'] : [])],
@@ -268,13 +291,22 @@ async function fillWithLongest() {
     'howto-pad': ['Right stick click or right trigger', 'Right stick click or left trigger', 'Rescue', '=Done'], items: Object.values(ITEMS).map(i => i.name), records: [...tracksIn(TRACKS), ['9:48.9', TRACKS.length * 4]], 'records-trial': [...tracksIn(TRACKS), ['9:48.9', TRACKS.length * 5], 'Class unknown'],
     bring: ['Bring in your progress?', '88 records, 12 trophies, and 8888 races from your browser.', 'Bring it in', 'Not now'], unreachable: ['Can’t reach the online server', '=Back'],
     quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'],
-    'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()], 'results-4': [...racersIn(8), def.name, '8th place', '=P1', '=P2', '=P3', '=P4', 'Race stats', ['Hostile takeovers', 1], ['=88', 24], ...exits()],
-    'results-photo': [...racersIn(8), 'Photo finish', `${names[0]} edged ${names[1]} by 100 ms`, ...exits()], 'results-cup': [...racersIn(8), def.name, 'Race 3 of 4', ['=+15', 8], 'See final standings'], 'results-trial': [def.name, 'New personal best', 'Lap 1', 'Lap 2', 'Lap 3', ...exits()],
-    'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
+    'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()],
+    'results-last': [...racersIn(8), def.name, '=8th place', winner, '=You', ...exits()],
+    'results-4': [...sharedFinish, 'New best time', 'New best lap'],
+    'results-4-numbered': [...sharedFinish, '=New best time by P1', '=New best lap by P2'],
+    'results-stats': ['Race stats', ...fourPlayers, 'Hostile takeovers', 'Lawsuits weathered', 'Drifts', 'Boosts', 'Overtakes', 'Coins banked', 'Top speed (km/h)', 'Air time (s)', 'Items used', ['=88', 24], ['=317', 4], ['=88.8', 4], ['=89', 4], '=Back'],
+    'results-photo': [...racersIn(8), winner, 'Photo finish', `${names[0]} beat ${names[1]} by 100 ms`, ...exits()],
+    'results-cup': [...racersIn(8), def.name, winner, ...fourPlayers, 'Race 4 of 4', ['=+15', 8], ['=60', 8], 'See final standings'],
+    'results-trial': [def.name, 'New personal best', 'Lap 1', 'Lap 2', 'Lap 3', ...exits()],
+    'cup-results': [...cupFinish, winner, '=P1', '=P2'], 'cup-results-solo': [...cupFinish, '=Champion!', '=You'],
+    online: [person, 'Change name', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
     'online-connecting': ['Connecting…'], 'online-failed': ['Can’t connect', 'Try again', '=Back'], 'online-updating': ['Updating the game', ' MB'], 'online-store': ['Versions on different laps', 'Try again', '=Back'], 'online-name': [...person.split(' #')[0].split(' '), '#8888', '=Shuffle', '=Save'], 'online-join': [['=W', 3], ['=M', 3], '=B', '=Z', 'Type the code instead.'],
     'room-1': [...roomOf(1), 'Type their code', 'Change rules', 'Waiting for friends to join.'], 'room-4': [...roomOf(4), 'Change rules', '=Start', 'Reconnecting'], 'room-8': [...roomOf(8), cup.name, 'Change rules', '=Start', 'Reconnecting'],
     'room-race': [...roomOf(8), 'You’re racing next'],
-    'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'], 'room-standings': [`${cup.name} · Final standings`, ...racersIn(8).map(([t, n]) => [t, n * 2]), ['=60', 8], '=Done', ...people(8).map(([t, n]) => [t, n * 2])],
+    'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'],
+    'room-standings': [cup.name, 'Final standings', ...racersIn(8), ...people(8), ['=60', 8], '=You', '=Done'],
+    'room-after-standings': [...roomOf(8), cup.name, 'Change rules', '=Start', 'Reconnecting'],
     'public-1': [...publicRoom(1), 'Waiting for a rival', 'only player online'],
     'public-estimate': [...publicRoom(1), '13 online', 'Typical wait', '25 sec'],
     'public-6': [...publicRoom(6), '2 seats open'], 'public-7': [...publicRoom(7), '1 seat open'],
@@ -287,7 +319,7 @@ async function fillWithLongest() {
     'watching-full': [...people(8, true), ...racersIn(8), 'All seats are taken', 'Stop watching'],
     'online-racers': grid, 'racers-asked': grid, rules: ['Single races', '=Cup', 'Nearby and invited', 'Invited only', ...engines, ...levels, '=On', '=Off'], 'rules-cup': [...CUPS.map(c => c.name), ...tracksIn(cupTracksOf(cup)), ...engines, ...levels],
     'track-pick': [...tracksIn(TRACKS), 'Random', '14:48'], 'track-note': [...tracksIn(TRACKS), 'Random', '14:48', typed[0], 'is reconnecting'], 'track-vote': [...trackNames, 'Random', '14:48'],
-    'online-results': [...racersIn(8), ...people(8), def.name, 'Next race', '=Leave'], 'online-results-cup': [...racersIn(8), ...people(8), def.name, cup.name, 'Next race', '=Leave'], 'results-note': [...racersIn(8), ...people(8), 'is reconnecting', 'Next race', '=Leave'],
+    'online-results': [...racersIn(8), ...people(8), def.name, 'Next race', '=Leave'], 'online-results-cup': [...racersIn(8), ...people(8), def.name, cup.name, 'Race 3 of 4', '60 pts', ['=+15', 8], ['=60', 8], 'Next race', '=Leave'], 'results-note': [...racersIn(8), ...people(8), 'is reconnecting', 'Next race', '=Leave'],
     'online-results-public': [...racersIn(8), ...people(8, true), def.name, 'Your valuation', 'Waiting for the others', '=Leave'], 'rich-list': [[person, 21], '=8888', 'All time', 'This week'], 'online-pause': [def.name, '=Resume', 'Rescue kart', '=Options', 'Leave race'],
     'watch-pause': [def.name, 'Resume watching', '=Options', 'Stop watching'],
     pill: ['The race server is updating. Back in a moment.', ...people(8)], install: ['Join room WMWM', 'I already have the app', 'Play in Safari', 'Add to Home Screen'], 'install-have': ['Open the app', 'WMWM', 'I don’t have the app', 'Play in Safari'],
@@ -355,7 +387,8 @@ async function fillWithLongest() {
 /* Runs in the page: every fault in the text on screen now. */
 function measure(wants) {
   const faults = [], showing = [], T = 1.5, W = innerWidth, H = innerHeight;
-  const ui = [...document.querySelectorAll('#ui, .install-overlay')].at(-1);
+  // Measure the active stats dialog separately from the inert standings underneath.
+  const ui = [...document.querySelectorAll('#ui, .install-overlay, .finish-detail[role=dialog]')].at(-1);
   // A short scroll used to leave a strip of undimmed content below the fade.
   // Check its bounds before hiding it for the text visibility checks below.
   const fade = ui.querySelector('.scroll-fade');

@@ -124,7 +124,8 @@
   .hud.hud-solo.hud-touch .hint-card { font-size: max(13px, 3 * var(--u)); }
   .hud.hud-solo.hud-touch .hud-talk { top: 45%; max-width: 37cqw; }
   .hud.hud-solo.hud-touch .hud-talk b { font-size: calc(max(11px, 2.8 * var(--u)) * var(--fit, 1)); }
-  .hud.hud-solo.hud-touch .hud-talk div > span { font-size: max(13px, 3.4 * var(--u)); }
+  /* Leave room for the steering knob under a long line on the shortest phones. */
+  .hud.hud-solo.hud-touch .hud-talk div > span { font-size: max(clamp(12px, 2.1cqw, 13px), 3.4 * var(--u)); }
   .hud.hud-solo.hud-touch .hud-banner { left: 55%; max-width: 34cqw; }
   .hud.hud-solo.hud-touch:has(.hud-feed-row) .hud-banner { top: max(35%, var(--below-heading, 0px)); }
   .hud.hud-solo.hud-touch .hud-banner.finish { font-size: min(7.4cqw, 17 * var(--u)); }

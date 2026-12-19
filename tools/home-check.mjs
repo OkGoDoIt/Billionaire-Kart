@@ -175,7 +175,8 @@ try {
     ok(TRACKS.every(({ id }) => routes.some(([guide, share]) => guide === '/tracks/' + id + '/' && share === '/t/' + id + '/')), 'every track offers a separate guide and race link');
     await page.locator('#track-bliss-hills h4 a').tap();
     await page.waitForURL('**/tracks/bliss-hills/');
-    await page.waitForTimeout(1200);
+    await page.waitForFunction(() => document.querySelector('link[rel=prefetch][href$="/assets/backdrops/bliss-hills.webp"]') ||
+      performance.getEntriesByType('resource').some(r => r.name.endsWith('/assets/backdrops/bliss-hills.webp')));
     ok(await page.locator('.flyby video').evaluate(v => v.paused && !v.currentSrc), 'the guide respects reduced motion without fetching its flyby');
     ok(await page.locator('a[href="/play?race=bliss-hills"]').first().isVisible() && !errors.length, 'the guide offers the same race');
     await ctx.close();
@@ -196,6 +197,11 @@ try {
     const next = await (async () => { for (let i = 0; i < 100; i++) { const t = await a.page.evaluate(() => sessionStorage.getItem('bk-next-track')); if (t) return t; await a.page.waitForTimeout(100); } })();
     await a.page.waitForTimeout(2500);
     ok(await a.page.evaluate(t => performance.getEntriesByType('resource').some(r => r.name.endsWith(`/src/tracks/${t}.js`)) && performance.getEntriesByType('resource').some(r => r.name.endsWith('/vendor/three/build/three.core.js')), next), 'the game is fetched while someone looks around');
+    const splash = () => document.querySelector('link[rel=prefetch][href$="/assets/bridge-wide.webp"]') !== null ||
+      performance.getEntriesByType('resource').some(r => r.name.endsWith('/assets/bridge-wide.webp'));
+    ok(!await a.page.evaluate(splash), 'reading the homepage skips the full-size game splash');
+    await a.page.locator('.ways .play').first().focus();
+    await a.page.waitForFunction(splash);
     await a.page.goto(base + '/play'); ok(await a.page.evaluate(() => BKBoot.track) === next && !await a.page.evaluate(() => sessionStorage.getItem('bk-next-track')), 'and opens on the track that was fetched');
     ok(!a.errors.length, `the console is clean${a.errors.length ? ': ' + a.errors.slice(0, 3).join('; ') : ''}`);
     await a.ctx.close();
@@ -209,6 +215,20 @@ try {
     ok(await until(b.page, s => !s.on && s.says === 'Play the film'), 'a film the browser refuses says so');
     await b.page.touchscreen.tap(195, 260); ok(await until(b.page, s => s.on && s.says === 'Pause the film'), 'and starts at the first touch');
     await b.ctx.close();
+    // Removing an autoplay video after parsing it can still start the download.
+    const trips = [];
+    const saver = await open('/', {
+      size: [390, 844], scale: 2, touch: true,
+      before: page => page.on('request', r => trips.push(new URL(r.url()).pathname)),
+      init: () => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }),
+    });
+    await saver.page.waitForSelector('.hero-pause:visible');
+    await saver.page.locator('.cover').evaluate(i => i.decode());
+    ok(!trips.some(p => p.endsWith('.mp4') || p.endsWith('bridge-wide.webp')) && trips.filter(p => p.includes('/cover-')).length === 1,
+      'data saving gets one sized picture without downloading the film');
+    await saver.page.locator('.hero-pause').tap();
+    ok(await until(saver.page, s => s.on), 'a tap still plays the film with data saving on');
+    await saver.ctx.close();
     const c = await open('/', { calm: true });
     await c.page.waitForTimeout(600); ok(!await c.page.evaluate(() => document.querySelector('.hero-film video')) && (await film(c.page)).says === 'Play the film', 'someone who asked for less motion gets the picture');
     const racer = c.page.locator('.racer').first();

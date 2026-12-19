@@ -21,11 +21,21 @@ function get(file) {
 }
 const list = () => new Promise((res, rej) => document.head.append(Object.assign(document.createElement('script'), { src: '/offline-shell.js', onload: () => res(SHELL), onerror: rej })));   // eslint-disable-line no-undef
 
-let begun = null;
+const splash = 'assets/bridge-wide.webp';
+let begun = null, picture = null;
+// Play can use the full-size loading screen. A reader who is just looking
+// around already has a smaller illustration, so leave this one until intent.
+export function aimToPlay(course) {
+  if (slow()) return;
+  warm(course);
+  picture ||= get(splash).catch(() => {});
+}
+
 /** Starts the fetching, once. Resolves when all of it is in. */
 export function warm(course) {
   return begun ||= slow() ? Promise.resolve() : (async () => {
-    const all = await list(), tracks = all.map(p => /^src\/tracks\/(.+)\.js$/.exec(p)?.[1]).filter(Boolean);
+    const all = (await list()).filter(p => p !== splash);
+    const tracks = all.map(p => /^src\/tracks\/(.+)\.js$/.exec(p)?.[1]).filter(Boolean);
     // the title shows one track, picked at random: picked here, its files can be among the first. index.html reads this
     const guide = tracks.includes(course);
     const track = guide ? course : tracks[Math.floor(Math.random() * tracks.length)];

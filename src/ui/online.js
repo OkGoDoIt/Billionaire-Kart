@@ -1839,7 +1839,7 @@ export class Online {
     /* the code as a QR code, for a friend in the same room to scan from the join screen (or their camera app);
        a tap shows it big, for scanning from across the table */
     const qr = h('button', { class: 'ol-qr', 'data-command': 'qr', 'data-f': true, 'aria-label': 'Show the QR code bigger', onclick: () => setBig(true) });
-    const big = h('button', { class: 'ol-qr-big', hidden: true, 'data-back': true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img' }), h('span', { class: 'ol-code' }, code));
+    const big = h('button', { class: 'ol-qr-big qr-big', hidden: true, 'data-back': true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img qr-big-img' }), h('span', { class: 'qr-big-code' }, code));
     const setBig = on => { big.hidden = !on; M.focus(on ? big : qr, false); };
     this.qr.then(encode => {
       if (!encode) { qr.hidden = true; return; }

@@ -368,13 +368,17 @@ export class Menus {
   }
   header(title, sub) { return h('header', { class: 'menu-head' }, h('button', { class: 'back', 'data-f': true, 'aria-label': 'Back', onclick: () => this.back(), html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' }), h('div', {}, h('h1', {}, title), sub && h('p', {}, sub))); }
 
-  /** A link as a QR code, big, over the screen that is up: for a phone, where this device has nothing of its own to send it
-      with (a TV, a Steam Deck). Any button closes it. */
-  showQr(svg) {
+  /** Pairing keeps the menu heading. Results have their own title inside a panel. */
+  showQr(svg, code = null) {
     this.cover?.close();
-    const at = this.focusEl, el = h('button', { class: 'qr-big', 'data-back': true, 'aria-label': 'Close', onclick: () => cover.close() }, h('span', { class: 'qr-big-img', html: svg }), h('span', { class: 'qr-big-say' }, 'Point your phone’s camera at the code.'));
+    const at = this.focusEl, screen = this.screen.el;
+    const title = !code && screen.querySelector('h1')?.textContent;
+    const el = h('button', { class: 'qr-big', 'data-back': true, 'aria-label': 'Close', onclick: () => cover.close() },
+      title && h('span', { class: 'qr-big-title' }, title),
+      h('span', { class: 'qr-big-img', html: svg }),
+      code ? h('span', { class: 'qr-big-code' }, code) : h('span', { class: 'qr-big-say' }, 'Point your phone’s camera at the code.'));
     const cover = this.cover = { close: () => { this.cover = null; el.remove(); if (at?.isConnected) at.focus({ preventScroll: true }); this.app.audio?.ui('back'); } };
-    this.layer.appendChild(el); el.focus({ preventScroll: true }); this.app.audio?.ui('select');
+    (code ? screen : this.layer).appendChild(el); el.focus({ preventScroll: true }); this.app.audio?.ui('select');
   }
   /** A Share button for a result. The words, the link, and the card are made as soon as the screen opens, so the tap
       itself can open the share sheet (Safari only allows that inside the tap). With the race server there, what is

@@ -14,20 +14,35 @@ import { KINDS } from './symbols.js';
 const kindOf = d => KINDS[d === 'touch' || d.startsWith('phone') ? 'phone' : d.startsWith('pad') ? 'pad' : 'kb'];
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 
-const codeCard = h => h('div', { class: 'panel pj-code', hidden: true }, h('div', { class: 'pj-qr' }), h('div', { class: 'pj-letters' }));
-function showCode(card, p) {
-  card.hidden = !p;
-  if (!p || card.dataset.url === p.url) return;
-  card.dataset.url = p.url;
-  card.lastChild.textContent = p.code;
-  p.qr().then(svg => { card.firstChild.innerHTML = svg; });
+function codeCard(M, h) {
+  const letters = h('div', { class: 'pj-letters' });
+  const qr = h('button', { class: 'pj-qr', 'data-f': true, disabled: true, 'aria-label': 'Show the QR code bigger',
+    onclick: () => M.showQr(qr.innerHTML, letters.textContent) });
+  const el = h('div', { class: 'panel pj-code', hidden: true }, qr, letters);
+  let url;
+  function show(p) {
+    el.hidden = !p;
+    const next = p?.url;
+    if (url === next) return;
+    url = next;
+    M.cover?.close();
+    qr.disabled = true;
+    qr.replaceChildren();
+    if (!url) return;
+    letters.textContent = p.code;
+    p.qr().then(svg => {
+      if (next !== url || !svg) return;
+      qr.innerHTML = svg; qr.disabled = false;
+    });
+  }
+  return { el, show };
 }
 
 // Pair a controller before picking a mode. A single player uses the normal racer picker on this screen.
 export function pairScreen(M, h) {
-  const A = M.app, head = M.header('Pair a phone as a controller', 'Connecting…'), code = codeCard(h);
-  const el = h('div', {}, head, code), say = head.querySelector('p');
-  head.classList.add('pj-pair'); code.classList.add('pj-single');
+  const A = M.app, head = M.header('Pair a phone as a controller', 'Connecting…'), code = codeCard(M, h);
+  const el = h('div', {}, head, code.el), say = head.querySelector('p');
+  head.classList.add('pj-pair'); code.el.classList.add('pj-single');
   const sync = p => {
     if (M.screen?.el !== el) return;
     if (p.ids().length) {
@@ -35,7 +50,7 @@ export function pairScreen(M, h) {
       A.flow = { players: 1, devices: ['any'] };
       A.audio?.ui('select'); M.reset('main'); return;
     }
-    p.show(p.link === 'on'); showCode(code, p.link === 'on' && p);
+    p.show(p.link === 'on'); code.show(p.link === 'on' && p);
     say.textContent = p.link === 'on' ? 'Scan with your camera or enter the code in Join a race.' :
       p.link === 'opening' ? 'Connecting…' : 'Can’t connect. Check your connection.';
   };
@@ -51,20 +66,20 @@ export function pairScreen(M, h) {
 
 /** The code to scan, and the seats beside it: `.code(phones, on)` draws the one, `.seats([seat])` the other. A seat is
     { racer, device, name } with somebody in it, { note } that is open, or { name, note } that waits for somebody. */
-function table(h, colors, full = 4) {
-  const code = codeCard(h);
-  const seats = h('div', { class: 'pj-seats' }), el = h('div', { class: 'pj' }, code, seats);
+function table(M, h, colors, full = 4) {
+  const code = codeCard(M, h);
+  const seats = h('div', { class: 'pj-seats' }), el = h('div', { class: 'pj' }, code.el, seats);
   const long = name => (name.length > 9 ? ' long' : '');
   return {
     el,
     code(p, on) {
       const url = on && p?.link === 'on' ? p.url : null;
-      p?.show(!!url); showCode(code, url && p);
+      p?.show(!!url); code.show(url && p);
       return !!url;
     },
     seats(list) {
       const n = list.filter(s => s.racer).length;
-      el.classList.toggle('full', n === full); el.classList.toggle('alone', n < full && code.hidden); el.classList.toggle('two', list.length < 3); el.style.setProperty('--n', list.length);
+      el.classList.toggle('full', n === full); el.classList.toggle('alone', n < full && code.el.hidden); el.classList.toggle('two', list.length < 3); el.style.setProperty('--n', list.length);
       seats.replaceChildren(...list.map((s, i) => {
         const r = RACER_BY_ID[s.racer], name = s.name || r?.name;
         return r
@@ -92,7 +107,7 @@ export function fitName(el) {
     to the place it had, and whoever does not come leaves their racer to the CPU. */
 export function joinScreen(M, h, colors, { cup = null, icon } = {}) {
   const A = M.app, f = A.flow, phones = () => A.input.phones, places = cup ? cup.racers.length : 4;
-  const t = table(h, colors, places), pj = t.el;
+  const t = table(M, h, colors, places), pj = t.el;
   const start = M.btn('Start', () => go(), { cls: 'go', def: true }), foot = h('div', { class: 'pj-foot' }, start, connectButton(M));
   const touch = hasTouchScreen() && P.display.using !== 'external' ? M.btn('Play by touch', () => {
     const i = f.devices.indexOf('touch');
@@ -191,7 +206,7 @@ export function joinScreen(M, h, colors, { cup = null, icon } = {}) {
     },
     /** A driving key on the keyboard: it joins, unless its player is in already, or Enter is there to press Start. */
     joinKey(device, key) {
-      if (f.devices.includes(device) || next() < 0 || (key === 'Enter' && count())) return false;
+      if (M.cover || f.devices.includes(device) || next() < 0 || (key === 'Enter' && count())) return false;
       join(device); return true;
     },
     onAction(action, device) {
@@ -212,7 +227,7 @@ function leavePhones(A) {
 
 /** Into a game that is under way (App.canAddPhone), from its pause menu and its results: the code, who plays, and who will. */
 export function addPhoneScreen(M, h, colors) {
-  const A = M.app, f = A.flow, phones = () => A.input.phones, places = A.localCapacity, t = table(h, colors, places);
+  const A = M.app, f = A.flow, phones = () => A.input.phones, places = A.localCapacity, t = table(M, h, colors, places);
   const done = M.btn('Done', () => M.back(), { cls: 'go', def: true, back: true }), foot = h('div', { class: 'pj-foot' }, done);
   const head = M.header('Join with a phone', ' '), say = head.querySelector('p'), el = h('div', {}, head, t.el, foot);
   head.classList.add('pj-head');

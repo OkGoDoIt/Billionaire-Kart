@@ -100,14 +100,13 @@
 
 
 .finish .res-row.speaking { z-index:3 }
-.finish .res-row .borrowed { visibility:hidden }
 .finish .panel.results .foot.share-beside .btn.share { height:100% }
 .finish .panel.results .foot.share-beside .btn.go { font-size:calc(var(--u) * 2.64) }
 .finish-speech {
   position:absolute; left:var(--at); top:50%; translate:0 -50%; width:max-content; max-width:min(22em,100% - var(--at) - calc(var(--u) * .35));
   pointer-events:none; color:var(--ink); background:white; border:max(2px,calc(var(--u) * .22)) solid var(--ink); border-radius:.98em; padding:.42em .9em;
   text-align:center; text-wrap:balance; font:700 max(13px,calc(var(--u) * 1.68))/1.09 var(--body);
-  box-shadow:0 .22em 0 #070e3260; transform-origin:0 50%; animation:finish-pop .32s both;
+  filter:drop-shadow(0 .18em .16em #070e3299); transform-origin:0 50%; animation:finish-pop .32s both;
 }
 .finish-speech::before { position:absolute; content:''; left:0; top:50%; width:.8em; height:.8em; background:white; border:inherit; border-top:0; border-right:0; transform:translate(-52%,-50%) rotate(45deg) }
 .finish-speech.away { animation:finish-away .18s both }

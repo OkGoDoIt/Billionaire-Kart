@@ -1,5 +1,7 @@
 /* Screen wipe: a checkerboard of tiles in the start line's black and off-white
-   that grow to cover the screen, then shrink away after the scene swaps.
+   that flip in to cover the screen, the scene swaps while it is covered, and
+   the tiles flip away again. It replaces the old fade-to-dark curtain: same
+   call sites, same job, more flag.
    Safety, in order: the tiles never take pointer events, so input is never
    trapped; a swap queued behind another still runs, so a scene change is
    never lost; a second wipe requested mid-flight folds into the running one
@@ -22,7 +24,7 @@ export class Wipe {
     this.held = 0;                 // swaps that are still at work: the reveal waits for them
     this.waiters = [];             // promise resolvers waiting for the reveal
     this.timers = new Set();
-    this.onSound = null;           // (kind) => void, set by the app: 'cover' as the tiles grow, 'reveal' as they shrink
+    this.onSound = null;           // (kind) => void, set by the app: 'cover' as the tiles flip in, 'reveal' as they flip away
     this.sound = null;
   }
 
@@ -43,8 +45,8 @@ export class Wipe {
     if (cols === this.cols && rows === this.rows) return;
     this.cols = cols; this.rows = rows;
     this.el.replaceChildren();
-    // Tiles on a diagonal scale together about their own centers.
-    // Keep their original grid order with boxless groups.
+    // Tiles on a diagonal share a clock and an angle, but each turns about its own center.
+    // Keep their original grid order and perspective with boxless groups.
     this.diagonals = Array.from({ length: rows + cols - 1 }, () => {
       const group = document.createElement('div');
       group.style.display = 'contents';
@@ -62,13 +64,13 @@ export class Wipe {
 
   _animate(cover, total) {
     const duration = total / 2, last = this.diagonals.length - 1, step = duration / last;
-    const scales = cover ? [0, 1] : [1, 0];
+    const angles = cover ? ['90deg', '0deg'] : ['0deg', '-90deg'];
     for (let d = 0; d <= last; d++) {
       const group = this.diagonals[cover ? d : last - d];
       const timing = { duration, delay: d * step, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' };
-      if (CSS.registerProperty) this.anims.push(group.animate({ '--wipe-scale': scales }, timing));
+      if (CSS.registerProperty) this.anims.push(group.animate({ '--wipe-angle': angles }, timing));
       else {   // older browsers would jump between untyped values
-        const transform = scales.map(scale => 'scale(' + scale + ')');
+        const transform = angles.map(angle => 'rotateX(' + angle + ')');
         for (const cell of group.children) this.anims.push(cell.animate({ transform }, timing));
       }
     }
@@ -83,8 +85,8 @@ export class Wipe {
    * Cover the screen, run fn() at full cover, then reveal. Returns a promise
    * that resolves once the board is away. If a wipe is already running, fn
    * folds into it: queued swaps run in order at the same cover, and a wipe
-   * requested while the board is shrinking snaps back to covered, swaps,
-   * and shrinks again. fn never runs twice and never gets dropped.
+   * requested while the board is flipping away snaps back to covered, swaps,
+   * and flips away again. fn never runs twice and never gets dropped.
    */
   through(fn, { cover = 300, reveal = 340, sound = false } = {}) {
     if (REDUCED.matches) { let work; try { work = fn?.(); } catch (e) { console.error(e); } return Promise.resolve(work).catch(e => console.error(e)); }

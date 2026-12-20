@@ -182,7 +182,11 @@ export class Track {
         if (r.hoarding != null) { if (L) this.hoardL[i] = r.hoarding ? 1 : 0; if (R) this.hoardR[i] = r.hoarding ? 1 : 0; }
       }
     }
-    for (const r of def.bridges || []) for (const i of this._range(r.from, r.to)) this.bridge[i] = 1;
+    for (const r of def.bridges || []) for (const i of this._range(r.from, r.to)) {
+      this.bridge[i] = 1;
+      // Only low rails can be cleared. Other decks use their walls to catch a long jump.
+      if (r.lowRails) (this.lowRails ??= new Uint8Array(N))[i] = 1;
+    }
     for (const r of def.tunnels || []) for (const i of this._range(r.from, r.to)) { this.tunnel[i] = 1; this.edgeL[i] = EDGE.WALL; this.edgeR[i] = EDGE.WALL; if (r.through) { this.bridge[i] = 1; this.through[i] = 1; } }
     for (const r of def.gaps || []) for (const i of this._range(r.from, r.to)) { this.gap[i] = 1; this.bridge[i] = 1; }
     // floating decks (opt-in, def.decks): stretches of road that rise and fall with time, like the deck of a moored

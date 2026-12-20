@@ -484,7 +484,7 @@ export class Kart {
       this.vy -= g * dt; this.y += this.vy * dt; this.airT += dt; if (!this.finished) this.stats.airtime += dt;
       if (this.y <= gy) {
         // A miss isn't a trick landing. Begin the tow at the point of the fall.
-        if (hit.surface === SURFACES.void && this.bulletT <= 0) { this.startRescue(); return; }
+        if (hit.surface === SURFACES.void && tr.lowRails?.[hit.i] && this.bulletT <= 0) { this.startRescue(); return; }
         const impact = -this.vy;
         // carry on at the ground's own vertical speed, so a downhill landing does not bounce us straight back into the air
         this.y = gy; this.grounded = true; this.vy = clamp((gy - this.gy) / dt, -40, 8);
@@ -578,7 +578,7 @@ export class Kart {
     // A jump can clear a bridge rail entirely. Once the whole kart is outside,
     // let it drop beside the deck instead of projecting it back through the rail.
     // A glancing landing still catches the rail, as does a normal grounded turn.
-    if (wall === EDGE.WALL && tr.bridge[i] && !this.grounded && this.vy < 0 && hit.outside > r && this.bulletT <= 0) {
+    if (wall === EDGE.WALL && tr.lowRails?.[i] && !this.grounded && this.vy < 0 && hit.outside > r && this.bulletT <= 0) {
       hit.surface = SURFACES.void;
       hit.y = Math.min(hit.y, hit.planeY - 4);
       return;

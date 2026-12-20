@@ -129,7 +129,7 @@ export function touchDiagram(app, preview = false) {
   const tilt = app.flow?.quick ? app.input.tilt.enabled : S.tilt;
   const whole = [tilt && 'Tilt to steer', app.flickChosen() && 'Flick off a ramp to trick'].filter(Boolean);
   const steer = ['Slide to steer', 'Tap to use an item'];
-  const pedal = [S.autoGo ? 'Auto gas' : 'Hold to accelerate', 'Pull down to brake', 'Flick up to use an item'];
+  const pedal = [S.autoGo ? 'Auto gas' : 'Hold to accelerate', 'Pull down to brake and hold to reverse', 'Flick up to use an item'];
   const half = (who, lines) => h('span', { class: 'pd-half' }, h('b', {}, who), lines.map(l => h('span', {}, l)),
     preview && h('span', {class:'pr-thumb', 'aria-hidden':'true'}, lines === steer
       ? h('span', {class:'tc-stick'}, h('span', {class:'tc-knob'}))
@@ -1524,7 +1524,7 @@ export class Menus {
     });
     const guide = (title, ...lines) => h('div', { class: 'pedal-guide' }, h('h2', { 'data-title': title, 'aria-live': 'polite' }, title), lines.map(line => h('p', {}, line)));
     demo.$.steerZone.append(guide('Steer', 'Slide left or right', 'Tap to use an item'));
-    demo.$.pedalZone.append(guide(S.autoGo ? 'Auto gas' : 'Hold to go', 'Flick up to use an item', 'Pull down to brake'));
+    demo.$.pedalZone.append(guide(S.autoGo ? 'Auto gas' : 'Hold to go', 'Flick up to use an item', 'Pull down to brake and hold to reverse'));
     const choose = left => {
       if (left === S.gasLeft) return;
       A.save.set('gasLeft', left);

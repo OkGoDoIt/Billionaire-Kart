@@ -41,7 +41,7 @@ export class DrivingGuide {
     // names. A TV remote's own buttons, the first connected controller's, or no hint at all.
     if (device === 'kb' && !hasKeyboard()) {
       // the kart accelerates by itself (RaceSession#_remoteGas), and no button of a remote drifts or tricks
-      if (assigned === 'any' && i.remoteAlone()) return { profile: 'remote', auto: true, gas: '', steer: 'Left or Right', item: 'Select' };
+      if (assigned === 'any' && i.remoteAlone()) return { profile: 'remote', auto: true, gas: '', brake: 'Down', steer: 'Left or Right', item: 'Select' };
       const pad = gamepads().find(Boolean);
       if (!pad || assigned !== 'any') return null;
       family = padFamily(pad.id, pad.index);
@@ -54,11 +54,11 @@ export class DrivingGuide {
     }
     if (family) {
       const name = action => describePadBind(i.padBinds, action, family);
-      return { profile: assigned === 'any' ? family : device + family, gas: name('accelerate'), steer: i.padSteer === 'dpad' ? 'D-pad' : 'Left stick', item: name('item'), drift: name('drift') };
+      return { profile: assigned === 'any' ? family : device + family, gas: name('accelerate'), brake: name('brake'), steer: i.padSteer === 'dpad' ? 'D-pad' : 'Left stick', item: name('item'), drift: name('drift') };
     }
     const keys = i.keyBinds[device] || i.keyBinds.kb;
     const name = k => keyName(keys[k][0]);
-    return { profile: device, gas: name('gas'), steer: name('left') + ' ' + name('right'), item: name('item'), drift: name('drift') };
+    return { profile: device, gas: name('gas'), brake: name('brake'), steer: name('left') + ' ' + name('right'), item: name('item'), drift: name('drift') };
   }
 
   lesson(skill, c) {
@@ -86,7 +86,23 @@ export class DrivingGuide {
     if (this.clock < this.next) return;
     this.next = this.clock + 0.12;
     const k = this.kart, race = k.race, c = this.controls();
-    if (!c || k.finished || k.rescueT > 0 || k.hitT > 0 || k.bulletT > 0 || k.wrongWayT > 0.6 || this.hud.$.warn.classList.contains('show')) { this.hide(); return; }
+    if (!c || k.finished || k.rescueT > 0 || k.hitT > 0 || k.bulletT > 0 || k.wrongWayT > 0.6 || this.hud.$.warn.classList.contains('show')) {
+      this.stalledAt = null; this.hide(); return;
+    }
+    // A driver pinned against a crate can lift the gas to look for help.
+    // Keep the tip through that lift, even if the regular lessons have retired.
+    if (race.frozen || !k.grounded || k.speed > 1.5 || drive?.brake || k.sputterT > 0) this.stalledAt = null;
+    else if (this.stalledAt == null) {
+      const blocked = this.launched && (k.wallT < 1 || race.obstacles.some(o =>
+        o.active && o.effect === 'bump' && Math.hypot(o.x - k.x, o.y - k.y, o.z - k.z) < o.radius + k.radius + 0.5));
+      if (blocked || drive?.throttle > 0.3) this.stalledAt = this.clock;
+    }
+    if (this.stalledAt != null && this.clock - this.stalledAt >= 1.5) {
+      this.active = 'reverse';
+      this.draw('reverse', c);
+      return;
+    }
+    if (this.active === 'reverse') this.hide();
     if (!this.launched && !race.frozen && drive?.throttle > 0.3 && k.speed > 5) {
       this.launched = true;
       if (!c.auto && !(c.touch && this.touch?.autoGo && !this.touch.pedal)) this.learned('start');
@@ -145,6 +161,11 @@ export class DrivingGuide {
         else if (!c.touch) parts = [c.gas, ' Go  ·  ', c.steer, ' Steer'];
         else if (this.touch?.autoGo) parts = [c.steer, ' to steer'];
         else parts = [c.gas, ' to go  ·  ', c.steer, ' to steer'];
+        break;
+      case 'reverse':
+        if (c.touch) parts = ['Pull GO down', ' and hold to reverse'];
+        else if (c.auto) parts = [c.brake, ' Hold to reverse'];
+        else parts = [c.gas, ' Release  ·  ', c.brake, ' Hold to reverse'];
         break;
       case 'turn': parts = [`Turn your ${handheldWord()} sideways`, ' to see more of the road']; break;
       case 'item': parts = c.touch ? [c.item, ' or ', 'Flick up', ' to use item'] : [c.item, ' Use item']; break;   // touch: both ways How to Play teaches (src/ui/touch.js)

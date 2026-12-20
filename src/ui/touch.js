@@ -66,7 +66,7 @@ export class TouchControls {
     const root = this.root = el('div', 'tc');
     root.innerHTML = `
       <div class="tc-zone tc-left"><div class="tc-stick"><div class="tc-knob"></div><div class="tc-tap"><img alt=""><b>TAP</b></div></div></div>
-      <div class="tc-zone tc-right"><div class="tc-pedal"><i class="tc-up"><img alt=""></i><div class="tc-foot"><span>GO</span></div><i class="tc-down">BRAKE</i></div></div>
+      <div class="tc-zone tc-right"><div class="tc-pedal"><i class="tc-up"><img alt=""></i><div class="tc-foot"><span>GO</span></div><i class="tc-down">BRAKE / REVERSE</i></div></div>
       <button class="tc-pause" aria-label="Pause">II</button>`;
     parent.appendChild(root);
     const q = s => root.querySelector(s);
@@ -164,8 +164,15 @@ export class TouchControls {
       if (practice) return;
       const r = $.pedalZone.getBoundingClientRect(), s = $.pedal.style;
       s.setProperty('--thumb-x', clamp(x - r.left, 50, r.width - 50) + 'px');
-      if (keepLabel) s.top = '';
-      placeY($.pedal, clamp(y - r.top, 60, keepLabel ? $.pedal.offsetTop : r.height - 50));
+      if (keepLabel) {
+        s.top = '';
+        placeY($.pedal, clamp(y - r.top, 60, $.pedal.offsetTop));
+      } else {
+        // A low grip near the middle could cover the bottom driving hint.
+        const inner = this.gasLeft ? x - r.left : r.right - x;
+        s.setProperty('--hint-room', inner > r.width * 0.5 ? '60px' : '');
+        s.setProperty('--thumb-y', Math.max(60, y - r.top) + 'px');
+      }
     };
     const setBrake = on => { if (on === this.braking) return; this.braking = on; $.pedal.classList.toggle('braking', on); $.footLabel.textContent = on ? 'BRAKE' : 'GO'; if (on) buzz(30); };
     $.pedalZone.addEventListener('pointerdown', e => {
@@ -242,6 +249,10 @@ export class TouchControls {
     if (this.pedal && !this.braking) this.gasT = GAS_GRACE; else if (this.braking) this.gasT = 0; else this.gasT -= dt;   // braking is not a lift: no gas leaks out after it
     t.brake = this.braking ? 1 : 0;
     t.throttle = this.braking ? 0 : (this.pedal || this.gasT > 0 || (this.autoGo && race && !race.frozen)) ? 1 : 0;
+    if (this.braking) {
+      const label = k.fwd < -0.6 ? 'REVERSE' : 'BRAKE';
+      if ($.footLabel.textContent !== label) $.footLabel.textContent = label;
+    }
     // item: a short press, so the race sees one clean use per tap
     t.item = this.itemT > 0; this.itemT -= dt;
     // trick: each flick of the phone is one short press, carrying the flick's spin; with no flicks
@@ -315,7 +326,7 @@ export class TouchControls {
   /** Put the stick and the pedal back where the stylesheet rests them. */
   rest(control) {
     for (const e of control ? [control] : [this.$.stick, this.$.pedal]) {
-      e.style.removeProperty('--thumb-x'); e.style.top = '';
+      e.style.removeProperty('--thumb-x'); e.style.removeProperty('--thumb-y'); e.style.removeProperty('--hint-room'); e.style.top = '';
     }
   }
   /** Let go of everything the thumbs were holding. */

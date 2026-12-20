@@ -188,6 +188,39 @@ try {
     const vw = page.viewportSize(), T = 'BK.app.input.touch';
     await page.waitForTimeout(700);
     if (await page.evaluate('BK.race.players[0].speed') > 1) fails.push('touch: the kart drove off without the pedal being held');
+    // An idle thumb still needs to see how to reverse. Exercise the same guide
+    // with a blocked kart without moving the live race or spending its lessons.
+    fails.push(...await page.evaluate(() => {
+      const errors = [], { touch, guides: [guide] } = BK.session;
+      const caption = touch.root.querySelector('.tc-down'), box = caption.getBoundingClientRect();
+      if (!caption.checkVisibility({ opacityProperty: true }) || box.bottom > innerHeight || box.right > innerWidth)
+        errors.push('touch: reverse control is hidden before touching the pedal');
+      const test = Object.create(guide);
+      test.card = guide.card.cloneNode(); test.shown = new Set(); test.practice = {};
+      test.kart = Object.create(guide.kart);
+      Object.assign(test.kart, { speed: 0, grounded: true, race: { frozen: true, obstacles: [], track: guide.kart.race.track } });
+      const wait = (drive, ticks = 12) => { for (let n = 0; n < ticks; n++) test.update(0.16, drive); };
+      const helping = () => test.active === 'reverse' && !test.card.hidden;
+      wait({ throttle: 1 });
+      if (helping()) errors.push('reverse hint during countdown');
+      test.kart.race.frozen = false;
+      wait({});
+      if (helping()) errors.push('reverse hint at idle on the grid');
+      wait({ throttle: 1 });
+      wait({}, 2);
+      if (!helping()) errors.push('no reverse hint after lifting off a stalled pedal');
+      wait({ brake: 1 }, 1);
+      if (helping()) errors.push('reverse hint stayed up while backing out');
+      test.launched = true;
+      const { x, y, z } = test.kart;
+      test.kart.race.obstacles.push({ active: true, effect: 'bump', x, y, z: z + 2, radius: 1.4 });
+      wait({});
+      if (!helping()) errors.push('no reverse hint when stopped at a crate');
+      test.kart.speed = 8;
+      wait({ throttle: 1 }, 1);
+      if (helping()) errors.push('reverse hint stayed up after driving away');
+      return errors;
+    }));
     await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6); await page.waitForTimeout(2600); await shot('10-driving');
     if (await page.evaluate(`${T}.throttle`) !== 1) fails.push('touch: holding the right side does not accelerate');
     // hold produces speed, not just a throttle flag; poll, because a loaded machine advances the race slowly

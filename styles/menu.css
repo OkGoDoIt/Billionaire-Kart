@@ -815,3 +815,41 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
   .menu-screen .panel.results .pr-results .btn { flex-basis: calc(50% - var(--gap)); }
   .menu-screen .panel.results .pr-results .btn:is(.go,.players-button) { flex-basis: 100%; }
 }
+
+/* Advanced steering shares the settings header, selection colors, and wheel icon. */
+.menu-screen.screen-steering {
+  --steer-width: min(100%, 58rem, max(620px, 106 * var(--u)));
+  --steer-gap: clamp(10px, 1.8 * var(--u), 22px);
+  padding-block: calc(var(--safe-t) + 2.5 * var(--u)) calc(var(--safe-b) + 2.5 * var(--u));
+}
+.screen-steering > :is(.menu-head, .steering-picker) { align-self: center; width: var(--steer-width); max-width: none; flex: none; }
+.screen-steering .menu-head { margin-bottom: var(--steer-gap); }
+.screen-steering .menu-head h1 { font-size: clamp(23px, 4.5 * var(--u), 52px); }
+.steering-picker { margin-block: auto; display: grid; gap: var(--steer-gap); font-size: clamp(15px, 2.15 * var(--u), 23px); line-height: 1.3; }
+.steering-picker .steering-ask { text-wrap: balance; color: #fff; }
+.steering-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--steer-gap); }
+.steering-grid .chip { display: grid; justify-items: start; align-content: center; text-align: left; gap: .18em; padding: .75em .9em; font-size: inherit; white-space: normal; }
+.steering-grid strong { font: 1.28em/1.1 var(--display); }
+.steering-grid .chip span { font-size: max(13px, .88em); line-height: 1.2; font-weight: 500; }
+.steering-grid .chip:not(.sel) span { color: var(--muted); }
+.steering-detail { border-radius: calc(var(--u) * 1.65); padding: .9em; min-height: 7.6em; }
+.steering-detail .section-title { font-size: 1.2em; color: var(--gold); margin-bottom: .35em; }
+.steering-picker .btn { justify-self: end; min-height: 44px; font-size: clamp(17px, 2.8 * var(--u), 30px); }
+@media (orientation: portrait) {
+  .steering-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steering-grid .chip { padding: .8em .65em; min-height: 5.1em; }
+  .steering-detail { min-height: 10.1em; }
+  .steering-picker .btn { justify-self: stretch; }
+}
+@media (orientation: landscape) and (max-height: 520px), (max-height: 680px) and (orientation: portrait) {
+  .menu-screen.screen-steering { --steer-gap: 9px; padding-block: calc(var(--safe-t) + 9px) calc(var(--safe-b) + 9px); }
+  .steering-picker { font-size: 14px; }
+  .steering-grid .chip { padding: .46em .62em; min-height: 3.6em; }
+  .steering-detail { min-height: 0; padding: .6em .75em; }
+  .steering-detail .section-title { margin-bottom: .2em; }
+}
+@media (orientation: landscape) and (max-height: 410px) {
+  .steering-picker { grid-template-columns: 1fr auto; align-items: center; }
+  .steering-grid, .steering-ask { grid-column: 1 / -1; }
+  .steering-picker .btn { min-width: 0; padding-inline: 1em; }
+}

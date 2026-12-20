@@ -36,6 +36,33 @@ import { colors } from './players.js';
 import { addInput, beginEvent, groupScreen, playerScreen, privateNameScreen, inputScreen, privateRoom, peopleButton, refreshPeople, settingsScreen, chooseMember, roomPeople, cupTitle, multiScreen } from './private.js';
 import { trialBoards, recordsBoard } from './boards.js';
 
+const STEERING = {
+  classic: {
+    name: 'Classic', cue: 'Original controls',
+    detail: 'The stick starts under your thumb and follows it. Small slides make gentle turns. Hold a hard turn to drift, then lift to ease back to center.',
+  },
+  smooth: {
+    name: 'Smooth', cue: 'Gentler drifts',
+    detail: 'Small slides turn sooner than in Classic. Slide almost all the way to start a wider, gentler drift. Straighten up to release the boost.',
+  },
+  linear: {
+    name: 'Linear', cue: 'Choose when to drift',
+    detail: 'The stick stays where you first touch. Slide halfway for half a turn or hold the end for a tight turn. Push past the end to start a drift.',
+  },
+  fixed: {
+    name: 'Fixed', cue: 'One starting point',
+    detail: 'The center stays where you see it, even when you lift. Touch to either side to turn. Hold near the end for the same gentle drift as Smooth.',
+  },
+  instant: {
+    name: 'Instant', cue: 'Lift to straighten',
+    detail: 'Like Classic, but the wheel responds without waiting to see if you’re tapping to use an item. Lift to center the wheel and end a drift immediately.',
+  },
+  grip: {
+    name: 'No drift', cue: 'Hold a tight turn',
+    detail: 'Hold the stick all the way over to keep turning without drifting. You give up drift boosts, but you can still boost with items, ramps, and boost pads.',
+  },
+};
+
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const k in attrs) { const v = attrs[k]; if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v === true ? '' : v); }
@@ -1156,19 +1183,16 @@ export class Menus {
       return h('div', { class: 'opt volume' }, h('span', {}, label, meter), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
     };
     const cycle = (label, key, options, values = S) => {
-      const current = options.find(o => o[0] === values[key]);
-      const val = h('b', { 'aria-live': 'polite' }, current?.[1] || '');
-      const note = current?.[2] && h('small', {}, current[2]);
+      const val = h('b', {}, options.find(o => o[0] === values[key])?.[1] || '');
       const set = d => {
         const i = options.findIndex(o => o[0] === values[key]);
-        const [value, name, hint] = options[(i + d + options.length) % options.length];
-        if (note) note.textContent = hint;
+        const [value, name] = options[(i + d + options.length) % options.length];
         values[key] = value; val.textContent = name;
         if (options === onoff) row.setAttribute('aria-pressed', String(value));
         if (values === S) A.save.write();
         A.applySettings(); A.audio?.ui('move');
       };
-      const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', { class: note ? 'diagnostics' : '' }, label, note), h('div', { class: 'opt-ctl' }, val));
+      const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, val));
       if (options === onoff) row.setAttribute('aria-pressed', String(values[key]));
       row.addEventListener('adjust', e => set(e.detail)); return row;
     };
@@ -1205,18 +1229,6 @@ export class Menus {
     const keyRow = door('Keyboard', 'Keys…', 'keyboard'), padRow = door('Controller', 'Buttons…', 'pad');
     // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
     // only a controller has the plain switch, as everywhere else
-    const steering = {
-      classic: ['Classic', 'Original steering and drift'],
-      smooth: ['Smooth', 'Quicker response, gentler drift'],
-      linear: ['Linear', 'Slide past the end to drift'],
-      fixed: ['Fixed', 'Steer from a fixed center'],
-      instant: ['Instant', 'Lift to straighten immediately'],
-      grip: ['No drift', 'Hold a turn without drifting'],
-    };
-    const previous = S.touchHandling;
-    if (touch) offs.push(() => {
-      if (S.touchHandling !== previous) track('steering_choice', { from: previous, steering: S.touchHandling, race: session?.tally?.base.race });
-    });
     const flicks = touch && A.canFlick();
     const tricksRow = flicks ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']]) : cycle('Automatic tricks', 'autoTrick', onoff);
     const live = () => {
@@ -1267,7 +1279,7 @@ export class Menus {
           !session && !A.online?.room && A.canPair() && door('Phone controllers', 'Pair', 'phoneOptions'), vibRow, tricksRow,
           guided ? cycle('Steering assist', 'guideAssist', onoff, session.config)
             : session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
-          touch && cycle('Advanced steering', 'touchHandling', HANDLING.map(id => [id, ...steering[id]])),
+          touch && door('Advanced steering', STEERING[S.touchHandling].name, 'steering'),
           touch && cycle('Automatic accelerate', 'autoGo', onoff),
           touch && (!guided || A.input.tilt.available) && cycle('Tilt to steer', 'tilt', onoff),
           touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
@@ -1521,6 +1533,52 @@ export class Menus {
           return true;
         }
         return false;
+      },
+    };
+  }
+
+  s_steering({ shortcut = false } = {}) {
+    const A = this.app, S = A.save.settings, previous = S.touchHandling;
+    const title = sectionTitle('wheel', ''), copy = h('p');
+    const detail = h('div', { class: 'panel steering-detail', 'aria-live': 'polite', 'aria-atomic': 'true' }, title, copy);
+    const preview = id => {
+      const mode = STEERING[id];
+      if (copy.textContent === mode.detail) return;
+      title.replaceChildren(icon('wheel'), mode.name);
+      copy.textContent = mode.detail;
+    };
+    const choose = id => {
+      if (id !== S.touchHandling) {
+        A.save.set('touchHandling', id);
+        A.applySettings();
+        A.audio?.ui('move');
+      }
+      choices.forEach((button, i) => selected(button, HANDLING[i] === id));
+      preview(id);
+    };
+    const choices = HANDLING.map(id => {
+      const mode = STEERING[id];
+      const button = h('button', {
+        class: 'chip', 'data-f': true, 'data-default': id === previous, 'aria-description': mode.detail,
+        onmenufocus: () => preview(id), onpointerenter: e => { if (e.pointerType === 'mouse') preview(id); },
+        onclick: () => choose(id),
+      }, h('strong', {}, mode.name), h('span', {}, mode.cue));
+      selected(button, id === previous);
+      return button;
+    });
+    const grid = h('div', { class: 'steering-grid', role: 'group', 'aria-label': 'Touch steering',
+      onpointerleave: e => { if (e.pointerType === 'mouse') preview(S.touchHandling); },
+      onfocusout: e => { if (!grid.contains(e.relatedTarget)) preview(S.touchHandling); },
+    }, choices);
+    const head = this.header('Advanced steering');
+    const ask = h('p', { class: 'steering-ask' }, 'I’m testing six ways to steer on a touchscreen. Try each one for a few races, then tell me which you prefer.');
+    const action = shortcut ? this.btn('Quick Race', () => this.beginEvent('vs'), { cls: 'go' })
+      : this.btn('Done', () => this.back(), { cls: 'go', back: true });
+    preview(previous);
+    return {
+      el: h('div', {}, head, h('div', { class: 'steering-picker' }, ask, grid, detail, action)),
+      onClose() {
+        if (S.touchHandling !== previous) track('steering_choice', { from: previous, steering: S.touchHandling, race: A.attract ? undefined : A.session?.tally?.base.race });
       },
     };
   }

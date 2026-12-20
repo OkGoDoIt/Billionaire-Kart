@@ -338,12 +338,14 @@ try {
     await page.getByRole('button', { name: 'Options', exact: true }).tap();
     // Compare on a paused race without restarting. Holding the stick against
     // the stop should produce three different drift behaviours.
-    const handling = page.getByRole('button', { name: /Advanced steering/ });
+    await page.getByRole('button', { name: /Advanced steering/ }).tap();
+    const handling = page.locator('.screen-steering .chip');
     for (const mode of ['smooth', 'linear', 'fixed', 'instant', 'grip', 'classic']) {
-      await handling.tap();
+      await handling.nth(['classic', 'smooth', 'linear', 'fixed', 'instant', 'grip'].indexOf(mode)).tap();
       if (!await page.evaluate(name => BK.session.touch.handling === name && BK.app.save.settings.touchHandling === name, mode))
         fails.push('touch: steering change did not reach the paused race: ' + mode);
     }
+    await page.locator('.screen-steering').getByRole('button', { name: 'Done' }).tap();
     const response = await page.evaluate(async () => {
       const { TouchControls, thumbTravel } = await import('/src/ui/touch.js');
       const k = { grounded: true, hitT: 0, speed: 28, baseTop: 30, race: {}, item: 'boost' };

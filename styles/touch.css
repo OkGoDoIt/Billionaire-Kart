@@ -78,8 +78,22 @@
 .hud.hud-touch .hud-time { display: none; }
 .hud.hud-touch .hud-map { top: calc(var(--edge) + var(--safe-t)); width: calc(var(--u) * 27); height: calc(var(--u) * 27); }
 /* the incoming-item warning stays bottom-centre, as on a desktop; a control tip steps aside for it */
-/* a rival's speech bubble lands where the "tap to use" reminder floats above the steering control: the reminder waits */
-#ui:has(.hud-talk.show) .tc.has-item .tc-tap { opacity: 0; }
+/* A fixed item button below the wheel, clear of rival speech and the centre lane.
+   It stays on the steering side when the player swaps thumbs. */
+.tc-use {
+  --inset: calc(max(54px, 9 * var(--b)) + var(--safe-edge));
+  display: none; position: absolute; left: var(--home-x); transform: translateX(-50%);
+  bottom: max(var(--safe-b), 3%); width: max(84px, 13 * var(--b)); height: max(44px, 7 * var(--b));
+  padding: 0; border: 0; background: none; font: inherit;
+}
+.tc.has-item .tc-use { display: block; }
+.tc-use .tc-tap { top: 50%; left: 50%; background: #0b0d20ed; border-width: max(2px, .3 * var(--b)); }
+.tc-use .tc-tap img { width: max(30px, 5 * var(--b)); height: max(30px, 5 * var(--b)); }
+.tc-use .tc-tap b { font-size: max(15px, 2.4 * var(--b)); }
+.tc-use:active .tc-tap { filter: brightness(1.4); }
+@media (orientation: portrait) {
+  .tc-use { --inset: calc(var(--r) + var(--b) * 7 + var(--safe-edge)); top: calc(var(--thumb-row, 79%) + 5.3 * var(--b)); bottom: auto; }
+}
 /* past the line the kart drives itself: the steering and the pedal go (pause stays), and taps reach the HUD under them */
 .tc.done .tc-zone { display: none; }
 

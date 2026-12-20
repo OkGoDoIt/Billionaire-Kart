@@ -135,6 +135,31 @@
   </div>
 </div>
 
+@if (Model.Steering.Count > 0)
+{
+  <div class="card section">
+    <h2>Touch steering</h2>
+    <span class="sub">Last pick counts people who tried at least two settings. Each counts once, under the last one they drove.</span>
+    <div class="scroll plain">
+      <table class="pivot steering">
+        <thead><tr><th>Steering</th><th>Last pick</th><th class="num">People</th><th class="num">Races</th><th class="num">Finished</th><th class="num">Place</th><th class="num">Median best lap</th><th class="num">Wall hits</th><th class="num">Falls</th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Steering)
+        {
+          <tr>
+            <td class="name">@(s.K == "grip" ? "No drift" : AnalyticsModel.Title(s.K))</td>
+            <td class="barcell"><div class="inline"><span>@if (s.B > 0) { <span class="fill" style="width:@Fmt.Width(s.B.Value, Model.Steering.Sum(x => x.B ?? 0))"></span> }</span><span class="num">@AnalyticsModel.Num(s.B)</span></div></td>
+            <td class="num">@AnalyticsModel.Num(s.A)</td><td class="num">@AnalyticsModel.Num(s.N)</td><td class="num">@Fmt.Rate(s.C)</td>
+            <td class="num">@Fmt.One(s.D)</td><td class="num">@Fmt.Time(s.E)</td><td class="num">@Fmt.One(s.F)</td><td class="num">@Fmt.One(s.G)</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </div>
+    <span class="sub">One local driver and one setting per race. Includes quits and restarts. Place, lap times, wall hits, and falls use completed races. Filter by track and engine class to compare times.</span>
+  </div>
+}
+
 <div class="grid cols-2 section">
   <div class="card">
     <h2>Controls</h2>

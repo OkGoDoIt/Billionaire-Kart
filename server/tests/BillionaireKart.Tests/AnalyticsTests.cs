@@ -31,6 +31,48 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task Steering_counts_each_comparer_once_and_keeps_mixed_and_shared_results_out()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds(), started = sent - 900_000;
+        var campaign = Guid.NewGuid().ToString("N");
+        var v = new { visitor = Guid.NewGuid(), visit = Guid.NewGuid(), started, utm_campaign = campaign, device = "phone" };
+        var events = new List<object> { new { n = "screen", t = started, s = 1, p = new { name = "main" } } };
+        void Race(int race, string? steering, int rank, int players = 1, string outcome = "finished", string mode = "race")
+        {
+            long t = started + race * 90_000L;
+            events.Add(new { n = "race_start", t, s = race * 2, p = new { race, players, mode, track = "davos", cc = 150, controls = new[] { "touch" } } });
+            events.Add(new { n = "race_end", t = t + 60_000, s = race * 2 + 1, p = new { race, outcome, rank, walls = rank, rescues = 1,
+                p = new[] { new { steering, finished = outcome == "finished", best_lap = rank * 10 } } } });
+        }
+        Race(1, "classic", 3);
+        Race(2, "smooth", 2);
+        Race(3, "smooth", 1, mode: "timetrial");
+        Race(4, "smooth", 8, outcome: "quit");
+        Race(5, "mixed", 7);
+        Race(6, "classic", 1, players: 2);
+        Race(7, null, 4);
+        Race(8, "other", 5);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, e = events }))).StatusCode);
+        var slice = new Slice(now.AddHours(-1), now, new Dictionary<string, string> { ["campaign"] = campaign });
+        var rows = await Db(db => slice.Steering(db));
+        Assert.Equal(["smooth", "classic"], rows.Select(r => r.K));
+        var s = rows[0];
+        Assert.Equal(3, s.Count);
+        Assert.Equal(1, s.A);
+        Assert.Equal(1, s.B);
+        Assert.Equal(0, rows[1].B);
+        Assert.Equal(2d / 3, s.C!.Value, 4);
+        Assert.Equal(2, s.D);
+        Assert.Equal(15, s.E);
+        Assert.Equal(1.5, s.F);
+        var page = await (await app.Admin).GetStringAsync($"/admin/analytics?days=1&view=racing&campaign={campaign}");
+        Assert.Contains("Touch steering", page);
+    }
+
+    [Fact]
     public async Task Website_bounces_and_direct_links_have_separate_denominators()
     {
         await app.UseSettings();

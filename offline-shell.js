@@ -29,6 +29,7 @@ const SHELL = [
   'src/core/input.js',
   'src/core/keyboard.js',
   'src/core/save.js',
+  'src/core/steering.js',
   'src/core/server.js',
   'src/core/tally.js', 'src/core/flight.js', 'src/core/fault.js', 'src/core/links.js',
   'src/core/party-code.js',

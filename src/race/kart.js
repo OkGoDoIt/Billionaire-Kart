@@ -299,6 +299,7 @@ export class Kart {
     // are given no assist — so headless AI races are untouched by it. (The countdown
     // returned above, so it can never act there either.) It also only ever assists a
     // player who is steering: hands off the stick, it fades out entirely (see _assistSteer).
+    if (input.center && !steerIn) { this.steer = 0; this._steerAge = 9; }
     if (Math.abs(steerIn) > 0.12) this._steerAge = 0; else this._steerAge += dt;
     const aStr = this.assist ? this.assist.steer || 0 : 0;
     if (aStr > 0 && controllable && !this.finished && !driftHeld && !this.drifting && !this.driftArmed && this.airT <= 0.07 && this.fwd > 1) steerIn = this._assistSteer(steerIn, aStr);
@@ -482,6 +483,8 @@ export class Kart {
     } else {
       this.vy -= g * dt; this.y += this.vy * dt; this.airT += dt; if (!this.finished) this.stats.airtime += dt;
       if (this.y <= gy) {
+        // A miss isn't a trick landing. Begin the tow at the point of the fall.
+        if (hit.surface === SURFACES.void && tr.lowRails?.[hit.i] && this.bulletT <= 0) { this.startRescue(); return; }
         const impact = -this.vy;
         // carry on at the ground's own vertical speed, so a downhill landing does not bounce us straight back into the air
         this.y = gy; this.grounded = true; this.vy = clamp((gy - this.gy) / dt, -40, 8);
@@ -572,6 +575,14 @@ export class Kart {
     // only collide when at wall height (not when flying over it)
     const wall = side > 0 ? hit.edgeL : hit.edgeR;
     if (wall === EDGE.WALL && this.y > hit.planeY + 1.6) return;
+    // A jump can clear a bridge rail entirely. Once the whole kart is outside,
+    // let it drop beside the deck instead of projecting it back through the rail.
+    // A glancing landing still catches the rail, as does a normal grounded turn.
+    if (wall === EDGE.WALL && tr.lowRails?.[i] && !this.grounded && this.vy < 0 && hit.outside > r && this.bulletT <= 0) {
+      hit.surface = SURFACES.void;
+      hit.y = Math.min(hit.y, hit.planeY - 4);
+      return;
+    }
     const nx = hit.nx * side, nz = hit.nz * side; // outward normal
     this.x -= nx * over; this.z -= nz * over;
     const vOut = this.vx * nx + this.vz * nz;

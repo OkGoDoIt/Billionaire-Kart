@@ -121,6 +121,10 @@ packet is noticed and sent again at once, and every 150 ms otherwise. Old
 frames are dropped. While the browser still holds the last two, or nothing has come back for over a second, the phone waits, and
 then sends only the newest. The server keeps one frame per phone for a slow screen.
 
+Byte 15 uses its high bit to center the wheel on release in Instant mode. When the phone shares statistics,
+the low seven bits identify the touch steering setting (one plus the index in `src/core/steering.js`).
+Zero means no setting was reported. Older phones send zero and older screens ignore this byte.
+
 **Presses count once.** Item, pause, tricks, and menu buttons are a running count plus the last four. The screen acts on those
 it has not seen. A press that could not be delivered for a second is dropped.
 

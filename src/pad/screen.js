@@ -95,6 +95,7 @@ export class Phones {
   _busy() { const busy = this.link !== 'off' && this.anyHere && this.clock - this.touchedAt < BUSY; if (busy !== this.busy) { this.busy = busy; this.app.keepAwake(); } }
   /** The name typed on this phone, or ''. */
   nameOf(device) { return P.communicationRestricted ? '' : this.seat(device)?.name || ''; }
+  handling(device) { return this.seat(device)?.now?.handling; }
   gasLeft(device) { return !!(this.seat(device)?.now?.flags & FLAG.gasLeft); }
   ids() { return this.seats.flatMap(s => s ? [s.device] : []); }
   seat(device) { return this.seats.find(s => s?.device === device) || null; }
@@ -279,7 +280,8 @@ export class Phones {
     for (const q of [device ? s : this._soloPhone()]) {
       if (!q?.now || q.guest || q.silent > QUIET) continue;
       const f = q.now, press = q.t > 0 ? q.press : '';
-      if (Math.abs(f.steer) > Math.abs(out.steer)) out.steer = f.steer;
+      if (Math.abs(f.steer) > Math.abs(out.steer)) { out.steer = f.steer; out.steering = f.handling; }
+      if (f.center && !out.steer) out.center = true;
       out.throttle = Math.max(out.throttle, f.throttle); out.brake = Math.max(out.brake, f.brake);
       out.drift ||= !!(f.flags & FLAG.drift); out.rear ||= !!(f.flags & FLAG.rear);
       if (press === 'item' || press === 'itemBack') { out.item = true; out.itemBack ||= press === 'itemBack'; }

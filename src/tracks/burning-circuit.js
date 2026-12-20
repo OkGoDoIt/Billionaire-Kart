@@ -79,7 +79,7 @@ export default {
     { name: 'dune cut', from: 15.95, to: 20.8, boost: true, path: SAIL_LINE },
   ],
   zones: [{ from: 13.25, to: 21.0, skin: 'sand' }, { from: 21.0, to: 24.4, skin: 'wood' }, { from: 24.4, to: 26.75, skin: 'dirt' }],
-  bridges: [{ from: 21.0, to: 24.4 }],
+  bridges: [{ from: 21.0, to: 24.4, lowRails: true }],
   gaps: [{ from: 21.45, to: 21.68 }],
   ramps: [{ at: 12.55, len: 9, lift: 2.2 }, { at: 21.25, len: 9, lift: 1.8 },
     { at: 19.08, lat: -4.4, w: 5.8, len: 8.5, lift: 1.45 }],

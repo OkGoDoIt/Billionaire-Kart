@@ -106,7 +106,7 @@ for (const [name, raw] of Object.entries(SHAPES)) {
 
 /* Settings the game has learned since the old copy, with their defaults, in the order cleanSave writes them: a save
    that does not hold one gets its default, which is the only difference from the old copy's result. */
-const ADDED = { rumble: true, gasLeft: false, touchSteer: true };
+const ADDED = { rumble: true, gasLeft: false, touchSteer: true, touchHandling: 'classic' };
 const GONE = 'pausePortrait';      // Options: Pause in portrait. A phone held upright races on now; the new setting stands where it stood
 const OLD_NOW = x => {
   const d = OLD(x), at = Object.keys(d.settings).indexOf(GONE), e = Object.entries(d.settings);
@@ -119,6 +119,8 @@ store.clear();
 const host = new Save();
 host.set('nearby', false);
 host.set('gasLeft', true);
+host.set('touchHandling', 'smooth');
+ok(new Save().settings.touchHandling === 'smooth' && cleanSave({ settings: { touchHandling: 'unknown' } }).settings.touchHandling === 'classic', 'Touch handling persists and unknown choices fall back to Classic');
 ok(host.settings.touchSteer && !host.settings.smartSteer, 'Only touch steering is assisted by default');
 host.set('touchSteer', false);
 host.set('smartSteer', true);

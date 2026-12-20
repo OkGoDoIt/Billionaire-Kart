@@ -288,6 +288,7 @@ export class App {
     if (this.session?.touch) {
       this.session.touch.autoGo = S.autoGo;
       this.session.touch.setGasLeft(S.gasLeft);
+      this.session.touch.setHandling(S.touchHandling);
     }
     if (!S.tilt) this.input.disableTilt();
     else if (this.flow.quick && this.input.tilt.available) this.input.tilt.enabled = true;

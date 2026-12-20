@@ -275,6 +275,9 @@ table.pivot td.name { min-width: 170px; font-weight: 500; }
 table.pivot td.name a { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
 table.pivot td.name a:hover { color: var(--accent); }
 table.pivot td.barcell { min-width: 150px; }
+table.steering :is(th, td):first-child { position: sticky; left: 0; min-width: 92px; background: var(--panel); }
+table.steering td.barcell { min-width: 116px; }
+table.steering .inline { grid-template-columns: 1fr auto; }
 table.pivot .inline { display: grid; grid-template-columns: 1fr 3.2em; gap: 10px; align-items: center; }
 table.pivot .inline .fill { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--accent); min-width: 2px; }
 td.watch { color: var(--warn-ink); font-weight: 600; }

@@ -232,15 +232,27 @@ const before = new Map(store);   // the checks after these two go on with the br
   store.clear(); tab.clear();
   const { page, whenLeaving } = await visit();
   const { RaceTally } = await import(`../src/game/race-tally.js?visit=${n}`);
-  const kart = { racer: { id: 'demis' }, raceDistance: 0 };
+  const kart = { racer: { id: 'demis' }, raceDistance: 0, lapTimes: [22], rank: 1 };
   const race = { time: 0, distance: 1000, players: [kart], karts: [kart] };
+  kart.race = race;
   const tally = new RaceTally({ race, app: { input: {}, gfx: {} }, phase: 'racing', config: { quick: true, quickAction: 'entry', trackId: 'bliss-hills' } });
   whenLeaving(() => tally.snapshot());
+  tally.drive([{ steer: 0.5, steering: 'classic' }]);
+  tally.drive([{ steer: 0, steering: 'linear' }]); // just cycling the picker
+  tally.event('kart', { type: 'lap', data: 2 }, kart);
+  tally.drive([{ steer: -0.8, steering: 'smooth' }]);
+  tally.drive([{ steer: -0.7, steering: 'instant' }]);
+  tally.event('kart', { type: 'lap', data: 3 }, kart);
+  tally.drive([{ steer: -1, steering: 'grip' }]);
+  tally.event('kart', { type: 'lap', data: 4 }, kart);
   for (const d of [0, 52, 10, 52, 600, 761, 752]) {
     kart.raceDistance = d; race.time += .5; tally.frame(.016);
   }
   page.hidden = true; page.listeners.pagehide(); await settle();
   const events = page.sent.flatMap(b => b.e);
+  ok(events.filter(e => e.n === 'lap').map(e => e.p.steering).join() === 'classic,mixed,grip' &&
+    tally.per.get(kart).steering === 'mixed' && tally.per.get(kart).lap_steering.join() === 'classic,mixed,grip',
+    'a mixed race keeps single-setting laps and ignores unused selections');
   ok(events[0].p.action === 'entry' && events.filter(e => e.n === 'race_progress').map(e => e.p.percent).join() === '0,5,25,50,75', 'each milestone fires once, even across a rescue or a jump in distance');
   ok(events.at(-1).p.progress === .752 && events.every(e => e.p.race === 1), 'a tab closed between milestones keeps the actual distance for the same race');
   store.clear(); tab.clear();

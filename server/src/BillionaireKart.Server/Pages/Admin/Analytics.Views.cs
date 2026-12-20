@@ -153,6 +153,7 @@ public sealed partial class AnalyticsModel
     public List<Cut> TrackBalance { get; private set; } = [];
     public List<Cut> RacerBalance { get; private set; } = [];
     public List<Cut> Items { get; private set; } = [];
+    public List<Cut> Steering { get; private set; } = [];
     public List<Cut> ControlRows { get; private set; } = [];
     public List<Cut> LastThing { get; private set; } = [];
     public static readonly string[] Classes = ["50", "100", "150", "200"];
@@ -185,6 +186,7 @@ public sealed partial class AnalyticsModel
         RacerBalance = await Slice.RacerBalance(db);
         Items = await Slice.Items(db);
         ControlRows = await Slice.Controls(db);
+        Steering = await Slice.Steering(db);
         // two ways of ending on the same screen (it had just drawn, or it was opened from a menu) are one row
         LastThing = (await Slice.LastThing(db)).GroupBy(l => Leaving(l.K))
             .Select(g => new Cut { K = g.Key, K2 = g.Any(l => l.K == "none") ? "none" : "", N = g.Sum(l => l.N) }).OrderByDescending(l => l.N).ToList();

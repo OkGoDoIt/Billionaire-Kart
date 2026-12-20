@@ -201,6 +201,11 @@ const stress = async () => {
   // what you hold, with its description showing, and nothing in the feed
   for (const item of [nameItem, descItem]) for (const b of [['SLIPSTREAM!', 'good small'], ['FINAL LAP!', 'final'], ['ROCKET START!', 'good']]) {
     huds.forEach(h => { h._infoId = null; h.lastItem = undefined; h.$.feed.replaceChildren(); }); load(item, false, b); await settle(`${item.name} + ${b[0]}`);
+    if (BK.session.touch) {
+      const tap = document.querySelector('.tc-use .tc-tap'), r = tap?.getBoundingClientRect();
+      if (!tap || !shown(tap, null) || !document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.tc-use'))
+        faults.add('speech: a held item cannot be seen and tapped while a rival talks');
+    }
     if (item === descItem && b[1] === 'good small') await window.bkShot?.('item');   // and the item's description showing
   }
   // everything at once

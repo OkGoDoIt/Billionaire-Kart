@@ -35,8 +35,8 @@ export const codeFrom = text => { const c = String(text || '').split('#').pop().
 
 export class PadPhone {
   /** input, haptics: the running game's own, when this is opened inside our app (src/pad/app.js). */
-  constructor({ onChange = () => {}, input = null, haptics = null, gasLeft = false, name = '' }) {
-    this.onChange = onChange; this.name = name; this.gasLeft = gasLeft;
+  constructor({ onChange = () => {}, input = null, haptics = null, gasLeft = false, handling, name = '' }) {
+    this.onChange = onChange; this.name = name; this.gasLeft = gasLeft; this.handling = handling;
     this.state = { link: 'ended', why: null, screen: false, code: null, game: {}, roster: [], rolls: [] };
     // the game's own input layer, so a keyboard or a controller on the phone drives too, and flicks are the game's
     this.input = input || new Input();
@@ -150,7 +150,7 @@ export class PadPhone {
   drive(root) {
     this.controls?.dispose();
     root?.classList.toggle('gas-left', this.gasLeft);
-    this.controls = root && new TouchControls(root, this.input, this.kart, { haptics: this.haptics, keepLabel: true, gasLeft: this.gasLeft, flickReady: () => this.input.motion.enabled && this.input.motion.available });
+    this.controls = root && new TouchControls(root, this.input, this.kart, { haptics: this.haptics, keepLabel: true, gasLeft: this.gasLeft, handling: this.handling, flickReady: () => this.input.motion.enabled && this.input.motion.available });
     this._syncMotion();
   }
   say(m) { this.link.text({ t: 'say', m }); }
@@ -180,7 +180,11 @@ export class PadPhone {
     this.was = { item: s.item, trick: s.trick, throttle: s.throttle };
     if (!on) return;
     const flags = (s.drift ? FLAG.drift : 0) | (s.rear ? FLAG.rear : 0) | (this.kart.autoTrick ? FLAG.autoTrick : 0) | (dark || document.hidden ? FLAG.dark : 0) | (this.gasLeft ? FLAG.gasLeft : 0);
-    const f = this.sender.frame({ steer: s.steer, throttle: s.throttle, brake: s.brake, flags }, now), since = now - this.sentAt;
+    // Keep the guide consistent with the stick while the thumb is up. A
+    // keyboard or gamepad driving through the phone has no touch profile.
+    const profile = s.steer ? s.steering : this.controls?.handling;
+    const handling = this.shareHandling?.() ? profile : undefined;
+    const f = this.sender.frame({ steer: s.steer, throttle: s.throttle, brake: s.brake, flags, center: s.center, handling }, now), since = now - this.sentAt;
     if (!((f.news || this.follow) && !this.link.stalled && since >= RATE_MS) && since < KEEP_MS && !dark) return;
     if (this.link.bytes(f.bytes)) { this.follow = f.news ? FOLLOW : Math.max(0, this.follow - 1); f.did(); this.sentAt = now; this.onSent?.(f.bytes, now); }
   }

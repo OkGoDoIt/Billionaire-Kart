@@ -47,10 +47,13 @@ export class DrivingGuide {
       family = padFamily(pad.id, pad.index);
     }
     if (phone || device === 'touch') {
-      const gasLeft = phone ? i.phones?.gasLeft(device) : this.save.settings.gasLeft, steer = gasLeft ? 'right' : 'left';
-      return { profile: 'touch', touch: true, gas: gasLeft ? 'Hold left' : 'Hold right',
-        steer: !phone && i.tilt.enabled ? 'Tilt' : `Slide ${steer} thumb`, item: `Tap ${steer}`,
-        drift: 'Steer sharply', trick: phone ? 'Flick your phone' : `Flick your ${handheldWord()}` };
+      const gasLeft = phone ? i.phones?.gasLeft(device) : this.save.settings.gasLeft;
+      const steer = gasLeft ? 'right' : 'left', gas = gasLeft ? 'left' : 'right';
+      const handling = phone ? i.phones?.handling?.(device) : this.touch?.handling;
+      return { profile: 'touch', touch: true, gas: `Hold ${gas}`,
+        steer: !phone && i.tilt.enabled ? 'Tilt' : `Slide ${steer} thumb`, tapSide: steer, flickSide: gas,
+        item: `Tap ${steer} or flick up ${gas}`,
+        drift: handling === 'grip' ? null : handling === 'linear' ? 'Slide past the end' : 'Steer sharply', trick: phone ? 'Flick your phone' : `Flick your ${handheldWord()}` };
     }
     if (family) {
       const name = action => describePadBind(i.padBinds, action, family);
@@ -68,7 +71,11 @@ export class DrivingGuide {
     return profile[skill];
   }
 
+  // A triple boost is one pickup, even when all three charges are used.
+  itemReady() { this.itemExplained = false; }
+
   learned(skill) {
+    if (skill === 'item') this.itemExplained = true;
     const c = this.controls();
     if (!c) return;
     const lesson = this.lesson(skill, c);
@@ -130,11 +137,26 @@ export class DrivingGuide {
     }
     if (!upright) this.shown.delete(c.profile + '/turn/sideways');   // turned upright again later in the race: it may say so again
     const flick = c.touch && ramp && !this.lesson('trick', c).shows;
+    // The first two touch pickups can arrive in the same race, even during
+    // the pause between lessons. Wait out warnings and the first trick tip.
+    const ready = !!k.item && !k.rouletteT;
+    if (!ready) this.itemExplained = false;
+    if (c.touch && ready && !this.itemExplained && !race.frozen && !flick) {
+      this.itemExplained = true;
+      const lesson = this.lesson('item', c);
+      if (lesson.shows < 2) {
+        lesson.shows++;
+        if (!this.practice) this.save.write();
+        this.active = 'item'; this.until = this.clock + 4.5;
+        this.draw('item', c);
+        return;
+      }
+    }
     const candidates = flick ? [['trick', true]] : [
       ['start', race.frozen || (!this.launched && race.time < 3)],
       ['turn', upright],
       ['release', c.drift && k.drifting && k.driftTier > 0],
-      ['trick', c.drift && ramp], ['item', !!k.item && !k.rouletteT], ['drift', c.drift && corner],
+      ['trick', (c.drift || c.trick) && ramp], ['item', ready], ['drift', c.drift && corner],
     ];
     if (this.active && !(flick && this.active !== 'trick')) {
       if (this.clock >= this.until || !candidates.some(([skill, yes]) => yes && skill === this.active)) this.hide();
@@ -143,7 +165,7 @@ export class DrivingGuide {
     }
     for (const [skill, eligible] of candidates) {
       // The sparks are a short window. Teach release while this drift still has a boost.
-      if (!eligible || (this.clock < this.restUntil && skill !== 'release' && skill !== 'turn' && !flick)) continue;
+      if (!eligible || (skill === 'item' && c.touch) || (this.clock < this.restUntil && skill !== 'release' && skill !== 'turn' && !flick)) continue;
       const lesson = this.lesson(skill, c);
       const key = c.profile + '/' + skill + '/' + lesson.binding;
       if (this.shown.has(key) || lesson.uses >= USES_TO_LEARN || lesson.shows >= MAX_SHOWS) continue;
@@ -154,6 +176,8 @@ export class DrivingGuide {
   }
 
   draw(skill, c) {
+    const itemTip = skill === 'item' && c.touch;
+    this.card.classList.toggle('item-tip', itemTip);
     let parts;
     switch (skill) {
       case 'start':
@@ -168,7 +192,9 @@ export class DrivingGuide {
         else parts = [c.gas, ' Release  ·  ', c.brake, ' Hold to reverse'];
         break;
       case 'turn': parts = [`Turn your ${handheldWord()} sideways`, ' to see more of the road']; break;
-      case 'item': parts = c.touch ? [c.item, ' or ', 'Flick up', ' to use item'] : [c.item, ' Use item']; break;   // touch: both ways How to Play teaches (src/ui/touch.js)
+      case 'item':
+        parts = c.touch ? ['Use item', `Tap anywhere with your ${c.tapSide} thumb`, `or flick up with your ${c.flickSide} thumb`] : [c.item, ' Use item'];
+        break;
       case 'drift': parts = [c.drift, c.touch ? ' to drift' : ' Hold while turning to drift']; break;
       case 'release': parts = c.touch ? ['Straighten up', ' to boost'] : [c.drift, ' Release to boost']; break;
       // on touch this only shows with flick to trick on and working: otherwise the kart tricks by itself (k.autoTrick)
@@ -178,6 +204,9 @@ export class DrivingGuide {
     if (this.text !== text) {
       this.text = text;
       this.card.replaceChildren(...parts.map((part, index) => {
+        if (itemTip) {
+          const line = document.createElement(index ? 'span' : 'b'); line.textContent = part; return line;
+        }
         if (index % 2) return part;
         const key = document.createElement('kbd'); key.textContent = part; return key;
       }));

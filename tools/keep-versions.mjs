@@ -119,7 +119,15 @@ export function checkProtocols(entries, server, website) {
 
 // Unlike drivers in a room, phones and screens do not change versions to match each other.
 export async function checkControllers(entries, ref) {
-  const wire = commit => import('data:text/javascript;base64,' + Buffer.from(git('show', commit + ':src/pad/wire.js')).toString('base64'));
+  // Load the codec with its own steering codes, even when those differ between releases.
+  const wire = async commit => {
+    const dir = mkdtempSync(join(tmpdir(), 'bk-wire-'));
+    try {
+      git('archive', '--format=tar', '-o', join(dir, 'wire.tar'), commit, 'package.json', 'src/pad', 'src/core');
+      execFileSync('tar', ['-xf', 'wire.tar'], { cwd: dir });
+      return await import(pathToFileURL(join(dir, 'src/pad/wire.js')));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
   const site = await wire(ref);
   let count = 0;
   for (const e of entries) {
@@ -129,7 +137,7 @@ export async function checkControllers(entries, ref) {
       const phone = new send.Sender(2), screen = new receive.Receiver();
       for (const button of app.PRESSES.filter(Boolean)) {
         phone.press(button, 100);
-        const frame = phone.frame({ throttle: 1, steer: -1, flags: send.FLAG.drift | (send.FLAG.gasLeft || 0) }, 150);
+        const frame = phone.frame({ throttle: 1, steer: -1, handling: 'grip', flags: send.FLAG.drift | (send.FLAG.gasLeft || 0) }, 150);
         const got = screen.take(frame.bytes);
         const label = `${e.store} ${e.version} controller ${button}`;
         assert.deepEqual(got?.presses, [button], label);

@@ -33,10 +33,10 @@ const PITCHES = [
     onEnd(): a place was given up. home(): the way back to the game this runs inside, if it does.
     names: that game's own words and art, { racer(id), item(id), rolls }, used in place of the screen's.
     input, haptics: that game's. Returns { phone, join(code), ended(), back(), close() }. */
-export function showPad({ el, code = null, deadline, gasLeft = false, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
+export function showPad({ el, code = null, deadline, gasLeft = false, handling, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
 let view = '', roster = null, ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
 let pitch = Math.floor(Math.random() * PITCHES.length), nextLine;
-const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, gasLeft, name });
+const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, gasLeft, handling, name });
 // The screen may be newer than a bundled controller. Keep a new racer selectable by ID,
 // without borrowing its name from a different edition or requesting art the app lacks.
 const racerOf = id => {

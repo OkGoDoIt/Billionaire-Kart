@@ -1,3 +1,4 @@
+import { HANDLING } from '../core/steering.js';
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
    with keyboard, controller, mouse, or touch through one spatial focus system. */
 import { portraitClips, portraitColors } from './portrait-clips.js';
@@ -34,6 +35,33 @@ import { cupNow, keptCup, forgetRoom } from '../game/resume.js';
 import { colors } from './players.js';
 import { addInput, beginEvent, groupScreen, playerScreen, privateNameScreen, inputScreen, privateRoom, peopleButton, refreshPeople, settingsScreen, chooseMember, roomPeople, cupTitle, multiScreen } from './private.js';
 import { trialBoards, recordsBoard } from './boards.js';
+
+const STEERING = {
+  classic: {
+    name: 'Classic', cue: 'Original controls',
+    detail: 'The stick starts under your thumb and follows it. Small slides make gentle turns. Hold a hard turn to drift, then lift to ease back to center.',
+  },
+  smooth: {
+    name: 'Smooth', cue: 'Gentler drifts',
+    detail: 'Small slides turn sooner than in Classic. Slide almost all the way to start a wider, gentler drift. Straighten up to release the boost.',
+  },
+  linear: {
+    name: 'Linear', cue: 'Choose when to drift',
+    detail: 'The stick stays where you first touch. Slide halfway for half a turn or hold the end for a tight turn. Push past the end to start a drift.',
+  },
+  fixed: {
+    name: 'Fixed', cue: 'One starting point',
+    detail: 'The center stays where you see it, even when you lift. Touch to either side to turn. Hold near the end for the same gentle drift as Smooth.',
+  },
+  instant: {
+    name: 'Instant', cue: 'Lift to straighten',
+    detail: 'Like Classic, but the wheel responds without waiting to see if you’re tapping to use an item. Lift to center the wheel and end a drift immediately.',
+  },
+  grip: {
+    name: 'No drift', cue: 'Hold a tight turn',
+    detail: 'Hold the stick all the way over to keep turning without drifting. You give up drift boosts, but you can still boost with items, ramps, and boost pads.',
+  },
+};
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -1251,6 +1279,7 @@ export class Menus {
           !session && !A.online?.room && A.canPair() && door('Phone controllers', 'Pair', 'phoneOptions'), vibRow, tricksRow,
           guided ? cycle('Steering assist', 'guideAssist', onoff, session.config)
             : session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
+          touch && door('Advanced steering', STEERING[S.touchHandling].name, 'steering'),
           touch && cycle('Automatic accelerate', 'autoGo', onoff),
           touch && (!guided || A.input.tilt.available) && cycle('Tilt to steer', 'tilt', onoff),
           touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
@@ -1508,13 +1537,59 @@ export class Menus {
     };
   }
 
+  s_steering({ shortcut = false } = {}) {
+    const A = this.app, S = A.save.settings, previous = S.touchHandling;
+    const title = sectionTitle('wheel', ''), copy = h('p');
+    const detail = h('div', { class: 'panel steering-detail', 'aria-live': 'polite', 'aria-atomic': 'true' }, title, copy);
+    const preview = id => {
+      const mode = STEERING[id];
+      if (copy.textContent === mode.detail) return;
+      title.replaceChildren(icon('wheel'), mode.name);
+      copy.textContent = mode.detail;
+    };
+    const choose = id => {
+      if (id !== S.touchHandling) {
+        A.save.set('touchHandling', id);
+        A.applySettings();
+        A.audio?.ui('move');
+      }
+      choices.forEach((button, i) => selected(button, HANDLING[i] === id));
+      preview(id);
+    };
+    const choices = HANDLING.map(id => {
+      const mode = STEERING[id];
+      const button = h('button', {
+        class: 'chip', 'data-f': true, 'data-default': id === previous, 'aria-description': mode.detail,
+        onmenufocus: () => preview(id), onpointerenter: e => { if (e.pointerType === 'mouse') preview(id); },
+        onclick: () => choose(id),
+      }, h('strong', {}, mode.name), h('span', {}, mode.cue));
+      selected(button, id === previous);
+      return button;
+    });
+    const grid = h('div', { class: 'steering-grid', role: 'group', 'aria-label': 'Touch steering',
+      onpointerleave: e => { if (e.pointerType === 'mouse') preview(S.touchHandling); },
+      onfocusout: e => { if (!grid.contains(e.relatedTarget)) preview(S.touchHandling); },
+    }, choices);
+    const head = this.header('Advanced steering');
+    const ask = h('p', { class: 'steering-ask' }, 'I’m testing six ways to steer on a touchscreen. Try each one for a few races, then tell me which you prefer.');
+    const action = shortcut ? this.btn('Quick Race', () => this.beginEvent('vs'), { cls: 'go' })
+      : this.btn('Done', () => this.back(), { cls: 'go', back: true });
+    preview(previous);
+    return {
+      el: h('div', {}, head, h('div', { class: 'steering-picker' }, ask, grid, detail, action)),
+      onClose() {
+        if (S.touchHandling !== previous) track('steering_choice', { from: previous, steering: S.touchHandling, race: A.attract ? undefined : A.session?.tally?.base.race });
+      },
+    };
+  }
+
   s_gasPedal() {
     const A = this.app, S = A.save.settings;
     const head = this.header('Gas pedal', 'Choose a side, then try the controls below.');
     const stage = h('div', { class: 'pedal-demo' });
     // Practice with the race gestures, isolated from any kart behind the pause menu.
     const demo = new TouchControls(stage, { touch: {}, motion: { seq: 0 }, tilt: {} }, {}, {
-      gasLeft: S.gasLeft, haptics: A.haptics,
+      gasLeft: S.gasLeft, handling: S.touchHandling, haptics: A.haptics,
       practice(zone) {
         const label = zone.querySelector('h2');
         label.textContent = 'Item used';
@@ -1562,11 +1637,13 @@ export class Menus {
       const draft = ['Follow closely', 'Stay right behind a kart until the boost kicks in, then pull out to pass.'];
       if (kind === 'remote') return [coins, draft];   // the remote has no drift or trick button
       const onTouch = kind === 'touch';
-      const turn = onTouch ? 'Steer hard into a turn. Straighten up when sparks fly.' : 'Hold drift in a turn. Release when sparks fly.';
+      const handling = onTouch && this.app.save.settings.touchHandling;
+      const turn = handling === 'linear' ? 'Slide past the end. Straighten up when sparks fly.' : onTouch ? 'Steer hard into a turn. Straighten up when sparks fly.' : 'Hold drift in a turn. Release when sparks fly.';
       const drift = ['Drift for speed', turn + ' Blue gives a short boost, orange lasts longer, and purple lasts longest.'];
       const manual = onTouch ? this.app.flickChosen() : !this.app.save.settings.autoTrick;
       const trick = onTouch ? `Flick your ${handheldWord()} at takeoff` : 'Press drift at takeoff';
       const ramps = ['Trick off ramps', manual ? trick + ' for a boost on landing.' : 'Automatic tricks boost you on landing.'];
+      if (handling === 'grip') return [coins, draft, ramps];
       return onTouch ? [drift, coins, draft, ramps] : [drift, ramps, coins, draft];
     };
     const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract && !input.assign.includes('kb');   // (one keyboard player among phones has the whole keyboard)

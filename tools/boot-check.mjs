@@ -78,6 +78,19 @@ try {
     if (calls.map(([swap]) => swap).join() !== 'first,second' || calls.some(([, n]) => n) || count() || wipe.active)
       throw new Error('the checkerboard lost a scene change or retained animations');
   });
+  // A shared link opens the comparison without a title tap. Reading a
+  // different option with a mouse or keyboard must never select it.
+  await page.goto(base + '?go=steering', { waitUntil: 'load', timeout: 120000 });
+  const modes = page.locator('.screen-steering .chip');
+  await modes.first().waitFor({ timeout: 60000 });
+  await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
+  const before = await page.locator('.steering-detail').innerText();
+  await modes.last().hover({ timeout: 15000 });
+  if (await page.locator('.steering-detail').innerText() === before || await page.evaluate(() => BK.app.save.settings.touchHandling) !== 'classic')
+    throw new Error('steering preview did not explain the hovered mode independently of the selection');
+  await modes.last().click();
+  if (await page.evaluate(() => BK.app.save.settings.touchHandling) !== 'grip') throw new Error('the steering choice was not applied');
+  console.log('boot-check: steering link, hover, and selection');
   await page.goto(base + '?track=silicon-valley&r=elon&auto=1&intro=0&seed=4', { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.BK?.app?.session?.race, null, { timeout: 120000 });
   // CI's software renderer runs the countdown far slower than real time, so wait on the race clock, not the wall clock

@@ -49,6 +49,40 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         await a.Next("presence", p => p.Int("online") == 2 && p.Int("available") == 0);
     }
 
+    [Fact]
+    public async Task Reviewed_builds_can_match_race_and_reconnect_on_their_own_files()
+    {
+        foreach (var race in new[] { Kept, Older })
+            File.WriteAllText(Path.Combine(TestApp.Site.FullName, "v", race, "rules.txt"), Kept);
+        await app.Deploy(Kept, Kept, Older);
+        var host = await Store(Kept);
+        var guest = await Store(Older);
+        Assert.Equal(1, (await host.Next("presence", p => p.Int("online") == 1)).Int("available"));
+        Assert.Equal(await Find(host), await Find(guest));
+
+        // Fresh connections leave public room broadcasts out of the private room checks.
+        host = await Store(Kept);
+        guest = await Store(Older);
+        var code = await Create(host);
+        await Join(guest, code, "sam");
+        await host.Room(r => Here(r, guest) && r.MemberOf(guest.Id).Str("racer") == "sam");
+        await host.Send(new { t = "rules", rules = new { cpus = false } });
+        await host.StartWithVote(guest, "silicon-valley");
+        var room = await host.Room(r => r.Str("phase") == "race");
+        host.KeepAlive();
+        await Task.Delay(200); // Dropping before startAt cancels the grid by design.
+        await Drop(guest);
+        // The second build retires during the race. Its driver can still finish.
+        await app.Deploy(Kept, Kept);
+        guest = await Back(guest, Older);
+        await guest.Room(r => r.Str("phase") == "race" && Here(r, guest) && r.SlotOf(guest.Id).Str("owner") == guest.Id.ToString());
+        await Finish(host, room, 0.2);
+        await Finish(guest, room, 0.3);
+        var results = await host.Room(r => r.Str("phase") == "results");
+        Assert.Equal(2, results.GetProperty("last").Arr("results").Count());
+        Assert.Equal(Kept, (await guest.Next("old")).Str("race"));
+    }
+
     /// <summary>The same player on another copy of the game, as after a move.</summary>
     async Task<Gamer> Back(Gamer g, string race) { g.Abort(); return await New(race, g.Move, g.Cookie); }
 

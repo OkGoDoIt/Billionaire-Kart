@@ -654,6 +654,51 @@ try {
   await shot(five, 'safari-kept');
   await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
   ok(await moved(five, N.race, '/play') && await inRoom(five, code, 'onlineRoom') && five.loads === 2, 'Safari: and back in the same room on the current version');
+
+  if (apple) {
+    // Two shipped file sets, neither of which can move. Keep the newer one as
+    // the site version too, so a mistaken "old" message to it cannot go unnoticed.
+    await five.context().close();
+    await shop.context().close();
+    const clients = [];
+    // Pin the regression even after these builds leave the release list.
+    for (const [number, commit] of [[2363, '3fbe63530a50e99571e26af5d2562e6ecbb010da'], [2389, 'c0380f114be6de1594619daa6d1a2f70423631ef']]) {
+      const web = commit === K.sha ? K.dir : build(commit, join(scratch, 'web-' + number));
+      const dir = commit === appFiles.sha ? appFiles.dir : build(commit, join(scratch, 'store-' + number), true);
+      const { edition, race, sha } = JSON.parse(readFileSync(join(dir, 'bundle.json'), 'utf8'));
+      if (edition !== 'store' || race !== readFileSync(join(web, 'race.txt'), 'utf8').trim() || sha !== commit)
+        throw new Error('Wrong archive for ' + number);
+      clients.push({ number, web, dir, race });
+    }
+    const [older, newer] = clients;
+    keep(newer.web, older.web);
+    keep(newer.web, newer.web);
+    deploy({ dir: newer.web });
+    ok(await serverHas(newer.race) && older.race !== newer.race, 'distinct Store builds, site on ' + newer.race);
+    const host = await storeApp('2363', older), guest = await storeApp('2389', newer);
+    ok(await ready(host) && await ready(guest), 'both fixed builds can go online');
+    code = await friendsRoom(host);
+    await guest.evaluate(c => BK.app.online.join(c), code);
+    await pick(guest);
+    ok(await others(host, 2) && await others(guest, 2), '2363 and 2389 see both drivers');
+    await host.waitForFunction(() => BK.app.online.room.members.every(m => m.racer));
+    for (const p of [host, guest]) await p.evaluate(() => { BK.app.online.auto = true; BK.app.online.laps = 1; });
+    await raceTogether(host, guest);
+    for (const [p, client] of [[host, older], [guest, newer]]) {
+      ok(await racing(p) && await version(p) === client.race && await p.evaluate(() =>
+        BK.app.online.conn.opts.move === 'none' && BK.race.karts.length === 2 && BK.race.track.id === 'silicon-valley'),
+        client.number + ' is driving the same race with its own game files');
+      await shot(p, 'together-' + client.number);
+    }
+    const results = await Promise.all([host, guest].map(async p => {
+      await p.waitForFunction(() => BK.app.online.room?.phase === 'results', null, { timeout: 240000 });
+      return p.evaluate(() => BK.app.online.room.last.results);
+    }));
+    ok(!host.loads && !guest.loads && results[0].length === 2 && JSON.stringify(results[0]) === JSON.stringify(results[1]),
+      'both builds finish with the same results and no version reload');
+    await host.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineResults' && !BK.app.wipe.active);
+    await shot(host, 'together-results');
+  }
   step(`pictures in ${out}`);
 } catch (e) { ok(false, e.stack || String(e)); }
 finally { await browser?.close().catch(() => {}); await safari?.close().catch(() => {}); }

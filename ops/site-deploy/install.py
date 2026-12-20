@@ -70,8 +70,9 @@ def copy_tree(src, staging, copied):
 
 
 def kept(site):
-    """The versions a site keeps for the store builds: which, and which commit each was built from."""
-    return {b.parent.name: b.read_bytes() for b in (site / 'v').glob('*/bundle.json')}
+    """Include compatibility changes even if the archived bundles stayed the same."""
+    return {p.relative_to(site): p.read_bytes() for name in ('bundle.json', 'rules.txt')
+            for p in (site / 'v').glob('*/' + name)}
 
 
 def renew_kept(src, dest):

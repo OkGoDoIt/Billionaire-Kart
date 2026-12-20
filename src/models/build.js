@@ -11,7 +11,9 @@ export class ModelBuilder {
   constructor() { this.buckets = new Map(); }
   /** Add a geometry. opts: { p:[x,y,z], r:[rx,ry,rz], s:[sx,sy,sz]|number } */
   add(mat, geo, { p = [0, 0, 0], r = [0, 0, 0], s = 1 } = {}) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    // clone() runs the original constructor first, rebuilding a whole rounded box
+    // just to overwrite its vertices. Only the buffers go into the merged model.
+    const g = geo.index ? geo.toNonIndexed() : new THREE.BufferGeometry().copy(geo);
     _e.set(r[0], r[1], r[2]); _q.setFromEuler(_e);
     if (typeof s === 'number') _s.set(s, s, s); else _s.set(s[0], s[1], s[2]);
     _m.compose(_p.set(p[0], p[1], p[2]), _q, _s);

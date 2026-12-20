@@ -71,7 +71,10 @@ function indexPart(g) {
 function fillAttribute(g, name, values, Type = Float32Array) {
   const count = g.attributes.position.count, components = values.length;
   const array = new Type(count * components);
-  for (let i = 0; i < array.length; i += components) array.set(values, i);
+  // Every vertex in this part has the same values. Double the filled prefix
+  // instead of converting the same JS array once per vertex.
+  if (count) array.set(values);
+  for (let i = components; i < array.length; i *= 2) array.copyWithin(i, 0, i);
   g.setAttribute(name, new THREE.BufferAttribute(array, components));
 }
 
@@ -89,9 +92,14 @@ export function batchKart(rig, paint, shadow) {
     let pivot = o.parent;
     while (pivot && !joints.includes(pivot)) pivot = pivot.parent;
     if (!pivot) return;
-    const g = o.geometry.clone();
+    // Copy only what the merged mesh uses. Copying the bounds would also
+    // make applyMatrix4 recompute them for every part before we discard them.
+    const g = new THREE.BufferGeometry(), source = o.geometry;
+    if (source.index) g.setIndex(source.index.clone());
+    for (const key of ['position', 'normal', 'color']) {
+      if (source.attributes[key]) g.setAttribute(key, source.attributes[key].clone());
+    }
     g.applyMatrix4(o.matrixWorld);
-    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(key)) g.deleteAttribute(key);
     indexPart(g);
     if (!m.vertexColors || !g.attributes.color) fillAttribute(g, 'color', m.color.toArray());
     fillAttribute(g, 'emission', m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray());

@@ -219,6 +219,20 @@ try {
       test.kart.speed = 8;
       wait({ throttle: 1 }, 1);
       if (helping()) errors.push('reverse hint stayed up after driving away');
+      // Two pickups can arrive during another lesson's cooldown. Multiple
+      // uses of a single item must not spend the second reminder.
+      const pickup = () => { test.kart.item = 'boost'; test.itemReady(); wait({}, 1); };
+      const itemTip = () => test.active === 'item' && !test.card.hidden;
+      pickup();
+      if (!itemTip()) errors.push('first pickup did not teach item use');
+      test.learned('item'); wait({}, 36);
+      if (itemTip()) errors.push('a second charge repeated the item hint');
+      pickup();
+      if (!itemTip()) errors.push('second pickup in the same race did not teach item use');
+      test.kart.item = null; wait({}, 1);
+      if (itemTip()) errors.push('lost item left its hint on screen');
+      pickup(); wait({}, 45);
+      if (itemTip() || test.practice.touch.item.shows !== 2) errors.push('item hint did not retire after two pickups');
       return errors;
     }));
     await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6); await page.waitForTimeout(2600); await shot('10-driving');

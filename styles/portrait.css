@@ -236,10 +236,12 @@
   .hud.hud-solo:not(.hud-after).hud-trial .trial-clock { grid-area: 1 / 1 / 2 / 3; position: relative; inset: auto; justify-items: start; }
   .hud.hud-solo:not(.hud-after).hud-trial .hud-bl { justify-self: end; }
   .hud.hud-solo:not(.hud-after).hud-trial { grid-template-rows: auto minmax(calc(31 * var(--u)), auto); row-gap: 5px; }
-  :is(#ui, .hud-solo) > .tc:not(.tc-watch) { --b: min(1.55vw, .87 * var(--vh), 10px); }
+  :is(#ui, .hud-solo) > .tc:not(.tc-watch) { --b: min(1.55vw, .87 * var(--vh), 10px);
+    /* Leave room for two lines of item help below TAP and Brake / Reverse. */
+    --thumb-row: min(79%, 100% - var(--safe-b) - 62px - 15 * var(--b)); }
   :is(#ui, .hud-solo) > .tc:not(.tc-watch,.done) .tc-pause { right: calc(var(--safe-r) + max(10px, 3vw)); top: calc(var(--safe-t) + max(10px, 3vw)); --hu: clamp(4px, 1vw, 7px); }
-  :is(#ui, .hud-solo) > .tc .tc-pedal { --inset: calc(11 * var(--b) + var(--safe-edge)); --home-y: 79%; --hint-room: 60px; }
-  :is(#ui, .hud-solo) > .tc .tc-stick { top: 79%; }
+  :is(#ui, .hud-solo) > .tc .tc-pedal { --inset: calc(11 * var(--b) + var(--safe-edge)); --home-y: var(--thumb-row); --hint-room: 60px; }
+  :is(#ui, .hud-solo) > .tc .tc-stick { top: var(--thumb-row); }
   :is(#ui, .hud-solo) > .tc .tc-stick { opacity: .7; }
   :is(#ui, .hud-solo) > .tc .on .tc-stick { opacity: 1; }
 }

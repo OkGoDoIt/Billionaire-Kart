@@ -92,7 +92,7 @@
 .tc-use .tc-tap b { font-size: max(15px, 2.4 * var(--b)); }
 .tc-use:active .tc-tap { filter: brightness(1.4); }
 @media (orientation: portrait) {
-  .tc-use { --inset: calc(var(--r) + var(--b) * 7 + var(--safe-edge)); top: calc(79% + 5.3 * var(--b)); bottom: auto; }
+  .tc-use { --inset: calc(var(--r) + var(--b) * 7 + var(--safe-edge)); top: calc(var(--thumb-row, 79%) + 5.3 * var(--b)); bottom: auto; }
 }
 /* past the line the kart drives itself: the steering and the pedal go (pause stays), and taps reach the HUD under them */
 .tc.done .tc-zone { display: none; }

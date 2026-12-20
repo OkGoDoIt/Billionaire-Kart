@@ -297,6 +297,7 @@ export class RaceSession {
         if (app.haptics?.native) app.haptics.kart(p, e, kart);
         const guide = !this.autopilots && this.guides[p];
         if (guide) {
+          if (e.type === 'itemReady') guide.itemReady();
           if (e.type === 'itemUse') guide.learned('item');
           if (e.type === 'driftStart') guide.learned('drift');
           if (e.type === 'miniTurbo') guide.learned('release');

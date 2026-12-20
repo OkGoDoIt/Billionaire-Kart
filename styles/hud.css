@@ -59,6 +59,12 @@
    hides .hud-item-info span again. */
 /* Control reminders belong to each racer's bottom lane. The item warning takes precedence. */
 .hint-card { position: absolute; bottom: calc(var(--edge) + var(--safe-b)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(60%, calc(100% - 2 * (max(var(--hub-bl), var(--hub-br)) + var(--u) * 36))); box-sizing: border-box; padding: 0.3em 0.7em; border-radius: 1em; border: 0.1em solid rgba(255,255,255,0.72); background: rgba(18,20,43,0.88); font: 600 clamp(11px, calc(var(--u) * 2.9), 23px)/1.45 var(--body); text-align: center; text-wrap: balance; }
+.hint-card.item-tip { display: grid; grid-template-columns: auto 1fr; column-gap: .65em; align-items: center; line-height: 1.25; text-align: left; text-wrap: pretty; }
+.hint-card.item-tip b { grid-row: span 2; color: var(--gold); font-family: var(--display); text-align: center; }
+@container (width < 700px) {
+  .hint-card.item-tip { column-gap: .4em; padding-inline: .4em; letter-spacing: -.015em; }
+  .hint-card.item-tip b { width: 2.25em; line-height: 1.05; }
+}
 .hint-card.guided { font-size: clamp(14px, min(2.3vw, 3.1vh), 24px); background: #0b1026f2; border-color: white; }
 .quick-menu {
   position: absolute; z-index: 6; pointer-events: auto; cursor: pointer;

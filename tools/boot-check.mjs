@@ -70,6 +70,8 @@ try {
     const calls = [];
     const first = wipe.through(() => calls.push(['first', count()]), { cover: 200, reveal: 240 });
     const started = count();
+    const tile = wipe.el.querySelector('.wipe-cell');
+    if (!tile.offsetWidth || tile.offsetWidth !== tile.offsetHeight) throw new Error('checkerboard tiles must be square');
     const second = wipe.through(() => calls.push(['second', count()]));
     await Promise.all([first, second]);
     if (!started || started > wipe.cols + wipe.rows - 1) throw new Error('the checkerboard needs one animation per diagonal');

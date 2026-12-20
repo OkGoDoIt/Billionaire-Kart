@@ -470,7 +470,7 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
    checker) that flips over the screen while the scene swaps underneath. It never takes
    pointer events, so it cannot trap input; the tiles rest edge-on, which is invisible. */
 @property --wipe-angle { syntax: '<angle>'; inherits: true; initial-value: 90deg; }
-.wipe { position: fixed; inset: 0; z-index: 50; display: none; pointer-events: none; perspective: 700px; --wipe-angle: 90deg; }
+.wipe { position: fixed; inset: 0; z-index: 50; display: none; pointer-events: none; overflow: hidden; place-content: center; perspective: 700px; --wipe-angle: 90deg; }
 .wipe.on { display: grid; }
 .wipe.covered { --wipe-angle: 0deg; }
 .wipe-cell { transform: rotateX(var(--wipe-angle)); }

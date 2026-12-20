@@ -33,10 +33,15 @@ export class Wipe {
   _later(fn, ms) { const t = setTimeout(() => { this.timers.delete(t); fn(); }, ms); this.timers.add(t); return t; }
   _clearTimers() { for (const t of this.timers) clearTimeout(t); this.timers.clear(); }
 
-  /* Tiles sized to the window (about 76 px each), rebuilt only when the count changes. */
+  // Aim for seven checks across a phone and about 76px elsewhere.
+  // Limit the long edge to 24 checks even on a large display.
   _build() {
-    const cols = Math.max(10, Math.min(24, Math.round(innerWidth / 76)));
-    const rows = Math.max(6, Math.min(16, Math.round(innerHeight / 76)));
+    const short = Math.min(innerWidth, innerHeight), long = Math.max(innerWidth, innerHeight);
+    const size = Math.max(long / 24, Math.min(76, short / 7));
+    const cols = Math.ceil(innerWidth / size), rows = Math.ceil(innerHeight / size);
+    // One side length for both axes. Keep covering the viewport even if it
+    // rotates mid-wipe, and crop the surplus equally on opposite edges.
+    this.el.style.setProperty('--check-size', `max(100vw / ${cols}, 100vh / ${rows})`);
     if (cols === this.cols && rows === this.rows) return;
     this.cols = cols; this.rows = rows;
     this.el.replaceChildren();
@@ -47,8 +52,8 @@ export class Wipe {
       group.style.display = 'contents';
       return this.el.appendChild(group);
     });
-    this.el.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-    this.el.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    this.el.style.gridTemplateColumns = `repeat(${cols}, var(--check-size))`;
+    this.el.style.gridTemplateRows = `repeat(${rows}, var(--check-size))`;
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const cell = document.createElement('div');
       cell.className = 'wipe-cell ' + ((r + c) % 2 ? 'b' : 'a');

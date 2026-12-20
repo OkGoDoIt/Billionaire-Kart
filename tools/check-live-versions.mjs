@@ -34,6 +34,9 @@ async function verify() {
     const bundle = JSON.parse(await get(folder + 'bundle.json'));
     if (bundle.race !== race || (await get(folder + 'race.txt')).toString().trim() !== race) throw new Error('Wrong game under ' + folder);
     const expected = site ? JSON.parse(readFileSync(join(site, 'v', race, 'bundle.json'), 'utf8')) : bundle;
+    const rules = site && join(site, 'v', race, 'rules.txt');
+    if (rules && existsSync(rules) && !(await get(folder + 'rules.txt')).equals(readFileSync(rules)))
+      throw new Error('Wrong race rules under ' + folder);
     if (bundle.sha !== expected.sha) throw new Error('Stale manifest under ' + folder);
     await Promise.all(['index.html', 'offline-shell.js', 'src/main.js', 'src/core/version.js', 'src/core/race-files.js', 'src/net/conn.js', 'src/ui/online.js'].map(async path => {
       const data = await get(folder + (path === 'index.html' ? '' : path));

@@ -7,7 +7,7 @@ The owner asked for two things:
 
 1. An installed app plays everything but online races with no connection, from the first launch on. Updates arrive by
    themselves and still work offline.
-2. Everyone in an online race runs the same version of the race code.
+2. Everyone in an online race runs the same race rules.
 
 ## The rules in one page
 
@@ -214,13 +214,27 @@ The App Store build ships without automatic updates, as an edition of its own wi
 updater out of the iPhone and iPad app altogether: no downloading, no hashing, no state file, and no `updates` capability
 in the binary. The app runs the copy it shipped with, and everything offline is unaffected.
 
-About 80% of deploys change race code, so such a build falls behind the site within a day. Everyone in a race still runs the
-same version. So **a room with such a player runs on that player's version, and everyone who can change version loads it
-first.** Below, a *store player* is someone whose copy cannot change, a *mover* is a browser or an app that can load any
+A room follows its first store player's version. Browsers load that exact copy. Other store players can keep their own
+files when the server has verified that the builds use the same race rules.
+
+Below, a *store player* is someone whose copy cannot change, a *mover* is a browser or an app that can load any
 version it is told to, and a *kept version* is one that the site still carries for the store builds.
 
 (Loading the website for Online inside a store build is not an option on Apple platforms: it would show content Apple has
 never reviewed.)
+
+### Checking compatibility across releases
+
+`race.txt` identifies the exact files. Clients still detect mixed caches and the server still rejects unknown versions.
+For each archived game, `tools/keep-versions.mjs` checks the original fingerprint and writes `rules.txt` beside it.
+This second fingerprint treats specific reviewed file revisions as equivalent. For example, 2363 and 2389 differ in
+touch setup, lobby controls, and mesh construction, while the code deciding the race is unchanged. A new edit to any
+of those files gets a new fingerprint by default. Missing metadata allows exact matches only.
+
+When the newest builds differ, compare their generated `src/core/race-files.js` lists and review the source changes.
+Only add exact revisions to `equivalent` for changes that preserve simulation, wire behavior during a race, and the
+meaning of game content. Never exclude a file or directory wholesale. Run `node tools/version-check.mjs --apple`
+with the affected pair and verify both can finish on their bundled files with identical results.
 
 ### The rules
 
@@ -232,8 +246,8 @@ never reviewed.)
 3. **The server follows the site.** It reads the kept versions from the same folder as `race.txt`, every two seconds. A kept
    folder counts only if its own `race.txt` agrees with its name.
 4. **A room's version** is that of its store player. With none, it is the version the site serves now. With several, it is
-   that of the one who came first, and nobody with a copy that cannot run it gets in. A race always ends on the version it
-   began on.
+   that of the one who came first. The server checks the rules, available tracks and racers, and private play support.
+   At the start it records which versions can race together. That decision lasts through the finish, including reconnects.
 5. **Nobody changes version unless a store player is in the room** (or the site was updated, as before). Moving happens
    between races. The room holds its timers for each one who is moving (`UpdateWaitSeconds`). Until the page has left, the
    move is called off as soon as it has no point any more: the store player has gone, or this player has left the room.
@@ -276,8 +290,8 @@ Mac apps one after the other (simulators, 16 December 2026).
 | K8 | A mover joins while a race on K is on | Moves at once and watches the rest of that race | `KeptVersionTests` |
 | K9 | The store player leaves between races | The room goes back to the current version: the others are told and move | `KeptVersionTests`, `version-check`, real apps |
 | K10 | The store player leaves, or drops, during a race | Nobody is told before it ends. After a drop, a room that runs K already stays on it while their seat is held (`SeatHoldSeconds`, or `FriendsSeatHoldMinutes` in a friends' room). One that does not moves only once they are back | `KeptVersionTests` |
-| K11 | A second store player on K joins | One room, on K | `KeptVersionTests` |
-| K12 | A second store player, on another version, joins by code or link | Not let in: "That room is on a different version of the game." on the join screen, with Back | `KeptVersionTests`, `version-check` |
+| K11 | A second store player on K or a compatible build joins | One room, each keeps its files | `KeptVersionTests`, `version-check --apple` |
+| K12 | A second store player with different race rules joins by code or link | Not let in: "That room is on a different version of the game." on the join screen, with Back | `KeptVersionTests`, `version-check` |
 | K13 | An app or page that can only move to the current version | In a room on K: not let in, as K12. When it is there first: the store player is not let in. Find a Race never brings the two together | `KeptVersionTests` |
 | K14 | Find a Race, every combination | The two lists above | `KeptVersionTests`, `version-check`, real apps |
 | K15 | The store player waits alone in public and a mover is sent there | The seat is taken at once, so the race waits for the mover, and the next person is not sent there as well | `KeptVersionTests` |
@@ -344,8 +358,7 @@ the site currently runs that same race.
 
 When a build goes to review: `node tools/keep-versions.mjs --add appstore 1.0 <commit>`, commit the file, and let it deploy
 **before** the app is released. The iPhone and iPad app is `appstore` and the Mac app `macappstore`: two lines, also for the
-same version. Two store builds with different race versions can never race each other (K12), so build a release for every
-store from one commit; the tool says when the newest ones differ. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it
+same version. Prefer one commit for all stores. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it
 again. Keep the build in the store and the one before it, because people update over days. Take a line out when hardly
 anyone has that build any more; its players are then told to update.
 

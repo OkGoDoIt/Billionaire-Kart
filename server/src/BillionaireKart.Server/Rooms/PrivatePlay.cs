@@ -95,7 +95,7 @@ public sealed partial class Room
             if (Members.Any(m => Driving(m) && !grid.Places.ContainsKey(m.Racer ?? ""))) { Err(owner, "lineup"); return; }
         }
         if (!start || !HasTrack(track) || !Driving(owner) || WaitingForUpdate(now) || manager.Draining ||
-            (Version is { } version && owner.Conn?.Version != version))
+            (Version is { } version && (owner.Conn == null || !RunsOn(owner.Conn, version))))
         { Err(owner, "lineup"); return; }
         StopOffering();
         Solo = null;

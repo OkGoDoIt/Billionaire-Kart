@@ -38,6 +38,8 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     int _raceCount;
     /// <summary>The race version the current race began on (null: the site named none then). It holds until the race ends.</summary>
     string? _raceVersion;
+    // Keep the admitted versions through the finish, even if a deploy retires a build.
+    readonly HashSet<string> _raceBuilds = [];
 
     KartSettings S => manager.Settings.Current;
     static Random Rng => Random.Shared;
@@ -58,6 +60,11 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     /// Null while the site names none, when nothing is compared.</summary>
     public string? Version => manager.Version.Current is { } now ? Anchor()?.Version ?? now : null;
 
+    // Browsers still load the exact room files. A store build cannot switch files.
+    internal bool RunsOn(Connection c, string version) => c.Version == version ||
+        (c.Moves == Moves.None && (Phase == Phase.Race && version == _raceVersion
+            ? _raceBuilds.Contains(c.Version) : manager.Version.Compatible(c.Version, version)));
+
     /// <summary>Whether this device can end up on the same version as everyone who is here already.</summary>
     public bool CanSeat(Connection c)
     {
@@ -71,7 +78,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         {
             Moves.Any => true,
             Moves.Current => (anchor ?? now) is var runs && (runs == now || runs == c.Version),
-            Moves.None => anchor != null ? anchor == c.Version
+            Moves.None => anchor != null ? RunsOn(c, anchor)
                 : c.Version == now || Members.All(m => m.Id == c.PlayerId || m.Moves == Moves.Any || m.Version == c.Version),
             _ => throw new InvalidOperationException(),
         };
@@ -95,13 +102,14 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         or "074efe70bc9db3" or "138aa968b1666d" or "1f24e177c03643" or "1a87474db3da67";
 
     /// <summary>A race is on that began on this version.</summary>
-    public bool RacingOn(string version) => Phase == Phase.Race && Race != null && (_raceVersion == null || _raceVersion == version);
+    public bool RacingOn(Connection c) => Phase == Phase.Race && Race != null &&
+        (_raceVersion == null || RunsOn(c, _raceVersion));
 
     /// <summary>Connected, and running the version that counts now: the race's own during a race, otherwise the room's.
     /// Anyone else keeps their seat but takes no part, exactly as after a dropped connection.</summary>
     public bool Present(Member m) => m.Conn is { IsClosed: false } c && (Phase == Phase.Race
-        ? RacingOn(c.Version)
-        : !m.Idle && (Solo?.Owner == m.Id || Version is not { } v || v == c.Version));
+        ? RacingOn(c)
+        : !m.Idle && (Solo?.Owner == m.Id || Version is not { } v || RunsOn(c, v)));
 
     /// <summary>Tells every member on another version than the room's to load it, and gives each time to come back, once.
     /// Called when the site was updated, when who is here changed, and when a race ends. A race finishes on the version it
@@ -111,10 +119,10 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (Version is not { } want || (Phase == Phase.Race && _raceVersion != want)) return;
         _runs = want;
         // back on the room's version without having moved: the page has called its move off, so it is told again next time
-        foreach (var m in Members) if (m.MovingTo != null && m.Conn?.Version == want) { m.MovingTo = null; m.Told = null; }
+        foreach (var m in Members) if (m.MovingTo != null && m.Conn is { } c && RunsOn(c, want)) { m.MovingTo = null; m.Told = null; }
         // Never navigate a local driver away from a race in progress. The owner
         // follows any version change with the rest of the lobby after soloDone.
-        var stale = Members.Where(m => Solo?.Owner != m.Id && m.Local == null && m.Connected && m.Conn!.Version != want && !(m.Told == m.Conn && m.MovingTo == want)
+        var stale = Members.Where(m => Solo?.Owner != m.Id && m.Local == null && m.Connected && !RunsOn(m.Conn!, want) && !(m.Told == m.Conn && m.MovingTo == want)
             && (m.Moves == Moves.Any || want == manager.Version.Current)).ToList();
         // A held seat can return already running the store build. Its old choice must
         // still be cleared even when nobody connected needs to change versions.
@@ -456,7 +464,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     // A watcher never causes a room to change version, even when using a store build.
     internal string? WatchVersion => Phase == Phase.Race ? _raceVersion : Version;
     bool CanWatch(Connection c) => Solo != null && _queued.ContainsKey(c)
-        ? CanSeat(c) : WatchVersion is not { } v || v == c.Version;
+        ? CanSeat(c) : WatchVersion is not { } v || RunsOn(c, v);
 
     internal async Task<string?> WatchAsync(Connection c, long now, JsonElement request = default)
     {
@@ -472,7 +480,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             if (driver.Conn != c || IsPublic || Phase != Phase.Lobby && !(Unified && Phase == Phase.Results)) return "bad";
             if (Unified && Sharing(driver.Id, now)) return "screen";
             // Giving up a store build's seat can move everyone else to a version it cannot watch.
-            if (manager.Version.Current is { } current && (Anchor(driver.Id)?.Version ?? current) != c.Version) return "version";
+            if (manager.Version.Current is { } current && !RunsOn(c, Anchor(driver.Id)?.Version ?? current)) return "version";
             await LeaveAsync(driver.Id, now);
         }
         if (Unified) WatchPrivate(c, request, now);
@@ -824,6 +832,13 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         }
 
         _raceVersion = Version;
+        _raceBuilds.Clear();
+        if (_raceVersion is { } version)
+        {
+            _raceBuilds.Add(version);
+            foreach (var v in manager.Version.Kept.Keys)
+                if (manager.Version.Compatible(v, version)) _raceBuilds.Add(v);
+        }
         Race = race;
         Highlight = null;
         Phase = Phase.Race;

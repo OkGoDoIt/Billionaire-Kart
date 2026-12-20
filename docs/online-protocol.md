@@ -47,11 +47,12 @@ A store build cannot change its version, so the site keeps the versions such bui
 - `hello` may carry `to`: the room code this device is headed for, or `"find"`. It only helps a device on a wrong version to be sent to the right one at once.
 - The server admits the site's version, and a kept one from a device with `move` `"any"` or `"none"`.
 - A room's version is that of its first member with `"none"`, otherwise the site's.
+- A second `"none"` device can use its own kept version if the server finds matching race rules, tracks, racers, and private play support. Browsers still load the exact room version. The server fixes this set of compatible versions at race start for reconnects. Clients never supply a rules fingerprint.
 - ← `{t:"old", race, at}`: `at` is the folder, `"/v/<race>/"`, when the version needed is a kept one. Only a device with `"any"` is ever sent one. Without `at`, it is the site's own version, as before.
-- `join` and `find` give a device on another version its seat first (`connected: false`), then `old`. The socket stays open. The seat, the wait, and the way back are those of an update between races. Someone who comes while a race is on is told at once and can watch it.
+- `join` and `find` give a device that needs to move its seat first (`connected: false`), then `old`. The socket stays open. The seat, the wait, and the way back are those of an update between races. Someone who comes while a race is on is told at once and can watch it.
 - The wait (`UpdateWaitSeconds`) runs for each member from when they were first told, and a second connection does not start it over.
 - A member who was told and whose version is the room's again before they moved (the store player left) shows as `connected: true` in the next `room`, on the same socket. The client calls its move off and stays. Should the room need another version later, they are told again.
-- ← `{t:"err", code:"version"}` to `join`: this device and that room can never be on one version. A client that sent no `move` gets `no_room`.
+- ← `{t:"err", code:"version"}` to `join`: this device cannot run that room’s rules. A client that sent no `move` gets `no_room`.
 - → `{t:"find", stay: true}`: this device failed to load a kept version, so it is matched as `"site"` from here on.
 - In a room on a kept version, the tracks and racers added to the game since are refused, not offered, and not given to CPUs.
 

@@ -237,7 +237,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 await WithRoom(held, async r =>
                 {
                     // A display can drive local karts even when it has given up its primary seat.
-                    back = r.Version == conn.Version || (r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Device == id))
+                    back = (Version.Runs(conn.Version) && r.Version is { } v && r.RunsOn(conn, v))
+                        || (r.RacingOn(conn) && r.Race!.Slots.Any(s => s.Device == id))
                         || (r.Solo?.Owner == id && r.Find(id)?.Version == conn.Version);
                     // their seat is in a room whose version this copy of the game can never have
                     if (!back && Version.Runs(conn.Version) && !r.CanSeat(conn)) await r.LeaveAsync(id, now); else seatRuns = r.Version;
@@ -509,7 +510,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             await WithRoom(room, async r =>
             {
                 if (r.Phase != Phase.Race || !r.Members.Any(m => r.Playing(m, now) && m.Conn!.IsActive(now))) return;
-                if (r.RacingOn(c.Version)) error = await r.WatchAsync(c, now);
+                if (r.RacingOn(c)) error = await r.WatchAsync(c, now);
                 else fallback ??= Hint(r);   // prefer a race already on the viewer's version
             });
             if (error == null) return null;
@@ -535,10 +536,10 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             {
                 if (r.Closed || r.Members.Count >= r.Capacity || !r.Members.Any(m => m.Conn?.IsActive(now) == true) || !r.CanSeat(conn)) return Task.CompletedTask;
                 // A race that began before an update can be neither raced nor watched by a device that has it.
-                if (r.Phase == Phase.Race && r.Version is { } v && !r.RacingOn(v)) return Task.CompletedTask;
+                if (r.Phase == Phase.Race && r.Version != r.WatchVersion) return Task.CompletedTask;
                 bool current = r.Version == Version.Current, alone = r.Company(now) == 1;
                 int kind = conn.Moves == Moves.None
-                    ? r.Version == null || r.Version == conn.Version ? 0 : r.Phase == Phase.Lobby ? 1 : alone ? 2 : -1
+                    ? r.Version is not { } target || r.RunsOn(conn, target) ? 0 : r.Phase == Phase.Lobby ? 1 : alone ? 2 : -1
                     : !current && alone && r.Phase != Phase.Race ? 0 : current ? 1 : 2;
                 if (kind < 0) return Task.CompletedTask;
                 var at = (kind, r.Phase == Phase.Race, conn.Moves == Moves.None && kind == 1 ? r.Company(now) : 0, Math.Abs(r.Members.Average(m => m.Player.Ordinal) - conn.Player.Ordinal));
@@ -609,7 +610,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 online++;
                 // Two store builds must agree. A web client can load either version.
                 int available = !CanFind(c) ? 0 : Version.Current == null || c.Moves == Moves.Any
-                    ? free.Length - 1 : free.Count(other => other != c && (other.Moves == Moves.Any || other.Version == c.Version));
+                    ? free.Length - 1 : free.Count(other => other != c && (other.Moves == Moves.Any || other.Version == c.Version ||
+                        (c.Moves == Moves.None && other.Moves == Moves.None && Version.Compatible(other.Version, c.Version))));
                 looking.Add((c, false, available, false));
                 continue;
             }

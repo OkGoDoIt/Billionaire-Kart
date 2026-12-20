@@ -17,12 +17,12 @@
      node tools/keep-versions.mjs --check                                    builds everything on the list, and keeps nothing
 
    Each app in a store has a name of its own on the list, also when two have the same version: appstore (iPhone and iPad),
-   macappstore, googleplay, steam. Two store builds with different race versions can never race each other, because neither can
-   move, so build the ones of a release from one commit; --add says when the newest ones differ. */
+   macappstore, googleplay, steam. Store builds cannot move, so compare their race rules when keeping their exact files. */
 import { execFileSync } from 'node:child_process';
 import { existsSync, linkSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { raceFingerprint } from '../src/core/version.js';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -42,8 +42,27 @@ export function readList(text, from = LIST) {
   return list;
 }
 
-/** The newest entry of every store, of those that differ from `entry` in race version. Entries are added at the end. */
-export const strangers = (list, entry) => [...new Map(list.map(e => [e.store, e])).values()].filter(e => e.store !== entry.store && e.race !== entry.race);
+// The client fingerprint still identifies the exact files it ran. Only matchmaking
+// treats these reviewed revisions as equivalent. A new edit to ANY file, including
+// these three, gets its own rules until reviewed. Never trust a client-supplied group.
+const equivalent = {
+  'src/game/session.js': ['746dc095bedf', 'de7ec45d0199'], // reconnect touch controls
+  'src/ui/online.js': ['6a8ad13179d7', '60ada40066b5'],    // share a paused local lineup
+  'src/models/build.js': ['5d1d89bceb8a', '49e646f80518'], // copy identical mesh buffers
+};
+
+export function raceRules(built, race) {
+  const path = join(built, 'src/core/race-files.js');
+  if (!existsSync(path)) return race;
+  const source = readFileSync(path, 'utf8').match(/^export default (\{[\s\S]+\});\s*$/);
+  if (!source) return race;   // older builders: exact match only
+  const files = JSON.parse(source[1]);
+  if (raceFingerprint(files) !== race) throw new Error('Race files disagree with ' + race);
+  for (const [name, revisions] of Object.entries(equivalent)) {
+    if (revisions.includes(files[name])) files[name] = revisions[0];
+  }
+  return raceFingerprint(files);
+}
 
 /** A store build speaks the protocol of its day for as long as it is on the list: throws when the server of this tree would refuse it. */
 export function speaks(entry, app, server, conn) {
@@ -56,7 +75,7 @@ export function speaks(entry, app, server, conn) {
 }
 
 /** Puts a built copy of the game into `site` as the version it is: every file its bundle.json names, and nothing that only
-    the website has. Returns { race, files, linked, bytes }: how many files, how many of them cost nothing, and what the rest weigh. */
+    the website has. Returns { race, rules, files, linked, bytes }: how many files, how many of them cost nothing, and what the rest weigh. */
 export function keep(site, built) {
   const bundle = JSON.parse(readFileSync(join(built, 'bundle.json'), 'utf8')), race = readFileSync(join(built, 'race.txt'), 'utf8').trim();
   if (!/^[0-9a-f]{14}$/.test(race) || bundle.race !== race) throw new Error(`${built} does not say which race version it is`);
@@ -74,9 +93,12 @@ export function keep(site, built) {
     copyFileSync(join(built, path), dest); bytes += size;
     if (sha256(dest) !== hash) throw new Error(`${path} is not what ${built}/bundle.json says`);
   }
+  // Server metadata only. Never edit an archived game, its manifest, or a shared hard link.
+  const rules = raceRules(built, race);
+  writeFileSync(join(to, 'rules.txt'), rules + '\n');
   // race.txt last: a folder without it counts for nothing
   for (const f of ['bundle.json', 'race.txt']) copyFileSync(join(built, f), join(to, f));
-  return { race, files: Object.keys(bundle.files).length, linked, bytes };
+  return { race, rules, files: Object.keys(bundle.files).length, linked, bytes };
 }
 
 function ensureCommit(commit) {
@@ -145,10 +167,16 @@ async function main(args) {
       if (!store || !version) throw new Error('usage: node tools/keep-versions.mjs --add <store> <app version> [<commit>]');
       const commit = git('rev-parse', '--verify', `${ref}^{commit}`), file = join(ROOT, LIST);
       if (!git('branch', '-r', '--contains', commit) && !git('tag', '--contains', commit)) console.error(`keep-versions: ${commit.slice(0, 7)} is on no remote branch and under no tag yet. Push it, or a deploy cannot build it.`);
-      const race = readFileSync(join(build(commit, scratch), 'race.txt'), 'utf8').trim();
+      const built = build(commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim();
       const list = [...readList(readFileSync(file, 'utf8')).filter(e => !(e.store === store && e.version === version)), { store, version, commit, race }];
       readList(JSON.stringify(list));
-      for (const e of strangers(list, list.at(-1))) console.error(`keep-versions: players of ${e.store} ${e.version} (race version ${e.race}) and of this build can never race each other. Build both from one commit if you can.`);
+      // Include the previous build of this store as well as the other platforms.
+      const rules = raceRules(built, race), checked = new Map([[race, rules]]);
+      for (const e of new Map(list.slice(0, -1).map(e => [e.store, e])).values()) {
+        if (!checked.has(e.race)) checked.set(e.race, raceRules(build(e.commit, scratch), e.race));
+        if (checked.get(e.race) !== rules)
+          console.warn(`keep-versions: different race rules from ${e.store} ${e.version}. Review the race-files.js differences before release.`);
+      }
       writeFileSync(file, `[\n${list.map(e => '  ' + JSON.stringify(e)).join(',\n')}\n]\n`);
       console.log(`keep-versions: ${store} ${version} is ${commit.slice(0, 7)}, race version ${race}. Commit ${LIST}, and deploy before the app is released.`);
       return;
@@ -175,7 +203,8 @@ async function main(args) {
       const t0 = Date.now(), built = build(e.commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim(), name = `${e.store} ${e.version} (${e.commit.slice(0, 7)})`;
       if (race !== e.race) throw new Error(`${name} now builds as race version ${race}, but the app in the store has ${e.race}: nobody could race with it`);
       const done = site && keep(site, built);
-      console.log(`keep-versions: ${name}, race version ${race}${done ? `, at /v/${race}/: ${done.files} files, ${done.linked} of them shared, ${(done.bytes / 1048576).toFixed(1)} MB more` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
+      const rules = done?.rules ?? raceRules(built, race);
+      console.log(`keep-versions: ${name}, race version ${race}, rules ${rules}${done ? `, at /v/${race}/: ${done.files} files, ${done.linked} of them shared, ${(done.bytes / 1048576).toFixed(1)} MB more` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
     }
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 }

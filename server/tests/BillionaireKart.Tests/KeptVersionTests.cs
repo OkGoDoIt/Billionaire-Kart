@@ -70,11 +70,12 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         await host.StartWithVote(guest, "silicon-valley");
         var room = await host.Room(r => r.Str("phase") == "race");
         host.KeepAlive();
+        await Task.Delay(200); // Dropping before startAt cancels the grid by design.
         await Drop(guest);
         // The second build retires during the race. Its driver can still finish.
         await app.Deploy(Kept, Kept);
         guest = await Back(guest, Older);
-        await guest.Room(r => r.Str("phase") == "race" && Here(r, guest));
+        await guest.Room(r => r.Str("phase") == "race" && Here(r, guest) && r.SlotOf(guest.Id).Str("owner") == guest.Id.ToString());
         await Finish(host, room, 0.2);
         await Finish(guest, room, 0.3);
         var results = await host.Room(r => r.Str("phase") == "results");

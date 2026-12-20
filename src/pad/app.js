@@ -5,7 +5,7 @@ import { showPad as open } from './page.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
-import { track } from '../core/tally.js';
+import { track, sharing } from '../core/tally.js';
 import P from '../platform/platform.js';
 
 /** closed(): called once the game is back. Returns { join(code), back() }. */
@@ -21,7 +21,7 @@ export function showPad(app, code, closed, deadline) {
   const close = failed => {
     if (over) return;
     over = true; clearInterval(tell); pad?.close(); at.remove();
-    Object.assign(input, { onMenu: held.onMenu, onJoinKey: held.onJoinKey, assign: held.assign }); Object.assign(input.touch, { steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, active: held.touch.active });
+    Object.assign(input, { onMenu: held.onMenu, onJoinKey: held.onJoinKey, assign: held.assign }); Object.assign(input.touch, { steer: 0, center: false, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, active: held.touch.active });
     ui.style.visibility = ''; ui.inert = false;
     closed(failed);
     const f = app.menus.focusEl; if (f?.isConnected) f.focus({ preventScroll: true });
@@ -29,7 +29,7 @@ export function showPad(app, code, closed, deadline) {
   try {
     P.state({ screen: 'pad' }); P.backHandling(true); P.chrome(true); P.orientation('any');
     pad = open({
-      el, code, deadline, gasLeft: save.settings.gasLeft, name: P.communicationRestricted ? '' : save.roomName, onName: name => { save.roomName = name; },
+      el, code, deadline, gasLeft: save.settings.gasLeft, handling: save.settings.touchHandling, name: P.communicationRestricted ? '' : save.roomName, onName: name => { save.roomName = name; },
       home: () => close(), input, haptics: app.haptics,
       names: {
         racer: id => { const r = RACER_BY_ID[id]; return r && r.id === id && [id, r.name, '#' + r.color.toString(16).padStart(6, '0')]; },
@@ -37,6 +37,7 @@ export function showPad(app, code, closed, deadline) {
         rolls: ROULETTE.map(id => ITEMS[id].img),
       },
     });
+    pad.phone.shareHandling = sharing;
   } catch (e) { close(true); throw e; }
   return { refreshName: pad.refreshName, join: pad.join, back: pad.back };
 }

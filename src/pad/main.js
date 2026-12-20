@@ -22,7 +22,7 @@ const keepName = name => {
 const data = P.mode === 'bundled' ? {} : saved(), called = data.online?.name;
 
 const pad = showPad({
-  gasLeft: data.settings?.gasLeft === true,
+  gasLeft: data.settings?.gasLeft === true, handling: data.settings?.touchHandling,
   el: document.querySelector('.pad'), code: codeFrom(location.hash), name: typeof called === 'string' ? called.slice(0, 16) : '', onName: keepName,
   onCode: code => { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + (code ? '#' + code : '')); },
   home: () => {
@@ -68,11 +68,14 @@ const begin = async () => {
     const { Save } = await import('../core/save.js');
     appSave = new Save();
     phone.setGasLeft(appSave.settings.gasLeft);
+    phone.handling = appSave.settings.touchHandling;
+    phone.controls?.setHandling(phone.handling);
     tally.bindStatistics(appSave);
     if (edited) appSave.roomName = phone.name;
     else if (!P.communicationRestricted && appSave.roomName) phone.rename(appSave.roomName.slice(0, 16));
     tally.askApp();
   }
+  phone.shareHandling = () => tally.sharing() && (!P.has('statistics') || P.statistics !== undefined);
   return tally;
 };
 const nativeVisit = P.native ? begin().catch(() => null) : null;

@@ -48,9 +48,10 @@ export class DrivingGuide {
     }
     if (phone || device === 'touch') {
       const gasLeft = phone ? i.phones?.gasLeft(device) : this.save.settings.gasLeft, steer = gasLeft ? 'right' : 'left';
+      const handling = phone ? i.phones?.handling?.(device) : this.touch?.handling;
       return { profile: 'touch', touch: true, gas: gasLeft ? 'Hold left' : 'Hold right',
         steer: !phone && i.tilt.enabled ? 'Tilt' : `Slide ${steer} thumb`, item: `Tap ${steer}`,
-        drift: 'Steer sharply', trick: phone ? 'Flick your phone' : `Flick your ${handheldWord()}` };
+        drift: handling === 'grip' ? null : handling === 'linear' ? 'Slide past the end' : 'Steer sharply', trick: phone ? 'Flick your phone' : `Flick your ${handheldWord()}` };
     }
     if (family) {
       const name = action => describePadBind(i.padBinds, action, family);
@@ -118,7 +119,7 @@ export class DrivingGuide {
       ['start', race.frozen || (!this.launched && race.time < 3)],
       ['turn', upright],
       ['release', c.drift && k.drifting && k.driftTier > 0],
-      ['trick', c.drift && ramp], ['item', !!k.item && !k.rouletteT], ['drift', c.drift && corner],
+      ['trick', (c.drift || c.trick) && ramp], ['item', !!k.item && !k.rouletteT], ['drift', c.drift && corner],
     ];
     if (this.active && !(flick && this.active !== 'trick')) {
       if (this.clock >= this.until || !candidates.some(([skill, yes]) => yes && skill === this.active)) this.hide();

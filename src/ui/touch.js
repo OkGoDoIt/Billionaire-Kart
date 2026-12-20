@@ -1,3 +1,4 @@
+import { HANDLING } from '../core/steering.js';
 /* Touch controls for phones and tablets, with nothing to aim at: by default
    the left half steers and the right half is the pedal.
      Left thumb:  slide to steer; a quick tap uses the item.
@@ -55,7 +56,7 @@ export function watchFlyoverTaps(canvas, ready, skip) {
 }
 
 export class TouchControls {
-  constructor(parent, input, kart, { onPause, autoGo = false, gasLeft = false, flickReady = () => false, haptics = null, icon = null, keepLabel = false, practice = null } = {}) {
+  constructor(parent, input, kart, { onPause, autoGo = false, gasLeft = false, handling, flickReady = () => false, haptics = null, icon = null, keepLabel = false, practice = null } = {}) {
     const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
     this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; this.icon = icon; const t = this.t = input.touch;
     t.active = true; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0;
@@ -71,6 +72,21 @@ export class TouchControls {
     const q = s => root.querySelector(s);
     const $ = this.$ = { steerZone: q('.tc-left'), pedalZone: q('.tc-right'), stick: q('.tc-stick'), knob: q('.tc-knob'), tap: q('.tc-tap'), tapImg: q('.tc-tap img'), pedal: q('.tc-pedal'), foot: q('.tc-foot'), footLabel: q('.tc-foot span'), up: q('.tc-up'), upImg: q('.tc-up img'), pause: q('.tc-pause') };
     this.lastItem = undefined;
+    if (icon && !practice) {
+      // Keep the item within reach even while a second finger holds the wheel.
+      // The phone-as-controller page has its own item label and layout.
+      const button = el('button', 'tc-use');
+      button.type = 'button'; button.setAttribute('aria-label', 'Use item');
+      $.steerZone.append(button);
+      button.append($.tap);
+      // A non-primary touch (e.g. while holding GO) may never generate click.
+      const fire = () => { if (kart.item) this.useItem($.steerZone); };
+      button.addEventListener('pointerdown', e => {
+        e.stopPropagation();
+        if (e.button === 0) { e.preventDefault(); fire(); }
+      });
+      button.addEventListener('click', e => { if (!e.detail) fire(); });
+    }
 
     // ---- steering, and tap for the item
     const R = practice ? () => Math.min(thumbTravel(), parent.clientWidth * 0.115) : parent.classList.contains('hud')
@@ -86,28 +102,57 @@ export class TouchControls {
       $.stick.style.setProperty('--thumb-x', clamp(x - r.left, this.gasLeft ? 8 : edge, r.width - (this.gasLeft ? edge : 8)) + 'px');
       placeY($.stick, clamp(y - r.top, 40, r.height - 30));
     };
+    // Classic follows the thumb past the stop. Linear keeps the touchdown
+    // as its centre. Fixed always reads from the visible track's centre.
+    const moveStick = e => {
+      const r = R();
+      let d = e.clientX - ox;
+      // In Linear a normal hold, even at the stop, stays a road turn.
+      // Push a little farther to ask for a drift.
+      this.pastStop = Math.abs(d) >= r * 1.2;
+      if (Math.abs(d) > r) {
+        if (this.handling !== 'fixed' && this.handling !== 'linear') {
+          ox += d - Math.sign(d) * r;
+          placeStick(ox, e.clientY);
+        }
+        d = Math.sign(d) * r;
+      }
+      const v = d / r, a = Math.abs(v);
+      this.raw = this.handling === 'classic' || this.handling === 'instant'
+        ? (a < 0.06 ? 0 : Math.sign(v) * Math.pow((a - 0.06) / 0.94, 1.15))
+        : Math.sign(v) * Math.max(0, (a - 0.04) / 0.96);
+      $.knob.style.transform = `translate(calc(-50% + ${d}px), -50%)`;
+    };
+    const tapMove = () => this.handling === 'classic' ? TAP_MOVE : 7;
     $.steerZone.addEventListener('pointerdown', e => {
       if (sid != null) return; this.input.lastDevice = 'touch';
+      this.pastStop = false; t.center = false;
       sid = e.pointerId; ox = sx = e.clientX; sy = e.clientY; st0 = stamp(e); smax = 0;
       this.tapWatch = { at: performance.now(), moved: false };
       try { $.steerZone.setPointerCapture(sid); } catch { /* pointer already gone */ }
-      placeStick(e.clientX, e.clientY); $.steerZone.classList.add('on'); e.preventDefault();
+      $.steerZone.classList.add('on');
+      if (this.handling === 'fixed') {
+        ox = $.stick.getBoundingClientRect().left;
+        moveStick(e);
+      } else placeStick(sx, sy);
+      e.preventDefault();
     });
     $.steerZone.addEventListener('pointermove', e => {
       if (e.pointerId !== sid) return;
       smax = Math.max(smax, Math.hypot(e.clientX - sx, e.clientY - sy));
-      if (this.tapWatch && smax >= TAP_MOVE) this.tapWatch.moved = true;
-      let d = e.clientX - ox; const r = R();
-      if (Math.abs(d) > r) { ox += d - Math.sign(d) * r; d = Math.sign(d) * r; placeStick(ox, e.clientY); }   // the stick follows a thumb that slides past its end
-      const v = d / r, a = Math.abs(v);
-      this.raw = a < 0.06 ? 0 : Math.sign(v) * Math.pow((a - 0.06) / 0.94, 1.15);
-      $.knob.style.transform = `translate(calc(-50% + ${d}px), -50%)`;
+      if (this.tapWatch && smax >= tapMove()) this.tapWatch.moved = true;
+      moveStick(e);
     });
     const endSteer = e => {
       if (e.pointerId !== sid) return; sid = null; this.raw = 0; this.tapWatch = null;
       $.knob.style.transform = 'translate(-50%, -50%)'; $.steerZone.classList.remove('on');
-      if (keepLabel || e.type === 'pointercancel') this.rest($.stick);
-      if (e.type === 'pointerup' && stamp(e) - st0 < TAP_MS && smax < TAP_MOVE) this.useItem($.steerZone);
+      if (this.handling === 'instant') {
+        // Clear the polled input now, even if the next frame runs several steps.
+        this.vd = this.hardT = 0;
+        t.steer = 0; t.drift = false; t.center = true; this.centerT = 0.12;
+      }
+      if (keepLabel || t.center || e.type === 'pointercancel') this.rest($.stick);
+      if (e.type === 'pointerup' && stamp(e) - st0 < TAP_MS && smax < tapMove()) this.useItem($.steerZone);
     };
     $.steerZone.addEventListener('pointerup', endSteer); $.steerZone.addEventListener('pointercancel', endSteer);
 
@@ -162,6 +207,7 @@ export class TouchControls {
     this.orientation.addEventListener('change', this.onRotate);
     this.gasLeft = false;
     this.setGasLeft(gasLeft);
+    this.setHandling(handling);
     this.sync(0);
   }
 
@@ -174,6 +220,13 @@ export class TouchControls {
     this.$.pedalZone.className = left ? 'tc-zone tc-left' : 'tc-zone tc-right';
   }
 
+  setHandling(mode) {
+    const handling = HANDLING.includes(mode) ? mode : 'classic';
+    if (handling === this.handling) return;
+    this._let(); this.rest();
+    this.handling = handling;
+  }
+
   useItem(zone) {
     if (this.practice) this.practice(zone);
     else this.itemT = 0.09;
@@ -184,6 +237,7 @@ export class TouchControls {
   sync(dt = 0) {
     const k = this.kart, t = this.t, $ = this.$, race = k.race, tilt = this.input.tilt;
     if (!t.active) return;   // On the TV, the controller owns acceleration and tricks.
+    if (t.center && (this.centerT -= dt) <= 0) t.center = false;
     // pedal
     if (this.pedal && !this.braking) this.gasT = GAS_GRACE; else if (this.braking) this.gasT = 0; else this.gasT -= dt;   // braking is not a lift: no gas leaks out after it
     t.brake = this.braking ? 1 : 0;
@@ -199,11 +253,17 @@ export class TouchControls {
 
     // steering, with the drift folded in: hard over hops into a drift, back to the middle lets it go
     // a steering touch that may still be a tap for the item holds the wheel straight, so the tap does not jerk the kart
-    const w = this.tapWatch, thumb = w && !w.moved && performance.now() - w.at < TAP_MS ? 0 : this.raw;
+    const w = this.tapWatch, classic = this.handling === 'classic';
+    const waiting = w && !w.moved && performance.now() - w.at < TAP_MS;
+    const thumb = waiting && this.handling !== 'instant' && (classic || k.item) ? 0 : this.raw;
     const raw = tilt.enabled && Math.abs(tilt.value) > Math.abs(thumb) ? tilt.value : thumb, mag = Math.abs(raw);
+    t.steering = raw === thumb ? this.handling : 'tilt';
+    const manual = t.steering === 'linear';
+    const smooth = t.steering === 'smooth' || t.steering === 'fixed';
     if (mag < 0.5) this.needCentre = false;
     if (!this.vd) {
-      const ready = mag >= DRIFT_AT && !this.needCentre && t.throttle > 0 && k.grounded && k.hitT <= 0 && !k.finished && race && !race.frozen && k.speed > k.baseTop * 0.52;
+      const hard = manual ? this.pastStop && mag === 1 : mag >= (smooth ? 0.88 : DRIFT_AT);
+      const ready = this.handling !== 'grip' && hard && !this.needCentre && t.throttle > 0 && k.grounded && k.hitT <= 0 && !k.finished && race && !race.frozen && k.speed > k.baseTop * 0.52;
       this.hardT = ready ? this.hardT + dt : 0;
       if (this.hardT > DRIFT_HOLD) { this.vd = Math.sign(raw); this.vdT = 0; this.lowT = 0; this.hardT = 0; }
       t.steer = raw; t.drift = false;
@@ -212,12 +272,22 @@ export class TouchControls {
       const dir = k.drifting ? k.driftDir : this.vd, same = raw * dir;
       this.lowT = same < DRIFT_KEEP ? this.lowT + dt : 0;
       const fizzled = this.vdT > 0.6 && !k.drifting;                 // the sim dropped it (too slow, off the road, hit)
-      if (this.lowT > 0.07 || this.braking || fizzled) {
+      if (this.lowT > (smooth || manual ? 0 : 0.07) || this.braking || fizzled) {
         this.vd = 0; this.needCentre = fizzled; t.drift = false; t.steer = raw;
       } else {
         t.drift = true;
         // inside a drift the thumb's whole travel on that side runs from a wide arc to a tight one
-        t.steer = k.drifting ? dir * lerp(-0.6, 1, clamp((same - DRIFT_KEEP) / (0.92 - DRIFT_KEEP), 0, 1)) : raw;
+        if (smooth) {
+          // Full road lock is about 1.3 rad/s. Full drift lock is 2.16.
+          // Ease the wheel back during the hop so landing starts at ~1.5,
+          // still enough to charge a boost at the full rate (0.4 inward).
+          const arc = lerp(-0.6, 0.45, clamp((same - DRIFT_KEEP) / (1 - DRIFT_KEEP), 0, 1));
+          // Keep enough input to catch the drift when the wheels touch down.
+          const hop = this.vdT > 0.08 ? Math.min(same, Math.max(0.31, arc)) : same;
+          t.steer = dir * (k.drifting ? arc : hop);
+        } else {
+          t.steer = k.drifting ? dir * lerp(-0.6, 1, clamp((same - DRIFT_KEEP) / (0.92 - DRIFT_KEEP), 0, 1)) : raw;
+        }
       }
     }
 
@@ -249,7 +319,7 @@ export class TouchControls {
     }
   }
   /** Let go of everything the thumbs were holding. */
-  _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.gasT = this.itemT = this.trickT = 0; this.vd = this.hardT = 0; this.needCentre = false; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
+  _let() { const t = this.t; t.center = false; this.raw = 0; this.tapWatch = null; this.pedal = false; this.gasT = this.itemT = this.trickT = 0; this.vd = this.hardT = 0; this.needCentre = false; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
   dispose() {
     this.orientation.removeEventListener('change', this.onRotate);
     this.setVisible(false); this.root.remove();

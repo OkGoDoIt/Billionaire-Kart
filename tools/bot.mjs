@@ -289,6 +289,36 @@ try {
   if (mobile) {
     // Changing sides during a pause must release the old fingers. The preview must not drive the race.
     await page.getByRole('button', { name: 'Options', exact: true }).tap();
+    // Compare on a paused race without restarting. Holding the stick against
+    // the stop should produce three different drift behaviours.
+    const handling = page.getByRole('button', { name: /Advanced steering/ });
+    for (const mode of ['smooth', 'linear', 'fixed', 'instant', 'grip', 'classic']) {
+      await handling.tap();
+      if (!await page.evaluate(name => BK.session.touch.handling === name && BK.app.save.settings.touchHandling === name, mode))
+        fails.push('touch: steering change did not reach the paused race: ' + mode);
+    }
+    const response = await page.evaluate(async () => {
+      const { TouchControls, thumbTravel } = await import('/src/ui/touch.js');
+      const k = { grounded: true, hitT: 0, speed: 28, baseTop: 30, race: {}, item: 'boost' };
+      const trial = (handling, travel) => {
+        const t = new TouchControls(document.body, { touch: {}, motion: {}, tilt: {} }, k, { handling, autoGo: true });
+        const send = (type, dx) => t.$.steerZone.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: 140 + dx, clientY: 220 }));
+        send('pointerdown', 0); send('pointermove', 6); t.sync(1 / 60);
+        const early = t.t.steer;
+        send('pointermove', travel * thumbTravel());
+        for (let i = 0; i < 20; i++) t.sync(1 / 60);
+        const drift = t.t.drift;
+        send('pointerup', travel * thumbTravel());
+        const centered = t.t.center && !t.t.steer && !t.t.drift;
+        t.dispose();
+        return { early, drift, centered };
+      };
+      const held = BK.session._withCarry.call({ carry: [{ drift: true, item: true }] }, [{ center: true }])[0];
+      return !held.drift && held.item && trial('classic', 1).early === 0 && trial('instant', 1).early > 0 && trial('instant', 1).centered &&
+        trial('classic', .8).drift && !trial('smooth', .8).drift && trial('smooth', 1).drift &&
+        !trial('linear', 1).drift && trial('linear', 1.3).drift && !trial('grip', 1.3).drift;
+    });
+    if (!response) fails.push('touch: drift thresholds or immediate release changed');
     const pedal = page.getByRole('button', { name: /Gas pedal/ });
     // Selection saves immediately. Both ways out must keep it.
     for (const [side, exit] of [['Left', 'Back'], ['Right', 'Done']]) {

@@ -7,6 +7,7 @@ import { step } from '../core/flight.js';
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 const bump = (map, key) => { if (key != null) map[key] = (map[key] || 0) + 1; };
 const total = (list, key) => list.reduce((n, p) => n + (p[key] || 0), 0);
+const combine = (prev, mode) => !prev || prev === mode ? mode : 'mixed';
 const checkpoints = [0, .05, .25, .5, .75];   // GO, actually driving, then quarters of the full course
 
 export class RaceTally {
@@ -18,6 +19,7 @@ export class RaceTally {
     this.session = session; this.over = false;
     this.checkpoint = 0; this.nextCheck = 0;
     this.frames = 0; this.slow = 0; this.clock = 0; this.pauses = 0;
+    this.lapSteering = [];
     this.per = new Map(race.players.map(k => [k, { rescues: 0, walls: 0, tricks: 0, used: {}, hit_by: {}, hit_with: {}, ranks: [] }]));
     const cup = net ? (net.room.rules?.mode === 'cup' ? net.room.rules.cup : null) : app.gp?.cup.id ?? null;
     const cupRace = net ? net.room.cupState?.index : app.gp?.index;
@@ -42,8 +44,22 @@ export class RaceTally {
       with: others, host: net ? net.room.host === me : undefined,
       career: app.save?.data?.stats?.races,   // races this save had finished before this one
       controls: solo ? [session.touch && app.input.touch?.active && !app.input.phones ? 'touch' : pad(app.input.lastDevice)] : cfg.players.map(p => pad(p.device)),
-      settings: { quality: app.gfx.qualityName, tilt: !!S.tilt, auto_go: !!S.autoGo, flick: !!app.flickReady?.(), smart_steer: race.players.some(k => !!k.assist?.steer), auto_trick: !!S.autoTrick, shake: S.shake !== false, map: S.hudMap !== false, portrait: innerHeight > innerWidth },
+      settings: { quality: app.gfx.qualityName, steering: app.input.touch?.active ? session.touch?.handling : undefined, tilt: !!S.tilt, auto_go: !!S.autoGo, flick: !!app.flickReady?.(), smart_steer: race.players.some(k => !!k.assist?.steer), auto_trick: !!S.autoTrick, shake: S.shake !== false, map: S.hudMap !== false, portrait: innerHeight > innerWidth },
     });
+  }
+
+  // Record the source that won the input poll, not menu taps or the last
+  // preset saved on a device. No events or steering samples leave per frame.
+  drive(inputs) {
+    if (this.over || this.session.race.frozen) return;
+    const players = this.session.race.players;
+    for (let i = 0; i < players.length; i++) {
+      const k = players[i], state = inputs[i], p = this.per.get(k);
+      if (!p || k.finished || !state || Math.abs(state.steer) < 0.04) continue;
+      const mode = state.steering || 'other';
+      p.steering = combine(p.steering, mode);
+      this.lapSteering[i] = combine(this.lapSteering[i], mode);
+    }
   }
 
   /** Every race event the session hears (RaceSession._onEvent). */
@@ -57,7 +73,13 @@ export class RaceTally {
         else if (e.type === 'wall') p.walls++;
         else if (e.type === 'trick') p.tricks++;
         else if (e.type === 'itemUse') bump(p.used, e.data);
-        else if (e.type === 'lap' && e.data > 1) { p.ranks.push(kart.rank); track('lap', { ...this.base, racer: kart.racer.id, lap: e.data - 1, time: r3(kart.lapTimes.at(-1)), rank: kart.rank, at: r1(kart.race.time) }); }
+        else if (e.type === 'lap' && e.data > 1) {
+          const i = this.session.race.players.indexOf(kart), steering = this.lapSteering[i];
+          (p.lap_steering ||= []).push(steering || null);
+          this.lapSteering[i] = undefined;
+          p.ranks.push(kart.rank);
+          track('lap', { ...this.base, racer: kart.racer.id, steering, lap: e.data - 1, time: r3(kart.lapTimes.at(-1)), rank: kart.rank, at: r1(kart.race.time) });
+        }
       } else if (e.type === 'kartHit') {
         const { by, victim, with: w } = e.data, hurt = this.per.get(victim), hitter = by && by !== victim && this.per.get(by);
         if (hurt) bump(hurt.hit_by, w);
@@ -89,7 +111,7 @@ export class RaceTally {
     const progress = this.distance();
     while (this.checkpoint < checkpoints.length && progress >= checkpoints[this.checkpoint]) {
       const percent = checkpoints[this.checkpoint++] * 100;
-      track('race_progress', { race: this.base.race, track: this.base.track, percent, race_time: r1(this.session.race.time) });
+      track('race_progress', { race: this.base.race, track: this.base.track, percent, steering: this.per.get(this.session.race.players[0])?.steering, race_time: r1(this.session.race.time) });
     }
   }
   paused() { this.pauses++; }

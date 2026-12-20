@@ -175,7 +175,7 @@ export class RaceSession {
       // Keep both touch zones inside their own pane. A guest’s view switch shares that pane
       // so its button stays above the pedal when switching between controls and the race.
       const controls = this.panes.length > 1 || this.sharedScreen ? hud.root : app.ui;
-      this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, gasLeft: S.gasLeft, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
+      this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, gasLeft: S.gasLeft, handling: S.touchHandling, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
       this.view.cams[this.playerPanes[touchIndex]].pullBack = 1.24;
       // An external display has no touch controls of its own.
       const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); this.applyDrivingSettings(); };
@@ -374,6 +374,7 @@ export class RaceSession {
       if (view.intro.done && !view.splitting) this._startCountdown();
     } else {
       const inputs = this._withCarry(this._remoteGas(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt)));
+      if (!this.autopilots) this.tally?.drive(inputs);
       let stepped = false;
       // hit pause: the world holds still for a few frames when a hit lands, so it feels heavy
       if (this.hitStopT > 0) { const hold = Math.min(this.hitStopT, dt); this.hitStopT -= hold; dt -= hold; }
@@ -439,7 +440,12 @@ export class RaceSession {
       so every tap of item, drift, or a flick lands exactly as a press (#359). */
   _withCarry(inputs) {
     const c = this.carry; if (!c) return inputs;
-    return inputs.map((s, i) => !s || !c[i] ? s : { ...s, item: s.item || c[i].item, itemBack: s.item ? s.itemBack : c[i].itemBack, drift: s.drift || c[i].drift, trick: s.trick || c[i].trick, trickDir: s.trick ? s.trickDir : c[i].trickDir });
+    // Instant releases even a drift queued between two simulation steps.
+    return inputs.map((s, i) => !s || !c[i] ? s : {
+      ...s, item: s.item || c[i].item, itemBack: s.item ? s.itemBack : c[i].itemBack,
+      drift: s.drift || (!s.center && c[i].drift),
+      trick: s.trick || c[i].trick, trickDir: s.trick ? s.trickDir : c[i].trickDir,
+    });
   }
   _keepCarry(inputs, stepped) {
     this.carry = stepped ? null : inputs.map(s => s && (s.item || s.drift || s.trick) ? { item: s.item, itemBack: s.itemBack, drift: s.drift, trick: s.trick, trickDir: s.trickDir } : null);
@@ -511,6 +517,7 @@ export class RaceSession {
     const inputs = this.menuOpen ? [] : this._withCarry(polled);   // the pause menu may be open, but the race goes on
     // with the pause menu up, a stand-in drives each of this screen's karts until the player resumes (a finished kart cruises as usual)
     const stand = !this.autopilots && this.menuOpen, drivers = this.autopilots || (stand ? this._standIns() : null);
+    if (!drivers) this.tally?.drive(inputs);
     const think = () => drivers ? drivers.map(a => a.kart.puppet || a.kart.finished ? undefined : stand ? standIn(a) : a.think(STEP)) : this._withAway(inputs);
     let target = net.targetStep();
     if (target - net.n > 120) {

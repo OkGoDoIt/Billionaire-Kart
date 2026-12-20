@@ -58,6 +58,10 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); 
     for (const b of [f.bytes, ...(random() < 0.2 ? [f.bytes] : []), ...late.splice(0)]) got.push(...(rx.take(b)?.presses || []));
   }
   ok(made.length > 100 && got.join() === made.join(), `wire: ${made.length} presses over a network that loses, repeats, and reorders frames arrive once each, in order`);
+  for (const handling of [undefined, 'classic', 'linear', 'smooth', 'fixed', 'instant', 'grip']) {
+    const msg = new Receiver().take(tx.frame({ handling, center: true }, 60100).bytes);
+    ok(msg.handling === handling && msg.center, 'wire: release and steering mode ' + (handling || 'unreported'));
+  }
   const old = new Sender(); old.press('item', 0);
   ok(!new Receiver().take(old.frame({}, 1500).bytes).presses.length, 'wire: a press that could not be sent for over a second never goes off');
 }

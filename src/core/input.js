@@ -286,7 +286,7 @@ export class Input {
     this.phones?.poll(dt);
     for (let p = 0; p < this.assign.length; p++) {
       const dev = this.assign[p], out = this.states[p];
-      out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; out.item = false; out.itemBack = false; out.rear = false; out.trick = false; out.trickDir = 0; out.away = false;
+      out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; out.item = false; out.itemBack = false; out.rear = false; out.trick = false; out.trickDir = 0; out.away = false; out.steering = null; out.center = false;
       if (dev === 'any' || dev === 'touch') {
         if (dev === 'any') {
           this._kb('kb', dt, out);
@@ -295,10 +295,11 @@ export class Input {
         }
         const t = this.touch;
         if (t.active) {
-          if (Math.abs(t.steer) > Math.abs(out.steer)) out.steer = t.steer;
+          if (Math.abs(t.steer) > Math.abs(out.steer)) { out.steer = t.steer; out.steering = t.steering; }
+          if (t.center && !out.steer) out.center = true;
           out.throttle = Math.max(out.throttle, t.throttle); out.brake = Math.max(out.brake, t.brake);
           out.drift = out.drift || t.drift; out.item = out.item || t.item; out.itemBack = out.itemBack || t.itemBack; out.rear = out.rear || t.rear;
-          if (this.tilt.enabled && Math.abs(this.tilt.value) > Math.abs(out.steer)) out.steer = this.tilt.value;
+          if (this.tilt.enabled && Math.abs(this.tilt.value) > Math.abs(out.steer)) { out.steer = this.tilt.value; out.steering = 'tilt'; }
           if (t.trick) { out.trick = true; out.trickDir = t.trickDir || 0; }
         }
       } else if (dev.startsWith('kb')) this._kb(dev, dt, out);
@@ -308,6 +309,7 @@ export class Input {
         if (!this._pad(+dev.slice(3), out, gps) && this.assign.length === 1 && this.remoteAlone()) this._kb('kb', dt, out);
       } else if (dev.startsWith('phone')) this.phones?.read(dev, out);
       out.steer = clamp(out.steer, -1, 1);
+      if (out.steer) out.center = false;
     }
     this.tapped.clear();   // read once, then gone
     return this.states;

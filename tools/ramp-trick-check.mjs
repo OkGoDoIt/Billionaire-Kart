@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { Track } from '../src/track/track.js';
 import { Race } from '../src/race/race.js';
 import { RACERS } from '../src/content/racers.js';
+import burningCircuit from '../src/tracks/burning-circuit.js';
 import cryptoCove from '../src/tracks/crypto-cove.js';
 import { takeSlot } from './slot.mjs';
 
@@ -58,4 +59,26 @@ for (const cc of [100, 200]) for (const offset of [-2, 0, 2, 4]) for (const dir 
 }
 assert.deepEqual(drive(track, 150, k => k.airT > 0.7, false, { dir: 0 }), plain, 'a late flick does nothing');
 assert.deepEqual(drive(track, 150, () => true, false, { dir: 1 }), plain, 'a flick on the road neither hops nor tricks');
+// Burning Circuit's boardwalk: a kart can clear the rail and miss the deck.
+// The old wall correction moved it several metres sideways in a single frame.
+const boardwalk = new Track(burningCircuit);
+for (const cc of [50, 100, 150, 200]) for (const side of [-1, 0, 1]) {
+  const race = new Race({ track: boardwalk, cc, countdown: 0, mode: 'timetrial', entries: [{ racer: RACERS[0], player: 0, autoTrick: true }] });
+  const k = race.players[0], ramp = boardwalk.ramps[1], s = ramp.s0 - 5;
+  const p = boardwalk.pointAt(s, side * 2, {});
+  k.place(p.x, p.y, p.z, boardwalk.yawAt(s) + side * Math.PI / 10, Math.floor(s / boardwalk.ds));
+  k.speed = k.fwd = k.top; k.vx = Math.sin(k.yaw) * k.speed; k.vz = Math.cos(k.yaw) * k.speed;
+  const events = [];
+  for (let frame = 0; frame < 270; frame++) {
+    const x = k.x, z = k.z, towing = k.rescueT > 0;
+    race.step(step, [{ throttle: 1, steer: k.trick ? -side : 0 }]);
+    if (!towing) assert.ok(Math.hypot(k.x - x, k.z - z) < 1.5, 'no snap back to the boardwalk');
+    for (const e of k.events) if (['trick', 'trickLand', 'rescue', 'rescued'].includes(e.type)) events.push(e.type);
+    k.events.length = 0;
+    if (events.includes('rescued') || events.includes('trickLand')) break;
+  }
+  assert.deepEqual(events, side ? ['trick', 'rescue', 'rescued'] : ['trick', 'trickLand'], cc + 'cc, boardwalk approach ' + side);
+  assert.ok(k.hit.onRoad && !boardwalk.gap[k.hint]);
+  if (side) assert.ok(k.s < ramp.s0 - 40, 'a tow leaves enough run-up to retry');
+}
 console.log('ramp-trick-check: ok');

@@ -304,6 +304,30 @@ public sealed partial class Slice
             """);
     }
 
+    // One local driver per screen, so a result and a person refer to the same driver.
+    // Use only observed, single-profile races. A default counts as a last pick
+    // only when that person also drove another profile in the selected slice.
+    public Task<List<Cut>> Steering(KartDb db) => Cuts(db, $"""
+        WITH drives AS (
+          SELECT v.person_id, r.at, r.visit_id, r.seq, r.detail->0->>'steering' AS profile,
+                 r.outcome, r.mode, r.place, r.walls, r.rescues, analytics_num(r.detail->0->'best_lap') AS lap,
+                 r.detail->0->>'finished' = 'true' AS finished
+          FROM {RaceFrom} WHERE {RaceWhere} AND r.players = '1'
+            AND r.detail->0->>'steering' IN ('classic','smooth','linear','fixed','instant','grip')
+        ), choices AS (
+          SELECT person_id, (array_agg(profile ORDER BY at DESC, visit_id DESC, seq DESC))[1] AS latest
+          FROM drives GROUP BY person_id HAVING count(DISTINCT profile) > 1
+        )
+        SELECT d.profile AS k, count(*) AS n, count(DISTINCT d.person_id) AS a,
+               count(DISTINCT d.person_id) FILTER (WHERE c.latest = d.profile) AS b,
+               avg((d.finished AND d.outcome = 'finished')::int) AS c,
+               avg(d.place) FILTER (WHERE d.finished AND d.outcome = 'finished' AND d.mode <> 'timetrial') AS d,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY d.lap) FILTER (WHERE d.finished AND d.outcome = 'finished') AS e,
+               avg(d.walls) FILTER (WHERE d.finished AND d.outcome = 'finished') AS f,
+               avg(d.rescues) FILTER (WHERE d.finished AND d.outcome = 'finished') AS g
+        FROM drives d LEFT JOIN choices c USING (person_id) GROUP BY 1 ORDER BY b DESC, n DESC, k
+        """);
+
     /// <summary>What the player holds (k) on what (k2): n races, a share won, b average place, c share quit, d falls and e wall hits a race.</summary>
     public Task<List<Cut>> Controls(KartDb db) => Cuts(db, $"""
         SELECT coalesce(r.controls, '') AS k, coalesce(v.device, '') AS k2, count(*) AS n, {Won} AS a, {AvgPlace} AS b,

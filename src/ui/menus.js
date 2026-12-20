@@ -1,3 +1,4 @@
+import { HANDLING } from '../core/steering.js';
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
    with keyboard, controller, mouse, or touch through one spatial focus system. */
 import { portraitClips, portraitColors } from './portrait-clips.js';
@@ -1155,16 +1156,19 @@ export class Menus {
       return h('div', { class: 'opt volume' }, h('span', {}, label, meter), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
     };
     const cycle = (label, key, options, values = S) => {
-      const val = h('b', {}, options.find(o => o[0] === values[key])?.[1] || '');
+      const current = options.find(o => o[0] === values[key]);
+      const val = h('b', { 'aria-live': 'polite' }, current?.[1] || '');
+      const note = current?.[2] && h('small', {}, current[2]);
       const set = d => {
         const i = options.findIndex(o => o[0] === values[key]);
-        const [value, name] = options[(i + d + options.length) % options.length];
+        const [value, name, hint] = options[(i + d + options.length) % options.length];
+        if (note) note.textContent = hint;
         values[key] = value; val.textContent = name;
         if (options === onoff) row.setAttribute('aria-pressed', String(value));
         if (values === S) A.save.write();
         A.applySettings(); A.audio?.ui('move');
       };
-      const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, val));
+      const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', { class: note ? 'diagnostics' : '' }, label, note), h('div', { class: 'opt-ctl' }, val));
       if (options === onoff) row.setAttribute('aria-pressed', String(values[key]));
       row.addEventListener('adjust', e => set(e.detail)); return row;
     };
@@ -1201,6 +1205,18 @@ export class Menus {
     const keyRow = door('Keyboard', 'Keys…', 'keyboard'), padRow = door('Controller', 'Buttons…', 'pad');
     // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
     // only a controller has the plain switch, as everywhere else
+    const steering = {
+      classic: ['Classic', 'Original steering and drift'],
+      smooth: ['Smooth', 'Quicker response, gentler drift'],
+      linear: ['Linear', 'Slide past the end to drift'],
+      fixed: ['Fixed', 'Steer from a fixed center'],
+      instant: ['Instant', 'Lift to straighten immediately'],
+      grip: ['No drift', 'Hold a turn without drifting'],
+    };
+    const previous = S.touchHandling;
+    if (touch) offs.push(() => {
+      if (S.touchHandling !== previous) track('steering_choice', { from: previous, steering: S.touchHandling, race: session?.tally?.base.race });
+    });
     const flicks = touch && A.canFlick();
     const tricksRow = flicks ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']]) : cycle('Automatic tricks', 'autoTrick', onoff);
     const live = () => {
@@ -1251,6 +1267,7 @@ export class Menus {
           !session && !A.online?.room && A.canPair() && door('Phone controllers', 'Pair', 'phoneOptions'), vibRow, tricksRow,
           guided ? cycle('Steering assist', 'guideAssist', onoff, session.config)
             : session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
+          touch && cycle('Advanced steering', 'touchHandling', HANDLING.map(id => [id, ...steering[id]])),
           touch && cycle('Automatic accelerate', 'autoGo', onoff),
           touch && (!guided || A.input.tilt.available) && cycle('Tilt to steer', 'tilt', onoff),
           touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
@@ -1514,7 +1531,7 @@ export class Menus {
     const stage = h('div', { class: 'pedal-demo' });
     // Practice with the race gestures, isolated from any kart behind the pause menu.
     const demo = new TouchControls(stage, { touch: {}, motion: { seq: 0 }, tilt: {} }, {}, {
-      gasLeft: S.gasLeft, haptics: A.haptics,
+      gasLeft: S.gasLeft, handling: S.touchHandling, haptics: A.haptics,
       practice(zone) {
         const label = zone.querySelector('h2');
         label.textContent = 'Item used';
@@ -1562,11 +1579,13 @@ export class Menus {
       const draft = ['Follow closely', 'Stay right behind a kart until the boost kicks in, then pull out to pass.'];
       if (kind === 'remote') return [coins, draft];   // the remote has no drift or trick button
       const onTouch = kind === 'touch';
-      const turn = onTouch ? 'Steer hard into a turn. Straighten up when sparks fly.' : 'Hold drift in a turn. Release when sparks fly.';
+      const handling = onTouch && this.app.save.settings.touchHandling;
+      const turn = handling === 'linear' ? 'Slide past the end. Straighten up when sparks fly.' : onTouch ? 'Steer hard into a turn. Straighten up when sparks fly.' : 'Hold drift in a turn. Release when sparks fly.';
       const drift = ['Drift for speed', turn + ' Blue gives a short boost, orange lasts longer, and purple lasts longest.'];
       const manual = onTouch ? this.app.flickChosen() : !this.app.save.settings.autoTrick;
       const trick = onTouch ? `Flick your ${handheldWord()} at takeoff` : 'Press drift at takeoff';
       const ramps = ['Trick off ramps', manual ? trick + ' for a boost on landing.' : 'Automatic tricks boost you on landing.'];
+      if (handling === 'grip') return [coins, draft, ramps];
       return onTouch ? [drift, coins, draft, ramps] : [drift, ramps, coins, draft];
     };
     const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract && !input.assign.includes('kb');   // (one keyboard player among phones has the whole keyboard)

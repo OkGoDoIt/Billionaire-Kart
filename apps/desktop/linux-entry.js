@@ -15,16 +15,26 @@ const quote = p => '"' + p.replace(/[\\"`$]/g, c => '\\' + c).replace(/\\/g, '\\
 const ACTIONS = [['quick', 'Quick Race'], ['gp', 'Grand Prix'], ['trial', 'Time Trial'], ['friends', 'Race with Friends'], ['find', 'Find a Race']];
 
 /** `exe` and `icon`: a path, or for the installed game its command and its icon's name. `hidden`: for links only. */
-function desktopEntry({ exe, icon, hidden = false, own = false }) {
+function desktopEntry({ exe, icon, hidden = false, own = false, catalogs = {} }) {
   const run = path.isAbsolute(exe) ? quote(exe) : exe;
+  // Desktop files use POSIX locales. Keep English as the unqualified fallback
+  // on a shared installation, even when the packager runs in another language.
+  const field = (key, source) => {
+    const lines = [key + '=' + (own ? t(source) : source)];
+    for (const [tag, words] of Object.entries(catalogs)) {
+      const locales = { 'zh-Hant':['zh_TW', 'zh_HK', 'zh_MO'], 'zh-Hans':['zh'], 'pt-BR':['pt'] }[tag] || [tag];
+      if (words[source]) for (const locale of locales) lines.push(key + '[' + locale + ']=' + words[source].replaceAll('\\', '\\\\'));
+    }
+    return lines;
+  };
   return [
-    '[Desktop Entry]', 'Type=Application', 'Name=Billionaire Kart', 'Comment=' + t('A parody party kart racer'), `Exec=${run} %u`,
+    '[Desktop Entry]', 'Type=Application', 'Name=Billionaire Kart', ...field('Comment', 'A parody party kart racer'), `Exec=${run} %u`,
     // a folder that was deleted or moved leaves no dead icon behind
     ...(path.isAbsolute(exe) ? [`TryExec=${exe.replace(/\\/g, '\\\\')}`] : []),
     ...(icon ? [`Icon=${icon.replace(/\\/g, '\\\\')}`] : []), 'Terminal=false', 'Categories=Game;ArcadeGame;', `MimeType=x-scheme-handler/${SCHEME};`,
     'StartupWMClass=billionaire-kart', 'PrefersNonDefaultGPU=true', 'SingleMainWindow=true',
     ...(hidden ? ['NoDisplay=true'] : [`Actions=${ACTIONS.map(([id]) => id).join(';')};`]), ...(own ? [OWN] : []),
-    ...(hidden ? [] : ACTIONS.flatMap(([id, name]) => ['', `[Desktop Action ${id}]`, `Name=${t(name)}`, `Exec=${run} "${SCHEME}://open/?go=${id}"`])),
+    ...(hidden ? [] : ACTIONS.flatMap(([id, name]) => ['', `[Desktop Action ${id}]`, ...field('Name', name), `Exec=${run} "${SCHEME}://open/?go=${id}"`])),
     ''].join('\n');
 }
 

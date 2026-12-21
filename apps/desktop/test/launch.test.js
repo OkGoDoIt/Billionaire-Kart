@@ -16,6 +16,8 @@ function start(env = {}, { args = [], unshare = [0, ''], suid = false, through }
   const put = (file, text, mode = 0o755) => { fs.writeFileSync(file, text, { mode }); fs.chmodSync(file, mode); };
   try {
     fs.mkdirSync(bin);
+    fs.mkdirSync(path.join(dir, 'resources'));
+    put(path.join(dir, 'resources', 'launch-zh-Hant.txt'), '無法啟動\n', 0o644);
     fs.copyFileSync(path.join(__dirname, '..', 'linux', 'launch.sh'), path.join(dir, 'billionaire-kart'));
     fs.chmodSync(path.join(dir, 'billionaire-kart'), 0o755);
     put(path.join(dir, 'billionaire-kart.bin'), '#!/bin/sh\nfor a in "$@"; do echo "arg $a"; done\nfor v in GTK_IM_MODULE BK_PRELOAD; do eval "echo \\"$v=\\${$v-unset}\\""; done\n');
@@ -62,6 +64,8 @@ test('no sandbox: one line that says what to do, never a start without it', { sk
   const r = start({ DISPLAY: ':0' }, { unshare: refused });
   assert.equal(r.code, 1); assert.deepEqual(r.args, []);
   assert.match(r.err, /billionaire-kart\.okgodoit\.com/); assert.match(r.shown, /can’t start from this folder/);
+  assert.match(start({ LANG: 'en_US', LC_MESSAGES: 'zh_HK.UTF-8' }, { unshare: refused }).shown, /無法啟動/);
+  assert.match(start({ LANG: 'zh_TW', LC_ALL: 'C' }, { unshare: refused }).shown, /can’t start from this folder/);
   assert.equal(start({ DISPLAY: ':0', BK_NO_DIALOG: '1' }, { unshare: refused }).shown, null);
   assert.equal(start({}, { unshare: refused, suid: true }).code, 0);   // the setuid helper does it
   assert.equal(start({}, { unshare: [1, "unshare: unrecognized option '--map-root-user'"] }).code, 0);   // the test could not be made

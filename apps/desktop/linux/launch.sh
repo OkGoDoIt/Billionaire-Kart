@@ -55,6 +55,18 @@ sandbox() {
 
 if ! sandbox; then
   say="Billionaire Kart can’t start from this folder. Get the installer at billionaire-kart.okgodoit.com."
+  lang=${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}
+  case "$lang" in
+    zh_TW*|zh_HK*|zh_MO*|zh_Hant*|zh-TW*|zh-HK*|zh-MO*|zh-Hant*) lang=zh-Hant ;;
+    zh*) lang=zh-Hans ;;
+    pt*) lang=pt-BR ;;
+    *) lang=${lang%%[._@-]*} ;;
+  esac
+  case "$lang" in
+    [a-z][a-z]|zh-Hant|zh-Hans|pt-BR)
+      file=$here/resources/launch-$lang.txt
+      if [ -r "$file" ] && IFS= read -r message < "$file" && [ -n "$message" ]; then say=$message; fi ;;
+  esac
   echo "$say" >&2
   if [ -n "${BK_NO_DIALOG-}" ]; then :   # automated checks
   elif command -v zenity >/dev/null 2>&1; then zenity --error --no-markup --title="Billionaire Kart" --text="$say" >/dev/null 2>&1

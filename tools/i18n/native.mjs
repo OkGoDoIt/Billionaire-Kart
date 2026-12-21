@@ -66,13 +66,16 @@ assert.equal(android.length, all(xml, /<(?:string|plurals) name="([^"]+)">/g).le
 
 const electron = ['main', 'window', 'windows', 'mac', 'mac-update', 'attention', 'linux-entry']
   .flatMap(f => all(desktop(f), /\bt\('([^']+)'/g));
+electron.push(...all(desktop('linux-entry'), /field\('Comment', '([^']+)'/g),
+  ...all(desktop('linux-entry'), /\['\w+', '([A-Z][^']+)'\]/g));
 electron.push(...all(desktop('window').split('function menuTemplate')[1].split('const template =')[0] +
   desktop('window').split('const template =')[1].split('// Hidden groups')[0], /'([A-Z][^']*)'/g).filter(s => !s.startsWith('Cmd+')));
 export const presence = read('apps/desktop/steam/rich-presence.vdf');
 const steam = all(presence, /"#\w+"\s+"([^"]+)"/g);
+const prompts = [...read('apps/desktop/scripts/installer.iss').matchAll(/^en\.(\w+)=(.+)$/gm)].map(m => m.slice(1));
 const metadata = [...steam,
   ...all(read('apps/desktop/scripts/package.mjs'), /UsageDescription: '([^']+)'/g),
-  ...all(read('apps/desktop/scripts/installer.iss'), /MsgBox\('([^']+)'/g),
+  ...prompts.map(([, source]) => source),
   ...all(read('apps/desktop/linux/launch.sh'), /say="([^"]+)"/g),
   ...all(read('apps/desktop/scripts/deb.mjs'), /', ' ([A-Z][^']+)'/g)];
 export const kits = ['apps/apple/iOS/BillionaireKart.gamekit/gameCenterResources.json', 'editions/store/gameCenterResources.json'].map(p => JSON.parse(read(p)).resources);
@@ -101,7 +104,8 @@ const voice = unique([...Object.values(lines), ...directTracks.map(s => s + '!')
 
 function checkSources(update) {
   const start = JSON.parse(read('tools/i18n/start.json'));
-  const shell = unique([...apple, ...tv, ...settings, ...info.map(i => i[1]), ...android.map(a => a.source), ...electron])
+  const shell = unique([...apple, ...tv, ...settings, ...info.map(i => i[1]), ...android.map(a => a.source), ...electron,
+    ...prompts.filter(([key]) => key === 'DesktopShortcut').map(([, source]) => source)])
     .filter(key => !start.includes(key) && !key.includes('{count} players here'));
   for (const [surface, rows] of Object.entries({ native, voice, shell })) {
     const path = join(root, surface === 'shell' ? 'tools/i18n' : 'i18n/sources', surface + '.json');
@@ -204,6 +208,33 @@ export function desktopResources(folder, catalogs) {
     if (entries.length) out[tag] = Object.fromEntries(entries);
   }
   write(join(folder, 'native-words.json'), JSON.stringify(out) + '\n');
+}
+
+// Inno Setup has different sets of translations in different 6.x releases.
+// Missing system messages can fall back to Default.isl without losing either
+// game-specific question, particularly the choice to delete a saved game.
+export function installerResources(folder, compiler, catalogs) {
+  const inno = {
+    es:['Spanish','0C0A'], 'zh-Hans':['ChineseSimplified','0804'], 'zh-Hant':['ChineseTraditional','0404'],
+    vi:['Vietnamese','042A'], th:['Thai','041E'], ru:['Russian','0419'], fr:['French','040C'],
+    'pt-BR':['BrazilianPortuguese','0416'], de:['German','0407'], ja:['Japanese','0411'], pl:['Polish','0415'],
+    ko:['Korean','0412'], tr:['Turkish','041F'], uk:['Ukrainian','0422'], it:['Italian','0410'],
+    id:['Indonesian','0421'], hi:['Hindi','0439'], ar:['Arabic','0401'],
+  };
+  const names = ['[Languages]'], options = ['[LangOptions]'], messages = ['[CustomMessages]'];
+  for (const [tag, words] of Object.entries(catalogs)) {
+    const [name, id] = inno[tag], code = tag.replace('-', '');
+    const file = existsSync(join(compiler, 'Languages', name + '.isl')) ? 'Languages\\' + name + '.isl' : 'Default.isl';
+    names.push('Name: "' + code + '"; MessagesFile: "compiler:' + file + '"');
+    options.push(code + '.LanguageName=' + languages[tag], code + '.LanguageID=$' + id);
+    if (tag === 'ar') options.push(code + '.RightToLeft=yes');
+    for (const [key, source] of prompts) {
+      const value = words[source] || source;
+      assert.ok(!/[\r\n{}]/.test(value), tag + ' invalid installer message');
+      messages.push(code + '.' + key + '=' + value);
+    }
+  }
+  write(join(folder, 'installer-languages.iss'), '\ufeff' + [...names, ...options, ...messages].join('\r\n') + '\r\n');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

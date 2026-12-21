@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installerResources, readCatalogs } from '../../../tools/i18n/native.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), DESKTOP = join(HERE, '..'), OUT = join(DESKTOP, 'out');
 const { version, productName } = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
@@ -16,6 +17,7 @@ if (!existsSync(join(source, `${productName}.exe`))) { console.error('installer:
 const iscc = [process.env.ISCC, ...[process.env['ProgramFiles(x86)'], process.env.ProgramFiles].map(p => p && join(p, 'Inno Setup 6', 'ISCC.exe'))].find(p => p && existsSync(p));
 if (!iscc) { console.error('installer: no Inno Setup 6 here'); process.exit(1); }
 const build = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();
+installerResources(OUT, dirname(iscc), readCatalogs());
 execFileSync(iscc, ['/Qp', `/DVersion=${version}`, `/DBuild=${build}`, `/DSource=${source}`, `/DOut=${OUT}`, join(HERE, 'installer.iss')], { stdio: 'inherit' });
 
 const file = join(OUT, NAME), sha256 = createHash('sha256').update(readFileSync(file)).digest('hex'), { size } = statSync(file);

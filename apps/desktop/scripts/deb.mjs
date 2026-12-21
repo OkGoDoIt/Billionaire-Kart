@@ -9,6 +9,7 @@ import { cpSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rm
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import entry from '../linux-entry.js';
+import { readCatalogs } from '../../../tools/i18n/native.mjs';
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ARCH = { x64: 'amd64', arm64: 'arm64' };
@@ -45,7 +46,7 @@ export function lay({ root, app, version, arch }) {
   put('opt/billionaire-kart/resources/apparmor', own('apparmor'));
   mkdirSync(join(root, 'usr/bin'), { recursive: true });
   symlinkSync('/opt/billionaire-kart/billionaire-kart', join(root, 'usr/bin/billionaire-kart'));
-  put('usr/share/applications/' + entry.FILE, entry.desktopEntry({ exe: 'billionaire-kart', icon: 'billionaire-kart' }));
+  put('usr/share/applications/' + entry.FILE, entry.desktopEntry({ exe: 'billionaire-kart', icon: 'billionaire-kart', catalogs: readCatalogs() }));
   for (const { size: n, png } of [...icoPictures(readFileSync(join(DESKTOP, 'icons/icon.ico'))), { size: 512, png: readFileSync(join(DESKTOP, 'icons/icon.png')) }])
     put(`usr/share/icons/hicolor/${n}x${n}/apps/billionaire-kart.png`, png);
   const kb = Math.ceil(size(root) / 1024);

@@ -27,6 +27,7 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
+ShowLanguageDialog=no
 WizardStyle=modern
 SetupIconFile=..\icons\icon.ico
 UninstallDisplayIcon={app}\{#Exe}
@@ -44,8 +45,13 @@ OutputBaseFilename=Billionaire-Kart-Setup
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+en.DesktopShortcut=Create a desktop shortcut
+en.DeleteProgress=Delete your progress too?
+#include AddBackslash(Out) + "installer-languages.iss"
+
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
+Name: "desktopicon"; Description: "{cm:DesktopShortcut}"
 
 [InstallDelete]
 ; what an older version had and this one may not
@@ -108,7 +114,7 @@ begin
     if not DirExists(Folder) then Exit;
     ClearData(Folder);
     if DirExists(Folder + '\save') and not UninstallSilent then
-      if MsgBox('Delete your progress too?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then DelTree(Folder + '\save', True, True, True);
+      if MsgBox(CustomMessage('DeleteProgress'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then DelTree(Folder + '\save', True, True, True);
     RemoveDir(Folder);
   end;
 end;

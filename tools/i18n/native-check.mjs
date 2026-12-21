@@ -1,14 +1,16 @@
 /* Round-trip resources through the same generators the native packages use. */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { appleResources, androidResources, desktopResources, readCatalogs, kits } from './native.mjs';
+import { appleResources, androidResources, desktopResources, installerResources, readCatalogs, kits } from './native.mjs';
 import { proposals } from './native-proposals.mjs';
 import { languages } from '../../src/i18n/index.js';
 import locale from '../../apps/desktop/locale.js';
 import menus from '../../apps/desktop/window.js';
 import attention from '../../apps/desktop/attention.js';
+import { descriptions, manifest } from '../../apps/desktop/scripts/msix.mjs';
+import { finish } from '../../apps/desktop/linux/finish.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'bk-native-i18n-'));
 const read = relative => readFileSync(join(folder, relative), 'utf8');
@@ -49,8 +51,27 @@ try {
   appleResources(folder, 'ios', true, actual);
   androidResources(folder, actual);
   proposals(folder, actual);
+  mkdirSync(join(folder, 'Languages'));
+  writeFileSync(join(folder, 'Languages/French.isl'), '');
+  installerResources(folder, folder, actual);
+  const installer = read('installer-languages.iss');
+  assert.ok(installer.includes('compiler:Languages\\French.isl'));
+  assert.ok(installer.includes('ar.RightToLeft=yes'));
+  assert.ok(installer.includes('Name: "hi"; MessagesFile: "compiler:Default.isl"'));
+  const msix = descriptions(actual);
+  const appx = manifest({ name:'BillionaireKart', version:'1.0.1.0', publisher:'CN=Example', by:'Example', arch:'x64', languages:Object.keys(msix) });
+  assert.ok(appx.includes('Description="ms-resource:Description"'));
+  mkdirSync(join(folder, 'resources'));
+  writeFileSync(join(folder, 'billionaire-kart'), '');
+  finish(folder);
   for (const [tag, dict] of Object.entries(actual)) {
     for (const key of inventory) assert.ok(dict[key], tag + ': missing ' + key);
+    const code = tag.replace('-', '');
+    assert.ok(installer.includes(code + '.DeleteProgress=' + dict['Delete your progress too?']));
+    assert.ok(installer.includes(code + '.DesktopShortcut=' + dict['Create a desktop shortcut']));
+    assert.ok(appx.includes('Language="' + tag + '"'));
+    assert.equal(msix[tag], dict['A parody party kart racer']);
+    assert.ok(read('resources/launch-' + tag + '.txt').includes('billionaire-kart.okgodoit.com'));
     const siri = read(tag + '.lproj/AppShortcuts.strings');
     assert.equal(siri.trim().split('\n').length, 16);
     assert.ok(siri.includes(JSON.stringify(dict['Race on {track} in {app}']

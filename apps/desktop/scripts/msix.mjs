@@ -9,16 +9,24 @@
      BK_MSIX_BY         Package/Properties/PublisherDisplayName
    --test signs with a certificate made for it, so that this computer can install it (CI only). */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCatalogs } from '../../../tools/i18n/native.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), DESKTOP = join(HERE, '..'), OUT = join(DESKTOP, 'out');
 const env = process.env, TEST = process.argv.includes('--test'), arch = process.argv[2];
 const NAME = 'Billionaire Kart', SITE = 'billionaire-kart.okgodoit.com';
 const xml = s => String(s).replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`);
 
-export function manifest({ name, publisher, by, version, arch, host = SITE }) {
+export function descriptions(catalogs) {
+  const source = 'A parody party kart racer';
+  const out = { 'en-US':source };
+  for (const [tag, words] of Object.entries(catalogs)) if (words[source]) out[tag] = words[source];
+  return out;
+}
+
+export function manifest({ name, publisher, by, version, arch, host = SITE, languages = ['en-US'] }) {
   return `<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
@@ -32,10 +40,10 @@ export function manifest({ name, publisher, by, version, arch, host = SITE }) {
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
-  <Resources><Resource Language="en-us" /></Resources>
+  <Resources>${languages.map(tag => '<Resource Language="' + xml(tag) + '" />').join('')}</Resources>
   <Applications>
     <Application Id="BillionaireKart" Executable="${NAME}.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="${NAME}" Description="A parody party kart racer" BackgroundColor="transparent" Square150x150Logo="assets\\Square150x150Logo.png" Square44x44Logo="assets\\Square44x44Logo.png" />
+      <uap:VisualElements DisplayName="${NAME}" Description="ms-resource:Description" BackgroundColor="transparent" Square150x150Logo="assets\\Square150x150Logo.png" Square44x44Logo="assets\\Square44x44Logo.png" />
       <Extensions>
         <uap:Extension Category="windows.protocol"><uap:Protocol Name="bkart"><uap:DisplayName>${NAME}</uap:DisplayName></uap:Protocol></uap:Extension>
         <uap3:Extension Category="windows.appUriHandler"><uap3:AppUriHandler><uap3:Host Name="${host}" /></uap3:AppUriHandler></uap3:Extension>
@@ -77,7 +85,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dir = join(OUT, `${NAME}-win32-${arch}`), pkg = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
   const build = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();
   cpSync(join(DESKTOP, 'icons', 'msix'), join(dir, 'assets'), { recursive: true });
-  writeFileSync(join(dir, 'AppxManifest.xml'), manifest({ ...id, version: storeVersion(pkg.version, build), arch }));
+  // Index just this package's labels. Do not scan Chromium or the web game as
+  // Windows resources. Keep all labels in a single PRI for offline installs.
+  const texts = descriptions(readCatalogs()), source = join(OUT, '.strings-' + arch);
+  rmSync(source, { recursive:true, force:true });
+  for (const [tag, Description] of Object.entries(texts)) {
+    const directory = join(source, 'Strings', tag);
+    mkdirSync(directory, { recursive:true });
+    writeFileSync(join(directory, 'Resources.resjson'), JSON.stringify({ Description }));
+  }
+  const appx = join(dir, 'AppxManifest.xml');
+  writeFileSync(appx, manifest({ ...id, version: storeVersion(pkg.version, build), arch, languages:Object.keys(texts) }));
+  run(sdkTool('makepri.exe'), ['new', '/cf', join(HERE, 'priconfig.xml'), '/pr', source,
+    '/mn', appx, '/of', join(dir, 'resources.pri'), '/o']);
   const file = join(OUT, `Billionaire-Kart-${arch}.msix`);
   rmSync(file, { force: true });
   run(sdkTool('makeappx.exe'), ['pack', '/o', '/d', dir, '/p', file]);

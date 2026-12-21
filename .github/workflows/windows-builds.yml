@@ -77,17 +77,20 @@ jobs:
       - name: Site builder dependencies
         working-directory: .
         run: npm ci --ignore-scripts
-      - name: Build and test the stamped game
+      - name: Build the stamped game
         run: |
           npm ci
           node build-game.mjs
-          npm test
-      - name: Build the direct app, native helper and installer
+      - name: Build the direct app and native helper
         env:
           BK_RELEASE: '1'
-        run: |
-          node scripts/package.mjs win "$ARCH" --skip-game
-          node scripts/installer.mjs "$ARCH" --release
+        run: node scripts/package.mjs win "$ARCH" --skip-game
+      # Run before the ARM runner cross-compiles the x64 helper. The native
+      # save-lock test must load a module built for this Node process.
+      - name: Test the game with the matching native helper
+        run: npm test
+      - name: Compile the standalone installer
+        run: node scripts/installer.mjs "$ARCH" --release
       - name: Upgrade a running previous release, relaunch and uninstall
         env:
           BK_RELEASE: '1'

@@ -199,18 +199,20 @@ li + li, .extra { border-top: 1px solid var(--rim); }
 #guide .tvLine:has(.stepLink) small{margin-top:9px}
 #instructions .tvPlatforms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0 4px}
 #guide .tvPlatforms .stepLink{justify-content:center;width:100%;margin:0;padding-inline:5px;gap:6px;font-size:17px;text-align:center;white-space:nowrap}
-/* Preserve each original screenshot. Frame only the relevant control in the row. */
-#instructions .tv-shot{flex:none;align-self:center;width:200px;max-width:100%;display:block;text-align:center;font-size:15px;line-height:1.4}
+/* Show the surrounding group. The gold outline marks just the next action.
+   The link still opens the original, unmarked screenshot. */
+#instructions .tv-shot{flex:none;align-self:center;width:264px;max-width:100%;display:block;text-align:center;font-size:15px;line-height:1.4}
 #instructions .tvCrop{display:block;overflow:hidden;position:relative;box-shadow:0 0 0 2px var(--rim);border-radius:10px;margin-bottom:6px}
 #instructions .tvCrop img{width:100%;height:auto;display:block;position:absolute;max-width:none;left:0;top:0}
-#instructions .connected{aspect-ratio:437/168}
-#instructions .connected img{top:-311.31%}
-#instructions .options{aspect-ratio:350/61}
-#instructions .options img{top:-425%;left:-20.8%;width:241.15%}
-#instructions .pair{aspect-ratio:293/135}
-#instructions .pair img{width:133.11%;left:-16.5%;top:-327%}
-#instructions .invite{aspect-ratio:355/58}
-#instructions .invite img{width:109.86%;left:-4.8%;top:-1076%}
+#instructions .tvCrop::after{content:"";position:absolute;inset:var(--target);border-radius:8px;outline:2px solid var(--gold);outline-offset:1px;box-shadow:0 0 0 400px #05091b38}
+#instructions .options{aspect-ratio:362/188;--target:43.6% 3.6% 31.9% 3.9%}
+#instructions .options img{top:-97.87%;left:-18.23%;width:233.15%}
+#instructions .connected{aspect-ratio:437/510;--target:40.6% 5.7% 30.2%}
+#instructions .connected img{top:-63.73%}
+#instructions .pair{aspect-ratio:356/278;--target:47.8% 11.5% 13%}
+#instructions .pair img{width:109.55%;left:-4.78%;top:-115.83%}
+#instructions .invite{aspect-ratio:390/373;--target:69.2% 6% 20.4%}
+#instructions .invite img{top:-100.8%}
 @media(max-width:700px){
  #instructions .tvLine>div:has(.tvPlatforms){width:100%}
  #instructions .tvPlatforms{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -239,7 +241,7 @@ li + li, .extra { border-top: 1px solid var(--rim); }
  #guide #instructions li:has(.tv-shot){display:grid;grid-template-columns:30px 1fr;row-gap:0}
  #guide #instructions .tvLine:has(.tv-shot){display:contents}
  #guide #instructions .tv-shot{grid-column:1/-1}
- #instructions .tv-shot{width:225px;margin:12px auto 0}
+ #instructions .tv-shot{width:min(286px,100%);margin:12px auto 0}
  #instructions .tvCue{width:40px;height:40px}
  #instructions .tvCue svg{width:24px;height:24px}
 }

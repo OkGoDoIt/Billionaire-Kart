@@ -90,18 +90,29 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 | `-BKFakeCloud <folder>` | A folder on the Mac in place of iCloud: two simulators, or a simulator and the Mac app, share a save |
 | `-BKSelfTest <name>` | Runs one scripted check: `foreign-origin`, `motion-tap`, or `reload-tap` |
 
-To test Play on TV, give the Simulator an external display:
+### Play on TV
+
+Open **How to play → Play on TV** or launch with `-BKStartPath '/index.html?go=tv'`. AirPlay and HDMI are system connections. The app waits for the player to choose where to play before moving its one game view. Mac and web players can use the setup guide and the existing controllers. See [player scenarios and screenshots](research/play-on-tv.md) and the [bridge contract](native/architecture.md#3614-externaldisplay--play-on-tv-ios).
+
+Run `node tools/platform-check.mjs --only tv` from the repository root for web setup, transfer, cancellation, failure, retry, split input, gamepad loss, and older app behavior. Give a booted iPhone or iPad Simulator an external display for the native checks.
 
 ```sh
 xcrun simctl io "BK Native iPhone" screenConfig --display=external geometry 1920x1080
 xcrun simctl io "BK Native iPhone" screenConfig --display=external power on     # power off unplugs it
 ```
 
+1. Wait for **TV connected**. Keep mirroring should leave the game on the device. Use the device as controller to get a full-screen TV picture. In a Store build the guide says “phone” or “tablet.”
+2. Check that arrows and OK work immediately on Main. Start a race, use Skip, drive, use an item, pause, and resume. Switch the gas side in Options. Test both orientations.
+3. Try **Play here**, transfer again, then power off the external screen while holding GO. A local race should return paused. Resume and verify the same race and released controls. Online racers continue.
+4. With a local server, choose **With friends**. Verify the host is a TV, a second phone scanning the invitation joins its screen, and both drivers control their own karts.
+
+Debug scripts can post `debug.tvButton` with `{name}` for `up`, `down`, `left`, `right`, `confirm`, `gas`, `steerLeft`, `steerRight`, `brake`, `item`, `release`, `pause`, and `here`. Capture either screen with `xcrun simctl io "BK Native iPhone" screenshot --display=external tv.png` or `--display=internal`. These scripts exercise the bridge and game. The Swift tests cover the gesture calculations. Use physical devices for the checks below.
+
 Build output is in `apps/apple/build/`: the stamped game in `Game/`, Xcode's output in `DerivedData/`.
 
 ### Mac App Store
 
-The target `BillionaireKart-macOS` in the same `project.yml`. It shares `apps/apple/Shared/` with the iPhone app (not its haptics, controllers, or Play on TV) and has the iPhone app's bundle id, because App Store Connect keeps both in one record. It behaves as the Electron app does, which is the Mac app to download outside the store: one window, the same menu bar, a pause when another app takes the keyboard.
+The target `BillionaireKart-macOS` in the same `project.yml`. It shares `apps/apple/Shared/` and the bundle ID with the iPhone app, because App Store Connect keeps both in one record. Haptics, controller handling, and separate handset controls are specific to iOS. The Mac app and Electron use the same menu bar, one game window, and a pause when another app takes the keyboard. **Help → Play on TV** explains sharing the window and extending the desktop.
 
 ```sh
 cd apps/apple
@@ -514,7 +525,7 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 **Play on TV (AirPlay or HDMI)**
 
-- Whether a controller still drives the game while it is on the TV. This has no answer yet.
+- Physical handset steering, drift, tilt, and item timing, then a Bluetooth gamepad paired to the phone while WebKit is on the TV
 - Whether the TV mirrors the phone before Play on TV and after Play here, above all on iOS 26 and earlier
 - Delay, frame rate, heat, and the TV's real resolution
 

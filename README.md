@@ -6,6 +6,8 @@
 
 No install. Works on a computer with a keyboard or controllers, and on a phone with touch. Add it to your home screen for full screen; tracks you have already played keep working offline.
 
+Playing on a TV? Open **How to play → Play on TV** on iPhone, iPad, or Mac for [AirPlay and HDMI setup](support/index.html#tv). The iPhone and iPad app can also turn the device in your hands into the controller while the race fills a compatible TV.
+
 ![Billionaire Kart gameplay](screenshots/trailer.gif)
 
 ![Jumping the price-chart crash in Crypto Cove](screenshots/race-crypto-cove.jpg)

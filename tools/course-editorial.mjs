@@ -142,15 +142,16 @@ export const editorial = {
     share: 'We added seats, linked the cars, and put them on rails. We regret to announce the invention of the train.',
   },
   'apple-park': {
-    kicker: 'Special event · Compare models',
-    headline: 'Introducing the corner. Now more rounded.',
-    deck: 'We took the turn you make every day and spent seven years deciding exactly where it should start.',
+    kicker: 'Project Titan · Recovered from Trash',
+    headline: 'The only race Apple’s AI team is qualified to enter.',
+    storyHeadline: 'Introducing Apple Kart.',
+    deck: 'Ten years. $10 billion. One seat.',
     blocks: [
-      ['Corner', 'Our most accessible turn yet. Available in every store. You’ll find it just past the glass lobby.'],
-      ['Corner Pro', 'Folds in half for the demo on the second floor. Run your finger down the middle. That’s where the road used to be.'],
-      ['Corner Pro Max', 'A sweeping rooftop curve in solar black. For the first time, you can see the entire walled garden from inside it.'],
+      ['Kart Air', 'Our thinnest kart ever. Your feet are the brakes.'],
+      ['Kart Pro', 'Crash Detection now sends the replay to your emergency contacts.'],
+      ['Kart Pro Max', 'A dedicated button for accidentally opening the camera.'],
       ['One more thing', 'To charge your kart, turn it upside down.'],
     ],
-    share: 'The new kart is gorgeous. They put the charging port on the bottom.',
+    share: 'Finally, something moving fast at Apple Park.',
   },
 };

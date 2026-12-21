@@ -24,7 +24,7 @@ const art = {
   postcard: [null, 'Duty free'],
   memo: [null, 'All staff'],
   transit: [null, 'Express'],
-  keynote: [null, 'Pro Max'],
+  keynote: [null, 'Easy mode'],
   index: ['Thirteen tracks. Zero adult supervision.', 'All 13 tracks'],
 };
 

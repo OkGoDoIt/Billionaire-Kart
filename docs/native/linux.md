@@ -16,7 +16,11 @@ ARM64 uses `billionaire-kart-linux-arm64.deb` and `billionaire-kart-linux-arm64.
 - **The folder** adds itself to the menu on first launch unless the .deb is installed. On a system that restricts user namespaces, including Ubuntu with its default AppArmor restriction, it can refuse startup and point to browser play. Keep those protections in place.
 - AppImage and Flatpak are unavailable.
 
-## How it starts
+## Snap Store
+
+The [strict Snap](snap.md) packages a separate, fixed copy of the game on amd64 and arm64. The **snap** choice in the Apps workflow builds, reviews, and runs both architectures. Snapd owns the desktop launcher and all updates for this package.
+
+## How the .deb and folder start
 
 `billionaire-kart` is a small script (`linux/launch.sh`), and the program beside it is `billionaire-kart.bin`. The script
 

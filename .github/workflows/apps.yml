@@ -12,7 +12,7 @@ on:
       only:
         description: What to build
         type: choice
-        options: [all, windows, windows-integration, microsoft-store, desktop, android, apple]
+        options: [all, windows, windows-integration, microsoft-store, desktop, snap, android, apple]
         default: all
 
 permissions:
@@ -26,6 +26,56 @@ concurrency:
 # (version.txt, bundle.json, the app's bundled build) is a real commit that can be found later. The merge result is
 # built when it lands on main or the integration branch.
 jobs:
+  # Native Ubuntu VMs. The Snap has its own Electron build and never goes through the .deb launcher.
+  snap:
+    name: Snap (${{ matrix.arch }})
+    if: ${{ inputs.only == 'snap' || inputs.only == 'all' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the bundled game and Electron app
+        run: |
+          npm ci --prefix ../.. --ignore-scripts
+          npm ci
+          node build-game.mjs
+          npm test
+          BK_STORE=snap node scripts/package.mjs linux ${{ matrix.arch }} --skip-game
+      - name: Pack on this disposable Ubuntu runner
+        run: |
+          sudo snap wait system seed.loaded
+          sudo snap install snapcraft --classic
+          sudo snap install review-tools
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb xauth desktop-file-utils
+          cd out/snap-${{ matrix.arch }}
+          sudo /snap/bin/snapcraft pack --destructive-mode
+      - name: Review, install under strict confinement, and race
+        run: linux/check-snap.sh out/snap-${{ matrix.arch }}/billionaire-kart_*.snap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: billionaire-kart-snap-${{ matrix.arch }}
+          path: |
+            apps/desktop/out/snap-${{ matrix.arch }}/billionaire-kart_*.snap
+            apps/desktop/out/smoke-snap.*
+          compression-level: 0
+          retention-days: 7
+
   # One package per OS, built on that OS by apps/desktop/scripts/package.mjs, then started in its smoke mode: the
   # packaged app boots the bundled game copy on a hidden window and exits 0 only if the title is drawn with no
   # console errors or missing files. Windows and Linux runners have no GPU, so they render in software

@@ -1399,8 +1399,9 @@ archived, never uploaded, never in CI upload lanes, and the owner is told it is 
 - Smoke mode: env `BK_SMOKE=<png>` + `BK_SMOKE_QUERY=track=silicon-valley&r=elon&auto=1&intro=0&seed=4` forces bundled,
   polls `window.BK?.app?.session?.race?.time > 0.5` (180 s), captures the page, fails on console errors, 404s, or a
   flat image; `BK_SOFTWARE_GL=1` adds `use-angle=swiftshader`, `enable-unsafe-swiftshader`, `ignore-gpu-blocklist`.
-  Linux CI under `xvfb-run -a` with `sysctl kernel.apparmor_restrict_unprivileged_userns=0` (so CI exercises the
-  sandbox; never `--no-sandbox`).
+  Linux CI exercises Chromium's sandbox for the .deb, folder, and Steam. The [strict Snap](snap.md) alone uses
+  `--no-sandbox` under snapd with the shipped game only, a script policy, and no code downloads. It keeps the
+  Electron bridge isolated and uses the production server for data and multiplayer. The host's namespace policy stays on.
 - Staying current: non-Steam builds (`store` `direct`) fetch `<liveOrigin>/app-version.json` (published by
   build-site; `{"desktop":"<marketing version>","url":"<https download page>"}`) after the probe at launch; when
   their `shellVersion` is lower, the shell shows one native dialog per new version: heading "A new version is ready",

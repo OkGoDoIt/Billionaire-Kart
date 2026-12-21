@@ -36,6 +36,9 @@ const SOFTWARE_GL = [['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader']
 
 /* Runs inside the page after app.ready: the renderer string, and whether frames are being drawn. */
 const PAGE_CHECK = `(async () => {
+  if (window.BKShell?.store === 'snap') {
+    if (window.require || window.process || window.BKShell.caps.includes('updates')) return { error: 'unexpected Snap renderer privileges' };
+  }
   const r = window.BK && window.BK.gfx && window.BK.gfx.renderer;
   if (!r) return { error: 'no renderer on window.BK' };
   const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -45,6 +48,8 @@ const PAGE_CHECK = `(async () => {
   const before = r.info.render.frame;
   const t0 = performance.now();
   while (r.info.render.frame <= before && performance.now() - t0 < 10000) await new Promise(res => requestAnimationFrame(res));
+  // On Mesa the GPU can still be presenting the loading screen several frames after the page removed it.
+  if (window.BKShell?.store === 'snap') for (let i = 0; i < 5; i++) await new Promise(res => requestAnimationFrame(res));
   return { renderer, frames: r.info.render.frame, drawing: r.info.render.frame > before, webgl2: typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext };
 })()`;
 

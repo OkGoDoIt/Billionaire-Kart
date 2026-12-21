@@ -3,7 +3,8 @@
    state.game, made by `_picture` in src/pad/screen.js). A view is built when it changes; what moves inside it (place,
    item, the count) is updated in place, so a thumb never loses the control under it. Styles: styles/pad.css. */
 import { t, locale } from '../i18n/index.js';
-import { validHandle, handleName } from '../content/handles.js';
+import { validHandle } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import { PadPhone, codeFrom } from './phone.js';
 import { thumbTravel } from '../ui/touch.js';
 import { ordinalSuffix } from '../core/util.js';

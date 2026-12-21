@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { compile } from './packs.mjs';
 import { loadLanguage, languages, languageOrder, locale, matchLanguage, t, validEntry } from '../../src/i18n/index.js';
+import { words } from '../../src/content/handles.js';
+import { handleName, displayTitle, handlePart } from '../../src/i18n/handles.js';
 import { challengeLines, verdict } from '../../src/ui/challenge.js';
 import { feedLine } from '../../src/ui/symbols.js';
 import { Announcer, scriptFor } from '../../src/audio/announcer.js';
@@ -54,6 +56,7 @@ assert.equal(t('Join {room}', {room:'Dave'}), 'Join Dave');
 await loadLanguage('es', { timeout:10, request:(_, {signal}) => new Promise((resolve,reject) => signal.addEventListener('abort',reject)) });
 assert.equal(locale, 'en');
 
+const titles = new Set([...words.title, ...words.first.flatMap(f => words.last.map(l => f + ' ' + l))]);
 const folder = mkdtempSync(join(tmpdir(), 'bk-i18n-'));
 const json = p => JSON.parse(readFileSync(p));
 try {
@@ -74,6 +77,27 @@ try {
       for (const id of Object.keys(VOICE)) {
         const source = scriptFor(id);
         if (!edition || id !== 'track_wework-memorial') assert.ok(pack[source], tag + ': ' + id);
+      }
+      // Names are chosen and claimed in the canonical English banks. Display
+      // words are context-specific, and must not erase those distinctions.
+      if (!edition) {
+        const site = json(join(root, 'i18n/packs',tag + '.site.json'));
+        assert.equal(site.Language,pack.Language);
+        assert.equal(site.Automatic,pack.Automatic);
+        assert.equal(site['WRONG WAY'],undefined);
+        assert.equal(site['@title Thought Leader'],pack['@title Thought Leader']);
+        assert.ok(!Object.hasOwn(site, '@title Supplement Stack'));
+      }
+      if (pack['@title Thought Leader'] && pack['{first} {last}']) {
+        const names = new Map();
+        for (const entry of titles) {
+          const source = edition && entry === 'Macro Doser' ? 'Supplement Stack' : entry;
+          const name = (source !== entry ? handlePart('title', source) : displayTitle(source)).normalize('NFC').toLocaleLowerCase(tag);
+          assert.ok(!names.has(name), tag + ': ' + entry + ' and ' + names.get(name) + ' display as ' + name);
+          names.set(name, entry);
+        }
+        assert.equal(handleName({title:1, number:72}), displayTitle('Serial Founder') + ' #72');
+        assert.equal(pack[edition ? '@title Macro Doser' : '@title Supplement Stack'],undefined);
       }
       assert.equal(state(),original);
     }

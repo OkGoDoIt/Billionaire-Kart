@@ -5,7 +5,7 @@ import { t, locale } from '../i18n/index.js';
 import { shared } from './visits.js';
 import { device, installed, markInstalled } from '../platform/browser.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
-import { handleName } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import { fmtTime } from '../core/util.js';
 import { aimToPlay, connectRaces, warm } from './warm.js';
 
@@ -213,7 +213,7 @@ async function board() {
   const data = await ask('api/leaderboard?board=all&limit=5'), rows = (Array.isArray(data?.rows) ? data.rows : []).filter(r => Number.isFinite(r.valuation));
   const box = $('.rich');
   if (!rows.length) { box.classList.add('empty'); return; }
-  $('.rich-list', box).replaceChildren(...rows.map(r => el('li', '', el('b', '', String(r.rank)), el('span', '', handleName(r.handle), el('small', '', tierOf(r.valuation).name)), el('strong', '', fmtMoney(r.valuation)))));
+  $('.rich-list', box).replaceChildren(...rows.map(r => el('li', '', el('b', '', String(r.rank)), el('span', '', handleName(r.handle), el('small', '', t(tierOf(r.valuation).name))), el('strong', '', fmtMoney(r.valuation)))));
   box.classList.add('some');
 }
 // The highlight can come before or after its label. Insert known nodes

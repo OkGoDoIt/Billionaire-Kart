@@ -105,6 +105,31 @@ try {
       await shot('options');
       if (before) continue;
       assert.ok(packs.every(url => /\/es(\.site)?\.json$/.test(url)), 'only Spanish should load');
+      // Switch a title to its two-word version, then edit and save. Spanish
+      // displays the noun first. The saved ID still uses the English banks.
+      await page.evaluate(() => {
+        const { app } = BK;
+        app.save.data.racerNames = { 0:{title:1, number:72} };
+        app.menus.open('localName', { seat:0, defaults:true });
+      });
+      const editor = page.locator('.name-picker');
+      await editor.waitFor();
+      assert.equal(await editor.locator('.piece').textContent(), 'Fundador en serie');
+      await click(editor.locator('.piece'));
+      await click(editor.locator('[data-id=pair]'));
+      await editor.locator('.plate.double .strip').waitFor();
+      await shot('name');
+      assert.deepEqual(await editor.locator('.plate .piece').allTextContents(), ['Fundador','en serie']);
+      await click(editor.locator('[aria-selected=true] + [role=option]'));
+      await click(editor.locator('[data-id=save]'));
+      await editor.waitFor({ state:'detached' });
+      const saved = await page.evaluate(() => BK.app.save.data.racerNames[0]);
+      assert.deepEqual(saved, { title:1101, number:72 });
+      await page.evaluate(() => BK.app.menus.open('localName', { seat:0, defaults:true }));
+      await editor.waitFor();
+      assert.deepEqual(await editor.locator('.plate .piece').allTextContents(), ['Inversor','en serie']);
+      await click(editor.locator('.back'));
+      await editor.waitFor({ state:'detached' });
       await click(page.getByText('Idioma',{exact:true}).first());
       await page.locator('.language-list').waitFor();
       await shot('language');

@@ -5,7 +5,7 @@ import { privateRoomName } from '../game/local-names.js';
 import { labelColor } from './players.js';
 import { offered, onScreen, canChangeScreen, closePicker, drivers, driverTag, roomNickname, roomKind, screenIcon, localSeat, peopleButton, chooseMember, refreshPeople, multiScreen } from './private.js';
 import { hasKeyboard, hasTouchScreen } from '../platform/device.js';
-import { handleName } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import P from '../platform/platform.js';
 
 const displayLabel = m => m.label || 'Shared screen';

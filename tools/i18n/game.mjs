@@ -13,6 +13,9 @@ function write(path, value) {
   else if (read(path) !== data) throw new Error(path + ' needs updating. Run node tools/i18n/game.mjs');
 }
 
+// Exclude only reviewed (source file, literal) pairs. The same text in a
+// new location still needs review, even when it looks like a platform ID.
+const excluded = Object.values(JSON.parse(read('docs/i18n/game-exclusions.json')));
 const sources = new Map(), review = new Map(), editions = { regular: new Set(), store: new Set() };
 let edition, file;
 function record(value, queue = sources) {
@@ -23,6 +26,7 @@ function record(value, queue = sources) {
   if (/^(?:POST|GET|DELETE|PUT|PATCH|prompt|inapp|standalone)$/.test(value)) return;
   if (file === 'src/core/units.js' || /^(?:app|audio|display|media|services|input|room|save|cloud|update|device|platform)\.\w+$/.test(value)) return;
   if (/^(?:[a-z]+T|cupWin|cupLoss|cupPodium|trial(?:Slower|Best|First|Matched)|rotateX\()$/.test(value)) return;
+  if (excluded.some(group => group[file]?.includes(value))) return;
   if (!queue.has(value)) queue.set(value, new Set());
   queue.get(value).add(file);
   if (queue === sources) editions[edition].add(value);
@@ -50,6 +54,14 @@ function script(code) {
   const ast = parse(code, { sourceType: 'module', ecmaVersion: 'latest' });
   function visit(node, parent, field = '') {
     if (!node?.type) return;
+    if (node.type === 'VariableDeclarator') {
+      if (file === 'src/ui/name-picker.js' && node.id.name === 'picks') return; // combinations of the two word banks
+      if (file === 'src/content/handles.js' && node.id.name?.startsWith('HANDLE_')) {
+        const part = { HANDLE_TITLES:'title', HANDLE_FIRST:'first', HANDLE_LAST:'last' }[node.id.name];
+        for (const word of node.init.elements) record('@' + part + ' ' + word.value);
+        return;
+      }
+    }
     if (node.type === 'Property') {
       const key = node.key.name || node.key.value;
       if (/^(?:class|src|style|type|id|img|icon|href|command|key|target|role|dir|lang|method|mode|event|kind|code|color|data-.*)$/.test(key)) return;
@@ -82,7 +94,7 @@ function script(code) {
 }
 
 const config = JSON.parse(read('editions/store/edition.json'));
-const files = ['index.html', 'src/main.js', 'src/i18n/dom.js', 'src/i18n/index.js', ...['ui', 'game', 'content', 'platform', 'race', 'core', 'net', 'tracks'].flatMap(d =>
+const files = ['index.html', 'src/main.js', 'src/i18n/dom.js', 'src/i18n/index.js', 'src/i18n/handles.js', ...['ui', 'game', 'content', 'platform', 'race', 'core', 'net', 'tracks'].flatMap(d =>
   readdirSync('src/' + d).filter(f => f.endsWith('.js') && !/^(?:audio-manifest|faces|bliss-wallpaper|portrait-clips|_)/.test(f)).map(f => 'src/' + d + '/' + f))];
 for (edition of ['regular', 'store']) for (file of files.sort()) {
   if (edition === 'store' && config.remove?.includes(file)) continue;

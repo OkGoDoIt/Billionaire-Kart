@@ -156,7 +156,7 @@ function stories(board, strip, rows, opt) {
   }
   function cycle() {
     const line = mode === 'compact' && (quoteNext || !facts.length) && draw();
-    const pair = line ? [line.row.racer.name, '“' + t(line.text) + '”'] : facts.length && facts[index++ % facts.length];
+    const pair = line ? [t(line.row.racer.name), '“' + t(line.text) + '”'] : facts.length && facts[index++ % facts.length];
     if (!pair) return;
     quoteNext = !line || line.setup;
     strip.replaceChildren(h('b', {}, pair[0]), h(line ? 'i' : 'span', {}, pair[1]));

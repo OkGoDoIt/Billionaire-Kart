@@ -1,5 +1,6 @@
 {
   "regularOnly": [
+    "@title Macro Doser",
     "AirPlay and Apple Home",
     "Apple Park",
     "Bezos",
@@ -21,9 +22,7 @@
     "Lachlan inherits this trophy in 2050.",
     "Larry & Sergey",
     "Mac",
-    "Macro Doser",
     "Murdoch",
-    "Nintendo",
     "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open {settings} → {home} and check AirPlay and Allow Access.",
     "One more thing. Where’s my kart?",
     "One more thing: speed.",
@@ -41,7 +40,6 @@
     "Thiel",
     "Trump",
     "WeWork Memorial",
-    "Xbox",
     "You’re holding it wrong.",
     "Zuck",
     "Zuckaissance, baby!",
@@ -49,9 +47,8 @@
     "iPhone"
   ],
   "storeOnly": [
-    "A B X Y",
+    "@title Supplement Stack",
     "Allow Access",
-    "B A Y X",
     "Baked to perfection.",
     "Baker",
     "Besos",
@@ -81,7 +78,6 @@
     "Share your computer",
     "Slam",
     "Stratus",
-    "Supplement Stack",
     "Teal",
     "That will be extra. Brakes not included.",
     "The board has questions. My tailor has questions. The jacket stays on.",

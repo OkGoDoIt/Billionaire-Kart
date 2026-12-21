@@ -11,7 +11,8 @@ import { keyName } from '../core/keyboard.js';
 import { hasServer } from '../core/server.js';
 import { lineup, seatName, privateNickname, privateRoomName } from '../game/local-names.js';
 import { roomName } from './room-name.js';
-import { handleName, validHandle } from '../content/handles.js';
+import { validHandle } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import { connectButton } from './phone-rows.js';
 import P from '../platform/platform.js';
 
@@ -374,7 +375,7 @@ export function groupScreen(M, { guest = false } = {}) {
       line.setAttribute('aria-live', 'polite');
       const message = waitingStatus(O, room);
       if (line.textContent !== message) line.textContent = message;
-    } else line.textContent = [cupTitle(f), guest && room && privateRoomName(O, room), hint, watchers && watchers + ' watching'].filter(Boolean).join(' · ');
+    } else line.textContent = [translate(cupTitle(f)), guest && room && privateRoomName(O, room), translate(hint), watchers && translate('{count} watching', { count: watchers })].filter(Boolean).join(' · ');
     // Watching would disconnect anyone still using this display or its controls.
     const sharing = here.some(p => p.id !== O?.you && !p.reclaimable);
     screen.hidden = !mine || mine.displayOnly || sharing;

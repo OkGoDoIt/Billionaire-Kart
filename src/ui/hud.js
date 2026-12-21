@@ -220,7 +220,7 @@ export class Hud {
     return f;
   }
   /** A rival has something to say: their racer's face, their name, and the line in a speech bubble. Returns false if one is already up. */
-  talk(racer, line, ms = 3000, who = { first: racer.name }) {
+  talk(racer, line, ms = 3000, who = { first: translate(racer.name) }) {
     if (!line || this.quiet || this.kart.finished || this.t < (this._talkUntil || 0)) return false;   // nothing talks over the finish
     const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.innerHTML = nameHtml(who, true); $.talkLine.textContent = translate(line);
     $.talk.style.setProperty('--rc', hex(racer.color)); $.talk.classList.remove('show');
@@ -438,7 +438,7 @@ export class FieldBoard {
     if (k.isPlayer && !k.human) {
       name.classList.toggle('board-local', driver.first.length > 15);
       const pn = `P${k.playerIndex + 1}`;
-      name.textContent = driver.first === pn ? k.racer.name : driver.first;
+      name.textContent = driver.first === pn ? translate(k.racer.name) : driver.first;
       name.append(el('em', '', (driver.symbol ? `<i class="who-sym">${SYMBOLS[driver.symbol]}</i>` : '') + pn));
     } else {
       name.classList.toggle('board-friend', driver.person);

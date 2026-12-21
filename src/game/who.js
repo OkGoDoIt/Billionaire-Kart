@@ -19,7 +19,7 @@ const held = device => (!device || device === 'any' ? null : device === 'touch' 
  * Returns { person, symbol: 'phone' | 'pad' | 'kb' | 'person' | 'robot' | null, first, second, color, away: online, their kart is driving itself }.
  */
 export function whoIs(k, { karts = [], players = [], names = null, open = false, shared = false } = {}) {
-  const racer = k.racer.name, on = names?.get(k.slot);
+  const racer = t(k.racer.name), on = names?.get(k.slot);
   const who = (person, symbol, first, second, color) => ({ person, symbol, first, second: second && second.toLowerCase() !== first.toLowerCase() ? second : '', color });
   // The host's kart is also in the guests' panes. Everyone there needs the host's name.
   if (k.isPlayer && !(on && shared)) {

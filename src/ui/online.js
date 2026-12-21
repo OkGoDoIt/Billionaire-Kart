@@ -20,7 +20,7 @@ import { itemIcon } from './hud.js';
 import { fmtTime } from '../core/util.js';
 import { namePicker } from './name-picker.js';
 import { rememberPublic } from '../game/local-names.js';
-import { handleName } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track, onCodesChanged } from '../core/tally.js';
@@ -1968,8 +1968,8 @@ export class Online {
     const results = cupOrder(totals, cs.places || {}).map((id, i) => {
       const racer = RACER_BY_ID[id], who = humans.get(id);
       const tag = room.unified ? driverTag(this, room, room.members.find(m => m.id === who)) : !room.watching && who === this.you ? 'You' : '';
-      return { racer, rank:i + 1, points:totals[id], places:cs.places?.[id], name:who ? this.nameOf(who, room) : racer?.name || id,
-        alias:who && racer?.name, tag, isPlayer:!!tag, color:this.colorOf(who, room) };
+      return { racer, rank:i + 1, points:totals[id], places:cs.places?.[id], name:who ? this.nameOf(who, room) : translate(racer?.name) || id,
+        alias:who && translate(racer?.name), tag, isPlayer:!!tag, color:this.colorOf(who, room) };
     });
     const done = this.menus.btn('Done', () => { this.standingsSeen = key; this.route(this.room); }, { cls:'go', def:true });
     const ended = cs.ended && ['Everyone else left', translate('Ended after race {race} of {total}', { race: cs.index + 1, total: cs.tracks.length })];
@@ -2402,7 +2402,7 @@ export class Online {
       const tag = room.unified ? driverTag(this, room, room.members.find(m => m.id === r.member))
         : !room.watching && r.member && r.member === this.you ? 'you' : '';
       const me = !!tag;
-      const name = racer?.name || r.racer, who = r.member ? this.nameOf(r.member, room) : 'AI', [first, second] = r.member && !pub ? [who, name] : [name, who];   // friends by their own name first
+      const name = translate(racer?.name) || r.racer, who = r.member ? this.nameOf(r.member, room) : 'AI', [first, second] = r.member && !pub ? [who, name] : [name, who];   // friends by their own name first
       const delta = pub && r.member && r.before != null && r.after != null ? r.after - r.before : null;
       return { ...r, racer, name:first, alias:second, tag, isPlayer:me, color:this.colorOf(r.member, room),
         estimated:r.estimated || r.time == null, delta, change:delta == null ? '' : fmtMoneyChange(delta) };

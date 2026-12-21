@@ -5,9 +5,6 @@
   "The share upload failed ({…})": [
     "src/ui/share.js"
   ],
-  "aria-label=\"Change {…}, {…}\" aria-expanded=\"false\"": [
-    "src/ui/name-picker.js"
-  ],
   "audio: {…} · session {…} · {…} sounds · music {…}": [
     "src/main.js"
   ],

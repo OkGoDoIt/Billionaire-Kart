@@ -5,7 +5,7 @@ import { deck } from './connecting.js';
 import { h, hex, icon } from './menus.js';
 import P from '../platform/platform.js';
 import { RACER_BY_ID } from '../content/racers.js';
-import { handleName } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 
 import { onMobile, privateRaces, askButton, askingAs } from './discover.js';
 import { namedRoom } from '../game/local-names.js';

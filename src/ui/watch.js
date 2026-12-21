@@ -48,7 +48,7 @@ export class WatchPanel {
         this.card.style.setProperty('--wc', target.who.color);
         if (state.privateRace && target.me) {
           $.label.textContent = target.who.first;
-          $.name.textContent = target.kart.racer.name;
+          $.name.textContent = translate(target.kart.racer.name);
         } else {
           $.label.textContent = target.me ? 'Your kart' : 'Watching';
           $.name.innerHTML = target.me ? 'You' : nameHtml(target.who, true);

@@ -1458,6 +1458,9 @@
   "Davos Circuit →": [
     "quiz/murdoch/index.html"
   ],
+  "Decacorn": [
+    "src/content/valuation.js"
+  ],
   "Declare nothing": [
     "tracks/international-waters/index.html",
     "tracks/guides.js"
@@ -1950,6 +1953,9 @@
   "Friday. Approved to work from home for the rest of Friday.": [
     "tracks/business.js"
   ],
+  "Friends and Family": [
+    "src/content/valuation.js"
+  ],
   "Friends can race on their own screens, share yours, or just watch. Fill the empty seats with computer drivers or keep it between friends.": [
     "home.html"
   ],
@@ -2073,6 +2079,9 @@
   ],
   "Great question. The rocket reached an all-time high just before you bought in.": [
     "tracks/crypto-cove/index.html"
+  ],
+  "Growth at All Costs": [
+    "src/content/valuation.js"
   ],
   "Guest founder": [
     "tracks/wework-memorial/index.html"
@@ -2430,6 +2439,9 @@
   ],
   "IT WAS A KART ★ SENATORS ▲ 41% ★ YOU ▼ 6% ★ HEARING TO DETERMINE IF WI-FI IS HEAVY": [
     "tracks/capitol-hill/index.html"
+  ],
+  "Idea Guy": [
+    "src/content/valuation.js"
   ],
   "If macOS asks whether to open an app downloaded from the internet, check the name and download site above, then click {b1}Open{end1}.": [
     "download/mac/ (independent)"
@@ -3416,6 +3428,9 @@
   "Own a home just steps from the station.": [
     "tracks/boring-tunnel/index.html"
   ],
+  "Owns the Town Square": [
+    "src/content/valuation.js"
+  ],
   "PC or laptop": [
     "tools/home-downloads.mjs"
   ],
@@ -3646,6 +3661,12 @@
   ],
   "Post it. Tag the wall.": [
     "quiz/index.html"
+  ],
+  "Pre-IPO Darling": [
+    "src/content/valuation.js"
+  ],
+  "Pre-Revenue": [
+    "src/content/valuation.js"
   ],
   "Pre-seed · 0 customers": [
     "tracks/silicon-valley/index.html"
@@ -4070,6 +4091,9 @@
   "Regulators demand a hands-off approach.": [
     "src/pad/page.js"
   ],
+  "Regulatory Capture": [
+    "src/content/valuation.js"
+  ],
   "Rejected": [
     "tracks/apple-park/index.html",
     "tracks/special.js"
@@ -4352,6 +4376,9 @@
     "home.html",
     "tracks/index.html"
   ],
+  "Seed Stage": [
+    "src/content/valuation.js"
+  ],
   "Seeing a different alert?": [
     "download/mac/ (independent)"
   ],
@@ -4382,10 +4409,14 @@
   ],
   "Series A": [
     "home.html",
-    "support/index.html"
+    "support/index.html",
+    "src/content/valuation.js"
   ],
   "Series A · 9 layoffs": [
     "tracks/special.js"
+  ],
+  "Series B": [
+    "src/content/valuation.js"
   ],
   "Series B · $0 revenue": [
     "tracks/special.js"
@@ -4576,6 +4607,9 @@
   ],
   "Something nobody’s ever seen before. Check the camp spreadsheet so we don’t all come as the same shaman.": [
     "tracks/burning-circuit/index.html"
+  ],
+  "Soonicorn": [
+    "src/content/valuation.js"
   ],
   "Sources say the front-runners can’t see a thing.": [
     "home.html"
@@ -5234,6 +5268,9 @@
   "To keep the cars together, we’re attaching the front of each one to the back of the next.": [
     "tracks/boring-tunnel/index.html"
   ],
+  "Too Big to Fail": [
+    "src/content/valuation.js"
+  ],
   "Too many wrong codes": [
     "src/pad/page.js"
   ],
@@ -5296,6 +5333,9 @@
   ],
   "Transit authority · Service advisory": [
     "tracks/boring-tunnel/index.html"
+  ],
+  "Trillionaire": [
+    "src/content/valuation.js"
   ],
   "Triple Round": [
     "support/index.html"
@@ -5397,6 +5437,9 @@
   ],
   "Unelected · All access": [
     "tracks/guides.js"
+  ],
+  "Unicorn": [
+    "src/content/valuation.js"
   ],
   "Unicorn Cup": [
     "home.html",

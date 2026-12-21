@@ -16,7 +16,7 @@ export const SYMBOLS = {
   robot: svg('<path d="M10 2v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="2.1" y="6" width="15.8" height="12.2" rx="3.4" fill="none" stroke="currentColor" stroke-width="2.8"/><circle cx="7" cy="12.1" r="1.9" fill="currentColor"/><circle cx="13" cy="12.1" r="1.9" fill="currentColor"/>'),
 };
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** Somebody's name for a line of text, with their symbol before it when they have one (who: src/game/who.js). second: with the other name after it, small. */
 export const nameHtml = (who, second = false) => `<span class="who-name">${who.symbol ? `<i class="who-sym">${SYMBOLS[who.symbol]}</i>` : ''}${esc(who.first)}</span>${second && who.second ? ` <small>${esc(who.second)}</small>` : ''}`;
 

@@ -81,7 +81,7 @@ export function challengeTitle(r) {
 
 /** Choose the words for a result. Exported for the review sheet and tests. */
 export function cardWords(r, rng = Math.random) {
-  const vars = { name: r.racer.name, track: t(r.track?.name) || '', place: r.rank, n: r.fieldSize, cup: t(r.cup?.name) || '', delta: r.delta || '' };
+  const vars = { name: t(r.racer.name), track: t(r.track?.name) || '', place: r.rank, n: r.fieldSize, cup: t(r.cup?.name) || '', delta: r.delta || '' };
   const bucket = bucketFor({ mode: r.mode, rank: r.rank, fieldSize: r.fieldSize, estimated: r.estimated, trial: r.trial });
   const head = headline(bucket, vars, rng);
   const quote = r.mode === 'trial' ? null : t(r.rank === 1 ? r.racer.barks?.win : r.racer.barks?.lose);

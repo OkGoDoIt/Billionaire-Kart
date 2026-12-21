@@ -1,6 +1,7 @@
 // Run after regenerating the public pages. Never import page scripts in Node:
 // static reading avoids any browser, tracker, device or network dependency.
 import assert from 'node:assert/strict';
+import { TIERS } from '../../src/content/valuation.js';
 import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,6 +122,7 @@ function script(path, node, parent, section) {
 const scripts = [...files('{tracks,quiz,download}/**/*.js'), 'src/site/home.js', 'src/i18n/bridge.js', 'src/site/mobile-qr.js',
   'src/site/stores.js', 'src/pad/page.js', 'tools/home-downloads.mjs', 'tools/course-posters.mjs'];
 for (const path of scripts) script(path, javascript(read(path), { ecmaVersion: 'latest', sourceType: 'module' }));
+for (const { name } of TIERS) add('src/content/valuation.js', name);
 for (const key of ['Up', 'Down', 'Left', 'Right']) add('src/pad/page.js', key);
 if (!existsSync(join(root, 'download/mac/index.html'))) {
   for (const key of JSON.parse(read('docs/i18n/public-mac.json'))) add('download/mac/ (independent)', key);

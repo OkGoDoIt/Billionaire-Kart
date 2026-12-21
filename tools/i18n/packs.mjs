@@ -14,7 +14,11 @@ export function compile(root, out, edition = '', report = false) {
   const voice = store ? ['Apple Park!', 'WeWork Memorial!'] : ['Cupertino Circuit!', 'WeWere Memorial!'];
   const omit = new Set([...source('game-editions')[exclude], ...source('scenery-editions')[exclude], ...voice]);
   const game = new Set(['game','scenery','voice','pad'].flatMap(source));
-  const all = new Set([...game, ...source('public')]);
+  // Public pages show the leaderboard and a language picker. Leave the
+  // game's HUD, menus, announcer, and course textures out of their download.
+  const site = new Set([...source('public'), 'Language', 'Automatic', 'Close', 'GO', 'Racer', '{first} {last}',
+    ...[...game].filter(k => /^@(first|last|title) /.test(k))]);
+  const all = new Set([...game, ...site]);
   const dest = join(out, 'i18n/packs');
   mkdirSync(dest, { recursive: true });
   for (const tag of Object.keys(languages)) {
@@ -53,7 +57,7 @@ export function compile(root, out, edition = '', report = false) {
       return gzipSync(file).length;
     };
     const bytes = save('', messages);
-    if (!store) save('.site', web);
+    if (!store) save('.site', Object.fromEntries(Object.entries(web).filter(([k]) => site.has(k))));
     if (report) console.log(tag, Object.keys(web).length, 'entries,', bytes, 'gzip bytes for the game');
   }
 }

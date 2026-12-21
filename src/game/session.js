@@ -1,5 +1,6 @@
 /* One race from grid to results: owns the sim, the scene, the HUDs, and the
    fixed-step loop that keeps physics independent of frame rate. */
+import { t as translate } from '../i18n/index.js';
 import { Race } from '../race/race.js';
 import { AIDriver } from '../race/ai.js';
 import { RaceView } from '../render/raceview.js';
@@ -207,7 +208,7 @@ export class RaceSession {
     if (this.net?.room.unified) {
       const local = this.race.players;
       this.seats = new Map(local.map((k, i) => [k, {
-        ...this.who(k), first: local.length === 1 ? 'You' : 'P' + (i + 1), second: k.racer.name,
+        ...this.who(k), first: local.length === 1 ? translate('You') : 'P' + (i + 1), second: translate(k.racer.name),
       }]));
     }
     for (const v of this.view?.karts || []) v.setWho(this.who(v.kart));

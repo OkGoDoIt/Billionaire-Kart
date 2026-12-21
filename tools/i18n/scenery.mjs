@@ -64,5 +64,5 @@ const regular = collect(false), store = collect(true);
 const keys = [...new Set([...regular, ...store])].sort();
 const diff = (a, b) => [...a].filter(key => !b.has(key)).sort();
 emit('i18n/sources/scenery.json', keys);
-emit('docs/i18n/scenery-editions.json', { regularOnly: diff(regular, store), storeOnly: diff(store, regular) });
+emit('i18n/sources/scenery-editions.json', { regularOnly: diff(regular, store), storeOnly: diff(store, regular) });
 console.log(keys.length + ' scenery strings including ' + Object.values(sponsor).flat().length + ' illustrated sponsors');

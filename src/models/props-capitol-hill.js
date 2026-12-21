@@ -5,6 +5,7 @@
    tape. Each builder returns a THREE.Group on y = 0, facing +Z. Textures and
    canvases are only created inside the functions, so this module imports
    cleanly in Node. */
+import { t as translate } from '../i18n/index.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, lathe, tube, plastic, paint, glow, isShared, MAT } from './build.js';
@@ -496,6 +497,10 @@ function signAtlas() {
       g.fillStyle = bg[k]; g.fillRect(x, y, 512, 256);
       g.strokeStyle = ink[k]; g.lineWidth = 10; g.strokeRect(x + 14, y + 14, 484, 228);
       g.fillStyle = ink[k]; g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (translate(SIGNS[k]) !== SIGNS[k]) {
+        textFit(g, SIGNS[k], x + 256, y + 128, 460, 204, 92, '"Luckiest Guy", "Arial Black", sans-serif', { lines: 2, fill: ink[k] });
+        continue;
+      }
       const words = SIGNS[k].split(' '), lines = words.length > 2 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : words.length === 2 && SIGNS[k].length > 11 ? words : [SIGNS[k]];
       g.font = `${lines.length > 1 ? 84 : 92}px "Luckiest Guy", "Arial Black", sans-serif`;
       lines.forEach((ln, i) => g.fillText(ln, x + 256, y + 128 + (i - (lines.length - 1) / 2) * 92 + 6, 460));
@@ -592,11 +597,11 @@ export function redTape() {
 
 /** A double-sided label (two panels back to back so neither reads mirrored), facing ±Z. Materials cached by text. */
 const labelCache = new Map();
-function labelBoard(text, w, h, p, { bg = '#ffd23c', fg = '#12142b' } = {}) {
-  const key = text + bg + fg;
+function labelBoard(source, w, h, p, { bg = '#ffd23c', fg = '#12142b' } = {}) {
+  const text = translate(source), key = text + bg + fg;
   if (!labelCache.has(key)) labelCache.set(key, new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(512, Math.round(512 * h / w), (g, W, H) => {
     g.fillStyle = bg; g.fillRect(0, 0, W, H); let s = 96; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`;
-    while (g.measureText(text).width > W - 30 && s > 16) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
+    while (g.measureText(text).width > W - 30 && s > 4) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(text, W / 2, H / 2 + 4);
   }, { repeat: false }) }));
   const m = labelCache.get(key), grp = new THREE.Group();

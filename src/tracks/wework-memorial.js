@@ -9,6 +9,7 @@
    mezzanine amendment: the Floor 1 centreline crossing at (68, 32) is
    grade-separated — the east corridor rides a glass-sided mezzanine
    bridge over the atrium return lane, deck y 3.50, soffit y ~3.2). */
+import { t as translate } from '../i18n/index.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import * as P from '../models/props.js';
 import * as W from '../models/props-wework-memorial.js';
@@ -600,7 +601,9 @@ function dressSectors(ctx, H) {
   // canvas at the board's shape, so the type fills it (#397: squeezed into 1024x256 it read at half the size). The O fell into the
   // road (the neonO obstacle on the field), so its gap shows the empty socket: a dark tube outline, its clips, and the cut wires.
   putSign(['DO WHAT YOU L  VE'], 26, 3.6, -88.5, 4.6, -28, 90, { bg: '#14060d', fg: '#ff7dbe', size: 150, w: 1020, h: 142, after: (g, w, h) => {
-    const full = g.measureText('DO WHAT YOU L  VE').width, x = w / 2 - full / 2 + g.measureText('DO WHAT YOU L').width + g.measureText('  ').width / 2;
+    const line = translate('DO WHAT YOU L  VE'), socket = line.indexOf('  ');
+    if (socket < 0) return;  // the translation uses a complete phrase instead of a missing letter
+    const full = g.measureText(line).width, x = w / 2 - full / 2 + g.measureText(line.slice(0, socket)).width + g.measureText('  ').width / 2;
     const o = g.measureText('O').width, r = o * 0.4, y = h / 2, lw = Math.max(3, o * 0.13);
     g.save(); g.lineCap = 'round';
     g.strokeStyle = 'rgba(255,125,190,.28)'; g.lineWidth = lw; g.setLineDash([lw * 1.6, lw * 1.1]); g.beginPath(); g.ellipse(x, y, r * 0.86, r, 0, 0, Math.PI * 2); g.stroke();

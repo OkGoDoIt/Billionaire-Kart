@@ -1,10 +1,11 @@
 /* Burning Circuit: a billionaires' art festival on a dry lake bed at dusk.
    Esplanade start, a banked bowl around the Figure, a fire slalom into a jump
    through a ring of fire, a dune ridge, and a boardwalk over the camp. */
+import { t as translate } from '../i18n/index.js';
 import * as THREE from 'three';
 import { fbm, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
-import { loadTexture } from '../render/textures.js';
+import { posterTexture } from '../render/textures.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
 import * as P from '../models/props.js';
 import * as B from '../models/props-burning-circuit.js';
@@ -230,7 +231,7 @@ export default {
     };
     // painted posters (generated art, tools/gen-posters.mjs): one 2x2 atlas image, one mesh for all of them
     const posters = (() => {
-      const tex = loadTexture('assets/posters/burning-circuit.webp'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      const tex = posterTexture('burning-circuit'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
       const q = new B.Quads();
       return {
         place(k, c, yaw, w, h) { const u0 = (k % 2) / 2, v1 = 1 - Math.floor(k / 2) / 2; q.panel(c, yaw, w, h, [u0 + 0.002, v1 - 0.498, u0 + 0.498, v1 - 0.002]); },
@@ -716,7 +717,7 @@ export default {
       signAt(sp[0], sp[2], Math.atan2(-txn, -tzn) + 0.4, B.board('SAFETY NET', { bg: '#fff6e6', fg: '#c2410c', size: 150, sub: 'FUNDING ROUND: PENDING', subFg: '#1a1d29', subScale: 0.6, lines: 1 }), 12, 5, Math.max(6, track.py[gs0] - gy - 1), { frame: 0x3a2c34 });
       // The judges hold up their verdict beside the gap. The official score spans the landing.
       const jp = at(half + 4, wide + 9, 0);
-      const votes = [1, 2, 3].map(n => B.board('10', { bg: '#ffffff', fg: '#1a1d29', size: 250, sub: 'JUDGE ' + n, subScale: 0.32, lines: 1, border: '#1a1d29' }));
+      const votes = [1, 2, 3].map(n => B.board('10', { bg: '#ffffff', fg: '#1a1d29', size: 250, sub: translate('JUDGE {number}', { number: n }), subScale: 0.32, lines: 1, border: '#1a1d29' }));
       signAt(jp[0], jp[2], Math.atan2(-txn, -tzn) + 0.40, (g, w, h) => {
         for (const vote of votes) {
           vote(g, w / votes.length, h);

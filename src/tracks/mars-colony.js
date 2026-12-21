@@ -4,9 +4,10 @@
    apron and straight through the rocket's launch mount, the long low-gravity
    jump across the canyon, a banked bowl inside a crater with a rim hop, and a
    fast S-bend through the solar field back home. */
+import { paintLabel } from '../render/sign-text.js';
 import { clamp, fbm, ridged, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
-import { loadTexture, whenFontsArrive } from '../render/textures.js';
+import { posterTexture, whenFontsArrive } from '../render/textures.js';
 import { joinSolids, matte } from '../render/solids.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
 import * as P from '../models/props.js';
@@ -317,7 +318,7 @@ function dress(ctx) {
   atlas.place(parcelTag, tagCenter, depotYaw, 9.84, 6.88);
   // painted posters (generated art, tools/gen-posters.mjs): one 2x2 atlas image, one mesh for all of them
   const posters = (() => {
-    const tex = loadTexture('assets/posters/mars-colony.webp'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const tex = posterTexture('mars-colony'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const q = new K.Quads();
     return {
       place(k, c, yaw, w, h) { const u0 = (k % 2) / 2, v1 = 1 - Math.floor(k / 2) / 2; q.panel(c, yaw, w, h, [u0 + 0.002, v1 - 0.498, u0 + 0.498, v1 - 0.002]); },
@@ -619,7 +620,7 @@ function dress(ctx) {
     const g = cv.getContext('2d');
     return n => {
       g.fillStyle = '#07090c'; g.fillRect(0, 0, 768, 384);
-      g.fillStyle = '#ffb020'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 54px "Arial Black", sans-serif'; g.fillText('DAYS WITHOUT', 384, 62, 720); g.fillText('AN EXPLOSION', 384, 122, 720);
+      g.fillStyle = '#ffb020'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 54px "Arial Black", sans-serif'; paintLabel(g, 'DAYS WITHOUT', 384, 62, 720); paintLabel(g, 'AN EXPLOSION', 384, 122, 720);
       g.fillStyle = n < 1 ? '#ff3b30' : '#38ff74'; g.font = 'bold 220px "Courier New", monospace'; g.fillText(String(n), 384, 270, 720);
       tex.needsUpdate = true;
     };

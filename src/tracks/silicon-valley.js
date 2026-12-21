@@ -1,5 +1,6 @@
 /* Silicon Valley Circuit: the opener. A sunny campus loop with a hill climb,
    a crest jump, and a fast run home past the grandstands. */
+import { t as translate } from '../i18n/index.js';
 import { fbm, smoothstep } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
@@ -482,7 +483,7 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
         const y = h * (0.178 + k * 0.096);
         if (k === cur) { g.fillStyle = '#12142b'; g.fillRect(w * 0.07, y - h * 0.05, w * 0.86, h * 0.1); }
         const sz = fitText(g, s, w / 2, y, w * 0.8, k === cur ? 106 : 94, FONT, k < cur ? '#4d5463' : k === cur ? '#ffd23c' : '#b6bcc7', { lines: 1 });
-        if (k < cur) { const tw = g.measureText(s).width; strike(g, w / 2 - tw / 2 - 26, w / 2 + tw / 2 + 26, y - sz * 0.06, sz); }
+        if (k < cur) { const tw = g.measureText(translate(s)).width; strike(g, w / 2 - tw / 2 - 26, w / 2 + tw / 2 + 26, y - sz * 0.06, sz); }
       });
       // the small print sits under the list and the neon AI's box under that, so the neon never covers lettering (#397)
       fitText(g, fadFinal ? '(ABSOLUTELY FINAL PIVOT)' : '(NEXT PIVOT: TBD)', w / 2, h * 0.662, w * 0.82, 56, SANS, '#e0202a', { lines: 1 });

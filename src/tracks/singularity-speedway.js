@@ -11,6 +11,8 @@
    about strawberries; a CAPTCHA over the chicane; a capabilities skyscraper
    beside a one-chair alignment office; a seven-fingered monument at the Leap;
    and a road sign at the hairpin that points into the void with total confidence. */
+import { t as translate, locale } from '../i18n/index.js';
+import { translatedSign, paintLabel } from '../render/sign-text.js';
 import { makeBaker } from '../models/props-crypto-cove.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import { Sheet, loadTexture, whenFontsArrive } from '../render/textures.js';
@@ -386,12 +388,12 @@ function* decorate(ctx) {
       g.fillStyle = '#07060f'; g.fillRect(0, 0, w, h);
       g.strokeStyle = rem < 0 ? '#ff2a3c' : '#ff5cc8'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16);
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#35e0ff'; g.font = `54px ${FONT}`; g.fillText('OFFICIAL BENCHMARK FORECAST', w / 2, 58, w - 80);
+      g.fillStyle = '#35e0ff'; g.font = `54px ${FONT}`; paintLabel(g, 'OFFICIAL BENCHMARK FORECAST', w / 2, 58, w - 80);
       if (rem < 0) {
-        g.fillStyle = '#ff2a3c'; g.font = `bold 150px ${MONO}`; g.fillText('AGI ACHIEVED', w / 2, 178, w - 60);
-        g.fillStyle = '#ffffff'; g.font = `64px ${SANS}`; g.fillText('(INTERNALLY)', w / 2, 302, w - 80);
+        g.fillStyle = '#ff2a3c'; g.font = `bold 150px ${MONO}`; paintLabel(g, 'AGI ACHIEVED', w / 2, 178, w - 60);
+        g.fillStyle = '#ffffff'; g.font = `64px ${SANS}`; paintLabel(g, '(INTERNALLY)', w / 2, 302, w - 80);
       } else {
-        g.fillStyle = '#ffd23c'; g.font = `bold 158px ${MONO}`; g.fillText(rem === 1 ? 'AGI IN 1 LAP' : `AGI IN ${rem} LAPS`, w / 2, 208, w - 60);
+        g.fillStyle = '#ffd23c'; g.font = `bold 158px ${MONO}`; paintLabel(g, rem === 1 ? 'AGI IN 1 LAP' : 'AGI IN {count} LAPS', w / 2, 208, w - 60, { count: rem });
       }
     });
     drawBench(2);
@@ -789,6 +791,8 @@ function makeAtlas(THREE, group, S = 2048) {
 
 /** Fit text to a width, in up to two lines; draws centred at (cx, cy). */
 function fitText(g, text, cx, cy, maxW, size, font, fill, { lines = 2, maxH = 0 } = {}) {
+  const localized = translatedSign(g, text, cx, cy, maxW, maxH, size, font, lines, fill, null, 0);
+  if (localized !== null) return localized;
   const words = text.split(' '); let ls = [text];
   g.font = `${size}px ${font}`;
   if (lines > 1 && g.measureText(text).width > maxW && words.length > 1) {
@@ -821,7 +825,8 @@ function tokenRoad(THREE, view, anim) {
   const mat = view.trackMesh?.userData?.mats?.road_glass;
   if (!mat) return { setAlert() {} };
   const tex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
-  const TOKENS = ['▁the', '▁race', '▁is', '▁AGI', '▁soon', '▁trust', '▁me', '▁bro', '▁scale', '▁is', '▁all', '▁you', '▁need', '▁as', '▁an', '▁AI', '▁I', '▁win', '<eos>', '▁buy', '▁GPUs', '▁vibes'];
+  const TOKENS = ['the race is AGI soon', 'trust me bro', 'scale is all you need', 'as an AI I win', '<eos>', 'buy GPUs vibes']
+    .flatMap(phrase => phrase === '<eos>' ? [phrase] : translate(phrase).split(' ').map(word => '▁' + word));
   const lanes = (g, w, h, col, a) => { g.globalAlpha = a; g.fillStyle = col; for (const u of [1 / 3, 2 / 3]) for (let k = 0; k < 2; k++) g.fillRect(w * u - 4, k * h / 2, 8, h * 0.22); g.globalAlpha = 1; };
   const hex = (g, w, h, col, a) => {
     g.globalAlpha = a; g.strokeStyle = col; g.lineWidth = 2; const R = 32, dx = R * 1.732;
@@ -979,7 +984,7 @@ function countdownBoard(ctx, fixed, i0, at, facing) {
     let big;
     if (fresh || e === 0) big = '2 YEARS';
     else if (left <= 0) big = 'ANY MINUTE NOW';
-    else { const y = Math.floor(left / YEAR), d = Math.floor((left % YEAR) / 86400), s = Math.floor(left % 86400); big = `${y}Y ${d}D ${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+    else { const y = Math.floor(left / YEAR), d = Math.floor((left % YEAR) / 86400), s = Math.floor(left % 86400); big = translate('{years}Y {days}D {time}', { years: y, days: d, time: `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` }); }
     tick += dt;
     const key = big + revised + (fresh ? 'f' : '');
     if (key === shown || tick < 0.08) return;
@@ -988,15 +993,15 @@ function countdownBoard(ctx, fixed, i0, at, facing) {
       g.fillStyle = '#07060f'; g.fillRect(0, 0, w, h);
       g.strokeStyle = '#ff5cc8'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#35e0ff'; g.font = `68px ${FONT}`; g.fillText('AGI ARRIVES IN', w / 2, 62, w - 60);
-      g.fillStyle = fresh ? '#ff5cc8' : big === 'ANY MINUTE NOW' ? '#ff9a3c' : '#ffd23c'; g.font = `bold 118px ${MONO}`; g.fillText(big, w / 2, 170, w - 50);
-      g.fillStyle = '#ffffff'; g.font = `40px ${SANS}`; g.fillText(fresh ? '(ESTIMATE REVISED)' : `ESTIMATE REVISED ${revised} TIMES`, w / 2, 270, w - 80);
+      g.fillStyle = '#35e0ff'; g.font = `68px ${FONT}`; paintLabel(g, 'AGI ARRIVES IN', w / 2, 62, w - 60);
+      g.fillStyle = fresh ? '#ff5cc8' : big === 'ANY MINUTE NOW' ? '#ff9a3c' : '#ffd23c'; g.font = `bold 118px ${MONO}`; paintLabel(g, big, w / 2, 170, w - 50);
+      g.fillStyle = '#ffffff'; g.font = `40px ${SANS}`; paintLabel(g, fresh ? '(ESTIMATE REVISED)' : 'ESTIMATE REVISED {count} TIMES', w / 2, 270, w - 80, { count: revised });
     });
     beam.draw((g, w, h) => {
       g.fillStyle = '#1d2030'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#ffffff' : '#12142b'; g.fillRect(i * 13, j * 13, 13, 13); g.fillRect(w - 208 + i * 13, h - 26 + j * 13, 13, 13); }
-      g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = '#35e0ff'; g.font = `96px ${FONT}`; g.fillText('AGI IN:', w * 0.42, h / 2 + 6);
-      g.textAlign = 'left'; g.fillStyle = fresh ? '#ff5cc8' : '#ffd23c'; g.font = `bold 112px ${MONO}`; g.fillText(big, w * 0.44, h / 2 + 4, w * 0.53);
+      g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = '#35e0ff'; g.font = `96px ${FONT}`; paintLabel(g, 'AGI IN:', w * 0.42, h / 2 + 6, w * 0.39);
+      g.textAlign = 'left'; g.fillStyle = fresh ? '#ff5cc8' : '#ffd23c'; g.font = `bold 112px ${MONO}`; paintLabel(g, big, w * 0.44, h / 2 + 4, w * 0.53);
     });
     void tr;
   };
@@ -1056,9 +1061,9 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
     const drawCounter = () => counter.draw((g, w, h) => {
       g.fillStyle = '#07060f'; g.fillRect(0, 0, w, h);
       g.textBaseline = 'middle'; g.font = `44px ${SANS}`;
-      g.textAlign = 'left'; g.fillStyle = '#35e0ff'; g.fillText('PAPERCLIPS MADE', 30, 42);
-      g.textAlign = 'right'; g.fillStyle = '#ff5cc8'; g.fillText('DEMAND: 0', w - 30, 42);
-      g.textAlign = 'center'; g.fillStyle = '#ffd23c'; g.font = `bold 112px ${MONO}`; g.fillText(Math.floor(made).toLocaleString('en-US'), w / 2, 136, w - 40);
+      g.textAlign = 'left'; g.fillStyle = '#35e0ff'; paintLabel(g, 'PAPERCLIPS MADE', 30, 42, w * 0.6 - 36);
+      g.textAlign = 'right'; g.fillStyle = '#ff5cc8'; paintLabel(g, 'DEMAND: 0', w - 30, 42, w * 0.4 - 36);
+      g.textAlign = 'center'; g.fillStyle = '#ffd23c'; g.font = `bold 112px ${MONO}`; g.fillText(Math.floor(made).toLocaleString(locale), w / 2, 136, w - 40);
     });
     drawCounter();
     // the tractor beam reaching out of the intake
@@ -1174,8 +1179,8 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
       const w = 1024, h = 440; g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#4a8af4'; g.fillRect(16, 16, w - 32, 150);
       g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'middle';
-      g.font = `40px ${SANS}`; g.fillText('SELECT ALL SQUARES WITH', 44, 58, w - 80);
-      g.font = `84px ${FONT}`; g.fillText('A KART', 44, 128, w - 80);
+      g.font = `40px ${SANS}`; paintLabel(g, 'SELECT ALL SQUARES WITH', 44, 58, w - 80);
+      g.font = `84px ${FONT}`; paintLabel(g, 'A KART', 44, 128, w - 80);
       const kart = [1, 4, 6];
       for (let k = 0; k < 8; k++) {
         const tx = 16 + (k % 4) * 248, ty = 176 + Math.floor(k / 4) * 124, tw = 240, th = 116;
@@ -1190,7 +1195,7 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
     const r2 = atlas.add(1024, 120, g => {
       const w = 1024, h = 120; g.fillStyle = '#f4f4f8'; g.fillRect(0, 0, w, h);
       g.strokeStyle = '#12142b'; g.lineWidth = 8; g.strokeRect(40, 22, 76, 76);
-      g.fillStyle = '#12142b'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `64px ${SANS}`; g.fillText("I'M NOT A ROBOT", 150, 62, w - 190);
+      g.fillStyle = '#12142b'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `64px ${SANS}`; paintLabel(g, "I'M NOT A ROBOT", 150, 62, w - 190);
     });
     const c2 = at(i, (hl - hr) / 2, UP - PH / 2 - 1.8); atlas.place(r2, [c2.x, c2.y, c2.z], yaw, 10, 1.17); backer(fixed, [c2.x, c2.y, c2.z], yaw, 10, 1.17);
     // the back of the gate, for anyone looking back: they passed

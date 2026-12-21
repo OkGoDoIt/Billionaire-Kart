@@ -6,6 +6,8 @@
    (half of it per lap). On the last lap the bed is dry and you can cut straight
    across it. Then a switchback run back down past the transformer yard. Two gas plants belch
    smoke over the skyline so the whole thing can stay online. */
+import { t as translate, locale } from '../i18n/index.js';
+import { translatedSign, paintLabel } from '../render/sign-text.js';
 import { fbm, smoothstep, clamp, lerp, makeRng } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
@@ -451,6 +453,8 @@ function makeAtlas(THREE, group, S = 2048, cutout = false) {   // cutout: for pa
 
 /** Fit text to a width, in up to two lines; draws centred at (cx, cy). */
 function fitText(g, text, cx, cy, maxW, size, font, fill, { lines = 2, stroke = null, lw = 0 } = {}) {
+  const localized = translatedSign(g, text, cx, cy, maxW, Infinity, size, font, lines, fill, stroke, lw);
+  if (localized !== null) return localized;
   const words = text.split(' '); let ls = [text];
   g.font = `${size}px ${font}`;
   if (lines > 1 && g.measureText(text).width > maxW && words.length > 1) {
@@ -957,7 +961,7 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
   const jokeIds = rowJokes.map(t => atlas.add(512, 80, signDraw(t, { bg: '#20242c', fg: '#ffd34d', font: SANS, size: 40, lines: 1 })));
   let jokeK = 0;
   for (const l of labels) {
-    if (!labelIds.has(l.pair)) labelIds.set(l.pair, atlas.add(256, 80, signDraw('ROW ' + rowName(l.pair), { bg: '#1f6bff', fg: '#ffffff', font: SANS, size: 54, lines: 1 })));
+    if (!labelIds.has(l.pair)) labelIds.set(l.pair, atlas.add(256, 80, signDraw(translate('ROW {row}', { row: rowName(l.pair) }), { bg: '#1f6bff', fg: '#ffffff', font: SANS, size: 54, lines: 1 })));
     atlas.place(labelIds.get(l.pair), [l.x, FY + HR + 0.42, l.z], l.yaw, 2.2, 0.68);
     // a taped-on joke label at driver height on the containment door itself
     atlas.place(jokeIds[jokeK++ % jokeIds.length], [l.x + Math.sign(l.yaw) * 0.1, FY + 1.5, l.z], l.yaw, 2.4, 0.38);
@@ -1199,9 +1203,9 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
       tick = 0; shownGal = Math.floor(gal / 1000);
       counter.draw((g, w, h) => {
         g.fillStyle = '#07090c'; g.fillRect(0, 0, w, h);
-        g.fillStyle = '#ffb020'; g.font = `bold 40px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('WATER GULPED', 28, 40);
-        g.textAlign = 'right'; g.fillStyle = lake.pct < 30 ? '#ff3b30' : '#38ff74'; g.fillText(`LAKE ${lake.pct}%`, w - 28, 40);
-        g.textAlign = 'center'; g.fillStyle = '#ffd23c'; g.font = `bold 104px ${MONO}`; g.fillText(Math.floor(gal).toLocaleString('en-US') + ' GAL', w / 2, 128, w - 40);
+        g.fillStyle = '#ffb020'; g.font = `bold 40px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'; paintLabel(g, 'WATER GULPED', 28, 40, w * 0.55 - 36);
+        g.textAlign = 'right'; g.fillStyle = lake.pct < 30 ? '#ff3b30' : '#38ff74'; paintLabel(g, 'LAKE {percent}%', w - 28, 40, w * 0.45 - 36, { percent: lake.pct });
+        g.textAlign = 'center'; g.fillStyle = '#ffd23c'; g.font = `bold 104px ${MONO}`; paintLabel(g, '{amount} GAL', w / 2, 128, w - 40, { amount: Math.floor(gal).toLocaleString(locale) });
       });
     }
     if (view.fx.count(5, dt)) view.fx.add.emit({ x: drip.x + (Math.random() - 0.5) * 0.1, y: drip.y, z: drip.z + (Math.random() - 0.5) * 0.1, vx: 0, vy: -1, vz: 0, color: [0.45, 0.65, 0.95], size: 0.14, life: 0.55, gravity: 16, alpha: 0.9 });
@@ -1211,21 +1215,21 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
     statT += dt;
     if (statusWall && statT > 0.9) {
       statT = 0;
-      const deg = Math.floor(time / 6) % 4, rows = [['GPU CLUSTER A', 'OK'], ['GPU CLUSTER B', 'OK'], ['COOLING', 'OK'], ['NETWORK', 'OK'], ['POWER', 'OK'], ['THE LAKE', lake.pct + '% FULL'], ['ON-CALL HUMAN', 'MISSING']];
+      const deg = Math.floor(time / 6) % 4, rows = [['GPU CLUSTER A', 'OK'], ['GPU CLUSTER B', 'OK'], ['COOLING', 'OK'], ['NETWORK', 'OK'], ['POWER', 'OK'], ['THE LAKE', '{percent}% FULL'], ['ON-CALL HUMAN', 'MISSING']];
       rows[deg][1] = 'DEGRADED';
       statusWall.draw((g, w, h) => {
         g.fillStyle = '#05080a'; g.fillRect(0, 0, w, h);
         g.textBaseline = 'middle';
-        g.fillStyle = '#ffb020'; g.font = `bold 37px ${MONO}`; g.textAlign = 'left'; g.fillText('WHO RUNS THIS?', 30, 34);
+        g.fillStyle = '#ffb020'; g.font = `bold 37px ${MONO}`; g.textAlign = 'left'; paintLabel(g, 'WHO RUNS THIS?', 30, 34, w - 90);
         if (Math.floor(time * 1.4) % 2) { g.fillStyle = '#ff3b30'; g.beginPath(); g.arc(w - 42, 34, 11, 0, 7); g.fill(); }
         g.font = `bold 30px ${MONO}`;
         rows.forEach(([name, st], r) => {
           const y = 74 + r * 24;
-          g.textAlign = 'left'; g.fillStyle = '#9fb4c8'; g.fillText(name, 30, y);
+          g.textAlign = 'left'; g.fillStyle = '#9fb4c8'; paintLabel(g, name, 30, y, w * 0.57 - 38);
           g.textAlign = 'right'; g.fillStyle = st === 'OK' ? '#38ff74' : st === 'DEGRADED' ? '#ffb020' : name === 'THE LAKE' ? (lake.pct > 50 ? '#38ff74' : lake.pct > 25 ? '#ffb020' : '#ff3b30') : '#ff3b30';
-          g.fillText(st, w - 30, y);
+          paintLabel(g, st, w - 30, y, w * 0.43 - 38, { percent: lake.pct });
         });
-        g.textAlign = 'left'; g.fillStyle = '#5a6a78'; g.font = `24px ${MONO}`; g.fillText('ON-CALL: THE MODEL (IT IS ASLEEP)', 30, h - 14);
+        g.textAlign = 'left'; g.fillStyle = '#5a6a78'; g.font = `24px ${MONO}`; paintLabel(g, 'ON-CALL: THE MODEL (IT IS ASLEEP)', 30, h - 14, w - 60);
       });
     }
   };
@@ -1506,7 +1510,7 @@ const HALL_EXTRAS = {
           shown = si; const [t, c] = SLIDES[si];
           screen.draw((g, w, h) => {
             const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#1a0f2e'); gr.addColorStop(1, '#3a0f3a'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-            g.fillStyle = '#ff3dbb'; g.font = `bold 34px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('DEEPTHIRST DEVDAY · LIVE', 30, 36);
+            g.fillStyle = '#ff3dbb'; g.font = `bold 34px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'; paintLabel(g, 'DEEPTHIRST DEVDAY · LIVE', 30, 36, w - 60);
             fitText(g, t, w / 2, h * 0.58, w - 80, 130, FONT, c, { lines: 1 });
           });
         }
@@ -1621,10 +1625,10 @@ const HALL_EXTRAS = {
           shown = gi; const [q, a, pc] = GUESS[gi];
           screen.draw((g, w, h) => {
             g.fillStyle = '#04070b'; g.fillRect(0, 0, w, h);
-            g.fillStyle = '#3dc8ff'; g.font = `bold 40px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('INFERENCE IN PROGRESS', 34, 46);
+            g.fillStyle = '#3dc8ff'; g.font = `bold 40px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'; paintLabel(g, 'INFERENCE IN PROGRESS', 34, 46, w - 68);
             fitText(g, q, w / 2, 148, w - 60, 100, SANS, '#ffffff', { lines: 1 });
             fitText(g, a, w / 2, 268, w - 80, 136, SANS, a === 'YES' || a === 'US' ? '#38ff74' : '#ffb020', { lines: 1 });
-            g.fillStyle = '#5a6a78'; g.font = `bold 32px ${MONO}`; g.textAlign = 'right'; g.fillText(`CONFIDENCE ${pc}%`, w - 34, h - 30);
+            g.fillStyle = '#5a6a78'; g.font = `bold 32px ${MONO}`; g.textAlign = 'right'; paintLabel(g, 'CONFIDENCE {percent}%', w - 34, h - 30, w - 68, { percent: pc });
           });
         }
       },
@@ -2090,11 +2094,11 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
       gauge.draw((g, w, h) => {
         g.fillStyle = '#07090c'; g.fillRect(0, 0, w, h);
         const col = st.pct > 60 ? '#38ff74' : st.pct > 25 ? '#ffb020' : '#ff3b30';
-        g.fillStyle = '#7fd0ff'; g.font = `bold 46px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('RESERVOIR', w / 2, 46);
+        g.fillStyle = '#7fd0ff'; g.font = `bold 46px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; paintLabel(g, 'RESERVOIR', w / 2, 46, w - 60);
         g.fillStyle = col; g.font = `bold 150px ${MONO}`; g.fillText(st.pct + '%', w / 2, 158);
         g.strokeStyle = '#3a414c'; g.lineWidth = 6; g.strokeRect(60, 240, w - 120, 48);
         g.fillStyle = col; g.fillRect(66, 246, (w - 132) * st.pct / 100, 36);
-        g.fillStyle = '#ffd23c'; g.font = `bold 34px ${MONO}`; g.fillText('THANK YOU FOR YOUR WATER', w / 2, 336, w - 40);
+        g.fillStyle = '#ffd23c'; g.font = `bold 34px ${MONO}`; paintLabel(g, 'THANK YOU FOR YOUR WATER', w / 2, 336, w - 40);
       });
     }
   }

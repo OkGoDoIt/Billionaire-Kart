@@ -4,6 +4,7 @@
    and the laser gate obstacle.
    Each builder returns a THREE.Group (or Mesh). Nothing here touches the DOM at
    import time; canvas textures are only made when a builder runs. */
+import { t as translate } from '../i18n/index.js';
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, torus, cone, capsule, lathe, tube, glow, plastic, MAT } from './build.js';
 import { canvasTex, loadTexture } from '../render/textures.js';
@@ -360,10 +361,11 @@ export function dysonSphere({ R = 240, panels = 460, fill = 0.62, text = 'MINIMU
   grp.add(rings.build({ ring: ringM }, { cast: false }));
   const band = canvasTex(4096, 256, (g, w, h) => {
     g.fillStyle = '#12142b'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd23c'; g.fillRect(0, 10, w, 10); g.fillRect(0, h - 20, w, 10);
+    const label = translate(text);
     let fs = 190; const font = () => { g.font = `${fs}px "Luckiest Guy", "Arial Black", sans-serif`; }; font();
-    while (g.measureText(text).width > w * 0.42 && fs > 40) { fs -= 6; font(); }
+    while (g.measureText(label).width > w * 0.42 && fs > 6) { fs -= 6; font(); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (let k = 0; k < 2; k++) { g.fillStyle = '#ffd23c'; g.fillText(text, w * (0.25 + k * 0.5), h / 2 + 8); g.fillStyle = '#ff5cc8'; g.beginPath(); g.arc(w * (0.5 + k * 0.5) - (k ? 30 : 0), h / 2, 22, 0, 7); g.fill(); }
+    for (let k = 0; k < 2; k++) { g.fillStyle = '#ffd23c'; g.fillText(label, w * (0.25 + k * 0.5), h / 2 + 8); g.fillStyle = '#ff5cc8'; g.beginPath(); g.arc(w * (0.5 + k * 0.5) - (k ? 30 : 0), h / 2, 22, 0, 7); g.fill(); }
   }, { repeat: true, aniso: 4 });
   const bm = new THREE.MeshBasicMaterial({ map: band, side: THREE.FrontSide, fog: false });
   const bandMesh = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.06, R * 1.06, R * 0.24, 128, 1, true), bm); grp.add(bandMesh);
@@ -551,7 +553,8 @@ function plateTex(lines, bg, fg) {
   return plateCache[key] || (plateCache[key] = canvasTex(256, 96, (g, w, h) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-    lines.forEach((l, k) => {
+    lines.forEach((source, k) => {
+      const l = translate(source);
       let s = k ? 26 : 44; g.font = `${s}px "Arial Black", sans-serif`;
       const wide = g.measureText(l).width; if (wide > w - 22) { s = Math.floor(s * (w - 22) / wide); g.font = `${s}px "Arial Black", sans-serif`; }   // shrink to fit, never squash
       g.fillText(l, w / 2, lines.length > 1 ? (k ? h * 0.74 : h * 0.36) : h / 2);

@@ -2,6 +2,8 @@
    furniture, tiki torches, and the crab and treasure obstacles. Each builder
    returns a THREE.Group sitting on y = 0, facing +Z, built from a few merged
    meshes. Canvas textures are only made when a builder runs (browser only). */
+import { t as translate } from '../i18n/index.js';
+import { translatedSign } from '../render/sign-text.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT } from './build.js';
@@ -36,11 +38,12 @@ export function listingBalloon() {
 }
 
 /** A painted name board as a texture: text centred on a coloured ground. */
-function nameTex(text, { w = 512, h = 128, bg = '#f6f4ef', fg = '#14213d', stroke = null, size = 84 } = {}) {
+function nameTex(source, { w = 512, h = 128, bg = '#f6f4ef', fg = '#14213d', stroke = null, size = 84 } = {}) {
   return canvasTex(w, h, (g, W, H) => {
+    const text = translate(source);
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     let s = size; g.font = `${s}px ${FONT}`;
-    while (g.measureText(text).width > W - 40 && s > 18) { s -= 4; g.font = `${s}px ${FONT}`; }
+    while (g.measureText(text).width > W - 40 && s > 4) { s -= 4; g.font = `${s}px ${FONT}`; }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     if (stroke) { g.lineWidth = 8; g.strokeStyle = stroke; g.strokeText(text, W / 2, H / 2 + 4); }
     g.fillStyle = fg; g.fillText(text, W / 2, H / 2 + 4);
@@ -545,6 +548,8 @@ export function makeAtlas(group, S = 2048, { emissive = 0.3, cutout = false } = 
 export const SIGN_FONT = FONT, SANS = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 /** Fit text to a width, in up to `lines` lines; draws centred at (cx, cy). */
 export function fitText(g, text, cx, cy, maxW, size, font, fill, { lines = 2, stroke = null, lw = 0, maxH = Infinity } = {}) {
+  const localized = translatedSign(g, text, cx, cy, maxW, maxH, size, font, lines, fill, stroke, lw);
+  if (localized !== null) return localized;
   const words = text.split(' '); let ls = [text];
   g.font = `${size}px ${font}`;
   if (lines > 1 && g.measureText(text).width > maxW && words.length > 1) {

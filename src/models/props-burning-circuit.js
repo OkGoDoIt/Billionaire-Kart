@@ -2,6 +2,8 @@
    tents, trailers, neon art, string lights, art cars, and dust devils.
    Each builder returns a THREE.Group on y = 0, facing +Z, made of a few merged
    meshes. Nothing here touches the DOM at import time. */
+import { t as translate } from '../i18n/index.js';
+import { translatedSign } from '../render/sign-text.js';
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT, isShared } from './build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -358,11 +360,12 @@ export function stringLights(points, { sag = 1.1, every = 1.6, colors = [0xffd28
 
 /* ---------- obstacle models ---------- */
 /** A roof placard for an art car: one word or two on a lit board, both faces. */
-function roofSign(text, bg, fg, w = 2.6, h = 0.9, y = 3.9) {
+function roofSign(source, bg, fg, w = 2.6, h = 0.9, y = 3.9) {
   const tex = canvasTex(512, 176, (g, cw, ch) => {
     g.fillStyle = bg; g.fillRect(0, 0, cw, ch); g.strokeStyle = fg; g.lineWidth = 10; g.strokeRect(8, 8, cw - 16, ch - 16);
     g.font = '108px "Luckiest Guy", "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
-    let s = 108; while (g.measureText(text).width > cw - 50 && s > 30) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
+    const text = translate(source);
+    let s = 108; while (g.measureText(text).width > cw - 50 && s > 4) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
     g.fillText(text, cw / 2, ch / 2 + 6);
   }, { repeat: false, aniso: 4 });
   const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.6 });
@@ -444,6 +447,8 @@ export const FONT = '"Luckiest Guy", "Arial Black", sans-serif', SANS = '"Arial 
 
 /** Fit text to a width in up to `lines` lines; draws centred at (cx, cy). */
 export function fitText(g, text, cx, cy, maxW, size, font, fill, { lines = 2, stroke = null, lw = 0, maxH = 1e9 } = {}) {
+  const localized = translatedSign(g, text, cx, cy, maxW, maxH, size, font, lines, fill, stroke, lw);
+  if (localized !== null) return localized;
   const words = text.split(' '); let ls = [text];
   g.font = `${size}px ${font}`;
   if (lines > 1 && g.measureText(text).width > maxW && words.length > 1) {

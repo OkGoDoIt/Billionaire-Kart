@@ -14,11 +14,8 @@ const guides = [
   { id: 'tv', name: 'TV', hint: 'AirPlay or Google Cast', color: '#ff7190', sub: 'Connect your screen', action: 'Play on' },
 ];
 
-const apple = '<image x="10" y="3" width="45" height="55" href="assets/logos/cook.png" style="filter:brightness(0) invert(1)"/>';
 const marks = {
-  mac: apple,
   windows: '<path d="M6 6h24v24H6zm28 0h24v24H34zM6 34h24v24H6zm28 0h24v24H34z"/>',
-  ios: apple,
   android: '<path d="M3 48a29 29 0 0 1 58 0Z"/><path d="m11 9 9 15M53 9 44 24" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><g fill="#10192e"><circle cx="19" cy="36" r="3"/><circle cx="45" cy="36" r="3"/></g>',
   linux: '<path fill="#0a1020" stroke="#fff" stroke-width="2.5" d="M17 19Q17 3 32 3t15 17c0 10 11 13 11 25 0 9-12 14-26 14S5 55 6 45c1-10 12-17 11-26Z"/><g fill="#fff"><ellipse cx="32" cy="39" rx="16" ry="17"/><ellipse cx="26" cy="19" rx="5" ry="7"/><ellipse cx="38" cy="19" rx="5" ry="7"/></g><g fill="#111327"><circle cx="27" cy="20" r="2.5"/><circle cx="37" cy="20" r="2.5"/></g><path d="M21 25q11-10 22 0l-11 6zM8 47q4-4 8-1l9 10q4 9-20 2l-1-6zM56 47q-4-4-8-1l-9 10q-4 9 20 2l1-6z"/>',
   steam: '<path d="M25 4a28 28 0 0 1 0 56V49a17 17 0 0 0 0-34Z"/><circle cx="25" cy="32" r="13" fill="#fff"/>',
@@ -26,7 +23,9 @@ const marks = {
 };
 
 function platformButton(g) {
-  const icon = `<svg class="platform-icon" viewBox="0 0 64 64" aria-hidden="true" color="${g.color || 'white'}" fill="currentColor">${marks[g.id]}</svg>`;
+  const icon = g.id === 'mac' || g.id === 'ios'
+    ? '<i class="platform-icon apple" aria-hidden="true"></i>'
+    : `<svg class="platform-icon" viewBox="0 0 64 64" aria-hidden="true" color="${g.color}" fill="currentColor">${marks[g.id]}</svg>`;
   const next = '<svg class="next" width="20" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 7 7-7 7"/></svg>';
   return `<a class="btn" data-store="${g.id}" data-sub="${g.sub}"${g.action ? ` data-action="${g.action}"` : ''} href="${g.url || 'download/' + g.id + '/'}">${icon}<span><b>${g.name}</b><small>${g.hint || g.sub}</small></span>${next}</a>`;
 }

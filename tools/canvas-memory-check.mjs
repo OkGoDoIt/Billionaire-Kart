@@ -7,6 +7,8 @@ import { batchKart } from '../src/render/kartbatch.js';
 import { KartView } from '../src/render/kartview.js';
 import { RaceView } from '../src/render/raceview.js';
 import { Particles } from '../src/render/particles.js';
+import { Sky } from '../src/render/sky.js';
+import { makeChevronMaterial } from '../src/track/trackmesh.js';
 
 globalThis.HTMLCanvasElement = class {
   width = 256;
@@ -107,6 +109,19 @@ for (const mode of ['reject', 'throw', 'ok']) {
   frame(0.1, 2); frame(0.2, 1); frame(1, 0);
   fx.add.emit({ x: 3, y: 0, z: 0 });
   frame(0.1, 1);
+
+  // Renderer shader caches hold the materials and their uniform textures until disposal.
+  const sky = new Sky(), pad = makeChevronMaterial();
+  const materials = [...scene.children.map(o => o.material), pad, sky.mesh.material];
+  const released = [];
+  for (const m of materials) m.addEventListener('dispose', () => released.push(m));
+  scene.add(new Mesh(undefined, pad), new Mesh(undefined, pad));
+  const gfx = { scene: new Scene(), setViews() {}, q: { shadow: 0 }, post: {}, setShadows() {} };
+  const view = Object.assign(Object.create(RaceView.prototype), { root: scene, gfx, owned: [], karts: [] });
+  await view.dispose();
+  sky.dispose();
+  assert.equal(released.length, materials.length, 'release each race shader exactly once');
+  assert.ok(materials.every(m => released.includes(m)), 'release sky, track, and particle shaders');
 }
 // Two karts taking the same line, as with online rivals about 100 ms apart at full speed.
 {

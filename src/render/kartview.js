@@ -413,7 +413,8 @@ export class KartView {
           const up = 2.5 + Math.random() * (3 + tier * 1.8), side = (Math.random() - 0.5) * (4 + tier * 1.5);
           (tier ? fx.glint : fx.add).emit({ x: w.x, y: w.y + 0.05, z: w.z, vx: -sy * sp * 0.25 + side * cy + cy * k.driftDir * 3, vy: up, vz: -cy * sp * 0.25 - side * sy - sy * k.driftDir * 3, color: tier ? core : sparkCol, color2: sparkCol, size: tier ? 0.2 + tier * 0.06 : 0.1, life: 0.2 + tier * 0.05 + Math.random() * 0.1, gravity: 16, drag: 1.4, alpha: 1.4, spin: (Math.random() - 0.5) * 20 });
         }
-        if (fx.count(26, dt)) fx.dust(w.x, w.y + 0.1, w.z, -sy * 2, 0.8, -cy * 2, [0.85, 0.85, 0.88], 0.7, 0.55, 0.28);
+        // Lift the puff as it expands so the road doesn't cut a flat edge across it.
+        if (fx.count(26, dt)) fx.dust(w.x, w.y + 0.27, w.z, -sy * 2, 1.65, -cy * 2, [0.85, 0.85, 0.88], 0.7, 0.55, 0.28);
       }
     }
     // drift flares: grow a size with each tier, flicker, and swell on the tier change; dull grey while the charge pauses

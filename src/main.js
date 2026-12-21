@@ -12,6 +12,7 @@ import { App, FEATURED_TRACKS } from './game/app.js';
 import { quickGrid } from './game/guide-race.js';
 import { RaceSession } from './game/session.js';
 import { preloadFaces } from './models/driver.js';
+import { fontsReady } from './render/fonts.js';
 import { buildKart } from './models/kart.js';
 import { RACERS, RACER_BY_ID } from './content/racers.js';
 import { TRACKS, loadTrack, trackReady } from './content/tracks.js';
@@ -81,8 +82,7 @@ const firstTrack = quick ? race.id : q.get('track') || (toTitle && FEATURED_TRAC
 const rng = makeRng(Date.now() & 0xffff);
 const firstGrid = quick ? quickGrid(race.id, rng, racer?.id) : toTitle ? rng.shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
-  document.fonts.load('40px "Luckiest Guy"').catch(() => {}),
-  document.fonts.load('600 20px "Fredoka"').catch(() => {}),
+  fontsReady,
   preloadFaces(firstGrid),
   loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
 ]);

@@ -236,9 +236,16 @@ export class Hud {
   /** A one-line tick at the coin pill saying what the last coin change did to top speed:
       gold and bigger for the coin that maxes the bonus, red for coins a hit shook loose. */
   coinPop(text, cls, ms) {
-    const p = this.$.coinPop; p.textContent = text; p.className = 'hud-coin-pop ' + cls;
+    const p = this.$.coinPop;
+    clearTimeout(this._ct); p.classList.remove('show');
+    // Touch puts the item card below the coins. Use a free feed line without evicting a race alert.
+    if (this.kart.item && this.root.classList.contains('hud-touch')) {
+      if (this.$.feed.childElementCount < 2) this.feed(`<b class="${cls}">${text}</b>`, ms);
+      return;
+    }
+    p.textContent = text; p.className = 'hud-coin-pop ' + cls;
     void p.offsetWidth; p.classList.add('show');
-    clearTimeout(this._ct); this._ct = setTimeout(() => p.classList.remove('show'), ms);
+    this._ct = setTimeout(() => p.classList.remove('show'), ms);
   }
 
   /** Kart events the HUD reacts to. */

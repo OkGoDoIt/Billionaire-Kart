@@ -722,7 +722,6 @@
     "quiz/bezos/index.html"
   ],
   "Bezos’s kart": [
-    "home.html",
     "quiz/bezos/index.html"
   ],
   "Bill": [
@@ -838,7 +837,6 @@
     "quiz/bill/index.html"
   ],
   "Bill’s kart": [
-    "home.html",
     "quiz/bill/index.html"
   ],
   "Biodome resident • View limit reached": [
@@ -1311,7 +1309,6 @@
     "quiz/cook/index.html"
   ],
   "Cook’s kart": [
-    "home.html",
     "quiz/cook/index.html"
   ],
   "Copied!": [
@@ -1428,7 +1425,6 @@
     "quiz/dario/index.html"
   ],
   "Dario’s kart": [
-    "home.html",
     "quiz/dario/index.html"
   ],
   "Data Leak": [
@@ -1501,7 +1497,6 @@
     "quiz/demis/index.html"
   ],
   "Demis’s kart": [
-    "home.html",
     "quiz/demis/index.html"
   ],
   "Department of{br1}Motor Ventures": [
@@ -1706,7 +1701,6 @@
     "quiz/ellison/index.html"
   ],
   "Ellison’s kart": [
-    "home.html",
     "quiz/ellison/index.html"
   ],
   "Elon": [
@@ -1717,7 +1711,6 @@
     "quiz/elon/index.html"
   ],
   "Elon’s kart": [
-    "home.html",
     "quiz/elon/index.html"
   ],
   "Employee of the month! Finance has suspended your account.": [
@@ -2183,7 +2176,6 @@
     "quiz/holmes/index.html"
   ],
   "Holmes’s kart": [
-    "home.html",
     "quiz/holmes/index.html"
   ],
   "Home": [
@@ -2685,7 +2677,6 @@
     "quiz/jensen/index.html"
   ],
   "Jensen’s kart": [
-    "home.html",
     "quiz/jensen/index.html"
   ],
   "Job creation credit": [
@@ -2803,7 +2794,6 @@
     "quiz/larrysergey/index.html"
   ],
   "Larry & Sergey’s kart": [
-    "home.html",
     "quiz/larrysergey/index.html"
   ],
   "Last seen · Just now": [
@@ -3128,7 +3118,6 @@
     "quiz/murdoch/index.html"
   ],
   "Murdoch’s kart": [
-    "home.html",
     "quiz/murdoch/index.html"
   ],
   "My AI swore there was a bridge.": [
@@ -3448,43 +3437,7 @@
   "Open living": [
     "tracks/mars-colony/index.html"
   ],
-  "Open the Apple Park guide": [
-    "home.html"
-  ],
-  "Open the Bliss Hills guide": [
-    "home.html"
-  ],
-  "Open the Boring Tunnel GP guide": [
-    "home.html"
-  ],
-  "Open the Burning Circuit guide": [
-    "home.html"
-  ],
-  "Open the Capitol Hill Climb guide": [
-    "home.html"
-  ],
-  "Open the Crypto Cove guide": [
-    "home.html"
-  ],
-  "Open the Datacenter Dash guide": [
-    "home.html"
-  ],
-  "Open the Davos Circuit guide": [
-    "home.html"
-  ],
-  "Open the International Waters guide": [
-    "home.html"
-  ],
-  "Open the Mars Colony guide": [
-    "home.html"
-  ],
-  "Open the Silicon Valley Circuit guide": [
-    "home.html"
-  ],
-  "Open the Singularity Speedway guide": [
-    "home.html"
-  ],
-  "Open the WeWork Memorial guide": [
+  "Open the {track} guide": [
     "home.html"
   ],
   "Open ticket #404 · Cubicle floor": [
@@ -3657,49 +3610,13 @@
     "tracks/bliss-hills/index.html",
     "tracks/pit-wall.txt"
   ],
-  "Play a film of Apple Park": [
-    "home.html"
-  ],
-  "Play a film of Bliss Hills": [
-    "home.html"
-  ],
-  "Play a film of Boring Tunnel GP": [
-    "home.html"
-  ],
-  "Play a film of Burning Circuit": [
-    "home.html"
-  ],
-  "Play a film of Capitol Hill Climb": [
-    "home.html"
-  ],
-  "Play a film of Crypto Cove": [
-    "home.html"
-  ],
-  "Play a film of Datacenter Dash": [
-    "home.html"
-  ],
-  "Play a film of Davos Circuit": [
-    "home.html"
-  ],
-  "Play a film of International Waters": [
-    "home.html"
-  ],
-  "Play a film of Mars Colony": [
-    "home.html"
-  ],
-  "Play a film of Silicon Valley Circuit": [
-    "home.html"
-  ],
-  "Play a film of Singularity Speedway": [
-    "home.html"
-  ],
-  "Play a film of WeWork Memorial": [
-    "home.html"
-  ],
   "Play a film of a race": [
     "home.html"
   ],
   "Play a film of four players on one screen": [
+    "home.html"
+  ],
+  "Play a film of {track}": [
     "home.html"
   ],
   "Play flyby": [
@@ -3956,68 +3873,35 @@
   "RELEASE DECISION": [
     "tracks/singularity-speedway/model-card.txt"
   ],
-  "Race Apple Park": [
-    "home.html"
-  ],
   "Race Apple Park now": [
     "tracks/apple-park/index.html"
-  ],
-  "Race Bliss Hills": [
-    "home.html"
   ],
   "Race Bliss Hills now": [
     "tracks/bliss-hills/index.html"
   ],
-  "Race Boring Tunnel GP": [
-    "home.html"
-  ],
   "Race Boring Tunnel GP now": [
     "tracks/boring-tunnel/index.html"
-  ],
-  "Race Burning Circuit": [
-    "home.html"
   ],
   "Race Burning Circuit now": [
     "tracks/burning-circuit/index.html"
   ],
-  "Race Capitol Hill Climb": [
-    "home.html"
-  ],
   "Race Capitol Hill Climb now": [
     "tracks/capitol-hill/index.html"
-  ],
-  "Race Crypto Cove": [
-    "home.html"
   ],
   "Race Crypto Cove now": [
     "tracks/crypto-cove/index.html"
   ],
-  "Race Datacenter Dash": [
-    "home.html"
-  ],
   "Race Datacenter Dash now": [
     "tracks/datacenter-dash/index.html"
-  ],
-  "Race Davos Circuit": [
-    "home.html"
   ],
   "Race Davos Circuit now": [
     "tracks/davos/index.html"
   ],
-  "Race International Waters": [
-    "home.html"
-  ],
   "Race International Waters now": [
     "tracks/international-waters/index.html"
   ],
-  "Race Mars Colony": [
-    "home.html"
-  ],
   "Race Mars Colony now": [
     "tracks/mars-colony/index.html"
-  ],
-  "Race Silicon Valley Circuit": [
-    "home.html"
   ],
   "Race Silicon Valley Circuit now": [
     "tracks/silicon-valley/index.html"
@@ -4025,14 +3909,8 @@
   "Race Silicon Valley Circuit →": [
     "tracks/kartbench/index.html"
   ],
-  "Race Singularity Speedway": [
-    "home.html"
-  ],
   "Race Singularity Speedway now": [
     "tracks/singularity-speedway/index.html"
-  ],
-  "Race WeWork Memorial": [
-    "home.html"
   ],
   "Race WeWork Memorial now": [
     "tracks/wework-memorial/index.html"
@@ -4040,100 +3918,55 @@
   "Race as Bezos": [
     "quiz/bezos/index.html"
   ],
-  "Race as Bezos on Burning Circuit": [
-    "home.html"
-  ],
   "Race as Bill": [
     "quiz/bill/index.html"
-  ],
-  "Race as Bill on Bliss Hills": [
-    "home.html"
   ],
   "Race as Cook": [
     "quiz/cook/index.html"
   ],
-  "Race as Cook on Apple Park": [
-    "home.html"
-  ],
   "Race as Dario": [
     "quiz/dario/index.html"
-  ],
-  "Race as Dario on Boring Tunnel GP": [
-    "home.html"
   ],
   "Race as Demis": [
     "quiz/demis/index.html"
   ],
-  "Race as Demis on Bliss Hills": [
-    "home.html"
-  ],
   "Race as Ellison": [
     "quiz/ellison/index.html"
-  ],
-  "Race as Ellison on International Waters": [
-    "home.html"
   ],
   "Race as Elon": [
     "quiz/elon/index.html"
   ],
-  "Race as Elon on Mars Colony": [
-    "home.html"
-  ],
   "Race as Holmes": [
     "quiz/holmes/index.html"
-  ],
-  "Race as Holmes on WeWork Memorial": [
-    "home.html"
   ],
   "Race as Jensen": [
     "quiz/jensen/index.html"
   ],
-  "Race as Jensen on Datacenter Dash": [
-    "home.html"
-  ],
   "Race as Larry & Sergey": [
     "quiz/larrysergey/index.html"
-  ],
-  "Race as Larry & Sergey on Silicon Valley Circuit": [
-    "home.html"
   ],
   "Race as Murdoch": [
     "quiz/murdoch/index.html"
   ],
-  "Race as Murdoch on Davos Circuit": [
-    "home.html"
-  ],
   "Race as Sam": [
     "quiz/sam/index.html"
-  ],
-  "Race as Sam on Singularity Speedway": [
-    "home.html"
   ],
   "Race as Satya": [
     "quiz/satya/index.html"
   ],
-  "Race as Satya on WeWork Memorial": [
-    "home.html"
-  ],
   "Race as Thiel": [
     "quiz/thiel/index.html"
-  ],
-  "Race as Thiel on Crypto Cove": [
-    "home.html"
   ],
   "Race as Trump": [
     "quiz/trump/index.html"
   ],
-  "Race as Trump on Capitol Hill Climb": [
-    "home.html"
-  ],
   "Race as Zuck": [
     "quiz/zuck/index.html"
   ],
-  "Race as Zuck on Burning Circuit": [
+  "Race as the people who own everything except good judgment. The brakes work. The regulators don’t.": [
     "home.html"
   ],
-  "Race as the people who own everything except good judgment. The brakes work. The regulators don’t.": [
+  "Race as {racer} on {track}": [
     "home.html"
   ],
   "Race footage from Apple Park": [
@@ -4202,6 +4035,9 @@
   "Race with friends": [
     "home.html"
   ],
+  "Race {track}": [
+    "home.html"
+  ],
   "Racer": [
     "src/pad/page.js"
   ],
@@ -4220,43 +4056,7 @@
   "Racing game": [
     "home.html"
   ],
-  "Racing on Apple Park": [
-    "home.html"
-  ],
-  "Racing on Bliss Hills": [
-    "home.html"
-  ],
-  "Racing on Boring Tunnel GP": [
-    "home.html"
-  ],
-  "Racing on Burning Circuit": [
-    "home.html"
-  ],
-  "Racing on Capitol Hill Climb": [
-    "home.html"
-  ],
-  "Racing on Crypto Cove": [
-    "home.html"
-  ],
-  "Racing on Datacenter Dash": [
-    "home.html"
-  ],
-  "Racing on Davos Circuit": [
-    "home.html"
-  ],
-  "Racing on International Waters": [
-    "home.html"
-  ],
-  "Racing on Mars Colony": [
-    "home.html"
-  ],
-  "Racing on Silicon Valley Circuit": [
-    "home.html"
-  ],
-  "Racing on Singularity Speedway": [
-    "home.html"
-  ],
-  "Racing on WeWork Memorial": [
+  "Racing on {track}": [
     "home.html"
   ],
   "Racing to {a1}Apple Park{end1}…": [
@@ -4517,7 +4317,6 @@
     "quiz/sam/index.html"
   ],
   "Sam’s kart": [
-    "home.html",
     "quiz/sam/index.html"
   ],
   "Satya": [
@@ -4528,7 +4327,6 @@
     "quiz/satya/index.html"
   ],
   "Satya’s kart": [
-    "home.html",
     "quiz/satya/index.html"
   ],
   "Save as…": [
@@ -4723,45 +4521,6 @@
     "tracks/singularity-speedway/index.html",
     "tracks/wework-memorial/index.html"
   ],
-  "Share Apple Park": [
-    "home.html"
-  ],
-  "Share Bliss Hills": [
-    "home.html"
-  ],
-  "Share Boring Tunnel GP": [
-    "home.html"
-  ],
-  "Share Burning Circuit": [
-    "home.html"
-  ],
-  "Share Capitol Hill Climb": [
-    "home.html"
-  ],
-  "Share Crypto Cove": [
-    "home.html"
-  ],
-  "Share Datacenter Dash": [
-    "home.html"
-  ],
-  "Share Davos Circuit": [
-    "home.html"
-  ],
-  "Share International Waters": [
-    "home.html"
-  ],
-  "Share Mars Colony": [
-    "home.html"
-  ],
-  "Share Silicon Valley Circuit": [
-    "home.html"
-  ],
-  "Share Singularity Speedway": [
-    "home.html"
-  ],
-  "Share WeWork Memorial": [
-    "home.html"
-  ],
   "Share guides": [
     "tracks/index.html"
   ],
@@ -4800,6 +4559,9 @@
     "tracks/silicon-valley/index.html",
     "tracks/singularity-speedway/index.html",
     "tracks/wework-memorial/index.html"
+  ],
+  "Share {track}": [
+    "home.html"
   ],
   "Shipping container with a deck chair and a luxury condo sign": [
     "tracks/silicon-valley/index.html"
@@ -5482,7 +5244,6 @@
     "quiz/thiel/index.html"
   ],
   "Thiel’s kart": [
-    "home.html",
     "quiz/thiel/index.html"
   ],
   "Think Big": [
@@ -5584,11 +5345,11 @@
   "Too many wrong codes": [
     "src/pad/page.js"
   ],
-  "Track": [
-    "home.html"
-  ],
   "Track Guides": [
     "tools/course-posters.mjs"
+  ],
+  "Track guide": [
+    "home.html"
   ],
   "Track guides": [
     "home.html",
@@ -5655,7 +5416,6 @@
     "quiz/trump/index.html"
   ],
   "Trump’s kart": [
-    "home.html",
     "quiz/trump/index.html"
   ],
   "Try a smaller model": [
@@ -6428,7 +6188,6 @@
     "quiz/zuck/index.html"
   ],
   "Zuck’s kart": [
-    "home.html",
     "quiz/zuck/index.html"
   ],
   "Zune, a spare modem, your unsaved essay, and 21 years of “Ask me later.” The big bin by the hairpin is almost full.": [
@@ -6445,9 +6204,6 @@
   ],
   "finish lines crossed": [
     "src/site/home.js"
-  ],
-  "guide": [
-    "home.html"
   ],
   "iOS and iPadOS": [
     "tools/home-downloads.mjs"
@@ -6589,6 +6345,9 @@
   ],
   "{player} is choosing the next race.": [
     "src/pad/page.js"
+  ],
+  "{racer}’s kart": [
+    "home.html"
   ],
   "{strong1}13 track guides.{end1} All on the company card.": [
     "tracks/index.html"

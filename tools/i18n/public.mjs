@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as javascript } from 'acorn';
 import { parse, parseFragment } from 'parse5';
-import { inlineSelector, inlineSource, inlineParts, schemaCopy, textCopy } from '../../src/site/copy.js';
+import { inlineSelector, inlineSource, inlineParts, schemaCopy, textCopy, homeLabel } from '../../src/site/copy.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = name => readFileSync(join(root, name), 'utf8');
@@ -41,7 +41,12 @@ function html(path, node) {
   if (['script', 'style', 'noscript', 'code', 'pre', 'textarea'].includes(tag) || attr.translate === 'no' || /\blogo-(top|main)\b/.test(attr.class)) return;
   if (node.nodeName === '#text') return add(path, node.value.replace(/\s+/g, ' '));
   if (tag === 'meta' && /^(description|(og|twitter):(title|description|image:alt))$/.test(attr.property || attr.name)) add(path, attr.content);
-  for (const [name, value] of Object.entries(attr)) if (attrs.has(name)) add(path, value.replace(/\s+/g, ' '));
+  for (const [name, value] of Object.entries(attr)) if (attrs.has(name)) {
+    const key = value.replace(/\s+/g, ' ');
+    if (path === 'home.html') homeLabel(key, text => add(path, text));
+    else add(path, key);
+  }
+  if (path === 'home.html' && attr.class?.split(' ').includes('guide-link')) return add(path, 'Track guide');
   if (inline.some(([name, cls]) => tag === name && (!cls || attr.class?.split(' ').includes(cls)))) {
     const message = inlineSource(node);
     if (message) {

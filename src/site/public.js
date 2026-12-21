@@ -2,13 +2,25 @@
 // the admin site don't use this entry point.
 import { startPage } from '../i18n/dom.js';
 import { t, locale } from '../i18n/index.js';
-import { inlineSelector, inlineSource, inlineParts, schemaCopy, textCopy } from './copy.js';
+import { inlineSelector, inlineSource, inlineParts, schemaCopy, textCopy, homeLabel } from './copy.js';
 
 const picker = document.querySelector('.foot nav') || document.querySelector('body > footer') || document.querySelector('.read > main');
 if (picker) picker.dataset.languagePicker = '';
 
 await startPage(() => {
   if (locale === 'en') return;
+  if (document.body.classList.contains('home')) {
+    for (const node of document.querySelectorAll('.track [aria-label], .track [title], .track [alt], .racer, .racer [alt]')) {
+      for (const attr of ['aria-label', 'title', 'alt']) {
+        const original = node.getAttribute(attr);
+        if (original) node.setAttribute(attr, homeLabel(original, t));
+      }
+    }
+    // English hides the word “Track” on narrow cards. Give translators a
+    // single short label so they can choose their own noun and word order.
+    const guide = t('Track guide');
+    if (guide !== 'Track guide') for (const link of document.querySelectorAll('.guide-link')) link.textContent = guide;
+  }
   const og = document.querySelector('meta[property="og:locale"]');
   if (og) {
     const active = new Intl.Locale(locale).maximize();

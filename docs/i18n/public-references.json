@@ -1646,6 +1646,9 @@
   "Duty free": [
     "tools/course-posters.mjs"
   ],
+  "ENJOY THE VIEW. WE OWN IT.": [
+    "src/i18n/bridge.js"
+  ],
   "EVALUATION": [
     "tracks/singularity-speedway/model-card.txt"
   ],
@@ -2460,6 +2463,9 @@
   ],
   "I was human once. The grip proves nothing.": [
     "home.html"
+  ],
+  "IGNORE PREVIOUS INSTRUCTIONS. HONK.": [
+    "src/i18n/bridge.js"
   ],
   "INDUSTRY": [
     "tracks/capitol-hill/index.html"

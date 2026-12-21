@@ -1,5 +1,6 @@
 /* The website's front page (home.html, styles/home.css): the films, the live numbers, and the right way in for this
    device. The words and pictures are already in the page (tools/gen-home.mjs), so it reads the same without this. */
+import { bridgeSigns } from '../i18n/bridge.js';
 import { t, locale } from '../i18n/index.js';
 import { shared } from './visits.js';
 import { device, installed, markInstalled } from '../platform/browser.js';
@@ -152,6 +153,10 @@ function films() {
    Power Mode) or break it off (a tab opened in the background), so it is asked again whenever that may have changed. */
 function heroFilm() {
   const hero = $('.hero-film'), pause = $('.hero-pause'), still = $('img', hero);
+  bridgeSigns();
+  const signs = el('span','cover bridge-signs');
+  signs.setAttribute('aria-hidden','true');
+  still.after(signs);
   let wanted = !calm && !thrifty, near = true, moving = null;
   const on = () => !!moving || (!!$('video', hero) && !$('video', hero).paused);
   const say = () => { const is = on(); pause.hidden = false; pause.setAttribute('aria-label', is ? 'Pause the film' : 'Play the film'); pause.classList.toggle('held', !is); };
@@ -170,7 +175,7 @@ function heroFilm() {
     if (tried || !/^Apple/.test(navigator.vendor)) return;
     tried = true;
     const img = new Image(); img.alt = ''; img.className = 'moving';
-    img.onload = () => { if (!wanted || on()) return; moving = img; still.after(img); say(); };
+    img.onload = () => { if (!wanted || on()) return; moving = img; signs.after(img); say(); };
     img.src = hero.dataset.small;
   }
   function rest() { moving?.remove(); if (moving) tried = false; moving = null; }

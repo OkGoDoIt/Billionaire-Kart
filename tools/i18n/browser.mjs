@@ -1,5 +1,5 @@
 /* Local integration test. Temporary Playwright contexts only. */
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 import { takeSlot } from '../slot.mjs';
 import { createServer } from 'node:http';
 import { resolve, extname, join, sep } from 'node:path';
@@ -32,7 +32,8 @@ try {
     args: [...options.args, '--use-angle=metal', '--enable-gpu'] }).catch(() => chromium.launch(options))
     : await chromium.launch(options);
   for (const [kind,width,height,touch] of [['desktop',1280,720,false], ['phone',390,844,true], ['tablet',1024,768,true]]) {
-    const context = await browser.newContext({ viewport:{width,height}, hasTouch:touch, isMobile:touch, locale:'es-MX', serviceWorkers:'block', reducedMotion:'reduce' });
+    const userAgent = kind === 'phone' ? devices['iPhone 13'].userAgent : kind === 'tablet' ? devices['iPad Pro 11'].userAgent : undefined;
+    const context = await browser.newContext({ userAgent, viewport:{width,height}, hasTouch:touch, isMobile:touch, locale:'es-MX', serviceWorkers:'block', reducedMotion:'reduce' });
     const page = await context.newPage(), errors = [], packs = [];
     page.setDefaultTimeout(60000);
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -41,6 +42,15 @@ try {
     const click = loc => touch ? loc.tap() : loc.click();
     async function shot(name) {
       await page.evaluate(() => document.fonts.ready);
+      if (name === 'site' && !before) {
+        await page.locator('.hero-film .bridge-signs').waitFor();
+        assert.ok(await page.locator('.bridge-signs').evaluate(el => getComputedStyle(el).backgroundImage.startsWith('url("data:image/')));
+        await page.evaluate(async () => {
+          const image = new Image();
+          image.src = getComputedStyle(document.querySelector('.bridge-signs')).backgroundImage.slice(5,-2);
+          await image.decode();
+        });
+      }
       if (name !== 'site') await page.waitForTimeout(640); // let the 440ms scene wipe and screen entrance settle
       if (shots) await page.screenshot({ animations:'disabled', path: join(shots, [before ? 'before' : 'after',kind,name].join('-') + '.png') });
     }
@@ -52,7 +62,10 @@ try {
       await page.goto(origin + '/play');
       await page.locator('#boot').waitFor({state:'hidden'});
       const title = page.locator('.screen-title');
-      if (await title.isVisible()) await click(title.locator('.press'));
+      if (await page.locator('.install-play').isVisible()) {
+        await shot('install');
+        await click(page.locator('.install-play'));
+      } else if (await title.isVisible()) { await shot('title'); await click(title.locator('.press')); }
       await page.locator('.main-nav').waitFor();
       console.log(kind, await page.locator('.main-nav').innerText());
       await shot('menu');

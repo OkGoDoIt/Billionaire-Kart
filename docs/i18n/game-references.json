@@ -8,9 +8,6 @@
   "+SPEED MAX": [
     "src/ui/hud.js"
   ],
-  ", then Share": [
-    "src/ui/install.js"
-  ],
   "-SPEED": [
     "src/ui/hud.js"
   ],
@@ -1415,9 +1412,6 @@
   "D-pad up": [
     "src/core/input.js"
   ],
-  "DELETE": [
-    "src/ui/install.js"
-  ],
   "DNF": [
     "src/ui/results.js",
     "src/ui/share.js"
@@ -2218,9 +2212,6 @@
   ],
   "Future": [
     "src/content/handles.js"
-  ],
-  "GET": [
-    "src/ui/install.js"
   ],
   "GO": [
     "src/i18n/dom.js",
@@ -3149,6 +3140,9 @@
   ],
   "Join room {code} in Billionaire Kart": [
     "src/ui/online.js"
+  ],
+  "Join room {room}": [
+    "src/ui/install.js"
   ],
   "Join the race": [
     "src/ui/join.js",
@@ -4242,7 +4236,7 @@
   "Open house": [
     "src/content/lobby.js"
   ],
-  "Open the Share menu": [
+  "Open the Share menu {share}": [
     "src/ui/install.js"
   ],
   "Open the app": [
@@ -4327,9 +4321,6 @@
   ],
   "PEAK HYPE!": [
     "src/race/items.js"
-  ],
-  "POST": [
-    "src/ui/install.js"
   ],
   "POV": [
     "src/content/lobby.js"
@@ -4553,6 +4544,9 @@
   "Play here": [
     "src/ui/online.js",
     "src/ui/play-on-tv.js"
+  ],
+  "Play in {browser}": [
+    "src/ui/install.js"
   ],
   "Play it like an app": [
     "src/ui/install.js"
@@ -5232,12 +5226,14 @@
     "src/ui/private.js"
   ],
   "Room code": [
-    "src/ui/install.js",
     "src/ui/online.js",
     "src/ui/private.js"
   ],
   "Room code pending.": [
     "src/ui/private.js"
+  ],
+  "Room code {room}": [
+    "src/ui/install.js"
   ],
   "Rooms nearby": [
     "src/ui/nearby.js"
@@ -6101,10 +6097,9 @@
     "src/content/lobby.js"
   ],
   "Tap": [
-    "src/ui/install.js",
     "src/ui/play-on-tv.js"
   ],
-  "Tap Share": [
+  "Tap Share {share}": [
     "src/ui/install.js"
   ],
   "Tap again to share": [
@@ -6142,6 +6137,15 @@
   ],
   "Tap to use an item": [
     "src/ui/menus.js"
+  ],
+  "Tap {dots} or {menu}": [
+    "src/ui/install.js"
+  ],
+  "Tap {dots}, then Share {share}": [
+    "src/ui/install.js"
+  ],
+  "Tap {menu}": [
+    "src/ui/install.js"
   ],
   "Tap “Add to Home Screen”": [
     "src/ui/install.js"
@@ -6470,6 +6474,9 @@
   "The lake bed is open.": [
     "src/tracks/datacenter-dash.js"
   ],
+  "The link keeps room {room}.": [
+    "src/ui/install.js"
+  ],
   "The marina’s packed. We picked the wrong sport.": [
     "src/content/lobby.js"
   ],
@@ -6592,6 +6599,9 @@
     "src/ui/install.js"
   ],
   "Then open Billionaire Kart from your Home Screen.": [
+    "src/ui/install.js"
+  ],
+  "Then open Billionaire Kart from your Home Screen. It goes straight to room {room}.": [
     "src/ui/install.js"
   ],
   "There goes the internet": [
@@ -7917,9 +7927,6 @@
   "identity.firstName": [
     "src/ui/room-name.js"
   ],
-  "inapp": [
-    "src/ui/install.js"
-  ],
   "nd": [
     "src/ui/hud.js"
   ],
@@ -7949,9 +7956,6 @@
   ],
   "points": [
     "src/ui/challenge.js"
-  ],
-  "prompt": [
-    "src/ui/install.js"
   ],
   "racers · tracks": [
     "src/game/guide-race.js"
@@ -7995,6 +7999,9 @@
   ],
   "the App Store": [
     "src/ui/online.js"
+  ],
+  "the browser": [
+    "src/ui/install.js"
   ],
   "ui.textInput": [
     "src/platform/platform.js"

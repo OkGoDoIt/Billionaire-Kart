@@ -86,9 +86,10 @@
   position: absolute; inset: 0; z-index: -1; pointer-events: none;
   --edge: max(0px, 50% - var(--scene) / 2 + 2px);
   background: linear-gradient(#0b1026 var(--edge), transparent calc(var(--edge) + 13%), transparent 64%, #0b1026 calc(100% - var(--edge))),
+              var(--bridge-signs, none) center / auto var(--scene) no-repeat,
               #0b1026 var(--bridge) center / auto var(--scene) no-repeat;
 }
-#stage.in-app :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-size: auto, cover; }
+#stage.in-app :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-size: auto, cover, cover; }
 #boot:not(.failed) .boot-lights { margin-top: auto; }
 #boot:not(.failed) .boot-grid { margin-bottom: 4vh; }
 .screen-title, .screen-title .logo-main span { animation: none; }
@@ -98,9 +99,10 @@
 .screen-title:has(.challenge[hidden]) .logo-tag { paint-order: stroke fill; -webkit-text-stroke: .21em var(--ink); }
 @media (orientation: portrait) {
   :root { --bridge: url("assets/bridge-portrait.webp"); --scene: 100vh; --title-size: min(1.7vw, 1.13vh); }
-  :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-size: auto, cover; }
+  :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-size: auto, cover, cover; }
+  :is(#boot, .screen-title)::before { --bridge-signs: none; }
   /* The browser also has two rows of portraits below the lights. Keep the wheels above them. */
-  #stage:not(.in-app) :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-position: center, center 57%; }
+  #stage:not(.in-app) :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-position: center, center, center 57%; }
   /* Leave room for Game Center above both copies of the logo, including before the game loads. */
   #stage.in-app :is(#boot:not(.failed), .screen-title:has(.challenge[hidden])) {
     padding-top: max(calc(var(--safe-t) + 102px), min(19vh, 170px));

@@ -7,6 +7,7 @@
      ?go=<place> (src/platform/go.js), ?race=<track>, ?racer=<id>, ?get=app are the links into the game from the website and the apps
      ?race=<track>&quick=1 starts a guided web race at the lights, optionally as &racer=<id>
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
+import { bridgeSigns } from './i18n/bridge.js';
 import { startPage } from './i18n/dom.js';
 import * as THREE from 'three';
 import { App, FEATURED_TRACKS } from './game/app.js';
@@ -88,6 +89,7 @@ await Promise.all([
   preloadFaces(firstGrid),
   loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
 ]);
+bridgeSigns();
 /** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth, but
     not in an app, whose files are on the device: there all of them together take a few frames. */
 async function runTheRest() {

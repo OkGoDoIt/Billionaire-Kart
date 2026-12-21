@@ -38,9 +38,6 @@
   "It swapped with {…}.": [
     "src/ui/menus.js"
   ],
-  "Join room {…}": [
-    "src/ui/install.js"
-  ],
   "Lap {…} of {…}": [
     "src/ui/private.js"
   ],
@@ -58,9 +55,6 @@
   ],
   "On a keyboard, {…}.": [
     "src/ui/join.js"
-  ],
-  "Play in {…}": [
-    "src/ui/install.js"
   ],
   "Player {…}": [
     "src/game/app.js",
@@ -90,14 +84,8 @@
   "Tap a button to identify it. Hold {…} on a row to change it.": [
     "src/ui/menus.js"
   ],
-  "The link keeps room {…}.": [
-    "src/ui/install.js"
-  ],
   "The share upload failed ({…})": [
     "src/ui/share.js"
-  ],
-  "Then open Billionaire Kart from your Home Screen. It goes straight to room {…}.": [
-    "src/ui/install.js"
   ],
   "Try again shortly or check{…} for an update.": [
     "src/ui/online.js"

@@ -20,6 +20,7 @@ function record(value, queue = sources) {
   value = value.includes('{') ? value.trim() : value.trim().replace(/\s+/g, ' ');
   if (!/[a-z]/i.test(value) || /^(?:[A-Z]|[0-9]+cc|.*sans-serif|[A-Z]{1,2}\d)$/.test(value)) return;
   if (/^(?:M[0-9.]+ [0-9.]|[0-9]+(px | [0-9]+px )|[A-Z]{19,}[A-Za-z0-9']*$)/.test(value)) return;
+  if (/^(?:POST|GET|DELETE|PUT|PATCH|prompt|inapp|standalone)$/.test(value)) return;
   if (file === 'src/core/units.js' || /^(?:app|audio|display|media|services|input|room|save|cloud|update|device|platform)\.\w+$/.test(value)) return;
   if (/^(?:[a-z]+T|cupWin|cupLoss|cupPodium|trial(?:Slower|Best|First|Matched)|rotateX\()$/.test(value)) return;
   if (!queue.has(value)) queue.set(value, new Set());

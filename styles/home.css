@@ -70,6 +70,7 @@ a.downloads::before, button.downloads::before, .downloads summary::before { cont
 .hero-film { position: absolute; z-index: -1; inset: var(--safe-t) 0 auto; height: var(--stage); background: #0b1026; }
 .hero-film img, .hero-film video { position: absolute; inset: 0; }
 .hero-film .cover { width: min(100%, var(--stage) * 2.327); margin-inline: auto; object-fit: cover; mask-image: linear-gradient(90deg, transparent, black 6% 94%, transparent); }
+.hero-film .bridge-signs { position: absolute; inset: 0; background: var(--bridge-signs, none) center / cover no-repeat; pointer-events: none; }
 .hero-film.opening.on video { transition: opacity .55s ease 1s; }
 .hero-film::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0b102655, transparent 36% 65%, #0b1026 99%); }
 .lead h1 { font-size: inherit; height: calc(var(--stage) * .8); padding-top: calc(var(--stage) * .035); }

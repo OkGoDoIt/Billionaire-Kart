@@ -93,7 +93,7 @@ for (const path of files('tracks/**/*.txt')) textCopy(read(path), value => add(p
 // Most labels are ordinary literal text handed to the DOM. Explicit t() calls
 // cover dynamic sentences. Ignore selectors, event names, platform identifiers,
 // drawing commands, and status codes. Use --context to inspect each call site.
-const noncopy = new Set(['AbortError', 'NotAllowedError', 'Escape', 'MacIntel', 'BILLIONAIRE', 'KART', 'II',
+const noncopy = new Set(['2d', 'AbortError', 'NotAllowedError', 'Escape', 'MacIntel', 'BILLIONAIRE', 'KART', 'II',
   'Play on', 'Install on', 'Download for', 'UTF-8', 'DOMContentLoaded']);
 const stats = new Set(['finish line crossed', 'finish lines crossed', 'lap driven', 'laps driven', 'rival hit', 'rivals hit']);
 function script(path, node, parent, section) {
@@ -115,7 +115,7 @@ function script(path, node, parent, section) {
     else if (child?.type) script(path, child, node, section);
   }
 }
-const scripts = [...files('{tracks,quiz,download}/**/*.js'), 'src/site/home.js', 'src/site/mobile-qr.js',
+const scripts = [...files('{tracks,quiz,download}/**/*.js'), 'src/site/home.js', 'src/i18n/bridge.js', 'src/site/mobile-qr.js',
   'src/site/stores.js', 'src/pad/page.js', 'tools/home-downloads.mjs', 'tools/course-posters.mjs'];
 for (const path of scripts) script(path, javascript(read(path), { ecmaVersion: 'latest', sourceType: 'module' }));
 for (const key of ['Up', 'Down', 'Left', 'Right']) add('src/pad/page.js', key);

@@ -24,6 +24,7 @@
    and never blocks play: "Play in Safari" is always one tap. Installed players never see any of it, and neither
    does anyone playing in one of the game's own apps (src/platform/): the app is the installed game. */
 
+import { t } from '../i18n/index.js';
 import { track } from '../core/tally.js';
 import { api, roomIn, screenIn } from '../core/server.js';
 import P from '../platform/platform.js';
@@ -177,20 +178,26 @@ const DOTS = '<b class="install-glyph">\u2022\u2022\u2022</b>', VDOTS = '<b clas
 /** Where this browser keeps Share (iOS): Safari 26 tucked it into the ••• menu. */
 function shareStep(c) {
   const v = +((navigator.userAgent.match(/Version\/(\d+)/) || [])[1] || 0);
-  if (c.browser === 'safari' && (v >= 26 || c.forced)) return ['Tap ' + DOTS + ', then Share ' + SHARE_SVG, 'The \u2022\u2022\u2022 button is next to the address bar.'];
-  if (c.browser === 'safari') return ['Tap Share ' + SHARE_SVG, 'It\u2019s in Safari\u2019s toolbar.'];
-  if (c.browser === 'chrome') return ['Tap Share ' + SHARE_SVG, 'It\u2019s at the right of the address bar.'];
-  return ['Open the Share menu ' + SHARE_SVG, 'It\u2019s in your browser\u2019s menu.'];
+  if (c.browser === 'safari' && (v >= 26 || c.forced)) return ['Tap {dots}, then Share {share}', 'The \u2022\u2022\u2022 button is next to the address bar.'];
+  if (c.browser === 'safari') return ['Tap Share {share}', 'It\u2019s in Safari\u2019s toolbar.'];
+  if (c.browser === 'chrome') return ['Tap Share {share}', 'It\u2019s at the right of the address bar.'];
+  return ['Open the Share menu {share}', 'It\u2019s in your browser\u2019s menu.'];
 }
 const stepsFor = (kind, room) => {
-  const c = installContext(), open = room ? `Then open Billionaire Kart from your Home Screen. It goes straight to room ${room}.` : 'Then open Billionaire Kart from your Home Screen.';
+  const c = installContext(), open = room ? t('Then open Billionaire Kart from your Home Screen. It goes straight to room {room}.', { room }) : 'Then open Billionaire Kart from your Home Screen.';
   if (kind === 'ios') return [shareStep(c), ['Tap \u201cAdd to Home Screen\u201d', 'Scroll down the list if you don\u2019t see it.'], ['Tap \u201cAdd\u201d', open]];
-  if (kind === 'menu') return [['Tap ' + VDOTS, 'The menu button next to the address bar.'], ['Tap \u201cInstall app\u201d', 'Some browsers say \u201cAdd to Home screen\u201d.'], ['Tap \u201cInstall\u201d', open]];
-  return [['Tap ' + DOTS + ' or ' + VDOTS, 'At the top or bottom corner of this screen.'], ['Choose \u201cOpen in browser\u201d', 'Or \u201cOpen in Safari\u201d or \u201cOpen in Chrome\u201d.'], ['Add it to your Home Screen there', room ? `The link keeps room ${room}.` : 'The steps will be waiting.']];
+  if (kind === 'menu') return [['Tap {menu}', 'The menu button next to the address bar.'], ['Tap \u201cInstall app\u201d', 'Some browsers say \u201cAdd to Home screen\u201d.'], ['Tap \u201cInstall\u201d', open]];
+  return [['Tap {dots} or {menu}', 'At the top or bottom corner of this screen.'], ['Choose \u201cOpen in browser\u201d', 'Or \u201cOpen in Safari\u201d or \u201cOpen in Chrome\u201d.'], ['Add it to your Home Screen there', room ? t('The link keeps room {room}.', { room }) : 'The steps will be waiting.']];
 };
-const browserName = () => ({ safari: 'Safari', chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' })[installContext().browser] || 'the browser';
+const browserName = () => ({ safari: 'Safari', chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' })[installContext().browser] || t('the browser');
+// Reorder menu symbols like words. Only use the three built-in icons as HTML.
+const stepsWithIcons = source => t(source).split(/\{(share|menu|dots)\}/).map((part, index) => {
+  if (!(index % 2)) return part;
+  const icon = { share:SHARE_SVG, menu:VDOTS, dots:DOTS }[part];
+  return el('span', { html:icon }).firstElementChild;
+});
 const stepList = (kind, room, cls = '') => el('ol', { class: 'install-steps ' + cls }, stepsFor(kind, room).map(([head, body], i) =>
-  el('li', {}, el('i', {}, String(i + 1)), el('div', {}, el('b', { html: head }), el('span', { html: body })))));
+  el('li', {}, el('i', {}, String(i + 1)), el('div', {}, el('b', {}, stepsWithIcons(head)), el('span', {}, body)))));
 
 /* ---------- the sheet ---------- */
 let overlay = null, opener = null, ringed = null, onDone = null;
@@ -237,10 +244,10 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
   opener?.classList.remove('focus');
   onDone = onPlay;
   const sheet = el('div', { class: 'install-sheet' });
-  const play = el('button', { class: 'btn install-play', onclick: () => { if (room) forgetRoom(); closeSheet(true); } }, results ? 'Back to results' : `Play in ${browserName()}`);
+  const play = el('button', { class: 'btn install-play', onclick: () => { if (room) forgetRoom(); closeSheet(true); } }, results ? 'Back to results' : t('Play in {browser}', { browser:browserName() }));
   const main = () => {
     const kids = [
-      el('h2', {}, room ? `Join room ${room}` : results && kind !== 'inapp' ? 'Add to Home Screen' : 'Get the app'),
+      el('h2', {}, room ? t('Join room {room}', { room }) : results && kind !== 'inapp' ? 'Add to Home Screen' : 'Get the app'),
       el('p', { class: 'install-blurb' }, kind === 'inapp' ? 'This in-app browser can\u2019t install games. Open the page in your browser first.'
         : room ? 'Get the app first. It plays full screen, with no browser bars, and opens straight into this room.'
         : 'Billionaire Kart plays full screen from your Home Screen, with no browser bars in the way.'),
@@ -257,7 +264,7 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
     sheet.replaceChildren(
       el('h2', {}, 'Open the app'),
       el('p', { class: 'install-blurb' }, 'Open Billionaire Kart from your Home Screen and it goes straight to this room. If it doesn\u2019t, tap Join a race and enter this code:'),
-      el('div', { class: 'install-code', 'aria-label': 'Room code ' + room.split('').join(' ') }, room),
+      el('div', { class: 'install-code', 'aria-label': t('Room code {room}', { room:room.split('').join(' ') }) }, room),
       el('div', { class: 'install-row' }, el('button', { class: 'btn install-back', onclick: () => main() }, 'I don\u2019t have the app'), play));
     focusFirst();
   };

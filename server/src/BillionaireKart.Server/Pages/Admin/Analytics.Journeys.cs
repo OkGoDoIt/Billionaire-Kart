@@ -82,7 +82,7 @@ public sealed partial class AnalyticsModel
     public List<StepRow> FunnelRows { get; private set; } = [];
     public List<(string Value, int[] N)> CompareRows { get; private set; } = [];
     /// <summary>What a funnel can be compared by: things about the visit, where it makes sense to.</summary>
-    public static readonly IReadOnlyList<Dimension> Comparable = new[] { "device", "system", "firstpage", "entry", "entrytrack", "entryracer", "arrived", "from", "campaign", "country", "visitor", "connection", "browser", "installed", "language" }.Select(k => Dimension.ByKey[k]).ToList();
+    public static readonly IReadOnlyList<Dimension> Comparable = Dimension.All.Where(d => !d.OfRace).OrderBy(d => d.Label).ToList();
 
     public string PathStart { get; private set; } = "";
     public List<string> Path { get; private set; } = [];
@@ -125,6 +125,7 @@ public sealed partial class AnalyticsModel
     {
         var q = new List<KeyValuePair<string, string?>> { new("days", Days.ToString(CultureInfo.InvariantCulture)), new("view", view) };
         foreach (var (k, v) in Filters.OrderBy(f => f.Key)) q.Add(new(k, v));
+        q.AddRange(PivotState());
         if (view == "journeys") steps ??= FunnelSteps.Select(m => m.Key);
         if (steps != null)
         {

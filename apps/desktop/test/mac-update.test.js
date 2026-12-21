@@ -105,8 +105,8 @@ test('Move to Applications leaves a same-named copy alone even if it appeared du
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const exists = fs.existsSync;
   let present = true, prompts = 0, move;
-  t.mock.method(fs, 'existsSync', p => p === '/Applications/Billionaire Kart.app' ||
-    (p === '/Applications/Billionaire Kart Direct.app' ? present : exists(p)));
+  t.mock.method(fs, 'existsSync', p => p === path.join('/Applications', 'Billionaire Kart.app') ||
+    (p === path.join('/Applications', 'Billionaire Kart Direct.app') ? present : exists(p)));
   const kit = testKit({ windowControl: { setUpdateItem() {} }, app: {
     getPath: key => key === 'exe' ? '/Volumes/BK/Billionaire Kart Direct.app/Contents/MacOS/Billionaire Kart' : dir,
     isInApplicationsFolder: () => false, moveToApplicationsFolder: options => { move = options; },

@@ -85,13 +85,15 @@ Type: filesandordirs; Name: "{app}"
 
 [Code]
 procedure CloseTheGame;
-var Code: Integer;
+var Code: Integer; PowerShell: String;
 begin
   { Store and Steam can have the same image name. Resolve only our own file
     using the working directory, without putting a user path in a command. }
   if not FileExists(ExpandConstant('{app}\{#Exe}')) then Exit;
   { Inno Setup 6 uses a 32-bit uninstaller. Use native PowerShell to read 64-bit process paths. }
-  if not Exec(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'),
+  PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(PowerShell) then PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if not Exec(PowerShell,
     '-NoProfile -NonInteractive -Command "' +
     '$exe = [IO.Path]::Combine([Environment]::CurrentDirectory, ''{#Exe}''); ' +
     '$apps = @(Get-Process -Name ''{#Name}'' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }); ' +

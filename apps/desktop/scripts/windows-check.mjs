@@ -188,15 +188,23 @@ async function store() {
   note('install', await ps(`Add-AppxPackage -Path '${file}'`) || 'ok');
   const family = await ps(`(Get-AppxPackage ${name}).PackageFamilyName`);
   if (!ok(/^OkGoDoIt\.BillionaireKartTest_\w+$/.test(family), 'it installs: ' + family)) return;
-  // Windows keeps a packaged app's folders apart from the others
-  const own = join(process.env.LOCALAPPDATA, 'Packages', family, 'LocalCache', 'Roaming', NAME, 'logs', 'game.log'), read = () => [own, LOG].filter(f => existsSync(f)).map(f => readFileSync(f, 'utf8')).join('');
+  // Windows may redirect the Store profile. Never count a previous direct launch.
+  const redirected = join(process.env.LOCALAPPDATA, 'Packages', family, 'LocalCache', 'Roaming', NAME);
+  const paths = [redirected, DATA].flatMap(dir => ['game-store', ''].map(profile => join(dir, profile, 'logs', 'game.log')));
+  const contents = path => existsSync(path) ? readFileSync(path, 'utf8') : '';
+  const before = new Map(paths.map(path => [path, contents(path)]));
+  const recent = path => {
+    const text = contents(path), old = before.get(path);
+    return text.startsWith(old) ? text.slice(old.length) : text;
+  };
+  const read = () => paths.map(recent).join('\n');
   note('start', await ps(`Invoke-CommandInDesktopPackage -PackageFamilyName '${family}' -AppId BillionaireKart -Command (Join-Path (Get-AppxPackage ${name}).InstallLocation '${NAME}.exe') -Args '${SOFTWARE.join(' ')}'`) || 'ok');
   ok(await until(() => /load: ready/.test(read()), 180000), 'it starts');
   ok(!/no Windows helper/.test(read()), 'with the native helper');
   spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
   ok(await until(() => /link scheme \(to the page\) room/.test(read()), 30000), 'an invitation goes to the window that is open');
   await sleep(2000); await picture('store');
-  note('log', existsSync(own) ? own : 'not in its own folder', read().split('\n').slice(-25).join('\n       '));
+  note('log', paths.find(recent) || 'missing', read().split('\n').slice(-25).join('\n       '));
   spawnSync('taskkill', ['/im', `${NAME}.exe`]); await until(() => !running(), 15000);
   note('remove', await ps(`Get-AppxPackage ${name} | Remove-AppxPackage`) || 'ok');
   ok(!await ps(`(Get-AppxPackage ${name}).PackageFamilyName`), 'and it goes');

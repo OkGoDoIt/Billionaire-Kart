@@ -134,7 +134,7 @@ test('the x64 and ARM64 downloads have separate payloads, installers, and update
   await assert.rejects(makeInstaller(combined), /different commit/);
   fs.writeFileSync(path.join(arm, 'game/version.txt'), options.commit);
   fs.unlinkSync(path.join(arm, 'bkwin.node'));
-  await assert.rejects(makeInstaller(combined), /missing bkwin.node/);
+  await assert.rejects(makeInstaller(combined), /missing resources\/bkwin\.node/);
   await assert.rejects(makeInstaller({ ...options, arch: 'arm64', url: 'https://x.example/Billionaire-Kart-Setup.exe' }), /Setup-arm64/);
   await assert.rejects(makeInstaller({ ...options, arch: 'ia32' }), /expected x64 or arm64/);
 });

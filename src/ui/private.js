@@ -94,6 +94,8 @@ export function publishSettings(A) {
 export function syncLocal(O, r, first) {
   const A = O.app;
   if (first) {
+    // A link can open a new lobby just after we resumed a race elsewhere. Each room numbers its races from one.
+    if (r.phase === 'lobby') O.startedN = null;
     O.restoreDevices();
     if (!A.flow?.privatePlay || !O.openingGroup) A.flow = { privatePlay: true, players: 1, devices: ['any'], racers: [] };
     O.openingGroup = false;

@@ -24,6 +24,8 @@ The controller reads the original action labels from the host and translates the
 
 FAQ metadata reuses the translated visible answers. The extractor only omits a standalone JSON-LD translation when the whole English answer matches visible text verbatim after whitespace normalization. A mismatch is a separate translation key and a reason to check for stale metadata.
 
+The initial `tools/i18n/site-*.json` batches preserve page order for authoring. Each track groups its landing link, visible guide, poster copy, and the replies to interactive jokes. The five `site-help-*` batches pair questions with their visible answers. The ten remaining controller messages open `site-home`. Preserve existing batch order and add new keys in separate batches after checking all prior catalogs. Use an em dash before the game name on quiz titles since the authoring tool accepts a vertical bar as a field separator.
+
 ## Release work still required
 
 - The Mac publisher owns [the live guide](https://billionaire-kart.okgodoit.com/download/mac/) outside this checkout. Its HTML, mac.js, and mac-store.js matched the files at `911b78ca` during the inventory. [public-mac.json](public-mac.json) records its copy. Refresh with `node tools/i18n/public.mjs --write --mac /path/to/download/mac`. Integrate the shared initializer and version/filename templates with that publisher. Check any new guides at integration.

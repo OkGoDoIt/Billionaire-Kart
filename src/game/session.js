@@ -1,6 +1,6 @@
 /* One race from grid to results: owns the sim, the scene, the HUDs, and the
    fixed-step loop that keeps physics independent of frame rate. */
-import { t as translate } from '../i18n/index.js';
+import { t as translate, screenLabel } from '../i18n/index.js';
 import { Race } from '../race/race.js';
 import { AIDriver } from '../race/ai.js';
 import { RaceView } from '../render/raceview.js';
@@ -466,10 +466,10 @@ export class RaceSession {
   // The guest can always bring their view back. After a drop or pause, stay here until they choose otherwise.
   _targetName() {
     const label = this.net.room.members?.find(m => m.id === this.sharedScreen)?.label;
-    if (label) return (this.net.room.unified ? 'on ' : 'On ') + label;
+    if (label) return translate(this.net.room.unified ? 'on {screen}' : 'On {screen}', { screen: screenLabel(label) });
     const slot = this.net.slots.find(s => s.member === this.sharedScreen);
     const name = this.names?.get(slot?.slot)?.name || this.app.online.nameOf(this.sharedScreen);
-    return 'On ' + name + '’s screen';
+    return translate('On {name}’s screen', { name });
   }
 
   _controlsOnly() {

@@ -65,6 +65,30 @@ export function t(source, args) {
   return args ? line.replace(variable, (slot, name) => Object.hasOwn(args, name) ? String(args[name]) : slot) : line;
 }
 
+// Room and QR identities always use the server's original “Blue TV” label.
+// Show the color as a separate identifier so it does not have to agree with
+// the gender or case of each device in all the supported languages.
+export function screenDevice(kind) {
+  switch (kind) {
+    case 'phone': return t('phone');
+    case 'computer': return t('computer');
+    case 'tablet': return t('tablet');
+    case 'screen': return t('screen');
+    case 'browser': return t('browser');
+    case 'handheld': return t('handheld');
+    default: return t(kind);
+  }
+}
+export function screenLabel(label) {
+  if (!label || locale === 'en') return label;
+  const match = /^(Blue|Gold|Green|Red|Purple|Orange|Pink|Silver|Extra (\d+)) (TV|Mac|iPad|phone|handheld|tablet|PC|computer|browser|screen)$/.exec(label);
+  if (!match) return t(label);
+  const [, color, extra, device] = match;
+  const colors = { Blue:t('Blue'), Gold:t('Gold'), Green:t('Green'), Red:t('Red'), Purple:t('Purple'),
+    Orange:t('Orange'), Pink:t('Pink'), Silver:t('Silver') };
+  return screenDevice(device) + ' · ' + (extra ? t('Extra {number}', {number:extra}) : colors[color]);
+}
+
 // The worker is installed only *after* a first game launch. Put that
 // successful, validated pack in the same scoped cache as the offline shell.
 // An installed worker already captures subsequent loads, and versioned

@@ -219,7 +219,7 @@ export function finishScreen(M, opt) {
   const columns = gp ? 'points' : final || (online && !pub) ? 'one' : 'two';
   const small = !trialCc && rows.length < 6;
   const board = h('section', { class:'finish-board ' + columns + (small ? ' small-field' : ''), style:small && '--field:' + rows.length },
-    h('header', {}, h('div', {}, gp && h('small', {}, 'Race ' + (gp.index + 1) + ' of ' + gp.count),
+    h('header', {}, h('div', {}, gp && h('small', {}, t('Race {race} of {total}', { race: gp.index + 1, total: gp.count })),
       h('h2', { class:'fit-result' }, (final ? cup : track)?.name || 'Results')), stats),
     standings(rows, opt), strip);
   const foot = h('div', { class:opt.guide ? 'foot guide-actions' : 'foot' }, buttons);

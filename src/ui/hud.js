@@ -125,7 +125,7 @@ export class Hud {
       this.trialLabel = el('span', 'trial-clock-label', 'Race time');
       this.trialTime = el('b', 'trial-clock-time');
       this.trialMark = el('span', 'trial-clock-mark');
-      this.trialTarget = trialBest == null ? '' : 'Best ' + fmtTime(trialBest);
+      this.trialTarget = trialBest == null ? '' : translate('Best {time}', { time: fmtTime(trialBest) });
       this.trialMark.textContent = this.trialTarget;
       clock.append(this.trialLabel, this.trialTime, this.trialMark); root.append(clock);
     }

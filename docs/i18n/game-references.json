@@ -1782,9 +1782,6 @@
   "Besos": [
     "src/content/racer-words.js"
   ],
-  "Best": [
-    "src/ui/hud.js"
-  ],
   "Best lap": [
     "src/ui/results.js"
   ],
@@ -1792,6 +1789,7 @@
     "src/content/finish-lines.js"
   ],
   "Best {time}": [
+    "src/ui/hud.js",
     "src/ui/menus.js"
   ],
   "Best: {place}, {points}": [
@@ -1838,6 +1836,9 @@
   ],
   "Blitzscaling": [
     "src/race/kart.js"
+  ],
+  "Blue": [
+    "src/i18n/index.js"
   ],
   "Blue gives a short boost, orange lasts longer, and purple lasts longest.": [
     "src/ui/menus.js"
@@ -2295,6 +2296,9 @@
   "Configure": [
     "src/ui/private.js"
   ],
+  "Configure {device}": [
+    "src/ui/private.js"
+  ],
   "Connect a cable": [
     "src/ui/play-on-tv.js"
   ],
@@ -2355,7 +2359,7 @@
   "Controller disconnected.": [
     "src/ui/menus.js"
   ],
-  "Controller for": [
+  "Controller for {screen}": [
     "src/ui/private.js"
   ],
   "Controller setup": [
@@ -2808,6 +2812,9 @@
   "Exponential!": [
     "src/content/racer-words.js"
   ],
+  "Extra {number}": [
+    "src/i18n/index.js"
+  ],
   "Extra! Extra! Overtake all about it!": [
     "src/content/racer-words.js"
   ],
@@ -3122,7 +3129,7 @@
   "Game Mode": [
     "src/ui/play-on-tv.js"
   ],
-  "Gamepad": [
+  "Gamepad {number}": [
     "src/ui/private.js"
   ],
   "Gas pedal": [
@@ -3218,6 +3225,9 @@
   "Going public is easy. Finding the public, less so.": [
     "src/content/lobby.js"
   ],
+  "Gold": [
+    "src/i18n/index.js"
+  ],
   "Gold ring? Use Series A, Triple Round, or Series F to dodge.": [
     "src/ui/menus.js"
   ],
@@ -3255,6 +3265,9 @@
   ],
   "Great news! Five bars": [
     "src/ui/connecting.js"
+  ],
+  "Green": [
+    "src/i18n/index.js"
   ],
   "Grid full": [
     "src/ui/online.js"
@@ -3937,9 +3950,6 @@
   "Keyboard P2": [
     "src/core/input.js",
     "src/ui/menus.js"
-  ],
-  "Keyboard ·": [
-    "src/ui/private.js"
   ],
   "Keys…": [
     "src/ui/menus.js"
@@ -4654,7 +4664,6 @@
     "src/ui/connecting.js"
   ],
   "On": [
-    "src/game/session.js",
     "src/ui/menus.js",
     "src/ui/online.js"
   ],
@@ -4686,7 +4695,11 @@
     "src/ui/online.js"
   ],
   "On {name}’s screen": [
+    "src/game/session.js",
     "src/ui/online.js"
+  ],
+  "On {screen}": [
+    "src/game/session.js"
   ],
   "One bore. No shortcut. Still digging.": [
     "src/content/tracks.js"
@@ -4784,6 +4797,9 @@
   ],
   "Or “Open in Safari” or “Open in Chrome”.": [
     "src/ui/install.js"
+  ],
+  "Orange": [
+    "src/i18n/index.js"
   ],
   "Orange drift boosts last longer. The leather jacket stays on during questioning.": [
     "src/content/racer-words.js"
@@ -4957,6 +4973,9 @@
   "Picture saved": [
     "src/ui/menus.js"
   ],
+  "Pink": [
+    "src/i18n/index.js"
+  ],
   "Pink Slip": [
     "src/content/lobby.js",
     "src/race/items.js"
@@ -5010,8 +5029,7 @@
   ],
   "Player": [
     "src/platform/pad-lights.js",
-    "src/ui/players.js",
-    "src/ui/private.js"
+    "src/ui/players.js"
   ],
   "Player 1": [
     "src/core/keyboard.js"
@@ -5027,6 +5045,9 @@
     "src/game/local-names.js",
     "src/ui/join.js",
     "src/ui/menus.js"
+  ],
+  "Player {number}’s name": [
+    "src/ui/private.js"
   ],
   "Players": [
     "src/ui/menus.js",
@@ -5131,6 +5152,9 @@
   "Press the item button": [
     "src/ui/menus.js"
   ],
+  "Press {button}": [
+    "src/ui/private.js"
+  ],
   "Previous Record Holder: You": [
     "src/content/achievements.js"
   ],
@@ -5192,6 +5216,9 @@
   "Pull down to brake and hold to reverse": [
     "src/ui/menus.js"
   ],
+  "Purple": [
+    "src/i18n/index.js"
+  ],
   "Purple sparks give the longest drift boost.": [
     "src/content/lobby.js"
   ],
@@ -5249,9 +5276,6 @@
   "RUN OVER BY THE HYPE!": [
     "src/race/items.js"
   ],
-  "Race": [
-    "src/ui/results.js"
-  ],
   "Race again": [
     "src/ui/menus.js"
   ],
@@ -5296,7 +5320,8 @@
   "Race {race} of {total}": [
     "src/game/app.js",
     "src/ui/menus.js",
-    "src/ui/online.js"
+    "src/ui/online.js",
+    "src/ui/results.js"
   ],
   "Race {track}": [
     "src/ui/menus.js"
@@ -5388,6 +5413,9 @@
   ],
   "Records": [
     "src/ui/menus.js"
+  ],
+  "Red": [
+    "src/i18n/index.js"
   ],
   "Refilling the lake. Again.": [
     "src/game/app.js"
@@ -5557,26 +5585,26 @@
   ],
   "Room": [
     "src/platform/rooms.js",
-    "src/ui/players.js",
-    "src/ui/private-guest.js",
-    "src/ui/private.js"
+    "src/ui/players.js"
   ],
   "Room code": [
-    "src/ui/online.js",
-    "src/ui/private.js"
+    "src/ui/online.js"
   ],
   "Room code pending.": [
     "src/ui/private.js"
   ],
   "Room code {code}": [
-    "src/ui/online.js"
+    "src/ui/online.js",
+    "src/ui/private.js"
   ],
   "Room code {room}": [
     "src/ui/install.js"
   ],
   "Room {code}": [
     "src/ui/online.js",
-    "src/ui/players.js"
+    "src/ui/players.js",
+    "src/ui/private-guest.js",
+    "src/ui/private.js"
   ],
   "Rooms nearby": [
     "src/ui/nearby.js"
@@ -5689,7 +5717,7 @@
   "Scan to drive here.": [
     "src/ui/join.js"
   ],
-  "Scan to drive on": [
+  "Scan to drive on {screen}.": [
     "src/ui/private.js"
   ],
   "Scan to join as a racer. Up to eight can race.": [
@@ -5896,6 +5924,9 @@
   ],
   "Silicon Valley Circuit": [
     "src/content/tracks.js"
+  ],
+  "Silver": [
+    "src/i18n/index.js"
   ],
   "Silver. Now in Space Gray.": [
     "src/content/finish-lines.js"
@@ -6111,7 +6142,7 @@
   "Steer hard into a turn. Straighten up when sparks fly.": [
     "src/ui/menus.js"
   ],
-  "Steer here. Watch your kart on": [
+  "Steer here. Watch your kart on {screen}.": [
     "src/ui/private.js"
   ],
   "Steer into the drift to charge your boost faster.": [
@@ -7868,7 +7899,11 @@
   "as {name}": [
     "src/ui/discover.js"
   ],
+  "browser": [
+    "src/i18n/index.js"
+  ],
   "computer": [
+    "src/i18n/index.js",
     "src/ui/play-on-tv.js"
   ],
   "departure moved to THE YEAR AFTER. Dust storm inbound.": [
@@ -7882,6 +7917,9 @@
   ],
   "for a very long speech": [
     "src/ui/connecting.js"
+  ],
+  "handheld": [
+    "src/i18n/index.js"
   ],
   "has been sublet": [
     "src/ui/connecting.js"
@@ -7913,6 +7951,9 @@
   "off your best": [
     "src/ui/results.js"
   ],
+  "on {screen}": [
+    "src/game/session.js"
+  ],
   "or flick up with your left thumb": [
     "src/ui/driving-guide.js"
   ],
@@ -7920,6 +7961,7 @@
     "src/ui/driving-guide.js"
   ],
   "phone": [
+    "src/i18n/index.js",
     "src/ui/play-on-tv.js"
   ],
   "pivoted to podcasts": [
@@ -7931,10 +7973,14 @@
   "same Wi-Fi": [
     "src/ui/play-on-tv.js"
   ],
+  "screen": [
+    "src/i18n/index.js"
+  ],
   "still rendering": [
     "src/ui/connecting.js"
   ],
   "tablet": [
+    "src/i18n/index.js",
     "src/ui/play-on-tv.js"
   ],
   "the App Store": [
@@ -8000,6 +8046,13 @@
   "{count} of 3 stars": [
     "src/ui/menus.js"
   ],
+  "{count} of 4": [
+    "src/ui/private-guest.js",
+    "src/ui/private.js"
+  ],
+  "{count} of {total} picked": [
+    "src/ui/private-guest.js"
+  ],
   "{count} online": [
     "src/ui/online.js"
   ],
@@ -8023,6 +8076,7 @@
   ],
   "{count} pts": [
     "src/ui/finish-stories.js",
+    "src/ui/private.js",
     "src/ui/results.js"
   ],
   "{count} race": [
@@ -8033,10 +8087,17 @@
     "src/ui/players.js"
   ],
   "{count} racers": [
-    "src/ui/players.js"
+    "src/ui/players.js",
+    "src/ui/private-guest.js"
   ],
   "{count} racers are waiting. Join them on the grid.": [
     "src/ui/online.js"
+  ],
+  "{count} racers on {count} phones": [
+    "src/ui/private.js"
+  ],
+  "{count} racers on {count} screens": [
+    "src/ui/private.js"
   ],
   "{count} races": [
     "src/ui/bring.js",
@@ -8414,8 +8475,17 @@
   "{name}’s screen": [
     "src/ui/online.js"
   ],
+  "{name}’s {device}": [
+    "src/ui/private-guest.js"
+  ],
   "{place}, {points}": [
     "src/ui/menus.js"
+  ],
+  "{player} picks": [
+    "src/ui/private-guest.js"
+  ],
+  "{player}, pick a track!": [
+    "src/ui/private-guest.js"
   ],
   "{pull} and hold to reverse": [
     "src/ui/driving-guide.js"
@@ -8425,6 +8495,9 @@
   ],
   "{records}, {trophies}, and {races} from your browser.": [
     "src/ui/bring.js"
+  ],
+  "{screen} (this screen)": [
+    "src/ui/private.js"
   ],
   "{speed} · {level} rivals": [
     "src/ui/menus.js"
@@ -8464,9 +8537,6 @@
   ],
   "· Keep steering here.": [
     "src/ui/private-guest.js"
-  ],
-  "· Press": [
-    "src/ui/private.js"
   ],
   "“Absolutely. How’s Q4?”": [
     "src/content/lobby.js"

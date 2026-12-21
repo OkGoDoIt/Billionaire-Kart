@@ -144,10 +144,10 @@ Data is collected, linked to the player, and never used for tracking. The table 
 ### iPhone and iPad
 
 ```text
-Billionaire Kart is a parody kart racing game. Every character is a fictional caricature with an invented name. The game contains no company logos. There is no sign-up, purchase, advertising, or chat. Players may play offline or online. There are no social features, notifications, or messaging.
+Billionaire Kart is a parody kart racing game. There is no sign-up, purchase, advertising, or chat. Players may play offline or online. There are no social features, notifications, or messaging. Even though this is obvious parody/satire, we put a lot of effort into making sure this doesn't step on anyone's trademarks: every character is a fictional caricature with an invented name and the game contains no company logos.
 
 HOW TO TRY IT
-1. Tap to start, choose Quick Race, pick a racer, choose an engine class, and pick a track. The game plays in portrait and landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
+1. Choose Quick Race, pick a racer, choose an engine class, and pick a track. The game plays in portrait and landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
 2. For a private online race, choose Quick Race, then Add players. On a second device, choose Join a race (or Join by code) from the main menu and enter the four letters. On that device, select Next · Engine class, then Choose a track. Vote for a track on both devices. For a public race, choose Online, then Find a Race on both devices. Two people are needed to start. Computer drivers fill the remaining seats.
 3. To delete user data including analytics and online play rankings, go back to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. Analytics can be turned off in Options, Share diagnostics.
 
@@ -167,23 +167,23 @@ This game was created with the help of AI agents but has been extensively manual
 ### Mac
 
 ```text
-Billionaire Kart is a parody kart racing game. Every character is a fictional caricature with an invented name. The game contains no company logos. There is no sign-up, purchase, advertising, or chat. Players may play offline or online. The game has no social feed or direct messaging and sends no push notifications.
+Billionaire Kart is a parody kart racing game. There is no sign-up, purchase, advertising, or chat. Players may play offline or online. The game has no social feed or direct messaging and sends no push notifications. Even though this is obvious parody/satire, we put a lot of effort into making sure this doesn't step on anyone's trademarks: every character is a fictional caricature with an invented name and the game contains no company logos.
 
 HOW TO TRY IT
-1. Press Return to start. Choose Quick Race, then choose a racer, engine class, and track. Use the mouse or the arrow keys and Return in menus. Drive with the arrow keys or WASD, drift with Shift, and use an item with Space.
+1. Choose Quick Race, then choose a racer, engine class, and track. Use the mouse or the arrow keys and Return in menus. Drive with the arrow keys or WASD, drift with Shift, and use an item with Space.
 2. For a private online race, choose Quick Race, then Add players. On a second device, choose Join a race (or Join by code) from the main menu and enter the four letters. On that device, select Next · Engine class, then Choose a track. Vote for a track on both devices. For a public race, choose Online, then Find a Race on both devices. Two people are needed to start. Computer drivers fill the remaining seats.
-3. To delete the online player, rating, and associated analytics, return to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. To turn off analytics, switch off Share diagnostics in Options.
+3. To delete user data including analytics and online play rankings, go back to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. Analytics can be turned off in Options, Share diagnostics.
 
 GOOD TO KNOW
 • The whole game is inside the app. It does not download code and never loads a website as the game.
-• Private races allow nicknames, which can appear in invitations and optionally in nearby listings but are never shared publicly online. Public races always use assigned names. Players cannot enter a custom name for a public race.
+• Private races allow nicknames, which can appear in invitations and optionally in nearby listings but are never shared publicly online. Public races always use assigned names, users cannot enter a name to be shared publicly.
 • Shared room and result links can open in the installed app or in a web browser. Players on the web and in the native apps can race each other.
 • To share a screen, scan the room QR code on a Mac or iPad with a phone. The phone becomes a controller if the screen has a free spot. In Players, guests can choose Change screen or Watch only if nobody else uses their display.
 • To pair a phone separately from the main menu on the Mac, choose Player > Pair a Phone. On the phone, open Options, then Phone controllers, choose Use this phone as a controller, and scan or enter the four-letter code. A Bluetooth or USB gamepad also works.
 • The Game menu includes Quick Race and Join with a Code. Choose Help > Support for help with controls and multiplayer.
 • Game Center and controllers are optional. Two players can share one keyboard using WASD and the arrow keys.
 
-AI agents helped develop the game. We playtested it extensively by hand.
+This game was created with the help of AI agents but has been extensively manually playtested. It is not AI slop.
 ```
 
 Keep the existing review contact details in App Store Connect.

@@ -23,6 +23,8 @@ export function compile(root, out, edition = '', report = false) {
     const messages = Object.create(null), web = Object.create(null);
     for (const name of readdirSync(folder).sort()) {
       if (name === 'native.json' || !name.endsWith('.json')) continue;
+      // The Store shell never offers to install the web app from a browser.
+      if (store && name === 'install.json') continue;
       const data = read('locales/' + tag + '/' + name);
       for (const [key, target] of Object.entries(data)) {
         if (!validEntry(key, target)) throw Error(tag + '/' + name + ' invalid translation: ' + key);

@@ -2,13 +2,12 @@
 const button = document.querySelector('.pass button');
 const statusLine = document.querySelector('[role=status]');
 const url = document.querySelector('link[rel=canonical]').href;
-const title = document.querySelector('[property="og:title"]').content;
 button.hidden = false;
 if (!navigator.share) button.textContent = 'Copy link';
 button.addEventListener('click', async () => {
   statusLine.replaceChildren();
   if (navigator.share) {
-    try { await navigator.share({ title, url }); return; }
+    try { await navigator.share({ title: document.querySelector('[property="og:title"]').content, url }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   try {

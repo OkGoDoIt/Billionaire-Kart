@@ -1,5 +1,7 @@
 // The receiving phone needs its own installation instructions. Never transfer
 // the computer's platform overrides, campaign tags, or a versioned APK link.
+import './public.js';
+import { t } from '../i18n/index.js';
 import { device, STORES } from './stores.js';
 import { qrSvg } from '../ui/qr.js';
 
@@ -37,7 +39,7 @@ async function mobileQr() {
       await navigator.clipboard.writeText(url);
       copy.textContent = 'Copied!';
       setTimeout(() => { copy.textContent = 'Copy link'; }, 2000);
-    } catch { window.prompt('Copy link', url); }
+    } catch { window.prompt(t('Copy link'), url); }
   };
   const code = row.querySelector('.code');
   // Four whole pixels per square keep longer store links scannable in WebKit.

@@ -11,6 +11,7 @@
 
    A phone that goes silent: after QUIET its kart coasts, after AWAY the game's stand-in drives it (RaceSession), and the
    phone takes over again with its next frame. The race never stops for it: phones lock all the time. */
+import { sourceText } from '../i18n/dom.js';
 import { track } from '../core/tally.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
@@ -394,7 +395,7 @@ export class Phones {
       if (h) g.handle = { title: h.title, number: h.number };
     }
     g.taken = this.taken(s.device);
-    if (g.lead) { const acts = this._acts(); if (acts.length) g.acts = acts.map(b => b.querySelector('.btn-label').textContent); else g.nav = name ? name !== 'join' : !!(r?.net && k?.finished); }
+    if (g.lead) { const acts = this._acts(); if (acts.length) g.acts = acts.map(b => sourceText(b.querySelector('.btn-label'))); else g.nav = name ? name !== 'join' : !!(r?.net && k?.finished); }
     // A modal on the results screen owns Back and Confirm until it closes.
     if (g.lead && A.menus.cover && g.phase === 'done') { g.phase = 'menu'; g.fixed = true; }
     g.start = name === 'join';

@@ -78,7 +78,7 @@
 .pad .tc-down { top: calc(var(--p) * 106); color: #fff; font-size: max(11px, var(--p) * 16); }
 /* with an item in hand, the two ways to use it, each by the thumb that does it */
 .pad .tc-tap, .pad .tc-up { transform: translate(-50%, -50%); border: calc(var(--p) * 4) solid var(--ink); border-radius: 2em; background: linear-gradient(180deg, #ffe680, #ffd23c); color: var(--ink); font: normal calc(var(--p) * 24)/1 var(--display); padding: 0.34em 0.8em 0.2em; width: auto; height: auto; white-space: nowrap; letter-spacing: 0.03em; box-shadow: 0 calc(var(--p) * 4) 0 rgba(0,0,0,0.35); opacity: 0; }
-.pad .tc-tap { position: fixed; left: calc(var(--p) * 112 + var(--safe-l)); top: calc(var(--p) * 89 + var(--safe-t)); font-size: calc(var(--p) * 18); padding: 0.28em 0.7em 0.14em; } .pad .tc-up { top: calc(var(--p) * -112); } .pad .tc-up::after { content: none; } .pad .tc-up::before { content: "FLICK UP"; } .pad .tc-up { z-index: 1; } .pad .tc-tap b { font: inherit; color: inherit; padding: 0; letter-spacing: inherit; } .pad .has-item .tc-tap, .pad .has-item .tc-up { opacity: 1 !important; transform: translate(-50%, -50%); }
+.pad .tc-tap { position: fixed; left: calc(var(--p) * 112 + var(--safe-l)); top: calc(var(--p) * 89 + var(--safe-t)); font-size: calc(var(--p) * 18); padding: 0.28em 0.7em 0.14em; } .pad .tc-up { top: calc(var(--p) * -112); } .pad .tc-up::after { content: none; } .pad .tc-up::before { content: attr(data-flick); } .pad .tc-up { z-index: 1; } .pad .tc-tap b { font: inherit; color: inherit; padding: 0; letter-spacing: inherit; } .pad .has-item .tc-tap, .pad .has-item .tc-up { opacity: 1 !important; transform: translate(-50%, -50%); }
 @media (orientation: portrait) {
   .pad .tc-zone { top: auto; height: calc(var(--p) * 420 + var(--safe-b)); --min-y: calc(var(--p) * 230); }
   .pad .tc-stick { --inset: calc(var(--r) + var(--p) * 41); } .pad .tc-stick::before { left: calc(var(--r) * -1 - var(--p) * 32); width: calc(var(--r) * 2 + var(--p) * 64); } .pad .tc-stick::after { left: calc(var(--r) * -1 - var(--p) * 20); width: calc(var(--r) * 2 + var(--p) * 40); } .pad .tc-knob { width: calc(var(--p) * 78); height: calc(var(--p) * 78); }
@@ -184,3 +184,9 @@
 @media (orientation: portrait) { .pad-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); --plate: calc(var(--p) * 37); } .pad-pick header { flex-wrap: wrap; } .pad .pad-pick .btn { width: 100%; font-size: calc(var(--p) * 28); min-height: max(48px, var(--p) * 66); } .pad-grid .racer-tile span { font-size: calc(var(--p) * 17); } .pad-grid .racer-tile.long:not(.word) span { font-size: calc(var(--p) * 17); } }
 
 .pad-disconnect { position: absolute; right: calc(12 * var(--p) + var(--safe-r)); top: calc(14 * var(--p) + var(--safe-t)); z-index: 5; min-width: 48px; min-height: 48px; border: 0; background: none; color: white; font: 700 max(14px, var(--p) * 18) var(--body); text-decoration: underline; }
+
+/* A controller changes language before it pairs. Keep the picker away from
+   steering, the naming keyboard, and the race. Pairing codes read left to right. */
+.pad-language { display: none; position: absolute; z-index: 6; top: calc(var(--safe-t) + 12px); right: calc(var(--safe-r) + 12px); }
+.pad-language:has(~ .pad.plain:not(.called) .pad-code) { display: block; }
+.pad-keys, .pad-code:not(.pad-called) { direction: ltr; }

@@ -2,6 +2,7 @@
    (src/pad/app.js): one view for each thing the screen says is going on (PadPhone's
    state.game, made by `_picture` in src/pad/screen.js). A view is built when it changes; what moves inside it (place,
    item, the count) is updated in place, so a thumb never loses the control under it. Styles: styles/pad.css. */
+import { t, locale } from '../i18n/index.js';
 import { validHandle, handleName } from '../content/handles.js';
 import { PadPhone, codeFrom } from './phone.js';
 import { thumbTravel } from '../ui/touch.js';
@@ -44,7 +45,7 @@ const racerOf = id => {
   const local = names.racer(id);
   if (local) return local;
   const i = phone.state.roster.findIndex(x => x[0] === id);
-  return [id, i < 0 ? 'Racer' : `Racer ${i + 1}`, phone.state.roster[i]?.[2]];
+  return [id, i < 0 ? t('Racer') : t('Racer {number}', { number: i + 1 }), phone.state.roster[i]?.[2]];
 };
 const me = () => { const g = phone.state.game, r = racerOf(g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
 /* A game from the App Store has its own portraits. The website keeps a copy of them beside the normal ones; inside our app the portraits are its own. */
@@ -62,7 +63,7 @@ const card = () => {
 /** The race screen's item slot (src/ui/hud.js), here by the thumb that uses it. update() fills it. */
 const slot = () => { const i = h('img'); i.alt = ''; return h('div', 'pad-item empty', i); };
 const pad = (cls, ...kids) => { const r = me(), e = h('div', 'pad ' + cls, ...kids); e.style.setProperty('--pc', COLORS[r.p - 1]); e.style.setProperty('--rc', r.color); return e; };
-const rank = n => { const e = h('b', 'pad-rank pad-out', String(n), h('span', '', ordinalSuffix(n).toUpperCase())); e.dataset.r = n; return e; };
+const rank = n => { const e = h('b', 'pad-rank pad-out', String(n), locale === 'en' && h('span', '', ordinalSuffix(n).toUpperCase())); e.dataset.r = n; return e; };
 
 /* ---------- views ---------- */
 const plain = (...kids) => h('div', 'pad plain', home && back(home), ...kids);
@@ -93,7 +94,7 @@ const ENDED = {
     return e;
   },
   room_code: () => plain(out('That’s a room code'), h('p', '', 'Join to race on this device.'),
-    btn('Join room ' + phone.state.code, () => location.replace((P.mode === 'bundled' ? '/' : '/play') + '?go=online&room=' + phone.state.code), 'go')),
+    btn(t('Join room {code}', { code: phone.state.code }), () => location.replace((P.mode === 'bundled' ? '/' : '/play') + '?go=online&room=' + phone.state.code), 'go')),
   dropped: () => plain(out('No open spots'), btn('Try again', again)),
   no_code: () => ask('Code not found', 'Check the four letters under the QR code.'),
   full: () => plain(out('No open spots'), btn('Try again', again)),
@@ -108,8 +109,13 @@ const askLeave = () => { leaving = true; draw(); };
 const aside = (...kids) => { const e = beside(...kids); e.append(back(askLeave)); return e; };
 const rename = () => btn(phone.name ? 'Change name' : 'Add your name', () => { naming = true; draw(); el.querySelector('input').focus(); });
 const change = () => btn('Change racer', () => { picking = true; looking = null; draw(); });
-const acts = g => (g.acts || []).map((label, i) => btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : '')));
-const first = g => (!P.communicationRestricted && g.first) || 'Player 1';
+const acts = g => (g.acts || []).map(label => t(label)).map((label, i) => btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : '')));
+function waiting(g) {
+  const player = (!P.communicationRestricted && g.first) || t('Player 1');
+  const note = h('p', '', g.start ? t('Waiting for {player} to start.', { player }) : t('{player} is choosing the next race.', { player }));
+  note.translate = false; // A player's typed name might itself be a word in the dictionary.
+  return note;
+}
 const VIEWS = {
   connecting: () => {
     const lines = PITCHES[pitch];
@@ -132,11 +138,11 @@ const VIEWS = {
     const grid = h('div', 'pad-grid', tiles); grid.style.setProperty('--across', Math.ceil(tiles.length / 2));
     return pad('picking', h('div', 'pad-pick', h('header', '', back(askLeave), h('b', 'pad-out', `P${me().p}`), out('Pick your racer'), innerWidth > innerHeight && choose), grid, innerWidth <= innerHeight && choose));
   },
-  wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && h('p', '', g.out ? 'You’re in the next race.' : g.start ? `Waiting for ${first(g)} to start.` : `${first(g)} is choosing the next race.`), !g.fixed && change(), !P.communicationRestricted && rename()),
+  wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && (g.out ? h('p', '', 'You’re in the next race.') : waiting(g)), !g.fixed && change(), !P.communicationRestricted && rename()),
   name: nameView,
   done: g => {
     const won = g.rank === 1 && h('h2', 'pad-out', g.cup ? 'Champion!' : 'You win!');
-    const e = aside(g.acts ? h('div', 'pad-won', rank(g.rank), won) : [rank(g.rank), won], g.acts ? acts(g) : g.next && !g.lead && h('p', '', `${first(g)} is choosing the next race.`), g.next && !g.fixed && change());
+    const e = aside(g.acts ? h('div', 'pad-won', rank(g.rank), won) : [rank(g.rank), won], g.acts ? acts(g) : g.next && !g.lead && waiting(g), g.next && !g.fixed && change());
     e.querySelector('.pad-side').classList.add(g.acts ? 'won' : 'told');
     return e;
   },
@@ -145,7 +151,7 @@ const VIEWS = {
   nav: () => pad('nav', card(), back(() => phone.press('back')), named(h('button', 'pad-disconnect', 'Leave'), 'Leave', askLeave),
     h('div', 'pad-keys', ['up', 'left', 'right', 'down'].map(k => { const b = named(h('button', '', svg(CHEVRON[k])), k[0].toUpperCase() + k.slice(1), () => {}); b.dataset.k = k; hold(b, k); return b; })),
     (() => { const b = h('button', 'pad-ok', h('b', 'pad-out', 'OK')); b.onclick = () => { phone.haptics.tap(8); phone.press('confirm'); }; return b; })()),
-  road: () => { const e = pad('road', card(), slot(), named(h('button', 'pad-pause', 'II'), 'Pause', () => phone.press('pause'))); phone.drive(e); return e; },
+  road: () => { const e = pad('road', card(), slot(), named(h('button', 'pad-pause', 'II'), 'Pause', () => phone.press('pause'))); phone.drive(e); e.querySelector('.tc-up')?.setAttribute('data-flick', t('FLICK UP')); return e; },
 };
 /** An arrow goes once when pressed, and again and again while held, as a controller's does (Input._padMenus). */
 function hold(b, name) {
@@ -211,7 +217,7 @@ function update() {
       const by = taken[t.dataset.id]; t.disabled = !!by || not(t.dataset.id); t.classList.toggle('taken', t.disabled); t.classList.toggle('sel', t.dataset.id === looking);
       let chip = t.querySelector('em'); if (by && !chip) t.append(chip = h('em')); if (!by) chip?.remove(); else { chip.textContent = `P${by}`; chip.style.background = COLORS[by - 1]; }
     }
-    el.querySelector('.btn-label').textContent = `Choose ${racerOf(looking)?.[1] || ''}`;
+    el.querySelector('.btn-label').textContent = t('Choose {racer}', { racer: t(racerOf(looking)?.[1] || '') });
     return;
   }
   if (!el.classList.contains('road')) return;

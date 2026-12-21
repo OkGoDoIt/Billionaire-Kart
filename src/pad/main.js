@@ -1,4 +1,5 @@
 /* The page a QR code opens (pad/index.html): this phone is a controller for the screen that showed it. */
+import { startPage } from '../i18n/dom.js';
 import { showPad } from './page.js';
 import { codeFrom } from './phone.js';
 import P from '../platform/platform.js';
@@ -8,6 +9,8 @@ import { scriptFault } from '../core/fault.js';
 /* The name typed here, or in the game on this phone: it is the one friends see in their rooms (Save.roomName in
    src/core/save.js, which takes the latest of two). The bundled controller waits for Save to reconcile with the app
    before telling the screen a name. A browser needs only the name and keeps this page small. */
+await startPage();
+
 let appSave = null, edited = false;
 const KEY = 'billionaire-kart-v2', saved = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && typeof d === 'object' ? d : {}; } catch { return {}; } };
 const keepName = name => {

@@ -1,5 +1,6 @@
 /* The website's front page (home.html, styles/home.css): the films, the live numbers, and the right way in for this
    device. The words and pictures are already in the page (tools/gen-home.mjs), so it reads the same without this. */
+import { t, locale } from '../i18n/index.js';
 import { shared } from './visits.js';
 import { device, installed, markInstalled } from '../platform/browser.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
@@ -16,7 +17,11 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !
 function waysIn() {
   connectRaces();
   const here = device(), mobile = here === 'ios' || here === 'android';
-  const action = link => (link.dataset.action || 'Download for') + ' ';
+  const action = (link, device) => {
+    if (link.dataset.action === 'Install on') return t('Install on {device}', { device });
+    if (link.dataset.action === 'Play on') return t('Play on {device}', { device });
+    return t('Download for {device}', { device });
+  };
   for (const box of $$('.ways')) {
     const menu = $('details.downloads', box.parentNode);
     if (!menu) continue;
@@ -27,7 +32,7 @@ function waysIn() {
         if (/iPhone|iPod/i.test(navigator.userAgent)) name = 'iPhone';
         else if (/iPad|Macintosh/i.test(navigator.userAgent) || navigator.platform === 'MacIntel') name = 'iPad';
       }
-      lead.replaceChildren(action(lead) + name, el('small', '', lead.dataset.sub));
+      lead.replaceChildren(action(lead, name), el('small', '', t(lead.dataset.sub)));
       lead.className = 'btn gold store';
       box.append(lead);
     }
@@ -35,7 +40,7 @@ function waysIn() {
     if (!others.length) menu.remove();
     else if (others.length === 1) {
       const [link] = others;
-      link.replaceChildren(action(link) + $('b', link).textContent);
+      link.replaceChildren(action(link, $('b', link).textContent));
       link.className = 'downloads';
       menu.replaceWith(link);
     } else {
@@ -206,18 +211,23 @@ async function board() {
   $('.rich-list', box).replaceChildren(...rows.map(r => el('li', '', el('b', '', String(r.rank)), el('span', '', handleName(r.handle), el('small', '', tierOf(r.valuation).name)), el('strong', '', fmtMoney(r.valuation)))));
   box.classList.add('some');
 }
+// The highlight can come before or after its label. Insert known nodes
+// directly, never a string of HTML from a translation or a player.
+function highlight(message, values) {
+  return message.split(/(\{\w+\})/).map(part => Object.hasOwn(values, part) ? el('b', '', values[part]) : part);
+}
 async function numbers() {
   const s = await ask('api/stats');
   const facts = [[s.finishes, 'finish line crossed', 'finish lines crossed'], [s.laps, 'lap driven', 'laps driven'], [s.hits, 'rival hit', 'rivals hit']].filter(([v]) => v > 0);
   const box = $('.facts');
-  box.replaceChildren(...facts.map(([v, one, many]) => el('div', '', el('b', '', v.toLocaleString('en-US')), v === 1 ? one : many)));
+  box.replaceChildren(...facts.map(([v, one, many]) => el('div', '', el('b', '', v.toLocaleString(locale)), t(v === 1 ? one : many, { count: v }))));
   box.hidden = !facts.length;
   const name = (kind, id, tag) => (id ? document.getElementById(`${kind}-${id}`)?.querySelector(tag)?.textContent : null);
   const track = name('track', s.track, 'h4'), racer = name('racer', s.racer, 'h3'), likes = $('.likes');
-  if (track && racer) { likes.replaceChildren('Most raced track: ', el('b', '', track), '. Most raced mogul: ', el('b', '', racer), '.'); likes.hidden = false; }
+  if (track && racer) { likes.replaceChildren(...highlight(t('Most raced track: {track}. Most raced mogul: {racer}.'), { '{track}': track, '{racer}': racer })); likes.hidden = false; }
   for (const r of s.records || []) {
     const line = document.getElementById(`track-${r.track}`)?.querySelector('.record');
-    if (line && Number.isFinite(r.seconds)) { line.replaceChildren('Record ', el('b', '', fmtTime(r.seconds)), ` by ${handleName(r.handle)}`); line.hidden = false; }
+    if (line && Number.isFinite(r.seconds)) { line.replaceChildren(...highlight(t('Record {time} by {player}', { player: handleName(r.handle) }), { '{time}': fmtTime(r.seconds) })); line.hidden = false; }
   }
 }
 
@@ -229,11 +239,11 @@ for (const button of $$('.track-share')) {
   button.disabled = false;
   button.addEventListener('click', async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: 'Billionaire Kart — ' + $('h4', button.closest('.track')).textContent, url }); record('shared'); return; }
+      try { await navigator.share({ title: t('Billionaire Kart — {track}', { track: $('h4', button.closest('.track')).textContent }), url }); record('shared'); return; }
       catch (error) { if (error.name === 'AbortError') return record('cancelled'); }
     }
     try { await navigator.clipboard.writeText(url); }
-    catch { window.prompt('Copy this race link', url); return record('manual'); }
+    catch { window.prompt(t('Copy this race link'), url); return record('manual'); }
     record('copied');
     status.textContent = 'Copied!';
     clearTimeout(timer);

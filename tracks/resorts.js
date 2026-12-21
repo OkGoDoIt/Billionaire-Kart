@@ -1,5 +1,8 @@
 // The register, poll, guest counter, and property estimate are local jokes.
 // Nothing here is submitted, persisted, or sent to the game.
+import '../src/site/public.js';
+import { locale } from '../src/i18n/index.js';
+
 const lookup = document.querySelector('[data-dig]');
 if (lookup) {
   const chain = ['A yacht leasing company', 'A yacht leasing company leasing company', 'A trust for the benefit of Biscuit', 'Biscuit, a dog', 'The man holding the leash'];
@@ -65,7 +68,7 @@ if (estimate) {
   estimate.onchange = () => {
     const options = Array.from(estimate.querySelectorAll('input'));
     const total = options.reduce((price, option) => price + (option.checked ? Number(option.value) : 0), 49999);
-    estimate.querySelector('output').textContent = '$' + total.toLocaleString('en-US');
+    estimate.querySelector('output').textContent = '$' + total.toLocaleString(locale);
     const [flight, door, air] = options.map(option => option.checked);
     estimate.querySelector('.hab-advice').textContent =
       air && !door ? 'The air you purchased has left through the front of the house.' :

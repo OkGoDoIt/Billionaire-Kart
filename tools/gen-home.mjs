@@ -9,7 +9,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withDownloads } from './home-downloads.mjs';
 import { courses } from './course-data.mjs';
-import { results as licenses } from './quiz-copy.mjs';
+import { driverRaceUrl, results as licenses } from './quiz-copy.mjs';
 import { trackCopy } from './track-copy.mjs';
 import { RACERS } from '../src/content/racers.js';
 import { TRACKS, TRACK_BY_ID } from '../src/content/tracks.js';
@@ -81,10 +81,11 @@ const clips = grid.filter(r => portraitClips[r.id]).map(r =>
 // Use the same home course as the driver's license. Generate real links so
 // the browser and installed apps both receive the exact pick.
 const racer = (r, i) => {
-  const course = TRACK_BY_ID[licenses.find(l => l.id === r.id)?.track];
+  const license = licenses.find(l => l.id === r.id);
+  const course = TRACK_BY_ID[license?.track];
   if (!course) throw Error('Missing home course for ' + r.id);
   return `
-<li><a class="racer" id="racer-${r.id}" data-race="${course.id}" href="play?race=${course.id}&amp;racer=${r.id}&amp;quick=1" aria-label="Race as ${esc(r.name)} on ${esc(course.name)}" style="--rc:${hex(r.color)}">
+<li><a class="racer" id="racer-${r.id}" data-race="${course.id}" href="${esc(driverRaceUrl(license))}" aria-label="Race as ${esc(r.name)} on ${esc(course.name)}" style="--rc:${hex(r.color)}">
 <div class="driver-art"><img class="driver"${portraitClips[r.id] ? ` style="clip-path:url(#portrait-${r.id})"` : ''} src="${r.portrait}" width="320" height="320" alt=""${i < 4 ? '' : ' loading="lazy"'} decoding="async">
 <img class="kart" src="assets/site/kart-${r.id}.webp" width="${dims(r.id)[0]}" height="${dims(r.id)[1]}" alt="${esc(r.name)}’s kart"${i < 4 ? '' : ' loading="lazy"'} decoding="async"></div>
 <h3>${esc(r.name)}</h3><p class="title">${esc(r.title)}</p>

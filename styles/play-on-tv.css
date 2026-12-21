@@ -112,7 +112,7 @@
   .tv-instructions, .tv-ready { grid-template-columns:1fr; gap:.55em; padding:.7em; }
   .tv-steps, .tv-choices { gap:.48em; }
   .tv-choice.btn { padding:.55em .72em; }
-  .tv-tabs .chip { flex-direction:row; gap:.22em; padding:.3em; }
+  .tv-tabs .chip { gap:.22em; padding:.3em; }
 }
 @media (orientation:landscape) and (max-height:359px) {
   .screen-tv { --tv-text:13px; --tv-gap:6px; --tv-width:100%; padding-inline:calc(var(--safe-l) + 12px) calc(var(--safe-r) + 12px); }

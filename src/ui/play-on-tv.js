@@ -123,7 +123,7 @@ export function tvGuide(M, params) {
         ? choice('pad', 'Use gamepad', 'Put the race on TV and drive with your gamepad.', () => use(true), 'go', true)
         : choice('pad', 'Controller setup', race ? 'Check the controls for each driver.' : 'Connect a gamepad for a full TV view.', more, 'go');
     const friends = canInvite
-      ? choice('people', 'With friends', !away() && handset ? 'Move a Quick Race to TV. Up to four can drive.' : 'Start a Quick Race and add players.', share, 'c3')
+      ? choice('people', 'With friends', !away() && handset ? 'Start a Quick Race on TV for up to four players.' : 'Start a Quick Race and add players.', share, 'c3')
       : choice('pad', 'Controls', 'See how to play together on one TV.', more, 'c3');
     const choices = h('div', { class: 'tv-choices' },
       away() ? choice('tv', 'Keep playing on TV', 'Return to the game.', done, 'go', true)

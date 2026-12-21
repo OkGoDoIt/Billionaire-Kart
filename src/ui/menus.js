@@ -1,5 +1,5 @@
 import { choice, chooseLanguage, locale, languages, t as translate } from '../i18n/index.js';
-import { translateTree } from '../i18n/dom.js';
+import { languageButton, languageOptions, translateTree } from '../i18n/dom.js';
 import { HANDLING } from '../core/steering.js';
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
    with keyboard, controller, mouse, or touch through one spatial focus system. */
@@ -563,15 +563,17 @@ export class Menus {
       card.replaceChildren(h('img', { src: c.racer.portrait, alt: '', style: `--rc:${hex(c.racer.color)}` }), h('div', {}, h('small', {}, 'A friend’s challenge'), h('b', {}, goal), h('span', {}, where)));
       card.hidden = false; label();
     });
-    const el = h('div', { onclick: go },
+    const openLanguage = () => this.open('language');
+    const language = languageButton(openLanguage);
+    const el = h('div', { onclick: go }, language,
       h('div', { class: 'logo' }, h('div', { class: 'logo-top' }, 'BILLIONAIRE'), h('div', { class: 'logo-main' }, ...'KART'.split('').map((c, i) => h('span', { style: `--i:${i}` }, c))), h('div', { class: 'logo-tag' }, 'Eight egos. One trophy.')),
       card, press,
       h('div', { class: 'fine' }, 'A parody. Not affiliated with, or endorsed by, anyone in it.'));
     label();
     // in a phone browser the get-the-app sheet comes first; its "Play in Safari" is this same first tap
     return {
-      onClose: autoInstall({ room: roomNow() || null, onPlay: go }),
-      el, onAction: a => { if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); },
+      onClose: autoInstall({ room: roomNow() || null, onPlay: go, openLanguage }),
+      el, onAction: a => { if (a === 'confirm' && this.focusEl === language) openLanguage(); else if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); },
       pass: on => {
         if (on && !roomNow() && !cid) this._enterMain(document.getElementById('boot'));
         else label();
@@ -690,6 +692,12 @@ export class Menus {
         this.btn('Time Trial', () => { A.flow = { mode: 'timetrial', players: 1, devices: ['any'] }; this.open('racers', { player: 0 }); }, { cls: 'big c3', sub: 'Just you and the clock' }),
         onlineBtn, discovery, join,
         row, controller));
+    if (!A.online?.room) {
+      const language = languageButton(() => this.open('language'));
+      language.dataset.f = '';
+      language.dataset.command = 'language';
+      el.append(language);
+    }
     for (const [i, id] of ['trophy', 'flag', 'clock', 'globe'].entries()) el.querySelector('.c' + (i + 1)).append(icon(id));
     drawOnline(A.onlineState);
     drawInstall();
@@ -1210,8 +1218,7 @@ export class Menus {
   s_tv(params) { return tvGuide(this, params); }
 
   s_language() {
-    const options = [['auto', translate('Automatic')], ...Object.entries(languages)];
-    const rows = options.map(([tag, name]) => h('button', { class: 'opt', 'data-f': true, 'data-default': tag === choice,
+    const rows = languageOptions().map(([tag, name]) => h('button', { class: 'opt', 'data-f': true, 'data-default': tag === choice,
       'aria-pressed': String(tag === choice), translate: 'no', lang: tag === 'auto' ? locale : tag, dir: 'auto',
       onclick: () => tag === choice ? this.back() : chooseLanguage(tag) },
       h('span', {}, name), tag === choice && h('b', {}, '✓')));

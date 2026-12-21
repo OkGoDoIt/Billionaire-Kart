@@ -52,12 +52,29 @@ export function translateTree(root) {
   while (walker.nextNode()) localize(walker.currentNode);
 }
 
+// A + 文 stays recognizable even if the current language and its fonts are
+// unfamiliar. Draw the two letters so this also works on a TV without CJK fonts.
+export function languageButton(open) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'language-shortcut';
+  button.translate = false;
+  button.title = t('Language');
+  button.setAttribute('aria-label', button.title);
+  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M3 22 10 5l7 17M6 16h8"/><path d="M24 12v4m-6 0h14m-3 0c-1 7-5 12-12 15m3-11c2 5 6 9 12 11"/></svg>';
+  button.addEventListener('click', event => { event.stopPropagation(); open(); });
+  return button;
+}
+
+export const languageOptions = () => [['auto', t('Automatic')], ...Object.entries(languages)];
+
 export function languagePicker() {
   const select = document.createElement('select');
   select.className = 'language-picker';
   select.translate = false;
   select.setAttribute('aria-label', t('Language'));
-  for (const [tag, name] of [['auto', t('Automatic')], ...Object.entries(languages)]) {
+  for (const [tag, name] of languageOptions()) {
     const option = new Option(name, tag, false, tag === choice);
     option.lang = tag === 'auto' ? locale : tag;
     option.dir = 'auto';

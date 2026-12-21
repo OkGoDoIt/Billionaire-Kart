@@ -1,7 +1,7 @@
 // Start once per visitor page. Redirects, the protected privacy policy, and
 // the admin site don't use this entry point.
-import { startPage } from '../i18n/dom.js';
-import { t, locale } from '../i18n/index.js';
+import { startPage, languageButton, languageOptions } from '../i18n/dom.js';
+import { t, locale, choice, chooseLanguage } from '../i18n/index.js';
 import { inlineSelector, inlineSource, inlineParts, schemaCopy, textCopy, homeLabel } from './copy.js';
 
 const picker = document.querySelector('.foot nav') || document.querySelector('body > footer') || document.querySelector('.read > main');
@@ -61,4 +61,45 @@ if (locale !== 'en') for (const link of document.querySelectorAll('a[href$="pit-
       location.assign(url);
     } catch { location.assign(original); }
   });
+}
+
+// The corner shortcut opens the choices in one tap. Keep the footer's native
+// select for readers who are already at the bottom of the page.
+const hero = document.querySelector('.home .hero');
+if (hero) {
+  const shortcut = languageButton(() => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'site-languages';
+    dialog.translate = false;
+    dialog.setAttribute('aria-labelledby', 'language-heading');
+    const close = document.createElement('button');
+    close.className = 'language-close';
+    close.textContent = '×';
+    close.setAttribute('aria-label', t('Close'));
+    close.onclick = () => dialog.close();
+    const title = document.createElement('h2');
+    title.id = 'language-heading';
+    title.textContent = t('Language');
+    const list = document.createElement('div');
+    for (const [tag, name] of languageOptions()) {
+      const row = document.createElement('button');
+      row.textContent = name;
+      row.lang = tag === 'auto' ? locale : tag;
+      row.dir = 'auto';
+      row.setAttribute('aria-pressed', String(tag === choice));
+      row.onclick = () => tag === choice ? dialog.close() : chooseLanguage(tag);
+      list.append(row);
+    }
+    dialog.append(close, title, list);
+    dialog.addEventListener('click', e => {
+      if (e.target !== dialog) return;
+      const box = dialog.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) dialog.close();
+    });
+    dialog.addEventListener('close', () => { dialog.remove(); shortcut.focus({ preventScroll:true }); });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  shortcut.setAttribute('aria-haspopup', 'dialog');
+  hero.prepend(shortcut);
 }

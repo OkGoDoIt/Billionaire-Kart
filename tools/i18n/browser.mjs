@@ -52,6 +52,11 @@ try {
         });
       }
       if (name !== 'site') await page.waitForTimeout(640); // let the 440ms scene wipe and screen entrance settle
+      if (!before && ['title','install','menu','site'].includes(name)) {
+        const { x, y, width:w, height:h } = await page.locator('.language-shortcut:visible').last().boundingBox();
+        assert.ok(w >= 44 && w <= 48 && w === h && y <= 24 && (name === 'site' ? x : width-x-w) <= 24,
+          name + ' language button must stay thumb sized and in the corner');
+      }
       if (shots) await page.screenshot({ animations:'disabled', path: join(shots, [before ? 'before' : 'after',kind,name].join('-') + '.png') });
     }
     try {
@@ -59,16 +64,38 @@ try {
       await page.locator(before ? '.hero' : 'html[lang=es] .hero').waitFor();
       if (!before) assert.equal(await page.locator('.hero .play').first().evaluate(el => el.firstChild.data), 'Jugar ahora');
       await shot('site');
+      if (!before) {
+        await click(page.locator('.hero .language-shortcut'));
+        const dialog = page.locator('.site-languages[open]');
+        await dialog.waitFor();
+        assert.equal(await dialog.locator('button[lang]').count(), 20);
+        await shot('site-languages');
+        await click(dialog.locator('.language-close'));
+        await dialog.waitFor({ state:'detached' });
+      }
       await page.goto(origin + '/play');
       await page.locator('#boot').waitFor({state:'hidden'});
       const title = page.locator('.screen-title');
+      if (!before) {
+        await shot(touch ? 'install' : 'title');
+        await click(page.locator(touch ? '.install-overlay .language-shortcut' : '.screen-title .language-shortcut'));
+        await page.locator('.screen-language').waitFor();
+        await click(page.locator('.screen-language .back'));
+        await title.waitFor();
+      }
       if (await page.locator('.install-play').isVisible()) {
         await shot('install');
         await click(page.locator('.install-play'));
-      } else if (await title.isVisible()) { await shot('title'); await click(title.locator('.press')); }
+      } else if (await title.isVisible()) { if (before) await shot('title'); await click(title.locator('.press')); }
       await page.locator('.main-nav').waitFor();
       console.log(kind, await page.locator('.main-nav').innerText());
       await shot('menu');
+      if (!before) {
+        await click(page.locator('.screen-main .language-shortcut'));
+        await page.locator('.language-list').waitFor();
+        assert.equal(await page.locator('.language-list button').count(), 20);
+        await click(page.locator('.screen-language .back'));
+      }
       await click(page.getByText(before ? 'Options' : 'Opciones', { exact:true }).first());
       await page.locator('.screen-options').waitFor();
       await shot('options');
@@ -84,6 +111,13 @@ try {
       await page.goto(origin + '/');
       await page.locator('.language-picker').first().waitFor();
       assert.equal(await page.locator('.language-picker').first().inputValue(), 'en');
+      await click(page.locator('.hero .language-shortcut'));
+      await click(page.locator('.site-languages button[lang="ar"]'));
+      await page.locator('html[lang=ar][dir=rtl] .language-picker').first().waitFor();
+      assert.equal(await page.locator('.language-picker').first().inputValue(), 'ar');
+      await click(page.locator('.hero .language-shortcut'));
+      await shot('site-rtl');
+      await page.keyboard.press('Escape');
       await page.locator('.language-picker').first().selectOption('auto');
       await page.locator('html[lang=es] .language-picker').first().waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem('bk-language')), null);

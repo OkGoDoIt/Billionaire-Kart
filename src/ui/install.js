@@ -25,6 +25,7 @@
    does anyone playing in one of the game's own apps (src/platform/): the app is the installed game. */
 
 import { t } from '../i18n/index.js';
+import { languageButton } from '../i18n/dom.js';
 import { track } from '../core/tally.js';
 import { api, roomIn, screenIn } from '../core/server.js';
 import P from '../platform/platform.js';
@@ -235,7 +236,7 @@ function onSheetKey(e) {
 
 /** The get-the-app sheet. room: a room link's code (the sheet is then that room's landing); onPlay: what
     "Play in Safari" (or closing) does. From a menu button, closing just returns to the menu. */
-export function openInstall(trigger = document.activeElement, { room = null, onPlay = null, hasApp = false, results = false } = {}) {
+export function openInstall(trigger = document.activeElement, { room = null, onPlay = null, openLanguage, hasApp = false, results = false } = {}) {
   const kind = installOffer();
   if (!kind) { onPlay?.(); return false; }
   track('install_open', { kind, room: !!room, has_app: !!hasApp });
@@ -278,6 +279,10 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
   };
   const focusFirst = () => { const b = sheet.querySelector('button'); if (b) { ringFocus(b); b.focus({ preventScroll: true }); } };
   overlay = el('div', { class: 'install-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Get the app' }, sheet);
+  if (openLanguage) {
+    overlay.classList.add('with-language');
+    overlay.append(languageButton(() => { closeSheet(); openLanguage(); }));
+  }
   overlay.addEventListener('keydown', onSheetKey);
   overlay.addEventListener('focusin', e => ringFocus(e.target.closest('button')));
   document.body.appendChild(overlay);
@@ -287,7 +292,7 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
 }
 /** On the title, in a phone browser: the sheet, once per visit and for every room link. A shortcut can
     leave the title either before or after the installation check finishes. Cancel only this title's sheet. */
-export function autoInstall({ room = null, onPlay }) {
+export function autoInstall({ room = null, onPlay, openLanguage }) {
   const c = installContext(), kind = installOffer();
   const asked = new URLSearchParams(location.search).get('get') === 'app';   // the website's "Get the app" link
   if (!kind || !(asked || c.coarse || c.forced)) return;
@@ -296,7 +301,7 @@ export function autoInstall({ room = null, onPlay }) {
   // a link: give this browser its player now, so a game installed from here (which copies its cookies) is the same player
   if (room) server('POST', '/api/session').catch(() => {});
   let closed = false;
-  likelyHasApp().then(hasApp => { if (!closed && !overlay) openInstall(null, { room, onPlay, hasApp }); });
+  likelyHasApp().then(hasApp => { if (!closed && !overlay) openInstall(null, { room, onPlay, hasApp, openLanguage }); });
   return () => { closed = true; if (onDone === onPlay) closeSheet(); };
 }
 async function promptInstall(room) {

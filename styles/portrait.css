@@ -6,7 +6,7 @@
 
   .menu-screen { padding: calc(var(--u) * 3 + var(--safe-t)) calc(var(--u) * 3 + var(--safe-r)) calc(var(--u) * 3 + var(--safe-b)) calc(var(--u) * 3 + var(--safe-l)); background: linear-gradient(180deg, rgba(11,13,32,0.6), rgba(11,13,32,0.2) 25%, rgba(11,13,32,0.2) 60%, rgba(11,13,32,0.7)); }
   /* a tablet is wider: the content keeps a phone's proportions, centered */
-  .menu-screen > * { width: 100%; max-width: calc(var(--u) * 64); align-self: center; }
+  .menu-screen > :not(.language-shortcut) { width: 100%; max-width: calc(var(--u) * 64); align-self: center; }
 
   .menu-head { margin-bottom: calc(var(--u) * 2); gap: calc(var(--u) * 1.6); }
   .menu-head h1 { font-size: calc(var(--u) * 4.4); }

@@ -53,3 +53,20 @@ html.cursor-idle, html.cursor-idle * { cursor: none !important; }
   font: 600 16px var(--body); min-height: 44px; cursor: pointer;
 }
 .language-picker:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* The language button uses the home film control's shape, size, and colors. */
+.language-shortcut, .language-close {
+  position: absolute; z-index: 2; top: calc(20px + var(--safe-t)); right: calc(20px + var(--safe-r));
+  display: grid; place-items: center; width: 48px; height: 48px; padding: 0;
+  border-radius: 50%; border: 3px solid var(--ink); color: var(--ink);
+  background: rgba(255,255,255,.94); box-shadow: 0 3px 0 #060b2166; cursor: pointer;
+}
+.language-shortcut svg { width: 78%; height: 78%; }
+.language-shortcut:is(.focus, :focus-visible), .language-close:focus-visible { outline: 4px solid var(--gold); outline-offset: 2px; }
+.language-shortcut:active, .language-close:active { transform: scale(.94); }
+@media (hover:hover) {
+  .language-shortcut:hover, .language-close:hover { background: var(--mint); }
+}
+@media (max-width:620px), (max-height:500px) {
+  .language-shortcut { right: calc(12px + var(--safe-r)); top: calc(12px + var(--safe-t)); width: 44px; height: 44px; }
+}

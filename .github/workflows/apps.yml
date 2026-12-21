@@ -1,7 +1,7 @@
 # Builds and tests the native apps (apps/): the desktop app on Windows, macOS, and Linux (packaged and smoke-tested),
 # the Android app (JVM unit tests and a debug APK), and the iPhone and iPad app and the Mac App Store's app (builds and unit tests).
 # It never gates the site: checks.yml and its deploy jobs do not depend on it, and nothing here deploys or signs.
-# Packages are unsigned and uploaded as short-lived artifacts so a run can be downloaded and tried.
+# Windows QA copies stay on the runner. windows-builds.yml retains the production installers.
 name: Apps
 
 # Only by hand (Roger's rule, 16 December 2026): build the iPhone, iPad, Mac, and Android apps on your own machine. Start
@@ -12,7 +12,7 @@ on:
       only:
         description: What to build
         type: choice
-        options: [all, windows, microsoft-store, desktop, android, apple]
+        options: [all, windows, windows-integration, microsoft-store, desktop, android, apple]
         default: all
 
 permissions:
@@ -161,13 +161,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Exercise the branch's real installer workflow alongside diagnostics before
+  # merging. An empty tag makes this independent of the manual draft workflow.
+  windows-builds:
+    if: inputs.only == 'windows-integration'
+    uses: ./.github/workflows/windows-builds.yml
+    with:
+      tag: ''
+
   # Windows: the native helper, the package, a real race, the installer, and everything that only Windows has
   # (apps/desktop/scripts/windows-check.mjs). windows-latest is Windows Server 2025 on x64; windows-11-arm is Windows 11
   # with a desktop, where the app is built for ARM. Neither has a graphics card. A step that fails does not stop the ones
   # after it, so one run says everything.
   windows:
     name: Windows (${{ matrix.name }})
-    if: ${{ contains(fromJSON('["", "all", "windows", "microsoft-store"]'), inputs.only || '') }}
+    if: ${{ contains(fromJSON('["", "all", "windows", "windows-integration", "microsoft-store"]'), inputs.only || '') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     strategy:
@@ -192,6 +200,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          architecture: ${{ matrix.arch }}
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
       - name: Install dependencies
@@ -199,8 +208,6 @@ jobs:
       - name: Site builder dependencies
         working-directory: .
         run: npm ci --ignore-scripts
-      - name: Unit tests
-        run: npm test
       - name: Native helper
         id: helper
         run: |
@@ -211,6 +218,9 @@ jobs:
         id: game
         if: ${{ !cancelled() }}
         run: node build-game.mjs
+      - name: Unit tests with the bundled game
+        if: ${{ !cancelled() && steps.game.outcome == 'success' }}
+        run: npm test
       - name: Package
         id: package
         if: ${{ !cancelled() && steps.game.outcome == 'success' }}
@@ -231,20 +241,22 @@ jobs:
         run: node scripts/windows-check.mjs app
       - name: Installer
         id: installer
-        if: ${{ !cancelled() && matrix.arch == 'x64' && steps.package.outcome == 'success' }}
-        run: node scripts/installer.mjs --url https://example.invalid/Billionaire-Kart-Setup.exe
-      - name: Install, play, and uninstall
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        run: node scripts/installer.mjs ${{ matrix.arch }}
+      - name: Install the previous build, upgrade, play, and uninstall
         if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
-        timeout-minutes: 20
-        run: node scripts/windows-check.mjs installer
-      - name: Upload the installer (unsigned)
-        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-installer
-          path: apps/desktop/out/Billionaire-Kart-Setup.exe
-          compression-level: 0
-          retention-days: 7
+        timeout-minutes: 25
+        run: |
+          bash scripts/windows-previous.sh ${{ matrix.arch }}
+          node scripts/windows-check.mjs installer ${{ matrix.arch }}
+      # Build the x64 installer on the ARM runner so no binary has to leave the machine.
+      - name: Switch from x64 emulation to native ARM64 with the same progress
+        if: ${{ success() && matrix.arch == 'arm64' }}
+        timeout-minutes: 15
+        run: |
+          node scripts/package.mjs win x64 --skip-game
+          node scripts/installer.mjs x64
+          OUT="$OUT/migration" node scripts/windows-check.mjs installer arm64 --from-x64
       # only when asked for by name, and last, because it packages another edition of the game into the same folders
       - name: Package for the Microsoft Store, installed and started
         if: ${{ !cancelled() && inputs.only == 'microsoft-store' && matrix.arch == 'x64' && steps.package.outcome == 'success' }}
@@ -257,41 +269,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-check-${{ matrix.arch }}
-          path: apps/desktop/out/check
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The same download as most players get it: the x64 installer on Windows 11 (here under ARM's emulation, so slower).
-  windows-installed:
-    name: Windows 11, the download
-    needs: windows
-    if: ${{ !cancelled() && contains(fromJSON('["", "all", "windows"]'), inputs.only || '') }}
-    runs-on: windows-11-arm
-    timeout-minutes: 30
-    env:
-      OUT: ${{ github.workspace }}/apps/desktop/out/check
-    defaults:
-      run:
-        shell: bash
-        working-directory: apps/desktop
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-installer
-          path: apps/desktop/out
-      - name: Install, play, and uninstall
-        run: node scripts/windows-check.mjs installer
-      - name: Upload the pictures and logs
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-check-download
           path: apps/desktop/out/check
           if-no-files-found: ignore
           retention-days: 7

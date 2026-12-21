@@ -48,7 +48,9 @@ class ShortcutKeys {
 }
 
 function attach(kit) {
-  if (!kit.helper) return;
+  // These settings belong to the Windows session. Two installations must
+  // never try to restore one another's changes.
+  if (!kit.helper || kit.pkg?.store === 'microsoft') return;
   const keys = new ShortcutKeys({ helper: kit.helper, file: path.join(kit.app.getPath('userData'), 'shortcut-keys.json'), log: kit.log });
   const { powerMonitor } = require('electron');
   const { win } = kit;

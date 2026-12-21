@@ -54,9 +54,10 @@ const appUpdates = !process.env.BK_STORE && (platform !== 'darwin' || !!identity
 const testCopy = !process.env.BK_STORE && (!release || !!process.env.BK_APP_FEED);
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
-const gameUpdates = !testCopy && process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
+const gameUpdates = process.env.BK_STORE !== 'microsoft' && !testCopy && process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
 /* BK_STORE=microsoft: for the Microsoft Store (scripts/msix.mjs). BK_STORE=steam BK_STEAM_APP_ID=<id>: for Steam (scripts/steam.mjs). */
 const microsoft = process.env.BK_STORE === 'microsoft' ? { store: 'microsoft' } : null;
+if (microsoft && (platform !== 'win32' || process.env.BK_EDITION !== 'store')) throw new Error('Microsoft packages require win and BK_EDITION=store');
 const steam = process.env.BK_STORE === 'steam' ? (await import('./steam.mjs')).steamPackage({ platform, arch }) : null;
 
 /* The files of the app itself (inside app.asar): package.json and every .js file beside it. Everything else in this folder
@@ -86,6 +87,12 @@ if (!skipGame || !existsSync(join(GAME, 'version.txt'))) {
 for (const f of ['index.html', 'version.txt', 'bundle.json']) if (!existsSync(join(GAME, f))) throw new Error(`the game copy has no ${f}`);
 if (existsSync(join(GAME, 'assets', 'bliss.jpg'))) throw new Error('the game copy holds the private photo');
 const build = readFileSync(join(GAME, 'version.txt'), 'utf8').trim();
+if (microsoft) {
+  // --skip-game may point at a previous build or at the direct edition of the same commit.
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();
+  const edition = readFileSync(join(GAME, 'src/core/edition.js'), 'utf8').trim();
+  if (build !== head || !/^export default\s*["']store["'];?$/.test(edition)) throw new Error('Rebuild the Store edition from the current commit');
+}
 
 // the calls that only Windows has (winhelp.js): built where it can be, and the app does without them elsewhere
 const helper = join(DESKTOP, 'native', 'win', 'build', 'Release', 'bkwin.node');

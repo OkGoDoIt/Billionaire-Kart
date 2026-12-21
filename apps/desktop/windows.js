@@ -6,6 +6,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pictureOf } = require('./downloads');
 
+// Before Electron chooses a session or a single-instance lock. The direct
+// uninstaller keeps game-store and save. Never prune the other edition's cache.
+function storeProfile(app) {
+  const dir = path.join(app.getPath('appData'), 'Billionaire Kart', 'game-store');
+  fs.mkdirSync(dir, { recursive: true });
+  app.setPath('userData', dir);
+  app.setPath('sessionData', dir);
+}
+
 /* ---- the jump list ------------------------------------------------------------------------------------------------ */
 
 /** From the page's shortcuts.state (null before it has spoken): what can be gone on with, then the ways in that are always
@@ -122,8 +131,9 @@ function firstName(full) {
 function attach(kit) {
   if (kit.os !== 'windows') return;
   const { app, helper } = kit;
-  require('./win-update').tidy(path.join(app.getPath('userData'), 'update'), Number(kit.pkg.buildNumber) || 0);
-  const list = jumpList({ app, exe: process.execPath, args: kit.dev ? `"${app.getAppPath()}" ` : '', packaged: !!process.windowsStore, log: kit.log });
+  const packaged = kit.pkg.store === 'microsoft' || !!process.windowsStore;
+  if (!packaged) require('./win-update').tidy(path.join(app.getPath('userData'), 'update'), Number(kit.pkg.buildNumber) || 0);
+  const list = jumpList({ app, exe: process.execPath, args: kit.dev ? `"${app.getAppPath()}" ` : '', packaged, log: kit.log });
   kit.caps.push('shortcuts');
   kit.on('shortcuts.state', list);
   list(null);
@@ -134,4 +144,4 @@ function attach(kit) {
   if (helper.canShare()) attachShare(kit);
 }
 
-module.exports = { attach, jumpItems, shared, shareWindow, firstName, BACK_MS, LONGEST_MS };
+module.exports = { attach, storeProfile, jumpItems, shared, shareWindow, firstName, BACK_MS, LONGEST_MS };

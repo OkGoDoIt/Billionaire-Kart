@@ -224,6 +224,8 @@ public sealed class ProblemTests(TestApp app)
             Assert.DoesNotContain("samples", props);
         Assert.Equal("{}", ReportData.Clean("freeze", """{"samples":[null,{},{"span":1,"ago":-1}],"signal":"private","device_ms":1e90}"""));
         Assert.Equal("{}", ReportData.Clean("error", """{"samples":[{"span":1,"ago":0}]}"""));
+        var beforeExit = Assert.Single(Trail.Read(ReportData.Clean("crash", """{"steps":[[-9,"freeze",{"track":"mars-colony","ms":11811}]]}""")));
+        Assert.Equal("Mars Colony, 11811 ms delay", beforeExit.More);
         Assert.Equal("""{"kind":"app_hang"}""", ReportData.Clean("app_problem", """{"kind":"app_hang","app_image":"private","until":-1}"""));
     }
 

@@ -23,3 +23,10 @@ export function withDownloads(html, root) {
   const menu = links.length ? `<details class="downloads"><summary>${label}</summary><div>${links.join('')}</div></details>` : '';
   return html.replace(/<!-- downloads -->.*?<!-- end downloads -->/g, `<!-- downloads -->${menu}<!-- end downloads -->`);
 }
+
+// The standalone guide templates can opt in directly for local development.
+export function withMobileQr(html) {
+  if (html.includes('src/site/mobile-qr.js')) return html;
+  const qr = '<link rel="stylesheet" href="../../src/site/mobile-qr.css"><script type="module" src="../../src/site/mobile-qr.js"></script>';
+  return html.replace(/<\/body\s*>|$/i, qr + '$&');
+}

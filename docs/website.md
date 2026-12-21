@@ -87,6 +87,8 @@ The verified [Mac guide](https://billionaire-kart.okgodoit.com/download/mac/) ha
 
 `src/site/stores.js` is for direct store links on game results. A store with no `url` does not show.
 
+The site build adds `src/site/mobile-qr.js` and its stylesheet to the iOS and Android guides. On computers with a mouse or trackpad and no touch screen, the QR code and Copy link appear after `main .actions`. Keep the normal buttons available. Scanning opens the public guide with no query or fragment so the phone gets its own instructions. For a single direct store offer, use a visible `a#primary` in the actions with exactly the verified URL from `src/site/stores.js`. Both the QR code and Copy link will then use that URL. Leave setup steps and beta access on the guide.
+
 ## Pictures and films
 
 The films and track stills in `assets/site/` come from the game. In `tools/site-media.mjs`, the autopilot drives, and the clock is stepped a frame at a time so the film is smooth. `SHOTS` in that file says which race and which seconds. `scout` and `views` find new ones, `karts` cuts out each racer's kart, and `og` makes the link preview.

@@ -37,7 +37,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, dirname, basename, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withDownloads } from './home-downloads.mjs';
+import { withDownloads, withMobileQr } from './home-downloads.mjs';
 import { raceFingerprint } from '../src/core/version.js';
 
 const { transform } = await import('esbuild').catch(() => { console.error('build-site: esbuild is not installed. Run npm ci first.'); process.exit(1); });
@@ -156,6 +156,13 @@ async function assemble(edition) {
   if (!edition && !APP && !EDITION) {
     const home = join(OUT, 'home.html');
     await writeFile(home, withDownloads(await readFile(home, 'utf8'), OUT));
+    // The platform owners publish their guides independently. Attach phone
+    // handoff only to the guides that ship, never to feeds or to the game.
+    for (const platform of ['ios', 'android']) {
+      const page = join(OUT, 'download', platform, 'index.html');
+      if (!existsSync(page)) continue;
+      await writeFile(page, withMobileQr(await readFile(page, 'utf8')));
+    }
   }
   let before = 0, after = 0;
   for (const f of await list()) {

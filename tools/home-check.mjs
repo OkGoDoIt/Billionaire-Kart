@@ -18,7 +18,7 @@ import { TRACKS } from '../src/content/tracks.js';
 import { results as licenses } from './quiz-copy.mjs';
 import { ITEMS } from '../src/race/items.js';
 import { tmpdir } from 'node:os';
-import { withDownloads } from './home-downloads.mjs';
+import { withDownloads, withMobileQr } from './home-downloads.mjs';
 import { device } from '../src/platform/browser.js';
 import { takeSlot } from './slot.mjs';
 
@@ -629,6 +629,32 @@ try {
       await ctx.close();
     }
   } finally { await rm(site, { recursive: true, force: true }); }
+
+  // Stand in for each platform owner's page even before the guide is public.
+  // Decode the rendered code, including the browser's scaling and quiet zone.
+  for (const id of ['ios', 'android']) {
+    const guide = '/download/' + id + '/';
+    const ctx = await browser.newContext({ userAgent: mac, serviceWorkers: 'block' });
+    try {
+      const page = await ctx.newPage();
+      await page.route(base + guide + '**', r => r.fulfill({ contentType: 'text/html',
+        body: withMobileQr('<body><main><div class="actions"><a href="/play">Play</a></div></main></body>') }));
+      await page.goto(base + guide + '?ref=private#private');
+      await page.addScriptTag({ path: join(REPO, 'vendor/jsqr/jsQR.js') });
+      const code = await page.locator('.mobile-qr .code svg').screenshot();
+      const decoded = await page.evaluate(async png => {
+        const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
+        const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+        canvas.width = image.width; canvas.height = image.height; ctx.drawImage(image, 0, 0);
+        const pixels = ctx.getImageData(0, 0, image.width, image.height);
+        return window.jsQR(pixels.data, pixels.width, pixels.height)?.data;
+      }, code.toString('base64'));
+      ok(decoded === 'https://billionaire-kart.okgodoit.com' + guide, id + ' QR opens only that guide without the computer’s parameters');
+      await page.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 }));
+      await page.reload();
+      ok(!await page.locator('.mobile-qr').count() && await page.locator('.actions a').isVisible(), 'desktop-mode iPad keeps Play and skips the QR');
+    } finally { await ctx.close(); }
+  }
 
   /* ---------- straight on to the game ---------- */
   const inGame = page => page.waitForFunction(() => location.pathname === '/play' && !!window.BK?.app?.menus?.screen, null, { timeout: 90000 }).then(() => true, () => false);

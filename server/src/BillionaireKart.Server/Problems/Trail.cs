@@ -51,6 +51,7 @@ public static class Trail
             "screen" => ("Opened " + Story.ScreenName(T("name") ?? "a menu"), null),
             "qr" => ("Showed the room’s QR code", null),
             "restart" => ("Opened the game after an unexpected stop", null),
+            "freeze" => ("Detected a stall", Some(track, T("ms") is { } delay ? $"{delay} ms delay" : null)),
             "boot" => ("The title was up", T("ms") is { } ms ? $"{ms} ms after the page began" : null),
             "app_problem" when p is { } page && T("kind") == "reloaded" => ("The app reloaded the game", Story.PageAge(page)),
             "app_problem" when T("kind") is "start_failed" or "stopped" => ("The game did not start", T("ms") is { } elapsed ? $"Startup attempt lasted {elapsed} ms" : null),

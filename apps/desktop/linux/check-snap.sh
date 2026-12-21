@@ -19,7 +19,9 @@ desktop-file-validate "$desktop"
 grep -qx 'confinement: strict' "$root/meta/snap.yaml"
 if grep -q 'allow-sandbox: true' "$root/meta/snap.yaml"; then exit 1; fi
 [[ ! -e "$root/app/chrome-sandbox" ]]
-snap run --shell "$name" -c 'snapctl is-connected browser-support && snapctl is-connected opengl'
+# The mounted graphics provider is visible only in the Snap's mount namespace.
+# shellcheck disable=SC2016
+snap run --shell "$name" -c 'snapctl is-connected browser-support && snapctl is-connected opengl && test -r "$SNAP/app/libvulkan.so.1"'
 
 # The application's own smoke profile is temporary. Give its report an absolute path that
 # is writable even with no home plug. A successful run must draw both scenes offline.

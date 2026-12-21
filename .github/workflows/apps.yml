@@ -63,8 +63,7 @@ jobs:
           sudo snap install review-tools
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb xauth desktop-file-utils
-          cd out/snap-${{ matrix.arch }}
-          sudo /snap/bin/snapcraft pack --destructive-mode
+          linux/pack-snap.sh out/snap-${{ matrix.arch }}
       - name: Review, install under strict confinement, and race
         run: linux/check-snap.sh out/snap-${{ matrix.arch }}/billionaire-kart_*.snap
       - uses: actions/upload-artifact@v4

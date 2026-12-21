@@ -31,7 +31,6 @@ parts:
   game:
     plugin: dump
     source: payload
-    # ANGLE opens the Vulkan loader beside Electron. Keep that path, using the GPU provider's copy.
-    override-prime: |
-      craftctl default
-      ln -sf "../gpu-2404/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libvulkan.so.1" "$CRAFT_PRIME/app/libvulkan.so.1"
+    # pack-snap.sh links ANGLE to the GNOME extension's graphics provider after cleanup.
+    prime:
+      - -app/libvulkan.so.1

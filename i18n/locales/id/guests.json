@@ -1,0 +1,19 @@
+{
+  "Configure {device}": "Atur {device}",
+  "Controller for {screen}": "Kontroler untuk {screen}",
+  "Gamepad {number}": "Gamepad {number}",
+  "On {screen}": "Di {screen}",
+  "Player {number}’s name": "Nama pemain {number}",
+  "Press {button}": "Tekan {button}",
+  "Scan to drive on {screen}.": "Pindai untuk balapan di {screen}.",
+  "Steer here. Watch your kart on {screen}.": "Kemudikan di sini. Lihat gokarmu di {screen}.",
+  "on {screen}": "di {screen}",
+  "{count} of 4": "{count} dari 4",
+  "{count} of {total} picked": "{count} dari {total} sudah memilih",
+  "{count} racers on {count} phones": "{count} pembalap di {count} ponsel",
+  "{count} racers on {count} screens": "{count} pembalap di {count} layar",
+  "{name}’s {device}": "{device} milik {name}",
+  "{player} picks": "Giliran {player}",
+  "{player}, pick a track!": "{player}, pilih trek!",
+  "{screen} (this screen)": "{screen} (layar ini)"
+}

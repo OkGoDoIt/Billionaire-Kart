@@ -1,0 +1,25 @@
+{
+  "Configure {device}": "Налаштувати {device}",
+  "Controller for {screen}": "Геймпад для {screen}",
+  "Gamepad {number}": "Геймпад {number}",
+  "On {screen}": "На {screen}",
+  "Player {number}’s name": "Ім’я гравця {number}",
+  "Press {button}": "Натисни {button}",
+  "Scan to drive on {screen}.": "Скануй, щоб змагатися на {screen}.",
+  "Steer here. Watch your kart on {screen}.": "Керуй тут. Стеж за картом на {screen}.",
+  "on {screen}": "на {screen}",
+  "{count} of 4": "{count} із 4",
+  "{count} of {total} picked": "Вибір зроблено — {count} із {total}",
+  "{count} racers on {count} phones": {
+    "few": "{count} гонщики на {count} телефонах",
+    "other": "{count} гонщиків на {count} телефонах"
+  },
+  "{count} racers on {count} screens": {
+    "few": "{count} гонщики на {count} екранах",
+    "other": "{count} гонщиків на {count} екранах"
+  },
+  "{name}’s {device}": "{device} · {name}",
+  "{player} picks": "Обирає {player}",
+  "{player}, pick a track!": "{player}, обери трасу!",
+  "{screen} (this screen)": "{screen} (цей екран)"
+}

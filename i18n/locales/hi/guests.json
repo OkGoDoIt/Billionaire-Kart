@@ -1,0 +1,19 @@
+{
+  "Configure {device}": "{device} की सेटिंग",
+  "Controller for {screen}": "{screen} के लिए कंट्रोलर",
+  "Gamepad {number}": "गेमपैड {number}",
+  "On {screen}": "{screen} पर",
+  "Player {number}’s name": "खिलाड़ी {number} का नाम",
+  "Press {button}": "{button} दबाएँ",
+  "Scan to drive on {screen}.": "{screen} पर रेस करने के लिए स्कैन करें।",
+  "Steer here. Watch your kart on {screen}.": "यहाँ से चलाएँ। कार्ट {screen} पर देखें।",
+  "on {screen}": "{screen} पर",
+  "{count} of 4": "4 में से {count}",
+  "{count} of {total} picked": "{total} में से {count} ने चुन लिया",
+  "{count} racers on {count} phones": "{count} फ़ोन पर {count} रेसर",
+  "{count} racers on {count} screens": "{count} स्क्रीन पर {count} रेसर",
+  "{name}’s {device}": "{name} · {device}",
+  "{player} picks": "{player} की बारी",
+  "{player}, pick a track!": "{player}, ट्रैक चुनें!",
+  "{screen} (this screen)": "{screen} (यह स्क्रीन)"
+}

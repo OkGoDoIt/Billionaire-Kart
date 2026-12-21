@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Billionaire Kart on iPhone and iPad</title>
+<meta name="description" content="Play Billionaire Kart in Safari, install with TestFlight, or add the game to your Home Screen.">
+<meta name="theme-color" content="#0b1026">
+<meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/site/og.jpg">
+<link rel="icon" href="../../assets/icons/icon-48.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="stylesheet" href="../../styles/main.css">
+<link rel="stylesheet" href="../../styles/site.css">
+<link rel="stylesheet" href="../../styles/home.css">
+<link rel="stylesheet" href="ios.css">
+<script type="module" src="../../src/site/guide-picker.js"></script>
+<script type="module" src="ios.js"></script>
+</head>
+<body>
+<header>
+  <a href="../../" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
+  <select id="platform" aria-label="Choose a platform" hidden></select>
+</header>
+<main>
+  <div class="stage">
+    <div class="visual">
+      <img id="art" alt="Billionaire Kart gameplay" fetchpriority="high" src="../../assets/site/phone.webp" width="1200" height="555">
+      <video id="film" class="opening" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <button id="motion" class="hero-pause" type="button" aria-label="Play the film" hidden><i></i></button>
+    </div>
+    <div class="intro">
+      <p class="eyebrow" id="kind">Eight egos. One trophy.</p>
+      <h1 id="title">Race on iPhone &amp; iPad</h1>
+      <p class="pitchline" id="copy">Coming soon to the <strong>App Store</strong>.</p>
+      <div class="actions">
+        <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
+        <button type="button" hidden id="primary" class="btn gold" aria-controls="guide" aria-expanded="false" data-guide="primarySteps">Install with TestFlight</button>
+        <button type="button" hidden id="webApp" class="btn sky" aria-controls="guide" aria-expanded="false" data-guide="webAppSteps">Add to Home Screen</button>
+      </div>
+    </div>
+  </div>
+  <details id="guide">
+    <summary id="how"></summary>
+    <section hidden id="primarySteps">
+      <ol>
+        <li><div>Tap <b>Get</b> in the App Store. Already have TestFlight? Skip to step 2.<a class="ios-link" target="_blank" rel="noopener" href="https://apps.apple.com/app/testflight/id899247664"><span class="stepLink">Get TestFlight</span></a></div></li>
+        <li><div>Open the invitation on this device. Tap <b>View in TestFlight</b>, then <b>Open</b> if asked.<a class="ios-link" target="_blank" rel="noopener" href="https://testflight.apple.com/join/Y2rcfSfc"><span class="stepLink">Join Billionaire Kart</span><span class="ios-picture invitation"><img loading="lazy" alt="View in TestFlight below the kart icon on iPad." src="invitation.jpg"></span></a></div></li>
+        <li><div>Tap <b>Accept</b>, then <b>Install</b>. Returning tester? Tap <b>Update</b> if shown. Tap <b>Open</b> to play.</div></li>
+      </ol>
+    </section>
+    <section hidden id="webAppSteps"><label class="device">Device <select id="device"><option>iPhone</option><option>iPad</option></select></label>
+      <ol>
+        <li><div>Open the game in <b>Safari</b>.<a class="ios-link" target="_blank" rel="noopener" href="https://billionaire-kart.okgodoit.com/play"><span class="stepLink">Open the game</span><span class="ios-picture game-install"><img loading="lazy" alt="The game’s Home Screen instructions on iPad." src="game-install.jpg"></span></a></div></li>
+        <li><div><span id="shareStep"></span> Choose <b>Add to Home Screen</b>.</div></li>
+        <li><div>Turn on <b>Open as Web App</b> if shown. Tap <b>Add</b>, then tap the kart icon on your Home Screen.</div></li>
+      </ol>
+    </section>
+  </details>
+</main>
+<footer><a href="../../tracks/">Tracks</a><a href="../../support/">Support</a><a href="../../privacy/">Privacy</a></footer>
+</body>
+</html>

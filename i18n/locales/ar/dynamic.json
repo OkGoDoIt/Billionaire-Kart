@@ -89,7 +89,7 @@
   "{count} racers": {
     "one": "{count} متسابق",
     "two": "المتسابقون — {count}",
-    "few": "{count} متسابقون",
+    "few": "{count} متسابقين",
     "many": "{count} متسابقًا",
     "other": "{count} متسابق"
   },

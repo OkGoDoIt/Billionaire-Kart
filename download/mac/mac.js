@@ -122,6 +122,7 @@ function closeGuide() {
   selected = null;
 }
 function toggle(button, section, title) {
+  const fromHome = openDisk && section === 'direct';
   openDisk = false;
   if (selected === button) return closeGuide();
   selected?.setAttribute('aria-expanded', 'false');
@@ -131,7 +132,8 @@ function toggle(button, section, title) {
   guide.hidden = false;
   button.setAttribute('aria-expanded', 'true');
   by('close').focus({ preventScroll: true });
-  guide.scrollIntoView({ block: guide.clientHeight >= innerHeight ? 'start' : 'nearest' });
+  if (fromHome) by('download').scrollIntoView({ block: 'center' });
+  else guide.scrollIntoView({ block: guide.clientHeight >= innerHeight ? 'start' : 'nearest' });
 }
 by('close').onclick = closeGuide;
 document.addEventListener('keydown', event => {

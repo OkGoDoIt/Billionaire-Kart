@@ -43,7 +43,7 @@ A room or result QR link requires a match to the sender’s recorded QR code of 
 
 ## What a visit records
 
-A visit is one stretch of browsing and play, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`, and so is that of a page that reloaded itself for a new version). A browser or app keeps a random **visitor** id in its own storage. Several visitors can belong to one person (see **Who is one person**). When the browser has an online player's cookie, the visit also carries that player's id.
+A visit is one stretch of browsing and play, or a return to a game left open after 30 minutes or more off screen between races (the usual rule for a session; such a visit's `landing` is `resume`, and so is that of a page that reloaded itself for a new version). A browser or app keeps a random **visitor** id in its own storage. Several visitors can belong to one person (see **Who is one person**). When the browser has an online player's cookie, the visit also carries that player's id.
 
 Columns on `analytics_visits`: `started_at`, `last_seen_at`, `active_seconds` (time on screen), `events` (how many were stored), `automated` (a test browser or crawler; left out of the admin's figures), `standalone` (the installed game), `build` (the commit, live site only), `platform` (`ios`, `android`, `desktop`), `browser`, `device` (`phone`, `tablet`, `desktop`), `language`, `landing` (`home`, `room`, `challenge`, `track-page`), `referrer`, `referrer_host`, `utm_source`, `utm_medium`, `utm_campaign`, `user_agent`, and `context`.
 
@@ -138,7 +138,9 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 In Fun and balance, Touch steering counts races with a result, one local driver, and one observed touch setting. Quits and restarts count toward usage and the finish rate. Place excludes time trials. Performance figures use completed races. Filter by track and engine class to compare lap times. Last pick counts each person who drove at least two settings in that selection once, under the last one driven. This is a preference estimate. Paired phones count under the host’s identity.
 
-A race with a `race_start` and no `race_end` was abandoned by closing or leaving the page; its checkpoints, laps, and last `away` event show how far it got. The `analytics_races` view pairs each start with its end and calls such a race `closed`; its columns are `visit_id`, `visitor_id`, `at`, `track`, `mode`, `online`, `cc`, `level`, `players`, `racer`, `controls`, `laps`, `outcome` (`finished`, `quit`, `restart`, `closed`), `place`, `seconds`, `progress`, `rescues`, `walls`, `fps`, `race_no`, `career`, `humans`, `field`, `room`, `gap`, `slow`, `hits_taken`, `hits_given`, `pauses`, `quality`, `ended_at`, and `detail` (each local player's details, as sent).
+**Race disconnects** counts each `online_lost` in the selected period. The next connection event in the same visit must be `online_back` to count a recovery, even when the return happened just beyond the period. **Connection failures** counts unsuccessful `online_connect` events. A connection that drops and recovers during a race can have no failed attempts.
+
+A race that resumes after a long pause stays in its original visit so its laps and finish match its start. The pause adds no play time. When a `race_start` has no matching `race_end`, the outcome is unknown. Its checkpoints, laps, and last `away` event show how far the reports got. The player may have left or the last batch may never have arrived. The `analytics_races` view pairs each start with its end and calls such a race `closed`; its columns are `visit_id`, `visitor_id`, `at`, `track`, `mode`, `online`, `cc`, `level`, `players`, `racer`, `controls`, `laps`, `outcome` (`finished`, `quit`, `restart`, `closed`), `place`, `seconds`, `progress`, `rescues`, `walls`, `fps`, `race_no`, `career`, `humans`, `field`, `room`, `gap`, `slow`, `hits_taken`, `hits_given`, `pauses`, `quality`, `ended_at`, and `detail` (each local player's details, as sent).
 
 `analytics_people` has one row per person: `person_id`, `first_visit`, `first_at`, `known_before` (it had played before the analytics first saw it), the `channel`, `source`, `country`, `region`, `city`, `device`, `platform`, and `landing` of its first visit, and `visits`, `days` (different UTC days played), `seconds`, `last_at`, and `player_id` since. The title screen's background race, spectating, and autopilot runs are not counted.
 
@@ -167,7 +169,7 @@ The page has eleven sections, each looking at the same slice (the address's `vie
 | Coming back | New and returning people, repeat visits, time per person, and returns on days that fit within the selected range. |
 | Sharing | A shared result's and a room link's way from the tap to a new player who races; new players per player; installs. |
 | Fun and balance | Racing again by the place taken, the very first race, wins by engine class and CPU skill, and how each track, racer, item, and way of driving plays. |
-| Online | Rooms, people in a race, who races whom, and whether racing online brings people back. |
+| Online | Rooms, people in a race, who races whom, race disconnects and reconnects, connection failures, and whether racing online brings people back. |
 | Devices | Models, system versions, connections, and internet providers; how the game runs on each model; the apps, and how they last closed. |
 | Health | Errors with their versions and browsers, frame rate by device and graphics chip, loading, and what failed to load. |
 

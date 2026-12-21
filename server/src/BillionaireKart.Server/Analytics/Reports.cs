@@ -363,6 +363,18 @@ public sealed partial class Slice
                (SELECT count(*) FROM ev WHERE name = 'race_start' AND props->>'online' = 'true') AS d
         """);
 
+    /// <summary>n visible race disconnects and a that reconnected. Count the loss in its own window.
+    /// A recovery can arrive later. As in Problems, a new loss or connection ends the search.</summary>
+    public Task<Cut> RaceDisconnects(KartDb db) => One(db, $"""
+        SELECT count(*) AS n, count(*) FILTER (WHERE (
+            SELECT next.name FROM analytics_events next
+            WHERE next.visit_id = e.visit_id AND next.seq > e.seq
+              AND next.name IN ('online_back', 'online_lost', 'online_connect')
+            ORDER BY next.seq LIMIT 1) = 'online_back') AS a
+        FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id
+        WHERE {EventWhere} AND e.name = 'online_lost'
+        """);
+
     /// <summary>Rooms entered, by kind (k 'public' or 'private') and how (k2 'create', 'join', 'find'): n times, a people.</summary>
     public Task<List<Cut>> Rooms(KartDb db) => Cuts(db, $"""
         SELECT CASE WHEN e.props->>'public' = 'true' THEN 'public' ELSE 'private' END AS k, coalesce(e.props->>'by', '') AS k2, count(*) AS n, count(DISTINCT v.person_id) AS a

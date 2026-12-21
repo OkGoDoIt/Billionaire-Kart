@@ -191,7 +191,8 @@ export class Gfx {
     this.fitStage();
     this.qualityName = quality; this.q = QUALITY[quality];
     this.built = this.q;   // the tier the canvas, the buffers, and the shadows are set up for: see applyQuality
-    const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false });
+    // main.js already selected a GPU on this canvas. Let Three reuse its context and keep opaque output.
+    const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1;

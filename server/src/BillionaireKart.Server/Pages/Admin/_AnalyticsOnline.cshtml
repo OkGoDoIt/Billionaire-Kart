@@ -3,7 +3,7 @@
 @{
   var o = Model.Online; var ob = Model.OnlineBefore; string range = Model.RangeName;
   double? Of(double? part, double? whole) => AnalyticsModel.Part(part, whole);
-  double? lost = Of(o.B, (o.A ?? 0) + (o.B ?? 0)), lostBefore = Of(ob.B, (ob.A ?? 0) + (ob.B ?? 0));
+  var losses = Model.RaceDisconnects;
   string RoomName(Cut r) => (r.K == "public" ? "Public room" : "Private room") + (r.K2 switch { "create" => ", created", "join" => ", joined", _ => "" });
   var raced = Model.OnlineAndReturning.FirstOrDefault(r => r.K == "1"); var never = Model.OnlineAndReturning.FirstOrDefault(r => r.K == "0");
   int races = Math.Max(1, Model.Humans.Sum(h => h.Count)), drops = Math.Max(1, Model.Drops.Sum(d => d.Count));
@@ -18,7 +18,7 @@
   <partial name="_Stat" model='Model.Tile("Raced online", AnalyticsModel.Num(o.E), o.E, ob.E, note: "People")' />
   <partial name="_Stat" model='Model.Tile("Online races", AnalyticsModel.Num(o.D), o.D, ob.D, note: $"{Fmt.Count(Model.RatedRaces)} rated races on record")' />
   <partial name="_Stat" model='Model.Tile("Rooms entered", AnalyticsModel.Num(o.C), o.C, ob.C)' />
-  <partial name="_Stat" model='Model.Tile("Connections lost", Fmt.Rate(lost), lost, lostBefore, points: true, lowerIsBetter: true, note: $"{AnalyticsModel.Num(o.B)} of {AnalyticsModel.Num((o.A ?? 0) + (o.B ?? 0))}")' />
+  <partial name="_Stat" model='Model.Tile("Race disconnects", AnalyticsModel.Num(losses.N), losses.N, Model.RaceDisconnectsBefore.N, lowerIsBetter: true, note: $"{AnalyticsModel.Num(losses.A)} reconnected")' />
   <partial name="_Stat" model='Model.Tile("Time to connect", AnalyticsModel.MsText(o.F), o.F, ob.F, lowerIsBetter: true)' />
 </div>
 
@@ -66,8 +66,15 @@
     <partial name="_Bars" model='new BarList(new[] { ("Raced online", raced), ("Didn’t race online", never) }.Where(x => x.Item2 != null).Select(x => new BarRow(x.Item1, x.Item2!.A ?? 0, Fmt.Rate(x.Item2.A), "of " + AnalyticsModel.Num(x.Item2.N), Quiet: x.Item1 != "Raced online")).ToList(), "Nobody in the last " + range + " first came over a day ago.", Top: 1)' />
   </div>
   <div class="card">
-    <h2>Lost connections</h2>
-    <span class="sub">What the player was doing when the connection dropped or was refused.</span>
-    <partial name="_Bars" model='new BarList(Model.Drops.Select(d => new BarRow(d.K switch { "racing" => "In a race", "room" => "In a room", _ => "In the menus" }, d.N, AnalyticsModel.Num(d.N), Fmt.Percent(d.Count, drops))).ToList(), "No connection was lost in the last " + range + ".")' />
+    <h2>Connection failures</h2>
+    @if (o.B > 0)
+    {
+      <span class="sub">@AnalyticsModel.Num(o.B) of @AnalyticsModel.Num(o.A + o.B) connection attempts failed (@Fmt.Rate(Of(o.B, o.A + o.B))).</span>
+      <partial name="_Bars" model='new BarList(Model.Drops.Select(d => new BarRow(d.K switch { "racing" => "In a race", "room" => "In a room", _ => "In the menus" }, d.N, AnalyticsModel.Num(d.N), Fmt.Percent(d.Count, drops))).ToList(), "")' />
+    }
+    else
+    {
+      <p class="empty">@(o.A > 0 ? $"{AnalyticsModel.Num(o.A)} successful, none failed." : $"No connection attempts in the last {range}.")</p>
+    }
   </div>
 </div>

@@ -32,6 +32,19 @@ The native shell records unexpected exits, restarts, failed loads, operating sys
 
 The app keeps a report until the game acknowledges delivery. If the page never comes up, the app can send a report directly with the same random report ID. A fuller report joins that record to the visit when it becomes available. A standalone report has no player identity. Storage and network failure can still prevent delivery.
 
+### Reading an iPhone interruption
+
+With statistics on, a compatible iOS app keeps up to six recent game samples in memory. The game sends one summary per second to the app. Only a foreground WebKit exit or a detected stall attaches these readings to a report. The history resets on a pause, page change, or opt-out. A report from an older version or an early launch may have no readings.
+
+In **Problems**, compare **Before the interruption** with the action trail. Each row ends at the indicated time before the observation. Frame rate covers that sample interval. The other timings are maxima within it, in milliseconds. Drawing is part of frame work and includes any time the CPU waited for WebGL. These times overlap. A frame gap measures time between game callbacks, which includes time when no JavaScript ran.
+
+- A **main timer** delay of at least three seconds means the native main run loop was late. Look for a matching Apple hang report. Use the report window and build to narrow the search. Match the app image UUID to the archive’s dSYM before resolving offsets. An unattributed stack cannot establish which thread was blocked.
+- A **page update** late by five seconds or more with a responsive native timer points to the game page or message delivery. Compare slow drawing, menu creation, and scene construction with the last screen and loading step.
+- A **frame gap** of five seconds or more with regular updates means the page could run timers while animation slowed or stopped. Check the scene, including graphics loss or restoration, and the last draw.
+- After ten seconds without a page update, the app records **silence** even if the page never returns. A later update can complete the same report. A WebKit termination is a separate observation.
+
+For a WebKit exit, match the device UTC time to an iOS crash or jetsam report if available. Memory left is the app’s own allowance. Graphics counts and heat are clues, and none establishes why the separate web process ended. A very short spike or a whole-app termination can leave no frame history.
+
 The Store edition checks **Share diagnostics** before sending reports. On iPhone and iPad, Options and iOS Settings control the same switch. Switching it off erases pending records and the trail. Reports are kept for up to 365 days by default, with at most 40 per visit. The ordinary [analytics](analytics.md) retain event counts and brief summaries without the full stack or trail. A visit's deletion removes its reports.
 
 ## Local verification

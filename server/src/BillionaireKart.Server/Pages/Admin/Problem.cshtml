@@ -40,8 +40,9 @@
 
 @if (r != null)
 {
-  var steps = Trail.Read(r.Props); var facts = Trail.Facts(r);
+  var steps = Trail.Read(r.Props); var facts = Trail.Facts(r); var frames = Trail.Frames(r.Props);
   <div class="grid cols-2 section">
+    <div class="stack">
     <div class="card" id="report">
       <div class="card-head"><h2>What the player was doing</h2>@if (r.VisitId is Guid v) { <a href="/admin/analytics/visit?id=@v">The whole visit</a> }</div>
       @if (steps.Count == 0) { <p class="empty">This report came without a trail.</p> }
@@ -51,6 +52,19 @@
           @foreach (var s in steps) { <li class="@(s.Last ? "bad" : "")"><span class="t">@(s.Before < 0.05 ? "the end" : s.Before < 90 ? s.Before.ToString("0.0") + " s before" : Fmt.Duration(s.Before) + " before")</span><span>@s.Text@if (s.More != null) { <small>@s.More</small> }</span></li> }
         </ol>
       }
+    </div>
+    @if (frames.Count > 0)
+    {
+      <div class="card">
+        <h2>Before the interruption</h2>
+        <ol class="story trail">
+          @foreach (var s in frames)
+          {
+            <li class="@(s.Last ? "bad" : "")"><span class="t">@(s.Before < 0.05 ? "at detection" : $"{s.Before:0.0} s before")</span><span>@s.Text<small>@s.More</small></span></li>
+          }
+        </ol>
+      </div>
+    }
     </div>
     <div class="stack">
       <div class="card">

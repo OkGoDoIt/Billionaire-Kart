@@ -83,6 +83,8 @@ For the website, publish a ready guide as `download/<id>/index.html`. The suppor
 
 The verified [Mac guide](https://billionaire-kart.okgodoit.com/download/mac/) has a separate publisher. Its public URL is registered explicitly in `tools/home-downloads.mjs`. Update that entry when moving or retiring the independent route. The same file owns the guide labels. The default action is Download for. Use `action: 'Install on'` for web apps or `action: 'Play on'` for instructions such as casting to a TV. Recheck the action and hint when a native build becomes available. Test with `node tools/home-check.mjs`.
 
+On macOS, either gold Download for Mac link opens the guide at `#dmg`. Only a regular click or keyboard activation in the same tab sets `bk-mac-dmg-intent` in session storage. The guide consumes that timestamp once, within 30 seconds, and uses its current release feed to start the download. A shared link or blocked storage still opens the instructions with a manual download link. The Mac option on other devices opens the general guide.
+
 `src/platform/browser.js` identifies the platform from browser hints and the user agent. Desktop-mode iPads can report a Mac with multiple touch points. A generic Linux browser cannot distinguish a Steam Deck from a PC. Leave version checks, CPU selection, store availability, and individual downloads to each guide.
 
 `src/site/stores.js` is for direct store links on game results. A store with no `url` does not show.

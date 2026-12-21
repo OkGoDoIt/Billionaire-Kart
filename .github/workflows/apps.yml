@@ -12,7 +12,7 @@ on:
       only:
         description: What to build
         type: choice
-        options: [all, windows, microsoft-store, desktop, android, apple]
+        options: [all, windows, windows-integration, microsoft-store, desktop, android, apple]
         default: all
 
 permissions:
@@ -161,13 +161,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Exercise the branch's real installer workflow alongside diagnostics before
+  # merging. An empty tag makes this independent of the manual draft workflow.
+  windows-builds:
+    if: inputs.only == 'windows-integration'
+    uses: ./.github/workflows/windows-builds.yml
+    with:
+      tag: ''
+
   # Windows: the native helper, the package, a real race, the installer, and everything that only Windows has
   # (apps/desktop/scripts/windows-check.mjs). windows-latest is Windows Server 2025 on x64; windows-11-arm is Windows 11
   # with a desktop, where the app is built for ARM. Neither has a graphics card. A step that fails does not stop the ones
   # after it, so one run says everything.
   windows:
     name: Windows (${{ matrix.name }})
-    if: ${{ contains(fromJSON('["", "all", "windows", "microsoft-store"]'), inputs.only || '') }}
+    if: ${{ contains(fromJSON('["", "all", "windows", "windows-integration", "microsoft-store"]'), inputs.only || '') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     strategy:
@@ -192,6 +200,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          architecture: ${{ matrix.arch }}
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
       - name: Install dependencies

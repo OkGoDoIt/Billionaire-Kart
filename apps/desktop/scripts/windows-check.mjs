@@ -11,7 +11,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installerFiles, checkPayload } from './installer.mjs';
 
@@ -100,10 +100,13 @@ async function installer() {
   };
   // Keep both the main save and a separate time-trial replay through replacement and uninstall.
   const saved = join(DATA, 'save', 'billionaire-kart-v2.json'), replay = join(DATA, 'save', 'billionaire-kart-v2~ghost~davos~150.json');
-  const entry = data => JSON.stringify({ at: 1765900000000, v: JSON.stringify(data) });
+  // The ARM runner repeats this on the same Windows user. A preserved mirror
+  // from the previous run must be older than the newly seeded cup.
+  const stamp = Date.now();
+  const entry = data => JSON.stringify({ at: stamp, v: JSON.stringify(data) });
   const ghost = entry({ racer: 'elon', time: 70, step: 0.1, d: [0, 0, 0, 1, 2, 3, 4, 5] });
   const cup = join(DATA, 'save', 'billionaire-kart-v2~cup.json');
-  const halfway = entry({ at: Date.now(), cup: 'seed', index: 1, raced: false, cc: 100, level: 'normal',
+  const halfway = entry({ at: stamp, cup: 'seed', index: 1, raced: false, cc: 100, level: 'normal',
     racers: ['elon', 'sam'], grid: [], order: ['elon', 'sam'], totals: { elon: 15, sam: 12 },
     places: { elon: [1], sam: [2] }, devices: ['keyboard', 'pad'] });
   const kept = () => JSON.parse(JSON.parse(readFileSync(saved, 'utf8')).v).stats.races === 7 &&
@@ -151,6 +154,13 @@ async function installer() {
   ok(/save folder.*\([1-9]\d* keys\)/.test(log().split('start: app').pop()) && kept(), 'with the player’s progress');
   note(log().split('\n').filter(l => /save folder|load:|no Windows helper|broken|page error/.test(l)).join('\n       '));
   ok(!/no Windows helper/.test(log()), 'the native helper loads in the installed app');
+  // Resolve the real known folder with the installed helper, in a child so
+  // that this test process never keeps its DLL locked during uninstall.
+  const known = execFileSync(process.execPath, ['-p', 'require(process.argv[1]).savedGames()', join(APP, 'resources', 'bkwin.node')], { encoding: 'utf8' }).trim();
+  const mirror = join(known, 'OkGoDoIt', NAME);
+  const mirrored = () => [saved, cup, replay].every(file =>
+    readFileSync(join(mirror, basename(file)), 'utf8') === readFileSync(file, 'utf8'));
+  ok(await until(mirrored, 5000), 'Saved Games matches the installed save, cup and replay');
   if (existsSync(LOG)) cpSync(LOG, join(OUT, 'installed.log'));
 
   // A second copy with the same image name must survive removal of the direct install.
@@ -179,6 +189,7 @@ async function installer() {
   const left = existsSync(DATA) ? readdirSync(DATA).filter(f => f !== 'game-store') : [];
   ok(same(left, ['save']), 'and everything in the player’s folder but the save: ' + left.join(', '));
   ok(kept(), 'the progress, cup and replay are still there');
+  ok(mirrored(), 'the shared progress survived uninstall');
 }
 
 /* ---- the Microsoft Store's package ---- */

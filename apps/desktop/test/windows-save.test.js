@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
+const { spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 const { openWindowsSaves } = require('../windows-save');
 const { SaveStore, saveDir, fileOf } = require('../store');
@@ -135,7 +136,7 @@ test('a lock failure never falls through to a blind write and can recover after 
 
 const binding = path.resolve(__dirname, '../native/win/build/Release/bkwin.node');
 const native = process.platform === 'win32' && fs.existsSync(binding);
-test('the Windows handle excludes a second writer and closes on an exception', { skip: !native }, t => {
+test('the Windows handle excludes a second writer and is released on exception or process exit', { skip: !native }, t => {
   const { dir } = fixture(t);
   const h = require(binding), file = path.join(dir, 'é.lock');
   assert.ok(path.isAbsolute(h.savedGames()));
@@ -143,6 +144,13 @@ test('the Windows handle excludes a second writer and closes on an exception', {
     assert.throws(() => h.withSaveLock(file, () => {}), { code: 'EBUSY' });
     throw new Error('interrupted');
   }), /interrupted/);
+  const child = () => spawnSync(process.execPath, ['-e', `
+    const helper = require(process.argv[1]);
+    try { helper.withSaveLock(process.argv[2], () => process.reallyExit(42)); }
+    catch (e) { if (e.code === 'EBUSY') process.exit(43); throw e; }
+  `, binding, file], { timeout: 15000 });
+  assert.equal(h.withSaveLock(file, () => child().status), 43);
+  assert.equal(child().status, 42);  // process died without returning from the callback
   assert.equal(h.withSaveLock(file, () => 42), 42);
 });
 

@@ -7,8 +7,7 @@ typealias ScreenController = UIViewController
 #endif
 import GameKit
 
-/// Screen Time applies to the game's own rooms even without a Game Center sign-in. Both APIs
-/// predate our minimum iOS 17 and macOS 14. Only send capabilities to the page, never the player's age.
+/// Only send capabilities to the page, never the player's age.
 struct GameRestrictions: Equatable {
     let multiplayer: Bool
     let communication: Bool
@@ -24,7 +23,46 @@ struct GameRestrictions: Equatable {
                                 personalized: player.isPersonalizedCommunicationRestricted, underage: player.isUnderage)
     }
 
+    /// A signed-out GKLocalPlayer can report multiplayer as restricted before or after a failed
+    /// sign-in. Guest races use our server. Only a real player or an explicit denial can change
+    /// the multiplayer limit. Still honor communication restrictions on guest names.
+    func refreshed(authenticated: Bool, reported: GameRestrictions, error: Error? = nil) -> GameRestrictions {
+        if let failure = error as NSError?, failure.domain == GKErrorDomain,
+           let code = GKError.Code(rawValue: failure.code), code == .parentalControlsBlocked || code == .underage {
+            return GameRestrictions(multiplayer: true, personalized: true)
+        }
+        if authenticated { return reported }
+        return GameRestrictions(multiplayer: multiplayer, personalized: communication || reported.communication)
+    }
+
     var fields: [String: Any] { ["multiplayerRestricted": multiplayer, "communicationRestricted": communication] }
+}
+
+/// Signing out and restarting must not clear a confirmed multiplayer restriction.
+/// Keep only a local marker, separate from the player's save and iCloud.
+struct MultiplayerLimit {
+    private let file: URL
+
+    init(folder: URL) { file = folder.appendingPathComponent("multiplayer-restricted") }
+
+    var initial: GameRestrictions {
+        let blocked = FileManager.default.fileExists(atPath: file.path)
+        return GameRestrictions(multiplayer: blocked, personalized: blocked)
+    }
+
+    func setBlocked(_ blocked: Bool) {
+        do {
+            if blocked {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data().write(to: file, options: .atomic)
+                var url = file, values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try url.setResourceValues(values)
+            } else {
+                try FileManager.default.removeItem(at: file)
+            }
+        } catch { BKLog.say("services: could not save multiplayer setting (\((error as NSError).code))") }
+    }
 }
 
 /// Web ids to Game Center ids and units (architecture 7.1). Only what BillionaireKart.gamekit defines is ever
@@ -134,6 +172,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     /// Ignore replies from before a sign-out or erase even if the same player has signed back in.
     private var scoreSession = UUID()
     private let rooms: RoomWatch, invites: Invites
+    private var multiplayerLimit: MultiplayerLimit?
     private let open: (URL) -> Void
     /// `GameActivities`, where the system has them.
     private var activities: NSObject?
@@ -197,18 +236,29 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             guard let s else { return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "gone"))) }
             s.show(a, reply: reply)
         }
+        if !fake {
+            let limit = MultiplayerLimit(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+            s.multiplayerLimit = limit
+            let initial = limit.initial
+            rooms.restrictions = initial
+            invites.apply(initial)
+        }
         s.refreshRestrictions()
         s.start()
         return s
     }
 
-    private func refreshRestrictions() {
+    private func refreshRestrictions(error: Error? = nil) {
         #if DEBUG
-        let current = fake ? fakeRestrictions : GameRestrictions.current
+        let authenticated = fake ? playerID != nil : GKLocalPlayer.local.isAuthenticated
+        let reported = fake ? fakeRestrictions : GameRestrictions.current
         #else
-        let current = GameRestrictions.current
+        let authenticated = GKLocalPlayer.local.isAuthenticated
+        let reported = GameRestrictions.current
         #endif
+        let current = invites.restrictions.refreshed(authenticated: authenticated, reported: reported, error: error)
         guard current != invites.restrictions else { return }
+        if current.multiplayer != invites.restrictions.multiplayer { multiplayerLimit?.setBlocked(current.multiplayer) }
         rooms.restrictions = current
         invites.apply(current)
         bridge?.send(event: "services.changed", data: statusData)
@@ -260,7 +310,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     }
 
     private func authenticated(_ vc: ScreenController?, _ error: Error?) {
-        refreshRestrictions()
+        refreshRestrictions(error: error)
         if let vc {
             if !GKLocalPlayer.local.isAuthenticated { setSignedIn(false, player: nil) }
             signInScreen = vc

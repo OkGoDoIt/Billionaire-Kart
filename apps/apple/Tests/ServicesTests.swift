@@ -7,6 +7,35 @@ import UIKit
 /// Game Center (3.6.12, 7.1): web ids map to the ids BillionaireKart.gamekit defines, times become hundredths, and
 /// the reported-set sends each thing once.
 final class ServicesTests: XCTestCase {
+    func testGuestMultiplayerDoesNotRequireGameCenter() {
+        let guest = GameRestrictions(), unavailable = GameRestrictions(multiplayer: true, personalized: true)
+        let cancelled = NSError(domain: GKErrorDomain, code: GKError.Code.cancelled.rawValue)
+        for error: Error? in [nil, cancelled, URLError(.notConnectedToInternet)] {
+            let limits = guest.refreshed(authenticated: false, reported: unavailable, error: error)
+            XCTAssertFalse(limits.multiplayer)
+            XCTAssertTrue(limits.communication)
+        }
+        for code in [GKError.Code.parentalControlsBlocked, .underage] {
+            let denied = NSError(domain: GKErrorDomain, code: code.rawValue)
+            XCTAssertTrue(guest.refreshed(authenticated: false, reported: guest, error: denied).multiplayer)
+            XCTAssertFalse(guest.refreshed(authenticated: false, reported: unavailable,
+                                           error: NSError(domain: "other", code: denied.code)).multiplayer)
+        }
+    }
+
+    func testConfirmedRestrictionSurvivesColdLaunchUntilLifted() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let limit = MultiplayerLimit(folder: folder)
+        XCTAssertFalse(limit.initial.multiplayer)
+        limit.setBlocked(true)
+        let afterRestart = MultiplayerLimit(folder: folder).initial
+        XCTAssertTrue(afterRestart.refreshed(authenticated: false, reported: GameRestrictions()).multiplayer)
+        let lifted = afterRestart.refreshed(authenticated: true, reported: GameRestrictions())
+        limit.setBlocked(lifted.multiplayer)
+        XCTAssertFalse(MultiplayerLimit(folder: folder).initial.multiplayer)
+    }
+
     #if DEBUG
     #if os(iOS)
     @MainActor func testDashboardStaysInTheGameWindowAndOffTheCamera() {
@@ -44,14 +73,23 @@ final class ServicesTests: XCTestCase {
             bridge.handle(#"{"v":1,"id":1,"cmd":"services.status","args":{}}"#, origin: ShellConfig.bundledOrigin) { text = $0 ?? "" }
             return text
         }
-        XCTAssertTrue(status().contains(#""multiplayerRestricted":false"#))
+        services.fakeAccount(nil)
         services.fakeRestrictions = GameRestrictions(multiplayer: true, underage: true)
+        services.refresh()
+        XCTAssertTrue(status().contains(#""multiplayerRestricted":false"#))
+        XCTAssertTrue(bridge.script().contains(#""multiplayerRestricted":false"#))
+        XCTAssertFalse(rooms.restrictions.multiplayer)
+        // An authenticated account's limits apply even before achievements finish loading.
+        services.fakeAccount("restricted", loadingAchievements: true)
         services.refresh()
         XCTAssertEqual(rooms.restrictions, services.fakeRestrictions)
         XCTAssertTrue(bridge.pending.last(where: { $0.ev == "services.changed" })?.text.contains(#""communicationRestricted":true"#) == true)
         XCTAssertTrue(bridge.script().contains(#""multiplayerRestricted":true"#))
         XCTAssertTrue(status().contains(#""multiplayerRestricted":true"#))
+        services.fakeAccount(nil)
         services.fakeRestrictions = GameRestrictions()
+        XCTAssertTrue(status().contains(#""multiplayerRestricted":true"#))
+        services.fakeAccount("unrestricted")
         XCTAssertTrue(status().contains(#""communicationRestricted":false"#))
         XCTAssertFalse(rooms.restrictions.multiplayer)
     }

@@ -2,11 +2,12 @@
 const join = 'https://testflight.apple.com/join/Y2rcfSfc';
 const testFlight = 'https://apps.apple.com/app/testflight/id899247664';
 const link = (url, label) => `<a class="btn go stepLink" style="min-height:44px" target="_blank" rel="noopener" href="${url}">${label}</a>`;
-// The screenshot and its action share one keyboard stop and the same HTTPS destination.
-const invitation = `<a href="${join}" target="_blank" rel="noopener" style="display:block;width:fit-content;max-width:100%;text-decoration:none">
-  <span class="btn go stepLink" style="min-height:44px">Open beta page</span>
-  <img src="testflight-mac.png" alt="" width="846" height="472" loading="lazy" style="display:block;width:390px;max-width:100%;height:auto;margin-top:12px;border-radius:12px">
-</a>`;
+// The invitation can open TestFlight directly. Only browser users need the Apple card.
+const invitation = link(join, 'Open beta invitation') + `<details>
+  <summary>Still in your browser?</summary>
+  On Apple’s page, click <b>View in TestFlight</b> under <b>View Billionaire Kart Beta</b>.
+  <img src="testflight-mac.png" alt="" width="846" height="472" loading="lazy">
+</details>`;
 const steps = (...items) => '<ol class="macApple">' + items.map(item => `<li><div>${item}</div></li>`).join('') + '</ol>';
 
 function minimum(build) {
@@ -35,8 +36,8 @@ export function macStoreGuide(snapshot, now = Date.now()) {
       beta.publicJoinOpenOnMac !== true || beta.testFlightAppLive !== true) return null;
 
   return ['TestFlight beta', 'Mac beta · ' + betaOS, steps(
-    'Install Apple’s <b>TestFlight</b> on your Mac. In the App Store, click <b>Get</b>, then <b>Install</b>.' + link(testFlight, 'Get TestFlight'),
-    'Open the beta page on your Mac. Click <b>View in TestFlight</b>.' + invitation,
-    'Select <b>Billionaire Kart</b> in TestFlight. Click <b>Accept</b> if asked, then <b>Install</b> or <b>Update</b>. Click <b>Open</b> to play.'
+    'Already have <b>TestFlight</b>? Skip to step 2. Otherwise, click <b>Get</b>, then <b>Install</b> in the App Store.' + link(testFlight, 'Get TestFlight'),
+    'Open the invitation on your Mac. It may take you straight to <b>TestFlight</b>.' + invitation,
+    'In TestFlight, click <b>Accept</b> if asked. Click <b>Install</b> or <b>Update</b> next to <b>Billionaire Kart</b>, then <b>Open</b> to play.'
   )];
 }

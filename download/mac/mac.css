@@ -48,7 +48,11 @@ select { display: block; appearance: none; min-height: 44px; max-width: 100%; pa
 .saves { border-top: 1px solid var(--rim); padding: 12px 0; }
 .btn, .btn:is(:hover,:focus,:active,:visited) { color: var(--ink); }
 #size { font: 600 15px var(--body); }
-#apple a:focus-visible { outline: 4px solid var(--gold); outline-offset: 4px; border-radius: 12px; }
+#apple details { margin-top: 12px; }
+#apple details[open] summary { margin-bottom: 8px; }
+#apple summary { width: fit-content; cursor: pointer; color: var(--muted); line-height: 44px; font-size: 16px; text-decoration: underline; }
+#apple details img { display: block; width: 390px; max-width: 100%; height: auto; margin-top: 12px; border-radius: 12px; }
+#apple a:focus-visible, #apple summary:focus-visible { outline: 4px solid var(--gold); outline-offset: 4px; border-radius: 12px; }
 .disk { position: relative; width: min(100%, 430px); margin-top: 12px; }
 .disk > img:first-child { width: 100%; height: auto; display: block; border-radius: 10px; }
 .disk .kart, .disk .folder { width: 17%; height: auto; position: absolute; top: 54%; transform: translate(-50%, -50%); }

@@ -739,6 +739,46 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.ToTable("shares", (string)null);
                 });
 
+            modelBuilder.Entity("BillionaireKart.Server.Data.TestFlightSnapshot", b =>
+                {
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<int>("Installed")
+                        .HasColumnType("integer")
+                        .HasColumnName("installed");
+
+                    b.Property<int>("InstalledViaLink")
+                        .HasColumnType("integer")
+                        .HasColumnName("installed_via_link");
+
+                    b.Property<bool>("LinkEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("link_enabled");
+
+                    b.Property<int?>("LinkLimit")
+                        .HasColumnType("integer")
+                        .HasColumnName("link_limit");
+
+                    b.Property<int>("Pending")
+                        .HasColumnType("integer")
+                        .HasColumnName("pending");
+
+                    b.Property<int>("SignedUp")
+                        .HasColumnType("integer")
+                        .HasColumnName("signed_up");
+
+                    b.Property<int>("ViaLink")
+                        .HasColumnType("integer")
+                        .HasColumnName("via_link");
+
+                    b.HasKey("CheckedAt")
+                        .HasName("pk_testflight_snapshots");
+
+                    b.ToTable("testflight_snapshots", (string)null);
+                });
+
             modelBuilder.Entity("BillionaireKart.Server.Problems.Problem", b =>
                 {
                     b.Property<long>("Id")

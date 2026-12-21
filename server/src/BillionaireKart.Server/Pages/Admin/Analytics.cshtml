@@ -37,7 +37,8 @@
     <h1>Analytics</h1>
     <p>
       @if (Model.PlayingNow > 0) { <span class="chip live">@Model.PlayingNow in the game now</span> }
-      The last @range, beside the @range before.
+      @if (Model.View == "testflight") { <text>TestFlight · All external testers</text> }
+      else { <text>The last @range, beside the @range before.</text> }
     </p>
   </div>
   <nav class="seg" aria-label="Time range">
@@ -58,6 +59,19 @@
       <span class="filter-chip"><small>@dim.Label</small>@dim.NameOf(value)<a href="@Model.Link(remove: key)" aria-label="Stop filtering by @dim.Label">✕</a></span>
     }
     @if (Model.Filters.Count > 1) { <a href="@Model.Link(clear: true)">Show everything</a> }
+  </div>
+}
+
+@if (Model.View == "testflight")
+{
+  <partial name="_AnalyticsTestFlight" model="Model" />
+  return;
+}
+@if (Model.Beta is {} beta && (beta.Stale || beta.Low || !beta.LinkEnabled))
+{
+  <div class="card left-out">
+    <p><strong>TestFlight</strong> · @Model.BetaStatus</p>
+    <a href="@Model.Link(view: "testflight")">Check TestFlight →</a>
   </div>
 }
 

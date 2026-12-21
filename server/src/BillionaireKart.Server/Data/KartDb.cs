@@ -228,6 +228,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
     public DbSet<RaceResult> RaceResults => Set<RaceResult>();
     public DbSet<SettingRow> Settings => Set<SettingRow>();
     public DbSet<Share> Shares => Set<Share>();
+    public DbSet<TestFlightSnapshot> TestFlightSnapshots => Set<TestFlightSnapshot>();
     public DbSet<AnalyticsVisit> AnalyticsVisits => Set<AnalyticsVisit>();
     public DbSet<AnalyticsEvent> AnalyticsEvents => Set<AnalyticsEvent>();
     public DbSet<RoomStay> RoomStays => Set<RoomStay>();
@@ -273,6 +274,11 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.HasOne<Player>().WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => new { x.PlayerId, x.CreatedAt });
+        });
+        b.Entity<TestFlightSnapshot>(e =>
+        {
+            e.ToTable("testflight_snapshots");
+            e.HasKey(s => s.CheckedAt);
         });
         b.Entity<AnalyticsVisit>(e =>
         {

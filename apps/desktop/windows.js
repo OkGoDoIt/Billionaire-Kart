@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./locale');
 /* What only Windows has, for the installed app: the jump list on the taskbar icon, the Share window, and the player's first
    name. The Share window and the name need the native helper (winhelp.js); without it the game does what it did before.
    Does nothing on other systems. The decisions are plain functions, unit-tested; attach() wires them to Electron. */
@@ -12,10 +13,10 @@ const { pictureOf } = require('./downloads');
     there, as [label, link] or null for a line between. */
 function jumpItems(s) {
   const go = q => 'bkart://open/?' + q, on = [];
-  if (s?.room && /^[A-Z]{4}$/.test(s.room.code)) on.push(['Back to Room', go('room=' + s.room.code)]);
-  if (s?.cup) on.push(['Continue Cup', go('go=cup')]);
-  return [...on, ...(on.length ? [null] : []), ['Quick Race', go('go=quick')], ['Grand Prix', go('go=gp')], ['Time Trial', go('go=trial')],
-    ['Race with Friends', go('go=friends')], ['Find a Race', go('go=find')]];
+  if (s?.room && /^[A-Z]{4}$/.test(s.room.code)) on.push([t('Back to Room'), go('room=' + s.room.code)]);
+  if (s?.cup) on.push([t('Continue Cup'), go('go=cup')]);
+  return [...on, ...(on.length ? [null] : []), [t('Quick Race'), go('go=quick')], [t('Grand Prix'), go('go=gp')], [t('Time Trial'), go('go=trial')],
+    [t('Race with Friends'), go('go=friends')], [t('Find a Race'), go('go=find')]];
 }
 
 /** `packaged`: from the Microsoft Store, where only Windows itself may start the program: there the link alone is opened. */
@@ -101,9 +102,9 @@ function attachShare(kit) {
     const pick = fn => ({ click: () => { picked = fn; } });
     const r = args.anchor || {}, at = [r.x, r.y, r.h].every(Number.isFinite) ? { x: Math.round(r.x), y: Math.round(r.y + r.h + 4) } : {};
     Menu.buildFromTemplate([
-      ...(item.url ? [{ label: 'Copy Link', ...pick(() => { clipboard.writeText(item.url); end({ result: 'copied' }); }) }] : []),
-      ...(item.picture ? [{ label: 'Copy Picture', ...pick(() => { clipboard.writeImage(nativeImage.createFromBuffer(item.picture.data)); end({ result: 'menu' }); }) }] : []),
-      { label: 'Share…', ...pick(system) },
+      ...(item.url ? [{ label: t('Copy Link'), ...pick(() => { clipboard.writeText(item.url); end({ result: 'copied' }); }) }] : []),
+      ...(item.picture ? [{ label: t('Copy Picture'), ...pick(() => { clipboard.writeImage(nativeImage.createFromBuffer(item.picture.data)); end({ result: 'menu' }); }) }] : []),
+      { label: t('Share…'), ...pick(system) },
     ]).popup({ window: win, ...at, callback: () => setTimeout(() => (picked || (() => end({ result: 'cancelled' })))(), 50) });   // a choice may be told after the menu has closed
   });
 }

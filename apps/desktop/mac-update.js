@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./locale');
 /* A new version of the Mac app that is downloaded: fetched and checked by Electron's own updater, which takes only an app
    signed by the same developer, and put in place when the player quits. The app menu has Check for Updates, and Restart to
    Update once one is ready. app-update.js decides when to look. */
@@ -21,20 +22,20 @@ function install(_release, kit, feed) {
 
 /* The app menu's item for each state of the update. DRAFT strings for the owner. */
 function menuItem(state, racing) {
-  if (state === 'ready') return { label: 'Restart to Update', enabled: !racing };
-  if (state === 'fetching') return { label: 'Downloading Update…', enabled: false };
-  return { label: 'Check for Updates…', enabled: state === 'idle' };
+  if (state === 'ready') return { label: t('Restart to Update'), enabled: !racing };
+  if (state === 'fetching') return { label: t('Downloading Update…'), enabled: false };
+  return { label: t('Check for Updates…'), enabled: state === 'idle' };
 }
 
 function attach(kit, update, changed) {
   const { autoUpdater, dialog } = require('electron');
-  const say = (message, detail = '') => dialog.showMessageBox(kit.win, { type: 'info', message, detail, buttons: ['OK'] }).catch(() => {});
+  const say = (message, detail = '') => dialog.showMessageBox(kit.win, { type: 'info', message, detail, buttons: [t('OK')] }).catch(() => {});
   const click = async () => {
     if (update.state === 'ready') { kit.log('app update: restarting for it'); return autoUpdater.quitAndInstall(); }
     const r = await update.look();
-    if (r === 'current') say(`Billionaire Kart ${kit.app.getVersion()} is the newest version.`);
-    else if (r === 'failed') say('Couldn’t check for updates.', 'Check your connection and try again.');
-    else if (r === 'fetching') say(`Billionaire Kart ${update.found.version} is on its way.`, 'It installs when you quit.');
+    if (r === 'current') say(t('Billionaire Kart {version} is the newest version.', { version: kit.app.getVersion() }));
+    else if (r === 'failed') say(t('Couldn’t check for updates.'), t('Check your connection and try again.'));
+    else if (r === 'fetching') say(t('Billionaire Kart {version} is on its way.', { version: update.found.version }), t('It installs when you quit.'));
   };
   let racing = false;   // also while a race is paused: the menu bar hears whether there is one to leave
   const show = () => kit.windowControl.setUpdateItem({ ...menuItem(update.state, racing), click });
@@ -52,8 +53,8 @@ async function offerToMove(kit, dialog) {
   const there = path.join('/Applications', NAME);
   if (fs.existsSync(there) && bundleId(there) !== bundleId(path.resolve(process.execPath, '../../..'))) return;   // the App Store's app has the same name
   try { fs.writeFileSync(note, '{}'); } catch { return; }   // asked once, whatever the answer
-  const { response } = await dialog.showMessageBox(kit.win, { type: 'question', message: 'Move Billionaire Kart to your Applications folder?', detail: 'It can then keep itself up to date.',
-    buttons: ['Move to Applications', 'Not Now'], defaultId: 0, cancelId: 1 });
+  const { response } = await dialog.showMessageBox(kit.win, { type: 'question', message: t('Move Billionaire Kart to your Applications folder?'), detail: t('It can then keep itself up to date.'),
+    buttons: [t('Move to Applications'), t('Not Now')], defaultId: 0, cancelId: 1 });
   if (response === 0) try { app.moveToApplicationsFolder(); } catch (e) { kit.log('not moved:', String(e?.message || e)); }
 }
 function bundleId(bundle) {

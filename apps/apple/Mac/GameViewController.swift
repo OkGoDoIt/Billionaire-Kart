@@ -237,10 +237,10 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private func askAfterStop(crashed: Bool) {
         guard asking == nil, let window = view.window else { return }
         let alert = NSAlert()
-        alert.messageText = crashed ? "The game stopped." : "The game didn't load."
+        alert.messageText = crashed ? bkText("The game stopped.") : bkText("The game didn't load.")
         asking = alert.window
-        alert.addButton(withTitle: "Try again")
-        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: bkText("Try again"))
+        alert.addButton(withTitle: bkText("Quit"))
         alert.beginSheetModal(for: window) { [weak self] answer in
             self?.asking = nil
             if answer == .alertSecondButtonReturn { NSApp.terminate(nil) } else if answer == .alertFirstButtonReturn { self?.loader.reloadAfterStop() }

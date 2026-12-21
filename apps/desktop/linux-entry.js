@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./locale');
 /* The game in a Linux desktop's menu: one desktop entry, which also brings bkart:// links to the game and offers the ways to
    play on a right-click of the icon. The .deb installs it for everybody (scripts/deb.mjs). A plain folder installs nothing, so the
    app writes its own when it runs: ${XDG_DATA_HOME:-~/.local/share}/applications/billionaire-kart.desktop (package.json
@@ -17,13 +18,13 @@ const ACTIONS = [['quick', 'Quick Race'], ['gp', 'Grand Prix'], ['trial', 'Time 
 function desktopEntry({ exe, icon, hidden = false, own = false }) {
   const run = path.isAbsolute(exe) ? quote(exe) : exe;
   return [
-    '[Desktop Entry]', 'Type=Application', 'Name=Billionaire Kart', 'Comment=A parody party kart racer', `Exec=${run} %u`,
+    '[Desktop Entry]', 'Type=Application', 'Name=Billionaire Kart', 'Comment=' + t('A parody party kart racer'), `Exec=${run} %u`,
     // a folder that was deleted or moved leaves no dead icon behind
     ...(path.isAbsolute(exe) ? [`TryExec=${exe.replace(/\\/g, '\\\\')}`] : []),
     ...(icon ? [`Icon=${icon.replace(/\\/g, '\\\\')}`] : []), 'Terminal=false', 'Categories=Game;ArcadeGame;', `MimeType=x-scheme-handler/${SCHEME};`,
     'StartupWMClass=billionaire-kart', 'PrefersNonDefaultGPU=true', 'SingleMainWindow=true',
     ...(hidden ? ['NoDisplay=true'] : [`Actions=${ACTIONS.map(([id]) => id).join(';')};`]), ...(own ? [OWN] : []),
-    ...(hidden ? [] : ACTIONS.flatMap(([id, name]) => ['', `[Desktop Action ${id}]`, `Name=${name}`, `Exec=${run} "${SCHEME}://open/?go=${id}"`])),
+    ...(hidden ? [] : ACTIONS.flatMap(([id, name]) => ['', `[Desktop Action ${id}]`, `Name=${t(name)}`, `Exec=${run} "${SCHEME}://open/?go=${id}"`])),
     ''].join('\n');
 }
 

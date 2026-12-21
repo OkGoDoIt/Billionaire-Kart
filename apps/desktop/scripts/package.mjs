@@ -17,6 +17,7 @@
    chrome-sandbox here is not setuid (it cannot be, from a plain folder), so where unprivileged user namespaces are
    blocked (Ubuntu 24.04 and later, by AppArmor) the launcher says to take the .deb (scripts/deb.mjs), which carries an
    AppArmor profile; never ship --no-sandbox. */
+import { desktopResources, appleResources, readCatalogs } from '../../../tools/i18n/native.mjs';
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
@@ -101,6 +102,7 @@ const [dir] = await packager({
   tmpdir: join(OUT, '.tmp'),
   asar: true, prune: true, junk: true, ignore,
   afterCopy: [({ buildPath }) => {
+    desktopResources(buildPath, readCatalogs());
     const file = join(buildPath, 'package.json');
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates, testCopy, ...microsoft, ...steam?.fields }, null, 2));
   }],
@@ -127,6 +129,7 @@ const [dir] = await packager({
   // Windows version resources
   win32metadata: { CompanyName: pkg.author, ProductName: NAME, FileDescription: NAME, InternalName: NAME, OriginalFilename: `${NAME}.exe` },
 });
+if (platform === 'darwin') appleResources(join(dir, NAME + '.app', 'Contents/Resources'), 'electron', false, readCatalogs());
 step('folder', dir, gameUpdates ? '' : '(never updates its game)');
 
 // Windows: the helper through which it hands over the crashes that no handler of the program's own can catch goes by the

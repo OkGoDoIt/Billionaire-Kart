@@ -557,6 +557,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("shellBuild", BuildConfig.VERSION_CODE.toString())
         .put("caps", caps())
         .put("units", chosenUnits() ?: JSONObject.NULL)
+        .put("languages", JSONArray(resources.configuration.locales.toLanguageTags().split(',')))
         .put("liveOrigin", cfg.liveOrigin)
         .put("player", oldPlayer ?: JSONObject.NULL)
         .put("bundledBuild", bundledBuild)

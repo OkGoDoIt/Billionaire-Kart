@@ -141,6 +141,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
         var fields = shellFields()
         fields["v"] = 1
         fields["caps"] = caps
+        fields["languages"] = Locale.preferredLanguages
         return fields
     }
 

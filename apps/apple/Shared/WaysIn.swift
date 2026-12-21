@@ -1,5 +1,15 @@
 import Foundation
 
+/// Strings supplied by the shell use the app's language, including before the game has loaded.
+/// Substitute once so a player's name with braces can never be interpreted as another field.
+func bkText(_ english: String, _ values: [String: String] = [:]) -> String {
+    let localized = NSLocalizedString(english, comment: "")
+    if values.isEmpty { return localized }
+    return localized.replacing(#/\{([A-Za-z]+)\}/#) { match in
+        values[String(match.1)] ?? String(match.0)
+    }
+}
+
 /// The ways into the game from outside it: the icon's menu, the Dock, Siri, Shortcuts, Control Center, and a notice. Each is
 /// a link to a place in the game (`?go=`, src/platform/go.js), and takes the same way as a link that was tapped.
 enum WaysIn {
@@ -34,9 +44,9 @@ struct WayIn: Equatable {
     let id: String, title: String, detail: String?, symbol: String, url: URL
 
     /// On one line, for a menu with no second one.
-    var line: String { detail.map { "\(title): \($0)" } ?? title }
+    var line: String { detail.map { bkText("{title}: {detail}", ["title": title, "detail": $0]) } ?? title }
 
-    static let friends = WayIn(id: "friends", title: "Race with Friends", detail: nil, symbol: "person.2.fill", url: WaysIn.go("friends"))
-    static let quick = WayIn(id: "quick", title: "Quick Race", detail: nil, symbol: "flag.checkered", url: WaysIn.go("quick"))
-    static let trial = WayIn(id: "trial", title: "Time Trial", detail: nil, symbol: "stopwatch", url: WaysIn.trial(nil))
+    static let friends = WayIn(id: "friends", title: bkText("Race with Friends"), detail: nil, symbol: "person.2.fill", url: WaysIn.go("friends"))
+    static let quick = WayIn(id: "quick", title: bkText("Quick Race"), detail: nil, symbol: "flag.checkered", url: WaysIn.go("quick"))
+    static let trial = WayIn(id: "trial", title: bkText("Time Trial"), detail: nil, symbol: "stopwatch", url: WaysIn.trial(nil))
 }

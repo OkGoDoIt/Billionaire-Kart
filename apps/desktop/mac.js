@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./locale');
 /* What only the Mac has, for the Mac app that is downloaded: the Dock (a bounce and a number while the player is away, and
    its menu), the share menu, the player's first name, and the phone's page handed to their own iPhone. The Mac App Store app
    does the same in Swift (apps/apple/Mac). Does nothing on other systems.
@@ -21,13 +22,13 @@ function firstName(full) {
    in. Each is a game link. */
 function dockItems(s, origin) {
   const { room, cup, track } = s || {}, text = v => typeof v === 'string' && v.length <= 80 ? v : '', items = [];
-  const add = (title, detail, link) => items.push({ label: detail ? `${title}: ${detail}` : title, link: origin + link });
-  if (/^[A-Z]{4}$/.test(room?.code ?? '')) add('Back to the Room', text(room.title), `/?room=${room.code}`);
-  if (text(cup?.title)) add('Continue Cup', cup.title + (cup.race > 0 && cup.races > 0 ? `, race ${cup.race | 0} of ${cup.races | 0}` : ''), '/play?go=cup');
-  add('Race with Friends', '', '/play?go=friends');
-  add('Quick Race', '', '/play?go=quick');
+  const add = (title, detail, link) => items.push({ label: detail ? t('{title}: {detail}', { title, detail }) : title, link: origin + link });
+  if (/^[A-Z]{4}$/.test(room?.code ?? '')) add(t('Back to the Room'), text(room.title), `/?room=${room.code}`);
+  if (text(cup?.title)) add(t('Continue Cup'), cup.race > 0 && cup.races > 0 ? t('{cup}, race {race} of {races}', { cup: cup.title, race: cup.race | 0, races: cup.races | 0 }) : cup.title, '/play?go=cup');
+  add(t('Race with Friends'), '', '/play?go=friends');
+  add(t('Quick Race'), '', '/play?go=quick');
   const known = /^[a-z0-9-]{1,60}$/.test(track?.id ?? '') && text(track.name);
-  add('Time Trial', known && known + (track.best > 0 ? `, ${time(track.best)} to beat` : ''), '/play?go=trial' + (known ? `&track=${track.id}` : ''));
+  add(t('Time Trial'), known && track.best > 0 ? t('{track}, {time} to beat', { track: known, time: time(track.best) }) : known, '/play?go=trial' + (known ? `&track=${track.id}` : ''));
   return items;
 }
 /* As the game writes times (src/core/util.js): 1:23.456. */
@@ -105,7 +106,7 @@ function attach(kit) {
     const r = args.anchor || {}, at = [r.x, r.y, r.h].every(Number.isFinite) ? { x: Math.round(r.x), y: Math.round(r.y + r.h + 4) } : {};
     open = true;
     Menu.buildFromTemplate([
-      ...(item.url ? [{ label: 'Copy Link', click: () => { clipboard.writeText(item.url); result = 'copied'; } }] : []),
+      ...(item.url ? [{ label: t('Copy Link'), click: () => { clipboard.writeText(item.url); result = 'copied'; } }] : []),
       { role: 'shareMenu', sharingItem: item.sharing },
     ]).popup({ window: win, ...at, callback: () => setTimeout(() => { open = false; answer.ok({ result }); }, 50) });   // a choice may be told after the menu has closed
   });

@@ -221,7 +221,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (void)fail:(NSString *)why {
     BKSay(@"FAIL: %@", why);
     UILabel *l = [[UILabel alloc] initWithFrame:self.view.bounds];
-    l.text = @"Billionaire Kart can\u2019t start on this version of tvOS.";
+    l.text = NSLocalizedString(@"Billionaire Kart can’t start on this version of tvOS.", nil);
     l.font = [UIFont systemFontOfSize:48 weight:UIFontWeightSemibold];
     l.textColor = UIColor.whiteColor; l.textAlignment = NSTextAlignmentCenter;
     [self.view addSubview:l];
@@ -267,7 +267,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 - (NSString *)script {
     NSDictionary *f = @{ @"v": @1, @"platform": @"tvos", @"os": @"tvos", @"form": @"tv", @"store": _debug ? @"dev" : @"direct",
-                         @"shellVersion": _shellVersion, @"shellBuild": _shellBuild, @"caps": _caps, @"units": BKUnits.chosen ?: (id)NSNull.null,
+                         @"shellVersion": _shellVersion, @"shellBuild": _shellBuild, @"caps": _caps, @"languages": NSLocale.preferredLanguages, @"units": BKUnits.chosen ?: (id)NSNull.null,
                          @"liveOrigin": _liveOrigin, @"player": _player ?: (id)NSNull.null, @"bundledBuild": _bundledBuild,
                          @"kept": @(_versions.onKept), @"launchUrl": _launchUrl ?: (id)NSNull.null, @"save": [_store snapshot],
                          // tvOS's safe area, in points, which are CSS px here: content stays inside it, the picture fills the screen
@@ -289,7 +289,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         "  Object.defineProperty(window, '__bkIn', { value: deliver, writable: false, configurable: false });\n"
         "  var shell = {\n"
         "    v: f.v, platform: f.platform, os: f.os, form: f.form, store: f.store,\n"
-        "    shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(), units: f.units || null,\n"
+        "    shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(), languages: f.languages, units: f.units || null,\n"
         "    mode: 'bundled', liveOrigin: f.liveOrigin, player: f.player || null,\n"
         "    bundledBuild: f.bundledBuild, kept: f.kept === true, launchUrl: f.launchUrl || null, save: f.save || {}, insets: f.insets,\n"
         "    post: function (msg) { h.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg)); },\n"

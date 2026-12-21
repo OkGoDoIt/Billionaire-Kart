@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./locale');
 /* The game's window (architecture 3.6.7, 4.6, 10.3): windowed or full screen, with the mode, size, and place
    remembered in userData/window.json (machine-local, not part of the save). F11 and Alt+Enter toggle full screen on
    every OS; on macOS so do the green button and Window > Enter Full Screen (Ctrl+Cmd+F). Every change, however it was
@@ -70,18 +71,18 @@ function keyAction(input, platform, form = 'desktop') {
 function menuTemplate(name, fullscreen, game, choose, mac, about) {
   const items = game?.items || {};
   const own = (id, label, key, extra) => ({
-    id, label, enabled: items[id] === true, visible: game ? id in items : !OPTIONAL.has(id),
+    id, label: t(label), enabled: items[id] === true, visible: game ? id in items : !OPTIONAL.has(id),
     ...(mac && key && { accelerator: key }), ...extra, click: () => choose(id),
   });
-  const info = () => ({ label: `About ${name}`, click: about });
+  const info = () => ({ label: t('About {app}', { app: name }), click: about });
   const sep = () => ({ type: 'separator' });
   const settings = own('settings', 'Settings…', 'Cmd+,');
   const template = [
     ...(mac ? [{ label: name, submenu: [
       info(), sep(), settings, sep(), { role: 'services' }, sep(),
-      { role: 'hide', label: `Hide ${name}` }, { role: 'hideOthers' }, { role: 'unhide' }, sep(), { role: 'quit', label: `Quit ${name}` },
+      { role: 'hide', label: t('Hide {app}', { app: name }) }, { role: 'hideOthers' }, { role: 'unhide' }, sep(), { role: 'quit', label: t('Quit {app}', { app: name }) },
     ] }] : []),
-    { label: 'Game', submenu: [
+    { label: t('Game'), submenu: [
       own('cup', 'Continue Cup'), own('gp', 'Grand Prix', 'Cmd+1'), own('quick', 'Quick Race', 'Cmd+2'),
       own('trial', 'Time Trial', 'Cmd+3'), own('online', 'Online', 'Cmd+4'), sep(),
       own('create', 'Race with Friends'), own('find', 'Find a Race'), own('join', 'Join with a Code…'), own('watchMenu', 'Watch a Race…'),
@@ -89,20 +90,20 @@ function menuTemplate(name, fullscreen, game, choose, mac, about) {
       sep(), own('shareRoom', 'Share Room Link…'), own('qr', 'Show Room Code'), own('steamInvite', 'Invite Steam Friends…'),
       own('screens', 'Choose Screen…'), own('rules', 'Change Rules…'), own('watchOnly', 'Watch Only'),
       own('takeSeat', 'Join as Racer'), own('start', 'Start Race'), own('leaveRoom', game?.watching ? 'Stop Watching' : 'Leave Room'),
-      sep(), mac ? { role: 'close', label: 'Close Window' } : { role: 'quit', label: 'Exit' },
+      sep(), mac ? { role: 'close', label: t('Close Window') } : { role: 'quit', label: t('Exit') },
     ] },
-    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, sep(), { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: 'View', submenu: [
+    { label: t('Edit'), submenu: [{ role: 'undo' }, { role: 'redo' }, sep(), { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { id: 'view-menu', label: t('View'), submenu: [
       own('sound', 'Sound', null, { type: 'checkbox', checked: game?.sound !== false }), sep(),
-      { id: 'fullscreen', role: 'togglefullscreen', label: fullscreen ? 'Exit Full Screen' : 'Enter Full Screen' },
+      { id: 'fullscreen', role: 'togglefullscreen', label: fullscreen ? t('Exit Full Screen') : t('Enter Full Screen') },
     ] },
-    { label: 'Player', submenu: [
+    { label: t('Player'), submenu: [
       own('onlineName', 'Change Online Name…'), own('localName', 'Change Local Name…'), own('roomName', 'Change Name for Friends…'),
       own('changeRacer', 'Change Racer…'), sep(),
       ...(!mac ? [settings] : []), own('keyboard', 'Keyboard Settings…'), own('pad', 'Controller Settings…'), own('pair', 'Pair a Phone…'),
       sep(), own('records', 'Records'), own('onlineBoard', 'Rich List'), own('achievements', 'Achievements'), own('leaderboards', 'Leaderboards'),
     ] },
-    { label: 'Race', submenu: [
+    { label: t('Race'), submenu: [
       own('pause', game?.paused ? game.watching ? 'Resume Watching' : 'Resume' : game?.net ? 'Open Race Menu' : 'Pause'),
       own('rescue', 'Rescue Kart'), own('phones', 'Players…'), own('raceHelp', 'How to Play'), own('raceSettings', 'Settings…'),
       sep(), own('again', 'Race Again'), own('tracks', 'Change Track…'), own('next', 'Next Race'), own('standings', 'Final Standings'),
@@ -110,7 +111,7 @@ function menuTemplate(name, fullscreen, game, choose, mac, about) {
       sep(), own('restart', 'Restart Race'), own('leave', game?.watching ? 'Stop Watching' : game?.net ? 'Leave Race' : 'Quit to Main Menu'),
     ] },
     ...(mac ? [{ role: 'windowMenu', submenu: [{ role: 'minimize' }, { role: 'zoom' }, sep(), { role: 'front' }] }] : []),
-    { role: 'help', label: 'Help', submenu: [
+    { role: 'help', label: t('Help'), submenu: [
       own('howto', 'How to Play', 'Cmd+Shift+/'), own('items', 'Item Guide'), ...(mac ? [own('tv', 'Play on TV…')] : []), sep(),
       own('support', 'Support'), own('privacy', 'Privacy Policy'), own('website', 'Billionaire Kart Website'), sep(), info(),
     ] },
@@ -234,8 +235,8 @@ class WindowControl {
     const screens = this.displays?.getAllDisplays() ?? [];
     if (screens.length < 2) return null;
     const current = this.displays.getDisplayMatching(this.win.getBounds());
-    return { label: 'Display', submenu: screens.map(({ id, label }, i) => ({
-      id: 'display-' + id, label: label ? `${i + 1} · ${this.platform === 'darwin' ? label : label.replaceAll('&', '&&')}` : `Display ${i + 1}`,
+    return { label: t('Display'), submenu: screens.map(({ id, label }, i) => ({
+      id: 'display-' + id, label: label ? `${i + 1} · ${this.platform === 'darwin' ? label : label.replaceAll('&', '&&')}` : t('Display {number}', { number: i + 1 }),
       type: 'radio', checked: current.id === id, click: () => this.moveTo(id),
     })) };
   }
@@ -280,7 +281,7 @@ class WindowControl {
       return;
     }
     const template = menuTemplate(this.appName, this.mode === 'fullscreen', this.game, id => this.send('menubar.choose', { id }), mac, this.about);
-    if (display) template.find(m => m.label === 'View').submenu.push(display);
+    if (display) template.find(m => m.id === 'view-menu').submenu.push(display);
     if (mac && this.updateItem) template[0].submenu.splice(2, 0, this.updateItem);
     if (!this.menu || key !== this.menuKey) {
       this.menuKey = key;

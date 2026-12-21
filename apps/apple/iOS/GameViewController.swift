@@ -236,14 +236,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         stoppedView?.removeFromSuperview()
         GameFonts.register(from: gameRoot.appendingPathComponent("assets/fonts"))
         let line = UILabel()
-        line.text = "The game didn't load."
+        line.text = bkText("The game didn't load.")
         line.font = GameFonts.body(22)
         line.textColor = .white
         line.textAlignment = .center
         line.numberOfLines = 0
         line.accessibilityTraits = .header
         let button = UIButton(type: .custom)
-        button.setTitle("Try again", for: .normal)
+        button.setTitle(bkText("Try again"), for: .normal)
         button.titleLabel?.font = GameFonts.display(26)
         button.setTitleColor(PlayingOnTVView.ink, for: .normal)
         button.backgroundColor = UIColor(red: 0x2e / 255.0, green: 0xe6 / 255.0, blue: 0xa6 / 255.0, alpha: 1)
@@ -335,11 +335,11 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     @objc func showAbout(_ sender: UICommand) {
         guard presentedViewController == nil else { return }
-        let about = UIAlertController(title: "Billionaire Kart", message: "Version \(shellVersion) (Build \(shellBuild))", preferredStyle: .alert)
-        about.addAction(UIAlertAction(title: "Visit Homepage", style: .default) { _ in
+        let about = UIAlertController(title: "Billionaire Kart", message: bkText("Version {version} (Build {build})", ["version": shellVersion, "build": shellBuild]), preferredStyle: .alert)
+        about.addAction(UIAlertAction(title: bkText("Visit Homepage"), style: .default) { _ in
             if let url = URL(string: ShellConfig.releaseLiveOrigin + "/") { UIApplication.shared.open(url) }
         })
-        about.addAction(UIAlertAction(title: "Done", style: .cancel))
+        about.addAction(UIAlertAction(title: bkText("Done"), style: .cancel))
         present(about, animated: true)
     }
 

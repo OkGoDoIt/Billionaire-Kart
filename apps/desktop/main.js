@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./locale');
 /* Billionaire Kart for Windows, macOS, and Linux: one window holding the web game, always from this computer (served on
    bkapp://game): the copy that came with the app, or a newer one it downloaded (versions.js, load.js, and
    docs/native/offline-updates.md). Only online play uses the network. The page talks to the app
@@ -194,6 +195,7 @@ function start() {
 }
 
 function ready() {
+  require('./locale').start(app.getPreferredSystemLanguages());
   if (DEV) log('unpackaged: server', liveOrigin, noUpdates ? '(no updates)' : '', startPath ? 'start path ' + startPath : '');
   // The bkart scheme: registered by the packaged app only. An unpackaged run would claim it for the generic
   // Electron binary on this machine; links are tested there through the command line (second-instance).
@@ -384,7 +386,7 @@ function pageOrigin() { return win && !win.isDestroyed() ? origin(win.webContent
 function bootData() {
   return {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV || pkg.testCopy ? 'dev' : pkg.store || 'direct',
-    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units,
+    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units, languages: app.getPreferredSystemLanguages(),
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
     player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), more: kit.fields, problems: problems.pending, trail: problems.lastTrail,
   };
@@ -489,10 +491,10 @@ function onMessage(from, raw) {
 // dialog and the same fixed homepage on all three desktops, even if the game failed to load.
 async function showAbout() {
   const sha = (versions.running.sha || BUNDLED_BUILD).slice(0, 12);
-  const detail = 'Version ' + app.getVersion() + ' (Build ' + (pkg.buildNumber || 1) + ')' + (sha ? '\nGame ' + sha : '');
+  const detail = t('Version {version} (Build {build})', { version: app.getVersion(), build: pkg.buildNumber || 1 }) + (sha ? '\n' + t('Game {revision}', { revision: sha }) : '');
   const { response } = await dialog.showMessageBox(win, {
-    title: 'About Billionaire Kart', message: 'Billionaire Kart', detail, type: 'info',
-    buttons: ['OK', 'Visit Homepage', 'Copy Version'], defaultId: 0, cancelId: 0, noLink: true,
+    title: t('About Billionaire Kart'), message: 'Billionaire Kart', detail, type: 'info',
+    buttons: [t('OK'), t('Visit Homepage'), t('Copy Version')], defaultId: 0, cancelId: 0, noLink: true,
   });
   if (response === 1) openExternal(RELEASE_LIVE + '/', 'About');
   if (response === 2) clipboard.writeText('Billionaire Kart ' + detail);
@@ -531,7 +533,7 @@ function askAfterCrashes() {
   }
   const ask = stoppedAsk = new AbortController();
   log('the game stopped: asking Try again or Quit');
-  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Try again', 'Quit', 'Copy details'],
+  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: t('The game stopped.'), buttons: [t('Try again'), t('Quit'), t('Copy details')],
     defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
     stoppedAsk = null;
     // Quit first, aborted or not: when the dialog closes, Windows and Linux can give the window its focus before this

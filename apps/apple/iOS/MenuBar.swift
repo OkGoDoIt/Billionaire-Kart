@@ -27,14 +27,14 @@ import UIKit
         guard builder.system == .main else { return }
         for menu in [UIMenu.Identifier.file, .format, .toolbar, .openRecent] { builder.remove(menu: menu) }
         builder.replace(menu: .preferences, with: UIMenu(options: .displayInline, children: [command(GameCommand("settings", "Settings…", ","))]))
-        let game = UIMenu(title: "Game", identifier: UIMenu.Identifier("game"), children: sections(GameCommand.game))
+        let game = UIMenu(title: bkText("Game"), identifier: UIMenu.Identifier("game"), children: sections(GameCommand.game))
         builder.insertSibling(game, beforeMenu: .edit)
-        let player = UIMenu(title: "Player", identifier: UIMenu.Identifier("player"), children: sections(GameCommand.player))
+        let player = UIMenu(title: bkText("Player"), identifier: UIMenu.Identifier("player"), children: sections(GameCommand.player))
         builder.insertSibling(player, afterMenu: .view)
-        builder.insertSibling(UIMenu(title: "Race", identifier: UIMenu.Identifier("race"), children: sections(GameCommand.race)), afterMenu: player.identifier)
+        builder.insertSibling(UIMenu(title: bkText("Race"), identifier: UIMenu.Identifier("race"), children: sections(GameCommand.race)), afterMenu: player.identifier)
         builder.insertChild(UIMenu(options: .displayInline, children: [command(GameCommand("sound", "Sound"))]), atStartOfMenu: .view)
         builder.replaceChildren(ofMenu: .help) { _ in self.sections(GameCommand.help) + [
-            UIMenu(options: .displayInline, children: [UICommand(title: "About Billionaire Kart", action: #selector(GameViewController.showAbout(_:)))])
+            UIMenu(options: .displayInline, children: [UICommand(title: bkText("About Billionaire Kart"), action: #selector(GameViewController.showAbout(_:)))])
         ] }
     }
 
@@ -55,8 +55,8 @@ import UIKit
 
     private func command(_ i: GameCommand) -> UICommand {
         let action = #selector(GameViewController.menuChosen(_:))
-        return i.key.isEmpty ? UICommand(title: i.title, action: action, propertyList: i.id)
-            : UIKeyCommand(title: i.title, action: action, input: i.key, modifierFlags: .command, propertyList: i.id)
+        return i.key.isEmpty ? UICommand(title: bkText(i.title), action: action, propertyList: i.id)
+            : UIKeyCommand(title: bkText(i.title), action: action, input: i.key, modifierFlags: .command, propertyList: i.id)
     }
 
     /// Gray what cannot be chosen now, and hide what this copy of the game does not have.
@@ -65,7 +65,7 @@ import UIKit
         let on = can.bool(id)
         let hidden = on == nil && (said != nil || GameCommand.optional.contains(id))
         command.attributes = hidden ? [.disabled, .hidden] : on == true && !busy ? [] : .disabled
-        if let title = GameCommand.title(id, state: said) { command.title = title }
+        if let title = GameCommand.title(id, state: said) { command.title = bkText(title) }
         if id == "sound" { command.state = said?.bool("sound") == false ? .off : .on }
     }
 

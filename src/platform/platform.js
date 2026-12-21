@@ -11,6 +11,7 @@ const g = typeof window !== 'undefined' ? window : null;
 
 /* game-level event names -> the app's event names */
 const EVENTS = {
+  stall: 'problems.stall',
   pause: 'app.pause', resume: 'app.resume', statistics: 'statistics.changed', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
   insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot', motion: 'motion.ask', otherAudio: 'audio.otherPlaying',
 };
@@ -235,6 +236,7 @@ const P = {
   /** The trail (src/core/flight.js) of the page or the run before this one, where it did not end as it should, as the app kept it. */
   lastTrail: typeof shell?.trail === 'string' ? shell.trail : null,
   keepTrail: has('problems') ? text => notify('problems.trail', { text }) : null,
+  frameSample: has('frameHistory') ? sample => notify('problems.sample', sample) : null,
   // Only an explicit choice or migration may write the iOS preference. Deletion also stops problem reports.
   // undefined until this document's hello is answered, null for a device without a choice yet.
   statistics: undefined,

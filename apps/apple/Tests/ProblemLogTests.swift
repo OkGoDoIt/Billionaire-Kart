@@ -77,6 +77,78 @@ final class ProblemLogTests: XCTestCase {
         XCTAssertEqual(report.count, 5)
     }
 
+    #if os(iOS)
+    @MainActor func testWebKitExitKeepsTheLastSixForegroundSamples() throws {
+        func open() -> ProblemLog { ProblemLog(folder: folder, server: "http://127.0.0.1:9", facts: { [:] }) }
+        let log = open(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        log.listen(on: bridge)
+        log.state("active")
+        func sample() {
+            bridge.handle(#"{"v":1,"cmd":"problems.sample","args":{"span":1000,"frames":58,"draw":7,"scene":"demo","name":"private","room":"ABCD","gap":-200}}"#, origin: "bkapp://game") { _ in }
+        }
+        sample()
+        log.state("inactive")
+        sample()
+        XCTAssertNil(log.frames.snapshot(at: log.frames.now)["samples"])
+        log.state("active")
+        for index in 0...7 {
+            log.frames.receive(["span": 1000, "frames": index], at: index * 1000, left: 100, thermal: "fair", lowPower: false)
+            log.frames.tick(at: (index + 1) * 1000)
+        }
+        // Use the real bridge in a fresh timing window.
+        log.frames.reset()
+        sample()
+        for i in 0..<5 { log.frames.receive(["span": 1000, "frames": i], at: log.frames.now, left: 100, thermal: "fair", lowPower: false) }
+        log.pageEnded(away: false, phase: "ready", screen: "options")
+        log.flush()
+        XCTAssertNil(log.frames.snapshot(at: log.frames.now)["samples"])
+        let next = open()
+        let report = try XCTUnwrap(next.pending.first)
+        let history = try XCTUnwrap(report["samples"] as? [[String: Any]])
+        XCTAssertEqual(history.count, 6)
+        XCTAssertEqual(history.first?["frames"] as? Int, 58)
+        XCTAssertEqual(history.first?["draw"] as? Int, 7)
+        XCTAssertNil(history.first?["gap"])
+        XCTAssertFalse(try XCTUnwrap(BridgeHost.json(report)).contains("private"))
+        log.share(false)
+        sample()
+        XCTAssertNil(log.frames.snapshot(at: log.frames.now)["samples"])
+        XCTAssertTrue(open().pending.isEmpty)
+        next.share(false)
+    }
+
+    func testForegroundStallsDistinguishPageFramesAndNativeDelay() throws {
+        let history = FrameHistory()
+        var reports = [[String: Any]]()
+        history.onStall = { reports.append($0) }
+        func sample(_ t: Int, gap: Int = 16) {
+            history.receive(["span": 1000, "gap": gap], at: t, left: nil, thermal: "nominal", lowPower: false)
+        }
+        sample(0)
+        for t in 1...7 { history.tick(at: t * 1000) }
+        sample(7000)
+        sample(8000, gap: 7000) // delayed animation frame from the same stall
+        history.tick(at: 9000)
+        sample(9000)
+        sample(15000) // main timer did not get a turn
+        history.reset()
+        for i in 0...8 {
+            history.tick(at: i * 1000)
+            sample(i * 1000, gap: i == 8 ? 5700 : 16)
+        }
+        XCTAssertEqual((reports.last?["samples"] as? [[String: Any]])?.count, 6)
+        history.reset()
+        sample(0)
+        for t in 1...15 { history.tick(at: t * 1000) }
+        XCTAssertEqual(reports.compactMap { $0["signal"] as? String }, ["page", "main", "frames", "silent"])
+        XCTAssertEqual(reports.last?["sample_age"] as? Int, 10000)
+        history.reset()
+        history.tick(at: 100000)
+        sample(100000)
+        XCTAssertEqual(reports.count, 4)
+    }
+    #endif
+
     func testAStackFromMetricKitIsReadFromTheThreadThatFailed() {
         let json = #"{"callStackPerThread":true,"callStacks":[{"threadAttributed":false,"callStackRootFrames":[{"binaryName":"idle","offsetIntoBinaryTextSegment":1}]},{"threadAttributed":true,"callStackRootFrames":[{"binaryName":"libsystem_kernel.dylib","offsetIntoBinaryTextSegment":40,"subFrames":[{"binaryName":"BillionaireKart","offsetIntoBinaryTextSegment":123}]}]}]}"#
         XCTAssertEqual(Diagnostics.lines(Data(json.utf8)), ["libsystem_kernel.dylib +40", "BillionaireKart +123"])

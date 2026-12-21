@@ -2,8 +2,9 @@
    came back, a shader this device would not build, a texture or model that did not load. Also the numbers of memory that
    a page can have, for the trail. */
 import * as THREE from 'three';
-import { track, missingFile } from '../core/tally.js';
+import { track, missingFile, monitorFrames } from '../core/tally.js';
 import { measureWith, step } from '../core/flight.js';
+import P from '../platform/platform.js';
 
 const GONE_MS = 10000;   // report a long interruption even if the picture eventually returns
 
@@ -28,8 +29,59 @@ export function watchPicture(app, canvas) {
     const { memory, programs } = renderer.info, heap = performance.memory?.usedJSHeapSize;   // (the heap: Chrome and its relatives only)
     return { geometries: memory.geometries, textures: memory.textures, shaders: programs?.length, heap: heap ? Math.round(heap / 1048576) : undefined };
   });
+  let timer;
+  monitorFrames(active => {
+    if (active === !!app.meter) return;
+    if (active) {
+      const meter = app.meter = app.gfx.meter = new FrameMeter();
+      const sample = () => {
+        if (document.hidden) return;
+        try { P.frameSample(meter.sample(app)); } catch { /* diagnostics must never interrupt play */ }
+      };
+      sample();
+      timer = setInterval(sample, 1000);
+    } else {
+      clearInterval(timer);
+      app.meter = app.gfx.meter = null;
+      P.frameSample({ reset: true });
+    }
+  });
 }
 
+// All per-frame work is local arithmetic. Send one small summary to the app each second.
+// The frame gap includes time outside JavaScript. Drawing measures the CPU side of WebGL.
+export class FrameMeter {
+  constructor() {
+    this.since = performance.now();
+    this.last = null;
+    this.reset();
+  }
+  reset() {
+    this.frames = this.gap = this.work = this.draw = this.menu = this.build = 0;
+  }
+  frame(start, end) {
+    this.frames++;
+    if (this.last != null) this.gap = Math.max(this.gap, end - this.last);
+    this.last = end;
+    this.work = Math.max(this.work, end - start);
+  }
+  sample(app) {
+    const now = performance.now(), g = app.gfx, info = g.renderer.info;
+    const summary = {
+      span: Math.round(now - this.since), frames: this.frames, gap: Math.round(this.gap),
+      idle: this.last == null ? undefined : Math.round(now - this.last),
+      work: Math.round(this.work), draw: Math.round(this.draw), menu: Math.round(this.menu), build_ms: Math.round(this.build),
+      scene: g.contextLost ? 'lost' : g.restoring ? 'restoring' : app.staging ? 'loading' :
+        app.attract ? 'demo' : app.session ? 'race' : app.showroom ? 'showroom' : 'menu',
+      quality: g.qualityName, calls: info.render.calls, triangles: info.render.triangles,
+      textures: info.memory.textures, geometries: info.memory.geometries, shaders: info.programs?.length,
+      width: g.canvas.width, height: g.canvas.height,
+    };
+    this.since = now;
+    this.reset();
+    return summary;
+  }
+}
 
 const watched = new WeakSet();
 /** Observe the existing connection and staging events. No change to the wire or to the code that decides a race. */

@@ -36,6 +36,10 @@ final class ProblemLog {
     private let allowed: () -> Bool
     /// The system's last word that memory is short.
     private var warnedAt: Date?
+    #if os(iOS)
+    let frames = FrameHistory()
+    private var active = false
+    #endif
 
     init(folder: URL, server: String, save: String? = nil, allowed: @escaping () -> Bool = { true },
          disk: DispatchQueue = DispatchQueue(label: "com.okgodoit.billionairekart.problems"), facts: @escaping () -> [String: Any]) {
@@ -62,7 +66,8 @@ final class ProblemLog {
         lookBack()
         #if os(iOS)
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.warnedAt = Date()
+            guard let self, self.sharing, self.allowed() else { return }
+            self.warnedAt = Date()
             BKLog.say("memory: the system asks for some back; \(ProblemLog.memoryLeft().map(String.init) ?? "?") MB left for the app")
         }
         #endif
@@ -72,6 +77,10 @@ final class ProblemLog {
 
     /// How the app stands, written down at each change: the next launch reads what the last one was.
     func state(_ state: String) {
+        #if os(iOS)
+        active = state == "active"
+        if !active { frames.reset() }
+        #endif
         guard sharing, allowed() else { return }
         let data = try? JSONSerialization.data(withJSONObject: ["state": state, "at": ProblemLog.ms(Date())])
         // A permission prompt or an app switch must never wait behind trail writes.
@@ -117,6 +126,10 @@ final class ProblemLog {
         p["left_mb"] = ProblemLog.memoryLeft()   // the app's own allowance, not the page's: Apple tells nobody that one
         p["warned"] = warnedAt.map { Int(Date().timeIntervalSince($0)) }
         p["thermal"] = DeviceInfo.word(for: ProcessInfo.processInfo.thermalState)
+        #if os(iOS)
+        if !away { p.merge(frames.snapshot(at: frames.now)) { current, _ in current } }
+        frames.reset()
+        #endif
         if !trail.isEmpty { lastTrail = trail }
         note("page_ended", p)
     }
@@ -145,6 +158,10 @@ final class ProblemLog {
         sharing = on
         if !on {
             onSharingOff?()
+            warnedAt = nil
+            #if os(iOS)
+            frames.reset()
+            #endif
             pending = []
             keep(trail: "")
             disk.async { [run] in try? FileManager.default.removeItem(at: run) }
@@ -192,7 +209,7 @@ final class ProblemLog {
             d["doing"] = d["doing"] ?? "starting"
             d["kind"] = nil
         }
-        let event: [String: Any] = ["id": id, "n": ended ? "crash" : "app_problem", "t": d["at"] ?? now, "p": d]
+        let event: [String: Any] = ["id": id, "n": ended ? "crash" : d["kind"] as? String == "stall" ? "freeze" : "app_problem", "t": d["at"] ?? now, "p": d]
         var request = URLRequest(url: address)
         request.httpMethod = "POST"
         request.timeoutInterval = 15
@@ -217,6 +234,29 @@ final class ProblemLog {
 
     /// The page's words.
     func listen(on bridge: BridgeHost) {
+        #if os(iOS)
+        bridge.addCaps(["frameHistory"])
+        bridge.onNotice("problems.sample", cap: "frameHistory", maxBytes: 1024, perSecond: 4) { [weak self] a in
+            guard let self else { return }
+            if a.bool("reset") == true { self.frames.reset(); return }
+            guard self.active, self.sharing, self.allowed() else { return }
+            let device = ProcessInfo.processInfo
+            self.frames.receive(a, at: self.frames.now, left: Self.memoryLeft(),
+                                thermal: DeviceInfo.word(for: device.thermalState), lowPower: device.isLowPowerModeEnabled)
+            self.frames.watch()
+        }
+        frames.onStall = { [weak self, weak bridge] sample in
+            guard let self, self.active, self.sharing, self.allowed() else { return }
+            var report = sample
+            report.merge(Self.summary(self.trail)) { current, _ in current }
+            report["warned"] = self.warnedAt.map { Int(Date().timeIntervalSince($0)) }
+            let id = UUID().uuidString
+            self.note("stall", report, id: id)
+            // The live page adds its trail and visit. If it never replies, send() uses the same ID.
+            report["uid"] = id
+            bridge?.send(event: "problems.stall", data: report)
+        }
+        #endif
         bridge.onNotice("problems.taken", cap: "problems") { [weak self] a in self?.taken((a["ids"] as? [Any] ?? []).prefix(64).compactMap { $0 as? String }) }
         bridge.onNotice("problems.trail", cap: "problems") { [weak self] a in if let text = a.string("text", max: 32_768) { self?.keep(trail: text) } }
         bridge.onNotice("problems.sharing", cap: "problems") { [weak self] a in if let on = a.bool("on") { self?.share(on) } }

@@ -45,6 +45,14 @@ const MAX_REFUSALS = 3;      // browser only: give up on a batch after this many
 const AWAY_MS = 30 * 60000;  // back after this long off screen is a new visit (the usual rule for a session)
 
 let on = false;              // recording at all (false: no server here, or it said to stop)
+let frames;
+// Only a game with a matching native recorder can replace the ordinary freeze timer.
+export function monitorFrames(start) {
+  if (!P.frameSample || SITE) return;
+  frames = start;
+  P.on('stall', report => { if (on && !hidden() && !hiddenAt) track('freeze', report); });
+  frames(on && !hidden() && !hiddenAt && !aside);
+}
 let ctx = null;              // this visit: ids and what the device is (sent with every batch)
 let queue = [];              // this visit's unsent events
 const older = [];            // earlier visits and full chunks of this one: [{ v, e, a, key, size }]
@@ -184,6 +192,7 @@ export function share(yes) {
 function forget() {
   sendingController?.abort();
   on = false; ctx = null; queue = []; older.length = 0;
+  frames?.(false);
   seq = races = active = 0; racing = false; part = ''; reconnecting = false; told = {}; seen = new Map(); flight.stop();
   P.shareProblems(false);
   P.problems = []; P.lastTrail = null;   // never restore these if the player immediately switches back on
@@ -242,6 +251,7 @@ function start() {
   askBrowser();
   if (up) askApp();
   flight.hidden(hidden());   // also when statistics are re-enabled behind a native overlay
+  frames?.(!hidden() && !hiddenAt && !aside);
   if (listening) return;   // turned off and on again: the page is already watched
   listening = true;
   setInterval(tick, TICK_MS);
@@ -257,6 +267,7 @@ function start() {
     flight.hidden(false);
     const gone = hiddenAt ? now() - hiddenAt : 0;
     hiddenAt = 0; lastTick = hiddenLast = now();
+    frames?.(on && !aside);
     // Race events are joined by visit and race number. Keep a paused race together even after a long break.
     if (gone >= AWAY_MS && !racing) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
     reconnect();
@@ -264,15 +275,17 @@ function start() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return resume();
     flight.hidden(true);
+    frames?.(false);
     leave();
   });
   addEventListener('online', reconnect);
-  addEventListener('pagehide', () => { leave(); flight.end(); });
+  addEventListener('pagehide', () => { frames?.(false); leave(); flight.end(); });
   // an app says when it is being put away or covered, which comes before the page is hidden, or instead of it
   P.on('pause', d => {
     if (d.reason === 'headphones') return;   // audio interruption, no matching resume
     clock();
     pauses.add(d.reason);
+    frames?.(false);
     flight.hidden(true);
     save();
   });
@@ -284,6 +297,7 @@ function start() {
   addEventListener('pageshow', e => {
     if (!e.persisted || !ctx) return;
     flight.again();
+    frames?.(on && !hidden() && !hiddenAt && !aside);
     const h = readHand();
     if (h?.v?.visit === ctx.visit && h.seq > seq) {
       seq = h.seq; ctx.entry ||= h.v.entry; ctx.first_page ||= h.v.first_page; ctx.game ||= h.v.game;
@@ -388,6 +402,8 @@ async function findEnded() {
   if (list.some(c => c.name === 'crash')) track('restart');
   for (const { id, kind, at, ...p } of died) {
     if (taken.includes(id)) continue;
+    // The native queue sends an unacknowledged stall itself. It belongs to the previous page.
+    if (kind === 'stall') continue;
     // an end that no trail tells of: the page had not come far enough to leave one, or it was off the screen, which is no fault
     if (kind !== 'page_ended') track('app_problem', { kind, ...p, uid: id }, at);
     else if (!p.away) track('crash', { sure: p.sure || 'certain', by: p.by, doing: p.doing || (at ? 'starting' : undefined), step: p.step, track: p.track, online: p.online, build: p.build, app_version: p.app_version, mem: p.mem, most: p.most, app: p, uid: id }, at);   // (at: it was this run of the app, whose page had just begun)
@@ -422,7 +438,7 @@ let ticked = 0, ran = 0;
 function stood() {
   const t = now(), r = performance.now(), gap = t - ticked - TICK_MS, real = r - ran - TICK_MS;
   // The visibility flag can flip before the resume listener gets its turn.
-  if (ticked > hiddenLast && !hiddenAt && !hidden() && gap > FREEZE_MS && real > FREEZE_MS && gap < ASLEEP_MS) track('freeze', { ms: Math.round(gap) });
+  if ((!frames || aside) && ticked > hiddenLast && !hiddenAt && !hidden() && gap > FREEZE_MS && real > FREEZE_MS && gap < ASLEEP_MS) track('freeze', { ms: Math.round(gap) });
   ticked = t; ran = r;
 }
 let hiddenLast = 0;
@@ -579,6 +595,7 @@ export function track(name, props, at = now()) {
     that was opened only to be one becomes a visit to the game when its player goes on to play here. */
 export function controller(yes) {
   clock(); aside = yes;
+  frames?.(on && !hidden() && !hiddenAt && !aside);
   if (yes || !on || ctx.game || SITE) return;
   const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : 0) + 1;
   store(KEY, { ...me, visits });

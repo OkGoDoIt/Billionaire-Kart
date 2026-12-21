@@ -615,6 +615,7 @@ export class Gfx {
 
   render(dt, frameTime = dt) {
     if (this.contextLost || this.restoring) return;
+    const meter = this.meter, began = meter && performance.now();
     this._stillDrawn = 0;
     if (this.fitStage() || this.resizePending) {
       this.resizePending = false;
@@ -640,6 +641,7 @@ export class Gfx {
       } else picture.remove();
     }
     this._autoScale(frameTime);
+    if (meter) meter.draw = Math.max(meter.draw, performance.now() - began);
   }
 
   /** Dynamic resolution: trade pixels for frame rate when the GPU is struggling. */

@@ -280,7 +280,9 @@ export class Menus {
     // App.transition. Screens over a live race (pause, results) get no wipe.
     const A = this.app;
     if (A.wipe && this.screen && this.screen.spec.name !== spec.name && (!A.session || A.attract) && !document.querySelector('#boot:not(.out)')) A.wipe.through(null, { cover: 200, reveal: 240 });
+    const meter = A.meter, began = meter && performance.now();
     this._doMount(spec);
+    if (meter) meter.menu = Math.max(meter.menu, performance.now() - began);
   }
   _doMount(spec) {
     this.cover?.close();

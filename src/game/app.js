@@ -236,7 +236,9 @@ export class App {
       } else if (this.menus.screen?.stillBackdrop) this.gfx.still();
       else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
-      this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
+      const end = performance.now();
+      this.meter?.frame(began, end);
+      this.gfx.worked?.(end - began);   // dynamic resolution needs to know whose time a slow frame was
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -647,7 +649,9 @@ export class App {
         this.menuQuality = null;
         if (this.save.settings.quality === 'auto') this.gfx.startRaceQuality(this.autoQuality || detectQuality());
       }
+      const meter = this.meter, began = meter && performance.now();
       const session = this.session = build();
+      if (meter) meter.build = Math.max(meter.build, performance.now() - began);
       if (!session) return null;
       await breath();
       if (this.staging !== turn) return null;

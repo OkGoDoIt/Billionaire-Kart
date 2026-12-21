@@ -193,6 +193,7 @@ targets:
       - path: iOS/QRPhoto.swift
       - path: iOS/CameraAccess.swift
       - path: iOS/DiagnosticSettings.swift
+      - path: iOS/FrameHistory.swift
       - path: Shared/GameVersions.swift
       - path: Shared/DeviceInfo.swift
       - path: Shared/PlayPower.swift

@@ -1,0 +1,119 @@
+html { scroll-padding-top: 0; }
+body { background: radial-gradient(ellipse 100% 700px at 55% 0, #213870, #0b1026); font-weight: 500;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+header, main, footer { width: min(1100px, 92%); margin: auto; }
+header, footer { display: flex; justify-content: space-between; align-items: center; }
+header { padding: 18px 0; }
+.logo { --ls: 5.8px; }
+header a:first-child { text-decoration: none; }
+header select { font: 600 16px var(--body); color: var(--paper); background: var(--ink); padding: 8px 10px;
+  max-width: 55%; border: 2px solid var(--rim); border-radius: 12px; height: 44px; cursor: pointer; }
+header a, footer a { display: inline-flex; min-height: 44px; align-items: center; text-decoration-color: var(--mint); }
+footer { justify-content: center; gap: 24px; margin: 18px auto 10px; font-size: 16px; color: var(--muted); }
+.stage { display: grid; align-items: center; grid-template-columns: 1fr 1.1fr; gap: 5%; margin: 5vh auto 4vh; }
+.visual { order: 2; position: relative; isolation: isolate; }
+.visual::before { content: ""; position: absolute; right: 6%; top: -40px; width: 140px; height: 40px;
+  background: var(--checkers) 0 0 / 40px 40px; opacity: .55; transform: skew(-18deg); }
+.visual img { display: block; width: 100%; height: auto; border-radius: 22px; border: 3px solid var(--rim); box-shadow: 0 8px 0 #05091b; }
+.visual video { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); border-radius: 19px;
+  object-fit: cover; pointer-events: none; opacity: 0; transition: opacity .2s ease; }
+.visual video.playing { opacity: 1; }
+.visual video.playing.opening { transition: opacity .55s ease 1s; }
+#motion { top: 10px; right: 10px; width: 44px; height: 44px; }
+h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); paint-order: stroke fill;
+  -webkit-text-stroke: .11em var(--ink); text-shadow: 0 5px 0 var(--ink); }
+.eyebrow { font: 600 19px var(--body); color: var(--sky); margin-bottom: 10px; }
+.pitchline { font-size: clamp(18px, 1.7vw, 22px); line-height: 1.32; margin: 10px 0 20px; text-wrap: balance; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions .btn { flex-direction: row; white-space: nowrap; padding: 13px 14px 10px; min-height: 61px;
+  font-size: clamp(20px, 1.55vw, 24px); cursor: pointer; }
+#primary::after { content: ""; width: 9px; height: 9px; margin-left: 9px; border-right: 3px solid; border-bottom: 3px solid;
+  transform: rotate(45deg) translateY(-3px); }
+#primary[aria-expanded=true]::after { transform: rotate(225deg) translate(-1px,-2px); }
+#primary[hidden], #guide:not([open]) { display: none; }
+#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; max-width: 675px;
+  margin: 24px auto 0; scroll-margin: 16px; padding: 0 20px; line-height: 1.42; }
+summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; gap: 12px;
+  min-height: 54px; text-wrap: balance; padding-top: 4px; font: 400 23px/1.15 var(--display); }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "×"; color: var(--mint); font: 600 26px var(--body); }
+ol { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: step; }
+li { display: flex; align-items: baseline; gap: 12px; line-height: 1.32; padding: 14px 0; }
+li::before { counter-increment: step; content: counter(step); background: var(--gold); color: var(--ink); min-width: 28px;
+  line-height: 29px; text-align: center; font-family: var(--display); border-radius: 50%; padding-top: 2px; }
+li > div { flex: 1; min-width: 0; padding-top: 3px; overflow-wrap: anywhere; }
+li + li { border-top: 1px solid var(--rim); }
+#guide b { color: #fff; }
+#guide a:not(.stepLink) { color: var(--mint); }
+.stepLink { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 46px; margin-top: 8px;
+  background: var(--mint); color: var(--ink); text-decoration: none; font: 400 19px var(--display); border-radius: 12px;
+  border: 2px solid var(--ink); padding: 8px 15px 6px; box-shadow: var(--button-bevel), 0 3px 0 var(--ink); }
+.stepLink::after { content: "↗"; font: 700 19px var(--body); }
+@media (max-width: 1120px) {
+  .actions .btn { font-size: 18px; padding-inline: 10px; }
+}
+@media (max-width: 820px), (max-width: 1024px) and (orientation: portrait) {
+  .stage { display: flex; flex-direction: column; gap: 24px; margin: 3vh auto; text-align: center; }
+  .visual { order: 0; width: min(675px, 100%); }
+  .visual::before { display: none; }
+  .actions { justify-content: center; }
+}
+@media (max-width: 820px) {
+  header { padding: 14px 0; font-size: 16px; }
+  .logo { --ls: 4.5px; }
+  .stage { margin: 6px auto; }
+  .visual { width: min(580px, 100%); }
+  .eyebrow { font-size: 17px; margin-bottom: 6px; }
+  h1 { font-size: clamp(36px, 9.7vw, 53px); }
+  .pitchline { margin: 7px auto 15px; }
+  #guide { font-size: 16px; margin-top: 16px; }
+  footer { gap: 15px; margin: 10px auto; font-size: 15px; }
+}
+@media (max-width: 540px) {
+  li { gap: 8px; }
+}
+@media (max-width: 530px) {
+  .actions { gap: 6px; }
+  .actions .btn { flex: 1 1 auto; font-size: clamp(14px, 4.25vw, 19px); padding-inline: 4px; min-height: 51px; }
+  #primary::after { width: 7px; height: 7px; margin-left: 6px; border-width: 2px; }
+  #guide { padding: 0 14px; }
+}
+@media (max-width: 360px) {
+  .actions .btn { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .visual video, .visual video.playing.opening { transition: none; }
+}
+
+#win-guide{border-top:2px solid var(--rim)}
+#win-guide [data-method=web]{padding-top:10px}
+#win-guide [hidden]{display:none!important}
+#win-guide{overflow-wrap:anywhere}
+#win-guide .win-choices{margin:6px 0 2px;min-width:0;padding:0;border:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#win-guide legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+#win-guide .win-choices label{display:block;cursor:pointer;position:relative}
+#win-guide .win-choices input{position:absolute;opacity:0;inset:0;margin:0;width:100%;height:100%;cursor:pointer}
+#win-guide .win-choices span{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:46px;height:100%;border:2px solid var(--rim);color:var(--paper);background:#293f73;font:600 17px/1.15 var(--body);padding:9px 5px;border-radius:11px}
+#win-guide .win-choices small{color:inherit;margin:.2em 0 0;font-weight:500}
+#win-guide .win-choices label:hover span{border-color:var(--paper)}
+#win-guide .win-choices :checked+span{background:var(--mint);border-color:var(--mint);color:var(--ink);box-shadow:var(--button-bevel)}
+#win-guide .win-choices :focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
+@media(max-width:530px){#win-guide .win-choices span{font-size:16px}}
+@media(forced-colors:active){#win-guide .win-choices :checked+span{border:3px solid Highlight;text-decoration:underline}}
+#guide .win-menu{display:inline-grid;place-items:center;min-width:29px;height:29px;line-height:1;vertical-align:middle;border:1px solid var(--rim);border-radius:7px;background:var(--ink);font-size:21px}
+#guide .win-launch{display:flex;gap:12px;align-items:center}
+#guide .win-launch img{border-radius:10px;flex-shrink:0}
+#guide li:last-child{align-items:center}
+#guide .stepLink,.actions .btn,.actions .btn:is(:hover,:active,:visited),#guide .stepLink:is(:hover,:active,:visited){color:var(--ink);text-decoration:none}
+header a,header a:is(:hover,:active,:focus){text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+header #platform{height:44px}
+header #platform[hidden]{display:none}
+footer a{text-decoration:underline;text-underline-offset:3px}
+header :focus-visible,footer :focus-visible,.actions .btn:focus-visible,#motion:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
+.actions .btn,#guide .stepLink{transition:transform .15s ease}
+@media(hover:hover){.actions .btn:hover,#guide .stepLink:hover{transform:translateY(-2px)}footer a:hover{color:var(--gold)}}
+.actions .btn:active,#guide .stepLink:active{transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){.actions .btn,#guide .stepLink{transition:none}}
+
+#motion[hidden]{display:none}

@@ -534,9 +534,18 @@ struct TVDrive {
         let pull = y - pedalY
         frame.brake = pull > 26
         frame.gas = !frame.brake
-        // Never fire while releasing the brake.
-        history.removeAll { pull > 15.6 || time - $0.at > 0.26 }
-        if pull <= 15.6 { history.append((time, y)) }
+        // A stationary thumb sends no moves. Keep its last position as the start of
+        // the next flick, but never count travel back up from the brake.
+        if pull > 15.6 {
+            history.removeAll(keepingCapacity: true)
+        } else {
+            if let last = history.last, time - last.at >= 0.26 {
+                history = [(time, last.y)]
+            } else {
+                history.removeAll { time - $0.at >= 0.26 }
+            }
+            history.append((time, min(y, pedalY)))
+        }
         if time - flickAt >= 0.4 && history.contains(where: { $0.y - y >= 44 }) {
             flickAt = time
             history.removeAll(keepingCapacity: true)

@@ -59,6 +59,19 @@ final class ExternalDisplayTests: XCTestCase {
         XCTAssertNil(input.wheel(.ended, at: .zero, time: 0.21, center: 85, travel: 50, handling: .linear))
     }
 
+    func testTVFlickAfterHoldingGasWithoutMovement() {
+        var input = TVDrive()
+        _ = input.pedal(.began, y: 249, time: 0)
+        // A stationary thumb may send its next event only after crossing the flick threshold.
+        XCTAssertEqual(input.pedal(.moved, y: 184, time: 0.5), .init(gas: true, fire: true))
+        XCTAssertNil(input.pedal(.moved, y: 169, time: 0.52))
+        XCTAssertNil(input.pedal(.moved, y: 249, time: 0.7))
+        XCTAssertNil(input.pedal(.moved, y: 215, time: 1.5))
+        XCTAssertEqual(input.pedal(.moved, y: 193, time: 1.52), .init(gas: true, fire: true))
+        XCTAssertEqual(input.pedal(.moved, y: 294, time: 2), .init(brake: true))
+        XCTAssertEqual(input.pedal(.moved, y: 244, time: 3), .init(gas: true))
+    }
+
     func testTVItemGesturesNeverFireOnCancellationOrBrakeRelease() {
         var input = TVDrive()
         _ = input.pedal(.began, y: 120, time: 0)

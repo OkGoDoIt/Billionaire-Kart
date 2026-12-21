@@ -40,20 +40,11 @@ Microsoft describes [first-run prompts](https://learn.microsoft.com/en-us/window
 
 ## The Microsoft Store
 
-The Microsoft Store package has a separate distribution and update path. The package holds the
-store edition ([app-store-edition.md](app-store-edition.md)) and never updates its own game, so every build that goes there needs a line in
-`apps/store-versions.json`, as the App Store's do, with the store name `microsoft`. CI makes it only when asked (Apps > Run workflow > `microsoft-store`).
+**Local test only.** The [Apps workflow](../../.github/workflows/apps.yml) has an optional x64 `microsoft-store` check. It builds the [Store edition](app-store-edition.md) with an ordinary MSIX and a test certificate. This can exercise installation and launch on the test runner. It cannot establish Partner Center eligibility, production signing, ARM64 availability, or a public listing.
 
-Steps for the owner, if he wants it:
+Microsoft’s [PC game publishing guide](https://learn.microsoft.com/en-us/windows/apps/publish/whats-new-game-publishing) recommends **GDK Game** for Win32 games and describes **MSIXVC** packaging. The Store owner needs to confirm the existing product type, publisher identity, supported architectures, and accepted package format in Partner Center. Keep the Store link hidden until the owner verifies the exact public PC listing and installation.
 
-1. Open a developer account at storedeveloper.microsoft.com, as a person. It was free, with an identity check, when this was written.
-2. Accept the App Developer Agreement, and reserve the name Billionaire Kart.
-3. Give the three values under Product identity to the build: `BK_MSIX_NAME`, `BK_MSIX_PUBLISHER`, and `BK_MSIX_BY`.
-4. Upload the package, and fill in the listing, the age rating, and the privacy address.
-
-Two open questions for the review: Microsoft points games made for Windows to its own game package (MSIXVC) and may refuse this one, and
-policies 11.2 and 11.4 are about content that names real people. Once the Store has given the app its identity, the site can hand it room links
-(`/.well-known/windows-app-web-link`); the package already asks for them.
+The Store controls updates for its edition. Keep it out of both direct EXE feeds. Each released Store build needs a `microsoft` entry in `apps/store-versions.json`. Before launch, test offline saves, upgrades, and uninstall in both installation orders with the actual Store package. The Windows save handover in `docs/handover/windows-save-preservation.md` accompanies the separate save changes.
 
 ## Trying it without a PC
 

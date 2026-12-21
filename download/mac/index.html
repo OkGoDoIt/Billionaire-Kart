@@ -17,7 +17,9 @@
 <body>
 <header>
   <a href="/" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
-  <a href="/tracks/">Explore the tracks</a>
+  <select id="platform" aria-label="Choose a platform" hidden>
+    <option value="/download/mac/">Mac</option>
+  </select>
 </header>
 <main>
   <div class="stage">
@@ -29,14 +31,13 @@
     <div class="intro">
       <p class="eyebrow">Eight egos. One trophy.</p>
       <h1>Race on Mac</h1>
-      <p class="pitchline">Play free in your browser or take the race offline. Bring a controller or use your keyboard.</p>
+      <p class="pitchline" id="storeStatus" hidden>Coming soon to the <strong>Mac App Store</strong>.</p>
       <div class="actions">
         <a class="btn go" href="/play">Play in browser</a>
         <button type="button" id="primary" class="btn gold" aria-controls="guide" aria-expanded="false" hidden>Download for Mac</button>
-        <button type="button" id="web" class="btn" aria-controls="guide" aria-expanded="false" hidden>Install web app</button>
-        <button type="button" id="alternative" class="btn" aria-controls="guide" aria-expanded="false" hidden></button>
+        <button type="button" id="alternative" class="btn gold" aria-controls="guide" aria-expanded="false" hidden></button>
       </div>
-      <p id="compat" hidden>Mac download · macOS 13 or later · Apple silicon and Intel</p>
+      <button type="button" id="web" aria-controls="guide" aria-expanded="false" hidden>Install web app</button>
     </div>
   </div>
   <section id="guide" aria-labelledby="install" hidden>
@@ -45,11 +46,12 @@
       <button id="close" aria-label="Close installation instructions" type="button">×</button>
     </div>
     <div id="direct" hidden>
+      <p id="compat">macOS 13 or later · Apple silicon and Intel</p>
       <ol>
-        <li><div>Download the disk image. If Safari asks to allow downloads from <b>billionaire-kart.okgodoit.com</b>, click <b>Allow</b>.
-          <a class="btn go" id="download" download>Download DMG <span aria-hidden="true">↓</span></a>
-          <small id="meta"></small></div></li>
-        <li><div>In <b>Finder → Downloads</b>, double-click <b id="filename"></b>. Drag <b>Billionaire Kart Direct</b> onto <b>Applications</b>.
+        <li><div>Download the game. In <b>Finder → Downloads</b>, open the disk image.
+          <a class="btn go" id="download" download>Download for Mac <span id="size"></span></a>
+        </div></li>
+        <li><div>Drag <b>Billionaire Kart Direct</b> to <b>Applications</b>. When the copy finishes, eject the disk.
           <div class="disk" aria-hidden="true">
             <img src="install.png" alt="" loading="lazy" width="640" height="400">
             <img class="kart" src="../../assets/icons/icon-192.png" alt="" loading="lazy" width="192" height="192">
@@ -60,39 +62,25 @@
             </svg>
           </div>
         </div></li>
-        <li><div>Once the copy finishes, eject the disk. In <b>Finder → Applications</b>, double-click <b>Billionaire Kart Direct</b>.</div></li>
-        <li><div>If macOS asks whether to open an app downloaded from the internet, check the name and download site above, then click <b>Open</b>.</div></li>
+        <li><div>In <b>Finder → Applications</b>, double-click <b>Billionaire Kart Direct</b>. If asked to confirm, click <b>Open</b>.</div></li>
       </ol>
-      <details>
-        <summary>Already playing the native Mac app?</summary>
-        <p>You can keep both apps. The direct download saves progress separately. Open <b>Billionaire Kart</b> to return to your original game.</p>
-      </details>
-      <details>
-        <summary>Seeing a different alert?</summary>
-        <p>If macOS can’t verify the developer, reports damage or malware, or the file or publisher looks wrong, leave the app closed and <a href="/support/">contact support</a>.</p>
-        <p>If your organization restricts installs, ask your administrator. Keep your security settings on. <a href="https://support.apple.com/en-us/102445" target="_blank" rel="noopener">See Apple’s guide to alerts</a>.</p>
-      </details>
-      <details>
-        <summary>How do I update?</summary>
-        <p>Choose <b>Billionaire Kart → Check for Updates…</b> from the menu bar. Finish your race before restarting.</p>
-      </details>
     </div>
     <div id="webapp" hidden>
+      <label for="browser">Browser on your Mac</label>
+      <select id="browser">
+        <option value="safari">Safari · macOS 14 or later</option>
+        <option value="chrome">Chrome</option>
+      </select>
       <ol>
-        <li><div>On your Mac, open the game in a new tab in Safari or Chrome. Keep this guide open.
+        <li><div>Open the game in <b id="browserName"></b>.
           <a class="btn go" href="/play" target="_blank" rel="noopener">Open game</a>
         </div></li>
-        <li><div>In the game tab, follow the steps for your browser.
-          <p><b>Safari · macOS 14 or later</b><br>Choose <b>File → Add to Dock</b>, then click <b>Add</b>. Open the game from your Dock. <a href="https://support.apple.com/en-us/104996" target="_blank" rel="noopener">See Apple’s screenshots</a>.</p>
-          <p><b>Chrome</b><br>Open <b>More (⋮) → Cast, save, and share → Install page as app…</b>, then click <b>Install</b>.</p>
-        </div></li>
+        <li id="safari"><div>Choose <b>File → Add to Dock</b>, then click <b>Add</b>. Open the game from your Dock.</div></li>
+        <li id="chrome" hidden><div>Choose <b>More (⋮) → Cast, save, and share → Install page as app…</b> then click <b>Install</b> to open the game.</div></li>
       </ol>
-      <details>
-        <summary>Will my progress carry over?</summary>
-        <p>Safari web apps keep their own saves. The Mac download and TestFlight beta also keep separate progress. To continue a cup, reopen the app or browser where you started it.</p>
-      </details>
     </div>
     <div id="apple" hidden></div>
+    <p class="saves">Each app saves separately. To continue a cup, reopen the app or browser where you started it.</p>
   </section>
 </main>
 <footer><a href="/tracks/">Tracks</a><a href="/support/">Support</a><a href="/privacy/">Privacy</a></footer>

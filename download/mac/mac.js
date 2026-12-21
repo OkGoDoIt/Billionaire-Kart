@@ -13,14 +13,15 @@ function offerDownload(feed) {
     /^[0-9a-f]{64}$/.test(file.sha256);
   if (!valid(feed, '.zip') || !valid(dmg, '.dmg')) return;
   by('download').href = dmg.url;
-  by('filename').textContent = dmg.url.split('/').pop();
-  by('meta').textContent = 'Version ' + version + ' · ' + Math.ceil(dmg.size / 1e6) + ' MB · Universal DMG';
-  by('compat').hidden = primary.hidden = false;
+  by('size').textContent = Math.ceil(dmg.size / 1e6) + ' MB';
+  alternative.classList.replace('gold', 'sky');
+  primary.hidden = false;
   primary.onclick = () => toggle(primary, 'direct', 'Install on your Mac');
 }
 // Public Mac invitation checked 2026-12-21. Refresh this snapshot when the approved build changes.
-const apple = macStoreGuide({
+const availability = {
   "appId": "6848325808",
+  "storePlanned": true,
   "beta": {
     "platform": "MAC_OS",
     "minimumOS": "14.0",
@@ -34,7 +35,44 @@ const apple = macStoreGuide({
     "publicJoinOpenOnMac": true,
     "testFlightAppLive": true
   }
-});
+};
+const apple = macStoreGuide(availability);
+by('storeStatus').hidden = !availability.storePlanned || apple?.[0] === 'Mac App Store';
+
+// The Mac publisher is separate from the homepage. Only offer guides in its published switcher.
+async function showPlatforms() {
+  if (location.protocol === 'file:') return;
+  try {
+    const response = await fetch('/', { credentials: 'omit', signal: AbortSignal.timeout(4000) });
+    if (!response.ok) return;
+    const home = document.createElement('template');
+    home.innerHTML = await response.text();
+    const picker = by('platform');
+    for (const a of home.content.querySelectorAll('.platform-grid a[data-store]')) {
+      const slug = a.dataset.store;
+      const name = a.querySelector('b')?.textContent.trim();
+      if (!name || !/^(windows|ios|android|linux|steam|tv)$/.test(slug)) continue;
+      const path = '/download/' + slug + '/';
+      if (new URL(a.getAttribute('href'), location.origin).href === location.origin + path)
+        picker.add(new Option(name, path));
+    }
+    picker.hidden = picker.length < 2;
+    picker.onchange = () => location.assign(picker.value);
+    window.addEventListener('pageshow', () => { picker.selectedIndex = 0; });
+  } catch {} // A missing chooser must never block the Mac install options.
+}
+showPlatforms();
+
+const browser = by('browser');
+function showBrowserSteps() {
+  const chrome = browser.value === 'chrome';
+  by('chrome').hidden = !chrome;
+  by('safari').hidden = chrome;
+  by('browserName').textContent = chrome ? 'Chrome' : 'Safari';
+}
+browser.value = /Chrome\/|CriOS\//.test(navigator.userAgent) ? 'chrome' : 'safari';
+browser.onchange = showBrowserSteps;
+showBrowserSteps();
 
 async function showOptions() {
   by('web').hidden = false;

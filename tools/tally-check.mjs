@@ -504,7 +504,7 @@ const before = new Map(store);   // the checks after these two go on with the br
 {
   const { default: P } = await import('../src/platform/platform.js');
   P.edition = 'store'; P.mode = 'bundled'; P.liveOrigin = '';
-  const witness = { id: 'synthetic', by: 'web_process', kind: 'page_ended', at: clock };
+  const witness = { id: 'synthetic', by: 'web_process', kind: 'page_ended', at: clock, samples: [{ ago: 150, span: 1000, frames: 34 }] };
   P.problems = [witness];
   const declined = await visit({ brokenStorage: true });
   declined.savedChoice(false); await declined.page.pass(20);
@@ -516,6 +516,7 @@ const before = new Map(store);   // the checks after these two go on with the br
   restarted.savedChoice(true); await settle(); await settle();
   await restarted.page.pass(5);
   ok(!ids.length && restarted.page.sent[0].e.at(-1).p.uid === 'synthetic', 'a failed POST does not acknowledge an app report, even with the earlier trail matched');
+  ok(restarted.page.sent[0].e.at(-1).p.app?.samples?.[0].frames === 34, 'a restart keeps the measurements the app held when WebKit ended');
   await restarted.page.pass(30);
   ok(ids.join() === 'synthetic' && restarted.page.sent.some(b => b.live && b.e.some(e => e.n === 'restart')), 'the app sees one acknowledgment after retry, and the restart reaches the server before boot finishes');
 
@@ -541,6 +542,30 @@ const before = new Map(store);   // the checks after these two go on with the br
     return v;
   };
   const advance = async (page, ms) => { clock += ms; await page.due(); };
+  store.clear(); tab.clear();
+
+  const originalAck = P.problemsTaken, acknowledged = [], recording = [];
+  P.problemsTaken = ids => acknowledged.push(...ids);
+  P.frameSample = () => {};
+  P.problems = [{ kind: 'stall', id: 'old-page', ms: 7000, at: clock }];
+  const monitored = await app(() => 204);
+  performance.now = () => clock;
+  monitored.monitorFrames(active => recording.push(active));
+  monitored.track('screen', { name: 'options' });
+  await monitored.page.pass(10);
+  listeners.pause({ reason: 'inactive' });
+  listeners.stall({ uid: 'hidden' });
+  listeners.resume({ reason: 'inactive' });
+  await monitored.page.pass(10);
+  clock += 8000;
+  listeners.stall({ uid: 'same-page', signal: 'page', ms: 8000, samples: [{ ago: 0, span: 9000, menu: 7900 }] });
+  await monitored.page.pass(15);
+  const freezes = monitored.page.sent.flatMap(b => b.e).filter(e => e.n === 'freeze');
+  ok(freezes.length === 1 && freezes[0].p.samples?.[0].menu === 7900 && freezes[0].p.steps.length &&
+    acknowledged.join() === 'same-page', 'a native stall keeps the current trail and replaces the delayed timer, with one acknowledgment on this visit');
+  monitored.share(false);
+  ok(recording.join() === 'true,false,true,false', 'frame recording stops while covered and on opt-out');
+  P.frameSample = null; P.problemsTaken = originalAck; P.problems = [];
   store.clear(); tab.clear();
 
   // Native overlays and inactive windows can suspend timers while the web

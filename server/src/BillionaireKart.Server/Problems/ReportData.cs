@@ -54,6 +54,39 @@ public static partial class ReportData
     static HashSet<string> Words(string words) => new(words.Split(' '), StringComparer.Ordinal);
     static bool Quality(string s) => s is "low" or "medium" or "high" or "ultra" or "auto";
 
+    static readonly HashSet<string> SampleNumbers = Words("ago span frames gap idle work draw menu build_ms main_ms calls triangles textures geometries shaders width height left_mb");
+
+    static void FrameHistory(JsonElement source, Dictionary<string, object> report)
+    {
+        foreach (string key in new[] { "main_ms", "sample_age", "device_ms" })
+            if (source.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var n)
+                && n >= 0 && n <= (key == "device_ms" ? 253402300799999 : 100_000_000)) report[key] = n;
+        if (source.TryGetProperty("signal", out var signal) && signal.ValueKind == JsonValueKind.String &&
+            signal.GetString() is "page" or "silent" or "frames" or "main") report["signal"] = signal.GetString()!;
+        if (!source.TryGetProperty("samples", out var samples) || samples.ValueKind != JsonValueKind.Array) return;
+        var rows = new List<Dictionary<string, object>>();
+        foreach (var s in samples.EnumerateArray().TakeLast(6))
+        {
+            if (s.ValueKind != JsonValueKind.Object) continue;
+            var row = new Dictionary<string, object>();
+            foreach (var f in s.EnumerateObject())
+            {
+                if (SampleNumbers.Contains(f.Name) && f.Value.ValueKind == JsonValueKind.Number &&
+                    f.Value.TryGetInt32(out var count) && count is >= 0 and <= 100_000_000) row[f.Name] = count;
+                if (f.Name == "lowPower" && f.Value.ValueKind is JsonValueKind.True or JsonValueKind.False) row[f.Name] = f.Value.GetBoolean();
+                if (f.Value.ValueKind != JsonValueKind.String || f.Value.GetString() is not string text) continue;
+                if (f.Name switch {
+                    "thermal" => text is "nominal" or "fair" or "serious" or "critical",
+                    "scene" => text is "lost" or "restoring" or "loading" or "demo" or "race" or "showroom" or "menu",
+                    "quality" => Quality(text),
+                    _ => false
+                }) row[f.Name] = text;
+            }
+            if (row.ContainsKey("ago") && row.ContainsKey("span")) rows.Add(row);
+        }
+        if (rows.Count > 0) report["samples"] = rows;
+    }
+
     // Both a step and a shell observation contain a subset of the same facts as the report.
     static Dictionary<string, object> Facts(JsonElement input)
     {
@@ -83,6 +116,7 @@ public static partial class ReportData
                 "quality" or "to" => Quality(s),
                 "doing" => s is "starting" or "title" or "menu" or "online" or "building" or "grid" or "racing" or "results",
                 "at" or "step" => s is "track" or "scenery" or "karts" or "shaders",
+                "phase" when s is "booting" or "stopped" => true,
                 "state" or "was" or "phase" => s is "lobby" or "race" or "results" or "ready" or "connecting" or "connected" or "track" or "idle" or "loading",
                 "by" => s is "app" or "web_process" or "render_process" or "page" or "tab",
                 "sure" => s is "certain" or "likely" or "possible",
@@ -124,7 +158,19 @@ public static partial class ReportData
         string? Text(string key) => p.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
         var report = Facts(p);
         if (Id(Text("uid")) is { } id) report["uid"] = id;
-        if (p.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.Object) report["app"] = Facts(app);
+        if (name == "app_problem" && Text("kind") is "app_hang" or "app_crash")
+        {
+            if (Guid.TryParseExact(Text("app_image"), "D", out var image)) report["app_image"] = image;
+            if (p.TryGetProperty("until", out var end) && end.ValueKind == JsonValueKind.Number && end.TryGetInt64(out var ms)
+                && ms is >= 0 and <= 253402300799999) report["until"] = ms;
+        }
+        if (name is "crash" or "freeze") FrameHistory(p, report);
+        if (p.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.Object)
+        {
+            var shell = Facts(app);
+            if (name == "crash") FrameHistory(app, shell);
+            report["app"] = shell;
+        }
         if (p.TryGetProperty("steps", out var steps)) report["steps"] = Trail(steps);
         foreach (string group in new[] { "foreground", "background", "mem", "most" })
         {

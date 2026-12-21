@@ -77,9 +77,103 @@ final class ProblemLogTests: XCTestCase {
         XCTAssertEqual(report.count, 5)
     }
 
+    #if os(iOS)
+    @MainActor func testWebKitExitKeepsTheLastSixForegroundSamples() throws {
+        func open() -> ProblemLog { ProblemLog(folder: folder, server: "http://127.0.0.1:9", facts: { [:] }) }
+        let log = open(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        log.listen(on: bridge)
+        log.state("active")
+        func sample() {
+            bridge.handle(#"{"v":1,"cmd":"problems.sample","args":{"span":1000,"frames":58,"draw":7,"scene":"demo","name":"private","room":"ABCD","gap":-200}}"#, origin: "bkapp://game") { _ in }
+        }
+        sample()
+        log.state("inactive")
+        sample()
+        XCTAssertNil(log.frames.snapshot(at: log.frames.now)["samples"])
+        log.state("active")
+        sample()
+        for i in 0..<5 { log.frames.receive(["span": 1000, "frames": i], at: log.frames.now, left: 100, thermal: "fair", lowPower: false) }
+        log.pageEnded(away: false, phase: "ready", screen: "options")
+        log.flush()
+        XCTAssertNil(log.frames.snapshot(at: log.frames.now)["samples"])
+        let next = open()
+        let report = try XCTUnwrap(next.pending.first)
+        let history = try XCTUnwrap(report["samples"] as? [[String: Any]])
+        XCTAssertEqual(history.count, 6)
+        XCTAssertEqual(history.first?["frames"] as? Int, 58)
+        XCTAssertEqual(history.first?["draw"] as? Int, 7)
+        XCTAssertNil(history.first?["gap"])
+        XCTAssertFalse(try XCTUnwrap(BridgeHost.json(report)).contains("private"))
+        log.share(false)
+        sample()
+        XCTAssertNil(log.frames.snapshot(at: log.frames.now)["samples"])
+        XCTAssertTrue(open().pending.isEmpty)
+        next.share(false)
+    }
+
+    func testForegroundStallsDistinguishPageFramesAndNativeDelay() throws {
+        let history = FrameHistory()
+        var reports = [[String: Any]]()
+        history.onStall = { _, report, _ in reports.append(report) }
+        func sample(_ t: Int, gap: Int = 16) {
+            history.receive(["span": 1000, "gap": gap], at: t, left: nil, thermal: "nominal", lowPower: false)
+        }
+        sample(0)
+        for t in 1...7 { history.tick(at: t * 1000) }
+        sample(7000)
+        sample(8000, gap: 7000) // delayed animation frame from the same stall
+        history.tick(at: 9000)
+        sample(9000)
+        sample(15000) // main timer did not get a turn
+        history.reset()
+        for i in 0...8 {
+            history.tick(at: i * 1000)
+            sample(i * 1000, gap: i == 8 ? 5700 : 16)
+        }
+        XCTAssertEqual((reports.last?["samples"] as? [[String: Any]])?.count, 6)
+        history.reset()
+        sample(0)
+        for t in 1...15 { history.tick(at: t * 1000) }
+        XCTAssertEqual(reports.compactMap { $0["signal"] as? String }, ["page", "main", "frames", "silent"])
+        XCTAssertEqual(reports.last?["sample_age"] as? Int, 10000)
+        history.reset()
+        history.tick(at: 100000)
+        sample(100000)
+        XCTAssertEqual(reports.count, 4)
+    }
+
+    @MainActor func testPageRecoveryCompletesOneDurableStallBeforeDelivery() throws {
+        let log = ProblemLog(folder: folder, server: "http://127.0.0.1:9", facts: { [:] })
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        log.listen(on: bridge)
+        log.state("active")
+        log.frames.receive(["span": 0], at: 0, left: nil, thermal: nil, lowPower: false)
+        for t in 1...12 { log.frames.tick(at: t * 1000) }
+        let id = try XCTUnwrap(log.pending.first?["id"] as? String)
+        XCTAssertEqual(log.pending.first?["signal"] as? String, "silent")
+        XCTAssertTrue(bridge.pending.isEmpty)
+        log.frames.receive(["span": 12300, "draw": 11900], at: 12300, left: nil, thermal: nil, lowPower: false)
+        XCTAssertEqual(log.pending.count, 1)
+        XCTAssertEqual(log.pending.first?["id"] as? String, id)
+        XCTAssertEqual(log.pending.first?["signal"] as? String, "page")
+        XCTAssertEqual(log.pending.first?["ms"] as? Int, 11300)
+        XCTAssertEqual(bridge.pending.first?.ev, "problems.stall")
+        XCTAssertTrue(try XCTUnwrap(bridge.pending.first?.text).contains(id))
+        log.flush()
+        let next = ProblemLog(folder: folder, server: "http://127.0.0.1:9", facts: { [:] })
+        XCTAssertEqual((next.pending.first?["samples"] as? [[String: Any]])?.last?["draw"] as? Int, 11900)
+        log.share(false)
+        next.share(false)
+    }
+    #endif
+
     func testAStackFromMetricKitIsReadFromTheThreadThatFailed() {
         let json = #"{"callStackPerThread":true,"callStacks":[{"threadAttributed":false,"callStackRootFrames":[{"binaryName":"idle","offsetIntoBinaryTextSegment":1}]},{"threadAttributed":true,"callStackRootFrames":[{"binaryName":"libsystem_kernel.dylib","offsetIntoBinaryTextSegment":40,"subFrames":[{"binaryName":"BillionaireKart","offsetIntoBinaryTextSegment":123}]}]}]}"#
-        XCTAssertEqual(Diagnostics.lines(Data(json.utf8)), ["libsystem_kernel.dylib +40", "BillionaireKart +123"])
+        var context = [String: Any]()
+        let uuid = UUID().uuidString
+        let annotated = json.replacingOccurrences(of: #""offsetIntoBinaryTextSegment":123"#, with: #""binaryUUID":"\#(uuid)","offsetIntoBinaryTextSegment":123"#)
+        XCTAssertEqual(Diagnostics.lines(Data(annotated.utf8), context: &context), ["libsystem_kernel.dylib +40", "BillionaireKart +123"])
+        XCTAssertEqual(context["app_image"] as? String, uuid)
         XCTAssertEqual(Diagnostics.name(type: 1, signal: 11), "EXC_BAD_ACCESS SIGSEGV")
     }
 

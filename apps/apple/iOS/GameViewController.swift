@@ -155,7 +155,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                 ofTypes: [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeFetchCache],
                 modifiedSince: .distantPast, completionHandler: go)
         }
-        loader.onStart = { [weak self] in self?.showSplash(true) }
+        loader.onStart = { [weak self] in
+            self?.problems.frames.reset()
+            self?.showSplash(true)
+        }
         loader.onStopped = { [weak self] _ in
             self?.showStopped()
             self?.problems.send()   // no page is coming to take them

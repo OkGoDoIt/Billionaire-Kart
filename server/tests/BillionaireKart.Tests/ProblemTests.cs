@@ -179,6 +179,57 @@ public sealed class ProblemTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_silent_page_and_its_recovery_keep_one_bounded_history_only_in_diagnostics()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var http = app.Http();
+        var visit = Guid.NewGuid();
+        string id = Guid.NewGuid().ToString();
+        var samples = Enumerable.Range(0, 8).Select(i => new { ago = 7000 - i * 1000, span = 1000, frames = i, scene = "demo",
+            menu = i == 7 ? 6200 : 0, main_ms = 3, gap = i == 7 ? 6300 : 16, draw = -1, thermal = "private", quality = "private",
+            lowPower = false, textures = 100_000_001, name = "private", room = "private" }).ToArray();
+        var fallback = new { app = new { os = "ios", build = "aaaa111" },
+            list = new[] { new { id, n = "freeze", p = new { signal = "silent", ms = 10000, samples } } } };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/problem", fallback)).StatusCode);
+        var initial = await db.ProblemReports.AsNoTracking().SingleAsync(x => x.Uid == id);
+        Assert.Equal(6, Trail.Frames(initial.Props).Count);
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), app = "ios", build = "aaaa111" },
+            e = new object[] {
+                new { n = "freeze", s = 1, p = new { uid = id, signal = "page", ms = 11000, device_ms = 1800000000000L, samples } },
+                new { n = "crash", s = 2, p = new { by = "web_process", sure = "certain", app = new { app_build = "2409", samples } } },
+            }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        var updated = await db.ProblemReports.AsNoTracking().SingleAsync(x => x.Uid == id);
+        Assert.Equal(visit, updated.VisitId);
+        using var doc = JsonDocument.Parse(updated.Props);
+        Assert.Equal("page", doc.RootElement.GetProperty("signal").GetString());
+        Assert.Equal(1800000000000L, doc.RootElement.GetProperty("device_ms").GetInt64());
+        var reports = await db.ProblemReports.Where(x => x.VisitId == visit).Select(x => x.Props).ToListAsync();
+        Assert.Equal(2, reports.Count);
+        foreach (var props in reports)
+        {
+            var rows = Trail.Frames(props);
+            Assert.Equal(6, rows.Count);
+            Assert.Equal(5, rows[0].Before);
+            Assert.True(rows[^1].Last);
+            Assert.Contains("6200 ms opening a menu", rows[^1].More);
+            foreach (var invalid in new[] { "private", "draw", "textures" }) Assert.DoesNotContain(invalid, props);
+        }
+        foreach (var props in await db.AnalyticsEvents.Where(x => x.VisitId == visit).Select(x => x.Props).ToListAsync())
+            Assert.DoesNotContain("samples", props);
+        Assert.Equal("{}", ReportData.Clean("freeze", """{"samples":[null,{},{"span":1,"ago":-1}],"signal":"private","device_ms":1e90}"""));
+        Assert.Equal("{}", ReportData.Clean("error", """{"samples":[{"span":1,"ago":0}]}"""));
+        var beforeExit = Assert.Single(Trail.Read(ReportData.Clean("crash", """{"steps":[[-9,"freeze",{"track":"mars-colony","ms":11811}]]}""")));
+        Assert.Equal("Mars Colony, 11811 ms delay", beforeExit.More);
+        Assert.Equal("""{"kind":"app_hang"}""", ReportData.Clean("app_problem", """{"kind":"app_hang","app_image":"private","until":-1}"""));
+    }
+
+    [Fact]
     public async Task A_reload_records_the_previous_page_age_separately_from_loading_or_a_hang()
     {
         await app.UseSettings();

@@ -51,6 +51,7 @@ public static class Trail
             "screen" => ("Opened " + Story.ScreenName(T("name") ?? "a menu"), null),
             "qr" => ("Showed the room’s QR code", null),
             "restart" => ("Opened the game after an unexpected stop", null),
+            "freeze" => ("Detected a stall", Some(track, T("ms") is { } delay ? $"{delay} ms delay" : null)),
             "boot" => ("The title was up", T("ms") is { } ms ? $"{ms} ms after the page began" : null),
             "app_problem" when p is { } page && T("kind") == "reloaded" => ("The app reloaded the game", Story.PageAge(page)),
             "app_problem" when T("kind") is "start_failed" or "stopped" => ("The game did not start", T("ms") is { } elapsed ? $"Startup attempt lasted {elapsed} ms" : null),
@@ -76,6 +77,38 @@ public static class Trail
         };
     }
 
+    // A crash forwarded by the next game nests the native record. A standalone report and a live stall do not.
+    static JsonElement Device(JsonElement p) =>
+        p.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.Object ? app : p;
+
+    public static List<TrailStep> Frames(string props)
+    {
+        using var doc = JsonDocument.Parse(props);
+        var rows = new List<TrailStep>();
+        if (!Device(doc.RootElement).TryGetProperty("samples", out var samples) || samples.ValueKind != JsonValueKind.Array) return rows;
+        foreach (var s in samples.EnumerateArray().TakeLast(6))
+        {
+            if (s.ValueKind != JsonValueKind.Object) continue;
+            int? N(string key) => s.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : null;
+            string? Text(string key) => s.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            if (N("span") is not > 0 || N("ago") is not int age) continue;
+            var fields = new List<string>();
+            if (Text("scene") is string scene) fields.Add(scene);
+            if (N("frames") is int frames) fields.Add($"{frames * 1000d / N("span"):0} fps");
+            if (N("gap") is int gap) fields.Add($"{gap} ms frame gap");
+            if (N("main_ms") is int late) fields.Add($"{late} ms main timer delay");
+            var detail = new List<string>();
+            foreach (var (key, label) in new[] { ("work", "frame work"), ("draw", "drawing"), ("menu", "opening a menu"), ("build_ms", "building a scene"), ("idle", "since last frame") })
+                if (N(key) is > 0 and var ms && (key != "idle" || ms > 100)) detail.Add($"{ms} ms {label}");
+            if (Text("thermal") is string heat) detail.Add($"heat {heat}");
+            if (s.TryGetProperty("lowPower", out var power) && power.ValueKind == JsonValueKind.True) detail.Add("Low Power Mode");
+            if (N("left_mb") is int left) detail.Add($"{left} MB left for the app");
+            rows.Add(new(age / 1000d, string.Join(" · ", fields), string.Join(", ", detail),
+                N("idle") >= 5000 || N("gap") >= 5000 || N("main_ms") >= 3000 || N("span") >= 6000));
+        }
+        return rows;
+    }
+
     /// <summary>What else a report knows: how sure it is, how the app says it ended, and the memory.</summary>
     public static List<(string Label, string Value)> Facts(ReportRow r)
     {
@@ -89,9 +122,49 @@ public static class Trail
             "likely" => "Likely: it ended while it was in use, without a word",
             _ => "Possible: a crash, a browser that was forced to quit, or an empty battery",
         }));
-        if (p.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.Object)
+        var app = Device(p);
+        if (p.TryGetProperty("app", out _) || T(app, "by") == "web_process")
             f.Add(("The app says", string.Join(", ", new[] { T(app, "by") switch { "web_process" => "the page’s process ended", "render_process" => "the page’s process ended", "app" => "the whole app ended", var x => x }, T(app, "reason"), T(app, "code") is { } c ? "code " + c : null,
-                T(app, "left_mb") is { } mb ? mb + " MB of memory left" : null, T(app, "warned") is { } w ? $"memory warning {w} s before" : null, T(app, "thermal") is { } heat && heat != "nominal" ? "heat " + heat : null }.Where(x => !string.IsNullOrEmpty(x)))));
+                T(app, "left_mb") is { } mb ? mb + " MB left for the app" : null, T(app, "warned") is { } w ? $"memory warning {w} s before" : null, T(app, "thermal") is { } heat && heat != "nominal" ? "heat " + heat : null }.Where(x => !string.IsNullOrEmpty(x)))));
+        string? When(string key) => long.TryParse(T(app, key), out var stamp) && stamp is >= 0 and <= 253402300799999
+            ? DateTimeOffset.FromUnixTimeMilliseconds(stamp).ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'", CultureInfo.InvariantCulture) : null;
+        if (T(app, "screen") is string screen) f.Add(("Screen", screen));
+        if (T(app, "phase") is string phase) f.Add(("Page state", phase));
+        if (When("device_ms") is string time) f.Add(("Device clock", time));
+        if (T(app, "app_build") is string build) f.Add(("App build", build));
+        if (T(app, "kind") is "app_hang" or "app_crash")
+        {
+            if (When("since") is string start) f.Add(("Apple report window", When("until") is string end ? $"{start} to {end}" : $"From {start}"));
+            if (T(app, "app_image") is string image) f.Add(("App image UUID", image));
+            if (app.TryGetProperty("attributed", out var thread) && thread.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                f.Add(("Stack source", thread.GetBoolean() ? "Thread identified by Apple" : "First stack. Apple did not identify a thread."));
+            if (T(app, "stack_count") is string count && T(app, "branch_points") is string branches)
+                f.Add(("Call tree", $"{count} stacks · {branches} forks on the selected path"));
+        }
+        if (T(app, "signal") != null && T(app, "warned") is string warning) f.Add(("Memory warning", $"{warning} s before"));
+        if (T(app, "signal") is string signal) f.Add(("Observed", signal switch
+        {
+            "main" => "The app’s main thread ran its timer late.",
+            "page" => "The app waited longer than usual for a page update.",
+            "frames" => "The page responded, but frames stopped.",
+            _ => "The page stopped sending updates.",
+        }));
+        if (T(app, "sample_age") is string age && T(app, "main_ms") is string delay)
+            f.Add(("Last check", $"Page update {age} ms before · main timer {delay} ms late"));
+        if (app.TryGetProperty("samples", out var history) && history.ValueKind == JsonValueKind.Array && history.GetArrayLength() > 0)
+        {
+            var last = history[history.GetArrayLength() - 1];
+            var draw = new List<string>();
+            if (T(last, "quality") is string quality) draw.Add(quality);
+            if (T(last, "width") is string width && T(last, "height") is string height) draw.Add($"{width} × {height}");
+            if (int.TryParse(T(last, "calls"), out var calls)) draw.Add($"{calls:N0} calls");
+            if (int.TryParse(T(last, "triangles"), out var triangles)) draw.Add($"{triangles:N0} triangles");
+            if (draw.Count > 0) f.Add(("Last draw", string.Join(" · ", draw)));
+            var resources = new List<string>();
+            foreach (string key in new[] { "textures", "geometries", "shaders" })
+                if (T(last, key) is string n) resources.Add(T(history[0], key) is string first && first != n ? $"{first} → {n} {key}" : $"{n} {key}");
+            if (resources.Count > 0) f.Add(("Graphics over time", string.Join(" · ", resources)));
+        }
         if (double.TryParse(T(p, "lived"), CultureInfo.InvariantCulture, out var lived) && lived is >= 0 and < 1e9) f.Add(("The page had been open", Pages.Admin.Fmt.Duration(lived)));
         if (double.TryParse(T(p, "gap"), CultureInfo.InvariantCulture, out var gap) && gap is >= 0 and < 1e9) f.Add(("Opened again after", Pages.Admin.Fmt.Duration(gap)));
         string? Memory(string key) => p.TryGetProperty(key, out var m) && m.ValueKind == JsonValueKind.Object
@@ -105,7 +178,14 @@ public static class Trail
         {
             "start_failed" or "stopped" => "Startup attempt lasted",
             "reloaded" => "Previous page age",
-            _ => "Stood still for",
+            _ => T(p, "signal") switch
+            {
+                "silent" => "Silent for at least",
+                "main" => "Main timer late by",
+                "page" => "Page update late by",
+                "frames" => "Frame gap",
+                _ => "Stood still for",
+            },
         }, ms + " ms"));
         if (T(p, "again") is { } again) f.Add(("Pressed Reload", again + (again == "1" ? " time" : " times")));
         if (r.CameBack) f.Add(("The picture", "Came back"));

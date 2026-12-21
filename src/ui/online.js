@@ -5,6 +5,7 @@
 
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
+import { locale, t as translate } from '../i18n/index.js';
 import { RACE_TIPS, SOLO_JOKES } from '../content/lobby.js';
 import { finishScreen } from './results.js';
 import { colors as COLORS } from './players.js';
@@ -1313,7 +1314,7 @@ export class Online {
       });
       if (!session || !current()) return;
       const def = TRACK_BY_ID[room.race.trackId], cs = room.cupState, cup = room.rules.mode === 'cup' && CUP_BY_ID[room.rules.cup];
-      const cupLine = cup && cs ? `${cup.name} · Race ${cs.index + 1} of ${cs.tracks.length}` : '';
+      const cupLine = cup && cs ? translate(cup.name) + ' · ' + translate('Race {race} of {total}', { race: cs.index + 1, total: cs.tracks.length }) : '';
       const card = A.trackCard = h('div', { class: 'track-card' }, cupLine && h('div', { class: 'cup-line' }, cupLine), h('h1', {}, def.name), h('p', {}, def.tagline || ''));
       A.ui.appendChild(card);
       if (session.phase !== 'intro') setTimeout(() => { if (A.trackCard === card) A.onCountdown(); }, 2600);
@@ -1892,11 +1893,11 @@ export class Online {
   invitation(room) {
     const M = this.menus, code = room.code;
     const share = M.btn('Share link', async () => {
-      const i = newCode(), url = coded(roomUrl(code), i);   // each tap's link has a code of its own: who opened which
+      const i = newCode(), url = coded(roomUrl(code) + (locale === 'en' ? '' : '?hl=' + locale), i);   // each tap's link has a code of its own: who opened which
       if (P.has('share')) {   // inside an app: its own share sheet
         // no words beside the link: its card says who invites and the code, and so does the address where no card is shown
         const r = this.room || room, thumb = room.public || room.watching ? null : await api(`/r/${code}.jpg`, { signal: AbortSignal.timeout(3000) }).then(x => (x.ok ? x.blob() : null)).catch(() => null);
-        const how = await P.share({ title: room.public ? 'Join a public race in Billionaire Kart' : r.unified ? `Join ${roomTitle(this, r)} in Billionaire Kart` : room.watching ? `Join room ${code} in Billionaire Kart` : `${this.nameOf(this.you, r)} wants to race you`, url, thumb, anchor: share });
+        const how = await P.share({ title: room.public ? translate('Join a public race in Billionaire Kart') : r.unified ? translate('Join {room} in Billionaire Kart', { room: roomTitle(this, r) }) : room.watching ? translate('Join room {code} in Billionaire Kart', { code }) : translate('{name} wants to race you', { name: this.nameOf(this.you, r) }), url, thumb, anchor: share });
         track('invite', { room: code, code: i || undefined, how: ['shared', 'copied'].includes(how) ? how : 'cancelled', via: how === 'shared' ? P.sharedWith : undefined, members: room.members.length });
         if (how === 'copied') say('Link copied'); else if (how !== 'shared' && how !== 'cancelled') say('Try again');
         return;

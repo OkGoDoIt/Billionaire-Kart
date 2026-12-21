@@ -47,19 +47,22 @@ public static class InviteApi
         var hint = screen.Length is > 0 and <= 40 && screen.All(c => char.IsAsciiLetterOrDigit(c) || c == ' ')
             ? "&screen=" + Uri.EscapeDataString(screen) : "";
         ctx.Response.Headers.CacheControl = "no-cache";
+        var language = LinkLanguage.For(ctx.Request);
+        ctx.Response.Headers.Vary = "Accept-Language";
         return Results.Content(new LinkPage
         {
+            Language = language.Tag,
             Title = invite switch
             {
-                null => "That room has closed",
-                { Public: true } => "Join a public race in Billionaire Kart",
-                { Name: null } => "Race with friends in Billionaire Kart",
-                _ => $"{invite.Name} wants to race you",
+                null => language.Text("That room has closed"),
+                { Public: true } => language.Text("Join a public race in Billionaire Kart"),
+                { Name: null } => language.Text("Race with friends in Billionaire Kart"),
+                _ => language.Text("{name} wants to race you", "name", invite.Name),
             },
-            Description = invite == null ? "Open one of your own in Billionaire Kart." : invite.Public ? $"Race in room {code}. Anyone can join." : $"Join room {code} in Billionaire Kart.",
+            Description = invite == null ? language.Text("Open one of your own in Billionaire Kart.") : invite.Public ? language.Text("Race in room {code}. Anyone can join.", "code", code) : language.Text("Join room {code} in Billionaire Kart.", "code", code),
             Image = origin + (drawn ? $"/r/{code}.jpg?v={InviteCard.Version(code, invite!.Name!, invite.Racer)}" : PlainPicture),
             Game = $"/play?room={code}{hint}{(sent != null ? "&i=" + sent : "")}",
-            Button = invite != null ? "Join the race" : "Play now",
+            Button = invite != null ? language.Text("Join the race") : language.Text("Play now"),
             Redirect = !previewer,
         }.Html(), "text/html; charset=utf-8");
     }

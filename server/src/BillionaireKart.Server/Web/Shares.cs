@@ -155,10 +155,13 @@ public static partial class ShareApi
         }
         catch (DbUpdateException e) { log.LogWarning(e, "A link's opening was not recorded"); }   // the link works all the same
         ctx.Response.Headers.CacheControl = "no-cache";
+        var language = LinkLanguage.For(ctx.Request);
+        ctx.Response.Headers.Vary = "Accept-Language";
         return Results.Content(new LinkPage
         {
+            Language = language.Tag,
             Title = row.Title, Description = row.Description, Url = $"{origin}/s/{id}", Image = $"{origin}/s/{id}.jpg",
-            Game = $"/?c={id}{(code != null ? "&i=" + code : "")}", Button = "Race it", Redirect = !previewer,
+            Game = $"/?c={id}{(code != null ? "&i=" + code : "")}", Button = language.Text("Race it"), Redirect = !previewer,
         }.Html(), "text/html; charset=utf-8");
     }
 

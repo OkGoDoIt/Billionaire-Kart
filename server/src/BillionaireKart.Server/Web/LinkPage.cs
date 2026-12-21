@@ -7,6 +7,7 @@ namespace BillionaireKart.Server.Web;
 /// for a person the way on into the game.</summary>
 public sealed partial class LinkPage
 {
+    public string Language { get; init; } = "en";
     public required string Title { get; init; }
     public required string Description { get; init; }
     /// <summary>The preview's picture, 1200 by 630.</summary>
@@ -44,7 +45,7 @@ public sealed partial class LinkPage
         // The page a person sees for a moment (or for good, without scripts): the card, the challenge, and one way in.
         return $$"""
             <!doctype html>
-            <html lang="en">
+            <html lang="{{e.Encode(Language)}}"{{(Language == "ar" ? " dir=\"rtl\"" : "")}}>
             <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">

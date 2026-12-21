@@ -67,7 +67,7 @@
     "src/content/racer-words.js:162"
   ],
   "A friend is waiting to race": [
-    "src/ui/online.js:814"
+    "src/ui/online.js:815"
   ],
   "A friend who says “five minutes” and means it.": [
     "src/content/lobby.js:76"
@@ -99,23 +99,23 @@
     "src/content/racer-words.js:197"
   ],
   "A rocket takes the wheel and flattens rivals.": [
-    "src/ui/menus.js:1753"
+    "src/ui/menus.js:1754"
   ],
   "A safe and responsible win.": [
     "src/content/racer-words.js:96",
     "src/content/racer-words.js:99"
   ],
   "A seven-day week? The interns counted nine.": [
-    "src/ui/online.js:127"
+    "src/ui/online.js:128"
   ],
   "A shockwave of spin. Nearby rivals spin out and incoming items vanish.": [
     "src/race/items.js:21"
   ],
   "A single good Tuesday is carrying this entire portfolio.": [
-    "src/ui/online.js:133"
+    "src/ui/online.js:134"
   ],
   "A straight shot that bounces off walls.": [
-    "src/ui/menus.js:1743"
+    "src/ui/menus.js:1744"
   ],
   "AGI arrives in two years. Every lap.": [
     "src/content/tracks.js:14"
@@ -129,18 +129,18 @@
   ],
   "AI": [
     "src/content/handles.js:59",
-    "src/ui/online.js:2400"
+    "src/ui/online.js:2401"
   ],
   "AI difficulty": [
-    "src/ui/online.js:2185",
+    "src/ui/online.js:2186",
     "src/ui/players.js:108"
   ],
   "AI race recap": [
     "src/ui/connecting.js:74"
   ],
   "AI racers": [
-    "src/ui/menus.js:958",
-    "src/ui/online.js:2208",
+    "src/ui/menus.js:959",
+    "src/ui/online.js:2209",
     "src/ui/players.js:107"
   ],
   "AI took over the world": [
@@ -158,8 +158,8 @@
   "Accelerate": [
     "src/core/input.js:63",
     "src/core/keyboard.js:6",
-    "src/ui/menus.js:1665",
-    "src/ui/menus.js:1668"
+    "src/ui/menus.js:1666",
+    "src/ui/menus.js:1669"
   ],
   "Acceleration": [
     "src/ui/menus.js:199"
@@ -189,7 +189,7 @@
     "src/ui/install.js:189"
   ],
   "Add players": [
-    "src/ui/menus.js:1032",
+    "src/ui/menus.js:1033",
     "src/ui/play-on-tv.js:44",
     "src/ui/play-on-tv.js:155",
     "src/ui/players.js:18",
@@ -198,18 +198,18 @@
   "Add to Home Screen": [
     "src/ui/install.js:243",
     "src/ui/install.js:343",
-    "src/ui/menus.js:980",
+    "src/ui/menus.js:981",
     "src/ui/phone-rows.js:17"
   ],
   "Adding up the offshore accounts. We found another island.": [
-    "src/ui/online.js:121"
+    "src/ui/online.js:122"
   ],
   "Adds two coins, up to ten.": [
-    "src/ui/menus.js:1754"
+    "src/ui/menus.js:1755"
   ],
   "Advanced steering": [
-    "src/ui/menus.js:1321",
-    "src/ui/menus.js:1612"
+    "src/ui/menus.js:1322",
+    "src/ui/menus.js:1613"
   ],
   "Advisor": [
     "src/content/handles.js:74"
@@ -228,7 +228,7 @@
     "src/ui/finish-stories.js:8"
   ],
   "Air time (s)": [
-    "src/ui/results.js:19"
+    "src/ui/results.js:20"
   ],
   "Air traffic": [
     "src/content/lobby.js:17"
@@ -256,23 +256,23 @@
     "src/ui/connecting.js:74"
   ],
   "All eight karts are taken.": [
-    "src/ui/online.js:602"
+    "src/ui/online.js:603"
   ],
   "All karts are taken.": [
-    "src/ui/online.js:560",
+    "src/ui/online.js:561",
     "src/ui/private.js:581",
     "src/ui/private.js:586",
     "src/ui/private.js:590"
   ],
   "All seats are taken.": [
-    "src/ui/online.js:608"
+    "src/ui/online.js:609"
   ],
   "All seats are taken. You’ll watch the next race.": [
-    "src/ui/online.js:1503"
+    "src/ui/online.js:1504"
   ],
   "All that net worth. Still no network.": [
     "src/ui/connecting.js:107",
-    "src/ui/online.js:1377"
+    "src/ui/online.js:1378"
   ],
   "All the rivals you could be beating right now.": [
     "src/content/lobby.js:95"
@@ -281,7 +281,7 @@
     "src/ui/connecting.js:42"
   ],
   "All time": [
-    "src/ui/online.js:2494"
+    "src/ui/online.js:2495"
   ],
   "All-Hands": [
     "src/content/handles.js:37"
@@ -303,7 +303,7 @@
     "src/ui/connecting.js:44"
   ],
   "Alternate key removed.": [
-    "src/ui/menus.js:1376"
+    "src/ui/menus.js:1377"
   ],
   "An instructive loss.": [
     "src/content/racer-words.js:109",
@@ -323,7 +323,7 @@
     "src/ui/name-picker.js:17"
   ],
   "Another player is updating. Try again shortly.": [
-    "src/ui/online.js:374"
+    "src/ui/online.js:375"
   ],
   "Antitrust Suit": [
     "src/content/lobby.js:38",
@@ -333,7 +333,7 @@
     "src/content/valuation.js:12"
   ],
   "Any track, your rules": [
-    "src/ui/menus.js:687"
+    "src/ui/menus.js:688"
   ],
   "Anyone can open the track picker.": [
     "src/ui/private.js:170"
@@ -348,7 +348,7 @@
     "src/content/finish-lines.js:13"
   ],
   "Anyone here can pick the track.": [
-    "src/ui/online.js:2230"
+    "src/ui/online.js:2231"
   ],
   "Anyone in the room can let you in.": [
     "src/ui/nearby.js:342"
@@ -372,7 +372,7 @@
     "src/ui/connecting.js:34"
   ],
   "Arrow": [
-    "src/ui/menus.js:1213"
+    "src/ui/menus.js:1214"
   ],
   "Arrow keys": [
     "src/ui/private.js:50"
@@ -413,7 +413,7 @@
     "src/content/finish-lines.js:9"
   ],
   "Audio": [
-    "src/ui/menus.js:1312"
+    "src/ui/menus.js:1313"
   ],
   "Audit! You owe me for that lap.": [
     "src/content/racer-words.js:199",
@@ -427,23 +427,23 @@
   ],
   "Auto gas": [
     "src/ui/menus.js:167",
-    "src/ui/menus.js:1641"
+    "src/ui/menus.js:1642"
   ],
   "Automatic": [
-    "src/ui/menus.js:1200",
-    "src/ui/menus.js:1271",
-    "src/ui/menus.js:1314",
-    "src/ui/menus.js:1668",
+    "src/ui/menus.js:1201",
+    "src/ui/menus.js:1272",
+    "src/ui/menus.js:1315",
+    "src/ui/menus.js:1669",
     "src/ui/system-rows.js:13"
   ],
   "Automatic accelerate": [
-    "src/ui/menus.js:1322"
+    "src/ui/menus.js:1323"
   ],
   "Automatic tricks": [
-    "src/ui/menus.js:1271"
+    "src/ui/menus.js:1272"
   ],
   "Automatic tricks boost you on landing.": [
-    "src/ui/menus.js:1684"
+    "src/ui/menus.js:1685"
   ],
   "Autopilot at ludicrous speed, flattening anyone in the way. Too big to fail.": [
     "src/race/items.js:25"
@@ -478,12 +478,12 @@
   "Back": [
     "src/ui/bring.js:42",
     "src/ui/menus.js:408",
-    "src/ui/menus.js:1042",
-    "src/ui/menus.js:1669",
-    "src/ui/online.js:649",
-    "src/ui/online.js:1374",
-    "src/ui/online.js:1386",
-    "src/ui/results.js:14"
+    "src/ui/menus.js:1043",
+    "src/ui/menus.js:1670",
+    "src/ui/online.js:650",
+    "src/ui/online.js:1375",
+    "src/ui/online.js:1387",
+    "src/ui/results.js:15"
   ],
   "Back to engine class": [
     "src/ui/private.js:285"
@@ -502,7 +502,7 @@
     "src/ui/play-on-tv.js:151"
   ],
   "Back to the standard layout.": [
-    "src/ui/menus.js:1554"
+    "src/ui/menus.js:1555"
   ],
   "Back to tracks": [
     "src/ui/private.js:392"
@@ -513,8 +513,8 @@
   ],
   "Backspace": [
     "src/ui/controller-name.js:67",
-    "src/ui/menus.js:1388",
-    "src/ui/online.js:1754"
+    "src/ui/menus.js:1389",
+    "src/ui/online.js:1755"
   ],
   "Bad merger": [
     "src/content/lobby.js:16"
@@ -577,13 +577,16 @@
     "src/ui/hud.js:128"
   ],
   "Best lap": [
-    "src/ui/results.js:94"
+    "src/ui/results.js:95"
   ],
   "Best of a billion?": [
     "src/content/finish-lines.js:13"
   ],
+  "Best {time}": [
+    "src/ui/menus.js:1000"
+  ],
   "Best:": [
-    "src/ui/menus.js:971"
+    "src/ui/menus.js:972"
   ],
   "Beta": [
     "src/content/handles.js:59"
@@ -623,8 +626,8 @@
     "index.html:1"
   ],
   "Binding canceled.": [
-    "src/ui/menus.js:1536",
-    "src/ui/menus.js:1567"
+    "src/ui/menus.js:1537",
+    "src/ui/menus.js:1568"
   ],
   "Biohacker": [
     "src/content/handles.js:14"
@@ -633,7 +636,7 @@
     "src/content/handles.js:30"
   ],
   "Blast an Antitrust Suit as it circles you.": [
-    "src/ui/menus.js:1749"
+    "src/ui/menus.js:1750"
   ],
   "Blast the Antitrust Suit while it circles you.": [
     "src/content/lobby.js:39"
@@ -657,7 +660,7 @@
     "src/content/handles.js:28"
   ],
   "Blue gives a short boost, orange lasts longer, and purple lasts longest.": [
-    "src/ui/menus.js:1681"
+    "src/ui/menus.js:1682"
   ],
   "Blue screen. Lovely shade.": [
     "src/content/finish-lines.js:7"
@@ -690,7 +693,7 @@
     "src/content/lobby.js:28"
   ],
   "Boost onto the grass to cut a corner.": [
-    "src/ui/menus.js:1739"
+    "src/ui/menus.js:1740"
   ],
   "Boost pads": [
     "src/content/lobby.js:15"
@@ -740,11 +743,11 @@
   ],
   "Brake and reverse": [
     "src/core/keyboard.js:6",
-    "src/ui/menus.js:1666",
-    "src/ui/menus.js:1668"
+    "src/ui/menus.js:1667",
+    "src/ui/menus.js:1669"
   ],
   "Brake as you throw to drop it behind you.": [
-    "src/ui/menus.js:1750"
+    "src/ui/menus.js:1751"
   ],
   "Break Things": [
     "src/content/handles.js:26"
@@ -806,7 +809,7 @@
     "src/core/input.js:61"
   ],
   "Buttons…": [
-    "src/ui/menus.js:1267"
+    "src/ui/menus.js:1268"
   ],
   "Buyer": [
     "src/content/handles.js:70"
@@ -849,7 +852,7 @@
     "src/content/racer-words.js:132"
   ],
   "Camera access is off for the game. You can type the code or use Google’s scanner.": [
-    "src/ui/online.js:1642"
+    "src/ui/online.js:1643"
   ],
   "Camera access is off. You can type the code or turn on Camera in Settings to scan it.": [
     "src/ui/camera-access.js:105"
@@ -864,7 +867,7 @@
     "src/ui/camera-access.js:49"
   ],
   "Camera shake": [
-    "src/ui/menus.js:1315"
+    "src/ui/menus.js:1316"
   ],
   "Camera unavailable. Try again or type the code.": [
     "src/ui/camera-access.js:51"
@@ -890,14 +893,14 @@
   ],
   "Cancel": [
     "src/ui/controller-name.js:43",
-    "src/ui/menus.js:705",
-    "src/ui/menus.js:1338",
-    "src/ui/menus.js:1378",
+    "src/ui/menus.js:706",
+    "src/ui/menus.js:1339",
+    "src/ui/menus.js:1379",
     "src/ui/nearby.js:344",
     "src/ui/play-on-tv.js:166"
   ],
   "Can’t connect": [
-    "src/ui/online.js:1384"
+    "src/ui/online.js:1385"
   ],
   "Can’t connect. Check your connection.": [
     "src/ui/join.js:55"
@@ -913,13 +916,13 @@
     "src/ui/bring.js:40"
   ],
   "Can’t reach the online server. Try again in a moment.": [
-    "src/ui/menus.js:1348"
+    "src/ui/menus.js:1349"
   ],
   "Can’t read QR codes. Try again or type the code.": [
-    "src/ui/online.js:1650"
+    "src/ui/online.js:1651"
   ],
   "Can’t watch this race right now.": [
-    "src/ui/online.js:613"
+    "src/ui/online.js:614"
   ],
   "Cap Table": [
     "src/content/handles.js:8"
@@ -953,7 +956,7 @@
     "src/content/lobby.js:27"
   ],
   "Cash in early to raise your top speed.": [
-    "src/ui/menus.js:1754"
+    "src/ui/menus.js:1755"
   ],
   "Cashless": [
     "src/content/handles.js:55"
@@ -974,10 +977,10 @@
     "src/content/handles.js:68"
   ],
   "Champion!": [
-    "src/ui/results.js:41"
+    "src/ui/results.js:42"
   ],
   "Change": [
-    "src/ui/results.js:94"
+    "src/ui/results.js:95"
   ],
   "Change case": [
     "src/ui/controller-name.js:41"
@@ -987,24 +990,24 @@
     "src/ui/private.js:832"
   ],
   "Change name": [
-    "src/ui/online.js:1407",
-    "src/ui/online.js:1810",
+    "src/ui/online.js:1408",
+    "src/ui/online.js:1811",
     "src/ui/private.js:830",
     "src/ui/room-name.js:36",
     "src/ui/room-name.js:91"
   ],
   "Change racer": [
-    "src/ui/menus.js:1155",
-    "src/ui/menus.js:1192",
-    "src/ui/online.js:1805",
+    "src/ui/menus.js:1156",
+    "src/ui/menus.js:1193",
     "src/ui/online.js:1806",
+    "src/ui/online.js:1807",
     "src/ui/private-guest.js:84",
     "src/ui/private.js:147",
     "src/ui/private.js:310",
     "src/ui/private.js:827"
   ],
   "Change rules": [
-    "src/ui/online.js:1997"
+    "src/ui/online.js:1998"
   ],
   "Change screen": [
     "src/ui/play-on-tv.js:45",
@@ -1012,7 +1015,7 @@
     "src/ui/private.js:834"
   ],
   "Change track": [
-    "src/ui/menus.js:1094"
+    "src/ui/menus.js:1095"
   ],
   "Chaotic": [
     "src/content/handles.js:60"
@@ -1031,33 +1034,33 @@
     "src/content/handles.js:33"
   ],
   "Chases the kart ahead and spins it out.": [
-    "src/ui/menus.js:1745"
+    "src/ui/menus.js:1746"
   ],
   "Check the controls for each driver.": [
     "src/ui/play-on-tv.js:124"
   ],
   "Check the lineup and try again.": [
-    "src/ui/online.js:560",
-    "src/ui/online.js:562"
+    "src/ui/online.js:561",
+    "src/ui/online.js:563"
   ],
   "Check your connection and try again.": [
     "src/ui/bring.js:41",
-    "src/ui/online.js:49"
+    "src/ui/online.js:50"
   ],
   "Checking if you’re a robot…": [
     "src/content/finish-lines.js:76"
   ],
   "Checking the couch cushions for loose millions.": [
-    "src/ui/online.js:117"
+    "src/ui/online.js:118"
   ],
   "Checking the mountain’s credentials.": [
     "src/game/app.js:50"
   ],
   "Checking whether a lap counts as a fiscal quarter.": [
-    "src/ui/online.js:131"
+    "src/ui/online.js:132"
   ],
   "Checking who bought the dip and who drove into it.": [
-    "src/ui/online.js:128"
+    "src/ui/online.js:129"
   ],
   "Checkmate. Well, check.": [
     "src/content/racer-words.js:107",
@@ -1076,29 +1079,29 @@
     "src/ui/play-on-tv.js:25"
   ],
   "Choose a cup": [
-    "src/ui/menus.js:956",
-    "src/ui/menus.js:973"
+    "src/ui/menus.js:957",
+    "src/ui/menus.js:974"
   ],
   "Choose a key to change it. Players 1 and 2 share one keyboard.": [
-    "src/ui/menus.js:1421"
+    "src/ui/menus.js:1422"
   ],
   "Choose a screen": [
     "src/ui/private-guest.js:35"
   ],
   "Choose a side, then try the controls below.": [
-    "src/ui/menus.js:1627"
+    "src/ui/menus.js:1628"
   ],
   "Choose a track": [
-    "src/ui/menus.js:956",
-    "src/ui/menus.js:980",
+    "src/ui/menus.js:957",
+    "src/ui/menus.js:981",
     "src/ui/private.js:168",
     "src/ui/private.js:392"
   ],
   "Choose an action to change its button.": [
-    "src/ui/menus.js:1443"
+    "src/ui/menus.js:1444"
   ],
   "Choose an engine class.": [
-    "src/ui/menus.js:952"
+    "src/ui/menus.js:953"
   ],
   "Choose how to edit your name": [
     "src/ui/name-picker.js:203"
@@ -1111,7 +1114,7 @@
     "src/ui/menus.js:52"
   ],
   "Choose {racer}": [
-    "src/ui/menus.js:852"
+    "src/ui/menus.js:853"
   ],
   "Choose “Open in browser”": [
     "src/ui/install.js:189"
@@ -1120,10 +1123,10 @@
     "src/ui/phone-rows.js:10"
   ],
   "Choosing a racer": [
-    "src/ui/online.js:1817"
+    "src/ui/online.js:1818"
   ],
   "Choosing a track": [
-    "src/ui/online.js:1502"
+    "src/ui/online.js:1503"
   ],
   "Chrome": [
     "src/ui/install.js:191"
@@ -1135,14 +1138,14 @@
     "src/race/items.js:18"
   ],
   "Circles the leader twice, then explodes.": [
-    "src/ui/menus.js:1746"
+    "src/ui/menus.js:1747"
   ],
   "Class Action": [
     "src/content/lobby.js:35",
     "src/race/items.js:16"
   ],
   "Class unknown": [
-    "src/ui/menus.js:1781"
+    "src/ui/menus.js:1782"
   ],
   "Classic": [
     "src/ui/menus.js:44"
@@ -1178,7 +1181,7 @@
   ],
   "Close": [
     "src/ui/menus.js:415",
-    "src/ui/online.js:1921"
+    "src/ui/online.js:1922"
   ],
   "Cloture invoked.": [
     "src/tracks/capitol-hill.js:65"
@@ -1222,7 +1225,7 @@
   ],
   "Collect coins": [
     "src/content/lobby.js:26",
-    "src/ui/menus.js:1675"
+    "src/ui/menus.js:1676"
   ],
   "Collector": [
     "src/content/handles.js:69"
@@ -1231,7 +1234,7 @@
     "src/content/handles.js:75"
   ],
   "Coming soon": [
-    "src/ui/menus.js:970"
+    "src/ui/menus.js:971"
   ],
   "Comma": [
     "src/core/keyboard.js:10"
@@ -1296,7 +1299,7 @@
   "Continue cup": [
     "src/ui/join.js:119",
     "src/ui/menus.js:681",
-    "src/ui/menus.js:786"
+    "src/ui/menus.js:787"
   ],
   "Contractor": [
     "src/content/handles.js:43"
@@ -1313,10 +1316,10 @@
   ],
   "Controller": [
     "src/ui/menus.js:186",
-    "src/ui/menus.js:1267",
-    "src/ui/menus.js:1551",
-    "src/ui/menus.js:1691",
+    "src/ui/menus.js:1268",
+    "src/ui/menus.js:1552",
     "src/ui/menus.js:1692",
+    "src/ui/menus.js:1693",
     "src/ui/private.js:55",
     "src/ui/private.js:420"
   ],
@@ -1324,17 +1327,17 @@
     "src/platform/pad-lights.js:34"
   ],
   "Controller buttons": [
-    "src/ui/menus.js:1705"
+    "src/ui/menus.js:1706"
   ],
   "Controller code": [
-    "src/ui/online.js:1561",
-    "src/ui/online.js:1758"
+    "src/ui/online.js:1562",
+    "src/ui/online.js:1759"
   ],
   "Controller disconnected": [
     "src/game/app.js:608"
   ],
   "Controller disconnected.": [
-    "src/ui/menus.js:1523"
+    "src/ui/menus.js:1524"
   ],
   "Controller for": [
     "src/ui/private.js:361"
@@ -1351,14 +1354,14 @@
     "src/ui/play-on-tv.js:140"
   ],
   "Controls": [
-    "src/ui/menus.js:1717",
+    "src/ui/menus.js:1718",
     "src/ui/play-on-tv.js:127"
   ],
   "Controls only": [
     "src/game/session.js:500"
   ],
   "Converting “a small loan from Dad” to dollars.": [
-    "src/ui/online.js:123"
+    "src/ui/online.js:124"
   ],
   "Cook": [
     "src/content/racer-words.js:127"
@@ -1401,19 +1404,19 @@
     "src/ui/play-on-tv.js:79"
   ],
   "Couldn’t read that photo. Try another or type the code.": [
-    "src/ui/online.js:1690"
+    "src/ui/online.js:1691"
   ],
   "Couldn’t save. Try again.": [
     "src/ui/name-picker.js:157"
   ],
   "Couldn’t switch screens. Choose an available screen.": [
-    "src/ui/online.js:1857"
+    "src/ui/online.js:1858"
   ],
   "Couldn’t update the game": [
-    "src/ui/online.js:1388"
+    "src/ui/online.js:1389"
   ],
   "Counting the yachts. Including the little yachts on the yachts.": [
-    "src/ui/online.js:116"
+    "src/ui/online.js:117"
   ],
   "Courage.": [
     "src/content/racer-words.js:134",
@@ -1449,9 +1452,9 @@
     "src/ui/name-picker.js:26"
   ],
   "Cup": [
-    "src/ui/online.js:139",
-    "src/ui/online.js:2174",
-    "src/ui/online.js:2184"
+    "src/ui/online.js:140",
+    "src/ui/online.js:2175",
+    "src/ui/online.js:2185"
   ],
   "Cupertino Circuit": [
     "src/content/tracks.js:19"
@@ -1470,7 +1473,7 @@
     "src/tracks/international-waters.js:192"
   ],
   "Cut across grass while you’re invincible.": [
-    "src/ui/menus.js:1747"
+    "src/ui/menus.js:1748"
   ],
   "Cyber": [
     "src/content/handles.js:59"
@@ -1504,8 +1507,8 @@
     "src/ui/install.js:60"
   ],
   "DNF": [
-    "src/ui/results.js:49",
-    "src/ui/results.js:107",
+    "src/ui/results.js:50",
+    "src/ui/results.js:108",
     "src/ui/share.js:142"
   ],
   "Damage control": [
@@ -1561,23 +1564,23 @@
     "src/ui/nearby.js:246"
   ],
   "Decrease": [
-    "src/ui/menus.js:1218"
+    "src/ui/menus.js:1219"
   ],
   "Delete": [
     "src/ui/controller-name.js:45",
-    "src/ui/menus.js:1388"
+    "src/ui/menus.js:1389"
   ],
   "Delete a letter": [
-    "src/ui/online.js:1607"
+    "src/ui/online.js:1608"
   ],
   "Delete my data": [
-    "src/ui/menus.js:1339"
+    "src/ui/menus.js:1340"
   ],
   "Delete your online data?": [
-    "src/ui/menus.js:1336"
+    "src/ui/menus.js:1337"
   ],
   "Delete…": [
-    "src/ui/menus.js:1287"
+    "src/ui/menus.js:1288"
   ],
   "Deleting online data": [
     "src/core/server.js:86"
@@ -1587,7 +1590,7 @@
     "src/content/racer-words.js:173"
   ],
   "Deleting…": [
-    "src/ui/menus.js:1341"
+    "src/ui/menus.js:1342"
   ],
   "Delivered. On time. You’re welcome.": [
     "src/content/racer-words.js:57",
@@ -1623,7 +1626,7 @@
     "src/content/racer-words.js:151"
   ],
   "Didn’t finish": [
-    "src/ui/results.js:50"
+    "src/ui/results.js:51"
   ],
   "Digit": [
     "src/core/keyboard.js:95"
@@ -1638,19 +1641,19 @@
     "src/content/handles.js:74"
   ],
   "Disconnect phone": [
-    "src/ui/menus.js:749"
+    "src/ui/menus.js:750"
   ],
   "Disconnect phones": [
-    "src/ui/menus.js:749"
+    "src/ui/menus.js:750"
   ],
   "Disconnect your phone controllers first.": [
-    "src/ui/online.js:547"
+    "src/ui/online.js:548"
   ],
   "Dismiss": [
     "src/ui/nearby.js:347"
   ],
   "Display": [
-    "src/ui/menus.js:1313"
+    "src/ui/menus.js:1314"
   ],
   "Display only": [
     "src/ui/private.js:361"
@@ -1685,14 +1688,14 @@
   "Done": [
     "src/ui/controller-name.js:46",
     "src/ui/join.js:231",
-    "src/ui/menus.js:1346",
-    "src/ui/menus.js:1424",
-    "src/ui/menus.js:1554",
-    "src/ui/menus.js:1615",
-    "src/ui/menus.js:1653",
-    "src/ui/menus.js:1722",
-    "src/ui/online.js:1969",
-    "src/ui/online.js:2209",
+    "src/ui/menus.js:1347",
+    "src/ui/menus.js:1425",
+    "src/ui/menus.js:1555",
+    "src/ui/menus.js:1616",
+    "src/ui/menus.js:1654",
+    "src/ui/menus.js:1723",
+    "src/ui/online.js:1970",
+    "src/ui/online.js:2210",
     "src/ui/play-on-tv.js:135",
     "src/ui/play-on-tv.js:150",
     "src/ui/private.js:168",
@@ -1719,13 +1722,13 @@
   ],
   "Down": [
     "src/ui/driving-guide.js:44",
-    "src/ui/menus.js:1668"
+    "src/ui/menus.js:1669"
   ],
   "Down Round": [
     "src/content/handles.js:8"
   ],
   "Down round": [
-    "src/ui/online.js:2413"
+    "src/ui/online.js:2414"
   ],
   "Download…": [
     "src/ui/new-version.js:16"
@@ -1744,10 +1747,10 @@
   ],
   "Drift and hop": [
     "src/core/keyboard.js:6",
-    "src/ui/menus.js:1665"
+    "src/ui/menus.js:1666"
   ],
   "Drift for speed": [
-    "src/ui/menus.js:1681"
+    "src/ui/menus.js:1682"
   ],
   "Drifter": [
     "src/content/handles.js:68"
@@ -1762,7 +1765,7 @@
     "src/ui/play-on-tv.js:37"
   ],
   "Drive on the other screen.": [
-    "src/ui/online.js:1758"
+    "src/ui/online.js:1759"
   ],
   "Drive with your connected gamepad.": [
     "src/ui/play-on-tv.js:132"
@@ -1771,10 +1774,10 @@
     "src/content/handles.js:68"
   ],
   "Driving": [
-    "src/ui/menus.js:1317"
+    "src/ui/menus.js:1318"
   ],
   "Drop a puddle that spins out karts.": [
-    "src/ui/menus.js:1742"
+    "src/ui/menus.js:1743"
   ],
   "Drop it on the inside of a bend to catch a rival.": [
     "src/content/lobby.js:31"
@@ -1796,17 +1799,17 @@
     "src/ui/hud.js:102"
   ],
   "Each coin raises your top speed, up to ten.": [
-    "src/ui/menus.js:1675"
+    "src/ui/menus.js:1676"
   ],
   "Each pick gets one chance.": [
-    "src/ui/online.js:2295",
-    "src/ui/online.js:2314"
+    "src/ui/online.js:2296",
+    "src/ui/online.js:2315"
   ],
   "Each player presses their controller’s confirm button.": [
-    "src/ui/menus.js:785"
+    "src/ui/menus.js:786"
   ],
   "Each vote gives its track one chance in the roulette.": [
-    "src/ui/online.js:2247"
+    "src/ui/online.js:2248"
   ],
   "Early": [
     "src/content/handles.js:54"
@@ -1863,8 +1866,8 @@
     "src/content/handles.js:28"
   ],
   "Engine class": [
-    "src/ui/menus.js:958",
-    "src/ui/online.js:2207",
+    "src/ui/menus.js:959",
+    "src/ui/online.js:2208",
     "src/ui/players.js:106",
     "src/ui/private.js:163"
   ],
@@ -1872,16 +1875,16 @@
     "src/content/handles.js:71"
   ],
   "Enter a room code": [
-    "src/ui/online.js:1438"
+    "src/ui/online.js:1439"
   ],
   "Enter a room code to watch without racing.": [
-    "src/ui/online.js:1758"
+    "src/ui/online.js:1759"
   ],
   "Error": [
     "src/core/fault.js:15"
   ],
   "Esc": [
-    "src/ui/menus.js:1672"
+    "src/ui/menus.js:1673"
   ],
   "Even the carpool lane turned us down.": [
     "src/content/lobby.js:102"
@@ -1897,16 +1900,16 @@
     "src/content/racer-words.js:36"
   ],
   "Every room is taken right now. Try again soon.": [
-    "src/ui/online.js:632"
+    "src/ui/online.js:633"
   ],
   "Everyone else left": [
-    "src/ui/online.js:1970"
+    "src/ui/online.js:1971"
   ],
   "Everyone here has a phone, right?": [
     "src/content/finish-lines.js:84"
   ],
   "Everyone votes on the track": [
-    "src/ui/online.js:140"
+    "src/ui/online.js:141"
   ],
   "Everyone wants an exit. We need an entrance.": [
     "src/content/lobby.js:84"
@@ -1985,7 +1988,7 @@
     "src/content/handles.js:58"
   ],
   "Fast and frantic": [
-    "src/ui/menus.js:948",
+    "src/ui/menus.js:949",
     "src/ui/players.js:81"
   ],
   "Faster boosts than anyone, but drift charges 15% slower. He does not do technical corners.": [
@@ -2006,7 +2009,7 @@
   ],
   "Fastest lap": [
     "src/ui/finish-stories.js:66",
-    "src/ui/results.js:91"
+    "src/ui/results.js:92"
   ],
   "Fastest thing on the grid in a straight line. Cornering ships next year, like the robotaxis, the Roadster, and Mars.": [
     "src/content/racer-words.js:12",
@@ -2046,7 +2049,7 @@
   ],
   "Final standings": [
     "src/ui/menus.js:682",
-    "src/ui/results.js:52"
+    "src/ui/results.js:53"
   ],
   "Finally, a line a billionaire won’t try to cut.": [
     "src/content/lobby.js:88"
@@ -2055,10 +2058,10 @@
     "src/content/handles.js:13"
   ],
   "Find a Race": [
-    "src/ui/online.js:1411"
+    "src/ui/online.js:1412"
   ],
   "Find a race": [
-    "src/ui/online.js:1437"
+    "src/ui/online.js:1438"
   ],
   "Finding the steering wheel adapter.": [
     "src/game/app.js:54"
@@ -2073,7 +2076,7 @@
     "src/content/finish-lines.js:86"
   ],
   "Finish": [
-    "src/ui/results.js:94"
+    "src/ui/results.js:95"
   ],
   "Finish 100 races. Somebody else is paying for the tires.": [
     "src/content/achievements.js:13"
@@ -2094,7 +2097,7 @@
     "src/ui/challenge.js:43"
   ],
   "Finish time": [
-    "src/ui/results.js:46"
+    "src/ui/results.js:47"
   ],
   "Finish your first race. Most startups never get this far.": [
     "src/content/achievements.js:10"
@@ -2112,7 +2115,7 @@
     "src/content/lobby.js:36"
   ],
   "Fire two and save the last to block a shot.": [
-    "src/ui/menus.js:1744"
+    "src/ui/menus.js:1745"
   ],
   "Firefox": [
     "src/ui/install.js:191"
@@ -2124,7 +2127,7 @@
     "src/content/handles.js:49"
   ],
   "First finish": [
-    "src/ui/results.js:46"
+    "src/ui/results.js:47"
   ],
   "First mover": [
     "src/content/lobby.js:116"
@@ -2173,11 +2176,11 @@
     "src/ui/menus.js:165"
   ],
   "Flick to trick": [
-    "src/ui/menus.js:1065"
+    "src/ui/menus.js:1066"
   ],
   "Flick up to use an item": [
     "src/ui/menus.js:167",
-    "src/ui/menus.js:1641"
+    "src/ui/menus.js:1642"
   ],
   "Flick your phone": [
     "src/ui/driving-guide.js:56"
@@ -2195,10 +2198,10 @@
     "src/content/lobby.js:58"
   ],
   "Follow a racer without taking a seat.": [
-    "src/ui/online.js:1444"
+    "src/ui/online.js:1445"
   ],
   "Follow closely": [
-    "src/ui/menus.js:1676"
+    "src/ui/menus.js:1677"
   ],
   "For QR scanning, you can allow camera access in app settings under Permissions › Camera.": [
     "src/ui/camera-access.js:40"
@@ -2210,7 +2213,7 @@
     "src/ui/play-on-tv.js:42"
   ],
   "Format": [
-    "src/ui/online.js:2204"
+    "src/ui/online.js:2205"
   ],
   "Founder": [
     "src/content/handles.js:66"
@@ -2240,8 +2243,8 @@
     "src/content/cups.js:7"
   ],
   "Four races, one trophy": [
-    "src/ui/menus.js:686",
-    "src/ui/menus.js:973"
+    "src/ui/menus.js:687",
+    "src/ui/menus.js:974"
   ],
   "Fractional CEO": [
     "src/content/handles.js:38"
@@ -2279,16 +2282,16 @@
     "src/content/lobby.js:61"
   ],
   "Friends need your room code or link.": [
-    "src/ui/online.js:2197"
+    "src/ui/online.js:2198"
   ],
   "Friends will see their races on their own devices.": [
-    "src/ui/online.js:1877"
+    "src/ui/online.js:1878"
   ],
   "Frosty": [
     "src/content/handles.js:60"
   ],
   "Full": [
-    "src/ui/online.js:1882",
+    "src/ui/online.js:1883",
     "src/ui/private-guest.js:51"
   ],
   "Full Autopilot": [
@@ -2305,7 +2308,7 @@
     "src/content/racer-words.js:200"
   ],
   "Full screen": [
-    "src/ui/menus.js:1249"
+    "src/ui/menus.js:1250"
   ],
   "Full self-driving. Supervised.": [
     "src/content/racer-words.js:15",
@@ -2343,7 +2346,7 @@
     "src/content/handles.js:50"
   ],
   "Game": [
-    "src/ui/menus.js:1325"
+    "src/ui/menus.js:1326"
   ],
   "Game Mode": [
     "src/ui/play-on-tv.js:23",
@@ -2360,17 +2363,17 @@
     "src/content/handles.js:20"
   ],
   "Gas pedal": [
-    "src/ui/menus.js:1324",
-    "src/ui/menus.js:1627"
+    "src/ui/menus.js:1325",
+    "src/ui/menus.js:1628"
   ],
   "Gas pedal side": [
-    "src/ui/menus.js:1652"
+    "src/ui/menus.js:1653"
   ],
   "Genius": [
     "src/content/handles.js:67"
   ],
   "Gentle pace": [
-    "src/ui/menus.js:948",
+    "src/ui/menus.js:949",
     "src/ui/players.js:81"
   ],
   "Gentler drifts": [
@@ -2400,7 +2403,7 @@
     "src/ui/install.js:245"
   ],
   "Get the latest version on both devices, then try again.": [
-    "src/ui/online.js:646"
+    "src/ui/online.js:647"
   ],
   "Getting a room code…": [
     "src/ui/private.js:319"
@@ -2444,10 +2447,10 @@
     "src/ui/private.js:646"
   ],
   "Go faster": [
-    "src/ui/menus.js:1720"
+    "src/ui/menus.js:1721"
   ],
   "Go faster and spin out rivals on contact.": [
-    "src/ui/menus.js:1747"
+    "src/ui/menus.js:1748"
   ],
   "Go ·": [
     "src/ui/driving-guide.js:185"
@@ -2468,7 +2471,7 @@
     "src/content/lobby.js:63"
   ],
   "Gold ring? Use Series A, Triple Round, or Series F to dodge.": [
-    "src/ui/menus.js:1746"
+    "src/ui/menus.js:1747"
   ],
   "Golden": [
     "src/content/handles.js:55"
@@ -2491,10 +2494,10 @@
     "src/content/racer-words.js:135"
   ],
   "Google Play": [
-    "src/ui/online.js:59"
+    "src/ui/online.js:60"
   ],
   "Google’s scanner is unavailable. You can type the code instead.": [
-    "src/ui/online.js:1686"
+    "src/ui/online.js:1687"
   ],
   "Got a spot on the grid?": [
     "src/ui/connecting.js:35"
@@ -2504,20 +2507,20 @@
   ],
   "Grand Prix": [
     "src/ui/discover.js:28",
-    "src/ui/menus.js:686",
+    "src/ui/menus.js:687",
     "src/ui/nearby.js:335"
   ],
   "Grand slam mode!": [
     "src/content/racer-words.js:31"
   ],
   "Graphics": [
-    "src/ui/menus.js:1314"
+    "src/ui/menus.js:1315"
   ],
   "Great news! Five bars": [
     "src/ui/connecting.js:43"
   ],
   "Grid full": [
-    "src/ui/online.js:2125"
+    "src/ui/online.js:2126"
   ],
   "Grindset": [
     "src/content/handles.js:13"
@@ -2535,7 +2538,7 @@
     "src/content/valuation.js:11"
   ],
   "Growth at all costs": [
-    "src/ui/menus.js:948",
+    "src/ui/menus.js:949",
     "src/ui/players.js:81"
   ],
   "Growth mindset… growth mindset…": [
@@ -2550,7 +2553,7 @@
   ],
   "Guide": [
     "src/core/input.js:41",
-    "src/ui/menus.js:1283"
+    "src/ui/menus.js:1284"
   ],
   "Guru": [
     "src/content/handles.js:67"
@@ -2619,7 +2622,7 @@
     "src/content/handles.js:61"
   ],
   "High": [
-    "src/ui/menus.js:1314"
+    "src/ui/menus.js:1315"
   ],
   "High handling buys longer drift boosts.": [
     "src/content/lobby.js:21"
@@ -2643,7 +2646,7 @@
     "src/content/handles.js:41"
   ],
   "Hold Down and press Select to fire backward.": [
-    "src/ui/menus.js:1736"
+    "src/ui/menus.js:1737"
   ],
   "Hold a Data Leak to block a Tweet from behind.": [
     "src/content/lobby.js:32"
@@ -2655,7 +2658,7 @@
     "src/ui/menus.js:64"
   ],
   "Hold drift in a turn. Release when sparks fly.": [
-    "src/ui/menus.js:1680"
+    "src/ui/menus.js:1681"
   ],
   "Hold the front page. I’m on it.": [
     "src/content/racer-words.js:216"
@@ -2667,7 +2670,7 @@
     "src/ui/menus.js:167"
   ],
   "Hold to go": [
-    "src/ui/menus.js:1641"
+    "src/ui/menus.js:1642"
   ],
   "Hold to reverse": [
     "src/ui/driving-guide.js:191",
@@ -2677,7 +2680,7 @@
     "src/ui/driving-guide.js:198"
   ],
   "Holding seats for returning players.": [
-    "src/ui/online.js:2128"
+    "src/ui/online.js:2129"
   ],
   "Holmes": [
     "src/content/racer-words.js:179"
@@ -2743,8 +2746,8 @@
   ],
   "How to play": [
     "src/ui/menus.js:627",
-    "src/ui/menus.js:1055",
-    "src/ui/menus.js:1718"
+    "src/ui/menus.js:1056",
+    "src/ui/menus.js:1719"
   ],
   "Huge boost. The biggest.": [
     "src/content/racer-words.js:119",
@@ -2995,7 +2998,7 @@
     "src/ui/touch.js:374"
   ],
   "INPUT": [
-    "src/ui/online.js:2021"
+    "src/ui/online.js:2022"
   ],
   "Ice Bath Guy": [
     "src/content/handles.js:14"
@@ -3022,7 +3025,7 @@
     "src/ui/play-on-tv.js:44"
   ],
   "Increase": [
-    "src/ui/menus.js:1218"
+    "src/ui/menus.js:1219"
   ],
   "Indie": [
     "src/content/handles.js:54"
@@ -3065,7 +3068,7 @@
     "src/race/items.js:24"
   ],
   "Install": [
-    "src/ui/menus.js:1283"
+    "src/ui/menus.js:1284"
   ],
   "Install Billionaire Kart": [
     "src/ui/install.js:248",
@@ -3074,7 +3077,7 @@
   "Install app": [
     "src/ui/install.js:313",
     "src/ui/install.js:342",
-    "src/ui/menus.js:1283"
+    "src/ui/menus.js:1284"
   ],
   "Installing hill 1 of 1.": [
     "src/game/app.js:43"
@@ -3117,13 +3120,13 @@
     "src/race/items.js:19"
   ],
   "Invite a friend": [
-    "src/ui/online.js:2074"
+    "src/ui/online.js:2075"
   ],
   "Invite your boss. Lose strategically.": [
     "src/content/lobby.js:92"
   ],
   "Invited only": [
-    "src/ui/online.js:2182"
+    "src/ui/online.js:2183"
   ],
   "Is that island taken?": [
     "src/content/finish-lines.js:15"
@@ -3169,10 +3172,10 @@
     "src/content/racer-words.js:187"
   ],
   "Item used": [
-    "src/ui/menus.js:1634"
+    "src/ui/menus.js:1635"
   ],
   "Items": [
-    "src/ui/menus.js:1769"
+    "src/ui/menus.js:1770"
   ],
   "Items used": [
     "src/ui/finish-stories.js:8"
@@ -3261,7 +3264,7 @@
     "src/content/finish-lines.js:13"
   ],
   "I’m testing six ways to steer on a touchscreen. Try each one for a few races, then tell me which you prefer.": [
-    "src/ui/menus.js:1613"
+    "src/ui/menus.js:1614"
   ],
   "I’m the owner.": [
     "src/ui/connecting.js:35"
@@ -3286,20 +3289,20 @@
     "src/ui/nearby.js:136"
   ],
   "Join a public race in Billionaire Kart": [
-    "src/ui/online.js:1899"
+    "src/ui/online.js:1900"
   ],
   "Join a race": [
     "src/ui/menus.js:622",
     "src/ui/menus.js:661"
   ],
   "Join a room": [
-    "src/ui/online.js:1758"
+    "src/ui/online.js:1759"
   ],
   "Join as a racer or wait for a friend to drive.": [
-    "src/ui/online.js:1504"
+    "src/ui/online.js:1505"
   ],
   "Join as racer": [
-    "src/ui/online.js:1485"
+    "src/ui/online.js:1486"
   ],
   "Join by code": [
     "src/ui/menus.js:622"
@@ -3308,17 +3311,23 @@
     "src/ui/private.js:716"
   ],
   "Join next race": [
-    "src/ui/menus.js:1040"
+    "src/ui/menus.js:1041"
+  ],
+  "Join room {code} in Billionaire Kart": [
+    "src/ui/online.js:1900"
   ],
   "Join the race": [
     "src/ui/join.js:119",
-    "src/ui/menus.js:786"
+    "src/ui/menus.js:787"
   ],
   "Join with a code": [
-    "src/ui/online.js:1412"
+    "src/ui/online.js:1413"
+  ],
+  "Join {room} in Billionaire Kart": [
+    "src/ui/online.js:1900"
   ],
   "Joining a friend?": [
-    "src/ui/online.js:1986"
+    "src/ui/online.js:1987"
   ],
   "Joining as": [
     "src/ui/nearby.js:341"
@@ -3339,7 +3348,7 @@
     "src/ui/connecting.js:31"
   ],
   "Just you and the clock": [
-    "src/ui/menus.js:688"
+    "src/ui/menus.js:689"
   ],
   "Kart": [
     "src/content/handles.js:68"
@@ -3367,24 +3376,24 @@
     "src/core/keyboard.js:95"
   ],
   "Key unchanged.": [
-    "src/ui/menus.js:1378",
-    "src/ui/menus.js:1387",
-    "src/ui/menus.js:1427"
+    "src/ui/menus.js:1379",
+    "src/ui/menus.js:1388",
+    "src/ui/menus.js:1428"
   ],
   "Keyboard": [
     "src/core/input.js:26",
-    "src/ui/menus.js:1267",
-    "src/ui/menus.js:1421",
-    "src/ui/menus.js:1691",
+    "src/ui/menus.js:1268",
+    "src/ui/menus.js:1422",
+    "src/ui/menus.js:1692",
     "src/ui/private.js:659"
   ],
   "Keyboard P1": [
     "src/core/input.js:26",
-    "src/ui/menus.js:1691"
+    "src/ui/menus.js:1692"
   ],
   "Keyboard P2": [
     "src/core/input.js:26",
-    "src/ui/menus.js:1691"
+    "src/ui/menus.js:1692"
   ],
   "Keyboard ·": [
     "src/ui/private.js:52"
@@ -3393,7 +3402,7 @@
     "src/content/handles.js:11"
   ],
   "Keys…": [
-    "src/ui/menus.js:1267"
+    "src/ui/menus.js:1268"
   ],
   "King": [
     "src/content/handles.js:72"
@@ -3426,11 +3435,11 @@
     "src/content/handles.js:69"
   ],
   "Language": [
-    "src/ui/menus.js:1205",
-    "src/ui/menus.js:1325"
+    "src/ui/menus.js:1206",
+    "src/ui/menus.js:1326"
   ],
   "Lap": [
-    "src/ui/results.js:90"
+    "src/ui/results.js:91"
   ],
   "Lap 2.": [
     "src/tracks/bliss-hills.js:96",
@@ -3500,28 +3509,28 @@
     "src/content/racer-words.js:69"
   ],
   "Leave": [
-    "src/ui/online.js:2425"
+    "src/ui/online.js:2426"
   ],
   "Leave race": [
-    "src/ui/online.js:2506"
+    "src/ui/online.js:2507"
   ],
   "Leave room": [
     "src/ui/private.js:311"
   ],
   "Leave the race first.": [
-    "src/ui/online.js:548",
-    "src/ui/online.js:550"
+    "src/ui/online.js:549",
+    "src/ui/online.js:551"
   ],
   "Leaving counts as last place.": [
-    "src/ui/online.js:2506"
+    "src/ui/online.js:2507"
   ],
   "Lecturing the Antichrist at nine, racing at ten!": [
     "src/content/racer-words.js:171",
     "src/content/racer-words.js:174"
   ],
   "Left": [
-    "src/ui/menus.js:1324",
-    "src/ui/menus.js:1649"
+    "src/ui/menus.js:1325",
+    "src/ui/menus.js:1650"
   ],
   "Left Ctrl": [
     "src/core/keyboard.js:12"
@@ -3534,7 +3543,7 @@
   ],
   "Left or Right": [
     "src/ui/driving-guide.js:44",
-    "src/ui/menus.js:1668"
+    "src/ui/menus.js:1669"
   ],
   "Left stick": [
     "src/core/input.js:73",
@@ -3577,13 +3586,13 @@
     "src/content/lobby.js:29"
   ],
   "Let each burst finish before you use the next.": [
-    "src/ui/menus.js:1740"
+    "src/ui/menus.js:1741"
   ],
   "Let the market decide.": [
-    "src/ui/online.js:2271"
+    "src/ui/online.js:2272"
   ],
   "Let up to three friends show their karts here.": [
-    "src/ui/online.js:1878"
+    "src/ui/online.js:1879"
   ],
   "Let’s race": [
     "src/content/lobby.js:85"
@@ -3621,8 +3630,8 @@
   ],
   "Link copied": [
     "src/ui/menus.js:435",
-    "src/ui/online.js:1901",
-    "src/ui/online.js:1916"
+    "src/ui/online.js:1902",
+    "src/ui/online.js:1917"
   ],
   "Liquid": [
     "src/content/handles.js:55"
@@ -3653,13 +3662,13 @@
     "index.html:1"
   ],
   "Loading all-time rankings…": [
-    "src/ui/online.js:2470"
+    "src/ui/online.js:2471"
   ],
   "Loading this week’s gains…": [
-    "src/ui/online.js:2470"
+    "src/ui/online.js:2471"
   ],
   "Lob a bomb with a short fuse.": [
-    "src/ui/menus.js:1750"
+    "src/ui/menus.js:1751"
   ],
   "Lob it ahead. It blows up on contact or after a short fuse. We’re a family.": [
     "src/race/items.js:22"
@@ -3686,16 +3695,16 @@
   "Look behind": [
     "src/core/input.js:67",
     "src/core/keyboard.js:6",
-    "src/ui/menus.js:1666"
+    "src/ui/menus.js:1667"
   ],
   "Look for a public race in progress.": [
-    "src/ui/online.js:1465"
+    "src/ui/online.js:1466"
   ],
   "Looking for a cofounder to blame on lap three.": [
     "src/content/lobby.js:107"
   ],
   "Looking for players…": [
-    "src/ui/online.js:2106"
+    "src/ui/online.js:2107"
   ],
   "Looking into it.": [
     "src/content/racer-words.js:16",
@@ -3717,7 +3726,7 @@
     "src/content/handles.js:20"
   ],
   "Low": [
-    "src/ui/menus.js:1314"
+    "src/ui/menus.js:1315"
   ],
   "Low controller batteries for players": [
     "src/platform/pad-lights.js:33"
@@ -3747,8 +3756,8 @@
   ],
   "Main menu": [
     "src/game/guide-race.js:37",
-    "src/ui/menus.js:1090",
-    "src/ui/menus.js:1184"
+    "src/ui/menus.js:1091",
+    "src/ui/menus.js:1185"
   ],
   "Majority Owner": [
     "src/content/handles.js:46"
@@ -3800,7 +3809,7 @@
     "src/content/handles.js:75"
   ],
   "Matched your best": [
-    "src/ui/results.js:46"
+    "src/ui/results.js:47"
   ],
   "Matte black, no lights, nothing to hide. Competition is for losers, so he sued second place into bankruptcy.": [
     "src/content/racer-words.js:168",
@@ -3813,7 +3822,7 @@
     "src/ui/connecting.js:39"
   ],
   "Medium": [
-    "src/ui/menus.js:1314"
+    "src/ui/menus.js:1315"
   ],
   "Mega": [
     "src/content/handles.js:60"
@@ -3829,7 +3838,7 @@
     "src/core/input.js:46"
   ],
   "Menu or Back": [
-    "src/ui/menus.js:1669"
+    "src/ui/menus.js:1670"
   ],
   "Mergers": [
     "src/content/lobby.js:89"
@@ -3909,7 +3918,7 @@
     "src/content/racer-words.js:72"
   ],
   "More than one QR code. Choose a photo with just one.": [
-    "src/ui/online.js:1687"
+    "src/ui/online.js:1688"
   ],
   "Most among finishers": [
     "src/ui/finish-stories.js:58"
@@ -3954,7 +3963,7 @@
     "src/content/racer-words.js:205"
   ],
   "Music": [
-    "src/ui/menus.js:1312"
+    "src/ui/menus.js:1313"
   ],
   "Must have 10 years of experience in this new game.": [
     "src/content/lobby.js:106"
@@ -3992,7 +4001,7 @@
     "src/ui/connecting.js:44"
   ],
   "My online data": [
-    "src/ui/menus.js:1287"
+    "src/ui/menus.js:1288"
   ],
   "My other kart is on Mars!": [
     "src/content/racer-words.js:14",
@@ -4047,7 +4056,7 @@
     "src/ui/discover.js:28"
   ],
   "Nearby and invited": [
-    "src/ui/online.js:2182"
+    "src/ui/online.js:2183"
   ],
   "Nearby race": [
     "src/ui/nearby.js:334"
@@ -4096,7 +4105,7 @@
   ],
   "New best lap": [
     "src/ui/menus.js:207",
-    "src/ui/results.js:91"
+    "src/ui/results.js:92"
   ],
   "New best time": [
     "src/ui/menus.js:207"
@@ -4105,7 +4114,7 @@
     "src/tracks/singularity-speedway.js:39"
   ],
   "New personal best": [
-    "src/ui/results.js:46"
+    "src/ui/results.js:47"
   ],
   "New record for {name} at {track}. The ghost is furious.": [
     "src/content/snark.js:77"
@@ -4114,21 +4123,21 @@
     "src/content/finish-lines.js:89"
   ],
   "New round": [
-    "src/ui/online.js:2413"
+    "src/ui/online.js:2414"
   ],
   "New version": [
     "src/ui/new-version.js:18",
     "src/ui/new-version.js:19"
   ],
   "Next race": [
-    "src/ui/menus.js:1093",
-    "src/ui/menus.js:1147",
-    "src/ui/online.js:1502",
-    "src/ui/online.js:2418",
+    "src/ui/menus.js:1094",
+    "src/ui/menus.js:1148",
+    "src/ui/online.js:1503",
+    "src/ui/online.js:2419",
     "src/ui/private.js:360"
   ],
   "Next track": [
-    "src/ui/menus.js:1115"
+    "src/ui/menus.js:1116"
   ],
   "Next · Engine class": [
     "src/ui/private.js:283"
@@ -4147,10 +4156,10 @@
     "src/content/handles.js:57"
   ],
   "No AI racers": [
-    "src/ui/online.js:139"
+    "src/ui/online.js:140"
   ],
   "No QR code found. Try another photo or type the code.": [
-    "src/ui/online.js:1688"
+    "src/ui/online.js:1689"
   ],
   "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open": [
     "src/ui/play-on-tv.js:34"
@@ -4181,36 +4190,36 @@
     "src/content/lobby.js:102"
   ],
   "No public races live": [
-    "src/ui/online.js:613",
-    "src/ui/online.js:1449"
+    "src/ui/online.js:614",
+    "src/ui/online.js:1450"
   ],
   "No racer yet": [
-    "src/ui/online.js:1817"
+    "src/ui/online.js:1818"
   ],
   "No rankings this week. First place is up for grabs.": [
-    "src/ui/online.js:2489"
+    "src/ui/online.js:2490"
   ],
   "No rankings yet. You could be the entire Rich List.": [
-    "src/ui/online.js:2489"
+    "src/ui/online.js:2490"
   ],
   "No room code available. You can still race here.": [
-    "src/ui/online.js:943"
+    "src/ui/online.js:944"
   ],
   "No room code. Our game versions are on different laps.": [
-    "src/ui/online.js:491"
+    "src/ui/online.js:492"
   ],
   "No room code. The server missed the start.": [
     "src/game/app.js:840",
-    "src/ui/online.js:50"
+    "src/ui/online.js:51"
   ],
   "No room has that code.": [
-    "src/ui/online.js:62"
+    "src/ui/online.js:63"
   ],
   "No seat available. You’re still watching.": [
-    "src/ui/online.js:314"
+    "src/ui/online.js:315"
   ],
   "No wait estimate yet": [
-    "src/ui/online.js:2108"
+    "src/ui/online.js:2109"
   ],
   "No weak spots, no surprises, 99.9% uptime. Would like to add a Copilot to your kart. You cannot say no.": [
     "src/content/racer-words.js:77",
@@ -4244,7 +4253,7 @@
   ],
   "Not now": [
     "src/ui/bring.js:35",
-    "src/ui/menus.js:1068"
+    "src/ui/menus.js:1069"
   ],
   "Not saved": [
     "src/ui/menus.js:435"
@@ -4257,7 +4266,7 @@
     "src/content/lobby.js:47"
   ],
   "Nothing to steal? You get a Series A.": [
-    "src/ui/menus.js:1752"
+    "src/ui/menus.js:1753"
   ],
   "Now a major motion picture.": [
     "src/content/racer-words.js:187",
@@ -4296,11 +4305,11 @@
     "src/content/handles.js:74"
   ],
   "Off": [
-    "src/ui/menus.js:1237",
-    "src/ui/menus.js:1246",
+    "src/ui/menus.js:1238",
     "src/ui/menus.js:1247",
-    "src/ui/menus.js:1296",
-    "src/ui/online.js:2180",
+    "src/ui/menus.js:1248",
+    "src/ui/menus.js:1297",
+    "src/ui/online.js:2181",
     "src/ui/players.js:94"
   ],
   "Off the books": [
@@ -4348,13 +4357,13 @@
   "On": [
     "src/game/session.js:468",
     "src/game/session.js:471",
-    "src/ui/menus.js:1237",
-    "src/ui/menus.js:1246",
+    "src/ui/menus.js:1238",
     "src/ui/menus.js:1247",
-    "src/ui/menus.js:1276",
-    "src/ui/menus.js:1296",
-    "src/ui/online.js:1844",
-    "src/ui/online.js:2180"
+    "src/ui/menus.js:1248",
+    "src/ui/menus.js:1277",
+    "src/ui/menus.js:1297",
+    "src/ui/online.js:1845",
+    "src/ui/online.js:2181"
   ],
   "On Earth": [
     "src/ui/connecting.js:43"
@@ -4363,7 +4372,7 @@
     "src/ui/finish-stories.js:31"
   ],
   "On lap 1": [
-    "src/ui/results.js:100"
+    "src/ui/results.js:101"
   ],
   "On my way": [
     "src/content/lobby.js:79"
@@ -4378,7 +4387,7 @@
     "src/ui/play-on-tv.js:48"
   ],
   "On the starting grid": [
-    "src/ui/online.js:1502"
+    "src/ui/online.js:1503"
   ],
   "On-Call": [
     "src/content/handles.js:63"
@@ -4421,13 +4430,13 @@
     "src/content/racer-words.js:132"
   ],
   "One quick burst of speed.": [
-    "src/ui/menus.js:1739"
+    "src/ui/menus.js:1740"
   ],
   "One racer filed a speed boost as capital gains.": [
-    "src/ui/online.js:129"
+    "src/ui/online.js:130"
   ],
   "One racer is waiting. Join them on the grid.": [
-    "src/ui/online.js:1463"
+    "src/ui/online.js:1464"
   ],
   "One starting point": [
     "src/ui/menus.js:56"
@@ -4439,9 +4448,9 @@
   "Online": [
     "src/game/app.js:816",
     "src/ui/menus.js:660",
-    "src/ui/online.js:645",
-    "src/ui/online.js:1418",
-    "src/ui/online.js:2509"
+    "src/ui/online.js:646",
+    "src/ui/online.js:1419",
+    "src/ui/online.js:2510"
   ],
   "Oops. Drop it behind you and whoever drives through it spins out. Blame an intern.": [
     "src/race/items.js:14"
@@ -4459,7 +4468,7 @@
     "src/content/handles.js:17"
   ],
   "Open Settings": [
-    "src/ui/online.js:1714"
+    "src/ui/online.js:1715"
   ],
   "Open house": [
     "src/content/lobby.js:104"
@@ -4472,10 +4481,10 @@
     "src/ui/install.js:267"
   ],
   "Open your own room": [
-    "src/ui/online.js:648"
+    "src/ui/online.js:649"
   ],
   "Open…": [
-    "src/ui/menus.js:1307"
+    "src/ui/menus.js:1308"
   ],
   "Operational Excellence": [
     "src/content/racer-words.js:137",
@@ -4491,9 +4500,9 @@
   "Options": [
     "src/core/input.js:42",
     "src/ui/menus.js:627",
-    "src/ui/menus.js:1055",
-    "src/ui/menus.js:1310",
-    "src/ui/online.js:2511"
+    "src/ui/menus.js:1056",
+    "src/ui/menus.js:1311",
+    "src/ui/online.js:2512"
   ],
   "Or “Open in Safari” or “Open in Chrome”.": [
     "src/ui/install.js:189"
@@ -4586,7 +4595,7 @@
     "src/core/keyboard.js:12"
   ],
   "Pair": [
-    "src/ui/menus.js:1318"
+    "src/ui/menus.js:1319"
   ],
   "Pair a gamepad with": [
     "src/ui/play-on-tv.js:38"
@@ -4600,7 +4609,7 @@
     "src/ui/join.js:43"
   ],
   "Pair another phone as a controller": [
-    "src/ui/menus.js:752"
+    "src/ui/menus.js:753"
   ],
   "Pair phone controller": [
     "src/ui/private.js:743"
@@ -4642,14 +4651,14 @@
   ],
   "Pause": [
     "src/core/input.js:69",
-    "src/ui/menus.js:1666",
-    "src/ui/menus.js:1669",
-    "src/ui/menus.js:1672",
+    "src/ui/menus.js:1667",
+    "src/ui/menus.js:1670",
+    "src/ui/menus.js:1673",
     "src/ui/touch.js:68",
     "src/ui/touch.js:374"
   ],
   "Paused": [
-    "src/ui/menus.js:1052",
+    "src/ui/menus.js:1053",
     "src/ui/private.js:202"
   ],
   "Pausing to reflect.": [
@@ -4666,7 +4675,7 @@
     "src/core/keyboard.js:10"
   ],
   "Personal best": [
-    "src/ui/results.js:89"
+    "src/ui/results.js:90"
   ],
   "Petition to replace the doorbell with a horn.": [
     "src/ui/nearby.js:25"
@@ -4694,14 +4703,14 @@
   "Phone controllers": [
     "src/ui/menus.js:662",
     "src/ui/menus.js:666",
-    "src/ui/menus.js:757",
-    "src/ui/menus.js:1318",
+    "src/ui/menus.js:758",
+    "src/ui/menus.js:1319",
     "src/ui/play-on-tv.js:41",
     "src/ui/play-on-tv.js:154"
   ],
   "Photo finish": [
     "src/content/lobby.js:118",
-    "src/ui/results.js:55"
+    "src/ui/results.js:56"
   ],
   "Pick a box": [
     "src/content/lobby.js:22"
@@ -4710,8 +4719,8 @@
     "src/content/lobby.js:20"
   ],
   "Pick a racer": [
-    "src/ui/online.js:1805",
-    "src/ui/online.js:1806"
+    "src/ui/online.js:1806",
+    "src/ui/online.js:1807"
   ],
   "Pick a rival": [
     "src/content/lobby.js:13"
@@ -4729,8 +4738,8 @@
     "src/ui/private.js:744"
   ],
   "Pick your racer": [
-    "src/ui/menus.js:875",
-    "src/ui/online.js:2144"
+    "src/ui/menus.js:876",
+    "src/ui/online.js:2145"
   ],
   "Picture copied": [
     "src/ui/menus.js:435"
@@ -4802,7 +4811,7 @@
     "src/ui/install.js:343"
   ],
   "Play here": [
-    "src/ui/online.js:1386",
+    "src/ui/online.js:1387",
     "src/ui/play-on-tv.js:29",
     "src/ui/play-on-tv.js:131"
   ],
@@ -4811,20 +4820,20 @@
   ],
   "Play on TV": [
     "src/ui/menus.js:631",
-    "src/ui/menus.js:1266",
-    "src/ui/menus.js:1723",
+    "src/ui/menus.js:1267",
+    "src/ui/menus.js:1724",
     "src/ui/play-on-tv.js:67"
   ],
   "Play on both screens with your usual controls.": [
     "src/ui/play-on-tv.js:130"
   ],
   "Play stats and crash reports help me fix bugs.": [
-    "src/ui/menus.js:1291"
+    "src/ui/menus.js:1292"
   ],
   "Player": [
     "src/game/local-names.js:76",
     "src/platform/pad-lights.js:34",
-    "src/ui/menus.js:731",
+    "src/ui/menus.js:732",
     "src/ui/players.js:28",
     "src/ui/private.js:797"
   ],
@@ -4838,11 +4847,11 @@
     "src/core/server.js:89"
   ],
   "Player {number}": [
-    "src/ui/menus.js:875"
+    "src/ui/menus.js:876"
   ],
   "Players": [
-    "src/ui/menus.js:1032",
-    "src/ui/menus.js:1038",
+    "src/ui/menus.js:1033",
+    "src/ui/menus.js:1039",
     "src/ui/play-on-tv.js:45",
     "src/ui/players.js:18",
     "src/ui/players.js:57",
@@ -4850,7 +4859,7 @@
     "src/ui/private.js:360"
   ],
   "Players on your network can find this room.": [
-    "src/ui/online.js:2197"
+    "src/ui/online.js:2198"
   ],
   "Playing on TV": [
     "src/ui/play-on-tv.js:134"
@@ -4881,16 +4890,16 @@
     "src/content/snark.js:34"
   ],
   "Point your camera at the code on the other screen.": [
-    "src/ui/online.js:1732"
+    "src/ui/online.js:1733"
   ],
   "Point your camera at your friend’s room code.": [
-    "src/ui/online.js:1732"
+    "src/ui/online.js:1733"
   ],
   "Point your phone’s camera at the code.": [
     "src/ui/menus.js:418"
   ],
   "Points": [
-    "src/ui/results.js:94"
+    "src/ui/results.js:95"
   ],
   "Pole Acquisition": [
     "src/content/handles.js:44"
@@ -4925,17 +4934,17 @@
     "src/content/handles.js:62"
   ],
   "Press Select": [
-    "src/ui/menus.js:1768"
+    "src/ui/menus.js:1769"
   ],
   "Press Use Item as the icons spin to stop them early.": [
     "src/content/lobby.js:24"
   ],
   "Press a button to join": [
     "src/ui/join.js:151",
-    "src/ui/menus.js:781"
+    "src/ui/menus.js:782"
   ],
   "Press a button…": [
-    "src/ui/menus.js:1459"
+    "src/ui/menus.js:1460"
   ],
   "Press a driving key or a gamepad button to join.": [
     "src/ui/private.js:479"
@@ -4944,10 +4953,10 @@
     "src/ui/private.js:479"
   ],
   "Press a key, Delete to remove it, or Esc to cancel.": [
-    "src/ui/menus.js:1385"
+    "src/ui/menus.js:1386"
   ],
   "Press a key, or Esc to cancel.": [
-    "src/ui/menus.js:1385"
+    "src/ui/menus.js:1386"
   ],
   "Press any button": [
     "src/ui/menus.js:555"
@@ -4959,16 +4968,16 @@
     "src/ui/menus.js:555"
   ],
   "Press drift at takeoff": [
-    "src/ui/menus.js:1683"
+    "src/ui/menus.js:1684"
   ],
   "Press the item button": [
-    "src/ui/menus.js:1768"
+    "src/ui/menus.js:1769"
   ],
   "Previous Record Holder: You": [
     "src/content/achievements.js:23"
   ],
   "Previous best": [
-    "src/ui/results.js:89"
+    "src/ui/results.js:90"
   ],
   "Price Gouger": [
     "src/content/handles.js:21"
@@ -4982,7 +4991,7 @@
     "src/content/racer-words.js:52"
   ],
   "Privacy policy": [
-    "src/ui/menus.js:1328"
+    "src/ui/menus.js:1329"
   ],
   "Private": [
     "src/content/handles.js:55"
@@ -5018,7 +5027,7 @@
     "src/content/handles.js:47"
   ],
   "Pts": [
-    "src/ui/results.js:94"
+    "src/ui/results.js:95"
   ],
   "Public": [
     "src/content/handles.js:61"
@@ -5028,13 +5037,13 @@
   ],
   "Public race": [
     "src/platform/rooms.js:26",
-    "src/ui/online.js:1449",
-    "src/ui/online.js:1489",
-    "src/ui/online.js:2068"
+    "src/ui/online.js:1450",
+    "src/ui/online.js:1490",
+    "src/ui/online.js:2069"
   ],
   "Public race. At least two players. Your valuation is on the line.": [
-    "src/ui/online.js:1411",
-    "src/ui/online.js:1424"
+    "src/ui/online.js:1412",
+    "src/ui/online.js:1425"
   ],
   "Public races": [
     "src/ui/menus.js:660",
@@ -5048,7 +5057,7 @@
   ],
   "Pull down to brake and hold to reverse": [
     "src/ui/menus.js:167",
-    "src/ui/menus.js:1641"
+    "src/ui/menus.js:1642"
   ],
   "Pump and Dump": [
     "src/content/handles.js:19"
@@ -5079,8 +5088,8 @@
   ],
   "Quick Race": [
     "src/ui/discover.js:28",
-    "src/ui/menus.js:687",
-    "src/ui/menus.js:1614",
+    "src/ui/menus.js:688",
+    "src/ui/menus.js:1615",
     "src/ui/nearby.js:335",
     "src/ui/private.js:27"
   ],
@@ -5095,13 +5104,13 @@
   ],
   "Quit": [
     "src/ui/menus.js:645",
-    "src/ui/menus.js:704"
+    "src/ui/menus.js:705"
   ],
   "Quit the game?": [
-    "src/ui/menus.js:703"
+    "src/ui/menus.js:704"
   ],
   "Quit to menu": [
-    "src/ui/menus.js:1055"
+    "src/ui/menus.js:1056"
   ],
   "Quote Tweet": [
     "src/content/handles.js:29"
@@ -5128,30 +5137,30 @@
     "src/race/items.js:19"
   ],
   "Race": [
-    "src/ui/menus.js:1115",
-    "src/ui/results.js:220"
+    "src/ui/menus.js:1116",
+    "src/ui/results.js:221"
   ],
   "Race again": [
-    "src/ui/menus.js:1094",
-    "src/ui/menus.js:1117"
+    "src/ui/menus.js:1095",
+    "src/ui/menus.js:1118"
   ],
   "Race here": [
     "src/ui/private.js:299"
   ],
   "Race in progress": [
-    "src/ui/online.js:2125"
+    "src/ui/online.js:2126"
   ],
   "Race next": [
-    "src/ui/online.js:2418"
+    "src/ui/online.js:2419"
   ],
   "Race no longer nearby": [
     "src/ui/nearby.js:302"
   ],
   "Race online again whenever you like. You’ll start as a new player.": [
-    "src/ui/menus.js:1345"
+    "src/ui/menus.js:1346"
   ],
   "Race rules": [
-    "src/ui/menus.js:1158",
+    "src/ui/menus.js:1159",
     "src/ui/private-guest.js:89",
     "src/ui/private.js:163"
   ],
@@ -5159,38 +5168,42 @@
     "src/ui/connecting.js:94"
   ],
   "Race stats": [
-    "src/ui/results.js:15",
-    "src/ui/results.js:17",
-    "src/ui/results.js:216"
+    "src/ui/results.js:16",
+    "src/ui/results.js:18",
+    "src/ui/results.js:217"
   ],
   "Race time": [
     "src/ui/hud.js:125"
   ],
   "Race together": [
-    "src/ui/menus.js:1186"
+    "src/ui/menus.js:1187"
   ],
   "Race with": [
     "src/ui/nearby.js:142"
   ],
   "Race with Friends": [
-    "src/ui/online.js:645",
-    "src/ui/online.js:2024"
+    "src/ui/online.js:646",
+    "src/ui/online.js:2025"
+  ],
+  "Race {race} of {total}": [
+    "src/ui/menus.js:682",
+    "src/ui/online.js:1317"
   ],
   "Racer": [
     "src/content/handles.js:68",
     "src/content/handles.js:98",
     "src/ui/private.js:796",
     "src/ui/private.js:849",
-    "src/ui/results.js:96"
+    "src/ui/results.js:97"
   ],
   "Racer name": [
     "src/ui/name-picker.js:68"
   ],
   "Racers are voting": [
-    "src/ui/online.js:1502"
+    "src/ui/online.js:1503"
   ],
   "Races": [
-    "src/ui/menus.js:1787"
+    "src/ui/menus.js:1788"
   ],
   "Racing": [
     "src/content/handles.js:57"
@@ -5214,14 +5227,14 @@
     "src/content/racer-words.js:28"
   ],
   "Random": [
-    "src/ui/online.js:2271",
-    "src/ui/online.js:2340"
+    "src/ui/online.js:2272",
+    "src/ui/online.js:2341"
   ],
   "Random if you don’t pick": [
-    "src/ui/online.js:1817"
+    "src/ui/online.js:1818"
   ],
   "Random!": [
-    "src/ui/online.js:2365"
+    "src/ui/online.js:2366"
   ],
   "Rapid": [
     "src/content/handles.js:57"
@@ -5243,10 +5256,10 @@
     "src/content/racer-words.js:201"
   ],
   "Reading photo…": [
-    "src/ui/online.js:1641"
+    "src/ui/online.js:1642"
   ],
   "Ready": [
-    "src/ui/menus.js:1276"
+    "src/ui/menus.js:1277"
   ],
   "Rear guard": [
     "src/content/lobby.js:32"
@@ -5288,18 +5301,18 @@
     "src/game/app.js:612"
   ],
   "Reconnecting": [
-    "src/ui/online.js:1820"
+    "src/ui/online.js:1821"
   ],
   "Reconnecting…": [
-    "src/ui/online.js:393",
-    "src/ui/online.js:442",
+    "src/ui/online.js:394",
+    "src/ui/online.js:443",
     "src/ui/private.js:423",
     "src/ui/private.js:431",
     "src/ui/private.js:584"
   ],
   "Records": [
     "src/ui/menus.js:627",
-    "src/ui/menus.js:1789"
+    "src/ui/menus.js:1790"
   ],
   "Recruiter": [
     "src/content/handles.js:74"
@@ -5336,10 +5349,10 @@
   ],
   "Remote": [
     "src/content/handles.js:56",
-    "src/ui/menus.js:1690"
+    "src/ui/menus.js:1691"
   ],
   "Remove key": [
-    "src/ui/menus.js:1372"
+    "src/ui/menus.js:1373"
   ],
   "Remove player": [
     "src/ui/private.js:839"
@@ -5354,11 +5367,11 @@
     "src/content/handles.js:37"
   ],
   "Replay cup": [
-    "src/ui/menus.js:1185",
-    "src/ui/menus.js:1186"
+    "src/ui/menus.js:1186",
+    "src/ui/menus.js:1187"
   ],
   "Replay track": [
-    "src/ui/menus.js:1150",
+    "src/ui/menus.js:1151",
     "src/ui/private-guest.js:83"
   ],
   "Reply Guy": [
@@ -5377,12 +5390,12 @@
   ],
   "Rescue": [
     "src/core/input.js:68",
-    "src/ui/menus.js:1666",
-    "src/ui/menus.js:1672"
+    "src/ui/menus.js:1667",
+    "src/ui/menus.js:1673"
   ],
   "Rescue kart": [
-    "src/ui/menus.js:1054",
-    "src/ui/online.js:2510"
+    "src/ui/menus.js:1055",
+    "src/ui/online.js:2511"
   ],
   "Reservoir at 2%.": [
     "src/tracks/datacenter-dash.js:128"
@@ -5391,32 +5404,32 @@
     "src/tracks/datacenter-dash.js:128"
   ],
   "Reset to defaults": [
-    "src/ui/menus.js:1554"
+    "src/ui/menus.js:1555"
   ],
   "Restart race": [
-    "src/ui/menus.js:1055"
+    "src/ui/menus.js:1056"
   ],
   "Restart with everyone": [
-    "src/ui/menus.js:1041"
+    "src/ui/menus.js:1042"
   ],
   "Restarting camera…": [
-    "src/ui/online.js:1731"
+    "src/ui/online.js:1732"
   ],
   "Restore this layout": [
-    "src/ui/menus.js:1416"
+    "src/ui/menus.js:1417"
   ],
   "Results": [
-    "src/ui/results.js:208",
-    "src/ui/results.js:221"
+    "src/ui/results.js:209",
+    "src/ui/results.js:222"
   ],
   "Resume": [
-    "src/ui/menus.js:1051",
     "src/ui/menus.js:1052",
-    "src/ui/online.js:2508",
-    "src/ui/online.js:2509"
+    "src/ui/menus.js:1053",
+    "src/ui/online.js:2509",
+    "src/ui/online.js:2510"
   ],
   "Resume watching": [
-    "src/ui/online.js:2509"
+    "src/ui/online.js:2510"
   ],
   "Retraction on page forty.": [
     "src/content/racer-words.js:213",
@@ -5443,18 +5456,18 @@
     "src/content/racer-words.js:187"
   ],
   "Rich List": [
-    "src/ui/online.js:1413",
-    "src/ui/online.js:2496"
+    "src/ui/online.js:1414",
+    "src/ui/online.js:2497"
   ],
   "Rich List unavailable. The books are cooked.": [
-    "src/ui/online.js:2483"
+    "src/ui/online.js:2484"
   ],
   "Ride the whole strip. It keeps topping you up.": [
     "src/content/lobby.js:15"
   ],
   "Right": [
-    "src/ui/menus.js:1324",
-    "src/ui/menus.js:1649"
+    "src/ui/menus.js:1325",
+    "src/ui/menus.js:1650"
   ],
   "Right Ctrl": [
     "src/core/keyboard.js:12"
@@ -5532,7 +5545,7 @@
   ],
   "Room code": [
     "src/ui/install.js:260",
-    "src/ui/online.js:1561",
+    "src/ui/online.js:1562",
     "src/ui/private.js:749"
   ],
   "Room code pending.": [
@@ -5549,7 +5562,7 @@
     "src/content/handles.js:19"
   ],
   "Rules": [
-    "src/ui/online.js:2201"
+    "src/ui/online.js:2202"
   ],
   "Runaway": [
     "src/content/handles.js:57"
@@ -5616,10 +5629,10 @@
     "src/ui/name-picker.js:228"
   ],
   "Save it for a straight and keep tapping.": [
-    "src/ui/menus.js:1741"
+    "src/ui/menus.js:1742"
   ],
   "Save it to block a shot from behind.": [
-    "src/ui/menus.js:1742"
+    "src/ui/menus.js:1743"
   ],
   "Save one shot to block a Tweet from any side.": [
     "src/content/lobby.js:35"
@@ -5650,11 +5663,11 @@
     "src/content/racer-words.js:33"
   ],
   "Scan a QR code": [
-    "src/ui/online.js:1694",
-    "src/ui/online.js:1714"
+    "src/ui/online.js:1695",
+    "src/ui/online.js:1715"
   ],
   "Scan or enter a code to race or watch.": [
-    "src/ui/online.js:1758"
+    "src/ui/online.js:1759"
   ],
   "Scan the code": [
     "src/ui/join.js:151",
@@ -5664,13 +5677,13 @@
     "src/ui/join.js:151"
   ],
   "Scan their code": [
-    "src/ui/online.js:1984"
+    "src/ui/online.js:1985"
   ],
   "Scan to drive on": [
     "src/ui/private.js:438"
   ],
   "Scan to join as a racer. Up to eight can race.": [
-    "src/ui/online.js:2024"
+    "src/ui/online.js:2025"
   ],
   "Scan to join or watch": [
     "src/ui/private.js:370"
@@ -5682,7 +5695,7 @@
     "src/ui/private.js:370"
   ],
   "Scan with Google": [
-    "src/ui/online.js:1714"
+    "src/ui/online.js:1715"
   ],
   "Scan with your camera or enter the code in Join a race.": [
     "src/ui/join.js:54"
@@ -5704,7 +5717,7 @@
     "src/ui/camera-access.js:33"
   ],
   "Screen · This device": [
-    "src/ui/online.js:1844"
+    "src/ui/online.js:1845"
   ],
   "Scroll down the list if you don’t see it.": [
     "src/ui/install.js:187"
@@ -5725,17 +5738,17 @@
     "src/content/handles.js:58"
   ],
   "See final standings": [
-    "src/ui/menus.js:1093",
-    "src/ui/online.js:2418"
+    "src/ui/menus.js:1094",
+    "src/ui/online.js:2419"
   ],
   "See how to play together on one TV.": [
     "src/ui/play-on-tv.js:127"
   ],
   "See the items": [
-    "src/ui/menus.js:1722"
+    "src/ui/menus.js:1723"
   ],
   "See the race and drive here.": [
-    "src/ui/online.js:1877"
+    "src/ui/online.js:1878"
   ],
   "See your kart here": [
     "src/ui/private-guest.js:51"
@@ -5766,7 +5779,7 @@
   ],
   "Select": [
     "src/ui/driving-guide.js:44",
-    "src/ui/menus.js:1668"
+    "src/ui/menus.js:1669"
   ],
   "Selecting all squares with karts.": [
     "src/game/app.js:49"
@@ -5818,7 +5831,7 @@
     "src/ui/connecting.js:34"
   ],
   "Separating this week’s gains from last week’s excuses.": [
-    "src/ui/online.js:130"
+    "src/ui/online.js:131"
   ],
   "Serial": [
     "src/content/handles.js:54"
@@ -5849,7 +5862,7 @@
     "src/content/achievements.js:22"
   ],
   "Set up": [
-    "src/ui/menus.js:1276"
+    "src/ui/menus.js:1277"
   ],
   "Settings": [
     "src/ui/play-on-tv.js:34"
@@ -5875,11 +5888,11 @@
     "src/ui/menus.js:506"
   ],
   "Share diagnostics": [
-    "src/ui/menus.js:1291"
+    "src/ui/menus.js:1292"
   ],
   "Share link": [
-    "src/ui/online.js:1894",
-    "src/ui/online.js:1917"
+    "src/ui/online.js:1895",
+    "src/ui/online.js:1918"
   ],
   "Share picture": [
     "src/ui/menus.js:496"
@@ -5922,7 +5935,7 @@
   ],
   "Show the QR code bigger": [
     "src/ui/join.js:19",
-    "src/ui/online.js:1920"
+    "src/ui/online.js:1921"
   ],
   "Show your friends’ karts here": [
     "src/ui/private.js:838"
@@ -5934,7 +5947,7 @@
     "src/race/items.js:20"
   ],
   "Shrinks rivals and shakes loose their items.": [
-    "src/ui/menus.js:1748"
+    "src/ui/menus.js:1749"
   ],
   "Shrunk by a crash? Big karts can squash you.": [
     "src/content/lobby.js:42"
@@ -5970,8 +5983,8 @@
     "src/content/lobby.js:88"
   ],
   "Single races": [
-    "src/ui/online.js:139",
-    "src/ui/online.js:2174"
+    "src/ui/online.js:140",
+    "src/ui/online.js:2175"
   ],
   "Singularity Soon": [
     "src/content/handles.js:32"
@@ -5995,13 +6008,13 @@
     "src/content/handles.js:63"
   ],
   "Slide left or right": [
-    "src/ui/menus.js:1640"
+    "src/ui/menus.js:1641"
   ],
   "Slide past the end": [
     "src/ui/driving-guide.js:56"
   ],
   "Slide past the end. Straighten up when sparks fly.": [
-    "src/ui/menus.js:1680"
+    "src/ui/menus.js:1681"
   ],
   "Slide to steer": [
     "src/ui/menus.js:166"
@@ -6076,22 +6089,22 @@
     "src/content/lobby.js:73"
   ],
   "Someone bought the spreadsheet to get on top.": [
-    "src/ui/online.js:122"
+    "src/ui/online.js:123"
   ],
   "Someone put “priceless” in the net worth column.": [
-    "src/ui/online.js:118"
+    "src/ui/online.js:119"
   ],
   "Someone wants to start the week right after their crash.": [
-    "src/ui/online.js:132"
+    "src/ui/online.js:133"
   ],
   "Soonicorn": [
     "src/content/valuation.js:12"
   ],
   "Sorting by net worth. The ethics column is blank.": [
-    "src/ui/online.js:120"
+    "src/ui/online.js:121"
   ],
   "Sound effects": [
-    "src/ui/menus.js:1312"
+    "src/ui/menus.js:1313"
   ],
   "Sound output": [
     "src/ui/phone-rows.js:10",
@@ -6140,10 +6153,10 @@
     "src/content/achievements.js:32"
   ],
   "Spins out nearby rivals and clears shots.": [
-    "src/ui/menus.js:1749"
+    "src/ui/menus.js:1750"
   ],
   "Splashes ink on the screens of racers ahead.": [
-    "src/ui/menus.js:1751"
+    "src/ui/menus.js:1752"
   ],
   "Splatters ink on the screens of everyone ahead of you. Sources say.": [
     "src/race/items.js:23"
@@ -6155,10 +6168,10 @@
     "src/ui/private-guest.js:52"
   ],
   "Split screen here": [
-    "src/ui/online.js:1878"
+    "src/ui/online.js:1879"
   ],
   "Split screen ·": [
-    "src/ui/online.js:1844"
+    "src/ui/online.js:1845"
   ],
   "Square": [
     "src/core/input.js:42"
@@ -6174,8 +6187,8 @@
   ],
   "Start": [
     "src/ui/join.js:111",
-    "src/ui/online.js:1999",
-    "src/ui/online.js:2011"
+    "src/ui/online.js:2000",
+    "src/ui/online.js:2012"
   ],
   "Start a Quick Race and add players.": [
     "src/ui/play-on-tv.js:126"
@@ -6190,16 +6203,16 @@
     "src/content/lobby.js:82"
   ],
   "Starting camera…": [
-    "src/ui/online.js:1731"
+    "src/ui/online.js:1732"
   ],
   "Startup": [
     "src/content/handles.js:66"
   ],
   "Stay for the next race": [
-    "src/ui/results.js:59"
+    "src/ui/results.js:60"
   ],
   "Stay right behind a kart until the boost kicks in, then pull out to pass.": [
-    "src/ui/menus.js:1676"
+    "src/ui/menus.js:1677"
   ],
   "Steal a rival’s item with Insider Trading.": [
     "src/content/achievements.js:30"
@@ -6223,13 +6236,13 @@
   "Steer": [
     "src/ui/driving-guide.js:184",
     "src/ui/driving-guide.js:185",
-    "src/ui/menus.js:1640",
-    "src/ui/menus.js:1665",
-    "src/ui/menus.js:1668",
+    "src/ui/menus.js:1641",
+    "src/ui/menus.js:1666",
+    "src/ui/menus.js:1669",
     "src/ui/private.js:646"
   ],
   "Steer hard into a turn. Straighten up when sparks fly.": [
-    "src/ui/menus.js:1680"
+    "src/ui/menus.js:1681"
   ],
   "Steer here. Watch your kart on": [
     "src/ui/private.js:441"
@@ -6247,11 +6260,11 @@
     "src/ui/driving-guide.js:56"
   ],
   "Steering": [
-    "src/ui/menus.js:1549"
+    "src/ui/menus.js:1550"
   ],
   "Steering assist": [
-    "src/ui/menus.js:1319",
-    "src/ui/menus.js:1320"
+    "src/ui/menus.js:1320",
+    "src/ui/menus.js:1321"
   ],
   "Stepped-Up Basis": [
     "src/content/handles.js:23"
@@ -6298,9 +6311,9 @@
     "src/content/finish-lines.js:19"
   ],
   "Stop watching": [
-    "src/ui/online.js:1486",
-    "src/ui/online.js:2425",
-    "src/ui/online.js:2506"
+    "src/ui/online.js:1487",
+    "src/ui/online.js:2426",
+    "src/ui/online.js:2507"
   ],
   "Straighten up": [
     "src/ui/driving-guide.js:199"
@@ -6325,7 +6338,7 @@
     "src/ui/name-picker.js:43"
   ],
   "Subtracting last week’s yacht from today’s yacht.": [
-    "src/ui/online.js:126"
+    "src/ui/online.js:127"
   ],
   "Subtweet": [
     "src/content/handles.js:29"
@@ -6349,7 +6362,7 @@
     "src/content/racer-words.js:73"
   ],
   "Support": [
-    "src/ui/menus.js:1328"
+    "src/ui/menus.js:1329"
   ],
   "Surge Pricing": [
     "src/content/handles.js:43"
@@ -6418,7 +6431,7 @@
     "src/content/lobby.js:44"
   ],
   "Take over with": [
-    "src/ui/menus.js:859"
+    "src/ui/menus.js:860"
   ],
   "Take the emergency exit to the solar roof.": [
     "src/tracks/apple-park.js:485"
@@ -6452,10 +6465,10 @@
     "src/content/lobby.js:30"
   ],
   "Tap or click Use photo to choose a picture.": [
-    "src/ui/online.js:1689"
+    "src/ui/online.js:1690"
   ],
   "Tap the steering side": [
-    "src/ui/menus.js:1768"
+    "src/ui/menus.js:1769"
   ],
   "Tap to join room {room}": [
     "src/ui/menus.js:554"
@@ -6468,7 +6481,7 @@
   ],
   "Tap to use an item": [
     "src/ui/menus.js:166",
-    "src/ui/menus.js:1640"
+    "src/ui/menus.js:1641"
   ],
   "Tap “Add to Home Screen”": [
     "src/ui/install.js:187"
@@ -6550,7 +6563,7 @@
     "src/content/racer-words.js:59"
   ],
   "That choice is no longer available.": [
-    "src/ui/online.js:602"
+    "src/ui/online.js:603"
   ],
   "That code gets a friend in. Pick a slow one.": [
     "src/content/lobby.js:61"
@@ -6572,10 +6585,10 @@
     "src/content/racer-words.js:173"
   ],
   "That isn’t a controller code.": [
-    "src/ui/online.js:1619"
+    "src/ui/online.js:1620"
   ],
   "That isn’t a room code.": [
-    "src/ui/online.js:1619"
+    "src/ui/online.js:1620"
   ],
   "That key is reserved. Press another key.": [
     "src/core/keyboard.js:52"
@@ -6596,28 +6609,28 @@
     "src/content/finish-lines.js:37"
   ],
   "That room closed for an update.": [
-    "src/ui/online.js:60"
+    "src/ui/online.js:61"
   ],
   "That room has closed": [
-    "src/ui/online.js:64"
+    "src/ui/online.js:65"
   ],
   "That room has closed.": [
-    "src/ui/online.js:49"
+    "src/ui/online.js:50"
   ],
   "That room is full": [
-    "src/ui/online.js:64"
+    "src/ui/online.js:65"
   ],
   "That room is full.": [
-    "src/ui/online.js:62"
+    "src/ui/online.js:63"
   ],
   "That room is on a different version of the game": [
-    "src/ui/online.js:64"
+    "src/ui/online.js:65"
   ],
   "That room is on a different version of the game.": [
-    "src/ui/online.js:62"
+    "src/ui/online.js:63"
   ],
   "That screen is unavailable.": [
-    "src/ui/online.js:602"
+    "src/ui/online.js:603"
   ],
   "That segment has been pulled.": [
     "src/content/racer-words.js:196",
@@ -6691,7 +6704,7 @@
     "src/content/racer-words.js:214"
   ],
   "That’s your own room.": [
-    "src/ui/online.js:1585"
+    "src/ui/online.js:1586"
   ],
   "The ALIGNED lane is under safety review.": [
     "src/tracks/singularity-speedway.js:39"
@@ -6878,13 +6891,13 @@
     "src/content/racer-words.js:186"
   ],
   "The race has already started.": [
-    "src/ui/online.js:608"
+    "src/ui/online.js:609"
   ],
   "The race needs two drivers. You can watch or take a seat.": [
-    "src/ui/online.js:1504"
+    "src/ui/online.js:1505"
   ],
   "The race server is updating. Back in a moment.": [
-    "src/ui/online.js:60"
+    "src/ui/online.js:61"
   ],
   "The rocket is launching. Stand well back.": [
     "src/tracks/mars-colony.js:45"
@@ -6912,7 +6925,7 @@
     "src/content/racer-words.js:21"
   ],
   "The standard": [
-    "src/ui/menus.js:948",
+    "src/ui/menus.js:949",
     "src/ui/players.js:81"
   ],
   "The starting flag is in committee.": [
@@ -6940,7 +6953,7 @@
     "src/tracks/davos.js:67"
   ],
   "The top ten all claim to be self-made. Even the heirs.": [
-    "src/ui/online.js:119"
+    "src/ui/online.js:120"
   ],
   "The trophy syncs across devices.": [
     "src/content/finish-lines.js:5"
@@ -6952,7 +6965,7 @@
     "src/content/finish-lines.js:11"
   ],
   "The vote countdown starts when a second player joins.": [
-    "src/ui/online.js:2127"
+    "src/ui/online.js:2128"
   ],
   "The yacht got the Wi-Fi.": [
     "src/ui/connecting.js:33"
@@ -7007,7 +7020,7 @@
     "src/ui/connecting.js:31"
   ],
   "This device": [
-    "src/ui/online.js:1877",
+    "src/ui/online.js:1878",
     "src/ui/private-guest.js:50",
     "src/ui/private.js:28",
     "src/ui/private.js:358",
@@ -7020,7 +7033,7 @@
     "src/content/finish-lines.js:12"
   ],
   "This is the final race of the cup.": [
-    "src/ui/menus.js:1039"
+    "src/ui/menus.js:1040"
   ],
   "This kart runs on a single drop of fuel. Allegedly.": [
     "src/content/racer-words.js:180",
@@ -7052,7 +7065,7 @@
     "src/ui/camera-access.js:91"
   ],
   "This week": [
-    "src/ui/online.js:2494"
+    "src/ui/online.js:2495"
   ],
   "Those 25 milliseconds cost extra.": [
     "src/content/finish-lines.js:87"
@@ -7073,10 +7086,10 @@
     "src/content/handles.js:29"
   ],
   "Three Subpoenas orbit your kart.": [
-    "src/ui/menus.js:1744"
+    "src/ui/menus.js:1745"
   ],
   "Three boosts to use one at a time.": [
-    "src/ui/menus.js:1740"
+    "src/ui/menus.js:1741"
   ],
   "Three bursts of speed. Burn rate is a lifestyle.": [
     "src/race/items.js:12"
@@ -7104,20 +7117,21 @@
   ],
   "Tilt to steer": [
     "src/ui/menus.js:165",
-    "src/ui/menus.js:1323"
+    "src/ui/menus.js:1324"
   ],
   "Time Trial": [
     "src/ui/challenge.js:42",
-    "src/ui/menus.js:688",
-    "src/ui/menus.js:952",
-    "src/ui/menus.js:1787",
-    "src/ui/results.js:47"
+    "src/ui/menus.js:689",
+    "src/ui/menus.js:953",
+    "src/ui/menus.js:1788",
+    "src/ui/results.js:48"
   ],
-  "Time Trial ·": [
-    "src/ui/results.js:89"
+  "Time Trial · {engine}": [
+    "src/ui/menus.js:981",
+    "src/ui/results.js:90"
   ],
   "Time until the track vote": [
-    "src/ui/online.js:2076"
+    "src/ui/online.js:2077"
   ],
   "Time zones": [
     "src/content/lobby.js:105"
@@ -7143,10 +7157,10 @@
     "src/ui/play-on-tv.js:36"
   ],
   "To fire backward, let off the gas and hold the brake.": [
-    "src/ui/menus.js:1737"
+    "src/ui/menus.js:1738"
   ],
   "To fire backward, pull the left stick back.": [
-    "src/ui/menus.js:1734"
+    "src/ui/menus.js:1735"
   ],
   "To scan, allow the game in System Settings › Privacy & Security › Camera, then quit and reopen it.": [
     "src/ui/camera-access.js:42"
@@ -7191,7 +7205,7 @@
     "src/ui/camera-access.js:38"
   ],
   "To shoot backward, brake and tap the steering side.": [
-    "src/ui/menus.js:1735"
+    "src/ui/menus.js:1736"
   ],
   "To the Moon": [
     "src/content/handles.js:19"
@@ -7231,11 +7245,11 @@
     "src/ui/finish-stories.js:40"
   ],
   "Top tier": [
-    "src/ui/online.js:1406",
-    "src/ui/online.js:2415"
+    "src/ui/online.js:1407",
+    "src/ui/online.js:2416"
   ],
   "Total": [
-    "src/ui/results.js:94"
+    "src/ui/results.js:95"
   ],
   "Total Awareness": [
     "src/content/racer-words.js:176",
@@ -7247,14 +7261,14 @@
   ],
   "Touch": [
     "src/core/input.js:26",
-    "src/ui/menus.js:1690",
+    "src/ui/menus.js:1691",
     "src/ui/private.js:55"
   ],
   "Touch grass": [
     "src/content/lobby.js:97"
   ],
   "Touch steering": [
-    "src/ui/menus.js:1608"
+    "src/ui/menus.js:1609"
   ],
   "Touchpad": [
     "src/core/input.js:41",
@@ -7264,24 +7278,24 @@
     "src/content/handles.js:69"
   ],
   "Track": [
-    "src/ui/menus.js:1782"
+    "src/ui/menus.js:1783"
   ],
   "Track didn’t load. Give it another spin.": [
     "src/game/app.js:1023",
-    "src/ui/online.js:1291"
+    "src/ui/online.js:1292"
   ],
   "Track draw": [
-    "src/ui/online.js:2313"
+    "src/ui/online.js:2314"
   ],
   "Track picks": [
     "src/ui/private-guest.js:133"
   ],
   "Track vote in": [
-    "src/ui/online.js:1521",
-    "src/ui/online.js:2125"
+    "src/ui/online.js:1522",
+    "src/ui/online.js:2126"
   ],
   "Track voting opens now.": [
-    "src/ui/online.js:2126"
+    "src/ui/online.js:2127"
   ],
   "Trader": [
     "src/content/handles.js:70"
@@ -7300,17 +7314,17 @@
     "src/content/lobby.js:18"
   ],
   "Trick off ramps": [
-    "src/ui/menus.js:1684"
+    "src/ui/menus.js:1685"
   ],
   "Tricks": [
-    "src/ui/menus.js:1271",
-    "src/ui/menus.js:1668"
+    "src/ui/menus.js:1272",
+    "src/ui/menus.js:1669"
   ],
   "Trigger a Bailout before a jump to fly across.": [
     "src/content/lobby.js:49"
   ],
   "Triggers give you gradual acceleration and braking when set as pedals.": [
-    "src/ui/menus.js:1448"
+    "src/ui/menus.js:1449"
   ],
   "Trillionaire": [
     "src/content/valuation.js:19"
@@ -7341,16 +7355,16 @@
   "Try again": [
     "index.html:178",
     "src/ui/menus.js:435",
-    "src/ui/menus.js:993",
-    "src/ui/menus.js:1117",
-    "src/ui/menus.js:1349",
-    "src/ui/online.js:647",
-    "src/ui/online.js:1374",
-    "src/ui/online.js:1901",
-    "src/ui/online.js:1906",
-    "src/ui/online.js:1916",
-    "src/ui/online.js:1944",
-    "src/ui/online.js:2482",
+    "src/ui/menus.js:994",
+    "src/ui/menus.js:1118",
+    "src/ui/menus.js:1350",
+    "src/ui/online.js:648",
+    "src/ui/online.js:1375",
+    "src/ui/online.js:1902",
+    "src/ui/online.js:1907",
+    "src/ui/online.js:1917",
+    "src/ui/online.js:1945",
+    "src/ui/online.js:2483",
     "src/ui/private.js:327",
     "index.html:167"
   ],
@@ -7385,10 +7399,10 @@
     "src/content/lobby.js:7"
   ],
   "Turn on": [
-    "src/ui/menus.js:1067"
+    "src/ui/menus.js:1068"
   ],
   "Turn untouchable and steal a rival’s item.": [
-    "src/ui/menus.js:1752"
+    "src/ui/menus.js:1753"
   ],
   "Turn untouchable and steal a rival’s item. Perfectly legal if you are in Congress.": [
     "src/race/items.js:24"
@@ -7413,10 +7427,10 @@
     "src/content/handles.js:67"
   ],
   "Type the code": [
-    "src/ui/online.js:1714"
+    "src/ui/online.js:1715"
   ],
   "Type their code": [
-    "src/ui/online.js:1987"
+    "src/ui/online.js:1988"
   ],
   "Typing…": [
     "src/content/lobby.js:70"
@@ -7426,7 +7440,7 @@
   ],
   "Ultra": [
     "src/content/handles.js:62",
-    "src/ui/menus.js:1314"
+    "src/ui/menus.js:1315"
   ],
   "Unexpected downtime!": [
     "src/content/racer-words.js:79",
@@ -7456,7 +7470,7 @@
     "src/content/handles.js:16"
   ],
   "Unlimited boosts for a few seconds.": [
-    "src/ui/menus.js:1741"
+    "src/ui/menus.js:1742"
   ],
   "Unlimited boosts for a few seconds. Keep tapping. There is no plan.": [
     "src/race/items.js:13"
@@ -7491,12 +7505,12 @@
     "src/tracks/bliss-hills.js:96"
   ],
   "Updating the game": [
-    "src/ui/online.js:1395"
+    "src/ui/online.js:1396"
   ],
   "Updating the game…": [
     "src/game/app.js:819",
     "src/game/app.js:850",
-    "src/ui/online.js:705"
+    "src/ui/online.js:706"
   ],
   "Use": [
     "src/ui/play-on-tv.js:121"
@@ -7521,13 +7535,13 @@
     "src/content/lobby.js:41"
   ],
   "Use it before a tricky jump to fly over the gap.": [
-    "src/ui/menus.js:1753"
+    "src/ui/menus.js:1754"
   ],
   "Use it just after the pack hits the boxes.": [
-    "src/ui/menus.js:1748"
+    "src/ui/menus.js:1749"
   ],
   "Use it just before a tight turn.": [
-    "src/ui/menus.js:1751"
+    "src/ui/menus.js:1752"
   ],
   "Use it near the back. Autopilot lasts longer there.": [
     "src/content/lobby.js:48"
@@ -7536,16 +7550,16 @@
     "src/core/input.js:66",
     "src/core/keyboard.js:6",
     "src/ui/driving-guide.js:196",
-    "src/ui/menus.js:1665",
-    "src/ui/menus.js:1668",
+    "src/ui/menus.js:1666",
+    "src/ui/menus.js:1669",
     "src/ui/private.js:646",
     "src/ui/touch.js:80"
   ],
   "Use photo": [
-    "src/ui/online.js:1699"
+    "src/ui/online.js:1700"
   ],
   "Use this device as a controller.": [
-    "src/ui/online.js:1882"
+    "src/ui/online.js:1883"
   ],
   "Use your item before the next box to get another.": [
     "src/content/lobby.js:23"
@@ -7586,7 +7600,7 @@
     "src/content/handles.js:58"
   ],
   "Versions on different laps": [
-    "src/ui/online.js:1392"
+    "src/ui/online.js:1393"
   ],
   "Vesting Cliff": [
     "src/content/handles.js:18"
@@ -7595,7 +7609,7 @@
     "src/content/handles.js:50"
   ],
   "Vibration": [
-    "src/ui/menus.js:1259"
+    "src/ui/menus.js:1260"
   ],
   "View": [
     "src/core/input.js:41",
@@ -7622,10 +7636,10 @@
     "src/content/handles.js:73"
   ],
   "Vote ends in": [
-    "src/ui/online.js:1521"
+    "src/ui/online.js:1522"
   ],
   "Vote for a track": [
-    "src/ui/online.js:2248"
+    "src/ui/online.js:2249"
   ],
   "WE TAKE THIS VERY SERIOUSLY!": [
     "src/race/items.js:21"
@@ -7643,7 +7657,7 @@
     "src/ui/hud.js:289"
   ],
   "Wait for a clear shot. Walls stop it cold.": [
-    "src/ui/menus.js:1745"
+    "src/ui/menus.js:1746"
   ],
   "Wait for the pack to grab items before you steal.": [
     "src/content/lobby.js:46"
@@ -7655,29 +7669,29 @@
     "src/content/finish-lines.js:6"
   ],
   "Waiting": [
-    "src/ui/menus.js:781"
+    "src/ui/menus.js:782"
   ],
   "Waiting for a rival": [
-    "src/ui/online.js:1521",
-    "src/ui/online.js:2125"
+    "src/ui/online.js:1522",
+    "src/ui/online.js:2126"
   ],
   "Waiting for approval": [
     "src/ui/nearby.js:340"
   ],
   "Waiting for everyone to pick a racer": [
-    "src/ui/online.js:2011"
+    "src/ui/online.js:2012"
   ],
   "Waiting for friends to join.": [
-    "src/ui/online.js:2014"
+    "src/ui/online.js:2015"
   ],
   "Waiting for racers": [
-    "src/ui/online.js:1502"
+    "src/ui/online.js:1503"
   ],
   "Waiting for the others": [
-    "src/ui/online.js:2437"
+    "src/ui/online.js:2438"
   ],
   "Waiting for the room to reconnect.": [
-    "src/ui/online.js:1238"
+    "src/ui/online.js:1239"
   ],
   "Wall coming up? A glancing hit costs less speed.": [
     "src/content/lobby.js:19"
@@ -7705,43 +7719,43 @@
     "src/ui/nearby.js:142"
   ],
   "Watch a friend’s room or join the queue to race.": [
-    "src/ui/online.js:1464"
+    "src/ui/online.js:1465"
   ],
   "Watch a race": [
-    "src/ui/online.js:1413",
-    "src/ui/online.js:1444"
+    "src/ui/online.js:1414",
+    "src/ui/online.js:1445"
   ],
   "Watch an ad to finish the lap.": [
     "src/content/finish-lines.js:81"
   ],
   "Watch friends": [
-    "src/ui/online.js:1438",
-    "src/ui/online.js:1758"
+    "src/ui/online.js:1439",
+    "src/ui/online.js:1759"
   ],
   "Watch instead": [
-    "src/ui/online.js:647",
+    "src/ui/online.js:648",
     "src/ui/private.js:836"
   ],
   "Watch live": [
-    "src/ui/online.js:1436"
+    "src/ui/online.js:1437"
   ],
   "Watch next race": [
     "src/ui/private.js:381"
   ],
   "Watch only": [
-    "src/ui/online.js:1991",
-    "src/ui/online.js:2031",
+    "src/ui/online.js:1992",
+    "src/ui/online.js:2032",
     "src/ui/private.js:307",
     "src/ui/private.js:381"
   ],
   "Watch the race here.": [
-    "src/ui/menus.js:752"
+    "src/ui/menus.js:753"
   ],
   "Watch the race on TV. Steer and use items here.": [
     "src/ui/play-on-tv.js:121"
   ],
   "Watch the race on another screen.": [
-    "src/ui/menus.js:751"
+    "src/ui/menus.js:752"
   ],
   "Watch the racer ahead": [
     "src/ui/watch.js:17"
@@ -7750,13 +7764,13 @@
     "src/ui/watch.js:17"
   ],
   "Watching": [
-    "src/ui/online.js:1489",
-    "src/ui/results.js:59",
+    "src/ui/online.js:1490",
+    "src/ui/results.js:60",
     "src/ui/watch.js:17",
     "src/ui/watch.js:52"
   ],
   "Watching · Racing next if a spot opens": [
-    "src/ui/online.js:1322"
+    "src/ui/online.js:1323"
   ],
   "We Are Family": [
     "src/content/handles.js:17"
@@ -7899,13 +7913,13 @@
     "src/content/racer-words.js:161"
   ],
   "Where will you race?": [
-    "src/ui/online.js:1852"
+    "src/ui/online.js:1853"
   ],
   "Which son is this again?": [
     "src/content/finish-lines.js:58"
   ],
   "Which track?": [
-    "src/ui/online.js:2366"
+    "src/ui/online.js:2367"
   ],
   "While invincible, bump a rival to spin them out.": [
     "src/content/lobby.js:50"
@@ -7914,7 +7928,7 @@
     "src/content/handles.js:20"
   ],
   "Who can join": [
-    "src/ui/online.js:2205"
+    "src/ui/online.js:2206"
   ],
   "Who funded that guy?": [
     "src/content/finish-lines.js:15"
@@ -7965,7 +7979,7 @@
   "Winning margin": [
     "src/ui/finish-stories.js:34",
     "src/ui/finish-stories.js:42",
-    "src/ui/results.js:63"
+    "src/ui/results.js:64"
   ],
   "Wired": [
     "src/content/handles.js:63"
@@ -8044,21 +8058,21 @@
     "src/game/session.js:210",
     "src/game/who.js:26",
     "src/ui/connecting.js:93",
-    "src/ui/menus.js:731",
-    "src/ui/online.js:1965",
+    "src/ui/menus.js:732",
+    "src/ui/online.js:1966",
     "src/ui/private-guest.js:67",
     "src/ui/private-guest.js:152",
     "src/ui/private-guest.js:153",
     "src/ui/private.js:24",
     "src/ui/private.js:120",
     "src/ui/private.js:797",
-    "src/ui/results.js:54",
-    "src/ui/results.js:204",
+    "src/ui/results.js:55",
+    "src/ui/results.js:205",
     "src/ui/watch.js:53",
     "src/ui/watch.js:69"
   ],
   "You always drive your own kart.": [
-    "src/ui/online.js:1852"
+    "src/ui/online.js:1853"
   ],
   "You can buy the track. You still have to knock.": [
     "src/ui/nearby.js:24"
@@ -8077,7 +8091,7 @@
     "src/content/racer-words.js:84"
   ],
   "You haven’t picked yet.": [
-    "src/ui/online.js:2293"
+    "src/ui/online.js:2294"
   ],
   "You owe me for seven rearview mirrors.": [
     "src/content/finish-lines.js:38"
@@ -8097,7 +8111,7 @@
     "src/content/lobby.js:75"
   ],
   "You win!": [
-    "src/ui/results.js:41"
+    "src/ui/results.js:42"
   ],
   "You wrote the rules. Then you broke them.": [
     "src/content/valuation.js:16"
@@ -8150,7 +8164,7 @@
     "src/ui/nearby.js:21"
   ],
   "Your kart is on autopilot.": [
-    "src/ui/online.js:2509"
+    "src/ui/online.js:2510"
   ],
   "Your map shows the item every rival is holding. What you do with that is your business.": [
     "src/content/racer-words.js:176",
@@ -8166,16 +8180,16 @@
   "Your name": [
     "src/ui/controller-name.js:10",
     "src/ui/controller-name.js:11",
-    "src/ui/menus.js:731",
+    "src/ui/menus.js:732",
     "src/ui/private.js:797",
     "src/ui/room-name.js:21",
     "src/ui/room-name.js:133"
   ],
   "Your online data is deleted": [
-    "src/ui/menus.js:1344"
+    "src/ui/menus.js:1345"
   ],
   "Your online name, valuation, shared results, and diagnostics will be gone for good. Trophies and best times stay on this device.": [
-    "src/ui/menus.js:1336"
+    "src/ui/menus.js:1337"
   ],
   "Your orange drift boost arrives early, but the package is smaller.": [
     "src/content/racer-words.js:59",
@@ -8207,13 +8221,13 @@
     "src/content/lobby.js:111"
   ],
   "Your valuation": [
-    "src/ui/online.js:2410"
+    "src/ui/online.js:2411"
   ],
   "Your world ran into a problem and needs to restart.": [
     "src/tracks/bliss-hills.js:96"
   ],
   "You’ll watch as soon as the race begins.": [
-    "src/ui/online.js:1504"
+    "src/ui/online.js:1505"
   ],
   "You’re fired!": [
     "src/content/racer-words.js:120",
@@ -8233,19 +8247,19 @@
     "src/content/finish-lines.js:33"
   ],
   "You’re in the next race.": [
-    "src/ui/online.js:2126"
+    "src/ui/online.js:2127"
   ],
   "You’re on mute.": [
     "src/content/finish-lines.js:5"
   ],
   "You’re playing on another device": [
-    "src/ui/online.js:1386"
+    "src/ui/online.js:1387"
   ],
   "You’re playing on another device.": [
-    "src/ui/online.js:492"
+    "src/ui/online.js:493"
   ],
   "You’re racing next": [
-    "src/ui/online.js:61"
+    "src/ui/online.js:62"
   ],
   "You’re right. I did lose. Great catch.": [
     "src/content/finish-lines.js:25"
@@ -8254,7 +8268,7 @@
     "src/content/racer-words.js:136"
   ],
   "You’re the only player online.": [
-    "src/ui/online.js:105"
+    "src/ui/online.js:106"
   ],
   "ZL": [
     "src/core/input.js:44"
@@ -8319,7 +8333,7 @@
   ],
   "b": [
     "src/ui/nearby.js:135",
-    "src/ui/online.js:1796"
+    "src/ui/online.js:1797"
   ],
   "boostT": [
     "src/net/netrace.js:52"
@@ -8345,6 +8359,9 @@
   ],
   "departure moved to THE YEAR AFTER. Dust storm inbound.": [
     "src/tracks/mars-colony.js:45"
+  ],
+  "en": [
+    "src/ui/menus.js:683"
   ],
   "en-US": [
     "src/ui/private-guest.js:13"
@@ -8453,7 +8470,7 @@
   ],
   "small": [
     "src/ui/nearby.js:135",
-    "src/ui/online.js:1796"
+    "src/ui/online.js:1797"
   ],
   "squashT": [
     "src/net/codec.js:37",
@@ -8477,7 +8494,7 @@
     "src/ui/phone-rows.js:9"
   ],
   "the App Store": [
-    "src/ui/online.js:59"
+    "src/ui/online.js:60"
   ],
   "trialBest": [
     "src/content/snark.js:126"
@@ -8594,6 +8611,9 @@
   "{name} ties a personal best at {track} to the millisecond. The ghost demands a recount.": [
     "src/content/snark.js:88"
   ],
+  "{name} wants to race you": [
+    "src/ui/online.js:1900"
+  ],
   "{name} wins the {cup}. Rivals reportedly \"exploring options.\"": [
     "src/content/snark.js:101"
   ],
@@ -8605,6 +8625,9 @@
   ],
   "{name} wins {track}. The trophy is now a platform.": [
     "src/content/snark.js:20"
+  ],
+  "{name} wins!": [
+    "src/ui/results.js:42"
   ],
   "{name} wins. Everyone else pivots to AI.": [
     "src/content/snark.js:16"
@@ -8638,6 +8661,9 @@
   ],
   "{name} {place}. The board is \"monitoring the situation.\"": [
     "src/content/snark.js:39"
+  ],
+  "{rank} place": [
+    "src/ui/results.js:42"
   ],
   "· Boost as it dives.": [
     "src/game/session.js:343"

@@ -26,6 +26,7 @@ export function compile(root, out, edition = '', report = false) {
       const data = read('locales/' + tag + '/' + name);
       for (const [key, target] of Object.entries(data)) {
         if (!validEntry(key, target)) throw Error(tag + '/' + name + ' invalid translation: ' + key);
+        if (name === 'links.json' && !game.has(key)) continue;
         if (omit.has(key) || !all.has(key)) continue;
         if (Object.hasOwn(web, key) && JSON.stringify(web[key]) !== JSON.stringify(target))
           throw Error(tag + '/' + name + ' conflicts with another batch: ' + key);

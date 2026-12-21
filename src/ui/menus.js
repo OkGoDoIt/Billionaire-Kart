@@ -679,7 +679,8 @@ export class Menus {
     A.checkOnline().then(onState);
     // a cup that was under way when the game was closed, or left for the menu
     const kept = keptCup(), now = cupNow(kept), again = now && this.btn('Continue cup', () => A.continueCup(), { cls: 'big cup-on', def: true, icon: h('img', { src: kept.cup.emblem, alt: '' }),
-      sub: [now.title, now.over ? 'Final standings' : `Race ${now.race} of ${now.races}`, now.place && !now.over && `${now.place}${ordinalSuffix(now.place)}`].filter(Boolean).join(' · ') });
+      sub: [translate(now.title), now.over ? translate('Final standings') : translate('Race {race} of {total}', { race: now.race, total: now.races }),
+        now.place && !now.over && (locale === 'en' ? `${now.place}${ordinalSuffix(now.place)}` : now.place)].filter(Boolean).join(' · ') });
     const el = h('div', {},
       h('div', { class: 'logo small' }, h('div', { class: 'logo-top' }, 'BILLIONAIRE'), h('div', { class: 'logo-main' }, ...'KART'.split('').map((c, i) => h('span', { style: `--i:${i}` }, c)))),
       h('nav', { class: 'main-nav' + (again ? ' has-cup' : '') }, again,
@@ -977,7 +978,7 @@ export class Menus {
   s_tracks({ pin = false } = {}) {
     const A = this.app, flow = A.flow, cc = flow.cc || A.save.data.last.cc;
     // Best times belong with the caption, leaving the entire image visible.
-    const head = this.header(pin ? 'Add to Home Screen' : flow.mode === 'timetrial' ? `Time Trial · ${CLASSES[cc].label}` : 'Choose a track', '\u00a0'), sub = head.querySelector('p');
+    const head = this.header(pin ? 'Add to Home Screen' : flow.mode === 'timetrial' ? translate('Time Trial · {engine}', { engine: CLASSES[cc].label }) : 'Choose a track', '\u00a0'), sub = head.querySelector('p');
     const choose = async t => {
       if (!pin) {
         A.save.data.last.track = t.id; A.save.write();
@@ -996,7 +997,7 @@ export class Menus {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
       const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => choose(t) },
         h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0])),
-        h('div', { class: 'track-caption' }, h('h2', {}, t.name), best?.race && h('em', { class: 'track-best' }, `Best ${fmtTime(best.race)}`)));
+        h('div', { class: 'track-caption' }, h('h2', {}, t.name), best?.race && h('em', { class: 'track-best' }, translate('Best {time}', { time: fmtTime(best.race) }))));
       card.addEventListener('menufocus', () => { sub.textContent = t.tagline || '\u00a0'; });
       return card;
     });

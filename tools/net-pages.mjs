@@ -9,6 +9,7 @@
 
    Usage: node tools/net-check.mjs --pages [--only guest-reload,host-reload,guest-hidden,host-hidden,host-stall,guest-cut,host-cut,lone-reload,left-reload,unseen-reload]
             [--hidden 13] [--port 5211] [--out dir] [--site dir] [--server dir] [--report]
+     --languages        use a Spanish host and a Traditional Chinese guest. Also accepts --only languages
      --hidden           seconds out of sight
      --site, --server   another checkout to take the game, or the (built) server, from: an older copy of either must
                         still work with this one
@@ -40,7 +41,8 @@ process.on('exit', () => { try { server?.kill('SIGKILL'); } catch { /* gone */ }
 /* ---------- pages ---------- */
 const VIEW = { width: 720, height: 405 };
 async function player(name) {
-  const ctx = await browser.newContext({ viewport: VIEW, serviceWorkers: 'block' }), page = await ctx.newPage();
+  const locale = opt.languages || only?.includes('languages') ? name === 'host' ? 'es-MX' : 'zh-TW' : 'en-US';
+  const ctx = await browser.newContext({ locale, viewport: VIEW, serviceWorkers: 'block' }), page = await ctx.newPage();
   await ctx.addInitScript(() => {
     Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] });
     let hidden = false; const held = [], raf = window.requestAnimationFrame.bind(window);
@@ -247,6 +249,18 @@ try {
   catch { browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] }); }
   const pages = [await player('host'), await player('guest')];
   for (const p of pages) await online(p);
+  if (opt.languages || only?.includes('languages')) {
+    await race(pages);
+    const [a,b] = await Promise.all(pages.map(p => p.evaluate(async () => {
+      const { t, locale } = await import('/src/i18n/index.js');
+      const { room } = BK.app.online;
+      return { locale, sign:t('MOVE FAST. BREAK LAWS.'), code:room.code, track:BK.app.session.def.id,
+        grid:BK.app.session.race.karts.map(k => k.racer.id), version:(await import('/src/core/version.js')).raceVersion() };
+    })));
+    ok(a.locale === 'es' && b.locale === 'zh-Hant' && a.sign !== b.sign, 'Spanish and Traditional Chinese signs in one race');
+    ok(a.code === b.code && a.track === 'silicon-valley' && b.track === a.track && JSON.stringify(a.grid) === JSON.stringify(b.grid), 'same room, track and starting grid after 18 seconds');
+    ok(a.version === b.version && a.version !== 'mixed' && (!opt.site || a.version.length === 14), 'both clients loaded matching race revisions');
+  }
   for (const name of Object.keys(CASES)) if (!only || only.includes(name)) await run(name, pages);
   for (const name of Object.keys(LONE)) if (!only || only.includes(name)) await runLone(name, pages);
 } catch (e) { fails++; console.error(`FAIL  ${e.stack || e}`); }

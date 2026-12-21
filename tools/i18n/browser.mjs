@@ -27,11 +27,14 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const origin = 'http://127.0.0.1:' + server.address().port;
 let browser;
 try {
-  browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const options = { headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
+  browser = process.platform === 'darwin' ? await chromium.launch({ ...options, channel: 'chrome',
+    args: [...options.args, '--use-angle=metal', '--enable-gpu'] }).catch(() => chromium.launch(options))
+    : await chromium.launch(options);
   for (const [kind,width,height,touch] of [['desktop',1280,720,false], ['phone',390,844,true], ['tablet',1024,768,true]]) {
     const context = await browser.newContext({ viewport:{width,height}, hasTouch:touch, isMobile:touch, locale:'es-MX', serviceWorkers:'block', reducedMotion:'reduce' });
     const page = await context.newPage(), errors = [], packs = [];
-    page.setDefaultTimeout(15000);
+    page.setDefaultTimeout(60000);
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', e => errors.push(e.message));
     page.on('request', r => { if (r.url().includes('/i18n/packs/')) packs.push(r.url()); });

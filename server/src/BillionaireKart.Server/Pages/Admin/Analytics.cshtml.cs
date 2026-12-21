@@ -19,7 +19,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
 {
     /// <summary>The page's sections. Each looks at the same slice; the address's <c>view</c> says which is open.</summary>
     public static readonly (string Key, string Label)[] Views =
-        [("", "Overview"), ("people", "People"), ("journeys", "Journeys"), ("network", "Network"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("devices", "Devices"), ("health", "Health")];
+        [("", "Overview"), ("testflight", "TestFlight"), ("people", "People"), ("journeys", "Journeys"), ("network", "Network"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("devices", "Devices"), ("health", "Health")];
     public string View { get; private set; } = "";
 
     public static readonly (int Days, string Label)[] Ranges = [(1, "24 hours"), (7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "1 year")];
@@ -67,7 +67,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
         View = Views.Any(v => v.Key == view) ? view! : "";
         Days = Ranges.Any(r => r.Days == days) ? days : 30;
         foreach (var d in Dimension.All)
-            if (Request.Query.TryGetValue(d.Key, out var v) && v.Count > 0 && v[0] is { Length: <= Dimension.MaxValue } value) Filters[d.Key] = value;
+            if (View != "testflight" && Request.Query.TryGetValue(d.Key, out var v) && v.Count > 0 && v[0] is { Length: <= Dimension.MaxValue } value) Filters[d.Key] = value;
         By = Open.FirstOrDefault(d => d.Key == by) ?? Open.FirstOrDefault(d => d.Key != "track") ?? Open.First();
         Sort = sort is "people" or "visits" or "finished" or "quit" or "place" or "time" or "fps" ? sort : "";
 
@@ -79,6 +79,13 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     public async Task OnGetAsync(int days = 30, string? by = null, string? sort = null, string? view = null)
     {
         ReadState(days, by, sort, view);
+        if (View is "" or "testflight")
+            Beta = await db.TestFlightSnapshots.AsNoTracking().OrderByDescending(s => s.CheckedAt).FirstOrDefaultAsync();
+        if (View == "testflight")
+        {
+            BetaTrend = await LoadTestFlight();
+            return;
+        }
         await SamePerson.RefreshAsync(db);
         var before = Slice.Over(Slice.From.AddDays(-Days), Slice.From);
         Earlier = before;
@@ -212,7 +219,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     {
         var q = new List<KeyValuePair<string, string?>> { new("days", (days ?? Days).ToString(CultureInfo.InvariantCulture)) };
         if ((view ?? View) is { Length: > 0 } section) q.Add(new("view", section));
-        if (!clear) foreach (var (k, v) in Filters.OrderBy(f => f.Key)) if (k != remove && k != add?.Key) q.Add(new(k, v));
+        if (!clear && view != "testflight") foreach (var (k, v) in Filters.OrderBy(f => f.Key)) if (k != remove && k != add?.Key) q.Add(new(k, v));
         if (add is { } a) q.Add(new(a.Key, a.Value));
         // the cut and its order belong to the overview's table; the other sections' addresses stay short
         if ((view ?? View).Length == 0 || by != null)

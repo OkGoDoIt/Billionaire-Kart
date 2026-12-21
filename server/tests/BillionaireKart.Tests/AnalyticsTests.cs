@@ -31,6 +31,42 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task TestFlight_keeps_the_latest_external_counts_and_leaves_gaps_for_missed_checks()
+    {
+        const string url = "/admin/analytics?view=testflight&days=1&device=phone";
+        Assert.Equal(HttpStatusCode.Redirect, (await app.Http().GetAsync(url)).StatusCode);
+        var admin = await app.Admin;
+        Assert.Contains("No TestFlight data", await admin.GetStringAsync(url));
+        var hour = new DateTimeOffset(DateTimeOffset.UtcNow.UtcTicks / TimeSpan.TicksPerHour * TimeSpan.TicksPerHour, TimeSpan.Zero);
+        var latest = new TestFlightSnapshot { CheckedAt = hour, SignedUp = 9998, Pending = 2, Installed = 8000, LinkEnabled = true, ViaLink = 7500 };
+        await Db(async db =>
+        {
+            db.TestFlightSnapshots.AddRange(
+                new() { CheckedAt = hour.AddDays(-2), SignedUp = 100 },
+                new() { CheckedAt = hour.AddHours(-2), SignedUp = 9000 },
+                new() { CheckedAt = hour.AddHours(-2).AddMinutes(15), SignedUp = 9500, Installed = 7000 },
+                latest);
+            return await db.SaveChangesAsync();
+        });
+        try
+        {
+            var page = await admin.GetStringAsync(url);
+            Assert.Contains("[9500,null,9998]", page);
+            Assert.Contains("[7000,null,8000]", page);
+            Assert.DoesNotContain("device=phone", page);
+            Assert.Contains("Beta full", await admin.GetStringAsync("/admin/analytics"));
+            Assert.Equal(0, latest.Remaining);
+            latest.Pending = 0;
+            latest.LinkLimit = 7501;
+            Assert.Equal(1, latest.Remaining);
+            Assert.True(latest.Low);
+            latest.LinkLimit = 7000;
+            Assert.Equal(0, latest.Remaining);
+        }
+        finally { await Db(db => db.TestFlightSnapshots.ExecuteDeleteAsync()); }
+    }
+
+    [Fact]
     public async Task Race_interruptions_include_recovered_sockets_and_stay_separate_from_failed_connections()
     {
         await app.UseSettings();

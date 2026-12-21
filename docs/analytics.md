@@ -308,3 +308,18 @@ The admin's suggested person matches exclude device observations from native app
 ## Limits
 
 All three are settings in `/admin/settings` under Analytics: how long visits are kept (730 days), how many events one visit may store (5,000), and how many reports one network address may send in 10 minutes (1,200). A report is at most 64 KB and 100 events.
+
+## TestFlight
+
+[Analytics → TestFlight](https://billionaire-kart.okgodoit.com/admin/analytics?view=testflight) uses App Store Connect, independently of game visits and their filters. The chart takes the latest count in each UTC interval. Gaps mean the Mac missed a check. There is no history before the first observation.
+
+- **Signed up** counts external testers in Apple’s `ACCEPTED` or `INSTALLED` state. **Installed** counts testers with an installed build, once across devices and updates. Both numbers can fall when someone leaves.
+- Each app tester counts once, including people in multiple groups. Exclude internal-only and revoked testers. Reserve room for pending invitations, including assigned testers waiting for an invitation.
+- [Apple’s limit](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers) is 10,000 external testers shared by iOS and macOS. Available spots use the tighter of the app cap and the Friends public link limit. Link counts use current group members with the public link invitation type. Apple’s separate 30-day acceptance report can differ.
+- Overview warns at 10% remaining, when the link is disabled, or after six hours without an update. Check the group in App Store Connect before removing a full link from any listings. The collector never changes the link.
+
+### Hourly checks
+
+On the Mac with the uploader’s `~/.appstoreconnect` configuration, current Node, and the same SSH access as `ops/deploy.sh`, run `ops/install-testflight-counts.sh` after deploying the migration. Run it again when either script changes. It installs a per-user launch agent independent of the checkout. Checks run on login and hourly while awake. The Apple key stays on the Mac. Only the aggregate row goes to Postgres over SSH, as the app’s database user. A failed delivery is retried from `~/.appstoreconnect/kart-counts/` on the next successful check. An incomplete Apple response leaves the last good count in place.
+
+Run `node apps/apple/scripts/testflight-counts.mjs` for a current count, or add `--sync` to record it. Check `~/Library/Logs/com.okgodoit.billionaire-kart.testflight.log` for failures. To stop collection, run `launchctl bootout "gui/$(id -u)/com.okgodoit.billionaire-kart.testflight"` and remove `~/Library/LaunchAgents/com.okgodoit.billionaire-kart.testflight.plist`.

@@ -1,3 +1,5 @@
 # The newest desktop app
 
 `mac.json`, `windows.json`, and `linux.json` tell the downloaded apps that there is a newer one (`apps/desktop/app-update.js`). Each is made by the script that makes the release, and is put here once its files can be downloaded. No file here means that nothing has been released for that system.
+
+The [Mac publisher](../ops/mac/README.md) serves the [Mac guide](mac/index.html) and `/download/mac.json` separately. It builds from the deployed main revision on the designated Mac. The updater uses the ZIP. Players get the notarized DMG. Keep the live feed and archives out of Git. See the [Mac release checklist](../docs/native/mac-download.md).

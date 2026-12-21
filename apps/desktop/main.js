@@ -204,7 +204,8 @@ function ready() {
       const r = require('./linux-entry').installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON, hidden: pkg.store === 'steam' });
       if (r !== true) log('desktop entry not written:', r);
     }
-    if (!process.windowsStore && !app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
+    // macOS registers Info.plist's scheme. Leave the player's chosen handler (including TestFlight) alone.
+    if (process.platform !== 'darwin' && !process.windowsStore && !app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
   }
   app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 

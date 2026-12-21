@@ -82,8 +82,10 @@ fi
 
 # Select the game only from its signed repository. Let normal APT sources
 # supply system dependencies. Keep all authentication and removal prompts.
+# Refresh all configured sources. Narrowing this update discards the distro's
+# package lists during APT cleanup and leaves missing dependencies unavailable.
+sudo apt-get update --error-on=any
 set -- -o "Dir::Etc::sourcelist=$source_file" -o 'Dir::Etc::sourceparts=-'
-sudo apt-get "$@" update --error-on=any
 apt-get "$@" download "billionaire-kart:$arch"
 set -- ./billionaire-kart_*.deb
 [ "$#" = 1 ] && [ -f "$1" ] &&

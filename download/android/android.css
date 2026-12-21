@@ -27,6 +27,33 @@ h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); pa
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .actions .btn { flex-direction: row; white-space: nowrap; padding: 13px 14px 10px; min-height: 61px;
   font-size: clamp(20px, 1.55vw, 24px); cursor: pointer; }
+#primary::after { content: ""; width: 9px; height: 9px; margin-left: 9px; border-right: 3px solid; border-bottom: 3px solid;
+  transform: rotate(45deg) translateY(-3px); }
+#primary[aria-expanded=true]::after { transform: rotate(225deg) translate(-1px,-2px); }
+#primary[hidden], #guide:not([open]) { display: none; }
+#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; max-width: 675px;
+  margin: 24px auto 0; scroll-margin: 16px; padding: 0 20px; line-height: 1.42; }
+summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; gap: 12px;
+  min-height: 54px; text-wrap: balance; padding-top: 4px; font: 400 23px/1.15 var(--display); }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "×"; color: var(--mint); font: 600 26px var(--body); }
+ol { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: step; }
+li { display: flex; align-items: baseline; gap: 12px; line-height: 1.32; padding: 14px 0; }
+li::before { counter-increment: step; content: counter(step); background: var(--gold); color: var(--ink); min-width: 28px;
+  line-height: 29px; text-align: center; font-family: var(--display); border-radius: 50%; padding-top: 2px; }
+li > div { flex: 1; min-width: 0; padding-top: 3px; overflow-wrap: anywhere; }
+li + li, .extra { border-top: 1px solid var(--rim); }
+#guide b { color: #fff; }
+#guide a:not(.stepLink) { color: var(--mint); }
+.stepLink { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 46px; margin-top: 8px;
+  background: var(--mint); color: var(--ink); text-decoration: none; font: 400 19px var(--display); border-radius: 12px;
+  border: 2px solid var(--ink); padding: 8px 15px 6px; box-shadow: var(--button-bevel), 0 3px 0 var(--ink); }
+.stepLink::after { content: "↗"; font: 700 19px var(--body); }
+.extra summary { min-height: 50px; padding: 5px 0; color: var(--mint); font: 600 17px/1.35 var(--body); }
+.extra summary::after { content: "+"; }
+.extra[open] summary::after { content: "−"; }
+.extra p { margin: 4px 0 12px; }
+.extra > a { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 6px; }
 @media (max-width: 1120px) {
   .actions .btn { font-size: 18px; padding-inline: 10px; }
 }
@@ -44,19 +71,139 @@ h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); pa
   .eyebrow { font-size: 17px; margin-bottom: 6px; }
   h1 { font-size: clamp(36px, 9.7vw, 53px); }
   .pitchline { margin: 7px auto 15px; }
+  #guide { font-size: 16px; margin-top: 16px; }
   footer { gap: 15px; margin: 10px auto; font-size: 15px; }
 }
+@media (max-width: 540px) {
+  li { gap: 8px; }
+}
 @media (max-width: 530px) {
-  .actions .btn { flex: 1 1 100%; font-size: clamp(14px, 4.25vw, 19px); padding-inline: 4px; min-height: 51px; }
+  .actions { gap: 6px; }
+  .actions .btn { flex: 1 1 auto; font-size: clamp(14px, 4.25vw, 19px); padding-inline: 4px; min-height: 51px; }
+  #primary::after { width: 7px; height: 7px; margin-left: 6px; border-width: 2px; }
+  #guide { padding: 0 14px; }
+}
+@media (max-width: 360px) {
+  .actions .btn { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .visual video, .visual video.playing.opening { transition: none; }
 }
 
-#homeAction[hidden], #platform[hidden] { display: none; }
-header a:is(:hover, :focus, :active) { text-decoration: none; }
-.actions .btn:is(:hover, :focus, :active) { color: var(--ink); text-decoration: none; }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .actions .btn:hover { transform: translateY(-2px); }
+#guide .download:after{content:'↓'}
+#guide small{display:block;color:var(--muted);font-size:.91em;margin:.55em 0}
+#guide small a{display:inline-block;padding:5px 0}
+#guide :focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+#installer h2{font-family:var(--display);font-size:clamp(23px,3vw,30px);font-weight:400;color:var(--gold);margin:10px 0;line-height:1.12}
+#installer p{margin:8px 0 14px}
+#installer>section{padding:.5em 0}
+.progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;border-top:1px solid var(--rim);padding-top:12px}
+.progress button,.nav button{cursor:pointer;border:0;border-radius:10px;font:650 16px var(--body);min-height:44px;padding:5px 12px;background:#293f73;color:var(--paper)}
+.progress button{font-size:clamp(14px,2vw,16px);padding-inline:3px}
+.progress button[aria-current],.nav .forward{background:var(--mint);color:var(--ink)}
+.nav{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.nav .forward{margin-left:auto;min-width:130px}
+#installer [data-filename] { overflow-wrap: anywhere; }
+#installer .stepLink { display: inline-flex; flex-wrap: wrap; gap: .2em; }
+#installer .stepLink::after { margin-left: .25em; }
+#installer .extra { margin-top: 8px; }
+#installer .extra summary { font-size:16px; }
+#installer .extra p { margin: 8px 0 14px; }
+#installer .stepLink[download]::after { content: "↓"; }
+#installer .stepLink[download] { font-size:clamp(16px,4.7vw,19px); }
+#installer li { align-items: flex-start; }
+#guide .extra { padding: 0; }
+#installer .progress button { font-size: clamp(13px, 3.75vw, 16px); }
+#installer{padding-bottom:16px;overflow-wrap:anywhere}
+#installer .progress button{padding:7px 3px}
+#installer [hidden]{display:none}
+#installer .pick{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:5px 10px;margin:4px 0 14px;color:var(--muted)}
+#installer .pick label{font-size:15px}
+#installer .pick label,#installer .pick select{grid-column:1}
+#installer #versionLabel,#installer #osVersion{grid-column:2}
+#installer #versionLabel{grid-row:1}
+#installer #osVersion{grid-row:2}
+#installer .pick:has(#osVersion[hidden]){grid-template-columns:100%}
+#installer select{background:var(--ink);border:2px solid var(--rim);border-radius:12px;color:var(--paper);font:600 16px var(--body);padding:7px;min-height:46px;min-width:0;width:100%;max-width:100%;cursor:pointer}
+#installer #variantPick:not([hidden]){display:grid;gap:6px;margin:4px 0 12px}
+#installer #variantPick label{font-size:16px;color:var(--muted)}
+#installer #hashes code{display:block;font-size:14px;line-height:1.45;color:var(--paper);overflow-wrap:anywhere;user-select:all;padding-bottom:10px}
+#installer figure{margin:10px auto 16px;width:min(100%,385px)}
+#installer figure a{position:relative;display:block;overflow:hidden;border-radius:14px;outline:2px solid var(--rim);background:var(--ink);cursor:zoom-in}
+#installer figure img{display:block;width:100%;max-width:none;height:auto;position:absolute;left:0}
+#installer figure i{pointer-events:none;position:absolute;border:3px solid var(--gold);border-radius:50px;box-shadow:0 0 0 1.5px #1c233e}
+#installer figure[data-shot=files] i{border-radius:10px}
+#installer figcaption{color:var(--muted);font-size:14px;line-height:1.25;margin-top:8px}
+#installer .safe{border-left:4px solid var(--gold);padding-left:12px;color:var(--paper);font-size:16px}
+#installer .extra{border-top:1px solid var(--rim);border-radius:0}
+#installer .extra summary{padding:9px 0;line-height:1.25}
+#installer .stepLink{margin-top:12px;margin-bottom:12px;min-height:54px;padding-inline:18px}
+#installer .extra p{font-size:16px}
+#installer a:not(.stepLink),#installer .jump{text-decoration:underline;text-underline-offset:3px}
+#installer .jump{border:0;background:none;color:var(--mint);font:inherit;cursor:pointer;min-height:44px;margin:-9px 0;padding:0 2px}
+#installer #manufacturer a{display:inline-flex;align-items:center;padding:9px 0}
+#installer>section{scroll-margin-top:10px}
+@media(max-width:490px){#installer .progress button{font-size:clamp(13px,3.75vw,16px)}#installer .pick{gap:5px 7px}#installer .stepLink{width:100%;justify-content:center}}
+@media(max-width:380px){#installer .pick{grid-template-columns:100%}#installer .pick #osVersion,#installer .pick #versionLabel{grid-column:1;grid-row:auto}}
+#installer #apkFile[hidden]{display:none}
+#whichPrompt{margin:6px 0 12px}#whichPrompt label{display:block;margin-bottom:4px;color:var(--muted);font-size:15px}
+#installer figure[data-file^="steps/android-12L-"]:not([data-shot="files"]){width:100%}
+
+#installer.unsupported>:is(section,.progress,.nav){display:none}
+#installer .jump{white-space:normal;max-width:100%;text-align:left;line-height:1.25}
+@media(max-width:380px){#installer #promptChoice{font-size:15px}}
+#installer #findVersion {margin:0 0 8px}
+#installer #findVersion summary{padding:4px 0 8px}
+#installer #menu{margin:14px 0 12px}
+#installer #menu p{margin:8px 0}
+#installer #menu a{padding:0}
+#installer #menuText{color:var(--paper)}
+#installer .identitySteps li{padding:10px 0;align-items:flex-start}
+#installer .identitySteps li>div{padding-top:2px}
+#installer .identitySteps .extra{margin:4px 0 0}
+#installer .identitySteps summary{padding:0}
+#installer .identitySteps p{margin-bottom:5px}
+#installer .identitySteps{margin:0}
+/* Inline illustrations for controls that differ from the Android emulator. */
+#fileExample{display:inline-flex;align-items:center;min-height:44px;font-size:15px}
+.fileLayout,.settingRow{font:500 14px/1.25 system-ui,sans-serif;background:#fafafa;color:#17191e;border-radius:16px;
+  padding:12px;width:min(100%,385px);margin:auto;outline:2px solid var(--rim)}
+.fileLayout{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;font-size:clamp(11px,3vw,13px)}
+.fileLayout span{padding:6px 0}
+.fileLayout span::before{content:"";display:block;background:#4a82cf;width:28px;height:28px;border-radius:50%;margin:0 auto 5px}
+.fileLayout .tile,.settingRow i{outline:3px solid var(--gold);box-shadow:0 0 0 4px #19213d;border-radius:10px}
+.fileLayout .tile::before{content:"↓";font:bold 21px/26px system-ui;color:white;background:#26966f}
+.fileLayout span:last-child::before{background:#8369c8}
+.fileLayout.left span:first-child,.fileLayout.row span:not(.tile){display:none}
+.fileLayout.row{display:block}
+.fileLayout.row .tile{display:flex;align-items:center;gap:12px;text-align:left;font-size:16px;padding-left:12px}
+.fileLayout.row .tile::before{margin:0;text-align:center}
+.settingRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 20px;font-size:17px}
+.settingRow i{width:44px;height:26px;padding:3px;background:#91949b;border-radius:18px;outline-offset:3px;box-shadow:none}
+.settingRow i::before{content:"";display:block;border-radius:50%;width:20px;height:20px;background:white}
+.settingRow.radio i{width:24px;height:24px;border:2px solid #71747a;background:transparent}
+.settingRow.radio i::before{display:none}
+#installer .stepLink+small{font-size:14px}
+
+@media(max-width:360px){#installer #apkFile{font-size:16px;padding-inline:8px;white-space:nowrap}}
+#installer .tapSteps li{align-items:flex-start;padding:12px 0}
+#installer .tapSteps li>div{padding-top:3px;min-width:0}
+#installer .tapSteps li small{margin:5px 0 0}
+#installer .tapSteps figure{margin:10px 0 3px}
+#installer .tapSteps figcaption{margin-top:6px;font-size:13px}
+#installer .tapSteps figure i{border-radius:12px}
+#installer .tapSteps #switchStep i{border-radius:50px}
+#installer #menu #allowText{margin:0}
+#installer #manufacturer a{font-size:16px}
+#homeAction[hidden],#platform[hidden]{display:none}
+header a:is(:hover,:focus,:active){text-decoration:none}
+.actions .btn:is(:hover,:focus,:active),#guide .stepLink:is(:hover,:focus,:active){color:var(--ink);text-decoration:none}
+#guide .extra summary,#installer #manufacturer a,footer a{min-height:44px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.actions .btn:hover,#guide .stepLink:hover{transform:translateY(-2px)}}
+@media(max-width:530px){
+ .actions.withHome{display:grid;grid-template-columns:1fr 1.15fr;gap:10px 6px}
+ .actions.withHome #play,.actions.withHome #primary[hidden]+#homeAction{grid-column:1/-1}
+ .actions.withHome .btn{white-space:normal;line-height:1.08}
+ .actions.withHome #primary{white-space:nowrap;font-size:clamp(13px,4vw,18px)}
 }

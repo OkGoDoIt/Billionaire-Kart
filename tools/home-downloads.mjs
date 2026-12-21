@@ -8,7 +8,7 @@ const guides = [
   { id: 'mac', name: 'Mac', sub: 'Apple silicon and Intel', url: 'https://billionaire-kart.okgodoit.com/download/mac/' },
   { id: 'windows', name: 'Windows', hint: 'Edge or Chrome', color: '#51c5ff', action: 'Install on', sub: 'Web app' },
   { id: 'ios', name: 'iPhone and iPad', hint: 'TestFlight or Home Screen', sub: 'TestFlight or Home Screen', action: 'Install on' },
-  { id: 'android', name: 'Android', hint: 'Phones and tablets', color: '#5af392', action: 'Play on', sub: 'Add to Home screen' },
+  { id: 'android', name: 'Android', hint: 'Phones and tablets', color: '#5af392', sub: 'Installation options' },
   { id: 'linux', name: 'Linux', hint: 'Install on Linux', color: '#ffcf48', action: 'Install on', sub: 'Installation options' },
   { id: 'steam', name: 'Steam Deck', hint: 'Play in Chrome', color: '#53e6e4', sub: 'Install the web app', action: 'Play on' },
   { id: 'tv', name: 'TV', hint: 'AirPlay or Google Cast', color: '#ff7190', sub: 'Connect your screen', action: 'Play on' },

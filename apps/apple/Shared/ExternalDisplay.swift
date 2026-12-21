@@ -3,8 +3,8 @@ import WebKit
 import CoreText
 
 // Play on TV (architecture 3.6.14, 9.2): a TV or monitor on a cable or AirPlay. The one web view moves into the
-// external display's window when the page asks (`display.use`), the phone shows a native screen with Pause and Play
-// here, and the page hears what is attached (`display.changed`).
+// external display's window when the page asks (`display.use`). The phone shows a native controller for the current
+// menu or kart (`display.controls`), sends input straight to the game, and can always bring the picture back.
 //
 // iOS 27 and later: the game view controller registers a scene accessory (`externalNonInteractive`) and keeps it
 // switched off, so the system mirrors the phone as it always has; Play on TV switches it on, the system connects the
@@ -43,6 +43,7 @@ struct DisplayReport: Equatable {
 
 final class ExternalDisplay {
     static let cap = "externalDisplay"
+    static let controllerCap = "display.controller"
     /// The one instance, for `TVSceneDelegate` (the system creates scene delegates itself).
     private(set) static weak var shared: ExternalDisplay?
 
@@ -94,18 +95,23 @@ final class ExternalDisplay {
         let d = ExternalDisplay(bridge: bridge, host: host, webView: webView,
                                 fontsRoot: gameRoot.appendingPathComponent("assets/fonts"))
         shared = d
-        bridge.addCaps([cap])
+        bridge.addCaps([cap, controllerCap])
         bridge.onNotice("display.use", cap: cap) { [weak d] a in
             guard let t = DisplayReport.target(a) else { return BKLog.say("display: display.use with bad arguments, dropped") }
             d?.use(external: t == "external")
         }
+        bridge.onNotice("display.controls", cap: controllerCap, maxBytes: 512) { [weak d] a in
+            guard let remote = d?.remote, let controls = TVControls(a) else { return }
+            remote.configure(controls)
+        }
         #if DEBUG
         // Debug only, never announced: press the phone screen's buttons from a test script (no finger in the Simulator).
         bridge.onNotice("debug.tvButton") { [weak d] a in
-            switch a.string("name", max: 20) {
+            guard let name = a.string("name", max: 20) else { return }
+            switch name {
             case "pause": d?.pausePressed()
             case "here": d?.playHerePressed()
-            default: break
+            default: d?.remote?.debugPress(name)
             }
         }
         #endif
@@ -156,8 +162,10 @@ final class ExternalDisplay {
             if scene == nil { report.external = ExternalDisplay.screenBeforeConnecting() }
         } else if scene == nil {
             report.external = nil
+            let failed = wantsExternal
             wantsExternal = false
-            reg.isEnabled = false
+            switchAccessoryOff()
+            return sendReport(failed: failed)
         }
         sendReport()
     }
@@ -237,7 +245,7 @@ final class ExternalDisplay {
 
     private func use(external: Bool) {
         if external {
-            guard report.external != nil else { return BKLog.say("display: display.use external, but no display is attached") }
+            guard report.external != nil else { return sendReport(failed: true) }
             guard !report.usingExternal else { return }
             if scene != nil { return moveToTV() }
             if #available(iOS 27.0, *), let reg = registration as? UISceneAccessoryRegistration {
@@ -249,7 +257,7 @@ final class ExternalDisplay {
                 let timeout = DispatchWorkItem { [weak self] in self?.switchOnTimedOut() }
                 switchOnTimeout = timeout
                 DispatchQueue.main.asyncAfter(deadline: .now() + ExternalDisplay.switchOnSeconds, execute: timeout)
-            }
+            } else { sendReport(failed: true) }
         } else {
             guard report.usingExternal || wantsExternal else { return }
             let wasOnTV = report.usingExternal
@@ -283,6 +291,7 @@ final class ExternalDisplay {
 
     private func moveToPhone() {
         guard let webView, let host else { return }
+        cancelInput()
         if webView.superview !== host.view {
             webView.removeFromSuperview()
             webView.frame = host.view.bounds
@@ -320,6 +329,7 @@ final class ExternalDisplay {
         BKLog.say("display: no external scene \(ExternalDisplay.switchOnSeconds) s after the switch-on, staying on the phone")
         wantsExternal = false
         switchAccessoryOff()
+        sendReport(failed: true)
     }
 
     private func switchAccessoryOff() {
@@ -331,16 +341,19 @@ final class ExternalDisplay {
     }
 
     /// `display.changed`, now and to every new page (queued by the bridge until it says app.hello).
-    private func sendReport() {
-        guard report != lastSent else { return }   // the scene reports its geometry several times while it settles
+    private func sendReport(failed: Bool = false) {
+        guard failed || report != lastSent else { return }   // the scene reports its geometry several times while it settles
         lastSent = report
-        bridge?.send(event: "display.changed", data: report.data)
+        var data = report.data
+        if failed { data["failed"] = true } // just this attempt, never replayed with the next page's state
+        bridge?.send(event: "display.changed", data: data)
         let e = report.external.map { "\($0.w)x\($0.h)@\($0.hz)" } ?? "none"
         BKLog.say("display: display.changed external \(e), using \(report.usingExternal ? "external" : "device")")
     }
 
     /// A new page: it learns the display state once it says hello.
     func pageChanged() {
+        remote?.configure(nil)
         lastSent = report
         bridge?.send(event: "display.changed", data: report.data)
     }
@@ -352,6 +365,10 @@ final class ExternalDisplay {
             let v = remote ?? PlayingOnTVView(fontsRoot: fontsRoot)
             v.onPause = { [weak self] in self?.pausePressed() }
             v.onPlayHere = { [weak self] in self?.playHerePressed() }
+            v.onInput = { [weak self] input in
+                guard let self, self.isUsingExternal else { return }
+                self.bridge?.send(event: "display.input", data: input)
+            }
             v.show(screen: screen)
             v.frame = host.view.bounds
             v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -369,8 +386,12 @@ final class ExternalDisplay {
         remote?.show(screen: s)
     }
 
+    /// A thumb can go up while the phone is locked or covered by Control Center.
+    func cancelInput() { remote?.cancelInput() }
+
     private func pausePressed() {
-        BKLog.say("display: \(PlayingOnTVView.backLabel(screen: screen) ?? "hidden") pressed (app.back)")
+        cancelInput()
+        BKLog.say("display: \(remote?.backLabel ?? "hidden") pressed (app.back)")
         // app.back is the game's Escape: pause in a race, back in menus (9.2), on iOS only from this button.
         bridge?.send(event: "app.back")
     }
@@ -408,90 +429,273 @@ final class TVViewController: UIViewController {
 
 // MARK: - The phone screen while the game is on the TV
 
-/// "Playing on the TV" with Pause and Play here, in the game's own colours and type (styles/main.css, styles/menu.css:
-/// night #0b1026, ink #12142b, Luckiest Guy for headings and buttons, white-to-#e8ecf7 buttons with an ink border and a
-/// solid shadow below).
+/// A page requests only the controls that have a kart to drive. Older pages send nothing and get the
+/// original Back / Pause and Play here screen. Artwork always comes from the app's own edition.
+struct TVControls: Equatable {
+    enum Mode: String { case menu, race, idle }
+    enum Handling: String { case classic, instant, grip, fixed, smooth, linear }
+    let mode: Mode
+    let intro: Bool
+    let gasLeft: Bool
+    let handling: Handling
+    let item: String
+    let racer: String
+
+    init?(_ args: [String: Any]) {
+        func asset(_ key: String) -> String? {
+            guard args[key] != nil else { return "" }
+            guard let name = args.string(key, max: 32), name.utf8.allSatisfy({
+                (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
+            }) else { return nil }
+            return name
+        }
+        guard let mode = Mode(rawValue: args.string("mode", max: 8) ?? ""),
+              let handling = Handling(rawValue: (args["handling"] ?? "classic") as? String ?? ""),
+              let gasLeft = args["gasLeft"] == nil ? false : args.bool("gasLeft"),
+              let intro = args["intro"] == nil ? false : args.bool("intro"),
+              let item = asset("item"), let racer = asset("racer") else { return nil }
+        self.mode = mode
+        self.intro = intro
+        self.handling = handling
+        self.gasLeft = gasLeft
+        self.item = item
+        self.racer = racer
+    }
+}
+
+/// The two thumbs are independent. Every change carries both of them so an item tap never interrupts GO.
+/// The game applies the steering curve, drift, acceleration assist, and release behavior in its own input loop.
+struct TVDrive {
+    struct Frame: Equatable {
+        var steer: CGFloat = 0
+        var pastStop = false
+        var gas = false
+        var brake = false
+        var fire = false
+        var lifted = false
+
+        var data: [String: Any] {
+            ["steer": Double(steer), "pastStop": pastStop, "gas": gas, "brake": brake, "fire": fire, "lifted": lifted]
+        }
+    }
+
+    var frame = Frame()
+    private var start: CGPoint?
+    private var origin: CGFloat = 0
+    private var downAt: TimeInterval = 0
+    private var moved = false
+    private var pedalY: CGFloat?
+    private var history: [(at: TimeInterval, y: CGFloat)] = []
+    private var flickAt = -Double.infinity
+
+    // Match the gesture distances in src/ui/touch.js. Classic follows the thumb beyond full lock.
+    // Fixed measures from the drawn center. Linear keeps the original center and drifts past the stop.
+    mutating func wheel(_ phase: UITouch.Phase, at p: CGPoint, time: TimeInterval,
+                        center: CGFloat, travel: CGFloat, handling: TVControls.Handling) -> Frame? {
+        if phase == .began {
+            start = p
+            origin = handling == .fixed ? center : p.x
+            downAt = time
+            moved = false
+        }
+        guard let start else { return nil }
+        if hypot(p.x - start.x, p.y - start.y) >= (handling == .classic ? 12 : 7) { moved = true }
+        if phase == .ended || phase == .cancelled {
+            self.start = nil
+            frame.steer = 0
+            frame.pastStop = false
+            var release = frame
+            release.lifted = true
+            release.fire = phase == .ended && !moved && time - downAt < 0.23
+            return release
+        }
+        let before = frame
+        let delta = p.x - origin
+        frame.steer = max(-1, min(1, delta / max(1, travel)))
+        frame.pastStop = handling == .linear && abs(delta) >= travel * 1.2
+        if abs(delta) > travel && handling != .fixed && handling != .linear { origin = p.x - frame.steer * travel }
+        return before != frame || phase == .began ? frame : nil
+    }
+
+    mutating func pedal(_ phase: UITouch.Phase, y: CGFloat, time: TimeInterval) -> Frame? {
+        if phase == .began {
+            pedalY = y
+            flickAt = -Double.infinity
+        }
+        guard let pedalY else { return nil }
+        if phase == .ended || phase == .cancelled {
+            self.pedalY = nil
+            history.removeAll(keepingCapacity: true)
+            frame.gas = false
+            frame.brake = false
+            return frame
+        }
+        let before = frame
+        let pull = y - pedalY
+        frame.brake = pull > 26
+        frame.gas = !frame.brake
+        // Never fire while releasing the brake.
+        history.removeAll { pull > 15.6 || time - $0.at > 0.26 }
+        if pull <= 15.6 { history.append((time, y)) }
+        if time - flickAt >= 0.4 && history.contains(where: { $0.y - y >= 44 }) {
+            flickAt = time
+            history.removeAll(keepingCapacity: true)
+            return useItem()
+        }
+        return before != frame ? frame : nil
+    }
+
+    func useItem() -> Frame {
+        var tap = frame
+        tap.fire = true
+        return tap
+    }
+
+    mutating func clear() -> Frame? {
+        guard start != nil || pedalY != nil || frame != Frame() else { return nil }
+        self = TVDrive()
+        return Frame(lifted: true)
+    }
+}
+
+/// Native controls stay on the device while the only game view fills the TV. In particular the two
+/// touch zones never travel through phone pairing, another web view, or a network.
 final class PlayingOnTVView: UIView {
     static let night = UIColor(red: 0x0b / 255.0, green: 0x10 / 255.0, blue: 0x26 / 255.0, alpha: 1)
     static let ink = UIColor(red: 0x12 / 255.0, green: 0x14 / 255.0, blue: 0x2b / 255.0, alpha: 1)
 
     var onPause: (() -> Void)?
     var onPlayHere: (() -> Void)?
+    var onInput: (([String: Any]) -> Void)?
 
+    private let assets: URL
+    private let background = UIImageView()
+    private var portraitBackground: Bool?
     private let heading = UILabel()
-    private let outline = UILabel()
-    private let pause: GameButton
-    private let playHere: GameButton
-    private let stack = UIStackView()
+    private let pause = GameButton("Pause")
+    private let playHere = GameButton("Play here")
+    private let arrows = ["up", "down", "left", "right"].map { GameButton($0.capitalized, arrow: $0) }
+    private let ok = GameButton("OK", face: .gold)
+    private let portrait = UIImageView()
+    private let item = GameButton("Use", face: .item)
+    private let wheel = TVZone()
+    private let pedal = TVZone()
+    private let track = UIView()
+    private let knob = GameButton("")
+    private let foot = GameButton("GO", face: .go)
+    private let steerHint = UILabel()
+    private let brakeHint = UILabel()
+    private var travel: CGFloat = 46
+    private var controls: TVControls?
+    private var screen: String?
+    private var drive = TVDrive()
 
     init(fontsRoot: URL) {
+        assets = fontsRoot.deletingLastPathComponent()
         GameFonts.register(from: fontsRoot)
-        pause = GameButton(title: "Pause", size: 34)
-        playHere = GameButton(title: "Play here", size: 26)
         super.init(frame: .zero)
         backgroundColor = PlayingOnTVView.night
-
-        let shadow = NSShadow()
-        shadow.shadowColor = UIColor.black.withAlphaComponent(0.38)
-        shadow.shadowOffset = CGSize(width: 0, height: 5)
-        shadow.shadowBlurRadius = 0
-        // The game's headings paint an ink stroke under a white fill (paint-order: stroke fill): an outline-only
-        // copy of the text sits behind the white one, so the stroke never draws over the letters.
-        let title = "Playing on the TV"
-        heading.attributedText = NSAttributedString(string: title, attributes: [
-            .font: GameFonts.display(44), .foregroundColor: UIColor.white, .kern: 1.2,
-        ])
-        outline.attributedText = NSAttributedString(string: title, attributes: [
-            .font: GameFonts.display(44), .foregroundColor: UIColor.clear, .kern: 1.2,
-            .strokeColor: PlayingOnTVView.ink, .strokeWidth: 16, .shadow: shadow,
-        ])
-        for l in [outline, heading] {
-            l.textAlignment = .center
-            l.numberOfLines = 0
-        }
+        background.contentMode = .scaleAspectFill
+        heading.text = "Playing on TV"
+        heading.textColor = .white
+        heading.textAlignment = .center
+        heading.adjustsFontSizeToFitWidth = true
         heading.accessibilityTraits = .header
-        outline.isAccessibilityElement = false
-        outline.translatesAutoresizingMaskIntoConstraints = false
+        heading.shadowColor = PlayingOnTVView.ink
+        heading.shadowOffset = CGSize(width: 0, height: 4)
+        portrait.contentMode = .scaleAspectFill
+        portrait.backgroundColor = UIColor(red: 0.22, green: 0.71, blue: 1, alpha: 1)
+        portrait.layer.borderWidth = 4
+        portrait.layer.borderColor = UIColor.white.cgColor
+        portrait.clipsToBounds = true
 
-        pause.addTarget(self, action: #selector(pauseTapped), for: .touchUpInside)
-        playHere.addTarget(self, action: #selector(playHereTapped), for: .touchUpInside)
+        for v in [background, heading, portrait, wheel, pedal, pause, playHere, ok, item] { addSubview(v) }
+        pause.addAction(UIAction { [weak self] _ in self?.onPause?() }, for: .touchUpInside)
+        playHere.addAction(UIAction { [weak self] _ in self?.onPlayHere?() }, for: .touchUpInside)
+        for button in arrows + [ok] {
+            addSubview(button)
+            let action = button.arrow ?? "confirm"
+            button.addAction(UIAction { [weak self] _ in self?.onInput?(["action": action]) }, for: .touchUpInside)
+        }
+        item.accessibilityLabel = "Use item"
+        item.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.send(self.drive.useItem())
+        }, for: .touchUpInside)
 
-        stack.axis = .vertical
-        stack.alignment = .fill
-        stack.spacing = 22
-        stack.addArrangedSubview(heading)
-        stack.setCustomSpacing(40, after: heading)
-        stack.addArrangedSubview(pause)
-        stack.addArrangedSubview(playHere)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        insertSubview(outline, belowSubview: stack)
-        let guide = safeAreaLayoutGuide
-        let wide = stack.widthAnchor.constraint(equalToConstant: 360)
-        wide.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: guide.leadingAnchor, constant: 28),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor, constant: 16),
-            wide,
-            outline.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
-            outline.trailingAnchor.constraint(equalTo: heading.trailingAnchor),
-            outline.topAnchor.constraint(equalTo: heading.topAnchor),
-            outline.bottomAnchor.constraint(equalTo: heading.bottomAnchor),
-            pause.heightAnchor.constraint(equalToConstant: 92),
-            playHere.heightAnchor.constraint(equalToConstant: 72),
-        ])
+        track.backgroundColor = PlayingOnTVView.ink
+        track.layer.borderColor = UIColor.white.cgColor
+        track.layer.borderWidth = 3
+        for side in ["left", "right"] {
+            let arrow = UIImageView(image: UIImage(systemName: "chevron." + side, withConfiguration: UIImage.SymbolConfiguration(weight: .black)))
+            arrow.tintColor = .white
+            arrow.contentMode = .scaleAspectFit
+            track.addSubview(arrow)
+        }
+        for v in [track, knob, foot] { v.isUserInteractionEnabled = false }
+        wheel.addSubview(track)
+        wheel.addSubview(knob)
+        pedal.addSubview(foot)
+        steerHint.text = "Slide to steer"
+        brakeHint.text = "Pull down to brake or reverse"
+        for label in [steerHint, brakeHint] {
+            label.textColor = .white
+            label.textAlignment = .center
+            label.numberOfLines = 2
+            label.shadowColor = PlayingOnTVView.ink
+            label.shadowOffset = CGSize(width: 0, height: 2)
+        }
+        wheel.addSubview(steerHint)
+        pedal.addSubview(brakeHint)
+
+        wheel.onTouch = { [weak self] phase, p, time in
+            guard let self, let c = self.controls else { return }
+            let frame = self.drive.wheel(phase, at: p, time: time, center: self.track.center.x,
+                                         travel: self.travel, handling: c.handling)
+            self.send(frame)
+        }
+        pedal.onTouch = { [weak self] phase, p, time in
+            guard let self else { return }
+            let frame = self.drive.pedal(phase, y: p.y, time: time)
+            self.send(frame)
+        }
+        wheel.isAccessibilityElement = true
+        wheel.accessibilityLabel = "Steer"
+        wheel.accessibilityTraits = .adjustable
+        wheel.accessibilityHint = "Adjust to turn left or right. Double-tap to straighten."
+        wheel.adjust = { [weak self] amount in
+            guard let self else { return }
+            self.drive.frame.steer = amount == 0 ? 0 : max(-1, min(1, self.drive.frame.steer + CGFloat(amount) / 2))
+            var input = self.drive.frame
+            input.lifted = input.steer == 0
+            self.send(input)
+        }
+        pedal.isAccessibilityElement = true
+        pedal.accessibilityLabel = "Accelerate"
+        pedal.accessibilityTraits = .button
+        pedal.accessibilityHint = "Double-tap to start or stop accelerating."
+        pedal.adjust = { [weak self] _ in
+            guard let self else { return }
+            self.drive.frame.gas.toggle()
+            self.drive.frame.brake = false
+            self.send(self.drive.frame)
+        }
+        pedal.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Brake or reverse") { [weak self] _ in
+            guard let self else { return false }
+            self.drive.frame.brake.toggle()
+            self.drive.frame.gas = false
+            self.send(self.drive.frame)
+            return true
+        }]
+        configure(nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// What the game's Escape (app.back) does on this screen, as the button's words: pause a race, resume from the
-    /// pause card (a local race's or an online one's), go back in the menus. Nil hides it: the title and the results
-    /// have no Back, and a new page has not said where it is.
-    static func backLabel(screen: String?) -> String? {
+    /// The game's Escape (app.back) pauses a race, resumes from a pause card, and goes back in menus.
+    static func backLabel(screen: String?, intro: Bool = false) -> String? {
         switch screen {
-        case "race": return "Pause"
+        case "race": return intro ? "Skip" : "Pause"
         case "pause", "onlinePause": return "Resume"
         case nil, "title", "results", "cupResults", "onlineResults": return nil
         default: return "Back"
@@ -499,59 +703,259 @@ final class PlayingOnTVView: UIView {
     }
 
     func show(screen: String?) {
-        if let label = PlayingOnTVView.backLabel(screen: screen) {
-            pause.title = label
-            pause.isHidden = false
-        } else {
-            pause.isHidden = true
+        if screen != "race" { cancelInput() }
+        self.screen = screen
+        updateBack()
+    }
+
+    var backLabel: String? { Self.backLabel(screen: screen, intro: controls?.intro == true) }
+
+    private func updateBack() {
+        if let backLabel { pause.title = backLabel }
+        pause.isHidden = backLabel == nil
+    }
+
+    func configure(_ c: TVControls?) {
+        if c?.mode != controls?.mode || c?.gasLeft != controls?.gasLeft || c?.handling != controls?.handling {
+            cancelInput()
+        }
+        let race = c?.mode == .race
+        wheel.isHidden = !race
+        pedal.isHidden = !race
+        for b in arrows + [ok] { b.isHidden = c?.mode != .menu }
+        if c?.racer != controls?.racer {
+            portrait.image = artwork("portraits", c?.racer)
+        }
+        if c?.item != controls?.item {
+            item.art = artwork("items", c?.item)
+        }
+        item.isHidden = !race || c?.item == ""
+        background.alpha = race ? 0.25 : 0.62
+        controls = c
+        updateBack()
+        setNeedsLayout()
+    }
+
+    private func artwork(_ directory: String, _ key: String?) -> UIImage? {
+        guard let key, !key.isEmpty else { return nil }
+        return UIImage(contentsOfFile: assets.appendingPathComponent("\(directory)/\(key).webp").path)
+    }
+
+    func cancelInput() {
+        let release = drive.clear()
+        send(release)
+    }
+
+    private func send(_ state: TVDrive.Frame?) {
+        guard let state, controls?.mode == .race else { return }
+        reflect(state)
+        onInput?(state.data)
+    }
+
+    private func reflect(_ state: TVDrive.Frame) {
+        knob.center = CGPoint(x: track.center.x + state.steer * travel, y: track.center.y)
+        foot.isHighlighted = state.gas || state.brake
+        if (foot.face == .brake) != state.brake {
+            foot.title = state.brake ? "Brake" : "GO"
+            foot.face = state.brake ? .brake : .go
+        }
+        if UIAccessibility.isVoiceOverRunning {
+            let amount = Int(abs(state.steer) * 100)
+            wheel.accessibilityValue = amount == 0 ? "Straight" : "\(amount)% \(state.steer < 0 ? "left" : "right")"
+            pedal.accessibilityValue = state.brake ? "Braking" : state.gas ? "On" : "Off"
         }
     }
 
-    @objc private func pauseTapped() { onPause?() }
-    @objc private func playHereTapped() { onPlayHere?() }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        var safe = safeAreaInsets
+        if #available(iOS 26.0, *), traitCollection.userInterfaceIdiom == .pad {
+            safe.top = max(safe.top, edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top)
+        }
+        let box = bounds.inset(by: safe).insetBy(dx: 10, dy: 10)
+        guard box.width > 0, box.height > 0 else { return }
+        let tall = box.height > box.width
+        if portraitBackground != tall {
+            portraitBackground = tall
+            background.image = UIImage(contentsOfFile: assets.appendingPathComponent(tall ? "bridge-portrait.webp" : "bridge-wide.webp").path)
+        }
+        background.frame = bounds
+        let short = min(box.width, box.height)
+        let bar = max(46, min(68, short * 0.15))
+        let w = min(box.width * 0.46, bar * 2.85)
+        let narrow = box.width < 510
+        let titleH = min(68, short * 0.145)
+        let row = narrow ? CGRect(x: box.minX, y: box.minY + bar + 16, width: box.width, height: titleH)
+                         : CGRect(x: box.minX + w + 10, y: box.minY, width: box.width - 2*w - 20, height: bar)
+        heading.frame = row
+        heading.font = GameFonts.display(titleH * 0.78)
+        playHere.frame = CGRect(x: box.minX, y: box.minY, width: w, height: bar)
+        pause.frame = CGRect(x: box.maxX - w, y: box.minY, width: w, height: bar)
+        let area = CGRect(x: box.minX, y: row.maxY + 8, width: box.width, height: max(0, box.maxY - row.maxY - 8))
+        if controls?.mode == .menu {
+            portrait.isHidden = true
+            let key = max(44, min(94, (area.width / 2 - 8) / 3.2, area.height / 3.4))
+            let dx = min(area.width / 4, key * 2.6)
+            let y = tall ? max(area.midY, area.maxY - 2.3 * key) : area.midY + min(0.12 * area.height, area.height / 2 - key * 1.7)
+            let gap = key * 1.09
+            for (button, offset) in zip(arrows, [(0,-1), (0,1), (-1,0), (1,0)]) {
+                button.bounds.size = CGSize(width: key, height: key)
+                button.center = CGPoint(x: area.minX + dx + CGFloat(offset.0) * gap, y: y + CGFloat(offset.1) * gap)
+            }
+            ok.bounds.size = CGSize(width: key * 2.3, height: key * 2.3)
+            ok.center = CGPoint(x: area.maxX - dx, y: y)
+        } else if controls?.mode == .race {
+            layoutRace(in: area, tall: tall, short: short)
+        } else {
+            portrait.isHidden = true
+            // The original two actions, also for watching and for a kart driven by a separate controller.
+            heading.frame = CGRect(x: box.minX, y: box.midY - bar * 1.8, width: box.width, height: bar)
+            let width = min(320, box.width - 20)
+            pause.frame = CGRect(x: box.midX - width / 2, y: box.midY - bar * 0.4, width: width, height: bar)
+            playHere.frame = pause.frame.offsetBy(dx: 0, dy: pause.isHidden ? 0 : bar + 16)
+        }
+    }
+
+    private func layoutRace(in area: CGRect, tall: Bool, short: CGFloat) {
+        let width = area.width / 2
+        let left = CGRect(origin: area.origin, size: CGSize(width: width, height: area.height))
+        let right = left.offsetBy(dx: width, dy: 0)
+        if wheel.bounds.size != left.size { cancelInput() }
+        wheel.frame = controls?.gasLeft == true ? right : left
+        pedal.frame = controls?.gasLeft == true ? left : right
+        let size = min(184, width * 0.68, area.height * 0.56)
+        let y = max(area.height * 0.5, area.height - size * 0.6 - min(90, max(46, short * 0.15)))
+        let x = min(width / 2, max(110, size * 1.08))
+        let wheelX = wheel.frame.minX == left.minX ? x : width - x
+        let knobSize = min(size * 0.62, width * 0.33)
+        travel = min(max(46, short * 0.15), (min(x, width - x) - knobSize / 2 - 8))
+        track.bounds.size = CGSize(width: travel * 2 + knobSize + 10, height: knobSize)
+        track.center = CGPoint(x: wheelX, y: y)
+        track.layer.cornerRadius = knobSize / 2
+        for (index, glyph) in track.subviews.enumerated() {
+            let icon = knobSize * 0.36
+            glyph.bounds.size = CGSize(width: icon, height: icon)
+            glyph.center = CGPoint(x: index == 0 ? knobSize / 2 : track.bounds.width - knobSize / 2, y: knobSize / 2)
+        }
+        knob.bounds.size = CGSize(width: knobSize, height: knobSize)
+        foot.bounds.size = CGSize(width: size, height: size)
+        foot.center = CGPoint(x: width - wheelX, y: y)
+        reflect(drive.frame)
+        let font = max(14, min(22, width * 0.084))
+        for hint in [steerHint, brakeHint] {
+            hint.font = GameFonts.body(font)
+            let hintY = y + size * 0.5 + 10
+            hint.frame = CGRect(x: 2, y: hintY, width: width - 4, height: min(area.height - hintY, font * 2.6))
+        }
+        let high = tall || area.width < 500
+        let span = high ? max(0, y - size * 0.65) : area.height
+        let side = min(220, span * 0.64, high ? width * 1.2 : width * 0.52)
+        let top = area.minY + max(0, span - side * 1.28) / 2
+        portrait.isHidden = portrait.image == nil || side < 80
+        portrait.frame = CGRect(x: area.midX - side / 2, y: top, width: side, height: side)
+        portrait.layer.cornerRadius = side * 0.15
+        let s = max(48, min(side * 0.52, 100))
+        item.bounds.size = CGSize(width: s, height: s)
+        item.center = CGPoint(x: area.midX, y: portrait.isHidden ? area.minY + max(s / 2, span / 2) : portrait.frame.maxY)
+    }
+
+    #if DEBUG
+    func debugPress(_ name: String) {
+        switch name {
+        case "up", "down", "left", "right", "confirm":
+            if controls?.mode == .menu { onInput?(["action": name]) }
+        case "item": send(drive.useItem())
+        case "gas", "brake":
+            drive.frame.gas = name == "gas"
+            drive.frame.brake = name == "brake"
+            send(drive.frame)
+        case "steerLeft", "steerRight":
+            drive.frame.steer = name == "steerLeft" ? -1 : 1
+            send(drive.frame)
+        case "release": cancelInput()
+        default: break
+        }
+    }
+    #endif
 }
 
-/// A button like the game's `.btn`: ink label in Luckiest Guy on a white-to-#e8ecf7 face, ink border, round corners,
-/// a solid shadow below that it presses into.
-final class GameButton: UIControl {
-    private let label = UILabel()
-    private let face = CAGradientLayer()
-    private let radius: CGFloat = 22
+/// Each half owns a thumb, even when it slides across the middle or an item is pressed at the same time.
+private final class TVZone: UIView {
+    var onTouch: ((UITouch.Phase, CGPoint, TimeInterval) -> Void)?
+    var adjust: ((Int) -> Void)?
 
-    var title: String {
-        get { label.text ?? "" }
-        set {
-            label.text = newValue
-            accessibilityLabel = newValue
+    override func accessibilityActivate() -> Bool { adjust?(0); return true }
+    override func accessibilityIncrement() { adjust?(1) }
+    override func accessibilityDecrement() { adjust?(-1) }
+
+    private func read(_ touches: Set<UITouch>) {
+        guard let touch = touches.first else { return }
+        onTouch?(touch.phase, touch.location(in: self), touch.timestamp)
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { read(touches) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { read(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { read(touches) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { read(touches) }
+}
+
+/// The menus' beveled white buttons, gold confirmation, and the phone controller's round mint pedal.
+private final class GameButton: UIControl {
+    enum Face {
+        case paper, gold, go, brake, item
+
+        var colors: [CGColor] {
+            let pair: [Int]
+            switch self {
+            case .paper: pair = [0xffffff, 0xe8ecf7]
+            case .gold: pair = [0xfff0a0, 0xffbd14]
+            case .go: pair = [0x8dffd6, 0x14b981]
+            case .brake: pair = [0xffb0be, 0xd8355a]
+            case .item: pair = [0x3a4170, 0x0b0d20]
+            }
+            return pair.map { UIColor(red: CGFloat($0 >> 16)/255, green: CGFloat(($0 >> 8) & 255)/255,
+                                      blue: CGFloat($0 & 255)/255, alpha: 1).cgColor }
         }
     }
 
-    init(title: String, size: CGFloat) {
+    private let label = UILabel()
+    private let fill = CAGradientLayer()
+    private let icon = UIImageView()
+    let arrow: String?
+    var face: Face { didSet { fill.colors = face.colors } }
+    var title: String {
+        get { label.text ?? "" }
+        set { label.text = newValue; accessibilityLabel = newValue }
+    }
+    var art: UIImage? {
+        get { icon.image }
+        set { icon.image = newValue; label.isHidden = newValue != nil }
+    }
+
+    init(_ title: String, face: Face = .paper, arrow: String? = nil) {
+        self.face = face
+        self.arrow = arrow
         super.init(frame: .zero)
-        face.colors = [UIColor.white.cgColor, UIColor(red: 0xe8 / 255.0, green: 0xec / 255.0, blue: 0xf7 / 255.0, alpha: 1).cgColor]
-        face.cornerRadius = radius
-        face.borderWidth = 4
-        face.borderColor = PlayingOnTVView.ink.cgColor
-        layer.addSublayer(face)
+        fill.colors = face.colors
+        fill.borderColor = PlayingOnTVView.ink.cgColor
+        layer.addSublayer(fill)
         layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.42
+        layer.shadowOpacity = 0.5
         layer.shadowRadius = 0
-        layer.shadowOffset = CGSize(width: 0, height: 7)
-        label.text = title
-        label.font = GameFonts.display(size)
-        label.textColor = PlayingOnTVView.ink
+        layer.shadowOffset = CGSize(width: 0, height: 6)
+        layer.borderColor = (face == .item ? UIColor(red: 1, green: 0.82, blue: 0.24, alpha: 1) : .white).cgColor
+        label.textColor = face == .item ? .white : PlayingOnTVView.ink
         label.textAlignment = .center
+        label.adjustsFontSizeToFitWidth = true
         label.isUserInteractionEnabled = false
-        label.translatesAutoresizingMaskIntoConstraints = false
+        icon.tintColor = PlayingOnTVView.ink
+        icon.contentMode = .scaleAspectFit
         addSubview(label)
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: centerXAnchor),
-            // Luckiest Guy sits high in its line box; the game pads its buttons more on top (menu.css .btn)
-            label.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 3),
-            label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 16),
-        ])
+        addSubview(icon)
+        self.title = title
+        if let arrow {
+            art = UIImage(systemName: "chevron." + arrow, withConfiguration: UIImage.SymbolConfiguration(weight: .black))
+        }
         isAccessibilityElement = true
-        accessibilityLabel = title
         accessibilityTraits = .button
     }
 
@@ -559,19 +963,33 @@ final class GameButton: UIControl {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        let h = bounds.height
+        let round = bounds.width == h && arrow == nil
+        let radius = round ? h / 2 : min(22, h * 0.29)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        face.frame = bounds
+        layer.borderWidth = round ? min(5, h * 0.05) : 0
+        layer.cornerRadius = radius
+        fill.frame = bounds.insetBy(dx: layer.borderWidth, dy: layer.borderWidth)
+        fill.borderWidth = min(6, max(3, h * 0.05))
+        fill.cornerRadius = radius - layer.borderWidth
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
         CATransaction.commit()
+        label.font = GameFonts.display(h * (round ? 0.39 : 0.42))
+        label.frame = bounds.insetBy(dx: h * (round ? 0.13 : 0.19), dy: 0).offsetBy(dx: 0, dy: h * 0.05)
+        let pad = h * (arrow == nil ? 0.09 : 0.235)
+        icon.frame = bounds.insetBy(dx: pad, dy: pad)
     }
 
     override var isHighlighted: Bool {
         didSet {
-            transform = isHighlighted ? CGAffineTransform(translationX: 0, y: 5) : .identity
-            layer.shadowOffset = CGSize(width: 0, height: isHighlighted ? 2 : 7)
+            guard isHighlighted != oldValue else { return }
+            transform = isHighlighted ? CGAffineTransform(translationX: 0, y: 4) : .identity
+            layer.shadowOffset = CGSize(width: 0, height: isHighlighted ? 2 : 6)
         }
     }
+
+    override func accessibilityActivate() -> Bool { sendActions(for: .touchUpInside); return true }
 }
 
 /// The game's own font files (assets/fonts in the bundled copy), registered once for this process.

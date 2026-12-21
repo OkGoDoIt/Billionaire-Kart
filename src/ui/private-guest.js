@@ -20,7 +20,7 @@ export function directSeat(O, r, hint) {
   // at the finish, when even a full grid may have room. Reconnects keep their seat.
   const queue = !returning && r.phase === 'race';
   const kind = roomKind(), { input, save } = O.app;
-  const displayOnly = kind === 'TV' && !hasKeyboard() && (!hasTouchScreen() || P.display.using === 'external') &&
+  const displayOnly = kind === 'TV' && !hasKeyboard() && (!hasTouchScreen() || !P.display.touchAvailable) &&
     !input.pads().length && !input.phones?.ids().length;
   if (!returning && !queue && !displayOnly && noSeat(r)) return null;
   // Only a QR carries the originating display. A spectator taking a seat drives here.

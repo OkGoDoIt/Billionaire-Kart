@@ -111,7 +111,7 @@ function menuTemplate(name, fullscreen, game, choose, mac, about) {
     ] },
     ...(mac ? [{ role: 'windowMenu', submenu: [{ role: 'minimize' }, { role: 'zoom' }, sep(), { role: 'front' }] }] : []),
     { role: 'help', label: 'Help', submenu: [
-      own('howto', 'How to Play', 'Cmd+Shift+/'), own('items', 'Item Guide'), sep(),
+      own('howto', 'How to Play', 'Cmd+Shift+/'), own('items', 'Item Guide'), ...(mac ? [own('tv', 'Play on TV…')] : []), sep(),
       own('support', 'Support'), own('privacy', 'Privacy Policy'), own('website', 'Billionaire Kart Website'), sep(), info(),
     ] },
   ];

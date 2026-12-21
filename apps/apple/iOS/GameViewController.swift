@@ -351,6 +351,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func lifecycle(pause: Bool, reason: String) {
+        if pause { display?.cancelInput() }
         if !pause { settings?.refresh() }
         if pause { audio.rest() } else { audio.look() }
         problems.state(reason == "background" && pause ? "background" : pause || reason == "background" ? "inactive" : "active")
@@ -669,7 +670,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
     }
 
-    /// While the game is on the TV the phone holds only the Play on TV screen, which works either way up.
+    /// The TV controller works either way up, even while the race is in landscape.
     private var onTV: Bool { display?.isUsingExternal == true }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -708,8 +709,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { racing && !onTV }
-    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { racing && !onTV ? .all : [] }
+    override var prefersHomeIndicatorAutoHidden: Bool { racing }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { racing ? .all : [] }
 
     /// iOS 27: UIKit tracks what this reads and calls it again when a display comes or goes.
     @available(iOS 26.0, *)

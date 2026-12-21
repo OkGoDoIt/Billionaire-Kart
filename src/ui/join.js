@@ -109,7 +109,7 @@ export function joinScreen(M, h, colors, { cup = null, icon } = {}) {
   const A = M.app, f = A.flow, phones = () => A.input.phones, places = cup ? cup.racers.length : 4;
   const t = table(M, h, colors, places), pj = t.el;
   const start = M.btn('Start', () => go(), { cls: 'go', def: true }), foot = h('div', { class: 'pj-foot' }, start, connectButton(M));
-  const touch = hasTouchScreen() && P.display.using !== 'external' ? M.btn('Play by touch', () => {
+  const touch = hasTouchScreen() && P.display.touchAvailable ? M.btn('Play by touch', () => {
     const i = f.devices.indexOf('touch');
     if (i < 0) join('touch');
     else if (cup) { f.devices[i] = null; draw(); }

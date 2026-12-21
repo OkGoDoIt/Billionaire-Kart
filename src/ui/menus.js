@@ -34,6 +34,7 @@ import { soundOutputRow, homeScreenButton, pinTrack, connectButton } from './pho
 import { cupNow, keptCup, forgetRoom } from '../game/resume.js';
 import { colors } from './players.js';
 import { addInput, beginEvent, groupScreen, playerScreen, privateNameScreen, inputScreen, privateRoom, peopleButton, refreshPeople, settingsScreen, chooseMember, roomPeople, cupTitle, multiScreen } from './private.js';
+import { tvGuide, tvDevice } from './play-on-tv.js';
 import { trialBoards, recordsBoard } from './boards.js';
 
 const STEERING = {
@@ -113,8 +114,8 @@ export function padPicture(family, confirm) {
   return art;
 }
 const STEER_CHOICES = [['stick', 'Left stick'], ['both', 'Stick + D-pad'], ['dpad', 'D-pad']];
-/** A touch screen is what this player drives with: not a phone whose game plays on a TV, where a controller does. */
-const touchHere = () => P.display.using !== 'external' && (P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
+/** Mirroring and handset control both keep the player's touch settings. */
+const touchHere = () => P.display.touchAvailable && (P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
 /* Cup art: a gold, silver, or bronze trophy for a podium finish, and a three-star rating. */
 const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', src: `assets/ui/trophy-${['gold', 'silver', 'bronze'][rank - 1]}.webp`, alt: '' }) : null;
 const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
@@ -122,6 +123,9 @@ const LEVELS = [['easy', 'KartGPT Mini', 'Rivals cruise, sit on their items, and
 const CC_LIST = [50, 100, 150, 200];
 // One set of line icons for mode buttons and section headings. All labels remain text.
 const icons = {
+  mirror: 'M6 16H4q-2 0-2-2V5q0-2 2-2h12q2 0 2 2v1M9 9h11q2 0 2 2v8q0 2-2 2H9q-2 0-2-2v-8q0-2 2-2Z',
+  cable: 'M5 3h14v7l-4 4H9l-4-4ZM9 7h6M10 14v4h4v-4m-2 4v4',
+  controlCenter: 'M5 3h14a3.5 3.5 0 0 1 0 7H5a3.5 3.5 0 0 1 0-7Zm0 11h14a3.5 3.5 0 0 1 0 7H5a3.5 3.5 0 0 1 0-7ZM6 6.5h.1m11.8 11h.1',
   trophy: 'M6 3h12v5c0 5-3 7-6 7S6 13 6 8ZM6 5H2c0 5 2 7 5 7m11-7h4c0 5-2 7-5 7m-5 3v5m-5 1h10',
   flag: 'M4 21V4m0 1c6-5 9 4 16-1v10c-7 5-10-4-16 1',
   clock: 'M12 6a8 8 0 1 1 0 16 8 8 0 1 1 0-16ZM9 2h6m-3 0v4m6 2 2-2m-8 8 3-4',
@@ -619,6 +623,20 @@ export class Menus {
     const row = h('div', { class: 'row' }, this.btn('How to play', () => this.open('howto'), { cls: 'small' }), this.btn('Options', () => this.open('options'), { cls: 'small' }), this.btn('Records', () => this.open('records'), { cls: 'small' }));
     // a desktop app (Windows, macOS, Linux, Steam Deck) can be left from here, after asking; a browser tab and a phone
     // have their own way out. Four small buttons go two by two on an upright window (styles/portrait.css).
+    // A cable or AirPlay display just became available. No interruption and no extra row on a phone.
+    const tv = P.has('externalDisplay') && this.btn('Play on TV', () => this.open('tv'), { cls: 'small share' });
+    const showTV = () => {
+      if (!tv) return;
+      if (P.display.external && P.display.using === 'device') {
+        if (!tv.isConnected) row.append(tv);
+        row.classList.add('four');
+      } else {
+        if (this.focusEl === tv) this.focus(row.firstElementChild, false);
+        tv.remove(); row.classList.remove('four');
+      }
+    };
+    showTV();
+    const offTV = P.on('display', showTV);
     const quits = P.has('quit');
     if (quits) { row.appendChild(this.btn('Quit', () => this.open('quit'), { cls: 'small' })); row.classList.add('four'); }
     /* install guidance (src/ui/install.js): a persistent Get the app button in the row, present only where
@@ -673,7 +691,7 @@ export class Menus {
     const offInstall = onInstallChange(drawInstall);
     const refresh = () => drawOnline(A.onlineState), phones = A.input.phones;
     if (phones) phones.onChange = refresh;
-    return { el, onOpen: look, onClose: () => { nearby?.close(); if (phones?.onChange === refresh) phones.onChange = null; offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    return { el, onOpen: look, onClose: () => { nearby?.close(); if (phones?.onChange === refresh) phones.onChange = null; offTV(); offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {
@@ -745,7 +763,7 @@ export class Menus {
   }
   s_join({ n, cup = null }) {
     // A private cup can continue with missing controllers even when pairing is offline.
-    if (this.app.canPair() || cup?.privateSeats || (cup && hasTouchScreen() && P.display.using !== 'external')) return joinScreen(this, h, PLAYER_COLORS, { cup, icon });
+    if (this.app.canPair() || cup?.privateSeats || (cup && hasTouchScreen() && P.display.touchAvailable)) return joinScreen(this, h, PLAYER_COLORS, { cup, icon });
     const A = this.app, joined = [];
     const on = () => { A.flow.devices = joined.slice(); if (cup) A.resumeCup(cup); else this.open('racers', { player: 0 }); };   // a cup that goes on has its racers
     const list = h('div', { class: 'join-list' });
@@ -1172,6 +1190,8 @@ export class Menus {
   }
 
   /* ---------- options ---------- */
+  s_tv(params) { return tvGuide(this, params); }
+
   s_options() {
     const A = this.app, S = A.save.settings;
     const stepper = (label, key, fmt, step = 0.1, min = 0, max = 1) => {
@@ -1204,7 +1224,7 @@ export class Menus {
     const using = P.display.using, onoff = [[true, 'On'], [false, 'Off']], touch = touchHere();
     const session = A.attract ? null : A.session;
     const guided = session?.config?.quick;
-    const touchSteering = using !== 'external' && (session ? !!session.touch : hasTouchScreen());
+    const touchSteering = P.display.touchAvailable && (session ? !!session.touch : hasTouchScreen());
     const pct = v => Math.round(v * 100) + '%';
     const offs = [];   // listeners to drop when Options closes
     // full screen is a row like the others; it follows the browser's own state (or the app window's), since Esc, F11, and
@@ -1221,18 +1241,16 @@ export class Menus {
     };
     /* rows that come and go with what is connected while Options is open: Controller, Keyboard (a phone or a tablet has one
        once a key is pressed), Vibration (6.1: only where it does something now; in a browser, only for a controller that can
-       rumble), and Play on TV (an app with a TV attached, and a
-       controller to play with, since the phone becomes the TV's remote; not once the game is on the TV already) */
+       rumble), and the current TV connection. */
     const vibShown = () => P.native ? canVibrate(A.input) : padCanRumble();
     const vibRow = cycle('Vibration', 'rumble', onoff);
-    const tvShown = () => P.has('externalDisplay') && !!P.display.external && P.display.using !== 'external' && A.input.pads().length > 0;
-    const tvRow = h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.display.use('external'); } }, h('span', {}, 'Play on TV'));
     // the key and button mappings live on their own screens (below); these rows are the doors
     const door = (label, what, screen) => h('button', { class: screen === 'phoneOptions' ? 'opt pj-pair' : 'opt', 'data-f': true, onclick: () => {
       // Only ask which screen to use on a phone or tablet. Paired phones still need Disconnect.
       const pair = screen === 'phoneOptions' && !canBeController() && !A.input.phones?.ids().length;
       this.open(pair ? 'pair' : screen);
     } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, what)));
+    const tvRow = tvDevice() && door('Play on TV', '', 'tv');
     const keyRow = door('Keyboard', 'Keys…', 'keyboard'), padRow = door('Controller', 'Buttons…', 'pad');
     // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
     // only a controller has the plain switch, as everywhere else
@@ -1241,7 +1259,8 @@ export class Menus {
     const live = () => {
       keyRow.hidden = !hasKeyboard(); padRow.hidden = !A.input.hasPad();
       tricksRow.hidden = touch && !flicks && !A.input.hasPad();
-      vibRow.hidden = !vibShown(); tvRow.hidden = !tvShown();
+      vibRow.hidden = !vibShown();
+      if (tvRow) tvRow.querySelector('b').textContent = using === 'external' ? 'On' : P.display.external ? 'Ready' : 'Set up';
       if (this.screen?.spec.name === 'options' && this.focusEl?.hidden) this.focus(this.screen.el.querySelector('[data-f]:not(.back)'), false);
     };
     live();
@@ -1280,7 +1299,7 @@ export class Menus {
         group('sound', 'Audio', stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct), soundOutputRow(A) ?? outputRow(A, offs)),
         group('display', 'Display',
           cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
-          P.has('externalDisplay') && tvRow, P.fullscreen.supported && fullScreenRow(), cycle('Camera shake', 'shake', onoff))),
+          tvRow, P.fullscreen.supported && fullScreenRow(), cycle('Camera shake', 'shake', onoff))),
       h('div', { class: 'opt-column' },
         group('wheel', 'Driving', keyRow, padRow,
           !session && !A.online?.room && A.canPair() && door('Phone controllers', 'Pair', 'phoneOptions'), vibRow, tricksRow,
@@ -1687,7 +1706,8 @@ export class Menus {
       controls,
       h('div', { class: 'panel' }, h('h3', {}, 'Go faster'), tipList),
       installPanel()),
-      h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true, back: true }), buttons, this.btn('See the items', () => this.open('items', { kind }))));
+      h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true, back: true }), buttons, this.btn('See the items', () => this.open('items', { kind })),
+        tvDevice() && this.btn('Play on TV', () => this.open('tv'), { cls: 'tv-help' })));
     draw();
     return { el, onClose: this._onHeld(draw) };
   }

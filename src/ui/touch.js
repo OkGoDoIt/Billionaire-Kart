@@ -117,10 +117,7 @@ export class TouchControls {
         }
         d = Math.sign(d) * r;
       }
-      const v = d / r, a = Math.abs(v);
-      this.raw = this.handling === 'classic' || this.handling === 'instant'
-        ? (a < 0.06 ? 0 : Math.sign(v) * Math.pow((a - 0.06) / 0.94, 1.15))
-        : Math.sign(v) * Math.max(0, (a - 0.04) / 0.96);
+      this.steer(d / r);
       $.knob.style.transform = `translate(calc(-50% + ${d}px), -50%)`;
     };
     const tapMove = () => this.handling === 'classic' ? TAP_MOVE : 7;
@@ -228,16 +225,42 @@ export class TouchControls {
   /** Changing sides while paused releases the old touches. Steering direction stays the same. */
   setGasLeft(left) {
     if (this.gasLeft === left) return;
-    this._let(); this.rest();
+    this.release(); this.rest();
     this.gasLeft = left;
     this.$.steerZone.className = left ? 'tc-zone tc-right' : 'tc-zone tc-left';
     this.$.pedalZone.className = left ? 'tc-zone tc-left' : 'tc-zone tc-right';
   }
 
+  steer(v) {
+    const a = Math.abs(v);
+    this.raw = this.handling === 'classic' || this.handling === 'instant'
+      ? (a < 0.06 ? 0 : Math.sign(v) * Math.pow((a - 0.06) / 0.94, 1.15))
+      : Math.sign(v) * Math.max(0, (a - 0.04) / 0.96);
+  }
+
+  /** Raw thumb state from the same device while this view is on the TV. The normal steering
+      curve, drift, assist, automatic acceleration, and item timing still run here. */
+  fromHandset(d) {
+    if (!this.t.active || !Number.isFinite(d.steer)) return;
+    this.input.lastDevice = 'touch';
+    this.steer(clamp(d.steer, -1, 1));
+    this.pastStop = d.pastStop === true;
+    if (this.raw) this.t.center = false;
+    else if (d.lifted && this.handling === 'instant') {
+      this.vd = this.hardT = 0;
+      this.t.steer = 0; this.t.drift = false; this.t.center = true; this.centerT = 0.12;
+    }
+    const gas = d.gas === true, brake = d.brake === true;
+    if (brake && !this.braking) this.buzz(30);
+    else if (gas && !this.pedal) this.buzz(8);
+    this.pedal = gas; this.braking = brake;
+    if (d.fire === true) this.useItem(this.$.steerZone);
+  }
+
   setHandling(mode) {
     const handling = HANDLING.includes(mode) ? mode : 'classic';
     if (handling === this.handling) return;
-    this._let(); this.rest();
+    this.release(); this.rest();
     this.handling = handling;
   }
 
@@ -250,7 +273,7 @@ export class TouchControls {
   /** Once per frame: turn thumbs into driving input, and reflect the kart's state in the controls. */
   sync(dt = 0) {
     const k = this.kart, t = this.t, $ = this.$, race = k.race, tilt = this.input.tilt;
-    if (!t.active) return;   // On the TV, the controller owns acceleration and tricks.
+    if (!t.active) return;   // A hardware controller owns acceleration and tricks.
     if (t.center && (this.centerT -= dt) <= 0) t.center = false;
     // pedal
     if (this.pedal && !this.braking) this.gasT = GAS_GRACE; else if (this.braking) this.gasT = 0; else this.gasT -= dt;   // braking is not a lift: no gas leaks out after it
@@ -321,14 +344,15 @@ export class TouchControls {
   setVisible(v) {
     this.root.classList.toggle('hidden', !v);
     this.flickSeq = this.input.motion.seq;   // a flick before Pause or on the controller belongs to that screen
-    if (!v) { this._let(); this.rest(); }
+    if (!v) { this.release(); this.rest(); }
   }
   /** The game is on another screen (Play on TV): no controls on it until it comes back to this one. */
-  setAway(away) {
-    this.root.classList.toggle('away', !!away);
-    this.t.active = !away;
+  setAway(away, handset = false) {
+    const active = !away || handset;
+    if (this.root.classList.contains('away') !== away || this.t.active !== active) this.release();
+    this.root.classList.toggle('away', away);
+    this.t.active = active;
     this.flickSeq = this.input.motion.seq;
-    if (away) this._let();
   }
   /** Put the stick and the pedal back where the stylesheet rests them. */
   rest(control) {
@@ -337,7 +361,7 @@ export class TouchControls {
     }
   }
   /** Let go of everything the thumbs were holding. */
-  _let() { const t = this.t; t.center = false; this.raw = 0; this.tapWatch = null; this.pedal = false; this.gasT = this.itemT = this.trickT = 0; this.vd = this.hardT = 0; this.needCentre = false; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
+  release() { const t = this.t; t.center = false; this.raw = 0; this.tapWatch = null; this.pedal = false; this.gasT = this.itemT = this.trickT = 0; this.vd = this.hardT = 0; this.needCentre = false; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
   dispose() {
     this.orientation.removeEventListener('change', this.onRotate);
     this.setVisible(false); this.root.remove();

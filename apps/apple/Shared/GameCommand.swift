@@ -68,13 +68,14 @@ struct GameCommand {
 
     static let help: [[GameCommand]] = [
         [.init("howto", "How to Play"),
-         .init("items", "Item Guide")],
+         .init("items", "Item Guide"),
+         .init("tv", "Play on TV…")],
         [.init("support", "Support"),
          .init("privacy", "Privacy Policy"),
          .init("website", "Billionaire Kart Website")],
     ]
 
-    static let optional: Set<String> = ["website", "cup", "addFriends", "playTogether", "roomName", "gcInvite", "watchOnly", "takeSeat",
+    static let optional: Set<String> = ["website", "tv", "cup", "addFriends", "playTogether", "roomName", "gcInvite", "watchOnly", "takeSeat",
                    "screens", "again", "tracks", "next", "standings", "replayCup", "racers", "shareResult", "main"]
     static func title(_ id: String, state: [String: Any]?) -> String? {
         let paused = state?.bool("paused") == true, online = state?.bool("net") == true, watching = state?.bool("watching") == true

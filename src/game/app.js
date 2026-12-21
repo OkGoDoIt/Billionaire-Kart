@@ -24,6 +24,7 @@ import { hasServer, api, CONNECT_MS, goQuery, freshFiles, lastMove, keptAt, room
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { smallScreen, hasKeyboard } from '../platform/device.js';
+import { tvController } from '../platform/tv-controller.js';
 import { Haptics } from '../platform/haptics.js';
 import { Services } from '../platform/services.js';
 import { installBring } from '../ui/bring.js';
@@ -91,6 +92,7 @@ export class App {
     this.wipe = new Wipe(canvas.parentElement);
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
+    this.updateHandset = tvController(this);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
     // One local race clock, even with paired phones. Nearby rooms still use the online clock.
     this.resetFlyoverTaps = watchFlyoverTaps(canvas, () => {
@@ -236,6 +238,7 @@ export class App {
       } else if (this.menus.screen?.stillBackdrop) this.gfx.still();
       else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
+      this.updateHandset?.();
       const end = performance.now();
       this.meter?.frame(began, end);
       this.gfx.worked?.(end - began);   // dynamic resolution needs to know whose time a slow frame was

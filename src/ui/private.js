@@ -43,7 +43,7 @@ export function canChangeScreen(r, me) {
   return !!mine && !mine.displayOnly && !sharingScreen(r, me) && otherScreenAvailable(r, mine);
 }
 const firstInput = A => primaryInput() === 'pad' && A.input.pads().length ? A.input.pads()[0] :
-  hasTouchScreen() && (primaryInput() === 'touch' || !hasKeyboard()) && P.display.using !== 'external' ? 'touch' : hasKeyboard() ? 'kb1' : A.input.pads()[0] || 'any';
+  hasTouchScreen() && (primaryInput() === 'touch' || !hasKeyboard()) && P.display.touchAvailable ? 'touch' : hasKeyboard() ? 'kb1' : A.input.pads()[0] || 'any';
 const drivingKeys = keys => ['gas', 'left', 'brake', 'right'].map(k => keyName(keys[k]?.[0]));
 const keyboardLabel = keys => {
   const directions = drivingKeys(keys);
@@ -632,7 +632,7 @@ export function closePicker(M) {
 }
 function connectedInputs(A) {
   return [
-    ...(hasTouchScreen() && P.display.using !== 'external' ? ['touch'] : []),
+    ...(hasTouchScreen() && P.display.touchAvailable ? ['touch'] : []),
     ...(hasKeyboard() ? ['kb1','kb2'] : []), ...A.input.pads(), ...(A.input.phones?.ids() || []),
   ];
 }

@@ -52,7 +52,7 @@
   border:.13em solid var(--ink); box-shadow:0 0 0 .07em white, var(--button-bevel);
 }
 .tv-handset::after {
-  content:'GO'; font:.62em/1 var(--display); padding-top:.18em; box-sizing:border-box;
+  content:var(--go-label,'GO'); font:.62em/1 var(--display); padding-top:.18em; box-sizing:border-box;
   color:var(--ink); background:var(--mint); display:grid; place-items:center;
 }
 .tv-steps { margin:0; padding:0; display:grid; gap:.82em; list-style:none; font-weight:500; line-height:1.27; }

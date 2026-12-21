@@ -22,7 +22,7 @@ function translated(input) {
 
 function localize(node) {
   if (node.nodeType === 3) {
-    if (node.parentElement?.closest(excluded)) return;
+    if (!/[a-z]/i.test(node.data) || node.parentElement?.closest(excluded)) return;
     const input = node.data;
     if (originals.get(node)?.output === input) return;
     const output = translated(input);
@@ -77,6 +77,10 @@ async function start(beforeTraversal) {
   const root = document.documentElement;
   root.lang = locale;
   if (locale === 'ar') root.dir = 'rtl';
+  if (locale !== 'en') {
+    root.style.setProperty('--you-label', JSON.stringify(t('You')));
+    root.style.setProperty('--go-label', JSON.stringify(t('GO')));
+  }
   await beforeTraversal?.();
   document.querySelector('[data-language-picker]')?.append(languagePicker());
   if (locale === 'en') return;

@@ -244,6 +244,7 @@ try {
   const log = openSync(join(out, 'server.log'), 'w');
   server = spawn('dotnet', [join(PROJECT, 'bin/Debug/net10.0/BillionaireKart.Server.dll'), '--urls', BASE], { cwd: PROJECT, stdio: ['ignore', log, log],
     env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__Kart: `Host=localhost;Database=${DB}`, Kart__StaticRoot: SITE, Kart__KeyDirectory: join(out, 'keys') } });
+  server.unref(); // The exit handler tears down this temporary server and its database.
   for (let n = 0; !(await fetch(BASE + 'healthz').then(r => r.ok, () => false)); n++) { if (n > 120 || server.exitCode != null) throw new Error('the server did not start; see ' + join(out, 'server.log')); await sleep(250); }
   try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); }
   catch { browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] }); }

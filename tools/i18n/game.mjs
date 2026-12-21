@@ -14,15 +14,16 @@ function write(path, value) {
 }
 
 const sources = new Map(), review = new Map(), editions = { regular: new Set(), store: new Set() };
-let edition, file, line;
+let edition, file;
 function record(value, queue = sources) {
   if (!value) return;
   value = value.trim().replace(/\s+/g, ' ');
   if (!/[a-z]/i.test(value) || /^(?:[A-Z]|[0-9]+cc|.*sans-serif|[A-Z]{1,2}\d)$/.test(value)) return;
   if (/^(?:M[0-9.]+ [0-9.]|[0-9]+(px | [0-9]+px )|[A-Z]{19,}[A-Za-z0-9']*$)/.test(value)) return;
   if (file === 'src/core/units.js' || /^(?:app|audio|display|media|services|input|room|save|cloud|update|device|platform)\.\w+$/.test(value)) return;
+  if (/^(?:[a-z]+T|cupWin|cupLoss|cupPodium|trial(?:Slower|Best|First|Matched)|rotateX\()$/.test(value)) return;
   if (!queue.has(value)) queue.set(value, new Set());
-  queue.get(value).add(file + ':' + line);
+  queue.get(value).add(file);
   if (queue === sources) editions[edition].add(value);
 }
 
@@ -43,11 +44,10 @@ function visible(s, explicit) {
   if (!explicit && (ignore.test(s) || /[{};]|\b(?:px|rem|rgba|calc)\(|\[.*\]|=>|\.\w+\(/.test(s) || !/[A-Z]/.test(s))) return;
   record(s);
 }
-function script(code, offset = 0) {
-  const ast = parse(code, { sourceType: 'module', ecmaVersion: 'latest', locations: true });
+function script(code) {
+  const ast = parse(code, { sourceType: 'module', ecmaVersion: 'latest' });
   function visit(node, parent, field = '') {
     if (!node?.type) return;
-    line = node.loc.start.line + offset;
     if (node.type === 'Property') {
       const key = node.key.name || node.key.value;
       if (/^(?:class|src|style|type|id|img|icon|href|command|key|target|role|dir|lang|method|mode|event|kind|code|color|data-.*)$/.test(key)) return;
@@ -58,6 +58,7 @@ function script(code, offset = 0) {
     const first = parent?.arguments?.[0] === node;
     const explicit = first && ['t', 'translate', 'btn', 'header', 'door', 'cycle', 'stepper', 'banner', 'toast'].includes(call)
       || /^(?:aria-label|alt|title|placeholder|line|text|desc|label|tagline|blurb|hit|use|sub|bio|quote|detail)$/.test(field)
+      || typeof node.value === 'string' && (/\{[a-zA-Z_]+\}/.test(node.value) || file === 'src/content/lobby.js' && node.value.includes(' '))
       || /src\/content\/(snark|racer-words|finish-lines|handles|lobby)\.js/.test(file) && node.value && /[A-Z]/.test(node.value);
     if (node.type === 'Literal' && typeof node.value === 'string') {
       if (parent.type === 'ImportDeclaration' || parent.type === 'ImportExpression' || parent.type === 'SwitchCase' ||
@@ -79,7 +80,7 @@ function script(code, offset = 0) {
 }
 
 const config = JSON.parse(read('editions/store/edition.json'));
-const files = ['index.html', 'src/main.js', ...['ui', 'game', 'content', 'platform', 'race', 'core', 'net', 'tracks'].flatMap(d =>
+const files = ['index.html', 'src/main.js', 'src/i18n/dom.js', ...['ui', 'game', 'content', 'platform', 'race', 'core', 'net', 'tracks'].flatMap(d =>
   readdirSync('src/' + d).filter(f => f.endsWith('.js') && !/^(?:audio-manifest|faces|bliss-wallpaper|portrait-clips|_)/.test(f)).map(f => 'src/' + d + '/' + f))];
 for (edition of ['regular', 'store']) for (file of files.sort()) {
   if (edition === 'store' && config.remove?.includes(file)) continue;
@@ -88,20 +89,20 @@ for (edition of ['regular', 'store']) for (file of files.sort()) {
     if (file === 'src/content/racer-words.js') code = read('editions/store/files/' + file);
     for (const [before, after] of config.swaps[file] || []) code = code.replaceAll(before, () => after);
   }
-  line = 1;
   if (file === 'index.html') {
     markup(html(code));
-    for (const m of code.matchAll(/<script>([\s\S]*?)<\/script>/g)) script(m[1], code.slice(0, m.index).split('\n').length - 1);
+    for (const m of code.matchAll(/<script>([\s\S]*?)<\/script>/g)) script(m[1]);
   } else if (file.startsWith('src/tracks/')) {
     // The scenery extractor owns prop labels. Include the visible course fields here.
     if (file === 'src/tracks/datacenter-dash.js') {
-      line = code.split('lapNotes:')[0].split('\n').length;
       for (const note of datacenter.lapNotes) markup(parseFragment(note));
       continue;
     }
-    for (const m of code.matchAll(/\b(lapNotes|sectionNames|sections)\s*:\s*(\[[^\]]+\])/g)) script(m[2], code.slice(0, m.index).split('\n').length - 1);
+    for (const m of code.matchAll(/\b(lapNotes|lapNames|sectionNames|sections)\s*:\s*(\[[^\]]+\])/g)) script(m[2]);
   } else script(code);
 }
+file = 'manifest.webmanifest';
+for (edition of ['regular','store']) record(JSON.parse(read(file)).description);
 const refs = map => Object.fromEntries([...map.keys()].sort().map(key => [key, [...map.get(key)]]));
 write('i18n/sources/game.json', [...sources.keys()].sort());
 write('docs/i18n/game-references.json', refs(sources));

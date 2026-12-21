@@ -32,7 +32,7 @@
 .player-face.more { background: var(--ink); border-color: #415b91; color: white; font: 650 max(12px,var(--u) * 1.65)/1 var(--body); }
 .player-face.mine { z-index: 1; }
 .player-face.mine:not(.away)::after {
-  content:"You"; position:absolute; left:50%; bottom:-.46em; transform:translateX(-50%);
+  content:var(--you-label,"You"); position:absolute; left:50%; bottom:-.46em; transform:translateX(-50%);
   color: var(--ink); background: var(--pc); padding:.08em .34em; border:1.5px solid var(--ink);
   border-radius:1em; white-space:nowrap; font:700 clamp(10px, var(--u) * 1.18, 15px)/1 var(--body);
 }

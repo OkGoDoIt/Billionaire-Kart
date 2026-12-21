@@ -878,3 +878,8 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
   --display: system-ui, sans-serif;
 }
 :root:not(:lang(en)) .logo :is(.logo-top, .logo-main) { font-family: "Luckiest Guy", "Arial Black", system-ui, sans-serif; }
+
+/* Long translated names must leave room for the mode icon. */
+html:not(:lang(en)) .main-nav > .btn.big:not(.cup-on) .btn-label { max-width: 100%; white-space: nowrap; }
+html:lang(ar) .main-nav > .btn.big:has(.menu-icon) { padding-left: 2.2em; padding-right: .85em; text-align: right; }
+html:lang(ar) .main-nav > .btn.big .menu-icon { left: .66em; right: auto; }

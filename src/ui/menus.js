@@ -667,6 +667,7 @@ export class Menus {
       onlineBtn.hidden = P.multiplayerRestricted || (!P.native && state !== 'ok' && state !== 'old');
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Public races';
       join.hidden = onlineBtn.hidden;
+      if (locale !== 'en' && nav?.isConnected) this.screen?.onLayout?.();
       if (nearby) nearby.refresh();
       else if (state === 'ok' && discovery.isConnected) look();
       const nav = onlineBtn.closest('.main-nav');
@@ -696,7 +697,18 @@ export class Menus {
     const offInstall = onInstallChange(drawInstall);
     const refresh = () => drawOnline(A.onlineState), phones = A.input.phones;
     if (phones) phones.onChange = refresh;
-    return { el, onOpen: look, onClose: () => { nearby?.close(); if (phones?.onChange === refresh) phones.onChange = null; offTV(); offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    // A translation can be much longer than the original. Measure the title at
+    // full size after fonts load and whenever the menu changes orientation.
+    const fitModes = () => {
+      const labels = el.querySelectorAll('.main-nav > .btn.big:not(.cup-on) .btn-label');
+      for (const label of labels) label.style.fontSize = '';
+      const scales = Array.from(labels, label => {
+        const width = label.clientWidth;
+        return width && label.scrollWidth > width ? (width - 1) / label.scrollWidth : 1;
+      });
+      labels.forEach((label, i) => { if (scales[i] < 1) label.style.fontSize = scales[i] + 'em'; });
+    };
+    return { el, onOpen: look, onLayout: locale === 'en' ? null : fitModes, onClose: () => { nearby?.close(); if (phones?.onChange === refresh) phones.onChange = null; offTV(); offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {

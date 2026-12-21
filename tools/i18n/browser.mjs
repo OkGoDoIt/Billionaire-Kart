@@ -41,7 +41,8 @@ try {
     const click = loc => touch ? loc.tap() : loc.click();
     async function shot(name) {
       await page.evaluate(() => document.fonts.ready);
-      if (shots) await page.screenshot({ path: join(shots, [before ? 'before' : 'after',kind,name].join('-') + '.png') });
+      if (name !== 'site') await page.waitForTimeout(640); // let the 440ms scene wipe and screen entrance settle
+      if (shots) await page.screenshot({ animations:'disabled', path: join(shots, [before ? 'before' : 'after',kind,name].join('-') + '.png') });
     }
     try {
       await page.goto(origin + '/');

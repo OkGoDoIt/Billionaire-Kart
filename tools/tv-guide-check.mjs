@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { webkit } from 'playwright';
 import { takeSlot } from './slot.mjs';
 import { launchBrowser } from './browser.mjs';
 import { availableGuides, withGuidePicker } from './home-downloads.mjs';
@@ -15,8 +16,14 @@ const all = ['mac','ios','android','windows','linux','steam','tv'].map(id => ({i
 const variants = {wireless:['ios','android','mac','chrome'], cable:['ios','android','computer'], controller:['app','pair'], friends:['phones','pads']};
 if (shots) await mkdir(shots, {recursive:true});
 await takeSlot('TV setup guide');
-const browser = await launchBrowser(), errors = [];
-try {
+// WebKit can skip a lazy image clipped by its parent even when Chrome loads it.
+for (const engine of ['chromium','webkit']) {
+  const browser = engine==='webkit' ? await webkit.launch() : await launchBrowser();
+  try { await check(browser, engine); } finally { await browser.close(); }
+}
+
+async function check(browser, engine) {
+  const errors = [];
   for (const [width, height, agent, initial, touch] of [
     [390,844,'iPhone','ios',true], [360,740,'Android','android',true],
     [820,1080,'Macintosh','ios',true], [1366,860,'Macintosh','mac',false],
@@ -48,7 +55,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     const use = sel => touch ? page.tap(sel) : page.click(sel);
     const shot = async (name, element) => {
-      if (!shots) return;
+      if (!shots || engine!=='chromium') return;
       const target = element ? page.locator(element) : page;
       await target.screenshot({path:join(shots,name+'.jpg'), quality:90, ...(!element && {fullPage:true})});
     };
@@ -68,7 +75,20 @@ try {
         await use('#instructions input[value="'+key+'"]');
         const current = page.locator('[data-variant]:visible');
         assert.equal(await current.getAttribute('data-variant'),key);
-        await current.locator('img').evaluateAll(images => Promise.all(images.map(i => { i.loading='eager'; return i.decode(); })));
+        // Exercise the same first load as a player. Forcing eager loading here
+        // hid a bug where only the outline appeared in the clipped preview.
+        const photos = {app:2, pair:1, phones:1, pads:1}[key];
+        if (photos) {
+          await page.waitForFunction(count => {
+            const images = document.querySelectorAll('#instructions [data-variant]:not([hidden]) .tvCrop img');
+            return images.length === count && [...images].every(img => {
+              const crop = img.parentElement, frame = crop.getBoundingClientRect(), picture = img.getBoundingClientRect();
+              return img.complete && img.naturalWidth > 0 && frame.width > 0 && frame.height > 0 &&
+                picture.top <= frame.top && picture.bottom >= frame.bottom &&
+                getComputedStyle(crop, '::after').outlineStyle !== 'none';
+            });
+          }, photos);
+        }
         for (const link of await current.locator('.stepLink').evaluateAll(a => a.map(x=>x.href))) {
           assert(link===game || allowed.includes(link), 'Unavailable destination '+link);
         }
@@ -96,6 +116,7 @@ try {
           await shot('small-hdmi', '#guide');
         }
         if (width===390 && key==='app') await shot('controller');
+        if (width===1366 && ['pair','phones','pads'].includes(key)) await shot(key, '#guide');
         if (task==='wireless' && key===initial && !fixture) await shot('wireless-'+width);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
           document.querySelector('#guide').scrollWidth<=document.querySelector('#guide').clientWidth+1), 'Width '+width+' '+task+' '+key);
@@ -107,6 +128,6 @@ try {
     assert.equal(await page.locator('#primary').getAttribute('aria-expanded'),'false');
     assert.deepEqual(errors,[]);
     await page.close();
-    console.log('TV setup OK at', width);
+    console.log(engine, 'TV setup OK at', width);
   }
-} finally { await browser.close(); }
+}

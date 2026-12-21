@@ -43,7 +43,9 @@ export function tvGuide(guides) {
   const photo = (key,alt,label='See full screen') => {
     const src = shots[key];
     if(!src) return '';
-    return link(src,'<span class="tvCrop '+key+'"><img loading="lazy" src="'+src+'" alt="'+alt+'"></span>'+label+' ↗','tv-shot');
+    // The template already defers requests until this guide opens. A lazy
+    // image offset above the crop can stay outside the visible area forever.
+    return link(src,'<span class="tvCrop '+key+'"><img src="'+src+'" alt="'+alt+'"></span>'+label+' ↗','tv-shot');
   };
   const wifi = (device,tv) => row('Put your '+device+' and '+tv+' on the <b>same Wi‑Fi</b>.');
   const apple = 'your <b>Apple TV</b> or <b>TV with AirPlay</b>';

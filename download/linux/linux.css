@@ -54,7 +54,7 @@ p, ul { margin: 0; text-wrap: pretty; } a { color: inherit; text-underline-offse
 
 body{background:radial-gradient(ellipse 100% 700px at 55% 0,#213870,#0b1026);font-weight:500}
 header,footer{display:flex;align-items:center;justify-content:space-between;width:min(1100px,92%);margin:auto;gap:10px}
-header{padding:18px 0}.logo{--ls:5.8px}header a{text-decoration:none}header select{font:600 16px var(--body);color:var(--paper);padding:8px 10px;border-radius:12px;background:var(--ink);border:2px solid var(--rim);min-height:44px;cursor:pointer}
+header{padding:18px 0}.logo{--ls:5.8px}header a{text-decoration:none}header select{height:44px;font:600 16px var(--body);color:var(--paper);padding:8px 10px;border-radius:12px;background:var(--ink);border:2px solid var(--rim);min-height:44px;cursor:pointer}
 main{width:min(1100px,92%);margin:0 auto}
 .visual img{width:100%;display:block}
 h1{font-size:clamp(46px,5.4vw,76px);line-height:1;color:var(--gold);paint-order:stroke fill;-webkit-text-stroke:0.11em var(--ink);text-shadow:0 5px 0 var(--ink)}

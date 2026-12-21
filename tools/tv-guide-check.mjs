@@ -24,6 +24,13 @@ try {
   ]) {
     const page = await browser.newPage({viewport:{width,height}, isMobile:touch, hasTouch:touch,
       reducedMotion:'reduce', userAgent:'Mozilla/5.0 ('+agent+')'});
+    // Desktop-mode iPad reports a Mac platform and several touch points. A
+    // Playwright touch context alone reports only one, including on a Mac host.
+    await page.addInitScript(({agent,touch}) => {
+      const platform = {Windows:'Win32', Macintosh:'MacIntel', Android:'Linux armv8l', iPhone:'iPhone'}[agent];
+      Object.defineProperty(navigator, 'platform', {value:platform});
+      Object.defineProperty(navigator, 'maxTouchPoints', {value:touch ? 5 : 0});
+    }, {agent,touch});
     page.setDefaultTimeout(6500);
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type()==='error') errors.push(m.text()); });

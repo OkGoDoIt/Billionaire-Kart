@@ -187,6 +187,7 @@
 .shop-nav b { margin-right:auto; font-size:24px; }
 .shop-nav a { text-decoration:none; font-size:15px; }
 .shop-nav .btn { font:500 16px Arial; min-height:40px; border-radius:28px; border:0; background:#0067c7; color:white; box-shadow:none; padding:8px 18px; }
+.shop-nav .btn:is(:hover, :active) { box-shadow:none; transform:none; }
 .unbox,.one-more { text-align:center; padding:38px 0; }
 .unbox h1 { font-size:clamp(28px,2.8vw,38px); }
 .unbox h2 { font-size:clamp(38px,6vw,84px); margin:12px 0 32px; line-height:.98; }

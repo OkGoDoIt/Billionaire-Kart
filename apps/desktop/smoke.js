@@ -8,7 +8,7 @@
      on macOS add -ApplePersistenceIgnoreState YES: after a run that was cut off, macOS otherwise asks whether to
        reopen windows, and the run waits for an answer until it times out
      --smoke-race           then also drive a lap's first seconds on the autopilot, with a picture of it as <path>.race.png
-     env BK_SOFTWARE_GL=1   software rendering (SwiftShader) for machines without a GPU
+     env BK_SOFTWARE_GL=1   software rendering (Mesa in the Snap, SwiftShader elsewhere) for machines without a GPU
 
    It is honoured in packaged builds on purpose (the review's one exception, 10.3): it can only force the bundled
    origin, it never widens the allow-list, and it runs on a throwaway profile and save folder, so the player's own

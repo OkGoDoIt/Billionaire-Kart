@@ -6,6 +6,8 @@ header, footer { display: flex; justify-content: space-between; align-items: cen
 header { padding: 18px 0; }
 .logo { --ls: 5.8px; }
 header a:first-child { text-decoration: none; }
+header select { font: 600 16px var(--body); color: var(--paper); background: var(--ink); padding: 8px 10px;
+  max-width: 55%; border: 2px solid var(--rim); border-radius: 12px; height: 44px; cursor: pointer; }
 header a, footer a { display: inline-flex; min-height: 44px; align-items: center; text-decoration-color: var(--mint); }
 footer { justify-content: center; gap: 24px; margin: 18px auto 10px; font-size: 16px; color: var(--muted); }
 .stage { display: grid; align-items: center; grid-template-columns: 1fr 1.1fr; gap: 5%; margin: 5vh auto 4vh; }
@@ -49,6 +51,7 @@ li + li, .extra { border-top: 1px solid var(--rim); }
   border: 2px solid var(--ink); padding: 8px 15px 6px; box-shadow: var(--button-bevel), 0 3px 0 var(--ink); }
 .stepLink::after { content: "↗"; font: 700 19px var(--body); }
 .shot { margin: 12px auto 4px; width: min(100%, 364px); }
+.shot a { display: block; cursor: zoom-in; }
 .shot img { display: block; width: 100%; height: auto; border: 2px solid var(--rim); border-radius: 12px; }
 figcaption { margin-top: 5px; text-align: center; font-size: 14px; color: var(--muted); }
 .extra summary { min-height: 50px; padding: 5px 0; color: var(--mint); font: 600 17px/1.35 var(--body); }
@@ -59,16 +62,20 @@ figcaption { margin-top: 5px; text-align: center; font-size: 14px; color: var(--
 @media (max-width: 1120px) {
   .actions .btn { font-size: 18px; padding-inline: 10px; }
 }
+@media (max-width: 820px), (max-width: 1024px) and (orientation: portrait) {
+  .stage { display: flex; flex-direction: column; gap: 24px; margin: 3vh auto; text-align: center; }
+  .visual { order: 0; width: min(675px, 100%); }
+  .visual::before { display: none; }
+  .actions { justify-content: center; }
+}
 @media (max-width: 820px) {
   header { padding: 14px 0; font-size: 16px; }
   .logo { --ls: 4.5px; }
-  .stage { display: flex; flex-direction: column; gap: 24px; margin: 6px auto; text-align: center; }
-  .visual { order: 0; width: min(580px, 100%); }
-  .visual::before { display: none; }
+  .stage { margin: 6px auto; }
+  .visual { width: min(580px, 100%); }
   .eyebrow { font-size: 17px; margin-bottom: 6px; }
   h1 { font-size: clamp(36px, 9.7vw, 53px); }
   .pitchline { margin: 7px auto 15px; }
-  .actions { justify-content: center; }
   #guide { font-size: 16px; margin-top: 16px; }
   footer { gap: 15px; margin: 10px auto; font-size: 15px; }
 }

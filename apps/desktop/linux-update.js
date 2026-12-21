@@ -10,7 +10,7 @@ function managedByApt() {
 }
 
 function attach(kit, { installers = updates.installers, onUpdate = updates.onUpdate, managed = managedByApt } = {}) {
-  if (kit.os !== 'linux') return;
+  if (kit.os !== 'linux' || kit.pkg.store === 'snap') return;
   // Identical .deb bytes are offered standalone and through APT. Let enrolled systems handle their own upgrades.
   if (managed()) return;
   kit.caps.push('newVersion');

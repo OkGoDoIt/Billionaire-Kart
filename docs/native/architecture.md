@@ -273,7 +273,8 @@ event    (shell → page):  {"v":1,"ev":"app.pause","data":{...}}
 - No bridge command loads arbitrary URLs into the web view, evaluates script, reads files, or returns cookies.
 - Electron: `contextIsolation: true`, `sandbox: true` always while live content can load (no `--no-sandbox`; D3c),
   `nodeIntegration: false`, fuses per 10.3, every IPC channel (`bk:boot`, `bk:msg`) validates its sender frame and
-  origin. Android: never `addJavascriptInterface` (Play's Device and Network Abuse policy names it [V note 06]).
+  origin. The [Snap](snap.md) keeps these renderer preferences and replaces Chromium's process sandbox with
+  strict Snap confinement for the shipped game. Android: never `addJavascriptInterface` (Play's Device and Network Abuse policy names it [V note 06]).
 - The live origin sends a Content-Security-Policy (5.8).
 
 ### 3.5 Lifecycle of a page load (who sends what, in order)

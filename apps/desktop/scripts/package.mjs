@@ -90,6 +90,9 @@ if (!skipGame || !existsSync(join(GAME, 'version.txt'))) {
 for (const f of ['index.html', 'version.txt', 'bundle.json']) if (!existsSync(join(GAME, f))) throw new Error(`the game copy has no ${f}`);
 if (existsSync(join(GAME, 'assets', 'bliss.jpg'))) throw new Error('the game copy holds the private photo');
 const build = readFileSync(join(GAME, 'version.txt'), 'utf8').trim();
+if (snap && build !== execFileSync('git', ['rev-parse', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim()) {
+  throw new Error('Rebuild the Snap game from the current commit');
+}
 if (microsoft) {
   // --skip-game may point at a previous build or at the direct edition of the same commit.
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();

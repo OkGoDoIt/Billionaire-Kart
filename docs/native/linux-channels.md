@@ -41,9 +41,9 @@ The [installer](../../download/linux/install.sh) pins the SHA-256 of the entire 
 
 Roger owns the publisher account, agreements, name, store review, interface requests, and releases. The store provides [signed revision assertions](https://documentation.ubuntu.com/core/reference/assertions/snap-revision/). A reserved name or publisher account alone proves neither an approved revision nor sandbox compatibility.
 
-Use strict confinement. Chromium’s internal sandbox must also work. Canonical restricts [browser-support with allow-sandbox](https://snapcraft.io/docs/reference/interfaces/browser-support-interface/) to trusted publishers and does not auto-connect it by default. Review eligibility with Canonical, including automatic connection, before offering the channel. Leave Snap unavailable if those requirements cannot be met. Never substitute a less restricted installation.
+The [dedicated Snap build](snap.md) uses strict confinement and the ordinary [browser-support plug](https://snapcraft.io/docs/reference/interfaces/browser-support-interface/). Only this package disables Chromium’s process sandbox. It runs the game code shipped in the revision, restricts scripts to the bundle, and leaves updates to snapd. Debian, standalone, and Steam builds keep their Chromium sandbox.
 
-A Snap needs its own packaging and verification of graphical sessions, controllers, audio, offline play, refresh, removal, and restore. Keep user progress in storage that survives revision changes. Measure removal and reinstall separately from the Debian app. Check how switching channels affects a saved cup before claiming portability.
+Snap progress is separate from Debian and standalone progress. Test the signed Store revision, a hardware GPU, physical controllers, audio, QR scanning, and a saved cup across a Store refresh before advertising it.
 
 ## Updates and the website
 

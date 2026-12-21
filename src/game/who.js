@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 /* Who is at the wheel of each kart, in as few words as tell it apart: the one rule behind the tags over the karts, the
    speech bubbles, the feed, the maps, and the boards. Plain data, so tools/who-check.mjs tests it without a screen.
 
@@ -23,7 +24,7 @@ export function whoIs(k, { karts = [], players = [], names = null, open = false,
   // The host's kart is also in the guests' panes. Everyone there needs the host's name.
   if (k.isPlayer && !(on && shared)) {
     const p = players[k.playerIndex] || {}, many = players.length > 1;
-    return who(true, many ? held(p.device) : null, p.name || (many ? `P${k.playerIndex + 1}` : 'You'), racer, on && !many ? on.color : PLAYER_COLORS[k.playerIndex]);
+    return who(true, many ? held(p.device) : null, p.name || (many ? `P${k.playerIndex + 1}` : t('You')), racer, on && !many ? on.color : PLAYER_COLORS[k.playerIndex]);
   }
   const mixed = !!names && karts.some(o => !names.has(o.slot)) && karts.some(o => names.has(o.slot) && !o.isPlayer);
   if (!on) return who(false, mixed ? 'robot' : null, racer, '', hex(k.racer.color));

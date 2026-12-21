@@ -1,3 +1,4 @@
+import { t, locale } from '../i18n/index.js';
 import { extraLines, encore, asides, callbacks, rivalLines } from '../content/finish-lines.js';
 import { fmtGap, fmtTime } from '../core/util.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
@@ -27,17 +28,17 @@ export function highlights(rows, { final, trialCc, online }) {
   if (final) {
     for (const r of rows) {
       const wins = r.places?.filter(p => p === 1).length;
-      if (wins) facts.push([r.name, wins === r.places.length ? 'Won every race!' : wins + (wins === 1 ? ' win' : ' wins')]);
+      if (wins) facts.push([r.name, wins === r.places.length ? 'Won every race!' : t(wins === 1 ? '{count} win' : '{count} wins', { count:wins })]);
       else if (r.places?.length && r.places.every(p => p <= 3)) facts.push([r.name, 'On every podium']);
     }
     if (rows[1]) facts.push(rows[0].points === rows[1].points ? ['Tied on points', 'Decided on countback'] :
-      ['Winning margin', (rows[0].points - rows[1].points) + ' pts']);
+      ['Winning margin', t('{count} pts', { count:rows[0].points - rows[1].points })]);
     return facts;
   }
   const timed = rows.filter(r => !r.estimated && Number.isFinite(r.time));
   if (online) {
     const spread = n => fmtGap(timed[n - 1].time - timed[0].time);
-    if (timed.length >= 3) facts.push(['Top three', spread(3) + ' apart']);
+    if (timed.length >= 3) facts.push(['Top three', t('{gap} apart', { gap:spread(3) })]);
     if (timed.length > 3) facts.push(['First to last finisher', spread(timed.length)]);
     if (timed.length === 2) facts.push(['Winning margin', spread(2)]);
     return facts;
@@ -53,7 +54,7 @@ export function highlights(rows, { final, trialCc, online }) {
       const score = values.length ? (n - avg) / Math.max(avg, 1) : key === 'topSpeed' ? 1 : 0;
       const lead = values.length && n > Math.max(...values);
       const unit = key === 'items' ? 'items' : key === 'coins' ? 'coins' : label.toLowerCase();
-      const fact = valueOfStat(key, n) + ' ' + (n === 1 ? unit.replace(/s$/, '') : unit);
+      const fact = locale !== 'en' ? t('{stat} · {value}', { stat:t(label), value:valueOfStat(key, n) }) : valueOfStat(key, n) + ' ' + (n === 1 ? unit.replace(/s$/, '') : unit);
       const line = local.length > 1 ? [r.tag + ' · ' + r.name, fact] :
         lead && values.length === peers.length ? [fact, key === 'topSpeed' ? 'Fastest among finishers' : 'Most among finishers'] : [label, valueOfStat(key, n)];
       return [{ score, line }];

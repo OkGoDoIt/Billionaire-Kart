@@ -17,7 +17,7 @@ function statsCover(M, players, pause) {
     h('div', { class:'panel' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Race stats'), players.map(r =>
         h('th', { scope:'col', style:'color:' + r.color }, players.length > 1 ? 'P' + (r.playerIndex + 1) : r.tag)))),
-      h('tbody', {}, measures.map(([key,label]) => h('tr', {}, h('th', { scope:'row' }, key === 'topSpeed' ? label + ' (' + SPEED_UNIT + ')' : key === 'airtime' ? 'Air time (s)' : label),
+      h('tbody', {}, measures.map(([key,label]) => h('tr', {}, h('th', { scope:'row' }, key === 'topSpeed' ? t(label) + ' (' + SPEED_UNIT + ')' : key === 'airtime' ? 'Air time (s)' : label),
         players.map(r => h('td', {}, stat(key, r.stats?.[key] || 0))))))), close));
   const cover = M.cover = { close() {
     M.cover = null;
@@ -45,21 +45,22 @@ function outcome(rows, opt) {
     const diff = trialBest == null ? null : hero.time - trialBest;
     title = fmtTime(hero.time);
     kicker = diff == null ? 'First finish' : diff < 0 ? 'New personal best' : diff === 0 ? 'Matched your best' : 'Finish time';
-    recap = diff ? [fmtGap(Math.abs(diff)), diff < 0 ? 'faster' : 'off your best'] : ['Time Trial', CLASSES[trialCc].label];
+    recap = diff ? [fmtGap(Math.abs(diff)), diff < 0 ? t('faster') : t('off your best')] : ['Time Trial', CLASSES[trialCc].label];
   } else if (hero.estimated) {
     title = 'DNF';
     recap = [locale === 'en' ? ordinal(rank) : rank, 'Didn’t finish'];
   } else if (final) {
-    recap = opt.ended || ['Final standings', hero.points + ' pts'];
+    recap = opt.ended || ['Final standings', t('{count} pts', { count:hero.points })];
   } else if (photo) {
-    const who = r => solo && r.isPlayer ? 'You' : r.name;
-    recap = ['Photo finish', who(photo.ahead) + ' beat ' + (solo && photo.behind.isPlayer ? 'you' : who(photo.behind)) + ' by ' + fmtGap(photo.gap)];
+    const values = { winner:photo.ahead.name, loser:photo.behind.name, gap:fmtGap(photo.gap) };
+    recap = ['Photo finish', solo && photo.ahead.isPlayer ? t('You beat {loser} by {gap}', values) :
+      solo && photo.behind.isPlayer ? t('{winner} beat you by {gap}', values) : t('{winner} beat {loser} by {gap}', values)];
   } else if (gp && opt.cup) {
-    recap = [opt.cup.name, (gp.totals?.[hero.racer?.id] ?? hero.points) + ' pts'];
+    recap = [opt.cup.name, t('{count} pts', { count:gp.totals?.[hero.racer?.id] ?? hero.points })];
   } else if (watching) {
     recap = ['Watching', 'Stay for the next race'];
   } else if (solo && rank > 1) {
-    recap = [winner.name + ' wins!', Number.isFinite(winner.time) && fmtTime(winner.time)];
+    recap = [t('{name} wins!', { name:winner.name }), Number.isFinite(winner.time) && fmtTime(winner.time)];
   } else if (winner && rows[1] && !rows[1].estimated) {
     recap = ['Winning margin', fmtGap(rows[1].time - winner.time)];
   }
@@ -103,7 +104,7 @@ function standings(rows, { online, gp, final, pub, trialCc, trialBest, track, re
           style:'--rc:' + hex(r.racer?.color ?? 0xffffff) + ';--pc:' + r.color },
           h('b', { class:'res-rank' }, r.rank), r.racer ? h('img', { src:r.racer.portrait, alt:'' }) : h('span'),
           h('div', { class:'res-name', translate:'no' },
-            h('span', { class:'fit-result' }, r.name), r.alias && h('small', { class:'fit-result' }, r.alias),
+            h('span', { class:'fit-result', translate:'no' }, r.name), r.alias && h('small', { class:'fit-result', translate:'no' }, r.alias),
             r.tag && h('em', { class:'fit-result' }, r.tag)),
           !final && h('span', { class:'res-time' }, r.estimated ? 'DNF' : fmtTime(r.time),
             gp && dnf && h('small', {}, dnf)),
@@ -130,7 +131,7 @@ function stories(board, strip, rows, opt) {
     const seat = seats[rows.indexOf(line.row)];
     // Keep the tail next to the speaker. Long punchlines may borrow the time
     // columns and the space above and below, without reflowing a single row.
-    bubble = h('span', { class:'finish-speech' }, line.text);
+    bubble = h('span', { class:'finish-speech' }, t(line.text));
     seat.append(bubble);
     seat.classList.add('speaking');
     positionBubble();
@@ -140,7 +141,7 @@ function stories(board, strip, rows, opt) {
         clearBubble();
         timer = setTimeout(pop, line.setup ? jitter(510, 1150) : jitter(2100, 5200));
       }, 180);
-    }, jitter(3950, 5750) + line.text.length * 65);
+    }, jitter(3950, 5750) + t(line.text).length * 65);
   }
   function positionBubble() {
     if (!bubble) return;
@@ -155,12 +156,12 @@ function stories(board, strip, rows, opt) {
   }
   function cycle() {
     const line = mode === 'compact' && (quoteNext || !facts.length) && draw();
-    const pair = line ? [line.row.racer.name, '“' + line.text + '”'] : facts.length && facts[index++ % facts.length];
+    const pair = line ? [line.row.racer.name, '“' + t(line.text) + '”'] : facts.length && facts[index++ % facts.length];
     if (!pair) return;
     quoteNext = !line || line.setup;
     strip.replaceChildren(h('b', {}, pair[0]), h(line ? 'i' : 'span', {}, pair[1]));
     if (!motion.matches && (mode === 'compact' || facts.length > 1))
-      factTimer = setTimeout(cycle, line ? jitter(4500, 6500) + line.text.length * 32 : 5400);
+      factTimer = setTimeout(cycle, line ? jitter(4500, 6500) + t(line.text).length * 32 : 5400);
   }
   function stop() {
     clearTimeout(timer);

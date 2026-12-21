@@ -32,23 +32,8 @@
   "Ended after race {…} of {…}": [
     "src/ui/online.js"
   ],
-  "Flick your {…}": [
-    "src/ui/driving-guide.js"
-  ],
-  "Flick your {…} as you leave a ramp to do a trick for a boost.": [
-    "src/ui/menus.js"
-  ],
-  "Flick your {…} at takeoff": [
-    "src/ui/menus.js"
-  ],
-  "Flick {…}": [
-    "src/ui/menus.js"
-  ],
   "Graphics: {…}, {…}": [
     "src/ui/system-rows.js"
-  ],
-  "Hold {…}": [
-    "src/ui/driving-guide.js"
   ],
   "It swapped with {…}.": [
     "src/ui/menus.js"
@@ -102,17 +87,8 @@
   "Scan to drive here{…}.": [
     "src/ui/join.js"
   ],
-  "Slide {…} thumb": [
-    "src/ui/driving-guide.js"
-  ],
   "Tap a button to identify it. Hold {…} on a row to change it.": [
     "src/ui/menus.js"
-  ],
-  "Tap anywhere with your {…} thumb": [
-    "src/ui/driving-guide.js"
-  ],
-  "Tap {…} or flick up {…}": [
-    "src/ui/driving-guide.js"
   ],
   "The link keeps room {…}.": [
     "src/ui/install.js"
@@ -126,9 +102,6 @@
   "Try again shortly or check{…} for an update.": [
     "src/ui/online.js"
   ],
-  "Turn your {…} sideways": [
-    "src/ui/driving-guide.js"
-  ],
   "Typical wait · {…}": [
     "src/ui/online.js"
   ],
@@ -137,15 +110,6 @@
   ],
   "Waiting for {…} to reconnect…": [
     "src/ui/private.js"
-  ],
-  "Whole {…}": [
-    "src/ui/menus.js"
-  ],
-  "You got {…} with {…}": [
-    "src/game/session.js"
-  ],
-  "You stole {…} from {…}": [
-    "src/game/session.js"
   ],
   "aria-label=\"Change {…}, {…}\" aria-expanded=\"false\"": [
     "src/ui/name-picker.js"
@@ -158,9 +122,6 @@
   ],
   "motion: {…} · turn {…}/{…} · twist {…}/{…} · jolt {…}/{…} · flicks {…} (last {…})": [
     "src/main.js"
-  ],
-  "or flick up with your {…} thumb": [
-    "src/ui/driving-guide.js"
   ],
   "press {…} or {…}": [
     "src/ui/join.js"
@@ -179,9 +140,6 @@
   ],
   "{…} go · {…} drift · {…} item": [
     "src/ui/menus.js"
-  ],
-  "{…} got you with {…}": [
-    "src/game/session.js"
   ],
   "{…} in public lobbies": [
     "src/ui/online.js"

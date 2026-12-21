@@ -8,7 +8,7 @@ import { CAP_COUNTDOWN } from '../race/race.js';
 import { fmtTime, ordinalSuffix, clamp } from '../core/util.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
 import { whoIs } from '../game/who.js';
-import { SYMBOLS, nameHtml } from './symbols.js';
+import { SYMBOLS, nameHtml, feedLine } from './symbols.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const hex = n => '#' + n.toString(16).padStart(6, '0');
@@ -194,7 +194,7 @@ export class Hud {
     // Remember the interrupted callout just as we would if GO had arrived first.
     if (this._bReplay && now - this._bReplay.at < 100 && prio > this._bReplay.prio) this._bNext = this._bReplay;
     this._bReplay = queue ? { text, cls, ms, prio, at: now } : null;
-    const b = this.$.banner; b.className = 'hud-banner ' + cls; b.textContent = text;
+    const b = this.$.banner; b.className = 'hud-banner ' + cls; b.textContent = translate(text);
     // A shared screen stacks its name or controls above the feed. Keep the whole callout below
     // that stack, including when a long name wraps or a second hit arrives during the callout.
     const heading = this.$.feed.closest('.ol-screen-heading');
@@ -222,7 +222,7 @@ export class Hud {
   /** A rival has something to say: their racer's face, their name, and the line in a speech bubble. Returns false if one is already up. */
   talk(racer, line, ms = 3000, who = { first: racer.name }) {
     if (!line || this.quiet || this.kart.finished || this.t < (this._talkUntil || 0)) return false;   // nothing talks over the finish
-    const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.innerHTML = nameHtml(who, true); $.talkLine.textContent = line;
+    const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.innerHTML = nameHtml(who, true); $.talkLine.textContent = translate(line);
     $.talk.style.setProperty('--rc', hex(racer.color)); $.talk.classList.remove('show');
     // a name of very wide letters is set a little smaller, so that it keeps to one line
     $.talkName.style.setProperty('--fit', 1);
@@ -267,7 +267,7 @@ export class Hud {
       case 'draft': this.banner('SLIPSTREAM!', 'good small', 800); break;
       case 'absorbed': this.banner('COVERED!', 'good small', 1100); break;        // Bill's special took the hit
       case 'sputter': this.banner('POWER LOSS!', 'bad small', 900); break;       // Holmes's special
-      case 'robbed': this.banner(ITEMS.insider.hit, 'bad small', 1300, 2); this.feed(`<b>${nameHtml(this.who(e.data))}</b> stole your item`); break;
+      case 'robbed': this.banner(ITEMS.insider.hit, 'bad small', 1300, 2); this.feed(feedLine('{name} stole your item', this.who(e.data))); break;
       case 'itemUse': { const line = ITEMS[e.data]?.use; if (line) this.banner(line, 'good small', 1000); break; }
       case 'inked': this.banner(ITEMS.smear.hit, 'bad small', 1200, 2); break;
       case 'dodged': if (e.data === 'antitrust') this.banner('CASE DISMISSED!', 'good small', 1200, 2); break;

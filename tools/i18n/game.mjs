@@ -17,7 +17,7 @@ const sources = new Map(), review = new Map(), editions = { regular: new Set(), 
 let edition, file;
 function record(value, queue = sources) {
   if (!value) return;
-  value = value.trim().replace(/\s+/g, ' ');
+  value = value.includes('{') ? value.trim() : value.trim().replace(/\s+/g, ' ');
   if (!/[a-z]/i.test(value) || /^(?:[A-Z]|[0-9]+cc|.*sans-serif|[A-Z]{1,2}\d)$/.test(value)) return;
   if (/^(?:M[0-9.]+ [0-9.]|[0-9]+(px | [0-9]+px )|[A-Z]{19,}[A-Za-z0-9']*$)/.test(value)) return;
   if (file === 'src/core/units.js' || /^(?:app|audio|display|media|services|input|room|save|cloud|update|device|platform)\.\w+$/.test(value)) return;
@@ -56,7 +56,7 @@ function script(code) {
     }
     const call = parent?.type === 'CallExpression' && (parent.callee.name || parent.callee.property?.name);
     const first = parent?.arguments?.[0] === node;
-    const explicit = first && ['t', 'translate', 'btn', 'header', 'door', 'cycle', 'stepper', 'banner', 'toast'].includes(call)
+    const explicit = node.value === 'a full-size kart' || first && ['t', 'translate', 'btn', 'header', 'door', 'cycle', 'stepper', 'banner', 'toast'].includes(call)
       || /^(?:aria-label|alt|title|placeholder|line|text|desc|label|tagline|blurb|hit|use|sub|bio|quote|detail)$/.test(field)
       || typeof node.value === 'string' && (/\{[a-zA-Z_]+\}/.test(node.value) || file === 'src/content/lobby.js' && node.value.includes(' '))
       || /src\/content\/(snark|racer-words|finish-lines|handles|lobby)\.js/.test(file) && node.value && /[A-Z]/.test(node.value);

@@ -5,7 +5,7 @@
    players are already on screen in their own panes, so the camera stays on your kart.
    Someone watching from the start or joining mid-race gets the same controls without a kart of their own. */
 import { WatchPanel } from '../ui/watch.js';
-import { nameHtml } from '../ui/symbols.js';
+import { feedLine } from '../ui/symbols.js';
 
 const CELEBRATE = 3.6;   // seconds on your own finish before the camera goes to watch the others
 const THEIRS = 3.4;      // seconds on someone else's finish before moving on to whoever is still racing
@@ -96,7 +96,7 @@ export class AfterFinish {
       }
       if (cam.kart.finished && cam.mode !== 'orbit') { cam.mode = 'orbit'; cam.t = 0; }
       // the others' news, in this player's feed: each person who gets home
-      for (const k of this.remote) if (k.finished && !p.seen.has(k)) { p.seen.add(k); if (p.t > 0.5) hud?.feed(`<b>${nameHtml(s.who(k))}</b> finished`, 3200); }
+      for (const k of this.remote) if (k.finished && !p.seen.has(k)) { p.seen.add(k); if (p.t > 0.5) hud?.feed(feedLine('{name} finished', s.who(k)), 3200); }
       if (!this.online || !hud) continue;
       if (!p.panel) p.panel = new WatchPanel(hud, { onStep: d => this.step(p.i, d), onPick: k => this._aim(p, k, true) });
       const board = !boardShown; boardShown = true;

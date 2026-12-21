@@ -2056,6 +2056,12 @@
   "Flick off a ramp to trick": [
     "src/ui/menus.js"
   ],
+  "Flick phone": [
+    "src/ui/menus.js"
+  ],
+  "Flick tablet": [
+    "src/ui/menus.js"
+  ],
   "Flick to trick": [
     "src/ui/menus.js"
   ],
@@ -2064,6 +2070,21 @@
   ],
   "Flick your phone": [
     "src/ui/driving-guide.js"
+  ],
+  "Flick your phone as you leave a ramp to do a trick for a boost.": [
+    "src/ui/menus.js"
+  ],
+  "Flick your phone at takeoff": [
+    "src/ui/menus.js"
+  ],
+  "Flick your tablet": [
+    "src/ui/driving-guide.js"
+  ],
+  "Flick your tablet as you leave a ramp to do a trick for a boost.": [
+    "src/ui/menus.js"
+  ],
+  "Flick your tablet at takeoff": [
+    "src/ui/menus.js"
   ],
   "Flying in the climate panel.": [
     "src/game/app.js"
@@ -2320,9 +2341,6 @@
   "Go faster and spin out rivals on contact.": [
     "src/ui/menus.js"
   ],
-  "Go ·": [
-    "src/ui/driving-guide.js"
-  ],
   "Go.": [
     "src/ui/hud.js"
   ],
@@ -2520,6 +2538,12 @@
   "Hold drift in a turn. Release when sparks fly.": [
     "src/ui/menus.js"
   ],
+  "Hold left": [
+    "src/ui/driving-guide.js"
+  ],
+  "Hold right": [
+    "src/ui/driving-guide.js"
+  ],
   "Hold the front page. I’m on it.": [
     "src/content/racer-words.js"
   ],
@@ -2531,12 +2555,6 @@
   ],
   "Hold to go": [
     "src/ui/menus.js"
-  ],
-  "Hold to reverse": [
-    "src/ui/driving-guide.js"
-  ],
-  "Hold while turning to drift": [
-    "src/ui/driving-guide.js"
   ],
   "Holding seats for returning players.": [
     "src/ui/online.js"
@@ -5022,12 +5040,6 @@
   "Release the gas. Press again on 1 and hold.": [
     "src/content/lobby.js"
   ],
-  "Release to boost": [
-    "src/ui/driving-guide.js"
-  ],
-  "Release ·": [
-    "src/ui/driving-guide.js"
-  ],
   "Reload": [
     "index.html"
   ],
@@ -5668,11 +5680,17 @@
   "Slide left or right": [
     "src/ui/menus.js"
   ],
+  "Slide left thumb": [
+    "src/ui/driving-guide.js"
+  ],
   "Slide past the end": [
     "src/ui/driving-guide.js"
   ],
   "Slide past the end. Straighten up when sparks fly.": [
     "src/ui/menus.js"
+  ],
+  "Slide right thumb": [
+    "src/ui/driving-guide.js"
   ],
   "Slide to steer": [
     "src/ui/menus.js"
@@ -5890,7 +5908,6 @@
     "src/ui/menus.js"
   ],
   "Steer": [
-    "src/ui/driving-guide.js",
     "src/ui/menus.js",
     "src/ui/private.js"
   ],
@@ -6093,14 +6110,23 @@
   "Tap again to share": [
     "src/ui/menus.js"
   ],
-  "Tap at takeoff to trick": [
+  "Tap anywhere with your left thumb": [
+    "src/ui/driving-guide.js"
+  ],
+  "Tap anywhere with your right thumb": [
     "src/ui/driving-guide.js"
   ],
   "Tap for repeat boosts. Start on a long straight.": [
     "src/content/lobby.js"
   ],
+  "Tap left or flick up right": [
+    "src/ui/driving-guide.js"
+  ],
   "Tap or click Use photo to choose a picture.": [
     "src/ui/online.js"
+  ],
+  "Tap right or flick up left": [
+    "src/ui/driving-guide.js"
   ],
   "Tap the steering side": [
     "src/ui/menus.js"
@@ -6968,6 +6994,12 @@
   "Turn your": [
     "src/ui/play-on-tv.js"
   ],
+  "Turn your phone sideways": [
+    "src/ui/driving-guide.js"
+  ],
+  "Turn your tablet sideways": [
+    "src/ui/driving-guide.js"
+  ],
   "Turns out there’s a second-mover requirement.": [
     "src/content/lobby.js"
   ],
@@ -7474,6 +7506,12 @@
   "Who put the bird back?": [
     "src/content/racer-words.js"
   ],
+  "Whole phone": [
+    "src/ui/menus.js"
+  ],
+  "Whole tablet": [
+    "src/ui/menus.js"
+  ],
   "Who’s up for succession?": [
     "src/content/finish-lines.js"
   ],
@@ -7598,6 +7636,9 @@
   "You always drive your own kart.": [
     "src/ui/online.js"
   ],
+  "You beat {loser} by {gap}": [
+    "src/ui/results.js"
+  ],
   "You can buy the track. You still have to knock.": [
     "src/ui/nearby.js"
   ],
@@ -7606,6 +7647,9 @@
   ],
   "You can type the code now or reopen the game to scan.": [
     "src/ui/camera-access.js"
+  ],
+  "You got {name} with {item}": [
+    "src/game/session.js"
   ],
   "You have Billionaire Kart on your Home Screen. Open it there to play full screen.": [
     "src/ui/install.js"
@@ -7624,6 +7668,9 @@
   ],
   "You shove rivals aside in a collision, but that data profile makes you a bigger target.": [
     "src/content/racer-words.js"
+  ],
+  "You stole {item} from {name}": [
+    "src/game/session.js"
   ],
   "You told one friend. They took it as a secret.": [
     "src/content/lobby.js"
@@ -7818,6 +7865,9 @@
   "Zuckerborg": [
     "src/content/racer-words.js"
   ],
+  "a full-size kart": [
+    "src/game/session.js"
+  ],
   "and AirPlay TV on the": [
     "src/ui/play-on-tv.js"
   ],
@@ -7861,8 +7911,8 @@
   "externalDisplay": [
     "src/platform/platform.js"
   ],
-  "finished": [
-    "src/game/afterfinish.js"
+  "faster": [
+    "src/ui/results.js"
   ],
   "identity.firstName": [
     "src/ui/room-name.js"
@@ -7872,6 +7922,9 @@
   ],
   "nd": [
     "src/ui/hud.js"
+  ],
+  "off your best": [
+    "src/ui/results.js"
   ],
   "on the TV and check both ends of the cable.": [
     "src/ui/play-on-tv.js"
@@ -7884,6 +7937,12 @@
   ],
   "on your TV.": [
     "src/ui/play-on-tv.js"
+  ],
+  "or flick up with your left thumb": [
+    "src/ui/driving-guide.js"
+  ],
+  "or flick up with your right thumb": [
+    "src/ui/driving-guide.js"
   ],
   "point": [
     "src/ui/challenge.js"
@@ -7928,9 +7987,6 @@
   "st": [
     "src/ui/hud.js"
   ],
-  "stole your item": [
-    "src/ui/hud.js"
-  ],
   "stroke-width": [
     "src/ui/symbols.js"
   ],
@@ -7958,11 +8014,51 @@
   "zh-Hant": [
     "src/ui/share.js"
   ],
+  "{brake} Hold to reverse": [
+    "src/ui/driving-guide.js"
+  ],
   "{count} point": [
     "src/ui/share.js"
   ],
   "{count} points": [
     "src/ui/share.js"
+  ],
+  "{count} pts": [
+    "src/ui/finish-stories.js",
+    "src/ui/results.js"
+  ],
+  "{count} win": [
+    "src/ui/finish-stories.js"
+  ],
+  "{count} wins": [
+    "src/ui/finish-stories.js"
+  ],
+  "{drift} Hold while turning to drift": [
+    "src/ui/driving-guide.js"
+  ],
+  "{drift} Release to boost": [
+    "src/ui/driving-guide.js"
+  ],
+  "{drift} Tap at takeoff to trick": [
+    "src/ui/driving-guide.js"
+  ],
+  "{drift} to drift": [
+    "src/ui/driving-guide.js"
+  ],
+  "{gap} apart": [
+    "src/ui/finish-stories.js"
+  ],
+  "{gas} Go  ·  {steer} Steer": [
+    "src/ui/driving-guide.js"
+  ],
+  "{gas} Release  ·  {brake} Hold to reverse": [
+    "src/ui/driving-guide.js"
+  ],
+  "{gas} to go  ·  {steer} to steer": [
+    "src/ui/driving-guide.js"
+  ],
+  "{item} Use item": [
+    "src/ui/driving-guide.js"
   ],
   "{name} DNF at {track}. The kart has been \"sunset.\"": [
     "src/content/snark.js"
@@ -7999,6 +8095,9 @@
   ],
   "{name} fails to finish, calls it \"an early exit\"": [
     "src/content/snark.js"
+  ],
+  "{name} finished": [
+    "src/game/afterfinish.js"
   ],
   "{name} finishes last at {track}, blames the previous CEO": [
     "src/content/snark.js"
@@ -8060,6 +8159,9 @@
   "{name} goes faster than ever at {track}. Competition remains theoretical.": [
     "src/content/snark.js"
   ],
+  "{name} got you with {item}": [
+    "src/game/session.js"
+  ],
   "{name} last again. Says the kart is \"a long-term bet.\"": [
     "src/content/snark.js"
   ],
@@ -8104,6 +8206,9 @@
   ],
   "{name} settles for {place}. Terms of the settlement undisclosed.": [
     "src/content/snark.js"
+  ],
+  "{name} stole your item": [
+    "src/ui/hud.js"
   ],
   "{name} sweeps the {cup}. Antitrust regulators take notice.": [
     "src/content/snark.js"
@@ -8195,7 +8300,34 @@
   "{name} {place}. The board is \"monitoring the situation.\"": [
     "src/content/snark.js"
   ],
+  "{pull} and hold to reverse": [
+    "src/ui/driving-guide.js"
+  ],
   "{rank} place": [
+    "src/ui/results.js"
+  ],
+  "{stat} · {value}": [
+    "src/ui/finish-stories.js"
+  ],
+  "{steer} Steer": [
+    "src/ui/driving-guide.js"
+  ],
+  "{steer} to steer": [
+    "src/ui/driving-guide.js"
+  ],
+  "{straighten} to boost": [
+    "src/ui/driving-guide.js"
+  ],
+  "{trick} at takeoff to trick": [
+    "src/ui/driving-guide.js"
+  ],
+  "{turn} to see more of the road": [
+    "src/ui/driving-guide.js"
+  ],
+  "{winner} beat you by {gap}": [
+    "src/ui/results.js"
+  ],
+  "{winner} beat {loser} by {gap}": [
     "src/ui/results.js"
   ],
   "· Boost as it dives.": [

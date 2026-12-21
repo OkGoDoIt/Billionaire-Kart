@@ -171,7 +171,7 @@ export function touchDiagram(app, preview = false) {
       : h('span', {class:'tc-foot'}, h('span', {}, S.autoGo ? 'Auto' : 'Go'))));
   return h('span', { class: 'pad-diagram' },
     half('Left thumb', S.gasLeft ? pedal : steer), half('Right thumb', S.gasLeft ? steer : pedal),
-    whole.length > 0 && h('span', { class: 'pd-whole' }, h('b', {}, `Whole ${handheldWord()}`), whole.map(line => h('span', {}, line))));
+    whole.length > 0 && h('span', { class: 'pd-whole' }, h('b', {}, handheldWord() === 'tablet' ? 'Whole tablet' : 'Whole phone'), whole.map(line => h('span', {}, line))));
 }
 export function padGuide(input, index) {
   const pads = gamepads(), gp = index == null ? pads.find(Boolean) : pads[index];
@@ -667,11 +667,11 @@ export class Menus {
       onlineBtn.hidden = P.multiplayerRestricted || (!P.native && state !== 'ok' && state !== 'old');
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Public races';
       join.hidden = onlineBtn.hidden;
-      if (locale !== 'en' && nav?.isConnected) this.screen?.onLayout?.();
       if (nearby) nearby.refresh();
       else if (state === 'ok' && discovery.isConnected) look();
       const nav = onlineBtn.closest('.main-nav');
       nav?.classList.toggle('no-online', onlineBtn.hidden);
+      if (locale !== 'en' && nav?.isConnected) this.screen?.onLayout?.();
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);
     };
     // a later answer (a retry, the network coming back) shows or hides the button in place; focus stays where it is
@@ -1076,7 +1076,7 @@ export class Menus {
     const el = h('div', {}, h('div', { class: 'panel narrow flick' },
       h('div', { class: 'flick-phone', 'aria-hidden': 'true' }),
       h('h1', {}, 'Flick to trick'),
-      h('p', { class: 'turn-sub' }, `Flick your ${handheldWord()} as you leave a ramp to do a trick for a boost.`),
+      h('p', { class: 'turn-sub' }, handheldWord() === 'tablet' ? 'Flick your tablet as you leave a ramp to do a trick for a boost.' : 'Flick your phone as you leave a ramp to do a trick for a boost.'),
       this.btn('Turn on', () => A.answerFlick(true, go), { def: true, cls: 'go' }),
       this.btn('Not now', () => A.answerFlick(false, go))));
     return { el, onBack: () => {
@@ -1281,7 +1281,7 @@ export class Menus {
     // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
     // only a controller has the plain switch, as everywhere else
     const flicks = touch && A.canFlick();
-    const tricksRow = flicks ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']]) : cycle('Automatic tricks', 'autoTrick', onoff);
+    const tricksRow = flicks ? cycle('Tricks', 'flickTrick', [[true, handheldWord() === 'tablet' ? 'Flick tablet' : 'Flick phone'], [false, 'Automatic']]) : cycle('Automatic tricks', 'autoTrick', onoff);
     const live = () => {
       keyRow.hidden = !hasKeyboard(); padRow.hidden = !A.input.hasPad();
       tricksRow.hidden = touch && !flicks && !A.input.hasPad();
@@ -1693,7 +1693,7 @@ export class Menus {
       const turn = handling === 'linear' ? 'Slide past the end. Straighten up when sparks fly.' : onTouch ? 'Steer hard into a turn. Straighten up when sparks fly.' : 'Hold drift in a turn. Release when sparks fly.';
       const drift = ['Drift for speed', turn + ' Blue gives a short boost, orange lasts longer, and purple lasts longest.'];
       const manual = onTouch ? this.app.flickChosen() : !this.app.save.settings.autoTrick;
-      const trick = onTouch ? `Flick your ${handheldWord()} at takeoff` : 'Press drift at takeoff';
+      const trick = onTouch ? (handheldWord() === 'tablet' ? 'Flick your tablet at takeoff' : 'Flick your phone at takeoff') : 'Press drift at takeoff';
       const ramps = ['Trick off ramps', manual ? trick + ' for a boost on landing.' : 'Automatic tricks boost you on landing.'];
       if (handling === 'grip') return [coins, draft, ramps];
       return onTouch ? [drift, coins, draft, ramps] : [drift, ramps, coins, draft];

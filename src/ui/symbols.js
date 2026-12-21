@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 /* The small symbols for who is driving: what a player on this screen holds, a person somewhere else,
    and a computer driver. One drawing for the page (SYMBOLS[id], which takes the text's color) and for a canvas. */
 const wideSvg = inner => `<svg viewBox="0 0 30 20" aria-hidden="true">${inner}</svg>`;
@@ -18,6 +19,13 @@ export const SYMBOLS = {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** Somebody's name for a line of text, with their symbol before it when they have one (who: src/game/who.js). second: with the other name after it, small. */
 export const nameHtml = (who, second = false) => `<span class="who-name">${who.symbol ? `<i class="who-sym">${SYMBOLS[who.symbol]}</i>` : ''}${esc(who.first)}</span>${second && who.second ? ` <small>${esc(who.second)}</small>` : ''}`;
+
+// Only the game's name renderer may emit markup. Escape the translated copy
+// and item separately so neither it nor a player's name can add HTML or slots.
+export function feedLine(source, who, item) {
+  return esc(t(source)).replace(/\{(name|item)\}/g, (_, key) =>
+    key === 'name' ? '<b>' + nameHtml(who) + '</b>' : esc(t(item)));
+}
 
 const read = new Map();   // a symbol's shapes as canvas paths, read from its drawing once
 function shapes(id) {

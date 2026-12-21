@@ -881,12 +881,6 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
 .language-list .opt[aria-pressed=true] { color:var(--gold); box-shadow:inset 0 0 0 2px var(--gold); background:#443941; }
 :root:lang(ar) :is(.tc, .hud, .logo, .map, .pad-picture, .code, .players-code) { direction: ltr; }
 :root:lang(ar) :is(.hud-banner, .hud-feed, .hud-talk, .hud-item-info) { direction: rtl; }
-:root:is(:lang(ar),:lang(hi),:lang(th),:lang(ru),:lang(uk),:lang(zh),:lang(ja),:lang(ko)) {
-  --body: system-ui, sans-serif;
-  --display: system-ui, sans-serif;
-}
-:root:not(:lang(en)) .logo :is(.logo-top, .logo-main) { font-family: "Luckiest Guy", "Arial Black", system-ui, sans-serif; }
-
 /* Long translated names must leave room for the mode icon. */
 html:not(:lang(en)) .main-nav > .btn.big:not(.cup-on) .btn-label { max-width: 100%; white-space: nowrap; }
 html:lang(ar) .main-nav > .btn.big:has(.menu-icon) { padding-left: 2.2em; padding-right: .85em; text-align: right; }

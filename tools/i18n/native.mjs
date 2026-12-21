@@ -1,7 +1,7 @@
 /* Native, store and announcer vocabulary. node tools/i18n/native.mjs --write refreshes
    the two source inventories. The native builds also call this to compile their own tiny
    dictionaries. Keep store copy out of menu resources, and never translate wire ids. */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, join, dirname } from 'node:path';
 import assert from 'node:assert/strict';
@@ -110,9 +110,16 @@ export function readCatalogs() {
   for (const tag of Object.keys(languages)) {
     const file = join(root, 'i18n/locales', tag, 'native.json');
     if (tag === 'en') continue;
-    const initial = join(dirname(file), 'start.json');
-    const shared = existsSync(initial) ? Object.fromEntries(Object.entries(JSON.parse(read(initial))).filter(([key]) => native.includes(key))) : {};
-    const entries = { ...shared, ...(existsSync(file) ? JSON.parse(read(file)) : {}) };
+    // Store listings, achievements and voice shortcuts share many messages
+    // with the game. Keep the shell-specific overrides authoritative.
+    const entries = {};
+    for (const name of readdirSync(dirname(file)).sort()) {
+      if (!name.endsWith('.json') || name === 'native.json') continue;
+      for (const [key, target] of Object.entries(JSON.parse(read(join(dirname(file), name))))) {
+        if (native.includes(key)) entries[key] = target;
+      }
+    }
+    if (existsSync(file)) Object.assign(entries, JSON.parse(read(file)));
     for (const [key, target] of Object.entries(entries)) {
       assert.ok(validEntry(key, target), file + ': invalid text or changed fields in ' + key);
       assert.ok(typeof target === 'string' || android.some(a => a.plural && a.source === key), file + ': unexpected plural in ' + key);

@@ -368,7 +368,7 @@ export class Hud {
       (this.trialTime || $.time).textContent = fmtTime(time);
       if (this.trialMark) {
         const laps = k.lapTimes, split = laps.length && time - k.lapStart < 4;
-        const mark = split ? `Lap ${laps.length} · ${fmtTime(laps[laps.length - 1])}` : this.trialTarget;
+        const mark = split ? translate('Lap {lap} · {time}', { lap: laps.length, time: fmtTime(laps[laps.length - 1]) }) : this.trialTarget;
         if (mark !== this.trialMark.textContent) this.trialMark.textContent = mark;
       }
     }

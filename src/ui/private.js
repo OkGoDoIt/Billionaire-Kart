@@ -1,5 +1,6 @@
 /* A local event only becomes a shared room on Add players. The local roster is usable while
    connecting and without a network. Once a room exists its snapshot owns the shared settings. */
+import { t as translate } from '../i18n/index.js';
 import { h, icon, selected, touchDiagram, padGuide, padPicture } from './menus.js';
 import { playersButton, enginePicker, colors, labelColor } from './players.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
@@ -195,12 +196,12 @@ export function settingsScreen(M, edit = false) {
 export function waitingStatus(O, room) {
   const { owner, trackId, lap, laps, paused, stage } = room.solo;
   const name = O.nameOf(owner, room);
-  if (!room.members.find(m => m.id === owner)?.connected) return `Waiting for ${name} to reconnect…`;
-  if (stage === 'results') return `${name} is checking the results.`;
-  const track = TRACK_BY_ID[trackId]?.name;
-  const progress = lap && laps && `Lap ${lap} of ${laps}`;
-  if (progress || paused) return [name, track, progress, paused && 'Paused'].filter(Boolean).join(' · ');
-  return `${name} is racing${track ? ' on ' + track : ''}.`;
+  if (!room.members.find(m => m.id === owner)?.connected) return translate('Waiting for {name} to reconnect…', { name });
+  if (stage === 'results') return translate('{name} is checking the results.', { name });
+  const track = translate(TRACK_BY_ID[trackId]?.name);
+  const progress = lap && laps && translate('Lap {lap} of {total}', { lap, total: laps });
+  if (progress || paused) return [name, track, progress, paused && translate('Paused')].filter(Boolean).join(' · ');
+  return translate(track ? '{name} is racing on {track}.' : '{name} is racing.', { name, track });
 }
 
 // Room codes use four consonants. Keep local players and their controls in view.

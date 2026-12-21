@@ -1,4 +1,4 @@
-import { choice, chooseLanguage, locale, languages, t as translate } from '../i18n/index.js';
+import { choice, chooseLanguage, locale, languages, points, t as translate } from '../i18n/index.js';
 import { languageButton, languageOptions, translateTree } from '../i18n/dom.js';
 import { HANDLING } from '../core/steering.js';
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
@@ -73,7 +73,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 const canBeController = () => P.display.using !== 'external' && (P.form === 'phone' || P.form === 'tablet');
-const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const count = (count, one, many) => translate(count === 1 ? one : many, { count });
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 
 /* The Controller panel's pad picture (issue #194): one generic gamepad, drawn
@@ -120,7 +120,7 @@ const STEER_CHOICES = [['stick', 'Left stick'], ['both', 'Stick + D-pad'], ['dpa
 const touchHere = () => P.display.touchAvailable && (P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
 /* Cup art: a gold, silver, or bronze trophy for a podium finish, and a three-star rating. */
 const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', src: `assets/ui/trophy-${['gold', 'silver', 'bronze'][rank - 1]}.webp`, alt: '' }) : null;
-const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
+const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': translate('{count} of 3 stars', { count: n }) }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
 const LEVELS = [['easy', 'KartGPT Mini', 'Rivals cruise, sit on their items, and stay on the main road.'], ['normal', 'KartGPT Pro', 'Rivals race hard, use their items well, and know a shortcut or two.'], ['hard', 'KartGPT AGI', 'Rivals drive the perfect line, take every shortcut, and fire items the moment they land.']];
 const CC_LIST = [50, 100, 150, 200];
 // One set of line icons for mode buttons and section headings. All labels remain text.
@@ -178,7 +178,7 @@ export function padGuide(input, index) {
   const family = padFamily(gp?.id, gp?.index), B = input.padBinds;
   const button = a => describePadBind(B, a, family);
   const pedal = (a, idx, trigger) => input.pedals[a].includes(idx) && !B[a].includes(idx)
-    ? `${button(a)} or ${index == null ? trigger : buttonName(idx, family)}` : button(a);
+    ? translate('{key} or {other}', { key: translate(button(a)), other: translate(index == null ? trigger : buttonName(idx, family)) }) : button(a);
   return {
     family, confirm: button('accelerate'),
     // The fallback uses Xbox button names even on an unidentified pad.
@@ -202,9 +202,9 @@ const STAT_LABELS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling',
    One player's new best time covers their best lap too. */
 function recordBadges(records, called) {
   if (!records || !(records.newBestRace || records.newBestLap)) return null;
-  const by = p => (records.players > 1 && p != null ? ` by ${called(p) || `P${p + 1}`}` : '');
+  const by = (p, solo, shared) => records.players > 1 && p != null ? translate(shared, { name: called(p) || `P${p + 1}` }) : translate(solo);
   const lap = records.newBestLap && !(records.newBestRace && records.lapBy === records.raceBy);
-  return h('div', { class: 'badges' }, records.newBestRace && h('div', { class: 'badge' }, 'New best time' + by(records.raceBy)), lap && h('div', { class: 'badge' }, 'New best lap' + by(records.lapBy)));
+  return h('div', { class: 'badges' }, records.newBestRace && h('div', { class: 'badge' }, by(records.raceBy, 'New best time', 'New best time by {name}')), lap && h('div', { class: 'badge' }, by(records.lapBy, 'New best lap', 'New best lap by {name}')));
 }
 
 /* Where an arrow goes, on every screen: from `from` to one of the other buttons in `all`, or null to stay put.
@@ -486,7 +486,7 @@ export class Menus {
       if (guide) {
         const label = b.querySelector('.btn-label');
         label.setAttribute('aria-live', 'polite');
-        const time = h('span', { class: 'challenge-target' }, icon('clock'), 'Beat ', fmtTime(result.time));
+        const time = h('span', { class: 'challenge-target' }, icon('clock'), translate('Beat {time}', { time: fmtTime(result.time) }));
         b.refresh = () => {
           if (b.hasAttribute('aria-busy')) return;
           const intent = choice(), timed = intent === 'challenge' || intent === 'copy';
@@ -665,7 +665,7 @@ export class Menus {
     const drawOnline = state => {
       const n = A.input.phones?.ids().length || 0;
       controller.hidden = !n;
-      controller.querySelector('.btn-label').textContent = n ? (n === 1 ? '1 phone controller connected' : n + ' phone controllers connected') : 'Phone controllers';
+      controller.querySelector('.btn-label').textContent = n ? count(n, '{count} phone controller connected', '{count} phone controllers connected') : 'Phone controllers';
       onlineBtn.hidden = P.multiplayerRestricted || (!P.native && state !== 'ok' && state !== 'old');
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Public races';
       join.hidden = onlineBtn.hidden;
@@ -749,7 +749,7 @@ export class Menus {
     // A device default must not edit the lineup of a cup in progress.
     if (defaults) return namePicker(this, h, localChoice({ save: this.app.save, flow: {} }, seat));
     const A = this.app, choice = localChoice(A, seat);
-    if (tag) choice.heading = tag === 'You' ? 'Your name' : 'Player ' + tag.slice(1);
+    if (tag) choice.heading = tag === 'You' ? 'Your name' : translate('Player {number}', { number: tag.slice(1) });
     return namePicker(this, h, { ...choice, save(handle) {
       choice.save(handle);
       const O = A.online;
@@ -765,7 +765,7 @@ export class Menus {
     const panel = h('div', { class: 'panel narrow pj-options' });
     const refresh = () => {
       const n = phones?.ids().length;
-      const use = canBeController() ? `Use this ${P.form} as a controller` : null;
+      const use = canBeController() ? translate(P.form === 'phone' ? 'Use this phone as a controller' : 'Use this tablet as a controller') : null;
       panel.replaceChildren(...(n ? [
         this.btn(n === 1 ? 'Disconnect phone' : 'Disconnect phones', () => { phones.close(); this.back(); }, { cls: 'danger' }),
       ] : [
@@ -795,15 +795,15 @@ export class Menus {
     const draw = () => {
       const keys = d => {
         const k = A.input.keyBinds[d];
-        if (k) return `${keyName(k.left[0])} / ${keyName(k.right[0])} steer · ${keyName(k.gas[0])} go · ${keyName(k.drift[0])} drift · ${keyName(k.item[0])} item`;
+        if (k) return translate('{left} / {right} steer · {go} go · {drift} drift · {item} item', { left: translate(keyName(k.left[0])), right: translate(keyName(k.right[0])), go: translate(keyName(k.gas[0])), drift: translate(keyName(k.drift[0])), item: translate(keyName(k.item[0])) });
         const family = padFamily(gamepads()[Number(d.slice(3))]?.id, Number(d.slice(3))), key = a => describePadBind(A.input.padBinds, a, family);
-        return `${key('accelerate')} go · ${key('drift')} drift · ${key('item')} item`;
+        return translate('{go} go · {drift} drift · {item} item', { go: translate(key('accelerate')), drift: translate(key('drift')), item: translate(key('item')) });
       };
       list.replaceChildren(...Array.from({ length: n }, (_, i) => h('div', { class: 'join-slot' + (joined[i] ? ' in' : ''), style: `--pc:${PLAYER_COLORS[i]}` }, h('b', {}, `P${i + 1}`), h('span', {}, joined[i] ? [DEVICE_LABEL[joined[i]] || joined[i], h('small', {}, keys(joined[i]))] : i === joined.length ? 'Press a button to join' : 'Waiting'))));
     };
     draw();
     // with no keyboard (a TV, or a phone or tablet in the app before any key was pressed) only controllers join
-    const how = () => hasKeyboard() ? `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.` : 'Each player presses their controller’s confirm button.';
+    const how = () => hasKeyboard() ? translate('Each player presses a driving key or their controller’s confirm button. Shared keyboard: {first} for Player 1, {second} for Player 2.', { first: translate(keyName(A.input.keyBinds.kb1.gas[0])), second: translate(keyName(A.input.keyBinds.kb2.gas[0])) }) : 'Each player presses their controller’s confirm button.';
     const head = this.header(cup ? 'Continue cup' : 'Join the race', how()), connect = connectButton(this), el = h('div', {}, head, list, connect && h('div', { class: 'foot' }, connect));
     // the keyboard sentence appears with the first key press, as on the players screen
     return {
@@ -875,9 +875,9 @@ export class Menus {
     const show = r => {
       current = r; kart.src = `assets/ui/kart-${r.id}.webp`;
       headingText.show(r); quote.show(r); bio.show(r); special.show(r);
-      stats.replaceChildren(...STAT_LABELS.map(([k, label]) => h('div', { class: 'stat stat-' + k, role: 'img', 'aria-label': `${label}: ${r.stats[k]} of 5` }, h('span', {}, label), h('i', {}, ...Array.from({ length: 5 }, (_, i) => h('b', { class: i < r.stats[k] ? 'on' : '' }))))));
+      stats.replaceChildren(...STAT_LABELS.map(([k, label]) => h('div', { class: 'stat stat-' + k, role: 'img', 'aria-label': translate('{label}: {value} of 5', { label: translate(label), value: r.stats[k] }) }, h('span', {}, label), h('i', {}, ...Array.from({ length: 5 }, (_, i) => h('b', { class: i < r.stats[k] ? 'on' : '' }))))));
       goLabel.show(r);
-      if (scores && head.querySelector('p')) head.querySelector('p').textContent = 'Take over with ' + scores[r.id] + (scores[r.id] === 1 ? ' point' : ' points');
+      if (scores && head.querySelector('p')) head.querySelector('p').textContent = translate('Take over with {points}', { points: points(scores[r.id]) });
       for (const [id, t] of tiles) {
         t.classList.toggle('sel', id === r.id);
         t.setAttribute('aria-pressed', String(id === r.id));
@@ -989,9 +989,9 @@ export class Menus {
         h('img', { class: 'cup-emblem', src: cup.emblem, alt: '' }),
         h('h2', {}, cup.name), h('p', {}, cup.blurb),
         h('ol', {}, cup.tracks.map(id => h('li', { class: TRACK_BY_ID[id] ? '' : 'soon' }, TRACK_BY_ID[id]?.name || 'Coming soon'))),
-        t && h('div', { class: 'cup-best' }, trophyImg(t.rank), h('span', {}, `${t.rank <= 3 ? '' : 'Best: '}${t.rank}${ordinalSuffix(t.rank)}, ${t.points} points`), t.rank === 1 && starRow(t.stars)));
+        t && h('div', { class: 'cup-best' }, trophyImg(t.rank), h('span', {}, translate(t.rank <= 3 ? '{place}, {points}' : 'Best: {place}, {points}', { place: locale === 'en' ? t.rank + ordinalSuffix(t.rank) : t.rank, points: points(t.points) })), t.rank === 1 && starRow(t.stars)));
     });
-    return { el: h('div', {}, this.header('Choose a cup', flow.privatePlay ? 'Four races, one trophy' : `${CLASSES[flow.cc].label} · ${LEVELS.find(l => l[0] === flow.level)[1]} rivals`), h('div', { class: 'cards cups' }, cards)) };
+    return { el: h('div', {}, this.header('Choose a cup', flow.privatePlay ? 'Four races, one trophy' : translate('{speed} · {level} rivals', { speed: translate(CLASSES[flow.cc].label), level: translate(LEVELS.find(l => l[0] === flow.level)[1]) })), h('div', { class: 'cards cups' }, cards)) };
   }
 
   /* ---------- single track ---------- */
@@ -1133,7 +1133,7 @@ export class Menus {
         const course = TRACKS[(TRACKS.findIndex(t => t.id === track.id) + 1) % TRACKS.length];
         const won = me.rank === 1 && !me.estimated;
         const primary = { cls: 'go', def: true };
-        const next = this.btn(won ? 'Race ' + course.name : 'Next track', () => A.startQuick(course.id), { command: 'next', ...(won && primary) });
+        const next = this.btn(won ? translate('Race {track}', { track: translate(course.name) }) : 'Next track', () => A.startQuick(course.id), { command: 'next', ...(won && primary) });
         next.title = course.name;
         const again = this.btn(me.estimated ? 'Try again' : 'Race again', () => A.restartRace(), { command: 'again', ...(!won && primary) });
         let offer;
@@ -1235,7 +1235,7 @@ export class Menus {
       const draw = () => { meter.value = S[key]; val.textContent = fmt(S[key]); };
       draw();
       const set = value => { S[key] = Math.round(Math.min(max, Math.max(min, value)) * 100) / 100; draw(); A.save.write(); A.applySettings(); A.audio?.ui('move'); };
-      const change = (d, symbol) => h('button', { 'data-f': true, 'aria-label': `${d < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`, onclick: () => set(S[key] + d * step) }, symbol);
+      const change = (d, symbol) => h('button', { 'data-f': true, 'aria-label': translate(d < 0 ? 'Decrease {setting}' : 'Increase {setting}', { setting: locale === 'en' ? label.toLowerCase() : translate(label) }), onclick: () => set(S[key] + d * step) }, symbol);
       return h('div', { class: 'opt volume' }, h('span', {}, label, meter), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
     };
     const cycle = (label, key, options, values = S) => {
@@ -1419,8 +1419,8 @@ export class Menus {
       };
       const name = KEY_ACTIONS[action];
       row.replaceChildren(h('span', { class: 'key-action' }, name), h('div', { class: 'key-values' },
-        keys.map((code, i) => button(i, keyName(code), `${name}, ${i === 0 ? 'primary' : 'alternate'} key ${keyName(code)}`)),
-        keys.length < 4 && button(keys.length, '+', `Add a key for ${name.toLowerCase()}`)));
+        keys.map((code, i) => button(i, keyName(code), translate(i === 0 ? '{action}, primary key {key}' : '{action}, alternate key {key}', { action: translate(name), key: translate(keyName(code)) }))),
+        keys.length < 4 && button(keys.length, '+', translate('Add a key for {action}', { action: locale === 'en' ? name.toLowerCase() : translate(name) }))));
     };
     for (const action of Object.keys(KEY_ACTIONS)) {
       const r = h('div', { class: 'key-row' }); rows.set(action, r); list.append(r); drawRow(action);
@@ -1436,7 +1436,7 @@ export class Menus {
     const reset = this.btn('Restore this layout', () => {
       clearCapture(); const changes = resetKeys(bindings, layout); persist();
       for (const action of rows.keys()) drawRow(action);
-      message.textContent = `${KEY_LAYOUTS[layout]} defaults restored. ${changes}`.trim();
+      message.textContent = translate('{layout} defaults restored. {changes}', { layout: translate(KEY_LAYOUTS[layout]), changes }).trim();
     }, { cls: 'small' });
     const el = h('div', {}, this.header('Keyboard', 'Choose a key to change it. Players 1 and 2 share one keyboard.'),
       h('div', { class: 'panel key-panel' }, h('div', { class: 'seg key-profiles' }, profiles.map(([, b]) => b)), list,
@@ -1482,14 +1482,14 @@ export class Menus {
     const drawAll = () => { for (const a of PAD_ACTIONS) drawRow(a); };
     const setFamily = (f, changedPad) => {
       if (!changedPad && f === fam) return;
-      note.textContent = displayPad == null ? pedalNote : `Tap a button to identify it. Hold ${buttonName(0, f)} on a row to change it.`;
+      note.textContent = displayPad == null ? pedalNote : translate('Tap a button to identify it. Hold {button} on a row to change it.', { button: translate(buttonName(0, f)) });
       fam = f;
       labelPad(diagram, fam);
       drawAll();
     };
     const startCapture = (id, pad = null) => {
       hold = null; capturing = id; capturePad = pad; releasePad = pad;
-      readout.textContent = `Press a button for ${labelOf(id)}.`;
+      readout.textContent = translate('Press a button for {action}.', { action: translate(labelOf(id)) });
       drawAll();
     };
     const endCapture = (msg, heldPad = null) => {
@@ -1498,14 +1498,14 @@ export class Menus {
     };
     const doBind = (id, n, heldPad = null) => {
       const res = applyPadBind(input.padBinds, id, n);
-      let msg = `${labelOf(id)} is now the ${buttonName(n, fam)} button.`;
-      if (res.swapped) msg += ` It swapped with ${labelOf(res.swapped)}.`;
+      let msg = translate('{action} is now the {button} button.', { action: translate(labelOf(id)), button: translate(buttonName(n, fam)) });
+      if (res.swapped) msg += ' ' + translate('It swapped with {action}.', { action: translate(labelOf(res.swapped)) });
       persist(); A.audio?.ui('select'); endCapture(msg, heldPad);
     };
     const usesButton = (action, n) => input.padBinds[action].includes(n) || !!input.pedals[action]?.includes(n);
     const showPress = n => {
       const acts = PAD_ACTIONS.filter(a => usesButton(a.id, n)).map(a => a.label);
-      readout.textContent = `${buttonName(n, fam)} — ${acts.length ? acts.join(' · ') : 'not used'}`;
+      readout.textContent = `${translate(buttonName(n, fam))} — ${acts.length ? acts.map(a => translate(a)).join(' · ') : translate('not used')}`;
       flashN = n; flashUntil = performance.now() + 650;
     };
     /* Tapping a button on the diagram does what pressing it does — and while a
@@ -1698,10 +1698,10 @@ export class Menus {
       const onTouch = kind === 'touch';
       const handling = onTouch && this.app.save.settings.touchHandling;
       const turn = handling === 'linear' ? 'Slide past the end. Straighten up when sparks fly.' : onTouch ? 'Steer hard into a turn. Straighten up when sparks fly.' : 'Hold drift in a turn. Release when sparks fly.';
-      const drift = ['Drift for speed', turn + ' Blue gives a short boost, orange lasts longer, and purple lasts longest.'];
+      const drift = ['Drift for speed', translate(turn) + ' ' + translate('Blue gives a short boost, orange lasts longer, and purple lasts longest.')];
       const manual = onTouch ? this.app.flickChosen() : !this.app.save.settings.autoTrick;
       const trick = onTouch ? (handheldWord() === 'tablet' ? 'Flick your tablet at takeoff' : 'Flick your phone at takeoff') : 'Press drift at takeoff';
-      const ramps = ['Trick off ramps', manual ? trick + ' for a boost on landing.' : 'Automatic tricks boost you on landing.'];
+      const ramps = ['Trick off ramps', manual ? translate('{action} for a boost on landing.', { action: translate(trick) }) : 'Automatic tricks boost you on landing.'];
       if (handling === 'grip') return [coins, draft, ramps];
       return onTouch ? [drift, coins, draft, ramps] : [drift, ramps, coins, draft];
     };
@@ -1786,7 +1786,7 @@ export class Menus {
       t.addEventListener('menufocus', () => show(it)); tiles.set(it.id, t); return t;
     }));
     const press = kind === 'touch' ? 'Tap the steering side' : kind === 'remote' ? 'Press Select' : 'Press the item button';
-    const el = h('div', {}, this.header('Items', `Drive through a box. ${press} to stop the spin early, then again to use the item.`),
+    const el = h('div', {}, this.header('Items', translate('Drive through a box. {press} to stop the spin early, then again to use the item.', { press: translate(press) })),
       h('div', { class: 'item-layout' }, grid, h('aside', { class: 'item-card', 'aria-live': 'polite', 'aria-atomic': 'true' }, icon, h('div', {}, name, desc, tip))));
     return { el, onOpen: () => show(list[0]) };
   }
@@ -1806,7 +1806,7 @@ export class Menus {
     };
     const choices = [[false, 'Races'], [true, 'Time Trial']].map(([trial, label]) => [trial, h('button', { class: 'chip', 'data-f': true, onclick: () => draw(trial) }, label)]);
     draw(false);
-    const el = h('div', {}, this.header('Records', [count(st.races, 'race'), count(st.wins, 'win'), `${count(st.coins, 'coin')} banked`, count(st.hitsGiven, 'hostile takeover')].join(' · ')),
+    const el = h('div', {}, this.header('Records', [count(st.races, '{count} race', '{count} races'), count(st.wins, '{count} win', '{count} wins'), count(st.coins, '{count} coin banked', '{count} coins banked'), count(st.hitsGiven, '{count} hostile takeover', '{count} hostile takeovers')].join(' · ')),
       h('div', { class: 'chips record-modes' }, choices.map(([, b]) => b)),
       h('div', { class: 'panel records' }, h('table', {}, h('thead', {}, heading), body)));
     return { el };

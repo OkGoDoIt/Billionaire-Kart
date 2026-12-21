@@ -16,7 +16,7 @@ function write(path, value) {
 const sources = new Map(), review = new Map(), editions = { regular: new Set(), store: new Set() };
 let edition, file;
 function record(value, queue = sources) {
-  if (!value) return;
+  if (!value || value === 'b' || value === 'small') return;
   value = value.includes('{') ? value.trim() : value.trim().replace(/\s+/g, ' ');
   if (!/[a-z]/i.test(value) || /^(?:[A-Z]|[0-9]+cc|.*sans-serif|[A-Z]{1,2}\d)$/.test(value)) return;
   if (/^(?:M[0-9.]+ [0-9.]|[0-9]+(px | [0-9]+px )|[A-Z]{19,}[A-Za-z0-9']*$)/.test(value)) return;
@@ -40,6 +40,7 @@ function markup(tree) {
 
 const ignore = /^(?:BILLIONAIRE|KART|Billionaire Kart|HTML|SVG|click|Key[A-Z]|Arrow\w+|Digit\d|Numpad\w*|Space|Enter|Escape|Tab|ShiftLeft|ShiftRight|AltLeft|AltRight|MetaLeft|MetaRight|ControlLeft|ControlRight|AbortError|TypeError|[A-Z]|[A-Z]?[a-z]+[A-Z]\w+|[\w-]+\.(?:js|css)|[A-Za-z0-9-]+:[a-z-]+)$/;
 function visible(s, explicit) {
+  if (file === 'src/i18n/index.js' && !explicit) return;
   if (!s || !/[a-z]/i.test(s) || /^(?:[.#/]|(?:data|https?|blob|mailto):|\w+\/\w+\/|[\w-]+\.(?:webp|mp3|js|css|svg|woff2)$)/.test(s)) return;
   if (/<[a-z][^>]*>/i.test(s)) return markup(parseFragment(s));
   if (!explicit && (ignore.test(s) || /[{};]|\b(?:px|rem|rgba|calc)\(|\[.*\]|=>|\.\w+\(/.test(s) || !/[A-Z]/.test(s))) return;
@@ -81,7 +82,7 @@ function script(code) {
 }
 
 const config = JSON.parse(read('editions/store/edition.json'));
-const files = ['index.html', 'src/main.js', 'src/i18n/dom.js', ...['ui', 'game', 'content', 'platform', 'race', 'core', 'net', 'tracks'].flatMap(d =>
+const files = ['index.html', 'src/main.js', 'src/i18n/dom.js', 'src/i18n/index.js', ...['ui', 'game', 'content', 'platform', 'race', 'core', 'net', 'tracks'].flatMap(d =>
   readdirSync('src/' + d).filter(f => f.endsWith('.js') && !/^(?:audio-manifest|faces|bliss-wallpaper|portrait-clips|_)/.test(f)).map(f => 'src/' + d + '/' + f))];
 for (edition of ['regular', 'store']) for (file of files.sort()) {
   if (edition === 'store' && config.remove?.includes(file)) continue;

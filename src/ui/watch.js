@@ -1,12 +1,13 @@
 /* Watching online: who this screen is watching (a card at the bottom, with arrows to switch) and every
    human's race on a board at the top left (place, face, name, and how far through the race they are, or their
    time once they are home), with the wait for the results under it. Lives in one player's HUD or on its own. */
+import { t as translate, locale } from '../i18n/index.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { nameHtml } from './symbols.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const place = r => `${r}<small>${ordinalSuffix(r)}</small>`;
+const place = r => locale === 'en' ? `${r}<small>${ordinalSuffix(r)}</small>` : esc(r);
 
 export class WatchPanel {
   /** onStep(dir): the arrows (-1, 1). onPick(kart): a row on the board. */
@@ -39,7 +40,7 @@ export class WatchPanel {
     this.card.classList.toggle('show', !!target);
     this.card.classList.toggle('solo', !state.switchable);
     if (target) {
-      const line = target.finished ? (target.time ? fmtTime(target.time) : 'Finished') : `${place(target.rank)} · Lap ${target.lap}/${target.laps}`;
+      const line = target.finished ? (target.time ? fmtTime(target.time) : 'Finished') : place(target.rank) + ' · ' + esc(translate('Lap {lap}/{total}', { lap: target.lap, total: target.laps }));
       const key = `${target.kart.slot}|${line}`;
       if (key !== this.cardKey || target.who !== this.cardDriver) {
         this.cardKey = key; this.cardDriver = target.who;
@@ -76,14 +77,14 @@ export class WatchPanel {
         const li = this.list.children[i]; if (!li) return;
         const rk = li.firstChild, rank = r.finished ? '–' : String(r.rank);
         if (rk.dataset.r !== rank) { rk.dataset.r = rank; rk.textContent = rank; }
-        if (r.finished) { const t = li.querySelector('.wa-time'), s = r.time ? fmtTime(r.time) : 'Home'; if (t && t.textContent !== s) t.textContent = s; }
+        if (r.finished) { const t = li.querySelector('.wa-time'), s = r.time ? fmtTime(r.time) : translate('Finished'); if (t && t.textContent !== s) t.textContent = s; }
         else {
           const bar = li.querySelector('.wa-bar i'), lap = li.querySelector('.wa-bar em');
           if (bar) bar.style.width = (Math.max(0.03, r.prog) * 100).toFixed(1) + '%';
           const s = `${r.lap}/${r.laps}`; if (lap && lap.textContent !== s) lap.textContent = s;
         }
       });
-      const u = state.until == null ? '' : `Results in ${Math.floor(state.until / 60)}:${String(Math.floor(state.until % 60)).padStart(2, '0')}`;
+      const u = state.until == null ? '' : translate('Results in {time}', { time: `${Math.floor(state.until / 60)}:${String(Math.floor(state.until % 60)).padStart(2, '0')}` });
       if (this.until.textContent !== u) this.until.textContent = u;
     }
   }

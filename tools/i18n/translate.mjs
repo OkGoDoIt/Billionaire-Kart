@@ -11,7 +11,9 @@ if (values.length !== keys.length) throw Error('Expected ' + keys.length + ' lin
 const entries = keys.map((key, i) => {
   if (!validEntry(key, values[i])) throw Error('Invalid line ' + (i+1) + ' for ' + key + ' = ' + values[i]);
   return [key, values[i]];
-});
+// Historical batches have a fixed order. Skip two HTML element names captured
+// by the early extractor without shifting existing authoring files.
+}).filter(([key]) => batch !== 'online' || !['b','small'].includes(key));
 const path = 'i18n/locales/' + lang;
 mkdirSync(path, { recursive: true });
 writeFileSync(path + '/' + batch + '.json', JSON.stringify(Object.fromEntries(entries), null, 2) + '\n');

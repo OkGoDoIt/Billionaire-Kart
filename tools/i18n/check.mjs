@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { compile } from './packs.mjs';
 import { loadLanguage, languages, languageOrder, locale, matchLanguage, t, validEntry } from '../../src/i18n/index.js';
+import { challengeLines, verdict } from '../../src/ui/challenge.js';
 import { feedLine } from '../../src/ui/symbols.js';
 import { Announcer, scriptFor } from '../../src/audio/announcer.js';
 import { VOICE } from '../../src/content/audio-manifest.js';
@@ -38,8 +39,13 @@ assert.equal(t('Bad {key}', { key:'test' }), 'Bad test');
 for (const [count, word] of [[1,'игрок'], [3,'игрока'], [11,'игроков'], [21,'игрок']]) assert.equal(t('{count} players',{count}), count + ' ' + word);
 // A reordered sentence must still show a name verbatim and never execute markup.
 await loadLanguage('es', { request:async () => res({
+  'Beat {points}':'Meta: {points}', '{count} point':'{count} punto', '{count} points':'{count} puntos',
+  'Seed Round Cup':'Copa Capital Semilla', 'Challenge beaten by {gap}':'Victoria por {gap}',
   '{name} got you with {item}':'Con {item} te dio {name}<b>', Coin:'<img>',
 }) });
+const goal = { mode:'cup', cup:'seed', points:1, cc:150, cupDef:{ name:'Seed Round Cup' } };
+assert.deepEqual(challengeLines(goal), ['Meta: 1 punto', 'Copa Capital Semilla · 150cc']);
+assert.deepEqual(verdict(goal, { cupId:'seed', points:5 }), { beat:true, text:'Victoria por 4 puntos' });
 assert.equal(feedLine('{name} got you with {item}', { first:'{item}<Bob>' }, 'Coin'),
   'Con &lt;img&gt; te dio <b><span class="who-name">{item}&lt;Bob&gt;</span></b>&lt;b&gt;');
 await loadLanguage('es', { request:async () => ({ ok:false }) });

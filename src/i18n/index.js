@@ -108,3 +108,5 @@ export async function loadLanguage(preference = readChoice(), {
     return locale = 'en';
   } finally { clearTimeout(timer); }
 }
+
+export const points = count => t(count === 1 ? '{count} point' : '{count} points', { count });

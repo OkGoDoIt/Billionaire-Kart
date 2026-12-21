@@ -12,7 +12,7 @@
    if the server goes away. Save picture (savePrepared) is a separate action.
    result: { racer, rank, fieldSize, track: {id, name}, time, estimated, stats, cc, mode: 'race'|'gp'|'trial'|'cup',
              trial: 'best'|'first'|'slower'|'matched', delta, cup, points } */
-import { t, locale } from '../i18n/index.js';
+import { t, locale, points } from '../i18n/index.js';
 import { coded } from '../core/links.js';
 import { HEADLINES, headline, bucketFor } from '../content/snark.js';
 import { fmtTime, ordinal } from '../core/util.js';
@@ -71,7 +71,6 @@ function stroked(ctx, text, x, y, fill, stroke = INK, width = 0.14) {
   ctx.fillStyle = fill; ctx.fillText(text, x, y);
 }
 
-const points = count => t(count === 1 ? '{count} point' : '{count} points', { count });
 
 /** The preview's title: the challenge, in the sharer's voice. */
 export function challengeTitle(r) {

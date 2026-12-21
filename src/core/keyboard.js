@@ -1,5 +1,6 @@
 /* Physical keys for solo and for the two halves of a shared keyboard. A key
    can appear in solo and shared play, but only once within either game. */
+import { t as translate } from '../i18n/index.js';
 import { on } from '../platform/bridge.js';
 
 export const KEY_LAYOUTS = { kb: 'Solo', kb1: 'Player 1', kb2: 'Player 2' };
@@ -47,21 +48,21 @@ function owner(bindings, layout, code) {
   }
   return null;
 }
-const name = (id, action) => KEY_LAYOUTS[id] + ' · ' + KEY_ACTIONS[action];
+const name = (id, action) => translate(KEY_LAYOUTS[id]) + ' · ' + translate(KEY_ACTIONS[action]);
 export function bindKey(bindings, layout, action, slot, code) {
   if (!allowed(code)) return { ok: false, message: 'That key is reserved. Press another key.' };
   const keys = bindings[layout][action], old = keys[slot], used = owner(bindings, layout, code);
-  if (old === code) return { ok: true, message: name(layout, action) + ' uses ' + keyName(code) + '.' };
+  if (old === code) return { ok: true, message: translate('{action} uses {key}.', { action: name(layout, action), key: translate(keyName(code)) }) };
   let message = '';
   if (used) {
     const other = bindings[used.id][used.action];
-    if (old) { other[used.slot] = old; message = ` ${name(used.id, used.action)} now uses ${keyName(old)}.`; }
+    if (old) { other[used.slot] = old; message = ' ' + translate('{action} now uses {key}.', { action: name(used.id, used.action), key: translate(keyName(old)) }); }
     else if (used.id === layout && used.action === action) return { ok: false, message: 'This action already uses that key.' };
-    else if (other.length > 1) { other.splice(used.slot, 1); message = ` Moved from ${name(used.id, used.action)}.`; }
-    else return { ok: false, message: `${name(used.id, used.action)} needs this key. Replace an existing key to swap.` };
+    else if (other.length > 1) { other.splice(used.slot, 1); message = ' ' + translate('Moved from {action}.', { action: name(used.id, used.action) }); }
+    else return { ok: false, message: translate('{action} needs this key. Replace an existing key to swap.', { action: name(used.id, used.action) }) };
   }
   keys[slot] = code;
-  return { ok: true, message: `${name(layout, action)} uses ${keyName(code)}.${message}` };
+  return { ok: true, message: translate('{action} uses {key}.', { action: name(layout, action), key: translate(keyName(code)) }) + message };
 }
 export function keyboardBindings(raw) {
   const result = structuredClone(defaults);
@@ -96,5 +97,5 @@ export function resetKeys(bindings, layout) {
     const free = pool.find(code => allowed(code) && !owner(bindings, peer, code));
     bindings[peer][action].push(free);
   }
-  return changes.map(a => name(peer, a) + ' now uses ' + bindings[peer][a].map(keyName).join(' / ') + '.').join(' ');
+  return changes.map(a => translate('{action} now uses {key}.', { action: name(peer, a), key: bindings[peer][a].map(k => translate(keyName(k))).join(' / ') })).join(' ');
 }

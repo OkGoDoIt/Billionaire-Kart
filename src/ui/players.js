@@ -1,5 +1,6 @@
 /* Private race setup. The button is also the room summary. Only a player's
    actual view counts as a screen, regardless of where their input comes from. */
+import { t as translate } from '../i18n/index.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { PLAYER_COLORS } from '../game/who.js';
 import { h, icon, selected, sectionTitle, engineCard, LEVELS, CC_LIST } from './menus.js';
@@ -35,14 +36,15 @@ export function playersButton(M, people, watchCount, onOpen, code = '') {
     }, racer ? h('img', { src: racer.portrait, alt: '', draggable: 'false' }) : icon('people')));
   });
   const groups = [...screens.values()], split = groups.length >= 2 && groups.length <= 3;
-  const count = `${n} racer${n === 1 ? '' : 's'}` + (groups.length > 1 ? ` · ${groups.length} screens` : '');
-  const description = away.length ? (away.length === 1 && names[people.indexOf(away[0])].length <= 10 ? names[people.indexOf(away[0])] : away.length) + ' reconnecting'
-    : watchCount ? `${count} · ${watchCount} watching`
+  const count = translate(n === 1 ? '{count} racer' : '{count} racers', { count: n }) + (groups.length > 1 ? ' · ' + translate('{count} screens', { count: groups.length }) : '');
+  const watching = translate('{count} watching', { count: watchCount });
+  const description = away.length ? translate('{who} reconnecting', { who: away.length === 1 && names[people.indexOf(away[0])].length <= 10 ? names[people.indexOf(away[0])] : away.length })
+    : watchCount ? `${count} · ${watching}`
     : groups.length > 1 ? count
     : n < 4 && names.join(' · ').length <= 23 ? names.join(' · ') : count;
   const label = h('span', { class: 'players-label' }, button.querySelector('.btn-label'),
     h('small', { class: away.length ? 'reconnecting' : '' }, !away.length && watchCount && groups.length > 1
-      ? [count, h('br'), watchCount + ' watching'] : description));
+      ? [count, h('br'), watching] : description));
   const faces = groups.flat();
   if (!split && n > 6) {
     const own = faces.findIndex(f => f.classList.contains('mine'));
@@ -54,7 +56,7 @@ export function playersButton(M, people, watchCount, onOpen, code = '') {
   button.classList.toggle('split', split);
   button.classList.toggle('crowded', n >= 5);
   button.classList.toggle('dense', split && n + groups.length >= 9);
-  button.setAttribute('aria-label', ['Players', ...names.map((name, i) => people[i].tag ? name + ' (' + people[i].tag + ')' : name), description, code && 'Room ' + code].filter(Boolean).join(', '));
+  button.setAttribute('aria-label', [translate('Players'), ...names.map((name, i) => people[i].tag ? name + ' (' + translate(people[i].tag) + ')' : name), description, code && translate('Room {code}', { code })].filter(Boolean).join(', '));
   button.replaceChildren(...(split ? [label, portraits] : [portraits, label]));
   if (room) button.append(room);
   return button;
@@ -110,7 +112,7 @@ export function enginePicker(M, { cc, level, cpus = true, humanCount, onChange }
     for (const card of cards) selected(card, +card.dataset.cc === cc);
     for (const b of levels) selected(b, b.dataset.lv === (cpus ? level : 'off'));
     hint.textContent = cpus ? LEVELS.find(([id]) => id === level)[2]
-      : humanCount === 2 ? 'Head-to-head. Just the two of you.' : 'Humans only. Just the ' + humanCount + ' of you.';
+      : humanCount === 2 ? 'Head-to-head. Just the two of you.' : translate('Humans only. Just the {count} of you.', { count: humanCount });
   }
   refresh();
   return picker;

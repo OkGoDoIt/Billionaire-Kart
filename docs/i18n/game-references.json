@@ -173,6 +173,9 @@
   "Add a Control": [
     "src/ui/play-on-tv.js"
   ],
+  "Add a key for {action}": [
+    "src/ui/menus.js"
+  ],
   "Add a player here": [
     "src/ui/private.js"
   ],
@@ -511,9 +514,6 @@
   "Baron": [
     "src/content/handles.js"
   ],
-  "Beat": [
-    "src/ui/menus.js"
-  ],
   "Beat a friend’s challenge.": [
     "src/content/achievements.js"
   ],
@@ -535,6 +535,13 @@
   "Beat your own ghost in Time Trial.": [
     "src/content/achievements.js"
   ],
+  "Beat {points}": [
+    "src/ui/challenge.js"
+  ],
+  "Beat {time}": [
+    "src/ui/challenge.js",
+    "src/ui/menus.js"
+  ],
   "Beep beep!": [
     "src/ui/private-guest.js"
   ],
@@ -553,7 +560,7 @@
   "Best {time}": [
     "src/ui/menus.js"
   ],
-  "Best:": [
+  "Best: {place}, {points}": [
     "src/ui/menus.js"
   ],
   "Beta": [
@@ -927,6 +934,9 @@
   "Challenge beaten": [
     "src/ui/challenge.js"
   ],
+  "Challenge beaten by {gap}": [
+    "src/ui/challenge.js"
+  ],
   "Challenge friends": [
     "src/ui/boards.js"
   ],
@@ -938,6 +948,9 @@
   ],
   "Change": [
     "src/ui/results.js"
+  ],
+  "Change Player {number} name, {name}": [
+    "src/ui/join.js"
   ],
   "Change case": [
     "src/ui/controller-name.js"
@@ -1271,8 +1284,17 @@
   "Controller stalled. Give it another spin.": [
     "src/game/app.js"
   ],
+  "Controller {number}": [
+    "src/i18n/dom.js"
+  ],
   "Controllers": [
     "src/ui/play-on-tv.js"
+  ],
+  "Controllers disconnected for {names}": [
+    "src/game/app.js"
+  ],
+  "Controllers: {names}": [
+    "src/ui/system-rows.js"
   ],
   "Controls": [
     "src/ui/menus.js",
@@ -1468,7 +1490,7 @@
   "Decline": [
     "src/ui/nearby.js"
   ],
-  "Decrease": [
+  "Decrease {setting}": [
     "src/ui/menus.js"
   ],
   "Delete": [
@@ -1618,7 +1640,7 @@
   "Down Round": [
     "src/content/handles.js"
   ],
-  "Down round": [
+  "Down round: {tier}": [
     "src/ui/online.js"
   ],
   "Download…": [
@@ -1658,6 +1680,9 @@
   "Drive on the other screen.": [
     "src/ui/online.js"
   ],
+  "Drive through a box. {press} to stop the spin early, then again to use the item.": [
+    "src/ui/menus.js"
+  ],
   "Drive with your connected gamepad.": [
     "src/ui/play-on-tv.js"
   ],
@@ -1693,6 +1718,9 @@
   ],
   "Each pick gets one chance.": [
     "src/ui/online.js"
+  ],
+  "Each player presses a driving key or their controller’s confirm button. Shared keyboard: {first} for Player 1, {second} for Player 2.": [
+    "src/ui/menus.js"
   ],
   "Each player presses their controller’s confirm button.": [
     "src/ui/menus.js"
@@ -1747,6 +1775,9 @@
   ],
   "End the drift now to boost out of a short turn.": [
     "src/content/lobby.js"
+  ],
+  "Ended after race {race} of {total}": [
+    "src/ui/online.js"
   ],
   "Engagement Bait": [
     "src/content/handles.js"
@@ -2391,6 +2422,9 @@
   "Graphics": [
     "src/ui/menus.js"
   ],
+  "Graphics: {renderer}, {quality}": [
+    "src/ui/system-rows.js"
+  ],
   "Great news! Five bars": [
     "src/ui/connecting.js"
   ],
@@ -2555,8 +2589,7 @@
   ],
   "Home": [
     "src/core/input.js",
-    "src/core/keyboard.js",
-    "src/ui/watch.js"
+    "src/core/keyboard.js"
   ],
   "Homes": [
     "src/content/racer-words.js"
@@ -2622,7 +2655,7 @@
   "Human resources": [
     "src/content/lobby.js"
   ],
-  "Humans only. Just the": [
+  "Humans only. Just the {count} of you.": [
     "src/ui/players.js"
   ],
   "Hustle Bro": [
@@ -2862,7 +2895,7 @@
   "In Quick Race or Grand Prix, choose": [
     "src/ui/play-on-tv.js"
   ],
-  "Increase": [
+  "Increase {setting}": [
     "src/ui/menus.js"
   ],
   "Indie": [
@@ -2993,6 +3026,9 @@
   ],
   "It looks like you’re trying to win.": [
     "src/content/racer-words.js"
+  ],
+  "It swapped with {action}.": [
+    "src/ui/menus.js"
   ],
   "It wants a firm handshake.": [
     "src/ui/connecting.js"
@@ -3273,6 +3309,15 @@
   "Lap Dividend": [
     "src/content/handles.js"
   ],
+  "Lap {lap} of {total}": [
+    "src/ui/private.js"
+  ],
+  "Lap {lap} · {time}": [
+    "src/ui/hud.js"
+  ],
+  "Lap {lap}/{total}": [
+    "src/ui/watch.js"
+  ],
   "Laps of Luxury": [
     "src/content/handles.js"
   ],
@@ -3467,6 +3512,9 @@
   "Live from Mars": [
     "src/ui/connecting.js"
   ],
+  "Live · {track}": [
+    "src/ui/online.js"
+  ],
   "Loaded": [
     "src/content/handles.js"
   ],
@@ -3478,6 +3526,9 @@
   ],
   "Loading this week’s gains…": [
     "src/ui/online.js"
+  ],
+  "Loading {track}…": [
+    "src/game/app.js"
   ],
   "Lob a bomb with a short fuse.": [
     "src/ui/menus.js"
@@ -3746,6 +3797,9 @@
   "Move to Display": [
     "src/ui/play-on-tv.js"
   ],
+  "Moved from {action}.": [
+    "src/core/keyboard.js"
+  ],
   "Moving to TV…": [
     "src/ui/play-on-tv.js"
   ],
@@ -3898,7 +3952,13 @@
     "src/ui/menus.js",
     "src/ui/results.js"
   ],
+  "New best lap by {name}": [
+    "src/ui/menus.js"
+  ],
   "New best time": [
+    "src/ui/menus.js"
+  ],
+  "New best time by {name}": [
     "src/ui/menus.js"
   ],
   "New estimate: two years.": [
@@ -3913,7 +3973,7 @@
   "New record. Same password.": [
     "src/content/finish-lines.js"
   ],
-  "New round": [
+  "New round: {tier}": [
     "src/ui/online.js"
   ],
   "New version": [
@@ -4136,6 +4196,9 @@
   "On Earth": [
     "src/ui/connecting.js"
   ],
+  "On a keyboard, press {first} or {second}.": [
+    "src/ui/join.js"
+  ],
   "On every podium": [
     "src/ui/finish-stories.js"
   ],
@@ -4155,6 +4218,9 @@
     "src/ui/play-on-tv.js"
   ],
   "On the starting grid": [
+    "src/ui/online.js"
+  ],
+  "On {name}’s screen": [
     "src/ui/online.js"
   ],
   "On-Call": [
@@ -4564,7 +4630,6 @@
   "Player": [
     "src/game/local-names.js",
     "src/platform/pad-lights.js",
-    "src/ui/menus.js",
     "src/ui/players.js",
     "src/ui/private.js"
   ],
@@ -4578,6 +4643,8 @@
     "src/core/server.js"
   ],
   "Player {number}": [
+    "src/game/app.js",
+    "src/ui/join.js",
     "src/ui/menus.js"
   ],
   "Players": [
@@ -4665,6 +4732,9 @@
   "Press Use Item as the icons spin to stop them early.": [
     "src/content/lobby.js"
   ],
+  "Press a button for {action}.": [
+    "src/ui/menus.js"
+  ],
   "Press a button to join": [
     "src/ui/join.js",
     "src/ui/menus.js"
@@ -4738,6 +4808,9 @@
   "Profit is for companies that have run out of ideas.": [
     "src/content/valuation.js"
   ],
+  "Progress to {tier}": [
+    "src/ui/online.js"
+  ],
   "Promoting it to router.": [
     "src/ui/connecting.js"
   ],
@@ -4761,6 +4834,9 @@
   ],
   "Public race": [
     "src/platform/rooms.js",
+    "src/ui/online.js"
+  ],
+  "Public race for two or more. {wait}.": [
     "src/ui/online.js"
   ],
   "Public race. At least two players. Your valuation is on the line.": [
@@ -4854,7 +4930,6 @@
     "src/race/items.js"
   ],
   "Race": [
-    "src/ui/menus.js",
     "src/ui/results.js"
   ],
   "Race again": [
@@ -4899,8 +4974,12 @@
     "src/ui/online.js"
   ],
   "Race {race} of {total}": [
+    "src/game/app.js",
     "src/ui/menus.js",
     "src/ui/online.js"
+  ],
+  "Race {track}": [
+    "src/ui/menus.js"
   ],
   "Racer": [
     "src/content/handles.js",
@@ -5053,7 +5132,7 @@
   "Remove player": [
     "src/ui/private.js"
   ],
-  "Remove touch P": [
+  "Remove touch P{number}": [
     "src/ui/join.js"
   ],
   "Rent Seeker": [
@@ -5112,6 +5191,9 @@
   ],
   "Results": [
     "src/ui/results.js"
+  ],
+  "Results in {time}": [
+    "src/ui/watch.js"
   ],
   "Resume": [
     "src/ui/menus.js",
@@ -5232,8 +5314,15 @@
   "Room code pending.": [
     "src/ui/private.js"
   ],
+  "Room code {code}": [
+    "src/ui/online.js"
+  ],
   "Room code {room}": [
     "src/ui/install.js"
+  ],
+  "Room {code}": [
+    "src/ui/online.js",
+    "src/ui/players.js"
   ],
   "Rooms nearby": [
     "src/ui/nearby.js"
@@ -5351,6 +5440,12 @@
   ],
   "Scan their code": [
     "src/ui/online.js"
+  ],
+  "Scan to drive here, or press {first} or {second}.": [
+    "src/ui/join.js"
+  ],
+  "Scan to drive here.": [
+    "src/ui/join.js"
   ],
   "Scan to drive on": [
     "src/ui/private.js"
@@ -5841,7 +5936,7 @@
   "Split screen here": [
     "src/ui/online.js"
   ],
-  "Split screen ·": [
+  "Split screen · {count}/4": [
     "src/ui/online.js"
   ],
   "Square": [
@@ -6081,7 +6176,7 @@
   "Tailgater?": [
     "src/content/lobby.js"
   ],
-  "Take over with": [
+  "Take over with {points}": [
     "src/ui/menus.js"
   ],
   "Take the emergency exit to the solar roof.": [
@@ -6101,6 +6196,9 @@
   ],
   "Tap Share {share}": [
     "src/ui/install.js"
+  ],
+  "Tap a button to identify it. Hold {button} on a row to change it.": [
+    "src/ui/menus.js"
   ],
   "Tap again to share": [
     "src/ui/menus.js"
@@ -6962,6 +7060,12 @@
     "src/ui/online.js",
     "src/ui/private.js"
   ],
+  "Try again shortly or check for an update.": [
+    "src/ui/online.js"
+  ],
+  "Try again shortly or check {store} for an update.": [
+    "src/ui/online.js"
+  ],
   "Try looking more like a sponsor.": [
     "src/ui/nearby.js"
   ],
@@ -7029,6 +7133,9 @@
     "src/ui/online.js"
   ],
   "Type their code": [
+    "src/ui/online.js"
+  ],
+  "Typical wait · {time}": [
     "src/ui/online.js"
   ],
   "Typing…": [
@@ -7154,6 +7261,12 @@
   ],
   "Use this device as a controller.": [
     "src/ui/online.js"
+  ],
+  "Use this phone as a controller": [
+    "src/ui/menus.js"
+  ],
+  "Use this tablet as a controller": [
+    "src/ui/menus.js"
   ],
   "Use your item before the next box to get another.": [
     "src/content/lobby.js"
@@ -7283,6 +7396,9 @@
   ],
   "Waiting for the room to reconnect.": [
     "src/ui/online.js"
+  ],
+  "Waiting for {name} to reconnect…": [
+    "src/ui/private.js"
   ],
   "Wall coming up? A glancing hit costs less speed.": [
     "src/content/lobby.js"
@@ -7878,6 +7994,12 @@
   "a full-size kart": [
     "src/game/session.js"
   ],
+  "about {count} min": [
+    "src/ui/online.js"
+  ],
+  "about {count} sec": [
+    "src/ui/online.js"
+  ],
   "and AirPlay TV on the": [
     "src/ui/play-on-tv.js"
   ],
@@ -7898,10 +8020,6 @@
   ],
   "as a controller? Use the arrows and": [
     "src/ui/play-on-tv.js"
-  ],
-  "b": [
-    "src/ui/nearby.js",
-    "src/ui/online.js"
   ],
   "by": [
     "src/net/netrace.js"
@@ -7948,6 +8066,12 @@
   "no longer exists": [
     "src/ui/connecting.js"
   ],
+  "none": [
+    "src/ui/system-rows.js"
+  ],
+  "not used": [
+    "src/ui/menus.js"
+  ],
   "of a perfectly still hill": [
     "src/ui/connecting.js"
   ],
@@ -7974,12 +8098,6 @@
   ],
   "pivoted to podcasts": [
     "src/ui/connecting.js"
-  ],
-  "point": [
-    "src/ui/challenge.js"
-  ],
-  "points": [
-    "src/ui/challenge.js"
   ],
   "racers · tracks": [
     "src/game/guide-race.js"
@@ -8008,10 +8126,6 @@
   "sideways. Drive as usual": [
     "src/ui/play-on-tv.js"
   ],
-  "small": [
-    "src/ui/nearby.js",
-    "src/ui/online.js"
-  ],
   "st": [
     "src/ui/hud.js"
   ],
@@ -8033,6 +8147,9 @@
   "ui.textInput": [
     "src/platform/platform.js"
   ],
+  "under 5 sec": [
+    "src/ui/online.js"
+  ],
   "v": [
     "src/net/netrace.js"
   ],
@@ -8048,24 +8165,136 @@
   "zh-Hant": [
     "src/ui/share.js"
   ],
+  "{action} for a boost on landing.": [
+    "src/ui/menus.js"
+  ],
+  "{action} is now the {button} button.": [
+    "src/ui/menus.js"
+  ],
+  "{action} needs this key. Replace an existing key to swap.": [
+    "src/core/keyboard.js"
+  ],
+  "{action} now uses {key}.": [
+    "src/core/keyboard.js"
+  ],
+  "{action} uses {key}.": [
+    "src/core/keyboard.js"
+  ],
+  "{action}, alternate key {key}": [
+    "src/ui/menus.js"
+  ],
+  "{action}, primary key {key}": [
+    "src/ui/menus.js"
+  ],
   "{brake} Hold to reverse": [
     "src/ui/driving-guide.js"
   ],
+  "{cc}cc · AI racers fill open seats · Your valuation is on the line.": [
+    "src/ui/online.js"
+  ],
+  "{count} at the menu": [
+    "src/ui/online.js"
+  ],
+  "{count} coin banked": [
+    "src/ui/menus.js"
+  ],
+  "{count} coins banked": [
+    "src/ui/menus.js"
+  ],
+  "{count} friends are waiting to race": [
+    "src/ui/online.js"
+  ],
+  "{count} hostile takeover": [
+    "src/ui/menus.js"
+  ],
+  "{count} hostile takeovers": [
+    "src/ui/menus.js"
+  ],
+  "{count} in public lobbies": [
+    "src/ui/online.js"
+  ],
+  "{count} of 3 stars": [
+    "src/ui/menus.js"
+  ],
+  "{count} online": [
+    "src/ui/online.js"
+  ],
+  "{count} phone controller connected": [
+    "src/ui/menus.js"
+  ],
+  "{count} phone controllers connected": [
+    "src/ui/menus.js"
+  ],
+  "{count} player is racing now.": [
+    "src/ui/online.js"
+  ],
+  "{count} players are racing now.": [
+    "src/ui/online.js"
+  ],
   "{count} point": [
-    "src/ui/share.js"
+    "src/i18n/index.js"
   ],
   "{count} points": [
-    "src/ui/share.js"
+    "src/i18n/index.js"
   ],
   "{count} pts": [
     "src/ui/finish-stories.js",
     "src/ui/results.js"
   ],
+  "{count} race": [
+    "src/ui/bring.js",
+    "src/ui/menus.js"
+  ],
+  "{count} racer": [
+    "src/ui/players.js"
+  ],
+  "{count} racers": [
+    "src/ui/players.js"
+  ],
+  "{count} racers are waiting. Join them on the grid.": [
+    "src/ui/online.js"
+  ],
+  "{count} races": [
+    "src/ui/bring.js",
+    "src/ui/menus.js"
+  ],
+  "{count} racing in public": [
+    "src/ui/online.js"
+  ],
+  "{count} record": [
+    "src/ui/bring.js"
+  ],
+  "{count} records": [
+    "src/ui/bring.js"
+  ],
+  "{count} screens": [
+    "src/ui/players.js"
+  ],
+  "{count} seat open until the vote.": [
+    "src/ui/online.js"
+  ],
+  "{count} seats open until the vote.": [
+    "src/ui/online.js"
+  ],
+  "{count} trophies": [
+    "src/ui/bring.js"
+  ],
+  "{count} trophy": [
+    "src/ui/bring.js"
+  ],
+  "{count} watching": [
+    "src/ui/players.js"
+  ],
   "{count} win": [
-    "src/ui/finish-stories.js"
+    "src/ui/finish-stories.js",
+    "src/ui/menus.js"
   ],
   "{count} wins": [
-    "src/ui/finish-stories.js"
+    "src/ui/finish-stories.js",
+    "src/ui/menus.js"
+  ],
+  "{done} of {total} MB": [
+    "src/ui/online.js"
   ],
   "{drift} Hold while turning to drift": [
     "src/ui/driving-guide.js"
@@ -8079,8 +8308,14 @@
   "{drift} to drift": [
     "src/ui/driving-guide.js"
   ],
+  "{driver} (you)": [
+    "src/ui/online.js"
+  ],
   "{gap} apart": [
     "src/ui/finish-stories.js"
+  ],
+  "{gap} short of the challenge": [
+    "src/ui/challenge.js"
   ],
   "{gas} Go  ·  {steer} Steer": [
     "src/ui/driving-guide.js"
@@ -8091,8 +8326,32 @@
   "{gas} to go  ·  {steer} to steer": [
     "src/ui/driving-guide.js"
   ],
+  "{go} go · {drift} drift · {item} item": [
+    "src/ui/menus.js"
+  ],
+  "{here} of {capacity} here": [
+    "src/ui/online.js"
+  ],
   "{item} Use item": [
     "src/ui/driving-guide.js"
+  ],
+  "{key} or {other}": [
+    "src/ui/menus.js"
+  ],
+  "{label}: {value} of 5": [
+    "src/ui/menus.js"
+  ],
+  "{layout} defaults restored. {changes}": [
+    "src/ui/menus.js"
+  ],
+  "{left} / {right} steer · {go} go · {drift} drift · {item} item": [
+    "src/ui/menus.js"
+  ],
+  "{names} will be in the next race.": [
+    "src/ui/join.js"
+  ],
+  "{name}": [
+    "src/ui/online.js"
   ],
   "{name} DNF at {track}. The kart has been \"sunset.\"": [
     "src/content/snark.js"
@@ -8196,6 +8455,27 @@
   "{name} got you with {item}": [
     "src/game/session.js"
   ],
+  "{name} is back": [
+    "src/ui/online.js"
+  ],
+  "{name} is checking the results.": [
+    "src/ui/private.js"
+  ],
+  "{name} is racing on {track}.": [
+    "src/ui/private.js"
+  ],
+  "{name} is racing.": [
+    "src/ui/private.js"
+  ],
+  "{name} is ready to race": [
+    "src/ui/online.js"
+  ],
+  "{name} is reconnecting": [
+    "src/ui/online.js"
+  ],
+  "{name} joined the room": [
+    "src/ui/online.js"
+  ],
   "{name} last again. Says the kart is \"a long-term bet.\"": [
     "src/content/snark.js"
   ],
@@ -8207,6 +8487,9 @@
   ],
   "{name} last at {track}. Pit crew \"restructured.\"": [
     "src/content/snark.js"
+  ],
+  "{name} left": [
+    "src/ui/online.js"
   ],
   "{name} matches own record at {track}. Flat quarter, says the board.": [
     "src/content/snark.js"
@@ -8334,11 +8617,26 @@
   "{name} {place}. The board is \"monitoring the situation.\"": [
     "src/content/snark.js"
   ],
+  "{name}’s controller disconnected": [
+    "src/game/app.js"
+  ],
+  "{name}’s screen": [
+    "src/ui/online.js"
+  ],
+  "{place}, {points}": [
+    "src/ui/menus.js"
+  ],
   "{pull} and hold to reverse": [
     "src/ui/driving-guide.js"
   ],
   "{rank} place": [
     "src/ui/results.js"
+  ],
+  "{records}, {trophies}, and {races} from your browser.": [
+    "src/ui/bring.js"
+  ],
+  "{speed} · {level} rivals": [
+    "src/ui/menus.js"
   ],
   "{stat} · {value}": [
     "src/ui/finish-stories.js"
@@ -8357,6 +8655,9 @@
   ],
   "{turn} to see more of the road": [
     "src/ui/driving-guide.js"
+  ],
+  "{who} reconnecting": [
+    "src/ui/players.js"
   ],
   "{winner} beat you by {gap}": [
     "src/ui/results.js"

@@ -16,6 +16,8 @@ export function sourceText(node) {
 function translated(input) {
   const text = input.trim();
   if (!text || !/[a-z]/i.test(text)) return input;
+  const device = /^Controller (\d+)$/.exec(text);
+  if (device) return input.replace(text, () => t('Controller {number}', { number: device[1] }));
   const target = t(text.replace(/\s+/g, ' '));
   return target === text.replace(/\s+/g, ' ') ? input : input.replace(text, () => target);
 }

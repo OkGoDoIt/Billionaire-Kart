@@ -7890,6 +7890,9 @@
   "and choose your TV. If the TV shows a code, enter it on your": [
     "src/ui/play-on-tv.js"
   ],
+  "are on a panel about panels": [
+    "src/ui/connecting.js"
+  ],
   "aria-label=\"Roll a different number, currently": [
     "src/ui/name-picker.js"
   ],
@@ -7924,11 +7927,29 @@
   "faster": [
     "src/ui/results.js"
   ],
+  "for a very long speech": [
+    "src/ui/connecting.js"
+  ],
+  "has been sublet": [
+    "src/ui/connecting.js"
+  ],
   "identity.firstName": [
     "src/ui/room-name.js"
   ],
+  "is finding himself": [
+    "src/ui/connecting.js"
+  ],
+  "moved offshore": [
+    "src/ui/connecting.js"
+  ],
   "nd": [
     "src/ui/hud.js"
+  ],
+  "no longer exists": [
+    "src/ui/connecting.js"
+  ],
+  "of a perfectly still hill": [
+    "src/ui/connecting.js"
   ],
   "off your best": [
     "src/ui/results.js"
@@ -7950,6 +7971,9 @@
   ],
   "or flick up with your right thumb": [
     "src/ui/driving-guide.js"
+  ],
+  "pivoted to podcasts": [
+    "src/ui/connecting.js"
   ],
   "point": [
     "src/ui/challenge.js"
@@ -7990,6 +8014,9 @@
   ],
   "st": [
     "src/ui/hud.js"
+  ],
+  "still rendering": [
+    "src/ui/connecting.js"
   ],
   "stroke-width": [
     "src/ui/symbols.js"

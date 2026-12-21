@@ -59,7 +59,7 @@ function script(code) {
     const first = parent?.arguments?.[0] === node;
     const explicit = node.value === 'a full-size kart' || first && ['t', 'translate', 'btn', 'header', 'door', 'cycle', 'stepper', 'banner', 'toast'].includes(call)
       || /^(?:aria-label|alt|title|placeholder|line|text|desc|label|tagline|blurb|hit|use|sub|bio|quote|detail)$/.test(field)
-      || typeof node.value === 'string' && (/\{[a-zA-Z_]+\}/.test(node.value) || file === 'src/content/lobby.js' && node.value.includes(' '))
+      || typeof node.value === 'string' && (/\{[a-zA-Z_]+\}/.test(node.value) || file === 'src/content/lobby.js' && node.value.includes(' ') || file === 'src/ui/connecting.js' && /^[a-z]+ [a-z]/i.test(node.value))
       || /src\/content\/(snark|racer-words|finish-lines|handles|lobby)\.js/.test(file) && node.value && /[A-Z]/.test(node.value);
     if (node.type === 'Literal' && typeof node.value === 'string') {
       if (parent.type === 'ImportDeclaration' || parent.type === 'ImportExpression' || parent.type === 'SwitchCase' ||

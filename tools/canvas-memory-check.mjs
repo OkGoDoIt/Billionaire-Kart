@@ -110,11 +110,15 @@ for (const mode of ['reject', 'throw', 'ok']) {
 }
 // Two karts taking the same line, as with online rivals about 100 ms apart at full speed.
 {
-  const karts = [0, 1].map(slot => ({
-    kart: { slot }, rig: { root: new Group() }, blob: new Group(), halo: new Group(),
-    pos: new Vector3(0, 0, -3 * slot), scale: 1, prepareTag() {},
-  }));
-  const [lead, rival] = karts;
+  const karts = [0, 1].map(slot => {
+    const paint = new MeshStandardMaterial(), rig = { root: new Group(), tilt: new Group() };
+    rig.root.add(rig.tilt); rig.tilt.add(new Mesh(undefined, paint));
+    return Object.assign(Object.create(KartView.prototype), {
+      kart: { slot }, rig, paint, baseColor: paint.color.clone(), blob: new Group(), halo: new Group(),
+      pos: new Vector3(0, 0, -3 * slot), scale: 1, prepareTag() {},
+    });
+  });
+  const [, rival] = karts;
   const view = Object.assign(Object.create(RaceView.prototype), {
     karts, race: {}, gfx: { width: 844, height: 390, renderHeight: 390 }, fx: { setViewport() {} },
     viewOf: new Map(karts.map(k => [k.kart, k])),
@@ -124,24 +128,39 @@ for (const mode of ['reject', 'throw', 'ok']) {
     camera.position.set(0, 2.35, pos.z - 6.2);
     return { camera, cam: { mode: 'chase', kart }, rect: [0, 0, 1, 1] };
   });
-  const check = (pane, visible, why) => {
+  const check = (pane, why) => {
     view._beforeView(pane);
-    assert.ok(lead.rig.root.visible, why);
-    assert.equal(rival.rig.root.visible, visible, why);
-    for (const o of [rival.blob, rival.halo]) assert.equal(pane.camera.layers.test(o.layers), visible, why);
+    for (const kv of karts) {
+      assert.ok(kv.rig.root.visible && kv.rig.tilt.visible, why);
+      const body = kv.rig.tilt.children[0].material;
+      assert.ok(!body.transparent && body.opacity === 1, why);
+      for (const o of [kv.blob, kv.halo]) assert.ok(pane.camera.layers.test(o.layers), why);
+    }
   };
   const [first, second] = panes;
-  check(first, false, 'the trailing kart cannot cover the driver');
-  check(second, true, 'that rival is the driver in another pane');
-  rival.pos.x = 1; check(first, false, 'a little motion at the edge stays hidden across panes');
-  rival.pos.x = 2; check(first, true, 'pulling out to pass');
-  rival.pos.x = 1; check(first, true, 'a little motion back stays visible');
-  rival.pos.z = 0; check(first, true, 'side by side');
-  rival.pos.set(0, 0, 3); check(first, true, 'ahead');
-  first.cam.rear = true; first.camera.position.z = 6.2; check(first, true, 'rear view');
+  check(first, 'a drafting rival stays solid even when blocking the driver');
+  check(second, 'that rival is the driver in another pane');
+  rival.pos.set(0, 0, -5); check(first, 'close to the lens');
+  rival.pos.set(0.85, 0, -2); check(first, 'crossing the sightline');
+  rival.pos.set(2, 0, 0); check(first, 'side by side');
+  rival.pos.set(0, 0, 3); check(first, 'ahead');
+  first.cam.rear = true; first.camera.position.z = 6.2; check(first, 'rear view');
   first.cam.rear = false; first.camera.position.z = -6.2;
-  rival.pos.set(0, 5, -3); check(first, true, 'higher road at a crossing');
-  rival.pos.y = 0; view.race.frozen = true; check(first, true, 'opening flyover and grid');
-  view.race.frozen = false; first.cam.mode = 'orbit'; check(first, true, 'finish orbit');
+  rival.pos.set(0, 5, -3); check(first, 'higher road at a crossing');
+  rival.pos.y = 0; view.race.frozen = true; check(first, 'opening flyover and grid');
+  view.race.frozen = false; first.cam.mode = 'orbit'; check(first, 'finish orbit');
+
+  first.cam.mode = 'chase'; rival.pos.set(2, 0, 3);
+  Object.assign(rival.kart, { hitT: 0, rescueT: 0 });
+  let peak = 0;
+  for (let i = 0; i < 96; i++) {
+    rival.t = i / 60; rival.kart.invulnT = (96 - i) / 60;
+    rival._updatePaint();
+    check(first, 'a recovering rival stays visible');
+    peak = Math.max(peak, rival.paint.emissiveIntensity);
+  }
+  assert.ok(peak > 0, 'paint signals hit protection');
+  rival.kart.invulnT = 0; rival._updatePaint();
+  assert.equal(rival.paint.emissiveIntensity, 0, 'normal paint returns after protection');
 }
 console.log('canvas-memory-check: ok');

@@ -295,13 +295,8 @@ export class KartView {
       for (const m of this.flameMats) m.emissiveIntensity = a === 0 ? m.userData.baseIntensity : m.userData.baseIntensity * (1 + a * 0.6);
     }
 
-    // visibility states
-    const blink = k.invulnT > 0 && k.hitT <= 0 && k.rescueT <= 0 && Math.floor(this.t * 16) % 2 === 0;
-    rig.tilt.visible = !blink;
     this._ghost(k.ghostT > 0);
-    // hype-cycle rainbow: fast cycle, and a blink in the last 1.6 s so the expiry never surprises (Mario Kart warns the same way)
-    if (k.starT > 0) { _c.setHSL((this.t * 2.2) % 1, 1, 0.55); this.paint.color.copy(_c); this.paint.emissive.copy(_c); this.paint.emissiveIntensity = k.starT < 1.6 ? (Math.floor(this.t * 10) % 2 ? 0.95 : 0.2) : 0.95; }
-    else if (this.paint.emissiveIntensity > 0) { this.paint.color.copy(this.baseColor); this.paint.emissive.setRGB(0, 0, 0); this.paint.emissiveIntensity = 0; }
+    this._updatePaint();
     // the halo rides the ground under the kart, pulsing; it blinks with the paint as the star runs out
     if (k.starT > 0) {
       this.halo.visible = true;
@@ -317,6 +312,23 @@ export class KartView {
     this._particles(dt);
     this.tag.position.y = TAG_Y * this.scale;
     void time;
+  }
+
+  _updatePaint() {
+    const k = this.kart, paint = this.paint;
+    if (k.starT > 0) {
+      // Hype Cycle takes priority and flashes as it runs out.
+      _c.setHSL((this.t * 2.2) % 1, 1, 0.55);
+      paint.color.copy(_c); paint.emissive.copy(_c);
+      paint.emissiveIntensity = k.starT < 1.6 ? (Math.floor(this.t * 10) % 2 ? 0.95 : 0.2) : 0.95;
+    } else if (k.invulnT > 0 && k.hitT <= 0 && k.rescueT <= 0) {
+      // Signal hit protection without blinking the whole kart out of view.
+      paint.color.copy(this.baseColor);
+      paint.emissive.setRGB(0.65, 0.85, 1);
+      paint.emissiveIntensity = 0.3 * (1 - Math.cos(k.invulnT * 24));
+    } else if (paint.emissiveIntensity > 0) {
+      paint.color.copy(this.baseColor); paint.emissive.setRGB(0, 0, 0); paint.emissiveIntensity = 0;
+    }
   }
 
   /** For one camera, just before it draws: how visible the tag is, how large, and kept inside the picture. paneW and

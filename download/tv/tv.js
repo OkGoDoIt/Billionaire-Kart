@@ -36,6 +36,14 @@ const active = {
   friends:'phones'
 };
 const instructions = by('instructions');
+// Never show a target outline over a missing picture. The text still works
+// on its own if a screenshot is unavailable.
+instructions.addEventListener('load', event => {
+  if (event.target.matches('.tvCrop img')) event.target.parentElement.classList.add('loaded');
+}, true);
+instructions.addEventListener('error', event => {
+  if (event.target.matches('.tvCrop img')) event.target.closest('.tv-shot').remove();
+}, true);
 let desktop = initial === 'mac' ? 'mac' : 'chrome';
 let choseController = false;
 function display(option) {

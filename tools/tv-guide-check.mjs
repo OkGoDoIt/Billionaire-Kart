@@ -68,7 +68,20 @@ try {
         await use('#instructions input[value="'+key+'"]');
         const current = page.locator('[data-variant]:visible');
         assert.equal(await current.getAttribute('data-variant'),key);
-        await current.locator('img').evaluateAll(images => Promise.all(images.map(i => { i.loading='eager'; return i.decode(); })));
+        // Exercise the same first load as a player. Forcing eager loading here
+        // hid a bug where only the outline appeared in the clipped preview.
+        const photos = {app:2, pair:1, phones:1, pads:1}[key];
+        if (photos) {
+          await page.waitForFunction(count => {
+            const images = document.querySelectorAll('#instructions [data-variant]:not([hidden]) .tvCrop img');
+            return images.length === count && [...images].every(img => {
+              const crop = img.parentElement, frame = crop.getBoundingClientRect(), picture = img.getBoundingClientRect();
+              return img.complete && img.naturalWidth > 0 && frame.width > 0 && frame.height > 0 &&
+                picture.top <= frame.top && picture.bottom >= frame.bottom &&
+                getComputedStyle(crop, '::after').outlineStyle !== 'none';
+            });
+          }, photos);
+        }
         for (const link of await current.locator('.stepLink').evaluateAll(a => a.map(x=>x.href))) {
           assert(link===game || allowed.includes(link), 'Unavailable destination '+link);
         }
@@ -96,6 +109,7 @@ try {
           await shot('small-hdmi', '#guide');
         }
         if (width===390 && key==='app') await shot('controller');
+        if (width===1366 && ['pair','phones','pads'].includes(key)) await shot(key, '#guide');
         if (task==='wireless' && key===initial && !fixture) await shot('wireless-'+width);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
           document.querySelector('#guide').scrollWidth<=document.querySelector('#guide').clientWidth+1), 'Width '+width+' '+task+' '+key);

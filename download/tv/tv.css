@@ -204,7 +204,7 @@ li + li, .extra { border-top: 1px solid var(--rim); }
 #instructions .tv-shot{flex:none;align-self:center;width:264px;max-width:100%;display:block;text-align:center;font-size:15px;line-height:1.4}
 #instructions .tvCrop{display:block;overflow:hidden;position:relative;box-shadow:0 0 0 2px var(--rim);border-radius:10px;margin-bottom:6px}
 #instructions .tvCrop img{width:100%;height:auto;display:block;position:absolute;max-width:none;left:0;top:0}
-#instructions .tvCrop::after{content:"";position:absolute;inset:var(--target);border-radius:8px;outline:2px solid var(--gold);outline-offset:1px;box-shadow:0 0 0 400px #05091b38}
+#instructions .tvCrop.loaded::after{content:"";position:absolute;inset:var(--target);border-radius:8px;outline:2px solid var(--gold);outline-offset:1px;box-shadow:0 0 0 400px #05091b38}
 #instructions .options{aspect-ratio:362/188;--target:43.6% 3.6% 31.9% 3.9%}
 #instructions .options img{top:-97.87%;left:-18.23%;width:233.15%}
 #instructions .connected{aspect-ratio:437/510;--target:40.6% 5.7% 30.2%}

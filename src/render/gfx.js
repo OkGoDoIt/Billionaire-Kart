@@ -354,7 +354,7 @@ export class Gfx {
     scene.add(sky.mesh);
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
     this.dropPreviewPrograms = () => {
-      generator.dispose(); sky.mesh.material.dispose(); sky.dispose(); target.dispose();
+      generator.dispose(); sky.dispose(); target.dispose();
       this.dropPreviewPrograms = null;
     };
     try {

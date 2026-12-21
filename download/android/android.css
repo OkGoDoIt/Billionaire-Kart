@@ -47,11 +47,7 @@ h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); pa
   footer { gap: 15px; margin: 10px auto; font-size: 15px; }
 }
 @media (max-width: 530px) {
-  .actions { gap: 6px; }
-  .actions .btn { flex: 1 1 auto; font-size: clamp(14px, 4.25vw, 19px); padding-inline: 4px; min-height: 51px; }
-}
-@media (max-width: 360px) {
-  .actions .btn { flex-basis: 100%; }
+  .actions .btn { flex: 1 1 100%; font-size: clamp(14px, 4.25vw, 19px); padding-inline: 4px; min-height: 51px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -63,8 +59,4 @@ header a:is(:hover, :focus, :active) { text-decoration: none; }
 .actions .btn:is(:hover, :focus, :active) { color: var(--ink); text-decoration: none; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .actions .btn:hover { transform: translateY(-2px); }
-}
-@media (max-width: 530px) {
-  .actions { gap: 10px; }
-  .actions .btn { flex-basis: 100%; }
 }

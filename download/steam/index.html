@@ -34,12 +34,24 @@
       <p class="pitchline">We’re working on a <strong>Steam release</strong>.</p>
       <div class="actions">
         <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
+        <button class="btn gold" id="linuxSetup" type="button" aria-controls="linuxGuide" aria-expanded="false" hidden>Download for Linux</button>
         <button class="btn gold" id="primary" type="button" aria-controls="guide" aria-expanded="false" hidden>Install web app</button>
       </div>
       <p role="status" id="appNote"></p>
     </div>
   </div>
-  <details id="guide">
+  <details class="guide" id="linuxGuide">
+    <summary>Add a non-Steam game</summary>
+    <p>We haven’t tested this Linux build on Steam Deck.</p>
+    <ol>
+      <li><div>Press <b>STEAM → Power → Switch to Desktop</b>. Open this page on your Deck.
+        <a class="stepLink" id="archive">Download Linux app</a></div></li>
+      <li><div>In <b>Downloads</b>, open the archive and choose <b>Extract</b>. Save the whole <b>Billionaire Kart</b> folder in <b>Home</b>.</div></li>
+      <li><div>Open that folder. Right-click <b>billionaire-kart</b> and choose <b>Add to Steam</b>.</div></li>
+      <li><div>Choose <b>Return to Gaming Mode</b>. Find the game in <b>Library → Non-Steam</b> and select <b>Play</b>.</div></li>
+    </ol>
+  </details>
+  <details class="guide" id="guide">
     <summary>Install in Desktop Mode</summary>
     <ol>
       <li><div>Press <b>STEAM → Power → Switch to Desktop</b>. Open the game in <b>Google Chrome</b>.

@@ -653,6 +653,11 @@ try {
   if (availableGuides(ROOT).some(g => g.id === 'steam')) {
     const { ctx, page, errors } = await open('/', { ua: 'X11; Linux Steam Deck', touch: true, calm: true });
     try {
+      const channel = 'https://billionaire-kart.okgodoit.com/download/linux.json';
+      let release = null;
+      await page.route(channel, route => route.fulfill({
+        contentType: 'application/json', body: JSON.stringify(release), headers: { 'Access-Control-Allow-Origin': '*' }
+      }));
       if (ROOT === REPO) {
         const source = await readFile(join(ROOT, 'download/steam/index.html'), 'utf8');
         await page.route(base + '/download/steam/', route => route.fulfill({
@@ -678,9 +683,27 @@ try {
       await page.keyboard.press('Escape');
       await page.keyboard.press('Enter');
       await page.waitForSelector('#guide[open]');
-      ok(await page.evaluate(() => window.prompts === 1 &&
+      ok(await page.isHidden('#linuxSetup') && await page.evaluate(() => window.prompts === 1 &&
         document.querySelector('.actions > :first-child').href === 'https://billionaire-kart.okgodoit.com/play') &&
         !errors.length, 'Steam Deck offers browser play and falls back to the guide after one install prompt');
+      const root = 'https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/linux-v1.0.0-123/';
+      const name = 'billionaire-kart-linux-amd64.deb';
+      release = { version: '1.0.0', build: 123, tag: 'linux-v1.0.0-123', name, url: root + name,
+        commit: 'a'.repeat(40), sha256: 'b'.repeat(64) };
+      await page.reload();
+      await page.tap('#linuxSetup');
+      ok(await page.isVisible('#archive') && await page.getAttribute('#archive', 'href') === root + 'billionaire-kart-linux-x64.tar.gz',
+        'Deck gets only the x64 folder from the promoted release');
+      await page.tap('#primary');
+      ok(await page.isHidden('#archive') && await page.isVisible('#guide'), 'switching to Chrome hides Linux steps');
+      await page.tap('#linuxSetup');
+      release = null;
+      const refresh = page.waitForResponse(channel);
+      await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      await refresh;
+      ok(await page.isHidden('#linuxSetup') && await page.isHidden('#archive') &&
+        !await page.getAttribute('#archive', 'href') && await page.isVisible('#primary') && !errors.length,
+        'returning to a withdrawn release removes the download and keeps web installation');
     } finally { await ctx.close(); }
   }
 

@@ -20,7 +20,7 @@
   /* the landscape title's vignette over the attract race, reshaped for a tall screen:
      the wash above overrides .screen-title's own background, so it is restored here */
   .screen-title { background: radial-gradient(ellipse 95% 60% at 50% 45%, rgba(11,13,32,0.1), rgba(11,13,32,0.6)); }
-  .screen-title > * { width: auto; max-width: none; }
+  .screen-title > :not(.language-shortcut) { width: auto; max-width: none; }
   .logo-top { font-size: calc(var(--u) * 5.4); }
   .logo-main { font-size: calc(var(--u) * 17); }
   .logo-tag { font-size: calc(var(--u) * 2.5); }

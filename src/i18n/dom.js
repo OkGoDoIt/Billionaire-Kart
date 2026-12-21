@@ -61,15 +61,62 @@ export function languageButton(open) {
   button.type = 'button';
   button.className = 'language-shortcut';
   button.translate = false;
-  button.title = t('Language');
+  button.title = t('Language') + ' · ' + languages[locale];
   button.setAttribute('aria-label', button.title);
   button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M3 22 10 5l7 17M6 16h8"/><path d="M24 12v4m-6 0h14m-3 0c-1 7-5 12-12 15m3-11c2 5 6 9 12 11"/></svg>';
+  // Show what actually loaded even when Automatic is selected or a pack failed.
+  button.append(languageBadge(locale));
   button.addEventListener('click', event => { event.stopPropagation(); open(); });
   return button;
 }
 
-export const languageOptions = () => [['auto', t('Automatic')], ...Object.entries(languages)];
+// Keep the recovery choices at the start, then group familiar scripts.
+const marks = {
+  en: ['EN','sky'], es: ['ES','gold'], de: ['DE','hot'], fr: ['FR','sky'],
+  id: ['ID','gold'], it: ['IT','mint'], pl: ['PL','hot'], 'pt-BR': ['PT','mint'],
+  tr: ['TR','sky'], vi: ['VI','gold'], ru: ['Рус','mint'], uk: ['Укр','sky'],
+  ar: ['ع','mint'], hi: ['हि','gold'], th: ['ก','sky'], ko: ['한','mint'], ja: ['あ','hot'],
+  'zh-Hans': ['简','gold'], 'zh-Hant': ['繁','mint'],
+};
+function languageBadge(tag) {
+  const badge = document.createElement('span');
+  const [letters, color] = marks[tag] || [tag.toUpperCase(), 'sky'];
+  badge.setAttribute('aria-hidden', 'true');
+  badge.className = 'language-badge';
+  badge.style.setProperty('--tint', 'var(--' + color + ')');
+  badge.textContent = letters;
+  return badge;
+}
+
+function languageOptions() {
+  const ordered = [...new Set([...Object.keys(marks), ...Object.keys(languages)])];
+  return [['auto', t('Automatic')], ...ordered.filter(tag => languages[tag]).map(tag => [tag, languages[tag]])];
+}
+
+// The site and game use identical choices. Gamepad focus and dialog dismissal
+// belong to their respective screens.
+export function languageRows(close) {
+  return languageOptions().map(([tag, name]) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.translate = false;
+    row.lang = tag === 'auto' ? locale : tag;
+    row.setAttribute('aria-pressed', String(tag === choice));
+    const label = document.createElement('span');
+    label.dir = 'auto';
+    label.textContent = name;
+    if (tag !== 'auto') row.append(languageBadge(tag));
+    else if (choice === 'auto') {
+      const current = document.createElement('small');
+      current.textContent = languages[locale];
+      label.append(current);
+    }
+    row.append(label);
+    row.onclick = () => tag === choice && (tag === 'auto' || tag === locale) ? close() : chooseLanguage(tag);
+    return row;
+  });
+}
 
 export function languagePicker() {
   const select = document.createElement('select');

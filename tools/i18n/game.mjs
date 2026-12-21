@@ -40,7 +40,7 @@ function markup(tree) {
 
 const ignore = /^(?:BILLIONAIRE|KART|Billionaire Kart|HTML|SVG|click|Key[A-Z]|Arrow\w+|Digit\d|Numpad\w*|Space|Enter|Escape|Tab|ShiftLeft|ShiftRight|AltLeft|AltRight|MetaLeft|MetaRight|ControlLeft|ControlRight|AbortError|TypeError|[A-Z]|[A-Z]?[a-z]+[A-Z]\w+|[\w-]+\.(?:js|css)|[A-Za-z0-9-]+:[a-z-]+)$/;
 function visible(s, explicit) {
-  if (file === 'src/i18n/index.js' && !explicit) return;
+  if (file.startsWith('src/i18n/') && !explicit) return;
   if (!s || !/[a-z]/i.test(s) || /^(?:[.#/]|(?:data|https?|blob|mailto):|\w+\/\w+\/|[\w-]+\.(?:webp|mp3|js|css|svg|woff2)$)/.test(s)) return;
   if (/<[a-z][^>]*>/i.test(s)) return markup(parseFragment(s));
   if (!explicit && (ignore.test(s) || /[{};]|\b(?:px|rem|rgba|calc)\(|\[.*\]|=>|\.\w+\(/.test(s) || !/[A-Z]/.test(s))) return;

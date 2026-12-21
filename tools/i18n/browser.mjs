@@ -53,6 +53,7 @@ try {
       }
       if (name !== 'site') await page.waitForTimeout(640); // let the 440ms scene wipe and screen entrance settle
       if (!before && ['title','install','menu','site'].includes(name)) {
+        assert.equal(await page.locator('.language-shortcut:visible .language-badge').last().innerText(), 'ES');
         const { x, y, width:w, height:h } = await page.locator('.language-shortcut:visible').last().boundingBox();
         assert.ok(w >= 44 && w <= 48 && w === h && y <= 24 && (name === 'site' ? x : width-x-w) <= 24,
           name + ' language button must stay thumb sized and in the corner');
@@ -69,6 +70,9 @@ try {
         const dialog = page.locator('.site-languages[open]');
         await dialog.waitFor();
         assert.equal(await dialog.locator('button[lang]').count(), 20);
+        assert.equal(await dialog.locator('button .language-badge').count(), 19);
+        const markers = await dialog.locator('button .language-badge').allTextContents();
+        assert.equal(new Set(markers).size, 19);
         await shot('site-languages');
         await click(dialog.locator('.language-close'));
         await dialog.waitFor({ state:'detached' });
@@ -104,7 +108,10 @@ try {
       await click(page.getByText('Idioma',{exact:true}).first());
       await page.locator('.language-list').waitFor();
       await shot('language');
-      await click(page.locator('.language-list [lang=en]'));
+      const metrics = await page.locator('.language-list').evaluate(el =>
+        [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
+      assert.ok(metrics.every(d => d <= 2), kind + ' choices should fit: ' + metrics);
+      await click(page.locator('.language-list button[lang=en]'));
       await page.waitForFunction(() => localStorage.getItem('bk-language') === 'en');
       await page.waitForLoadState('load');
       await page.locator('html[lang=en] .screen-title,html[lang=en] .main-nav').first().waitFor();
@@ -116,11 +123,27 @@ try {
       await page.locator('html[lang=ar][dir=rtl] .language-picker').first().waitFor();
       assert.equal(await page.locator('.language-picker').first().inputValue(), 'ar');
       await click(page.locator('.hero .language-shortcut'));
+      assert.equal(await page.locator('.hero .language-shortcut .language-badge').innerText(), 'ع');
       await shot('site-rtl');
       await page.keyboard.press('Escape');
       await page.locator('.language-picker').first().selectOption('auto');
       await page.locator('html[lang=es] .language-picker').first().waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem('bk-language')), null);
+      if (kind === 'phone') {
+        for (const [tag, mark] of [['pt-BR','PT'], ['zh-Hans','简'], ['zh-Hant','繁']]) {
+          await click(page.locator('.hero .language-shortcut'));
+          await click(page.locator('.site-languages button[lang="' + tag + '"]'));
+          const active = page.locator('html[lang="' + tag + '"] .hero .language-shortcut');
+          await active.waitFor();
+          assert.equal(await active.locator('.language-badge').innerText(), mark);
+          await click(active);
+          const current = page.locator('.site-languages [aria-pressed=true]');
+          assert.equal(await current.getAttribute('lang'), tag);
+          assert.equal(await current.locator('.language-badge').innerText(), mark);
+          await shot('site-' + tag);
+          await page.keyboard.press('Escape');
+        }
+      }
       assert.deepEqual([...new Set(errors)], []);
     } finally { if (errors.length) console.log(errors.slice(0,5)); await context.close(); }
   }

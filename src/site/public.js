@@ -1,7 +1,7 @@
 // Start once per visitor page. Redirects, the protected privacy policy, and
 // the admin site don't use this entry point.
-import { startPage, languageButton, languageOptions } from '../i18n/dom.js';
-import { t, locale, choice, chooseLanguage } from '../i18n/index.js';
+import { startPage, languageButton, languageRows } from '../i18n/dom.js';
+import { t, locale } from '../i18n/index.js';
 import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, textCopy, homeLabel } from './copy.js';
 
 const picker = document.querySelector('.foot nav') || document.querySelector('body > footer') || document.querySelector('.read > main');
@@ -87,15 +87,7 @@ if (hero) {
     title.id = 'language-heading';
     title.textContent = t('Language');
     const list = document.createElement('div');
-    for (const [tag, name] of languageOptions()) {
-      const row = document.createElement('button');
-      row.textContent = name;
-      row.lang = tag === 'auto' ? locale : tag;
-      row.dir = 'auto';
-      row.setAttribute('aria-pressed', String(tag === choice));
-      row.onclick = () => tag === choice ? dialog.close() : chooseLanguage(tag);
-      list.append(row);
-    }
+    list.append(...languageRows(() => dialog.close()));
     dialog.append(close, title, list);
     dialog.addEventListener('click', e => {
       if (e.target !== dialog) return;

@@ -1,5 +1,5 @@
-import { choice, chooseLanguage, locale, languages, points, t as translate } from '../i18n/index.js';
-import { languageButton, languageOptions, translateTree } from '../i18n/dom.js';
+import { locale, languages, points, t as translate } from '../i18n/index.js';
+import { languageButton, languageRows, translateTree } from '../i18n/dom.js';
 import { HANDLING } from '../core/steering.js';
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
    with keyboard, controller, mouse, or touch through one spatial focus system. */
@@ -1218,10 +1218,12 @@ export class Menus {
   s_tv(params) { return tvGuide(this, params); }
 
   s_language() {
-    const rows = languageOptions().map(([tag, name]) => h('button', { class: 'opt', 'data-f': true, 'data-default': tag === choice,
-      'aria-pressed': String(tag === choice), translate: 'no', lang: tag === 'auto' ? locale : tag, dir: 'auto',
-      onclick: () => tag === choice ? this.back() : chooseLanguage(tag) },
-      h('span', {}, name), tag === choice && h('b', {}, '✓')));
+    const rows = languageRows(() => this.back());
+    for (const row of rows) {
+      row.className = 'opt';
+      row.dataset.f = '';
+      if (row.getAttribute('aria-pressed') === 'true') row.dataset.default = '';
+    }
     return { el: h('div', {}, this.header('Language'), h('div', { class: 'panel language-list' }, rows)) };
   }
 

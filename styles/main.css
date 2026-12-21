@@ -70,3 +70,16 @@ html.cursor-idle, html.cursor-idle * { cursor: none !important; }
 @media (max-width:620px), (max-height:500px) {
   .language-shortcut { right: calc(12px + var(--safe-r)); top: calc(12px + var(--safe-t)); width: 44px; height: 44px; }
 }
+
+.language-badge {
+  display:inline-grid; place-items:center; flex-shrink:0; width:2.12em; height:1.96em;
+  color:var(--ink); background:var(--tint); border-radius:.5em; box-shadow:var(--button-bevel);
+  font:700 .88em/1 var(--body); pointer-events:none;
+}
+.language-shortcut .language-badge {
+  position:absolute; right:-9px; bottom:-10px; border:2px solid var(--ink);
+  min-width:28px; width:auto; height:24px; padding:0 3px; font-size:13px;
+}
+:is(.language-list, .site-languages > div) button > span:last-child { min-width:0; overflow-wrap:anywhere; }
+:is(.language-list, .site-languages > div) small { display:block; font-size:.85em; font-weight:500; color:var(--paper); }
+:is(.language-list, .site-languages > div) button[aria-pressed=true]::after { content:'✓'; margin-inline-start:auto; }

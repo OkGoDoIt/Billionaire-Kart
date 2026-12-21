@@ -75,9 +75,19 @@ While someone looks at the page, `src/site/warm.js` fetches the game's startup f
 
 The game’s full-size loading picture waits for a focus, hover, or press on a game link. A course guide preloads the selected track’s own panorama when it has one. Hovering, focusing, or touching a racer or track card also fetches that card’s game URL and panorama, even if a different title track has already loaded. Leave the original splash in the offline game.
 
-## Stores
+## Platform guides and downloads
 
-`src/site/stores.js` is the one place for store links. A store with no `url` does not show. The one that suits the visitor's device comes first.
+Play now always opens the browser game. The gold button opens the matching public guide. Without a match, phones and tablets use the game's Home Screen instructions at `/play?get=app`. Computers can install the web app when their browser supplies an install prompt. Other guides remain available below the buttons. With one alternative the link opens it directly. With several, use the approved Play on another device dialog (C). Its light buttons share the website’s dark type, hover lift, and keyboard focus outline. Without scripting, the same choices open inline. Multiplayer still has its own Race with friends link.
+
+For the website, publish a ready guide as `download/<id>/index.html`. The supported folders are `ios` (iPhone and iPad), `android`, `windows`, `linux`, `steam` (including Steam Deck), and `tv`. Keep private previews outside the public folders. Run `node tools/gen-home.mjs` and commit the regenerated homepage along with the guide. The site builder also refreshes the list from the release it packages, so adding or withdrawing a page updates both sets of links together. Update feeds and store listings don't enable a guide.
+
+The verified [Mac guide](https://billionaire-kart.okgodoit.com/download/mac/) has a separate publisher. Its public URL is registered explicitly in `tools/home-downloads.mjs`. Update that entry when moving or retiring the independent route. The same file owns the guide labels. The default action is Download for. Use `action: 'Install on'` for web apps or `action: 'Play on'` for instructions such as casting to a TV. Recheck the action and hint when a native build becomes available. Test with `node tools/home-check.mjs`.
+
+`src/platform/browser.js` identifies the platform from browser hints and the user agent. Desktop-mode iPads can report a Mac with multiple touch points. A generic Linux browser cannot distinguish a Steam Deck from a PC. Leave version checks, CPU selection, store availability, and individual downloads to each guide.
+
+`src/site/stores.js` is for direct store links on game results. A store with no `url` does not show.
+
+The site build adds `src/site/mobile-qr.js` and its stylesheet to the iOS and Android guides. On computers with a mouse or trackpad and no touch screen, the QR code and Copy link appear after `main .actions`. Keep the normal buttons available. Scanning opens the public guide with no query or fragment so the phone gets its own instructions. For a single direct store offer, use a visible `a#primary` in the actions with exactly the verified URL from `src/site/stores.js`. Both the QR code and Copy link will then use that URL. Leave setup steps and beta access on the guide.
 
 ## Pictures and films
 

@@ -1,7 +1,7 @@
 /* The website's front page (home.html, styles/home.css): the films, the live numbers, and the right way in for this
    device. The words and pictures are already in the page (tools/gen-home.mjs), so it reads the same without this. */
 import { shared } from './visits.js';
-import { STORES, device } from './stores.js';
+import { device, installed, markInstalled } from '../platform/browser.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
 import { handleName } from '../content/handles.js';
 import { fmtTime } from '../core/util.js';
@@ -13,28 +13,77 @@ const hover = matchMedia('(hover: hover)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !!navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType);
 
 /* ---------- the way in ---------- */
-export { device };
 function waysIn() {
   connectRaces();
-  const here = device(), live = STORES.filter(s => s.url), lead = live.find(s => s.leads.includes(here)), rest = live.filter(s => s !== lead);
-  const link = (store, cls, ...kids) => {
-    const a = el('a', cls, ...kids);
-    a.href = store.url;
-    if (store.id) a.dataset.store = store.id;
-    return a;
-  };
+  const here = device(), mobile = here === 'ios' || here === 'android';
+  const action = link => (link.dataset.action || 'Download for') + ' ';
   for (const box of $$('.ways')) {
-    if (lead) {   // its own store first, the browser right beside it
-      $('.play', box).classList.remove('go', 'big');
-      box.prepend(link(lead, 'btn go big store', lead.button, el('small', '', lead.on)));
+    const menu = $('details.downloads', box.parentNode);
+    if (!menu) continue;
+    const lead = $(`[data-store="${here}"]`, menu);
+    if (lead) {
+      let name = $('b', lead).textContent;
+      if (here === 'ios') {
+        if (/iPhone|iPod/i.test(navigator.userAgent)) name = 'iPhone';
+        else if (/iPad|Macintosh/i.test(navigator.userAgent) || navigator.platform === 'MacIntel') name = 'iPad';
+      }
+      lead.replaceChildren(action(lead) + name, el('small', '', lead.dataset.sub));
+      lead.className = 'btn gold store';
+      box.append(lead);
     }
-    const also = $('.also', box.parentNode);
-    // a phone without a store app can still have the game on its Home Screen; the game's own sheet says how
-    if (!lead && (here === 'ios' || here === 'android')) also.append(link({ url: 'play?get=app' }, '', 'Add it to your Home Screen'));
-    const others = [...(lead?.more?.url ? [{ ...lead.more, id: lead.id }] : []), ...rest];
-    if (others.length) also.append(el('span', '', 'Also on'), ...others.map(s => link(s, '', s.name)));
-    also.hidden = !also.childElementCount;
+    const others = $$('a', menu);
+    if (!others.length) menu.remove();
+    else if (others.length === 1) {
+      const [link] = others;
+      link.replaceChildren(action(link) + $('b', link).textContent);
+      link.className = 'downloads';
+      menu.replaceWith(link);
+    } else {
+      const summary = $('summary', menu);
+      if (lead) summary.textContent = others.some(a => !a.dataset.action) ? 'Download for other platforms' : 'Other platforms';
+      // Leave the inline list usable without JavaScript or native dialog support.
+      const dialog = el('dialog', 'platform-picker');
+      if (!dialog.showModal) continue;
+      const open = el('button', 'downloads', summary.textContent);
+      open.type = 'button';
+      open.setAttribute('aria-haspopup', 'dialog');
+      dialog.append($('.platforms', menu));
+      dialog.setAttribute('aria-label', $('h2', dialog).textContent);
+      open.onclick = () => dialog.showModal();
+      $('button', dialog).onclick = () => dialog.close();
+      dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+      menu.replaceWith(open, dialog);
+    }
   }
+  if ($('.ways .store')) return;
+
+  // The game has steps for Share, browser menus, and in-app browsers. A computer
+  // only gets an install button if this browser actually offers installation.
+  const remove = () => $$('.ways .install').forEach(a => a.remove());
+  if (mobile && !installed()) {
+    for (const box of $$('.ways')) {
+      const link = el('a', 'btn gold install', 'Add to Home Screen', el('small', '', 'Play full screen'));
+      link.href = 'play?get=app';
+      box.append(link);
+    }
+  }
+  addEventListener('appinstalled', () => { markInstalled(); remove(); });
+  addEventListener('pageshow', e => { if (e.persisted && installed()) remove(); });
+  if (!mobile) addEventListener('beforeinstallprompt', e => {
+    if (!e.prompt) return;
+    e.preventDefault();
+    remove();
+    // One prompt shared by the two buttons. A dismissal leaves Play available.
+    for (const box of $$('.ways')) {
+      const button = el('button', 'btn gold install', 'Install web app', el('small', '', 'Play full screen'));
+      button.type = 'button';
+      button.addEventListener('click', async () => {
+        remove();
+        try { await e.prompt(); } catch { /* the browser withdrew the offer */ }
+      });
+      box.append(button);
+    }
+  });
 }
 
 /* ---------- films ---------- */

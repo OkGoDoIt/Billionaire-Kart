@@ -7,6 +7,7 @@
 import { readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withDownloads } from './home-downloads.mjs';
 import { courses } from './course-data.mjs';
 import { results as licenses } from './quiz-copy.mjs';
 import { trackCopy } from './track-copy.mjs';
@@ -106,7 +107,8 @@ const cup = c => `
 /** The tracks with a painted backdrop, the biggest picture the title waits for (src/site/warm.js). */
 const painted = new Set((await readdir(join(ROOT, 'assets/backdrops'))).map(f => f.replace(/\.webp$/, ''))), backdrops = TRACKS.map(t => t.id).filter(id => painted.has(id));
 const logo = (tag, cls, attrs = '') => `<${tag} class="logo ${cls}"${attrs}><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></${tag}>`;
-const ways = `<div class="ways"><a class="btn go big play" href="play">Play now<small>Free, in your browser</small></a><a class="btn gold friends" href="play?go=create">Race with friends<small>Start a private Quick Race</small></a></div><p class="also" hidden></p>`;
+const ways = `<div class="ways"><a class="btn go big play" href="play">Play now<small>Free, in your browser</small></a></div>`;
+const downloads = '<!-- downloads --><!-- end downloads -->';
 
 /* ---------- for search engines and link previews ---------- */
 const data = {
@@ -215,11 +217,14 @@ const page = `<!doctype html>
 <h1>${logo('span', '', ' role="img" aria-label="Billionaire Kart"')}<span class="tag">Eight egos. One trophy.</span></h1>
 <p class="pitch">Race as the people who own everything except good judgment. The brakes work. The regulators don’t.</p>
 ${ways}
+<div class="shortcuts">
 <nav class="pit-links" aria-label="Game guides">
 <a href="tracks/"><span class="race-flag" aria-hidden="true"></span>${TRACKS.length} tracks</a>
 <a href="#chaos"><img src="assets/items/star.webp" width="26" height="26" alt="">Items</a>
 <a href="support/#play"><svg width="30" height="25" viewBox="0 0 32 26" aria-hidden="true"><path d="M9 4q-4 0-5 6L2 19c-.8 6 4 6 7 2l3-4h8l3 4c3 4 7.8 4 7-2l-2-9q-1-6-5-6z" fill="#e7f3ff" stroke="#94b5ea" stroke-width="1.6"/><path d="M7 11h7m-3.5-3.5v7" fill="none" stroke="#10224c" stroke-width="2.6" stroke-linecap="round"/><circle cx="20" cy="12" r="2" fill="#009f7a"/><circle cx="24" cy="9" r="2" fill="#fa3d5d"/></svg>How to play</a>
 </nav>
+${downloads}
+</div>
 </div>
 </header>
 <main>
@@ -269,6 +274,7 @@ ${loose.length ? `<section class="cup bonus" aria-labelledby="bonus">
 <section class="end" aria-labelledby="end">
 <h2 id="end">Your bailout came through</h2>
 ${ways}
+${downloads}
 <div class="podium"><img srcset="assets/site/podium-840.webp 840w, assets/site/podium-1536.webp 1536w" sizes="100vw" src="assets/site/podium-1536.webp" width="1536" height="1024" alt="" loading="lazy" decoding="async"></div>
 </section>
 <footer class="foot"><nav aria-label="More"><a href="tracks/">Track guides</a><a href="quiz/">Driver quiz</a><a href="support/">Support</a><a href="privacy/">Privacy</a></nav><p class="by">Made by <a href="https://rogerpincombe.com/">Roger Pincombe</a></p><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
@@ -333,7 +339,7 @@ Congratulations. You read the entire file. You’re now our most expensive emplo
 `;
 
 let stale = false;
-for (const [file, text] of [['home.html', page], ['sitemap.xml', sitemap], ['llms.txt', guide]]) {
+for (const [file, text] of [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', sitemap], ['llms.txt', guide]]) {
   const path = join(ROOT, file), was = await readFile(path, 'utf8').catch(() => '');
   if (process.argv.includes('--check')) { if (was !== text) { stale = true; console.error(`gen-home: ${file} is out of date. Run node tools/gen-home.mjs and commit it.`); } }
   else { await writeFile(path, text); console.log('wrote', file, Math.round(text.length / 1024) + ' KB'); }

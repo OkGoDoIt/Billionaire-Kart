@@ -27,8 +27,8 @@
 import { track } from '../core/tally.js';
 import { api, roomIn, screenIn } from '../core/server.js';
 import P from '../platform/platform.js';
+import { device, installed, markInstalled } from '../platform/browser.js';
 
-const STORE_KEY = 'bk-install';
 const ROOM_KEY = 'bk-room', ROOM_MS = 30 * 60 * 1000, SEEN_KEY = 'bk-sheet-seen', APP_KEY = 'bk-app-seen', APP_MS = 30 * 24 * 60 * 60 * 1000;
 
 const el = (tag, attrs = {}, ...kids) => {
@@ -36,12 +36,6 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const k in attrs) { const v = attrs[k]; if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid));
   return e;
-};
-
-/* ---------- remembered state ---------- */
-const store = {
-  read() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; } },
-  write(patch) { try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...store.read(), ...patch })); } catch { /* private mode: forget quietly */ } },
 };
 
 /* ---------- the room a link brought this phone ---------- */
@@ -122,7 +116,7 @@ let deferredPrompt = null;
 const listeners = new Set();
 const notify = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* a dead screen unsubscribes itself */ } } };
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; notify(); });
-addEventListener('appinstalled', () => { track('installed'); deferredPrompt = null; store.write({ installed: true }); closeSheet(); notify(); });
+addEventListener('appinstalled', () => { track('installed'); deferredPrompt = null; markInstalled(); closeSheet(); notify(); });
 /** Run fn whenever installability changes (the prompt arriving, an install). Returns an unsubscribe. */
 export const onInstallChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 
@@ -147,15 +141,14 @@ export function installContext() {
   }
   const ua = navigator.userAgent || '';
   const standalone = launchedStandalone;
-  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const android = /Android/.test(ua);
+  const here = device();
   const inApp = /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|Snapchat|TikTok|Line\//.test(ua);
   const browser = inApp ? 'inapp'
     : /EdgiOS|EdgA|Edg\//.test(ua) ? 'edge'
     : /FxiOS|Firefox\//.test(ua) ? 'firefox'
     : /CriOS|Chrome\/|SamsungBrowser/.test(ua) ? 'chrome'
     : /Safari\//.test(ua) ? 'safari' : 'other';
-  const c = { standalone, platform: ios ? 'ios' : android ? 'android' : 'desktop', browser, inApp, coarse: matchMedia('(pointer: coarse)').matches, forced: null };
+  const c = { standalone, platform: here === 'ios' || here === 'android' ? here : 'desktop', browser, inApp, coarse: matchMedia('(pointer: coarse)').matches, forced: null };
   // in one of the game's apps: the installed game, with nothing to offer (room links reach the app itself)
   return P.native ? { ...c, standalone: true, app: P.os } : c;
 }
@@ -169,10 +162,10 @@ export function installContext() {
 export function installOffer() {
   if (P.native || P.edition) return null;   // in an app, or an app's edition of the game: nothing to offer, so no sheet, button, or panel anywhere
   const c = installContext();
-  if (c.standalone || store.read().installed) return null;
+  if (c.standalone || installed()) return null;
   if (c.forced) return c.forced === 'prompt' ? 'prompt' : c.forced === 'ios' ? 'ios' : c.forced === 'inapp' ? 'inapp' : 'menu';
   if (deferredPrompt) return 'prompt';
-  if (c.inApp) return c.coarse ? 'inapp' : null;
+  if (c.inApp) return c.coarse || c.platform !== 'desktop' ? 'inapp' : null;
   if (c.platform === 'ios') return 'ios';
   if (c.platform === 'android') return 'menu';
   return null;
@@ -289,8 +282,8 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
     leave the title either before or after the installation check finishes. Cancel only this title's sheet. */
 export function autoInstall({ room = null, onPlay }) {
   const c = installContext(), kind = installOffer();
-  if (!kind || !(c.coarse || c.forced)) return;
   const asked = new URLSearchParams(location.search).get('get') === 'app';   // the website's "Get the app" link
+  if (!kind || !(asked || c.coarse || c.forced)) return;
   let seen = false; try { seen = sessionStorage.getItem(SEEN_KEY) === '1'; sessionStorage.setItem(SEEN_KEY, '1'); } catch { /* private mode */ }
   if (seen && !room && !asked) return;
   // a link: give this browser its player now, so a game installed from here (which copies its cookies) is the same player
@@ -306,7 +299,7 @@ async function promptInstall(room) {
     e.prompt();
     const choice = await e.userChoice.catch(() => null);
     track('install_prompt', { outcome: choice?.outcome || 'unknown' });
-    if (choice?.outcome === 'accepted') { store.write({ installed: true }); if (room) rememberRoom(room); }
+    if (choice?.outcome === 'accepted') { markInstalled(); if (room) rememberRoom(room); }
   } catch { /* the browser declined to show it; the menu advice still applies */ }
   notify();
 }
@@ -324,7 +317,7 @@ export function installButton({ results = false } = {}) {
 // native bundle. Don't require the network to use the Home Screen instructions.
 let checkedStores = false, storeForDevice, checkedApps = false, installedHere = false;
 function finishInstall() {
-  if (P.native || P.edition || installContext().standalone || store.read().installed || installedHere || seenInstalledHere()) return null;
+  if (P.native || P.edition || installContext().standalone || installed() || installedHere || seenInstalledHere()) return null;
   if (!checkedApps) {
     checkedApps = true;
     // Only a positive signal hides an offer. Never gate the next race on it.
@@ -337,7 +330,7 @@ function finishInstall() {
   }
   if (!checkedStores && navigator.onLine) {
     checkedStores = true;
-    import('../site/stores.js').then(({ STORES, device }) => {
+    import('../site/stores.js').then(({ STORES }) => {
       const here = device();
       storeForDevice = STORES.find(s => s.url && s.leads.includes(here));
       if (storeForDevice) notify();

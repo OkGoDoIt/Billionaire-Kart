@@ -1,0 +1,19 @@
+.mobile-qr {
+  display: flex; align-items: center; gap: 18px; margin: 24px auto 0;
+  width: fit-content; max-width: 100%; text-align: left; font: 600 19px/1.25 var(--body);
+}
+.mobile-qr button, .mobile-qr-big button { color: inherit; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.mobile-qr .code { flex: none; max-width: min(200px, 100%); cursor: zoom-in; border-radius: 12px; }
+.mobile-qr svg, .mobile-qr-big svg { width: 100%; display: block; border-radius: 12px; }
+.mobile-qr .copy { min-height: 44px; font-size: 17px; text-decoration: underline 2px var(--mint); text-underline-offset: .2em; }
+.mobile-qr .copy:hover { text-decoration-color: currentColor; }
+.mobile-qr-big { padding: 10px; border: 0; background: transparent; color: var(--paper); font: 600 clamp(18px, 3vw, 26px)/1.2 var(--body); }
+.mobile-qr-big::backdrop { background: #060b21f5; }
+.mobile-qr-big button { width: min(76vw, 74svh, 620px); cursor: zoom-out; }
+.mobile-qr-big svg { margin-top: 14px; }
+@media (min-width: 821px) {
+  .b .mobile-qr, .c .mobile-qr { margin-inline: 0; }
+}
+@media (max-width: 530px) {
+  .mobile-qr { flex-direction: column; gap: 10px; text-align: center; }
+}

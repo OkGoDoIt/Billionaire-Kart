@@ -24,13 +24,9 @@ h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); pa
   -webkit-text-stroke: .11em var(--ink); text-shadow: 0 5px 0 var(--ink); }
 .eyebrow { font: 600 19px var(--body); color: var(--sky); margin-bottom: 10px; }
 .pitchline { font-size: clamp(18px, 1.7vw, 22px); line-height: 1.32; margin: 10px 0 20px; text-wrap: balance; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .actions .btn { flex-direction: row; white-space: nowrap; padding: 13px 14px 10px; min-height: 61px;
   font-size: clamp(20px, 1.55vw, 24px); cursor: pointer; }
-#primary::after { content: ""; width: 9px; height: 9px; margin-left: 9px; border-right: 3px solid; border-bottom: 3px solid;
-  transform: rotate(45deg) translateY(-3px); }
-#primary[aria-expanded=true]::after { transform: rotate(225deg) translate(-1px,-2px); }
-#primary[hidden], #guide:not([open]) { display: none; }
+#guide:not([open]) { display: none; }
 #guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; max-width: 675px;
   margin: 24px auto 0; scroll-margin: 16px; padding: 0 20px; line-height: 1.42; }
 summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; gap: 12px;
@@ -56,7 +52,6 @@ li + li { border-top: 1px solid var(--rim); }
   .stage { display: flex; flex-direction: column; gap: 24px; margin: 3vh auto; text-align: center; }
   .visual { order: 0; width: min(675px, 100%); }
   .visual::before { display: none; }
-  .actions { justify-content: center; }
 }
 @media (max-width: 820px) {
   header { padding: 14px 0; font-size: 16px; }
@@ -74,12 +69,8 @@ li + li { border-top: 1px solid var(--rim); }
 }
 @media (max-width: 530px) {
   .actions { gap: 6px; }
-  .actions .btn { flex: 1 1 auto; font-size: clamp(14px, 4.25vw, 19px); padding-inline: 4px; min-height: 51px; }
-  #primary::after { width: 7px; height: 7px; margin-left: 6px; border-width: 2px; }
+  .actions .btn { min-height: 51px; }
   #guide { padding: 0 14px; }
-}
-@media (max-width: 360px) {
-  .actions .btn { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -117,3 +108,51 @@ header :focus-visible,footer :focus-visible,.actions .btn:focus-visible,#motion:
 @media(prefers-reduced-motion:reduce){.actions .btn,#guide .stepLink{transition:none}}
 
 #motion[hidden]{display:none}
+
+/* Offer one download and keep the other files directly accessible. */
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:466px;container-type:inline-size;gap:10px}
+.actions [data-open][hidden]{display:none}
+.actions #play:nth-last-child(3),.actions #play:only-child,.actions #play:has(+ [hidden]){grid-column:1/-1}
+.actions .btn{padding-inline:5px;font-size:clamp(13px,4.6cqw,21px)}
+.actions #play:nth-last-child(3){font-size:clamp(18px,5.4cqw,25px)}
+.actions [data-open]:after{content:'';width:9px;height:9px;margin-left:9px;border-right:3px solid;border-bottom:3px solid;transform:rotate(45deg) translateY(-3px);display:inline-block}
+.actions [data-open][aria-expanded=true]:after{transform:rotate(225deg) translate(-1px,-2px)}
+@media(max-width:820px),(max-width:1024px) and (orientation:portrait){.actions{margin-inline:auto}}
+@media(max-width:420px){.actions{column-gap:6px}}
+@container (max-width:375px){
+  .actions .btn:after{width:7px;height:7px;margin-left:6px;border-width:2px}
+  .actions button.btn{padding-inline:2px;letter-spacing:0;font-size:clamp(13px,4.35cqw,16px)}
+}
+@container (max-width:280px){.actions button.btn{grid-column:1/-1;font-size:16px}}
+#win-files{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:10px;margin:4px 0 10px}
+#win-pc .download{margin:0;font-size:clamp(16px,4.5vw,18px);justify-content:space-between;max-width:100%;line-height:1.24;gap:8px;padding:10px 14px}
+#win-pc .download:after{content:"↓";font-size:24px;line-height:1}
+#win-pc .download small{display:block;font:600 15px/1.2 var(--body);margin:3px 0 0;color:inherit}
+#win-pc .win-size{font:650 15px/1.2 var(--body);white-space:nowrap}
+#win-files .download{width:100%;font-size:17px;background:linear-gradient(180deg,#9bdcff,#45b9ff)}
+#win-recommended:not(:empty){margin-bottom:5px}
+#win-recommended .download{min-width:min(100%,265px)}
+#win-pc #win-alternatives[open]{margin-bottom:0}
+#win-guide ol li:last-child{padding-bottom:12px}
+#guide .win-details{padding:0;margin:0 0 -8px;border:0;font-size:16px;line-height:1.4;background:none}
+#guide .win-details summary{font:600 16px var(--body);padding:0;min-height:44px;width:fit-content;gap:8px;color:var(--mint)}
+#guide .win-details summary:after{content:"+";font-size:18px}
+#guide .win-details[open] summary:after{content:"−"}
+@media(max-width:359px){#win-pc .download{font-size:16px;padding-inline:9px}}
+
+#win-recommended>b{display:block;margin:0 0 8px}
+#win-pc .win-prompt b:last-child{white-space:nowrap}
+#win-pc .win-prompt{display:flex;align-items:center;justify-content:space-between;gap:16px}
+#win-pc .win-shot{display:block;position:relative;overflow:hidden;flex:0 0 232px;aspect-ratio:3.5;outline:2px solid var(--rim);border-radius:10px;cursor:zoom-in;background:#01599b}
+#win-pc .win-shot:focus-visible,#win-example button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#win-pc .win-shot img,#win-example img{display:block;width:100%;height:auto;max-width:none}
+#win-pc .win-shot[href="run-anyway.svg"] img{position:absolute;bottom:0;right:0;width:183%}
+#win-edge-help{display:block;color:var(--muted);margin-top:8px;font-size:16px}
+#guide .win-details summary{letter-spacing:normal}
+#win-example{background:var(--surface);border:2px solid var(--rim);border-radius:16px;color:var(--paper);width:min(94vw,680px,calc(90dvh - 116px));min-width:min(94vw,295px);max-height:94dvh;padding:0 12px;font:600 17px var(--body);margin:auto}
+#win-example::backdrop{background:#03071dd9}
+#win-example>div:first-child{display:flex;align-items:center;justify-content:space-between}
+#win-example button{background:none;border:0;font:inherit;min-height:46px;min-width:46px;color:var(--mint);cursor:pointer}
+#win-example button[aria-label]{font-size:27px}
+#win-other{display:block;margin:auto}
+@media(max-width:620px){#win-pc .win-prompt{display:block}#win-pc .win-shot{width:min(260px,100%);margin:14px auto 2px}}

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const guides = [
   // nginx serves this guide from the Mac publisher, independently of the site release.
   { id: 'mac', name: 'Mac', sub: 'Apple silicon and Intel', url: 'https://billionaire-kart.okgodoit.com/download/mac/' },
-  { id: 'windows', name: 'Windows', hint: 'Edge or Chrome', color: '#51c5ff', action: 'Install on', sub: 'Web app' },
+  { id: 'windows', name: 'Windows', hint: '64-bit PC', color: '#51c5ff', sub: 'EXE or web app' },
   { id: 'ios', name: 'iPhone and iPad', hint: 'TestFlight or Home Screen', sub: 'TestFlight or Home Screen', action: 'Install on' },
   { id: 'android', name: 'Android', hint: 'Phones and tablets', color: '#5af392', sub: 'Installation options' },
   { id: 'linux', name: 'Linux', hint: 'Install on Linux', color: '#ffcf48', action: 'Install on', sub: 'Installation options' },

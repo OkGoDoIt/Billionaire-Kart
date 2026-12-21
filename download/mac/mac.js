@@ -34,7 +34,6 @@ function offerDownload(feed) {
     const age = Date.now() - intentTime;
     if (age >= 0 && age <= 30000) {
       by('downloadIntro').hidden = true;
-      by('downloadLabel').textContent = 'Download again';
       by('download').click();
     }
   }

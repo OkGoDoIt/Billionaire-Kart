@@ -187,9 +187,16 @@ export class TouchControls {
       setBrake(dy > BRAKE_PULL);
       const travel = practice ? clamp(dy, -16, 16) : clamp(dy, -FLICK_UP, BRAKE_PULL * 1.6);
       $.foot.style.transform = `translate(-50%, calc(-50% + ${travel}px))`;
-      // a flick is judged from recent upward motion that started at or above the touch point, so letting off the brake never fires the item
+      // A stationary thumb sends no moves. After a hold the first move may
+      // already contain the whole flick. Keep its starting point for this
+      // gesture only, and never count travel back up from the brake.
       if (dy > BRAKE_PULL * 0.6) hist = [];
-      else { hist = hist.filter(s => now - s.t < FLICK_MS); hist.push({ t: now, y: e.clientY }); }
+      else {
+        const last = hist.at(-1);
+        if (last && now - last.t >= FLICK_MS) hist = [{ t: now, y: last.y }];
+        else hist = hist.filter(s => now - s.t < FLICK_MS);
+        hist.push({ t: now, y: Math.min(py, e.clientY) });
+      }
       if (now - flickAt > FLICK_AGAIN * 1000 && hist.length && hist[0].y - e.clientY >= FLICK_UP) { flickAt = now; hist = []; this.useItem($.pedalZone); $.pedal.classList.add('flick'); setTimeout(() => $.pedal.classList.remove('flick'), 220); }
     });
     const endPedal = e => {

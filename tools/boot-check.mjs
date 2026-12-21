@@ -115,6 +115,34 @@ try {
   await modes.last().click();
   if (await page.evaluate(() => BK.app.save.settings.touchHandling) !== 'grip') throw new Error('the steering choice was not applied');
   console.log('boot-check: steering link, hover, and selection');
+  // A stationary finger sends no moves. Replay sparse and dense deliveries of the
+  // same 80 px flick on one grip, with event times independent of the host's FPS.
+  await page.evaluate(async () => {
+    const { TouchControls } = await import('./src/ui/touch.js');
+    let uses = 0;
+    const controls = new TouchControls(document.body, { touch: {}, motion: {}, tilt: {} }, { item: 'boost' },
+      { practice: () => uses++, haptics: { tap() {} } });
+    const send = (time, y, type = 'pointermove') => {
+      const e = new PointerEvent(type, { pointerId: 1, clientY: y, pointerType: 'touch' });
+      Object.defineProperty(e, 'timeStamp', { value: time });
+      controls.$.pedalZone.dispatchEvent(e);
+      controls.sync(1 / 60);
+    };
+    try {
+      send(1, 249, 'pointerdown');
+      send(501, 184); send(521, 169);
+      if (uses !== 1 || controls.t.throttle !== 1) throw Error('sparse flick after holding gas');
+      send(600, 249); send(650, 169); // inside the repeat guard
+      if (uses !== 1) throw Error('a flick fired twice');
+      send(700, 249);
+      send(1200, 238); send(1220, 215); send(1240, 184); send(1260, 169);
+      if (uses !== 2 || controls.t.throttle !== 1) throw Error('second flick on held gas');
+      send(1800, 309); send(2300, 249);
+      send(2800, 229); send(3300, 209); send(3800, 189);
+      if (uses !== 2 || controls.t.throttle !== 1) throw Error('brake release or slow slide used an item');
+    } finally { controls.dispose(); }
+  });
+  console.log('boot-check: held gas, sparse flick, repeat, brake release, and slow slide');
   await page.goto(base + '?track=silicon-valley&r=elon&auto=1&intro=0&seed=4', { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.BK?.app?.session?.race, null, { timeout: 120000 });
   // CI's software renderer runs the countdown far slower than real time, so wait on the race clock, not the wall clock

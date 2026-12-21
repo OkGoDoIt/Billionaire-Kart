@@ -538,15 +538,20 @@ try {
     await choices.first().tap();
     await page.goBack();
     ok(await page.locator('.start').isVisible(), 'Back undoes a quiz answer');
-    for (const i of [1, 0, 1, 0]) await choices.nth(i).tap();
-    await page.waitForURL('**/quiz/*/');
-    const dest = new URL(await page.locator('.actions .play').getAttribute('href'), page.url());
-    const id = page.url().split('/').at(-2);
-    ok(dest.pathname === '/play' && dest.searchParams.get('racer') === id && RACERS.some(r => r.id === id)
-      && TRACKS.some(t => t.id === dest.searchParams.get('race')), 'a license opens its own driver and suggested track');
+    // Satya shares a course with Holmes, the default driver for a track-only link.
+    for (const i of [0, 1, 0, 0]) await choices.nth(i).tap();
+    await page.waitForURL('**/quiz/satya/');
     await page.locator('.again').tap();
     await page.waitForURL('**/quiz/');
     ok(await page.locator('.start').isVisible() && !errors.length, 'a shared result leads back to the first question');
+    await page.goBack();
+    await page.locator('.actions .play').tap();
+    await page.waitForFunction(() => window.BK?.app?.session?.config.quick && !BK.app.staging, null, { timeout: 90000 });
+    ok(await page.evaluate(() => {
+      const s = BK.app.session;
+      return !BK.app.menus.visible && s.phase === 'countdown' && s.config.trackId === 'wework-memorial' &&
+        s.race.players[0].racer.id === 'satya';
+    }) && !errors.length, 'Race as starts the countdown with the license’s driver and course');
     await ctx.close();
   }
 

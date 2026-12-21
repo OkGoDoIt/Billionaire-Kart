@@ -20,6 +20,9 @@ export const questions = [
   },
 ];
 
+// The lineup and the license both send this driver straight to the starting grid.
+export const driverRaceUrl = ({ id, track }) => `play?race=${track}&racer=${id}&quick=1`;
+
 export const results = [
   // 00xx · Leaf blower and tunnel
   {

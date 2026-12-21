@@ -76,7 +76,9 @@ public static class Story
                 case "invite": Add(at, Str(p, "how") is "cancelled" or "menu" ? "Began sending a room link" : "Sent a link to their room", Str(p, "how") == "cancelled" ? "" : "good"); break;
                 case "challenge_open": Add(at, "Opened someone’s shared result"); break;
                 case "room_enter": Add(at, $"{(Str(p, "by") switch { "create" => "Opened", "find" => "Was matched into", _ => "Joined" })} a {(Flag(p, "public") ? "public" : "friends’")} room", "", Num(p, "members") is > 1 and var m ? $"{m:0} people in it" : null); break;
-                case "online_connect": if (p.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.False) Add(at, Flag(p, "racing") ? "Lost the connection in a race" : "Lost the connection", "bad"); break;
+                case "online_lost": Add(at, "Lost the connection in a race", "bad"); break;
+                case "online_back": Add(at, "Reconnected", "good", Num(p, "after") is >= 0 and var delay ? $"After {delay:0.###} s" : null); break;
+                case "online_connect": if (p.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.False) Add(at, Flag(p, "racing") ? "Could not reconnect in a race" : "Could not connect", "bad"); break;
                 case "install_open": Add(at, "Opened Get the App"); break;
                 case "install_prompt" when Str(p, "outcome") == "accepted": Add(at, "Accepted the install prompt"); break;
                 case "installed": Add(at, "Installed the game", "good"); break;

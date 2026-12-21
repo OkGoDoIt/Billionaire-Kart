@@ -461,6 +461,18 @@ const before = new Map(store);   // the checks after these two go on with the br
   await after.page.pass(5); after.page.sent.length = 0; clock += 14000; await after.page.pass(10);
   const froze = after.page.sent.flatMap(x => x.e).find(e => e.n === 'freeze');
   ok(froze?.p.ms === 14000, 'a page that stood still for seconds says for how long');
+
+  // A suspended timer can run after document.hidden changes, before visibilitychange is delivered.
+  const page = after.page;
+  page.hidden = true; page.listeners.visibilitychange(); await settle();
+  await page.pass(10);
+  clock += 55000; page.hidden = false; page.tick(); await settle();
+  page.listeners.visibilitychange(); await page.pass(15);
+  ok(page.sent.flatMap(x => x.e).filter(e => e.n === 'freeze').length === 1,
+    'a delayed timer just ahead of the resume notice does not report background time as a freeze');
+  clock += 8000; await page.pass(10);
+  ok(page.sent.flatMap(x => x.e).filter(e => e.n === 'freeze').at(-1)?.p.ms === 8000,
+    'a new foreground freeze after resuming is still measured');
 }
 
 // A bundled app may have nothing left of WebKit's storage. Its disk copy stays until a successful POST.

@@ -117,18 +117,22 @@ public sealed class ProblemTests(TestApp app)
         var batch = new
         {
             v = new { visit, visitor = Guid.NewGuid(), build = "aa12345", site = true },
-            e = new[] { Event(1, "crash", "front"), Event(2, "freeze", "front"), Event(3, "vanished", "pad"),
-                        Event(4, "crash", "front", "boot"), Event(5, "crash", "other") }
+            e = new object[] { Event(1, "crash", "front"), Event(2, "freeze", "front"), Event(3, "vanished", "pad"),
+                        Event(4, "crash", "front", "boot"), Event(5, "crash", "other"),
+                        new { s = 6, n = "boot_fail", p = new { reason = "webgl" } },
+                        new { s = 7, n = "boot_fail", p = new { reason = "script" } } }
         };
         Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
         var titles = await (from r in db.ProblemReports join p in db.Problems on r.ProblemId equals p.Id
                             where r.VisitId == visit orderby r.Seq select p.Title).ToListAsync();
-        Assert.Equal(5, titles.Count);
+        Assert.Equal(7, titles.Count);
         Assert.StartsWith("The front page", titles[0]);
         Assert.StartsWith("The front page", titles[1]);
         Assert.StartsWith("The phone controller", titles[2]);
         Assert.Contains("while it was starting", titles[3]);
         Assert.Equal(titles[3], titles[4]);
+        Assert.NotEqual(titles[5], titles[6]);
+        Assert.Contains("webgl", (await db.ProblemReports.SingleAsync(r => r.VisitId == visit && r.Seq == 6)).Props);
     }
 
     [Fact]

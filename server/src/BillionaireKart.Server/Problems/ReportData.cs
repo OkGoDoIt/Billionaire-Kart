@@ -91,7 +91,7 @@ public static partial class ReportData
                 "network" => s is "none" or "cellular" or "wifi" or "ethernet" or "other",
                 "thermal" => s is "nominal" or "fair" or "serious" or "critical" or "moderate" or "severe",
                 "kind" => s is "app_crash" or "app_hang" or "start_failed" or "stopped" or "part_gone" or "reloaded" or "exits",
-                "reason" => s is "script" or "module" or "silence" or "abnormal-exit" or "killed" or "crashed" or "oom" or "launch-failed" or "integrity-failure" or "memory-eviction" or "taken by the system" or "normal" or "crash" or "native crash" or "not responding" or "could not start" or "memory" or "used too much" || Regex.IsMatch(s, @"^signal \d+\z"),
+                "reason" => s is "script" or "module" or "silence" or "webgl" or "abnormal-exit" or "killed" or "crashed" or "oom" or "launch-failed" or "integrity-failure" or "memory-eviction" or "taken by the system" or "normal" or "crash" or "native crash" or "not responding" or "could not start" or "memory" or "used too much" || Regex.IsMatch(s, @"^signal \d+\z"),
                 "tag" => s is "loader" or "sound" or "img" or "audio" or "script" or "link" or "video" or "source",
                 "on" => s is "site" or "start" or "worker" or "pad",
                 "copy" => s is "shipped" or "downloaded" or "kept",

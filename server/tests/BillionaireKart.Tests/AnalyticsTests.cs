@@ -31,6 +31,47 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task Race_interruptions_include_recovered_sockets_and_stay_separate_from_failed_connections()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds();
+        var campaign = Guid.NewGuid().ToString("N");
+        var v = new { visitor = Guid.NewGuid(), visit = Guid.NewGuid(), started = sent - 90_000, utm_campaign = campaign };
+        var batch = new
+        {
+            v, sent, live = true,
+            e = new object[]
+            {
+                new { s = 1, n = "online_connect", t = sent - 80_000, p = new { ok = true } },
+                new { s = 2, n = "online_lost", t = sent - 70_000, p = new { racing = true } },
+                new { s = 3, n = "lap", t = sent - 69_800 },
+                new { s = 4, n = "online_back", t = sent - 69_000, p = new { after = 1 } },
+                new { s = 5, n = "online_lost", t = sent - 50_000, p = new { racing = true } },
+                new { s = 6, n = "online_connect", t = sent - 40_000, p = new { ok = false, racing = true } },
+                new { s = 7, n = "online_back", t = sent - 39_000 },
+                new { s = 8, n = "online_lost", t = sent - 30_000, p = new { racing = true } },
+                new { s = 9, n = "online_lost", t = sent - 20_000, p = new { racing = true } },
+                new { s = 10, n = "online_back", t = sent - 10_000, p = new { after = 10 } }
+            }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(batch))).StatusCode);
+        var slice = new Slice(now.AddMinutes(-1), now.AddSeconds(-15), new Dictionary<string, string> { ["campaign"] = campaign });
+        var drops = await Db(db => slice.RaceDisconnects(db));
+        Assert.Equal((3, 1d), (drops.Count, drops.A));
+        var all = slice.Over(now.AddHours(-1), now);
+        var totals = await Db(db => all.OnlineTotals(db));
+        Assert.Equal((1d, 1d), (totals.A, totals.B));
+        var losses = await Db(db => all.RaceDisconnects(db));
+        Assert.Equal((4, 2d), (losses.Count, losses.A));
+        var events = await Db(db => db.AnalyticsEvents.Where(e => e.VisitId == v.visit).OrderBy(e => e.Seq).ToListAsync());
+        var story = Story.Tell(events, now);
+        Assert.Equal(5, story.Count(line => line.Kind == "bad")); // four drops and the failed attempt
+        Assert.Equal(3, story.Count(line => line.Kind == "good"));
+    }
+
+    [Fact]
     public async Task Steering_counts_each_comparer_once_and_keeps_mixed_and_shared_results_out()
     {
         await app.UseSettings();

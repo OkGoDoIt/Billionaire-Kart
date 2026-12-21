@@ -401,7 +401,7 @@ async function findEnded() {
 /** Seconds the game has been on screen this visit. */
 function clock() {
   const t = now();
-  if (on && !hidden() && !aside) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
+  if (on && !hiddenAt && !hidden() && !aside) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
   lastTick = t;
 }
 
@@ -420,7 +420,8 @@ function tick() {
 let ticked = 0, ran = 0;
 function stood() {
   const t = now(), r = performance.now(), gap = t - ticked - TICK_MS, real = r - ran - TICK_MS;
-  if (ticked > hiddenLast && !hidden() && gap > FREEZE_MS && real > FREEZE_MS && gap < ASLEEP_MS) track('freeze', { ms: Math.round(gap) });
+  // The visibility flag can flip before the resume listener gets its turn.
+  if (ticked > hiddenLast && !hiddenAt && !hidden() && gap > FREEZE_MS && real > FREEZE_MS && gap < ASLEEP_MS) track('freeze', { ms: Math.round(gap) });
   ticked = t; ran = r;
 }
 let hiddenLast = 0;

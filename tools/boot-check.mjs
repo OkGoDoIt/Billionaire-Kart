@@ -41,6 +41,30 @@ try {
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  // WebGL unavailable, then available on the default GPU only. Retry on the same page.
+  await page.addInitScript(() => {
+    if (location.search !== '?graphics-check') return;
+    const get = HTMLCanvasElement.prototype.getContext;
+    const retry = sessionStorage.getItem('retry');
+    sessionStorage.setItem('retry', '1');
+    window.requests = [];
+    HTMLCanvasElement.prototype.getContext = function (name, options) {
+      if (this.id === 'game' && name === 'webgl2') {
+        window.requests.push(options?.powerPreference || 'default');
+        if (!retry || options?.powerPreference === 'high-performance') return null;
+      }
+      return get.call(this, name, options);
+    };
+  });
+  await page.goto(base + '?graphics-check', { timeout: 120000 });
+  await page.locator('#boot.failed button').waitFor();
+  if (await page.evaluate(() => !!window.BK || !!localStorage.getItem('billionaire-kart-tally:boot')))
+    throw Error('Unavailable graphics started a game or left a second, anonymous failure');
+  await page.locator('#boot.failed button').click();
+  await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });
+  if (await page.evaluate(() => requests.slice(0, 2).join() !== 'high-performance,default' || BK.gfx.renderer.getContext().isContextLost()))
+    throw Error('The game did not retry on the default GPU');
+  console.log('boot-check: unavailable graphics and retry with the default GPU');
   const t0 = Date.now();
   // A bookmark from another version still boots and never requests missing game files.
   await page.goto(base + '?track=retired-track&r=retired-racer&racer=constructor', { waitUntil: 'load', timeout: 120000 });

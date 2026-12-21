@@ -196,6 +196,8 @@ public sealed partial class AnalyticsModel
 
     public Cut Online { get; private set; } = new();
     public Cut OnlineBefore { get; private set; } = new();
+    public Cut RaceDisconnects { get; private set; } = new();
+    public Cut RaceDisconnectsBefore { get; private set; } = new();
     public List<Cut> Rooms { get; private set; } = [];
     public List<Cut> Humans { get; private set; } = [];
     public List<Cut> Pairs { get; private set; } = [];
@@ -208,6 +210,8 @@ public sealed partial class AnalyticsModel
     {
         Online = await Slice.OnlineTotals(db);
         OnlineBefore = await Earlier.OnlineTotals(db);
+        RaceDisconnects = await Slice.RaceDisconnects(db);
+        RaceDisconnectsBefore = await Earlier.RaceDisconnects(db);
         Rooms = await Slice.Rooms(db);
         Humans = await Slice.HumansPerRace(db);
         Pairs = await Slice.Pairs(db);

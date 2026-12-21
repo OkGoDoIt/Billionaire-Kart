@@ -69,6 +69,7 @@
 @media (orientation: landscape) and (min-aspect-ratio: 16/10) { .boot-grid { grid-template-columns: repeat(16, calc(var(--u) * 4.9)); gap: calc(var(--u) * 0.9); } }
 .boot-fail { display: none; flex-direction: column; align-items: center; gap: calc(var(--u) * 2); font-family: var(--body); font-weight: 600; font-size: calc(var(--u) * 2.8); text-align: center; }
 #boot.failed .boot-fail { display: flex; } #boot.failed .boot-lights, #boot.failed .boot-grid { display: none; }
+.boot-fail span { max-width: min(90vw, 32ch); text-wrap: balance; }
 .boot-fail button { font: inherit; font-family: var(--display); font-size: calc(var(--u) * 3.2); color: #12142b; background: #2ee6a6; border: calc(var(--u) * 0.45) solid #12142b; border-radius: calc(var(--u) * 99); padding: calc(var(--u) * 1) calc(var(--u) * 4); cursor: pointer; }
 @media (orientation: portrait) { #boot { --u: min(1.78vw, 1vh); } .boot-grid { grid-template-columns: repeat(8, calc(var(--u) * 5.2)); gap: calc(var(--u) * 0.9); } }
 @supports (height: 1dvh) { #boot { --u: min(1vw, 1.78dvh); } @media (orientation: portrait) { #boot { --u: min(1.78vw, 1dvh); } } }
@@ -136,7 +137,7 @@ if (window.BKShell) {
   <div class="logo" aria-hidden="true"><div class="logo-top">BILLIONAIRE</div><div class="logo-main"><span style="--i:0">K</span><span style="--i:1">A</span><span style="--i:2">R</span><span style="--i:3">T</span></div></div>
   <div class="boot-lights"><i class="on"></i><i></i><i></i><i></i><i></i></div>
   <div class="boot-grid"></div>
-  <div class="boot-fail"><span>The game didn't load.</span><button type="button" onclick="location.reload()">Reload</button></div>
+  <div class="boot-fail"><span role="alert">The game didn't load.</span><button type="button" onclick="location.reload()">Reload</button></div>
 </div>
 </div>
 <script src="offline-shell.js"></script>
@@ -211,7 +212,7 @@ window.BKBoot = (() => {
     img.src = 'assets/portraits/' + id + '.webp';
     grid.appendChild(img);
   }
-  const step = n => { news(); lit = Math.max(lit, Math.min(5, n)); lights.forEach((l, i) => l.classList.toggle('on', i < lit)); root.setAttribute('aria-valuenow', lit); };
+  const step = n => { news(); lit = Math.max(lit, Math.min(5, n)); lights.forEach((l, i) => l.classList.toggle('on', i < lit)); if (!told) root.setAttribute('aria-valuenow', lit); };
   try {
     const want = new Set(STARTUP.files.filter(p => /\.(js|css|woff2)$/.test(p)).map(p => new URL(p, location.href).href));
     const got = new Set(), total = want.size;
@@ -222,8 +223,14 @@ window.BKBoot = (() => {
     if (over) return; clearInterval(watch);
     if (kept) { let way = ''; try { sessionStorage.setItem('bk-moved-to', 'failed:' + kept); way = location.search; } catch {} location.replace('/play' + way); return; }
     root.classList.add('failed');
-    if (!told && !window.BKShell) note(reason);   // (an app notices by itself, and reports it)
-    if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' ? 'silence' : 'module', detail: /^(?:Type|Range|Reference|Syntax)?Error$/.test(detail) ? detail : '' } }); }
+    // A progress bar hides its descendants from assistive technology, including the retry button.
+    for (const attr of ['role', 'aria-label', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow']) root.removeAttribute(attr);
+    if (reason === 'webgl') {
+      root.querySelector('.boot-fail span').textContent = window.BKShell
+        ? '3D graphics are unavailable. Try restarting the app.'
+        : '3D graphics are unavailable. Try another browser.';
+    } else if (!told && !window.BKShell) note(reason);   // (an app notices by itself, and reports it)
+    if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' || reason === 'webgl' ? reason : 'module', detail: /^(?:Type|Range|Reference|Syntax)?Error$/.test(detail) ? detail : '' } }); }
   }
   /* A start that failed is reported from here, because the code that reports everything else (src/core/tally.js) may be what
      did not load. It is also kept, so that the next start that works can say how often the button was pressed first. */

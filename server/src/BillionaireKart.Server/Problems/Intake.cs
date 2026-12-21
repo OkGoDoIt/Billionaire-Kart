@@ -157,6 +157,7 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
             }
             case "boot_fail":
                 var why = Text(p, "reason") ?? "";
+                if (why == "webgl") return Make(ProblemKind.Start, "The game could not start because WebGL 2 was unavailable", from.Family, $"webgl|{from.Family}");
                 return why == "silence"
                     ? Make(ProblemKind.Start, "The game did not finish loading: nothing came for 20 seconds", from.Family, "silence")
                     : Make(ProblemKind.Start, message.Length > 0 ? $"The game did not start: {message}" : "The game did not start: one of its files did not load or did not run", from.Family, "script|" + Plain(message));

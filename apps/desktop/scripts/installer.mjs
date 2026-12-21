@@ -1,29 +1,121 @@
 #!/usr/bin/env node
-/* The Windows download, from the packaged folder (scripts/package.mjs win x64), on Windows with Inno Setup 6, which GitHub's
-   runners have:  node scripts/installer.mjs [--url <where the file will be>]
-     -> out/Billionaire-Kart-Setup.exe, and with a url also out/windows.json, which tells the installed apps of it
-        (app-update.js; it goes into download/ once the file can be downloaded). */
+/* Windows, after scripts/package.mjs win <arch> on a Windows machine with Inno Setup 6:
+     node scripts/installer.mjs [x64|arm64] [--url <where this installer will be>]
+   --release produces a checked direct installer and a build record, without a public feed.
+   After signing, --feed-only --url <HTTPS URL> checks the signed files and regenerates the feed.
+   Only local tests may write a feed while compiling. --previous takes the desktop folder
+   of the earlier checkout in windows-previous.sh. Its installer stays out of the release. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { closeSync, createReadStream, openSync, readSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import updates from '../app-update.js';
+import { verifyUpdate } from '../windows-trust.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url)), DESKTOP = join(HERE, '..'), OUT = join(DESKTOP, 'out');
-const { version, productName } = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
-const source = join(OUT, `${productName}-win32-x64`), NAME = 'Billionaire-Kart-Setup.exe';
-if (!existsSync(join(source, `${productName}.exe`))) { console.error('installer: package it first: node scripts/package.mjs win x64'); process.exit(1); }
-const iscc = [process.env.ISCC, ...[process.env['ProgramFiles(x86)'], process.env.ProgramFiles].map(p => p && join(p, 'Inno Setup 6', 'ISCC.exe'))].find(p => p && existsSync(p));
-if (!iscc) { console.error('installer: no Inno Setup 6 here'); process.exit(1); }
-const build = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();
-execFileSync(iscc, ['/Qp', `/DVersion=${version}`, `/DBuild=${build}`, `/DSource=${source}`, `/DOut=${OUT}`, join(HERE, 'installer.iss')], { stdio: 'inherit' });
+const HERE = dirname(fileURLToPath(import.meta.url)), DESKTOP = join(HERE, '..');
 
-const file = join(OUT, NAME), sha256 = createHash('sha256').update(readFileSync(file)).digest('hex'), { size } = statSync(file);
-console.log(`installer: ${file}\ninstaller: ${version} (${build}), ${(size / 1048576).toFixed(1)} MB, sha256 ${sha256}`);
-const at = process.argv.indexOf('--url');
-if (at > 0) {
-  const url = process.argv[at + 1];
-  if (!/^https?:\/\//.test(url || '')) { console.error('installer: --url needs an address'); process.exit(2); }
-  writeFileSync(join(OUT, 'windows.json'), JSON.stringify({ version, build: +build, url, sha256, size, name: `${productName} ${version}`, pub_date: new Date().toISOString() }, null, 2) + '\n');
-  console.log('installer: windows.json for', url);
+export function installerFiles(arch) {
+  if (arch !== 'x64' && arch !== 'arm64') throw new Error('installer: expected x64 or arm64');
+  const suffix = arch === 'arm64' ? '-arm64' : '';
+  return { name: `Billionaire-Kart-Setup${suffix}.exe`, feed: updates.feedName('windows', arch), allowed: arch === 'arm64' ? 'arm64' : 'x64compatible' };
+}
+
+function compile(args) {
+  const iscc = process.env.ISCC || [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].map(p => p && join(p, 'Inno Setup 6', 'ISCC.exe')).find(p => p && existsSync(p));
+  if (!iscc) throw new Error('installer: no Inno Setup 6 here');
+  execFileSync(iscc, args, { stdio: 'inherit' });
+}
+
+// The Inno launcher can be x86. Inspect both files that actually run in the game.
+export function peMachine(file) {
+  const fd = openSync(file, 'r');
+  try {
+    const bytes = Buffer.alloc(64);
+    if (readSync(fd, bytes, 0, 64, 0) !== 64 || bytes.readUInt16LE(0) !== 0x5a4d ||
+        readSync(fd, bytes, 0, 6, bytes.readUInt32LE(60)) !== 6 || bytes.readUInt32LE(0) !== 0x4550)
+      throw new Error('installer: invalid PE image ' + file);
+    return bytes.readUInt16LE(4);
+  } finally { closeSync(fd); }
+}
+
+export async function checkPayload(source, { productName, arch, version, build, commit }) {
+  const resources = join(source, 'resources');
+  const expected = { x64: 0x8664, arm64: 0xaa64 }[arch];
+  for (const file of [join(source, productName + '.exe'), join(resources, 'bkwin.node')]) {
+    if (peMachine(file) !== expected) throw new Error('installer: wrong architecture for ' + file);
+  }
+  const { extractFile } = await import('@electron/asar');
+  const pkg = JSON.parse(extractFile(join(resources, 'app.asar'), 'package.json').toString());
+  if (readFileSync(join(resources, 'game/version.txt'), 'utf8').trim() !== commit ||
+      pkg.productName !== productName || pkg.version !== version || Number(pkg.buildNumber) !== build)
+    throw new Error('installer: wrong app, version, build or game commit');
+  if (pkg.testCopy !== false || pkg.appUpdates !== true || pkg.gameUpdates !== true || pkg.store)
+    throw new Error('installer: expected a direct release with updates enabled');
+}
+
+export async function makeInstaller({ arch, url, desktop, out, commit, build, feedOnly = false, release = false }, { run = compile, inspect = verifyUpdate } = {}) {
+  const { name, feed, allowed } = installerFiles(arch);
+  if (release && (url !== undefined || feedOnly)) throw new Error('installer: --release does not produce an update feed');
+  if (feedOnly && !url) throw new Error('installer: --feed-only needs an HTTPS URL');
+  if (url !== undefined) {
+    const u = new URL(url);
+    const localTest = !feedOnly && u.protocol === 'http:' && u.hostname === 'localhost';
+    if (u.username || u.password || (u.protocol !== 'https:' && !localTest) || !u.pathname.endsWith('/' + name))
+      throw new Error('installer: expected an HTTPS URL ending in /' + name);
+    if (!feedOnly && !localTest && !/\.(example|invalid)$/.test(u.hostname))
+      throw new Error('installer: public update feeds require --feed-only on signed files');
+  }
+  const { version, productName } = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'));
+  const source = join(desktop, 'out', `${productName}-win32-${arch}`);
+  for (const file of [`${productName}.exe`, 'resources/bkwin.node']) {
+    if (!existsSync(join(source, file))) throw new Error(`installer: missing ${file}, run node scripts/package.mjs win ${arch} on Windows first`);
+  }
+  if (readFileSync(join(source, 'resources/game/version.txt'), 'utf8').trim() !== commit)
+    throw new Error('installer: the packaged game is from a different commit');
+  if (release || feedOnly) {
+    if (!Number.isSafeInteger(build) || build < 1 || build > 65535) throw new Error('installer: invalid Windows build number');
+    await checkPayload(source, { productName, arch, version, build, commit });
+  }
+  const file = join(out, name);
+  if (feedOnly) {
+    const expected = version + '.' + build;
+    const { publisher, app } = await inspect(join(source, productName + '.exe'), file, {
+      name, version: expected, helper: join(source, 'resources/bkwin.node'),
+    });
+    if (app.name !== productName + '.exe' || app.version !== expected)
+      throw new Error('installer: wrong signed application or version');
+    console.log('installer: signed and timestamped by', publisher);
+  } else {
+    mkdirSync(out, { recursive: true });
+    run(['/Qp', `/DVersion=${version}`, `/DBuild=${build}`, `/DSource=${source}`, `/DOut=${out}`, `/DAllowed=${allowed}`, `/DOutputName=${name.slice(0, -4)}`, join(HERE, 'installer.iss')]);
+  }
+  const hash = createHash('sha256'), { size } = statSync(file);
+  for await (const part of createReadStream(file)) hash.update(part);
+  const sha256 = hash.digest('hex');
+  console.log(`installer: ${file}\ninstaller: ${version} (${build}, ${arch}), ${(size / 1048576).toFixed(1)} MB, sha256 ${sha256}`);
+  if (release) {
+    if (!size) throw new Error('installer: empty installer');
+    // This build record is deliberately separate from windows[-arm64].json.
+    const record = { mode: 'direct', signature: 'unsigned', commit, version, build, arch, name, sha256, size };
+    writeFileSync(join(out, 'windows-build-' + arch + '.json'), JSON.stringify(record, null, 2) + '\n');
+  }
+  if (url) {
+    const data = { version, build, arch, url, sha256, size, name: `${productName} ${version}`, pub_date: new Date().toISOString() };
+    if (!updates.release(data, arch)) throw new Error('installer: the app would refuse ' + feed);
+    writeFileSync(join(out, feed), JSON.stringify(data, null, 2) + '\n');
+    console.log(`installer: ${feed} for`, url);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { positionals, values: { url, previous, release, 'feed-only': feedOnly } } = parseArgs({
+    allowPositionals: true, options: { release: { type: 'boolean' }, url: { type: 'string' }, previous: { type: 'string' }, 'feed-only': { type: 'boolean' } },
+  });
+  if (positionals.length > 1 || ((url || release || feedOnly) && previous)) throw new Error('installer: use one architecture and either --url or --previous');
+  const desktop = previous ? resolve(previous) : DESKTOP, out = join(DESKTOP, previous ? 'out/previous' : 'out');
+  const git = (...args) => execFileSync('git', args, { cwd: desktop, encoding: 'utf8' }).trim();
+  if ((feedOnly || release) && git('rev-parse', '--is-shallow-repository') !== 'false') throw new Error('installer: release builds require full history');
+  await makeInstaller({ arch: positionals[0] || 'x64', url, feedOnly, release, desktop, out, commit: git('rev-parse', 'HEAD'), build: Number(git('rev-list', '--count', 'HEAD')) });
 }

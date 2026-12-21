@@ -1,0 +1,125 @@
+# Build on the actual release SHA, independently of the web deploy queue. No signing or publication.
+name: Windows builds
+
+on:
+  workflow_run:
+    workflows: [Checks]
+    branches: [main]
+    types: [completed]
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit from a manual website deploy, or leave empty for the selected ref
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Checks can also run on PRs. Never check out their code in a workflow_run job.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event))
+    name: Windows (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    env:
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Require an exact commit
+        shell: bash
+        working-directory: .
+        run: '[[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          architecture: ${{ matrix.arch }}
+      - name: Check release identity
+        env:
+          DRAFT_TAG: ${{ inputs.tag }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse --is-shallow-repository)" = false
+          test "$(node -p process.arch)" = "$ARCH"
+          if [ -n "$DRAFT_TAG" ]; then
+            test "$DRAFT_TAG" = "desktop-v$(node -p 'require("./package.json").version')"
+          fi
+      - name: Site builder dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - name: Build and test the stamped game
+        run: |
+          npm ci
+          node build-game.mjs
+          npm test
+      - name: Build the direct app, native helper and installer
+        env:
+          BK_RELEASE: '1'
+        run: |
+          node scripts/package.mjs win "$ARCH" --skip-game
+          node scripts/installer.mjs "$ARCH" --release
+      - name: Upgrade a running previous release, relaunch and uninstall
+        env:
+          BK_RELEASE: '1'
+        run: |
+          bash scripts/windows-previous.sh "$ARCH"
+          node scripts/windows-check.mjs installer "$ARCH" --release
+      - name: Verify the tested bytes and stage only this architecture
+        shell: pwsh
+        run: |
+          $record = "out/windows-build-$env:ARCH.json"
+          $build = Get-Content -Raw -LiteralPath $record | ConvertFrom-Json
+          $expected = if ($env:ARCH -eq 'arm64') { 'Billionaire-Kart-Setup-arm64.exe' } else { 'Billionaire-Kart-Setup.exe' }
+          if ($build.name -cne $expected -or $build.arch -cne $env:ARCH -or $build.commit -cne $env:SOURCE_SHA -or
+              $build.build -ne [int](git rev-list --count HEAD) -or $build.mode -ne 'direct') { throw 'Wrong Windows build' }
+          $exe = Get-Item -LiteralPath "out/$expected"
+          $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
+          if ($exe.Length -ne $build.size -or $hash -ne $build.sha256) { throw 'Installer changed during testing' }
+          if ((Get-AuthenticodeSignature -LiteralPath $exe.FullName).Status -ne 'NotSigned') { throw 'Unexpected signature state' }
+          New-Item -ItemType Directory -Path out/release | Out-Null
+          Move-Item -LiteralPath $exe.FullName,$record -Destination out/release
+          "Windows $env:ARCH · build $($build.build) · $env:SOURCE_SHA · SHA-256 $hash" >> $env:GITHUB_STEP_SUMMARY
+      - name: Keep the tested installer and its build record
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: apps/desktop/out/release/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Windows test evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-check-${{ matrix.arch }}
+          path: apps/desktop/out/check/
+          if-no-files-found: ignore
+          retention-days: 7

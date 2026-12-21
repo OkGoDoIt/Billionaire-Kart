@@ -1,6 +1,6 @@
 ; The Windows download: one file that puts the game in the Start menu, for this user only, with no administrator password
 ; and no questions but one tick for a desktop shortcut. scripts/installer.mjs runs it:
-;   ISCC /DVersion=1.0.0 /DBuild=5120 /DSource=<the packaged folder> /DOut=<folder> installer.iss
+;   ISCC /DVersion=1.0.0 /DBuild=5120 /DSource=<the packaged folder> /DOut=<folder> /DAllowed=arm64 /DOutputName=Billionaire-Kart-Setup-arm64 installer.iss
 ; A newer one installs over an older one. win-update.js runs it without a window when the player quits.
 ; AppId, the app id, and the CLSID never change: Windows and the installed copies go by them (main.js has the last two).
 #define Name "Billionaire Kart"
@@ -14,13 +14,14 @@ AppName={#Name}
 AppVersion={#Version}
 AppVerName={#Name}
 VersionInfoVersion={#Version}.{#Build}
+VersionInfoOriginalFileName={#OutputName}.exe
 AppPublisher=OkGoDoIt
 AppPublisherURL=https://billionaire-kart.okgodoit.com/
 AppSupportURL=https://billionaire-kart.okgodoit.com/support/
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\{#Name}
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Allowed}
+ArchitecturesInstallIn64BitMode={#Allowed}
 MinVersion=10.0
 DisableWelcomePage=yes
 DisableDirPage=yes
@@ -39,7 +40,7 @@ CloseApplications=yes
 CloseApplicationsFilter=app.asar,resources.pak,icudtl.dat,chrome_*.pak
 RestartApplications=no
 OutputDir={#Out}
-OutputBaseFilename=Billionaire-Kart-Setup
+OutputBaseFilename={#OutputName}
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"

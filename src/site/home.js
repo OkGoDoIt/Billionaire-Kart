@@ -13,6 +13,14 @@ const hover = matchMedia('(hover: hover)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !!navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType);
 
 /* ---------- the way in ---------- */
+// The separately published Mac guide chooses the current disk image. A copied
+// link can open the instructions, but only a click in this tab requests the file.
+function requestMacDownload(e) {
+  if (!e.isTrusted || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
+      e.currentTarget.origin !== location.origin) return;
+  try { sessionStorage.setItem('bk-mac-dmg-intent', String(Date.now())); } catch { /* manual link in guide */ }
+}
+
 function waysIn() {
   connectRaces();
   const here = device(), mobile = here === 'ios' || here === 'android';
@@ -29,6 +37,10 @@ function waysIn() {
       }
       lead.replaceChildren(action(lead) + name, el('small', '', lead.dataset.sub));
       lead.className = 'btn gold store';
+      if (here === 'mac') {
+        lead.hash = 'dmg';
+        lead.addEventListener('click', requestMacDownload);
+      }
       box.append(lead);
     }
     const others = $$('a', menu);

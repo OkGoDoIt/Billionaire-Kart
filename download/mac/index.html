@@ -18,7 +18,7 @@
 <header>
   <a href="/" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
   <select id="platform" aria-label="Choose a platform" hidden>
-    <option value="/download/mac/">Mac</option>
+    <option value="/download/mac/" selected>Mac</option>
   </select>
 </header>
 <main>
@@ -48,10 +48,10 @@
     <div id="direct" hidden>
       <p id="compat">macOS 13 or later · Apple silicon and Intel</p>
       <ol>
-        <li><div>Download the game. In <b>Finder → Downloads</b>, open the disk image.
-          <a class="btn go" id="download" download>Download for Mac <span id="size"></span></a>
+        <li><div><span id="downloadIntro">Download the game. </span>In <b>Finder → Downloads</b>, open the disk image.
+          <a class="btn go" id="download" download><span id="downloadLabel">Download for Mac</span> <span id="size"></span></a>
         </div></li>
-        <li><div>Drag <b>Billionaire Kart Direct</b> to <b>Applications</b>. When the copy finishes, eject the disk.
+        <li><div>Drag <b>Billionaire Kart</b> to <b>Applications</b>. When the copy finishes, eject the disk.
           <div class="disk" aria-hidden="true">
             <img src="install.png" alt="" loading="lazy" width="640" height="400">
             <img class="kart" src="../../assets/icons/icon-192.png" alt="" loading="lazy" width="192" height="192">
@@ -62,7 +62,7 @@
             </svg>
           </div>
         </div></li>
-        <li><div>In <b>Finder → Applications</b>, double-click <b>Billionaire Kart Direct</b>. If asked to confirm, click <b>Open</b>.</div></li>
+        <li><div>In <b>Finder → Applications</b>, double-click <b>Billionaire Kart</b>. If asked to confirm, click <b>Open</b>.</div></li>
       </ol>
     </div>
     <div id="webapp" hidden>

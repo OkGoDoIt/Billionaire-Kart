@@ -3,6 +3,18 @@ import { macStoreGuide } from './mac-store.js';
 const by = id => document.getElementById(id);
 const primary = by('primary'), alternative = by('alternative'), guide = by('guide');
 
+// A copied URL opens the instructions. Only the homepage click can start a download.
+let openDisk = location.hash === '#dmg';
+let intentTime;
+try {
+  const key = 'bk-mac-dmg-intent';
+  const value = sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  if (openDisk && /^\d+$/.test(value) && performance.getEntriesByType('navigation')[0]?.type === 'navigate')
+    intentTime = Number(value);
+} catch {} // Storage may be disabled. The manual download still works.
+window.addEventListener('pagehide', () => { openDisk = false; });
+
 // Only a complete Mac release exposes a download. The ZIP is reserved for the updater.
 function offerDownload(feed) {
   const { version, build, dmg } = feed ?? {};
@@ -17,6 +29,15 @@ function offerDownload(feed) {
   alternative.classList.replace('gold', 'sky');
   primary.hidden = false;
   primary.onclick = () => toggle(primary, 'direct', 'Install on your Mac');
+  if (openDisk && location.hash === '#dmg') {
+    primary.click();
+    const age = Date.now() - intentTime;
+    if (age >= 0 && age <= 30000) {
+      by('downloadIntro').hidden = true;
+      by('downloadLabel').textContent = 'Download again';
+      by('download').click();
+    }
+  }
 }
 // Public Mac invitation checked 2026-12-21. Refresh this snapshot when the approved build changes.
 const availability = {
@@ -39,7 +60,8 @@ const availability = {
 const apple = macStoreGuide(availability);
 by('storeStatus').hidden = !availability.storePlanned || apple?.[0] === 'Mac App Store';
 
-// The Mac publisher is separate from the homepage. Only offer guides in its published switcher.
+// The site builder skips the separately published Mac page. Supply the same options
+// from the live homepage before the shared picker reads them.
 async function showPlatforms() {
   if (location.protocol === 'file:') return;
   try {
@@ -47,18 +69,19 @@ async function showPlatforms() {
     if (!response.ok) return;
     const home = document.createElement('template');
     home.innerHTML = await response.text();
+    // The homepage includes the same menu in its wide and narrow layouts.
+    const menu = home.content.querySelector('.platform-grid');
+    if (!menu) return;
     const picker = by('platform');
-    for (const a of home.content.querySelectorAll('.platform-grid a[data-store]')) {
+    for (const a of menu.querySelectorAll('a[data-store]')) {
       const slug = a.dataset.store;
       const name = a.querySelector('b')?.textContent.trim();
-      if (!name || !/^(windows|ios|android|linux|steam|tv)$/.test(slug)) continue;
+      if (!name || slug === 'mac' || !/^[a-z0-9-]+$/.test(slug)) continue;
       const path = '/download/' + slug + '/';
       if (new URL(a.getAttribute('href'), location.origin).href === location.origin + path)
         picker.add(new Option(name, path));
     }
-    picker.hidden = picker.length < 2;
-    picker.onchange = () => location.assign(picker.value);
-    window.addEventListener('pageshow', () => { picker.selectedIndex = 0; });
+    if (picker.length > 1) await import('../../src/site/guide-picker.js');
   } catch {} // A missing chooser must never block the Mac install options.
 }
 showPlatforms();
@@ -99,6 +122,7 @@ function closeGuide() {
   selected = null;
 }
 function toggle(button, section, title) {
+  openDisk = false;
   if (selected === button) return closeGuide();
   selected?.setAttribute('aria-expanded', 'false');
   selected = button;

@@ -593,7 +593,10 @@ try {
         if (installed) localStorage.setItem('bk-install', '{"installed":true}');
       }, { touch, installed });
       const page = await ctx.newPage();
-      await page.route(base + '/', r => r.fulfill({ contentType: 'text/html', body }));
+      // The Mac publisher shares the homepage origin in production. Stand in for
+      // its guide without fetching a real installer or leaving the test server.
+      const localHome = body.replaceAll('https://billionaire-kart.okgodoit.com/download/mac/', '/download/mac/');
+      await page.route(base + '/', r => r.fulfill({ contentType: 'text/html', body: localHome }));
       await page.goto(base + '/');
       const menu = page.locator('.hero button.downloads');
       if (body === all) {
@@ -616,13 +619,23 @@ try {
       const correct = await page.evaluate(({ target, ids }) => ['.hero', '.end'].every(sel => {
         const root = document.querySelector(sel), [play, second, extra] = root.querySelectorAll('.ways a');
         const paths = [...root.querySelectorAll('[data-store]')].map(a => new URL(a.href).pathname).sort();
-        return play.pathname === '/play' && !play.search && !extra &&
+        return root.querySelector('[data-store="mac"]')?.hash === (target === 'mac' ? '#dmg' : '') &&
+          play.pathname === '/play' && !play.search && !extra &&
           (target === 'install' ? second?.search === '?get=app' : target ? second?.dataset.store === target : !second) &&
           paths.join() === ids.map(id => '/download/' + id + '/').sort().join() &&
           (!root.querySelector('button.downloads') || root.querySelectorAll('dialog a').length > 1) &&
           document.documentElement.scrollWidth <= innerWidth;
       }), { target, ids: body === all ? ['mac', ...slugs] : ['mac'] });
       ok(correct, `${width}px: play first, ${target || 'no second button'}, every public guide once at both ends`);
+      if (target === 'mac') {
+        await page.route(base + '/download/mac/**', r => r.fulfill({ contentType: 'text/html', body: '<title>Mac</title>' }));
+        ok(await page.evaluate(() => !sessionStorage.getItem('bk-mac-dmg-intent')), 'showing Mac options requests no download');
+        if (body === all) await page.locator('.end .store').press('Enter');
+        else await page.locator('.hero .store').click();
+        await page.waitForURL(base + '/download/mac/#dmg');
+        ok(await page.evaluate(() => Number(sessionStorage.getItem('bk-mac-dmg-intent')) > Date.now() - 30000),
+          'a Mac download click opens the DMG instructions with a fresh request in this tab');
+      }
       if (target === null && !touch) {
         // A late browser offer enables a real desktop install, usable only once.
         await page.evaluate(() => {

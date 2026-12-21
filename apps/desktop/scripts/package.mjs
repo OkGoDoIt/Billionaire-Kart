@@ -20,7 +20,7 @@
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -54,6 +54,12 @@ const identity = platform === 'darwin' && process.env.BK_MAC_IDENTITY || null;
    computer instead, for a test. */
 const release = platform === 'darwin' ? /^Developer ID Application/.test(identity || '') : process.env.BK_RELEASE === '1';
 const appUpdates = !process.env.BK_STORE && (platform !== 'darwin' || !!identity) && (process.env.BK_APP_FEED || release);
+// A direct release may have included extra local fixes ahead of main. Never reuse a published build number.
+if (platform === 'darwin' && release && process.env.BK_PREVIOUS_MAC_BUILD) {
+  const previous = Number(process.env.BK_PREVIOUS_MAC_BUILD);
+  if (!Number.isSafeInteger(previous) || previous < 1 || Number(pkg.buildNumber) <= 1000) throw Error('Invalid previous Mac build or incomplete history');
+  pkg.buildNumber = String(Math.max(+pkg.buildNumber, previous + 1));
+}
 const testCopy = !process.env.BK_STORE && (!release || !!process.env.BK_APP_FEED);
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
@@ -162,7 +168,24 @@ step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k,
 //    under it: this build alone also turns library validation off. A Developer ID build must not.
 if (identity) {
   const { signMac } = await import('./sign-mac.mjs');
-  await signMac({ app: binary, out: OUT, entitlements: join(DESKTOP, 'entitlements.mac.plist'), identity, version: pkg.version, build: +pkg.buildNumber, step });
+  // Keep the product name and save path stable. A Finder drag must never overwrite the native Mac app.
+  const app = release ? join(dir, `${NAME} Direct.app`) : binary;
+  if (app !== binary) {
+    renameSync(binary, app);
+    // Finder only uses the localized display name if the raw value matches the filename.
+    // Preserve the app's path for upgrades and coexistence with the native Mac app.
+    const contents = join(app, 'Contents'), resources = join(contents, 'Resources');
+    const set = (key, value) => execFileSync('plutil', ['-replace', key, '-string', value, join(contents, 'Info.plist')]);
+    set('CFBundleDisplayName', NAME + ' Direct');
+    set('CFBundleDevelopmentRegion', 'en');
+    const locales = readdirSync(resources).filter(name => name.endsWith('.lproj'));
+    if (!locales.includes('en.lproj')) throw Error('Missing the default Mac localization');
+    for (const locale of locales) {
+      writeFileSync(join(resources, locale, 'InfoPlist.strings'), `"CFBundleDisplayName" = "${NAME}";\n`, { flag: 'wx' });
+    }
+  }
+  await signMac({ app, out: OUT, entitlements: join(DESKTOP, 'entitlements.mac.plist'), identity, version: pkg.version, build: +pkg.buildNumber, step,
+    signOnly: process.argv.includes('--sign-only') });
 } else if (platform === 'darwin' && process.platform === 'darwin') {
   const release = readFileSync(join(DESKTOP, 'entitlements.mac.plist'), 'utf8');
   const adhoc = join(OUT, 'entitlements.adhoc.plist');

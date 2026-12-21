@@ -59,10 +59,11 @@ li + li, .extra { border-top: 1px solid var(--rim); }
   .eyebrow { font-size: 17px; margin-bottom: 6px; }
   h1 { font-size: clamp(36px, 9.7vw, 53px); }
   .pitchline { margin: 7px auto 15px; }
-  #guide { font-size: 16px; margin-top: 16px; }
+  #guide { margin-top: 16px; }
   footer { gap: 15px; margin: 10px auto; font-size: 15px; }
 }
 @media (max-width: 540px) {
+  #guide { font-size: 16px; }
   li { gap: 8px; }
 }
 @media (max-width: 530px) {

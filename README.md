@@ -58,7 +58,7 @@ Every racer drives a kart of their own: a steel wedge, a rocket with a parcel st
 
 **Sharing a keyboard.** Player 1 drives with WASD, drifts with Left Shift, uses items with Space or E, and looks behind with Q. Player 2 drives with the arrows, drifts with Right Shift or /, uses items with . or Enter, and looks behind with the comma key. Player 1 rescues with R, and Player 2 with the backslash key.
 
-In **Options → Keyboard**, choose Solo, Player 1, or Player 2. Select a key to replace it, or use + to add an alternate. Each layout has its own reset. Esc cancels a change.
+In **Options → Keyboard**, choose Solo, Player 1, or Player 2. Select a key to replace it, or choose **Add key** to give the same action another key. Press Esc to cancel. To remove an alternate, select it and choose **Remove key**. Each layout has its own reset.
 
 On a phone, the left half steers and the right half is the pedal by default. Choose **Options → Driving → Gas pedal → Left** to swap sides. After flicking up to use an item, slide back to where you started to keep accelerating. Pull farther down to brake. Automatic accelerate and tilt steering are also in Driving. Menus work with the phone upright or on its side. Races are played on its side.
 

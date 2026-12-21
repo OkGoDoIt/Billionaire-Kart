@@ -1344,75 +1344,110 @@ export class Menus {
 
   s_keyboard({ layout = 'kb' } = {}) {
     const A = this.app, input = A.input, bindings = input.keyBinds;
-    const persist = () => { A.save.set('keyBinds', bindings); };
-    const list = h('div', { class: 'key-rows' }), message = h('p', { class: 'key-message', role: 'status' });
-    let field = null;
-    const rows = new Map();
-    const clearCapture = () => {
-      input.captureKey = null; field?.button.classList.remove('listening'); field = null;
-      prompt.hidden = true;
+    const rows = new Map(), list = h('div', { class: 'key-rows' });
+    const title = h('h2', { id: 'key-title' }), instruction = h('p', { id: 'key-instruction' });
+    const error = h('p', { class: 'key-error', role: 'alert' });
+    let field = null, clearNotice;
+    const save = message => {
+      A.save.set('keyBinds', bindings);
+      draw();
+      clearNotice = A.menuNotice(message);
     };
-    const stop = (text, restore = true) => {
-      const prev = field; clearCapture(); message.textContent = text;
-      if (restore && prev) this.focus(rows.get(prev.action).querySelectorAll('button')[prev.slot] || rows.get(prev.action).querySelector('button'), false);
+    const clearCapture = () => {
+      input.captureKey = null;
+      field = null;
+      prompt.close();
+    };
+    const finish = message => {
+      const { action, slot } = field;
+      clearCapture();
+      if (message) save(message);
+      const buttons = rows.get(action).querySelectorAll(message ? '.key-bind' : 'button');
+      this.focus(buttons[slot] || buttons[buttons.length - 1], false);
     };
     const remove = this.btn('Remove key', () => {
-      if (!field || field.slot === 0) return;
-      const { action, slot } = field;
-      bindings[layout][action].splice(slot, 1); persist(); drawRow(action);
-      stop('Alternate key removed.');
-    }, { cls: 'small' });
-    const cancel = this.btn('Cancel', () => stop('Key unchanged.'), { cls: 'small', back: true });
-    const prompt = h('div', { class: 'key-prompt', hidden: true }, remove, cancel);
-    const capture = (action, slot, button) => {
-      clearCapture(); field = { action, slot, button };
+      if (!field || remove.hidden) return;
+      bindings[layout][field.action].splice(field.slot, 1);
+      finish('Alternate key removed.');
+    }, { cls: 'small danger', sub: 'Delete' });
+    const cancel = this.btn('Cancel', () => finish(), { cls: 'small', sub: 'Esc', back: true });
+    cancel.autofocus = true;
+    const prompt = h('dialog', { class: 'panel key-prompt', 'aria-labelledby': title.id, 'aria-describedby': instruction.id,
+      oncancel: e => { e.preventDefault(); finish(); } }, title, instruction, error, h('div', { class: 'foot' }, remove, cancel));
+    const capture = (action, slot) => {
+      const key = bindings[layout][action][slot];
+      field = { action, slot };
+      clearNotice?.();
       input.keys.clear();
-      button.classList.add('listening'); prompt.hidden = false;
-      remove.hidden = !bindings[layout][action][slot] || slot === 0;
-      message.textContent = remove.hidden ? 'Press a key, or Esc to cancel.' : 'Press a key, Delete to remove it, or Esc to cancel.';
+      title.textContent = KEY_ACTIONS[action];
+      instruction.textContent = key ? 'Press a new key to replace ' : 'Press a key to add it.';
+      if (key) instruction.append(h('kbd', { class: 'key-bind' }, keyName(key)));
+      remove.hidden = !key || slot === 0;
+      error.textContent = '';
+      prompt.showModal();
       input.captureKey = code => {
-        if (code === 'Escape') { stop('Key unchanged.'); return; }
+        if (code === 'Escape') { finish(); return; }
         if ((code === 'Backspace' || code === 'Delete') && !remove.hidden) { remove.click(); return; }
         const result = bindKey(bindings, layout, action, slot, code);
-        if (!result.ok) { message.textContent = result.message; return; }
-        persist(); for (const id of rows.keys()) drawRow(id); stop(result.message);
+        if (!result.ok) { error.textContent = result.message; return; }
+        finish(result.message);
       };
     };
-    const drawRow = action => {
-      const row = rows.get(action), keys = bindings[layout][action];
-      const button = (slot, text, label) => {
-        const b = h('button', { class: 'key-bind', 'data-f': true, 'aria-label': label, onclick: () => capture(action, slot, b) }, text);
-        return b;
-      };
-      const name = KEY_ACTIONS[action];
-      row.replaceChildren(h('span', { class: 'key-action' }, name), h('div', { class: 'key-values' },
-        keys.map((code, i) => button(i, keyName(code), `${name}, ${i === 0 ? 'primary' : 'alternate'} key ${keyName(code)}`)),
-        keys.length < 4 && button(keys.length, '+', `Add a key for ${name.toLowerCase()}`)));
+    const draw = () => {
+      for (const [action, row] of rows) {
+        const name = KEY_ACTIONS[action], keys = bindings[layout][action];
+        const values = keys.map((code, i) => {
+          const key = keyName(code);
+          const button = h('button', { class: 'key-bind', 'data-f': true, onclick: () => capture(action, i),
+            'aria-label': `Change ${name.toLowerCase()}, ${i === 0 ? 'primary' : 'alternate'} key ${key}` }, key);
+          return i ? h('span', { class: 'key-option' }, h('span', { class: 'key-or' }, 'or'), button) : button;
+        });
+        row.replaceChildren(h('span', { class: 'key-action' }, name), h('div', { class: 'key-values' }, values));
+        if (keys.length < 4) row.append(h('button', { class: 'key-add', 'data-f': true, 'aria-label': `Add key for ${name.toLowerCase()}`,
+          onclick: () => capture(action, keys.length) }, 'Add key'));
+      }
     };
     for (const action of Object.keys(KEY_ACTIONS)) {
-      const r = h('div', { class: 'key-row' }); rows.set(action, r); list.append(r); drawRow(action);
+      const row = h('div', { class: 'key-row' });
+      rows.set(action, row); list.append(row);
     }
+    draw();
     const profiles = Object.entries(KEY_LAYOUTS).map(([id, label]) => {
-      const b = h('button', { class: 'seg-btn', 'data-f': true, 'data-default': id === layout, 'aria-pressed': String(id === layout), onclick: () => {
-        clearCapture(); layout = id; message.textContent = '';
-        for (const [other, elem] of profiles) { elem.classList.toggle('sel', other === id); elem.setAttribute('aria-pressed', String(other === id)); }
-        for (const action of rows.keys()) drawRow(action);
+      const b = h('button', { class: 'seg-btn', 'data-f': true, 'data-default': id === layout, onclick: () => {
+        clearNotice?.();
+        layout = id;
+        for (const [other, elem] of profiles) selected(elem, other === id);
+        draw();
       } }, label);
-      b.classList.toggle('sel', id === layout); return [id, b];
+      selected(b, id === layout); return [id, b];
     });
     const reset = this.btn('Restore this layout', () => {
-      clearCapture(); const changes = resetKeys(bindings, layout); persist();
-      for (const action of rows.keys()) drawRow(action);
-      message.textContent = `${KEY_LAYOUTS[layout]} defaults restored. ${changes}`.trim();
+      const changes = resetKeys(bindings, layout);
+      save(`${KEY_LAYOUTS[layout]} defaults restored. ${changes}`.trim());
     }, { cls: 'small' });
     const el = h('div', {}, this.header('Keyboard', 'Choose a key to change it. Players 1 and 2 share one keyboard.'),
       h('div', { class: 'panel key-panel' }, h('div', { class: 'seg key-profiles' }, profiles.map(([, b]) => b)), list,
-        h('div', { class: 'key-status' }, message, prompt),
-        h('div', { class: 'foot' }, reset, this.btn('Done', () => this.back(), { cls: 'go small', back: true }))));
-    return { el, onClose: clearCapture, onAction: action => {
-      if (!field) return false;
-      if (action === 'back') { stop('Key unchanged.'); return true; }
-      return !['up', 'down', 'left', 'right', 'confirm'].includes(action);
+        h('div', { class: 'foot' }, reset, this.btn('Done', () => this.back(), { cls: 'go small', back: true }))), prompt);
+    return { el, onClose: clearCapture, onBack: () => { if (field) { finish(); return false; } }, onAction: action => {
+      if (!field) {
+        // Keep Add key reachable even when a narrow screen puts it above the keys.
+        const row = this.focusEl?.closest('.key-row');
+        if (row && (action === 'left' || action === 'right')) {
+          const buttons = [...row.querySelectorAll('button')];
+          const next = buttons[buttons.indexOf(this.focusEl) + (action === 'left' ? -1 : 1)];
+          if (next) this.focus(next);
+          return true;
+        }
+        // The shared layouts may have no keys directly below their selector.
+        if (action !== 'down' || !this.focusEl?.closest('.key-profiles')) return false;
+        this.focus(list.querySelector('button'));
+        return true;
+      }
+      if (action === 'back' || action === 'pause') finish();
+      else if (action === 'left' && !remove.hidden) this.focus(remove);
+      else if (action === 'right') this.focus(cancel);
+      else if (action === 'confirm') this.focusEl.click();
+      return true;
     } };
   }
 

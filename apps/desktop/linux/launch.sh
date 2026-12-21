@@ -54,7 +54,7 @@ sandbox() {
 }
 
 if ! sandbox; then
-  say="Billionaire Kart can’t start from this folder. Get the installer at billionaire-kart.okgodoit.com."
+  say="Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play"
   echo "$say" >&2
   if [ -n "${BK_NO_DIALOG-}" ]; then :   # automated checks
   elif command -v zenity >/dev/null 2>&1; then zenity --error --no-markup --title="Billionaire Kart" --text="$say" >/dev/null 2>&1

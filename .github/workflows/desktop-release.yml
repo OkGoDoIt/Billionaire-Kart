@@ -95,63 +95,11 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  # One installer (apps/desktop/scripts/installer.iss), tried here as a player would. It is not signed: Windows warns about
-  # it, and the notes below say what to press (docs/native/windows.md).
+  # Use the same tested production packages as a normal main release.
   windows:
-    name: Windows
-    runs-on: windows-latest
-    timeout-minutes: 50
-    defaults:
-      run:
-        shell: bash
-        working-directory: apps/desktop
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # the build number is the number of commits
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-
-      - name: The tag names this version
-        run: |
-          version=$(node -p 'require("./package.json").version')
-          [ "$TAG" = "desktop-v$version" ] || { echo "::error::the tag is $TAG, and apps/desktop/package.json says $version"; exit 1; }
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Site builder dependencies
-        working-directory: .
-        run: npm ci --ignore-scripts
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Package
-        env:
-          BK_RELEASE: '1'   # this copy looks for a newer one
-        run: node scripts/package.mjs win x64
-
-      # with windows.json, which tells the installed apps of it once it is on the website
-      - name: Installer
-        run: node scripts/installer.mjs --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Billionaire-Kart-Setup.exe"
-
-      - name: Install, play, and uninstall
-        run: node scripts/windows-check.mjs installer
-
-      - name: Files for the release
-        run: mkdir -p out/release && mv out/Billionaire-Kart-Setup.exe out/windows.json out/release/
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-windows
-          path: apps/desktop/out/release/*
-          compression-level: 0
-          retention-days: 7
+    uses: ./.github/workflows/windows-builds.yml
+    with:
+      tag: ${{ inputs.tag }}
 
   draft:
     name: Draft
@@ -165,21 +113,23 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: files
-      - name: Make or fill the draft, never a published release
+      - name: Make a new draft without overwriting owner-signed files
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'NOTES'
-          **Windows 10 and 11:** open `Billionaire-Kart-Setup.exe`. If Windows says “Windows protected your PC”, press **More info**, then **Run anyway**.
+          > **Owner review required.** The Windows files in this draft are unsigned. The windows-build files document the unsigned downloads. Publish update feeds only after signing and testing upgrades.
+
+          **Windows 10 and 11** — Open `Billionaire-Kart-Setup-universal.exe` and Setup picks the native version. For a smaller download, use `Billionaire-Kart-Setup.exe` on Intel or AMD PCs and `Billionaire-Kart-Setup-arm64.exe` on ARM64 PCs.
 
           **Ubuntu, Debian, Linux Mint, and their relatives:** open `billionaire-kart-linux-amd64.deb`.
 
           **Steam Deck and other Linux PCs:** unpack `billionaire-kart-linux-x64.tar.gz` and open `billionaire-kart`.
           NOTES
+          # Re-running this job must never replace files the owner has already signed.
           if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
-            [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = true ] || { echo "::error::$TAG is published already: raise the version"; exit 1; }
-            gh release upload "$TAG" files/* --clobber
-          else
-            gh release create "$TAG" files/* --draft --target "$GITHUB_SHA" --title "Billionaire Kart ${TAG#desktop-v}" --notes-file notes.md
+            echo "::error::A draft or release already exists for $TAG. Its files were left untouched."
+            exit 1
           fi
+          gh release create "$TAG" files/* --draft --target "$GITHUB_SHA" --title "Billionaire Kart ${TAG#desktop-v}" --notes-file notes.md

@@ -1,0 +1,168 @@
+name: Linux APT
+
+on:
+  workflow_run:
+    workflows: [Checks]
+    branches: [main]
+    types: [completed]
+  schedule:
+    - cron: '17 5 * * 2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: billionaire-kart-linux-apt-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && 'build' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  eligible:
+    if: >-
+      github.repository == 'OkGoDoIt/Billionaire-Kart' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.path == '.github/workflows/checks.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    outputs:
+      live: ${{ steps.web.outputs.live }}
+    steps:
+      - id: web
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -eu
+          live=$(curl --max-time 30 --retry 2 -fsS -H 'Cache-Control: no-cache' "https://billionaire-kart.okgodoit.com/version.txt?linux=$SHA")
+          if [ "$live" = "$SHA" ]; then echo live=yes >> "$GITHUB_OUTPUT"; fi
+
+  amd64:
+    needs: eligible
+    if: needs.eligible.outputs.live == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      DEB: amd64
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+    outputs:
+      package: ${{ steps.stage.outputs.package }}
+    steps: &native
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Build and test the installed production package
+        id: build
+        run: bash ops/linux-apt/build.sh
+      - name: Record the tested package metadata
+        id: stage
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: python3 -B ops/linux-apt/client.py describe "$DEB" "$VERSION" "$SOURCE_SHA"
+      - name: Transfer production files to the release job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-release-${{ env.DEB }}
+          path: apps/desktop/out/release/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  arm64:
+    needs: eligible
+    if: needs.eligible.outputs.live == 'yes'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      DEB: arm64
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+    outputs:
+      package: ${{ steps.stage.outputs.package }}
+    steps: *native
+
+  sign:
+    permissions:
+      contents: write
+    needs: [amd64, arm64]
+    if: >-
+      always() && !cancelled() && github.repository == 'OkGoDoIt/Billionaire-Kart' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_run' && needs.amd64.result == 'success' && needs.arm64.result == 'success') ||
+       github.event_name == 'schedule')
+    runs-on: ubuntu-24.04
+    environment: linux-apt
+    outputs:
+      published: ${{ steps.archive.outputs.published }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            ops/linux-apt
+            ops/site-deploy
+            download/linux
+      - name: Collect files from this run only
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: linux-release-*
+          path: linux-files
+          merge-multiple: true
+      - name: Sign both indexes or refresh the previous release without changing its packages
+        id: archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AMD64: ${{ needs.amd64.outputs.package }}
+          ARM64: ${{ needs.arm64.outputs.package }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          APT_SIGNING_SUBKEY: ${{ secrets.APT_SIGNING_SUBKEY }}
+          APT_DEPLOY_KEY: ${{ secrets.APT_DEPLOY_KEY }}
+        run: |
+          set -eu
+          if [ -n "$SOURCE_SHA" ]; then
+            live=$(curl --max-time 30 --retry 2 -fsS -H 'Cache-Control: no-cache' "https://billionaire-kart.okgodoit.com/version.txt?linux-release=$SOURCE_SHA")
+            if [ "$live" != "$SOURCE_SHA" ]; then echo "A newer website build superseded this run."; exit 0; fi
+          fi
+          python3 -B ops/linux-apt/client.py sign "$SOURCE_SHA"
+          echo published=yes >> "$GITHUB_OUTPUT"
+
+  install:
+    needs: sign
+    if: github.event_name == 'workflow_run' && needs.sign.outputs.published == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+          sparse-checkout: download/linux
+      - name: Verify the public installer and install via signed APT
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          root=https://billionaire-kart.okgodoit.com/download
+          curl -fsS --retry 3 "$root/linux.json" | jq -e --arg sha "$SHA" '.commit == $sha'
+          curl -fsS --retry 3 "$root/linux/install.sh" -o "$RUNNER_TEMP/install.sh"
+          cmp "$RUNNER_TEMP/install.sh" download/linux/install.sh
+          sudo apt-get -q update
+          printf 'y\n' | sh "$RUNNER_TEMP/install.sh"
+          test "$(dpkg-query -W -f='${Architecture}' billionaire-kart)" = "$(dpkg --print-architecture)"
+          test "$(cat /opt/billionaire-kart/resources/game/version.txt)" = "$SHA"
+          test -x /usr/bin/billionaire-kart
+          sudo apt-get -qy remove billionaire-kart
+          test ! -e /opt/billionaire-kart

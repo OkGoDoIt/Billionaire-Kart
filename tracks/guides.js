@@ -21,7 +21,8 @@ send.hidden = false;
 send.addEventListener('click', async () => {
   if (navigator.share) {
     try {
-      await navigator.share({ title: document.title, url });
+      const title = course === 'apple-park' ? find('meta[property="og:title"]').content : document.title;
+      await navigator.share({ title, url });
       shared(course, 'shared');
       return;
     } catch (error) {
@@ -91,7 +92,8 @@ const twists = {
     ['Uncoupled. Please allow an extra 45 minutes.', 'Increase capacity'],
   ],
   keynote: [
-    ['Charging. Your kart will be ready to drive as soon as you stop charging it.', 'Unplug'],
+    ['Charging. Your kart will be ready to drive as soon as you stop charging it.', 'Ask Siri to unplug it'],
+    ['Siri unplugged your refrigerator.', 'Unplug the kart yourself'],
     ['Battery at 1%. Good for one more thing.', 'Charge your kart'],
   ],
 };

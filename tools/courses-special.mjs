@@ -138,15 +138,17 @@ const cosmos = ({ flyby, route, notes, map, clip, story, poster, next }) => `
 <div>${poster}<a href="model-card.txt">Read our model card ↗</a></div></div>${next}`;
 
 const wheels = `<svg viewBox="0 0 360 180" role="img" aria-label="A set of four highly polished tiny caster wheels"><defs><linearGradient id="titanium" x2=".75" y2="1"><stop stop-color="#5f6878"/><stop offset=".33" stop-color="white"/><stop offset=".58" stop-color="#9ea5ae"/><stop offset=".86" stop-color="#eceff1"/><stop offset="1" stop-color="#485463"/></linearGradient></defs>${[0,1,2,3].map((i)=>`<g transform="translate(${i*84} ${i%2===0?0:16})"><ellipse cx="54" cy="146" rx="38" ry="7" opacity=".12"/><rect x="44" y="11" width="18" height="52" rx="7" fill="url(#titanium)"/><circle cx="46" cy="109" r="34" fill="#17171a"/><circle cx="55" cy="109" r="34" fill="#27272c"/><circle cx="55" cy="109" r="24" fill="url(#titanium)"/><path fill="url(#titanium)" d="M29 41h48l-7 66a16 16 0 1 1-32 0Z"/><circle cx="54" cy="108" r="8" fill="#747985"/></g>`).join('')}</svg>`;
-const store = ({ flyby, route, notes, map, clip, story, poster, next }) => `
+const store = ({ e, esc, flyby, route, notes, map, clip, story, poster, next }) => `
 <div class="park">
- <div class="shop-nav"><b>Park</b><a href="#compare">Compare corners</a><a href="#accessories">Accessories</a>${route}</div>
+ <div class="shop-nav"><b>Park</b><a href="#karts">Compare karts</a><a href="#accessories">Accessories</a>${route}</div>
  <section class="unbox"><h1>Apple Park</h1><h2>It’s a loop.<br>We call it an ecosystem.</h2>
  <p class="courage">Removing the exit took <strong>courage.</strong></p>
- ${flyby}<p>Three floors. Three separate invoices. And a revolutionary new way to leave the building through the roof.</p></section>
+ ${flyby}<p>${esc(e.share)}</p></section>
  <section id="compare">
-   <div>${story}</div>
-   <div><h2>The new turn<br>of events.</h2>${clip}<p>Take the blue bubble lane for speed or the green one for items. Try explaining your choice at dinner.</p>
+   <div id="karts">${story}</div>
+   <div><h2>${esc(e.headline)}</h2>
+   <p>We asked Siri for a shortcut. She opened Shortcuts.</p>
+   ${clip}<p>Take the blue bubble lane for speed or the green one for items. Try explaining your choice at dinner.</p>
    <div class="bubbles"><span>You took the green lane?</span><span>I needed an item.</span><span>Dad removed you from the family.</span></div></div>
  </section>
  <section id="accessories">

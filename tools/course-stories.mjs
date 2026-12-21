@@ -7,7 +7,7 @@ export const kart = id => `<img class="souvenir-kart" src="/assets/site/kart-${i
 const act = label => `<button class="gag" type="button" hidden>${label}</button>`;
 const reply = `<output class="punch" aria-live="polite"></output>`;
 const stamp = text => `<strong class="stamp" aria-hidden="true">${text}</strong>`;
-const heading = e => `<header><b class="memo-tag">${esc(e.kicker)}</b><h2>${esc(e.headline)}</h2><p>${esc(e.deck)}</p></header>`;
+const heading = e => `<header><b class="memo-tag">${esc(e.kicker)}</b><h2>${esc(e.storyHeadline ?? e.headline)}</h2><p>${esc(e.deck)}</p></header>`;
 const entries = e => e.blocks.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
 const lines = e => `<dl>${entries(e)}</dl>`;
 const footer = label => `<div class="twist">${act(label)}${reply}</div>`;
@@ -41,7 +41,7 @@ const stories = {
   transit: e => `<div class="line-sign"><b>T</b><span>Local service</span></div>${heading(e)}${lines(e)}
     <div class="train" aria-hidden="true">${kart('elon')}${kart('larrysergey')}${kart('zuck')}</div>${footer('Increase capacity')}`,
   keynote: e => `${heading(e)}
-    <div class="charge-stand">${kart('cook')}<span>Designed in a circle.</span></div>
+    <div class="charge-stand">${kart('cook')}<span>Assembled in GarageBand.</span></div>
     ${lines(e)}${footer('Charge your kart')}`,
 };
 export function story(t, design) {

@@ -50,6 +50,34 @@ export function inlineParts(message, elements) {
 
 const words = new Set(['name', 'description', 'text', 'genre', 'applicationSubCategory', 'gamePlatform', 'operatingSystem', 'browserRequirements']);
 
+// Support's JSON-LD repeats the visible answers, including every item card.
+// Match only verbatim duplicates before translation. Read the same nodes after
+// localization so links, control names, and future edits stay in sync.
+export function supportAnswers(root) {
+  const answers = new Map();
+  const text = node => node.textContent ?? node.value ?? Array.from(node.childNodes ?? [], text).join('');
+  function remember(nodes) {
+    const answer = () => nodes.map(text).join(' ').trim().replace(/\s+/g, ' ');
+    if (nodes.length) answers.set(answer(), answer);
+  }
+  function visit(node) {
+    if (node.tagName?.toLowerCase() === 'main') {
+      const children = Array.from(node.childNodes).filter(n => n.tagName);
+      for (const [i, el] of children.entries()) {
+        if (el.tagName.toLowerCase() === 'details') {
+          remember(Array.from(el.childNodes).filter(n => n.tagName && n.tagName.toLowerCase() !== 'summary'));
+        } else if (el.tagName.toLowerCase() === 'h3') {
+          const paragraphs = [];
+          for (let j = i + 1; children[j]?.tagName.toLowerCase() === 'p'; j++) paragraphs.push(children[j]);
+          remember(paragraphs);
+        }
+      }
+    } else for (const child of node.childNodes ?? []) visit(child);
+  }
+  visit(root);
+  return answers;
+}
+
 // Keep schema.org types, URLs, enumerations, dates, and identifiers unchanged.
 export function schemaCopy(value, lookup, locale, key) {
   if (Array.isArray(value)) return value.map(v => schemaCopy(v, lookup, locale, key));

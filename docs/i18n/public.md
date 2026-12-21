@@ -22,6 +22,8 @@ Inline links and emphasis stay inside a whole sentence. For example, `Open {a1}Q
 
 The controller reads the original action labels from the host and translates them locally. Its responses still carry the same action indices. The user's own name, room codes, input values, and device IDs remain data. The controller's language menu appears at code entry.
 
+FAQ metadata reuses the translated visible answers. The extractor only omits a standalone JSON-LD translation when the whole English answer matches visible text verbatim after whitespace normalization. A mismatch is a separate translation key and a reason to check for stale metadata.
+
 ## Release work still required
 
 - The Mac publisher owns [the live guide](https://billionaire-kart.okgodoit.com/download/mac/) outside this checkout. Its HTML, mac.js, and mac-store.js matched the files at `911b78ca` during the inventory. [public-mac.json](public-mac.json) records its copy. Refresh with `node tools/i18n/public.mjs --write --mac /path/to/download/mac`. Integrate the shared initializer and version/filename templates with that publisher. Check any new guides at integration.

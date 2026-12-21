@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as javascript } from 'acorn';
 import { parse, parseFragment } from 'parse5';
-import { inlineSelector, inlineSource, inlineParts, schemaCopy, textCopy, homeLabel } from '../../src/site/copy.js';
+import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, textCopy, homeLabel } from '../../src/site/copy.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = name => readFileSync(join(root, name), 'utf8');
@@ -32,11 +32,11 @@ function add(path, source) {
 const attrs = new Set(['aria-label', 'aria-description', 'aria-valuetext', 'placeholder', 'title', 'alt', 'data-sub']);
 const inline = inlineSelector.split(',').map(selector => selector.split('.'));
 const pages = ['home.html', ...files('{quiz,support,pad,t,tracks,download}/**/*.html')];
-function html(path, node) {
+function html(path, node, answers) {
   const tag = node.tagName;
   const attr = Object.fromEntries((node.attrs || []).map(({ name, value }) => [name, value]));
   if (tag === 'script' && attr.type === 'application/ld+json') {
-    schemaCopy(JSON.parse(node.childNodes[0].value), value => add(path, value), 'en');
+    schemaCopy(JSON.parse(node.childNodes[0].value), value => answers?.has(value) ? value : add(path, value), 'en');
   }
   if (['script', 'style', 'noscript', 'code', 'pre', 'textarea'].includes(tag) || attr.translate === 'no' || /\blogo-(top|main)\b/.test(attr.class)) return;
   if (node.nodeName === '#text') return add(path, node.value.replace(/\s+/g, ' '));
@@ -56,7 +56,7 @@ function html(path, node) {
       return add(path, message);
     }
   }
-  for (const child of node.childNodes || []) html(path, child);
+  for (const child of node.childNodes || []) html(path, child, answers);
 }
 // The Mac page is deployed by the desktop publisher. Refresh the snapshot
 // from a local copy of that publisher's public HTML and JS, without executing it.
@@ -87,7 +87,10 @@ if (process.argv.includes('--mac')) {
   emit('docs/i18n/public-mac.json', [...sources].sort());
   sources.clear(); origins.clear(); groups.clear();
 }
-for (const path of pages) html(path, parse(read(path)));
+for (const path of pages) {
+  const page = parse(read(path));
+  html(path, page, path === 'support/index.html' ? supportAnswers(page) : undefined);
+}
 for (const path of files('tracks/**/*.txt')) textCopy(read(path), value => add(path, value));
 
 // Most labels are ordinary literal text handed to the DOM. Explicit t() calls

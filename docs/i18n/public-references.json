@@ -408,9 +408,6 @@
   "Aerial tour of WeWork Memorial": [
     "tracks/wework-memorial/index.html"
   ],
-  "After a Quick Race, choose Next race. On one screen, you share the track picker. On separate screens, everyone votes and the game draws a track from those picks. Want another shot at that last corner? Pick Replay track.": [
-    "support/index.html"
-  ],
   "After a Quick Race, choose {b1}Next race{end1}. On one screen, you share the track picker. On separate screens, everyone votes and the game draws a track from those picks. Want another shot at that last corner? Pick {b2}Replay track{end2}.": [
     "support/index.html"
   ],
@@ -430,9 +427,6 @@
   "Aim through the ring": [
     "tracks/burning-circuit/index.html",
     "tracks/pit-wall.txt"
-  ],
-  "AirPlay can add a delay. While mirroring, watch your device for tight turns. For a quicker response, try your TV’s Game Mode or connect directly to the TV with HDMI. Choose the matching HDMI input on the TV. You may need a video adapter. Check your iPhone’s USB-C video support or see Apple’s cable guides for iPhone and iPad.": [
-    "support/index.html"
   ],
   "AirPlay can add a delay. While mirroring, watch your device for tight turns. For a quicker response, try your TV’s {b1}Game Mode{end1} or connect directly to the TV with HDMI. Choose the matching HDMI input on the TV.": [
     "support/index.html"
@@ -1113,9 +1107,6 @@
   "Check the four letters under the QR code.": [
     "src/pad/page.js"
   ],
-  "Check your connection, then pick Try again in the app or Reload in a browser. Still stuck? Close the game, check for app or browser updates, and try again.": [
-    "support/index.html"
-  ],
   "Check your connection, then pick {b1}Try again{end1} in the app or {b2}Reload{end2} in a browser. Still stuck? Close the game, check for app or browser updates, and try again.": [
     "support/index.html"
   ],
@@ -1261,22 +1252,13 @@
   "Congress passes something": [
     "tracks/capitol-hill/index.html"
   ],
-  "Connect it to your device, then press a button with the game open. Once the game spots it, Controller appears in Options. Change buttons there, or pick Keyboard to change keys.": [
-    "support/index.html"
-  ],
   "Connect it to your device, then press a button with the game open. Once the game spots it, {b1}Controller{end1} appears in {a2}Options{end2}. Change buttons there, or pick {b3}Keyboard{end3} to change keys.": [
-    "support/index.html"
-  ],
-  "Connect your Mac and TV to the same Wi-Fi. Click Control Center in the menu bar, then Screen Mirroring. Choose your Apple TV or AirPlay-compatible TV. Enter the code on your Mac if asked. Share the game window if offered, mirror the whole screen, or extend your desktop and drag the game to the TV. Keep the game window active. Use your keyboard, a gamepad, or a phone to steer.": [
     "support/index.html"
   ],
   "Connect your Mac and TV to the same Wi-Fi. Click {b1}Control Center{end1} in the menu bar, then {b2}Screen Mirroring{end2}. Choose your Apple TV or AirPlay-compatible TV. Enter the code on your Mac if asked.": [
     "support/index.html"
   ],
   "Connect your iPhone or iPad and your Apple TV or AirPlay-compatible smart TV to the same Wi-Fi.": [
-    "support/index.html"
-  ],
-  "Connect your iPhone or iPad and your Apple TV or AirPlay-compatible smart TV to the same Wi-Fi. Swipe down from the top-right corner to open Control Center. On an iPhone with a Home button, swipe up from the bottom. Tap Screen Mirroring and choose your TV. It might be called “Living Room.” If the TV shows a code, enter it on your iPhone or iPad. Return to the game and turn your device sideways. You’ll see the same race on both screens. Drive as usual! Playing in a browser? These steps work there, too. See Apple’s pictures of the controls.": [
     "support/index.html"
   ],
   "Connect your screen": [
@@ -1610,9 +1592,6 @@
   "Drive through an item box. Want to hurry those spinning pictures along? Press once to stop the spin early, then again to use the item. The farther back you are, the better your chances of a big comeback!": [
     "support/index.html"
   ],
-  "Drive through an item box. Want to hurry those spinning pictures along? Press once to stop the spin early, then again to use the item. The farther back you are, the better your chances of a big comeback! On a phone, tap the steering side or flick up on the gas side. You can also press TAP below the wheel while you steer. On a solo keyboard, hit Space. On a gamepad, try the left shoulder button.": [
-    "support/index.html"
-  ],
   "Driver quiz": [
     "home.html"
   ],
@@ -1671,17 +1650,11 @@
   "Earth": [
     "tracks/mars-colony/index.html"
   ],
-  "Ease off the gas before a tight turn. Try a racer with plenty of Handling, or turn on Steering assist in Options. It takes a break in Time Trial. On a phone, open Advanced steering in Options. Try Smooth for gentler drifts or No drift to hold a tight turn without sliding.": [
-    "support/index.html"
-  ],
   "Ease off the gas before a tight turn. Try a racer with plenty of {b1}Handling{end1}, or turn on {b2}Steering assist{end2} in {a3}Options{end3}. It takes a break in Time Trial.": [
     "support/index.html"
   ],
   "Easy mode": [
     "tools/course-posters.mjs"
-  ],
-  "Easy on the gas! Pressing too early can stall your kart. Try holding the gas as the countdown hits 1 and keep holding through GO! for a boost.": [
-    "support/index.html"
   ],
   "Easy on the gas! Pressing too early can stall your kart. Try holding the gas as the countdown hits {b1}1{end1} and keep holding through {b2}GO!{end2} for a boost.": [
     "support/index.html"
@@ -1916,9 +1889,6 @@
   "For a gentle first lap, pick {b1}50cc{end1} and {b2}KartGPT Mini{end2}. Hit {b3}Choose a track{end3} and pick one that looks fun!": [
     "support/index.html"
   ],
-  "For friends, open Players, pick your player card, and choose Change name. For public races, go to Online, choose Change name, pick a name or try Shuffle, and hit Save.": [
-    "support/index.html"
-  ],
   "For friends, open {b1}Players{end1}, pick your player card, and choose {b2}Change name{end2}. For public races, go to {a3}Online{end3}, choose {b4}Change name{end4}, pick a name or try {b5}Shuffle{end5}, and hit {b6}Save{end6}.": [
     "support/index.html"
   ],
@@ -1983,9 +1953,6 @@
   "Friends can race on their own screens, share yours, or just watch. Fill the empty seats with computer drivers or keep it between friends.": [
     "home.html"
   ],
-  "From the main menu on the device you played on, open Options, then My online data, and choose Delete my data. This is permanent. Your trophies and best times stay. See what gets deleted. Can’t find the option or lost the device? Email us with your player name, including the number, and roughly when you last played.": [
-    "support/index.html"
-  ],
   "From the main menu on the device you played on, open {b1}Options{end1}, then {b2}My online data{end2}, and choose {b3}Delete my data{end3}. This is permanent. Your trophies and best times stay. See {a4}what gets deleted{end4}.": [
     "support/index.html"
   ],
@@ -2004,9 +1971,6 @@
   "Gallery · Pick a side": [
     "tracks/apple-park/index.html",
     "tracks/pit-wall.txt"
-  ],
-  "Game Center counts 150cc Time Trial runs in the Apple apps. Go online, sign in to Game Center, and open Records in the app. Pick Time Trial and tap the trophy next to your track.": [
-    "support/index.html"
   ],
   "Game Center counts {b1}150cc Time Trial{end1} runs in the Apple apps. Go online, sign in to Game Center, and open {b2}Records{end2} in the app. Pick {b3}Time Trial{end3} and tap the trophy next to your track.": [
     "support/index.html"
@@ -2116,9 +2080,6 @@
   "Have everyone update the app or reload the game in their browser. Still stuck? Try opening the same invite link in your browsers.": [
     "support/index.html"
   ],
-  "Have your friend open Add players. On the same Wi-Fi, look for their race on your main menu and ask to join. Anyone in the room can let you in. Don’t see it? Enter the four letters instead.": [
-    "support/index.html"
-  ],
   "Have your friend open {b1}Add players{end1}. On the same Wi-Fi, look for their race on your main menu and ask to join. Anyone in the room can let you in. Don’t see it? {a2}Enter the four letters{end2} instead.": [
     "support/index.html"
   ],
@@ -2155,17 +2116,11 @@
   "Hold drift through a corner and let go when you see sparks. On a touch screen, steer sharply to drift and straighten up to boost. Blue sparks give you a short boost, orange lasts longer, and purple lasts longest!": [
     "support/index.html"
   ],
-  "Hold drift through a corner and let go when you see sparks. On a touch screen, steer sharply to drift and straighten up to boost. Blue sparks give you a short boost, orange lasts longer, and purple lasts longest! With Linear steering, slide past the end of the stick to drift. No drift turns off drift boosts.": [
-    "support/index.html"
-  ],
   "Hold the curve as you climb through the Ring Hairpin. Point down the tunnel before the jump so you come out facing the finish.": [
     "tracks/boring-tunnel/index.html",
     "tracks/pit-wall.txt"
   ],
   "Hold your right thumb down for gas. Slide your left thumb to steer. To brake, pull your right thumb down. Hold it there to reverse.": [
-    "support/index.html"
-  ],
-  "Hold your right thumb down for gas. Slide your left thumb to steer. To brake, pull your right thumb down. Hold it there to reverse. In Options, switch sides with Gas pedal, try Tilt to steer, or give your thumb a break with Automatic accelerate.": [
     "support/index.html"
   ],
   "Hole": [
@@ -2190,9 +2145,6 @@
   ],
   "Hostile Takeover": [
     "tracks/international-waters/index.html"
-  ],
-  "Hosting? Pick Quick Race or choose a cup in Grand Prix. On the racer screen, tap Add players and share your link or four-letter code. Joining? Open your friend’s link, or choose Join a race on the main menu and enter the code. If a nearby race is showing, look for Join by code.": [
-    "support/index.html"
   ],
   "House vote 404": [
     "tracks/capitol-hill/index.html"
@@ -2488,9 +2440,6 @@
   "If your friend started solo, you can see their lap and choose {b1}Change racer{end1} while you wait. They can pause, open {b2}Players{end2}, and choose {b3}Continue{end3} to restart with everyone or have you join the next race.": [
     "support/index.html"
   ],
-  "If your iPhone or iPad shows only controls, tap Play here to bring the game back. The TV may still mirror your screen. To disconnect, open Control Center, choose Screen Mirroring, then Stop Mirroring (Stop on a Mac). Using a cable? Unplug it. Lost the TV mid-race? Look for the game on your device and tap Resume if it’s paused. Online races keep going.": [
-    "support/index.html"
-  ],
   "If your iPhone or iPad shows only controls, tap {b1}Play here{end1} to bring the game back. The TV may still mirror your screen.": [
     "support/index.html"
   ],
@@ -2501,22 +2450,10 @@
     "tracks/singularity-speedway/index.html",
     "tracks/pit-wall.txt"
   ],
-  "In Options, set Graphics to Medium or Low. Closing other apps and browser tabs can help, too.": [
-    "support/index.html"
-  ],
-  "In Players, choose Change screen. Pick the display you want, or choose This device to bring the race back to your phone. Joining by link or four-letter code starts you on your own screen.": [
-    "support/index.html"
-  ],
   "In TestFlight, select {b1}Billionaire Kart{end1}. Click {b2}Accept{end2} if shown, then {b3}Install{end3}. Returning testers can click {b4}Update{end4}. Click {b5}Open{end5} to race.": [
     "download/mac/ (independent)"
   ],
-  "In a solo race, double-tap the track on your touch screen or press Enter on a keyboard. In an online race, everyone watches together so you all start at the same time.": [
-    "support/index.html"
-  ],
   "In a solo race, double-tap the track on your touch screen or press {b1}Enter{end1} on a keyboard. In an online race, everyone watches together so you all start at the same time.": [
-    "support/index.html"
-  ],
-  "In multiplayer, open the invite to watch live. You’ll get a kart at the finish if there’s room. To sit one out, choose Watch only in Players. If friends are using your screen, they’ll need to switch first. If your friend started solo, you can see their lap and choose Change racer while you wait. They can pause, open Players, and choose Continue to restart with everyone or have you join the next race.": [
     "support/index.html"
   ],
   "In multiplayer, open the invite to watch live. You’ll get a kart at the finish if there’s room. To sit one out, choose {b1}Watch only{end1} in {b2}Players{end2}. If friends are using your screen, they’ll need to switch first.": [
@@ -2529,9 +2466,6 @@
     "support/index.html"
   ],
   "In the iPhone, iPad, and Mac apps, turn on iCloud and use the same Apple Account. Trophies and best times travel with you. Ghosts and settings stay on each device.": [
-    "support/index.html"
-  ],
-  "In the iPhone, iPad, and Mac apps, turn on iCloud and use the same Apple Account. Trophies and best times travel with you. Ghosts and settings stay on each device. Played on the web? Use the same browser on the original device. Clearing its site data erases that save.": [
     "support/index.html"
   ],
   "In the spirit of open dialogue, please have your badge, wristband, and second invitation ready.": [
@@ -2913,9 +2847,6 @@
   ],
   "Location": [
     "tracks/mars-colony/index.html"
-  ],
-  "Look for Continue cup on the main menu on the same device. You’ve got a week to come back. If you left mid-race, you’ll start that race again.": [
-    "support/index.html"
   ],
   "Look for {a1}Continue cup{end1} on the main menu on the same device. You’ve got a week to come back. If you left mid-race, you’ll start that race again.": [
     "support/index.html"
@@ -3326,13 +3257,7 @@
     "tracks/capitol-hill/index.html",
     "tracks/pit-wall.txt"
   ],
-  "Once two people are racing, go to Engine class and pick Off under AI racers. If you don’t see it, check that your friend’s racing, too. Spectators don’t count!": [
-    "support/index.html"
-  ],
   "Once two people are racing, go to {b1}Engine class{end1} and pick {b2}Off{end2} under {b3}AI racers{end3}. If you don’t see it, check that your friend’s racing, too. Spectators don’t count!": [
-    "support/index.html"
-  ],
-  "Once your TV is connected, open Options in the iPhone or iPad app. Choose Play on TV, then choose the option to use your phone or tablet as the controller. Keep the game open while you drive. Use the arrows and OK to choose a race. Slide to steer, hold GO to accelerate, pull down to brake or reverse, and tap your item to use it. Prefer a gamepad? Pair it over Bluetooth with the device running the game. Press a button in the game, then pick Use gamepad if it appears. Older apps may require a gamepad for separate screens. In a browser, keep mirroring or pair another phone.": [
     "support/index.html"
   ],
   "Once your TV is connected, open {b1}Options{end1} in the iPhone or iPad app. Choose {b2}Play on TV{end2}, then choose the option to use your phone or tablet as the controller. Keep the game open while you drive.": [
@@ -3403,22 +3328,10 @@
   "One wild outfit": [
     "tracks/burning-circuit/index.html"
   ],
-  "Online is for public races. Find a Race needs a second player to start the countdown. For a race with your own crew, start with Quick Race instead.": [
-    "support/index.html"
-  ],
   "Oops! We’re in different rooms.": [
     "support/index.html"
   ],
   "Oops. Drop it behind you and whoever drives through it spins out. Blame an intern.": [
-    "support/index.html"
-  ],
-  "Open Add players in Quick Race, then pick Add a player here for each extra gamepad or keyboard player. Two people can share a keyboard. One takes WASD and the other takes the arrow keys. Up to four karts fit on one screen. Got a bigger crew? Bring a second screen for up to eight racers.": [
-    "support/index.html"
-  ],
-  "Open Quick Race. Tap a racer to meet them, then hit Choose under their name. For a gentle first lap, pick 50cc and KartGPT Mini. Hit Choose a track and pick one that looks fun! Need the controls? How to play shows you how to steer, brake, and use items on your device.": [
-    "support/index.html"
-  ],
-  "Open Records and pick Races or Time Trial. Check the column for the engine class you raced in.": [
     "support/index.html"
   ],
   "Open a ticket": [
@@ -3577,13 +3490,7 @@
     "tracks/singularity-speedway/index.html",
     "tracks/pit-wall.txt"
   ],
-  "Pick an item for tips, or see the items in the game. A little ×3 means you get three uses. Series A Somebody else’s money. Burn it for a burst of speed. Use one quick boost to pass a rival or cut across grass. Use it as you straighten out of a turn, or cut across a short patch of grass. Boost just before your wheels leave the road so the grass won’t slow you down. Aim to be back on the pavement before the boost runs out. Triple Round Three bursts of speed. Burn rate is a lifestyle. Let each boost wear off before you tap again. Three quick taps restart the same burst twice. Try one coming out of a turn, one to pass a rival, and one for the dash to the finish. Series F Unlimited boosts for a few seconds. Keep tapping. There is no plan. Your first tap starts the clock. Tap again for each boost. Save that first tap until you’re through a tight turn and have a long straight ahead. Holding it down only gives you the first burst. Data Leak Oops. Drop it behind you and whoever drives through it spins out. Blame an intern. Keep it behind your kart to block a shot, or drop it as a trap. Leave it just around a bend where the next racer won’t see it coming. Take a different line next lap, because you can slip on your own leak! Saving it for defense? It can stop a Viral Tweet or a Subpoena coming from behind. Subpoena Fires straight ahead and bounces off walls until it serves somebody. Brake as you fire to send it straight behind you. Line up your kart before you fire. In a narrow tunnel, try banking a shot off the wall to catch someone around a bend. Mind the rebound. You can serve yourself! Class Action Three subpoenas circle your kart. Fire them one at a time. Settle for nothing. Each one doubles as a shield against a Subpoena or a Viral Tweet. The circling Subpoenas protect you from every direction. Try firing two and saving the last one for the final stretch. If your count drops without a button press, one took a hit for you. Viral Tweet Homes in on the racer ahead of you and spins them out. Fire backward and it flies straight instead of chasing a kart. A Tweet can follow a bend, but a wall stops it cold. Wait until you can see the kart ahead before firing. Racing down a straight? Line up a backward shot at the kart on your tail. Antitrust Suit Circles first place twice, then dives. A funding boost at the last instant can beat the suit. When the ring under your kart turns gold, use a Series A, Triple Round, or Series F boost. It follows whoever’s leading until it starts circling a kart. Then it sticks with that racer even if you pass them. Give them some space as you go by. The blast can catch you, too! Hype Cycle Invincible and faster for a few seconds. Bump rivals to spin them out. Do not ask about revenue. You can speed across grass and shake off ink, too. See a crowd taking the long way around a grassy bend? Cut straight across and come out ahead. If someone just hit you with a Smear Campaign, start your Hype Cycle now to clear your screen. Market Crash Shrinks and slows every rival and shakes loose their items. You sold yesterday. While they’re tiny, you can squash them with your kart. Try it just after the pack hits a row of item boxes. Racers near the front usually stay small longer. If you’re the tiny one, steer clear of full-size karts until you grow back. They can squash you! PR Blitz A shockwave of spin. Nearby rivals spin out and incoming items vanish. One blast can even stop an Antitrust Suit overhead. Wait until a rival pulls alongside, or clear a path through a patch of Data Leaks. Trying to shake that briefcase? Let it start circling your kart before you blast it. Pink Slip Lob it ahead. It blows up on contact or after a short fuse. We’re a family. Brake as you fire to drop the bomb behind you. Aim for a spot where the pack bunches up, like the entrance to a tight turn. Take the wide way around so you don’t get caught in your own blast. Smear Campaign Splatters ink on the screens of everyone ahead of you. Sources say. The ink trips up computer drivers, too. Use it just before a twisty stretch, when everyone needs to see the next turn. If you get splattered, ease off the gas until the ink clears. Insider Trading Turn untouchable and steal a rival’s item. Perfectly legal if you are in Congress. Slip through other karts. If there’s nothing to steal, you get a boost. Your kart looks for an item up ahead first, then checks the rest of the pack. Try it just after your rivals pick up fresh items. If you get a Series A instead, nobody had anything you could take. Government Bailout Autopilot at ludicrous speed, flattening anyone in the way. Too big to fail. The rocket steers for you, even over jumps. Use it before a tricky jump. The rocket flies right over gaps. The farther back you are, the longer the ride usually lasts. Be ready to steer when the rocket lets go. You get one last burst of speed! Dividend Two coins, for doing nothing. A little more top speed. You can carry up to ten coins. Cash it in early to enjoy the extra speed for more of the race. Already at nine? Only one more fits. Using it also frees up your slot for the next item box.": [
-    "support/index.html"
-  ],
   "Pick an item for tips, or {a1}see the items in the game{end1}. A little {b2}×3{end2} means you get three uses.": [
-    "support/index.html"
-  ],
-  "Pick one room to keep. Everyone else, tap the back arrow until you reach the main menu. Choose Join a race or Join by code and enter that room’s code. This works if the game puts you back in an old room, too.": [
     "support/index.html"
   ],
   "Pick one room to keep. Everyone else, tap the back arrow until you reach the main menu. Choose {a1}Join a race{end1} or {b2}Join by code{end2} and enter that room’s code. This works if the game puts you back in an old room, too.": [
@@ -3749,9 +3656,6 @@
   "Press drift right as you leave the ramp. Land the trick for a boost!": [
     "support/index.html"
   ],
-  "Press drift right as you leave the ramp. Land the trick for a boost! Playing by touch? If you picked Flick to trick, give your phone a quick flick at takeoff. Otherwise, your kart handles the fancy stuff.": [
-    "support/index.html"
-  ],
   "Price $1 plus tax*": [
     "tracks/international-waters/index.html"
   ],
@@ -3860,9 +3764,6 @@
   ],
   "Question 4 of 4": [
     "quiz/index.html"
-  ],
-  "Quick Race is one race on any track. In Grand Prix, your points add up over four races. You can still win the cup after a wobbly first lap! Want the track to yourself? Try Time Trial and chase your best time. For a public race, pick Online.": [
-    "support/index.html"
   ],
   "Quick pit stop? Pick a question or {a1}email us{end1}.": [
     "support/index.html"
@@ -4105,9 +4006,6 @@
     "t/wework-memorial/index.html"
   ],
   "Racing with friends": [
-    "support/index.html"
-  ],
-  "Racing with friends? Scan the QR code in Add players on the bigger screen. If there’s a spot, you’ll steer on your phone and see your kart up there. If all four spots are taken, you’ll race on your phone. Just need a controller? On the screen you’ll watch, open Options, then Phone controllers. If you see two choices, pick Pair another phone as a controller. Scan the code with your phone. Both devices need internet. Playing on TV from your iPhone? You can keep the controls on your phone without scanning a code.": [
     "support/index.html"
   ],
   "Radical self-reliance": [
@@ -4669,9 +4567,6 @@
     "home.html",
     "support/index.html"
   ],
-  "Solo keyboard · Use the arrow keys or WASD to drive. Hold Shift to drift, press Space to use an item, and hit R if you get stuck. Gamepad · Steer with the left stick and squeeze the right trigger for gas. Press a button, then open How to play to see your button layout.": [
-    "support/index.html"
-  ],
   "Somebody else’s money. Burn it for a burst of speed.": [
     "home.html",
     "support/index.html"
@@ -4681,9 +4576,6 @@
   ],
   "Something nobody’s ever seen before. Check the camp spreadsheet so we don’t all come as the same shaman.": [
     "tracks/burning-circuit/index.html"
-  ],
-  "Sound only? Open Screen Mirroring in Control Center. Look for two overlapping rectangles. On iPhone or iPad, tap +, then Add a Control if it’s missing. TV missing from the list? Wake it up and check that both devices are on the same Wi-Fi. On Apple TV, check AirPlay and Allow Access in Settings. Still stuck? Try Apple’s AirPlay fixes. TV showing an empty iPad desktop? With a cable connected, press and hold the game’s window controls and choose Move to Display to play there with a gamepad. Choose Move to iPad to bring it back.": [
-    "support/index.html"
   ],
   "Sources say the front-runners can’t see a thing.": [
     "home.html"
@@ -4806,9 +4698,6 @@
   "Started from a track guide in your browser? We picked a driver for you! You get 150cc speed, easy rivals, and a little help steering.": [
     "support/index.html"
   ],
-  "Started from a track guide in your browser? We picked a driver for you! You get 150cc speed, easy rivals, and a little help steering. Want to pick your own driver? Tap Main menu during the countdown. Missed it? Pause the race and pick Quit to menu.": [
-    "support/index.html"
-  ],
   "Stay on the bank through the bowl, then unwind the turn early. You’ll need space to switch directions between the solar panels.": [
     "tracks/mars-colony/index.html",
     "tracks/pit-wall.txt"
@@ -4893,9 +4782,6 @@
     "tracks/mars-colony/index.html"
   ],
   "Swipe down from the top-right corner to open {b1}Control Center{end1}. On an iPhone with a Home button, swipe up from the bottom.": [
-    "support/index.html"
-  ],
-  "Switch off Show nearby in Add players or Players on each device. Otherwise, nearby players may see the race type and your name. The game remembers your choice. Anyone with the link or code can still join, so share it just with friends.": [
     "support/index.html"
   ],
   "Switch off {b1}Show nearby{end1} in {b2}Add players{end2} or {b3}Players{end3} on each device. Otherwise, nearby players may see the race type and your name. The game remembers your choice. Anyone with the link or code can still join, so share it just with friends.": [
@@ -5452,9 +5338,6 @@
   "Turn untouchable and steal a rival’s item. Perfectly legal if you are in Congress.": [
     "support/index.html"
   ],
-  "Turn up your device’s volume and check Music and Sound effects in Options. Still quiet? Check for a muted browser tab or connected headphones.": [
-    "support/index.html"
-  ],
   "Turn up your device’s volume and check {b1}Music{end1} and {b2}Sound effects{end2} in {a3}Options{end3}. Still quiet? Check for a muted browser tab or connected headphones.": [
     "support/index.html"
   ],
@@ -5637,9 +5520,6 @@
   ],
   "Watch the price chart in the bay. Our rocket makes it all the way to the moon if you keep the moon underwater.": [
     "tracks/crypto-cove/index.html"
-  ],
-  "Watch the ring under your kart as the briefcase circles twice. When the ring turns gold, use a Series A, Triple Round, or Series F boost. A drift boost or a boost pad won’t do the trick. Got a PR Blitz instead? Use it while the briefcase is circling to knock it out of the sky. Case dismissed!": [
-    "support/index.html"
   ],
   "Watch the ring under your kart as the briefcase circles twice. When the ring turns gold, use a {b1}Series A{end1}, {b2}Triple Round{end2}, or {b3}Series F{end3} boost. A drift boost or a boost pad won’t do the trick.": [
     "support/index.html"
@@ -5950,19 +5830,10 @@
   "Yes": [
     "tracks/davos/index.html"
   ],
-  "Yes! Brake while using a Subpoena, Class Action, or Viral Tweet to shoot backward. A Pink Slip drops behind you instead of flying ahead. On a phone, pull down on the gas side and tap the steering side. On a keyboard, let go of the gas and hold the brake as you fire. On a gamepad, pull the left stick back as you fire.": [
-    "support/index.html"
-  ],
   "Yes! Brake while using a {b1}Subpoena{end1}, {b2}Class Action{end2}, or {b3}Viral Tweet{end3} to shoot backward. A {b4}Pink Slip{end4} drops behind you instead of flying ahead.": [
     "support/index.html"
   ],
-  "Yes! For a friend’s race, enter the four letters in Join a race. To use your phone in place of a gamepad, enter a controller code instead. Got a screenshot of the code? Tap Use photo if you see it. To turn the camera back on, tap Open Settings if it appears, allow camera access, and come back to scan.": [
-    "support/index.html"
-  ],
   "Yes! For a friend’s race, enter the four letters in {a1}Join a race{end1}. To use your phone in place of a gamepad, {a2}enter a controller code{end2} instead.": [
-    "support/index.html"
-  ],
-  "Yes! On the device showing the race on TV, open Add players in Quick Race or Grand Prix. Have friends scan the QR code on the TV. Everyone needs internet. In the iPhone or iPad app, With friends moves the game to the TV and opens Add players for a Quick Race. Up to four karts fit on the TV. Mirroring a phone? Friends may start on their own screens. In Players, they can pick Change screen and choose your phone if there’s room. While driving, friends can tap Show race here to see their kart on their phone, too.": [
     "support/index.html"
   ],
   "Yes! On the device showing the race on TV, open {a1}Add players{end1} in Quick Race or Grand Prix. Have friends scan the QR code on the TV. Everyone needs internet.": [
@@ -6108,9 +5979,6 @@
     "tracks/burning-circuit/index.html"
   ],
   "Your kart drives itself while you reconnect. Try to hop back in within two minutes. Back at the menu? Try your friend’s invite link again.": [
-    "support/index.html"
-  ],
-  "Your kart has one item slot. Use up what you’ve got before the next box. In Time Trial, you get three boosts for the whole race and no item boxes. Make ’em count!": [
     "support/index.html"
   ],
   "Your kart has one item slot. Use up what you’ve got before the next box. In {a1}Time Trial{end1}, you get three boosts for the whole race and no item boxes. Make ’em count!": [

@@ -2,13 +2,15 @@
 // the admin site don't use this entry point.
 import { startPage, languageButton, languageOptions } from '../i18n/dom.js';
 import { t, locale, choice, chooseLanguage } from '../i18n/index.js';
-import { inlineSelector, inlineSource, inlineParts, schemaCopy, textCopy, homeLabel } from './copy.js';
+import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, textCopy, homeLabel } from './copy.js';
 
 const picker = document.querySelector('.foot nav') || document.querySelector('body > footer') || document.querySelector('.read > main');
 if (picker) picker.dataset.languagePicker = '';
+let answers;
 
 await startPage(() => {
   if (locale === 'en') return;
+  if (document.querySelector('main.sheet > details')) answers = supportAnswers(document.querySelector('main.sheet'));
   if (document.body.classList.contains('home')) {
     for (const node of document.querySelectorAll('.track [aria-label], .track [title], .track [alt], .racer, .racer [alt]')) {
       for (const attr of ['aria-label', 'title', 'alt']) {
@@ -39,12 +41,16 @@ await startPage(() => {
       return part.el;
     }));
   }
+});
+
+if (locale !== 'en') {
+  const metadata = source => answers?.get(source)?.() ?? t(source);
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
     try {
-      script.textContent = JSON.stringify(schemaCopy(JSON.parse(script.textContent), t, locale));
+      script.textContent = JSON.stringify(schemaCopy(JSON.parse(script.textContent), metadata, locale));
     } catch { /* Invalid structured data mustn't prevent the page opening. */ }
   }
-});
+}
 
 // Only fetch a plain-text souvenir if requested. Preserve the destination for
 // link copying, alternate clicks, offline failures, and any unlocalized file.

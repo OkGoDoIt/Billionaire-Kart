@@ -103,6 +103,7 @@ const SHELL = [
   'src/render/canvasmem.js',
   'src/render/chasecam.js',
   'src/render/cloudcard.js',
+  'src/render/fonts.js',
   'src/render/gfx.js',
   'src/render/kartbatch.js',
   'src/render/kartview.js',

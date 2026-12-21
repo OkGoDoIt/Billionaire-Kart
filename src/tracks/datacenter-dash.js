@@ -1110,7 +1110,7 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
     bake.geo(new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.6, side: THREE.DoubleSide }), cables.geometry(THREE), false);
 
     // the delivery bay: rack 4,096 has just arrived on a pallet, still wrapped, jack still under it
-    for (const [w, d, px, pz] of [[10.8, 0.25, DV.x, -17.78], [10.8, 0.25, DV.x, -9.22], [0.25, 8.8, 122.72, DV.z], [0.25, 8.8, 133.28, DV.z]])
+    for (const [w, d, px, pz] of [[10.8, 0.25, DV.x, -17.78], [10.8, 0.25, DV.x, -13.22], [0.25, 4.8, 122.72, -15.5], [0.25, 4.8, 133.28, -15.5]])
       gb.add('tray', new THREE.BoxGeometry(w, 0.03, d), { p: [px, FY + 0.02, pz] });
     for (let s = 0; s < 5; s++) gb.add('pallet', new THREE.BoxGeometry(2.6, 0.03, 0.22), { p: [DV.x, FY + 0.13, -15.6 + s * 0.55] });
     for (const sx of [-1.1, 0, 1.1]) gb.add('pallet', new THREE.BoxGeometry(0.16, 0.1, 2.0), { p: [DV.x + sx, FY + 0.06, -14.5] });
@@ -1124,14 +1124,14 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
     wrap.quad([wx0, wy0, wz0], [wx0, wy0, wz1], [wx0, wy1, wz1], [wx0, wy1, wz0], [0, 0, 1, 1]);
     wrap.quad([wx0, wy1, wz1], [wx1, wy1, wz1], [wx1, wy1, wz0], [wx0, wy1, wz0], [0, 0, 1, 1]);
     bake.geo(new THREE.MeshStandardMaterial({ color: 0xdfe8ee, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), wrap.geometry(THREE), false);
-    for (const fx of [131.3, 131.9]) {
-      gb.add('jack', new THREE.BoxGeometry(0.16, 0.05, 1.2), { p: [fx, FY + 0.06, -11.2] });
-      gb.add('dark', cyl(0.09, 0.09, 0.06, 8), { p: [fx, FY + 0.09, -11.72], r: [0, 0, Math.PI / 2] });
+    for (const fx of [DV.x - 0.3, DV.x + 0.3]) {
+      gb.add('jack', new THREE.BoxGeometry(0.16, 0.05, 1.2), { p: [fx, FY + 0.06, -14.23] });
+      gb.add('dark', cyl(0.09, 0.09, 0.06, 8), { p: [fx, FY + 0.09, -14.75], r: [0, 0, Math.PI / 2] });
     }
-    gb.add('jack', new THREE.BoxGeometry(0.76, 0.34, 0.42), { p: [131.6, FY + 0.24, -10.42] });
-    gb.add('jack', cyl(0.035, 0.035, 1.15, 6), { p: [131.6, FY + 0.78, -10.12], r: [0.7, 0, 0] });
-    gb.add('dark', cyl(0.11, 0.11, 0.07, 8), { p: [131.6, FY + 0.11, -10.42], r: [0, 0, Math.PI / 2] });
-    for (const [cx, cz] of [[124.2, -9.6], [132.6, -17.3], [133.1, -10.1]]) gb.add('cone', new THREE.ConeGeometry(0.17, 0.52, 10), { p: [cx, FY + 0.26, cz] });
+    gb.add('jack', new THREE.BoxGeometry(0.76, 0.34, 0.42), { p: [DV.x, FY + 0.24, -13.45] });
+    gb.add('jack', cyl(0.035, 0.035, 1.15, 6), { p: [DV.x, FY + 0.78, -13.15], r: [0.7, 0, 0] });
+    gb.add('dark', cyl(0.11, 0.11, 0.07, 8), { p: [DV.x, FY + 0.11, -13.45], r: [0, 0, Math.PI / 2] });
+    for (const [cx, cz] of [[124.2, -13.7], [132.6, -17.3], [132.6, -13.7]]) gb.add('cone', new THREE.ConeGeometry(0.17, 0.52, 10), { p: [cx, FY + 0.26, cz] });
     // Mount the board over the pallet, out of the chase camera's path on the inside line.
     const postHeight = 3.4;
     for (const dx of [-2.4, 2.4]) gb.add('dark', new THREE.BoxGeometry(0.06, postHeight, 0.06), { p: [DV.x + dx, FY + postHeight / 2, DV.z] });

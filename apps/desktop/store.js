@@ -73,21 +73,38 @@ class SaveStore {
       if (!f.endsWith('.json')) continue;
       const key = keyOf(f);
       if (!KEY_RE.test(key)) continue;
-      let text;
-      try { text = retry(() => fs.readFileSync(path.join(this.dir, f), 'utf8'), code => code !== 'ENOENT'); } catch (e) {
-        if (e && e.code === 'ENOENT') continue;   // gone meanwhile: absent
-        this.unreadable.add(key);
-        this.log('store: cannot read', f, '; it takes no writes this session', String(e));
-        continue;
-      }
-      let o = null;
-      try { o = JSON.parse(text); } catch {}
-      if (!o || typeof o.v !== 'string' || !Number.isFinite(o.at)) { this.corrupt.add(key); this.log('store: unparseable, counted as absent', f); continue; }
       if (this.items.size >= MAX_KEYS) break;
-      const size = Buffer.byteLength(text);
-      this.items.set(key, { at: o.at, v: o.v, size });
-      this.total += size;
+      this.refresh(key);
     }
+  }
+
+  // A second installation can have written since launch. Reread just this key
+  // under the Windows save lock, leaving every other replay in memory.
+  refresh(key) {
+    if (typeof key !== 'string' || !KEY_RE.test(key) || this.allUnreadable || this.unreadable.has(key)) return false;
+    const file = fileOf(key);
+    let text;
+    try {
+      text = retry(() => this.fs.readFileSync(path.join(this.dir, file), 'utf8'), code => code !== 'ENOENT');
+    } catch (e) {
+      if (e?.code === 'ENOENT') return true;   // keep any last readable copy
+      this.unreadable.add(key);
+      this.log('store: cannot read', file, '; it takes no writes this session', String(e));
+      return false;
+    }
+    let entry;
+    try { entry = JSON.parse(text); } catch {}
+    if (!entry || typeof entry.v !== 'string' || !Number.isFinite(entry.at)) {
+      this.corrupt.add(key);
+      this.log('store: unparseable, keeping any last good copy', file);
+      return true;
+    }
+    const old = this.items.get(key), size = Buffer.byteLength(text);
+    if (!old && this.items.size >= MAX_KEYS) return false;
+    this.corrupt.delete(key);
+    this.items.set(key, { at: entry.at, v: entry.v, size });
+    this.total += size - (old?.size || 0);
+    return true;
   }
 
   /* Everything stored, for BKShell.save: { key: {v, at} }. */

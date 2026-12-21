@@ -20,9 +20,10 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
         for p in payloads {
             for c in p.crashDiagnostics ?? [] {
-                let stack = Diagnostics.lines(c.callStackTree.jsonRepresentation())
+                var context: [String: Any] = ["since": ProblemLog.ms(p.timeStampBegin)]
+                let stack = Diagnostics.lines(c.callStackTree.jsonRepresentation(), context: &context)
                 let words = [Diagnostics.name(type: c.exceptionType?.intValue, signal: c.signal?.intValue)]
-                add("app_crash", at: p.timeStampEnd, message: words.compactMap { $0 }.joined(separator: ", "), stack: stack, meta: c.metaData)
+                add("app_crash", at: p.timeStampEnd, message: words.compactMap { $0 }.joined(separator: ", "), stack: stack, meta: c.metaData, more: context)
             }
             for h in p.hangDiagnostics ?? [] {
                 var context: [String: Any] = ["ms": Int(h.hangDuration.converted(to: .milliseconds).value),
@@ -74,6 +75,7 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
 
     private func add(_ kind: String, at: Date, message: String, stack: [String], build: String?, system: String?, more: [String: Any] = [:]) {
         var d = more
+        d["until"] = ProblemLog.ms(at)
         if !message.isEmpty { d["message"] = message }
         d["stack"] = stack.joined(separator: "\n")
         // what tells two faults apart: the first frames of the app's own code, or of whatever was running
@@ -107,6 +109,11 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
         func samples(_ frame: [String: Any]) -> Int { frame["sampleCount"] as? Int ?? 0 }
         while out.count < 24, let f = level.max(by: { samples($0) < samples($1) }) {
             if level.count > 1 { branches += 1 }
+            // Match offsets against the dSYM for this app binary, even after an update.
+            if let name = f["binaryName"] as? String, name == "BillionaireKart" || name == "Billionaire Kart",
+               let uuid = f["binaryUUID"] as? String, let image = UUID(uuidString: uuid) {
+                context["app_image"] = image.uuidString
+            }
             out.append("\(f["binaryName"] as? String ?? "?") +\((f["offsetIntoBinaryTextSegment"] as? NSNumber)?.int64Value ?? 0)")
             level = f["subFrames"] as? [[String: Any]] ?? []
         }

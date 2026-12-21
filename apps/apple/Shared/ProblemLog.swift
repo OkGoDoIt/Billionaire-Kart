@@ -245,13 +245,22 @@ final class ProblemLog {
                                 thermal: DeviceInfo.word(for: device.thermalState), lowPower: device.isLowPowerModeEnabled)
             self.frames.watch()
         }
-        frames.onStall = { [weak self, weak bridge] sample in
+        frames.onStall = { [weak self, weak bridge] id, sample, recovered in
             guard let self, self.active, self.sharing, self.allowed() else { return }
             var report = sample
             report.merge(Self.summary(self.trail)) { current, _ in current }
             report["warned"] = self.warnedAt.map { Int(Date().timeIntervalSince($0)) }
-            let id = UUID().uuidString
-            self.note("stall", report, id: id)
+            if recovered {
+                if let index = self.pending.firstIndex(where: { $0["id"] as? String == id }) {
+                    self.pending[index].merge(report) { _, latest in latest }
+                    self.pending[index]["at"] = report["device_ms"]
+                    self.save()
+                    self.onChange()
+                }
+            } else {
+                self.note("stall", report, id: id)
+            }
+            guard report["signal"] as? String != "silent" else { return }
             // The live page adds its trail and visit. If it never replies, send() uses the same ID.
             report["uid"] = id
             bridge?.send(event: "problems.stall", data: report)

@@ -11,7 +11,8 @@ final class FrameHistory {
     private var mainDelay = 0
     private var reported = false
     private var timer: Timer?
-    var onStall: ((Facts) -> Void)?
+    private var awaitingPage: String?
+    var onStall: ((_ id: String, _ facts: Facts, _ recovered: Bool) -> Void)?
     var now: Int {
         let d = start.duration(to: .now).components
         return Int(d.seconds * 1000 + d.attoseconds / 1_000_000_000_000_000)
@@ -24,6 +25,7 @@ final class FrameHistory {
         lastTick = nil
         mainDelay = 0
         reported = false
+        awaitingPage = nil
     }
     deinit { timer?.invalidate() }
 
@@ -51,12 +53,13 @@ final class FrameHistory {
         alert("silent", t - last.at, at: t)
     }
 
-    func receive(_ input: Facts, at t: Int, left: Int?, thermal: String, lowPower: Bool) {
+    func receive(_ input: Facts, at t: Int, left: Int?, thermal: String?, lowPower: Bool) {
         guard let span = input.number("span"), (0...120_000).contains(span) else { return }
         let previous = samples.last?.at
         if lastTick == nil { lastTick = t }
-        var row: Facts = ["main_ms": delay(at: t), "thermal": thermal, "lowPower": lowPower]
+        var row: Facts = ["main_ms": delay(at: t), "lowPower": lowPower]
         row["left_mb"] = left
+        row["thermal"] = thermal
         for key in ["span", "frames", "gap", "idle", "work", "draw", "menu", "build_ms", "calls", "triangles", "textures", "geometries", "shaders", "width", "height"] {
             if let n = input.number(key), (0...100_000_000).contains(n) { row[key] = Int(n) }
         }
@@ -90,11 +93,16 @@ final class FrameHistory {
     }
 
     private func alert(_ signal: String, _ ms: Int, at t: Int) {
-        guard !reported else { return }
+        // Save silence immediately. If a page comes back, add its first measurement
+        // to the same incident, including any work that finished during the gap.
+        let recovered = awaitingPage != nil && signal != "silent"
+        guard !reported || recovered else { return }
         reported = true
+        let id = awaitingPage ?? UUID().uuidString
+        awaitingPage = signal == "silent" ? id : nil
         var facts = snapshot(at: t)
         facts["signal"] = signal
         facts["ms"] = ms
-        onStall?(facts)
+        onStall?(id, facts, recovered)
     }
 }

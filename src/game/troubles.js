@@ -50,10 +50,10 @@ export function watchPicture(app, canvas) {
 
 // All per-frame work is local arithmetic. Send one small summary to the app each second.
 // The frame gap includes time outside JavaScript. Drawing measures the CPU side of WebGL.
-export class FrameMeter {
+class FrameMeter {
   constructor() {
     this.since = performance.now();
-    this.last = null;
+    this.last = this.since;
     this.reset();
   }
   reset() {
@@ -61,7 +61,7 @@ export class FrameMeter {
   }
   frame(start, end) {
     this.frames++;
-    if (this.last != null) this.gap = Math.max(this.gap, end - this.last);
+    this.gap = Math.max(this.gap, end - this.last);
     this.last = end;
     this.work = Math.max(this.work, end - start);
   }
@@ -69,7 +69,7 @@ export class FrameMeter {
     const now = performance.now(), g = app.gfx, info = g.renderer.info;
     const summary = {
       span: Math.round(now - this.since), frames: this.frames, gap: Math.round(this.gap),
-      idle: this.last == null ? undefined : Math.round(now - this.last),
+      idle: Math.round(now - this.last),
       work: Math.round(this.work), draw: Math.round(this.draw), menu: Math.round(this.menu), build_ms: Math.round(this.build),
       scene: g.contextLost ? 'lost' : g.restoring ? 'restoring' : app.staging ? 'loading' :
         app.attract ? 'demo' : app.session ? 'race' : app.showroom ? 'showroom' : 'menu',

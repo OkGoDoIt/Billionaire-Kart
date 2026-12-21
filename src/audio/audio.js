@@ -7,6 +7,7 @@ import { SAMPLES, MUSIC, VOICE } from '../content/audio-manifest.js';
 import { clamp, makeRng, hashString } from '../core/util.js';
 import P from '../platform/platform.js';
 import { missingFile } from '../core/tally.js';
+import { Announcer, scriptFor } from './announcer.js';
 import { follow } from './output.js';
 
 // A display-only screen has no inputs, but its assigned cameras still need sound.
@@ -86,6 +87,7 @@ const SILENT_WAV = (() => {
 
 export class AudioEngine {
   constructor(save) {
+    this.announcer = new Announcer();
     this.save = save; this.ctx = null; this.muted = false; this.buffers = new Map(); this.loading = new Map();
     this.vol = { music: save.settings.music, sfx: save.settings.sfx };
     this.loops = []; this.musicId = null; this.musicNode = null; this.musicRate = 1; this.seq = null; this.lastVoiceT = -Infinity; this.voiceRequest = 0; this.cool = new Map();
@@ -180,11 +182,11 @@ export class AudioEngine {
     if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {});
   }
   /** The tab went to the background: stop making sound until it is back. */
-  suspend() { this.asleep = true; this.stopRouteCues(); if (this.ctx?.state === 'running' || this.ctx?.state === 'interrupted') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
+  suspend() { this.asleep = true; this.announcer.stop(); this.stopRouteCues(); if (this.ctx?.state === 'running' || this.ctx?.state === 'interrupted') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
   get t() { return this.ctx.currentTime; }
   setVolumes(music, sfx, immediate = false) {
     this.vol.music = music; this.vol.sfx = sfx;
-    if (this.muted || !sfx) this.stopRouteCues();
+    if (this.muted || !sfx) { this.announcer.stop(); this.stopRouteCues(); }
     if (!this.ctx) return;
     const t = this.t;
     const musicGain = this.muted || this.others ? 0 : music * (this.pausedLoops ? .32 : .92);
@@ -282,7 +284,7 @@ export class AudioEngine {
 
   /* ---------- announcer ---------- */
   say(line, { delay = 0, force = false } = {}) {
-    if (!this.ctx || this.muted || !this.vol.sfx || !VOICE[line]) return;
+    if (!this.ctx || this.muted || !this.vol.sfx || (!VOICE[line] && !scriptFor(line))) return;
     if (!force && this.t - this.lastVoiceT < 1.2) return;
     const when = this.t + delay, request = ++this.voiceRequest, key = 'voice:' + line;
     this.lastVoiceT = when;
@@ -304,8 +306,11 @@ export class AudioEngine {
       source.start(start);
       this.duck(buf.duration + .18, .49, wait);
     };
-    if (this.buffers.has(key)) speak(this.buffers.get(key));
-    else this.load(key).then(speak);
+    const recorded = () => {
+      if (this.buffers.has(key)) speak(this.buffers.get(key));
+      else this.load(key).then(speak);
+    };
+    if (!this.announcer.play(line, delay, this.vol.sfx, recorded)) recorded();
   }
 
   /* ---------- continuous kart loops ---------- */
@@ -606,6 +611,7 @@ export class AudioEngine {
   }
   _pauseMix(paused) {
     this.pausedLoops = paused; this.crowdDuck = paused;
+    if (paused) this.announcer.stop();
     if (paused) this.stopRouteCues();
     if (paused && this.crowd?.gain) this.crowd.gain.gain.setTargetAtTime(0, this.t, .08);
     // Race.frame() stops entirely in the pause menu; fade all ongoing engines and tyres here.

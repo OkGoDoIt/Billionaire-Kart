@@ -45,3 +45,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; col
 /* each layer inside #ui opts in to pointer events itself (menus, touch controls) */
 /* a desktop app hides the mouse pointer while racing, until the mouse moves (src/platform/device.js racingCursor) */
 html.cursor-idle, html.cursor-idle * { cursor: none !important; }
+
+/* Also used on the small, standalone controller page. */
+.language-picker {
+  background: var(--ink); color: var(--paper); border: 2px solid var(--rim);
+  padding: .48em .8em; border-radius: 99px; max-width: 100%;
+  font: 600 16px var(--body); min-height: 44px; cursor: pointer;
+}
+.language-picker:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }

@@ -1,0 +1,49 @@
+/* Compile only the data a player can see. Store builds must never carry the
+   replaced originals, even as lookup keys. Authoring files stay out of releases. */
+import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { languages, validEntry } from '../../src/i18n/index.js';
+
+export function compile(root, out, edition = '', report = false) {
+  const base = join(root, 'i18n'), read = p => JSON.parse(readFileSync(join(base, p), 'utf8'));
+  const source = name => read('sources/' + name + '.json');
+  const store = edition === 'store';
+  const exclude = store ? 'regularOnly' : 'storeOnly';
+  const voice = store ? ['Apple Park!', 'WeWork Memorial!'] : ['Cupertino Circuit!', 'WeWere Memorial!'];
+  const omit = new Set([...source('game-editions')[exclude], ...source('scenery-editions')[exclude], ...voice]);
+  const game = new Set(['game','scenery','voice','pad'].flatMap(source));
+  const all = new Set([...game, ...source('public')]);
+  const dest = join(out, 'i18n/packs');
+  mkdirSync(dest, { recursive: true });
+  for (const tag of Object.keys(languages)) {
+    const folder = join(base, 'locales', tag);
+    if (tag === 'en' || !existsSync(folder)) continue;
+    const messages = Object.create(null), web = Object.create(null);
+    for (const name of readdirSync(folder).sort()) {
+      if (name === 'native.json' || !name.endsWith('.json')) continue;
+      const data = read('locales/' + tag + '/' + name);
+      for (const [key, target] of Object.entries(data)) {
+        if (!validEntry(key, target)) throw Error(tag + '/' + name + ' invalid translation: ' + key);
+        if (omit.has(key) || !all.has(key)) continue;
+        if (Object.hasOwn(web, key) && JSON.stringify(web[key]) !== JSON.stringify(target))
+          throw Error(tag + '/' + name + ' conflicts with another batch: ' + key);
+        web[key] = target;
+        if (game.has(key)) messages[key] = target;
+      }
+    }
+    const save = (path, data) => {
+      const file = JSON.stringify(data);
+      writeFileSync(join(dest, tag + path + '.json'), file);
+      return gzipSync(file).length;
+    };
+    const bytes = save('', messages);
+    if (!store) save('.site', web);
+    if (report) console.log(tag, Object.keys(web).length, 'entries,', bytes, 'gzip bytes for the game');
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  compile(process.cwd(), process.cwd(), '', true);
+}

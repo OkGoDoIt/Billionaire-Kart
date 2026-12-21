@@ -1,0 +1,291 @@
+{
+  ", or {…}": [
+    "src/ui/join.js:150"
+  ],
+  "Add a key for {…}": [
+    "src/ui/menus.js:1403"
+  ],
+  "Beat {…}": [
+    "src/ui/challenge.js:41",
+    "src/ui/challenge.js:43"
+  ],
+  "Best {…}": [
+    "src/ui/menus.js:999"
+  ],
+  "Challenge beaten by {…}": [
+    "src/ui/challenge.js:52",
+    "src/ui/challenge.js:60"
+  ],
+  "Change Player {…} name, {…}": [
+    "src/ui/join.js:86"
+  ],
+  "Controller {…}": [
+    "src/core/input.js:26"
+  ],
+  "Controllers disconnected for {…}": [
+    "src/game/app.js:612"
+  ],
+  "Controllers: {…}": [
+    "src/ui/system-rows.js:34"
+  ],
+  "Drive through a box. {…} to stop the spin early, then again to use the item.": [
+    "src/ui/menus.js:1769"
+  ],
+  "Each player presses a driving key or their controller’s confirm button. Shared keyboard: {…} for Player 1, {…} for Player 2.": [
+    "src/ui/menus.js:785"
+  ],
+  "Ended after race {…} of {…}": [
+    "src/ui/online.js:1970"
+  ],
+  "Flick your {…}": [
+    "src/ui/driving-guide.js:56"
+  ],
+  "Flick your {…} as you leave a ramp to do a trick for a boost.": [
+    "src/ui/menus.js:1066"
+  ],
+  "Flick your {…} at takeoff": [
+    "src/ui/menus.js:1683"
+  ],
+  "Flick {…}": [
+    "src/ui/menus.js:1271"
+  ],
+  "Graphics: {…}, {…}": [
+    "src/ui/system-rows.js:34"
+  ],
+  "Hold {…}": [
+    "src/ui/driving-guide.js:53"
+  ],
+  "It swapped with {…}.": [
+    "src/ui/menus.js:1482"
+  ],
+  "Join room {…}": [
+    "src/ui/install.js:243"
+  ],
+  "Join room {…} in Billionaire Kart": [
+    "src/ui/online.js:1899"
+  ],
+  "Join {…} in Billionaire Kart": [
+    "src/ui/online.js:1899"
+  ],
+  "Lap {…} of {…}": [
+    "src/ui/private.js:201"
+  ],
+  "Lap {…} · {…}": [
+    "src/ui/hud.js:371"
+  ],
+  "Live · {…}": [
+    "src/ui/online.js:1322"
+  ],
+  "Loading {…}…": [
+    "src/game/app.js:997"
+  ],
+  "Moved from {…}.": [
+    "src/core/keyboard.js:60"
+  ],
+  "On a keyboard, {…}.": [
+    "src/ui/join.js:150"
+  ],
+  "Play in {…}": [
+    "src/ui/install.js:240"
+  ],
+  "Player {…}": [
+    "src/game/app.js:609",
+    "src/ui/join.js:242"
+  ],
+  "Press a button for {…}.": [
+    "src/ui/menus.js:1472"
+  ],
+  "Progress to {…}": [
+    "src/ui/online.js:1406",
+    "src/ui/online.js:2415"
+  ],
+  "Public race for two or more. {…}.": [
+    "src/ui/online.js:1424"
+  ],
+  "Race {…} of {…}": [
+    "src/ui/menus.js:682"
+  ],
+  "Results in {…}:{…}": [
+    "src/ui/watch.js:86"
+  ],
+  "Room code {…}": [
+    "src/ui/online.js:1993"
+  ],
+  "Room {…}": [
+    "src/ui/online.js:1489"
+  ],
+  "Scan to drive here{…}.": [
+    "src/ui/join.js:150"
+  ],
+  "Slide {…} thumb": [
+    "src/ui/driving-guide.js:54"
+  ],
+  "Tap a button to identify it. Hold {…} on a row to change it.": [
+    "src/ui/menus.js:1465"
+  ],
+  "Tap anywhere with your {…} thumb": [
+    "src/ui/driving-guide.js:196"
+  ],
+  "Tap {…} or flick up {…}": [
+    "src/ui/driving-guide.js:55"
+  ],
+  "The link keeps room {…}.": [
+    "src/ui/install.js:189"
+  ],
+  "The share upload failed ({…})": [
+    "src/ui/share.js:220"
+  ],
+  "Then open Billionaire Kart from your Home Screen. It goes straight to room {…}.": [
+    "src/ui/install.js:186"
+  ],
+  "Time Trial · {…}": [
+    "src/ui/menus.js:980"
+  ],
+  "Try again shortly or check{…} for an update.": [
+    "src/ui/online.js:1392"
+  ],
+  "Turn your {…} sideways": [
+    "src/ui/driving-guide.js:194"
+  ],
+  "Typical wait · {…}": [
+    "src/ui/online.js:100"
+  ],
+  "Use this {…} as a controller": [
+    "src/ui/menus.js:747"
+  ],
+  "Waiting for {…} to reconnect…": [
+    "src/ui/private.js:198"
+  ],
+  "Whole {…}": [
+    "src/ui/menus.js:174"
+  ],
+  "You got {…} with {…}": [
+    "src/game/session.js:337"
+  ],
+  "You stole {…} from {…}": [
+    "src/game/session.js:338"
+  ],
+  "aria-label=\"Change {…}, {…}\" aria-expanded=\"false\"": [
+    "src/ui/name-picker.js:218"
+  ],
+  "audio: {…} · session {…} · {…} sounds · music {…}": [
+    "src/main.js:129"
+  ],
+  "by {…}": [
+    "src/ui/menus.js:205"
+  ],
+  "motion: {…} · turn {…}/{…} · twist {…}/{…} · jolt {…}/{…} · flicks {…} (last {…})": [
+    "src/main.js:135"
+  ],
+  "or flick up with your {…} thumb": [
+    "src/ui/driving-guide.js:196"
+  ],
+  "press {…} or {…}": [
+    "src/ui/join.js:149"
+  ],
+  "track {…} is not loaded": [
+    "src/content/tracks.js:37"
+  ],
+  "{…} / {…} steer · {…} go · {…} drift · {…} item": [
+    "src/ui/menus.js:777"
+  ],
+  "{…} at the menu": [
+    "src/ui/online.js:107"
+  ],
+  "{…} defaults restored. {…}": [
+    "src/ui/menus.js:1419"
+  ],
+  "{…} go · {…} drift · {…} item": [
+    "src/ui/menus.js:779"
+  ],
+  "{…} got you with {…}": [
+    "src/game/session.js:336"
+  ],
+  "{…} in public lobbies": [
+    "src/ui/online.js:108"
+  ],
+  "{…} is checking the results.": [
+    "src/ui/private.js:199"
+  ],
+  "{…} is now the {…} button.": [
+    "src/ui/menus.js:1481"
+  ],
+  "{…} is racing{…}.": [
+    "src/ui/private.js:203"
+  ],
+  "{…} needs this key. Replace an existing key to swap.": [
+    "src/core/keyboard.js:61"
+  ],
+  "{…} now uses {…}.": [
+    "src/core/keyboard.js:58"
+  ],
+  "{…} of 3 stars": [
+    "src/ui/menus.js:123"
+  ],
+  "{…} of {…} MB": [
+    "src/ui/online.js:1398"
+  ],
+  "{…} of {…} here{…}": [
+    "src/ui/online.js:2106"
+  ],
+  "{…} or {…}": [
+    "src/ui/menus.js:181"
+  ],
+  "{…} racers are waiting. Join them on the grid.": [
+    "src/ui/online.js:1463"
+  ],
+  "{…} racing in public": [
+    "src/ui/online.js:109"
+  ],
+  "{…} short of the challenge": [
+    "src/ui/challenge.js:54",
+    "src/ui/challenge.js:62"
+  ],
+  "{…} uses {…}.{…}": [
+    "src/core/keyboard.js:64"
+  ],
+  "{…} wants to race you": [
+    "src/ui/online.js:1899"
+  ],
+  "{…} will be in the next race.": [
+    "src/ui/join.js:243"
+  ],
+  "{…} {…} racing now.": [
+    "src/ui/online.js:1465"
+  ],
+  "{…} {…} until the vote.": [
+    "src/ui/online.js:2128"
+  ],
+  "{…} · Lap {…}/{…}": [
+    "src/ui/watch.js:42"
+  ],
+  "{…} · Race {…} of {…}": [
+    "src/game/app.js:930",
+    "src/ui/online.js:1316"
+  ],
+  "{…}, and {…}": [
+    "src/game/app.js:611",
+    "src/ui/join.js:242"
+  ],
+  "{…}, {…} key {…}": [
+    "src/ui/menus.js:1402"
+  ],
+  "{…}, {…}, and {…} from your browser.": [
+    "src/ui/bring.js:33"
+  ],
+  "{…}: {…} of 5": [
+    "src/ui/menus.js:857"
+  ],
+  "{…}=; Max-Age=0; Path=/; SameSite=Lax": [
+    "src/ui/install.js:63"
+  ],
+  "{…}={…}; Max-Age={…}; Path=/; SameSite=Lax{…}": [
+    "src/ui/install.js:53"
+  ],
+  "{…}cc · AI racers fill open seats · Your valuation is on the line.": [
+    "src/ui/online.js:2068"
+  ],
+  "{…}’s controller disconnected": [
+    "src/game/app.js:610"
+  ]
+}

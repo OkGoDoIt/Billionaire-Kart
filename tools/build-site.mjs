@@ -38,6 +38,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, relative, dirname, basename, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withDownloads, withMobileQr } from './home-downloads.mjs';
+import { compile as languagePacks } from './i18n/packs.mjs';
 import { raceFingerprint } from '../src/core/version.js';
 
 const { transform } = await import('esbuild').catch(() => { console.error('build-site: esbuild is not installed. Run npm ci first.'); process.exit(1); });
@@ -85,7 +86,7 @@ const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/
 /* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the service
    worker, the association file, alternate portraits, and source maps. Both halves of phone pairing ship in the app. */
 const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'tracks/', 'quiz/', 'privacy/', 'support/', 'download/', 'src/site/', 'assets/site/', 'assets/tracks/og/', '.well-known/', 'editions/'];
-const NOT_IN_APP = p => p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
+const NOT_IN_APP = p => p.endsWith('.site.json') || p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -121,7 +122,7 @@ async function raceFiles() {
 }
 
 /** Read for an edition and never copied to the site. */
-const SOURCES = [...FILES, ...DIRS, ...(EDITION || STAMP && !APP ? ['editions'] : [])];
+const SOURCES = [...FILES, ...DIRS, 'i18n/sources', 'i18n/locales', ...(EDITION || STAMP && !APP ? ['editions'] : [])];
 let from = ROOT, scratch = null;
 if (STAMP || EDITION) {
   scratch = await mkdtemp(join(tmpdir(), 'bk-stamp-'));
@@ -150,6 +151,7 @@ const compact = (code, options) => transform(code, { target: 'esnext', minify: t
 async function assemble(edition) {
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
+  languagePacks(from, OUT, edition ? EDITION : '');
   const wanted = p => !edition || !NOT_IN_APP(p);
   for (const f of FILES.filter(wanted)) await cp(join(from, f), join(OUT, f));
   for (const d of DIRS.filter(d => wanted(d + '/'))) await cp(join(from, d), join(OUT, d), { recursive: true, filter: src => keep(src) && wanted(rel(src)) && wanted(rel(src) + '/') });

@@ -1,0 +1,95 @@
+import { choice, chooseLanguage, languages, locale, loadLanguage, t } from './index.js';
+
+// Keep the original for callers that send menu labels to a paired controller.
+// Translation is text-only. It cannot add markup, touch URLs, or edit input values.
+const originals = new WeakMap();
+const excluded = 'script,style,code,pre,textarea,[translate=no],[contenteditable],.logo-top,.logo-main,.who-name,.who-name+small,.pj-name,.ol-name,.name-line,.qr-big-code,.hud-speed b,.hud-time,.trial-clock-time';
+const attributes = ['aria-label', 'aria-description', 'aria-valuetext', 'placeholder', 'title', 'alt'];
+export function sourceText(node) {
+  if (node.nodeType === 3) {
+    const entry = originals.get(node);
+    return entry && node.data === entry.output ? entry.input : node.data;
+  }
+  return Array.from(node.childNodes, sourceText).join('');
+}
+
+function translated(input) {
+  const text = input.trim();
+  if (!text || !/[a-z]/i.test(text)) return input;
+  const target = t(text.replace(/\s+/g, ' '));
+  return target === text.replace(/\s+/g, ' ') ? input : input.replace(text, () => target);
+}
+
+function localize(node) {
+  if (node.nodeType === 3) {
+    if (node.parentElement?.closest(excluded)) return;
+    const input = node.data;
+    if (originals.get(node)?.output === input) return;
+    const output = translated(input);
+    if (input !== output) {
+      originals.set(node, { input, output });
+      node.data = output;
+    }
+  } else if (node.nodeType === 1 && !node.closest(excluded)) {
+    for (const key of attributes) {
+      const input = node.getAttribute(key);
+      if (!input) continue;
+      const output = translated(input);
+      if (input !== output) node.setAttribute(key, output);
+    }
+    if (node.matches('meta[name=description],meta[name^="twitter:"][name$=":title"],meta[name^="twitter:"][name$=":alt"],meta[name^="twitter:"][name$=":description"],meta[property$=":description"],meta[property$=":title"],meta[property$=":alt"]')) {
+      node.content = translated(node.content);
+    }
+  }
+}
+
+export function translateTree(root) {
+  if (locale === 'en') return;
+  localize(root);
+  if (!root.firstChild) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node =>
+    node.nodeType === 1 && node.matches(excluded) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+  while (walker.nextNode()) localize(walker.currentNode);
+}
+
+export function languagePicker() {
+  const select = document.createElement('select');
+  select.className = 'language-picker';
+  select.translate = false;
+  select.setAttribute('aria-label', t('Language'));
+  for (const [tag, name] of [['auto', t('Automatic')], ...Object.entries(languages)]) {
+    const option = new Option(name, tag, false, tag === choice);
+    option.lang = tag === 'auto' ? locale : tag;
+    option.dir = 'auto';
+    select.add(option);
+  }
+  select.addEventListener('change', () => chooseLanguage(select.value));
+  return select;
+}
+
+let started;
+export function startPage(beforeTraversal) {
+  if (typeof document === 'undefined') return Promise.resolve();
+  return started ??= start(beforeTraversal);
+}
+async function start(beforeTraversal) {
+  await loadLanguage(undefined, { site: !!beforeTraversal });
+  const root = document.documentElement;
+  root.lang = locale;
+  if (locale === 'ar') root.dir = 'rtl';
+  await beforeTraversal?.();
+  document.querySelector('[data-language-picker]')?.append(languagePicker());
+  if (locale === 'en') return;
+  translateTree(root);
+  // Dynamic menus receive fresh text even when a view reuses an existing node.
+  // Don't subscribe to animation styles, class changes, or value changes.
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'childList') {
+        for (const node of record.addedNodes) if (node.isConnected) translateTree(node);
+      } else if (record.target.isConnected) localize(record.target);
+    }
+    observer.takeRecords(); // Ignore our own text and attribute changes.
+  });
+  observer.observe(root, { childList: true, subtree: true, characterData: true, attributeFilter: attributes });
+}

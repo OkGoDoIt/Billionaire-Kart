@@ -67,7 +67,7 @@ export function t(source, args) {
 
 export async function loadLanguage(preference = readChoice(), {
   device = globalThis.BKShell?.languages, browser = globalThis.navigator?.languages || [globalThis.navigator?.language],
-  request = globalThis.fetch, timeout = 3000,
+  request = globalThis.fetch, timeout = 3000, site = false,
 } = {}) {
   choice = preference;
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
@@ -75,7 +75,7 @@ export async function loadLanguage(preference = readChoice(), {
     for (const tag of languageOrder(preference, device, browser)) {
       if (tag === 'en' || controller.signal.aborted) break;
       try {
-        const url = new URL('../../i18n/packs/' + tag + '.json', import.meta.url);
+        const url = new URL('../../i18n/packs/' + tag + (site ? '.site.json' : '.json'), import.meta.url);
         const res = await request(url, { signal: controller.signal, cache: 'no-cache' });
         if (!res.ok) continue;
         const data = await res.json();

@@ -1,0 +1,36 @@
+/* Exact source keys only. Never count an English fallback, near match, or an
+   obsolete message as present. Produce a small next batch for a translator:
+   node tools/i18n/status.mjs es game > /tmp/outstanding.json */
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { languages, validEntry } from '../../src/i18n/index.js';
+import { readCatalogs } from './native.mjs';
+const json = file => JSON.parse(readFileSync(file, 'utf8'));
+const native = readCatalogs();
+const [tag, group] = process.argv.slice(2);
+const groups = ['game','public','scenery','voice','native'];
+const inventory = Object.fromEntries(groups.map(name => [name, json('i18n/sources/' + name + '.json')]));
+const all = new Set(Object.values(inventory).flat());
+const sizes = groups.map(g => g + ' (' + inventory[g].length + ')');
+if (group && !groups.includes(group)) throw Error('Use ' + groups.join(', '));
+if (tag && (!Object.hasOwn(languages,tag) || tag === 'en')) throw Error('Choose a target language');
+if (!group) console.log(['Language', ...sizes, 'stale keys'].join('\t'));
+for (const language of tag ? [tag] : Object.keys(languages).filter(t => t !== 'en')) {
+  const root = 'i18n/locales/' + language;
+  const catalog = Object.create(null);
+  for (const file of existsSync(root) ? readdirSync(root).sort() : []) {
+    if (!file.endsWith('.json') || file === 'native.json') continue;
+    for (const [source, target] of Object.entries(json(root + '/' + file))) {
+      if (!validEntry(source,target)) throw Error(language + ' / ' + file + ': ' + source);
+      catalog[source] = target;
+    }
+  }
+  const missing = groups.map(name => {
+    const pack = name === 'native' ? native[language] || {} : catalog;
+    const todo = inventory[name].filter(key => !Object.hasOwn(pack,key));
+    if (group === name) console.log(JSON.stringify(todo, null, 2));
+    return inventory[name].length - todo.length;
+  });
+  const stale = Object.keys(catalog).filter(key => !all.has(key));
+  if (!group) console.log([language, ...missing, stale.length].join('\t'));
+  if (tag && stale.length) console.error('Review obsolete keys: ' + stale.join(' | '));
+}

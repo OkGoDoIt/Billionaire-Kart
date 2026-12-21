@@ -1,3 +1,5 @@
+import { choice, chooseLanguage, locale, languages, t as translate } from '../i18n/index.js';
+import { translateTree } from '../i18n/dom.js';
 import { HANDLING } from '../core/steering.js';
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
    with keyboard, controller, mouse, or touch through one spatial focus system. */
@@ -297,6 +299,7 @@ export class Menus {
     if (spec.name === 'pause' || spec.name === 'results') this.app.savePlayers();
     const def = this['s_' + spec.name](spec.params || {});
     def.spec = spec; def.el.classList.add('menu-screen', 'screen-' + spec.name);
+    translateTree(def.el);
     this.layer.appendChild(def.el); this.screen = def; this.focusEl = null;
     this.app.online?.near?.mountRequests(def);
     this._scrollHint(def);
@@ -547,8 +550,9 @@ export class Menus {
     const card = h('div', { class: 'challenge', hidden: true }), press = h('div', { class: 'press' });
     const label = () => {
       // the words follow what the player holds: a touch screen in hand says Tap, a controller, a remote, or keys say Press
-      const room = roomNow(), touch = primaryInput() === 'touch', tap = touch ? 'Tap' : 'Press any button';
-      press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : touch ? 'Tap to start' : 'Press any button';
+      const room = roomNow(), touch = primaryInput() === 'touch';
+      press.textContent = room ? touch ? translate('Tap to join room {room}', { room }) : translate('Press any button to join room {room}', { room })
+        : challenge ? touch ? 'Tap to race' : 'Press any button to race' : touch ? 'Tap to start' : 'Press any button';
     };
     const asked = A.challengeAsk;
     asked?.then(c => {
@@ -824,7 +828,7 @@ export class Menus {
       return { el, show: r => el.prepend(entries.get(r.id)) };
     };
     const headingText = field(r => h('div', { class: 'r-head' }, h('h2', { class: r.name.length > 9 ? 'r-long' : '' }, r.name), h('div', { class: 'r-title' }, r.title)));
-    const quote = field(r => h('p', { class: 'r-quote' }, `“${r.quote}”`));
+    const quote = field(r => h('p', { class: 'r-quote' }, `“${translate(r.quote)}”`));
     const bio = field(r => h('p', { class: 'r-bio' }, r.bio));
     const special = field(r => h('p', { class: 'r-special', hidden: !r.special },
       r.special && [h('b', {}, r.special.name), ' ', r.special.text]));
@@ -845,7 +849,7 @@ export class Menus {
       else if (flow.challenge) A.startChallenge(); else if (flow.track) A.startSingle(flow.track); else this.open('setup');
     };
     // Looking and choosing are separate: a tile shows the racer, the button under the card picks them.
-    const goLabel = field(r => h('span', { class: r.name.length > 9 ? 'r-long' : '' }, `Choose ${r.name}`), 'span');
+    const goLabel = field(r => h('span', { class: r.name.length > 9 ? 'r-long' : '' }, translate('Choose {racer}', { racer: r.name })), 'span');
     const go = this.btn(goLabel.el, () => choose(current), { cls: 'go r-go' });
     const show = r => {
       current = r; kart.src = `assets/ui/kart-${r.id}.webp`;
@@ -868,7 +872,7 @@ export class Menus {
         h('img', { src: r.portrait, alt: '', draggable: 'false', style: `clip-path:url(#r-clip-${r.id})` }), h('span', { class: r.name.length > 9 ? 'r-long' : '' }, r.name), taken.includes(r.id) && chip(r.id));
       t.addEventListener('menufocus', () => show(r)); tiles.set(r.id, t); return t;
     }));
-    const head = heading || n < 2 ? this.header(heading || 'Pick your racer', identity || undefined) : this.header(`Player ${player + 1}`, 'Pick your racer');
+    const head = heading || n < 2 ? this.header(heading || 'Pick your racer', identity || undefined) : this.header(translate('Player {number}', { number: player + 1 }), 'Pick your racer');
     if (!heading && n > 1 && !privateRoom(A) && !A.input.phones?.nameOf(flow.devices?.[player])) {
       head.append(h('button', { class: 'chip seat-edit', 'data-command': 'localName', 'data-f': true, onclick: () => {
         this.screen.spec.params.current = current.id;
@@ -1192,6 +1196,15 @@ export class Menus {
   /* ---------- options ---------- */
   s_tv(params) { return tvGuide(this, params); }
 
+  s_language() {
+    const options = [['auto', translate('Automatic')], ...Object.entries(languages)];
+    const rows = options.map(([tag, name]) => h('button', { class: 'opt', 'data-f': true, 'data-default': tag === choice,
+      'aria-pressed': String(tag === choice), translate: 'no', lang: tag === 'auto' ? locale : tag, dir: 'auto',
+      onclick: () => tag === choice ? this.back() : chooseLanguage(tag) },
+      h('span', {}, name), tag === choice && h('b', {}, '✓')));
+    return { el: h('div', {}, this.header('Language'), h('div', { class: 'panel language-list' }, rows)) };
+  }
+
   s_options() {
     const A = this.app, S = A.save.settings;
     const stepper = (label, key, fmt, step = 0.1, min = 0, max = 1) => {
@@ -1309,7 +1322,7 @@ export class Menus {
           touch && cycle('Automatic accelerate', 'autoGo', onoff),
           touch && (!guided || A.input.tilt.available) && cycle('Tilt to steer', 'tilt', onoff),
           touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
-        group('info', 'Game', newVersionRow(A, offs), installRow(), store && statsRow(),
+        group('info', 'Game', !session && !A.online?.room && door('Language', languages[locale], 'language'), newVersionRow(A, offs), installRow(), store && statsRow(),
           // Only where there is something to delete, and not from a race's pause menu.
           erase,
           P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support'), detailsRow(A)))));

@@ -2,6 +2,7 @@
    random from its bucket. {name} is the racer, {track} the course, {place} an ordinal like "4th", {n} the field
    size, {cup} the cup, {delta} a Time Trial gap. Jokes are about startup and boardroom tropes, never claims about
    the real people. Keep each line under about 70 characters so it fits three lines on the card. */
+import { locale, t } from '../i18n/index.js';
 import { ordinal } from '../core/util.js';
 
 export const HEADLINES = {
@@ -117,7 +118,7 @@ export const HEADLINES = {
 export function headline(bucket, vars, rng = Math.random) {
   const list = HEADLINES[bucket] || HEADLINES.mid;
   const line = list[Math.floor(rng() * list.length) % list.length];
-  return line.replace(/\{(\w+)\}/g, (_, k) => k === 'place' ? ordinal(vars.place) : String(vars[k] ?? ''));
+  return t(line, { ...vars, place: locale === 'en' ? ordinal(vars.place) : vars.place });
 }
 
 /** Which bucket a finish belongs to. */

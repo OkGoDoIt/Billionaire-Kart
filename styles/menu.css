@@ -861,3 +861,20 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
   .steering-grid, .steering-ask { grid-column: 1 / -1; }
   .steering-picker .btn { min-width: 0; padding-inline: 1em; }
 }
+
+/* A regular Options panel with the same focus order for touch, keys, and gamepads. */
+.language-list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
+  align-content: start; align-self: center; width: min(100%, 54em);
+  min-height: 0; overflow-y: auto; padding: max(14px, var(--u) * 2);
+  gap: max(8px, var(--u)); scroll-padding: 1em;
+}
+.language-list .opt { font-family: var(--body); text-align: start; }
+.language-list .opt[aria-pressed=true] { color: var(--gold); }
+:root:lang(ar) :is(.tc, .hud, .logo, .map, .pad-picture, .code, .players-code) { direction: ltr; }
+:root:lang(ar) :is(.hud-banner, .hud-feed, .hud-talk, .hud-item-info) { direction: rtl; }
+:root:is(:lang(ar),:lang(hi),:lang(th),:lang(ru),:lang(uk),:lang(zh),:lang(ja),:lang(ko)) {
+  --body: system-ui, sans-serif;
+  --display: system-ui, sans-serif;
+}
+:root:not(:lang(en)) .logo :is(.logo-top, .logo-main) { font-family: "Luckiest Guy", "Arial Black", system-ui, sans-serif; }

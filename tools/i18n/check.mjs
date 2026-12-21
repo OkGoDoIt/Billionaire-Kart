@@ -1,0 +1,86 @@
+/* Broad functional checks for the preference chain, malformed downloads, pack
+   isolation, substitutions, cross-locale game identity, and spoken cue fallback. */
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { compile } from './packs.mjs';
+import { loadLanguage, languages, languageOrder, locale, matchLanguage, t, validEntry } from '../../src/i18n/index.js';
+import { Announcer, scriptFor } from '../../src/audio/announcer.js';
+import { VOICE } from '../../src/content/audio-manifest.js';
+import { TRACKS } from '../../src/content/tracks.js';
+import { ITEMS } from '../../src/race/items.js';
+import { RACERS } from '../../src/content/racers.js';
+
+assert.deepEqual(languageOrder('auto', ['fr-CA','es-MX'], ['de','en-US','fr']), ['fr','es','de','en']);
+assert.deepEqual(languageOrder('auto', [], ['xx','en-GB','es']), ['en','es']);
+assert.deepEqual(languageOrder('en', ['es'], ['fr']), ['en']);
+for (const [key, tag] of Object.entries({zh:'zh-Hans', 'zh-TW':'zh-Hant', 'zh-HK':'zh-Hant', 'zh-MO':'zh-Hant',
+  'zh-Hans-TW':'zh-Hans', 'zh-Hant-CN':'zh-Hant', 'pt_PT':'pt-BR', 'es-419':'es', 'in-ID':'id', 'th-TH-u-nu-thai':'th'})) assert.equal(matchLanguage(key), tag);
+for (const bad of ['../../foo','constructor', {}, null, 'x-fake']) assert.equal(matchLanguage(bad), undefined);
+assert.equal(validEntry('Join {room}', 'Rejoindre {name}'), false);
+assert.equal(validEntry('Join {room}', 'Rejoindre {room} {room}'), false);
+assert.equal(validEntry('Join {room}', { few: '{room}' }), false);
+const res = data => ({ ok:true, json:async () => data });
+const tried = [];
+const request = async url => {
+  tried.push(url.pathname.split('/').at(-1));
+  if (tried.length === 1) throw Error('offline');
+  if (tried.length === 2) return res([]);
+  return res({ 'Join {room}':'Играть в {room}', 'Bad {key}':'No slot',
+    '{count} players': { one: '{count} игрок', few: '{count} игрока', many: '{count} игроков', other:'{count} игрока' } });
+};
+await loadLanguage('auto', { device:['zh-HK','fi','de'], browser:['ru','fr'], request });
+assert.deepEqual(tried, ['zh-Hant.json','de.json','ru.json']);
+assert.equal(t('Join {room}',{room:'$&{foo}'}), 'Играть в $&{foo}');
+assert.equal(t('Bad {key}', { key:'test' }), 'Bad test');
+for (const [count, word] of [[1,'игрок'], [3,'игрока'], [11,'игроков'], [21,'игрок']]) assert.equal(t('{count} players',{count}), count + ' ' + word);
+await loadLanguage('es', { request:async () => ({ ok:false }) });
+assert.equal(locale, 'en');
+assert.equal(t('Join {room}', {room:'Dave'}), 'Join Dave');
+await loadLanguage('es', { timeout:10, request:(_, {signal}) => new Promise((resolve,reject) => signal.addEventListener('abort',reject)) });
+assert.equal(locale, 'en');
+
+const folder = mkdtempSync(join(tmpdir(), 'bk-i18n-'));
+const json = p => JSON.parse(readFileSync(p));
+try {
+  const state = () => JSON.stringify([RACERS,TRACKS,ITEMS]);
+  const original = state();
+  for (const edition of ['', 'store']) {
+    const root = join(folder, edition || 'web');
+    compile('.', root, edition);
+    for (const tag of Object.keys(languages)) {
+      if (tag === 'en') continue;
+      const pack = json(join(root,'i18n/packs',tag + '.json'));
+      assert.equal(await loadLanguage(tag,{request:async () => res(pack)}), tag);
+      for (const key of ['Language','Options','Quick Race','Tap to start','WRONG WAY']) assert.ok(pack[key], tag + ': ' + key);
+      const present = edition ? ['WeWere Memorial','Cupertino Circuit'] : ['WeWork Memorial','Apple Park'];
+      const absent = edition ? ['WeWork Memorial','Apple Park'] : ['WeWere Memorial','Cupertino Circuit'];
+      for (const key of present) assert.ok(pack[key] && pack[key + '!'], tag + ': ' + key);
+      for (const key of absent) assert.ok(!pack[key] && !pack[key + '!'] && !pack[key.toUpperCase()], tag + ': ' + key);
+      for (const id of Object.keys(VOICE)) {
+        const source = scriptFor(id);
+        if (!edition || id !== 'track_wework-memorial') assert.ok(pack[source], tag + ': ' + id);
+      }
+      assert.equal(state(),original);
+    }
+  }
+  const announcer = new Announcer();
+  const spoken = [];
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  const voices = [{ lang: 'ar-SA', localService: false }];
+  globalThis.speechSynthesis = { getVoices: () => voices, speak: u => spoken.push(u), cancel() {} };
+  assert.equal(announcer.play('go',0,.7,assert.fail),false);
+  voices.push({ lang: 'ar-SA', localService:true });
+  let fallback = 0;
+  assert.equal(announcer.play('go',0,.7,() => ++fallback), true);
+  assert.equal(spoken[0].text,t('Go!'));
+  assert.equal(spoken[0].voice,voices[1]);
+  spoken[0].onerror();
+  assert.equal(fallback,1);
+  announcer.play('go',.01,.7,assert.fail);
+  announcer.stop();
+  await new Promise(resolve => setTimeout(resolve,30));
+  assert.equal(spoken.length,1);
+} finally { rmSync(folder,{recursive:true,force:true}); }
+console.log('i18n: detection, overrides, fallbacks, plural rules, game data, and announcer OK across both editions');

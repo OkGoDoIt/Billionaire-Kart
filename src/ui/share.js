@@ -12,6 +12,7 @@
    if the server goes away. Save picture (savePrepared) is a separate action.
    result: { racer, rank, fieldSize, track: {id, name}, time, estimated, stats, cc, mode: 'race'|'gp'|'trial'|'cup',
              trial: 'best'|'first'|'slower'|'matched', delta, cup, points } */
+import { t, locale } from '../i18n/index.js';
 import { coded } from '../core/links.js';
 import { HEADLINES, headline, bucketFor } from '../content/snark.js';
 import { fmtTime, ordinal } from '../core/util.js';
@@ -36,13 +37,16 @@ const loadImage = src => new Promise(res => { if (!src) return res(null); const 
 function fitLines(ctx, text, font, maxW, maxLines, size, min) {
   for (let s = size; s >= min; s -= 2) {
     ctx.font = font(s);
-    const words = text.split(' '), lines = [];
+    const words = typeof Intl.Segmenter === 'function' && ['zh-Hans','zh-Hant','ja','th'].includes(locale)
+      ? Array.from(new Intl.Segmenter(locale, { granularity: 'word' }).segment(text), w => w.segment)
+      : text.split(/(?<= )/);
+    const lines = [];
     let line = '';
     for (const w of words) {
-      const next = line ? line + ' ' + w : w;
-      if (ctx.measureText(next).width <= maxW || !line) line = next; else { lines.push(line); line = w; }
+      const next = (line + w).trimStart();
+      if (ctx.measureText(next.trimEnd()).width <= maxW || !line) line = next; else { lines.push(line.trimEnd()); line = w; }
     }
-    lines.push(line);
+    lines.push(line.trimEnd());
     if (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= maxW)) return { size: s, lines };
   }
   ctx.font = font(min);
@@ -67,23 +71,23 @@ function stroked(ctx, text, x, y, fill, stroke = INK, width = 0.14) {
   ctx.fillStyle = fill; ctx.fillText(text, x, y);
 }
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const points = count => t(count === 1 ? '{count} point' : '{count} points', { count });
 
 /** The preview's title: the challenge, in the sharer's voice. */
 export function challengeTitle(r) {
-  if (r.mode === 'cup') return `Beat my ${plural(r.points, 'point', 'points')} in the ${r.cup.name}`;
-  if (r.estimated) return `Can you finish ${r.track.name}?`;
-  return `Beat my ${fmtTime(r.time)} on ${r.track.name}`;
+  if (r.mode === 'cup') return t('Beat my {points} in the {cup}', { points: points(r.points), cup: t(r.cup.name) });
+  if (r.estimated) return t('Can you finish {track}?', { track: t(r.track.name) });
+  return t('Beat my {time} on {track}', { time: fmtTime(r.time), track: t(r.track.name) });
 }
 
 /** Choose the words for a result. Exported for the review sheet and tests. */
 export function cardWords(r, rng = Math.random) {
-  const vars = { name: r.racer.name, track: r.track?.name || '', place: r.rank, n: r.fieldSize, cup: r.cup?.name || '', delta: r.delta || '' };
+  const vars = { name: r.racer.name, track: t(r.track?.name) || '', place: r.rank, n: r.fieldSize, cup: t(r.cup?.name) || '', delta: r.delta || '' };
   const bucket = bucketFor({ mode: r.mode, rank: r.rank, fieldSize: r.fieldSize, estimated: r.estimated, trial: r.trial });
   const head = headline(bucket, vars, rng);
-  const quote = r.mode === 'trial' ? null : r.rank === 1 ? r.racer.barks?.win : r.racer.barks?.lose;
-  const where = r.mode === 'cup' ? r.cup?.name : r.track?.name;
-  const timeBit = r.mode === 'cup' ? plural(r.points, 'point', 'points') : r.estimated ? 'Did not finish' : fmtTime(r.time);
+  const quote = r.mode === 'trial' ? null : t(r.rank === 1 ? r.racer.barks?.win : r.racer.barks?.lose);
+  const where = r.mode === 'cup' ? vars.cup : vars.track;
+  const timeBit = r.mode === 'cup' ? points(r.points) : r.estimated ? t('Did not finish') : fmtTime(r.time);
   const facts = [where, timeBit, r.cc ? `${r.cc}cc` : null].filter(Boolean).join('  ·  ');
   return { bucket, head, quote, facts, title: challengeTitle(r) };
 }
@@ -133,11 +137,11 @@ export async function drawCard(r, words = cardWords(r)) {
   const L = 60, colW = px - L - 40;
   ctx.save(); ctx.translate(L, 34); ctx.rotate(-0.06); ctx.textBaseline = 'top';
   if (r.mode === 'trial') {
-    ctx.font = `150px ${DISPLAY}`; stroked(ctx, r.trial === 'best' ? 'RECORD' : 'TIME', 0, 0, r.trial === 'best' ? GOLD : '#fff', INK, 0.07);
+    ctx.font = `150px ${DISPLAY}`; stroked(ctx, t(r.trial === 'best' ? 'RECORD' : 'TIME'), 0, 0, r.trial === 'best' ? GOLD : '#fff', INK, 0.07);
   } else {
-    const ord = r.estimated ? 'DNF' : String(r.rank);
+    const ord = r.estimated ? t('DNF') : String(r.rank);
     ctx.font = `210px ${DISPLAY}`; stroked(ctx, ord, 0, 0, PLACE_COLOR[r.rank] || '#fff', INK, 0.06);
-    if (!r.estimated) { const w = ctx.measureText(ord).width; ctx.font = `92px ${DISPLAY}`; stroked(ctx, ordinal(r.rank).slice(String(r.rank).length).toUpperCase(), w + 8, 18, PLACE_COLOR[r.rank] || '#fff', INK, 0.08); }
+    if (!r.estimated && locale === 'en') { const w = ctx.measureText(ord).width; ctx.font = `92px ${DISPLAY}`; stroked(ctx, ordinal(r.rank).slice(String(r.rank).length).toUpperCase(), w + 8, 18, PLACE_COLOR[r.rank] || '#fff', INK, 0.08); }
   }
   ctx.restore();
 
@@ -161,7 +165,7 @@ export async function drawCard(r, words = cardWords(r)) {
   [['K', GOLD], ['A', HOT], ['R', SKY], ['T', MINT]].forEach(([c, col]) => { stroked(ctx, c, kx, 18, col, INK, 0.1); kx += ctx.measureText(c).width + 1; });
   ctx.restore();
   ctx.font = `600 22px ${BODY}`; ctx.fillStyle = 'rgba(255,253,245,0.88)'; ctx.textBaseline = 'middle';
-  ctx.fillText(P.edition === 'store' ? 'Beat that' : `Beat that at ${shortAddress()}`, L + 150, fy + 34);   // the App Store's edition does not send players to the website's game
+  ctx.fillText(P.edition === 'store' ? t('Beat that') : t('Beat that at {url}', { url: shortAddress() }), L + 150, fy + 34);   // the App Store's edition does not send players to the website's game
   return { canvas: cv, words };
 }
 

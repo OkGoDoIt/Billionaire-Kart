@@ -7,6 +7,7 @@
      ?go=<place> (src/platform/go.js), ?race=<track>, ?racer=<id>, ?get=app are the links into the game from the website and the apps
      ?race=<track>&quick=1 starts a guided web race at the lights, optionally as &racer=<id>
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
+import { startPage } from './i18n/dom.js';
 import * as THREE from 'three';
 import { App, FEATURED_TRACKS } from './game/app.js';
 import { quickGrid } from './game/guide-race.js';
@@ -81,6 +82,7 @@ const firstTrack = quick ? race.id : q.get('track') || (toTitle && FEATURED_TRAC
 const rng = makeRng(Date.now() & 0xffff);
 const firstGrid = quick ? quickGrid(race.id, rng, racer?.id) : toTitle ? rng.shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
+  startPage(),
   document.fonts.load('40px "Luckiest Guy"').catch(() => {}),
   document.fonts.load('600 20px "Fredoka"').catch(() => {}),
   preloadFaces(firstGrid),

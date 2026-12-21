@@ -1,6 +1,7 @@
 /* In-race HUD for one player. Lives in the four corners (item top-left, coins and
    lap bottom-left, rank bottom-right, minimap right) and keeps the centre clear.
    Sized in container units so it scales to split-screen panes. */
+import { t as translate, locale } from '../i18n/index.js';
 import { ITEMS } from '../race/items.js';
 import { TUNE } from '../race/kart.js';
 import { CAP_COUNTDOWN } from '../race/race.js';
@@ -244,7 +245,7 @@ export class Hud {
   /** Kart events the HUD reacts to. */
   onKartEvent(e) {
     switch (e.type) {
-      case 'lap': if (e.data > 1 && e.data <= this.race.laps) { if (e.data === this.race.laps) this.banner('FINAL LAP!', 'final', 2200, 3); else this.banner(`LAP ${e.data}`, 'lap', 1300, 2); } break;
+      case 'lap': if (e.data > 1 && e.data <= this.race.laps) { if (e.data === this.race.laps) this.banner('FINAL LAP!', 'final', 2200, 3); else this.banner(translate('LAP {lap}', { lap: e.data }), 'lap', 1300, 2); } break;
       case 'finish': {
         // Online a close finish can still change order until the server sends results.
         const win = !this.race.net && e.data === 1 && this.race.mode !== 'timetrial';
@@ -315,7 +316,7 @@ export class Hud {
       if (!$.rank.hidden) $.rank.hidden = true;
     } else if (k.rank !== this.lastRank) {
       const up = this.lastRank && k.rank < this.lastRank, down = this.lastRank && k.rank > this.lastRank;
-      this.lastRank = k.rank; $.rankN.textContent = k.rank; $.rankS.textContent = ordinalSuffix(k.rank);
+      this.lastRank = k.rank; $.rankN.textContent = k.rank; $.rankS.textContent = locale === 'en' ? ordinalSuffix(k.rank) : '';
       $.rank.dataset.r = Math.min(k.rank, 4);
       // passing someone bounces the number up with a flash; being passed knocks it down and back
       $.rank.classList.remove('pop', 'up', 'down'); void $.rank.offsetWidth; $.rank.classList.add(up ? 'up' : down ? 'down' : 'pop');

@@ -1,0 +1,76 @@
+/* Local integration test. Temporary Playwright contexts only. */
+import { chromium } from 'playwright';
+import { takeSlot } from '../slot.mjs';
+import { createServer } from 'node:http';
+import { resolve, extname, join, sep } from 'node:path';
+import { readFile, mkdir } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+await takeSlot('language check');
+const before = process.argv.includes('--before'), root = resolve(process.argv[2] || '.');
+const shots = process.env.BK_I18N_SHOTS;
+if (shots) await mkdir(shots, { recursive: true });
+const mime = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.css':'text/css', '.webp':'image/webp', '.woff2':'font/woff2', '.png':'image/png', '.mp3':'audio/mpeg', '.mp4':'video/mp4', '.svg':'image/svg+xml' };
+const server = createServer(async (req, res) => {
+  let path = new URL(req.url, 'http://localhost').pathname;
+  if (path === '/') path = '/home.html';
+  if (path === '/play') path = '/index.html';
+  const file = join(root, path);
+  try {
+    if (!file.startsWith(root + sep)) throw Error();
+    const body = await readFile(file);
+    res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'Cache-Control':'no-cache' });
+    res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const origin = 'http://127.0.0.1:' + server.address().port;
+let browser;
+try {
+  browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  for (const [kind,width,height,touch] of [['desktop',1280,720,false], ['phone',390,844,true], ['tablet',1024,768,true]]) {
+    const context = await browser.newContext({ viewport:{width,height}, hasTouch:touch, isMobile:touch, locale:'es-MX', serviceWorkers:'block', reducedMotion:'reduce' });
+    const page = await context.newPage(), errors = [], packs = [];
+    page.setDefaultTimeout(15000);
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('request', r => { if (r.url().includes('/i18n/packs/')) packs.push(r.url()); });
+    const click = loc => touch ? loc.tap() : loc.click();
+    async function shot(name) {
+      await page.evaluate(() => document.fonts.ready);
+      if (shots) await page.screenshot({ path: join(shots, [before ? 'before' : 'after',kind,name].join('-') + '.png') });
+    }
+    try {
+      await page.goto(origin + '/');
+      await page.locator(before ? '.hero' : 'html[lang=es] .hero').waitFor();
+      if (!before) assert.equal(await page.locator('.hero .play').first().evaluate(el => el.firstChild.data), 'Jugar ahora');
+      await shot('site');
+      await page.goto(origin + '/play');
+      await page.locator('#boot').waitFor({state:'hidden'});
+      const title = page.locator('.screen-title');
+      if (await title.isVisible()) await click(title.locator('.press'));
+      await page.locator('.main-nav').waitFor();
+      console.log(kind, await page.locator('.main-nav').innerText());
+      await shot('menu');
+      await click(page.getByText(before ? 'Options' : 'Opciones', { exact:true }).first());
+      await page.locator('.screen-options').waitFor();
+      await shot('options');
+      if (before) continue;
+      assert.ok(packs.every(url => /\/es(\.site)?\.json$/.test(url)), 'only Spanish should load');
+      await click(page.getByText('Idioma',{exact:true}).first());
+      await page.locator('.language-list').waitFor();
+      await shot('language');
+      await click(page.locator('.language-list [lang=en]'));
+      await page.waitForFunction(() => localStorage.getItem('bk-language') === 'en');
+      await page.waitForLoadState('load');
+      await page.locator('html[lang=en] .screen-title,html[lang=en] .main-nav').first().waitFor();
+      await page.goto(origin + '/');
+      await page.locator('.language-picker').first().waitFor();
+      assert.equal(await page.locator('.language-picker').first().inputValue(), 'en');
+      await page.locator('.language-picker').first().selectOption('auto');
+      await page.locator('html[lang=es] .language-picker').first().waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('bk-language')), null);
+      assert.deepEqual([...new Set(errors)], []);
+    } finally { if (errors.length) console.log(errors.slice(0,5)); await context.close(); }
+  }
+} finally { await browser?.close(); server.close(); }

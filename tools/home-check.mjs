@@ -643,6 +643,32 @@ try {
     }
   } finally { await rm(site, { recursive: true, force: true }); }
 
+  // Follow the real Steam Deck link. A browser install offer is single-use,
+  // and a decline must leave the steps and the game available.
+  {
+    const { ctx, page, errors } = await open('/', { ua: 'X11; Linux Steam Deck', touch: true, calm: true });
+    const link = page.locator('.hero .ways [data-store=steam]');
+    if (await link.count()) {
+      await link.tap();
+      await page.waitForURL(base + '/download/steam/');
+      await page.evaluate(() => {
+        window.prompts = 0;
+        dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+          prompt() { window.prompts++; }, userChoice: Promise.resolve({ outcome: 'dismissed' })
+        }));
+      });
+      await page.tap('#primary');
+      await page.waitForSelector('#guide[open]');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#guide[open]');
+      ok(await page.evaluate(() => window.prompts === 1 &&
+        document.querySelector('.actions > :first-child').href === 'https://billionaire-kart.okgodoit.com/play') &&
+        !errors.length, 'Steam Deck offers browser play and falls back to the guide after one install prompt');
+    }
+    await ctx.close();
+  }
+
   // Stand in for each platform owner's page even before the guide is public.
   // Decode the rendered code, including the browser's scaling and quiet zone.
   for (const id of ['ios', 'android']) {

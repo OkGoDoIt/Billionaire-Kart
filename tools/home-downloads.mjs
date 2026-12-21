@@ -10,7 +10,7 @@ const guides = [
   { id: 'ios', name: 'iPhone and iPad', hint: 'iOS and iPadOS', sub: 'Installation options' },
   { id: 'android', name: 'Android', hint: 'Phones and tablets', color: '#5af392', sub: 'Installation options' },
   { id: 'linux', name: 'Linux', hint: 'Install the web app', color: '#ffcf48', action: 'Install on', sub: 'Web app' },
-  { id: 'steam', name: 'Steam Deck', hint: 'Gaming Mode shortcut', color: '#53e6e4', sub: 'Set up a shortcut', action: 'Play on' },
+  { id: 'steam', name: 'Steam Deck', hint: 'Play in Chrome', color: '#53e6e4', sub: 'Install the web app', action: 'Play on' },
   { id: 'tv', name: 'TV', hint: 'AirPlay or Google Cast', color: '#ff7190', sub: 'Connect your screen', action: 'Play on' },
 ];
 

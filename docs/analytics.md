@@ -157,7 +157,15 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 - The address holds the whole state (`?days=30&track=davos&device=phone&by=racer&sort=quit`), so a view can be bookmarked.
 - All ranges roll up to the request time, including a full 365 days for the year. Each comparison covers the immediately preceding range of equal length. Visit counts and durations belong to the period in which a visit started. Races belong to the period in which they started. Events use their own timestamps. A quit rate is called out at 20% once a track has 20 races (`AnalyticsModel`).
 
-The page has eleven sections, each looking at the same slice (the address's `view`):
+Analytics opens with compact controls. A comparison stays open as you move between gameplay reports until you close it or select one of its rows, columns, or cells.
+
+**Add filter** offers the values seen in this period within the other filters. Visit choices include website arrivals even if nobody opened the game. **Compare by** puts two dimensions side by side. For example, [compare finish rates by track and route for people who used TestFlight](https://billionaire-kart.okgodoit.com/admin/analytics?tester=yes&rows=track&cols=via&measure=finish). Select a cell to apply both filters or a heading to apply one. The same selection follows you across the gameplay reports and into the events CSV.
+
+To see who comes back, [compare week first seen with visit week](https://billionaire-kart.okgodoit.com/admin/analytics?rows=firstweek&cols=week&measure=people). Weeks start on Monday in UTC. **First arrival** and **First campaign** keep the original visit’s referral channel and campaign when someone returns another way.
+
+People and game visits count once per cell. A person can appear in several cells. Choosing a race dimension counts the people and visits with a matching start in the period. Both race dimensions must match the same race. Rates show the number finished or quit out of all starts. A dash means there was no matching activity. Large comparisons show up to 20 rows and 10 columns, ranked by activity. Narrow the selection to see a smaller group.
+
+The eleven gameplay sections share a slice. [TestFlight](#testflight) shows Apple’s totals separately.
 
 | Section | Answers |
 |---|---|
@@ -317,6 +325,16 @@ All three are settings in `/admin/settings` under Analytics: how long visits are
 - Each app tester counts once, including people in multiple groups. Exclude internal-only and revoked testers. Reserve room for pending invitations, including assigned testers waiting for an invitation.
 - [Apple’s limit](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers) is 10,000 external testers shared by iOS and macOS. Available spots use the tighter of the app cap and the Friends public link limit. Link counts use current group members with the public link invitation type. Apple’s separate 30-day acceptance report can differ.
 - Overview warns at 10% remaining, when the link is disabled, or after six hours without an update. Check the group in App Store Connect before removing a full link from any listings. The collector never changes the link.
+
+### Exploring game activity
+
+The TestFlight tab links to three views of the game’s own records.
+
+- [First seen via TestFlight](https://billionaire-kart.okgodoit.com/admin/analytics?view=people&firstvia=testflight) follows people whose earliest recorded visit was through TestFlight. An earlier website arrival counts even if they never opened the game on it.
+- [Everyone who used TestFlight](https://billionaire-kart.okgodoit.com/admin/analytics?view=people&tester=yes) includes all their matching activity, even on other devices or before their first TestFlight visit. Each period looks back through recorded history up to its end.
+- [TestFlight visits only](https://billionaire-kart.okgodoit.com/admin/analytics?via=testflight) counts activity on visits that reported TestFlight.
+
+The iPhone and iPad apps can report `hw.installer=testflight`. Apple builds without that signal, including the current Mac app, appear as **Apple app (source unknown)**. The older **App from** filter still groups both under Apple. These reports use the game’s existing person links and exclude automated activity. They cannot match an Apple tester to a player, distinguish internal and external testers, or see play with diagnostics off.
 
 ### Hourly checks
 

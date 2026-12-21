@@ -467,7 +467,7 @@ public sealed partial class Slice
 
     /// <summary>The apps by kind (k), where they came from (k2), and version (k3): n visits, a people, b median milliseconds the app took to open.</summary>
     public Task<List<Cut>> AppVersions(KartDb db) => Cuts(db, $"""
-        SELECT v.context->>'app' AS k, coalesce(v.context->>'app_store', '') AS k2, left(coalesce(v.context->>'app_version', ''), 20) AS k3, count(*) AS n, count(DISTINCT v.person_id) AS a,
+        SELECT v.context->>'app' AS k, {Dimension.ByKey["via"].Sql} AS k2, {Dimension.ByKey["appversion"].Sql} AS k3, count(*) AS n, count(DISTINCT v.person_id) AS a,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY analytics_num(v.context#>'{Braces("hw,launchMs")}')) AS b
         FROM analytics_visits v WHERE {VisitWhere} AND v.context->>'app' <> '' GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 20
         """);

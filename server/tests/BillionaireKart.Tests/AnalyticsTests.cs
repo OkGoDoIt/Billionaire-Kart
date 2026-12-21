@@ -546,6 +546,76 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task TestFlight_visits_people_and_first_source_filter_the_same_reports_and_comparisons()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds();
+        string campaign = Guid.NewGuid().ToString("N");
+        async Task<Guid> Visit(Guid visitor, int minutes, string? native = null, bool beta = false, bool robot = false)
+        {
+            long started = sent - minutes * 60_000;
+            var v = new
+            {
+                visitor, visit = Guid.NewGuid(), started, utm_campaign = campaign, webdriver = robot,
+                device = native == "ipados" ? "tablet" : "phone", app = native, app_store = native == null ? null : "appstore",
+                browser = native == null ? "safari" : "app", hw = new { installer = beta ? "testflight" : null },
+            };
+            object[] e =
+            [
+                new { s = 1, n = "race_start", t = started + 1, p = new { race = 1, track = "davos", mode = "race" } },
+                new { s = 2, n = "race_end", t = started + 1000, p = new { race = 1, track = "davos", outcome = "finished" } },
+                new { s = 3, n = "race_start", t = started + 2000, p = new { race = 2, track = "davos", mode = "race" } },
+            ];
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, live = true, e }))).StatusCode);
+            return v.visit;
+        }
+        var first = Guid.NewGuid();
+        var later = Guid.NewGuid();
+        await Visit(first, 45, "ipados", beta: true);
+        await Visit(first, 12);
+        var web = await Visit(later, 30);
+        var ios = await Visit(later, 5, "ios", beta: true);
+        await Visit(Guid.NewGuid(), 4, "macos");
+        await Visit(Guid.NewGuid(), 3, "ios");
+        await Visit(Guid.NewGuid(), 2, "ios", beta: true, robot: true);
+
+        Slice Only(string key, string value) => new(now.AddHours(-1), now, new Dictionary<string, string> { ["campaign"] = campaign, [key] = value });
+        var testers = Only("tester", "yes");
+        await Db(async db =>
+        {
+            Assert.Equal(2, (await Only("via", "testflight").Totals(db)).Visits);
+            Assert.Equal(2, (await Only("via", "apple").Totals(db)).Visits);
+            Assert.Equal(4, (await testers.Totals(db)).Visits);
+            Assert.Equal(1, (await testers.Over(now.AddMinutes(-35), now.AddMinutes(-10)).Totals(db)).Visits);
+            var acquired = Only("firstvia", "testflight").Over(now.AddMinutes(-20), now);
+            Assert.Equal("browser", Assert.Single(await acquired.Choices(db, Dimension.ByKey["via"])).K);
+            var track = Dimension.ByKey["track"];
+            var via = Dimension.ByKey["via"];
+            foreach (var (measure, expected) in new[] { ("people", 2), ("visits", 2), ("races", 4), ("finish", 2) })
+            {
+                var pivot = await testers.Pivot(db, track, via, measure);
+                Assert.Equal(2, pivot.Count);
+                var cell = Assert.Single(pivot, p => p.K == "davos" && p.K2 == "testflight");
+                Assert.Equal((expected, 4d), (cell.Count, cell.A));
+            }
+            return true;
+        });
+        var admin = await app.Admin;
+        var url = $"/admin/analytics?campaign={campaign}&tester=yes&via=testflight&device=phone";
+        var csv = await admin.GetStringAsync(url + "&handler=export");
+        Assert.Contains(ios.ToString(), csv);
+        Assert.DoesNotContain(web.ToString(), csv);
+        foreach (var (view, _) in BillionaireKart.Server.Pages.Admin.AnalyticsModel.Views)
+        {
+            var report = await admin.GetStringAsync(url + $"&view={view}&rows=firstvia&cols=track&measure=finish&compare=firstvia");
+            if (view == "testflight") Assert.DoesNotContain("device=phone", report);
+            else Assert.Contains("firstvia=browser", report);
+        }
+    }
+
+    [Fact]
     public async Task A_visit_from_the_native_app_counts_and_the_admin_names_it()
     {
         await app.UseSettings();

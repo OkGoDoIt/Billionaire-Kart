@@ -97,18 +97,18 @@ export function tvGuide(guides) {
     ['app','iPhone or iPad','In the app',
       steps(row('Connect your TV with AirPlay or HDMI.','',cue('tv')),
         row(start('ios','Use the <b>iPhone or iPad app</b> for separate controls.')),
-        row('Open <b>Options → Play on TV</b>.','',photo('options','Play on TV under Display','See all options')),
-        row('Choose your device as the controller.',answer('tv-controls','Missing this choice? ↗'),photo('connected','Use phone as controller')),
+        row('In <b>Options</b>, tap <b>Play on TV</b> under <b>Display</b>.','',photo('options','Play on TV between Graphics and Camera shake','See all options')),
+        row('Under <b>TV connected</b>, choose your device as the controller.',answer('tv-controls','Missing this choice? ↗'),photo('connected','Use phone as controller below Keep mirroring')),
         row('Use the arrows and <b>OK</b> to choose a race.','Watch the TV and steer on your device.')) +
       stop('Tap Play here to bring the race back. Stop mirroring or unplug the cable to disconnect')],
     ['pair','Another phone','Browser or app',
       steps(launchHost(),
         row('Open <b>Options → Phone controllers</b>.'),
-        row('Choose <b>Pair another phone as a controller</b> if asked.','',photo('pair','Pair another phone as a controller')),
+        row('Choose <b>Pair another phone as a controller</b> if asked.','',photo('pair','Pair another phone below Use this phone as a controller')),
         row('Scan the code with your other phone.','Both devices need internet. '+(answer('phone-controller','Pairing help ↗')),cue('qr')),
         row('Steer with the paired phone.','Keep the game open on the first device.'))]
   ];
-  const addPlayers = row('In <b>Quick Race</b> or <b>Grand Prix</b>, choose <b>Add players</b>.','',photo('invite','Add players on the engine class screen'));
+  const addPlayers = row('In <b>Quick Race</b> or <b>Grand Prix</b>, choose <b>Add players</b>.','',photo('invite','Add players above Choose a track on the engine class screen'));
   const friends = [
     ['phones','Phones','Online',
       steps(launchHost(),addPlayers,

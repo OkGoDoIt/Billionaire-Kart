@@ -1,14 +1,14 @@
 {
   "That room has closed": "Эта комната закрыта",
-  "Join a public race in Billionaire Kart": "Присоединяйся к открытой гонке в Billionaire Kart",
-  "Race with friends in Billionaire Kart": "Гоняй с друзьями в Billionaire Kart",
-  "{name} wants to race you": "{name} вызывает тебя на гонку",
-  "Open one of your own in Billionaire Kart.": "Создай свою комнату в Billionaire Kart.",
+  "Join a public race in Billionaire Kart": "Присоединяйтесь к открытой гонке в Billionaire Kart",
+  "Race with friends in Billionaire Kart": "Гоняйте с друзьями в Billionaire Kart",
+  "{name} wants to race you": "{name} вызывает вас на гонку",
+  "Open one of your own in Billionaire Kart.": "Создайте свою комнату в Billionaire Kart.",
   "Race in room {code}. Anyone can join.": "Гонка в комнате {code}. Участвовать могут все.",
-  "Join room {code} in Billionaire Kart.": "Заходи в комнату {code} в Billionaire Kart.",
+  "Join room {code} in Billionaire Kart.": "Заходите в комнату {code} в Billionaire Kart.",
   "Join the race": "Участвовать",
-  "Join {room} in Billionaire Kart": "Присоединяйся к «{room}» в Billionaire Kart",
-  "Join room {code} in Billionaire Kart": "Заходи в комнату {code} в Billionaire Kart",
+  "Join {room} in Billionaire Kart": "Присоединяйтесь к «{room}» в Billionaire Kart",
+  "Join room {code} in Billionaire Kart": "Заходите в комнату {code} в Billionaire Kart",
   "Play now": "Играть",
-  "Race it": "Участвовать"
+  "Race it": "Устроить гонку"
 }

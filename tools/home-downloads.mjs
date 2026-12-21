@@ -6,8 +6,8 @@ import { join } from 'node:path';
 const guides = [
   // nginx serves this guide from the Mac publisher, independently of the site release.
   { id: 'mac', name: 'Mac', sub: 'Apple silicon and Intel', url: 'https://billionaire-kart.okgodoit.com/download/mac/' },
-  { id: 'windows', name: 'Windows', hint: 'PC or laptop', color: '#51c5ff', sub: 'Installation options' },
-  { id: 'ios', name: 'iPhone and iPad', hint: 'iOS and iPadOS', sub: 'Installation options' },
+  { id: 'windows', name: 'Windows', hint: 'Edge or Chrome', color: '#51c5ff', action: 'Install on', sub: 'Web app' },
+  { id: 'ios', name: 'iPhone and iPad', hint: 'TestFlight or Home Screen', sub: 'TestFlight or Home Screen', action: 'Install on' },
   { id: 'android', name: 'Android', hint: 'Phones and tablets', color: '#5af392', sub: 'Installation options' },
   { id: 'linux', name: 'Linux', hint: 'Install the web app', color: '#ffcf48', action: 'Install on', sub: 'Web app' },
   { id: 'steam', name: 'Steam Deck', hint: 'Play in Chrome', color: '#53e6e4', sub: 'Install the web app', action: 'Play on' },

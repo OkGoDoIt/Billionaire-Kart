@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Billionaire Kart on Windows</title>
+<meta name="description" content="Play Billionaire Kart on Windows in your browser or install the web app with Microsoft Edge or Google Chrome.">
+<meta name="theme-color" content="#0b1026">
+<meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/site/og.jpg">
+<link rel="icon" href="../../assets/icons/icon-48.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="stylesheet" href="../../styles/main.css">
+<link rel="stylesheet" href="../../styles/site.css">
+<link rel="stylesheet" href="../../styles/home.css">
+<link rel="stylesheet" href="windows.css">
+<script type="module" src="../../src/site/guide-picker.js"></script>
+<script type="module" src="windows.js"></script>
+</head>
+<body>
+<header>
+  <a href="../../" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
+  <select id="platform" aria-label="Choose a platform" hidden></select>
+</header>
+<main>
+  <div class="stage">
+    <div class="visual">
+      <img id="art" alt="Karts racing through the Mars Colony circuit" fetchpriority="high" src="../../assets/site/hero.webp" width="1280" height="720">
+      <video id="film" class="opening" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <button id="motion" class="hero-pause" type="button" aria-label="Play the film" hidden><i></i></button>
+    </div>
+    <div class="intro">
+      <p class="eyebrow">Eight egos. One trophy.</p>
+      <h1>Race on Windows</h1>
+      <p class="pitchline">Coming soon to the <strong>Microsoft Store</strong>.</p>
+      <div class="actions">
+        <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
+        <button class="btn gold" id="primary" type="button" aria-controls="guide" aria-expanded="false" hidden>Install web app</button>
+      </div>
+    </div>
+  </div>
+  <details id="guide"><summary id="how">Install the web app</summary><div id="win-guide"><section data-method="web">
+      <fieldset class="win-choices"><legend>Choose your browser</legend><label><input type="radio" name="win-browser" value="edge"><span>Microsoft Edge</span></label><label><input type="radio" name="win-browser" value="chrome"><span>Google Chrome</span></label></fieldset><ol>
+        <li><div>Open the game in <b data-browser="edge">Microsoft Edge</b><b data-browser="chrome" hidden>Google Chrome</b>.<a class="stepLink" href="https://billionaire-kart.okgodoit.com/play" target="_blank" rel="noopener">Open the game</a></div></li>
+        <li><div><span data-browser="edge">Click <b class="win-menu" aria-label="Settings and more">…</b> at the top right. Choose <b>More tools → Apps → Install this site as an app</b>.</span><span data-browser="chrome" hidden>Click <b class="win-menu" aria-label="More">⋮</b> at the top right. Choose <b>Cast, save, and share → Install page as app…</b></span></div></li>
+        <li><div>Choose <b>Install</b>.</div></li>
+        <li><div><div class="win-launch"><img width="46" height="46" src="../../assets/icons/icon-192.png" alt=""><span>Open <b>Start</b> and choose <b>Billionaire Kart</b>.</span></div></div></li>
+      </ol></section></div></details>
+</main>
+<footer><a href="../../tracks/">Tracks</a><a href="../../support/">Support</a><a href="../../privacy/">Privacy</a></footer>
+</body>
+</html>

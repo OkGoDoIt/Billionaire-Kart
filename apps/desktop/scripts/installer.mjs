@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Windows, after scripts/package.mjs win <arch> on a Windows machine with Inno Setup 6:
-     node scripts/installer.mjs [x64|arm64] [--url <where this installer will be>]
+     node scripts/installer.mjs [x64|arm64|universal] [--release]
    --release produces a checked direct installer and a build record, without a public feed.
    After signing, --feed-only --url <HTTPS URL> checks the signed files and regenerates the feed.
    Only local tests may write a feed while compiling. --previous takes the desktop folder
@@ -17,7 +17,9 @@ import { verifyUpdate } from '../windows-trust.js';
 const HERE = dirname(fileURLToPath(import.meta.url)), DESKTOP = join(HERE, '..');
 
 export function installerFiles(arch) {
-  if (arch !== 'x64' && arch !== 'arm64') throw new Error('installer: expected x64 or arm64');
+  // Universal is a first-install option. The installed native app always uses its own feed.
+  if (arch === 'universal') return { name: 'Billionaire-Kart-Setup-universal.exe', feed: null, allowed: 'x64os or arm64' };
+  if (arch !== 'x64' && arch !== 'arm64') throw new Error('installer: expected x64 or arm64 or universal');
   const suffix = arch === 'arm64' ? '-arm64' : '';
   return { name: `Billionaire-Kart-Setup${suffix}.exe`, feed: updates.feedName('windows', arch), allowed: arch === 'arm64' ? 'arm64' : 'x64compatible' };
 }
@@ -57,6 +59,9 @@ export async function checkPayload(source, { productName, arch, version, build, 
 
 export async function makeInstaller({ arch, url, desktop, out, commit, build, feedOnly = false, release = false }, { run = compile, inspect = verifyUpdate } = {}) {
   const { name, feed, allowed } = installerFiles(arch);
+  const universal = arch === 'universal';
+  if (universal && (!release || feedOnly || url !== undefined))
+    throw new Error('installer: universal requires --release and has no update feed');
   if (release && (url !== undefined || feedOnly)) throw new Error('installer: --release does not produce an update feed');
   if (feedOnly && !url) throw new Error('installer: --feed-only needs an HTTPS URL');
   if (url !== undefined) {
@@ -68,15 +73,17 @@ export async function makeInstaller({ arch, url, desktop, out, commit, build, fe
       throw new Error('installer: public update feeds require --feed-only on signed files');
   }
   const { version, productName } = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'));
-  const source = join(desktop, 'out', `${productName}-win32-${arch}`);
-  for (const file of [`${productName}.exe`, 'resources/bkwin.node']) {
-    if (!existsSync(join(source, file))) throw new Error(`installer: missing ${file}, run node scripts/package.mjs win ${arch} on Windows first`);
-  }
-  if (readFileSync(join(source, 'resources/game/version.txt'), 'utf8').trim() !== commit)
-    throw new Error('installer: the packaged game is from a different commit');
-  if (release || feedOnly) {
-    if (!Number.isSafeInteger(build) || build < 1 || build > 65535) throw new Error('installer: invalid Windows build number');
-    await checkPayload(source, { productName, arch, version, build, commit });
+  const folder = cpu => join(desktop, 'out', `${productName}-win32-${cpu}`);
+  const source = folder(universal ? 'x64' : arch);
+  if ((release || feedOnly) && (!Number.isSafeInteger(build) || build < 1 || build > 65535))
+    throw new Error('installer: invalid Windows build number');
+  for (const cpu of universal ? ['x64', 'arm64'] : [arch]) {
+    for (const file of [`${productName}.exe`, 'resources/bkwin.node']) {
+      if (!existsSync(join(folder(cpu), file))) throw new Error(`installer: missing ${file}, run node scripts/package.mjs win ${cpu} on Windows first`);
+    }
+    if (readFileSync(join(folder(cpu), 'resources/game/version.txt'), 'utf8').trim() !== commit)
+      throw new Error('installer: the packaged game is from a different commit');
+    if (release || feedOnly) await checkPayload(folder(cpu), { productName, arch: cpu, version, build, commit });
   }
   const file = join(out, name);
   if (feedOnly) {
@@ -89,7 +96,9 @@ export async function makeInstaller({ arch, url, desktop, out, commit, build, fe
     console.log('installer: signed and timestamped by', publisher);
   } else {
     mkdirSync(out, { recursive: true });
-    run(['/Qp', `/DVersion=${version}`, `/DBuild=${build}`, `/DSource=${source}`, `/DOut=${out}`, `/DAllowed=${allowed}`, `/DOutputName=${name.slice(0, -4)}`, join(HERE, 'installer.iss')]);
+    run(['/Qp', `/DVersion=${version}`, `/DBuild=${build}`, `/DSource=${source}`,
+      ...(universal ? [`/DArmSource=${folder('arm64')}`] : []),
+      `/DOut=${out}`, `/DAllowed=${allowed}`, `/DOutputName=${name.slice(0, -4)}`, join(HERE, 'installer.iss')]);
   }
   const hash = createHash('sha256'), { size } = statSync(file);
   for await (const part of createReadStream(file)) hash.update(part);

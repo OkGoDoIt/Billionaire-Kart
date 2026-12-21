@@ -45,6 +45,9 @@ OutputBaseFilename={#OutputName}
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+ConfirmUninstall=Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
@@ -54,7 +57,15 @@ Type: filesandordirs; Name: "{app}\resources"
 Type: filesandordirs; Name: "{app}\locales"
 
 [Files]
+#ifdef ArmSource
+; Both packages carry the same stamped game. Store it once. The Windows OS, not
+; the browser or the setup stub, determines which native app and helper run.
+Source: "{#Source}\resources\game\*"; DestDir: "{app}\resources\game"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Source}\*"; Excludes: "\resources\game\*"; DestDir: "{app}"; Check: not IsArm64; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+Source: "{#ArmSource}\*"; Excludes: "\resources\game\*"; DestDir: "{app}"; Check: IsArm64; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+#else
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 
 [Icons]
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Exe}"; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "{#Toast}"
@@ -76,19 +87,29 @@ Type: filesandordirs; Name: "{app}"
 procedure CloseTheGame;
 var Code: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/im "{#Exe}"', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  if Code = 0 then Sleep(2000);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im "{#Exe}"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  { Store and Steam can have the same image name. Resolve only our own file
+    using the working directory, without putting a user path in a command. }
+  if not FileExists(ExpandConstant('{app}\{#Exe}')) then Exit;
+  { Inno Setup 6 uses a 32-bit uninstaller. Use native PowerShell to read 64-bit process paths. }
+  if not Exec(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "' +
+    '$exe = [IO.Path]::Combine([Environment]::CurrentDirectory, ''{#Exe}''); ' +
+    '$apps = @(Get-Process -Name ''{#Name}'' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }); ' +
+    'foreach ($p in $apps) { if ($p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() } }; ' +
+    'foreach ($p in $apps) { if (!$p.HasExited -and !$p.WaitForExit(5000)) { $p.Kill() } }"',
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Log('Could not close the installed game automatically');
 end;
 
-{ The player's folder: everything but the save goes, and the save only if they say so. }
+{ Keep saves across uninstall and leave the Store cache alone. }
 procedure ClearData(Folder: String);
 var Found: TFindRec;
 begin
   if FindFirst(Folder + '\*', Found) then
   try
     repeat
-      if (Found.Name <> '.') and (Found.Name <> '..') and (CompareText(Found.Name, 'save') <> 0) then
+      if (Found.Name <> '.') and (Found.Name <> '..') and
+         (CompareText(Found.Name, 'save') <> 0) and (CompareText(Found.Name, 'game-store') <> 0) then
         if Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then DelTree(Folder + '\' + Found.Name, True, True, True)
         else DeleteFile(Folder + '\' + Found.Name);
     until not FindNext(Found);
@@ -108,8 +129,6 @@ begin
     Folder := ExpandConstant('{userappdata}\{#Name}');
     if not DirExists(Folder) then Exit;
     ClearData(Folder);
-    if DirExists(Folder + '\save') and not UninstallSilent then
-      if MsgBox('Delete your progress too?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then DelTree(Folder + '\save', True, True, True);
     RemoveDir(Folder);
   end;
 end;

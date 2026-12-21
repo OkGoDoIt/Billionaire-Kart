@@ -111,6 +111,30 @@ test('the x64 and ARM64 downloads have separate payloads, installers, and update
     await check({});
     assert.equal(JSON.parse(fs.readFileSync(feedPath)).sha256, createHash('sha256').update(signed).digest('hex'));
   }
+  // A single download carries both checked native apps. Never use its hash in either updater.
+  const combined = { ...options, arch: 'universal', release: true };
+  const name = 'Billionaire-Kart-Setup-universal';
+  const feeds = ['windows.json', 'windows-arm64.json'].map(file => path.join(out, file));
+  const before = feeds.map(file => fs.readFileSync(file));
+  await makeInstaller(combined, { run: args => {
+    assert.ok(args.includes('/DSource=' + path.join(out, 'Billionaire Kart-win32-x64')));
+    assert.ok(args.includes('/DArmSource=' + path.join(out, 'Billionaire Kart-win32-arm64')));
+    assert.ok(args.includes('/DAllowed=x64os or arm64') && args.includes('/DOutputName=' + name));
+    fs.writeFileSync(path.join(out, name + '.exe'), 'combined');
+  } });
+  const record = JSON.parse(fs.readFileSync(path.join(out, 'windows-build-universal.json')));
+  assert.equal(record.name, name + '.exe');
+  assert.equal(record.arch, 'universal');
+  assert.equal(record.sha256, createHash('sha256').update('combined').digest('hex'));
+  await assert.rejects(makeInstaller({ ...combined, release: false, feedOnly: true, url: 'https://x.example/' + name + '.exe' }), /no update feed/);
+  assert.equal(fs.existsSync(path.join(out, 'windows-universal.json')), false);
+  assert.deepEqual(feeds.map(file => fs.readFileSync(file)), before);
+  const arm = path.join(out, 'Billionaire Kart-win32-arm64', 'resources');
+  fs.writeFileSync(path.join(arm, 'game/version.txt'), 'another-build');
+  await assert.rejects(makeInstaller(combined), /different commit/);
+  fs.writeFileSync(path.join(arm, 'game/version.txt'), options.commit);
+  fs.unlinkSync(path.join(arm, 'bkwin.node'));
+  await assert.rejects(makeInstaller(combined), /missing bkwin.node/);
   await assert.rejects(makeInstaller({ ...options, arch: 'arm64', url: 'https://x.example/Billionaire-Kart-Setup.exe' }), /Setup-arm64/);
   await assert.rejects(makeInstaller({ ...options, arch: 'ia32' }), /expected x64 or arm64/);
 });

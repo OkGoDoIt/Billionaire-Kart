@@ -1,9 +1,10 @@
 # The Windows app
 
-The standalone Windows game uses Electron on Windows 10 and 11. Pick the download by **Settings → System → About → System type**. On Windows 11 on Arm, an x64 process runs under emulation and follows the x64 feed until the player installs the ARM64 version.
+The standalone Windows game uses Electron on Windows 10 and 11. Offer one download first. For a clear 64-bit Windows [browser hint](https://learn.microsoft.com/en-us/microsoft-edge/web-platform/how-to-detect-win11/), suggest the smaller matching EXE. Otherwise use Universal. Keep manual choices in **Other Windows downloads** for another PC. On Windows 11 on Arm, an x64 process runs under emulation and follows the x64 feed until the player installs the ARM64 version.
 
 | Processor | Installer | App and native helper | Signed update feed |
 |---|---|---|---|
+| Auto-select on the destination PC | `Billionaire-Kart-Setup-universal.exe` | Native x64 or ARM64 | The installed app’s native feed |
 | Intel or AMD x64 | `Billionaire-Kart-Setup.exe` | x64 | `windows.json` |
 | Windows on Arm | `Billionaire-Kart-Setup-arm64.exe` | ARM64 | `windows-arm64.json` |
 
@@ -13,26 +14,28 @@ The standalone Windows game uses Electron on Windows 10 and 11. Pick the downloa
 
 The x64 and ARM64 Windows jobs use full Git history, build and test the stamped game, and set `BK_RELEASE=1`. Each calls `node scripts/package.mjs win <arch> --skip-game` and `node scripts/installer.mjs <arch> --release` from `apps/desktop`. This includes live multiplayer and game updates. The desktop updater checks the corresponding feed and requires trusted, timestamped signatures from the same publisher on the installed app and the new installer. Unsigned players need a manual install to move to the first signed version.
 
+The ARM runner also packages x64 from the same commit and runs `node scripts/installer.mjs universal --release`. Inno stores the stamped game once and uses [IsArm64](https://jrsoftware.org/ishelp/topic_isxfunc_isarm64.htm) on the installation PC to select the app, runtime, and helper. The combined EXE must replace emulated x64 with ARM64 there, then pass a second installation check on x64 with the same SHA-256. Only then retain `release-windows-universal`. This installer has no third update feed.
+
 Both runners build the first-parent revision as the earlier app, upgrade over it while running, launch again, and uninstall. Checks cover the installed commit, executable and helper architectures, loaded helper, production settings, save, in-progress cup, and replay. After the checks pass, `release-windows-x64` and `release-windows-arm64` each retain the tested EXE and a `windows-build-<arch>.json` record for seven days. These records identify the bytes by commit, version, build number, architecture, size, and SHA-256. They are separate from public update feeds. The **Apps** diagnostics workflow retains logs and pictures and tests migration from emulated x64 to native ARM64. Its test copies use a local server and stay on the runner.
 
 - **The installer** needs no administrator and asks one thing: a tick for a desktop shortcut. The game goes into the player's own
   `%LOCALAPPDATA%\Programs\Billionaire Kart` and the Start menu. A newer one installs over it.
-- **The uninstaller** takes everything away but the save, and asks "Delete my progress too?", with No as its answer.
+- **The uninstaller** targets only the executable in this installation and preserves the save and Store cache. The test starts an independent same-named process before uninstall and checks it survives.
 - **The save** is in `%APPDATA%\Billionaire Kart\save`, the log in `logs\game.log` beside it, and crash files in `Crashpad`.
 - **The native helper** (`native/win/bkwin.cc`) has the three calls that Electron lacks: the Sticky Keys shortcuts (`shortcuts.js`), the Share
   window, and the account's full name (both `windows.js`). `package.mjs` builds it for x64 or ARM and fails without it. The app goes on without it.
 
 ## First launch
 
-Use the official download for the correct processor. Compare the installer’s name and SHA-256 against the published release details. For a signed file, also check **Properties → Digital Signatures → Details** for the expected publisher and a valid signature. If SmartScreen reports an unrecognized app with “Windows protected your PC,” select **More info**, confirm the file and publisher details, and choose **Run anyway** if Windows offers it. A malware detection, wrong file, bad signature, or policy block needs investigation. Keep Windows protections enabled.
+Use the recommended download. Compare the installer’s name and SHA-256 against the published release details. For a signed file, also check **Properties → Digital Signatures → Details** for the expected publisher and a valid signature. If SmartScreen reports an unrecognized app with “Windows protected your PC,” select **More info**, confirm the file and publisher details, and choose **Run anyway** if Windows offers it. A malware detection, wrong file, bad signature, or policy block needs investigation. Keep Windows protections enabled.
 
 Microsoft describes [first-run prompts](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app) and [SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). The file hash and publisher both matter. Signing identifies the publisher but cannot guarantee a warning-free first download. There is no fixed number of launches. Each unsigned build starts with a new hash.
 
 ## From build to public download
 
-1. Match both artifacts to the release commit and test on clean Windows PCs with SmartScreen on. Confirm the game reaches online play. Run a cup, save a replay, upgrade over a running previous build, relaunch, uninstall with progress retained, and confirm the cup and replay after reinstall. Hosted runner tests deliberately isolate the live server. They cannot verify browser or SmartScreen behavior.
+1. Match all three artifacts to the release commit and test on clean Windows PCs with SmartScreen on. Confirm the game reaches online play. Run a cup, save a replay, upgrade over a running previous build, relaunch, uninstall with progress retained, and confirm the cup and replay after reinstall. Hosted runner tests deliberately isolate the live server. They cannot verify browser or SmartScreen behavior.
 2. Keep the existing setup identity `{48EA019C-F836-435E-887C-77957E43C146}` for both architectures. An approved unsigned standalone download needs its actual public URL, hash, and unsigned disclosure. Never put an unsigned build record into an update feed.
-3. For signed releases, sign and timestamp the final app binaries and native helper before packaging. Sign the uninstaller during Inno compilation, then the completed installer. Check the trusted publisher, timestamp, architecture, and version on the installed files. Re-run the upgrade tests with the signed artifacts.
+3. For signed releases, sign and timestamp the final app binaries and native helper before packaging. Sign the uninstaller during Inno compilation, then each completed installer, including Universal. Check the trusted publisher, timestamp, architecture, and version on the installed files. Re-run the upgrade tests with the signed artifacts.
 4. Only after signing, use the same full-history checkout and the existing signed files in `out`. Run `node scripts/installer.mjs x64 --feed-only --url "$X64_URL"` and `node scripts/installer.mjs arm64 --feed-only --url "$ARM64_URL"` with the respective immutable HTTPS destinations. Compare each feed to the final downloaded bytes. Verify the old signed app accepts only the matching publisher and architecture. Publish the corresponding feed only after the matching file is available.
 
 ## The Microsoft Store

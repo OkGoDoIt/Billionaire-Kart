@@ -2,7 +2,7 @@
 /* What only a real Windows can show, for the Apps workflow (GitHub's runners have Windows Server 2025 and Windows 11, no
    graphics card, and nobody at the keyboard). Run on Windows, in apps/desktop:
      node scripts/windows-check.mjs helper      the native helper: the keyboard shortcuts, the full name, the Share window
-     node scripts/windows-check.mjs installer <arch> [--from-x64]   install, play, upgrade, and uninstall
+     node scripts/windows-check.mjs installer <arch> [--from-x64|--universal]   install, play, upgrade, and uninstall
      node scripts/windows-check.mjs store       the Microsoft Store's package: install, play, invitation, remove (after msix.mjs --test)
      node scripts/windows-check.mjs app         the unpackaged app over the debugging port: every feature of windows.js,
                                                 attention.js, and shortcuts.js, with pictures of the screen
@@ -70,15 +70,20 @@ const LINK = join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Pr
 const UNINSTALL = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{48EA019C-F836-435E-887C-77957E43C146}_is1';
 const log = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8') : '');
 const running = () => /Billionaire Kart\.exe/i.test(spawnSync('tasklist', ['/fi', `imagename eq ${NAME}.exe`], { encoding: 'utf8' }).stdout || '');
-const play = (...args) => spawn(EXE, [...SOFTWARE, ...args], { detached: true, stdio: 'ignore' }).unref();
+const play = (...args) => {
+  const child = spawn(EXE, [...SOFTWARE, ...args], { detached: true, stdio: 'ignore' });
+  child.unref();
+  return child;
+};
 const readies = () => (log().match(/load: ready/g) || []).length;
 async function installer() {
   await offline();
   const arch = process.argv[3], migrate = process.argv.includes('--from-x64');
   if (migrate && arch !== 'arm64') throw new Error('expected an x64 to ARM64 migration');
-  const previous = migrate ? 'x64' : arch;
-  const setup = process.env.SETUP || join(DESKTOP, 'out', installerFiles(arch).name);
-  const first = join(DESKTOP, 'out', migrate ? '' : 'previous', installerFiles(previous).name);
+  const universal = process.argv.includes('--universal');
+  const previous = migrate || universal ? 'x64' : arch;
+  const setup = process.env.SETUP || join(DESKTOP, 'out', installerFiles(universal ? 'universal' : arch).name);
+  const first = join(DESKTOP, 'out', migrate || universal ? '' : 'previous', installerFiles(previous).name);
   const sha = rev => execFileSync('git', ['rev-parse', rev], { cwd: DESKTOP, encoding: 'utf8' }).trim();
   const run = (exe, args, name) => {
     const t = Date.now(), r = spawnSync(exe, [...args, `/LOG=${join(OUT, name + '.log')}`], { timeout: 300000 });
@@ -113,7 +118,7 @@ async function installer() {
   ok((reg('query', 'HKCU\\Software\\Classes\\bkart\\shell\\open\\command', '/ve') || '').includes(EXE), 'invitations (bkart://) open it');
   ok((reg('query', UNINSTALL) || '').includes('OkGoDoIt'), 'Installed apps lists it, with its publisher');
 
-  smoke('before', previous, migrate ? 'HEAD' : 'HEAD^1');
+  smoke('before', previous, migrate || universal ? 'HEAD' : 'HEAD^1');
   play();
   ok(await until(() => readies() === 1, 120000), 'it starts as a player starts it');
   // Use the same arguments as the on-quit updater, with the game still running. A leftover from
@@ -132,13 +137,13 @@ async function installer() {
     note('verified installed direct app, native helper, release settings and game stamp');
   }
   smoke('installed', arch, 'HEAD');
-  play();
+  const upgraded = play();
   ok(await until(() => readies() === 2, 120000), 'the upgraded app starts');
   spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
   ok(await until(() => /link scheme \(to the page\) room/.test(log()), 30000), 'an invitation goes to the window that is open');
   ok(!/BCDF/.test(log()), 'and its code is not in the log');
   await sleep(3000); await picture('installed-invitation');
-  spawnSync('taskkill', ['/im', `${NAME}.exe`]);
+  spawnSync('taskkill', ['/pid', String(upgraded.pid)]);
   ok(await until(() => !running(), 20000), 'it closes when asked');
   play();
   ok(await until(() => readies() === 3, 120000), 'it starts again');
@@ -148,11 +153,30 @@ async function installer() {
   ok(!/no Windows helper/.test(log()), 'the native helper loads in the installed app');
   if (existsSync(LOG)) cpSync(LOG, join(OUT, 'installed.log'));
 
-  spawnSync(join(APP, 'unins000.exe'), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { timeout: 120000 });
-  ok(await until(() => !existsSync(APP), 60000), 'the uninstaller takes the app away, also while it runs');
+  // A second copy with the same image name must survive removal of the direct install.
+  const otherCache = join(DATA, 'game-store', 'keep.txt');
+  mkdirSync(dirname(otherCache), { recursive: true });
+  writeFileSync(otherCache, 'store');
+  const otherExe = join(DESKTOP, 'out', NAME + '.exe');
+  cpSync(process.execPath, otherExe);
+  const other = spawn(otherExe, ['-e', 'setInterval(() => {}, 10000)'], { stdio: 'ignore' });
+  try {
+    await sleep(500);
+    ok(other.exitCode === null, 'the second process is running before uninstall');
+    const removed = spawnSync(join(APP, 'unins000.exe'), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { timeout: 120000 });
+    ok(removed.status === 0 && await until(() => !existsSync(APP), 60000), 'uninstall removes this running copy');
+    await sleep(500);
+    ok(other.exitCode === null && other.signalCode === null, 'uninstall leaves the other process running');
+  } finally {
+    other.kill();
+    await until(() => other.exitCode !== null || other.signalCode !== null, 5000);
+    rmSync(otherExe, { force: true });
+  }
   await until(() => !existsSync(join(DATA, 'logs')), 20000);
   ok(!existsSync(LINK) && reg('query', 'HKCU\\Software\\Classes\\bkart') === null && reg('query', UNINSTALL) === null, 'and the shortcut, the links, and the entry in Installed apps');
-  const left = existsSync(DATA) ? readdirSync(DATA) : [];
+  ok(existsSync(otherCache) && readFileSync(otherCache, 'utf8') === 'store', 'the Store cache is untouched');
+  rmSync(otherCache, { force: true });
+  const left = existsSync(DATA) ? readdirSync(DATA).filter(f => f !== 'game-store') : [];
   ok(same(left, ['save']), 'and everything in the player’s folder but the save: ' + left.join(', '));
   ok(kept(), 'the progress, cup and replay are still there');
 }

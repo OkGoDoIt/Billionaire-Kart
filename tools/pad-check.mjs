@@ -549,7 +549,10 @@ try {
   await tv.evaluate(() => BK.app.quitToMenu()); await on('main');
   await tv.locator('.main-nav .row .btn').filter({ hasText:'Options' }).click();
   await tv.locator('.pj-pair').click();
-  await tv.locator('.pj-options .btn').last().click();
+  await tv.waitForSelector('.pj-qr svg');
+  await tv.locator('.screen-pair .back').click();
+  ok(await on('options'), 'Pair opens the QR code directly and Back returns to Options');
+  await tv.locator('.opt.pj-pair').click();
   await tv.waitForSelector('.pj-qr svg');
   const single = await tv.evaluate(() => BK.app.input.phones.code);
   await E.route('**/version.txt', route => route.fulfill({ body: 'development' })); // packaged by build-site
@@ -564,8 +567,11 @@ try {
   ok(await on('main') && await tv.evaluate(() => BK.app.flow.players === 1 && BK.app.input.phones.ids().length === 1), 'the phone in the app operates the main menu without adding a player');
   await E.locator('.pad-ok').click();
   ok(await on('cups'), 'the paired phone can pick Grand Prix directly');
-  await tv.evaluate(() => BK.app.input.phones.close());
-  await E.ended('ended');
+  await tv.locator('.screen-cups .back').click();
+  await tv.locator('.main-nav .row .btn').filter({ hasText:'Options' }).click();
+  await tv.locator('.opt.pj-pair').click();
+  await tv.locator('.pj-options .danger').click();
+  ok(await on('options') && await E.ended('ended'), 'Options still lets the player disconnect a paired phone');
   // The web host can change its roster and item boxes while an installed app stays on its own edition.
   ok(await E.evaluate(async () => {
     const pad = BKPad, future = ['future', 'Website only', '#123456'];

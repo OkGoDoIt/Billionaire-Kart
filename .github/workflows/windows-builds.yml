@@ -1,0 +1,190 @@
+# Build on the actual release SHA, independently of the web deploy queue. No signing or publication.
+name: Windows builds
+
+on:
+  workflow_run:
+    workflows: [Checks]
+    branches: [main]
+    types: [completed]
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit from a manual website deploy, or leave empty for the selected ref
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: ${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
+
+jobs:
+  build:
+    # Checks can also run on PRs. Never check out their code in a workflow_run job.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event))
+    name: Windows (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Require an exact commit
+        shell: bash
+        working-directory: .
+        run: '[[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          architecture: ${{ matrix.arch }}
+      - name: Check release identity
+        env:
+          DRAFT_TAG: ${{ inputs.tag }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse --is-shallow-repository)" = false
+          test "$(node -p process.arch)" = "$ARCH"
+          if [ -n "$DRAFT_TAG" ]; then
+            test "$DRAFT_TAG" = "desktop-v$(node -p 'require("./package.json").version')"
+          fi
+      - name: Site builder dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - name: Build the stamped game
+        run: |
+          npm ci
+          node build-game.mjs
+      - name: Build the direct app and native helper
+        env:
+          BK_RELEASE: '1'
+        run: node scripts/package.mjs win "$ARCH" --skip-game
+      # Run before the ARM runner cross-compiles the x64 helper. The native
+      # save-lock test must load a module built for this Node process.
+      - name: Test the game with the matching native helper
+        run: npm test
+      - name: Compile the standalone installer
+        run: node scripts/installer.mjs "$ARCH" --release
+      - name: Upgrade a running previous release, relaunch and uninstall
+        env:
+          BK_RELEASE: '1'
+        run: |
+          bash scripts/windows-previous.sh "$ARCH"
+          node scripts/windows-check.mjs installer "$ARCH" --release
+      - name: Verify the tested bytes and stage only this architecture
+        shell: pwsh
+        run: ./scripts/windows-artifact.ps1 -Arch $env:ARCH -Stage out/release
+      - name: Keep the tested installer and its build record
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: apps/desktop/out/release/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      # The Arm runner can also target x64, as in Apps' emulation migration test.
+      # Use one game stamp, one Inno installer and no network fetch during setup.
+      - name: Build universal and upgrade emulated x64 to native ARM64
+        if: matrix.arch == 'arm64'
+        env:
+          BK_RELEASE: '1'
+        run: |
+          node scripts/package.mjs win x64 --skip-game
+          node scripts/installer.mjs x64 --release
+          node scripts/installer.mjs universal --release
+          OUT="$GITHUB_WORKSPACE/apps/desktop/out/check/universal" node scripts/windows-check.mjs installer arm64 --universal --release
+      - name: Check the combined installer for the second runner
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: ./scripts/windows-artifact.ps1 -Arch universal -Stage out/combined
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'arm64'
+        with:
+          name: windows-universal-candidate
+          path: apps/desktop/out/combined/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+      - name: Windows test evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-check-${{ matrix.arch }}
+          path: apps/desktop/out/check/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  universal:
+    name: Test the same universal installer on x64
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-universal-candidate
+          path: apps/desktop/out
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows-x64
+          path: apps/desktop/out
+      - name: Verify both downloads, install x64, then replace it with universal
+        shell: pwsh
+        run: |
+          ./scripts/windows-artifact.ps1 -Arch x64
+          ./scripts/windows-artifact.ps1 -Arch universal
+          node scripts/windows-check.mjs installer x64 --universal --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/windows-artifact.ps1 -Arch universal -Stage out/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-universal
+          path: apps/desktop/out/release/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-check-universal-x64
+          path: apps/desktop/out/check/
+          if-no-files-found: ignore
+          retention-days: 7

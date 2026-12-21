@@ -87,3 +87,9 @@ live=$(curl -fsS "$SITE_URL/version.txt" || true)
 if [[ $MODE == full ]]; then curl -fsS "$SITE_URL/healthz" | grep -q "$SHA" || { echo "healthz does not report $SHA" >&2; exit 1; }; fi
 node tools/check-live-versions.mjs "$WORK/up/site"
 echo "deployed $SHA: $SITE_URL"
+
+# This route bypasses the Checks workflow. Queue the same build for the verified live
+# commit, without making a completed site deployment depend on the Windows runners.
+if ! gh workflow run windows-builds.yml --repo OkGoDoIt/Billionaire-Kart --ref main --raw-field "commit=$SHA"; then
+  echo "Windows builds did not queue for $SHA. Check GitHub Actions and the commit's availability on origin." >&2
+fi

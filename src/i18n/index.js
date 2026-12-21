@@ -1,0 +1,94 @@
+/* Language is presentation state local to this device. This module also runs in the Node simulator.
+   No simulation, save, room, or analytics module should rely on translated values. */
+export const languages = Object.freeze({
+  en: 'English', es: 'Español', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文',
+  vi: 'Tiếng Việt', th: 'ไทย', ru: 'Русский', fr: 'Français', 'pt-BR': 'Português (Brasil)',
+  de: 'Deutsch', ja: '日本語', pl: 'Polski', ko: '한국어', tr: 'Türkçe', uk: 'Українська',
+  it: 'Italiano', id: 'Bahasa Indonesia', hi: 'हिन्दी', ar: 'العربية',
+});
+const key = 'bk-language';
+export let locale = 'en', choice = 'auto';
+let pack = Object.create(null), plurals;
+
+export function matchLanguage(tag) {
+  if (typeof tag !== 'string' || !tag || tag.length > 100) return;
+  try {
+    const lang = new Intl.Locale(tag.replaceAll('_', '-'));
+    if (lang.language === 'zh') return lang.maximize().script === 'Hant' ? 'zh-Hant' : 'zh-Hans';
+    if (lang.language === 'pt') return 'pt-BR';
+    if (Object.hasOwn(languages, lang.language)) return lang.language;
+  } catch { /* Bad preference. Continue to the next language. */ }
+}
+
+export function languageOrder(preference, device = [], browser = []) {
+  const tags = preference && preference !== 'auto' ? [preference] :
+    [device, browser].flatMap(list => Array.isArray(list) ? list : []);
+  return [...new Set([...tags.map(matchLanguage).filter(Boolean), 'en'])];
+}
+
+export function readChoice() {
+  const preview = new URLSearchParams(globalThis.location?.search).get('lang');
+  if (preview === 'auto') return preview;
+  const tag = matchLanguage(preview);
+  if (tag) return tag;
+  try { return matchLanguage(localStorage.getItem(key)) || 'auto'; } catch { return 'auto'; }
+}
+
+// A page reload reconstructs all cached sign textures and menus in one language.
+// Only offer it from outside a live game. Use the URL if persistence is unavailable.
+export function chooseLanguage(tag) {
+  if (tag !== 'auto' && !Object.hasOwn(languages, tag)) return;
+  const url = new URL(location.href);
+  try {
+    if (tag === 'auto') localStorage.removeItem(key);
+    else localStorage.setItem(key, tag);
+    url.searchParams.delete('lang');
+  } catch { url.searchParams.set('lang', tag); }
+  if (url.href === location.href) location.reload();
+  else location.replace(url.href);
+}
+
+const variable = /\{([A-Za-z_][A-Za-z_0-9]*)\}/g;
+export function variables(line) { return [...line.matchAll(variable)].map(m => m[1]).sort().join('|'); }
+export function validEntry(source, target) {
+  const slots = variables(source);
+  const ok = line => typeof line === 'string' && !!line.trim() && variables(line) === slots;
+  if (typeof target === 'string') return ok(target);
+  return !!target && typeof target === 'object' && !Array.isArray(target) && Object.hasOwn(target, 'other') &&
+    Object.entries(target).every(([k, v]) => /^(zero|one|two|few|many|other)$/.test(k) && ok(v));
+}
+
+export function t(source, args) {
+  if (typeof source !== 'string') return source;
+  let line = pack[source] ?? source;
+  if (typeof line === 'object') line = line[plurals.select(args?.count)] ?? line.other;
+  return args ? line.replace(variable, (slot, name) => Object.hasOwn(args, name) ? String(args[name]) : slot) : line;
+}
+
+export async function loadLanguage(preference = readChoice(), {
+  device = globalThis.BKShell?.languages, browser = globalThis.navigator?.languages || [globalThis.navigator?.language],
+  request = globalThis.fetch, timeout = 3000,
+} = {}) {
+  choice = preference;
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    for (const tag of languageOrder(preference, device, browser)) {
+      if (tag === 'en' || controller.signal.aborted) break;
+      try {
+        const url = new URL('../../i18n/packs/' + tag + '.json', import.meta.url);
+        const res = await request(url, { signal: controller.signal, cache: 'no-cache' });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
+        const messages = Object.create(null);
+        for (const [source, target] of Object.entries(data)) if (validEntry(source, target)) messages[source] = target;
+        if (!Object.keys(messages).length) continue;
+        plurals = new Intl.PluralRules(tag);
+        pack = messages;
+        return locale = tag;
+      } catch { /* Offline, malformed, or missing. Try the next preference within the same deadline. */ }
+    }
+    pack = Object.create(null);
+    return locale = 'en';
+  } finally { clearTimeout(timer); }
+}

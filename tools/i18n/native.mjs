@@ -93,8 +93,11 @@ assert.deepEqual(Object.keys(lines).sort(), Object.keys(VOICE).sort(), 'announce
 const voice = unique([...Object.values(lines), ...directTracks.map(s => s + '!'), ...storeTracks.map(s => s + '!')]);
 
 function checkSources(update) {
-  for (const [surface, rows] of Object.entries({ native, voice })) {
-    const path = join(root, 'i18n/sources', surface + '.json');
+  const start = JSON.parse(read('tools/i18n/start.json'));
+  const shell = unique([...apple, ...tv, ...settings, ...info.map(i => i[1]), ...android.map(a => a.source), ...electron])
+    .filter(key => !start.includes(key) && !key.includes('{count} players here'));
+  for (const [surface, rows] of Object.entries({ native, voice, shell })) {
+    const path = join(root, surface === 'shell' ? 'tools/i18n' : 'i18n/sources', surface + '.json');
     const data = JSON.stringify(rows, null, 2) + '\n';
     if (update) write(path, data);
     else assert.ok(read(path) === data, path + ' needs node tools/i18n/native.mjs --write');

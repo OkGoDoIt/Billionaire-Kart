@@ -13,7 +13,7 @@ if ! test -d "$base/history.git"; then
 fi
 cp ops/mac/*.mjs "$root/ops/mac/"
 cp download/mac/* "$root/download/mac/"
-cp tools/{slot,with-slot,build-site}.mjs "$root/tools/"
+cp tools/{slot,with-slot,build-site,home-downloads}.mjs "$root/tools/"
 cp src/core/{version,race-files}.js "$root/src/core/"
 cp styles/{site,main}.css "$root/styles/"
 cp assets/fonts/*.woff2 "$root/assets/fonts/"

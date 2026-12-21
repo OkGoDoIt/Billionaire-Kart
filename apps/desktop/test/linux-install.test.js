@@ -38,7 +38,7 @@ test('Linux install uses only the reviewed source and native package, preserving
     fake('apt-get', `
       echo "$*" >> "$LOG"
       case "$*" in
-        *" update "*) [ "$VERIFY" = yes ] ;;
+        "update --error-on=any") [ "$VERIFY" = yes ] ;;
         *" download billionaire-kart:$ARCH") touch "./billionaire-kart_1.0.0_$ARCH.deb" ;;
         "--no-remove install "*) [ "$ACCEPT" = yes ] ;;
         *) exit 1 ;;
@@ -75,7 +75,7 @@ test('Linux install uses only the reviewed source and native package, preserving
       const rules = fs.readFileSync(preferences, 'utf8');
       assert.ok(rules.includes('Package: billionaire-kart\nPin: origin "apt.example.invalid"\nPin-Priority: 500'));
       assert.ok(rules.includes('Package: *\nPin: origin "apt.example.invalid"\nPin-Priority: -1'));
-      assert.match(r.calls, /sourceparts=- update --error-on=any/);
+      assert.match(r.calls, /^update --error-on=any\n/);
       assert.ok(r.calls.includes('sourceparts=- download billionaire-kart:' + arch));
       assert.ok(r.calls.includes('--no-remove install ./billionaire-kart_1.0.0_' + arch + '.deb'));
     }

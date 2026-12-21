@@ -5,6 +5,34 @@ Two activities and thirteen challenges, for iOS and macOS 26 and later. Their wo
 never change once it is there.** App Store Connect already has the 32 achievements, 13 leaderboards, two activities, and
 13 challenges. Reuse their ids.
 
+## Mac App Review flagged com.apple.security.network.server
+
+On December 20, 2026, Apple’s automated review flagged the incoming connections entitlement in macOS 1.0.0 build 2363 (`3fbe6353`) because it couldn’t find matching functionality. Apple offered two options. Remove an unused entitlement, or explain its use **both** in a reply and in App Review Information. The draft below is for the second option. Apple’s acceptance of this explanation hasn’t been confirmed.
+
+**Why keep it for build 2363?** Under “Enable Game Center,” [Apple’s GameKit guide](https://developer.apple.com/documentation/gamekit/initializing-and-configuring-game-center) directs Mac targets to enable both incoming and outgoing connections. [Apple’s sandbox documentation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.server) maps Incoming Connections to this key. The installed, signed Mac build had Game Center and both network permissions enabled. It linked GameKit and contained the authentication, achievement, leaderboard, and invitation handlers in [Services.swift](../Shared/Services.swift) and [GameParty.swift](../Shared/GameParty.swift).
+
+The race and phone controller connections use outgoing WebSockets. Don’t claim the Mac hosts a server or that we tested GameKit with the entitlement removed. The [iOS target](../iOS/BillionaireKart.entitlements) didn’t request this permission. For a different rejection, check the exact key, platform, and reviewer message first.
+
+### If it comes up again
+
+1. Recheck the [Mac entitlements](../Mac/BillionaireKart.entitlements), the signed build, Game Center in App Store Connect, and the [Player menu](../Shared/GameCommand.swift). Confirm the guidance above still applies.
+2. Preserve the live Mac notes. Add the two explanatory paragraphs below to **App Review Information → Notes**. Use the full draft in **Reply to App Review** after the notes are saved. Get Roger’s approval before sending or resubmitting.
+3. If this is the only issue, [reply before starting another review](https://developer.apple.com/help/app-review/after-submitting-for-review/review-status/). If Apple still objects, ask which sandbox configuration they recommend for these GameKit features before changing the build.
+
+```text
+Hello App Review,
+
+Billionaire Kart enables com.apple.security.network.server for Game Center on macOS. Under “Enable Game Center,” Apple’s GameKit guide instructs Mac targets to enable both Incoming Connections and Outgoing Connections in App Sandbox.
+https://developer.apple.com/documentation/gamekit/initializing-and-configuring-game-center
+
+The game uses GameKit to authenticate the local player, report achievements, and submit Time Trial scores. On macOS 26 and later, it also handles Game Center invitations and challenges. To verify this on one Mac, sign in to Game Center, launch Billionaire Kart, and choose Player > Achievements or Player > Leaderboards from the Mac menu bar. No race or second device is needed.
+
+I’ve added this explanation to the macOS App Review Information notes. Could you please continue reviewing the current build? If you recommend a different sandbox configuration for these GameKit features, please let me know.
+
+Thank you,
+Roger
+```
+
 ## The pictures
 
 ```sh

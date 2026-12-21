@@ -485,7 +485,7 @@ Player lights are not in v1 (reserved: cap `padLights`, `pad.light {slot, player
 | ev | `services.changed` | `{signedIn, alias?}` | |
 | cmd N | `achievement.unlock` | `{id}` (web id, section 7) | Idempotent; shell keeps a reported-set |
 | cmd N | `achievement.progress` | `{id, percent:0..100}` | Only for ids marked `progress` in 7.1 |
-| cmd N | `leaderboard.submit` | `{board, value:int}` (board id and unit in 7.1) | Only for a race finished in this page session (7.1); shell also submits only when better than its last submitted value |
+| cmd N | `leaderboard.submit` | `{board, value:int}` (board id and unit in 7.1) | Only for a race finished in this page session (7.1); every finish counts, and a shell keeps the best only when its service does not ([amendment 69](amendments.md)) |
 | cmd R | `services.show` | `{view:'dashboard'\|'achievements'\|'leaderboard', board?}` | `{}` or `unavailable` |
 | cmd N | `services.signIn` | `{}` | Play Games only (`services.signin` cap string below) |
 

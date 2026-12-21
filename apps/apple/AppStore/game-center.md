@@ -63,7 +63,7 @@ The [App Store Connect API](https://developer.apple.com/documentation/appstoreco
 - Read back both `gameCenterChallenges?include=leaderboardV2` and `gameCenterLeaderboardsV2?include=challenge,activity` on the game detail. On December 17, 2026, Apple accepted the create requests but left all 13 challenge links empty. The separate PATCH in step 8 set each link. Check that every challenge and board point to each other and all boards point to Time Trial.
 - [Include the first Game Center components with the app version](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-game-center-components/). In the same draft, use `POST /v1/reviewSubmissionItems` for each missing **version** with the `reviewSubmission` relationship and one of `gameCenterAchievementVersion`, `gameCenterLeaderboardVersion`, `gameCenterActivityVersion`, or `gameCenterChallengeVersion`. Apple’s OpenAPI 4.6.1 marks the older Game Center release endpoints deprecated. Preparing a draft and submitting it to App Review are separate steps.
 - The [challenge guide](https://developer.apple.com/documentation/appstoreconnectapi/configuring-game-center-challenges) shows `allowedDurations` in an older sample. Omit it for OpenAPI 4.6.1. The supported attributes are `referenceName`, `vendorIdentifier`, `challengeType`, and `repeatable`. For classic boards the [player picks the duration](https://developer.apple.com/documentation/gamekit/choosing-a-leaderboard-for-your-challenges).
-- Check that each leaderboard says **Best Score** (`submissionType: BEST_SCORE`). The app sends every finished run, so "Most Recent Score" would put a
+- Check that each leaderboard says **Best Score** (`submissionType: BEST_SCORE`). The app sends every valid signed-in 150cc finish, so "Most Recent Score" would put a
   slow run in place of a good one.
 
 **In App Store Connect**, open Game Center for the app. Configure **Race with Friends** for 2 to 8 synchronous players with party codes enabled. **Time Trial** has no party code. Both use the game’s `/play` fallback URL and each has its own text and image. Link only Time Trial to all 13 boards. Set each board’s activity property `board` to its own vendor identifier. Give each board a repeatable challenge with its own text and image.
@@ -99,7 +99,7 @@ TestFlight, so that both sign in to the same Game Center. Check the room activit
 1. Game Center's button is on the title and the main menu only. It covers no button of the game, upright and sideways.
 2. In a race, in a room, and on the results it is gone.
 
-**Before a friend signs in:** B signs out of Game Center in Settings, sets a better Time Trial, and signs in again. The time arrives on the board.
+**Signed-out finishes.** Use [the simulated account test](../Tests/ServicesTests.swift) `testOnlyCurrentAttemptsReachGameCenterEvenBeforeChallengesLoad` without changing anyone’s account. A signed-out time stays local. Signing in later must never submit that attempt. The next valid finish counts as soon as GameKit authenticates the player, even while achievements are loading.
 
 If tapping an invitation with the game closed only opens the title, read the log for `services: Game Center opens`
 (Console, subsystem `com.okgodoit.billionairekart`). If the line is missing, Apple never handed the invitation over.

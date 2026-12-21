@@ -11,6 +11,7 @@
     "test": "npm run test:race && node tools/who-check.mjs && node tools/audio-check.mjs && node tools/net-check.mjs && node tools/boot-check.mjs && node tools/sw-check.mjs && node tools/home-check.mjs && node tools/edition-check.mjs store && node tools/version-check.mjs && node tools/version-check.mjs --apple && node tools/platform-check.mjs && node tools/qr-check.mjs && node tools/pad-check.mjs --quick && node tools/pad-scroll-check.mjs && node tools/sign-clip-check.mjs && node tools/sign-sight-check.mjs && node tools/bot.mjs",
     "site": "node tools/build-site.mjs",
     "i18n:packs": "node tools/i18n/packs.mjs",
+    "pretest": "npm run i18n:check",
     "prestart": "npm run i18n:packs",
     "i18n:extract": "node tools/i18n/game.mjs && node tools/i18n/public.mjs --write && node tools/i18n/scenery.mjs --write && node tools/i18n/native.mjs --write",
     "i18n:check": "node tools/i18n/game.mjs --check && node tools/i18n/scenery.mjs && node tools/i18n/native.mjs && node tools/i18n/packs.mjs && node tools/i18n/public.mjs && node tools/i18n/check.mjs && node tools/i18n/native-check.mjs && node tools/i18n/scenery-check.mjs && node tools/i18n/status.mjs",

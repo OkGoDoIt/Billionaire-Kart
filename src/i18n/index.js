@@ -65,6 +65,21 @@ export function t(source, args) {
   return args ? line.replace(variable, (slot, name) => Object.hasOwn(args, name) ? String(args[name]) : slot) : line;
 }
 
+// The worker is installed only *after* a first game launch. Put that
+// successful, validated pack in the same scoped cache as the offline shell.
+// An installed worker already captures subsequent loads, and versioned
+// multiplayer copies and bundled shells have their own asset policies.
+async function rememberFirstPack(url, res, messages) {
+  if (!globalThis.navigator?.serviceWorker || navigator.serviceWorker.controller ||
+      !globalThis.caches || globalThis.BKShell?.mode === 'bundled' ||
+      !/^https?:$/.test(url.protocol) || ['localhost','127.0.0.1','[::1]'].includes(url.hostname) ||
+      res.redirected || res.status !== 200 || /\b(no-store|private)\b/i.test(res.headers.get('Cache-Control') || '')) return;
+  const scope = new URL('../../', import.meta.url);
+  if (/\/v\/[0-9a-f]+\/$/.test(scope.pathname)) return;
+  const cache = await caches.open('billionaire-kart:' + scope.href);
+  await cache.put(url.href, Response.json(messages));
+}
+
 export async function loadLanguage(preference = readChoice(), {
   device = globalThis.BKShell?.languages, browser = globalThis.navigator?.languages || [globalThis.navigator?.language],
   request = globalThis.fetch, timeout = 3000, site = false,
@@ -85,6 +100,7 @@ export async function loadLanguage(preference = readChoice(), {
         if (!Object.keys(messages).length) continue;
         plurals = new Intl.PluralRules(tag);
         pack = messages;
+        if (!site) rememberFirstPack(url, res, messages).catch(() => {});
         return locale = tag;
       } catch { /* Offline, malformed, or missing. Try the next preference within the same deadline. */ }
     }

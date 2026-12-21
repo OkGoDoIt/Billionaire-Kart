@@ -141,7 +141,7 @@ try {
   const flags = [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`, '--no-proxy-server'];
   try { browser = await chromium.launch({ channel: 'chrome', headless: true, env: browserEnv, args: [...flags, '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }); }
   catch { browser = await chromium.launch({ headless: true, env: browserEnv, args: [...flags, '--enable-unsafe-swiftshader'] }); }
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });   // service workers left ON (the bots block them; this check must not)
+  const ctx = await browser.newContext({ locale: 'es-MX', viewport: { width: 1280, height: 720 } });   // service workers left ON (the bots block them; this check must not)
   await ctx.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }));
   const page = await ctx.newPage();
   page.on('pageerror', e => console.log('warn  pageerror (game boot, not under test): ' + e.message));
@@ -179,6 +179,10 @@ try {
   await first.goto(GAME, { waitUntil: 'load', timeout: 90000 });
   await first.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.endsWith('/Billionaire-Kart/sw.js'), null, { timeout: 45000 });
   await verify(first, GAME);
+  check('first game visit stores just its selected language in the shell cache', await first.evaluate(async scope => {
+    const packs = (await (await caches.open('billionaire-kart:' + scope)).keys()).filter(r => r.url.includes('/i18n/packs/'));
+    return document.documentElement.lang === 'es' && packs.length === 1 && packs[0].url === scope + 'i18n/packs/es.json';
+  }, GAME));
   gateway = true;
   const recovered = await first.evaluate(async () => {
     const code = await fetch('src/main.js', { cache: 'reload' }), miss = await fetch('src/absent.js');
@@ -228,7 +232,7 @@ try {
     return out;
   });
   check('every track loads offline after one visit' + (dead.length ? ': ' + dead.join(', ') : ''), !dead.length);
-  check('first-visit offline relaunch renders the playable menu', !bootErrors.length && offline.menu?.includes('Grand Prix'));
+  check('first-visit offline relaunch keeps the playable menu in Spanish', !bootErrors.length && offline.menu?.includes('Gran Premio'));
   check('the offline startup list itself loads on the first return', offline.shell);
   check('an offline cache hit survives a failed background refresh', offline.oldArt === 'old art');
   check('offline JS retains its MIME type; missing module cannot receive the HTML shell', offline.type === 'text/javascript' && offline.missing === 'network error');

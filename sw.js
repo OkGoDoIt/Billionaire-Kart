@@ -142,7 +142,7 @@ self.addEventListener('fetch', event => {
       const response = await fetchAndStore(request, c);
       // A gateway failure can arrive as an HTML page instead of a module.
       // Only a previously installed copy of this exact game file can help.
-      if ([502, 503, 504].includes(response.status) && /^(src|styles|vendor|editions)\//.test(path)) {
+      if ([502, 503, 504].includes(response.status) && /^(src|styles|vendor|editions|i18n\/packs)\//.test(path)) {
         return (await c?.match(request).catch(() => null)) || response;
       }
       return response;

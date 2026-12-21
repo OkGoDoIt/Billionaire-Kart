@@ -72,6 +72,12 @@
 .tv-choice .btn-ico svg { width:100%; height:100%; margin:0; }
 .tv-choice .btn-sub { font-size:.78em; line-height:1.19; opacity:.9; }
 .screen-howto .foot:has(.tv-help) .btn { min-width:0; padding-inline:.95em; font-size:calc(var(--u) * 2.35); min-height:44px; justify-content:center; }
+/* Full screen and Play on TV can both appear in Display. Keep the six left-column rows in view. */
+@media (orientation:landscape) and (min-height:541px) {
+  .menu-layer:not(.tv) .screen-options:has(.opt-display .opt:nth-of-type(4)) {
+    padding-block:calc(var(--safe-t) + var(--u) * 2.25) calc(var(--safe-b) + var(--u) * 2.25);
+  }
+}
 @media (orientation:portrait) {
   .screen-tv { --tv-text:clamp(15px, min(4.34vw, 2.18 * var(--vh)), 27px); --tv-gap:clamp(11px, var(--u) * 2.1, 24px); }
   .tv-instructions, .tv-ready { grid-template-columns:1fr; gap:var(--tv-gap); padding:1.15em 1em; }

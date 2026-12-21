@@ -112,7 +112,12 @@ public sealed class ShareTests(TestApp app)
         await host.Room(r => r.MemberOf(host.Id).Str("racer") == "trump");
 
         // an app that makes previews: who invites, the code, and a picture whose address is of what it shows
-        async Task<(string Page, string Image)> Card() { var page = await (await Get(http, $"/r/{code.ToLowerInvariant()}?i=abcdefgh", ApplePreview)).Content.ReadAsStringAsync(); return (page, System.Text.RegularExpressions.Regex.Match(page, "og:image\" content=\"http://[^/]+(/[^\"]+)").Groups[1].Value); }
+        async Task<(string Page, string Image)> Card(string query = "")
+        {
+            var page = await (await Get(http, $"/r/{code.ToLowerInvariant()}?i=abcdefgh{query}", ApplePreview)).Content.ReadAsStringAsync();
+            var path = System.Text.RegularExpressions.Regex.Match(page, "og:image\" content=\"http://[^/]+(/[^\"]+)").Groups[1].Value;
+            return (page, System.Net.WebUtility.HtmlDecode(path));
+        }
         var (page, image) = await Card();
         Assert.Contains("<meta property=\"og:title\" content=\"Sam &lt;b&gt;&amp; wants to race you\">", page);
         Assert.Contains($"<meta property=\"og:description\" content=\"Join room {code} in Billionaire Kart.\">", page);
@@ -120,7 +125,17 @@ public sealed class ShareTests(TestApp app)
         Assert.DoesNotContain("og:url", page);
         var res = await Get(http, image, ApplePreview);
         Assert.Equal("image/jpeg", res.Content.Headers.ContentType!.MediaType);
-        Assert.InRange((await res.Content.ReadAsByteArrayAsync()).Length, 40_000, 300_000);
+        var english = await res.Content.ReadAsByteArrayAsync();
+        Assert.InRange(english.Length, 40_000, 300_000);
+        // A separate crawler fetches the JPEG without the sender's headers.
+        var (translated, localizedImage) = await Card("&hl=zh-TW");
+        Assert.Contains("lang=\"zh-Hant\"", translated);
+        Assert.Contains("hl=zh-Hant", localizedImage);
+        Assert.NotEqual(image, localizedImage);
+        var local = await Get(http, localizedImage, ApplePreview);
+        Assert.Equal("image/jpeg", local.Content.Headers.ContentType!.MediaType);
+        Assert.NotEqual(english, await local.Content.ReadAsByteArrayAsync());
+        Assert.Equal(english, await (await Get(http, image, ApplePreview)).Content.ReadAsByteArrayAsync());
         // another racer or name is another picture; someone else coming in is not
         await using var guest = await app.NewGamer();
         await guest.Send(new { t = "join", code }); await guest.Room(_ => true);

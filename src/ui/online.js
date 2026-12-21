@@ -1900,7 +1900,7 @@ export class Online {
       const i = newCode(), url = coded(roomUrl(code) + (locale === 'en' ? '' : '?hl=' + locale), i);   // each tap's link has a code of its own: who opened which
       if (P.has('share')) {   // inside an app: its own share sheet
         // no words beside the link: its card says who invites and the code, and so does the address where no card is shown
-        const r = this.room || room, thumb = room.public || room.watching ? null : await api(`/r/${code}.jpg`, { signal: AbortSignal.timeout(3000) }).then(x => (x.ok ? x.blob() : null)).catch(() => null);
+        const r = this.room || room, thumb = room.public || room.watching ? null : await api(`/r/${code}.jpg?hl=${locale}`, { signal: AbortSignal.timeout(3000) }).then(x => (x.ok ? x.blob() : null)).catch(() => null);
         const how = await P.share({ title: room.public ? translate('Join a public race in Billionaire Kart') : r.unified ? translate('Join {room} in Billionaire Kart', { room: roomTitle(this, r) }) : room.watching ? translate('Join room {code} in Billionaire Kart', { code }) : translate('{name} wants to race you', { name: this.nameOf(this.you, r) }), url, thumb, anchor: share });
         track('invite', { room: code, code: i || undefined, how: ['shared', 'copied'].includes(how) ? how : 'cancelled', via: how === 'shared' ? P.sharedWith : undefined, members: room.members.length });
         if (how === 'copied') say('Link copied'); else if (how !== 'shared' && how !== 'cancelled') say('Try again');

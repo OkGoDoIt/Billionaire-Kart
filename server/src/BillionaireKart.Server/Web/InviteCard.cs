@@ -27,21 +27,21 @@ public static class InviteCard
     static Stream Resource(string name) => typeof(InviteCard).Assembly.GetManifestResourceStream(name)!;
 
     /// <summary>What a card shows, as a short code for its address: another name or racer is another picture.</summary>
-    public static string Version(string code, string name, string? racer) =>
-        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes($"{code}\n{name}\n{racer}")))[..10];
+    internal static string Version(string code, string name, string? racer, LinkLanguage language) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes($"{code}\n{name}\n{racer}\n{language.Tag}\n{language.Text("WANTS TO RACE YOU")}\n{language.Text("COME AND RACE")}")))[..10];
 
     /// <summary>The card, drawn once and kept. Null when it cannot be had (the drawing library does not load here, or too many
     /// wait for it): the link then shows the site's own picture.</summary>
-    public static async Task<byte[]?> JpegAsync(string code, string name, string? racer, ILogger log)
+    internal static async Task<byte[]?> JpegAsync(string code, string name, string? racer, LinkLanguage language, ILogger log)
     {
-        var key = Version(code, name, racer);
+        var key = Version(code, name, racer, language);
         byte[]? Kept() => Made.TryGetValue(code, out var last) && last.Key == key ? last.Jpeg : null;
         if (Kept() is { } ready) return ready;
         if (!await Drawing.WaitAsync(Patience)) return null;
         try
         {
             if (Kept() is { } meanwhile) return meanwhile;
-            var jpeg = Draw(code, name, racer);
+            var jpeg = Draw(code, name, racer, language);
             if (Made.Count >= MostKept) Made.Clear();
             Made[code] = (key, jpeg);
             return jpeg;
@@ -54,7 +54,7 @@ public static class InviteCard
         finally { Drawing.Release(); }
     }
 
-    static byte[] Draw(string code, string name, string? racer)
+    static byte[] Draw(string code, string name, string? racer, LinkLanguage language)
     {
         // a host who has not chosen yet, or a racer newer than the pictures: anyone will do, and the same one each time
         if (racer == null || !Racers.Contains(racer)) racer = Racers[code.Sum(c => c) % Racers.Length];
@@ -63,14 +63,30 @@ public static class InviteCard
         var canvas = surface.Canvas;
         canvas.DrawBitmap(back, 0, 0, new SKSamplingOptions());
 
-        if (Drawable(name) is { } shown)
+        var shown = Drawable(name);
+        if (shown != null)
         {
             float size = NameSize;
             while (size > 24 && Width(shown, size) > NameWidth) size -= 2;
             Write(canvas, shown, Left, 262, size, SKColors.White, 0.09f);
-            Write(canvas, "WANTS TO RACE YOU", Left, 336, 64, Mint, 0.12f);
         }
-        else Write(canvas, "COME AND RACE", Left, 320, 88, SKColors.White, 0.09f);   // a name in letters that the font does not have: the link's title says it
+        // When our display font cannot draw the name, the link's title still
+        // carries it. The generic invitation also gets the requested language.
+        if (language.Tag == "en")
+        {
+            if (shown != null) Write(canvas, "WANTS TO RACE YOU", Left, 336, 64, Mint, 0.12f);
+            else Write(canvas, "COME AND RACE", Left, 320, 88, SKColors.White, 0.09f);
+        }
+        else
+        {
+            // Baked with shaping and fallback fonts in tools/i18n/cards.mjs.
+            // Only embedded LinkLanguage tags reach this lookup.
+            using var labels = SKBitmap.Decode(Resource($"invite/caption-{language.Tag}.png"));
+            int top = shown != null ? 0 : 128;
+            var source = SKRect.Create(0, top, labels.Width, 128);
+            var target = SKRect.Create(Left - 24, (shown != null ? 319 : 285) - 64, labels.Width, 128);
+            canvas.DrawBitmap(labels, source, target, new SKSamplingOptions());
+        }
         for (int i = 0; i < code.Length; i++) Write(canvas, code[i..(i + 1)], Left + i * 154 + 68, 402 + 130, 128, Gold, 0.06f, SKTextAlign.Center);
 
         using var image = surface.Snapshot();

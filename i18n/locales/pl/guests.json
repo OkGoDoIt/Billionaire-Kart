@@ -1,0 +1,29 @@
+{
+  "Configure {device}": "Skonfiguruj urządzenie {device}",
+  "Controller for {screen}": "Kontroler ekranu {screen}",
+  "Gamepad {number}": "Pad {number}",
+  "On {screen}": "Na ekranie {screen}",
+  "Player {number}’s name": "Imię gracza {number}",
+  "Press {button}": "Naciśnij {button}",
+  "Scan to drive on {screen}.": "Zeskanuj, aby jechać na ekranie {screen}.",
+  "Steer here. Watch your kart on {screen}.": "Steruj tutaj. Obserwuj gokart na ekranie {screen}.",
+  "on {screen}": "na ekranie {screen}",
+  "{count} of 4": "{count} z 4",
+  "{count} of {total} picked": "Oddane głosy: {count} z {total}",
+  "{count} racers on {count} phones": {
+    "one": "{count} kierowca na {count} telefonie",
+    "few": "{count} kierowców na {count} telefonach",
+    "many": "{count} kierowców na {count} telefonach",
+    "other": "{count} kierowców na {count} telefonach"
+  },
+  "{count} racers on {count} screens": {
+    "one": "{count} kierowca na {count} ekranie",
+    "few": "{count} kierowców na {count} ekranach",
+    "many": "{count} kierowców na {count} ekranach",
+    "other": "{count} kierowców na {count} ekranach"
+  },
+  "{name}’s {device}": "{device} gracza {name}",
+  "{player} picks": "Wybiera {player}",
+  "{player}, pick a track!": "{player}, wybierz tor!",
+  "{screen} (this screen)": "{screen} (ten ekran)"
+}

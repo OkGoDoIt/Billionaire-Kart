@@ -219,7 +219,7 @@ abstract class LocalizeTask : DefaultTask() {
 val localizeShell = tasks.register<LocalizeTask>("localizeShell") {
     repoRoot.set(repoRootDir)
     inputs.files(fileTree(repoRootDir) {
-        include("tools/i18n/native.mjs", "src/i18n/index.js", "i18n/locales/*/native.json", "i18n/locales/*/start.json", "apps/android/app/src/main/res/values/strings.xml")
+        include("tools/i18n/native.mjs", "src/i18n/index.js", "i18n/locales/*/*.json", "apps/android/app/src/main/res/values/strings.xml")
     })
     outputDir.set(layout.buildDirectory.dir("generated/localizeShell"))
 }

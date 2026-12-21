@@ -68,22 +68,29 @@ const electron = ['main', 'window', 'windows', 'mac', 'mac-update', 'attention',
   .flatMap(f => all(desktop(f), /\bt\('([^']+)'/g));
 electron.push(...all(desktop('window').split('function menuTemplate')[1].split('const template =')[0] +
   desktop('window').split('const template =')[1].split('// Hidden groups')[0], /'([A-Z][^']*)'/g).filter(s => !s.startsWith('Cmd+')));
-const steam = all(read('apps/desktop/steam/rich-presence.vdf'), /"#\w+"\s+"([^"]+)"/g);
+export const presence = read('apps/desktop/steam/rich-presence.vdf');
+const steam = all(presence, /"#\w+"\s+"([^"]+)"/g);
 const metadata = [...steam,
   ...all(read('apps/desktop/scripts/package.mjs'), /UsageDescription: '([^']+)'/g),
   ...all(read('apps/desktop/scripts/installer.iss'), /MsgBox\('([^']+)'/g),
   ...all(read('apps/desktop/linux/launch.sh'), /say="([^"]+)"/g),
   ...all(read('apps/desktop/scripts/deb.mjs'), /', ' ([A-Z][^']+)'/g)];
-const kits = ['apps/apple/iOS/BillionaireKart.gamekit/gameCenterResources.json', 'editions/store/gameCenterResources.json'].map(p => JSON.parse(read(p)).resources);
+export const kits = ['apps/apple/iOS/BillionaireKart.gamekit/gameCenterResources.json', 'editions/store/gameCenterResources.json'].map(p => JSON.parse(read(p)).resources);
 for (const gamekit of kits) for (const [kind, groups] of Object.entries(gamekit)) if (kind.endsWith('Localizations')) {
   for (const group of Object.values(groups)) for (const loc of group) if (loc.locale === 'en-US') {
     for (const key of ['name', 'description', 'beforeEarnedDescription', 'afterEarnedDescription']) if (loc[key]) metadata.push(loc[key]);
   }
 }
 const listing = read('apps/apple/AppStore/listing.md').split('## Age rating')[0];
-metadata.push(listing.match(/\| Subtitle [^|]+\| ([^|]+?) \|/)[1],
-  ...all(listing, /^## (?:Promotional text|Keywords).*\n\n(.+)$/gm),
-  ...all(listing, /```text\n([\s\S]+?)\n```/g).flatMap(s => s.split(/\n+/)).map(s => s.replace(/^• /, '')));
+const descriptions = all(listing, /```text\n([\s\S]+?)\n```/g);
+assert.equal(descriptions.length, 2);
+export const listingFields = {
+  subtitle: listing.match(/\| Subtitle [^|]+\| ([^|]+?) \|/)[1],
+  promotionalText: listing.match(/^## Promotional text.*\n\n(.+)$/m)[1],
+  keywords: listing.match(/^## Keywords.*\n\n(.+)$/m)[1],
+  ios: descriptions[0], mac: descriptions[1],
+};
+metadata.push(...Object.values(listingFields).flatMap(s => s.split(/\n+/)).map(s => s.replace(/^• /, '')));
 
 const native = unique([...apple, ...tv, ...phrases, ...storeTracks, ...directTracks, ...settings, ...info.map(i => i[1]),
   ...android.map(a => a.source), ...electron, ...metadata]);

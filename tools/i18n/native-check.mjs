@@ -3,7 +3,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { appleResources, androidResources, desktopResources } from './native.mjs';
+import { appleResources, androidResources, desktopResources, readCatalogs, kits } from './native.mjs';
+import { proposals } from './native-proposals.mjs';
+import { languages } from '../../src/i18n/index.js';
 import locale from '../../apps/desktop/locale.js';
 import menus from '../../apps/desktop/window.js';
 import attention from '../../apps/desktop/attention.js';
@@ -40,5 +42,31 @@ try {
   const template = menus.menuTemplate('Billionaire Kart', false, {}, () => {}, false);
   assert.equal(template.find(i => i.id === 'view-menu').label, 'Affichage');
   assert.equal(attention.words({ kind: 'joined', who: '{room}', title: 'Sam' }, false).title, 'Sam accueille {room}');
+
+  const actual = readCatalogs();
+  const inventory = JSON.parse(readFileSync(new URL('../../i18n/sources/native.json', import.meta.url)));
+  assert.deepEqual(Object.keys(actual), Object.keys(languages).filter(tag => tag !== 'en'));
+  appleResources(folder, 'ios', true, actual);
+  androidResources(folder, actual);
+  proposals(folder, actual);
+  for (const [tag, dict] of Object.entries(actual)) {
+    for (const key of inventory) assert.ok(dict[key], tag + ': missing ' + key);
+    const siri = read(tag + '.lproj/AppShortcuts.strings');
+    assert.equal(siri.trim().split('\n').length, 16);
+    assert.ok(siri.includes(JSON.stringify(dict['Race on {track} in {app}']
+      .replace('{app}', '${applicationName}').replace('{track}', '${track}'))));
+    const loc = JSON.parse(read(tag + '/game-center-store.json'));
+    for (const [kind, groups] of Object.entries(kits[1])) {
+      if (!kind.endsWith('Localizations')) continue;
+      assert.deepEqual(Object.keys(loc[kind]), Object.keys(groups));
+      for (const [id, rows] of Object.entries(groups)) {
+        assert.equal(loc[kind][id].name, dict[rows.find(r => r.locale === 'en-US').name]);
+      }
+    }
+    assert.ok(read('xml/bk_locales.xml').includes('android:name="' + tag + '"'));
+    const vdf = read(tag + '/rich-presence.' + (tag === 'hi' ? 'txt' : 'vdf'));
+    assert.ok(vdf.includes(JSON.stringify(dict['Racing online'])));
+    assert.equal((vdf.match(/"#\w+"/g) || []).length, 7);
+  }
   console.log('Native language resources, edition names, menus, and room notifications passed.');
 } finally { rmSync(folder, { recursive: true, force: true }); }

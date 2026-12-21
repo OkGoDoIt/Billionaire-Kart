@@ -39,7 +39,9 @@ const OS = { darwin: 'macos', win32: 'windows', linux: 'linux' }[process.platfor
 const FORM = require('./form').formOf(process.env);
 const unitsChosen = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
 let units = null;             // BKShell.units, once known: before the first page loads
-const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
+const MICROSOFT = process.platform === 'win32' && pkg.store === 'microsoft';
+const UPDATES = !MICROSOFT && pkg.gameUpdates !== false;
+if (MICROSOFT) pkg.appUpdates = false;
 // Fixed system destinations only. The page cannot supply a URL or choose another permission.
 const cameraSettings = OS === 'windows' ? 'ms-settings:privacy-webcam'
   : OS === 'macos' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera' : null;
@@ -81,6 +83,8 @@ if (SMOKE) {
   // never touch the login keychain: on a Mac it can put up a dialog nobody answers (a new ad-hoc signature does)
   if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'bkart-smoke-')));
+} else if (MICROSOFT && !DEV) {
+  require('./windows').storeProfile(app);
 }
 
 /* Development overrides (unpackaged only, 10.3 and 11). */
@@ -119,7 +123,7 @@ const ICON = DEV ? path.join(__dirname, 'icons', 'icon.png') : path.join(process
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bkapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 app.commandLine.appendSwitch('force_high_performance_gpu');
-if (process.platform === 'win32' && !DEV && !process.windowsStore) {   // what the installer's shortcut says too (scripts/installer.iss): notifications and the jump list go by it
+if (process.platform === 'win32' && !DEV && !MICROSOFT && !process.windowsStore) {   // what the installer's shortcut says too (scripts/installer.iss): notifications and the jump list go by it
   app.setAppUserModelId('OkGoDoIt.BillionaireKart');
   app.setToastActivatorCLSID('{A5856508-F16C-4D5E-98AB-F3D59072ED1D}');
 }
@@ -206,7 +210,7 @@ function ready() {
       if (r !== true) log('desktop entry not written:', r);
     }
     // macOS registers Info.plist's scheme. Leave the player's chosen handler (including TestFlight) alone.
-    if (process.platform !== 'darwin' && !process.windowsStore && !app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
+    if (process.platform !== 'darwin' && !MICROSOFT && !process.windowsStore && !app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
   }
   app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 
@@ -214,8 +218,12 @@ function ready() {
     platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'),
     userDataOverride: SMOKE || (DEV && app.commandLine.hasSwitch('user-data-dir')) ? app.getPath('userData') : null,
   });
-  store = new SaveStore(SMOKE ? saves : require('./steam').saveFolder(saves, { pkg, dev: DEV, dir: path.join(DEV ? path.join(__dirname, 'out') : process.resourcesPath, 'steam'), log }), { log });
-  log('save folder', `(${store.items.size} keys)`);
+  const windows = process.platform === 'win32' && !DEV && !SMOKE && (!pkg.store || pkg.store === 'direct' || MICROSOFT);
+  store = windows ? require('./windows-save').openWindowsSaves(saves, helper, {
+    log, privateDir: MICROSOFT ? path.join(app.getPath('userData'), 'save') : null,
+  })
+    : new SaveStore(SMOKE ? saves : require('./steam').saveFolder(saves, { pkg, dev: DEV, dir: path.join(DEV ? path.join(__dirname, 'out') : process.resourcesPath, 'steam'), log }), { log });
+  log('save folder', `(${Object.keys(store.snapshot()).length} keys)`);
   const partition = require('./steam').partition(store.dir);
   const profile = partition ? session.fromPartition(partition) : session.defaultSession;
   const playerDir = partition ? profile.storagePath : app.getPath('userData');

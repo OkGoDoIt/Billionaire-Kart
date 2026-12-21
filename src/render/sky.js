@@ -158,8 +158,12 @@ export class Sky {
     const u = this.uniforms; u.uDomeFrame.value = dome.frame; u.uDomePano.value = dome.pano; u.uDomeRect.value.set(...dome.frameRect); u.uDomeEl.value.set(...dome.el); u.uDomeTan.value.set(...dome.tan); u.uDomeOn.value = 1;
   }
   update(time) { this.uniforms.uTime.value = time; }
-  /** Free what this sky holds on the graphics card. Its shader stays: the next sky uses the same one. */
-  dispose() { this.mesh.geometry.dispose(); for (const tex of this.horizons || []) tex.dispose(); for (const u of Object.values(this.uniforms)) if (u.value?.isTexture && !u.value.isRenderTargetTexture) u.value.dispose(); }
+  dispose() {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    for (const tex of this.horizons || []) tex.dispose();
+    for (const u of Object.values(this.uniforms)) if (u.value?.isTexture && !u.value.isRenderTargetTexture) u.value.dispose();
+  }
   /** Bake a blurred environment map from this sky for image-based lighting. Returns its render target: dispose that, not its texture. */
   bakeEnvironment(renderer) {
     const scene = new THREE.Scene();

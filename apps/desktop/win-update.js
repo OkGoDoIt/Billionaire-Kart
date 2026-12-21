@@ -31,15 +31,23 @@ async function bring(release, dir, get) {
   fs.mkdirSync(dir, { recursive: true });
   for (const f of fs.readdirSync(dir)) if (f !== path.basename(file)) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
   if (await matches(file, release)) return file;             // from an earlier run that Windows shut down
-  let n = 0;
-  const out = await fs.promises.open(part, 'w');
+  async function* bounded(source) {
+    let n = 0;
+    for await (const bytes of source) {
+      n += bytes.length;
+      if (n > release.size) throw new Error('longer than it should be');
+      yield bytes;
+    }
+  }
   try {
-    for await (const bytes of await get(release.url)) { n += bytes.length; if (n > release.size) throw new Error('longer than it should be'); await out.write(bytes); }
-    await out.sync();
-  } finally { await out.close(); }
-  if (!await matches(part, release)) { fs.rmSync(part, { force: true }); throw new Error('not the file that was promised'); }
-  fs.renameSync(part, file);
-  return file;
+    await fs.promises.writeFile(part, bounded(await get(release.url)), { flush: true });
+    if (!await matches(part, release)) throw new Error('not the file that was promised');
+    fs.renameSync(part, file);
+    return file;
+  } catch (e) {
+    fs.rmSync(part, { force: true });
+    throw e;
+  }
 }
 
 /** At a start: an installer that has done its work goes (it is as big as the app). */
@@ -54,6 +62,9 @@ async function install(release, kit) {
     const r = await net.fetch(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(30 * 60000) });
     if (r.status !== 200) throw new Error('status ' + r.status);
     return r.body;
+  });
+  await require('./windows-trust').verifyUpdate(process.execPath, file, {
+    version: release.version + '.' + release.build, name: path.posix.basename(new URL(release.url).pathname),
   });
   let ending = false;
   kit.win?.on('session-end', () => { ending = true; });      // Windows is shutting down: next time

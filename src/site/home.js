@@ -6,6 +6,7 @@ import { tierOf, fmtMoney } from '../content/valuation.js';
 import { handleName } from '../content/handles.js';
 import { fmtTime } from '../core/util.js';
 import { aimToPlay, connectRaces, warm } from './warm.js';
+import '../render/fonts.js';
 
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Billionaire Kart for Android</title>
+<meta name="description" content="Play Billionaire Kart in your browser or add it to your Android Home screen.">
+<meta name="theme-color" content="#0b1026">
+<meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/site/og.jpg">
+<link rel="icon" href="../../assets/icons/icon-48.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="stylesheet" href="../../styles/main.css">
+<link rel="stylesheet" href="../../styles/site.css">
+<link rel="stylesheet" href="../../styles/home.css">
+<link rel="stylesheet" href="android.css">
+<script type="module" src="../../src/site/guide-picker.js"></script>
+<script type="module" src="android.js"></script>
+</head>
+<body>
+<header>
+  <a href="../../" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
+  <select id="platform" aria-label="Choose a platform" hidden></select>
+</header>
+<main>
+  <div class="stage">
+    <div class="visual">
+      <img id="art" alt="Billionaire Kart race on a phone" fetchpriority="high" src="../../assets/site/phone.webp">
+      <video id="film" class="opening" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <button id="motion" class="hero-pause" type="button" aria-label="Play the film" hidden><i></i></button>
+    </div>
+    <div class="intro">
+      <p class="eyebrow">Eight egos. One trophy.</p>
+      <h1>Race on Android</h1>
+      <p class="pitchline" id="copy">Free in your browser. No download required.</p>
+      <div class="actions">
+        <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
+        <a class="btn gold" id="homeAction" href="https://billionaire-kart.okgodoit.com/play?get=app" hidden>Add to Home screen</a>
+      </div>
+    </div>
+  </div>
+</main>
+<footer><a href="../../tracks/">Tracks</a><a href="../../support/">Support</a><a href="../../privacy/">Privacy</a></footer>
+</body>
+</html>

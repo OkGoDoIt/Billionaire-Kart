@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Billionaire Kart on TV</title>
+<meta name="description" content="Show Billionaire Kart on your TV with AirPlay, Google Cast, or HDMI. Steer on your device or race with friends.">
+<meta name="theme-color" content="#0b1026">
+<meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/site/og.jpg">
+<link rel="icon" href="../../assets/icons/icon-48.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="stylesheet" href="../../styles/main.css">
+<link rel="stylesheet" href="../../styles/site.css">
+<link rel="stylesheet" href="../../styles/home.css">
+<link rel="stylesheet" href="tv.css">
+<script type="module" src="../../src/site/guide-picker.js"></script>
+<script type="module" src="film.js"></script>
+<script type="module" src="tv.js"></script>
+</head>
+<body class="b">
+<header>
+  <a href="../../" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
+  <select id="platform" aria-label="Choose a platform" hidden></select>
+</header>
+<main>
+  <div class="stage">
+    <div class="visual">
+      <img id="art" alt="Karts racing through the Mars Colony circuit" fetchpriority="high" src="../../assets/site/hero.webp" width="1280" height="720">
+      <video id="film" class="opening" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <button id="motion" class="hero-pause" type="button" aria-label="Play the film" hidden><i></i></button>
+    </div>
+    <div class="body">
+      <p class="eyebrow">Eight egos. One trophy.</p>
+      <h1 id="title">Race on TV</h1>
+      <p class="pitchline">Steer from your phone, tablet, or computer.</p>
+      <div class="installGroup dropdown">
+        <div class="actions">
+          <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
+          <button type="button" id="primary" class="btn gold" aria-controls="options guide" aria-expanded="false" hidden>TV setup</button>
+          <noscript><a class="btn gold" href="../../support/#tv">TV setup</a></noscript>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<footer><a href="../../tracks/">Tracks</a><a href="../../support/">Support</a><a href="../../privacy/">Privacy</a></footer>
+</body>
+</html>

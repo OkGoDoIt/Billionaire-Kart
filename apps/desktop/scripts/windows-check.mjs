@@ -2,7 +2,7 @@
 /* What only a real Windows can show, for the Apps workflow (GitHub's runners have Windows Server 2025 and Windows 11, no
    graphics card, and nobody at the keyboard). Run on Windows, in apps/desktop:
      node scripts/windows-check.mjs helper      the native helper: the keyboard shortcuts, the full name, the Share window
-     node scripts/windows-check.mjs installer   install, play, invitation, install over it, uninstall (after installer.mjs)
+     node scripts/windows-check.mjs installer <arch> [--from-x64|--universal]   install, play, upgrade, and uninstall
      node scripts/windows-check.mjs store       the Microsoft Store's package: install, play, invitation, remove (after msix.mjs --test)
      node scripts/windows-check.mjs app         the unpackaged app over the debugging port: every feature of windows.js,
                                                 attention.js, and shortcuts.js, with pictures of the screen
@@ -11,8 +11,9 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installerFiles, checkPayload } from './installer.mjs';
 
 if (process.platform !== 'win32' || !process.env.CI) { console.error('windows-check: for GitHub’s Windows runners (CI=true)'); process.exit(2); }
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), '..'), OUT = process.env.OUT || join(DESKTOP, 'out', 'check');
@@ -69,59 +70,126 @@ const LINK = join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Pr
 const UNINSTALL = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{48EA019C-F836-435E-887C-77957E43C146}_is1';
 const log = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8') : '');
 const running = () => /Billionaire Kart\.exe/i.test(spawnSync('tasklist', ['/fi', `imagename eq ${NAME}.exe`], { encoding: 'utf8' }).stdout || '');
-const play = (...args) => spawn(EXE, [...SOFTWARE, ...args], { detached: true, stdio: 'ignore' }).unref();
+const play = (...args) => {
+  const child = spawn(EXE, [...SOFTWARE, ...args], { detached: true, stdio: 'ignore' });
+  child.unref();
+  return child;
+};
 const readies = () => (log().match(/load: ready/g) || []).length;
 async function installer() {
   await offline();
-  const setup = process.env.SETUP || join(DESKTOP, 'out', 'Billionaire-Kart-Setup.exe');
-  const run = args => { const t = Date.now(), r = spawnSync(setup, [...args, `/LOG=${join(OUT, 'setup.log')}`], { timeout: 300000 }); note('setup', r.status, `${Math.round((Date.now() - t) / 100) / 10} s`); return r.status; };
-  // a save from an earlier time: it has to be found, and to outlive the app
-  const saved = join(DATA, 'save', 'billionaire-kart-v2.json'), races = () => JSON.parse(JSON.parse(readFileSync(saved, 'utf8')).v).stats.races;
-  mkdirSync(dirname(saved), { recursive: true }); writeFileSync(saved, JSON.stringify({ at: 1765900000000, v: JSON.stringify({ stats: { races: 7 } }) }));
-  ok(run(['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']) === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
+  const arch = process.argv[3], migrate = process.argv.includes('--from-x64');
+  if (migrate && arch !== 'arm64') throw new Error('expected an x64 to ARM64 migration');
+  const universal = process.argv.includes('--universal');
+  const previous = migrate || universal ? 'x64' : arch;
+  const setup = process.env.SETUP || join(DESKTOP, 'out', installerFiles(universal ? 'universal' : arch).name);
+  const first = join(DESKTOP, 'out', migrate || universal ? '' : 'previous', installerFiles(previous).name);
+  const sha = rev => execFileSync('git', ['rev-parse', rev], { cwd: DESKTOP, encoding: 'utf8' }).trim();
+  const run = (exe, args, name) => {
+    const t = Date.now(), r = spawnSync(exe, [...args, `/LOG=${join(OUT, name + '.log')}`], { timeout: 300000 });
+    note(exe, r.status, `${Math.round((Date.now() - t) / 100) / 10} s`);
+    if (r.error) throw r.error;
+    return r.status;
+  };
+  const smoke = (name, target, rev) => {
+    const file = join(OUT, name + '.json');
+    const s = spawnSync(EXE, [`--smoke=${file}`, '--smoke-timeout=300'], { env: { ...process.env, BK_SOFTWARE_GL: '1' }, timeout: 330000 });
+    const result = JSON.parse(readFileSync(file, 'utf8')), expected = sha(rev);
+    ok(s.status === 0 && result.ok && result.helper && result.arch === target && result.build === expected,
+      `${name}: ${result.arch}, helper ${result.helper}, game ${result.build}, expected ${target} ${expected}`);
+  };
+  // Keep both the main save and a separate time-trial replay through replacement and uninstall.
+  const saved = join(DATA, 'save', 'billionaire-kart-v2.json'), replay = join(DATA, 'save', 'billionaire-kart-v2~ghost~davos~150.json');
+  // The ARM runner repeats this on the same Windows user. A preserved mirror
+  // from the previous run must be older than the newly seeded cup.
+  const stamp = Date.now();
+  const entry = data => JSON.stringify({ at: stamp, v: JSON.stringify(data) });
+  const ghost = entry({ racer: 'elon', time: 70, step: 0.1, d: [0, 0, 0, 1, 2, 3, 4, 5] });
+  const cup = join(DATA, 'save', 'billionaire-kart-v2~cup.json');
+  const halfway = entry({ at: stamp, cup: 'seed', index: 1, raced: false, cc: 100, level: 'normal',
+    racers: ['elon', 'sam'], grid: [], order: ['elon', 'sam'], totals: { elon: 15, sam: 12 },
+    places: { elon: [1], sam: [2] }, devices: ['keyboard', 'pad'] });
+  const kept = () => JSON.parse(JSON.parse(readFileSync(saved, 'utf8')).v).stats.races === 7 &&
+    readFileSync(cup, 'utf8') === halfway && readFileSync(replay, 'utf8') === ghost;
+  mkdirSync(dirname(saved), { recursive: true });
+  writeFileSync(saved, entry({ stats: { races: 7 } }));
+  writeFileSync(cup, halfway);
+  writeFileSync(replay, ghost);
+  ok(run(first, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], 'setup-before') === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
   ok(existsSync(LINK), 'the Start menu has it');
   note('Start menu:', await ps(`Get-StartApps | Where-Object Name -eq '${NAME}' | ForEach-Object AppID`) || 'not listed yet');
   ok((reg('query', 'HKCU\\Software\\Classes\\bkart\\shell\\open\\command', '/ve') || '').includes(EXE), 'invitations (bkart://) open it');
   ok((reg('query', UNINSTALL) || '').includes('OkGoDoIt'), 'Installed apps lists it, with its publisher');
 
-  const smoke = join(OUT, 'installed.json');
-  const s = spawnSync(EXE, [`--smoke=${smoke}`, '--smoke-timeout=300'], { env: { ...process.env, BK_SOFTWARE_GL: '1' }, timeout: 330000 });
-  ok(s.status === 0 && JSON.parse(readFileSync(smoke, 'utf8')).ok, 'the installed copy passes its self-test');
-
+  smoke('before', previous, migrate || universal ? 'HEAD' : 'HEAD^1');
   play();
   ok(await until(() => readies() === 1, 120000), 'it starts as a player starts it');
-  spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
-  ok(await until(() => /link scheme \(to the page\) room/.test(log()), 30000), 'an invitation goes to the window that is open');
-  ok(!/BCDF/.test(log()), 'and its code is not in the log');
-  await sleep(3000); await picture('installed-invitation');
-  spawnSync('taskkill', ['/im', `${NAME}.exe`]);
-  ok(await until(() => !running(), 20000), 'it closes when asked');
-  play();
-  ok(await until(() => readies() === 2, 120000), 'it starts again');
-  ok(!/on the site/.test(log()), 'nothing came from the real server');
-  ok(/save folder.*\([1-9]\d* keys\)/.test(log().split('start: app').pop()) && races() === 7, 'with the player’s progress');
-  note(log().split('\n').filter(l => /save folder|load:|no Windows helper|broken|page error/.test(l)).join('\n       '));
-  ok(!/no Windows helper/.test(log()), 'the native helper loads in the installed app');
   // Use the same arguments as the on-quit updater, with the game still running. A leftover from
   // the previous install distinguishes a real replacement from finding the original executable.
   const old = join(APP, 'resources', 'previous-build.txt');
   writeFileSync(old, 'old');
   ok(running(), 'the game is running before the upgrade');
-  const status = run(require('../win-update.js').QUIET);
+  const status = run(setup, require('../win-update.js').QUIET, 'setup');
   ok(status === 0 && existsSync(EXE) && !existsSync(old), 'the installer replaced the game and removed old resources');
   ok(await until(() => !running(), 20000), 'the old copy exited');
-  ok(races() === 7, 'the upgrade kept the save');
+  ok(kept(), 'the upgrade kept the save, cup and replay');
+  if (process.argv.includes('--release')) {
+    const { version, productName } = require('../package.json');
+    const build = Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DESKTOP }));
+    await checkPayload(APP, { version, productName, arch, build, commit: sha('HEAD') });
+    note('verified installed direct app, native helper, release settings and game stamp');
+  }
+  smoke('installed', arch, 'HEAD');
+  const upgraded = play();
+  ok(await until(() => readies() === 2, 120000), 'the upgraded app starts');
+  spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
+  ok(await until(() => /link scheme \(to the page\) room/.test(log()), 30000), 'an invitation goes to the window that is open');
+  ok(!/BCDF/.test(log()), 'and its code is not in the log');
+  await sleep(3000); await picture('installed-invitation');
+  spawnSync('taskkill', ['/pid', String(upgraded.pid)]);
+  ok(await until(() => !running(), 20000), 'it closes when asked');
   play();
-  ok(await until(() => readies() === 3, 120000), 'and starts');
+  ok(await until(() => readies() === 3, 120000), 'it starts again');
+  ok(!/on the site/.test(log()), 'nothing came from the real server');
+  ok(/save folder.*\([1-9]\d* keys\)/.test(log().split('start: app').pop()) && kept(), 'with the player’s progress');
+  note(log().split('\n').filter(l => /save folder|load:|no Windows helper|broken|page error/.test(l)).join('\n       '));
+  ok(!/no Windows helper/.test(log()), 'the native helper loads in the installed app');
+  // Resolve the real known folder with the installed helper, in a child so
+  // that this test process never keeps its DLL locked during uninstall.
+  const known = execFileSync(process.execPath, ['-p', 'require(process.argv[1]).savedGames()', join(APP, 'resources', 'bkwin.node')], { encoding: 'utf8' }).trim();
+  const mirror = join(known, 'OkGoDoIt', NAME);
+  const mirrored = () => [saved, cup, replay].every(file =>
+    readFileSync(join(mirror, basename(file)), 'utf8') === readFileSync(file, 'utf8'));
+  ok(await until(mirrored, 5000), 'Saved Games matches the installed save, cup and replay');
   if (existsSync(LOG)) cpSync(LOG, join(OUT, 'installed.log'));
 
-  spawnSync(join(APP, 'unins000.exe'), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { timeout: 120000 });
-  ok(await until(() => !existsSync(APP), 60000), 'the uninstaller takes the app away, also while it runs');
+  // A second copy with the same image name must survive removal of the direct install.
+  const otherCache = join(DATA, 'game-store', 'keep.txt');
+  mkdirSync(dirname(otherCache), { recursive: true });
+  writeFileSync(otherCache, 'store');
+  const otherExe = join(DESKTOP, 'out', NAME + '.exe');
+  cpSync(process.execPath, otherExe);
+  const other = spawn(otherExe, ['-e', 'setInterval(() => {}, 10000)'], { stdio: 'ignore' });
+  try {
+    await sleep(500);
+    ok(other.exitCode === null, 'the second process is running before uninstall');
+    const removed = spawnSync(join(APP, 'unins000.exe'), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { timeout: 120000 });
+    ok(removed.status === 0 && await until(() => !existsSync(APP), 60000), 'uninstall removes this running copy');
+    await sleep(500);
+    ok(other.exitCode === null && other.signalCode === null, 'uninstall leaves the other process running');
+  } finally {
+    other.kill();
+    await until(() => other.exitCode !== null || other.signalCode !== null, 5000);
+    rmSync(otherExe, { force: true });
+  }
   await until(() => !existsSync(join(DATA, 'logs')), 20000);
   ok(!existsSync(LINK) && reg('query', 'HKCU\\Software\\Classes\\bkart') === null && reg('query', UNINSTALL) === null, 'and the shortcut, the links, and the entry in Installed apps');
-  const left = existsSync(DATA) ? readdirSync(DATA) : [];
+  ok(existsSync(otherCache) && readFileSync(otherCache, 'utf8') === 'store', 'the Store cache is untouched');
+  rmSync(otherCache, { force: true });
+  const left = existsSync(DATA) ? readdirSync(DATA).filter(f => f !== 'game-store') : [];
   ok(same(left, ['save']), 'and everything in the player’s folder but the save: ' + left.join(', '));
-  ok(existsSync(saved) && races() === 7, 'the progress is still there');
+  ok(kept(), 'the progress, cup and replay are still there');
+  ok(mirrored(), 'the shared progress survived uninstall');
 }
 
 /* ---- the Microsoft Store's package ---- */
@@ -131,15 +199,23 @@ async function store() {
   note('install', await ps(`Add-AppxPackage -Path '${file}'`) || 'ok');
   const family = await ps(`(Get-AppxPackage ${name}).PackageFamilyName`);
   if (!ok(/^OkGoDoIt\.BillionaireKartTest_\w+$/.test(family), 'it installs: ' + family)) return;
-  // Windows keeps a packaged app's folders apart from the others
-  const own = join(process.env.LOCALAPPDATA, 'Packages', family, 'LocalCache', 'Roaming', NAME, 'logs', 'game.log'), read = () => [own, LOG].filter(f => existsSync(f)).map(f => readFileSync(f, 'utf8')).join('');
+  // Windows may redirect the Store profile. Never count a previous direct launch.
+  const redirected = join(process.env.LOCALAPPDATA, 'Packages', family, 'LocalCache', 'Roaming', NAME);
+  const paths = [redirected, DATA].flatMap(dir => ['game-store', ''].map(profile => join(dir, profile, 'logs', 'game.log')));
+  const contents = path => existsSync(path) ? readFileSync(path, 'utf8') : '';
+  const before = new Map(paths.map(path => [path, contents(path)]));
+  const recent = path => {
+    const text = contents(path), old = before.get(path);
+    return text.startsWith(old) ? text.slice(old.length) : text;
+  };
+  const read = () => paths.map(recent).join('\n');
   note('start', await ps(`Invoke-CommandInDesktopPackage -PackageFamilyName '${family}' -AppId BillionaireKart -Command (Join-Path (Get-AppxPackage ${name}).InstallLocation '${NAME}.exe') -Args '${SOFTWARE.join(' ')}'`) || 'ok');
   ok(await until(() => /load: ready/.test(read()), 180000), 'it starts');
   ok(!/no Windows helper/.test(read()), 'with the native helper');
   spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
   ok(await until(() => /link scheme \(to the page\) room/.test(read()), 30000), 'an invitation goes to the window that is open');
   await sleep(2000); await picture('store');
-  note('log', existsSync(own) ? own : 'not in its own folder', read().split('\n').slice(-25).join('\n       '));
+  note('log', paths.find(recent) || 'missing', read().split('\n').slice(-25).join('\n       '));
   spawnSync('taskkill', ['/im', `${NAME}.exe`]); await until(() => !running(), 15000);
   note('remove', await ps(`Get-AppxPackage ${name} | Remove-AppxPackage`) || 'ok');
   ok(!await ps(`(Get-AppxPackage ${name}).PackageFamilyName`), 'and it goes');

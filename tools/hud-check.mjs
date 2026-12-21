@@ -200,7 +200,13 @@ const stress = async () => {
   const settle = async tag => { await wait(650); huds.forEach((h, i) => { scan(h.root, `${tag}, player ${i + 1}`, faults); if (window.__BK_DECK__) window.bkTiny(h.root, faults, `${tag}, player ${i + 1}`); }); window.bkShared(faults, tag); };
   // what you hold, with its description showing, and nothing in the feed
   for (const item of [nameItem, descItem]) for (const b of [['SLIPSTREAM!', 'good small'], ['FINAL LAP!', 'final'], ['ROCKET START!', 'good']]) {
-    huds.forEach(h => { h._infoId = null; h.lastItem = undefined; h.$.feed.replaceChildren(); }); load(item, false, b); await settle(`${item.name} + ${b[0]}`);
+    huds.forEach(h => { h._infoId = null; h.lastItem = undefined; h.$.feed.replaceChildren(); }); load(item, false, b);
+    if (BK.session.touch && b[1] === 'final') {
+      const h = huds[0];
+      h.coinPop('+SPEED MAX', 'max', 1700);
+      if (!h.$.feed.textContent.includes('+SPEED MAX')) faults.add('missing coin bonus while holding an item');
+    }
+    await settle(`${item.name} + ${b[0]}`);
     if (BK.session.touch) {
       const tap = document.querySelector('.tc-use .tc-tap'), r = tap?.getBoundingClientRect();
       if (!tap || !shown(tap, null) || !document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.tc-use'))
@@ -210,7 +216,14 @@ const stress = async () => {
   }
   // everything at once
   for (const b of [[hitLine, 'bad small'], ['FINAL LAP!', 'final'], ['LAP 2', ''], ['SLIPSTREAM!', 'good small']]) {
-    huds.forEach(h => { h.$.feed.replaceChildren(); }); load(nameItem, true, b); await settle(`feed + ${b[0]}`);
+    huds.forEach(h => { h.$.feed.replaceChildren(); });
+    // Picking up an item during the coin animation used to obscure the item's name (#89).
+    if (BK.session.touch && b[1] === 'bad small') {
+      huds[0].kart.item = null;
+      huds[0].coinPop('+SPEED MAX', 'max', 1700);
+    }
+    load(nameItem, true, b);
+    await settle(`feed + ${b[0]}`);
     if (b[1] === 'bad small') await window.bkShot?.('busy');   // the picture worth keeping: a hit, with everything else up
   }
   // driving the wrong way (never shown once a kart has finished, so not together with the finish banner)

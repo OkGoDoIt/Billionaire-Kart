@@ -89,6 +89,8 @@ On macOS, either gold Download for Mac link opens the guide at `#dmg`. Only a re
 
 `src/site/stores.js` is for direct store links on game results. A store with no `url` does not show.
 
+To offer the same platforms inside a guide, put `<select id="platform" aria-label="Choose a platform" hidden></select>` in its header and load `../../src/site/guide-picker.js` as a module. The site build fills the options, selects this guide, and keeps the Mac address absolute. The picker stays hidden in an unbuilt page or when there is no alternative. Use a 44 px control and check the packaged site after rotating or using Back.
+
 The site build adds `src/site/mobile-qr.js` and its stylesheet to the iOS and Android guides. On computers with a mouse or trackpad and no touch screen, the QR code and Copy link appear after `main .actions`. Keep the normal buttons available. Scanning opens the public guide with no query or fragment so the phone gets its own instructions. For a single direct store offer, use a visible `a#primary` in the actions with exactly the verified URL from `src/site/stores.js`. Both the QR code and Copy link will then use that URL. Leave setup steps and beta access on the guide.
 
 ## Pictures and films

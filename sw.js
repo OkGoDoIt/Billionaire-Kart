@@ -124,7 +124,8 @@ self.addEventListener('fetch', event => {
     }));
     return;
   }
-  if (!publicFile(path)) return;
+  // Only the audio loader caches voice packs, after verifying their contents.
+  if (!publicFile(path) || path.startsWith('i18n/packs/voices/')) return;
   // Losing access to Cache Storage after installation must not take a
   // connected game down with it. A read error is a miss, too.
   const cache = caches.open(CACHE).catch(() => null);

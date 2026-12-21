@@ -7,6 +7,7 @@ import { SAMPLES, MUSIC, VOICE } from '../content/audio-manifest.js';
 import { clamp, makeRng, hashString } from '../core/util.js';
 import P from '../platform/platform.js';
 import { missingFile } from '../core/tally.js';
+import { RecordedVoice } from './recordings.js';
 import { Announcer, scriptFor } from './announcer.js';
 import { follow } from './output.js';
 
@@ -88,6 +89,7 @@ const SILENT_WAV = (() => {
 export class AudioEngine {
   constructor(save) {
     this.announcer = new Announcer();
+    this.localized = new RecordedVoice();
     this.save = save; this.ctx = null; this.muted = false; this.buffers = new Map(); this.loading = new Map();
     this.vol = { music: save.settings.music, sfx: save.settings.sfx };
     this.loops = []; this.musicId = null; this.musicNode = null; this.musicRate = 1; this.seq = null; this.lastVoiceT = -Infinity; this.voiceRequest = 0; this.cool = new Map();
@@ -214,6 +216,7 @@ export class AudioEngine {
 
   /* ---------- samples ---------- */
   load(name) {
+    if (this.ctx && name.startsWith('voice:')) this.localized.preload(this.ctx, name.slice(6));
     const url = name.startsWith('voice:') ? VOICE[name.slice(6)] : SAMPLES[name]; if (!url || !this.ctx) return Promise.resolve(null);
     if (this.buffers.has(name)) return Promise.resolve(this.buffers.get(name));
     if (!this.loading.has(name)) {
@@ -310,7 +313,22 @@ export class AudioEngine {
       if (this.buffers.has(key)) speak(this.buffers.get(key));
       else this.load(key).then(speak);
     };
-    if (!this.announcer.play(line, delay, this.vol.sfx, recorded)) recorded();
+    // Never wait for a download on a timed cue. Keep the fallback warm in
+    // case the device has neither the downloaded clip nor a matching voice.
+    this.announcer.stop();
+    const choose = () => {
+      if (request !== this.voiceRequest || this.muted || !this.vol.sfx || this.asleep || this.t > when + .4) return;
+      const clip = this.localized.decoded.get(line);
+      if (clip) speak(clip);
+      else if (!this.announcer.play(line, Math.max(0, when - this.t), this.vol.sfx, recorded)) recorded();
+    };
+    this.localized.preload(this.ctx, line);
+    // Give the opening title and course introductions their existing lead-in
+    // to finish decoding. The countdown always takes the immediate path.
+    if (delay > .05 && this.localized.pending.has(line)) {
+      this.load(key);
+      this.announcer.timer = setTimeout(choose, (delay - .04) * 1000);
+    } else choose();
   }
 
   /* ---------- continuous kart loops ---------- */

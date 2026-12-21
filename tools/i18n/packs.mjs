@@ -3,6 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { audioPacks } from './voices.mjs';
 import { gzipSync } from 'node:zlib';
 import { languages, validEntry } from '../../src/i18n/index.js';
 
@@ -56,6 +57,8 @@ export function compile(root, out, edition = '', report = false) {
       writeFileSync(join(dest, tag + path + '.json'), file);
       return gzipSync(file).length;
     };
+    const voiceHash = audioPacks(root, dest, tag, store);
+    if (voiceHash) messages['@voice'] = voiceHash;
     const bytes = save('', messages);
     if (!store) save('.site', Object.fromEntries(Object.entries(web).filter(([k]) => site.has(k))));
     if (report) console.log(tag, Object.keys(web).length, 'entries,', bytes, 'gzip bytes for the game');

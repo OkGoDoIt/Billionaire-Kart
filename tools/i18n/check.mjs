@@ -1,11 +1,12 @@
 /* Broad functional checks for the preference chain, malformed downloads, pack
    isolation, substitutions, cross-locale game identity, and spoken cue fallback. */
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { compile } from './packs.mjs';
-import { loadLanguage, languages, languageOrder, locale, matchLanguage, t, validEntry } from '../../src/i18n/index.js';
+import { digest, lines, storeLines, recordingFile, scripts } from './voices.mjs';
+import { loadLanguage, languages, languageOrder, locale, matchLanguage, screenLabel, t, validEntry } from '../../src/i18n/index.js';
 import { words } from '../../src/content/handles.js';
 import { handleName, displayTitle, handlePart } from '../../src/i18n/handles.js';
 import { challengeLines, verdict } from '../../src/ui/challenge.js';
@@ -59,6 +60,7 @@ assert.equal(locale, 'en');
 const titles = new Set([...words.title, ...words.first.flatMap(f => words.last.map(l => f + ' ' + l))]);
 const folder = mkdtempSync(join(tmpdir(), 'bk-i18n-'));
 const json = p => JSON.parse(readFileSync(p));
+assert.deepEqual(new Set(json('i18n/sources/voice.json')), scripts);
 try {
   const state = () => JSON.stringify([RACERS,TRACKS,ITEMS]);
   const original = state();
@@ -68,8 +70,26 @@ try {
     for (const tag of Object.keys(languages)) {
       if (tag === 'en') continue;
       const pack = json(join(root,'i18n/packs',tag + '.json'));
+      // A native build points to the matching remote pack. Check every take
+      // against the current script, including the two alternate course names.
+      const hash = pack['@voice'];
+      assert.match(hash, /^[a-f0-9]{64}$/);
+      const file = join(folder, 'web/i18n/packs/voices', hash + '.json');
+      assert.equal(digest(readFileSync(file)), hash);
+      const clips = json(file), script = edition ? storeLines : lines;
+      assert.deepEqual(Object.keys(clips).sort(), Object.keys(script).sort());
+      for (const [id, source] of Object.entries(script)) {
+        const take = readFileSync(recordingFile('.',tag,pack[source]));
+        assert.ok(take.equals(Buffer.from(clips[id], 'base64')), tag + '/' + id);
+      }
+      if (edition) assert.equal(existsSync(join(root,'i18n/packs/voices')),false);
       assert.equal(await loadLanguage(tag,{request:async () => res(pack)}), tag);
       for (const key of ['Language','Options','Quick Race','Tap to start','WRONG WAY']) assert.ok(pack[key], tag + ': ' + key);
+      if (tag === 'es') {
+        assert.equal(screenLabel('Blue phone'), 'teléfono · Azul');
+        assert.equal(screenLabel('Extra 3 TV'), 'TV · Extra 3');
+        assert.equal(screenLabel('Blue Moon'), 'Blue Moon');
+      }
       const present = edition ? ['WeWere Memorial','Cupertino Circuit'] : ['WeWork Memorial','Apple Park'];
       const absent = edition ? ['WeWork Memorial','Apple Park'] : ['WeWere Memorial','Cupertino Circuit'];
       for (const key of present) assert.ok(pack[key] && pack[key + '!'], tag + ': ' + key);
@@ -82,6 +102,7 @@ try {
       // words are context-specific, and must not erase those distinctions.
       if (!edition) {
         const site = json(join(root, 'i18n/packs',tag + '.site.json'));
+        assert.equal(site['@voice'],undefined);
         assert.equal(site.Language,pack.Language);
         assert.equal(site.Automatic,pack.Automatic);
         assert.equal(site['WRONG WAY'],undefined);

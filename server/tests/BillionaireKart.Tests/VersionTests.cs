@@ -340,6 +340,29 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
         Assert.Equal(fresh, (await second.Room(_ => true)).Str("code"));
     }
 
+    [Fact]
+    public async Task Native_voice_downloads_serve_only_a_known_pack_without_a_session()
+    {
+        var dir = TestApp.Site.CreateSubdirectory("i18n/packs/voices");
+        var id = new string('d', 64);
+        var file = Path.Combine(dir.FullName, id + ".json");
+        await File.WriteAllTextAsync(file, """{"go":"data"}""");
+        try
+        {
+            var http = app.Http();
+            http.DefaultRequestHeaders.Add("Origin", "bkapp://game");
+            var response = await http.GetAsync("/api/voices/" + id);
+            response.EnsureSuccessStatusCode();
+            Assert.Equal("bkapp://game", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+            Assert.False(response.Headers.Contains("Set-Cookie"));
+            Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("""{"go":"data"}""", await response.Content.ReadAsStringAsync());
+            foreach (var key in new[] { id + ".json", new string('a', 64), "bundle", "version" })
+                Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/api/voices/" + key)).StatusCode);
+        }
+        finally { File.Delete(file); }
+    }
+
     [Theory]
     [InlineData("bkapp://game")]
     [InlineData("https://appassets.androidplatform.net")]

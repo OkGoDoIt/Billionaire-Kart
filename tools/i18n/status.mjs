@@ -4,6 +4,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { languages, validEntry } from '../../src/i18n/index.js';
 import { readCatalogs } from './native.mjs';
+import { recordingFile } from './voices.mjs';
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const native = readCatalogs();
 const [tag, group] = process.argv.slice(2);
@@ -13,7 +14,7 @@ const all = new Set(Object.values(inventory).flat());
 const sizes = groups.map(g => g + ' (' + inventory[g].length + ')');
 if (group && !groups.includes(group)) throw Error('Use ' + groups.join(', '));
 if (tag && (!Object.hasOwn(languages,tag) || tag === 'en')) throw Error('Choose a target language');
-if (!group) console.log(['Language', ...sizes, 'stale keys'].join('\t'));
+if (!group) console.log(['Language', ...sizes, 'recordings', 'stale keys'].join('\t'));
 for (const language of tag ? [tag] : Object.keys(languages).filter(t => t !== 'en')) {
   const root = 'i18n/locales/' + language;
   const catalog = Object.create(null);
@@ -39,6 +40,7 @@ for (const language of tag ? [tag] : Object.keys(languages).filter(t => t !== 'e
     return inventory[name].length - todo.length;
   });
   const stale = Object.keys(catalog).filter(key => !all.has(key));
-  if (!group) console.log([language, ...missing, stale.length].join('\t'));
+  const recorded = inventory.voice.filter(k => catalog[k] && existsSync(recordingFile('.', language, catalog[k])));
+  if (!group) console.log([language, ...missing, recorded.length, stale.length].join('\t'));
   if (tag && stale.length) console.error('Review obsolete keys: ' + stale.join(' | '));
 }

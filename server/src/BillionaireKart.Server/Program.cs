@@ -192,6 +192,7 @@ TallyApi.Map(app);
 ProblemApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);
+VoiceApi.Map(app);
 RoomNews.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers

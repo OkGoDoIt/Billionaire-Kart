@@ -86,7 +86,7 @@ const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/
 /* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the service
    worker, the association file, alternate portraits, and source maps. Both halves of phone pairing ship in the app. */
 const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'tracks/', 'quiz/', 'privacy/', 'support/', 'download/', 'src/site/', 'assets/site/', 'assets/tracks/og/', '.well-known/', 'editions/'];
-const NOT_IN_APP = p => p.endsWith('.site.json') || p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
+const NOT_IN_APP = p => p.startsWith('i18n/packs/voices/') || p.endsWith('.site.json') || p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -122,7 +122,7 @@ async function raceFiles() {
 }
 
 /** Read for an edition and never copied to the site. */
-const SOURCES = [...FILES, ...DIRS, 'i18n/sources', 'i18n/locales', ...(EDITION || STAMP && !APP ? ['editions'] : [])];
+const SOURCES = [...FILES, ...DIRS, 'i18n/sources', 'i18n/locales', 'i18n/recordings', ...(EDITION || STAMP && !APP ? ['editions'] : [])];
 let from = ROOT, scratch = null;
 if (STAMP || EDITION) {
   scratch = await mkdtemp(join(tmpdir(), 'bk-stamp-'));

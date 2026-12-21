@@ -15,8 +15,20 @@ export function tvDevice() {
 const bold = (...kids) => h('strong', {}, kids);
 const mirror = () => bold(icon('mirror'), ' Screen Mirroring');
 
-function steps(tab, device) {
+function steps(tab, device, app) {
   const mac = device === 'Mac', phone = device === 'iPhone', pad = device === 'iPad';
+  if (tab === 'help' && !device) return ['TV help',
+    ['No picture? Select the matching ', bold('HDMI input'), ' on the TV and check both ends of the cable.'],
+    ['Seeing a desktop? Move the game window to the TV. Click the game to use the keyboard.'],
+    ['Slow response? Try ', bold('Game Mode'), ' on your TV.']];
+  if (tab === 'help' && P.display.external) return ['TV help',
+    P.display.using === 'device' && ['Choose ', bold('Keep mirroring'), ' to watch both screens and play as usual.'],
+    P.has('display.controller') && (P.display.using === 'device' || P.display.handset) &&
+      ['Using this ', device, ' as a controller? Use the arrows and ', bold('OK'), ' to choose a race.'],
+    P.display.handset && ['Slide to steer. Hold ', bold('GO'), ' to drive, pull down to brake, and tap your item to use it.'],
+    P.display.using === 'external' && ['Want the game back on your ', device, '? Tap ', bold('Play here'), '. Your TV may still show your screen.'],
+    !P.display.handset && ['TV a beat behind? Try ', bold('Game Mode'), ' on your TV or connect with HDMI.'],
+    ['To disconnect, open ', bold('Control Center'), ' → ', mirror(), ' → ', bold('Stop Mirroring'), ', or unplug the cable.']];
   if (tab === 'help') return ['TV help',
     !mac && ['Missing ', mirror(), '? In Control Center, tap ', bold('+'), ', then ', bold('Add a Control'), '.'],
     ['No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open ', bold('Settings'), ' → ', bold('AirPlay and Apple Home'), ' and check AirPlay and Allow Access.'],
@@ -24,9 +36,13 @@ function steps(tab, device) {
     ['To disconnect, open ', bold('Control Center'), ' → ', mirror(), ' → ', bold(mac ? 'Stop' : 'Stop Mirroring'), ', or unplug the cable.']];
   if (tab === 'controllers') return ['Drive on the TV',
     ['Pair a gamepad with ', bold('the device running the game'), ', then press a button.'],
-    ['For one driver, choose ', bold('Pair a phone'), ' and scan with another phone. Both need internet.'],
-    ['In Quick Race or Grand Prix, choose ', bold('Add players'), '. Friends scan the code or join with gamepads.'],
-    ['Wrong screen? In ', bold('Players'), ', pick ', bold('Change screen'), '. Four karts fit on one TV.']];
+    !P.multiplayerRestricted && (app.canPair()
+      ? app.input.phones?.ids().length
+        ? ['To disconnect a paired phone, choose ', bold('Phone controllers'), '.']
+        : ['For one driver, choose ', bold('Pair a phone'), ' and scan with another phone.']
+      : ['Want to use another phone? Connect both devices to the internet for ', bold('Pair a phone'), '.']),
+    !P.multiplayerRestricted && ['In Quick Race or Grand Prix, choose ', bold('Add players'), '. Friends can join with gamepads or scan the code online.'],
+    !P.multiplayerRestricted && ['Wrong screen? In ', bold('Players'), ', pick ', bold('Change screen'), '. Four karts fit on one TV.']];
   if (tab === 'hdmi') return ['Connect a cable',
     ['Connect your ', device || 'device', ' directly to the ', bold('TV'), ' with an HDMI cable. You may need a video adapter.'],
     ['On the TV remote, press ', bold('Input'), ' or ', bold('Source'), '. Choose the HDMI port you plugged into.'],
@@ -40,7 +56,7 @@ function steps(tab, device) {
       : ['Open ', bold('Control Center'), '. Swipe down from the top right.', phone && ' With a Home button, swipe up from the bottom.'],
     [mac ? 'Click ' : 'Tap ', mirror(), ' and choose your TV. If the TV shows a code, enter it on your ', device, '.'],
     mac ? ['Share the game window or mirror your screen. If you extend the desktop, drag the game onto the TV.']
-      : ['Come back and turn your ', device, ' sideways. Drive as usual', P.has('display.controller') && ' or choose a controller here', '.']];
+      : ['Turn your ', device, ' sideways. Drive as usual', P.has('display.controller') && ' or choose a controller', '.']];
 }
 
 export function tvGuide(M, params) {
@@ -63,9 +79,9 @@ export function tvGuide(M, params) {
     tip.textContent = 'Couldn’t move the game. Keep playing here or try again.';
     draw();
   };
-  const use = pad => {
+  const use = (pad, friends = false) => {
     if (waiting || !attached() || (pad ? !hasPad() : !P.has('display.controller'))) return;
-    waiting = pad ? 'gamepad' : 'handset';
+    waiting = friends ? 'friends' : pad ? 'gamepad' : 'handset';
     draw();
     // Older apps silently abandon an unanswered request after five seconds.
     timer = setTimeout(() => { P.display.use('device'); failure(); }, 6000);
@@ -73,9 +89,13 @@ export function tvGuide(M, params) {
   };
   const onDisplay = data => {
     if (waiting && away()) {
+      const friends = waiting === 'friends';
+      // Until the first button press, hints and disconnect handling still need to know who is driving.
+      A.input.lastDevice = waiting === 'gamepad' ? (A.input.pads()[0] || A.input.lastDevice) : 'touch';
       waiting = false;
       clearTimeout(timer);
-      return done();
+      // Create the room only once the host is a TV. Scanning a phone's QR puts guests on their own screens.
+      return friends ? startFriends(M) : done();
     }
     const changed = ready !== attached();
     ready = attached();
@@ -89,6 +109,7 @@ export function tvGuide(M, params) {
   const footer = (...buttons) => h('div', { class: 'tv-actions' }, buttons);
   const help = () => switchTo('help');
   const more = () => switchTo('controllers');
+  const share = () => ready && !away() && P.has('display.controller') ? use(false, true) : startFriends(M);
 
   function connected() {
     const here = () => { P.display.use('device'); done(); };
@@ -102,7 +123,7 @@ export function tvGuide(M, params) {
         ? choice('pad', 'Use gamepad', 'Put the race on TV and drive with your gamepad.', () => use(true), 'go', true)
         : choice('pad', 'Controller setup', race ? 'Check the controls for each driver.' : 'Connect a gamepad for a full TV view.', more, 'go');
     const friends = canInvite
-      ? choice('people', 'With friends', 'Start a Quick Race for up to four on this TV.', () => startFriends(M), 'c3')
+      ? choice('people', 'With friends', !away() && handset ? 'Move a Quick Race to TV. Up to four can drive.' : 'Start a Quick Race and add players.', share, 'c3')
       : choice('pad', 'Controls', 'See how to play together on one TV.', more, 'c3');
     const choices = h('div', { class: 'tv-choices' },
       away() ? choice('tv', 'Keep playing on TV', 'Return to the game.', done, 'go', true)
@@ -123,15 +144,15 @@ export function tvGuide(M, params) {
       selected(b, tab === id);
       return b;
     }));
-    const [name, ...lines] = steps(tab, device);
+    const [name, ...lines] = steps(tab, device, A);
     const list = h('ol', { class:'tv-steps' }, lines.filter(Boolean).map(line => h('li', {}, h('p', {}, line))));
     const panel = h('div', { class:'panel tv-instructions' }, h('div', { class:'tv-preview' }, art, h('h2', {}, name), tip), list);
     const leave = button('Done', done, 'go');
     if (tab === 'help') return [panel, footer(button('Back to setup', () => switchTo(null), '', true), leave)];
     if (tab === 'controllers' && home) {
       const paired = A.input.phones?.ids().length;
-      const pair = A.canPair() && button(paired ? 'Phone controllers' : 'Pair a phone', () => M.open(paired ? 'phoneOptions' : 'pair'));
-      const invite = canInvite && button('Add players', () => startFriends(M), 'go');
+      const pair = canInvite && A.canPair() && button(paired ? 'Phone controllers' : 'Pair a phone', () => M.open(paired ? 'phoneOptions' : 'pair'));
+      const invite = canInvite && button('Add players', share, 'go');
       return [pick, panel, footer(pair, invite || leave)];
     }
     return [pick, panel, footer(button('Need help?', help), leave)];

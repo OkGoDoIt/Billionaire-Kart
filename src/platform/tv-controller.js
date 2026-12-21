@@ -2,15 +2,20 @@
    This is local touch input. No room, second kart, synthetic keyboard, or network controller. */
 import P from './platform.js';
 import { notify } from './bridge.js';
+import { noteHandset } from './device.js';
 import { ITEMS } from '../race/items.js';
 
 export function tvController(app) {
   if (!P.has('display.controller')) return null;
   let last = null;
   const driving = () => !app.attract && !app.staging && !app.menus.visible && app.session;
-  const controls = () => P.display.handset && driving()?.touch;
+  const controls = () => P.display.handset ? driving()?.touch : null;
   P.on('displayInput', d => {
     if (P.display.using !== 'external' || app.pad || document.hidden) return;
+    if (P.display.handset) {
+      noteHandset();
+      app.input.lastDevice = 'touch';
+    }
     if (d.action) {
       if (app.menus.visible && ['up', 'down', 'left', 'right', 'confirm', 'back'].includes(d.action)) {
         app.input.onAnyInput?.();
@@ -21,7 +26,11 @@ export function tvController(app) {
     const touch = controls();
     if (touch && !app.session.paused && !app.session.menuOpen) touch.fromHandset(d);
   });
-  P.on('pause', () => { const t = controls(); if (t) t.release(); });
+  P.on('pause', () => {
+    controls()?.release();
+    const s = driving();
+    if (P.display.using === 'external' && s && !s.net && ['intro', 'countdown'].includes(s.phase)) app.pause();
+  });
   P.on('display', () => {
     last = null;
     // The first OK must have a visible target, even if transfer was started by tapping.

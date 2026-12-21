@@ -712,7 +712,12 @@ final class PlayingOnTVView: UIView {
 
     private func updateBack() {
         if let backLabel { pause.title = backLabel }
-        pause.isHidden = backLabel == nil
+        let hide = backLabel == nil
+        if pause.isHidden != hide {
+            pause.isHidden = hide
+            // Older pages have no display.controls message to relayout Play here when Pause appears.
+            setNeedsLayout()
+        }
     }
 
     func configure(_ c: TVControls?) {
@@ -730,7 +735,7 @@ final class PlayingOnTVView: UIView {
             item.art = artwork("items", c?.item)
         }
         item.isHidden = !race || c?.item == ""
-        background.alpha = race ? 0.25 : 0.62
+        background.alpha = c?.mode == .menu ? 0.62 : 0.25
         controls = c
         updateBack()
         setNeedsLayout()
@@ -825,31 +830,35 @@ final class PlayingOnTVView: UIView {
         pedal.frame = controls?.gasLeft == true ? left : right
         let size = min(184, width * 0.68, area.height * 0.56)
         let y = max(area.height * 0.5, area.height - size * 0.6 - min(90, max(46, short * 0.15)))
-        let x = min(width / 2, max(110, size * 1.08))
+        let x = min(width / 2, max(110, size * 0.92))
         let wheelX = wheel.frame.minX == left.minX ? x : width - x
-        let knobSize = min(size * 0.62, width * 0.33)
-        travel = min(max(46, short * 0.15), (min(x, width - x) - knobSize / 2 - 8))
+        // Keep the thumb travel and chevrons clear of each other and leave a gap either side of the racer.
+        let reach = max(46, short * 0.15)
+        let knobSize = min(size * 0.58, width * 0.33, reach * 1.32)
+        travel = max(1, min(reach, x - knobSize / 2 - 8))
         track.bounds.size = CGSize(width: travel * 2 + knobSize + 10, height: knobSize)
         track.center = CGPoint(x: wheelX, y: y)
         track.layer.cornerRadius = knobSize / 2
         for (index, glyph) in track.subviews.enumerated() {
             let icon = knobSize * 0.36
             glyph.bounds.size = CGSize(width: icon, height: icon)
-            glyph.center = CGPoint(x: index == 0 ? knobSize / 2 : track.bounds.width - knobSize / 2, y: knobSize / 2)
+            glyph.center = CGPoint(x: index == 0 ? knobSize * 0.4 : track.bounds.width - knobSize * 0.4, y: knobSize / 2)
         }
         knob.bounds.size = CGSize(width: knobSize, height: knobSize)
         foot.bounds.size = CGSize(width: size, height: size)
         foot.center = CGPoint(x: width - wheelX, y: y)
         reflect(drive.frame)
-        let font = max(14, min(22, width * 0.084))
+        let hintY = y + size * 0.5 + 10
+        let font = max(14, min(20, width * 0.084, (area.height - hintY) * 0.38))
         for hint in [steerHint, brakeHint] {
             hint.font = GameFonts.body(font)
-            let hintY = y + size * 0.5 + 10
-            hint.frame = CGRect(x: 2, y: hintY, width: width - 4, height: min(area.height - hintY, font * 2.6))
+            let center = hint === steerHint ? wheelX : width - wheelX
+            hint.frame = CGRect(x: center - x + 2, y: hintY, width: x * 2 - 4, height: min(area.height - hintY, font * 2.6))
         }
         let high = tall || area.width < 500
         let span = high ? max(0, y - size * 0.65) : area.height
-        let side = min(220, span * 0.64, high ? width * 1.2 : width * 0.52)
+        let gap = 2 * (width - x - 12) - max(track.bounds.width, size)
+        let side = max(0, min(220, span * 0.64, high ? width * 1.2 : gap))
         let top = area.minY + max(0, span - side * 1.28) / 2
         portrait.isHidden = portrait.image == nil || side < 80
         portrait.frame = CGRect(x: area.midX - side / 2, y: top, width: side, height: side)
@@ -979,6 +988,10 @@ private final class GameButton: UIControl {
         label.frame = bounds.insetBy(dx: h * (round ? 0.13 : 0.19), dy: 0).offsetBy(dx: 0, dy: h * 0.05)
         let pad = h * (arrow == nil ? 0.09 : 0.235)
         icon.frame = bounds.insetBy(dx: pad, dy: pad)
+        if face == .item {
+            icon.clipsToBounds = true
+            icon.layer.cornerRadius = icon.bounds.width / 2
+        }
     }
 
     override var isHighlighted: Bool {

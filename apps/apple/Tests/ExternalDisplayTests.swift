@@ -80,8 +80,13 @@ final class ExternalDisplayTests: XCTestCase {
         var messages: [[String: Any]] = []
         view.onInput = { messages.append($0) }
         let actions = { view.subviews.compactMap { $0 as? UIControl }.filter { !$0.isHidden } }
+        view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        view.layoutIfNeeded()
+        XCTAssertEqual(actions().count, 1)
         view.show(screen: "race")
+        view.layoutIfNeeded()
         XCTAssertEqual(actions().count, 2) // A page without display.controls gets the old remote.
+        XCTAssertFalse(actions()[0].frame.intersects(actions()[1].frame))
         view.configure(try XCTUnwrap(TVControls(["mode": "idle", "intro": true])))
         XCTAssertEqual(view.backLabel, "Skip")
         XCTAssertEqual(actions().count, 2)

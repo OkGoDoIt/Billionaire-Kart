@@ -491,7 +491,8 @@ export class RaceSession {
       } else this._screenHeading(this.huds[0], label, toggle);
     }
     if (!available && (this.controlsOnly || !race.frozen)) this.showHere = true;
-    const enabled = available && !race.players[0].finished && net.phase === 'race';
+    // A guest may also have a TV. Its picture stays live while the handset carries the controls.
+    const enabled = available && P.display.using !== 'external' && !race.players[0].finished && net.phase === 'race';
     this.screenToggle.hidden = !enabled || this.menuOpen;
     const only = enabled && !this.showHere && !this.menuOpen;
     if (only !== this.controlsOnly) {

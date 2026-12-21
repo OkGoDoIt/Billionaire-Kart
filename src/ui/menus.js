@@ -70,7 +70,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid));
   return e;
 };
-const canBeController = () => P.form === 'phone' || P.form === 'tablet';
+const canBeController = () => P.display.using !== 'external' && (P.form === 'phone' || P.form === 'tablet');
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 

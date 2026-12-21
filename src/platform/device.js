@@ -23,6 +23,8 @@ if (g && typeof g.addEventListener === 'function') {
 
 /** A controller was used (the input code calls this; there is no DOM event for pad buttons). */
 export function notePad() { last = 'pad'; }
+/** Native handset controls are outside the game view and have no DOM touch event. */
+export function noteHandset() { last = 'touch'; }
 
 /** Today's touch rule (src/ui/touch.js isTouchDevice), for a browser. */
 const browserTouch = () => !!g && (g.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in g);

@@ -429,6 +429,8 @@ export class App {
       online room, which waits for nobody. */
   openPad(code) {
     if (this.online?.room || this.session?.net || this.input.phones?.ids().length) return false;
+    // A phone pairing link needs the touch screen, even if this game was on a TV.
+    if (P.display.using === 'external') P.display.use('device');
     this.menus.screen?.stopScan?.();   // A controller deep link covers the menu without unmounting it.
     if (this.pad) { this.pad.join(code); return true; }
     const s = this.session;
@@ -555,7 +557,8 @@ export class App {
     const s = this.session;
     if (!s || this.attract || s.race.state === 'done' || this.menus.screen?.spec.name === 'results') return;
     // solo play merges every device: the pad only matters when it was the one driving
-    const player = this.input.assign[0] === 'any' ? (this.input.lastDevice === device ? 0 : -1) : this.input.assign.indexOf(device);
+    const lastTVPad = !P.display.touchAvailable && !this.input.pads().some(pad => pad !== device);
+    const player = this.input.assign[0] === 'any' ? (this.input.lastDevice === device || lastTVPad ? 0 : -1) : this.input.assign.indexOf(device);
     const k = s.race.players[player];
     if (!k || k.finished || this.padsLost.includes(player)) return;
     this.padsLost.push(player);

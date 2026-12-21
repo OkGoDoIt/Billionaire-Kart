@@ -43,14 +43,15 @@ export function readList(text, from = LIST) {
 }
 
 // The client fingerprint still identifies the exact files it ran. Only matchmaking
-// treats these reviewed revisions as equivalent. Every new edit gets its own
-// rules until reviewed. Never trust a client-supplied group.
-const equivalent = {
-  'src/game/session.js': ['746dc095bedf', 'de7ec45d0199'], // reconnect touch controls
-  'src/ui/online.js': ['6a8ad13179d7', '60ada40066b5'],    // share a paused local lineup
-  'src/models/build.js': ['5d1d89bceb8a', '49e646f80518'], // copy identical mesh buffers
-  'src/tracks/datacenter-dash.js': ['227674e21af8', 'd436abb0bfa0'], // move delivery bay scenery behind the barrier
-};
+// treats these reviewed revisions as equivalent. Each row is independent, even for
+// the same path. A new edit gets its own rules until reviewed. Never trust a client-supplied group.
+const equivalent = [
+  ['src/game/session.js', '746dc095bedf', 'de7ec45d0199'], // reconnect touch controls
+  ['src/game/session.js', 'd3f0f8cef7ac', '1a63f1b2a104'], // use the local touch seat on a TV
+  ['src/ui/online.js', '6a8ad13179d7', '60ada40066b5'],    // share a paused local lineup
+  ['src/models/build.js', '5d1d89bceb8a', '49e646f80518'], // copy identical mesh buffers
+  ['src/tracks/datacenter-dash.js', '227674e21af8', 'd436abb0bfa0'], // move delivery bay scenery behind the barrier
+];
 
 export function raceRules(built, race) {
   const path = join(built, 'src/core/race-files.js');
@@ -59,8 +60,8 @@ export function raceRules(built, race) {
   if (!source) return race;   // older builders: exact match only
   const files = JSON.parse(source[1]);
   if (raceFingerprint(files) !== race) throw new Error('Race files disagree with ' + race);
-  for (const [name, revisions] of Object.entries(equivalent)) {
-    if (revisions.includes(files[name])) files[name] = revisions[0];
+  for (const [name, canonical, revision] of equivalent) {
+    if (files[name] === revision) files[name] = canonical;
   }
   return raceFingerprint(files);
 }

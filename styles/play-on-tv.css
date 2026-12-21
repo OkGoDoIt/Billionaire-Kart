@@ -27,6 +27,7 @@
 .tv-preview { justify-items:center; text-align:center; }
 .tv-preview h2 { font-size:1.54em; line-height:1.1; color:var(--gold); text-wrap:balance; }
 .tv-preview.panel { justify-self:center; padding:2em; }
+.tv-preview.panel .btn { min-height:44px; }
 .tv-status:empty { display:none; }
 .tv-status { font-size:1em; font-weight:600; }
 .tv-art { width:78%; max-width:14em; padding-block:.55em 1.4em; }
@@ -114,11 +115,12 @@
   .tv-tabs .chip { flex-direction:row; gap:.22em; padding:.3em; }
 }
 @media (orientation:landscape) and (max-height:359px) {
-  .screen-tv { --tv-text:13px; --tv-width:100%; padding-inline:calc(var(--safe-l) + 12px) calc(var(--safe-r) + 12px); }
+  .screen-tv { --tv-text:13px; --tv-gap:6px; --tv-width:100%; padding-inline:calc(var(--safe-l) + 12px) calc(var(--safe-r) + 12px); }
+  .screen-tv, .menu-layer.tv .screen-tv { padding-block:calc(var(--safe-t) + 4px) calc(var(--safe-b) + 6px); }
   .screen-tv .tv-ready { padding:0; }
   .screen-tv .tv-choices { gap:.55em; }
   .screen-tv .tv-choice.btn { padding:.46em .8em; }
-  .tv-instructions { padding:.52em .88em; }
+  .tv-instructions { padding:.44em .74em; gap:.35em; }
   .tv-instructions h2, .tv-ready h2 { font-size:1.25em; }
-  .tv-steps { gap:.36em; }
+  .tv-steps { gap:.3em; }
 }

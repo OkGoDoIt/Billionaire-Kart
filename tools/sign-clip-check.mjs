@@ -190,6 +190,14 @@ const scan = ([DEPTH, MIN]) => {
         }
       }
     }
+    // Datacenter Dash, seed 4 at 4.72 s. The inside drift used to put the
+    // delivery board between the chase camera and the driver's head.
+    if (tr.id === 'datacenter-dash') {
+      const eye = [129.25, 1.87, -8.15], toDriver = sub([134.55, 0.45, -11.55], eye);
+      const between = t => t > 0 && t < 1;
+      if (between(hit(eye, toDriver, a, b, c)) || between(hit(eye, toDriver, a, c, d)))
+        throw Error('Sign hides the driver on the first drift: ' + mul(add(a, c), 0.5).join(', '));
+    }
     if (hidden < MIN && !post) continue;
     // a crop of the sign's own picture, so the report says which sign it is
     const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(Math.min(400, sw))); cv.height = Math.max(1, Math.round(cv.width * sh / Math.max(1, sw)));

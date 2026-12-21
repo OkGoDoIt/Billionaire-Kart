@@ -1,5 +1,6 @@
 /* Mirroring is a system choice. Only a real display.changed from a capable app can offer
    separate controls. A browser never has to guess whether the player connected a TV. */
+import { t } from '../i18n/index.js';
 import P from '../platform/platform.js';
 import { startFriends } from '../platform/go.js';
 import { h, icon, selected } from './menus.js';
@@ -15,48 +16,58 @@ export function tvDevice() {
 const bold = (...kids) => h('strong', {}, kids);
 const mirror = () => bold(icon('mirror'), ' Screen Mirroring');
 
+// A sentence can put its controls in any order. Only these locally built
+// elements get inserted into the instructions, never HTML from a pack.
+const line = (source, controls) => t(source).split(/(\{\w+\})/).map(part =>
+  part.startsWith('{') ? controls[part.slice(1,-1)] : part);
+
 function steps(tab, device, app) {
   const mac = device === 'Mac', phone = device === 'iPhone', pad = device === 'iPad';
+  const unit = mac ? t('Mac') : phone ? t('iPhone') : pad ? t('iPad') : t('device');
+  const disconnect = () => line('To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.',
+    { center: bold('Control Center'), mirror: mirror(), stop: bold(mac ? 'Stop' : 'Stop Mirroring') });
   if (tab === 'help' && !device) return ['TV help',
-    ['No picture? Select the matching ', bold('HDMI input'), ' on the TV and check both ends of the cable.'],
+    line('No picture? Select the matching {input} on the TV and check both ends of the cable.', { input: bold('HDMI input') }),
     ['Seeing a desktop? Move the game window to the TV. Click the game to use the keyboard.'],
-    ['Slow response? Try ', bold('Game Mode'), ' on your TV.']];
+    line('Slow response? Try {gaming} on your TV.', { gaming: bold('Game Mode') })];
   if (tab === 'help' && P.display.external) return ['TV help',
-    P.display.using === 'device' && ['Choose ', bold('Keep mirroring'), ' to watch both screens and play as usual.'],
+    P.display.using === 'device' && line('Choose {keep} to watch both screens and play as usual.', { keep: bold('Keep mirroring') }),
     P.has('display.controller') && (P.display.using === 'device' || P.display.handset) &&
-      ['Using this ', device, ' as a controller? Use the arrows and ', bold('OK'), ' to choose a race.'],
-    P.display.handset && ['Slide to steer. Hold ', bold('GO'), ' to drive, pull down to brake, and tap your item to use it.'],
-    P.display.using === 'external' && ['Want the game back on your ', device, '? Tap ', bold('Play here'), '. Your TV may still show your screen.'],
-    !P.display.handset && ['TV a beat behind? Try ', bold('Game Mode'), ' on your TV or connect with HDMI.'],
-    ['To disconnect, open ', bold('Control Center'), ' → ', mirror(), ' → ', bold('Stop Mirroring'), ', or unplug the cable.']];
+      line('Using this {device} as a controller? Use the arrows and {ok} to choose a race.', { device: unit, ok: bold('OK') }),
+    P.display.handset && line('Slide to steer. Hold {go} to drive, pull down to brake, and tap your item to use it.', { go: bold('GO') }),
+    P.display.using === 'external' && line('Want the game back on your {device}? Tap {play}. Your TV may still show your screen.', { device: unit, play: bold('Play here') }),
+    !P.display.handset && line('TV a beat behind? Try {gaming} on your TV or connect with HDMI.', { gaming: bold('Game Mode') }),
+    disconnect()];
   if (tab === 'help') return ['TV help',
-    !mac && ['Missing ', mirror(), '? In Control Center, tap ', bold('+'), ', then ', bold('Add a Control'), '.'],
-    ['No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open ', bold('Settings'), ' → ', bold('AirPlay and Apple Home'), ' and check AirPlay and Allow Access.'],
-    ['TV a beat behind? Watch your own screen while mirroring, try ', bold('Game Mode'), ' on the TV, or use HDMI.'],
-    ['To disconnect, open ', bold('Control Center'), ' → ', mirror(), ' → ', bold(mac ? 'Stop' : 'Stop Mirroring'), ', or unplug the cable.']];
+    !mac && line('Missing {mirror}? In Control Center, tap {plus}, then {add}.', { mirror: mirror(), plus: bold('+'), add: bold('Add a Control') }),
+    line('No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open {settings} → {home} and check AirPlay and Allow Access.',
+      { settings: bold('Settings'), home: bold('AirPlay and Apple Home') }),
+    line('TV a beat behind? Watch your own screen while mirroring, try {gaming} on the TV, or use HDMI.', { gaming: bold('Game Mode') }),
+    disconnect()];
   if (tab === 'controllers') return ['Drive on the TV',
-    ['Pair a gamepad with ', bold('the device running the game'), ', then press a button.'],
+    line('Pair a gamepad with {host}, then press a button.', { host: bold(t('the device running the game')) }),
     !P.multiplayerRestricted && (app.canPair()
       ? app.input.phones?.ids().length
-        ? ['To disconnect a paired phone, choose ', bold('Phone controllers'), '.']
-        : ['For one driver, choose ', bold('Pair a phone'), ' and scan with another phone.']
-      : ['Want to use another phone? Connect both devices to the internet for ', bold('Pair a phone'), '.']),
-    !P.multiplayerRestricted && ['In Quick Race or Grand Prix, choose ', bold('Add players'), '. Friends can join with gamepads or scan the code online.'],
-    !P.multiplayerRestricted && ['Wrong screen? In ', bold('Players'), ', pick ', bold('Change screen'), '. Four karts fit on one TV.']];
+        ? line('To disconnect a paired phone, choose {phones}.', { phones: bold('Phone controllers') })
+        : line('For one driver, choose {pair} and scan with another phone.', { pair: bold('Pair a phone') })
+      : line('Want to use another phone? Connect both devices to the internet for {pair}.', { pair: bold('Pair a phone') })),
+    !P.multiplayerRestricted && line('In Quick Race or Grand Prix, choose {add}. Friends can join with gamepads or scan the code online.', { add: bold('Add players') }),
+    !P.multiplayerRestricted && line('Wrong screen? In {players}, pick {change}. Four karts fit on one TV.', { players: bold('Players'), change: bold('Change screen') })];
   if (tab === 'hdmi') return ['Connect a cable',
-    ['Connect your ', device || 'device', ' directly to the ', bold('TV'), ' with an HDMI cable. You may need a video adapter.'],
-    ['On the TV remote, press ', bold('Input'), ' or ', bold('Source'), '. Choose the HDMI port you plugged into.'],
+    line('Connect your {device} directly to the {tv} with an HDMI cable. You may need a video adapter.', { device: unit, tv: bold('TV') }),
+    line('On the TV remote, press {input} or {source}. Choose the HDMI port you plugged into.', { input: bold('Input'), source: bold('Source') }),
     mac ? ['If you see an empty desktop, drag the game window onto the TV. Click the game and drive with your keys or a controller.']
-      : pad ? ['Seeing a second desktop? Open the game’s window menu and choose ', bold('Move to Display'), ' to play there with a gamepad.']
+      : pad ? line('Seeing a second desktop? Open the game’s window menu and choose {move} to play there with a gamepad.', { move: bold('Move to Display') })
       : ['If the game appears on both screens, play as usual. Turn your device sideways for a wider view.'],
-    ['No picture? Check that your ', device || 'device', ' and adapter support video output.']];
-  return [mac ? 'Share your Mac' : 'Mirror your ' + device,
-    ['Put your ', device, ' and Apple TV or AirPlay TV on the ', bold('same Wi-Fi'), '.'],
-    mac ? ['Click ', bold(icon('controlCenter'), ' Control Center'), ' in the menu bar at the top right.']
-      : ['Open ', bold('Control Center'), '. Swipe down from the top right.', phone && ' With a Home button, swipe up from the bottom.'],
-    [mac ? 'Click ' : 'Tap ', mirror(), ' and choose your TV. If the TV shows a code, enter it on your ', device, '.'],
+    line('No picture? Check that your {device} and adapter support video output.', { device: unit })];
+  return [mac ? 'Share your Mac' : t('Mirror your {device}', { device: unit }),
+    line('Put your {device} and Apple TV or AirPlay TV on the {wifi}.', { device: unit, wifi: bold('same Wi-Fi') }),
+    mac ? line('Click {center} in the menu bar at the top right.', { center: bold(icon('controlCenter'), ' Control Center') })
+      : [line('Open {center}. Swipe down from the top right.', { center: bold('Control Center') }), phone && ' With a Home button, swipe up from the bottom.'],
+    line(mac ? 'Click {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.'
+      : 'Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.', { mirror: mirror(), device: unit }),
     mac ? ['Share the game window or mirror your screen. If you extend the desktop, drag the game onto the TV.']
-      : ['Turn your ', device, ' sideways. Drive as usual', P.has('display.controller') && ' or choose a controller', '.']];
+      : line(P.has('display.controller') ? 'Turn your {device} sideways. Drive as usual or choose a controller.' : 'Turn your {device} sideways. Drive as usual.', { device: unit })];
 }
 
 export function tvGuide(M, params) {
@@ -118,7 +129,7 @@ export function tvGuide(M, params) {
     const handset = P.has('display.controller') && (!race || race.touch);
     const pad = gamepad && (!race || !A.input.assign.includes('touch'));
     const drive = handset
-      ? choice(device === 'iPad' ? 'tablet' : 'phone', 'Use ' + device + ' as controller', 'Watch the race on TV. Steer and use items here.', () => use(false), 'go', true)
+      ? choice(device === 'iPad' ? 'tablet' : 'phone', t('Use {device} as controller', { device: t(device) }), 'Watch the race on TV. Steer and use items here.', () => use(false), 'go', true)
       : pad
         ? choice('pad', 'Use gamepad', 'Put the race on TV and drive with your gamepad.', () => use(true), 'go', true)
         : choice('pad', 'Controller setup', race ? 'Check the controls for each driver.' : 'Connect a gamepad for a full TV view.', more, 'go');

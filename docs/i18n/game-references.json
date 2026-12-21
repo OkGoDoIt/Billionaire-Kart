@@ -26,12 +26,6 @@
   "640K of horsepower ought to be enough for anybody.": [
     "src/content/racer-words.js"
   ],
-  "? In Control Center, tap": [
-    "src/ui/play-on-tv.js"
-  ],
-  "? Tap": [
-    "src/ui/play-on-tv.js"
-  ],
   "A B X Y": [
     "src/ui/menus.js"
   ],
@@ -1034,9 +1028,6 @@
   "Chief of Staff": [
     "src/content/handles.js"
   ],
-  "Choose": [
-    "src/ui/play-on-tv.js"
-  ],
   "Choose a cup": [
     "src/ui/menus.js"
   ],
@@ -1067,6 +1058,9 @@
   ],
   "Choose when to drift": [
     "src/ui/menus.js"
+  ],
+  "Choose {keep} to watch both screens and play as usual.": [
+    "src/ui/play-on-tv.js"
   ],
   "Choose {racer}": [
     "src/ui/menus.js"
@@ -1117,7 +1111,10 @@
   "Clear name": [
     "src/ui/room-name.js"
   ],
-  "Click": [
+  "Click {center} in the menu bar at the top right.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Click {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": [
     "src/ui/play-on-tv.js"
   ],
   "Clippy bent the rules.": [
@@ -1224,7 +1221,7 @@
   "Connect to the internet to see leaderboards.": [
     "src/platform/services.js"
   ],
-  "Connect your": [
+  "Connect your {device} directly to the {tv} with an HDMI cable. You may need a video adapter.": [
     "src/ui/play-on-tv.js"
   ],
   "Connecting…": [
@@ -2135,7 +2132,7 @@
   "For once, we’d love a little competition.": [
     "src/content/lobby.js"
   ],
-  "For one driver, choose": [
+  "For one driver, choose {pair} and scan with another phone.": [
     "src/ui/play-on-tv.js"
   ],
   "Format": [
@@ -2892,7 +2889,7 @@
   "If you’d like to scan instead, try again and allow camera access.": [
     "src/ui/camera-access.js"
   ],
-  "In Quick Race or Grand Prix, choose": [
+  "In Quick Race or Grand Prix, choose {add}. Friends can join with gamepads or scan the code online.": [
     "src/ui/play-on-tv.js"
   ],
   "Increase {setting}": [
@@ -3718,10 +3715,10 @@
   "Minus": [
     "src/core/input.js"
   ],
-  "Mirror your": [
+  "Mirror your {device}": [
     "src/ui/play-on-tv.js"
   ],
-  "Missing": [
+  "Missing {mirror}? In Control Center, tap {plus}, then {add}.": [
     "src/ui/play-on-tv.js"
   ],
   "Moat": [
@@ -4008,10 +4005,10 @@
   "No QR code found. Try another photo or type the code.": [
     "src/ui/online.js"
   ],
-  "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open": [
+  "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open {settings} → {home} and check AirPlay and Allow Access.": [
     "src/ui/play-on-tv.js"
   ],
-  "No TV listed? Wake it up and check the Wi-Fi. On the TV, open": [
+  "No TV listed? Wake it up and check the Wi-Fi. On the TV, open {settings} and check {airplay} and {access}.": [
     "src/ui/play-on-tv.js"
   ],
   "No bathroom breaks. That’s how you win.": [
@@ -4026,10 +4023,10 @@
   "No jurisdiction. No speed limit.": [
     "src/content/tracks.js"
   ],
-  "No picture? Check that your": [
+  "No picture? Check that your {device} and adapter support video output.": [
     "src/ui/play-on-tv.js"
   ],
-  "No picture? Select the matching": [
+  "No picture? Select the matching {input} on the TV and check both ends of the cable.": [
     "src/ui/play-on-tv.js"
   ],
   "No plus-one": [
@@ -4214,7 +4211,7 @@
   "On screen": [
     "src/ui/private.js"
   ],
-  "On the TV remote, press": [
+  "On the TV remote, press {input} or {source}. Choose the HDMI port you plugged into.": [
     "src/ui/play-on-tv.js"
   ],
   "On the starting grid": [
@@ -4287,8 +4284,7 @@
   ],
   "Open": [
     "src/content/handles.js",
-    "src/ui/join.js",
-    "src/ui/play-on-tv.js"
+    "src/ui/join.js"
   ],
   "Open Billionaire Kart from your Home Screen and it goes straight to this room. If it doesn’t, tap Join a race and enter this code:": [
     "src/ui/install.js"
@@ -4310,6 +4306,9 @@
   ],
   "Open your own room": [
     "src/ui/online.js"
+  ],
+  "Open {center}. Swipe down from the top right.": [
+    "src/ui/play-on-tv.js"
   ],
   "Open…": [
     "src/ui/menus.js"
@@ -4413,7 +4412,7 @@
   "Pair": [
     "src/ui/menus.js"
   ],
-  "Pair a gamepad with": [
+  "Pair a gamepad with {host}, then press a button.": [
     "src/ui/play-on-tv.js"
   ],
   "Pair a phone": [
@@ -4863,7 +4862,10 @@
   "Put the race on TV and drive with your gamepad.": [
     "src/ui/play-on-tv.js"
   ],
-  "Put your": [
+  "Put your {device} and AirPlay TV on the {wifi}.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Put your {device} and Apple TV or AirPlay TV on the {wifi}.": [
     "src/ui/play-on-tv.js"
   ],
   "Putting bandwidth up for auction.": [
@@ -5535,7 +5537,7 @@
   "Seeing a desktop? Move the game window to the TV. Click the game to use the keyboard.": [
     "src/ui/play-on-tv.js"
   ],
-  "Seeing a second desktop? Open the game’s window menu and choose": [
+  "Seeing a second desktop? Open the game’s window menu and choose {move} to play there with a gamepad.": [
     "src/ui/play-on-tv.js"
   ],
   "Seeking a rival. Must bring own grudge.": [
@@ -5786,7 +5788,7 @@
   "Slide to steer": [
     "src/ui/menus.js"
   ],
-  "Slide to steer. Hold": [
+  "Slide to steer. Hold {go} to drive, pull down to brake, and tap your item to use it.": [
     "src/ui/play-on-tv.js"
   ],
   "Slipstream": [
@@ -5795,7 +5797,7 @@
   "Slow off the line and impossible to rattle. Racing since before the track was built. His papers say he won.": [
     "src/content/racer-words.js"
   ],
-  "Slow response? Try": [
+  "Slow response? Try {gaming} on your TV.": [
     "src/ui/play-on-tv.js"
   ],
   "Small Loan": [
@@ -6155,10 +6157,10 @@
     "src/ui/private-guest.js",
     "src/ui/private.js"
   ],
-  "TV a beat behind? Try": [
+  "TV a beat behind? Try {gaming} on your TV or connect with HDMI.": [
     "src/ui/play-on-tv.js"
   ],
-  "TV a beat behind? Watch your own screen while mirroring, try": [
+  "TV a beat behind? Watch your own screen while mirroring, try {gaming} on the TV, or use HDMI.": [
     "src/ui/play-on-tv.js"
   ],
   "TV connected": [
@@ -6190,9 +6192,6 @@
   ],
   "Talent search": [
     "src/content/lobby.js"
-  ],
-  "Tap": [
-    "src/ui/play-on-tv.js"
   ],
   "Tap Share {share}": [
     "src/ui/install.js"
@@ -6244,6 +6243,9 @@
   ],
   "Tap {menu}": [
     "src/ui/install.js"
+  ],
+  "Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": [
+    "src/ui/play-on-tv.js"
   ],
   "Tap “Add to Home Screen”": [
     "src/ui/install.js"
@@ -6860,10 +6862,10 @@
   "To Mars!": [
     "src/content/racer-words.js"
   ],
-  "To disconnect a paired phone, choose": [
+  "To disconnect a paired phone, choose {phones}.": [
     "src/ui/play-on-tv.js"
   ],
-  "To disconnect, open": [
+  "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": [
     "src/ui/play-on-tv.js"
   ],
   "To fire backward, let off the gas and hold the brake.": [
@@ -7105,14 +7107,17 @@
   "Turn untouchable and steal a rival’s item. Perfectly legal if you are in Congress.": [
     "src/race/items.js"
   ],
-  "Turn your": [
-    "src/ui/play-on-tv.js"
-  ],
   "Turn your phone sideways": [
     "src/ui/driving-guide.js"
   ],
   "Turn your tablet sideways": [
     "src/ui/driving-guide.js"
+  ],
+  "Turn your {device} sideways. Drive as usual or choose a controller.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Turn your {device} sideways. Drive as usual.": [
+    "src/ui/play-on-tv.js"
   ],
   "Turns out there’s a second-mover requirement.": [
     "src/content/lobby.js"
@@ -7215,9 +7220,6 @@
     "src/game/app.js",
     "src/ui/online.js"
   ],
-  "Use": [
-    "src/ui/play-on-tv.js"
-  ],
   "Use Wi-Fi to show nearby": [
     "src/ui/nearby.js"
   ],
@@ -7271,7 +7273,10 @@
   "Use your item before the next box to get another.": [
     "src/content/lobby.js"
   ],
-  "Using this": [
+  "Use {device} as controller": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Using this {device} as a controller? Use the arrows and {ok} to choose a race.": [
     "src/ui/play-on-tv.js"
   ],
   "Vacant grid. Great views. Rent just doubled.": [
@@ -7406,10 +7411,10 @@
   "Walled Garden": [
     "src/content/handles.js"
   ],
-  "Want the game back on your": [
+  "Want the game back on your {device}? Tap {play}. Your TV may still show your screen.": [
     "src/ui/play-on-tv.js"
   ],
-  "Want to use another phone? Connect both devices to the internet for": [
+  "Want to use another phone? Connect both devices to the internet for {pair}.": [
     "src/ui/play-on-tv.js"
   ],
   "Wants to join": [
@@ -7714,7 +7719,7 @@
   "Wrong kind of fiber.": [
     "src/ui/connecting.js"
   ],
-  "Wrong screen? In": [
+  "Wrong screen? In {players}, pick {change}. Four karts fit on one TV.": [
     "src/ui/play-on-tv.js"
   ],
   "Wunderkind": [
@@ -8000,26 +8005,11 @@
   "about {count} sec": [
     "src/ui/online.js"
   ],
-  "and AirPlay TV on the": [
-    "src/ui/play-on-tv.js"
-  ],
-  "and Apple TV or AirPlay TV on the": [
-    "src/ui/play-on-tv.js"
-  ],
-  "and check AirPlay and Allow Access.": [
-    "src/ui/play-on-tv.js"
-  ],
-  "and choose your TV. If the TV shows a code, enter it on your": [
-    "src/ui/play-on-tv.js"
-  ],
   "are on a panel about panels": [
     "src/ui/connecting.js"
   ],
   "aria-label=\"Roll a different number, currently": [
     "src/ui/name-picker.js"
-  ],
-  "as a controller? Use the arrows and": [
-    "src/ui/play-on-tv.js"
   ],
   "by": [
     "src/net/netrace.js"
@@ -8027,8 +8017,14 @@
   "camera.openSettings": [
     "src/ui/camera-access.js"
   ],
+  "computer": [
+    "src/ui/play-on-tv.js"
+  ],
   "departure moved to THE YEAR AFTER. Dust storm inbound.": [
     "src/tracks/mars-colony.js"
+  ],
+  "device": [
+    "src/ui/play-on-tv.js"
   ],
   "en": [
     "src/ui/menus.js"
@@ -8050,6 +8046,12 @@
   ],
   "has been sublet": [
     "src/ui/connecting.js"
+  ],
+  "iPad": [
+    "src/ui/play-on-tv.js"
+  ],
+  "iPhone": [
+    "src/ui/play-on-tv.js"
   ],
   "identity.firstName": [
     "src/ui/room-name.js"
@@ -8078,23 +8080,14 @@
   "off your best": [
     "src/ui/results.js"
   ],
-  "on the TV and check both ends of the cable.": [
-    "src/ui/play-on-tv.js"
-  ],
-  "on the TV, or use HDMI.": [
-    "src/ui/play-on-tv.js"
-  ],
-  "on your TV or connect with HDMI.": [
-    "src/ui/play-on-tv.js"
-  ],
-  "on your TV.": [
-    "src/ui/play-on-tv.js"
-  ],
   "or flick up with your left thumb": [
     "src/ui/driving-guide.js"
   ],
   "or flick up with your right thumb": [
     "src/ui/driving-guide.js"
+  ],
+  "phone": [
+    "src/ui/play-on-tv.js"
   ],
   "pivoted to podcasts": [
     "src/ui/connecting.js"
@@ -8123,9 +8116,6 @@
   "screen.keepAwake": [
     "src/platform/platform.js"
   ],
-  "sideways. Drive as usual": [
-    "src/ui/play-on-tv.js"
-  ],
   "st": [
     "src/ui/hud.js"
   ],
@@ -8138,11 +8128,17 @@
   "system.soundOutput": [
     "src/ui/phone-rows.js"
   ],
+  "tablet": [
+    "src/ui/play-on-tv.js"
+  ],
   "the App Store": [
     "src/ui/online.js"
   ],
   "the browser": [
     "src/ui/install.js"
+  ],
+  "the device running the game": [
+    "src/ui/play-on-tv.js"
   ],
   "ui.textInput": [
     "src/platform/platform.js"
@@ -8155,9 +8151,6 @@
   ],
   "window.setMode": [
     "src/platform/platform.js"
-  ],
-  "with an HDMI cable. You may need a video adapter.": [
-    "src/ui/play-on-tv.js"
   ],
   "zh-Hans": [
     "src/ui/share.js"

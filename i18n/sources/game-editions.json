@@ -24,10 +24,11 @@
     "Macro Doser",
     "Murdoch",
     "Nintendo",
-    "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open",
+    "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open {settings} → {home} and check AirPlay and Allow Access.",
     "One more thing. Where’s my kart?",
     "One more thing: speed.",
     "PC",
+    "Put your {device} and Apple TV or AirPlay TV on the {wifi}.",
     "Ram Altman mode!",
     "Sam",
     "Satya",
@@ -44,8 +45,8 @@
     "You’re holding it wrong.",
     "Zuck",
     "Zuckaissance, baby!",
-    "and Apple TV or AirPlay TV on the",
-    "and check AirPlay and Allow Access."
+    "iPad",
+    "iPhone"
   ],
   "storeOnly": [
     "A B X Y",
@@ -72,9 +73,10 @@
     "Melon",
     "Mostly Human",
     "Mudrock",
-    "No TV listed? Wake it up and check the Wi-Fi. On the TV, open",
+    "No TV listed? Wake it up and check the Wi-Fi. On the TV, open {settings} and check {airplay} and {access}.",
     "Passing is a premium feature.",
     "Phil",
+    "Put your {device} and AirPlay TV on the {wifi}.",
     "Shape buttons",
     "Share your computer",
     "Slam",
@@ -88,6 +90,8 @@
     "WeWere Memorial",
     "You’re steering it wrong.",
     "Zuckerborg",
-    "and AirPlay TV on the"
+    "computer",
+    "phone",
+    "tablet"
   ]
 }

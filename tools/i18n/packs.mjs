@@ -21,13 +21,20 @@ export function compile(root, out, edition = '', report = false) {
     const folder = join(base, 'locales', tag);
     if (tag === 'en' || !existsSync(folder)) continue;
     const messages = Object.create(null), web = Object.create(null);
+    // Shared words, such as “Rich List”, can already have an approved shell
+    // translation. A game- or site-specific translation takes precedence.
+    const native = Object.create(null);
     for (const name of readdirSync(folder).sort()) {
-      if (name === 'native.json' || !name.endsWith('.json')) continue;
+      if (!name.endsWith('.json')) continue;
       // The Store shell never offers to install the web app from a browser.
       if (store && name === 'install.json') continue;
       const data = read('locales/' + tag + '/' + name);
       for (const [key, target] of Object.entries(data)) {
         if (!validEntry(key, target)) throw Error(tag + '/' + name + ' invalid translation: ' + key);
+        if (name === 'native.json') {
+          if (game.has(key) && !omit.has(key) && typeof target === 'string') native[key] = target;
+          continue;
+        }
         if (name === 'links.json' && !game.has(key)) continue;
         if (omit.has(key) || !all.has(key)) continue;
         if (Object.hasOwn(web, key) && JSON.stringify(web[key]) !== JSON.stringify(target))
@@ -35,6 +42,10 @@ export function compile(root, out, edition = '', report = false) {
         web[key] = target;
         if (game.has(key)) messages[key] = target;
       }
+    }
+    for (const [key, target] of Object.entries(native)) {
+      messages[key] ??= target;
+      web[key] ??= target;
     }
     const save = (path, data) => {
       const file = JSON.stringify(data);

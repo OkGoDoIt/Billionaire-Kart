@@ -24,6 +24,9 @@ for (const language of tag ? [tag] : Object.keys(languages).filter(t => t !== 'e
       catalog[source] = target;
     }
   }
+  for (const [key, value] of Object.entries(json(root + '/native.json'))) {
+    if (inventory.game.includes(key) && typeof value === 'string') catalog[key] ??= value;
+  }
   const links = json(root + '/links.json');
   for (const [key, value] of Object.entries(links)) {
     if (!validEntry(key,value)) throw Error('Invalid link preview in ' + language + ': ' + key);

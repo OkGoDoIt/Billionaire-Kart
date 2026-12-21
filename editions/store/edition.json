@@ -190,7 +190,8 @@
       ["'Share your Mac'", "'Share your computer'"],
       [" and Apple TV or AirPlay TV on the ", " and AirPlay TV on the "],
       ["On Apple TV, open ", "On the TV, open "],
-      ["' → ', bold('AirPlay and Apple Home'), ' and check AirPlay and Allow Access.'", "' and check ', bold('AirPlay'), ' and ', bold('Allow Access'), '.'"]
+      ["{settings} → {home} and check AirPlay and Allow Access.", "{settings} and check {airplay} and {access}."],
+      ["home: bold('AirPlay and Apple Home')", "airplay: bold('AirPlay'), access: bold('Allow Access')"]
     ],
     "src/ui/private.js": [
       ["(/iPad|Macintosh/.test(navigator.userAgent) ? 'iPad' : 'tablet')", "'tablet'"],

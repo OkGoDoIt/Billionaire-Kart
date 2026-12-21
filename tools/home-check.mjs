@@ -595,10 +595,23 @@ try {
       const page = await ctx.newPage();
       await page.route(base + '/', r => r.fulfill({ contentType: 'text/html', body }));
       await page.goto(base + '/');
-      const menu = page.locator('.hero .downloads summary');
+      const menu = page.locator('.hero button.downloads');
       if (body === all) {
         if (touch) await menu.tap(); else await menu.press('Enter');
-        ok(await page.locator('.hero .downloads a').first().isVisible(), 'the other guides open by touch or keyboard');
+        const dialog = page.locator('.hero dialog'), first = dialog.locator('a').first();
+        ok(await first.isVisible() && await dialog.evaluate(d => d.scrollWidth <= d.clientWidth),
+          'the other guides open by touch or keyboard without sideways scrolling');
+        if (touch) await dialog.getByRole('button', { name: 'Close' }).tap();
+        else {
+          await page.keyboard.press('Tab');
+          const ink = a => a.querySelector('b') && getComputedStyle(a.querySelector('b')).color;
+          const color = await first.evaluate(ink);
+          await first.hover();
+          ok(color === await first.evaluate(ink) && color === await page.locator('.hero .play').evaluate(a => getComputedStyle(a).color),
+            'platform buttons keep the same dark label as Play on focus and hover');
+          await page.keyboard.press('Escape');
+        }
+        ok(!await dialog.isVisible() && (touch || await menu.evaluate(b => document.activeElement === b)), 'closing returns to the page');
       }
       const correct = await page.evaluate(({ target, ids }) => ['.hero', '.end'].every(sel => {
         const root = document.querySelector(sel), [play, second, extra] = root.querySelectorAll('.ways a');
@@ -606,7 +619,7 @@ try {
         return play.pathname === '/play' && !play.search && !extra &&
           (target === 'install' ? second?.search === '?get=app' : target ? second?.dataset.store === target : !second) &&
           paths.join() === ids.map(id => '/download/' + id + '/').sort().join() &&
-          (!root.querySelector('details.downloads') || root.querySelector('details.downloads a')) &&
+          (!root.querySelector('button.downloads') || root.querySelectorAll('dialog a').length > 1) &&
           document.documentElement.scrollWidth <= innerWidth;
       }), { target, ids: body === all ? ['mac', ...slugs] : ['mac'] });
       ok(correct, `${width}px: play first, ${target || 'no second button'}, every public guide once at both ends`);

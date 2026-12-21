@@ -22,8 +22,11 @@ function waysIn() {
     if (!menu) continue;
     const lead = $(`[data-store="${here}"]`, menu);
     if (lead) {
-      let name = lead.textContent;
-      if (here === 'ios') name = /iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : 'iPad';
+      let name = $('b', lead).textContent;
+      if (here === 'ios') {
+        if (/iPhone|iPod/i.test(navigator.userAgent)) name = 'iPhone';
+        else if (/iPad|Macintosh/i.test(navigator.userAgent) || navigator.platform === 'MacIntel') name = 'iPad';
+      }
       lead.replaceChildren(action(lead) + name, el('small', '', lead.dataset.sub));
       lead.className = 'btn gold store';
       box.append(lead);
@@ -32,11 +35,24 @@ function waysIn() {
     if (!others.length) menu.remove();
     else if (others.length === 1) {
       const [link] = others;
-      link.prepend(action(link));
+      link.replaceChildren(action(link) + $('b', link).textContent);
       link.className = 'downloads';
       menu.replaceWith(link);
-    } else if (lead) {
-      $('summary', menu).textContent = others.some(a => !a.hasAttribute('data-play')) ? 'Download for other platforms' : 'Other platforms';
+    } else {
+      const summary = $('summary', menu);
+      if (lead) summary.textContent = others.some(a => !a.hasAttribute('data-play')) ? 'Download for other platforms' : 'Other platforms';
+      // Leave the inline list usable without JavaScript or native dialog support.
+      const dialog = el('dialog', 'platform-picker');
+      if (!dialog.showModal) continue;
+      const open = el('button', 'downloads', summary.textContent);
+      open.type = 'button';
+      open.setAttribute('aria-haspopup', 'dialog');
+      dialog.append($('.platforms', menu));
+      dialog.setAttribute('aria-label', $('h2', dialog).textContent);
+      open.onclick = () => dialog.showModal();
+      $('button', dialog).onclick = () => dialog.close();
+      dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+      menu.replaceWith(open, dialog);
     }
   }
   if ($('.ways .store')) return;

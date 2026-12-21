@@ -77,7 +77,7 @@ The game’s full-size loading picture waits for a focus, hover, or press on a g
 
 ## Platform guides and downloads
 
-Play now always opens the browser game. The gold button opens the matching public guide. Without a match, phones and tablets use the game's Home Screen instructions at `/play?get=app`. Computers can install the web app when their browser supplies an install prompt. Other guides remain available below the buttons. With one alternative the link opens it directly. Multiplayer still has its own Race with friends link.
+Play now always opens the browser game. The gold button opens the matching public guide. Without a match, phones and tablets use the game's Home Screen instructions at `/play?get=app`. Computers can install the web app when their browser supplies an install prompt. Other guides remain available below the buttons. With one alternative the link opens it directly. With several, use the approved Play on another device dialog (C). Its light buttons share the website’s dark type, hover lift, and keyboard focus outline. Without scripting, the same choices open inline. Multiplayer still has its own Race with friends link.
 
 For the website, publish a ready guide as `download/<id>/index.html`. The supported folders are `ios` (iPhone and iPad), `android`, `windows`, `linux`, `steam` (including Steam Deck), and `tv`. Keep private previews outside the public folders. Run `node tools/gen-home.mjs` and commit the regenerated homepage along with the guide. The site builder also refreshes the list from the release it packages, so adding or withdrawing a page updates both sets of links together. Update feeds and store listings don't enable a guide.
 

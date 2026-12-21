@@ -3,6 +3,8 @@
 
      getKeys()                  -> { sticky, toggle, filter }: the flags of Windows' three keyboard shortcuts, or null
      energySaver()              -> true while Windows is saving energy, false while off, or null when unavailable
+     savedGames()               -> the current user's Saved Games known folder, including redirection
+     withSaveLock(path, cb)     -> run a synchronous save transaction, closing the handle even on a JS exception
      setKeys({ sticky, … })     -> true when all of them were taken. For this sign-in only: nothing goes to the registry
      fullName(cb)               -> cb(name): the account's full name, or ''. Off the main thread: a work domain may be slow
      canShare()                 -> whether this Windows has the Share window
@@ -18,6 +20,7 @@
 #define SECURITY_WIN32
 #include <security.h>
 #include <shobjidl_core.h>
+#include <shlobj.h>
 #include <shlwapi.h>
 #include <shcore.h>
 #include <node_api.h>
@@ -58,6 +61,34 @@ napi_value Text(napi_env env, const std::wstring& s) {
 }
 napi_value Bool(napi_env env, bool b) { napi_value v = nullptr; napi_get_boolean(env, b, &v); return v; }
 napi_value Null(napi_env env) { napi_value v = nullptr; napi_get_null(env, &v); return v; }
+
+napi_value SavedGames(napi_env env, napi_callback_info) {
+  PWSTR dir = nullptr;
+  const HRESULT hr = SHGetKnownFolderPath(FOLDERID_SavedGames, KF_FLAG_CREATE, nullptr, &dir);
+  napi_value result = SUCCEEDED(hr) && dir ? Text(env, std::wstring(dir)) : Null(env);
+  CoTaskMemFree(dir);
+  return result;
+}
+
+// The two installations can see different AppData directories. Serialize through a
+// handle in Saved Games. An abandoned file is harmless: Windows owns the lock and
+// releases it on process death. No polling a PID or deleting another writer's lock.
+napi_value WithSaveLock(napi_env env, napi_callback_info info) {
+  size_t n = 2;
+  napi_value args[2] = {}, self = nullptr, result = nullptr;
+  if (napi_get_cb_info(env, info, &n, args, &self, nullptr) != napi_ok || n != 2) return Null(env);
+  const auto path = Text(env, args[0]);
+  HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    const DWORD err = GetLastError();
+    napi_throw_error(env, err == ERROR_SHARING_VIOLATION ? "EBUSY" : "EACCES", "Save lock unavailable");
+    return nullptr;
+  }
+  const auto status = napi_call_function(env, self, args[1], 0, nullptr, &result);
+  CloseHandle(file);
+  return status == napi_ok ? result : nullptr;
+}
 
 // Windows 11's Energy Saver can be active even while plugged in. This is GUID_ENERGY_SAVER_STATUS
 // from winnt.h, also when building with an SDK old enough not to have the name yet.
@@ -268,6 +299,7 @@ napi_value Init(napi_env env, napi_value exports) {
   if (PowerSettingRegisterNotification(&SaverSetting, DEVICE_NOTIFY_CALLBACK, &callback, &watching) == ERROR_SUCCESS)
     napi_add_env_cleanup_hook(env, StopPower, nullptr);
   const struct { const char* name; napi_callback fn; } all[] = {
+    {"savedGames", SavedGames}, {"withSaveLock", WithSaveLock},
     {"energySaver", EnergySaver},
     {"getKeys", GetKeys}, {"setKeys", SetKeys}, {"fullName", FullName}, {"canShare", CanShare}, {"share", Share},
   };

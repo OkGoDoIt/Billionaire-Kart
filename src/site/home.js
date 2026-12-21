@@ -16,7 +16,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !
 function waysIn() {
   connectRaces();
   const here = device(), mobile = here === 'ios' || here === 'android';
-  const action = link => link.hasAttribute('data-play') ? 'Play on ' : 'Download for ';
+  const action = link => (link.dataset.action || 'Download for') + ' ';
   for (const box of $$('.ways')) {
     const menu = $('details.downloads', box.parentNode);
     if (!menu) continue;
@@ -40,7 +40,7 @@ function waysIn() {
       menu.replaceWith(link);
     } else {
       const summary = $('summary', menu);
-      if (lead) summary.textContent = others.some(a => !a.hasAttribute('data-play')) ? 'Download for other platforms' : 'Other platforms';
+      if (lead) summary.textContent = others.some(a => !a.dataset.action) ? 'Download for other platforms' : 'Other platforms';
       // Leave the inline list usable without JavaScript or native dialog support.
       const dialog = el('dialog', 'platform-picker');
       if (!dialog.showModal) continue;

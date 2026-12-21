@@ -86,6 +86,7 @@ const SHELL = [
   'src/moved.js',
   'src/platform/achievements.js',
   'src/platform/bridge.js',
+  'src/platform/browser.js',
   'src/platform/device.js',
   'src/platform/go.js',
   'src/platform/links.js',

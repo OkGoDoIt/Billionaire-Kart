@@ -4,11 +4,11 @@
    - a game already on someone's Home Screen, progress from the old address, and links to rooms, challenges, and tracks
      open the game and not this page, offline too;
    - the live numbers are the server's, and with none, or no answer, the page claims nothing;
-   - a store shows only when it has a link, and first on its own device.
+   - browser play stays first, with the right public guide or mobile installation steps beside it.
    The server here is a stand-in that answers / and /play as nginx does (ops/nginx/billionaire-kart.conf, read below).
    Usage: node tools/home-check.mjs [--root dir] [--shots dir] */
 import http from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,6 +17,9 @@ import { RACERS } from '../src/content/racers.js';
 import { TRACKS } from '../src/content/tracks.js';
 import { results as licenses } from './quiz-copy.mjs';
 import { ITEMS } from '../src/race/items.js';
+import { tmpdir } from 'node:os';
+import { withDownloads } from './home-downloads.mjs';
+import { device } from '../src/platform/browser.js';
 import { takeSlot } from './slot.mjs';
 
 const args = process.argv.slice(2), opt = k => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1] : null);
@@ -175,7 +178,7 @@ try {
     ok(same(seen.tracks, TRACKS.map(t => t.name)), 'every track is there by full name');
     ok(same(seen.items, Object.values(ITEMS).filter(i => !i.base).map(i => i.name)), 'every item is there');
     ok(!seen.panel && !/nobody has raced/i.test(seen.text), 'with no answer from the server, the page claims nothing about who has raced');
-    ok(!/app store|google play|steam/i.test(seen.text) && !seen.links.some(h => !h || h === '#'), 'no store without a link, and no dead links');
+    ok(!/app store|google play/i.test(seen.text) && !seen.links.some(h => !h || h === '#'), 'no store without a link, and no dead links');
     ok(seen.ld['@graph'].some(g => [g['@type']].flat().includes('VideoGame') && g.offers.price === '0'), 'search engines are told what it is');
 
     const first = page.locator('.racer').first();
@@ -547,25 +550,85 @@ try {
     await ctx.close();
   }
 
-  /* ---------- stores ---------- */
-  for (const [who, ua, lead] of [['an iPhone', IPHONE, 'App Store'], ['an Android phone', 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36', 'Google Play'], ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 'Download for Windows'], ['a Steam Deck', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 'Steam']]) {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: ua, serviceWorkers: 'block' }), page = await ctx.newPage();
-    await page.route('**/src/site/stores.js', async r => r.fulfill({ contentType: 'text/javascript', body: (await readFile(join(REPO, 'src/site/stores.js'), 'utf8')).replace(/url: null/g, "url: 'https://example.com/'") }));
-    await page.goto(base + '/'); await page.waitForSelector('.store');
-    const first = await page.evaluate(() => ({ first: document.querySelector('.hero .ways > :first-child').innerText, play: !!document.querySelector('.hero .play'), also: document.querySelector('.hero .also').innerText, wide: document.documentElement.scrollWidth - innerWidth }));
-    ok(first.first.includes(lead) && first.play && /Also on/.test(first.also) && first.wide <= 0, `on ${who}, once there is a link, ${lead} comes first, with Play and the others beside it`);
-    await ctx.close();
-  }
+  /* ---------- available guides and the way in ---------- */
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15';
+  const android = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36';
+  for (const [ua, touches, hint, want] of [
+    [mac, 0, '', 'mac'], [mac, 5, '', 'ios'], [IPHONE, 5, '', 'ios'], [android, 5, '', 'android'],
+    ['Linux x86_64', 5, 'Android', 'android'], ['X11; CrOS x86_64', 0, '', 'other'],
+    ['X11; Linux x86_64', 0, 'Chrome OS', 'other'], ['Windows Phone; Android', 1, '', 'other'],
+    ['Android TV; Linux', 0, 'Android', 'tv'], ['Linux; Steam Deck', 10, 'Linux', 'steam'],
+    ['Windows NT 10.0; ARM64', 10, '', 'windows'], ['Linux x86_64', 0, '', 'linux'],
+    ['', 0, 'macOS', 'mac'], ['', 0, '', 'other'],
+  ]) ok(device({ userAgent: ua, maxTouchPoints: touches, userAgentData: { platform: hint } }) === want,
+    `platform from ${ua || 'no UA'}, ${touches} touches and ${hint || 'no hint'}: ${want}`);
 
-  for (const [size, what] of [[[390, 844], 'phone'], [[820, 1180], 'tablet'], [[1440, 900], 'computer']]) {   // before Steam: the download for Linux
-    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', serviceWorkers: 'block' }), page = await ctx.newPage();
-    await page.route('**/src/site/stores.js', async r => r.fulfill({ contentType: 'text/javascript', body: (await readFile(join(REPO, 'src/site/stores.js'), 'utf8')).replace(/(id: 'linux'.*)/, l => l.replace(/url: null/g, "url: 'https://example.com/linux'")) }));
-    await page.goto(base + '/'); await page.waitForSelector('.store');
-    const at = await page.evaluate(() => ({ first: document.querySelector('.hero .store').innerText, also: document.querySelector('.hero .also').innerText, wide: document.documentElement.scrollWidth - innerWidth }));
-    ok(/Download for Linux/i.test(at.first) && /Steam Deck and other Linux/.test(at.also) && at.wide <= 0, `on Linux, on a ${what}'s width, the download comes first, and the folder for a Steam Deck beside it`);
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, `linux-download-${what}.jpg`), type: 'jpeg', quality: 80 });
-    await ctx.close();
-  }
+  // Start with the actual homepage and vary only the guides in the release.
+  const site = await mkdtemp(join(tmpdir(), 'bk-guides-'));
+  try {
+    const home = await readFile(join(ROOT, 'home.html'), 'utf8');
+    const onlyMac = withDownloads(home, site);
+    const slugs = ['windows', 'android', 'ios', 'linux', 'steam', 'tv'];
+    for (const slug of slugs) {
+      const dir = join(site, 'download', slug);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'index.html'), '<title>Installation guide</title>');
+    }
+    const all = withDownloads(onlyMac, site);
+    await rm(join(site, 'download'), { recursive: true });
+    ok(withDownloads(all, site) === onlyMac, 'withdrawing guides in a later release also removes their links');
+    api = EMPTY;
+    for (const [ua, width, touch, body, target, installed] of [
+      [mac, 1280, false, onlyMac, 'mac'], [IPHONE, 390, true, onlyMac, 'install'],
+      ['iPad; CPU OS 18_0 like Mac OS X', 820, false, onlyMac, 'install'],
+      [android, 360, true, onlyMac, 'install'], [android, 390, true, onlyMac, null, true],
+      ['X11; CrOS', 1280, false, onlyMac, null], [mac, 820, true, all, 'ios'],
+      [mac, 1440, false, all, 'mac'], [android, 320, true, all, 'android'],
+      ['X11; Linux x86_64', 1366, false, all, 'linux'], ['Linux; Steam Deck', 800, true, all, 'steam'],
+      ['Android TV', 960, false, all, 'tv'], ['Windows NT 10.0', 1024, false, all, 'windows'],
+    ]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 800 }, userAgent: ua, hasTouch: touch, isMobile: touch, serviceWorkers: 'block', reducedMotion: 'reduce' });
+      await ctx.addInitScript(({ touch, installed }) => {
+        Object.defineProperty(navigator, 'maxTouchPoints', { value: touch ? 5 : 0 });
+        if (installed) localStorage.setItem('bk-install', '{"installed":true}');
+      }, { touch, installed });
+      const page = await ctx.newPage();
+      await page.route(base + '/', r => r.fulfill({ contentType: 'text/html', body }));
+      await page.goto(base + '/');
+      const menu = page.locator('.hero .downloads summary');
+      if (body === all) {
+        if (touch) await menu.tap(); else await menu.press('Enter');
+        ok(await page.locator('.hero .downloads a').first().isVisible(), 'the other guides open by touch or keyboard');
+      }
+      const correct = await page.evaluate(({ target, ids }) => ['.hero', '.end'].every(sel => {
+        const root = document.querySelector(sel), [play, second, extra] = root.querySelectorAll('.ways a');
+        const paths = [...root.querySelectorAll('[data-store]')].map(a => new URL(a.href).pathname).sort();
+        return play.pathname === '/play' && !play.search && !extra &&
+          (target === 'install' ? second?.search === '?get=app' : target ? second?.dataset.store === target : !second) &&
+          paths.join() === ids.map(id => '/download/' + id + '/').sort().join() &&
+          (!root.querySelector('details.downloads') || root.querySelector('details.downloads a')) &&
+          document.documentElement.scrollWidth <= innerWidth;
+      }), { target, ids: body === all ? ['mac', ...slugs] : ['mac'] });
+      ok(correct, `${width}px: play first, ${target || 'no second button'}, every public guide once at both ends`);
+      if (target === null && !touch) {
+        // A late browser offer enables a real desktop install, usable only once.
+        await page.evaluate(() => {
+          window.prompts = 0;
+          dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt() { window.prompts++; } }));
+        });
+        await page.locator('.hero .install').click();
+        ok(await page.evaluate(() => window.prompts === 1 && !document.querySelector('.ways .install')), 'one prompt for both desktop install buttons');
+      }
+      if (target === 'install') {
+        await page.evaluate(() => sessionStorage.setItem('bk-sheet-seen', '1'));
+        if (touch) await page.locator('.hero .install').tap();
+        else await page.locator('.hero .install').click();
+        await page.locator('.install-sheet').waitFor({ timeout: 90000 });
+        ok(await page.locator('.install-steps, .install-do').first().isVisible(), 'explicit Home Screen request reopens the installation sheet');
+      }
+      await ctx.close();
+    }
+  } finally { await rm(site, { recursive: true, force: true }); }
 
   /* ---------- straight on to the game ---------- */
   const inGame = page => page.waitForFunction(() => location.pathname === '/play' && !!window.BK?.app?.menus?.screen, null, { timeout: 90000 }).then(() => true, () => false);

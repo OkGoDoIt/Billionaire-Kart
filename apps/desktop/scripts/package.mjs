@@ -20,7 +20,7 @@
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -155,7 +155,20 @@ if (identity) {
   const { signMac } = await import('./sign-mac.mjs');
   // Keep the product name and save path stable. A Finder drag must never overwrite the native Mac app.
   const app = release ? join(dir, `${NAME} Direct.app`) : binary;
-  if (app !== binary) renameSync(binary, app);
+  if (app !== binary) {
+    renameSync(binary, app);
+    // Finder only uses the localized display name if the raw value matches the filename.
+    // Preserve the app's path for upgrades and coexistence with the native Mac app.
+    const contents = join(app, 'Contents'), resources = join(contents, 'Resources');
+    const set = (key, value) => execFileSync('plutil', ['-replace', key, '-string', value, join(contents, 'Info.plist')]);
+    set('CFBundleDisplayName', NAME + ' Direct');
+    set('CFBundleDevelopmentRegion', 'en');
+    const locales = readdirSync(resources).filter(name => name.endsWith('.lproj'));
+    if (!locales.includes('en.lproj')) throw Error('Missing the default Mac localization');
+    for (const locale of locales) {
+      writeFileSync(join(resources, locale, 'InfoPlist.strings'), `"CFBundleDisplayName" = "${NAME}";\n`, { flag: 'wx' });
+    }
+  }
   await signMac({ app, out: OUT, entitlements: join(DESKTOP, 'entitlements.mac.plist'), identity, version: pkg.version, build: +pkg.buildNumber, step,
     signOnly: process.argv.includes('--sign-only') });
 } else if (platform === 'darwin' && process.platform === 'darwin') {

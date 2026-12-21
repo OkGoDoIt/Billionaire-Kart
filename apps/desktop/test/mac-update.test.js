@@ -8,6 +8,36 @@ const os = require('node:os');
 const path = require('node:path');
 const { install, attach } = require('../mac-update');
 const { testKit } = require('./kit');
+const { prepareMacProfile } = require('../mac-profile');
+
+test('signed Mac isolates encrypted browser data without moving saves or changing the launched name', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-profile-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const paths = { userData: dir, sessionData: dir };
+  let name = 'Billionaire Kart';
+  const app = Object.assign(new EventEmitter(), {
+    isPackaged: true,
+    getName: () => name, setName: value => { name = value; },
+    getPath: key => paths[key], setPath: (key, value) => { paths[key] = value; },
+  });
+  const release = { appUpdates: true, testCopy: false };
+  for (const pkg of [{}, { ...release, store: 'steam' }, { ...release, testCopy: true }])
+    assert.equal(prepareMacProfile(app, pkg), false);
+  assert.equal(paths.sessionData, dir);
+  assert.equal(name, 'Billionaire Kart');
+  fs.writeFileSync(path.join(dir, 'Cookies'), 'legacy');
+  for (let run = 0; run < 2; run++) {
+    assert.equal(prepareMacProfile(app, release), true);
+    assert.equal(name, 'com.okgodoit.billionairekart.desktop');
+    app.emit('will-finish-launching');
+    assert.equal(name, 'Billionaire Kart');
+    assert.equal(paths.userData, dir);
+    assert.equal(paths.sessionData, path.join(dir, 'Mac Browser'));
+    assert(fs.statSync(paths.sessionData).isDirectory());
+    assert(!fs.existsSync(path.join(paths.sessionData, 'Cookies')));
+    assert.equal(fs.readFileSync(path.join(dir, 'Cookies'), 'utf8'), 'legacy');
+  }
+});
 
 test('direct Mac validation rejects a beta, another team, a stale feed, and a replaced archive', async t => {
   const { checkFeed, checkSigner } = await import('../scripts/check-mac-release.mjs');

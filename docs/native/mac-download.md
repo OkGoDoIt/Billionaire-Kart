@@ -1,6 +1,8 @@
 # Direct Mac download
 
-The Electron download uses `com.okgodoit.billionairekart.desktop`. The native TestFlight and App Store app uses `com.okgodoit.billionairekart`. The Developer ID download installs as **Billionaire Kart Direct.app**. The other app stays at **Billionaire Kart.app**. Leave it there. The direct game keeps its existing data folder and does not claim the default link handler at launch. Use a disposable test Mac or account for the download.
+Both apps appear as **Billionaire Kart**. The download uses `com.okgodoit.billionairekart.desktop`. Its underlying filename stays `Billionaire Kart Direct.app` for existing updates and coexistence with the native `Billionaire Kart.app` (`com.okgodoit.billionairekart`). The raw display name matches the filename so Finder can use the localized name in each language. Keep the native app in place. Use a disposable Mac or account for installation checks.
+
+The signed download keeps its save directory and uses a separate encrypted Chromium profile. It skips the legacy web cookie lookup. On a Mac with an earlier development copy, verify a normal launch does not request the old Safe Storage item. Repeat after relaunch and an update. The automated smoke profile cannot verify this. Leave the Keychain and the native app untouched.
 
 ## Check existing files first
 
@@ -17,7 +19,7 @@ A missing Developer ID Application identity or notarization access needs the App
 ## Test the download players receive
 
 1. On the test Mac, record the other app’s bundle ID, build, and signatures for both architectures if it is present. Download the published **DMG** in Safari with normal security settings. Keep the actual download URL and check the downloaded SHA-256 against `mac.json`. Use `xattr -p com.apple.quarantine "$DMG"` to confirm the browser applied quarantine. A local file copy or command-line download does not prove this path.
-2. Open the disk image, drag **Billionaire Kart Direct** to **Applications**, eject the volume, and open the installed app. Cancel any prompt to replace the other game. A normal [first-open confirmation](https://support.apple.com/en-us/102445) identifies the downloaded app and offers **Open**. An unidentified developer, unverifiable app, damage, or malicious software warning is a failure. Stop and retain the exact message. Never disable a check.
+2. Open the disk image, drag **Billionaire Kart** to **Applications**, eject the volume, and open the installed app. Cancel any prompt to replace the other game. A normal [first-open confirmation](https://support.apple.com/en-us/102445) identifies the downloaded app and offers **Open**. An unidentified developer, unverifiable app, damage, or malicious software warning is a failure. Stop and retain the exact message. Never disable a check.
 3. Play a race and reopen offline. Repeat on an Intel Mac and an Apple silicon Mac. Recheck the native app’s build and both signatures, and confirm its progress is unchanged.
 
 ## Verify an actual upgrade separately

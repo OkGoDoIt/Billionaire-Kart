@@ -1,4 +1,4 @@
-# Publishing Billionaire Kart Direct on macOS
+# Publishing Billionaire Kart on macOS
 
 The signing Mac runs the user LaunchAgent `com.okgodoit.billionairekart.mac-publisher`. The web deployment remains independent. This also covers an authorized manual main deployment. The publisher checks the public website’s `version.txt` every two minutes while the user is logged in. It requires that revision to be on GitHub main, descended from the last successful revision. A machine that was asleep catches up to the latest live revision. If commits arrive faster than notarization, the latest deployment takes priority. The website keeps its last good installer throughout.
 

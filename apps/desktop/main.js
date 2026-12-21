@@ -69,6 +69,7 @@ if (!DEV) {
 /* Smoke mode (smoke.js): honoured in packaged builds too, but it can only force the bundled copy, on a throwaway
    profile. */
 const SMOKE = smokeOptions(process.argv, process.env);
+const directMac = process.platform === 'darwin' && !SMOKE && require('./mac-profile').prepareMacProfile(app, pkg);
 if (SMOKE) {
   // a smoke run always ends with its line, even if the app breaks before the run's own timeout starts (CI must never
   // hang on it, nor on an error dialog nobody answers)
@@ -366,7 +367,8 @@ function ready() {
     onProblem: (kind, details) => problems.note(kind, details),
   });
   Promise.all([
-    profile.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}),
+    // Only old web-based builds used this cookie. The Mac download starts from its bundled game.
+    directMac ? null : profile.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}),
     unitsChosen.then(u => { units = u; }),
   ]).then(() => ctl.start());
 }

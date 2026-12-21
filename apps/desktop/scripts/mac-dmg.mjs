@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 export async function makeDisk({ app, out, dmg, tool }) {
-  const title = 'Billionaire Kart Direct';
+  const title = 'Billionaire Kart';
   const size = { width: 640, height: 400 };
   const icon = resolve(import.meta.dirname, '../icons/icon.icns');
   const background = join(out, 'install.png');

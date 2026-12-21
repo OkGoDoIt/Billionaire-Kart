@@ -98,6 +98,10 @@ async function tick() {
     check(bundle.sha === target && live.sha === target && bundle.race === live.race &&
       isDeepStrictEqual(bundle.files,live.files), 'Game does not match the live site');
     check(run('plutil','-extract','CFBundleVersion','raw',join(app,'Contents/Info.plist')) === String(build),'Unexpected Mac build number');
+    // The filename protects an existing TestFlight install. Check what Finder shows too.
+    check(run('plutil','-extract','CFBundleDisplayName','raw',join(app,'Contents/Info.plist')) === 'Billionaire Kart Direct' &&
+      run('plutil','-extract','CFBundleDisplayName','raw',join(app,'Contents/Resources/en.lproj/InfoPlist.strings')) === 'Billionaire Kart',
+      'Unexpected Finder display name');
     const smoke = join(dir,'smoke.json');
     heavy(join(app,'Contents/MacOS/Billionaire Kart'),'--smoke='+smoke,'--smoke-race','--smoke-timeout=180','-ApplePersistenceIgnoreState','YES');
     check(json(smoke).ok && json(smoke).build === target && json(smoke).race, 'Packaged race failed');

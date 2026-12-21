@@ -77,7 +77,7 @@ export async function publish(dir, previous, expected) {
     `, server, String(build), expected);
     const actual = JSON.parse(get(site + '/download/mac.json?check=' + Date.now()));
     if (actual.build !== build || actual.sha256 !== feed.sha256 || actual.dmg?.sha256 !== data.dmg.sha256 || actual.source !== expected ||
-        !get(site + '/download/mac/').includes('Billionaire Kart Direct')) throw Error('Public Mac site verification failed');
+        !get(site + '/download/mac/').includes('Drag <b>Billionaire Kart</b>')) throw Error('Public Mac site verification failed');
     console.log('Published and verified', build, data.dmg.url);
     // A pair is about half a gigabyte. Keep at least six builds and a full day for in-flight downloads.
     remote(`

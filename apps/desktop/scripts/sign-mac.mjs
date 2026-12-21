@@ -48,7 +48,7 @@ export async function signMac({ app, out, entitlements, identity, version, build
 
 export async function packageSignedMac({ app, out, identity, version, build, step = console.log }) {
   const release = /^Developer ID Application/.test(identity), profile = process.env.BK_NOTARY_PROFILE || 'billionaire-kart';
-  const dir = join(out, 'release'), name = basename(app, '.app'), file = ext => join(dir, `Billionaire-Kart-${version}-${build}.${ext}`);
+  const dir = join(out, 'release'), file = ext => join(dir, `Billionaire-Kart-${version}-${build}.${ext}`);
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
   const zip = file('zip'), pack = () => run('ditto', ['-c', '-k', '--keepParent', app, zip]);
   pack();
@@ -67,7 +67,7 @@ export async function packageSignedMac({ app, out, identity, version, build, ste
       rmSync(disk, { recursive: true, force: true }); mkdirSync(disk);
       run('ditto', [app, join(disk, basename(app))]);
       symlinkSync('/Applications', join(disk, 'Applications'));
-      run('hdiutil', ['create', '-volname', name, '-srcfolder', disk, '-ov', '-format', 'ULFO', '-quiet', dmg]);
+      run('hdiutil', ['create', '-volname', 'Billionaire Kart', '-srcfolder', disk, '-ov', '-format', 'ULFO', '-quiet', dmg]);
       rmSync(disk, { recursive: true, force: true });
     }
     run('codesign', ['--sign', identity, '--timestamp', dmg]);

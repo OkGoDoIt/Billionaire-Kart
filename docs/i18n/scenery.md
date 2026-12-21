@@ -4,6 +4,10 @@ Run `node tools/i18n/scenery.mjs --write` when changing a track, its props, or s
 
 The first inventory covers 13 tracks and 1,463 distinct candidate messages. It scans uppercase sign literals in track and prop tables and the shared texture painter, plus explicit mixed-case exceptions. The scanner applies each Store swap before extracting that edition. Review new mixed-case phrases, concatenations, and embedded art manually. Add exceptions to `mixed` or `skip` in the extractor where necessary. Title-case labels can also be internal Three.js object names. A source match does not guarantee an inscription is visible, translated, or readable.
 
+The ten `tools/i18n/signs-*.json` files group 1,294 keys by track and source position. Neighboring lines often form one joke. Apple Park spans two batches. The Burning Circuit batch ends with 20 shared labels including the Mars posters. The other 169 keys already belong to existing batches such as `road`, `sponsors`, `bridge`, and `online`. Preserve batch order when resuming a translation. Add new material in a new batch after running `node tools/i18n/status.mjs es scenery` (substitute the target locale) and checking the other batches for duplicate keys.
+
+Keep the dollar sign before `{price}` on the congressional coffee sign. Preserve variable names on counters, along with units and percentages in the localized copy. Use `i18n/sources/scenery-editions.json` to check which labels must use the fictional Store names. Avoid adding a real name to a neutral line shared by both editions.
+
 ## Rendering and ownership
 
 - Keep track IDs, seeds, lap rules, obstacle placement, and message keys in the original language. Translate only at paint time. Load the pack before building the scene. Reconstruct the scene on language change so cached meshes, plates, and live panels agree.

@@ -43,12 +43,13 @@ export function readList(text, from = LIST) {
 }
 
 // The client fingerprint still identifies the exact files it ran. Only matchmaking
-// treats these reviewed revisions as equivalent. A new edit to ANY file, including
-// these three, gets its own rules until reviewed. Never trust a client-supplied group.
+// treats these reviewed revisions as equivalent. Every new edit gets its own
+// rules until reviewed. Never trust a client-supplied group.
 const equivalent = {
   'src/game/session.js': ['746dc095bedf', 'de7ec45d0199'], // reconnect touch controls
   'src/ui/online.js': ['6a8ad13179d7', '60ada40066b5'],    // share a paused local lineup
   'src/models/build.js': ['5d1d89bceb8a', '49e646f80518'], // copy identical mesh buffers
+  'src/tracks/datacenter-dash.js': ['227674e21af8', '14ec0542593b'], // move the delivery sign and its posts
 };
 
 export function raceRules(built, race) {

@@ -1132,8 +1132,10 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
     gb.add('jack', cyl(0.035, 0.035, 1.15, 6), { p: [131.6, FY + 0.78, -10.12], r: [0.7, 0, 0] });
     gb.add('dark', cyl(0.11, 0.11, 0.07, 8), { p: [131.6, FY + 0.11, -10.42], r: [0, 0, Math.PI / 2] });
     for (const [cx, cz] of [[124.2, -9.6], [132.6, -17.3], [133.1, -10.1]]) gb.add('cone', new THREE.ConeGeometry(0.17, 0.52, 10), { p: [cx, FY + 0.26, cz] });
-    for (const px of [125.6, 130.4]) gb.add('dark', new THREE.BoxGeometry(0.06, 1.3, 0.06), { p: [px, FY + 0.65, -8.8] });
-    atlas.place(atlas.add(1024, 160, signDraw('RACK 4,096 — SOME ASSEMBLY REQUIRED', { bg: '#ffd23c', fg: '#1a1d29', font: SANS, size: 62, lines: 1 })), [DV.x, FY + 1.75, -8.8], 0, 5.6, 0.88, 0, true);
+    // Mount the board over the pallet, out of the chase camera's path on the inside line.
+    const postHeight = 3.4;
+    for (const dx of [-2.4, 2.4]) gb.add('dark', new THREE.BoxGeometry(0.06, postHeight, 0.06), { p: [DV.x + dx, FY + postHeight / 2, DV.z] });
+    atlas.place(atlas.add(1024, 160, signDraw('RACK 4,096 — SOME ASSEMBLY REQUIRED', { bg: '#ffd23c', fg: '#1a1d29', font: SANS, size: 62, lines: 1 })), [DV.x, FY + postHeight + 0.44, DV.z], 0, 5.6, 0.88, 0, true);
     bake.builder(gb, { tray: plastic(0xffc928, 0.5), dark: plastic(0x2c323c, 0.5), jack: plastic(0xd8a022, 0.45, 0.4), cone: plastic(0xd8542e, 0.6), pallet: plastic(0x9a7a4a, 0.85), cab: plastic(0x14171c, 0.55, 0.3) }, false);
   }
   // signs outside: the company name on the roof over the entrance, the counter over the door

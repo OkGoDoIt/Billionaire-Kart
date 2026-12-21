@@ -35,7 +35,7 @@ export async function publish(dir, previous, expected) {
   const stage = server + '/.upload-' + build;
   try {
     mkdirSync(join(temp, 'download/mac'), {recursive:true});
-    for (const file of ['index.html','mac.css','mac.js','mac-store.js','install.png'])
+    for (const file of ['index.html','mac.css','mac.js','mac-store.js','install.png','testflight-mac.png'])
       copyFileSync(join(root, 'download/mac', file), join(temp,'download/mac',file));
     writeFileSync(join(temp,'source'), expected + '\n');
     writeFileSync(join(temp,'download/mac.json'), JSON.stringify({...data, source:expected},null,2)+'\n');

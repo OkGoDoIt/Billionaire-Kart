@@ -34,12 +34,16 @@ export function tvController(app) {
   P.on('display', () => {
     last = null;
     // The first OK must have a visible target, even if transfer was started by tapping.
-    if (P.display.using === 'external') app.menus.layer.classList.remove('tapping');
+    if (P.display.using === 'external') {
+      app.menus.layer.classList.remove('tapping');
+      // Loading the track behind Main can take several seconds. Its buttons already work.
+      update();
+    }
   });
 
   // Only update the handset when its contents change, even on a 120 Hz display.
-  return () => {
-    if (P.display.using !== 'external' || app.staging) return;
+  function update() {
+    if (P.display.using !== 'external' || (app.staging && !app.menus.visible)) return;
     const touch = controls(), kart = touch?.kart;
     const mode = touch ? 'race' : driving() ? 'idle' : 'menu';
     const intro = !!(driving() && !app.session.net && app.session.phase === 'intro');
@@ -49,5 +53,6 @@ export function tvController(app) {
         last.gasLeft === gasLeft && last.handling === handling) return;
     last = { mode, intro, item, racer, gasLeft, handling };
     notify('display.controls', last);
-  };
+  }
+  return update;
 }

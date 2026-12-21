@@ -141,6 +141,25 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
     await clean(c, 'TV handset');
   }
 
+  // A guest who scans an iPhone invite would race on their own phone. Start the room only as a TV.
+  {
+    const c = await open({ phone: true, shell: { caps: [...caps, 'display.controller'] }, init: pads, initArg: 0, query: '?go=tv', first: ['tv'] });
+    const { page } = c;
+    await display(page);
+    await page.getByRole('button', { name: /With friends/ }).tap();
+    ok(await moves(page) === 'external' && await page.evaluate(() => BK.app.menus.screen.spec.name === 'tv' && !BK.app.online?.room),
+      'TV with friends: wait for the external display before creating the invitation');
+    await page.evaluate(() => __plug(true));
+    await display(page, 'external');
+    await at(page, 'privateRoom');
+    await controls(page, 'menu');
+    ok(await page.evaluate(async () => {
+      const { roomKind } = await import('/src/ui/private.js');
+      return roomKind() === 'TV' && BK.app.flow.devices[0] === 'touch' && BK.app.flow.mode === 'vs';
+    }), 'TV with friends: the TV hosts the room, and the phone still drives even if a pad just connected');
+    await clean(c, 'TV with friends');
+  }
+
   // New app with an explicit gamepad choice, and an older one with only the original externalDisplay capability.
   for (const modern of [true, false]) {
     const label = modern ? 'TV with gamepad' : 'TV in a legacy app';
@@ -187,6 +206,16 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
     });
     ok(off && (modern || !(await posts(page)).some(m => m.cmd === 'display.controls')),
       label + ': the gamepad alone drives, without handset input, automatic gas, motion, or touch hints');
+    if (modern) {
+      await page.evaluate(() => { BK.app.input.lastDevice = 'touch'; __plug(false); });
+      await at(page, 'pause');
+      ok(await page.evaluate(() => BK.app.session.paused && BK.app.padsLost.includes(0)),
+        label + ': losing the last controller before its first button press pauses the race');
+      await page.evaluate(() => __plug(true));
+      await page.waitForFunction(() => !BK.app.padsLost.length);
+      await action(page, 'confirm');
+      await controls(page, 'idle');
+    }
     await display(page);
     ok(await page.evaluate(() => BK.app.input.touch.active && BK.app.session.race.players[0].assist.steer === 1 &&
       getComputedStyle(BK.app.session.touch.root).display !== 'none' && !!document.querySelector('.hud-touch')),

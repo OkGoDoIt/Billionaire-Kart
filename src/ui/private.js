@@ -42,8 +42,8 @@ export function canChangeScreen(r, me) {
   const mine = r?.members.find(m => m.id === me);
   return !!mine && !mine.displayOnly && !sharingScreen(r, me) && otherScreenAvailable(r, mine);
 }
-const firstInput = A => primaryInput() === 'pad' && A.input.pads().length ? A.input.pads()[0] :
-  hasTouchScreen() && (primaryInput() === 'touch' || !hasKeyboard()) && P.display.using !== 'external' ? 'touch' : hasKeyboard() ? 'kb1' : A.input.pads()[0] || 'any';
+const firstInput = A => P.display.handset ? 'touch' : primaryInput() === 'pad' && A.input.pads().length ? A.input.pads()[0] :
+  hasTouchScreen() && (primaryInput() === 'touch' || !hasKeyboard()) && P.display.touchAvailable ? 'touch' : hasKeyboard() ? 'kb1' : A.input.pads()[0] || 'any';
 const drivingKeys = keys => ['gas', 'left', 'brake', 'right'].map(k => keyName(keys[k]?.[0]));
 const keyboardLabel = keys => {
   const directions = drivingKeys(keys);
@@ -67,7 +67,7 @@ export function addLocalSeat(O, key, racer) {
   const name = localNickname(O, key);
   O.conn.send({ t:'local', key, racer, handle, name:name || undefined });
 }
-const empty = A => !hasKeyboard() && !hasTouchScreen() && !A.input.pads().length;
+const empty = A => !connectedInputs(A).length;
 const cupScores = (A, room) => A.editingPlayers && A.gp?.totals || room?.solo?.scores ||
   (room?.phase === 'results' && room.cupState?.totals);
 const keyOf = m => m.local || 'p1';
@@ -333,7 +333,7 @@ export function groupScreen(M, { guest = false } = {}) {
   const input = A.input, oldPads = input.onPads;
   if (f.devices[0] === 'any') {
     const held = A.editingPlayers && input.lastDevice;
-    const initial = held && connectedInputs(A).includes(held) ? held : input.phones?.ids()[0] || firstInput(A);
+    const initial = held && connectedInputs(A).includes(held) ? held : P.display.handset ? 'touch' : input.phones?.ids()[0] || firstInput(A);
     if (!f.devices.includes(initial)) {
       f.devices[0] = initial;
       if (privateRoom(A)) {
@@ -342,7 +342,7 @@ export function groupScreen(M, { guest = false } = {}) {
       }
     }
   }
-  if (!A.editingPlayers && !privateRoom(A) && empty(A) && !input.phones?.ids().length) { f.players = 0; f.racers = []; f.devices = []; }
+  if (!A.editingPlayers && !privateRoom(A) && empty(A)) { f.players = 0; f.racers = []; f.devices = []; }
   const defaultFocus = () => footer.querySelector('button:not([hidden])') || roster.querySelector('button.pr-pane') ||
     tools.querySelector('button:not([hidden])') || head.querySelector('.back');
   const closeOffer = () => { nearby?.close(); pending?.close(); qr?.offWays?.(); nearby = pending = qr = null; };
@@ -617,7 +617,7 @@ export function addInput(M, d, preferred) {
   const key = ['p2','p3','p4'].find(k => !O.localDevices.has(k));
   if (!key) return;
   if (O.localDevices.get('p1') === 'any') {
-    const initial = firstInput(A), fallback = [initial, ...(hasTouchScreen()?['touch']:[]), ...(hasKeyboard()?['kb1','kb2']:[]), ...A.input.pads()].find(k => k!=='any' && k!==d && !OHas(A,k));
+    const initial = firstInput(A), fallback = [initial, ...connectedInputs(A)].find(k => k!=='any' && k!==d && !OHas(A,k));
     if (!fallback) return;
     O.localDevices.set('p1',fallback);
   }
@@ -632,7 +632,7 @@ export function closePicker(M) {
 }
 function connectedInputs(A) {
   return [
-    ...(hasTouchScreen() && P.display.using !== 'external' ? ['touch'] : []),
+    ...(hasTouchScreen() && P.display.touchAvailable ? ['touch'] : []),
     ...(hasKeyboard() ? ['kb1','kb2'] : []), ...A.input.pads(), ...(A.input.phones?.ids() || []),
   ];
 }

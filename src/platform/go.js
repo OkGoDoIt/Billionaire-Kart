@@ -21,7 +21,7 @@ export function goTo(app, link) {
   if (M.screen?.spec.name !== 'main') M.reset('main');
   if (ONLINE[go]) { app.goOnline({ ...link, go: ONLINE[go] }); return; }
   if (go === 'cup') app.continueCup?.();   // the cup that was left half way; with none, the main menu is the place
-  else if (go === 'howto' || go === 'options' || go === 'records') M.open(go);
+  else if (go === 'tv' || go === 'howto' || go === 'options' || go === 'records') M.open(go);
   else if (go === 'steering') M.open('steering', { shortcut: true });
   else if (go === 'items') { M.open('howto'); M.open('items'); }
   else if (go === 'pair') M.open(app.input.phones?.ids().length ? 'phoneOptions' : 'pair');

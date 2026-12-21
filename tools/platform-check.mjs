@@ -55,7 +55,7 @@
      - app-only rows and buttons (W4b): Quit only with 'quit' (app.quit); Full screen follows window.changed and sends
        window.setMode; Vibration only where it does something (a browser: only a controller that rumbles) and Off
        silences the device and the controllers (an app tablet without 'haptics' gets none for its own vibration); Play
-       on TV only with a TV and a controller while the game is not on the TV already (display.use); Share sends
+       on TV setup before connection, display changes, handset steering, and gamepad fallback; Share sends
        share.open with just the link or the offline picture (shared, cancelled, failed); Save picture sends media.saveImage
        ("Saved to Photos" on iOS, "Picture saved" on Android, "Not saved"); a TV has no touch controls, assist, touch
        rows, or Share, and its room name changes with a button; ui.textInput only on a controller's confirm, never on focus, and
@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|motion|menubar|away|title|rooms|nearby|words|navigation|w4b|ghosts] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|motion|menubar|away|title|rooms|nearby|words|navigation|w4b|tv|ghosts] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -153,6 +153,16 @@ function fakeShell(cfg) {
     listen(fn) { sink = fn; while (queue.length) fn(queue.shift()); },
   };
 }
+
+// controllers the case can plug in and out: window.__padList, each with a vibrationActuator that logs
+const pads = n => {
+  const log = window.__rumbleLog = [];
+  const pad = i => ({ index: i, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+    vibrationActuator: { playEffect: (t, fx) => { log.push(['play', i, fx.duration]); return Promise.resolve(); }, reset: () => Promise.resolve() } });
+  window.__padList = Array.from({ length: n }, (_, i) => pad(i));
+  window.__plug = on => { window.__padList = on ? [pad(0)] : []; const e = new Event(on ? 'gamepadconnected' : 'gamepaddisconnected'); e.gamepad = { index: 0 }; dispatchEvent(e); };
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__padList });
+};
 
 /** A fresh browser profile with `local` in this origin's storage, then the game with (or without) an app. */
 async function open({ shell = null, local = {}, query = '', phone = false, viewport, fill = false, noMerge = false, init = null, initArg, route = null, quiet = false, passes = false, first = passes ? ['title', 'main'] : ['title'] } = {}) {
@@ -1373,7 +1383,7 @@ async function menubarCases() {
   const can = async page => { const t = await told(page); return Object.keys(t.items).filter(id => t.items[id] && !['localName', 'pair', 'phones', 'rescue'].includes(id)).sort().join(' '); };
   const at = page => page.evaluate(() => BK.app.menus.screen?.spec.name + (BK.app.flow?.mode ? ':' + BK.app.flow.mode : ''));
   const set = (...ids) => [...ids, 'support', 'privacy', 'website', 'sound'].sort().join(' ');
-  const SVC2 = ['achievements', 'leaderboards'], MENUS = set(...SVC2, 'settings', 'gp', 'quick', 'trial', 'online', 'records', 'howto', 'keyboard', 'pad', 'items', 'find', 'create', 'join', 'watchMenu', 'onlineName', 'onlineBoard');
+  const SVC2 = ['achievements', 'leaderboards'], MENUS = set(...SVC2, 'settings', 'gp', 'quick', 'trial', 'online', 'records', 'howto', 'tv', 'keyboard', 'pad', 'items', 'find', 'create', 'join', 'watchMenu', 'onlineName', 'onlineBoard');
   const c = await open({ shell: { platform: 'macos', os: 'macos', form: 'desktop', caps: ['store', 'links', 'openExternal', 'quit', 'window', 'menubar', 'services', 'services.achievements', 'services.leaderboards'],
     replies: { ...SIGNED_IN, 'app.openExternal': { ok: true, value: {} }, 'services.show': { ok: true, value: {} } } } });
   const { page } = c;
@@ -1382,7 +1392,7 @@ async function menubarCases() {
   await choose(page, 'localName');
   ok((await at(page)).startsWith('localName'), 'Player opens the local name editor without starting a race');
   await page.evaluate(() => BK.app.menus.reset('main')); await wait(page, 700);
-  for (const id of ['keyboard', 'pad', 'items']) {
+  for (const id of ['keyboard', 'pad', 'tv', 'items']) {
     await choose(page, id);
     ok((await at(page)).split(':')[0] === id, 'direct access to ' + id);
   }
@@ -1458,7 +1468,7 @@ async function menubarCases() {
   const web = 'https://billionaire-kart.okgodoit.com';
   ok(out.join() === `${web}/support/,${web}/privacy/,${web}/,achievements,leaderboard`, 'menu bar: the website\'s pages and Game Center: ' + out.join());
   // a race
-  const RACE = (...more) => set(...SVC2, 'settings', 'howto', 'pause', 'restart', 'leave', 'keyboard', 'pad', 'raceSettings', 'raceHelp', 'items', ...more);
+  const RACE = (...more) => set(...SVC2, 'settings', 'howto', 'tv', 'pause', 'restart', 'leave', 'keyboard', 'pad', 'raceSettings', 'raceHelp', 'items', ...more);
   await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.motionNeedsTap = false; A.startSingle('silicon-valley'); });
   await page.waitForFunction(() => BK.app.session?.phase === 'intro', null, { timeout: 60000 });
   ok((await can(page)) === set(...SVC2), 'menu bar, the flyover: nothing that would cut into it');
@@ -1698,6 +1708,7 @@ try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (!ONLY || ONLY === 'ghosts') { await ghostCases(); if (ONLY) throw SKIP; }
+  if (!ONLY || ONLY === 'tv') { await (await import('./platform-cases/tv.mjs')).tvCases({ ...TOOLS, pads }); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'controllers') { await (await import('./platform-cases/controllers.mjs')).controllers(TOOLS); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'mac') { await (await import('./platform-cases/mac.mjs')).macCases({ open, wait, clean, ok, toMain, racing }); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'windows') { await (await import('./platform-cases/windows.mjs')).windowsCases(TOOLS); if (ONLY) throw SKIP; }
@@ -2527,15 +2538,6 @@ try {
     const optRow = (page, name) => page.evaluate(n => { const r = [...document.querySelectorAll('.panel.options .opt')].find(e => e.offsetParent && e.querySelector('span').textContent === n); return r ? r.innerText.replace(/\s+/g, ' ').trim() : null; }, name);
     const clickRow = (page, name) => page.evaluate(n => [...document.querySelectorAll('.panel.options .opt')].find(e => e.offsetParent && e.querySelector('span').textContent === n).click(), name);
     const options = async page => { await page.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.open('options'); }); await wait(page, 200); };
-    // controllers the case can plug in and out: window.__padList, each with a vibrationActuator that logs
-    const pads = n => {
-      const log = window.__rumbleLog = [];
-      const pad = i => ({ index: i, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
-        vibrationActuator: { playEffect: (t, fx) => { log.push(['play', i, fx.duration]); return Promise.resolve(); }, reset: () => Promise.resolve() } });
-      window.__padList = Array.from({ length: n }, (_, i) => pad(i));
-      window.__plug = on => { window.__padList = on ? [pad(0)] : []; const e = new Event(on ? 'gamepadconnected' : 'gamepaddisconnected'); e.gamepad = { index: 0 }; dispatchEvent(e); };
-      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__padList });
-    };
     const results = async page => {
       await page.evaluate(async () => {
         const [{ RACERS }, { TRACKS }] = await Promise.all(['racers', 'tracks'].map(n => import(`/src/content/${n}.js`)));
@@ -2590,7 +2592,9 @@ try {
       ok((await mainRow(page)).join() === 'How to play,Options,Records', 'W4b browser: the main menu row is How to play, Options, Records (no Quit)');
       await options(page);
       const rows = await rowsOf(page);
-      ok(!rows.includes('Vibration') && !rows.includes('Play on TV') && rows.includes('Full screen') && rows.includes('Keyboard'), 'W4b browser, desktop: Options as before (Full screen, Keyboard; no Vibration): ' + rows.join(', '));
+      const mac = await page.evaluate(() => /Mac/.test(navigator.platform));
+      ok(!rows.includes('Vibration') && rows.includes('Play on TV') === mac && rows.includes('Full screen') && rows.includes('Keyboard'),
+        'W4b desktop browser: TV setup on Mac, keyboard and full screen on every desktop: ' + rows.join(', '));
       await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       const plugged = await rowsOf(page);
       ok(!rows.includes('Controller') && plugged.includes('Vibration') && plugged.includes('Controller'), 'W4b browser: a controller that can rumble, plugged in while Options is open, brings the Controller and Vibration rows');
@@ -2601,7 +2605,8 @@ try {
       const h0 = await how(); await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       const h1 = await how(); await page.evaluate(() => [...document.querySelectorAll('.howto-head .chip')].at(-1).click()); await page.evaluate(() => window.__plug(false)); await wait(page, 150);
       const h2 = await how(), keys = await page.evaluate(() => /Accelerate\s*↑\s*W/.test(document.querySelector('.howto .panel').innerText));
-      ok(h0.chips === '' && h0.buttons === 'Done,See the items' && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons,See the items' && h2.chips === '' && h2.buttons === h0.buttons && keys,
+      const tv = mac ? ',Play on TV' : '';
+      ok(h0.chips === '' && h0.buttons === 'Done,See the items' + tv && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons,See the items' + tv && h2.chips === '' && h2.buttons === h0.buttons && keys,
         'How to play: the controller\'s tab and button come with it and go with it, back to the keys: ' + JSON.stringify([h0, h1, h2]));
       // Browsers without image clipboard support still share. The couch cases also copy a real PNG where supported.
       await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
@@ -2684,8 +2689,8 @@ try {
       ok(quit.length === 1 && !('id' in quit[0]) && JSON.stringify(quit[0].args) === '{}', 'W4b desktop app: Quit, then Quit on the question, sends app.quit {} (a notice)');
       await clean(c, 'W4b desktop app');
     }
-    // a phone app with every capability: no Quit, no Full screen or Keyboard; Vibration (the app's
-    // haptics) silences both the device and the controllers; Play on TV with a TV and a controller; Share and Save picture
+    // a phone app with no Quit, Full screen or Keyboard; Vibration (the app's
+    // haptics) silences both the device and the controllers; Play on TV before connection; Share and Save picture
     {
       const c = await open({ phone: true, shell: { form: 'phone', mode: 'bundled', caps: PHONE }, init: pads, initArg: 0 });
       const { page } = c;
@@ -2693,8 +2698,8 @@ try {
       ok((await mainRow(page)).join() === 'How to play,Options,Records', 'W4b phone app: no Quit: ' + (await mainRow(page)).join(', '));
       await options(page);
       let rows = await rowsOf(page);
-      ok(rows.includes('Vibration') && !rows.includes('Full screen') && !rows.includes('Keyboard') && !rows.includes('Play on TV') && rows.includes('Tilt to steer'),
-        'W4b phone app: Vibration; no Full screen, Keyboard, or Play on TV yet: ' + rows.join(', '));
+      ok(rows.includes('Vibration') && !rows.includes('Full screen') && !rows.includes('Keyboard') && rows.includes('Play on TV') && rows.includes('Tilt to steer'),
+        'W4b phone app: Vibration and TV setup before connection, no Full screen or Keyboard: ' + rows.join(', '));
       const p0 = (await posts(page)).length;
       for (const row of ['Privacy policy', 'Support']) { await clickRow(page, row); await wait(page, 100); }
       const pages = (await posts(page)).slice(p0).filter(m => m.cmd === 'app.openExternal').map(m => m.args.url).join();
@@ -2710,22 +2715,12 @@ try {
       await clickRow(page, 'Vibration'); await wait(page, 100);
       const loud = await page.evaluate(() => { BK.app.input.rumble(0, 1, 1, 200); return { setting: BK.app.save.settings.rumble, log: window.__rumbleLog.length }; });
       ok(loud.setting === true && loud.log > 0, 'W4b phone app: Vibration On again rumbles the controller: ' + JSON.stringify(loud));
-      // Play on TV: a TV, and a controller (plugged in above)
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'device' } })); await wait(page, 100);
-      ok((await rowsOf(page)).includes('Play on TV'), 'W4b phone app: a TV attached and a controller connected bring Play on TV');
-      const n1 = (await posts(page)).length;
+      // Options can explain how to get connected before any external display exists.
       await clickRow(page, 'Play on TV');
-      const use = (await posts(page)).slice(n1).filter(m => m.cmd === 'display.use');
-      ok(use.length === 1 && use[0].args.target === 'external' && !('id' in use[0]), 'W4b phone app: Play on TV sends display.use {target:"external"}');
-      // the app moved the game to the TV: the row goes (it would do nothing there), and comes back with Play here
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'external' } })); await wait(page, 100);
-      const onTv = !(await rowsOf(page)).includes('Play on TV') && await page.evaluate(async () => (await import('/src/platform/platform.js')).default.display.using);
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'device' } })); await wait(page, 100);
-      ok(onTv === 'external' && (await rowsOf(page)).includes('Play on TV'), 'W4b phone app: while the game shows on the TV (P.display.using external) there is no Play on TV; back on the phone it returns: ' + onTv);
-      await page.evaluate(() => window.__plug(false)); await wait(page, 150);
-      ok(!(await rowsOf(page)).includes('Play on TV'), 'W4b phone app: no controller, no Play on TV');
-      await page.evaluate(() => { window.__plug(true); window.__deliver({ v: 1, ev: 'display.changed', data: { external: null, using: 'device' } }); }); await wait(page, 150);
-      ok(!(await rowsOf(page)).includes('Play on TV'), 'W4b phone app: the TV detached, no Play on TV');
+      ok(!!(await page.$('.screen-tv')) && !(await posts(page)).some(m => m.cmd === 'display.use'),
+        'W4b phone app: Play on TV opens the guide without moving the game');
+      await systemBack(page);
+      await page.locator('.screen-options').waitFor();
       // The picture and headline belong to the link preview, never to separate items in the share sheet.
       const uploads = [];
       await page.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1 } }));
@@ -3017,7 +3012,7 @@ try {
     ok(await web.page.evaluate(() => __sensors() === '1,0' && BK.app.input.motion.enabled), 'motion: a tap on the card grants access for the race');
     await clean(web, 'motion in a browser');
   }
-  // 20. the review's fixes: the TV race hint, the game on a TV (Play on TV), typing is not a keyboard, the app's own
+  // 20. the review's fixes: the TV race hint, typing is not a keyboard, the app's own
   //     landscape, and the pause card's device word
   {
     const XPAD = { index: 0, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
@@ -3042,37 +3037,6 @@ try {
       const pad = await hint(page);
       ok(alone === 'Left or Right Steer' && /^A Go/.test(pad) && !/[↑←→]/.test(pad), 'TV: the race hint never names keys: the remote\'s buttons with the remote alone, the controller\'s with one connected: ' + JSON.stringify([alone, pad]));
       await clean(c, 'TV hint');
-    }
-    // a phone app playing on a TV (Play on TV): no touch controls or touch hints there; they come back with the game
-    {
-      const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'externalDisplay'] } });
-      const { page } = c;
-      await wait(page, 600); await page.touchscreen.tap(400, 200);
-      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { width: 1920, height: 1080 }, using: 'external' } }));
-      await page.evaluate(p => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [p] }), XPAD);
-      await startRace(page);
-      const away = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
-      const awayHint = await hint(page);
-      // A motion event and the phone's automatic pedal cannot drive a kart from
-      // behind the hidden controls. The connected controller is at rest.
-      const tvInput = await page.evaluate(() => {
-        const { input, session } = BK.app;
-        session.touch.autoGo = true;
-        input.tilt.enabled = true; input.tilt.value = 0.8;
-        input.motion.enabled = true; input.motion.seq++;
-        session.touch.sync(1 / 60);
-        const { steer, throttle, trick } = input.poll(1 / 60)[0];
-        return { steer, throttle, trick, assist: session.race.players[0].assist.steer };
-      });
-      ok(!tvInput.steer && !tvInput.throttle && !tvInput.trick && tvInput.assist === 0,
-        'Play on TV: hidden controls leave the controller in charge: ' + JSON.stringify(tvInput));
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { width: 1920, height: 1080 }, using: 'device' } }));
-      await wait(page, 300);
-      const back = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch'), active: BK.app.input.touch.active, assist: BK.app.session.race.players[0].assist.steer }));
-      ok(away.overlay === 'none' && !away.hudTouch && !/thumb|Hold right|Tap left/.test(awayHint) && back.overlay !== 'none' && back.hudTouch && back.active && back.assist === 1,
-        'Play on TV: no touch controls or touch hints while the game is on the TV, and they come back with it: ' + JSON.stringify({ away, awayHint, back }));
-      await clean(c, 'Play on TV touch');
     }
     // menu haptics for a touch player, and the share sheet's anchor
     {

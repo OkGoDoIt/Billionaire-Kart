@@ -200,6 +200,7 @@ const COMMANDS = [
   ['Offer the pad page', 'padOffer', 'N', 'pad.offer', { url: 'https://billionaire-kart.okgodoit.com/pad/#BCDF' }],
   ['Take the offer back', 'padOffer', 'N', 'pad.offer', { url: null }],
   ['Use the TV', 'externalDisplay', 'N', 'display.use', { target: 'external' }],
+  ['TV menu controls', 'display.controller', 'N', 'display.controls', { mode: 'menu', gasLeft: false, handling: 'classic', item: '', racer: '' }],
   ['Use the device', 'externalDisplay', 'N', 'display.use', { target: 'device' }],
 ];
 for (const [label, cap, kind, cmd, args] of COMMANDS) {

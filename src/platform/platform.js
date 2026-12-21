@@ -13,7 +13,7 @@ const g = typeof window !== 'undefined' ? window : null;
 const EVENTS = {
   stall: 'problems.stall',
   pause: 'app.pause', resume: 'app.resume', statistics: 'statistics.changed', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
-  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot', motion: 'motion.ask', otherAudio: 'audio.otherPlaying',
+  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', displayInput: 'display.input', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot', motion: 'motion.ask', otherAudio: 'audio.otherPlaying',
 };
 
 /** Today's platform rule (src/ui/install.js installContext), for a browser. */
@@ -24,6 +24,7 @@ function browserPlatform() {
   return /Android/.test(ua) ? 'android' : 'desktop';
 }
 
+let preferGamepad = false;
 let lastState = '', lastStateObj = null, stateSent = false, lastBack = null, external = null, displayUsing = 'device', windowMode = 'windowed', wakeLock = null, wakeAsked = false;
 const toBase64 = blob => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -216,7 +217,14 @@ const P = {
     get external() { return external; },
     /** Which screen the game shows on now: 'device' or 'external'. */
     get using() { return displayUsing; },
-    use(target) { if (has('externalDisplay')) notify('display.use', { target: target === 'external' ? 'external' : 'device' }); },
+    /** Touch still belongs to the local seat when the app has a separate handset controller. */
+    get handset() { return displayUsing === 'external' && has('display.controller') && !preferGamepad; },
+    get touchAvailable() { return displayUsing === 'device' || this.handset; },
+    use(target, gamepad = false) {
+      if (!has('externalDisplay')) return;
+      if (target === 'external') preferGamepad = gamepad;
+      notify('display.use', { target: target === 'external' ? 'external' : 'device' });
+    },
   },
   /** The game services instance (Game Center and others), set by the game once it exists. */
   services: null,

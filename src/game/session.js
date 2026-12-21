@@ -178,7 +178,7 @@ export class RaceSession {
       this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, gasLeft: S.gasLeft, handling: S.touchHandling, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
       this.view.cams[this.playerPanes[touchIndex]].pullBack = 1.24;
       // An external display has no touch controls of its own.
-      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); this.applyDrivingSettings(); };
+      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a, P.display.handset); hud.root.classList.toggle('hud-touch', !a); this.applyDrivingSettings(); };
       this.offDisplay = P.on('display', away); away();
     } else app.input.touch.active = false;
     if (this.paused) this.touch?.setVisible(false);
@@ -190,7 +190,7 @@ export class RaceSession {
   applyDrivingSettings() {
     const S = this.app.save?.settings || {};
     for (const kart of this.race.players) {
-      const touch = this.touch && kart.playerIndex === this.touchIndex && P.display.using !== 'external';
+      const touch = this.touch && kart.playerIndex === this.touchIndex && P.display.touchAvailable;
       kart.autoTrick = touch ? !this.app.flickReady?.() : S.autoTrick;
       kart.assist.steer = this.config.mode !== 'timetrial' && (touch ? S.touchSteer !== false : S.smartSteer) ? 1 : 0;
     }
@@ -236,7 +236,7 @@ export class RaceSession {
         // If storage was lost across a reload, keep the surviving bindings and never
         // let one input drive two karts.
         const keyboards = hasKeyboard() && !assigned.includes('kb') ? ['kb1', 'kb2'] : [];
-        const touch = hasTouchScreen() && P.display.using !== 'external' ? ['touch'] : [];
+        const touch = hasTouchScreen() && P.display.touchAvailable ? ['touch'] : [];
         const pads = this.app.input?.pads?.() || [];
         assigned[i] = device = [...keyboards, ...touch, ...pads, 'pad0', 'pad1', 'pad2', 'pad3'].find(d => !assigned.includes(d));
       }
@@ -491,7 +491,8 @@ export class RaceSession {
       } else this._screenHeading(this.huds[0], label, toggle);
     }
     if (!available && (this.controlsOnly || !race.frozen)) this.showHere = true;
-    const enabled = available && !race.players[0].finished && net.phase === 'race';
+    // A guest may also have a TV. Its picture stays live while the handset carries the controls.
+    const enabled = available && P.display.using !== 'external' && !race.players[0].finished && net.phase === 'race';
     this.screenToggle.hidden = !enabled || this.menuOpen;
     const only = enabled && !this.showHere && !this.menuOpen;
     if (only !== this.controlsOnly) {

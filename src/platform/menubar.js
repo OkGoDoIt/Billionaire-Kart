@@ -15,7 +15,7 @@ const MODES = { gp: '.c1', quick: '.c2', trial: '.c3', online: '.c4' };
 /** The website's pages about the game. The App Store's edition has no way to the website itself. */
 const PAGES = { support: 'support/', privacy: 'privacy/', ...(P.edition === 'store' ? {} : { website: '' }) };
 /** Screens another one can be opened over, and come back to, without losing anything. */
-const OPEN = new Set(['title', 'main', 'options', 'keyboard', 'pad', 'howto', 'items', 'records', 'players', 'join', 'racers', 'setup', 'cups', 'tracks', 'online', 'onlineJoin', 'onlineBoard', 'onlineWatch', 'pause', 'onlinePause']);
+const OPEN = new Set(['title', 'main', 'options', 'keyboard', 'pad', 'tv', 'howto', 'items', 'records', 'players', 'join', 'racers', 'setup', 'cups', 'tracks', 'online', 'onlineJoin', 'onlineBoard', 'onlineWatch', 'pause', 'onlinePause']);
 
 /** The race on screen, past its flyover and not yet over; null for none (the race behind the title is none). */
 const raceOn = app => { const s = app.session; return s && !app.attract && s.phase !== 'intro' && s.race.state !== 'done' ? s : null; };
@@ -47,7 +47,7 @@ export function menuState(app) {
     gp: free, quick: free, trial: free, online: free && !P.multiplayerRestricted,
     pause: driving, rescue: driving && !!app.canRescue?.(), restart: driving && !net, leave: driving,
     phones: driving && !net && !!app.canManagePlayers?.(), raceSettings: driving, raceHelp: driving && !net,
-    records: free, howto: over && !net, items: over && !net, sound: true,
+    records: free, tv: over && !net, howto: over && !net, items: over && !net, sound: true,
   };
   items.create = items.online;
   for (const id of ONLINE) items[id] = items.online;
@@ -120,7 +120,7 @@ export function choose(app, id) {
   else if (id === 'raceHelp') open(app, 'howto');
   else if (id === 'settings' || id === 'raceSettings') open(app, 'options');
   else if (id === 'phones') { open(app, 'pause'); app.editPlayers(); }
-  else if (['howto', 'records', 'items', 'keyboard', 'pad'].includes(id)) open(app, id);
+  else if (['howto', 'records', 'tv', 'items', 'keyboard', 'pad'].includes(id)) open(app, id);
   else if (id === 'pause') paused ? app.resume() : app.pause();
   else if (id === 'restart') app.restartRace();
   else if (id === 'leave') leave(app);

@@ -104,9 +104,10 @@ Xcode is signed in to the owner's team, so signed device builds work for the lea
 16. **Android links (5.6).** A link opens once: only on a new launch, never from Recents or a restored activity.
     `launchUrl` leaves the snapshot as soon as `app.ready` arrives. `share.open` answers `shared` when the player picks
     a target. Known gap: the App Link filter also claims `/s/<id>.jpg`.
-17. **Play on TV on iOS (9.2).** On iOS 27 the scene accessory stays off until the player picks Play on TV, so
+17. **Play on TV on iOS (9.2).** On iOS 27 the scene accessory stays off until the player requests a transfer, so
     mirroring keeps working. Unplugging sends `app.pause {reason:'overlay'}`, then `app.resume` only when the phone's
-    scene is in the foreground.
+    scene is in the foreground. The additive `display.controller` capability enables separate handset controls.
+    [Section 3.6.14](architecture.md#3614-externaldisplay--play-on-tv-ios) describes the events and notices.
 18. **Desktop.** `window.changed` follows every `app.hello`. The smoke test is a command-line switch with a JSON
     result.
 

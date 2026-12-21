@@ -123,6 +123,7 @@ export function roomName(M, { row, save, send, onDone, seat = 0, read = () => pr
     });
   };
   const open = async () => {
+    if (P.display.using === 'external') return byPad();
     const over = P.form !== 'tv', pad = M.keyClick && primaryInput() === 'pad';
     const own = P.has('textInput') && (!over || pad);
     if (pad && over && !own) return byPad();

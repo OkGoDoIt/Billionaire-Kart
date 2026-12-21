@@ -35,8 +35,8 @@ export class DrivingGuide {
       else if (assigned === 'any') device = 'kb';
       else return null;
     }
-    // the thumbs' controls, unless the game is on a TV (Play on TV), where nobody steers by the glass
-    if (this.touch && device === 'kb' && !i.kbUsed && P.display.using !== 'external') device = 'touch';
+    // A TV can have a touch driver on the handset or only a physical controller.
+    if (this.touch && device === 'kb' && !i.kbUsed && P.display.touchAvailable) device = 'touch';
     // inside an app with no keyboard (a TV's remote sends arrow keys; a phone or tablet nobody typed on): never key
     // names. A TV remote's own buttons, the first connected controller's, or no hint at all.
     if (device === 'kb' && !hasKeyboard()) {

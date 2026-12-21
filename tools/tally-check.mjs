@@ -126,6 +126,31 @@ let visitor;
   ok(four.some(e => e.n === 'load_fail' && e.p.tag === 'img') && boom?.p.where === '/src/x.js:3:9' && boom.p.message === 'Error' && boom.p.doing === 'menu' && boom.p.steps.at(-1)[1] === 'load_fail', 'a file that would not load and a script error are told apart, each with what the game was doing');
 }
 
+// Long pauses used to strand the next lap and finish on a new visit with no matching start.
+{
+  const { page, track, nextRaceNumber } = await visit();
+  const race = nextRaceNumber(), trackId = 'silicon-valley';
+  const pause = async () => {
+    page.hidden = true; page.listeners.visibilitychange(); await settle();
+    clock += 74 * 60000;
+    page.hidden = false; page.listeners.visibilitychange(); await settle();
+  };
+  track('race_start', { race, track: trackId });
+  await pause();
+  track('lap', { race, track: trackId, lap: 1 });
+  await page.pass(15);
+  track('race_end', { race, track: trackId, outcome: 'finished' });
+  await page.pass(15);
+  const rows = page.sent.flatMap(b => b.e.map(e => ({ ...e, visit: b.v.visit })));
+  const driving = rows.filter(e => e.p?.race === race);
+  ok(driving.map(e => e.n).join() === 'race_start,lap,race_end' && driving.every(e => e.visit === driving[0].visit) &&
+    page.sent.at(-1).active < 60, 'the same race resumes on its original visit after 74 minutes, with the break excluded');
+  await pause();
+  track('screen', { name: 'main' }); await page.pass(15);
+  ok(page.sent.at(-1).v.visit !== driving[0].visit && page.sent.at(-1).v.landing === 'resume',
+    'a long break after the finish starts another visit');
+}
+
 // 2c. the website's front page, then the game: one visit, arriving the way the front page was arrived at
 const before = new Map(store);   // the checks after these two go on with the browser as it was
 {

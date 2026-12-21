@@ -50,7 +50,7 @@ let queue = [];              // this visit's unsent events
 const older = [];            // earlier visits and full chunks of this one: [{ v, e, a, key, size }]
 let part = '', reconnecting = false;
 // One visit can include several game pages. The server pairs starts and ends by this number.
-let races = 0;
+let races = 0, racing = false;
 export const nextRaceNumber = () => ++races;
 let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, saveTimer = 0;
 let hiddenAt = 0, hurry = false, hurryTimer = 0, told = {}, seen = new Map(), leaving = null;   // leaving: what the game says it was doing when it left the screen
@@ -184,7 +184,7 @@ export function share(yes) {
 function forget() {
   sendingController?.abort();
   on = false; ctx = null; queue = []; older.length = 0;
-  seq = races = active = 0; part = ''; reconnecting = false; told = {}; seen = new Map(); flight.stop();
+  seq = races = active = 0; racing = false; part = ''; reconnecting = false; told = {}; seen = new Map(); flight.stop();
   P.shareProblems(false);
   P.problems = []; P.lastTrail = null;   // never restore these if the player immediately switches back on
   clearTimeout(hurryTimer); hurryTimer = 0; hurry = false; waitUntil = refusals = misses = 0;
@@ -257,7 +257,8 @@ function start() {
     flight.hidden(false);
     const gone = hiddenAt ? now() - hiddenAt : 0;
     hiddenAt = 0; lastTick = hiddenLast = now();
-    if (gone >= AWAY_MS) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
+    // Race events are joined by visit and race number. Keep a paused race together even after a long break.
+    if (gone >= AWAY_MS && !racing) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
     reconnect();
   };
   document.addEventListener('visibilitychange', () => {
@@ -561,6 +562,8 @@ export function track(name, props, at = now()) {
     // Compare visits by the first Play link. Keep each later choice on its own event.
     if (name === 'press' && props?.play && props.entry && !ctx.entry)
       ctx.entry = { kind: props.entry, track: props.track, racer: props.racer };
+    if (name === 'race_start') racing = true;
+    if (name === 'race_end') racing = false;
     // Distance checkpoints have no place in the synchronous crash trail.
     if (name !== 'race_progress') flight.step(name, props);
     if (P.native && queue.length >= APP_CHUNK) { archive(); part = ':' + seq; }

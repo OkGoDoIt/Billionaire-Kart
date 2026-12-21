@@ -69,6 +69,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid));
   return e;
 };
+const canBeController = () => P.form === 'phone' || P.form === 'tablet';
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 
@@ -719,12 +720,12 @@ export class Menus {
     const panel = h('div', { class: 'panel narrow pj-options' });
     const refresh = () => {
       const n = phones?.ids().length;
-      const use = P.form === 'tablet' ? 'Use this tablet as a controller' : P.form === 'phone' ? 'Use this phone as a controller' : null;
+      const use = canBeController() ? `Use this ${P.form} as a controller` : null;
       panel.replaceChildren(...(n ? [
         this.btn(n === 1 ? 'Disconnect phone' : 'Disconnect phones', () => { phones.close(); this.back(); }, { cls: 'danger' }),
       ] : [
         ...(use ? [this.btn(use, () => A.goOnline({ controller: true }), { cls: 'big c1', sub: 'Watch the race on another screen.', def: true })] : []),
-        this.btn('Pair a phone as a controller', () => this.open('pair'), { cls: 'big c2', def:!use, sub: 'Watch the race here.' }),
+        this.btn('Pair another phone as a controller', () => this.open('pair'), { cls: 'big c2', def:!use, sub: 'Watch the race here.' }),
       ]));
     };
     refresh();
@@ -1225,7 +1226,11 @@ export class Menus {
     const tvShown = () => P.has('externalDisplay') && !!P.display.external && P.display.using !== 'external' && A.input.pads().length > 0;
     const tvRow = h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.display.use('external'); } }, h('span', {}, 'Play on TV'));
     // the key and button mappings live on their own screens (below); these rows are the doors
-    const door = (label, what, screen) => h('button', { class: screen === 'phoneOptions' ? 'opt pj-pair' : 'opt', 'data-f': true, onclick: () => this.open(screen) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, what)));
+    const door = (label, what, screen) => h('button', { class: screen === 'phoneOptions' ? 'opt pj-pair' : 'opt', 'data-f': true, onclick: () => {
+      // Only ask which screen to use on a phone or tablet. Paired phones still need Disconnect.
+      const pair = screen === 'phoneOptions' && !canBeController() && !A.input.phones?.ids().length;
+      this.open(pair ? 'pair' : screen);
+    } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, what)));
     const keyRow = door('Keyboard', 'Keys…', 'keyboard'), padRow = door('Controller', 'Buttons…', 'pad');
     // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
     // only a controller has the plain switch, as everywhere else

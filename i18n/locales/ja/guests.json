@@ -1,0 +1,19 @@
+{
+  "Configure {device}": "{device}を設定",
+  "Controller for {screen}": "{screen}用のコントローラー",
+  "Gamepad {number}": "ゲームパッド{number}",
+  "On {screen}": "{screen}でプレイ",
+  "Player {number}’s name": "プレイヤー{number}の名前",
+  "Press {button}": "{button}を押す",
+  "Scan to drive on {screen}.": "スキャンして{screen}で運転。",
+  "Steer here. Watch your kart on {screen}.": "ここで操作して、{screen}でカートを見ます。",
+  "on {screen}": "{screen}でプレイ",
+  "{count} of 4": "{count}/4",
+  "{count} of {total} picked": "{total}人中{count}人が選択済み",
+  "{count} racers on {count} phones": "レーサー{count}人、スマホ{count}台",
+  "{count} racers on {count} screens": "レーサー{count}人、画面{count}台",
+  "{name}’s {device}": "{name}の{device}",
+  "{player} picks": "{player}が選択",
+  "{player}, pick a track!": "{player}、コースを選ぼう！",
+  "{screen} (this screen)": "{screen}（この画面）"
+}

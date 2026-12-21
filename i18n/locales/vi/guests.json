@@ -1,0 +1,19 @@
+{
+  "Configure {device}": "Thiết lập {device}",
+  "Controller for {screen}": "Tay cầm cho {screen}",
+  "Gamepad {number}": "Tay cầm {number}",
+  "On {screen}": "Trên {screen}",
+  "Player {number}’s name": "Tên người chơi {number}",
+  "Press {button}": "Nhấn {button}",
+  "Scan to drive on {screen}.": "Quét để lái trên {screen}.",
+  "Steer here. Watch your kart on {screen}.": "Lái ở đây. Xem xe của bạn trên {screen}.",
+  "on {screen}": "trên {screen}",
+  "{count} of 4": "{count}/4",
+  "{count} of {total} picked": "{count}/{total} người đã chọn",
+  "{count} racers on {count} phones": "{count} tay đua trên {count} điện thoại",
+  "{count} racers on {count} screens": "{count} tay đua trên {count} màn hình",
+  "{name}’s {device}": "{device} của {name}",
+  "{player} picks": "{player} chọn",
+  "{player}, pick a track!": "{player} ơi, chọn đường đua nào!",
+  "{screen} (this screen)": "{screen} (màn hình này)"
+}

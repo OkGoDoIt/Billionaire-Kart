@@ -1,0 +1,19 @@
+{
+  "Configure {device}": "{device} 설정",
+  "Controller for {screen}": "{screen}용 컨트롤러",
+  "Gamepad {number}": "게임패드 {number}",
+  "On {screen}": "{screen}에서 플레이",
+  "Player {number}’s name": "플레이어 {number} 이름",
+  "Press {button}": "{button} 누르기",
+  "Scan to drive on {screen}.": "스캔해 {screen}에서 운전하세요.",
+  "Steer here. Watch your kart on {screen}.": "여기서 조종하고 {screen}에서 내 카트를 보세요.",
+  "on {screen}": "{screen}에서",
+  "{count} of 4": "{count}/4",
+  "{count} of {total} picked": "{total}명 중 {count}명 선택 완료",
+  "{count} racers on {count} phones": "레이서 {count}명 · 스마트폰 {count}대",
+  "{count} racers on {count} screens": "레이서 {count}명 · 화면 {count}개",
+  "{name}’s {device}": "{name} 님의 {device}",
+  "{player} picks": "{player} 님이 선택",
+  "{player}, pick a track!": "{player} 님, 트랙을 골라요!",
+  "{screen} (this screen)": "{screen}(이 화면)"
+}

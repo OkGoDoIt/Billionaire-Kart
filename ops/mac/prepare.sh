@@ -6,13 +6,12 @@ export PATH="/opt/homebrew/opt/node@22/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/
 base="$HOME/Library/Application Support/Billionaire Kart Mac Publisher"
 root="$base/tools"
 umask 077
-mkdir -p "$root"/{apps/desktop,src/core,ops/mac,download/mac,tools,styles,assets/fonts} "$base/builds"
+mkdir -p "$root"/{apps/desktop,src/core,ops/mac,tools,styles,assets/fonts} "$base/builds"
 if ! test -d "$base/history.git"; then
   git clone --bare --local --no-tags . "$base/history.git"
   git --git-dir="$base/history.git" remote set-url origin https://github.com/OkGoDoIt/Billionaire-Kart.git
 fi
 cp ops/mac/*.mjs "$root/ops/mac/"
-cp download/mac/* "$root/download/mac/"
 cp tools/{slot,with-slot,build-site,home-downloads}.mjs "$root/tools/"
 cp src/core/{version,race-files}.js "$root/src/core/"
 cp styles/{site,main}.css "$root/styles/"

@@ -4,7 +4,8 @@
    The page is plain HTML with every word in it; src/site/home.js adds the films and the live numbers.
    Usage: node tools/gen-home.mjs           write them (after changing a racer, track, cup, item, or this file)
           node tools/gen-home.mjs --check   say whether the files on disk are what this would write */
-import { readFile, readdir, writeFile, access } from 'node:fs/promises';
+import { siteFooter } from './site-footer.mjs';
+import { glob, readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withDownloads } from './home-downloads.mjs';
@@ -108,7 +109,7 @@ const cup = c => `
 /** The tracks with a painted backdrop, the biggest picture the title waits for (src/site/warm.js). */
 const painted = new Set((await readdir(join(ROOT, 'assets/backdrops'))).map(f => f.replace(/\.webp$/, ''))), backdrops = TRACKS.map(t => t.id).filter(id => painted.has(id));
 const logo = (tag, cls, attrs = '') => `<${tag} class="logo ${cls}"${attrs}><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></${tag}>`;
-const ways = `<div class="ways"><a class="btn go big play" href="play">Play now<small>Free, in your browser</small></a></div>`;
+const ways = (primary = false) => `<div class="ways"${primary ? ' id="install"' : ''}><a class="btn go big play" href="play">Play now<small>Free, in your browser</small></a></div>`;
 const downloads = '<!-- downloads --><!-- end downloads -->';
 
 /* ---------- for search engines and link previews ---------- */
@@ -217,7 +218,7 @@ const page = `<!doctype html>
 <div class="lead">
 <h1>${logo('span', '', ' role="img" aria-label="Billionaire Kart"')}<span class="tag">Eight egos. One trophy.</span></h1>
 <p class="pitch">Race as the people who own everything except good judgment. The brakes work. The regulators don’t.</p>
-${ways}
+${ways(true)}
 <div class="shortcuts">
 <nav class="pit-links" aria-label="Game guides">
 <a href="tracks/"><span class="race-flag" aria-hidden="true"></span>${TRACKS.length} tracks</a>
@@ -274,11 +275,11 @@ ${loose.length ? `<section class="cup bonus" aria-labelledby="bonus">
 </main>
 <section class="end" aria-labelledby="end">
 <h2 id="end">Your bailout came through</h2>
-${ways}
+${ways()}
 ${downloads}
 <div class="podium"><img srcset="assets/site/podium-840.webp 840w, assets/site/podium-1536.webp 1536w" sizes="100vw" src="assets/site/podium-1536.webp" width="1536" height="1024" alt="" loading="lazy" decoding="async"></div>
 </section>
-<footer class="foot"><nav aria-label="More"><a href="tracks/">Track guides</a><a href="quiz/">Driver quiz</a><a href="support/">Support</a><a href="privacy/">Privacy</a></nav><p class="by">Made by <a href="https://rogerpincombe.com/">Roger Pincombe</a></p><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
+${siteFooter}
 </body>
 </html>
 `;
@@ -340,10 +341,20 @@ Congratulations. You read the entire file. You’re now our most expensive emplo
 `;
 
 let stale = false;
-for (const [file, text] of [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', sitemap], ['llms.txt', guide]]) {
+const pages = [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', sitemap], ['llms.txt', guide]];
+// Check the approved privacy footer, but never regenerate the policy file.
+if (process.argv.includes('--check') && !(await readFile(join(ROOT, 'privacy/index.html'), 'utf8')).includes(siteFooter)) {
+  throw Error('Privacy footer differs. Ask Roger before changing privacy/index.html.');
+}
+for await (const file of glob(['support/index.html', 'tracks/kartbench/index.html', 'download/*/index.html'], { cwd: ROOT })) {
+  const html = await readFile(join(ROOT, file), 'utf8');
+  if (!html.includes('<footer class="foot">')) throw Error('Missing site footer in ' + file);
+  pages.push([file, html.replace(/<footer class="foot">[\s\S]*?<\/footer>/, siteFooter)]);
+}
+for (const [file, text] of pages) {
   const path = join(ROOT, file), was = await readFile(path, 'utf8').catch(() => '');
   if (process.argv.includes('--check')) { if (was !== text) { stale = true; console.error(`gen-home: ${file} is out of date. Run node tools/gen-home.mjs and commit it.`); } }
-  else { await writeFile(path, text); console.log('wrote', file, Math.round(text.length / 1024) + ' KB'); }
+  else if (was !== text) { await writeFile(path, text); console.log('wrote', file, Math.round(text.length / 1024) + ' KB'); }
 }
 // every picture and film the page names is there
 for (const [, src] of page.matchAll(/(?:src|data-film|data-av1|data-small)="([^"]+)"/g)) await access(join(ROOT, src)).catch(() => { stale = true; console.error(`gen-home: ${src} is missing`); });

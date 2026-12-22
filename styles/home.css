@@ -36,7 +36,6 @@ a.downloads::before, button.downloads::before, .downloads summary::before { cont
 .race-flag::after { content:""; display:block; height:.86em; width:100%; background:var(--checkers) 0 0/.44em .44em, #162245; }
 .home .bar nav a:hover, .pit-links a:hover, .downloads summary:hover, button.downloads:hover, a.downloads:hover, .learn-play:hover { color:var(--gold); }
 .learn-play { display:inline-flex; align-items:center; min-height:44px; margin-top:.25em; color:var(--mint); font-weight:600; }
-.home .foot nav { flex-wrap:wrap; gap:0 clamp(12px,3vw,28px); }
 @media(max-width:870px) {
   .bar nav .wide { display:none; }
 }
@@ -293,7 +292,6 @@ a.downloads::before, button.downloads::before, .downloads summary::before { cont
 .podium { position: relative; margin: 10px calc(50% - 50vw) 0; border-bottom: 16px solid; border-image: repeating-linear-gradient(90deg,#fffdf5 0 16px,#12142b 16px 32px) 16; }
 .podium::after { content: ""; position: absolute; inset: 0; background: var(--podium-signs, none) center / cover no-repeat; pointer-events: none; mask-image: linear-gradient(transparent,black 30%); }
 .podium img { display: block; width: 100%; height: clamp(220px,43vw,770px); object-fit: cover; mask-image: linear-gradient(transparent,black 30%); }
-.foot { text-align: center; font-size: 16px; padding: 30px 20px calc(34px + var(--safe-b)); } .foot nav { display: flex; justify-content: center; gap: 28px; } .foot a { padding: 12px 4px; } .foot p { opacity: 0.8; margin-top: 4px; }
 
 @media (max-width: 1100px) { .items { grid-template-columns: repeat(5, minmax(0, 1fr)); } .racer { padding: 0 14px 16px; } .driver-art { margin-inline: -14px; } }
 @media (max-width: 860px) {
@@ -397,7 +395,6 @@ html:has(.platform-picker[open]) { overflow:hidden; }
   .track:hover { border-color: var(--cc); }
   .hero-pause:hover { background: var(--mint); }
   .btn:hover:not(:active) { box-shadow: var(--button-bevel), 0 9px 0 #060b2180; }
-  .foot a:hover { color: var(--gold); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .racer { --zoom: scale(1.18); transition: border-color .16s, box-shadow .2s; }

@@ -1,3 +1,4 @@
+import '../../src/site/guide-picker.js';
 import { macStoreGuide } from './mac-store.js';
 
 const by = id => document.getElementById(id);
@@ -58,35 +59,6 @@ const availability = {
 };
 const apple = macStoreGuide(availability);
 by('storeStatus').hidden = !availability.storePlanned || apple?.[0] === 'Mac App Store';
-
-// The site builder skips the separately published Mac page. Supply the same options
-// from the live homepage before the shared picker reads them.
-async function showPlatforms() {
-  if (location.protocol === 'file:') return;
-  try {
-    const response = await fetch('/', { credentials: 'omit', signal: AbortSignal.timeout(4000) });
-    if (!response.ok) return;
-    const home = document.createElement('template');
-    const source = await response.text();
-    const stamp = source.match(/<html\b[^>]* data-films="([^"]*)"/i);
-    if (stamp) document.documentElement.dataset.films = stamp[1];
-    home.innerHTML = source;
-    // The homepage includes the same menu in its wide and narrow layouts.
-    const menu = home.content.querySelector('.platform-grid');
-    if (!menu) return;
-    const picker = by('platform');
-    for (const a of menu.querySelectorAll('a[data-store]')) {
-      const slug = a.dataset.store;
-      const name = a.querySelector('b')?.textContent.trim();
-      if (!name || slug === 'mac' || !/^[a-z0-9-]+$/.test(slug)) continue;
-      const path = '/download/' + slug + '/';
-      if (new URL(a.getAttribute('href'), location.origin).href === location.origin + path)
-        picker.add(new Option(name, path));
-    }
-    if (picker.length > 1) await import('../../src/site/guide-picker.js');
-  } catch {} // A missing chooser must never block the Mac install options.
-}
-showPlatforms();
 
 const browser = by('browser');
 function showBrowserSteps() {

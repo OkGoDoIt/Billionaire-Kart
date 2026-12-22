@@ -247,6 +247,18 @@ if (site) {
           // browser and model. Never substitute an unrelated Android version.
           await page.selectOption('#device','pixel');
           await page.selectOption('#osVersion','16');
+          // A closed select silently shortens its text without overflowing
+          // the page. Measure the native field with all choices in this font.
+          assert.ok(await page.locator('#device').evaluate(async device => {
+            await document.fonts.ready;
+            const natural = device.cloneNode(true);
+            natural.removeAttribute('id');
+            natural.style.cssText = 'position:fixed;visibility:hidden;width:max-content;max-width:none';
+            device.after(natural);
+            const fits = natural.offsetWidth <= device.offsetWidth + 1;
+            natural.remove();
+            return fits;
+          }),label+' truncated device choice');
           const shot = async (role,file=role)=>{
             const url='steps/16/'+tag+'/'+file+'.png';
             const figure=page.locator('figure[data-shot="'+role+'"]');

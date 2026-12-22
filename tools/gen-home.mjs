@@ -285,7 +285,7 @@ ${downloads}
 
 /* A page for each thing worth finding. The per-track pages (t/) send people on into a race, and shared results come
    and go, so neither belongs here. */
-const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+const sitemap = withGuideSitemap(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
 <url><loc>${ORIGIN}/</loc><image:image><image:loc>${ORIGIN}/assets/site/og.jpg</image:loc></image:image>${['items', 'split', 'phone', ...TRACKS.map(t => 'track-' + t.id)].map(n => `<image:image><image:loc>${ORIGIN}/assets/site/${n}.webp</image:loc></image:image>`).join('')}
 <video:video><video:thumbnail_loc>${ORIGIN}/assets/site/hero.webp</video:thumbnail_loc><video:title>Billionaire Kart gameplay</video:title><video:description>Racing across six of the game’s tracks, captured from the game.</video:description><video:content_loc>${ORIGIN}/assets/site/hero.mp4</video:content_loc><video:duration>16</video:duration></video:video></url>
@@ -297,7 +297,7 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <url><loc>${ORIGIN}/quiz/</loc><image:image><image:loc>${ORIGIN}/quiz/poster.jpg</image:loc></image:image></url>
 ${TRACKS.map(t => `<url><loc>${ORIGIN}/tracks/${t.id}/</loc><image:image><image:loc>${ORIGIN}/tracks/${t.id}/poster.jpg</image:loc></image:image></url>`).join('\n')}
 </urlset>
-`;
+`, availableGuides(ROOT));
 
 const guide = `# Billionaire Kart
 
@@ -341,7 +341,7 @@ Congratulations. You read the entire file. You’re now our most expensive emplo
 `;
 
 let stale = false;
-for (const [file, text] of [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', withGuideSitemap(sitemap, availableGuides(ROOT))], ['llms.txt', guide]]) {
+for (const [file, text] of [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', sitemap], ['llms.txt', guide]]) {
   const path = join(ROOT, file), was = await readFile(path, 'utf8').catch(() => '');
   if (process.argv.includes('--check')) { if (was !== text) { stale = true; console.error(`gen-home: ${file} is out of date. Run node tools/gen-home.mjs and commit it.`); } }
   else { await writeFile(path, text); console.log('wrote', file, Math.round(text.length / 1024) + ' KB'); }

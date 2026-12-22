@@ -31,6 +31,32 @@ Run `node tools/pad-check.mjs --only languages` to pair a Spanish screen with Vi
 
 For an Android Direct download, follow [the release instructions](../native-apps.md#android-download-from-the-website). The release script checks the signed APK's compiled language menu and offline language pack list against the supported languages. English is built in. The game downloads recordings on demand. The website and standalone controller packs stay out of the APK.
 
+### Android Direct integration
+
+Use one shared build slot to run `./gradlew --no-daemon :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:assembleDirectRelease -PbkGameUpdates=true` from `apps/android`. Sign with the existing Direct key. Check that `assets/site/version.txt` in the signed APK matches the committed source and that the feed's build number equals the commit count of that source.
+
+To check the pair locally, copy the current `download/android.json` into an empty temporary directory. Run `node apps/android/scripts/release.mjs <directory>` from the repository root. This exercises the same previous-build check as a release. Compare the APK's size and SHA-256 with the feed. Retain the previous APK for the upgrade check.
+
+On an isolated Android 13 or newer emulator, install the previous APK, disconnect the network, and install the new APK with `adb install -r`. Check that `dumpsys package` reports the new version code and the original first install time. Use a dedicated emulator serial for each command.
+
+```sh
+pkg=com.okgodoit.billionairekart
+adb -s "$serial" shell cmd locale set-app-locales "$pkg" --locales vi-VN
+adb -s "$serial" shell am start -W -n "$pkg/.MainActivity"
+# Wait for the Vietnamese menu before opening the Spanish link.
+adb -s "$serial" shell am start -W -a android.intent.action.VIEW -d 'bkart://open/play?lang=es-MX' -p "$pkg"
+# Check the Spanish menu, then reopen without a link.
+adb -s "$serial" shell am force-stop "$pkg"
+adb -s "$serial" shell am start -W -n "$pkg/.MainActivity"
+adb -s "$serial" shell cmd locale get-app-locales "$pkg"
+```
+
+Expect Vietnamese on the final launch and `vi-VN` in Android Settings throughout. This checks an offline upgrade and the private scheme. Test network delivery, actual audio playback, and the interactive installer separately. Website App Links require the separate domain association in the release instructions.
+
+On 21 December 2026 the local Direct candidate from `f3d6b553` upgraded build 2474 to 2917 on an isolated Android 16 emulator. The original install time survived. With networking disabled, the three menus displayed Vietnamese, Spanish, and Vietnamese in order. Android's full-screen tip stayed in the device language, English. The WebView log contained a missing variations seed signature. The game started on both cold launches and handled the warm link.
+
+Both flavors passed all 183 unit tests combined. The signed APK passed certificate, alignment, and staged feed checks. Its 19 Settings languages, 468 translated Android resource entries, 18 offline game packs, 713 bundled files, and references to 27 voice cues per language were verified. The candidate predates the translated inline startup errors and later layout changes. Rebuild and repeat these checks for the public download.
+
 ## Outside the native resource tables
 
 The versioned English sources are `apps/apple/AppStore/listing.md`, both GameKit exports, `docs/native/steam.md`, `apps/desktop/steam/lists.mjs`, `apps/desktop/steam/rich-presence.vdf`, and the TestFlight fallback in `apps/apple/scripts/testflight.mjs`. The extractor records their player-facing text in `i18n/sources/native.json`. Corrections belong in the source documents and versioned `i18n/locales/<tag>/` catalogs. Rerun the editing steps above and regenerate the local files after each correction. The owner's submissions, reviewer notes, privacy declarations, and approved policy are unchanged.

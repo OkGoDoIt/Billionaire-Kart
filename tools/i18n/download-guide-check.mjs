@@ -5,6 +5,7 @@ import { resolve, join } from 'node:path';
 import { parseFragment } from 'parse5';
 import { validEntry } from '../../src/i18n/index.js';
 import { guideMessages, guideParts, guideText } from '../../src/site/guide-copy.js';
+import { filmPath } from '../../src/site/films.js';
 import { downloadGuides } from './download-guides.mjs';
 
 const { inventory, groups, pages } = downloadGuides();
@@ -53,8 +54,9 @@ if (site) {
   const { takeSlot } = await import('../slot.mjs');
   const { serve } = await import('./serve.mjs');
   const { chromium } = await import('playwright');
+  const published = process.argv.includes('--published');
   await takeSlot('localized download guides');
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(published && process.platform === 'darwin' ? {channel:'chrome'} : {});
   const { origin, server } = await serve(resolve(site));
   const shots = process.env.BK_I18N_SHOTS;
   const errors = [];
@@ -84,7 +86,34 @@ if (site) {
         await page.waitForSelector('html[lang="' + tag + '"] main[translate="no"]', {state:'attached'});
         await page.waitForSelector('footer select', {state:'attached'});
         await page.evaluate(async () => {await document.fonts.ready;});
-        const check = async step => {
+        const help = await page.locator('footer a[href*="/support/"]').first().getAttribute('href');
+        assert.equal(new URL(help,page.url()).searchParams.get('lang'),tag);
+        assert.doesNotMatch(await page.innerText('footer'),/Made by Roger/);
+        for (const link of await page.locator('a[download],a[href*="apps.apple.com"],a[href*="github.com"],a[href*="testflight.apple.com"]').all())
+          assert.doesNotMatch((await link.getAttribute('href')) || '',/[?&]lang=/);
+        const check = async (step,count=0) => {
+          // Wait for the image behind the overlay, including assets that
+          // appear only after a TV or installer template is opened.
+          await page.waitForFunction(count => {
+            const images = [...document.querySelectorAll('#instructions [data-variant]:not([hidden]) .tvCrop img')];
+            return images.length === count && images.every(img=>{
+              const rect = img.getBoundingClientRect(), box = img.parentElement.getBoundingClientRect();
+              return img.complete && img.naturalWidth && rect.width && box.height && rect.top <= box.top+1 &&
+                rect.bottom >= box.bottom-1 && img.parentElement.classList.contains('loaded');
+            });
+          },count);
+          await page.evaluate(async () => {
+            await Promise.all([...document.querySelectorAll('main img')].filter(img=>{
+              const rect = img.getBoundingClientRect();
+              return rect.width && rect.height && rect.top < innerHeight && rect.bottom > 0;
+            }).map(img=>img.decode()));
+            await new Promise(r=>requestAnimationFrame(r));
+          });
+          if (published && count) for (const img of await page.locator('#instructions [data-variant]:not([hidden]) .tvCrop img').all()) {
+            const src = await img.getAttribute('src');
+            assert.ok(src.startsWith('/assets/site/support/tv-') && src.endsWith('.'+tag+'.jpg'),label+' '+src);
+            assert.equal(await img.evaluate(node=>node.src===node.closest('a').href),true);
+          }
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
           if (overflow > 1) errors.push([label,step,'overflow',overflow]);
           const text = await page.innerText('main');
@@ -93,6 +122,17 @@ if (site) {
           if (shots) await page.screenshot({path:join(shots,label+'-'+step+'.png'),animations:'disabled'});
         };
         await check('start');
+        if (published) {
+          const replace = filmPath(tag,await page.getAttribute('html','data-films')) || (path=>path);
+          const file = name === 'ios' || name === 'android' ? 'phone' : 'hero';
+          const current = selector=>page.locator(selector).evaluate(el=>new URL(el.currentSrc).pathname);
+          assert.equal(await current('#art'),replace('/assets/site/'+file+'.webp'),label);
+          assert.equal(await page.getAttribute('#film','src'),null);
+          await click('#motion');
+          await page.waitForFunction(()=>document.querySelector('#film').currentTime>0);
+          assert.equal(await current('#film'),replace('/assets/site/hero.mp4'),label);
+          await click('#motion');
+        }
         await click(({ios:'#webApp',mac:'#web',windows:'#win-web'})[name] || '#primary');
         if (name === 'android') {
           await page.selectOption('#device','samsung');
@@ -102,13 +142,23 @@ if (site) {
           await click('#nextStep');
           await page.selectOption('#promptChoice','manual');
           assert.doesNotMatch(await page.innerText('#menuText'), /Open Settings|Install unknown apps/);
+          await check('permission');
           await click('#skip');
           assert.doesNotMatch(await page.innerText('#nextStep'), /Done/);
+          const installed = page.locator('figure[data-shot=install]');
+          await installed.scrollIntoViewIfNeeded();
+          await installed.locator('img').first().evaluate(img=>img.decode());
+          assert.doesNotMatch(await installed.locator('a').getAttribute('aria-label'),/Open full screenshot/);
         }
         if (name === 'ios') {
           await page.selectOption('#device','iPad');
           assert.equal(await page.inputValue('#device'),'iPad');
           assert.doesNotMatch(await page.innerText('#shareStep'), /Tap Share/);
+          await page.locator('.game-install').scrollIntoViewIfNeeded();
+          if (published) assert.equal(await page.getAttribute('.game-install img','src'),'/assets/site/support/ios-install.'+tag+'.jpg');
+          await check('ipad');
+          await click('#primary');
+          await page.locator('.invitation').scrollIntoViewIfNeeded();
         }
         if (name === 'mac') {
           await page.selectOption('#browser','safari');
@@ -121,16 +171,46 @@ if (site) {
           const original = await page.getAttribute(selector,'data-title');
           await click(selector);
           assert.notEqual(await page.innerText('#how'),original);
-          await check(method);
+          await check(method, ['controller','friends'].includes(method) ? 1 : 0);
+          if (method==='controller') {
+            await click('#instructions label:has(input[value="app"])');
+            await check('controller-app',2);
+          }
         }
         if (name === 'windows') {
           await click('label:has([name="win-browser"][value="edge"])');
           assert.equal(await page.isVisible('b[data-browser="edge"]'),true);
           assert.equal(await page.isVisible('b[data-browser="chrome"]'),false);
           await page.waitForSelector('.win-shot img[src^="data:image/svg+xml"]', {state:'attached'});
+          await click('#primary');
+          await page.waitForSelector('.win-shot[href="run-anyway.svg"] img[src^="data:image/svg+xml"]');
+          assert.ok(await page.locator('.win-shot[href="run-anyway.svg"] img').evaluate(async img=>{
+            await img.decode();
+            const svg = new DOMParser().parseFromString(decodeURIComponent(img.src.split(',')[1]),'image/svg+xml');
+            const x = +svg.querySelector('rect[y="693"]').getAttribute('x');
+            const rect = img.getBoundingClientRect();
+            return rect.x + rect.width * x / 960 >= img.parentElement.getBoundingClientRect().x;
+          }), label+' clipped example');
+          await click('.win-shot');
+          await check('example1');
+          await click('#win-other');
+          await check('example2');
+          await page.keyboard.press('Escape');
         }
         await page.waitForSelector('#guide');
-        await check('steps');
+        if (name !== 'tv') await check('steps');
+        if (name==='mac' && published) {
+          await page.selectOption('#platform','../tv/');
+          await page.waitForURL(origin+'/download/tv/?lang='+tag);
+        }
+      }
+      if (published) {
+        await page.goto(origin+'/support/?lang='+tag);
+        await page.waitForSelector('html[lang="'+tag+'"] footer select',{state:'attached'});
+        for (const name of ['players','touch','menu','controller']) {
+          const img=page.locator('img[src$="/'+name+'.'+tag+'.jpg"]').first();
+          await img.evaluate(async node=>{node.loading='eager';await node.decode();});
+        }
       }
       await page.close();
       console.log('Download guide interactions:', tag, width);

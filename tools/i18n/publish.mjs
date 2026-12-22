@@ -164,7 +164,8 @@ try {
   for (const name of await readdir(join(root,'download'))) {
     const file='download/'+name+'/index.html';
     if (!await allFiles([file])) continue;
-    let attributes=films ? ' data-films="'+films+'"' : '';
+    let attributes=' data-previews="'+tags.join(' ')+'"';
+    if (films) attributes+=' data-films="'+films+'"';
     if (name==='tv') {
       // These are full screenshots. Their localized control positions vary
       // with the length of the labels and are measured when capturing them.
@@ -186,7 +187,6 @@ try {
       for (const tag of tags) if (await allFiles(['assets/site/support/ios-install.'+tag+'.jpg'])) installs.push(tag);
       if (installs.length) attributes+=' data-installers="'+installs.join(' ')+'"';
     }
-    if (!attributes) continue;
     const source=await read(file);
     if (!source.includes('<html lang="en">')) throw Error('Check media stamp in '+file);
     await write(file,source.replace('<html lang="en">','<html lang="en"'+attributes+'>'));

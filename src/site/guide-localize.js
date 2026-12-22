@@ -40,18 +40,20 @@ async function exampleImage(img) {
   const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml').documentElement;
   if (svg.localName !== 'svg') return;
   const ctx = document.createElement('canvas').getContext('2d');
+  const buttons = [];
   for (const line of svg.querySelectorAll('title, text')) {
     line.textContent = t(line.textContent);
     if (line.localName !== 'text') continue;
     const style = attr => line.getAttribute(attr) || line.parentElement.getAttribute(attr);
     const middle = style('text-anchor') === 'middle';
     const link = line.hasAttribute('text-decoration');
-    const width = middle ? 184 : 882;
+    const width = 882;
     ctx.font = (style('font-weight') || '400') + ' ' + style('font-size') + 'px "Segoe UI", Arial, sans-serif';
     const measured = ctx.measureText(line.textContent).width;
     // The link is the only control on its line. Grow its outline first.
     if (link) line.nextElementSibling.setAttribute('width', Math.min(measured+38,920));
-    if (measured > width) {
+    if (middle) buttons.push({line,measured});
+    else if (measured > width) {
       line.setAttribute('textLength', width);
       line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
     }
@@ -59,6 +61,30 @@ async function exampleImage(img) {
       line.setAttribute('direction', 'rtl');
       if (!middle) line.setAttribute('text-anchor', 'end');
     }
+  }
+  // Widen the two action buttons into the unused space on the left. Keep
+  // their original height and align the yellow frame with the first button.
+  const boxes = svg.querySelectorAll('rect[y="704"]');
+  let edge = 918;
+  for (let i=buttons.length-1;i>=0;i--) {
+    const {line,measured} = buttons[i], box = boxes[i];
+    const width = Math.max(+box.getAttribute('width'), Math.min(412, Math.ceil(measured)+32));
+    box.setAttribute('x',edge-width);
+    box.setAttribute('width',width);
+    line.setAttribute('x',edge-width/2);
+    if (measured > width-24) {
+      line.setAttribute('textLength',width-24);
+      line.setAttribute('lengthAdjust','spacingAndGlyphs');
+    }
+    if (i===0 && buttons.length===2) {
+      const frame=svg.querySelector('rect[y="693"]');
+      const left=edge-width-11;
+      frame.setAttribute('x',left);
+      frame.setAttribute('width',width+22);
+      // The small preview is clipped against the right edge of the window.
+      img.closest('.win-shot').style.setProperty('--example-zoom', Math.min(183, 96000/(960-left+20))+'%');
+    }
+    edge -= width+27;
   }
   const original = img.src;
   img.addEventListener('error', () => { img.src = original; }, { once: true });
@@ -110,9 +136,19 @@ export function watchGuide(main, preview) {
   css.href = new URL('./guide.css', import.meta.url);
   document.head.append(css);
   if (locale === 'en' && !preview) return;
+  if (document.documentElement.dataset.previews?.split(' ').includes(locale)) {
+    for (const tag of document.querySelectorAll('meta[property="og:image"]'))
+      tag.content = tag.content.replace(/\/og\.jpg$/, '/og.' + locale + '.jpg');
+  }
   // The shared visitor translator owns the title, metadata, header and footer.
   // This region also needs grouped steps each time a platform rebuilds a list.
   if (locale !== 'en') main.translate = false;
+  // The shared footer uses the same grouped author link as the homepage.
+  const credit = document.querySelector('.foot .by');
+  if (locale !== 'en' && credit) {
+    guideMessages(credit, entry => applyGuideMessage(entry, t));
+    credit.translate = false;
+  }
   const images = guideImages();
   function translate(root) {
     if (locale !== 'en') guideMessages(root, entry => applyGuideMessage(entry, t));

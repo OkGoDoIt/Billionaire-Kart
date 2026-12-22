@@ -14,7 +14,7 @@ Run `node tools/i18n/public.mjs --write` after regenerating any public pages. Ch
 | Short race links and previews | `tools/{gen-track-pages,track-copy}.mjs` |
 | Help topics, item advice, setup instructions, FAQ metadata, and contact | `support/index.html` |
 | Controller including pairing failures, status jokes, prompts, actions, item controls, and accessible names | `pad/index.html`, `src/pad/{main,page,screen}.js`, and shared touch and item strings from the game |
-| Download guides | `download/{android,ios,linux,mac,steam,tv,windows}/`, `src/site/guide-*.js`, and the separate Mac publisher below |
+| Download guides | `download/{android,ios,linux,mac,steam,tv,windows}/` and `src/site/guide-*.js` |
 
 Keep public pages on the shared `src/site/public.js` initializer, either through the existing visits module or by importing it directly. Titles, labels, and ordinary text are translated as DOM text. Use an explicit `t('Sentence with {value}', { value })` for changing values and any text sent outside the page, including browser prompts. Add custom sources to the extractor for new script files and any constructed copy, such as CSS labels, that is invisible to an HTML parser. The live statistics labels receive the actual count for plural selection.
 
@@ -34,6 +34,10 @@ Keep each step in one sentence with paired links, emphasis, and buttons. Move a 
 
 The five `tools/i18n/guide-*.json` files are ordered authoring batches. Add future keys in a fresh batch. For new dynamically constructed labels, include the builder in `tools/i18n/download-guides.mjs` and use `guideText` for changing values. Run `node tools/i18n/download-guide-check.mjs` to verify the inventory and inline fields. After building the language packs, add `--site <site> --lang es,vi` to exercise the guides on three screen sizes with simulated download metadata. The Mac guide needs to be present in the test folder.
 
+Photograph the in-game instructions after changing control labels, layout, or artwork. Run `node tools/i18n/guide-shots.mjs <site> es,vi` on a fresh web build. Omit the language list for all translated languages. The test fixture opens the real offline menus and simulates an attached display. It does not request a pairing code or open a real installer. Review the five screenshots and keep each language's TV frame measurements beside its pictures in `assets/site/support/`. Rebuild the site, then run the publisher. The TV links show a measured crop of each localized image and open the full screenshot when tapped. Original store and OS screenshots keep their source language, with localized instructions and accessible descriptions.
+
+After publishing into the local folder, run `BK_I18N_SHOTS=/tmp/kart-install node tools/i18n/download-guide-check.mjs --published --site <site> --lang es,vi`. This checks actual video playback, poster URLs, image decoding, TV highlights and full-picture links, and the translated support controls. It uses the same external films folder as the website previews.
+
 ## Shipping localized previews and downloads
 
 Both deployment paths run `node tools/i18n/publish.mjs <site>` on the built website before uploading it. It uses Playwright Chromium and local fonts for each script. Pass `vi,es` as the last argument for a focused development build. Start with a fresh output folder from `node tools/build-site.mjs <site>`. Keep the site artifacts out of native bundles.
@@ -44,7 +48,7 @@ Both deployment paths run `node tools/i18n/publish.mjs <site>` on the built webs
 
 ## Release work still required
 
-- The separate [Mac publisher](../../ops/mac/README.md) owns [the live guide](https://billionaire-kart.okgodoit.com/download/mac/). Include the updated tracked `download/mac/` files when refreshing its pinned tools. Verify the live HTML imports `src/site/public.js` and the installed `mac.js` reads the homepage film stamp. The main site deployment cannot replace this separate copy. The older [public-mac.json](public-mac.json) remains as a historical inventory.
+- The website now publishes [the Mac guide](https://billionaire-kart.okgodoit.com/download/mac/) alongside the other six. Verify the website serves its current platform picker, language menu, and localized film. The [Mac publisher](../../ops/mac/README.md) still provides the separate installer feed. [public-mac.json](public-mac.json) remains as a historical inventory.
 - Rebuild and inspect all translated track pictures and controls after the final copy changes. Still check the home image, clips, flybys, and embedded gameplay in `tools/site-media.mjs`, `assets/site/`, and `tracks/`. Check independent platform screenshots as well. Translated alt text alone leaves the pixels unchanged.
 - Exercise the public flows, keyboard navigation, phone controller, and share/copy fallbacks on phones, tablets, and desktop. Include a host and phone in different languages and every interactive guide. Inspect narrow labels and right-to-left layouts.
 - Keep the owner-approved privacy page untouched. The machine-readable `llms.txt`, sitemap, robots file, private admin, and analytics are outside the runtime language picker.

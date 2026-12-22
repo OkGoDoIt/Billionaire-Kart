@@ -57,6 +57,12 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
         val home: FrameLayout
         fun intercept(request: WebResourceRequest): WebResourceResponse?
         fun event(name: String, data: JSONObject)
+        /** A race in progress waits for Resume, and only its sound comes back, unless something else holds that, too. */
+        fun pauseRace()
+        /** The controller has another size: its edges are somewhere else. */
+        fun laidOut()
+        /** Ends the page's process when [view] gets no answer from it: the player touches this one now. */
+        fun watch(view: WebView)
         /** The game is on the other screen now: the rotation, the insets, the rates, and whether the phone may sleep. */
         fun moved()
     }
@@ -79,13 +85,9 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
         override fun open(screen: SecondScreen) = this@TvDisplay.open(screen)
         override fun move(screen: SecondScreen) = this@TvDisplay.move()
         override fun home() = this@TvDisplay.home()
-        override fun resized(screen: SecondScreen) = fit()
+        override fun resized(screen: SecondScreen) { fit(); host.moved() } // its rate may be another one, too
         override fun report(data: JSONObject) = host.event("display.changed", data)
-        /** The player has just got the game back in their hands: the race waits for Resume, and app.resume brings only the sound. */
-        override fun pauseRace() {
-            host.event("app.pause", JSONObject().put("reason", "overlay"))
-            if (activity.hasWindowFocus()) host.event("app.resume", JSONObject().put("reason", "overlay"))
-        }
+        override fun pauseRace() = host.pauseRace()
         override fun now() = SystemClock.elapsedRealtime()
         override fun log(message: String) { Log.i(TAG, message) }
     }
@@ -111,8 +113,9 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
     val touched: View? get() = if (away) controller?.view else host.game
 
     private val listener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(id: Int) = scan()
-        override fun onDisplayRemoved(id: Int) = scan()
+        // A TV that went and came back in one go can keep its id, and then nothing about it looks new.
+        override fun onDisplayAdded(id: Int) { if (away && switch.screen?.id == id) switch.windowGone("connected anew"); scan() }
+        override fun onDisplayRemoved(id: Int) { if (away && switch.screen?.id == id) switch.windowGone("the screen is gone"); scan() }
         override fun onDisplayChanged(id: Int) = scan()
     }
 
@@ -334,6 +337,7 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
         }
         density = game.resources.displayMetrics.density
         fit()
+        game.visibility = View.VISIBLE
         game.requestFocus()
         // what the page really has: newer WebViews may follow the screen they are on
         game.evaluateJavascript("window.devicePixelRatio") { answer ->
@@ -437,6 +441,8 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
                     return true
                 }
             }
+            view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> host.laidOut() }
+            host.watch(view)
             WebViewCompat.addWebMessageListener(view, "BKTvPad", setOf(Origins.BUNDLED)) { _, message, _, mainFrame, reply ->
                 if (mainFrame && controller === this) message.data?.let { heard(it, reply) }
             }

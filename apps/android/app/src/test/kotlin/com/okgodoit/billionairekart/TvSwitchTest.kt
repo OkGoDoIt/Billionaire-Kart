@@ -157,9 +157,24 @@ class TvSwitchTest {
         val p = Phone(); p.ready("race"); p.screens(cable); p.arrive()
         p.switch.windowGone("cancelled"); assertFalse(p.onTv); assertNotNull("still plugged in", p.external)
         p.pass(TvSwitch.RETURN_MS); p.arrive(); assertTrue(p.onTv)
-        repeat(10) { p.switch.windowGone("cancelled"); p.pass(TvSwitch.RETURN_MS); p.arrive() }
-        p.did.clear(); p.switch.windowGone("cancelled")
-        assertFalse(p.onTv)
+        p.pass(TvSwitch.STEADY_MS)
+        repeat(20) { p.switch.windowGone("cancelled"); p.pass(TvSwitch.RETURN_MS); p.arrive(); assertTrue("round $it", p.onTv); p.pass(TvSwitch.STEADY_MS) }
+    }
+
+    @Test fun aTvThatNeverStaysConnectedDoesNotTossTheRaceAround() {
+        for (sameScreen in listOf(true, false)) { // the window alone, or the whole TV under a new id
+            val p = Phone(); p.ready("race"); p.screens(cable); p.arrive()
+            repeat(30) { i ->
+                if (p.onTv) { p.pass(1000); if (sameScreen) p.switch.windowGone("cancelled") else { p.screens(); p.screens(cable.copy(id = 20 + i)) } }
+                p.pass(11_000); p.switch.controllerReady(); p.switch.windowUp(); p.switch.controls()
+            }
+            assertFalse("it ends on the phone", p.onTv); assertEquals("after a few rounds", TvSwitch.LOSSES, p.did.count { it == "pause" })
+            if (!sameScreen) {
+                p.screens(); p.screens(cable.copy(id = 90)); p.pass(20_000); assertFalse("on and off once more changes nothing", p.onTv || p.did.last().startsWith("prep"))
+                p.screens(); p.pass(TvSwitch.CALM_MS); p.screens(cable.copy(id = 91)); p.arrive(); assertTrue("the next evening it is a TV again", p.onTv); continue
+            }
+            p.switch.use(true); p.arrive(); assertTrue("and can be asked for", p.onTv)
+        }
     }
 
     @Test fun playHereLastsUntilTheTvIsConnectedAgainOrAskedFor() {
@@ -244,6 +259,14 @@ class TvSwitchTest {
         p.switch.pageEnded(); p.switch.page("title"); p.arrive(); assertFalse("a second crash: it stays on the phone", p.onTv)
     }
 
+    @Test fun anOlderPageOnTheTvHasNoControls() {
+        val p = Phone(); p.ready(); p.screens(cable); p.arrive(); p.pass(60000)
+        p.switch.page(null); p.pass(60000); assertTrue("still loading", p.onTv)
+        p.switch.page("title"); p.pass(TvSwitch.CONTROLS_MS); assertFalse("it never says what the controller shows", p.onTv); assertTrue(p.failed)
+        val q = Phone(); q.ready(); q.screens(cable); q.arrive(); q.switch.page(null); q.switch.controls(); q.switch.page("title"); q.pass(60000)
+        assertTrue("one that says so before anything else is fine", q.onTv)
+    }
+
     @Test fun aNewPageStartsOnTheTvAndHearsWhereItIs() {
         val p = Phone(); p.ready(); p.screens(cable); p.arrive(); val n = p.reports.size
         p.switch.page(null); p.switch.report(hello = true)
@@ -258,6 +281,14 @@ class TvSwitchTest {
         p.switch.background(); assertFalse(p.onTv); assertEquals("onStop has paused the race already", listOf("home"), p.did)
         p.pass(60000); assertFalse(p.onTv)
         p.switch.front(true); p.arrive(); assertTrue("back in the app, back on the TV", p.onTv)
+    }
+
+    @Test fun lockingThePhoneTurnsTheTvOffAndKeepsThePlayersChoice() {
+        val p = Phone(); p.ready("race"); p.screens(cable); p.arrive(); p.pass(60000); p.switch.use(false)
+        fun lock() { p.switch.background(); p.screens(cable.copy(on = false)); p.pass(5000); p.screens(cable); p.switch.front(true); p.arrive() }
+        lock(); assertFalse("Play here", p.onTv); lock(); assertFalse("and again", p.onTv)
+        p.screens(cable.copy(on = false)); p.screens(); p.screens(cable); p.arrive(); assertTrue("unplugged in between, with the same id", p.onTv)
+        p.pass(60000); lock(); assertTrue("on the TV before, on the TV after", p.onTv)
     }
 
     @Test fun leavingWhileItMoves() {

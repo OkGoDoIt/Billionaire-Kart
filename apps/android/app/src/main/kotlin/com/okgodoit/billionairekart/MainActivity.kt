@@ -345,6 +345,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (seat != null) launchUrl = seat.launch(cfg.liveOrigin, System.currentTimeMillis(), launchUrl)
         createWebView()
         if (canPlayOnTv) tv = TvDisplay(this, tvHost, BuildConfig.DEBUG).also { it.start() }
+        tvFront() // the focus can come while the engine is still starting
         insets()
         onBackPressedDispatcher.addCallback(this, back)
         if (started) watchScreenshots(true) // onStart usually ran before the engine finished
@@ -402,7 +403,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         wv.webViewClient = Client()
         wv.webChromeClient = Chrome()
-        Hang.watch(wv, counts = { foreground && shell.phase == Shell.Phase.READY }) { Log.e(TAG, "the page does not answer: starting it again") }
+        watchHang(wv)
         wv.setNetworkAvailable(networkUp)
         wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (racing) gestureExclusion() }
         root.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -411,6 +412,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         bridge.attach()
         wv.requestFocus()
     }
+
+    private fun watchHang(wv: WebView) =
+        Hang.watch(wv, counts = { foreground && shell.phase == Shell.Phase.READY }) { Log.e(TAG, "the page does not answer: starting it again") }
 
     /** Requests from a service worker skip WebViewClient; the bundled host is answered here too, never by the network. */
     private fun serviceWorkerClient() {
@@ -1070,8 +1074,19 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         override val home get() = root
         override fun intercept(request: WebResourceRequest) = site.intercept(request)
         override fun event(name: String, data: JSONObject) { if (webView != null) bridge.event(name, data) }
+        override fun pauseRace() {
+            event("app.pause", JSONObject().put("reason", "overlay"))
+            // with the window's focus gone or a call coming in, the end of that brings the sound back
+            if (foreground && pauseWhy.isEmpty()) event("app.resume", JSONObject().put("reason", "overlay"))
+        }
+        override fun laidOut() { if (racing) gestureExclusion() }
+        override fun watch(view: WebView) = watchHang(view)
         override fun moved() {
-            if (webView == null) return
+            val wv = webView ?: return
+            offer?.let { // the offer's screen stays on the phone, over the controller, or over the game's place
+                (it.tag as View).bringToFront()
+                wv.visibility = if (tv?.away == true) View.VISIBLE else View.INVISIBLE
+            }
             orientation(wantedLock)
             keepAwake(awake)
             gestureExclusion()
@@ -1189,13 +1204,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             noticesAsk.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         // back from a pause; with the shade or a dialog still over the window, the resume waits for its focus
-        if (hasWindowFocus()) { resumeInactive(PauseWhy.WINDOW); tv?.front(true) }
+        if (hasWindowFocus()) resumeInactive(PauseWhy.WINDOW)
+        tvFront()
     }
 
     override fun onPause() {
         foreground = false
         pauseInactive(PauseWhy.WINDOW)
-        tv?.front(false)
+        tvFront()
         super.onPause()
     }
 
@@ -1301,7 +1317,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     /** A controller's sticks, and its D-pad where that is an axis. */
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && tv?.motion(event) == true) true else super.dispatchGenericMotionEvent(event)
+        if (reload == null && offer == null && event.isFromSource(InputDevice.SOURCE_JOYSTICK) && tv?.motion(event) == true) true else super.dispatchGenericMotionEvent(event)
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && ::sound.isInitialized) sound.touched()
@@ -1333,12 +1349,15 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             immersive()
             // The game panel can change the system's game mode without ever pausing the activity.
             if (foreground && ::power.isInitialized) power.resumed()
-            if (foreground) { resumeInactive(PauseWhy.WINDOW); tv?.front(true) }
+            if (foreground) resumeInactive(PauseWhy.WINDOW)
         } else if (foreground) {
-            tv?.front(false)
             main.postDelayed(focusGone, FOCUS_GONE_MS)
         }
+        tvFront()
     }
+
+    /** The game may move to a TV by itself only while the player has it in front of them, with none of the app's own screens over it. */
+    private fun tvFront() { tv?.front(foreground && hasWindowFocus() && offer == null && reload == null) }
 
     /** The focus goes for a moment while the screen turns, which must not pause a race: only a loss that lasts counts. */
     private val focusGone = Runnable { if (foreground && !hasWindowFocus()) pauseInactive(PauseWhy.WINDOW) }
@@ -1453,11 +1472,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         offer?.let { root.removeView(it.tag as View) }
         offer = null
         webView?.visibility = if (on) View.INVISIBLE else View.VISIBLE
-        if (on) tv?.front(false)
         if (on) {
             keepSplash = false // the crashes may have come before any page
             reload = messageScreen(R.string.stopped_heading, null, R.string.stopped_button) { shell.restartAfterStop("Reload") }
         } else webView?.requestFocus()
+        tvFront()
     }
 
     private var offer: View? = null
@@ -1465,10 +1484,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** A newer app is there: at the title, never over anything else, with a way to leave it for later. */
     private fun showOffer(line: String, yes: () -> Unit, no: () -> Unit) {
         if (offer != null || reload != null) return
-        fun close() { offer?.let { root.removeView(it.tag as View) }; offer = null; webView?.visibility = View.VISIBLE; webView?.requestFocus() }
+        fun close() { offer?.let { root.removeView(it.tag as View) }; offer = null; webView?.visibility = View.VISIBLE; webView?.requestFocus(); tvFront() }
         val text = TextView(this).apply { this.text = line; setTextColor(0xCCFFFFFF.toInt()); textSize = 17f; gravity = Gravity.CENTER; setPadding(0, dp(12f), 0, 0) }
         if (tv?.away != true) webView?.visibility = View.INVISIBLE // else it covers the controller, and the TV keeps its picture
         offer = messageScreen(R.string.app_new_heading, text, R.string.update_button, R.string.app_new_later to { close(); no() }) { close(); yes() }
+        tvFront()
     }
 
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)

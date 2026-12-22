@@ -44,6 +44,7 @@ Confirmed on an Android 16 emulator with WebView 133:
 
 - The page, its graphics, and its sound survive the move in both directions.
 - The TV's window has to be on the screen first. Moved into a window that is still opening, the page is hidden for a moment, which pauses a race and silences the game.
+- Moving takes about 0.2 seconds once the controller is ready, on an emulator.
 - A WebView keeps the density of the phone. A 1080p TV would be 732 by 412 CSS pixels on a phone with a density of 2.625, and 480 by 270 on one with 4. The app lays the page out at 540 high, as on an Android TV, and scales the view.
 - It also draws at the phone's rate, so the phone's window asks for the TV's.
 - Keys and sticks arrive at the phone's window. The activity hands them on.

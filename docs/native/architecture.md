@@ -1233,7 +1233,7 @@ The same contract and the same controller page. Why it is built this way, with s
 - **Size.** A WebView keeps the phone's density. The view is laid out so that the page has 540 CSS pixels on the short side and is scaled to the window. `screen.insets` are the 5% of an Android TV, and the renderer draws no more pixels than `external` has.
 - **Rate.** While the game is on a TV, `RaceMode` asks the phone's screen for the TV's rate, because a WebView draws at the phone's.
 - **The controller** has no bridge, no storage, and no network. A script gives its page the message handler that the iPhone app has, so [its code](../../src/pad/tv.js) is the same. It shares a process with the game, so a crash ends both: the next page goes to the TV again, and after a second crash the game stays on the phone.
-- **Leaving the app** closes the TV's window, and coming back opens it. **Play here** lasts until the TV is connected again or asked for. A screen that is sent away within 15 seconds twice running is only offered from then on.
+- **Leaving the app** closes the TV's window, and coming back opens it. **Play here** lasts until the TV is connected again or asked for. A screen that is sent away within 15 seconds twice running is only offered from then on. A TV that keeps dropping out gets more time after each round, and after six the game stays on the phone.
 
 ### 9.3 Built now: the tvOS probe (one sitting)
 

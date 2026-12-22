@@ -169,11 +169,16 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
     private var front = false
     /** Play here, or a move that failed: not again by itself until the TV goes away or the player asks. */
     private var stay = false
+    /** A TV that is only off, as while the phone is locked: Play here still holds for it when it is on again. */
+    private var asleep: Int? = null
     private var asked = false
     private var movedAt = 0L
     private var movedByItself = false
     private var tries = 0
     private var gaveUp = 0
+    /** How often in a row the game was on the TV only for moments. */
+    private var losses = 0
+    private var lostAt = Long.MIN_VALUE / 2
     private var pageEnds = 0
     private var controlled = false
     private var soon: (() -> Unit)? = null
@@ -190,27 +195,38 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
             current ?: SecondScreen.best(all, debug, memory.used)
         }
         val before = screen
+        if (all.none { it.id == asleep }) asleep = null
         if (next == before) return
         screen = next
         if (before != null && next?.id != before.id) {
             fx.log("tv: ${before.name} is gone")
+            asleep = if (stay && all.any { it.id == before.id }) before.id else null
             stay = false
             gaveUp = 0
             pageEnds = 0
-            if (away) comeHome(pause = true) else if (moving) stop()
+            if (away) { lost(); comeHome(pause = true) } else if (moving) stop()
         } else if (next != null && away) fx.resized(next)
-        if (next != null && next.id != before?.id) fx.log("tv: ${next.name} (${next.kind}, ${next.w}x${next.h} at ${next.hz} Hz), ${next.verdict(debug)}")
+        if (next != null && next.id != before?.id) {
+            // a loose cable stays one while it goes on and off; after a quiet minute it is a new try
+            if (fx.now() - lostAt > CALM_MS) losses = 0
+            stay = losses >= LOSSES || next.id == asleep
+            asleep = null
+            fx.log("tv: ${next.name} (${next.kind}, ${next.w}x${next.h} at ${next.hz} Hz), ${next.verdict(debug)}")
+        }
         report()
         automatic()
     }
 
     /** `app.state`: the page can take input. Null: another page is on its way. */
     fun page(name: String?) {
+        val first = page == null
         page = name
         if (name == null) {
             sent = null
-            if (moving) stop()
-        } else automatic()
+            controlled = false
+            if (moving) stop() else if (away) { deadline?.invoke(); deadline = null }
+        } else if (away) { if (first) awaitControls() }
+        else automatic()
     }
 
     /** The game is in front, and nothing covers it. Coming to the front gives a move that failed another chance. */
@@ -234,6 +250,7 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
             if (away || moving) { asked = true; return }
             stay = false
             gaveUp = 0
+            losses = 0
             if (screen == null || page == null) return report(failed = true)
             memory.asks -= screen!!.name
             begin(byHand = true)
@@ -259,10 +276,19 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
             s.name !in memory.asks && gaveUp < GIVE_UPS
     }
 
-    private fun automatic() {
+    private fun automatic(atLeast: Long = SETTLE_MS) {
         if (!canMove() || soon != null) return
-        // a screen that has just been connected can go and come back while it settles
-        soon = fx.after(SETTLE_MS) { soon = null; if (canMove()) begin(byHand = false) }
+        // A screen that has just been connected can go and come back while it settles. One that keeps doing so gets more
+        // time after each round, and then the game stays where the player can use it.
+        val wait = when { losses < 3 -> SETTLE_MS; losses == 3 -> 3_000L; else -> 10_000L }
+        soon = fx.after(maxOf(atLeast, wait)) { soon = null; if (canMove()) begin(byHand = false) }
+    }
+
+    /** The TV is gone, or its window. */
+    private fun lost() {
+        lostAt = fx.now()
+        if (fx.now() - movedAt >= STEADY_MS) losses = 0
+        else if (++losses >= LOSSES) { stay = true; fx.log("tv: it does not stay connected: only when asked from here on") }
     }
 
     private fun begin(byHand: Boolean) {
@@ -297,13 +323,18 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         deadline?.invoke()
         state = State.THERE
         movedAt = fx.now()
-        gaveUp = 0
         memory.used = s.name
         controlled = false
         fx.log("tv: the game is on ${s.name}")
         report()
-        // a page from before the controller would leave the player with "Connecting…"
-        deadline = fx.after(CONTROLS_MS) { if (away && !controlled) controllerFailed("no controls from the page") }
+        awaitControls()
+    }
+
+    /** A page from before the controller would leave the player with buttons that do nothing. One that is still building a race
+        says nothing either, which takes a slow phone many seconds. */
+    private fun awaitControls() {
+        deadline?.invoke()
+        deadline = if (controlled) null else fx.after(CONTROLS_MS) { deadline = null; if (away && !controlled) controllerFailed("no controls from the page") }
     }
 
     /** The page said what the controller shows. */
@@ -322,9 +353,10 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
     fun windowGone(why: String) {
         if (away) {
             fx.log("tv: the window is gone ($why)")
+            lost()
             comeHome(pause = true)
             report()
-            if (gaveUp++ < GIVE_UPS) again = fx.after(RETURN_MS) { again = null; automatic() }
+            automatic(RETURN_MS)
         } else if (state == State.WINDOW) {
             // while it was still coming up: one more of the tries
             if (++tries >= TRIES) fail("the window closed ($why)")
@@ -391,9 +423,12 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         /** The page gives up on a move it asked for after six seconds. */
         const val ASKED_MS = 5_500L
         const val READY_MS = 12_000L
-        const val CONTROLS_MS = 5_000L
+        const val CONTROLS_MS = 20_000L
         const val RETURN_MS = 1_500L
         const val QUICK_MS = 15_000L
+        const val STEADY_MS = 15_000L
+        const val CALM_MS = 60_000L
+        const val LOSSES = 6
         const val GIVE_UPS = 3
         const val PAGE_ENDS = 2
     }

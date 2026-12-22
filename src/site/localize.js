@@ -1,5 +1,6 @@
 // The browser and the publisher use the same copy, geometry, and metadata.
 // Measure source artwork first, then finish after the DOM translation.
+import { filmPath, applyFilms } from './films.js';
 import { t, locale } from '../i18n/index.js';
 import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, homeLabel } from './copy.js';
 
@@ -21,6 +22,8 @@ export function prepareCopy() {
       file.href = file.href.replace(/\.txt$/, '.' + locale + '.txt');
   }
   const media = document.documentElement.dataset;
+  const films = filmPath(locale,media.films);
+  applyFilms(films);
   if (media.photos?.split(' ').includes(locale)) {
     for (const img of document.querySelectorAll('img.vista[src^="/assets/tracks/og/"]'))
       img.src = img.src.replace('/assets/tracks/og/', '/assets/tracks/og/' + locale + '/');
@@ -69,10 +72,10 @@ export function prepareCopy() {
       return part.el;
     }));
   }
-  return () => finishCopy(drawingLabels, answers);
+  return () => finishCopy(drawingLabels, answers, films);
 }
 
-function finishCopy(drawingLabels, answers) {
+function finishCopy(drawingLabels, answers, films) {
   for (const { label, width } of drawingLabels) {
     if (locale === 'ar') {
       const anchor = getComputedStyle(label).textAnchor;
@@ -109,7 +112,8 @@ function finishCopy(drawingLabels, answers) {
   const metadata = source => answers?.get(source)?.() ?? t(source);
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
     try {
-      script.textContent = JSON.stringify(schemaCopy(JSON.parse(script.textContent), metadata, locale)).replaceAll('<', '\\u003c');
+      script.textContent = JSON.stringify(schemaCopy(JSON.parse(script.textContent), metadata, locale),
+        films ? (key,value)=>typeof value==='string' && /^(contentUrl|thumbnailUrl|image|screenshot)$/.test(key) ? films(value) : value : undefined).replaceAll('<', '\\u003c');
     } catch { /* Invalid structured data mustn't prevent the page opening. */ }
   }
 }

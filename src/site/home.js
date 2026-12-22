@@ -101,6 +101,10 @@ function film(frame) {
     v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'auto' });
     v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
     for (const [src, type] of [[frame.dataset.av1, 'video/mp4; codecs="av01.0.08M.10"'], [frame.dataset.film, 'video/mp4']]) if (src) v.append(Object.assign(document.createElement('source'), { src, type }));
+    if (frame.dataset.film.startsWith('/films/')) {
+      const src = '/assets/site/' + frame.dataset.film.split('/').at(-1);
+      v.append(Object.assign(document.createElement('source'), { src, type: 'video/mp4' }));
+    }
     v.addEventListener('playing', () => { if (playing.has(frame)) frame.classList.add('on'); });
     frame.append(v);
   }

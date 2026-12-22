@@ -10,6 +10,7 @@ import { poster } from '../course-posters.mjs';
 import { TRACKS } from '../../src/content/tracks.js';
 import { RACERS } from '../../src/content/racers.js';
 import { languages } from '../../src/i18n/index.js';
+import { filmVersions } from './films.mjs';
 import { textCopy } from '../../src/site/copy.js';
 
 // Use the same composition as site-media.mjs og. This card has a separate
@@ -68,7 +69,8 @@ for (const tag of tags) {
   if (await allFiles(TRACKS.map(track=>'assets/tracks/og/'+tag+'/'+track.id+'.jpg'))) photos.push(tag);
   if (await allFiles(['players','touch','menu','controller'].map(name=>'assets/site/support/'+name+'.'+tag+'.jpg'))) controls.push(tag);
 }
-const variants = ' data-previews="'+tags.join(' ')+'" data-photos="'+photos.join(' ')+'" data-controls="'+controls.join(' ')+'"';
+const films = await filmVersions(tags);
+const variants = (films ? ' data-films="'+films+'"' : '') + ' data-previews="'+tags.join(' ')+'" data-photos="'+photos.join(' ')+'" data-controls="'+controls.join(' ')+'"';
 const files = new Map();
 for (const path of paths) {
   const file = path ? path+'index.html' : 'home.html';
@@ -94,13 +96,14 @@ try {
     window.i18n = await import('/src/i18n/index.js');
     const {prepareCopy} = await import('/src/site/localize.js');
     const {translateTree} = await import('/src/i18n/dom.js');
-    window.letter = async ({html,tag,path,course,photos,controls})=>{
+    window.letter = async ({html,tag,path,course,photos,controls,films})=>{
       history.replaceState(null,'','/'+path);
       // HTML inserted through innerHTML keeps inline redirects and scripts inert.
       const root = document.documentElement;
       root.lang = tag;
       root.dir = tag==='ar' ? 'rtl' : 'ltr';
       root.dataset.previews = tag;
+      root.dataset.films = films || '';
       root.dataset.photos = photos ? tag : '';
       root.dataset.controls = controls ? tag : '';
       root.innerHTML = html.slice(html.indexOf('>',html.indexOf('<html'))+1);
@@ -143,7 +146,7 @@ try {
       await write(name+'.'+tag+'.txt',textCopy(await read(name+'.txt'),t));
     for (const [path,html] of files) {
       try {
-        const result = await page.evaluate(opts=>window.letter(opts),{html,tag,path,photos:photos.includes(tag),controls:controls.includes(tag)});
+        const result = await page.evaluate(opts=>window.letter(opts),{html,tag,path,films,photos:photos.includes(tag),controls:controls.includes(tag)});
         await write(path+tag+'.html',result);
         const track = courses.get(path);
         if (!track && !path.startsWith('quiz/')) continue;

@@ -1,6 +1,6 @@
 // Serve a checkout or the actual publish folder on loopback for local renders.
 import { createServer } from 'node:http';
-import { join, sep, extname } from 'node:path';
+import { join, resolve, sep, extname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 
 export async function serve(root) {
@@ -16,9 +16,11 @@ export async function serve(root) {
     if (path === '/') path = '/home.html';
     if (path.endsWith('/')) path += 'index.html';
     if (path === '/play') path = '/index.html';
-    const file = join(root, path);
+    const film = /^\/films\/[a-z]{2}(?:-[a-zA-Z]{2,4})?-[0-9a-f]{16}\/[a-z0-9.-]+\.(?:webp|mp4)$/.test(path);
+    const base = film ? resolve(process.env.BK_MEDIA_ROOT || '_localized-media','ready') : root;
+    const file = join(base, film ? path.slice(7) : path);
     try {
-      if (!file.startsWith(root + sep)) throw Error();
+      if (!file.startsWith(base + sep)) throw Error();
       const body = await readFile(file);
       res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'Cache-Control':'no-cache' });
       res.end(body);

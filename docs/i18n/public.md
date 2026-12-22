@@ -40,3 +40,13 @@ Both deployment paths run `node tools/i18n/publish.mjs <site>` on the built webs
 - Rebuild and inspect all translated track pictures and controls after the final copy changes. Still check the home image, clips, flybys, and embedded gameplay in `tools/site-media.mjs`, `assets/site/`, and `tracks/`. Check independent platform screenshots as well. Translated alt text alone leaves the pixels unchanged.
 - Exercise the public flows, keyboard navigation, phone controller, and share/copy fallbacks on phones, tablets, and desktop. Include a host and phone in different languages and every interactive guide. Inspect narrow labels and right-to-left layouts.
 - Keep the owner-approved privacy page untouched. The machine-readable `llms.txt`, sitemap, robots file, private admin, and analytics are outside the runtime language picker.
+
+## Localized gameplay footage
+
+The art publisher renders the bridge signs and the social cover from the shared text. Autoplay, track previews, the phone example, and aerial tours need live gameplay captures. These larger files stay outside Git, site release archives, and native game bundles.
+
+1. Verify scenery coverage with `node tools/i18n/status.mjs vi`, then run `npm run i18n:packs`.
+2. Run `BK_MEDIA_LANGUAGE=vi node tools/site-media.mjs flyby` and `BK_MEDIA_LANGUAGE=vi node tools/site-media.mjs`. For individual updates append course IDs to the first command or shot names like `hero items track-burning-circuit` to the second. Use `BK_MEDIA_ROOT` for alternative storage. The default folder is `_localized-media` in the checkout. UTC keeps capture units independent of which computer does the recording.
+3. Run `node tools/i18n/films.mjs vi`. It validates all 48 assets, prepares a directory under `_localized-media/ready/`, and writes a manifest under `i18n/films/`. A missing or truncated capture should be regenerated. Inspect the pictures and actual playback before publication.
+4. Install the site's nginx configuration with the shared `/films/` route. Copy the prepared directory to `/srv/billionaire-kart/films/` on the web host, preserving its exact name. Verify public file hashes before releasing its manifest. Keep historic directories for active builds and rollbacks. The publisher advertises only complete, versioned manifests. A missing locale falls back to the English media.
+5. Rebuild and republish the site. Check the landing page, reduced motion, and guides. A scene change may affect its tour, a featured clip, and the same race in other footage. Use the shot definitions in `tools/site-media.mjs` to select all affected captures. Recheck camera cuts, audio absence, and the translated signs.

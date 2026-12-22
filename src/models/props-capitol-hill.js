@@ -1037,7 +1037,23 @@ export function ballroomRoofLetters() {
   for (const x of [2.3, 13.0]) b.add('gold', cyl(0.09, 0.09, 0.95, 6), { p: [x, BASE + 9.15, z] });
   b.add('gold', box(11.5, 0.17, 0.17, 0.04, 1), { p: [7.65, railY, z] });                       // the rail
   const word = 'BALLROOM', pitch = 1.42, cx0 = 2.67;
-  [...word].forEach((ch, i) => {
+  if (translate(word) !== word) {
+    // A single shaped inscription keeps Arabic joining and combining marks.
+    // Let its right end sag over the same rail as the falling English blocks.
+    const map = canvasTex(1024, 192, (g, w, h) => {
+      textFit(g, word, w / 2, h / 2, w - 14, h - 6, 182, '"Arial Black", Arial, sans-serif', { fill: '#ffe083', stroke: '#b88523', lw: 8 });
+    }, { repeat: false, aniso: 4 });
+    const geo = new THREE.PlaneGeometry(11.4, 2.14, 24), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const sag = Math.max(0, (p.getX(i) - 1.7) / 4) ** 2;
+      p.setY(i, p.getY(i) - 1.05 * sag);
+      p.setZ(i, 0.45 * sag);
+    }
+    geo.computeVertexNormals();
+    const sign = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, roughness: 0.3, metalness: 0.45 }));
+    sign.position.set(7.65, y0 + 0.92, z + 0.12);
+    grp.add(sign);
+  } else [...word].forEach((ch, i) => {
     const cx = cx0 + i * pitch;
     if (i <= 4) stampLetter(b, LETTER_GRIDS[ch], u, cx, y0, z, [0, 0, 0], [0, 0, 0]);           // B A L L R: still proud
     else if (i === 5) stampLetter(b, LETTER_GRIDS[ch], u, cx, y0, z, [0.12, -0.3, 0], [0, 0, -0.42]);   // first O: slumped

@@ -297,7 +297,8 @@ const LETTERS = {
 /** A giant lit-up word on a scaffold (letters from LETTERS). */
 export function neonWord(word = 'DUSTY', { h = 4.5, colors = [0xff4fa8, 0x46d6ff, 0xffd23c, 0x7dff6a, 0xff7a1e] } = {}) {
   const b = new ModelBuilder(), s = h / 3, adv = 2.7 * s, W = word.length * adv - 0.7 * s, x0 = -W / 2, lift = 2.2;
-  [...word].forEach((ch, i) => {
+  const localized = translate(word) !== word;
+  if (!localized) [...word].forEach((ch, i) => {
     for (const stroke of LETTERS[ch] || []) {
       const pts = stroke.map(([x, y]) => [x0 + i * adv + x * s, lift + y * s, 0]);
       if (pts.length === 2) strut(b, 'c' + (i % colors.length), pts[0], pts[1], 0.42 * s / 1.5, 0.42 * s / 1.5);
@@ -308,7 +309,21 @@ export function neonWord(word = 'DUSTY', { h = 4.5, colors = [0xff4fa8, 0x46d6ff
   for (const x of [-W / 2 - 0.4, -W / 6, W / 6, W / 2 + 0.4]) b.add('frame', box(0.3, lift + h + 0.4, 0.3, 0.05, 1), { p: [x, (lift + h + 0.4) / 2, -0.8] });
   for (const y of [lift - 0.2, lift + h + 0.3]) b.add('frame', box(W + 1.4, 0.25, 0.25, 0.05, 1), { p: [0, y, -0.8] });
   b.add('frame', box(W + 2, 0.4, 2.4, 0.1, 1), { p: [0, 0.2, -0.6] });
-  const mats = { frame: MAT.dark }; colors.forEach((c, i) => { mats['c' + i] = glow(c, 3.4); });
+  const mats = { frame: MAT.dark };
+  if (!localized) colors.forEach((c, i) => { mats['c' + i] = glow(c, 3.4); });
+  else {
+    // The tubes only spell DUSTY. Shape the entire translation in one pass so
+    // accents and joined scripts stay together, on the same two-sided scaffold.
+    const map = canvasTex(1024, 240, (g, w, height) => {
+      const ink = g.createLinearGradient(0, 0, w, 0);
+      colors.forEach((c, i) => ink.addColorStop(i / Math.max(1, colors.length - 1), '#' + c.toString(16).padStart(6, '0')));
+      translatedSign(g, word, w / 2, height / 2, w - 20, height - 8, 228, SANS, 1, ink, ink, 6);
+    }, { repeat: false, aniso: 4 });
+    const q = new Quads();
+    for (const side of [1, -1]) q.panel([0, lift + h / 2, side * 0.06], side > 0 ? 0 : Math.PI, W, h, [0, 0, 1, 1]);
+    b.add('neon', q.geometry());
+    mats.neon = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 2.4 });
+  }
   return b.build(mats);
 }
 

@@ -905,7 +905,7 @@ function boardRoad(THREE, view, anim) {
     if (!emissive) for (const p of parts) {
       g.fillStyle = '#16181f'; g.fillRect(p.x * w, p.y * h, p.w * w, p.h * h);
       g.fillStyle = '#c9ccd6'; for (let k = 0; k < 6; k++) { g.fillRect(p.x * w + (k + 0.5) * p.w * w / 6 - 2, p.y * h - 6, 4, 6); g.fillRect(p.x * w + (k + 0.5) * p.w * w / 6 - 2, (p.y + p.h) * h, 4, 6); }
-      g.fillStyle = 'rgba(255,255,255,0.85)'; g.font = 'bold 22px "Courier New", monospace'; g.textAlign = 'left'; g.fillText(p.label, p.x * w, (p.y + p.h) * h + 30);
+      g.fillStyle = 'rgba(255,255,255,0.85)'; g.font = 'bold 22px "Courier New", monospace'; g.textAlign = 'left'; paintLabel(g, p.label, p.x * w, (p.y + p.h) * h + 30, 0.22 * w);
     }
     // the edges: gold fingers, like a card in a slot
     for (let k = 0; k < 16; k++) { g.fillStyle = emissive ? 'rgba(255,200,80,0.7)' : '#f2c24a'; g.fillRect(0, k * h / 16 + 4, w * 0.045, h / 16 - 8); g.fillRect(w * 0.955, k * h / 16 + 4, w * 0.045, h / 16 - 8); }

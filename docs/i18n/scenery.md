@@ -6,7 +6,7 @@ The first inventory covers 13 tracks and 1,463 distinct candidate messages. It s
 
 The ten `tools/i18n/signs-*.json` files group 1,294 keys by track and source position. Neighboring lines often form one joke. Apple Park spans two batches. The Burning Circuit batch ends with 20 shared labels including the Mars posters. The other 169 keys already belong to existing batches such as `road`, `sponsors`, `bridge`, and `online`. Preserve batch order when resuming a translation. Add new material in a new batch after running `node tools/i18n/status.mjs es scenery` (substitute the target locale) and checking the other batches for duplicate keys.
 
-Keep the dollar sign before `{price}` on the congressional coffee sign. Preserve variable names on counters, along with units and percentages in the localized copy. Use `i18n/sources/scenery-editions.json` to check which labels must use the fictional Store names. Avoid adding a real name to a neutral line shared by both editions.
+Keep the dollar sign alongside `{price}` on the congressional coffee sign, placing it before or after the amount according to local usage. Preserve variable names on counters, along with units and percentages in the localized copy. Use `i18n/sources/scenery-editions.json` to check which labels must use the fictional Store names. Avoid adding a real name to a neutral line shared by both editions.
 
 ## Rendering and ownership
 
@@ -15,6 +15,7 @@ Keep the dollar sign before `{price}` on the congressional coffee sign. Preserve
 - `assets/ads/README.md` and its 12 subdirectory tables supply all 120 illustrated sponsor keys in file order. A translated board reuses the track's painted sign style. It skips the English WebP request, so late arrivals cannot replace a translation. This trades illustrated sponsor pictograms for text on translated panels. International Waters has additional freestanding pontoons.
 - Eight posters on Burning Circuit and Mars Colony each have a headline and a payoff. Their strings and band heights live in `src/render/textures.js`. Recheck the lettering bands against the original sheets when regenerating `tools/gen-posters.mjs` art. A translated caption is drawn onto a runtime texture with the same atlas coordinates.
 - Crypto Cove's two hillside lines form a single taunt. Keep the first line short and translate the pair together. The translated version paints whole rows on the existing scaffold. WeWork Memorial's neon sign can mark a missing round character with two spaces. Without the double space, the broken socket graphic is omitted. Translate the three lines of the Mars parcel tracking updates as a sequence.
+- Look beyond canvas text when adding signs. Burning Circuit's `DUSTY` neon tubes and Capitol Hill's `BALLROOM` rooftop blocks spell English using geometry. Their translations use whole words on the original supports. Keep the two-sided rainbow glow and the drooping right end of the gold lettering. Singularity Speedway's `AGI_CORE` appears on the road itself.
 - Never translate player names by looking arbitrary names up in the dictionary. Racer plates and driver tags use the roster and identity layer. The HUD owns lap-note markup. Currency tickers, chemical formulas, hardware part codes, face glyphs, and playing card ranks retain their symbols.
 
 ## Checks still needed

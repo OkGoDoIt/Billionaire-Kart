@@ -7,13 +7,14 @@ import { slogans } from '../../src/render/sponsor-copy.js';
 import { paintLabel } from '../../src/render/sign-text.js';
 import { fitText as paintCove } from '../../src/models/props-crypto-cove.js';
 import { fitText as paintValley } from '../../src/models/props-silicon-valley.js';
-import { fitText as paintBurn } from '../../src/models/props-burning-circuit.js';
+import { fitText as paintBurn, neonWord } from '../../src/models/props-burning-circuit.js';
+import { ballroomRoofLetters, fewDraws } from '../../src/models/props-capitol-hill.js';
 
 const ink = [], requests = [];
 const ctx = {
   measureText(text) { return { width: [...text].length * parseFloat(this.font) }; },
   fillText(text) { ink.push({ text, width: this.measureText(text).width }); },
-  fillRect() {}, strokeRect() {}, createLinearGradient() { return { addColorStop() {} }; },
+  fillRect() {}, strokeRect() {}, strokeText() {}, createLinearGradient() { return { addColorStop() {} }; },
 };
 globalThis.document = { createElement() { return { getContext: () => ctx }; } };
 globalThis.Image = class { set src(url) { requests.push(url); } };
@@ -43,7 +44,20 @@ for (const set of Object.keys(slogans)) {
   tex.dispose();
 }
 assert.equal(requests.length, 0, 'English image requests would overwrite painted translations');
+// Sculpted English letters have no font fallback. Shape a complete translation
+// on their original supports, even for a script whose letters have to join.
+await loadLanguage('ar', { request: async () => Response.json({ DUSTY: 'غبار', BALLROOM: 'قاعة الرقص' }) });
+ink.length = 0;
+const neon = neonWord(), roof = fewDraws(ballroomRoofLetters());
+assert.deepEqual(ink.map(line => line.text), ['غبار', 'قاعة الرقص']);
+assert.ok(neon.children.some(part => part.material.map && part.material.emissiveMap));
+assert.ok(roof.children.some(part => part.material?.map && part.material.alphaTest));
 await loadLanguage('en');
+const original = neonWord();
+assert.equal(original.children.some(part => part.material.map), false);
+const frame = group => group.children.find(part => part.name === 'frame').geometry.attributes.position.array;
+assert.deepEqual(frame(original), frame(neon), 'Translation must leave the scaffold in place');
+assert.equal(ballroomRoofLetters().children.length, 1, 'English keeps its original block letters');
 assert.equal(sponsorKey('international-waters', 1), null);
 const strip = bannerTexture(null, 27, { set: 'davos' });
 assert.equal(requests.length, AD_SETS.davos);

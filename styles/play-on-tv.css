@@ -33,7 +33,7 @@
 .tv-art { width:78%; max-width:14em; padding-block:.55em 1.4em; }
 .tv-picture {
   position:relative; aspect-ratio:16/9; transform:rotate(-3deg);
-  background:var(--surface); background-image:url(../assets/tracks/silicon-valley.webp);
+  background:var(--surface); background-image:var(--start-line-art, none),url(../assets/tracks/silicon-valley.webp);
   background-size:cover; background-position:center;
   border:.33em solid var(--ink); border-radius:.6em;
   box-shadow:0 0 0 .16em white, 0 .65em 0 #060b2155;

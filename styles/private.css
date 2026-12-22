@@ -694,7 +694,7 @@ button.pr-pane:active, .near-race:active {
 .pr-views:has(> :nth-child(2)) { grid-template-columns: repeat(2,1fr); }
 .pr-views:has(> :nth-child(3)) { grid-template-rows: repeat(2,1fr); }
 .pr-views > span {
-  position: relative; background: center / cover url("../assets/tracks/silicon-valley.webp");
+  position: relative; background: center / cover var(--start-line-art, none), center / cover url("../assets/tracks/silicon-valley.webp");
 }
 .pr-views img {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);

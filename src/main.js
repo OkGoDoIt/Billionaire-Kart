@@ -9,6 +9,7 @@
      ?race=<track>&quick=1 starts a guided web race at the lights, optionally as &racer=<id>
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import { prepareLettering, requestedLanguage } from './i18n/index.js';
+import { lettering } from './i18n/thumbnails.js';
 import { configureUnits } from './core/units.js';
 import { bridgeSigns } from './i18n/bridge.js';
 import { startPage } from './i18n/dom.js';
@@ -98,6 +99,9 @@ await Promise.all([
   loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
 ]);
 bridgeSigns();
+// The TV, split-screen and pedal previews share the same start-line photo.
+const startLine = lettering('silicon-valley').css;
+if (startLine) document.documentElement.style.setProperty('--start-line-art', startLine);
 /** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth, but
     not in an app, whose files are on the device: there all of them together take a few frames. */
 async function runTheRest() {

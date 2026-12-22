@@ -338,6 +338,10 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-lobby.full .ol-member.mine { font-size: calc(var(--u) * 1.65); padding-block: calc(var(--u) * .4); }
   .ol-lobby.full .ol-member.mine .ol-face { width: calc(var(--u) * 4); }
 }
+/* The smallest phones: the labels take two lines, so a long name isn't broken. */
+@media (orientation: landscape) and (max-width: 640px) {
+  .ol-lobby .ol-acts .btn.small { width: min-content; white-space: normal; padding-inline: .7em; }
+}
 @media (orientation: portrait) {
   .ol-search, .ol-lobby .ol-members { grid-template-columns: minmax(0, 1fr); }
   .menu-head:has(.ol-picker-status:not([hidden])) h1 { font-size: calc(var(--u) * 3.6); text-wrap: balance; }

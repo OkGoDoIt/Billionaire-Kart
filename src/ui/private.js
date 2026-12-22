@@ -240,18 +240,44 @@ export function groupScreen(M, { guest = false } = {}) {
     const topBefore = roster.scrollTop;
     roster.classList.remove(...steps, 'overflowing');
     // A card can fit vertically only because a long word was broken.
-    // Try the next arrangement before resorting to that for a nickname.
+    // Set such a name a little smaller, or try the next arrangement if that would be too small.
     const names = [...roster.querySelectorAll('.pr-pane strong')];
-    roster.classList.add('measuring');
-    for (const step of steps) {
-      if (remaining() <= 1 && names.every(n => n.getBoundingClientRect().width <= n.parentElement.getBoundingClientRect().width)) break;
+    // Returns the smallest of the changed sizes, or Infinity if every name fits as it is.
+    const fitNames = () => {
+      for (const n of names) n.style.fontSize = '';
+      roster.classList.add('measuring');
+      const full = names.map(n => parseFloat(getComputedStyle(n).fontSize));
+      let sizes = full;
+      // Letters don't shrink exactly in step with their size, so look again after a change.
+      for (let pass = 0; pass < 4; pass++) {
+        const next = names.map((n, i) => {
+          const word = n.getBoundingClientRect().width, space = n.parentElement.getBoundingClientRect().width;
+          return word > space + .1 ? Math.floor(sizes[i] * (space - .5) / word * 10) / 10 : sizes[i];
+        });
+        if (next.every((size, i) => size === sizes[i])) break;
+        next.forEach((size, i) => { if (size < full[i]) names[i].style.fontSize = Math.max(9, size) + 'px'; });
+        sizes = next;
+      }
+      roster.classList.remove('measuring');
+      return Math.min(...sizes.filter((size, i) => size < full[i]));
+    };
+    let best = null;
+    for (const [i, step] of steps.entries()) {
+      const smallest = fitNames();
+      if (remaining() <= 1) {
+        if (smallest >= 13) { best = null; break; }
+        if (!best || smallest > best.smallest) best = { i, smallest };
+      }
       roster.classList.add(step);
     }
-    roster.classList.remove('measuring');
+    // No arrangement suits an extreme name, so take the one that treats it best.
+    if (best) roster.classList.remove(...steps.slice(best.i));
+    fitNames();
     // Once scrolling is necessary, give the names and faces their space back.
     if (remaining() > 1) {
       roster.classList.remove('dense', 'fold');
       roster.classList.add('overflowing');
+      fitNames();
       roster.scrollTop = topBefore;
     } else {
       // Spend leftover height between groups, keeping the cards themselves

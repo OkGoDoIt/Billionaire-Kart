@@ -90,6 +90,9 @@
   "1 mine nearby.": [
     "tracks/special.js"
   ],
+  "1 · Download": [
+    "download/android/index.html"
+  ],
   "1% attendance": [
     "tracks/davos/index.html"
   ],
@@ -129,17 +132,27 @@
   "2 years": [
     "tracks/singularity-speedway/index.html"
   ],
+  "2 · Permission": [
+    "download/android/index.html"
+  ],
   "2.1 billion miles of dashcam footage.": [
     "tracks/singularity-speedway/model-card.txt"
   ],
   "3 laps": [
     "tracks/silicon-valley/index.html"
   ],
+  "3 · Install": [
+    "download/android/index.html"
+  ],
   "404 CHAT": [
     "quiz/larrysergey/index.html"
   ],
   "4:04 PM": [
     "tracks/bliss-hills/index.html"
+  ],
+  "64-bit PC": [
+    "home.html",
+    "tools/home-downloads.mjs"
   ],
   "640K of horsepower ought to be enough for anybody.": [
     "home.html"
@@ -311,8 +324,14 @@
   "ALL ACCESS ✦ DUST ✦ VIP ✦ DUST ✦ VIP": [
     "tracks/burning-circuit/index.html"
   ],
+  "APK file · SHA-256": [
+    "download/android/index.html"
+  ],
   "APPLE PARK": [
     "tracks/pit-wall.txt"
+  ],
+  "ARM64": [
+    "download/linux/index.html"
   ],
   "ASCII edition": [
     "tracks/apple-park/index.html",
@@ -348,6 +367,9 @@
   "Add a guest": [
     "tracks/burning-circuit/index.html"
   ],
+  "Add a non-Steam game": [
+    "download/steam/index.html"
+  ],
   "Add a photographer. You’ll want proof you were off the grid.": [
     "tracks/resorts.js"
   ],
@@ -360,11 +382,24 @@
   "Add a tip?": [
     "tracks/burning-circuit/index.html"
   ],
+  "Add players above Choose a track on the engine class screen": [
+    "download/tv/guide.js"
+  ],
+  "Add the game with Chrome": [
+    "download/linux/index.html"
+  ],
   "Add to Home Screen": [
-    "src/site/home.js"
+    "src/site/home.js",
+    "download/ios/index.html"
+  ],
+  "Add to Home screen": [
+    "download/android/index.html"
   ],
   "Add your name": [
     "src/pad/page.js"
+  ],
+  "Additional settings": [
+    "download/android/guide.js"
   ],
   "Adult • One way • No transfers": [
     "tracks/boring-tunnel/index.html"
@@ -418,6 +453,9 @@
     "tracks/wework-memorial/index.html",
     "tracks/pit-wall.txt"
   ],
+  "After the wait, choose {b1}7 days{end1}. Open {filename2} in {b3}Downloads{end3} and tap {b4}Install anyway{end4}.": [
+    "download/android/index.html"
+  ],
   "Agreed.": [
     "tracks/wework-memorial/index.html"
   ],
@@ -428,11 +466,16 @@
     "tracks/burning-circuit/index.html",
     "tracks/pit-wall.txt"
   ],
+  "AirPlay": [
+    "download/tv/guide.js"
+  ],
   "AirPlay can add a delay. While mirroring, watch your device for tight turns. For a quicker response, try your TV’s {b1}Game Mode{end1} or connect directly to the TV with HDMI. Choose the matching HDMI input on the TV.": [
     "support/index.html"
   ],
   "AirPlay or Google Cast": [
-    "tools/home-downloads.mjs"
+    "home.html",
+    "tools/home-downloads.mjs",
+    "download/tv/guide.js"
   ],
   "Airlock": [
     "tracks/mars-colony/index.html"
@@ -504,20 +547,38 @@
     "tracks/singularity-speedway/index.html",
     "tracks/wework-memorial/index.html"
   ],
+  "Allow": [
+    "download/android/guide.js"
+  ],
+  "Allow Chrome to find devices if asked.": [
+    "download/tv/guide.js"
+  ],
+  "Allow installation": [
+    "download/android/index.html"
+  ],
   "Almost there. Please insert Disc 1.": [
     "tracks/special.js"
   ],
   "Alpine switchbacks and the Great Reset ski jump in Davos Circuit. See the route, watch the race, and play free in your browser.": [
     "tracks/davos/index.html"
   ],
-  "Already have TestFlight? Skip to step 2. Otherwise, open Apple’s {b1}TestFlight{end1} in the Mac App Store. Click {b2}Get{end2}, then {b3}Install{end3}.": [
-    "download/mac/ (independent)"
+  "Already have {b1}TestFlight{end1}? Skip to step 2. Otherwise, click {b2}Get{end2}, then {b3}Install{end3} in the App Store.": [
+    "download/mac/mac-store.js"
   ],
-  "Already playing the native Mac app?": [
-    "download/mac/ (independent)"
+  "Already see {b1}Install{end1}? {button2}Go to step 3{end2}": [
+    "download/android/index.html"
+  ],
+  "Already see {b1}Special app access{end1}? Skip this step.": [
+    "download/android/guide.js"
+  ],
+  "Already use Chrome in Gaming Mode?": [
+    "download/steam/index.html"
   ],
   "Also the builder, inspector, and sole member of the appeals board.": [
     "tracks/mars-colony/index.html"
+  ],
+  "Amazon Fire tablet": [
+    "download/android/guide.js"
   ],
   "Amend declaration": [
     "tracks/guides.js"
@@ -531,10 +592,22 @@
   "Android": [
     "home.html",
     "src/site/stores.js",
-    "tools/home-downloads.mjs"
+    "tools/home-downloads.mjs",
+    "download/android/index.html",
+    "download/tv/guide.js"
+  ],
+  "Android 8 or later": [
+    "download/android/index.html"
+  ],
+  "Android {version} example": [
+    "download/android/guide.js",
+    "download/android/screens.js"
   ],
   "Annual meeting": [
     "tracks/davos/index.html"
+  ],
+  "Another phone": [
+    "download/tv/guide.js"
   ],
   "Antitrust Suit": [
     "home.html",
@@ -543,9 +616,21 @@
   "Any": [
     "home.html"
   ],
+  "Any 64-bit PC": [
+    "download/windows/index.html"
+  ],
   "App Store": [
     "tracks/apple-park/index.html",
     "src/site/stores.js"
+  ],
+  "App blocked": [
+    "download/android/index.html"
+  ],
+  "App management": [
+    "download/android/guide.js"
+  ],
+  "App not installed?": [
+    "download/android/index.html"
   ],
   "Appeal": [
     "tracks/special.js"
@@ -575,11 +660,20 @@
     "home.html",
     "tools/home-downloads.mjs"
   ],
+  "Apple’s window sharing guide ↗": [
+    "download/tv/guide.js"
+  ],
   "Apply for both": [
     "tracks/capitol-hill/index.html"
   ],
   "Approved": [
     "tracks/special.js"
+  ],
+  "Apps": [
+    "download/android/guide.js"
+  ],
+  "Apps & notifications": [
+    "download/android/guide.js"
   ],
   "Art Car Valet": [
     "tracks/burning-circuit/index.html"
@@ -601,6 +695,9 @@
   ],
   "Ask about schools": [
     "tracks/guides.js"
+  ],
+  "Ask your school or workplace to approve {b1}Billionaire Kart{end1}, or open this page on your own phone.": [
+    "download/android/index.html"
   ],
   "Assembled in GarageBand.": [
     "tracks/apple-park/index.html"
@@ -666,7 +763,8 @@
     "quiz/bezos/index.html"
   ],
   "Back": [
-    "src/pad/page.js"
+    "src/pad/page.js",
+    "download/android/index.html"
   ],
   "Back on the road, move left before the tight right turn by the transformer yard. Release your drift as the road straightens.": [
     "tracks/datacenter-dash/index.html",
@@ -745,13 +843,26 @@
     "tracks/silicon-valley/index.html",
     "tracks/singularity-speedway/index.html",
     "tracks/wework-memorial/index.html",
-    "download/mac/ (independent)"
+    "download/android/index.html",
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html"
+  ],
+  "Billionaire Kart for Android": [
+    "download/android/index.html"
+  ],
+  "Billionaire Kart for Linux": [
+    "download/linux/index.html"
   ],
   "Billionaire Kart for Mac": [
-    "download/mac/ (independent)"
+    "download/mac/index.html"
   ],
   "Billionaire Kart gameplay": [
-    "home.html"
+    "home.html",
+    "download/ios/index.html"
   ],
   "Billionaire Kart home": [
     "quiz/bezos/index.html",
@@ -771,6 +882,21 @@
     "quiz/thiel/index.html",
     "quiz/trump/index.html",
     "quiz/zuck/index.html"
+  ],
+  "Billionaire Kart on Steam Deck": [
+    "download/steam/index.html"
+  ],
+  "Billionaire Kart on TV": [
+    "download/tv/index.html"
+  ],
+  "Billionaire Kart on Windows": [
+    "download/windows/index.html"
+  ],
+  "Billionaire Kart on iPhone and iPad": [
+    "download/ios/index.html"
+  ],
+  "Billionaire Kart race on a phone": [
+    "download/android/index.html"
   ],
   "Billionaire Kart · KartBench": [
     "tracks/kartbench/bench.js"
@@ -836,6 +962,9 @@
   "Biodome resident • View limit reached": [
     "tracks/mars-colony/index.html"
   ],
+  "Biometrics and security": [
+    "download/android/guide.js"
+  ],
   "Biscuit, a dog": [
     "tracks/resorts.js"
   ],
@@ -860,6 +989,9 @@
   "Bliss Hills →": [
     "quiz/bill/index.html",
     "quiz/demis/index.html"
+  ],
+  "Blocked by administrator": [
+    "download/android/index.html"
   ],
   "Board at speed": [
     "tracks/international-waters/index.html",
@@ -905,6 +1037,9 @@
     "tracks/boring-tunnel/index.html",
     "tracks/business.js"
   ],
+  "Both devices need internet. {a1}Pairing help ↗{end1}": [
+    "download/tv/guide.js"
+  ],
   "Both routes meet just before the boardwalk. Aim for the center pad and straighten the kart before you fly over camp.": [
     "tracks/burning-circuit/index.html",
     "tracks/pit-wall.txt"
@@ -923,6 +1058,15 @@
   ],
   "Breaking": [
     "tracks/capitol-hill/index.html"
+  ],
+  "Browser": [
+    "download/tv/guide.js"
+  ],
+  "Browser on your Mac": [
+    "download/mac/index.html"
+  ],
+  "Browser or app": [
+    "download/tv/guide.js"
   ],
   "Burning Circuit": [
     "home.html",
@@ -1029,8 +1173,20 @@
   "Cancel": [
     "src/pad/page.js"
   ],
+  "Can’t find Chrome or the game?": [
+    "download/steam/index.html"
+  ],
+  "Can’t find it?": [
+    "download/android/index.html"
+  ],
   "Can’t find the option or lost the device? {a1}Email us{end1} with your player name, including the number, and roughly when you last played.": [
     "support/index.html"
+  ],
+  "Can’t find the switch?": [
+    "download/android/index.html"
+  ],
+  "Can’t move the switch? {button1}Check Auto Blocker{end1}": [
+    "download/android/index.html"
   ],
   "Capitol Hill Climb": [
     "home.html",
@@ -1068,8 +1224,17 @@
   "Casino station": [
     "tracks/boring-tunnel/index.html"
   ],
+  "Cast in Chrome": [
+    "download/tv/guide.js"
+  ],
   "Cast your advisory vote": [
     "tracks/davos/index.html"
+  ],
+  "Cast, save, and share appears between Find and edit and More tools.": [
+    "download/steam/index.html"
+  ],
+  "Cast, save, and share in the Chromium menu": [
+    "download/linux/index.html"
   ],
   "Catch the Hot Desk Express": [
     "tracks/wework-memorial/index.html",
@@ -1100,6 +1265,9 @@
   "Check progress ↻": [
     "tracks/singularity-speedway/index.html"
   ],
+  "Check that everyone’s kart is on the TV.": [
+    "download/tv/guide.js"
+  ],
   "Check the commute": [
     "tracks/mars-colony/index.html",
     "tracks/guides.js"
@@ -1110,15 +1278,39 @@
   "Check your connection, then pick {b1}Try again{end1} in the app or {b2}Reload{end2} in a browser. Still stuck? Close the game, check for app or browser updates, and try again.": [
     "support/index.html"
   ],
+  "Choose a platform": [
+    "download/android/index.html",
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html"
+  ],
   "Choose at the ramp": [
     "tracks/bliss-hills/index.html",
     "tracks/pit-wall.txt"
   ],
+  "Choose what to share.": [
+    "download/tv/guide.js"
+  ],
+  "Choose whether to add a desktop shortcut and finish Setup. The game opens automatically.": [
+    "download/windows/index.html"
+  ],
+  "Choose your TV from the list.": [
+    "download/tv/guide.js"
+  ],
   "Choose your alignment.": [
     "tracks/singularity-speedway/index.html"
   ],
+  "Choose your browser": [
+    "download/windows/index.html"
+  ],
   "Choose your compensation for joining a company with a recurring 15-minute standup now in its ninth hour.": [
     "tracks/silicon-valley/index.html"
+  ],
+  "Choose your phone": [
+    "download/android/index.html"
   ],
   "Choose your upgrades": [
     "tracks/mars-colony/index.html"
@@ -1126,11 +1318,52 @@
   "Choose {b1}Add players{end1} in Quick Race or Grand Prix. Share a keyboard, grab a controller, or steer with your phone.": [
     "home.html"
   ],
-  "Choose {b1}Billionaire Kart → Check for Updates…{end1} from the menu bar. Finish your race before restarting.": [
-    "download/mac/ (independent)"
+  "Choose {b1}Add to Home Screen{end1}.": [
+    "download/ios/index.html"
+  ],
+  "Choose {b1}Allow apps from unverified developers{end1} and follow the prompts.": [
+    "download/android/index.html"
+  ],
+  "Choose {b1}Cast, save, and share → Cast…{end1}": [
+    "download/tv/guide.js"
+  ],
+  "Choose {b1}File → Add to Dock{end1}, then click {b2}Add{end2}. Open the game from your Dock.": [
+    "download/mac/index.html"
+  ],
+  "Choose {b1}Install{end1} to open {b2}Billionaire Kart{end2} in Chrome. This won’t add a tile to your Steam Library.": [
+    "download/steam/index.html"
+  ],
+  "Choose {b1}Install{end1}.": [
+    "download/windows/index.html"
+  ],
+  "Choose {b1}More (⋮) → Cast, save, and share → Install page as app…{end1} then click {b2}Install{end2} to open the game.": [
+    "download/mac/index.html"
+  ],
+  "Choose {b1}Pair another phone as a controller{end1} if asked.": [
+    "download/tv/guide.js"
+  ],
+  "Choose {b1}Return to Gaming Mode{end1}. Find the game in {b2}Library → Non-Steam{end2} and select {b3}Play{end3}.": [
+    "download/steam/index.html"
   ],
   "Choose {racer}": [
     "src/pad/page.js"
+  ],
+  "Chrome": [
+    "download/mac/index.html",
+    "download/android/guide.js",
+    "download/mac/mac.js"
+  ],
+  "Chrome casting help ↗": [
+    "download/tv/guide.js"
+  ],
+  "Chrome installation help": [
+    "download/linux/index.html"
+  ],
+  "Chromium menu on Linux": [
+    "download/steam/index.html"
+  ],
+  "Chromium on Linux": [
+    "download/linux/index.html"
   ],
   "Circles first place twice, then dives. A funding boost at the last instant can beat the suit.": [
     "support/index.html"
@@ -1154,8 +1387,26 @@
   "Cleared": [
     "tracks/international-waters/index.html"
   ],
-  "Click {b1}Get{end1}, then {b2}Install{end2}. Confirm the download in the App Store if asked. Click {b3}Open{end3} to race.": [
-    "download/mac/ (independent)"
+  "Click {b1}Control Center{end1} at the top right of the menu bar.": [
+    "download/tv/guide.js"
+  ],
+  "Click {b1}Get{end1}, then {b2}Install{end2}. Click {b3}Open{end3} to play.": [
+    "download/mac/mac-store.js"
+  ],
+  "Click {b1}Install{end1}. Open {b2}Billionaire Kart{end2} in your applications menu.": [
+    "download/linux/index.html"
+  ],
+  "Click {b1}Screen Mirroring{end1} and choose your TV.": [
+    "download/tv/guide.js"
+  ],
+  "Click {code1} at the top right. Choose {b2}Cast, save, and share → Install page as app…{end2}": [
+    "download/windows/index.html"
+  ],
+  "Click {code1} at the top right. Choose {b2}Cast, save, and share{end2}, then {b3}Install page as app…{end3}": [
+    "download/linux/index.html"
+  ],
+  "Click {code1} at the top right. Choose {b2}More tools → Apps → Install this site as an app{end2}.": [
+    "download/windows/index.html"
   ],
   "Climb in two moves": [
     "tracks/davos/index.html",
@@ -1171,8 +1422,17 @@
   "Close QR code": [
     "src/site/mobile-qr.js"
   ],
+  "Close TV setup": [
+    "download/tv/guide.js"
+  ],
+  "Close example": [
+    "download/windows/index.html"
+  ],
+  "Close install guide": [
+    "download/linux/index.html"
+  ],
   "Close installation instructions": [
-    "download/mac/ (independent)"
+    "download/mac/index.html"
   ],
   "Closed captions · 03:18:05": [
     "tracks/capitol-hill/index.html"
@@ -1228,11 +1488,23 @@
     "tracks/crypto-cove/index.html",
     "tracks/pit-wall.txt"
   ],
+  "Coming soon to the {strong1}App Store{end1}.": [
+    "download/ios/index.html"
+  ],
+  "Coming soon to the {strong1}Mac App Store{end1}.": [
+    "download/mac/index.html"
+  ],
+  "Coming soon to the {strong1}Microsoft Store{end1}.": [
+    "download/windows/index.html"
+  ],
   "Company directory / 1 active user": [
     "tracks/wework-memorial/index.html"
   ],
   "Compare karts": [
     "tracks/apple-park/index.html"
+  ],
+  "Computer": [
+    "download/tv/guide.js"
   ],
   "Confidential. Please go viral.": [
     "tracks/silicon-valley/index.html"
@@ -1252,17 +1524,36 @@
   "Congress passes something": [
     "tracks/capitol-hill/index.html"
   ],
+  "Connect each gamepad to the {b1}device running the game{end1}.": [
+    "download/tv/guide.js"
+  ],
   "Connect it to your device, then press a button with the game open. Once the game spots it, {b1}Controller{end1} appears in {a2}Options{end2}. Change buttons there, or pick {b3}Keyboard{end3} to change keys.": [
     "support/index.html"
+  ],
+  "Connect wirelessly": [
+    "download/tv/guide.js"
   ],
   "Connect your Mac and TV to the same Wi-Fi. Click {b1}Control Center{end1} in the menu bar, then {b2}Screen Mirroring{end2}. Choose your Apple TV or AirPlay-compatible TV. Enter the code on your Mac if asked.": [
     "support/index.html"
   ],
+  "Connect your TV with AirPlay or HDMI.": [
+    "download/tv/guide.js"
+  ],
+  "Connect your computer to the TV with an {b1}HDMI cable{end1}.": [
+    "download/tv/guide.js"
+  ],
   "Connect your iPhone or iPad and your Apple TV or AirPlay-compatible smart TV to the same Wi-Fi.": [
     "support/index.html"
   ],
+  "Connect your phone or tablet to the TV with an {b1}HDMI cable{end1}.": [
+    "download/tv/guide.js"
+  ],
   "Connect your screen": [
+    "home.html",
     "tools/home-downloads.mjs"
+  ],
+  "Connect your {device1} to the TV with an {b2}HDMI cable{end2}.": [
+    "download/tv/guide.js"
   ],
   "Connecting…": [
     "pad/index.html",
@@ -1276,6 +1567,12 @@
   ],
   "Contact us": [
     "support/index.html"
+  ],
+  "Continue": [
+    "download/android/index.html"
+  ],
+  "Continue on Android’s one-time installation prompt": [
+    "download/android/guide.js"
   ],
   "Controller code": [
     "src/pad/page.js"
@@ -1458,6 +1755,9 @@
   "Davos Circuit →": [
     "quiz/murdoch/index.html"
   ],
+  "Debian-based Linux": [
+    "download/linux/index.html"
+  ],
   "Decacorn": [
     "src/content/valuation.js"
   ],
@@ -1508,6 +1808,12 @@
   "Desktop.exe": [
     "tools/course-posters.mjs"
   ],
+  "Device": [
+    "download/ios/index.html"
+  ],
+  "Different message? App blocked": [
+    "download/android/index.html"
+  ],
   "Dig": [
     "tracks/boring-tunnel/index.html"
   ],
@@ -1533,6 +1839,9 @@
   "Do you own any of these yachts? · International Waters": [
     "tracks/international-waters/index.html"
   ],
+  "Documents": [
+    "download/android/index.html"
+  ],
   "Does this apply to contractors?": [
     "tracks/wework-memorial/index.html"
   ],
@@ -1540,47 +1849,91 @@
     "tracks/davos/index.html"
   ],
   "Done": [
-    "src/pad/page.js"
+    "src/pad/page.js",
+    "download/android/guide.js"
   ],
   "Don’t be evil. Do be first.": [
     "home.html"
   ],
+  "Don’t run": [
+    "download/windows/more-info.svg",
+    "download/windows/run-anyway.svg"
+  ],
   "Down": [
     "src/pad/page.js"
   ],
-  "Download DMG": [
-    "download/mac/ (independent)"
+  "Download APK": [
+    "download/android/index.html"
+  ],
+  "Download APK · {size1} MB": [
+    "download/android/index.html"
+  ],
+  "Download ARM64": [
+    "download/windows/index.html"
+  ],
+  "Download Billionaire Kart for Windows, play in your browser, or install the web app.": [
+    "download/windows/index.html"
+  ],
+  "Download EXE": [
+    "download/windows/index.html"
+  ],
+  "Download Linux app": [
+    "download/steam/index.html"
+  ],
+  "Download Universal": [
+    "download/windows/index.html"
   ],
   "Download a souvenir of the lake. Select “landscape” if your printer asks what it used to be.": [
     "tracks/datacenter-dash/index.html"
   ],
   "Download for Linux": [
-    "src/site/stores.js"
+    "src/site/stores.js",
+    "download/steam/index.html"
   ],
   "Download for Mac": [
-    "download/mac/ (independent)"
+    "download/mac/index.html"
   ],
   "Download for Windows": [
-    "src/site/stores.js"
+    "src/site/stores.js",
+    "download/windows/index.html"
   ],
   "Download for other platforms": [
     "src/site/home.js"
   ],
+  "Download for your processor.": [
+    "download/linux/index.html"
+  ],
   "Download for {device}": [
     "src/site/home.js"
   ],
-  "Download the disk image. If Safari asks to allow downloads from {b1}billionaire-kart.okgodoit.com{end1}, click {b2}Allow{end2}.": [
-    "download/mac/ (independent)"
+  "Download installer": [
+    "download/linux/index.html"
   ],
   "Download the front-page souvenir ↑": [
     "tracks/international-waters/index.html"
+  ],
+  "Download the game": [
+    "download/android/index.html"
+  ],
+  "Download the game.": [
+    "download/mac/index.html"
+  ],
+  "Download the installer. Open Terminal in your Downloads folder and run {code1}. Confirm the installation, then open {b2}Billionaire Kart{end2} from your applications menu.": [
+    "download/linux/index.html"
+  ],
+  "Download x64": [
+    "download/windows/index.html"
   ],
   "Download your summit poster. Please return the town on your way out.": [
     "tracks/davos/index.html"
   ],
   "Downloads": [
     "home.html",
-    "tools/home-downloads.mjs"
+    "tools/home-downloads.mjs",
+    "download/android/index.html"
+  ],
+  "Drag {b1}Billionaire Kart{end1} to {b2}Applications{end2}. When the copy finishes, eject the disk.": [
+    "download/mac/index.html"
   ],
   "Drift through the corners for a boost, then throw whatever you find. Fourteen items, most of them legal.": [
     "home.html"
@@ -1637,8 +1990,15 @@
   "EXCLSV": [
     "quiz/murdoch/index.html"
   ],
+  "EXE or web app": [
+    "home.html",
+    "tools/home-downloads.mjs"
+  ],
   "EXPRESS OPEN": [
     "tracks/business.js"
+  ],
+  "Each app saves separately. To continue a cup, reopen the app or browser where you started it.": [
+    "download/mac/index.html"
   ],
   "Each coin raises your top speed, up to ten coins. See a line of them on the inside of a turn? That’s a good reason to hug the corner.": [
     "support/index.html"
@@ -1664,7 +2024,13 @@
   ],
   "Eight egos. One trophy.": [
     "home.html",
-    "download/mac/ (independent)"
+    "download/android/index.html",
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html"
   ],
   "Eight in a race": [
     "home.html"
@@ -1695,8 +2061,14 @@
   "Employee of the month! Finance has suspended your account.": [
     "tracks/guides.js"
   ],
+  "Enlarge More info example": [
+    "download/windows/index.html"
+  ],
   "Enlarge QR code": [
     "src/site/mobile-qr.js"
+  ],
+  "Enlarge Run anyway example": [
+    "download/windows/index.html"
   ],
   "Enter a new code": [
     "src/pad/page.js"
@@ -1710,8 +2082,17 @@
   "Event flyer": [
     "tracks/wework-memorial/index.html"
   ],
+  "Everyone needs internet.": [
+    "download/tv/guide.js"
+  ],
   "Everyone who called you “fam”": [
     "tracks/crypto-cove/index.html"
+  ],
+  "Example 1 · More info": [
+    "download/windows/windows.js"
+  ],
+  "Example 2 · Run anyway": [
+    "download/windows/windows.js"
   ],
   "Excellent catch. You’ll need to bring the kart. Can you carry it?": [
     "tracks/singularity-speedway/index.html"
@@ -1737,14 +2118,14 @@
   "Explore": [
     "home.html"
   ],
-  "Explore the tracks": [
-    "download/mac/ (independent)"
-  ],
   "Express": [
     "tools/course-posters.mjs"
   ],
   "Express • Final lap": [
     "tracks/boring-tunnel/index.html"
+  ],
+  "Extract the entire {code1} file.": [
+    "download/linux/index.html"
   ],
   "FAILURE ANALYSIS": [
     "tracks/singularity-speedway/model-card.txt"
@@ -1782,6 +2163,19 @@
   "Field excursion / 15.00": [
     "tracks/davos/index.html"
   ],
+  "File Manager": [
+    "download/android/guide.js"
+  ],
+  "File and signing details": [
+    "download/android/index.html"
+  ],
+  "Files": [
+    "download/android/index.html",
+    "download/android/guide.js"
+  ],
+  "Files or My Files": [
+    "download/android/guide.js"
+  ],
   "Final lap. The cement has set. You’ll be home before the feasibility study.": [
     "tracks/business.js"
   ],
@@ -1797,8 +2191,14 @@
   "Find a race": [
     "home.html"
   ],
+  "Find it in Control Center ↗": [
+    "download/tv/guide.js"
+  ],
   "Find shortcuts, watch gameplay, and race all 13 Billionaire Kart tracks. Includes the official customs declaration for the yacht you definitely don’t own.": [
     "tracks/index.html"
+  ],
+  "Find the app that opened the file.": [
+    "download/android/guide.js"
   ],
   "Find the red stairs down": [
     "tracks/wework-memorial/index.html",
@@ -1806,6 +2206,9 @@
   ],
   "Find three coins. Try not to reboot the meadow.": [
     "tracks/bliss-hills/index.html"
+  ],
+  "Find your Android version": [
+    "download/android/index.html"
   ],
   "Finds the road": [
     "tracks/singularity-speedway/model-card.txt"
@@ -1886,11 +2289,17 @@
   "Footage released under duress": [
     "tracks/capitol-hill/index.html"
   ],
+  "For a cable in HDMI 1, choose {b1}HDMI 1{end1}.": [
+    "download/tv/guide.js"
+  ],
   "For a few seconds, each tap gives you another speed boost.": [
     "home.html"
   ],
   "For a gentle first lap, pick {b1}50cc{end1} and {b2}KartGPT Mini{end2}. Hit {b3}Choose a track{end3} and pick one that looks fun!": [
     "support/index.html"
+  ],
+  "For an installed app on Mac or Windows, choose {b1}Sources → Cast screen{end1}. For a game in Chrome, use {b2}Cast tab{end2}.": [
+    "download/tv/guide.js"
   ],
   "For friends, open {b1}Players{end1}, pick your player card, and choose {b2}Change name{end2}. For public races, go to {a3}Online{end3}, choose {b4}Change name{end4}, pick a name or try {b5}Shuffle{end5}, and hit {b6}Save{end6}.": [
     "support/index.html"
@@ -1900,6 +2309,9 @@
   ],
   "For sale by founder": [
     "tracks/mars-colony/index.html"
+  ],
+  "For the {b1}Billionaire Kart{end1} installer, choose {b2}Run anyway{end2} if it’s offered.": [
+    "download/windows/index.html"
   ],
   "Form": [
     "tracks/davos/index.html"
@@ -1944,6 +2356,9 @@
   "Four wheels": [
     "tracks/apple-park/index.html"
   ],
+  "Free in your browser. No download required.": [
+    "download/android/index.html"
+  ],
   "Free, in your browser": [
     "home.html"
   ],
@@ -1968,11 +2383,17 @@
   "Front door": [
     "tracks/mars-colony/index.html"
   ],
+  "Full-size Chromium menu on Linux": [
+    "download/steam/index.html"
+  ],
   "Funding secured. Also, this is a rocket now.": [
     "home.html"
   ],
   "GP": [
     "tracks/boring-tunnel/index.html"
+  ],
+  "Galaxy S7 manual (PDF)": [
+    "download/android/guide.js"
   ],
   "Gallery · Pick a side": [
     "tracks/apple-park/index.html",
@@ -1987,11 +2408,12 @@
   "Game trouble": [
     "support/index.html"
   ],
-  "Gaming Mode shortcut": [
-    "tools/home-downloads.mjs"
+  "Gamepads": [
+    "download/tv/guide.js"
   ],
   "Get TestFlight": [
-    "download/mac/ (independent)"
+    "download/ios/index.html",
+    "download/mac/mac-store.js"
   ],
   "Get it on Google Play": [
     "src/site/stores.js"
@@ -2007,6 +2429,9 @@
   ],
   "Get there eventually.": [
     "tracks/boring-tunnel/index.html"
+  ],
+  "Get updates through APT": [
+    "download/linux/index.html"
   ],
   "Getting around": [
     "tracks/wework-memorial/index.html"
@@ -2049,8 +2474,26 @@
   "Good. Now it can move and stay still.": [
     "tracks/special.js"
   ],
+  "Google Cast": [
+    "download/tv/guide.js"
+  ],
+  "Google Chrome": [
+    "download/windows/index.html"
+  ],
+  "Google Home casting help ↗": [
+    "download/tv/guide.js"
+  ],
   "Google Play": [
     "src/site/stores.js"
+  ],
+  "Google’s Pixel guide": [
+    "download/android/guide.js"
+  ],
+  "Google’s step-by-step guide": [
+    "download/android/index.html"
+  ],
+  "Google’s web app guide": [
+    "download/steam/index.html"
   ],
   "Got a screenshot of the code? Tap {b1}Use photo{end1} if you see it. To turn the camera back on, tap {b2}Open Settings{end2} if it appears, allow camera access, and come back to scan.": [
     "support/index.html"
@@ -2085,6 +2528,9 @@
   ],
   "Guest founder": [
     "tracks/wework-memorial/index.html"
+  ],
+  "Have each friend scan the code on the TV.": [
+    "download/tv/guide.js"
   ],
   "Have everyone update the app or reload the game in their browser. Still stuck? Try opening the same invite link in your browsers.": [
     "support/index.html"
@@ -2203,9 +2649,6 @@
   "How do I stop playing on the TV?": [
     "support/index.html"
   ],
-  "How do I update?": [
-    "download/mac/ (independent)"
-  ],
   "How do I use AirPlay from my iPhone or iPad?": [
     "support/index.html"
   ],
@@ -2256,6 +2699,15 @@
   "How to race Davos": [
     "tracks/davos/index.html"
   ],
+  "How will friends join?": [
+    "download/tv/guide.js"
+  ],
+  "Huawei support": [
+    "download/android/guide.js"
+  ],
+  "Huawei’s illustrated steps": [
+    "download/android/guide.js"
+  ],
   "Hype Cycle": [
     "home.html",
     "support/index.html"
@@ -2274,6 +2726,9 @@
   ],
   "I brake for donors.": [
     "tracks/index.html"
+  ],
+  "I can’t find the switch": [
+    "download/android/index.html"
   ],
   "I can’t scan the QR code. Can I type it?": [
     "support/index.html"
@@ -2416,6 +2871,9 @@
   "I own the island, the database, and now the news.": [
     "home.html"
   ],
+  "I see “App blocked”": [
+    "download/android/index.html"
+  ],
   "I solved Go. This is a roundabout.": [
     "home.html"
   ],
@@ -2443,11 +2901,41 @@
   "Idea Guy": [
     "src/content/valuation.js"
   ],
-  "If macOS asks whether to open an app downloaded from the internet, check the name and download site above, then click {b1}Open{end1}.": [
-    "download/mac/ (independent)"
+  "If Edge says the file isn’t commonly downloaded, choose {b1}… → Keep{end1}, then {b2}Show more → Keep anyway{end2} if asked.": [
+    "download/windows/index.html"
   ],
-  "If macOS can’t verify the developer, reports damage or malware, or the file or publisher looks wrong, leave the app closed and {a1}contact support{end1}.": [
-    "download/mac/ (independent)"
+  "If Ubuntu can’t start the folder, choose {b1}All install options → Debian-based Linux{end1}.": [
+    "download/linux/index.html"
+  ],
+  "If it’s hidden, tap {b1}Advanced{end1} first.": [
+    "download/android/guide.js"
+  ],
+  "If the TV shows a code, enter it on your Mac.": [
+    "download/tv/guide.js"
+  ],
+  "If the TV shows a code, enter it on your {device1}.": [
+    "download/tv/guide.js"
+  ],
+  "If you see a second desktop, drag the game window onto the TV.": [
+    "download/tv/guide.js"
+  ],
+  "If you see an iPad desktop, choose {b1}Move to Display{end1} in the window menu to play with a gamepad.": [
+    "download/tv/guide.js"
+  ],
+  "If you see {b1}Cast one app{end1}, choose Billionaire Kart or the browser running the game.": [
+    "download/tv/guide.js"
+  ],
+  "If you switched {b1}Auto Blocker{end1} off, open {b2}Settings{end2}, tap {b3}Security and privacy{end3}, and turn it back on.": [
+    "download/android/index.html"
+  ],
+  "If you turned {b1}Auto Blocker{end1} off, turn it back on after installing.": [
+    "download/android/index.html"
+  ],
+  "If your account uses {a1}Advanced Protection{end1}, it may require a Play Store install.": [
+    "download/android/index.html"
+  ],
+  "If your browser asks, tap {b1}Download{end1}. When it finishes, tap {b2}Open{end2}.": [
+    "download/android/index.html"
   ],
   "If your friend started solo, you can see their lap and choose {b1}Change racer{end1} while you wait. They can pause, open {b2}Players{end2}, and choose {b3}Continue{end3} to restart with everyone or have you join the next race.": [
     "support/index.html"
@@ -2455,15 +2943,21 @@
   "If your iPhone or iPad shows only controls, tap {b1}Play here{end1} to bring the game back. The TV may still mirror your screen.": [
     "support/index.html"
   ],
-  "If your organization restricts installs, ask your administrator. Keep your security settings on. {a1}See Apple’s guide to alerts{end1}.": [
-    "download/mac/ (independent)"
+  "If {b1}Auto Blocker{end1} is on, switch it off for this install.": [
+    "download/android/index.html"
   ],
   "Ignore the sign": [
     "tracks/singularity-speedway/index.html",
     "tracks/pit-wall.txt"
   ],
-  "In TestFlight, select {b1}Billionaire Kart{end1}. Click {b2}Accept{end2} if shown, then {b3}Install{end3}. Returning testers can click {b4}Update{end4}. Click {b5}Open{end5} to race.": [
-    "download/mac/ (independent)"
+  "In Chrome, click {b1}More{end1} at the top right.": [
+    "download/tv/guide.js"
+  ],
+  "In Chrome, {a1}open the game{end1} and select the star to bookmark {b2}Billionaire Kart{end2}.": [
+    "download/steam/index.html"
+  ],
+  "In TestFlight, click {b1}Accept{end1} if asked. Click {b2}Install{end2} or {b3}Update{end3} next to {b4}Billionaire Kart{end4}, then {b5}Open{end5} to play.": [
+    "download/mac/mac-store.js"
   ],
   "In a solo race, double-tap the track on your touch screen or press {b1}Enter{end1} on a keyboard. In an online race, everyone watches together so you all start at the same time.": [
     "support/index.html"
@@ -2471,8 +2965,8 @@
   "In multiplayer, open the invite to watch live. You’ll get a kart at the finish if there’s room. To sit one out, choose {b1}Watch only{end1} in {b2}Players{end2}. If friends are using your screen, they’ll need to switch first.": [
     "support/index.html"
   ],
-  "In the game tab, follow the steps for your browser.": [
-    "download/mac/ (independent)"
+  "In the app": [
+    "download/tv/guide.js"
   ],
   "In the iPhone or iPad app, {b1}With friends{end1} moves the game to the TV and opens {b2}Add players{end2} for a Quick Race.": [
     "support/index.html"
@@ -2489,11 +2983,29 @@
   "In {a1}Options{end1}, switch sides with {b2}Gas pedal{end2}, try {b3}Tilt to steer{end3}, or give your thumb a break with {b4}Automatic accelerate{end4}.": [
     "support/index.html"
   ],
-  "In {b1}Finder → Downloads{end1}, double-click {filename}. Drag {b2}Billionaire Kart Direct{end2} onto {b3}Applications{end3}.": [
-    "download/mac/ (independent)"
+  "In {b1}App info{end1}, tap {b2}Permissions{end2}.": [
+    "download/android/guide.js"
+  ],
+  "In {b1}Downloads{end1}, open the archive and choose {b2}Extract{end2}. Save the whole {b3}Billionaire Kart{end3} folder in {b4}Home{end4}.": [
+    "download/steam/index.html"
+  ],
+  "In {b1}Finder → Applications{end1}, double-click {b2}Billionaire Kart{end2}. If asked to confirm, click {b3}Open{end3}.": [
+    "download/mac/index.html"
+  ],
+  "In {b1}Finder → Downloads{end1}, open the disk image.": [
+    "download/mac/index.html"
+  ],
+  "In {b1}Google Home → Devices{end1}, press and hold your TV’s tile.": [
+    "download/tv/guide.js"
+  ],
+  "In {b1}Options{end1}, tap {b2}Play on TV{end2} under {b3}Display{end3}.": [
+    "download/tv/guide.js"
   ],
   "In {b1}Players{end1}, choose {b2}Change screen{end2}. Pick the display you want, or choose {b3}This device{end3} to bring the race back to your phone. Joining by link or four-letter code starts you on your own screen.": [
     "support/index.html"
+  ],
+  "In {b1}Quick Race{end1} or {b2}Grand Prix{end2}, choose {b3}Add players{end3}.": [
+    "download/tv/guide.js"
   ],
   "Incident report · Braking team": [
     "tracks/silicon-valley/index.html"
@@ -2509,25 +3021,71 @@
   "Inspection report": [
     "tracks/datacenter-dash/index.html"
   ],
+  "Install": [
+    "download/linux/install.js"
+  ],
+  "Install Billionaire Kart": [
+    "download/android/guide.js"
+  ],
+  "Install a Debian package": [
+    "download/linux/index.html"
+  ],
+  "Install and open": [
+    "download/android/index.html"
+  ],
+  "Install in Desktop Mode": [
+    "download/steam/index.html"
+  ],
+  "Install on Android": [
+    "download/android/index.html"
+  ],
+  "Install on Linux": [
+    "home.html",
+    "tools/home-downloads.mjs",
+    "download/linux/index.html"
+  ],
   "Install on macOS {version} or later": [
-    "download/mac/ (independent)"
+    "download/mac/mac-store.js"
   ],
   "Install on your Mac": [
-    "download/mac/ (independent)"
+    "download/mac/index.html",
+    "download/mac/mac.js"
   ],
   "Install on {device}": [
     "src/site/home.js"
   ],
   "Install the web app": [
+    "home.html",
     "tools/home-downloads.mjs",
-    "download/mac/ (independent)"
+    "download/windows/index.html",
+    "download/mac/mac.js"
   ],
   "Install web app": [
     "src/site/home.js",
-    "download/mac/ (independent)"
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/windows/index.html"
+  ],
+  "Install with Chrome": [
+    "download/linux/index.html"
+  ],
+  "Install with TestFlight": [
+    "download/ios/index.html"
+  ],
+  "Installation files": [
+    "download/android/index.html"
   ],
   "Installation options": [
+    "home.html",
     "tools/home-downloads.mjs"
+  ],
+  "Installation steps": [
+    "download/android/index.html"
+  ],
+  "Intel or AMD": [
+    "download/linux/index.html",
+    "download/windows/index.html"
   ],
   "International Waters": [
     "home.html",
@@ -2584,6 +3142,9 @@
   "It looks like you’re trying to leave work.": [
     "tracks/bliss-hills/index.html"
   ],
+  "It may say {b1}Special access{end1}.": [
+    "download/android/guide.js"
+  ],
   "It said that was an excellent question.": [
     "tracks/singularity-speedway/model-card.txt"
   ],
@@ -2637,8 +3198,11 @@
   "Jobs created": [
     "tracks/datacenter-dash/index.html"
   ],
+  "Join Billionaire Kart": [
+    "download/ios/index.html"
+  ],
   "Join TestFlight": [
-    "download/mac/ (independent)"
+    "download/mac/mac.js"
   ],
   "Join again": [
     "src/pad/page.js"
@@ -2692,6 +3256,11 @@
   "KartBench · Billionaire Kart": [
     "tracks/kartbench/index.html"
   ],
+  "Karts racing through the Mars Colony circuit": [
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html"
+  ],
   "Karts.": [
     "tracks/special.js"
   ],
@@ -2704,6 +3273,9 @@
   ],
   "Keep it behind your kart to block a shot, or drop it as a trap.": [
     "support/index.html"
+  ],
+  "Keep the game open on the first device.": [
+    "download/tv/guide.js"
   ],
   "Keep this part": [
     "tracks/datacenter-dash/index.html"
@@ -2757,6 +3329,9 @@
   "Launch from the pad": [
     "tracks/mars-colony/index.html",
     "tracks/pit-wall.txt"
+  ],
+  "Launch the game on your computer.": [
+    "download/tv/guide.js"
   ],
   "Launchpad neighbor • Basic plan": [
     "tracks/mars-colony/index.html"
@@ -2834,7 +3409,8 @@
   "Linux": [
     "home.html",
     "src/site/stores.js",
-    "tools/home-downloads.mjs"
+    "tools/home-downloads.mjs",
+    "download/tv/guide.js"
   ],
   "Listing photos show the property after terraforming.": [
     "tracks/mars-colony/index.html"
@@ -2846,7 +3422,8 @@
     "support/index.html"
   ],
   "Local": [
-    "tracks/boring-tunnel/index.html"
+    "tracks/boring-tunnel/index.html",
+    "download/tv/guide.js"
   ],
   "Local man owns no boats.{br1}{em2}All three are his.{end2}": [
     "tracks/international-waters/index.html"
@@ -2859,6 +3436,9 @@
   ],
   "Location": [
     "tracks/mars-colony/index.html"
+  ],
+  "Lock screen and security": [
+    "download/android/guide.js"
   ],
   "Look for {a1}Continue cup{end1} on the main menu on the same device. You’ve got a week to come back. If you left mid-race, you’ll start that race again.": [
     "support/index.html"
@@ -2909,17 +3489,19 @@
   "Mac": [
     "home.html",
     "src/site/stores.js",
-    "tools/home-downloads.mjs"
+    "tools/home-downloads.mjs",
+    "download/mac/index.html",
+    "download/tv/guide.js"
   ],
   "Mac App Store": [
     "src/site/stores.js",
-    "download/mac/ (independent)"
+    "download/mac/mac-store.js"
   ],
   "Mac beta · macOS {version} or later": [
-    "download/mac/ (independent)"
+    "download/mac/mac-store.js"
   ],
-  "Mac download · macOS 13 or later · Apple silicon and Intel": [
-    "download/mac/ (independent)"
+  "Mac or PC": [
+    "download/tv/guide.js"
   ],
   "Made by {a1}Roger Pincombe{end1}": [
     "home.html"
@@ -3003,14 +3585,29 @@
   "Merch tent": [
     "tracks/burning-circuit/index.html"
   ],
+  "Microsoft Edge": [
+    "download/windows/index.html"
+  ],
   "Mind the funding gap.": [
     "tracks/boring-tunnel/index.html"
   ],
   "Mines": [
     "tracks/bliss-hills/index.html"
   ],
+  "Missed it? Open {app1} and tap {b2}Downloads{end2}.": [
+    "download/android/index.html"
+  ],
+  "Missed it? Open {b1}File Manager{end1}, tap the magnifying glass, then {b2}APKs{end2}.": [
+    "download/android/index.html"
+  ],
+  "Missed it? Open {b1}Files{end1} and tap {b2}Downloads{end2}. If you see {b3}Documents{end3}, tap the three lines at the top left first.": [
+    "download/android/index.html"
+  ],
   "Missing an O": [
     "tracks/wework-memorial/index.html"
+  ],
+  "Missing this choice? ↗": [
+    "download/tv/guide.js"
   ],
   "Moat": [
     "tracks/silicon-valley/index.html"
@@ -3022,7 +3619,17 @@
     "tracks/business.js"
   ],
   "More": [
-    "home.html"
+    "home.html",
+    "download/windows/index.html"
+  ],
+  "More info": [
+    "download/windows/more-info.svg"
+  ],
+  "More info below the Windows message": [
+    "download/windows/index.html"
+  ],
+  "More settings": [
+    "download/android/guide.js"
   ],
   "More tracks on the way": [
     "home.html"
@@ -3074,6 +3681,9 @@
   ],
   "My AI swore there was a bridge.": [
     "tracks/index.html"
+  ],
+  "My Files": [
+    "download/android/guide.js"
   ],
   "My Kart": [
     "tracks/bliss-hills/index.html"
@@ -3129,6 +3739,15 @@
   "Next departure": [
     "tracks/boring-tunnel/index.html"
   ],
+  "Next example →": [
+    "download/windows/windows.js"
+  ],
+  "Next time, open {b1}Library → Non-Steam → Google Chrome → Play{end1}, then {b2}⋮ → Bookmarks and lists → Billionaire Kart{end2}.": [
+    "download/steam/index.html"
+  ],
+  "Next time, open {b1}Start{end1} and choose {b2}Billionaire Kart{end2}.": [
+    "download/windows/index.html"
+  ],
   "Next track": [
     "tracks/apple-park/index.html",
     "tracks/bliss-hills/index.html",
@@ -3147,12 +3766,25 @@
   "Next week": [
     "tracks/business.js"
   ],
+  "Next · Install →": [
+    "download/android/guide.js"
+  ],
+  "Next · Permission →": [
+    "download/android/index.html",
+    "download/android/guide.js"
+  ],
   "No": [
     "tracks/davos/index.html"
   ],
   "No boost handy? Stay right. The little ramp drops you onto a speed pad for the long left turn.": [
     "tracks/bliss-hills/index.html",
     "tracks/pit-wall.txt"
+  ],
+  "No button? First-time setup takes {b1}24 hours{end1} and applies to your whole phone.": [
+    "download/android/index.html"
+  ],
+  "No game icon? Open the game in Chrome and select the star in the address bar to save a bookmark.": [
+    "download/steam/index.html"
   ],
   "No jurisdiction. No speed limit. Jump three yachts before the IRS can prove you own one.": [
     "home.html",
@@ -3163,6 +3795,9 @@
   ],
   "No open spots": [
     "src/pad/page.js"
+  ],
+  "No results? Try {b1}Installation sources{end1} or {b2}Install apps from external sources{end2}.": [
+    "download/android/guide.js"
   ],
   "No tip": [
     "tracks/burning-circuit/index.html"
@@ -3187,6 +3822,9 @@
   ],
   "Nobody races better than me. Everybody says so.": [
     "home.html"
+  ],
+  "Not sure": [
+    "download/android/index.html"
   ],
   "Now let’s try a road it hasn’t seen before.": [
     "tracks/kartbench/bench.js"
@@ -3233,6 +3871,12 @@
   "Older apps may require a gamepad for separate screens. In a browser, keep mirroring or {a1}pair another phone{end1}.": [
     "support/index.html"
   ],
+  "On Apple’s page, click {b1}View in TestFlight{end1} under {b2}View Billionaire Kart Beta{end2}.": [
+    "download/mac/mac-store.js"
+  ],
+  "On a computer? Move the file to {b1}Downloads{end1} on your phone.": [
+    "download/android/index.html"
+  ],
   "On a phone, open {b1}Advanced steering{end1} in Options. Try {b2}Smooth{end2} for gentler drifts or {b3}No drift{end3} to hold a tight turn without sliding.": [
     "support/index.html"
   ],
@@ -3252,21 +3896,24 @@
   "On the climb, look for the luxury shipping containers. Yours used to hold 4,000 of the scooters from slide one.": [
     "tracks/silicon-valley/index.html"
   ],
-  "On the same Mac, open the beta page and click {b1}View in TestFlight{end1}. If your browser asks, let {b2}testflight.apple.com{end2} open {b3}TestFlight{end3}.": [
-    "download/mac/ (independent)"
-  ],
   "On the way back from the floating settlement, stay in the middle of the quay. The boost pad lines you up for the first jump onto Sovereign Immunity.": [
     "tracks/international-waters/index.html",
     "tracks/pit-wall.txt"
   ],
-  "On your Mac, open the game in a new tab in Safari or Chrome. Keep this guide open.": [
-    "download/mac/ (independent)"
+  "On the {b1}Unverified developer{end1} screen, tap {b2}Install anyway{end2} if it’s there, then {b3}Open{end3}.": [
+    "download/android/index.html"
   ],
   "On your way to the next panel": [
     "tracks/davos/index.html"
   ],
-  "Once the copy finishes, eject the disk. In {b1}Finder → Applications{end1}, double-click {b2}Billionaire Kart Direct{end2}.": [
-    "download/mac/ (independent)"
+  "On your {b1}Android device{end1}, use the app or your browser.": [
+    "download/tv/guide.js"
+  ],
+  "On your {b1}Mac{end1}, use the app or your browser.": [
+    "download/tv/guide.js"
+  ],
+  "On your {device1}, use the app or your browser.": [
+    "download/tv/guide.js"
   ],
   "Once the leader starts the final lap, the barricade opens. Cut left across the steps inside hairpin two instead of following the whole bend.": [
     "tracks/capitol-hill/index.html",
@@ -3343,20 +3990,44 @@
   "One wild outfit": [
     "tracks/burning-circuit/index.html"
   ],
+  "OnePlus manual (PDF)": [
+    "download/android/guide.js"
+  ],
+  "Online": [
+    "download/tv/guide.js"
+  ],
   "Oops! We’re in different rooms.": [
     "support/index.html"
   ],
   "Oops. Drop it behind you and whoever drives through it spins out. Blame an intern.": [
     "support/index.html"
   ],
+  "Open Billionaire Kart": [
+    "download/android/guide.js"
+  ],
+  "Open Settings and search for “Android version”.": [
+    "download/android/guide.js"
+  ],
+  "Open Settings and tap About phone.": [
+    "download/android/guide.js"
+  ],
+  "Open Settings, tap About phone, then tap Software information.": [
+    "download/android/guide.js"
+  ],
+  "Open Settings, tap About phone, then tap Software information. Look for Android version.": [
+    "download/android/guide.js"
+  ],
+  "Open Terminal in the extracted {b1}Billionaire Kart{end1} folder and run {code2}.": [
+    "download/linux/index.html"
+  ],
   "Open a ticket": [
     "tracks/guides.js"
   ],
-  "Open beta page": [
-    "download/mac/ (independent)"
+  "Open beta invitation": [
+    "download/mac/mac-store.js"
   ],
   "Open game": [
-    "download/mac/ (independent)"
+    "download/mac/index.html"
   ],
   "Open house": [
     "tracks/mars-colony/index.html",
@@ -3370,6 +4041,40 @@
   ],
   "Open living": [
     "tracks/mars-colony/index.html"
+  ],
+  "Open that folder. Right-click {code1} and choose {b2}Add to Steam{end2}.": [
+    "download/steam/index.html"
+  ],
+  "Open the game": [
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/steam/index.html",
+    "download/windows/index.html",
+    "download/tv/guide.js"
+  ],
+  "Open the game in {b1}Google Chrome{end1} on Linux.": [
+    "download/linux/index.html"
+  ],
+  "Open the game in {b1}Safari{end1}.": [
+    "download/ios/index.html"
+  ],
+  "Open the game in {browser1}.": [
+    "download/mac/index.html"
+  ],
+  "Open the game in {browser1}{browser2}.": [
+    "download/windows/index.html"
+  ],
+  "Open the invitation on this device. Tap {b1}View in TestFlight{end1}, then {b2}Open{end2} if asked.": [
+    "download/ios/index.html"
+  ],
+  "Open the invitation on your Mac. It may take you straight to {b1}TestFlight{end1}.": [
+    "download/mac/mac-store.js"
+  ],
+  "Open the page menu, tap {b1}Share{end1}, and scroll down.": [
+    "download/ios/ios.js"
+  ],
+  "Open the {code1} in your software installer. Click {b2}Install{end2} and confirm when prompted.": [
+    "download/linux/index.html"
   ],
   "Open the {track} guide": [
     "home.html"
@@ -3389,8 +4094,84 @@
   "Open {a1}Records{end1} and pick {b2}Races{end2} or {b3}Time Trial{end3}. Check the column for the engine class you raced in.": [
     "support/index.html"
   ],
+  "Open {b1}Billionaire Kart{end1} from your applications menu.": [
+    "download/linux/index.html"
+  ],
   "Open {b1}Billionaire Kart{end1} in the App Store on your Mac.": [
-    "download/mac/ (independent)"
+    "download/mac/mac-store.js"
+  ],
+  "Open {b1}Discover{end1} on the desktop, search for {a2}Google Chrome{end2}, and select {b3}Install{end3}.": [
+    "download/steam/index.html"
+  ],
+  "Open {b1}Downloads{end1} and double-click the {b2}Billionaire Kart{end2} installer.": [
+    "download/windows/index.html"
+  ],
+  "Open {b1}My Files{end1}, tap {b2}Downloads{end2}, then tap {filename3} again. {button4}See a Settings button?{end4}": [
+    "download/android/index.html"
+  ],
+  "Open {b1}Options → Phone controllers{end1}.": [
+    "download/tv/guide.js"
+  ],
+  "Open {b1}Settings{end1} and search for {b2}Developer options{end2}.": [
+    "download/android/index.html"
+  ],
+  "Open {b1}Settings{end1} and search for {b2}Storage{end2} to check for space. Then download the game again.": [
+    "download/android/index.html"
+  ],
+  "Open {b1}Settings{end1} and tap the magnifying glass.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Additional settings{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}App management{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Apps & notifications{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Apps{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Biometrics and security{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Lock screen and security{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}More settings{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Password & security{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Privacy protection{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Security & Privacy{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Security & privacy{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Security and privacy{end2}.": [
+    "download/android/index.html",
+    "download/android/guide.js"
+  ],
+  "Open {b1}Settings{end1} and tap {b2}Security{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Open {b1}Start{end1} and choose {b2}Billionaire Kart{end2}.": [
+    "download/windows/index.html"
+  ],
+  "Other / not sure": [
+    "download/android/guide.js"
+  ],
+  "Other Linux systems": [
+    "download/linux/index.html"
+  ],
+  "Other Windows downloads": [
+    "download/windows/index.html"
   ],
   "Other half of the lake": [
     "tracks/datacenter-dash/index.html"
@@ -3434,9 +4215,6 @@
   "Owns the Town Square": [
     "src/content/valuation.js"
   ],
-  "PC or laptop": [
-    "tools/home-downloads.mjs"
-  ],
   "PER SEAT": [
     "quiz/ellison/index.html"
   ],
@@ -3455,6 +4233,9 @@
   ],
   "Pair": [
     "src/pad/page.js"
+  ],
+  "Pair another phone below Use this phone as a controller": [
+    "download/tv/guide.js"
   ],
   "Panel • 9 AM": [
     "tools/course-posters.mjs"
@@ -3475,6 +4256,9 @@
     "tracks/mars-colony/index.html",
     "tracks/pit-wall.txt"
   ],
+  "Password & security": [
+    "download/android/guide.js"
+  ],
   "Pause": [
     "src/pad/page.js"
   ],
@@ -3484,7 +4268,13 @@
   "Pause the film": [
     "home.html",
     "src/site/home.js",
-    "download/mac/ (independent)"
+    "download/android/android.js",
+    "download/ios/ios.js",
+    "download/linux/film.js",
+    "download/mac/mac.js",
+    "download/steam/steam.js",
+    "download/tv/film.js",
+    "download/windows/windows.js"
   ],
   "Paused": [
     "src/pad/page.js"
@@ -3495,10 +4285,17 @@
   "Permits pending.": [
     "home.html"
   ],
+  "Petal Search": [
+    "download/android/guide.js"
+  ],
+  "Phones": [
+    "download/tv/guide.js"
+  ],
   "Phones and controllers": [
     "support/index.html"
   ],
   "Phones and tablets": [
+    "home.html",
     "tools/home-downloads.mjs"
   ],
   "Pick a shortcut, jump three yachts, and find out what happened to the lake.": [
@@ -3513,6 +4310,9 @@
   ],
   "Pick one room to keep. Everyone else, tap the back arrow until you reach the main menu. Choose {a1}Join a race{end1} or {b2}Join by code{end2} and enter that room’s code. This works if the game puts you back in an old room, too.": [
     "support/index.html"
+  ],
+  "Pick the HDMI port you plugged into.": [
+    "download/tv/guide.js"
   ],
   "Pick your billionaire": [
     "home.html"
@@ -3537,9 +4337,27 @@
   "Platforms": [
     "tools/home-downloads.mjs"
   ],
+  "Play Billionaire Kart in Chrome on your Steam Deck or install the web app in Desktop Mode.": [
+    "download/steam/index.html"
+  ],
+  "Play Billionaire Kart in Safari, install with TestFlight, or add the game to your Home Screen.": [
+    "download/ios/index.html"
+  ],
+  "Play Billionaire Kart in your browser or install it on Linux.": [
+    "download/linux/index.html"
+  ],
+  "Play Billionaire Kart in your browser, add it to your Home screen, or download the game for Android.": [
+    "download/android/index.html"
+  ],
   "Play Minesweeper at speed": [
     "tracks/bliss-hills/index.html",
     "tracks/pit-wall.txt"
+  ],
+  "Play Protect asking to scan? {button1}Show me what to tap{end1}": [
+    "download/android/index.html"
+  ],
+  "Play Protect · Scan app": [
+    "download/android/index.html"
   ],
   "Play a film of a race": [
     "home.html"
@@ -3566,17 +4384,24 @@
     "tracks/wework-memorial/index.html",
     "tracks/guides.js"
   ],
-  "Play free in your browser or take the race offline. Bring a controller or use your keyboard.": [
-    "download/mac/ (independent)"
-  ],
   "Play full screen": [
     "src/site/home.js"
   ],
   "Play here": [
     "src/pad/page.js"
   ],
+  "Play in Chrome": [
+    "home.html",
+    "tools/home-downloads.mjs"
+  ],
   "Play in browser": [
-    "download/mac/ (independent)"
+    "download/android/index.html",
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html"
   ],
   "Play now": [
     "home.html",
@@ -3615,6 +4440,9 @@
   "Play on TV": [
     "support/index.html"
   ],
+  "Play on TV between Graphics and Camera shake": [
+    "download/tv/guide.js"
+  ],
   "Play on another device": [
     "home.html"
   ],
@@ -3623,7 +4451,20 @@
   ],
   "Play the film": [
     "src/site/home.js",
-    "download/mac/ (independent)"
+    "download/android/index.html",
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html",
+    "download/android/android.js",
+    "download/ios/ios.js",
+    "download/linux/film.js",
+    "download/mac/mac.js",
+    "download/steam/steam.js",
+    "download/tv/film.js",
+    "download/windows/windows.js"
   ],
   "Play together": [
     "support/index.html"
@@ -3639,6 +4480,9 @@
   ],
   "Playing by touch? If you picked {b1}Flick to trick{end1}, give your phone a quick flick at takeoff. Otherwise, your kart handles the fancy stuff.": [
     "support/index.html"
+  ],
+  "Playing in Chrome? Start from the game tab.": [
+    "download/tv/guide.js"
   ],
   "Playing in a browser? These steps work there, too. {a1}See Apple’s pictures of the controls{end1}.": [
     "support/index.html"
@@ -3659,6 +4503,9 @@
   "Please turn off the tap while you brush your teeth.": [
     "tracks/datacenter-dash/index.html"
   ],
+  "Plug directly into your TV": [
+    "download/tv/guide.js"
+  ],
   "Portal": [
     "tracks/boring-tunnel/index.html"
   ],
@@ -3677,8 +4524,20 @@
   "Prefer a gamepad? {a1}Pair it over Bluetooth{end1} with the device running the game. Press a button in the game, then pick {b2}Use gamepad{end2} if it appears.": [
     "support/index.html"
   ],
+  "Press a button on each gamepad to join.": [
+    "download/tv/guide.js"
+  ],
   "Press drift right as you leave the ramp. Land the trick for a boost!": [
     "support/index.html"
+  ],
+  "Press {b1}Input{end1} or {b2}Source{end2} on the TV remote.": [
+    "download/tv/guide.js"
+  ],
+  "Press {b1}STEAM → Power → Switch to Desktop{end1}. Open the game in {b2}Google Chrome{end2}.": [
+    "download/steam/index.html"
+  ],
+  "Press {b1}STEAM → Power → Switch to Desktop{end1}. Open this page on your Deck.": [
+    "download/steam/index.html"
   ],
   "Price $1 plus tax*": [
     "tracks/international-waters/index.html"
@@ -3730,7 +4589,16 @@
     "tracks/silicon-valley/index.html",
     "tracks/singularity-speedway/index.html",
     "tracks/wework-memorial/index.html",
-    "download/mac/ (independent)"
+    "download/android/index.html",
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html"
+  ],
+  "Privacy protection": [
+    "download/android/guide.js"
   ],
   "Privacy.{br1}Right on track.": [
     "tracks/apple-park/index.html"
@@ -3776,6 +4644,18 @@
   ],
   "Put the track back": [
     "tracks/special.js"
+  ],
+  "Put your Android device and your {b1}Chromecast{end1} or {b2}TV with Google Cast{end2} on the {b3}same Wi‑Fi{end3}.": [
+    "download/tv/guide.js"
+  ],
+  "Put your Mac and your {b1}Apple TV{end1} or {b2}TV with AirPlay{end2} on the {b3}same Wi‑Fi{end3}.": [
+    "download/tv/guide.js"
+  ],
+  "Put your computer and your {b1}Chromecast{end1} or {b2}TV with Google Cast{end2} on the {b3}same Wi‑Fi{end3}.": [
+    "download/tv/guide.js"
+  ],
+  "Put your {device1} and your {b2}Apple TV{end2} or {b3}TV with AirPlay{end3} on the {b4}same Wi‑Fi{end4}.": [
+    "download/tv/guide.js"
   ],
   "Question 1 of 4": [
     "quiz/index.html"
@@ -3957,14 +4837,33 @@
     "tracks/singularity-speedway/index.html",
     "tracks/wework-memorial/index.html"
   ],
+  "Race on Android": [
+    "download/android/index.html"
+  ],
+  "Race on Linux": [
+    "download/linux/index.html"
+  ],
   "Race on Mac": [
-    "download/mac/ (independent)"
+    "download/mac/index.html"
+  ],
+  "Race on Steam Deck": [
+    "download/steam/index.html"
+  ],
+  "Race on TV": [
+    "download/tv/index.html"
+  ],
+  "Race on Windows": [
+    "download/windows/index.html"
+  ],
+  "Race on iPhone & iPad": [
+    "download/ios/index.html"
   ],
   "Race on your Mac with a keyboard or controller. Play free in your browser or see installation options for your Mac.": [
-    "download/mac/ (independent)"
+    "download/mac/index.html"
   ],
   "Race with friends": [
-    "home.html"
+    "home.html",
+    "download/tv/guide.js"
   ],
   "Race {track}": [
     "home.html"
@@ -4066,6 +4965,12 @@
   "Realty": [
     "tracks/mars-colony/index.html"
   ],
+  "Recommended": [
+    "download/windows/windows.js"
+  ],
+  "Recommended for this PC": [
+    "download/windows/windows.js"
+  ],
   "Reconnecting…": [
     "src/pad/page.js"
   ],
@@ -4150,6 +5055,9 @@
   "Return to the game and turn your device sideways. You’ll see the same race on both screens. Drive as usual!": [
     "support/index.html"
   ],
+  "Return to the game.": [
+    "download/tv/guide.js"
+  ],
   "Revenue": [
     "tracks/silicon-valley/index.html"
   ],
@@ -4204,8 +5112,23 @@
   "Run again": [
     "tracks/kartbench/bench.js"
   ],
+  "Run anyway": [
+    "download/windows/run-anyway.svg"
+  ],
+  "Run anyway at the bottom of the window": [
+    "download/windows/index.html"
+  ],
+  "Run from a folder": [
+    "download/linux/index.html"
+  ],
+  "Run from a folder · .tar.gz": [
+    "download/linux/index.html"
+  ],
   "Run the test": [
     "tracks/kartbench/index.html"
+  ],
+  "Run {code1} in Terminal. {code2} means Intel or AMD. {code3} means ARM64.": [
+    "download/linux/index.html"
   ],
   "Runway": [
     "tracks/silicon-valley/index.html"
@@ -4237,12 +5160,24 @@
   "SPOT · $COVE": [
     "tracks/crypto-cove/index.html"
   ],
-  "Safari web apps keep their own saves. The Mac download and TestFlight beta also keep separate progress. To continue a cup, reopen the app or browser where you started it.": [
-    "download/mac/ (independent)"
+  "Safari": [
+    "download/mac/mac.js"
+  ],
+  "Safari · macOS 14 or later": [
+    "download/mac/index.html"
   ],
   "Sam": [
     "home.html",
     "quiz/sam/index.html"
+  ],
+  "Samsung Auto Blocker": [
+    "download/android/guide.js"
+  ],
+  "Samsung’s illustrated guide": [
+    "download/android/guide.js"
+  ],
+  "Samsung’s installation guide": [
+    "download/android/index.html"
   ],
   "Sam’s Billionaire Kart license, plate UR RIGHT": [
     "quiz/sam/index.html"
@@ -4342,6 +5277,12 @@
   "Saves and records": [
     "support/index.html"
   ],
+  "Scan paused? Check your connection and reopen the file in {b1}Downloads{end1}.": [
+    "download/android/index.html"
+  ],
+  "Scan the code with your other phone.": [
+    "download/tv/guide.js"
+  ],
   "Scan with your Android device": [
     "src/site/mobile-qr.js"
   ],
@@ -4351,8 +5292,29 @@
   "Schematic of the dig, casino, ring, and portal stops. The express skips the dig on the last lap.": [
     "tracks/boring-tunnel/index.html"
   ],
+  "Scroll down and tap {b1}More security & privacy{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Scroll down and tap {b1}More security settings{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Scroll down and tap {b1}Special app access{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Scroll down and tap {b1}Special app access{end1}. It may say {b2}Special access{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Scroll down and tap {b1}Special permissions{end1}.": [
+    "download/android/guide.js"
+  ],
   "Sea chart": [
     "tracks/international-waters/index.html"
+  ],
+  "Search Settings": [
+    "download/android/guide.js"
+  ],
+  "Search Settings for “Build number”.": [
+    "download/android/guide.js"
   ],
   "Searching the org chart… No results.": [
     "tracks/guides.js"
@@ -4366,14 +5328,51 @@
   "Seats 4": [
     "tracks/wework-memorial/index.html"
   ],
+  "Security": [
+    "download/android/guide.js"
+  ],
+  "Security & Privacy": [
+    "download/android/guide.js"
+  ],
+  "Security & privacy": [
+    "download/android/guide.js"
+  ],
+  "Security and privacy": [
+    "download/android/guide.js"
+  ],
+  "See ColorOS 11 steps": [
+    "download/android/guide.js"
+  ],
+  "See My Files on the Galaxy {model} (PDF)": [
+    "download/android/guide.js"
+  ],
+  "See Samsung’s My Files guide": [
+    "download/android/index.html",
+    "download/android/guide.js"
+  ],
   "See a crowd taking the long way around a grassy bend? Cut straight across and come out ahead. If someone just hit you with a Smear Campaign, start your Hype Cycle now to clear your screen.": [
     "support/index.html"
+  ],
+  "See a package conflict? {a1}Contact us{end1} before deleting the game.": [
+    "download/android/index.html"
+  ],
+  "See all options ↗": [
+    "download/tv/guide.js"
   ],
   "See floor plan ↓": [
     "tracks/mars-colony/index.html"
   ],
+  "See full screen ↗": [
+    "download/tv/guide.js"
+  ],
+  "See the steps on a Reno16 5G": [
+    "download/android/guide.js"
+  ],
   "See the test results ↗": [
     "tracks/silicon-valley/index.html"
+  ],
+  "See {b1}Update needed{end1}? Tap {b2}Update{end2}. Once the update finishes, open the game again.": [
+    "download/android/index.html"
   ],
   "Seed Round Cup": [
     "home.html",
@@ -4382,18 +5381,21 @@
   "Seed Stage": [
     "src/content/valuation.js"
   ],
-  "Seeing a different alert?": [
-    "download/mac/ (independent)"
-  ],
-  "Seeing a different prompt?": [
-    "download/mac/ (independent)"
-  ],
   "Select all frames containing a road that complies with local building codes.": [
     "tracks/singularity-speedway/index.html"
+  ],
+  "Select your TV and return to the game.": [
+    "download/tv/guide.js"
+  ],
+  "Select {b1}Install{end1} in the address bar. If it’s missing, choose {b2}⋮ → Cast, save, and share → Install page as app…{end2}.": [
+    "download/steam/index.html"
   ],
   "Sell before the drop": [
     "tracks/crypto-cove/index.html",
     "tracks/pit-wall.txt"
+  ],
+  "Send app for a check?": [
+    "download/android/index.html"
   ],
   "Send the group chat a race link. Find out who’s really working from home.": [
     "home.html"
@@ -4440,8 +5442,14 @@
   "Set this as your work background. When your boss walks past, say you’re migrating the desktop.": [
     "tracks/bliss-hills/index.html"
   ],
-  "Set up a shortcut": [
-    "tools/home-downloads.mjs"
+  "Settings": [
+    "download/android/index.html"
+  ],
+  "Settings and more": [
+    "download/windows/index.html"
+  ],
+  "Settings in the permission prompt": [
+    "download/android/guide.js"
   ],
   "Share": [
     "tracks/apple-park/index.html",
@@ -4483,6 +5491,9 @@
   "Share test": [
     "tracks/kartbench/index.html"
   ],
+  "Share the game window or mirror your screen.": [
+    "download/tv/guide.js"
+  ],
   "Share track": [
     "tracks/apple-park/index.html",
     "tracks/bliss-hills/index.html",
@@ -4510,6 +5521,9 @@
   "Should the public have a say?": [
     "tracks/davos/index.html"
   ],
+  "Show Billionaire Kart on your TV with AirPlay, Google Cast, or HDMI. Steer on your device or race with friends.": [
+    "download/tv/index.html"
+  ],
   "Show losses": [
     "tracks/business.js"
   ],
@@ -4524,6 +5538,9 @@
   ],
   "Shrinks and slows rival karts and makes them drop their items.": [
     "home.html"
+  ],
+  "Signing certificate · SHA-256": [
+    "download/android/index.html"
   ],
   "Silicon Valley Circuit": [
     "home.html",
@@ -4747,13 +5764,26 @@
   ],
   "Steam Deck": [
     "home.html",
-    "tools/home-downloads.mjs"
+    "tools/home-downloads.mjs",
+    "download/tv/guide.js"
   ],
   "Steam Deck and other Linux": [
     "src/site/stores.js"
   ],
   "Steam and Steam Deck": [
     "src/site/stores.js"
+  ],
+  "Steer from your phone, tablet, or computer.": [
+    "download/tv/index.html"
+  ],
+  "Steer on the touchscreen.": [
+    "download/tv/guide.js"
+  ],
+  "Steer on your phone or tablet.": [
+    "download/tv/guide.js"
+  ],
+  "Steer with the paired phone.": [
+    "download/tv/guide.js"
   ],
   "Steering, Go, and item controls on a phone racing through Davos": [
     "home.html"
@@ -4776,6 +5806,12 @@
   ],
   "Still hasn’t met a second road.": [
     "tracks/kartbench/bench.js"
+  ],
+  "Still in Settings? Tap {b1}Back{end1}. If the installer closed, open the game file again in {b2}Downloads{end2}.": [
+    "download/android/index.html"
+  ],
+  "Still in your browser?": [
+    "download/mac/mac-store.js"
   ],
   "Still two years away ↻": [
     "tracks/special.js"
@@ -4810,13 +5846,22 @@
     "home.html",
     "support/index.html",
     "tracks/bliss-hills/index.html",
-    "download/mac/ (independent)"
+    "download/android/index.html",
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html"
   ],
   "Support · Billionaire Kart": [
     "support/index.html"
   ],
   "Sweeping canyon views from every room, including several that originally had walls.": [
     "tracks/mars-colony/index.html"
+  ],
+  "Swipe down from the top right to open {b1}Control Center{end1}.": [
+    "download/tv/guide.js"
   ],
   "Swipe down from the top-right corner to open {b1}Control Center{end1}. On an iPhone with a Home button, swipe up from the bottom.": [
     "support/index.html"
@@ -4837,7 +5882,12 @@
     "tracks/datacenter-dash/index.html"
   ],
   "TV": [
+    "home.html",
     "tools/home-downloads.mjs"
+  ],
+  "TV setup": [
+    "download/tv/index.html",
+    "download/tv/guide.js"
   ],
   "Take Outside Checkout on the right for a boost when the arm’s up. If it’s down, In-App on the left is always open. Take the stairs at the end of the loop.": [
     "tracks/apple-park/index.html",
@@ -4886,8 +5936,116 @@
   "Taking your thumbs public.": [
     "src/pad/page.js"
   ],
+  "Tap the app that opened the file.": [
+    "download/android/guide.js"
+  ],
+  "Tap the matching result. If it opens a longer list, tap the same name again.": [
+    "download/android/guide.js"
+  ],
+  "Tap the matching result. In {b1}Special app access{end1}, look under {b2}General{end2} for {b3}Install unknown apps{end3}.": [
+    "download/android/guide.js"
+  ],
+  "Tap the {b1}three dots{end1} at the top right.": [
+    "download/android/guide.js"
+  ],
+  "Tap to enlarge.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Accept{end1}, then {b2}Install{end2}. Returning tester? Tap {b3}Update{end3} if shown. Tap {b4}Open{end4} to play.": [
+    "download/ios/index.html"
+  ],
+  "Tap {b1}Advanced{end1} near the bottom.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Advanced{end1} or {b2}Advanced options{end2} if you see it.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Apps from Unknown Sources{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Apps{end1} again.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Auto Blocker{end1}.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}Build number{end1} seven times. Go back to {b2}Settings{end2} and search again.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}Cast → Cast my screen → Cast screen{end1}.": [
+    "download/tv/guide.js"
+  ],
+  "Tap {b1}Continue{end1} to allow this install.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}Get{end1} in the App Store. Already have TestFlight? Skip to step 2.": [
+    "download/ios/index.html"
+  ],
+  "Tap {b1}Got it{end1} or {b2}Don’t install{end2}.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}In-app installations{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Install apps from external sources{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Install unknown apps{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Installation sources{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Install{end1}. Already have the game? Tap {b2}Update{end2}.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}More settings{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}OK{end1} to close the Auto Blocker message.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}Open{end1} to play.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}Permission management{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Petal Search{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Privacy{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}Scan app{end1} and wait for the result.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}Screen Mirroring{end1}.": [
+    "download/tv/guide.js"
+  ],
+  "Tap {b1}Send this time{end1} and wait for the check to finish.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}Settings{end1}. Look for the app named in the message.": [
+    "download/android/index.html"
+  ],
+  "Tap {b1}Share{end1}, then {b2}View More{end2} if needed.": [
+    "download/ios/ios.js"
+  ],
+  "Tap {b1}Special access{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {b1}System security{end1}.": [
+    "download/android/guide.js"
+  ],
+  "Tap {filename1} to start.": [
+    "download/android/index.html"
+  ],
   "Tap {svg1} {b2}Screen Mirroring{end2} and choose your TV. It might be called “Living Room.” If the TV shows a code, enter it on your iPhone or iPad.": [
     "support/index.html"
+  ],
+  "Tap “Allow”. If you see a switch instead, turn it on.": [
+    "download/android/guide.js"
   ],
   "Targets the race leader and explodes, hitting nearby karts too.": [
     "home.html"
@@ -4908,7 +6066,11 @@
     "tracks/kartbench/index.html"
   ],
   "TestFlight beta": [
-    "download/mac/ (independent)"
+    "download/mac/mac-store.js"
+  ],
+  "TestFlight or Home Screen": [
+    "home.html",
+    "tools/home-downloads.mjs"
   ],
   "Testing…": [
     "tracks/kartbench/bench.js"
@@ -5059,6 +6221,9 @@
   "The dogs have learned how to drive. We let the engineers go.": [
     "tracks/special.js"
   ],
+  "The downloaded game in Downloads": [
+    "download/android/guide.js"
+  ],
   "The finish line is 50 feet away.": [
     "tracks/singularity-speedway/index.html"
   ],
@@ -5073,6 +6238,9 @@
   ],
   "The game won’t load.": [
     "support/index.html"
+  ],
+  "The game’s Home Screen instructions on iPad.": [
+    "download/ios/index.html"
   ],
   "The gold medal goes to the family office. The skier has been tagged in the photo.": [
     "tracks/davos/index.html"
@@ -5156,6 +6324,9 @@
   "The snail wins. It also arrived with its own affordable housing.": [
     "tracks/business.js"
   ],
+  "The switch for the app that opened the file": [
+    "download/android/guide.js"
+  ],
   "The vessels, left to right, belong to nobody, nobody, and a mailbox in Delaware.": [
     "tracks/international-waters/index.html"
   ],
@@ -5164,6 +6335,9 @@
   ],
   "The whole market just shrank. You sold yesterday.": [
     "home.html"
+  ],
+  "The {strong1}Linux download{end1} is coming soon.": [
+    "download/linux/index.html"
   ],
   "They’re still talking, so on the final lap you can drive across what used to be a lake.": [
     "quiz/jensen/index.html"
@@ -5199,9 +6373,6 @@
   "This adapter requires a cloth you don’t own.": [
     "tracks/special.js"
   ],
-  "This beta installs through TestFlight. If the app or publisher looks wrong, a site offers an installer file, or macOS flags malware, stop. Keep security settings on. If your organization blocks installs, ask your administrator.": [
-    "download/mac/ (independent)"
-  ],
   "This buys the driver almost an entire syllable.": [
     "tracks/singularity-speedway/model-card.txt"
   ],
@@ -5223,7 +6394,7 @@
     "t/apple-park/index.html"
   ],
   "Three karts racing through the Mars Colony circuit": [
-    "download/mac/ (independent)"
+    "download/mac/index.html"
   ],
   "Three laps count as three days in the office.": [
     "tracks/wework-memorial/index.html"
@@ -5329,7 +6500,13 @@
     "quiz/thiel/index.html",
     "quiz/trump/index.html",
     "quiz/zuck/index.html",
-    "download/mac/ (independent)"
+    "download/android/index.html",
+    "download/ios/index.html",
+    "download/linux/index.html",
+    "download/mac/index.html",
+    "download/steam/index.html",
+    "download/tv/index.html",
+    "download/windows/index.html"
   ],
   "Trade history": [
     "tracks/crypto-cove/index.html"
@@ -5381,6 +6558,15 @@
     "tracks/davos/index.html",
     "tracks/pit-wall.txt"
   ],
+  "Turn on installation for that app.": [
+    "download/android/guide.js"
+  ],
+  "Turn on {b1}Open as Web App{end1} if shown. Tap {b2}Add{end2}, then tap the kart icon on your Home Screen.": [
+    "download/ios/index.html"
+  ],
+  "Turn on “Allow from this source”.": [
+    "download/android/guide.js"
+  ],
   "Turn untouchable and steal a rival’s item. Perfectly legal if you are in Congress.": [
     "support/index.html"
   ],
@@ -5411,6 +6597,9 @@
   "Two more things to bring.": [
     "tracks/guides.js"
   ],
+  "Type {b1}Install unknown apps{end1}.": [
+    "download/android/guide.js"
+  ],
   "UNMUTE": [
     "quiz/satya/index.html"
   ],
@@ -5429,11 +6618,23 @@
   "Uber for {s1}pets{end1} scooters.": [
     "tracks/silicon-valley/index.html"
   ],
+  "Ubuntu or Debian · .deb": [
+    "download/linux/index.html"
+  ],
   "Ubuntu, Debian, and Mint": [
     "src/site/stores.js"
   ],
   "Uncoupled. Please allow an extra 45 minutes.": [
     "tracks/guides.js"
+  ],
+  "Under {b1}App installation{end1}, tap {b2}Installation sources{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Under {b1}App installation{end1}, tap {b2}Unknown source installations{end2}.": [
+    "download/android/guide.js"
+  ],
+  "Under {b1}TV connected{end1}, choose your device as the controller.": [
+    "download/tv/guide.js"
   ],
   "Under “dependents” you may list up to three yachts.": [
     "tracks/guides.js"
@@ -5458,6 +6659,9 @@
   "Unplug the kart yourself": [
     "tracks/guides.js"
   ],
+  "Unverified developer": [
+    "download/android/index.html"
+  ],
   "Up": [
     "src/pad/page.js"
   ],
@@ -5471,8 +6675,29 @@
   "Up to four karts fit on one screen. Got a bigger crew? Bring a second screen for up to eight racers.": [
     "support/index.html"
   ],
+  "Up to four karts fit on the TV.": [
+    "download/tv/guide.js"
+  ],
   "Up to four karts fit on the TV. Mirroring a phone? Friends may start on their own screens. In {b1}Players{end1}, they can pick {b2}Change screen{end2} and choose your phone if there’s room.": [
     "support/index.html"
+  ],
+  "Up to four players on one TV": [
+    "download/tv/guide.js"
+  ],
+  "Update needed on first launch with an older WebView": [
+    "download/android/guide.js"
+  ],
+  "Use a compatible video adapter. {a1}Check your adapter ↗{end1}": [
+    "download/tv/guide.js"
+  ],
+  "Use a phone to steer": [
+    "download/tv/guide.js"
+  ],
+  "Use a video adapter if needed.": [
+    "download/tv/guide.js"
+  ],
+  "Use an HDMI cable": [
+    "download/tv/guide.js"
   ],
   "Use it as you straighten out of a turn, or cut across a short patch of grass. Boost just before your wheels leave the road so the grass won’t slow you down. Aim to be back on the pavement before the boost runs out.": [
     "support/index.html"
@@ -5486,14 +6711,44 @@
   "Use one quick boost to pass a rival or cut across grass.": [
     "support/index.html"
   ],
+  "Use phone as controller below Keep mirroring": [
+    "download/tv/guide.js"
+  ],
+  "Use the app or pair a phone": [
+    "download/tv/guide.js"
+  ],
+  "Use the arrows and {b1}OK{end1} to choose a race.": [
+    "download/tv/guide.js"
+  ],
   "Use the arrows and {b1}OK{end1} to choose a race. Slide to steer, hold {b2}GO{end2} to accelerate, pull down to brake or reverse, and tap your item to use it.": [
     "support/index.html"
+  ],
+  "Use the name in the message, like Browser or Files.": [
+    "download/android/guide.js"
+  ],
+  "Use the name in the message, like Chrome or File Manager.": [
+    "download/android/guide.js"
+  ],
+  "Use the name in the message, like Chrome or Files.": [
+    "download/android/guide.js"
+  ],
+  "Use the name in the message, like Chrome or My Files.": [
+    "download/android/guide.js"
+  ],
+  "Use the name in the message, like Silk Browser or Files.": [
+    "download/android/guide.js"
+  ],
+  "Use the {b1}iPhone or iPad app{end1} for separate controls.": [
+    "download/tv/guide.js"
   ],
   "Use this phone as a controller, or pair another phone as a controller.": [
     "support/index.html"
   ],
   "Use your phone as a controller →": [
     "home.html"
+  ],
+  "Use your usual controls.": [
+    "download/tv/guide.js"
   ],
   "VE": [
     "tracks/wework-memorial/index.html"
@@ -5510,8 +6765,8 @@
   "Valley Water{br1}District": [
     "tracks/datacenter-dash/index.html"
   ],
-  "Version {version} · {size} MB · Universal DMG": [
-    "download/mac/ (independent)"
+  "Version {version1} · Build {build2}": [
+    "download/android/index.html"
   ],
   "Vessel ownership register": [
     "tracks/international-waters/index.html"
@@ -5523,7 +6778,13 @@
     "tracks/mars-colony/index.html"
   ],
   "View in Mac App Store": [
-    "download/mac/ (independent)"
+    "download/mac/mac-store.js"
+  ],
+  "View in TestFlight below the kart icon on iPad.": [
+    "download/ios/index.html"
+  ],
+  "View the Chromium menu at full size": [
+    "download/linux/index.html"
   ],
   "Viral Tweet": [
     "home.html",
@@ -5560,6 +6821,33 @@
   ],
   "Want to pick your own driver? Tap {b1}Main menu{end1} during the countdown. Missed it? Pause the race and pick {b2}Quit to menu{end2}.": [
     "support/index.html"
+  ],
+  "Watch an itel example": [
+    "download/android/guide.js"
+  ],
+  "Watch on a Galaxy S10 with Android 9": [
+    "download/android/guide.js"
+  ],
+  "Watch on a Nokia G20": [
+    "download/android/guide.js"
+  ],
+  "Watch on a Nothing Phone (4a)": [
+    "download/android/guide.js"
+  ],
+  "Watch on a TECNO Spark 20 Pro Plus": [
+    "download/android/guide.js"
+  ],
+  "Watch on a ZTE Blade A36": [
+    "download/android/guide.js"
+  ],
+  "Watch on an HMD Pulse+": [
+    "download/android/guide.js"
+  ],
+  "Watch on an Infinix HOT 60i 5G": [
+    "download/android/guide.js"
+  ],
+  "Watch the TV and steer on your device.": [
+    "download/tv/guide.js"
   ],
   "Watch the crossing": [
     "tracks/international-waters/index.html"
@@ -5618,6 +6906,9 @@
   ],
   "We have agreed to agree again next year.": [
     "tracks/davos/index.html"
+  ],
+  "We haven’t tested this Linux build on Steam Deck.": [
+    "download/steam/index.html"
   ],
   "We heard you loud and clear about diamond hands. We’ve made them mandatory.": [
     "tracks/crypto-cove/index.html"
@@ -5680,8 +6971,8 @@
     "quiz/holmes/index.html",
     "quiz/satya/index.html"
   ],
-  "Web app": [
-    "tools/home-downloads.mjs"
+  "Web app installed in Chrome.": [
+    "download/steam/steam.js"
   ],
   "Web browser": [
     "home.html"
@@ -5720,6 +7011,9 @@
   "We’re raising $40 million to do left turns at scale.": [
     "tracks/silicon-valley/index.html"
   ],
+  "We’re working on a {strong1}Steam release{end1}.": [
+    "download/steam/index.html"
+  ],
   "We’ve heard your concerns about the commute. Effective immediately, you may complete the entire workweek in a single visit.": [
     "tracks/wework-memorial/index.html"
   ],
@@ -5737,6 +7031,9 @@
   ],
   "What are the keyboard and controller buttons?": [
     "support/index.html"
+  ],
+  "What do you see?": [
+    "download/android/index.html"
   ],
   "What does each item do?": [
     "support/index.html"
@@ -5760,6 +7057,12 @@
     "tracks/singularity-speedway/index.html",
     "tracks/pit-wall.txt"
   ],
+  "When you see {b1}Open{end1}, tap it to play.": [
+    "download/android/index.html"
+  ],
+  "When {b1}Install{end1} appears, tap it. Then tap {b2}Open{end2}.": [
+    "download/android/index.html"
+  ],
   "Where to turn": [
     "tracks/boring-tunnel/index.html"
   ],
@@ -5778,6 +7081,21 @@
   ],
   "Which billionaire are you? | Billionaire Kart": [
     "quiz/index.html"
+  ],
+  "Which device are you connecting?": [
+    "download/tv/guide.js"
+  ],
+  "Which device are you using?": [
+    "download/tv/guide.js"
+  ],
+  "Which device will steer?": [
+    "download/tv/guide.js"
+  ],
+  "Which menu do you see in Settings?": [
+    "download/android/index.html"
+  ],
+  "Which processor?": [
+    "download/linux/index.html"
   ],
   "Which race should I pick?": [
     "support/index.html"
@@ -5827,9 +7145,6 @@
   "Wider lane. Fewer surprises. Currently under review for failing to maximize paperclips.": [
     "tracks/singularity-speedway/index.html"
   ],
-  "Will my progress carry over?": [
-    "download/mac/ (independent)"
-  ],
   "Win a public race and your valuation goes up. Lose and blame the previous CEO.": [
     "home.html"
   ],
@@ -5839,10 +7154,24 @@
   "Windows": [
     "home.html",
     "src/site/stores.js",
-    "tools/home-downloads.mjs"
+    "tools/home-downloads.mjs",
+    "download/tv/guide.js"
   ],
   "Windows PC": [
     "src/site/stores.js"
+  ],
+  "Windows example with More info highlighted": [
+    "download/windows/more-info.svg"
+  ],
+  "Windows example with Run anyway highlighted": [
+    "download/windows/run-anyway.svg"
+  ],
+  "Windows on Arm": [
+    "download/windows/index.html"
+  ],
+  "Windows protected your PC": [
+    "download/windows/more-info.svg",
+    "download/windows/run-anyway.svg"
   ],
   "Wish you were {b1}rich!{end1}": [
     "tracks/index.html"
@@ -5869,6 +7198,12 @@
   ],
   "Writing off both thumbs.": [
     "src/pad/page.js"
+  ],
+  "Wrong screen? Open {b1}Players → Change screen{end1}. {a2}Sharing a TV ↗{end2}": [
+    "download/tv/guide.js"
+  ],
+  "Xiaomi’s guide": [
+    "download/android/guide.js"
   ],
   "Yacht parking": [
     "tracks/index.html"
@@ -5919,14 +7254,14 @@
   "You bought the dip. We found a deeper one.": [
     "tracks/guides.js"
   ],
+  "You can also {a1}play in your browser{end1}.": [
+    "download/android/index.html"
+  ],
   "You can carry up to ten coins.": [
     "support/index.html"
   ],
   "You can finally drift across the wallpaper instead of drawing little blue boxes on it.": [
     "quiz/bill/index.html"
-  ],
-  "You can keep both apps. The direct download saves progress separately. Open {b1}Billionaire Kart{end1} to return to your original game.": [
-    "download/mac/ (independent)"
   ],
   "You can see it from the pier. It’s the big blue thing the price chart just fell into.": [
     "tracks/crypto-cove/index.html"
@@ -6000,6 +7335,9 @@
   "Your accessories are ready. Kart sold separately.": [
     "tracks/special.js"
   ],
+  "Your app name may differ.": [
+    "download/android/guide.js"
+  ],
   "Your bailout came through": [
     "home.html"
   ],
@@ -6008,6 +7346,9 @@
   ],
   "Your cloth has a different port.": [
     "tracks/special.js"
+  ],
+  "Your device and adapter must support video output.": [
+    "download/tv/guide.js"
   ],
   "Your driver badge": [
     "tracks/wework-memorial/index.html"
@@ -6064,8 +7405,14 @@
   "Your overtake arrives tomorrow. Mine is today.": [
     "home.html"
   ],
+  "Your phone or tablet": [
+    "download/android/index.html"
+  ],
   "Your private rocket. Everybody else’s taxes.": [
     "home.html"
+  ],
+  "Your screen may look different.": [
+    "download/android/guide.js"
   ],
   "Your viewing is scheduled for the next launch window. Bring a sandwich.": [
     "tracks/guides.js"
@@ -6078,6 +7425,9 @@
   ],
   "Your vote has been forwarded to a working group on whether to receive it.": [
     "tracks/resorts.js"
+  ],
+  "You’ll need Android 8 or later to install. You can still play in your browser.": [
+    "download/android/guide.js"
   ],
   "You’re absolutely right. I should have asked whether the kart has legs.": [
     "tracks/guides.js"
@@ -6099,6 +7449,9 @@
   ],
   "You’ve recused yourself. The door is now self-regulating.": [
     "tracks/special.js"
+  ],
+  "ZTE installation guide": [
+    "download/android/guide.js"
   ],
   "Zero miles facing forward. The suction cup came off.": [
     "tracks/singularity-speedway/model-card.txt"
@@ -6128,17 +7481,26 @@
   "finish lines crossed": [
     "src/site/home.js"
   ],
-  "iOS and iPadOS": [
-    "tools/home-downloads.mjs"
-  ],
   "iPad": [
-    "home.html"
+    "home.html",
+    "download/ios/index.html",
+    "download/tv/tv.js"
   ],
   "iPhone": [
-    "home.html"
+    "home.html",
+    "download/ios/index.html",
+    "download/tv/tv.js"
   ],
   "iPhone and iPad": [
+    "home.html",
     "tools/home-downloads.mjs"
+  ],
+  "iPhone or iPad": [
+    "download/tv/tv.js",
+    "download/tv/guide.js"
+  ],
+  "iPhone with a Home button? Swipe up from the bottom.": [
+    "download/tv/guide.js"
   ],
   "lap driven": [
     "src/site/home.js"
@@ -6149,6 +7511,9 @@
   "macOS": [
     "home.html"
   ],
+  "macOS 13 or later · Apple silicon and Intel": [
+    "download/mac/index.html"
+  ],
   "main": [
     "tracks/silicon-valley/index.html"
   ],
@@ -6157,6 +7522,9 @@
   ],
   "pulled": [
     "tracks/crypto-cove/index.html"
+  ],
+  "realme installation guide": [
+    "download/android/guide.js"
   ],
   "rival hit": [
     "src/site/home.js"
@@ -6185,11 +7553,11 @@
   "{a1}Share the game window{end1} if offered, mirror the whole screen, or extend your desktop and drag the game to the TV. Keep the game window active. Use your keyboard, a gamepad, or a {a2}phone{end2} to steer.": [
     "support/index.html"
   ],
+  "{a1}Show us the message{end1} so we can help.": [
+    "download/android/index.html"
+  ],
   "{b1}At the effigy{end1} • Watch the fire climb higher each lap. By the time the Man fully vests, he’s already burned through the entire fund.": [
     "tracks/burning-circuit/index.html"
-  ],
-  "{b1}Chrome{end1}{br2}Open {b3}More (⋮) → Cast, save, and share → Install page as app…{end3}, then click {b4}Install{end4}.": [
-    "download/mac/ (independent)"
   ],
   "{b1}Correction •{end1} Yesterday’s editorial claimed nobody was above the law. The editor regrets the altitude error.": [
     "tracks/international-waters/index.html"
@@ -6224,9 +7592,6 @@
   "{b1}Racing with friends?{end1} Scan the QR code in {b2}Add players{end2} on the bigger screen. If there’s a spot, you’ll steer on your phone and see your kart up there. If all four spots are taken, you’ll race on your phone.": [
     "support/index.html"
   ],
-  "{b1}Safari · macOS 14 or later{end1}{br2}Choose {b3}File → Add to Dock{end3}, then click {b4}Add{end4}. Open the game from your Dock. {a5}See Apple’s screenshots{end5}.": [
-    "download/mac/ (independent)"
-  ],
   "{b1}Solo keyboard{end1} · Use the arrow keys or WASD to drive. Hold {b2}Shift{end2} to drift, press {b3}Space{end3} to use an item, and hit {b4}R{end4} if you get stuck.": [
     "support/index.html"
   ],
@@ -6241,6 +7606,24 @@
   ],
   "{b1}TV showing an empty iPad desktop?{end1} With a cable connected, press and hold the game’s window controls and choose {a2}Move to Display{end2} to play there with a gamepad. Choose {b3}Move to iPad{end3} to bring it back.": [
     "support/index.html"
+  ],
+  "{b1}To stop{end1} · Cast beside the address bar → Stop casting.": [
+    "download/tv/guide.js"
+  ],
+  "{b1}To stop{end1} · Control Center → Screen Mirroring → Stop Mirroring.": [
+    "download/tv/guide.js"
+  ],
+  "{b1}To stop{end1} · Control Center → Screen Mirroring → Stop.": [
+    "download/tv/guide.js"
+  ],
+  "{b1}To stop{end1} · Hold the TV tile in Google Home → Stop mirroring.": [
+    "download/tv/guide.js"
+  ],
+  "{b1}To stop{end1} · Tap Play here to bring the race back. Stop mirroring or unplug the cable to disconnect.": [
+    "download/tv/guide.js"
+  ],
+  "{b1}To stop{end1} · Unplug the cable.": [
+    "download/tv/guide.js"
   ],
   "{b1}Under the boardwalk{end1} • The spiritual journey ends with a term sheet. You found yourself. You still own 14%.": [
     "tracks/burning-circuit/index.html"
@@ -6260,6 +7643,12 @@
   "{b1}[Witness]{end1} Senator, it’s a steering wheel.": [
     "tracks/capitol-hill/index.html"
   ],
+  "{b1}“Windows protected your PC”?{end1} Select {b2}More info{end2}.": [
+    "download/windows/index.html"
+  ],
+  "{caption}. Open full screenshot": [
+    "download/android/guide.js"
+  ],
   "{count} mines nearby.": [
     "tracks/special.js"
   ],
@@ -6272,6 +7661,10 @@
   "{racer}’s kart": [
     "home.html"
   ],
+  "{size} MB": [
+    "download/windows/index.html",
+    "download/mac/mac.js"
+  ],
   "{strong1}13 track guides.{end1} All on the company card.": [
     "tracks/index.html"
   ],
@@ -6283,6 +7676,9 @@
   ],
   "{strong1}On the seastead{end1} The nation founded Tuesday now has nine people. On Wednesday, eight of them launched podcasts about how to fix the country.": [
     "tracks/international-waters/index.html"
+  ],
+  "· This device": [
+    "download/linux/install.js"
   ],
   "“2 min” is the name of the train. We have no idea where it is.": [
     "tracks/boring-tunnel/index.html"
@@ -6323,11 +7719,20 @@
   "• REPLAY": [
     "tracks/crypto-cove/index.html"
   ],
+  "‹ All TV options": [
+    "download/tv/guide.js"
+  ],
+  "‹ All install options": [
+    "download/linux/index.html"
+  ],
   "← Accelerate": [
     "tracks/singularity-speedway/index.html"
   ],
   "← Change my last answer": [
     "quiz/index.html"
+  ],
+  "← Previous example": [
+    "download/windows/windows.js"
   ],
   "↗ SERIES A": [
     "tracks/silicon-valley/index.html"

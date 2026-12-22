@@ -7,21 +7,27 @@ import { prepareCopy } from './localize.js';
 
 const picker = document.querySelector('.foot nav') || document.querySelector('body > footer') || document.querySelector('.read > main');
 if (picker) picker.dataset.languagePicker = '';
+const preview = linkLanguage();
+const guide = document.querySelector('select#platform') && document.querySelector('main');
 let finish;
-await startPage(() => { finish = prepareCopy(); });
+await startPage(async () => {
+  if (!guide) { finish = prepareCopy(); return; }
+  const { watchGuide } = await import('./guide-localize.js');
+  watchGuide(guide, preview && previewLink);
+});
 finish?.();
 
 // A preview on the landing page should carry through Play and the guides.
 // Never append it to a share URL, an external site, or a player's saved choice.
-const preview = linkLanguage();
-if (preview) for (const link of document.links) {
+function previewLink(link) {
   const raw = link.getAttribute('href');
-  if (!raw || raw.startsWith('#') || link.hasAttribute('download')) continue;
+  if (!raw || raw.startsWith('#') || link.hasAttribute('download')) return;
   const url = new URL(link.href);
-  if (url.origin !== location.origin || !/^\/(?:play|(?:quiz|tracks|support)\/(?:[a-z0-9-]+\/)?)?$/.test(url.pathname)) continue;
+  if (url.origin !== location.origin || !/^\/(?:play|(?:quiz|tracks|support|download)\/(?:[a-z0-9-]+\/)?)?$/.test(url.pathname)) return;
   url.searchParams.set('lang', preview);
   link.setAttribute('href', raw.split(/[?#]/, 1)[0] + url.search + url.hash);
 }
+if (preview) for (const link of document.links) previewLink(link);
 
 // Only fetch a plain-text souvenir if requested. Preserve the destination for
 // link copying, alternate clicks, offline failures, and any unlocalized file.

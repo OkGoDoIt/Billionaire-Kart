@@ -28,7 +28,7 @@ function apply(){
   if(!wanted || !visible || document.hidden || failed){
     film.pause();still();return;
   }
-  if(!film.hasAttribute('src'))film.src='../../assets/site/hero.mp4';
+  if(!film.hasAttribute('src'))film.src=film.dataset.localFilm||'../../assets/site/hero.mp4';
   film.play().catch(e=>{
     if(id!==attempt || failed)return;
     if(e.name==='NotSupportedError')failed=true;

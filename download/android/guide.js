@@ -195,98 +195,13 @@ export function setupGuide(by, guide, primary) {
      }
    }
  }
- const standard='Apps → Special app access → Install unknown apps';
- const legacy='Apps & notifications → Advanced → Special app access → Install unknown apps';
- const recent='Security & privacy → More security & privacy → Installation sources';
- const previous='Password & security → System security → Installation sources';
- const settingsSearch='Search Settings';
- const support={
-   samsung:['https://www.samsung.com/us/support/troubleshoot/TSG10001914/','Samsung’s illustrated guide'],
-   pixel:['https://support.google.com/pixelphone/answer/7391672?hl=en','Google’s Pixel guide'],
-   oppo:['https://oppo-parts.trackit.co.in/self-support/topics/app-troubleshooting/enable-unknown-source-installations','See the steps on a Reno16 5G'],
-   realme:['https://www.realme.com/in/support/kw/doc/2042391','realme installation guide'],
-   tecno:['https://www.youtube.com/watch?v=DbeDziAe1V8&t=19s','Watch on a TECNO Spark 20 Pro Plus'],
-   infinix:['https://www.youtube.com/watch?v=LAKN6TLoTvI&t=19s','Watch on an Infinix HOT 60i 5G'],
-   itel:['https://www.youtube.com/watch?v=yG01-O0FqQY','Watch an itel example'],
-   zte:['https://www.youtube.com/watch?v=OdtbZKWk1sA&t=18s','Watch on a ZTE Blade A36'],
-   nothing:['https://www.youtube.com/watch?v=9JaE8_yAIk8&t=18s','Watch on a Nothing Phone (4a)'],
-   nokia:['https://www.youtube.com/watch?v=rbWQASbspu4','Watch on an HMD Pulse+'],
-   huawei:['https://consumer.huawei.com/ae-en/support/content/en-us00696141/','Huawei support']
- };
- function options(key,version){
-   if(key==='samsung'){
-     const recent='Security and privacy → More security settings → Install unknown apps';
-     const older='Biometrics and security → Install unknown apps';
-     const apps='Apps → ⋮ → Special access → Install unknown apps';
-     const lock='Lock screen and security → Install unknown apps';
-     if(!version)return [[settingsSearch],[recent],[older],[apps]];
-     if(version===8)return [[older],[lock],[apps],[settingsSearch]];
-     if(version<=12)return [[older],[apps],[settingsSearch]];
-     if(version===13)return [['Security and privacy → Install unknown apps'],[settingsSearch]];
-     return [[recent],[settingsSearch]];
-   }
-   if(key==='fire')return [['Security & Privacy → Apps from Unknown Sources']];
-   if(key==='mi')return [
-     ['Security & privacy → More security & privacy → Special permissions → Install unknown apps','https://www.mi.com/global/support/faq/details/KA-06974/'],
-     ['Privacy protection → Special permissions → Install unknown apps','https://www.mi.com/my/support/article/KA-33144/'],
-     ['Additional settings → Privacy → Special app access → Install unknown apps','https://www.mi.com/sg/support/faq/details/KA-06974/'],
-     [legacy]
-   ];
-   if(['one','realme','oppo'].includes(key)){
-     const routes=[[recent],[previous]];
-     if(key==='one'){
-       const url='https://service.oneplus.com/content/dam/support/user-manuals/';
-       routes[0].push(url+'common/OxygenOS_14.0_User_Manual.pdf#page=116');
-       routes[1].push(url+(version===12?'en/OnePlus_Android_12_system_introduce_V1.0_20220525.pdf#page=31':'en/OnePlus_Android_13_system_introduce.pdf#page=22'));
-     }
-     if(key==='one')routes.push(['Apps & notifications → Special app access → Install unknown apps']);
-     else routes.push(['Security → Unknown source installations']);
-     if(key==='realme')routes.push([standard],['Apps & notifications → Special app access → Install unknown apps']);
-     return routes;
-   }
-   if(['pixel','sony','moto','nokia','asus','zte','nothing','any'].includes(key))return [[standard],[legacy]];
-   if(['infinix','tecno'].includes(key))return [['App management → Special app access → Install unknown apps'],[legacy]];
-   if(['honor','huawei'].includes(key))return [['Security → More settings → Install apps from external sources'],['Security & privacy → More settings → Install apps from external sources'],...(key==='huawei'&&version===10?[['Apps → Apps → Petal Search → Permissions → In-app installations',null,'Petal Search']]:[])];
-   if(key==='vivo')return [[standard],['More settings → Permission management → Install unknown apps']];
-   return [];
- }
  let key='any',major=0,paths=[],miAndroidOne=false;
- // Keep pictures attached to the tap they illustrate, even when a vendor
- // adds a row in the middle or the player changes the selected path.
- const menuRoles={
-   Apps:'Apps','Apps & notifications':'Notifications',Advanced:'Advanced',
-   'App management':'Management','Special app access':'Special','Special access':'Access',
-   'Security and privacy':'GalaxySecurity','Biometrics and security':'Biometrics',
-   'More security settings':'GalaxyMore','Install unknown apps':'Install',
-   'Security & privacy':'Privacy','More security & privacy':'MorePrivacy',
-   'Password & security':'Password','System security':'System',
-   'Installation sources':'Install','Unknown source installations':'Install',
-   'Privacy protection':'Protection','Special permissions':'Permissions',
-   Security:'Security','More settings':'More','Install apps from external sources':'External',
-   'Security & Privacy':'FireSecurity','Apps from Unknown Sources':'FireInstall'
- };
  function renderPath(){
-   const [path,url]=paths[Number(variant.value)]||[];
-   const search=!path||path===settingsSearch;
-   let link=support[key];
-   if(key==='samsung'){
-     if(major===9)link=['https://www.youtube.com/watch?v=HaK6DhcorS4','Watch on a Galaxy S10 with Android 9'];
-     else if(path.startsWith('Lock screen and security'))link=['https://content.syndigo.com/asset/1d72b7b3-1ef0-4210-b5b7-5e3c56af61e3/original.pdf#page=172','Galaxy S7 manual (PDF)'];
-     else if(major&&major<14)link=null;
-   }
-   if(key==='zte'&&path===legacy)link=['https://support.ztedevices.com/en-gl/application-installation-failure/','ZTE installation guide'];
-   if(major&&major<14&&['nothing','infinix','tecno'].includes(key))link=null;
-   if(key==='oppo'&&path!==recent)link=path.startsWith('Security →')?['https://www.techbone.net/oppo/smartphone/install-unknown-apps','See ColorOS 11 steps']:null;
-   if(key==='nokia'&&path===legacy)link=['https://www.youtube.com/watch?v=ZJU5fvZG7IM','Watch on a Nokia G20'];
-   if(url)link=[url,key==='one'?'OnePlus manual (PDF)':'Xiaomi’s guide'];
+   const {path,kind,items,link}=permissionSteps(key,major,paths[Number(variant.value)]);
+   Object.assign(by('menuText').dataset,{path,kind});
    const list=by('menuText');
    by('quickSwitch').append(by('switchStep'));
    list.replaceChildren();
-   const direct=path===legacy&&major===9;
-   const steps=direct?path.replace('Advanced → ',''):path;
-   list.dataset.path=search?'Search Settings for Install unknown apps':'Settings → '+steps;
-   list.dataset.kind=path===standard?'apps':path===legacy?'legacy':search?'search':
-     path.includes('Special app access')||key==='vivo'?(major&&major<12?'specialOld':'special'):'custom';
    // Labels and instructions come exclusively from the fixed menus above.
    function step(text,role){
      const li=document.createElement('li'),body=document.createElement('div');
@@ -298,29 +213,7 @@ export function setupGuide(by, guide, primary) {
      }
      return body;
    }
-   if(search){
-     step('Open <b>Settings</b> and tap the magnifying glass.','Search');
-     step('Type <b>Install unknown apps</b>.'+(key==='samsung'?'':'<small>No results? Try <b>Installation sources</b> or <b>Install apps from external sources</b>.</small>'));
-     step(key==='itel'?'Tap the matching result. In <b>Special app access</b>, look under <b>General</b> for <b>Install unknown apps</b>.':'Tap the matching result. If it opens a longer list, tap the same name again.');
-   }else{
-     for(const [i,label] of steps.split(' → ').entries()){
-       let text=(i===0?'Open <b>Settings</b> and tap ':['Special app access','More security settings','More security & privacy','Special permissions'].includes(label)?'Scroll down and tap ':'Tap ')+'<b>'+label+'</b>.';
-       if(label==='Apps'&&i===1)text='Tap <b>Apps</b> again.';
-       if(label==='Permissions'&&path.includes('Petal Search'))text='In <b>App info</b>, tap <b>Permissions</b>.';
-       if(label==='Unknown source installations'||(label==='Installation sources'&&major===12&&key==='one'))text='Under <b>App installation</b>, tap <b>'+label+'</b>.';
-       if(label==='Advanced')text='Tap <b>Advanced</b> near the bottom.<small>Already see <b>Special app access</b>? Skip this step.</small>';
-       if(label==='⋮')text='Tap the <b>three dots</b> at the top right.';
-       if(direct&&label==='Special app access')text+='<small>If it’s hidden, tap <b>Advanced</b> first.</small>';
-       if(key==='infinix'&&label==='Advanced')text='Tap <b>Advanced</b> or <b>Advanced options</b> if you see it.';
-       if(key==='infinix'&&label==='Special app access')text+=' It may say <b>Special access</b>.';
-       step(text,menuRoles[label]);
-     }
-   }
-   const app=key==='samsung'?'Chrome or My Files':key==='fire'?'Silk Browser or Files':key==='mi'?'Chrome or File Manager':key==='huawei'?'Browser or Files':'Chrome or Files';
-   const sameRow=['samsung','oppo','one','realme'].includes(key)&&(!major||major>=11);
-   const petal=path?.includes('Petal Search');
-   if(petal)link=['https://consumer.huawei.com/ph/support/content/en-us15817087/','Huawei’s illustrated steps'];
-   if(!petal)step((sameRow?'Find':'Tap')+' the app that opened the file.<small>Use the name in the message, like '+app+'.</small>','Source');
+   for(const [text,role] of items)step(text,role);
    step('').id='manualSwitch';
    by('manufacturer').replaceChildren();
    if(link){
@@ -523,4 +416,122 @@ export function setupGuide(by, guide, primary) {
  by('backStep').onclick=()=>showStep(current-1);
  by('nextStep').onclick=()=>{if(current===2){guide.open=false;primary.setAttribute('aria-expanded','false');primary.focus();showStep(0,false)}else showStep(current+1)};
  showStep(0,false);
+}
+
+// Keep the menu language-independent for screenshot matching. The public
+// message inventory calls these same builders for each manufacturer and OS.
+const standard='Apps → Special app access → Install unknown apps';
+const legacy='Apps & notifications → Advanced → Special app access → Install unknown apps';
+const recent='Security & privacy → More security & privacy → Installation sources';
+const previous='Password & security → System security → Installation sources';
+const settingsSearch='Search Settings';
+const support={
+  samsung:['https://www.samsung.com/us/support/troubleshoot/TSG10001914/','Samsung’s illustrated guide'],
+  pixel:['https://support.google.com/pixelphone/answer/7391672?hl=en','Google’s Pixel guide'],
+  oppo:['https://oppo-parts.trackit.co.in/self-support/topics/app-troubleshooting/enable-unknown-source-installations','See the steps on a Reno16 5G'],
+  realme:['https://www.realme.com/in/support/kw/doc/2042391','realme installation guide'],
+  tecno:['https://www.youtube.com/watch?v=DbeDziAe1V8&t=19s','Watch on a TECNO Spark 20 Pro Plus'],
+  infinix:['https://www.youtube.com/watch?v=LAKN6TLoTvI&t=19s','Watch on an Infinix HOT 60i 5G'],
+  itel:['https://www.youtube.com/watch?v=yG01-O0FqQY','Watch an itel example'],
+  zte:['https://www.youtube.com/watch?v=OdtbZKWk1sA&t=18s','Watch on a ZTE Blade A36'],
+  nothing:['https://www.youtube.com/watch?v=9JaE8_yAIk8&t=18s','Watch on a Nothing Phone (4a)'],
+  nokia:['https://www.youtube.com/watch?v=rbWQASbspu4','Watch on an HMD Pulse+'],
+  huawei:['https://consumer.huawei.com/ae-en/support/content/en-us00696141/','Huawei support']
+};
+export function options(key,version){
+  if(key==='samsung'){
+    const recent='Security and privacy → More security settings → Install unknown apps';
+    const older='Biometrics and security → Install unknown apps';
+    const apps='Apps → ⋮ → Special access → Install unknown apps';
+    const lock='Lock screen and security → Install unknown apps';
+    if(!version)return [[settingsSearch],[recent],[older],[apps]];
+    if(version===8)return [[older],[lock],[apps],[settingsSearch]];
+    if(version<=12)return [[older],[apps],[settingsSearch]];
+    if(version===13)return [['Security and privacy → Install unknown apps'],[settingsSearch]];
+    return [[recent],[settingsSearch]];
+  }
+  if(key==='fire')return [['Security & Privacy → Apps from Unknown Sources']];
+  if(key==='mi')return [
+    ['Security & privacy → More security & privacy → Special permissions → Install unknown apps','https://www.mi.com/global/support/faq/details/KA-06974/'],
+    ['Privacy protection → Special permissions → Install unknown apps','https://www.mi.com/my/support/article/KA-33144/'],
+    ['Additional settings → Privacy → Special app access → Install unknown apps','https://www.mi.com/sg/support/faq/details/KA-06974/'],
+    [legacy]
+  ];
+  if(['one','realme','oppo'].includes(key)){
+    const routes=[[recent],[previous]];
+    if(key==='one'){
+      const url='https://service.oneplus.com/content/dam/support/user-manuals/';
+      routes[0].push(url+'common/OxygenOS_14.0_User_Manual.pdf#page=116');
+      routes[1].push(url+(version===12?'en/OnePlus_Android_12_system_introduce_V1.0_20220525.pdf#page=31':'en/OnePlus_Android_13_system_introduce.pdf#page=22'));
+    }
+    if(key==='one')routes.push(['Apps & notifications → Special app access → Install unknown apps']);
+    else routes.push(['Security → Unknown source installations']);
+    if(key==='realme')routes.push([standard],['Apps & notifications → Special app access → Install unknown apps']);
+    return routes;
+  }
+  if(['pixel','sony','moto','nokia','asus','zte','nothing','any'].includes(key))return [[standard],[legacy]];
+  if(['infinix','tecno'].includes(key))return [['App management → Special app access → Install unknown apps'],[legacy]];
+  if(['honor','huawei'].includes(key))return [['Security → More settings → Install apps from external sources'],['Security & privacy → More settings → Install apps from external sources'],...(key==='huawei'&&version===10?[['Apps → Apps → Petal Search → Permissions → In-app installations',null,'Petal Search']]:[])];
+  if(key==='vivo')return [[standard],['More settings → Permission management → Install unknown apps']];
+  return [];
+}
+// Keep pictures attached to the tap they illustrate, even when a vendor
+// adds a row in the middle or the player changes the selected path.
+const menuRoles={
+  Apps:'Apps','Apps & notifications':'Notifications',Advanced:'Advanced',
+  'App management':'Management','Special app access':'Special','Special access':'Access',
+  'Security and privacy':'GalaxySecurity','Biometrics and security':'Biometrics',
+  'More security settings':'GalaxyMore','Install unknown apps':'Install',
+  'Security & privacy':'Privacy','More security & privacy':'MorePrivacy',
+  'Password & security':'Password','System security':'System',
+  'Installation sources':'Install','Unknown source installations':'Install',
+  'Privacy protection':'Protection','Special permissions':'Permissions',
+  Security:'Security','More settings':'More','Install apps from external sources':'External',
+  'Security & Privacy':'FireSecurity','Apps from Unknown Sources':'FireInstall'
+};
+export function permissionSteps(key,major,route){
+  const [path,url]=route||[];
+  const search=!path||path===settingsSearch;
+  let link=support[key];
+  if(key==='samsung'){
+    if(major===9)link=['https://www.youtube.com/watch?v=HaK6DhcorS4','Watch on a Galaxy S10 with Android 9'];
+    else if(path.startsWith('Lock screen and security'))link=['https://content.syndigo.com/asset/1d72b7b3-1ef0-4210-b5b7-5e3c56af61e3/original.pdf#page=172','Galaxy S7 manual (PDF)'];
+    else if(major&&major<14)link=null;
+  }
+  if(key==='zte'&&path===legacy)link=['https://support.ztedevices.com/en-gl/application-installation-failure/','ZTE installation guide'];
+  if(major&&major<14&&['nothing','infinix','tecno'].includes(key))link=null;
+  if(key==='oppo'&&path!==recent)link=path.startsWith('Security →')?['https://www.techbone.net/oppo/smartphone/install-unknown-apps','See ColorOS 11 steps']:null;
+  if(key==='nokia'&&path===legacy)link=['https://www.youtube.com/watch?v=ZJU5fvZG7IM','Watch on a Nokia G20'];
+  if(url)link=[url,key==='one'?'OnePlus manual (PDF)':'Xiaomi’s guide'];
+  const direct=path===legacy&&major===9;
+  const steps=direct?path.replace('Advanced → ',''):path;
+  const displayPath=search?'Search Settings for Install unknown apps':'Settings → '+steps;
+  const kind=path===standard?'apps':path===legacy?'legacy':search?'search':
+    path.includes('Special app access')||key==='vivo'?(major&&major<12?'specialOld':'special'):'custom';
+  const items=[];
+  const step=(text,role)=>items.push([text,role]);
+  if(search){
+    step('Open <b>Settings</b> and tap the magnifying glass.','Search');
+    step('Type <b>Install unknown apps</b>.'+(key==='samsung'?'':'<small>No results? Try <b>Installation sources</b> or <b>Install apps from external sources</b>.</small>'));
+    step(key==='itel'?'Tap the matching result. In <b>Special app access</b>, look under <b>General</b> for <b>Install unknown apps</b>.':'Tap the matching result. If it opens a longer list, tap the same name again.');
+  }else{
+    for(const [i,label] of steps.split(' → ').entries()){
+      let text=(i===0?'Open <b>Settings</b> and tap ':['Special app access','More security settings','More security & privacy','Special permissions'].includes(label)?'Scroll down and tap ':'Tap ')+'<b>'+label+'</b>.';
+      if(label==='Apps'&&i===1)text='Tap <b>Apps</b> again.';
+      if(label==='Permissions'&&path.includes('Petal Search'))text='In <b>App info</b>, tap <b>Permissions</b>.';
+      if(label==='Unknown source installations'||(label==='Installation sources'&&major===12&&key==='one'))text='Under <b>App installation</b>, tap <b>'+label+'</b>.';
+      if(label==='Advanced')text='Tap <b>Advanced</b> near the bottom.<small>Already see <b>Special app access</b>? Skip this step.</small>';
+      if(label==='⋮')text='Tap the <b>three dots</b> at the top right.';
+      if(direct&&label==='Special app access')text+='<small>If it’s hidden, tap <b>Advanced</b> first.</small>';
+      if(key==='infinix'&&label==='Advanced')text='Tap <b>Advanced</b> or <b>Advanced options</b> if you see it.';
+      if(key==='infinix'&&label==='Special app access')text+=' It may say <b>Special access</b>.';
+      step(text,menuRoles[label]);
+    }
+  }
+  const app=key==='samsung'?'Chrome or My Files':key==='fire'?'Silk Browser or Files':key==='mi'?'Chrome or File Manager':key==='huawei'?'Browser or Files':'Chrome or Files';
+  const sameRow=['samsung','oppo','one','realme'].includes(key)&&(!major||major>=11);
+  const petal=path?.includes('Petal Search');
+  if(petal)link=['https://consumer.huawei.com/ph/support/content/en-us15817087/','Huawei’s illustrated steps'];
+  if(!petal)step((sameRow?'Find':'Tap')+' the app that opened the file.<small>Use the name in the message, like '+app+'.</small>','Source');
+  return {path:displayPath,kind,items,link};
 }

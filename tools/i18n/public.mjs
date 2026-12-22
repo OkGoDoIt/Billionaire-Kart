@@ -2,10 +2,12 @@
 // static reading avoids any browser, tracker, device or network dependency.
 import assert from 'node:assert/strict';
 import { TIERS } from '../../src/content/valuation.js';
-import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
+import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as javascript } from 'acorn';
+import { downloadGuides } from './download-guides.mjs';
+import { guideParts } from '../../src/site/guide-copy.js';
 import { parse, parseFragment } from 'parse5';
 import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, textCopy, homeLabel } from '../../src/site/copy.js';
 
@@ -32,7 +34,7 @@ function add(path, source) {
 
 const attrs = new Set(['aria-label', 'aria-description', 'aria-valuetext', 'placeholder', 'title', 'alt', 'data-sub']);
 const inline = inlineSelector.split(',').map(selector => selector.split('.'));
-const pages = ['home.html', ...files('{quiz,support,pad,t,tracks,download}/**/*.html')];
+const pages = ['home.html', ...files('{quiz,support,pad,t,tracks}/**/*.html')];
 function html(path, node, answers) {
   const tag = node.tagName;
   const attr = Object.fromEntries((node.attrs || []).map(({ name, value }) => [name, value]));
@@ -58,35 +60,6 @@ function html(path, node, answers) {
     }
   }
   for (const child of node.childNodes || []) html(path, child, answers);
-}
-// The Mac page is deployed by the desktop publisher. Refresh the snapshot
-// from a local copy of that publisher's public HTML and JS, without executing it.
-if (process.argv.includes('--mac')) {
-  const dir = process.argv[process.argv.indexOf('--mac') + 1];
-  const snapshot = readFileSync(join(dir, 'index.html'), 'utf8')
-    .replace('<b id="filename"></b>', '{filename}')
-    .replace(/(<li><div>)([^\n]*?)(?=\n|<\/div>)/g, '$1<p>$2</p>');
-  html('download/mac/index.html', parse(snapshot));
-  for (const file of ['mac.js', 'mac-store.js']) {
-    const source = readFileSync(join(dir, file), 'utf8');
-    const ast = javascript(source, { ecmaVersion: 'latest', sourceType: 'module' });
-    function mac(node) {
-      const text = node.value;
-      if (typeof text === 'string' && /^(?:[A-Z]|<details>)/.test(text) &&
-          !/^[A-Z_.]+$|^Version $|^Install on $|^Mac beta · $|^NotSupportedError$|^Escape$/.test(text)) {
-        html(file, parseFragment(text.includes('<b>') ? '<p>' + text + '</p>' : text));
-      }
-      for (const child of Object.values(node)) {
-        if (Array.isArray(child)) { for (const c of child) if (c?.type) mac(c); }
-        else if (child?.type) mac(child);
-      }
-    }
-    mac(ast);
-  }
-  for (const key of ['Open beta page', 'Version {version} · {size} MB · Universal DMG',
-    'Mac beta · macOS {version} or later', 'Install on macOS {version} or later']) add('mac.js', key);
-  emit('docs/i18n/public-mac.json', [...sources].sort());
-  sources.clear(); origins.clear(); groups.clear();
 }
 for (const path of pages) {
   const page = parse(read(path));
@@ -119,21 +92,20 @@ function script(path, node, parent, section) {
     else if (child?.type) script(path, child, node, section);
   }
 }
-const scripts = [...files('{tracks,quiz,download}/**/*.js'), 'src/site/home.js', 'src/i18n/bridge.js', 'src/site/mobile-qr.js',
+const scripts = [...files('{tracks,quiz}/**/*.js'), 'src/site/home.js', 'src/i18n/bridge.js', 'src/site/mobile-qr.js',
   'src/site/stores.js', 'src/pad/page.js', 'tools/home-downloads.mjs', 'tools/course-posters.mjs'];
 for (const path of scripts) script(path, javascript(read(path), { ecmaVersion: 'latest', sourceType: 'module' }));
 for (const { name } of TIERS) add('src/content/valuation.js', name);
 for (const key of ['Up', 'Down', 'Left', 'Right']) add('src/pad/page.js', key);
-if (!existsSync(join(root, 'download/mac/index.html'))) {
-  for (const key of JSON.parse(read('docs/i18n/public-mac.json'))) add('download/mac/ (independent)', key);
-}
-
+const guides = downloadGuides(add);
 emit('i18n/sources/public.json', [...sources].sort());
 emit('i18n/sources/pad.json', [...sources].filter(text =>
   [...origins.get(text)].some(path => /^(src\/)?pad\//.test(path))).sort());
 emit('docs/i18n/public-references.json', Object.fromEntries([...sources].sort().map(key => [key, [...origins.get(key)]])));
 for (const path of files('i18n/packs/*.json')) {
   const pack = JSON.parse(read(path));
+  for (const [key, tokens] of guides.groups) if (Object.hasOwn(pack, key))
+    assert.ok(typeof pack[key] === 'string' && guideParts(pack[key], tokens), path + ': invalid guide placeholders for ' + key);
   for (const [english, elements] of groups) if (Object.hasOwn(pack, english)) {
     assert.ok(typeof pack[english] === 'string' && inlineParts(pack[english], elements), path + ': invalid inline placeholders for ' + english);
   }
@@ -141,4 +113,4 @@ for (const path of files('i18n/packs/*.json')) {
 if (process.argv.includes('--context')) {
   for (const [text, paths] of origins) console.log([...paths].join(', ') + '\t' + text);
 }
-console.log(`public: ${sources.size} messages across ${pages.length} pages, ${scripts.length} scripts, and the text souvenirs (${groups.size} inline sentences)`);
+console.log(`public: ${sources.size} messages across ${pages.length + guides.pages.length} pages, ${scripts.length + guides.scripts.length} scripts, and the text souvenirs (${groups.size + guides.groups.size} inline sentences)`);

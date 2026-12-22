@@ -14,7 +14,7 @@ Run `node tools/i18n/public.mjs --write` after regenerating any public pages. Ch
 | Short race links and previews | `tools/{gen-track-pages,track-copy}.mjs` |
 | Help topics, item advice, setup instructions, FAQ metadata, and contact | `support/index.html` |
 | Controller including pairing failures, status jokes, prompts, actions, item controls, and accessible names | `pad/index.html`, `src/pad/{main,page,screen}.js`, and shared touch and item strings from the game |
-| Download guides | `download/<platform>/` when present, plus the independent Mac publisher below |
+| Download guides | `download/{android,ios,linux,mac,steam,tv,windows}/`, `src/site/guide-*.js`, and the separate Mac publisher below |
 
 Keep public pages on the shared `src/site/public.js` initializer, either through the existing visits module or by importing it directly. Titles, labels, and ordinary text are translated as DOM text. Use an explicit `t('Sentence with {value}', { value })` for changing values and any text sent outside the page, including browser prompts. Add custom sources to the extractor for new script files and any constructed copy, such as CSS labels, that is invisible to an HTML parser. The live statistics labels receive the actual count for plural selection.
 
@@ -26,6 +26,14 @@ FAQ metadata reuses the translated visible answers. The extractor only omits a s
 
 The initial `tools/i18n/site-*.json` batches preserve page order for authoring. Each track groups its landing link, visible guide, poster copy, and the replies to interactive jokes. The five `site-help-*` batches pair questions with their visible answers. The ten remaining controller messages open `site-home`. Preserve existing batch order and add new keys in separate batches after checking all prior catalogs. Use an em dash before the game name on quiz titles since the authoring tool accepts a vertical bar as a field separator.
 
+## Installation instructions
+
+Run `node tools/i18n/download-guides.mjs` for a list of instructions and their sources. The public inventory includes these messages. The extractor also runs the Android permission menus for each phone family and Android version, both Mac store paths, the TV setup wizard with and without platform installers, and the authored Windows illustrations. A real installer, device, or live store listing is unnecessary.
+
+Keep each step in one sentence with paired links, emphasis, and buttons. Move a pair together, keeping both markers. Keep the two adjacent browser alternatives `{browser1}{browser2}` together. A standalone slot such as `{code1}`, `{device1}`, or `{filename1}` represents an existing element. Never translate a shell command or a file name. Android screenshot matching and the permission routes rely on the original menu values. Match the local OS labels in translated text. Preserve warnings, alternative actions, and the steps for restoring security settings.
+
+The five `tools/i18n/guide-*.json` files are ordered authoring batches. Add future keys in a fresh batch. For new dynamically constructed labels, include the builder in `tools/i18n/download-guides.mjs` and use `guideText` for changing values. Run `node tools/i18n/download-guide-check.mjs` to verify the inventory and inline fields. After building the language packs, add `--site <site> --lang es,vi` to exercise the guides on three screen sizes with simulated download metadata. The Mac guide needs to be present in the test folder.
+
 ## Shipping localized previews and downloads
 
 Both deployment paths run `node tools/i18n/publish.mjs <site>` on the built website before uploading it. It uses Playwright Chromium and local fonts for each script. Pass `vi,es` as the last argument for a focused development build. Start with a fresh output folder from `node tools/build-site.mjs <site>`. Keep the site artifacts out of native bundles.
@@ -36,7 +44,7 @@ Both deployment paths run `node tools/i18n/publish.mjs <site>` on the built webs
 
 ## Release work still required
 
-- The Mac publisher owns [the live guide](https://billionaire-kart.okgodoit.com/download/mac/) outside this checkout. Its HTML, mac.js, and mac-store.js matched the files at `911b78ca` during the inventory. [public-mac.json](public-mac.json) records its copy. Refresh with `node tools/i18n/public.mjs --write --mac /path/to/download/mac`. Integrate the shared initializer and version/filename templates with that publisher. Check any new guides at integration.
+- The separate [Mac publisher](../../ops/mac/README.md) owns [the live guide](https://billionaire-kart.okgodoit.com/download/mac/). Include the updated tracked `download/mac/` files when refreshing its pinned tools. Verify the live HTML imports `src/site/public.js` and the installed `mac.js` reads the homepage film stamp. The main site deployment cannot replace this separate copy. The older [public-mac.json](public-mac.json) remains as a historical inventory.
 - Rebuild and inspect all translated track pictures and controls after the final copy changes. Still check the home image, clips, flybys, and embedded gameplay in `tools/site-media.mjs`, `assets/site/`, and `tracks/`. Check independent platform screenshots as well. Translated alt text alone leaves the pixels unchanged.
 - Exercise the public flows, keyboard navigation, phone controller, and share/copy fallbacks on phones, tablets, and desktop. Include a host and phone in different languages and every interactive guide. Inspect narrow labels and right-to-left layouts.
 - Keep the owner-approved privacy page untouched. The machine-readable `llms.txt`, sitemap, robots file, private admin, and analytics are outside the runtime language picker.

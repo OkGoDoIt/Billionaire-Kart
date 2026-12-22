@@ -67,7 +67,10 @@ async function showPlatforms() {
     const response = await fetch('/', { credentials: 'omit', signal: AbortSignal.timeout(4000) });
     if (!response.ok) return;
     const home = document.createElement('template');
-    home.innerHTML = await response.text();
+    const source = await response.text();
+    const stamp = source.match(/<html\b[^>]* data-films="([^"]*)"/i);
+    if (stamp) document.documentElement.dataset.films = stamp[1];
+    home.innerHTML = source;
     // The homepage includes the same menu in its wide and narrow layouts.
     const menu = home.content.querySelector('.platform-grid');
     if (!menu) return;
@@ -168,7 +171,7 @@ function apply(){
   if(!wanted || !visible || document.hidden || failed){
     film.pause();still();return;
   }
-  if(!film.hasAttribute('src'))film.src='../../assets/site/hero.mp4';
+  if(!film.hasAttribute('src'))film.src=film.dataset.localFilm||'../../assets/site/hero.mp4';
   film.play().catch(e=>{
     if(id!==attempt || failed)return;
     if(e.name==='NotSupportedError')failed=true;

@@ -1,0 +1,16 @@
+/* Shared by all seven installation guides, including the independent Mac page. */
+body > footer[data-language-picker] { flex-wrap:wrap; row-gap:4px; }
+body > header #platform { min-width:0; }
+:root:not(:lang(en)) .stage > * { min-width:0; max-width:100%; }
+:root:not(:lang(en)) :is(h1,h2,summary,.actions .btn,.stepLink,.method,.progress button,.nav button,.tv-choices span) {
+  overflow-wrap:anywhere;
+  white-space:normal;
+  max-width:100%;
+  line-height:1.2;
+}
+:root:not(:lang(en)) #installer #apkFile { white-space:normal; }
+:root:not(:lang(en)) #installer .nav { flex-wrap:wrap; }
+:root:not(:lang(en)) #guide :is(select,input) { max-width:100%; min-width:0; }
+:root:not(:lang(en)) #guide :is(small,figcaption,legend,button,p,label) { overflow-wrap:anywhere; }
+:root:lang(ar) :is(code,[data-filename],.win-size,#size) { direction:ltr; unicode-bidi:isolate; }
+:root:lang(ar) .logo { direction:ltr; }

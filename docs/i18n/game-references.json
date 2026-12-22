@@ -5776,7 +5776,7 @@
   "Screen Mirroring": [
     "src/ui/play-on-tv.js"
   ],
-  "Screen Mirroring on Mac": [
+  "Screen Mirroring on a computer": [
     "src/ui/play-on-tv.js"
   ],
   "Screen Time or device management restricts camera access.": [

@@ -53,6 +53,10 @@ jobs:
       - name: Check translation catalogs and generated platform resources
         run: npm run i18n:check
 
+      # Seconds: the App Store build stops on a word its edition may not carry, so find it before the merge.
+      - name: App Store edition wording
+        run: node tools/edition-check.mjs store --quick
+
       - name: Race behavior and all-track simulation
         run: npm run test:race
 

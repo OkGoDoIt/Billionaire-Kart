@@ -174,7 +174,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         problems.wait()
         diagnostics = Diagnostics(log: problems)
         loader.onCommit = { [weak self] in self?.showSplash(false) }
-        loader.onLanguageChange = { UIMenuSystem.main.setNeedsRebuild() }
+        loader.onLanguageChange = { [weak self] in
+            UIMenuSystem.main.setNeedsRebuild()
+            self?.services.placeAccessPoint()
+        }
         registerCommands()
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
         display?.onChange = { [weak self] in self?.displayMoved() }

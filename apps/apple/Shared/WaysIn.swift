@@ -6,6 +6,11 @@ enum GameLanguage {
     private static let lock = NSLock()
     private static var selected: Bundle?
     static var current: Bundle { lock.withLock { selected ?? .main } }
+    static var isRightToLeft: Bool {
+        let bundle = current
+        let tag = bundle == .main ? bundle.preferredLocalizations.first : bundle.bundleURL.deletingPathExtension().lastPathComponent
+        return Locale.Language(identifier: tag ?? "en").characterDirection == .rightToLeft
+    }
 
     @discardableResult
     static func use(_ tag: String?, in app: Bundle = .main) -> Bool {

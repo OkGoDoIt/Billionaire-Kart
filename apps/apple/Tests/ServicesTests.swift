@@ -60,6 +60,31 @@ final class ServicesTests: XCTestCase {
         services.screenChanged(nil)
         XCTAssertEqual(button?.isHidden, true)
     }
+
+    /// The game's language button has the top right corner, and the top left one in Arabic.
+    @MainActor func testDashboardTakesTheCornerAcrossFromTheLanguageButton() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).bundle")
+        defer {
+            GameLanguage.use(nil)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        for tag in ["ar", "es"] { try FileManager.default.createDirectory(at: folder.appendingPathComponent(tag + ".lproj"), withIntermediateDirectories: true) }
+        let app = try XCTUnwrap(Bundle(url: folder))
+        let host = ScreenController(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let services = Services.attach(to: bridge, host: host, fake: true, rooms: RoomWatch.attach(to: bridge),
+                                       invites: Invites.attach(to: bridge), open: { _ in })
+        host.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        GameLanguage.use("es", in: app)
+        services.screenChanged("main")
+        let button = try XCTUnwrap(host.view.subviews.first { $0.accessibilityIdentifier == "gameCenterDashboard" })
+        for (tag, left) in [("es", true), ("ar", false), ("es", true)] {
+            GameLanguage.use(tag, in: app)
+            services.placeAccessPoint()
+            host.view.layoutIfNeeded()
+            XCTAssertEqual(button.frame.size, CGSize(width: 44, height: 44))
+            XCTAssertEqual(left ? button.frame.minX : host.view.bounds.width - button.frame.maxX, 12, accuracy: 0.5, tag)
+        }
+    }
     #endif
 
     @MainActor func testScreenTimeChangesWhileAwayReachTheCurrentPageAndTheNextOne() {

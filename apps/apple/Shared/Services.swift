@@ -185,6 +185,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private var accessPointOn = false
     #if os(iOS)
     private var dashboardButton: UIButton?
+    private var dashboardLeft: NSLayoutConstraint?, dashboardRight: NSLayoutConstraint?
     #endif
     private var started = false
     /// Only an explicitly unsatisfied path rules out opening a board. GameKit can still sign in offline.
@@ -417,6 +418,21 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         if #available(iOS 26.0, macOS 26.0, *), signedIn { activity?.load() }
     }
 
+    /// Take the top corner across from the game's language button, which moves to the left in Arabic.
+    func placeAccessPoint() {
+        let right = GameLanguage.isRightToLeft
+        #if os(macOS)
+        #if DEBUG
+        if fake { return }
+        #endif
+        let trailingIsRight = NSApp.userInterfaceLayoutDirection == .leftToRight
+        GKAccessPoint.shared.location = right == trailingIsRight ? .topTrailing : .topLeading
+        #else
+        (right ? dashboardLeft : dashboardRight)?.isActive = false
+        (right ? dashboardRight : dashboardLeft)?.isActive = true
+        #endif
+    }
+
     private func updateAccessPoint() {
         let on = signedIn && overlaysAllowed() && Services.accessPointScreens.contains(screen ?? "")
         guard on != accessPointOn else { return }
@@ -426,13 +442,14 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         #if DEBUG
         if fake { return }
         #endif
-        if on { GKAccessPoint.shared.location = .topTrailing }
+        if on { placeAccessPoint() }
         GKAccessPoint.shared.parentWindow = host?.view.window
         GKAccessPoint.shared.isActive = on
         #else
         // GameOverlayUI can keep the camera classified as backgrounded even after isActive
         // goes back to false. Keep the shortcut in our own window. Only a tap opens GameKit.
         if on, dashboardButton == nil, let view = host?.view { installDashboardButton(in: view) }
+        if on { placeAccessPoint() }
         dashboardButton?.isHidden = !on
         #endif
     }
@@ -455,11 +472,16 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         }, for: .touchUpInside)
         view.addSubview(button)
         button.translatesAutoresizingMaskIntoConstraints = false
+        // Below an iPad window's controls, like the game's own buttons.
+        let area: UILayoutGuide
+        if #available(iOS 26.0, *) { area = view.layoutGuide(for: .safeArea(cornerAdaptation: .vertical)) }
+        else { area = view.safeAreaLayoutGuide }
+        dashboardLeft = button.leftAnchor.constraint(equalTo: area.leftAnchor, constant: 12)
+        dashboardRight = button.rightAnchor.constraint(equalTo: area.rightAnchor, constant: -12)
         NSLayoutConstraint.activate([
             button.widthAnchor.constraint(equalToConstant: 44),
             button.heightAnchor.constraint(equalTo: button.widthAnchor),
-            button.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            button.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12)
+            button.topAnchor.constraint(equalTo: area.topAnchor, constant: 12)
         ])
         dashboardButton = button
         #if DEBUG

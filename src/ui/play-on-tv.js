@@ -42,7 +42,7 @@ function systemControls({ center, mirror, stop, input, source, gaming, move, plu
 function steps(tab, device, app) {
   const mac = device === 'Mac', phone = device === 'iPhone', pad = device === 'iPad';
   // Apple uses different names on macOS and iOS in some languages.
-  const mirror = () => bold(icon('mirror'), ' ' + (mac && locale !== 'en' ? t('Screen Mirroring on Mac') : 'Screen Mirroring'));
+  const mirror = () => bold(icon('mirror'), ' ' + (mac && locale !== 'en' ? t('Screen Mirroring on a computer') : 'Screen Mirroring'));
   const unit = mac ? t('Mac') : phone ? t('iPhone') : pad ? t('iPad') : t('device');
   const automatic = P.has('display.automatic');
   const controller = () => line('The game moves to the TV automatically. Your {device} becomes the controller.', { device: unit });

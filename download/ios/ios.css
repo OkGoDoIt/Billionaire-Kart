@@ -1,15 +1,14 @@
 html { scroll-padding-top: 0; }
 body { background: radial-gradient(ellipse 100% 700px at 55% 0, #213870, #0b1026); font-weight: 500;
   padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
-header, main, footer { width: min(1100px, 92%); margin: auto; }
-header, footer { display: flex; justify-content: space-between; align-items: center; }
+header, main { width: min(1100px, 92%); margin: auto; }
+header { display: flex; justify-content: space-between; align-items: center; }
 header { padding: 18px 0; }
 .logo { --ls: 5.8px; }
 header a:first-child { text-decoration: none; }
 header select { font: 600 16px var(--body); color: var(--paper); background: var(--ink); padding: 8px 10px;
   max-width: 55%; border: 2px solid var(--rim); border-radius: 12px; height: 44px; cursor: pointer; }
-header a, footer a { display: inline-flex; min-height: 44px; align-items: center; text-decoration-color: var(--mint); }
-footer { justify-content: center; gap: 24px; margin: 18px auto 10px; font-size: 16px; color: var(--muted); }
+header a { display: inline-flex; min-height: 44px; align-items: center; text-decoration-color: var(--mint); }
 .stage { display: grid; align-items: center; grid-template-columns: 1fr 1.1fr; gap: 5%; margin: 5vh auto 4vh; }
 .visual { order: 2; position: relative; isolation: isolate; }
 .visual::before { content: ""; position: absolute; right: 6%; top: -40px; width: 140px; height: 40px;
@@ -67,7 +66,6 @@ li + li { border-top: 1px solid var(--rim); }
   h1 { font-size: clamp(36px, 9.7vw, 53px); }
   .pitchline { margin: 7px auto 15px; }
   #guide { font-size: 16px; margin-top: 16px; }
-  footer { gap: 15px; margin: 10px auto; font-size: 15px; }
 }
 @media (max-width: 540px) {
   li { gap: 8px; }

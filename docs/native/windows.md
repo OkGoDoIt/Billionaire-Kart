@@ -24,7 +24,7 @@ Both runners build the first-parent revision as the earlier app, upgrade over it
 
 - **The installer** needs no administrator and asks one thing: a tick for a desktop shortcut. The game goes into the player's own
   `%LOCALAPPDATA%\Programs\Billionaire Kart` and the Start menu. A newer one installs over it.
-- **A game that is open during an upgrade** is closed as its own X does it, and Setup waits up to ten seconds until all of it has ended. An
+- **A game that is open during an upgrade** is closed as its own X does it, and Setup waits up to twenty seconds until all of it has ended. An
   update without a window does this before Setup looks for programs in its way. By hand, Setup first asks on its own page, and the game stays open
   if the player says so. Windows' Restart Manager closes only what is left. On its own it sometimes met the game while it was ending, and gave up the
   whole update: "Some applications could not be shut down", exit code 5.

@@ -91,7 +91,7 @@ Type: filesandordirs; Name: "{app}"
 [Code]
 { Close the installed game as its own X does, which keeps the save whole, and wait until every part of it has ended.
   Left to itself, Windows can meet those parts while they are ending, and then gives up on the whole update ("Some
-  applications could not be shut down"). Force ends what is still there after ten seconds. }
+  applications could not be shut down"). Force ends what is still there after twenty seconds. }
 procedure CloseTheGame(Force: Boolean);
 var Code: Integer; PowerShell, Rest: String;
 begin
@@ -109,7 +109,7 @@ begin
     '$exe = [IO.Path]::Combine([Environment]::CurrentDirectory, ''{#Exe}''); ' +
     '$apps = @(Get-Process -Name ''{#Name}'' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }); ' +
     'foreach ($p in $apps) { if ($p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() } }; ' +
-    'if ($apps) { Wait-Process -InputObject $apps -Timeout 10 -ErrorAction SilentlyContinue }; ' + Rest +
+    'if ($apps) { Wait-Process -InputObject $apps -Timeout 20 -ErrorAction SilentlyContinue }; ' + Rest +
     'exit @($apps | Where-Object { !$_.HasExited }).Count"',
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     Log(Format('Could not close the installed game (%d)', [Code]))

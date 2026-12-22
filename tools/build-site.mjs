@@ -157,9 +157,9 @@ async function assemble(edition) {
     const home = join(OUT, 'home.html');
     await writeFile(home, withDownloads(await readFile(home, 'utf8'), OUT));
     const live = availableGuides(OUT);
-    for (const { id, url } of live) {
-      if (url) continue; // Independent publisher.
+    for (const { id } of live) {
       const page = join(OUT, 'download', id, 'index.html');
+      if (!existsSync(page)) continue;
       const html = withGuidePicker(await readFile(page, 'utf8'), live, id);
       await writeFile(page, id === 'ios' || id === 'android' ? withMobileQr(html) : html);
     }

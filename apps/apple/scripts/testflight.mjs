@@ -6,13 +6,13 @@
    It builds the commit that the live site serves, in a scratch copy of its own, signs it with the Apple account in Xcode,
    waits for the live server to keep the archived game, uploads it, waits for Apple, and adds the words for the testers
    (by default, the titles merged since the last build). The internal group gets every build by itself. A commit that is there already is left
-   alone, so it can be run after every deploy. It never submits anything for review. Commit the apps/store-versions.json
-   entry it prepares before building. If this is a new race, the upload waits for that deploy.
+   alone, so it can be run after every deploy. It never submits anything for review: testflight-public.mjs
+   gives a build to the public group. Commit the apps/store-versions.json entry it prepares before building. If this is a new race, the upload waits for that deploy.
 
    The App Store Connect API key stays outside the repository: ~/.appstoreconnect/config.json { keyId, issuerId, appId } and
    ~/.appstoreconnect/private_keys/AuthKey_<keyId>.p8. Nothing here prints the key or a token.  --dry stops before the upload. */
 import { execFileSync } from 'node:child_process';
-import { appId, token } from './connect.mjs';
+import { apple, appId } from './connect.mjs';
 import { checkArchive, checkUploadedLanguages } from './check-archive.mjs';
 import { testNotes, addNotes } from './testflight-notes.mjs';
 import { readList } from '../../../tools/keep-versions.mjs';
@@ -32,14 +32,6 @@ const say = text => console.log(`testflight: ${text}`);
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
 const run = (cmd, a, cwd, env = process.env) => execFileSync(cmd, a, { cwd, env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
 
-async function apple(method, path, data) {
-  for (let left = 8; ; left--) {   // a lost connection, or Apple having a moment, is no reason to give up on a build that is on its way
-    const r = await fetch(`https://api.appstoreconnect.apple.com/v1${path}`, { method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: data && JSON.stringify({ data }) }).catch(e => ({ status: 0, error: e }));
-    if (r.status >= 200 && r.status < 300) return r.json().catch(() => null);
-    if (left && (r.status === 0 || r.status === 429 || r.status >= 500)) { await new Promise(go => setTimeout(go, 15000)); continue; }
-    throw new Error(`${method} ${path}: ${r.status || r.error?.message} ${((await r.json?.().catch(() => null))?.errors || []).map(e => e.detail).join(' ')}`);
-  }
-}
 const uploaded = async (app, number) => (await apple('GET', `/builds?filter[app]=${appId}&filter[version]=${number}&filter[preReleaseVersion.platform]=${APPS[app].platform}&limit=1`)).data[0];
 /** Apple has the file and is working on it; it is not among the builds until that is done. */
 const underWay = async (app, number) => (await apple('GET', `/apps/${appId}/buildUploads?limit=20`)).data.some(({ attributes: u }) => u.platform === APPS[app].platform && u.cfBundleVersion === number && ['PROCESSING', 'COMPLETE'].includes(u.state?.state));

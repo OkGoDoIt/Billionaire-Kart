@@ -235,7 +235,8 @@ export function tvGuide(M, params, together = false) {
       const pair = home && (paired || A.canPair()) && button(paired || either ? 'Phone controllers' : 'Pair a phone', () => M.open(paired || either ? 'phoneOptions' : 'pair'), 'go');
       const guide = paired ? panel('Phone connected',
         ['Watch the race here. Steer with your phone.'],
-        line('To stop, open {phones} and choose {disconnect}.', { phones: phones(), disconnect: bold(paired === 1 ? 'Disconnect phone' : 'Disconnect phones') }))
+        // Only the main menu has Phone controllers, so a paused race doesn't send anyone looking for it.
+        home && line('To stop, open {phones} and choose {disconnect}.', { phones: phones(), disconnect: bold(paired === 1 ? 'Disconnect phone' : 'Disconnect phones') }))
         : panel('Steer with a phone',
           ['Connect both devices to the internet.'],
           pair && !either ? line('Choose {pair} here.', { pair: bold('Pair a phone') })

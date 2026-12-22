@@ -3580,8 +3580,7 @@
     "support/index.html"
   ],
   "Local": [
-    "tracks/boring-tunnel/index.html",
-    "download/tv/guide.js"
+    "tracks/boring-tunnel/index.html"
   ],
   "Local man owns no boats.{br1}{em2}All three are his.{end2}": [
     "tracks/international-waters/index.html"
@@ -5891,6 +5890,9 @@
   ],
   "Splatters ink on the screens of everyone ahead of you. Sources say.": [
     "support/index.html"
+  ],
+  "Split screen": [
+    "download/tv/guide.js"
   ],
   "Sports": [
     "tracks/international-waters/index.html"

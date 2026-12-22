@@ -147,6 +147,9 @@
       ["'OUTSIDE CHECKOUT'", "'VISITORS'"],
       ["'27% EXIT TOLL'", "'BADGE DECLINED'"]
     ],
+    "src/i18n/thumbnails.js": [
+      ["'- LARRY & SERGEY'", "'- LORRY & SURGE'"]
+    ],
     "src/tracks/burning-circuit.js": [
       ["'THE ORGY DOME'", "'THE NAP DOME'"],
       ["'CONSENT IS SEXY'", "'NAPPING IS NETWORKING'"],

@@ -175,7 +175,8 @@ async function open({ shell = null, local = {}, query = '', phone = false, viewp
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   // (this test server has no race server, so a page that looks for one, as the copy on a device does, gets 404s)
-  page.on('console', m => { if (m.type() === 'error' && !quiet && !/favicon\.ico$|\/version\.txt$|\/healthz$|\/api\/(session|nearby|shares|app|handoff\/claim|tally)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
+  // this server has no relay for phone controllers: the pairing screen asks for it if a case stays there long enough
+  page.on('console', m => { if (m.type() === 'error' && !quiet && !/\/ws\/pad' failed/.test(m.text()) && !/favicon\.ico$|\/version\.txt$|\/healthz$|\/api\/(session|nearby|shares|app|handoff\/claim|tally)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
   await page.goto(base + '__blank.html');
   await page.evaluate(l => { localStorage.clear(); for (const [k, v] of Object.entries(l)) localStorage.setItem(k, v); }, local);
   // fill this origin's storage to the last few bytes (the quota of a real browser: nothing more fits)
@@ -269,6 +270,31 @@ async function titleCases() {
     await wait(page, 300);
     ok(await page.evaluate(() => !BK.app.session && BK.app.menus.screen.spec.name === 'racers' && !BK.gfx.cover), 'leaving the menu cancels the unfinished demo');
     await clean(c, platform + ' cold title');
+  }
+  // A phone finishes shaders in the order they were sent, and the first question about a new one waits for all of those.
+  // Model it, and count how many of the demo's are ahead of a tap on the menu: they held one up for nine seconds.
+  {
+    const c = await open({ shell: { mode: 'bundled', platform: 'ios' }, phone: true, passes: true, init: () => {
+      sessionStorage.setItem('bk-next-track', 'singularity-speedway');
+      const G = WebGL2RenderingContext.prototype, link = G.linkProgram, ask = G.getProgramParameter, due = new Map(), DONE = 0x91B1;   // (COMPLETION_STATUS_KHR)
+      let free = 0;
+      const S = window.__shaders = { sent: 0, most: 0, ahead: () => [...due.values()].filter(t => t > performance.now()).length };
+      G.linkProgram = function (p) { free = Math.max(free, performance.now()) + 40; due.set(p, free); if (S.warming) { S.sent++; S.most = Math.max(S.most, S.ahead()); } return link.call(this, p); };
+      G.getProgramParameter = function (p, what) { return what === DONE && performance.now() < due.get(p) ? false : ask.call(this, p, what); };
+      Object.defineProperty(window, 'BK', { configurable: true, set(value) {
+        Object.defineProperty(window, 'BK', { configurable: true, writable: true, value });
+        const warm = value.gfx.warmScene.bind(value.gfx);
+        value.gfx.warmScene = async (...args) => { S.warming = true; try { await warm(...args); } finally { S.warming = false; } };
+      } });
+    } });
+    const { page } = c;
+    await page.waitForFunction(() => __shaders.sent >= 8 && BK.app.menus.screen?.spec.name === 'main', null, { polling: 5, timeout: 60000 });
+    const ahead = await page.evaluate(() => { const n = __shaders.ahead(); [...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Time Trial')).click(); return n; });
+    await page.waitForFunction(() => BK.app.showroom);
+    const { most, sent } = await page.evaluate(() => __shaders);
+    // four, and those of the one mesh that was sent last
+    ok(ahead <= 8 && most <= 8, `a tap on the menu waits for a few of the demo's shaders, never all of them: ${ahead} ahead of it, ${most} at most, ${sent} sent`);
+    await clean(c, 'menu over a cold demo');
   }
   // Stop a real Bliss Hills build after it has registered the sky restore hook,
   // before it has made any karts. The menu and the native lifecycle stay live.
@@ -2622,8 +2648,8 @@ try {
       const h0 = await how(); await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       const h1 = await how(); await page.evaluate(() => [...document.querySelectorAll('.howto-head .chip')].at(-1).click()); await page.evaluate(() => window.__plug(false)); await wait(page, 150);
       const h2 = await how(), keys = await page.evaluate(() => /Accelerate\s*↑\s*W/.test(document.querySelector('.howto .panel').innerText));
-      const tv = mac ? ',Play on TV' : '';
-      ok(h0.chips === '' && h0.buttons === 'Done,See the items' + tv && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons,See the items' + tv && h2.chips === '' && h2.buttons === h0.buttons && keys,
+      const help = ',See the items,Play together' + (mac ? ',Play on TV' : '');
+      ok(h0.chips === '' && h0.buttons === 'Done' + help && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons' + help && h2.chips === '' && h2.buttons === h0.buttons && keys,
         'How to play: the controller\'s tab and button come with it and go with it, back to the keys: ' + JSON.stringify([h0, h1, h2]));
       // Browsers without image clipboard support still share. The couch cases also copy a real PNG where supported.
       await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));

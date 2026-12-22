@@ -116,11 +116,12 @@ export function tvGuide(guides) {
   const friends = [
     ['phones','Phones','Online',
       steps(launchHost(),addPlayers,
-        row('Have each friend scan the code on the TV.','Everyone needs internet.',cue('qr')),
-        row('Check that everyone’s kart is on the TV.','Wrong screen? Open <b>Players → Change screen</b>. '+(answer('tv-friends','Sharing a TV ↗'))))],
-    ['pads','Gamepads','Local',
-      steps(row('Connect each gamepad to the <b>device running the game</b>.','',cue('pad')),
-        launchHost(),addPlayers,row('Press a button on each gamepad to join.','Up to four karts fit on the TV.'))]
+        row('Together? Have friends scan the <b>QR code</b> with their phones.','Up to four karts fit on a TV, tablet, or computer. If you play on a phone, everyone races on their own screen.',cue('qr')),
+        row('Apart? Send the <b>race link</b> or the four-letter code.','Friends can open the link, or enter the code in <b>Join a race</b>. Up to eight can race. Everyone needs internet.'),
+        row('Wrong screen? Open <b>Players → Change screen</b>.',answer('tv-friends','Sharing a TV ↗')))],
+    ['pads','Gamepads','Split screen',
+      steps(row('Connect each gamepad to the <b>device running the game</b>.','Plug it in, or put it in pairing mode and choose it in the device’s <b>Bluetooth</b> settings.',cue('pad')),
+        launchHost(),addPlayers,row('Press the <b>accelerate</b> button on each extra gamepad.','Missing a driver? Choose <b>Add a player here</b> and pick their gamepad. Up to four can play.'))]
   ];
   const topics = [
     ['wireless','mirror','Connect wirelessly','AirPlay or Google Cast','Which device are you using?',wireless],

@@ -18,7 +18,7 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
     internal const string WithAi = "r.mode <> 'timetrial' AND coalesce(r.field > r.humans, true)";
 
     // Apple uses the same store identifier for TestFlight and store builds. Only the native
-    // installer marker distinguishes TestFlight. Older builds and Macs may have no marker.
+    // installer marker distinguishes TestFlight. Older builds have none, and the Mac app got it later than iOS.
     static string TestFlight(string alias) => $"""
         {alias}.browser = 'app' AND {alias}.context->>'app' IN ('ios', 'ipados', 'macos')
         AND {alias}.context->>'app_store' = 'appstore' AND {alias}.context->'hw'->>'installer' = 'testflight'

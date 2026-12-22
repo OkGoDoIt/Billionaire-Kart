@@ -117,6 +117,14 @@ The [signed installer and update feed](https://github.com/OkGoDoIt/Billionaire-K
 - All 183 Android tests passed. The offline Android 16 upgrade from 2985 retained Vietnamese and opened a Spanish link. The shortcut opened with both touch and D-pad input.
 - The published folder passed 2,422 Android guide combinations and all 18 localized download checks. The English, Spanish, and Vietnamese browser downloads matched the signed file. Retest on the public URL after deployment.
 
+### Android Direct build 3090, 22 December 2026
+
+The [signed APK and update feed](../../download/android.json) from `924e9e44` replace 3008. Race version `09c965257ce548` is the one that was live already. The APK is 30,520,586 bytes with SHA-256 `ab6b5ecaf441b2517306960fe07a760750a1cfa5ef3e89996676da9219153e51`.
+
+- All 183 Android unit tests and the signing, 16 KB alignment, package, and language checks passed. The signing certificate is unchanged. Game updates are enabled.
+- On an Android 16 emulator in airplane mode it installed over the public 3008, kept the original install time, and opened the menu and the racer picker.
+- Not checked on a physical phone.
+
 ## Outside the native resource tables
 
 The versioned English sources are `apps/apple/AppStore/listing.md`, both GameKit exports, `docs/native/steam.md`, `apps/desktop/steam/lists.mjs`, `apps/desktop/steam/rich-presence.vdf`, and the TestFlight fallback in `apps/apple/scripts/testflight.mjs`. The extractor records their player-facing text in `i18n/sources/native.json`. Corrections belong in the source documents and versioned `i18n/locales/<tag>/` catalogs. Rerun the editing steps above and regenerate the local files after each correction. The owner's submissions, reviewer notes, privacy declarations, and approved policy are unchanged.

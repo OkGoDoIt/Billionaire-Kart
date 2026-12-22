@@ -47,18 +47,22 @@
     <div class="body">
       <p class="eyebrow">Eight egos. One trophy.</p>
       <h1>Race on Linux</h1>
-      <p class="pitchline" id="copy">The <strong>Linux download</strong> is coming soon.</p>
-      <div class="installGroup">
+      <div class="installGroup dropdown">
         <div class="actions">
           <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
-          <button type="button" id="primary" class="btn gold" aria-expanded="false" aria-controls="guide" hidden>Install web app</button>
+          <button type="button" id="primary" class="btn gold" aria-expanded="false" aria-controls="options guide" hidden>Install</button>
+          <noscript><a class="btn gold" translate="no" href="https://snapcraft.io/billionaire-kart">Snap Store</a></noscript>
         </div>
         <section id="options" class="dropdown" aria-label="Install on Linux" hidden>
-          <button type="button" class="method" data-route="deb">
+          <button type="button" class="method" data-route="snap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7Zm4 2V6a4 4 0 0 1 8 0v3M9 14l2 2 4-4"/></svg>
+            <span><span translate="no">Snap Store</span><small>Automatic updates</small></span>
+          </button>
+          <button type="button" class="method" data-route="deb" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
             <span>Debian-based Linux<small>Ubuntu or Debian · .deb</small></span>
           </button>
-          <button type="button" class="method" data-route="folder">
+          <button type="button" class="method" data-route="folder" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18V6a2 2 0 0 1 2-2h5l2 3h8a2 2 0 0 1 2 2v2M2 18l3-7h17l-3 8a2 2 0 0 1-2 1H4a2 2 0 0 1-2-2Z"/></svg>
             <span>Other Linux systems<small>Run from a folder · .tar.gz</small></span>
           </button>
@@ -78,6 +82,17 @@
     <h2 id="how" tabindex="-1"></h2>
     <div id="instructions"></div>
   </section>
+  <template id="snap" data-title="Install from the Snap Store">
+    <ol>
+      <li><div>Install the game from its store page.
+        <a class="stepLink" translate="no" href="https://snapcraft.io/billionaire-kart" target="_blank" rel="noopener">Snap Store</a>
+        <small>Or run this in Terminal.</small>
+        <p class="command"><code dir="ltr">sudo snap install <span>billionaire-kart</span></code></p></div></li>
+      <li><div>To play with a controller, run this in Terminal.
+        <p class="command"><code dir="ltr">sudo snap connect <span>billionaire-kart:joystick</span></code></p></div></li>
+      <li><div>Open <b>Billionaire Kart</b> from your applications menu.</div></li>
+    </ol>
+  </template>
   <template id="files">
     Download for your processor.
     <div class="linuxFiles">

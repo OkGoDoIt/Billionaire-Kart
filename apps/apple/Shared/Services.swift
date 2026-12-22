@@ -142,7 +142,7 @@ struct ServiceLedger {
 }
 
 /// Game Center (architecture 3.6.12, 7.2): sign-in at launch with its screen shown only on the title or main menu
-/// (lead decision), the access point only there too, achievements, Time Trial scores, and Game Center's own screens.
+/// (lead decision), achievements, Time Trial scores, and Game Center's own screens.
 /// Debug builds with `-BKFakeGameCenter YES` stand in a signed-in player that never reaches Game Center: every unlock,
 /// progress step, score, and screen is written to the log instead (the Simulator has no signed-in account). The stand-in
 /// and everything it logs are compiled only into Debug builds. With it, `-BKFakeSignIn <seconds>` signs in later, and
@@ -151,9 +151,10 @@ struct ServiceLedger {
 /// With iOS and macOS 26 also: inviting friends into the room, arriving from an invitation or a challenge, and challenging
 /// friends to a track (GameParty.swift).
 final class Services: NSObject, GKGameCenterControllerDelegate {
-    static let caps = ["services", "services.achievements", "services.leaderboards", "services.forget"]
+    /// `services.dashboard`: the page has the button that opens Game Center, so the app never lays anything over its menus.
+    static let caps = ["services", "services.dashboard", "services.achievements", "services.leaderboards", "services.forget"]
     static let inviteKind = "gamecenter", inviteLabel = "Invite friends"
-    static let accessPointScreens: Set<String> = ["title", "main"]
+    static let menuScreens: Set<String> = ["title", "main"]
 
     private weak var bridge: BridgeHost?
     private weak var host: ScreenController?
@@ -182,10 +183,6 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     /// Game Center's sign-in screen, waiting for the title or main menu.
     private var signInScreen: ScreenController?
     private var screen: String?
-    private var accessPointOn = false
-    #if os(iOS)
-    private var dashboardButton: UIButton?
-    #endif
     private var started = false
     /// Only an explicitly unsatisfied path rules out opening a board. GameKit can still sign in offline.
     var offline = false
@@ -373,15 +370,9 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         if !on { ledger.reset() }
         if changed {
             scoreSession = UUID()
-            #if os(iOS)
-            dashboardButton?.removeFromSuperview()
-            dashboardButton = nil
-            accessPointOn = false
-            #endif
         }
         signedIn = on
         playerID = on ? player : nil
-        updateAccessPoint()
         guard changed else { return }
         bridge?.send(event: "services.changed", data: statusData)
         if !on { invites.withdraw(Services.inviteKind) }
@@ -391,7 +382,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
 
     private func presentSignInIfOnMenu() {
         // the title or the main menu only: never over a race or any other screen, never while the game is on the TV
-        guard let vc = signInScreen, Services.accessPointScreens.contains(screen ?? ""), let host,
+        guard let vc = signInScreen, Services.menuScreens.contains(screen ?? ""), let host,
               isFree(host), overlaysAllowed()
         else { return }
         signInScreen = nil
@@ -405,75 +396,15 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     func screenChanged(_ s: String?) {
         screen = s
         ledger.screenChanged(s)
-        updateAccessPoint()
         presentSignInIfOnMenu()
     }
 
     /// The app came back to the front, or the game moved between the phone and the TV.
     func refresh() {
         refreshRestrictions()
-        updateAccessPoint()
         presentSignInIfOnMenu()
         if #available(iOS 26.0, macOS 26.0, *), signedIn { activity?.load() }
     }
-
-    private func updateAccessPoint() {
-        let on = signedIn && overlaysAllowed() && Services.accessPointScreens.contains(screen ?? "")
-        guard on != accessPointOn else { return }
-        accessPointOn = on
-        BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none"))")
-        #if os(macOS)
-        #if DEBUG
-        if fake { return }
-        #endif
-        if on { GKAccessPoint.shared.location = .topTrailing }
-        GKAccessPoint.shared.parentWindow = host?.view.window
-        GKAccessPoint.shared.isActive = on
-        #else
-        // GameOverlayUI can keep the camera classified as backgrounded even after isActive
-        // goes back to false. Keep the shortcut in our own window. Only a tap opens GameKit.
-        if on, dashboardButton == nil, let view = host?.view { installDashboardButton(in: view) }
-        dashboardButton?.isHidden = !on
-        #endif
-    }
-
-    #if os(iOS)
-    private func installDashboardButton(in view: UIView) {
-        let button = UIButton(type: .custom)
-        button.accessibilityLabel = "Game Center"
-        button.accessibilityIdentifier = "gameCenterDashboard"
-        button.backgroundColor = UIColor.black.withAlphaComponent(0.65)
-        button.tintColor = .white
-        button.layer.cornerRadius = 22
-        button.layer.borderWidth = 2
-        button.layer.borderColor = UIColor.white.cgColor
-        button.clipsToBounds = true
-        button.setImage(UIImage(systemName: "gamecontroller.fill"), for: .normal)
-        button.addAction(UIAction { [weak self] _ in
-            guard let self, self.accessPointOn else { return }
-            self.show(["view": "dashboard"]) { _ in }
-        }, for: .touchUpInside)
-        view.addSubview(button)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 44),
-            button.heightAnchor.constraint(equalTo: button.widthAnchor),
-            button.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            button.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12)
-        ])
-        dashboardButton = button
-        #if DEBUG
-        if fake { return }
-        #endif
-        GKLocalPlayer.local.loadPhoto(for: .small) { [weak self, weak button] photo, _ in
-            DispatchQueue.main.async {
-                guard let button, self?.dashboardButton === button, let photo else { return }
-                button.setImage(nil, for: .normal)
-                button.setBackgroundImage(photo, for: .normal)
-            }
-        }
-    }
-    #endif
 
     // MARK: achievements and scores
 

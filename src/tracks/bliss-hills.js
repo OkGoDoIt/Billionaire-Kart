@@ -655,12 +655,13 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
     dead.forEach((name, k) => {
       const back = k % 2, u = (Math.floor(k / 2) - 1) * 6.4, v = back ? -2 : 2, top = H + (back ? 6.9 : 3.5), q = { x: 0, z: 0, yaw: p.yaw }; const [x, , z] = local(p, u, v, 0); q.x = x; q.z = z; q.y = p.y + H - 2;
       const pole = S.post(top - H + 2, 0.15, 0x8a929e); sc.place(pole, q.x, q.z, { y: q.y }); bake.add(pole, false);
-      atlas.place(board(name, { bg: ['#ffffff', '#ffd23c', '#7fd0ff', '#ff9ab0'][k % 4], fg: '#12142b', size: 110, border: '#12142b', font: SANS, lines: 2 }, 384, 200), local(q, 0, 0.2, p.y + top), p.yaw + rng.range(-0.25, 0.25) * 0.4, 6, 3.1);
+      // on both sides of its pole, like the question behind: the road comes at the bin from the back first
+      atlas.place2(board(name, { bg: ['#ffffff', '#ffd23c', '#7fd0ff', '#ff9ab0'][k % 4], fg: '#12142b', size: 110, border: '#12142b', font: SANS, lines: 2 }, 384, 200), local(q, 0, 0, p.y + top), p.yaw + rng.range(-0.25, 0.25) * 0.4, 6, 3.1, 0.2);
     });
     atlas.place(board('RECYCLE BIN', { bg: '#ffffff', fg: '#0a4fd6', size: 120, border: '#0a4fd6', font: SANS, lines: 1 }, 768, 160), local(p, 0, R + 0.3, p.y + H * 0.55), p.yaw, 12, 2.5);
     const sp = { ...p, ...(([x, , z]) => ({ x, z }))(local(p, 0, -R - 4, 0)) };
     legs(sp, 22, H + 15);   // high enough that the dead products' tombstones stand below it, not across it
-    atlas.place(board('EMPTY RECYCLE BIN? [NO]', { bg: '#ece9d8', fg: '#12142b', size: 120, kicker: 'ARE YOU SURE?', kfg: '#0a4fd6', border: '#0a4fd6' }, 768, 300), local(sp, 0, 0, p.y + H + 15.5), p.yaw, 22, 8.6);
+    atlas.place2(board('EMPTY RECYCLE BIN? [NO]', { bg: '#ece9d8', fg: '#12142b', size: 120, kicker: 'ARE YOU SURE?', kfg: '#0a4fd6', border: '#0a4fd6' }, 768, 300), local(sp, 0, -0.4, p.y + H + 15.5), p.yaw, 22, 8.6, 0.4);
     taken.push([p.x, p.z, 18]);
   }
 
@@ -718,7 +719,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
   // ---- the meadow: the shortcut is a minefield ----
   {
     const p = spot(22.05, -1, 16); legs(p, 16, 9);
-    atlas.place(board('SHORTCUT CONTAINS MINES (PROBABLY)', { bg: '#c0c0c0', fg: '#12142b', size: 120, kicker: 'MINESWEEPER', kfg: '#e5352b', border: '#7a7a7a', font: SANS }, 768, 300), local(p, 0, 0, p.y + 9.5), p.yaw, 16, 6.25);
+    atlas.place2(board('SHORTCUT CONTAINS MINES (PROBABLY)', { bg: '#c0c0c0', fg: '#12142b', size: 120, kicker: 'MINESWEEPER', kfg: '#e5352b', border: '#7a7a7a', font: SANS }, 768, 300), local(p, 0, -0.4, p.y + 9.5), p.yaw, 16, 6.25, 0.4);
     taken.push([p.x, p.z, 10]);
   }
 

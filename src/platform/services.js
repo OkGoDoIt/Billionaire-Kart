@@ -56,6 +56,7 @@ export class Services {
     this.challengeBoards = Array.isArray(d.challengeBoards) ? new Set(d.challengeBoards) : null;
     const was = this.signedIn;
     this.signedIn = d.signedIn === true;
+    document.documentElement.toggleAttribute('data-game-center', this._can('services.dashboard'));   // the menus' button (Menus._gameCenter)
     // signed out: whoever signs in next (another player, perhaps) hears of everything again
     if (was && !this.signedIn) { this.sent.clear(); this.told.clear(); }
     if (this.signedIn && !was) this._report();   // everything recorded so far, once

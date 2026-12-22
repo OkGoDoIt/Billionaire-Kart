@@ -53,6 +53,10 @@ jobs:
       - name: Check translation catalogs and generated platform resources
         run: npm run i18n:check
 
+      # Seconds: the App Store build stops on a word its edition may not carry, so find it before the merge.
+      - name: App Store edition wording
+        run: node tools/edition-check.mjs store --quick
+
       - name: Race behavior and all-track simulation
         run: npm run test:race
 
@@ -163,7 +167,7 @@ jobs:
           node tools/build-site.mjs _upload/site --stamp && [ "$(cat _upload/site/version.txt)" = "$SHA" ]
           node tools/i18n/publish.mjs _upload/site
           node tools/i18n/published-check.mjs _upload/site
-          # the versions that store builds carry, under /v/ (apps/store-versions.json); with an empty list this does nothing
+          # the versions that store builds carry, under /v/ (apps/store-versions.json, and the Snaps that are out)
           node tools/keep-versions.mjs _upload/site
           links=""; if [ -d _upload/site/v ]; then links="-H"; fi   # files they share with the site go up once
           # The server ships only when what it is built from changed since the commit it reports, because a restart

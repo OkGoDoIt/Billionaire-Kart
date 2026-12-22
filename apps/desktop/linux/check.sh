@@ -19,7 +19,16 @@ RUNTIME=https://repo.steampowered.com/steamrt3/images/3.0.20261209.273065/SteamL
 RUNTIME_SHA=bd338a0cd8eab72b3095fd602831f71ccb0cbdd3277a7205e71cb21c30ec13f1
 
 fail() { echo "::error::$*"; exit 1; }
-allow() { [ ! -e $block ] || sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns="$1"; }
+allow() {
+  if [ -e "$block" ] && [ "$(cat "$block")" != "$1" ]; then
+    sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns="$1"
+  fi
+}
+# Each check temporarily selects the runner's namespace policy. Restore it even on a failed smoke run.
+if [ -e "$block" ]; then
+  previous=$(cat "$block")
+  trap 'allow "$previous"' EXIT
+fi
 
 # smoke <name> <command...>: the self-test, through the command given. RACE=1: with a race
 smoke() {
@@ -29,7 +38,14 @@ smoke() {
   timeout 400 xvfb-run -a -s '-screen 0 1280x800x24' "$@" --smoke="$result" --smoke-timeout=380 ${RACE:+--smoke-race} || code=$?
   [ -s "$result" ] || fail "$name: no result (exit $code)"
   cat "$result"
-  node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (!r.ok) { console.log("::error::" + process.argv[2] + ": " + (r.reason || "failed")); process.exit(1); }' "$result" "$name"
+  node -e '
+    const [file, name, arch, build, race] = process.argv.slice(1);
+    const r = JSON.parse(require("fs").readFileSync(file, "utf8"));
+    const fail = reason => { console.error("::error::" + name + ": " + reason); process.exit(1); };
+    if (!r.ok) fail(r.reason || "failed");
+    if (r.os !== "linux" || r.arch !== arch || r.build !== build) fail("expected linux " + arch + " at " + build);
+    if (race && !(r.race?.seconds >= 5)) fail("missing race");
+  ' "$result" "$name" "$arch" "$(git rev-parse HEAD)" "${RACE-}"
   [ "$code" = 0 ] || fail "$name: exit $code after a passing line"
 }
 

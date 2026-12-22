@@ -1,0 +1,13 @@
+{
+  "Connect gamepads →": "เชื่อมต่อจอยเกม →",
+  "How to invite friends →": "วิธีชวนเพื่อน →",
+  "Together? Have friends scan the {b1}QR code{end1} with their phones.": "อยู่ด้วยกันใช่ไหม ให้เพื่อนใช้มือถือสแกน{b1}คิวอาร์โค้ด{end1}",
+  "Up to four karts fit on a TV, tablet, or computer. If you play on a phone, everyone races on their own screen.": "ทีวี แท็บเล็ต หรือคอมพิวเตอร์แสดงรถได้สูงสุดสี่คัน ถ้าคุณเล่นบนมือถือ แต่ละคนจะแข่งบนจอของตัวเอง",
+  "Apart? Send the {b1}race link{end1} or the four-letter code.": "อยู่ไกลกันใช่ไหม ส่ง{b1}ลิงก์การแข่ง{end1}หรือรหัสสี่ตัวอักษร",
+  "Friends can open the link, or enter the code in {b1}Join a race{end1}. Up to eight can race. Everyone needs internet.": "เพื่อนเปิดลิงก์ หรือกรอกรหัสใน {b1}เข้าร่วมการแข่ง{end1} ได้ แข่งได้สูงสุดแปดคน ทุกคนต้องต่ออินเทอร์เน็ต",
+  "Wrong screen? Open {b1}Players → Change screen{end1}.": "ผิดจอใช่ไหม เปิด {b1}ผู้เล่น → เปลี่ยนหน้าจอ{end1}",
+  "Sharing a TV ↗": "ใช้ทีวีร่วมกัน ↗",
+  "Plug it in, or put it in pairing mode and choose it in the device’s {b1}Bluetooth{end1} settings.": "เสียบสาย หรือเปิดโหมดจับคู่แล้วเลือกจอยในการตั้งค่า {b1}Bluetooth{end1} ของอุปกรณ์",
+  "Press the {b1}accelerate{end1} button on each extra gamepad.": "กดปุ่ม{b1}เร่ง{end1}บนจอยเกมที่เพิ่มแต่ละอัน",
+  "Missing a driver? Choose {b1}Add a player here{end1} and pick their gamepad. Up to four can play.": "ขาดใครไปใช่ไหม เลือก {b1}เพิ่มผู้เล่นที่นี่{end1} แล้วเลือกจอยเกมของคนนั้น เล่นได้สูงสุดสี่คน"
+}

@@ -31,3 +31,25 @@ test('the page hears at its start, and again only when Steam changes its mind', 
   assert.equal(kit.sent.length, 2); assert.deepEqual(kit.sent[1][1].pads, []);
   kit.page('app.hello'); assert.equal(kit.sent.length, 3);   // a new page is told again
 });
+
+test('Steam can change the doubled controllers on wake or hot-plug, even without a slot file', () => {
+  const powerMonitor = new (require('node:events').EventEmitter)(), kit = testKit({ powerMonitor });
+  let ignore = '0x054c/0x0ce6', poll;
+  const env = { SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD: '1', SDL_GAMECONTROLLER_IGNORE_DEVICES: '@/ignore' };
+  attach(kit, { env, load: file => { assert.equal(file, '/ignore'); return ignore; }, every: fn => { poll = fn; return {}; } });
+  powerMonitor.emit('resume');
+  assert.equal(kit.sent.length, 0);
+  kit.page('app.hello');
+  assert.deepEqual(kit.sent.at(-1)[1].hide, ['054c:0ce6']);
+  ignore = '0x057e/0x2009';
+  powerMonitor.emit('resume');
+  assert.deepEqual(kit.sent.at(-1)[1].hide, ['057e:2009']);
+  poll();
+  assert.equal(kit.sent.length, 2);
+  ignore = '';
+  poll();
+  assert.deepEqual(kit.sent.at(-1)[1].hide, []);
+  ignore = '0x28de/0x1205';
+  poll();
+  assert.deepEqual(kit.sent.at(-1)[1].hide, ['28de:1205']);
+});

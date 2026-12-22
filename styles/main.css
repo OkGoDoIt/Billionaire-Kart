@@ -85,6 +85,22 @@ html.cursor-idle, html.cursor-idle * { cursor: none !important; }
   .language-shortcut { right: calc(12px + var(--safe-r)); top: calc(12px + var(--safe-t)); width: 44px; height: 44px; }
 }
 
+/* Game Center sits beside the language button on a wide screen, where the logo is on the other side. An upright one has
+   the logo in the middle, and a full menu brings it up level with the buttons: they take a corner each. */
+.game-center {
+  --edge: 20px; --size: 48px; --beside: calc(var(--edge) + var(--size) + 20px);
+  position: absolute; z-index: 2; top: calc(var(--edge) + var(--safe-t)); right: calc(var(--beside) + var(--safe-r));
+  display: none; place-items: center; width: var(--size); height: var(--size); padding: 0; border-radius: 50%; border: 2px solid #fff;
+  color: #fff; background: #0b1026b3; cursor: pointer;
+}
+:root[data-game-center] .menu-layer:not(.tv) .game-center { display: grid; }
+.game-center .menu-icon { width: 64%; }
+.game-center:is(.focus, :focus-visible) { outline: 4px solid var(--gold); outline-offset: 2px; }
+.game-center:active { transform: scale(.94); }
+@media (hover:hover) { .game-center:hover { background: #0b1026; } }
+@media (max-width:620px), (max-height:500px) { .game-center { --edge: 12px; --size: 44px; } }
+@media (orientation: portrait) { .game-center { right: auto; left: calc(var(--edge) + var(--safe-l)); } }
+
 .language-badge {
   display:inline-grid; place-items:center; flex-shrink:0; width:2.12em; height:1.96em;
   color:var(--ink); background:var(--tint); border-radius:.5em; box-shadow:var(--button-bevel);

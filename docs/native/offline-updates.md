@@ -22,7 +22,7 @@ The owner asked for two things:
 - **A downloaded version must boot.** If it does not reach the title, the app loads the last version that booted, or else
   the copy it shipped with. Only a version whose code fails is ruled out for good; anything else gets another try.
 - **The race version decides who can race together.** It is a fingerprint of the code that decides a race, so a change to
-  a menu, a picture, or a sound does not touch it. The server compares it for equality with what the site serves now.
+  a menu, a picture, or a sound does not touch it, and one to a track's paint is said not to (`tools/race-same.json`). The server compares it for equality with what the site serves now.
 - **A room changes version only between races.** Members on the old version are told, update, and come back to their
   seats. The room waits for them for a short while. Everyone is moved to the version the site serves, so public
   matchmaking stays in one piece.
@@ -223,6 +223,25 @@ version it is told to, and a *kept version* is one that the site still carries f
 (Loading the website for Online inside a store build is not an option on Apple platforms: it would show content Apple has
 never reviewed.)
 
+### A change that leaves racing as it was
+
+Tracks hold their scenery, and the lobby and the race setup are a file each, so much of what changes in these files changes
+no race. Of 51 merges that touched them in two weeks of December 2026, 13 changed only what is drawn and 20 only the lobby
+or the setup, and each one still made a new race version. `tools/race-same.json` keeps such a change out of it. For each file
+it names the file's own hash and the hash it counts as, which is that of the file it replaces:
+
+```json
+{ "same": { "src/tracks/davos.js": ["8c24e701aa94", "4e48baf56728"] } }
+```
+
+The builder puts the second one into `race-files.js`, and into the line that the file records when it runs. A page that has
+one file from before the deploy and one from after is then as good as either. A `null` in place of a hash stands for a file
+that was not there. An entry holds for one exact file: edit the file again, and it counts as itself.
+
+`node tools/race-same.mjs --same` writes the entries. Without an option it fails when the race version is not the one on
+main and nobody has said why. Never use it for a change to the simulation, to what is sent during a race, or to a track's
+road, its boxes, or anything solid beside it.
+
 ### Checking compatibility across releases
 
 `race.txt` identifies the exact files. Clients still detect mixed caches and the server still rejects unknown versions.
@@ -240,7 +259,8 @@ with the affected pair and verify both can finish on their bundled files with id
 
 1. **The list.** `apps/store-versions.json` names every store build in use: the store, the app's version, the commit it was
    built from, and the race version that commit has. A deploy builds each one again from its commit, with that commit's own
-   lockfile and builder, and publishes it under `/v/<race version>/`.
+   lockfile and builder, and publishes it under `/v/<race version>/`. Snaps are the exception: every deploy releases one, so
+   a deploy finds their versions itself ([snap.md](snap.md#online-play-for-snap-players)).
 2. **A kept version is the normal website's copy**, with the original names. Only the store app shows altered ones. The
    edition's checks prove that both have the same race version.
 3. **The server follows the site.** It reads the kept versions from the same folder as `race.txt`, every two seconds. A kept
@@ -374,7 +394,9 @@ A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` 
 - The host keeps six releases and uses one again when its commit is deployed again. The installer then replaces that
   release's `v/` with the uploaded one. **The installer on the host has to know this before the first line goes on the
   list:** run `ops/site-deploy/setup.sh` once. The older one drops the uploaded `v/` without a word.
-- With an empty list it does nothing.
+- After the list it does the same for the [Snaps that people have](snap.md#online-play-for-snap-players). One of those that
+  cannot be kept is a warning on the run and does not stop the deploy. A line taken off the list counts as one of them until
+  enough newer Snaps have replaced it.
 
 **The server must go on speaking to every version on the list** (a deploy stops when its protocol number is refused), and the site must go on answering its requests. Until a
 version is off the list, the wire protocol, `/api`, and `/healthz` may only gain things. So may `/ws/pad` and the messages

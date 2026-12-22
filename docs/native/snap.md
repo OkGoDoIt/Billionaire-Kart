@@ -1,10 +1,19 @@
 # Billionaire Kart on the Snap Store
 
-The [Snap Store workflow](https://github.com/OkGoDoIt/Billionaire-Kart/actions/workflows/snap-store.yml) follows successful production deployments from `main`. It builds the standard Linux edition on native Ubuntu 24.04 runners for amd64 and arm64. Each runner reviews, installs, and drives the game offline. A separate job checks that both packages match their test reports and the deployed commit, then uploads the pair for Store review. A newer main commit supersedes an older run. The upload checks the live website again after packaging. Roger chooses which revisions to release.
+The [Snap Store workflow](https://github.com/OkGoDoIt/Billionaire-Kart/actions/workflows/snap-store.yml) follows successful production deployments from `main`. It builds the standard Linux edition on native Ubuntu 24.04 runners for amd64 and arm64. Each runner reviews, installs, and drives the game offline. A separate job checks that both packages match their test reports and the deployed commit, uploads the pair for Store review, and releases both to **latest/stable**. Nobody has to approve or release anything. A newer main commit supersedes an older run, and the job checks the live website again after packaging.
 
 **Apps → Run workflow → snap** exercises the same two builds on any branch. It saves the packages, smoke reports, and screenshots for seven days and never contacts the Store as the publisher. Neither workflow delays website deployment.
 
-## Try a package
+## Install the published game
+
+Choose **Install → Snap Store** on the [Linux page](https://billionaire-kart.okgodoit.com/download/linux/) or open the [Snap Store listing](https://snapcraft.io/billionaire-kart). On a system with snapd, the Store selects the matching amd64 or arm64 package and handles updates.
+
+```sh
+sudo snap install billionaire-kart
+snap run billionaire-kart
+```
+
+## Test an unpublished package
 
 On a clean Ubuntu desktop, check that `snap debug confinement` returns `strict`. From the directory containing the downloaded package for this machine, run
 
@@ -23,7 +32,7 @@ Only the Snap command includes `--no-sandbox`. [Electron recommends against this
 
 - The exception requires the Snap build, the executable in the Snap mount, and a successful `snapctl is-connected browser-support` check. The ordinary folder, Debian, and Steam builds retain Chromium's process sandbox. No host security settings change.
 - The Snap serves only the game in the installed revision at `bkapp://game`. Both download updaters are off. A Content Security Policy permits local scripts and hashes the inline startup code. The game can use HTTPS and secure WebSockets to the game server. Site pages open in the system browser. The existing context isolation, disabled Node integration, sender checks, Electron fuses, and debugger restrictions remain.
-- The server sees a fixed game version. When an online room needs incompatible race code, the player needs a compatible Snap refresh. Publish new revisions for game compatibility and Electron security updates.
+- The server sees a fixed game version, so the website [keeps the race versions that Snap players have](#online-play-for-snap-players). Game updates and Electron security updates both arrive as new revisions.
 - The [GNOME extension](https://documentation.ubuntu.com/snapcraft/stable/reference/extensions/gnome-extension/) supplies the desktop and graphics stack. The app uses [private shared memory](https://snapcraft.io/docs/reference/interfaces/shared-memory-interface/), audio playback, and screen inhibition. There is no home, microphone, raw input, or network listener plug.
 - Progress lives in `$SNAP_USER_COMMON/save` and result pictures in `$SNAP_USER_COMMON/Downloads`, under `~/snap/billionaire-kart/common` on a normal install. [Snap shares this directory across revisions](https://snapcraft.io/docs/reference/development/environment-variables/). The Debian and folder installations have their own saves. A full removal can remove Snap data. See [snapshot and restore](https://snapcraft.io/docs/how-to-guides/manage-snaps/create-data-snapshots/).
 
@@ -102,7 +111,7 @@ The check runs [Canonical's review tools](https://snapcraft.io/review-tools), in
 
 The Ubuntu 24.04.4 ARM64 VM drew the [menu](../../screenshots/linux-snap/smoke-snap.png) and the [race](../../screenshots/linux-snap/smoke-snap.race.png). The game, GPU, and renderer processes ran with enforcing AppArmor profiles and seccomp filters. Removing the browser-support connection prevented launch. A saved volume change survived a local upgrade. After removal, reinstallation, and `snap restore` of the automatic snapshot, the save matched its earlier checksum.
 
-## Authorize uploads
+## Authorize uploads and releases
 
 The GitHub environment [snap-store](https://github.com/OkGoDoIt/Billionaire-Kart/settings/environments) accepts only the `main` branch. On a publisher machine with [Snapcraft](https://ubuntu.com/docs/snapcraft/9/how-to/set-up-snapcraft/) and the GitHub CLI signed into the repository administrator account, run this once and again when the credential expires.
 
@@ -110,12 +119,30 @@ The GitHub environment [snap-store](https://github.com/OkGoDoIt/Billionaire-Kart
 bash ops/snap/authorize.sh
 ```
 
-Enter Ubuntu One credentials only at the [Snapcraft prompt](https://ubuntu.com/docs/snapcraft/9/how-to/publishing/authenticate/). Even if already logged into Snapcraft, exporting a separate login requires authentication. The helper verifies the branch restriction and requests only [read and push permissions](https://dashboard.snapcraft.io/docs/reference/v1/macaroon.html#reference) for `billionaire-kart`. It tests revision access, sends the export to [GitHub as an encrypted environment secret](https://cli.github.com/manual/gh_secret_set) named `SNAPCRAFT_STORE_CREDENTIALS`, and removes the temporary file. If the first pair is already waiting, the helper restarts the upload job. The credential expires after one year. It cannot release a channel or edit the listing.
+Enter Ubuntu One credentials only at the [Snapcraft prompt](https://ubuntu.com/docs/snapcraft/9/how-to/publishing/authenticate/). Even if already logged into Snapcraft, exporting a separate login requires authentication. The helper verifies the branch restriction and requests only [read, push, and release permissions](https://dashboard.snapcraft.io/docs/reference/v1/macaroon.html#reference) for `billionaire-kart`, with releases limited to the stable channel. It checks the new login, sends the export to [GitHub as an encrypted environment secret](https://cli.github.com/manual/gh_secret_set) named `SNAPCRAFT_STORE_CREDENTIALS`, and removes the temporary file. The credential expires after one year. It cannot edit the listing, use another channel, or touch another snap.
 
-Only the final upload step receives this secret. Both packages come from the same workflow run. [Uploading](https://ubuntu.com/docs/snapcraft/9/reference/commands/upload/) starts review without publishing. Check the run summary for the game version, commit, race ID, and each architecture’s Store revision number. If Canonical holds or rejects an upload, read [the review decision](https://dashboard.snapcraft.io/snaps/billionaire-kart/) before retrying. A revision can already exist even if the command failed. Re-running the failed job skips a visible revision of the same version and architecture. A changed package needs a new build number.
+A credential from before automatic releases can upload only. The job then stays green, uploads the pair, and says in a notice and in its summary that nothing was released. Running the helper again fixes that, and it restarts the last job so that the waiting pair goes out. A restarted job uses the scripts of its own commit and stops if the website has moved on, so otherwise the next deployment releases its own pair.
 
-## Publish an update
+## How an update goes out
 
-1. Pick an approved pair of the same version on [Releases](https://snapcraft.io/billionaire-kart/releases). For the first release, check [the listing](https://snapcraft.io/billionaire-kart/listing), icon, support contact, proprietary license, description, screenshots, Games category, and [visibility](https://snapcraft.io/billionaire-kart/settings). A stable release on a public snap can immediately reach players.
-2. Before release, [keep the selected multiplayer version](offline-updates.md). Use the **source** SHA and version from the run summary. From the repository root, run `node tools/with-slot.mjs node tools/keep-versions.mjs --add snap "$version" "$commit"`, commit the resulting `apps/store-versions.json`, deploy with the website, and check the race ID in the live `/healthz` response. Keep the previous release as players update. Unreleased CI uploads need no entry.
-3. [Release](https://documentation.ubuntu.com/snapcraft/stable/how-to/publishing/manage-revisions-and-releases/) those two revisions to **latest/stable** and check `snapcraft status billionaire-kart`. Verify `sudo snap install billionaire-kart` on a clean machine before adding a public link. Check both architectures, a hardware GPU, controllers, audio, the camera, a friends' room, and progress after an update.
+Every successful deployment of `main` is a release. [upload.sh](../../ops/snap/upload.sh) gets both packages from the same workflow run and is the only step that receives the secret.
+
+1. It [uploads](https://ubuntu.com/docs/snapcraft/9/reference/commands/upload/) each package and waits for the Store's automatic review. The run summary shows the game version, commit, race ID, and Store revision of each architecture.
+2. When both revisions exist, it reads what is public. If either architecture already has a newer build, it stops there.
+3. It [releases](https://documentation.ubuntu.com/snapcraft/stable/how-to/publishing/manage-revisions-and-releases/) amd64 and arm64 to latest/stable. Computers with the game pick it up at their next refresh, usually within a day.
+
+A failed job is safe to run again. It skips a revision that was uploaded or released before, even when the command that did it reported a failure. If Canonical holds or rejects an upload, read [the review decision](https://dashboard.snapcraft.io/snaps/billionaire-kart/) first. A changed package needs a new build number. `snapcraft status billionaire-kart` shows what is public.
+
+To take a bad release back, revert it on `main`. The next deployment releases a higher build. For something urgent, release the previous pair by hand from a signed-in publisher machine with `snapcraft release billionaire-kart <revision> stable`, once for each architecture. The next deployment replaces it.
+
+After a change to the package itself, check both architectures, a hardware GPU, controllers, audio, the camera, a friends' room, and progress after an update. The [listing](https://snapcraft.io/billionaire-kart/listing) holds the icon, support contact, license, description, and screenshots.
+
+## Online play for Snap players
+
+A Snap cannot change its game between refreshes, and everyone in an online race needs [the same race version](offline-updates.md). No Snap goes into `apps/store-versions.json`: adding one would need a deployment, which would release the next Snap. Each deployment finds them by itself with [snap-versions.mjs](../../tools/snap-versions.mjs) and keeps the race version of
+
+- the Snap on latest/stable, from the [public Store API](https://api.snapcraft.io/docs/info.html), whose commit is under the Linux release tag `linux-v<version>`
+- the website that is live, because its Snap may be released while the deployment is on its way
+- earlier ones that the live website still keeps for Snaps, because computers refresh at different times: the four newest, up to twelve in all if the website replaced them less than a day ago, and the one that was public before for a day after the next came out
+
+If the Store or the tag does not answer, the deployment goes on, keeps everything the live website has, and shows a warning on the run. `/healthz` lists the kept versions.

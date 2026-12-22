@@ -106,4 +106,4 @@ These labels come from iOS 26.5 and 27.2 Simulator resources, macOS 27.2.1 resou
 
 - Where the two Simulator releases differ, the table uses 27.2. The 26.5 alternatives are Webアプリとして開く in Japanese and 移至显示器 in Simplified Chinese. Screen and language context also matter. Russian Home Screen uses the shorter Safari wording confirmed by the iPad guide. Simplified Chinese uses 分享 on the iPad guide and 共享 in the iPhone page menu. Arabic Home Screen follows the matching ShareSheet and SafariServices labels on both runtimes. The online Arabic iPad guide uses الشاشة instead of الصفحة.
 - The Hindi iPad article uses a short, ambiguous label for the optional View More action. The guide keeps a Hindi explanation and the exact English caption. Reported labels omit discretionary hyphens. App Store capitals reflect the source resources.
-- Indonesian uses different mirroring labels on iPhone and Mac. Keep the game’s `Screen Mirroring on Mac` key in sync with both Mac website instructions.
+- Indonesian uses different mirroring labels on iPhone and Mac. Keep the game’s `Screen Mirroring on a computer` key in sync with both Mac website instructions.

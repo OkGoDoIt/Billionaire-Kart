@@ -179,6 +179,7 @@ test('a Deck waking after Steam replaces its save merges progress before any sta
   const first = delivered(); powerMonitor.emit('resume');
   assert.deepEqual(kit.sent.pop(), ['cloud.changed', { value: records(7), revision: 2 }]);
   assert.deepEqual(await first, { key, source: 'cloud', value: ghost(70), at: 101 });
+  assert.equal(new SaveStore(saveDir).get(key).at, 90, 'no redundant write of the downloaded replay');
   kit.page('cloud.set', { value: records(13), revision: 2 });
   assert.equal(fs.readFileSync(file, 'utf8'), records(13));
   replay(85);
@@ -189,6 +190,64 @@ test('a Deck waking after Steam replaces its save merges progress before any sta
   kit.page('cloud.set', { value: records(14), revision: 2 });
   assert.equal(fs.readFileSync(file, 'utf8'), '{');
   assert.ok(kit.sent.every(([event]) => event === 'store.changed'));
+});
+
+test('a queued replay cannot erase a faster Steam download before, during, or after wake', async t => {
+  const { SaveStore, fileOf } = require('../store');
+  const { EventEmitter } = require('node:events');
+  const key = 'billionaire-kart-v2:ghost:davos:150';
+  const ghost = time => JSON.stringify({ time, step: 0.1, d: [0, 0, 0, 1, 2, 3, 4, 5] });
+  for (const order of ['before', 'during', 'after', 'retry']) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-replay-')), saveDir = path.join(dir, standin().id);
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(saveDir, fileOf(key)), powerMonitor = new EventEmitter();
+    const download = time => fs.writeFileSync(file, JSON.stringify({ at: 90, v: ghost(time) }));
+    let locked = false;
+    const saveStore = new SaveStore(saveDir, { fs: { ...fs, renameSync(from, to) {
+      if (locked) { locked = false; download(70); throw Object.assign(new Error('locked'), { code: 'EBUSY' }); }
+      fs.renameSync(from, to);
+    } } });
+    const { kit, steam } = up({}, { saveStore, saveDir, powerMonitor });
+    const save = (time, base) => saveStore.set({ key, value: ghost(time), at: base + 1, base });
+    assert.ok(save(80, 99).ok);
+    if (order === 'retry') locked = true;
+    else download(70);
+    if (order === 'during') powerMonitor.emit('resume');
+    if (order === 'after') {
+      const updated = new Promise(resolve => { kit.send = (name, data) => { if (name === 'store.changed') resolve(data); }; });
+      steam.say('files');
+      assert.equal((await updated).value, ghost(70));
+    }
+    const result = save(75, 100);
+    assert.equal(result.conflict?.value, ghost(70), order);
+    assert.equal(saveStore.get(key).v, ghost(70));
+    assert.equal(new SaveStore(saveDir).get(key).v, ghost(70));
+    assert.equal(fs.existsSync(file + '.tmp'), false);
+    fs.writeFileSync(file, '{');
+    assert.equal(save(65, result.conflict.at).error, 'write');
+    assert.equal(fs.readFileSync(file, 'utf8'), '{', 'do not replace a partial download');
+    // A subsequent real improvement must still win over a different downloaded run.
+    download(72);
+    assert.ok(save(65, result.conflict.at).ok);
+    assert.equal(new SaveStore(saveDir).get(key).v, ghost(65));
+  }
+});
+
+test('a replay that was damaged at the start and arrives whole from Steam counts, and is not set aside as damaged later', async t => {
+  const { SaveStore, fileOf } = require('../store');
+  const key = 'billionaire-kart-v2:ghost:davos:150', ghost = time => JSON.stringify({ time, step: 0.1, d: [0, 0, 0, 1, 2, 3, 4, 5] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-damaged-')), saveDir = path.join(dir, standin().id), file = path.join(saveDir, fileOf(key));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(saveDir);
+  fs.writeFileSync(file, '{');
+  const saveStore = new SaveStore(saveDir), { kit, steam } = up({}, { saveStore, saveDir });
+  const updated = new Promise(resolve => { kit.send = (name, data) => { if (name === 'store.changed') resolve(data); }; });
+  fs.writeFileSync(file, JSON.stringify({ at: 90, v: ghost(70) }));
+  steam.say('files');
+  const { at } = await updated;
+  fs.writeFileSync(file, '{');   // the next download is only partly there
+  assert.equal(saveStore.set({ key, value: ghost(65), at: at + 1, base: at }).error, 'write');
+  assert.deepEqual([fs.readFileSync(file, 'utf8'), fs.existsSync(file + '.bad')], ['{', false]);
 });
 
 test('the lists for Steamworks name what the app sends', async () => {

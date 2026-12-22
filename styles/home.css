@@ -35,7 +35,7 @@ a.downloads::before, button.downloads::before, .downloads summary::before { cont
 .race-flag { display:inline-block; height:1.24em; width:1.23em; border-left:.14em solid white; transform:rotate(12deg); }
 .race-flag::after { content:""; display:block; height:.86em; width:100%; background:var(--checkers) 0 0/.44em .44em, #162245; }
 .home .bar nav a:hover, .pit-links a:hover, .downloads summary:hover, button.downloads:hover, a.downloads:hover, .learn-play:hover { color:var(--gold); }
-.learn-play { display:inline-flex; align-items:center; min-height:44px; margin-top:.25em; color:var(--mint); font-weight:600; }
+.learn-play { display:flex; width:fit-content; max-width:100%; align-items:center; min-height:44px; margin-top:.25em; color:var(--mint); font-weight:600; }
 @media(max-width:870px) {
   .bar nav .wide { display:none; }
 }

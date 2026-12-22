@@ -2,6 +2,7 @@ import Foundation
 import Network
 #if os(macOS)
 import AppKit
+import Security
 typealias DeviceScreen = NSScreen
 #else
 import UIKit
@@ -258,15 +259,28 @@ import CoreTelephony
         }
     }
 
-    /// TestFlight, where BKShell.store says "appstore": its receipt is a sandbox one, and the app carries no profile, as a
-    /// build installed from Xcode does.
+    /// TestFlight, where BKShell.store says "appstore". On iOS its receipt is a sandbox one, and the app carries no profile,
+    /// as a build installed from Xcode does. On the Mac Apple signs it with a certificate made for TestFlight.
     private static func installer() -> String? {
         #if os(iOS) && !targetEnvironment(simulator)
         if Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt",
            Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") == nil { return "testflight" }
+        #elseif os(macOS)
+        if isTestFlight(Bundle.main.bundleURL) { return "testflight" }
         #endif
         return nil
     }
+
+    #if os(macOS)
+    static func isTestFlight(_ app: URL) -> Bool {
+        var code: SecStaticCode?, rule: SecRequirement?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString("anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.25.1]" as CFString, [], &rule) == errSecSuccess
+        else { return false }
+        // who signed it, not every file of the game again
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateExecutable | kSecCSDoNotValidateResources), rule) == errSecSuccess
+    }
+    #endif
 
     #if os(iOS)
     /// The generation of the data connection; nil for 2G, which the contract has no word for.

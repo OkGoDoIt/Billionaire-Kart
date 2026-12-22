@@ -73,7 +73,7 @@ if [[ -f $WORK/tree/tools/i18n/publish.mjs ]]; then
   fi
 fi
 # The versions that store builds carry, under /v/: the ones on this commit's list and on main's, so that deploying an older
-# commit forgets none of them. With an empty list this does nothing.
+# commit forgets none of them, and the Snaps that are out.
 if [[ $MODE == site ]]; then
   node tools/keep-versions.mjs "$WORK/up/site" "$SHA" --live-server
 else

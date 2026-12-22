@@ -26,6 +26,24 @@ On a shared machine, never run more than four builds, browser tests, or simulati
 
 When you change a screen or control, check the [website screenshot list](docs/website.md#screenshots-players-see). Run `node tools/support-shots.mjs --check` to see which support pictures need a look. Update the picture and its answer together when the controls, labels, or layout change.
 
+## One race for everybody
+
+People on different versions of the game race each other, and that should stay easy. The race version may change only when racing really does: a new track, a new layout, other items or driving, or another way of running an online race (Roger's rule). A repainted sign, a lobby screen, or a cleanup must not split anybody.
+
+The build cannot tell those apart, so `node tools/race-same.mjs` asks whenever a file behind a race changed, and `npm test` runs it. Answer with `--same` (they race the same, and the race version stays) or `--changed "<why>"`, and commit `tools/race-same.json`. A track file holds both its road and its scenery: for a change you are not sure of, run `node tools/sim.mjs --quick --verbose` before and after, and compare.
+
+## Every text in every language
+
+The game, the website, and the apps speak English and 18 other languages. A new or changed text is finished when all of them have it, in the same pull request.
+
+1. Write the English, and wrap whatever players can read: `t('Whole message, {name}', { name })` in the game, and the way the neighboring text does it on the website, in the apps, and on painted signs. Names, codes, and ids stay as they are.
+2. Run `npm run i18n:extract`, and look through what it found.
+3. Add a real translation to all 18 folders in `i18n/locales`, in the tone of the texts around it. Never leave the English in its place.
+4. When a text names a button or menu of the player's device, use the words that device really shows in that language. [Matching the words on the device](docs/i18n/controls/README.md) has the ones already looked up.
+5. Run `npm run i18n:check`, and `node tools/edition-check.mjs store --quick` for the words that the App Store edition may not use. Then look at the screen in a long language, a non-Latin one, and Arabic.
+
+[The localization guide](docs/i18n/README.md#editing-copy) has the details and the tools. Admin and analytics stay in English, and the privacy policy is Roger's alone.
+
 ## Before you open a pull request
 
 ```bash

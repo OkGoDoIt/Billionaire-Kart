@@ -138,6 +138,23 @@ async function check(browser, engine) {
     }
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#primary').getAttribute('aria-expanded'),'false');
+    await page.goto(origin + path + '#phone-controller');
+    const chosen = page.locator('#instructions input:checked');
+    assert.equal(await chosen.inputValue(),'pair');
+    await page.evaluate(() => { location.hash = 'friends'; });
+    await page.locator('[data-variant="phones"]').waitFor();
+    await use('label:has(input[value="pads"])');
+    assert.equal(new URL(page.url()).hash, '#gamepads');
+    await page.reload();
+    assert.equal(await chosen.inputValue(),'pads');
+    await page.evaluate(() => document.fonts.ready);
+    const heading = await page.locator('#how').boundingBox();
+    assert(heading.y >= 0 && heading.y < height / 2, 'The selected guide opens in view');
+    await use('#previous');
+    assert.equal(new URL(page.url()).hash,'');
+    await page.keyboard.press('Escape');
+    await page.reload();
+    assert(await page.locator('#guide').isHidden());
     assert.deepEqual(errors,[]);
     await page.close();
     console.log(engine, 'TV setup OK at', width);

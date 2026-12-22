@@ -193,7 +193,7 @@ export class RaceView {
     if (gone()) return;
     step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });
     if (this.skyReady) await this.skyReady;
-    if (!gone()) await this.gfx.warmScene(this.root, gone);
+    if (!gone()) await this.gfx.warmScene(this.root, gone, this.tv);
     if (!gone()) this._finishWarm();
   }
 

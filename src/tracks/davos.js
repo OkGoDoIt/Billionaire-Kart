@@ -337,8 +337,8 @@ function dress(ctx) {
   { const eye = track.pointAt(track.sAtCp(0.4), 0, {}); hotel.yaw = Math.atan2(eye.x - hotel.x, eye.z - hotel.z); }
   if (clear(hotel.x, hotel.z, 16)) {
     put(M.grandHotel({ sign: false }), hotel.x, hotel.z, { yaw: hotel.yaw, y: hotel.y + 0.1 }); take(hotel.x, hotel.z, 19);
-    // on two posts over the gable's ridge (16.5 m), not cut into it, its name on one line
-    atlas.place(board('HOTEL STAKEHOLDER', { bg: NAVY, fg: '#ffffff', kicker: 'SUITES FROM $90,000 A NIGHT', kfg: '#f2c94c', border: GOLD, size: 150, lines: 1 }, 1024, 272), local(hotel, 0, 4.2, hotel.y + 21.5), hotel.yaw, 32, 8.5);
+    // on two posts over the gable's ridge (16.5 m), not cut into it, its name on one line, and on the back for the road behind
+    atlas.place2(board('HOTEL STAKEHOLDER', { bg: NAVY, fg: '#ffffff', kicker: 'SUITES FROM $90,000 A NIGHT', kfg: '#f2c94c', border: GOLD, size: 150, lines: 1 }, 1024, 272), local(hotel, 0, 4.2, hotel.y + 21.5), hotel.yaw, 32, 8.5);
     for (const u of [-10.5, 10.5]) { const [x, , z] = local(hotel, u, 4.0, 0), post = S.post(8.4, 0.32, 0x3c424c); sc.place(post, x, z, { y: hotel.y + 8.9 }); bake.add(post); }
   }
   const flagsN = [], flagsG = [];
@@ -683,7 +683,7 @@ function dress(ctx) {
   if (clear(pad.x, pad.z, 6)) {
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.4, padH, 28), frameMat(0x3c424c));
     disc.position.set(pad.x, pad.y + 0.3 - padH / 2, pad.z); group.add(disc); bake.add(disc, false);
-    atlas.place(board('H', { bg: '#3c424c', fg: '#ffffff', border: '#f2c94c', size: 200, lines: 1, shadow: false }, 256, 256), [pad.x, pad.y + 0.32, pad.z], 0, 8, 8, -Math.PI / 2);
+    atlas.place(board('H', { bg: '#3c424c', fg: '#ffffff', border: '#f2c94c', size: 200, lines: 1, shadow: false }, 256, 256), [pad.x, pad.y + 0.32, pad.z], 0, 8, 8, Math.PI / 2);
     take(pad.x, pad.z, 9);
     const heli = matte(M.helicopter()); heli.position.set(pad.x, pad.y + 0.3, pad.z); group.add(heli);
     const R = heli.userData.rotor, T = heli.userData.tail, C = { x: 40, z: 150 }, RR = 120;

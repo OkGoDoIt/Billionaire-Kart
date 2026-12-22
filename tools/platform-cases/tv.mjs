@@ -53,8 +53,16 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
     ok(/Stop/i.test(await guide.innerText()), label + ': help includes how to stop sharing');
     await guide.getByRole('button', { name: 'Back to setup' }).click();
     await guide.getByRole('button', { name: 'Controllers' }).click();
+    await at(page, 'together');
+    await guide.locator('[data-tab=pair]').click();
+    ok(!await guide.getByRole('button', { name: 'Pair a phone' }).isVisible() && /internet/i.test(await guide.innerText()),
+      label + ': offline pairing explains what is needed');
+    await guide.locator('[data-tab=pads]').click();
     ok(await guide.getByRole('button', { name: 'Add players' }).isVisible() && !await guide.getByRole('button', { name: 'Pair a phone' }).isVisible(),
       label + ': local split screen remains available when phone pairing is offline');
+    await guide.getByRole('button', { name: 'Add players' }).click();
+    await at(page, 'privateRoom');
+    ok(await page.evaluate(() => BK.app.flow.mode === 'vs'), label + ': gamepad setup opens the Quick Race roster');
     await clean(c, label);
   }
 
@@ -147,6 +155,17 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
   {
     const c = await open({ phone: true, shell: { caps: [...caps, 'display.controller'] }, init: pads, initArg: 0, query: '?go=howto', first: ['howto'] });
     const { page } = c;
+    await page.locator('.together-help').tap();
+    await at(page, 'together');
+    await page.locator('[data-tab=pads]').tap();
+    await page.evaluate(() => __plug(true));
+    await page.waitForFunction(() => document.querySelector('.tv-preview')?.innerText.includes('1 gamepad'));
+    ok(await page.evaluate(() => Number(document.querySelector('.tv-preview .lit')?.dataset.btn) === BK.app.input.padBinds.accelerate[0]), 'Gamepad help highlights the actual join button');
+    await page.evaluate(() => __plug(false));
+    await page.waitForFunction(() => !document.querySelector('.tv-preview')?.innerText.includes('1 gamepad'));
+    ok(await page.locator('[data-tab=pads]').getAttribute('aria-pressed') === 'true', 'Gamepad help updates on connection and removal without changing the selected topic');
+    await send(page, 'app.back');
+    await at(page, 'howto');
     await page.getByRole('button', { name: 'Play on TV' }).tap();
     await at(page, 'tv');
     ok(!await phone(page).isVisible() && !await gamepad(page).isVisible(), 'TV: How to play offers setup before a display is attached');
@@ -214,6 +233,19 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
     await action(page, 'confirm');
     await controls(page, 'race');
     ok(await idle(page) && await page.evaluate(() => !BK.app.session.paused), 'TV: confirm resumes without replaying held or paused inputs');
+    await action(page, 'pause');
+    await at(page, 'pause');
+    await page.getByRole('button', { name: 'How to play' }).tap();
+    await page.locator('.together-help').tap();
+    await at(page, 'together');
+    ok(!await page.getByRole('button', { name: 'Add players' }).isVisible() && await page.evaluate(() => BK.app.session.paused),
+      'Play together during a pause preserves the current race');
+    await send(page, 'app.back');
+    await at(page, 'howto');
+    await send(page, 'app.back');
+    await at(page, 'pause');
+    await page.getByRole('button', { name: 'Resume' }).tap();
+    await controls(page, 'race');
     await drive(page, { steer: 0.9, gas: true });
     await display(page, 'device', null);
     await drive(page, { steer: 1, gas: true, fire: true });

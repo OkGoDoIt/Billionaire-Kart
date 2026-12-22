@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const origin = 'https://api.appstoreconnect.apple.com';
-const publicGroup = '0f8ecfbf-663f-4058-9809-89cce5430beb'; // Friends, even if the link is turned off
+export const publicGroup = '0f8ecfbf-663f-4058-9809-89cce5430beb'; // Friends, even if the link is turned off
 
 async function* list(path, get) {
   const seen = new Set();

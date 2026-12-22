@@ -2,12 +2,13 @@ const by = id => document.getElementById(id);
 const primary = by('primary'), options = by('options'), guide = by('guide');
 const stage = document.querySelector('.stage'), group = primary.closest('.installGroup');
 const methods = [...options.querySelectorAll('.method')];
+const visibleMethods = () => methods.filter(item => !item.hidden);
 const releaseRoot = 'https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/';
 let current = null, base = '', cpu = '';
 primary.hidden = false;
 
 // Only the archive promotion writes this feed, after all four GitHub assets are public.
-// Build the URLs locally from a validated version. A missing or stale reply leaves web play available.
+// Build the URLs locally from a validated version. Snap and browser installs work without this feed.
 async function loadRelease() {
   try {
     const response = await fetch('https://billionaire-kart.okgodoit.com/download/linux.json', {
@@ -20,11 +21,8 @@ async function loadRelease() {
         r.tag !== 'linux-v' + r.version + '-' + r.build ||
         r.url !== releaseRoot + r.tag + '/billionaire-kart-linux-amd64.deb') return;
     base = releaseRoot + r.tag + '/billionaire-kart-linux-';
-    by('copy').hidden = true;
-    group.classList.add('dropdown');
-    primary.textContent = 'Install';
-    primary.setAttribute('aria-controls', 'options guide');
-    by('previous').hidden = false;
+    for (const method of methods) method.hidden = false;
+    fit();
   } catch { /* The game and the web app work independently of the package server. */ }
 }
 loadRelease();
@@ -53,11 +51,11 @@ function closeInstall(focus = true) {
   if (focus) primary.focus();
 }
 function choose(btn) {
-  const route = btn.dataset.route;
-  if (route !== 'web' && !base) return;
+  const route = btn.dataset.route, download = route === 'deb' || route === 'folder';
+  if (download && !base) return;
   const template = by(route);
   const content = template.content.cloneNode(true);
-  if (route !== 'web') {
+  if (download) {
     const files = by('files').content.cloneNode(true);
     for (const item of files.querySelectorAll('[data-cpu]')) {
       const arch = item.dataset.cpu;
@@ -73,7 +71,6 @@ function choose(btn) {
   current = btn;
   options.hidden = true;
   guide.hidden = false;
-  by('previous').hidden = !base;
   by('how').textContent = template.dataset.title;
   by('instructions').replaceChildren(content);
   primary.setAttribute('aria-expanded', 'true');
@@ -82,7 +79,6 @@ function choose(btn) {
   guide.scrollIntoView({ block: 'nearest' });
 }
 function openInstall(keyboard) {
-  if (!base) return choose(methods.find(b => b.dataset.route === 'web'));
   const active = current || methods[0];
   current = null;
   options.hidden = false;
@@ -98,9 +94,10 @@ methods.forEach(b => b.onclick = () => choose(b));
 by('previous').onclick = () => openInstall(true);
 guide.querySelector('.dismiss').onclick = () => closeInstall();
 options.onkeydown = e => {
-  const i = methods.indexOf(document.activeElement), n = methods.length;
+  const available = visibleMethods();
+  const i = available.indexOf(document.activeElement), n = available.length;
   const move = { ArrowUp: (i+n-1)%n, ArrowDown: (i+1)%n, Home: 0, End: n-1 };
-  if (Object.hasOwn(move, e.key)) { e.preventDefault(); methods[move[e.key]].focus(); }
+  if (Object.hasOwn(move, e.key)) { e.preventDefault(); available[move[e.key]].focus(); }
 };
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && (!guide.hidden || !options.hidden)) { e.preventDefault(); closeInstall(); }

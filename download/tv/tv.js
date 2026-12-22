@@ -35,6 +35,37 @@ const active = {
   controller:ios ? 'app' : 'pair',
   friends:'phones'
 };
+// Links from the homepage name the task, even when the device default differs.
+const destinations = [
+  ['#phone-controller', 'controller', 'pair'],
+  ['#app-controller', 'controller', 'app'],
+  ['#friends', 'friends', 'phones'],
+  ['#gamepads', 'friends', 'pads']
+];
+function syncLink() {
+  const next = !guide.hidden && destinations.find(([,topic,value]) =>
+    topic === current?.dataset.route && value === active[topic]);
+  const hash = next ? next[0] : '';
+  if (hash !== location.hash && (hash || destinations.some(([id]) => id === location.hash))) {
+    history.replaceState(history.state, '', location.pathname + location.search + hash);
+  }
+}
+// The translation, its fonts, and the pictures arrive after the jump and move
+// the steps. Stay at the heading until the reader does something.
+const settle = new ResizeObserver(() => guide.scrollIntoView({block:'start', behavior:'instant'}));
+for (const type of ['wheel','touchstart','pointerdown','keydown'])
+  window.addEventListener(type, () => settle.disconnect(), {capture:true, passive:true});
+function followLink() {
+  const target = destinations.find(([id]) => id === location.hash);
+  // Back can lead to the same page without a section.
+  if (!target) { if (!location.hash && !guide.hidden) close(false); return; }
+  const [,topic,value] = target;
+  active[topic] = value;
+  if (topic === 'controller') choseController = true;
+  showSteps(buttons.find(b => b.dataset.route === topic));
+  settle.observe(stage);
+  settle.observe(guide);
+}
 const instructions = by('instructions');
 // Never show a target outline over a missing picture. The text still works
 // on its own if a screenshot is unavailable.
@@ -65,6 +96,7 @@ function fit() {
 function close(focus = true) {
   options.hidden = guide.hidden = true;
   current = null;
+  syncLink();
   primary.setAttribute('aria-expanded', 'false');
   fit();
   if (focus) primary.focus();
@@ -73,6 +105,7 @@ function close(focus = true) {
 function showMenu(focusChoice = false) {
   guide.hidden = true;
   options.hidden = false;
+  syncLink();
   primary.setAttribute('aria-expanded', 'true');
   fit();
   if (focusChoice) (current || buttons[0]).focus({preventScroll:true});
@@ -84,6 +117,7 @@ function showSteps(button) {
   const topic = button.dataset.route;
   options.hidden = true;
   guide.hidden = false;
+  primary.setAttribute('aria-expanded', 'true');
   by('how').textContent = button.dataset.title;
   instructions.replaceChildren(by('steps-'+topic).content.cloneNode(true));
   const host = active.wireless === 'chrome' ? 'computer' : active.wireless;
@@ -105,6 +139,7 @@ function showSteps(button) {
   display(instructions.querySelector('input[value="'+active[topic]+'"]'));
   fit();
   by('how').focus({preventScroll:true});
+  syncLink();
   guide.scrollIntoView({block:'nearest'});
 }
 
@@ -112,6 +147,7 @@ instructions.addEventListener('change', event => {
   const option = event.target;
   if (!option.matches('.tv-choices input')) return;
   display(option);
+  syncLink();
   // A new source carries over to the other connection style. Keep an explicit
   // controller choice and the last desktop method when switching back.
   if (option.name === 'controller') choseController = true;
@@ -148,3 +184,5 @@ function outside(event) {
 document.addEventListener('click', outside);
 document.addEventListener('focusin', outside);
 window.addEventListener('resize', fit);
+window.addEventListener('hashchange', followLink);
+if (location.hash) followLink();

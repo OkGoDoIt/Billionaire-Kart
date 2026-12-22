@@ -1,4 +1,4 @@
-# Build on both native CPUs. Only completed production deployments can reach the Store.
+# Build on both native CPUs. Only completed production deployments can reach the Store, and each one is released by itself.
 name: Snap Store
 on:
   workflow_call:   # Apps → snap or all, for package tests on any branch
@@ -80,7 +80,7 @@ jobs:
           retention-days: 7
 
   upload:
-    name: Upload both revisions for review
+    name: Upload and release both revisions   # ops/snap/authorize.sh looks for this name
     needs: build
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -97,7 +97,7 @@ jobs:
           if [ "$live" = "$SOURCE_SHA" ]; then
             echo live=yes >> "$GITHUB_OUTPUT"
           else
-            echo "A newer deployment replaced this build. No upload." >> "$GITHUB_STEP_SUMMARY"
+            echo "A newer deployment replaced this build. Nothing was uploaded or released." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: steps.production.outputs.live == 'yes'
@@ -121,7 +121,7 @@ jobs:
             sudo apt-get install -qy squashfs-tools jq
           fi
           bash ops/snap/verify.sh packages
-      - name: Send revisions without changing any release channel
+      - name: Upload the pair and release it to latest/stable
         if: steps.production.outputs.live == 'yes'
         env:
           SNAP_VERSION: ${{ steps.pair.outputs.version }}
@@ -129,8 +129,8 @@ jobs:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         run: |
           if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
-            echo "::notice::Run ops/snap/authorize.sh once on the publisher machine to enable uploads."
-            echo "Both packages passed. Waiting for publisher authorization. No upload." >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Run ops/snap/authorize.sh once on the publisher machine to enable uploads and releases."
+            echo "Both packages passed. Waiting for publisher authorization. Nothing was uploaded or released." >> "$GITHUB_STEP_SUMMARY"
           else
             bash ops/snap/upload.sh packages
           fi

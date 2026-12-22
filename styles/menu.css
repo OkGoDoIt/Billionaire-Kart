@@ -783,7 +783,7 @@ dialog.key-prompt {
 .menu-layer .focus:is(.card,.chip,.opt,.btn,.back,.item-tile,.pad-row,.seg-btn,.opt-ctl button) {
   outline: var(--ring) solid white; outline-offset: var(--ring); transform: none;
 }
-.menu-layer.tapping .focus:is(.card,.chip,.opt,.btn,.back,.item-tile,.pad-row,.seg-btn,.opt-ctl button,.ol-key) { outline: none; transform: none; }
+.menu-layer.tapping .focus:is(.card,.chip,.opt,.btn,.back,.item-tile,.pad-row,.seg-btn,.opt-ctl button,.ol-key,.language-shortcut,.game-center) { outline: none; transform: none; }
 .menu-screen :is(.chip,.btn,.card,.opt,.item-tile,.back):active:not(:disabled) { transform: translateY(2px); filter: brightness(.95); }
 .section-title {
   display: flex; align-items: center; gap: .46em; font-size: max(18px, var(--u) * 2.65);
@@ -965,8 +965,11 @@ dialog.key-prompt {
 html:not(:lang(en)) .main-nav > .btn.big:not(.cup-on) .btn-label { max-width: 100%; white-space: nowrap; letter-spacing: .02em; }
 html:lang(ar) .main-nav > .btn.big:has(.menu-icon) { padding-left: 2.2em; padding-right: .85em; text-align: right; }
 html:lang(ar) .main-nav > .btn.big .menu-icon { left: .66em; right: auto; }
-html:lang(ar) :is(.screen-main,.screen-title) .language-shortcut { right:auto; left:calc(clamp(12px,2vw,20px) + var(--safe-l)); }
-html:lang(ar) :is(.screen-cups,.screen-tracks,.screen-setup,.screen-racers,.screen-items,.screen-privateRoom) .back svg { transform:scaleX(-1); margin:0 0 0 6%; }
+html:lang(ar) :is(.screen-main,.screen-title) .language-shortcut { right:auto; left:calc(20px + var(--safe-l)); }
+@media (max-width:620px), (max-height:500px) { html:lang(ar) :is(.screen-main,.screen-title) .language-shortcut { left:calc(12px + var(--safe-l)); } }
+html:lang(ar) .game-center { right:auto; left:calc(var(--beside) + var(--safe-l)); }
+@media (orientation:portrait) { html:lang(ar) .game-center { left:auto; right:calc(var(--edge) + var(--safe-r)); } }
+html:lang(ar) .menu-layer .back svg { transform:scaleX(-1); margin:0 0 0 6%; }
 html:lang(ar) :is(.screen-cups,.screen-tracks,.screen-setup) .card, html:lang(ar) .screen-title .challenge { text-align:start; }
 html:lang(ar) .screen-cups .cup ol { padding-left:0; padding-right:1.3em; }
 @media (orientation: portrait) {

@@ -47,5 +47,6 @@
   {"store":"testflight","version":"1.0.0-2583","commit":"4f7182451651dfadb2ba954a287bcaeb41c21472","race":"047aadcb0bd191"},
   {"store":"testflight","version":"1.0.0-2992","commit":"59cf07944fd0cf5c3026657daeb5c2a60ed2935a","race":"1748d7615d4410"},
   {"store":"testflight","version":"1.0.0-3008","commit":"e668b6930f2f88bc144d93acb121a70849c5bf31","race":"1748d7615d4410"},
-  {"store":"testflight","version":"1.0.0-3034","commit":"d857e3a6b3c3e72010b739684838bfc49c3dc038","race":"1af6db54f8d0d2"}
+  {"store":"testflight","version":"1.0.0-3034","commit":"d857e3a6b3c3e72010b739684838bfc49c3dc038","race":"1af6db54f8d0d2"},
+  {"store":"testflight","version":"1.0.0-3090","commit":"924e9e449a7780023fbce45bf1518f3d12498888","race":"09c965257ce548"}
 ]

@@ -1,0 +1,13 @@
+{
+  "Connect gamepads →": "ゲームパッドを接続 →",
+  "How to invite friends →": "友達の招待方法 →",
+  "Together? Have friends scan the {b1}QR code{end1} with their phones.": "一緒にいる場合は、友達のスマホで{b1}QRコード{end1}を読み取ってもらいます。",
+  "Up to four karts fit on a TV, tablet, or computer. If you play on a phone, everyone races on their own screen.": "テレビ、タブレット、パソコンには最大4台のカートが映ります。スマホで遊ぶ場合は、それぞれ自分の画面でレースします。",
+  "Apart? Send the {b1}race link{end1} or the four-letter code.": "離れている場合は、{b1}レースのリンク{end1}か英字4文字のコードを送ります。",
+  "Friends can open the link, or enter the code in {b1}Join a race{end1}. Up to eight can race. Everyone needs internet.": "友達はリンクを開くか、「{b1}レースに参加{end1}」でコードを入力します。最大8人でレースできます。全員にインターネット接続が必要です。",
+  "Wrong screen? Open {b1}Players → Change screen{end1}.": "画面が違いますか？「{b1}プレイヤー → 画面を切り替える{end1}」を開きます。",
+  "Sharing a TV ↗": "テレビを共有 ↗",
+  "Plug it in, or put it in pairing mode and choose it in the device’s {b1}Bluetooth{end1} settings.": "ケーブルでつなぐか、ペアリングモードにして端末の{b1}Bluetooth{end1}設定で選びます。",
+  "Press the {b1}accelerate{end1} button on each extra gamepad.": "追加するゲームパッドごとに{b1}加速{end1}ボタンを押します。",
+  "Missing a driver? Choose {b1}Add a player here{end1} and pick their gamepad. Up to four can play.": "足りない人がいる場合は、「{b1}ここにプレイヤーを追加{end1}」を選んでその人のゲームパッドを指定します。最大4人で遊べます。"
+}

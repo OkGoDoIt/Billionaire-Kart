@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, writeFileSync, mkdirSync, renameSync, rmSync, readdirSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { gameId, releaseAction } from './game.mjs';
-import { liveGame, archiveGame, publish, releaseBase } from './publish.mjs';
+import { liveCommit, liveGame, archiveGame, publish, releaseBase } from './publish.mjs';
 import { writeMacFeed } from '../../apps/desktop/scripts/sign-mac.mjs';
 
 process.umask(0o077);
@@ -57,16 +57,18 @@ function accepted(file, receipt) {
 
 async function tick() {
   check(existsSync(history) && existsSync(join(base,'python/bin/dmgbuild')), 'Run from the installed publisher');
-  const live = liveGame();
   const state = join(base,'published.json');
   const previous = json(state);
-  if (live.source === previous.source || live.source === previous.checked) return;
+  const revision = liveCommit();
+  if (revision === previous.source || revision === previous.checked) return;
+  const live = liveGame();
   console.log(new Date().toISOString(), 'Live main', live.source.slice(0,12));
   check(Number.isSafeInteger(previous.build) && previous.build > 1000 && /^[0-9a-f]{40}$/.test(previous.source), 'Invalid local release state');
   const pending = join(base,'pending.json');
   const candidate = existsSync(pending) ? json(pending) : null;
   const app = join(desktop, 'out/Billionaire Kart-darwin-universal/Billionaire Kart Direct.app');
   const game = join(app,'Contents/Resources/game');
+  const packagedId = bundle => gameId(bundle, readFileSync(join(game,'src/core/tally.js'), 'utf8'));
   // Recover the game identity for releases created before it was recorded.
   if (!previous.game) {
     const release = join(builds, String(previous.build), 'release');
@@ -75,7 +77,7 @@ async function tick() {
   }
   if (candidate && !candidate.game && existsSync(join(game, 'bundle.json'))) {
     const bundle = json(join(game, 'bundle.json'));
-    if (bundle.sha === candidate.source) candidate.game = gameId(bundle);
+    if (bundle.sha === candidate.source) candidate.game = packagedId(bundle);
   }
   const action = releaseAction(live.game, previous, candidate);
   if (action === 'current') {
@@ -111,7 +113,7 @@ async function tick() {
     delete env.GIT_DIR;
     delete env.BK_MAC_IDENTITY;
     const bundle = json(join(game,'bundle.json'));
-    check(bundle.sha === target && gameId(bundle) === live.game && liveGame().game === live.game,
+    check(bundle.sha === target && packagedId(bundle) === live.game && liveGame().game === live.game,
       'Game does not match the live site');
     check(run('plutil','-extract','CFBundleVersion','raw',join(app,'Contents/Info.plist')) === String(build),'Unexpected Mac build number');
     // The filename protects an existing TestFlight install. Check what Finder shows too.

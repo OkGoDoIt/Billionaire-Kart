@@ -14,16 +14,19 @@ const options = ['-oBatchMode=yes', '-oStrictHostKeyChecking=yes', '-oConnectTim
 const remote = (script, ...args) => execFileSync('ssh', [...options, host, 'bash', '-se', '--', ...args],
   { input: 'set -euo pipefail\n' + script, encoding: 'utf8' }).trim();
 const sync = (files, dest) => execFileSync('rsync', ['-rt', '--chmod=D755,F644', '-e', 'ssh ' + options.join(' '), ...files, host + ':' + dest + '/'], { stdio: 'inherit' });
-const get = url => execFileSync('curl', ['-fsS', '--retry', '2', '--max-time', '60', '-H', 'Cache-Control: no-cache', url], {encoding: 'utf8'}).trim();
+const get = url => execFileSync('curl', ['-fsS', '--retry', '2', '--max-time', '60', '-H', 'Cache-Control: no-cache', url], {encoding: 'utf8'});
+export const liveCommit = () => get(site + '/version.txt?mac=' + Date.now()).trim();
 export function liveGame() {
   const bundle = JSON.parse(get(site + '/bundle.json?mac=' + Date.now()));
-  return { source: bundle.sha, game: gameId(bundle) };
+  const tally = get(site + '/src/core/tally.js?mac=' + Date.now());
+  return { source: bundle.sha, game: gameId(bundle, tally) };
 }
 
 export function archiveGame(zip, source) {
-  const bundle = JSON.parse(execFileSync('unzip', ['-p', zip, '*/Contents/Resources/game/bundle.json'], { encoding:'utf8' }));
+  const read = name => execFileSync('unzip', ['-p', zip, '*/Contents/Resources/game/' + name], { encoding:'utf8' });
+  const bundle = JSON.parse(read('bundle.json'));
   if (bundle.sha !== source) throw Error('Archive source differs from the release revision');
-  return gameId(bundle);
+  return gameId(bundle, read('src/core/tally.js'));
 }
 
 function matchingRevision(game) {

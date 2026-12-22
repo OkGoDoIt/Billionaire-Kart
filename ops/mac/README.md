@@ -6,7 +6,7 @@ The Mac app and its disk image use the existing local Developer ID Application i
 
 ## What changes with main
 
-The user LaunchAgent `com.okgodoit.billionairekart.mac-publisher` checks the deployed game every two minutes while the signing Mac is awake and logged in. It compares the files in `bundle.json`, including their hashes and sizes, plus the race and contract versions. It checks the revision stamp in `version.txt` separately. If only the website changed, the existing installer stays current and pending submissions continue. The feed records the actual packaged revision. A newer website SHA is normal. A change to game files starts a new build from the latest deployed main revision.
+The user LaunchAgent `com.okgodoit.billionairekart.mac-publisher` checks the deployed game every two minutes while the signing Mac is awake and logged in. It compares the files in `bundle.json`, including their hashes and sizes, plus the race and contract versions. It verifies both stamped files and ignores only the revision in `version.txt` and the analytics build field. If only the website changed, the existing installer stays current and pending submissions continue. The feed records the actual packaged revision. A newer website SHA is normal. A change to game files starts a new build from the latest deployed main revision.
 
 The local desktop shell, dependencies, and signing tools stay pinned. Only changes to those components need a separate review and refresh. The publisher checks the packaged game against the deployed game and runs a disposable race before submission. Run `node --test ops/mac/game.test.mjs` to check how the publisher decides whether to rebuild.
 

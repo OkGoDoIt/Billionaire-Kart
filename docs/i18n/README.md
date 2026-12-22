@@ -48,6 +48,13 @@ The working copy is local. No release has gone out. Run `npm ci`, then `npm run 
 - Verified private room labels as local display strings while the color, device identifier, QR hint, and player IDs remain canonical. Preserve the unique handle and title tests across languages. A local unsigned Apple Store simulator build checked 304 Siri phrases. The Android JVM tests and desktop checks passed during development. Windows installer and resource builds still need a Windows runner. No release or store submission has been made.
 - Capture Vietnamese and Spanish in every visual report. Use `BK_I18N_SHOTS=/tmp/kart-shots node tools/i18n/browser.mjs . --both`. Check the current-language badge against the entire Chinese character, tap through to the list, and test automatic detection and persisted overrides after a reload.
 
+### Spanish and Vietnamese checkpoint on 21 December
+
+- Both translations now have entries for the complete extracted inventory in every domain. Run `npm run i18n:check` after editing. The Store quick check and the regular build agreed on race version `03012bc854c083` in the local test.
+- With regular and Store sites built separately, run `node tools/net-pages.mjs --only languages --site /path/to/web --store-guest /path/to/store --port 5288 --out /tmp/kart-room`. A Spanish web host and Vietnamese Store guest reached the same grid and raced together for 18 seconds with localized signs. This exercises the two web bundles in Chromium. Test the actual native transport separately.
+- The corner badge clears both glyphs in the phone, tablet, and desktop walkthroughs. The site bridge, game thumbnails, and share cards have localized artwork. Check small lettering in background shots, download posters, guide interactions, and embedded footage separately. Keep the approved privacy page unchanged.
+- No push, deployment, or store submission yet. Recheck all source changes at integration.
+
 ### Editing copy
 
 1. Edit the source in English. Put whole messages, including punctuation, inside `t('…', { namedField })`. Keep IDs, player-entered names, codes, and inputs outside translation. Use a count argument for pluralized messages. Preserve edition replacements.

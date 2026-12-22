@@ -1,6 +1,10 @@
 /* Record only missing translations with Charlie, the English game's voice.
    ELEVENLABS_API_KEY=… node tools/i18n/record.mjs es [go,count_1]
-   Specify "all" to record all languages. No running game ever calls this API. */
+   Specify "all" to record all languages. No running game ever calls this API.
+   For a retake, add a unique name, e.g. node tools/i18n/record.mjs ja count_3 jp-three-2
+   Listen to the MP3 under the printed review directory, then copy an approved
+   file to the same i18n/recordings/<tag>/ path in this checkout and rebuild packs.
+   Track IDs can yield two recordings. Review the regular and Store names separately. */
 import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -19,6 +23,10 @@ const key = process.env.ELEVENLABS_API_KEY;
 if (!key) throw Error('Set ELEVENLABS_API_KEY');
 const voice = 'IKne3meq5aSn9XLyUdCD';
 const model = 'eleven_v4';
+// Key pronunciation guidance by the exact localized voice.json text. Only the
+// recording request and its raw cache use phonetics. Shipped clips always use
+// the display text for identity, including when the pronunciation changes.
+const pronunciation = JSON.parse(readFileSync(new URL('./pronunciation.json', import.meta.url)));
 // Auditions stay outside the checkout. Only a reviewed take should replace a shipped clip.
 const output = take ? join(tmpdir(), 'bk-announcer', 'reviews', take) : '.';
 const raw = join(tmpdir(), 'bk-announcer', model, voice, take || '');
@@ -83,7 +91,8 @@ for (const language of tag === 'all' ? Object.keys(languages).filter(k => k !== 
   async function worker() {
     while (pending.length) {
       const [file, { text, id }] = pending.shift();
-      const data = await render(text, language.split('-')[0], context);
+      const spoken = pronunciation[language]?.[text] ?? text;
+      const data = await render(spoken, language.split('-')[0], context);
       try {
         const audio = finish(data, id);
         mkdirSync(dirname(file), {recursive:true});

@@ -1,5 +1,6 @@
 /* The page a QR code opens (pad/index.html): this phone is a controller for the screen that showed it. */
 import { startPage } from '../i18n/dom.js';
+import { linkLanguage } from '../i18n/index.js';
 import { showPad } from './page.js';
 import { codeFrom } from './phone.js';
 import P from '../platform/platform.js';
@@ -27,7 +28,13 @@ const data = P.mode === 'bundled' ? {} : saved(), called = data.online?.name;
 const pad = showPad({
   gasLeft: data.settings?.gasLeft === true, handling: data.settings?.touchHandling,
   el: document.querySelector('.pad'), code: codeFrom(location.hash), name: typeof called === 'string' ? called.slice(0, 16) : '', onName: keepName,
-  onCode: code => { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + (code ? '#' + code : '')); },
+  onCode: code => {
+    if (codeFrom(location.hash) === code) return;
+    // Keep this phone's one-visit language when it enters a code or tries
+    // another one. The shared pairing link carries only the screen's code.
+    const lang = linkLanguage();
+    history.replaceState(history.state, '', location.pathname + (lang ? '?lang=' + lang : '') + (code ? '#' + code : ''));
+  },
   home: () => {
     if (phone.state.link !== 'ended') phone.leave();
     location.replace(P.mode === 'bundled' ? '/?go=menu' : '/play?go=menu');

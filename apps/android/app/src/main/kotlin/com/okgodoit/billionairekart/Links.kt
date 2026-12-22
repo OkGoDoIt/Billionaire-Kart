@@ -1,5 +1,7 @@
 package com.okgodoit.billionairekart
 
+import java.net.URLDecoder
+
 /**
  * Links into the app (contract 3.6.3, 5.6). Every inbound form becomes one https URL on the live origin, which the
  * page routes (`parseGameLink` in src/platform/links.js decides what it means):
@@ -15,7 +17,23 @@ object Links {
     private val HTTPS_FORM = Regex("^https://([^/?#:@]+)(/[^?#]*)?(\\?[^#]*)?(#.*)?$", RegexOption.IGNORE_CASE)
     private val RELEASE_HOST = Origins.RELEASE_LIVE.removePrefix("https://")
 
-    data class Link(val url: String, val source: String)
+    data class Link(val url: String, val source: String) {
+        /** Only for native text before a page starts. The full URL still goes to the game, which
+         * resolves regional aliases, saved preferences and any pack fallback at app.ready. */
+        fun entryLanguage(): String? {
+            val query = url.substringBefore('#').substringAfter('?', "")
+            fun decode(s: String) = try { URLDecoder.decode(s, "UTF-8") } catch (_: IllegalArgumentException) { null }
+            for (field in query.splitToSequence('&')) {
+                if (decode(field.substringBefore('=')) == "lang") return decode(field.substringAfter('=', ""))
+            }
+            return null
+        }
+    }
+
+    fun installedLanguage(request: String?, available: Collection<String>): String? {
+        val tag = request?.takeIf { it.length in 1..100 }?.replace('_', '-') ?: return null
+        return available.firstOrNull { it.equals(tag, ignoreCase = true) }
+    }
 
     /** The link as a URL on [liveOrigin], or null when it is not a link into the game. */
     fun translate(raw: String?, liveOrigin: String): Link? {

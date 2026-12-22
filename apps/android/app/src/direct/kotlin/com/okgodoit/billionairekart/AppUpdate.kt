@@ -111,7 +111,7 @@ class AppUpdate(private val activity: ComponentActivity, private val host: Distr
     private fun offer(r: AppRelease, asked: Boolean) {
         if (host.racing || closed) return
         if (!asked && (quiet || !host.onTitle || prefs.getInt("later", 0) == r.build && System.currentTimeMillis() - prefs.getLong("laterAt", 0) < LATER_MS)) return
-        host.offer(activity.getString(R.string.app_new_line, r.version),
+        host.offer(r.version,
             yes = { offered = true; install(r) },
             no = { prefs.edit().putInt("later", r.build).putLong("laterAt", System.currentTimeMillis()).apply() })
     }

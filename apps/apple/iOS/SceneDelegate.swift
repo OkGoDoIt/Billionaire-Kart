@@ -8,6 +8,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
+        if GameLanguage.use(nil) { UIMenuSystem.main.setNeedsRebuild() }
         let vc = GameViewController()
         for ctx in options.urlContexts { vc.receiveLink(ctx.url, warm: false) }
         if let item = options.shortcutItem { vc.receive(item, warm: false) }

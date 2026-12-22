@@ -174,6 +174,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         problems.wait()
         diagnostics = Diagnostics(log: problems)
         loader.onCommit = { [weak self] in self?.showSplash(false) }
+        loader.onLanguageChange = { UIMenuSystem.main.setNeedsRebuild() }
         registerCommands()
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
         display?.onChange = { [weak self] in self?.displayMoved() }
@@ -313,6 +314,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         BKLog.say("link: \(LinkRouter.describe(url)) (\(source), \(warm ? "warm" : "cold"))")
         guard warm && started else {
+            if GameLanguage.use(LinkRouter.entryLanguage(link)) { UIMenuSystem.main.setNeedsRebuild() }
             loader.launchUrl = link
             return
         }

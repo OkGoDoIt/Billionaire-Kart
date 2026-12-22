@@ -1,9 +1,32 @@
 import Foundation
 
-/// Strings supplied by the shell use the app's language, including before the game has loaded.
+/// The single game window can use a different language for this launch. Only use folders
+/// named in our own bundle. Never write AppleLanguages or change Siri, widgets or shortcuts.
+enum GameLanguage {
+    private static let lock = NSLock()
+    private static var selected: Bundle?
+    static var current: Bundle { lock.withLock { selected ?? .main } }
+
+    @discardableResult
+    static func use(_ tag: String?, in app: Bundle = .main) -> Bool {
+        let bundle = tag.flatMap { request -> Bundle? in
+            let identifier = request.replacingOccurrences(of: "_", with: "-").lowercased()
+            guard let name = app.localizations.first(where: { $0 != "Base" && $0.lowercased() == identifier }),
+                  let url = app.url(forResource: name, withExtension: "lproj") else { return nil }
+            return Bundle(url: url)
+        }
+        return lock.withLock {
+            guard bundle?.bundleURL != selected?.bundleURL else { return false }
+            selected = bundle
+            return true
+        }
+    }
+}
+
+/// App-owned text follows the game. Persisted icon shortcuts use the OS language.
 /// Substitute once so a player's name with braces can never be interpreted as another field.
-func bkText(_ english: String, _ values: [String: String] = [:]) -> String {
-    let localized = NSLocalizedString(english, comment: "")
+func bkText(_ english: String, _ values: [String: String] = [:], system: Bool = false) -> String {
+    let localized = NSLocalizedString(english, bundle: system ? .main : GameLanguage.current, comment: "")
     if values.isEmpty { return localized }
     return localized.replacing(#/\{([A-Za-z]+)\}/#) { match in
         values[String(match.1)] ?? String(match.0)
@@ -44,9 +67,9 @@ struct WayIn: Equatable {
     let id: String, title: String, detail: String?, symbol: String, url: URL
 
     /// On one line, for a menu with no second one.
-    var line: String { detail.map { bkText("{title}: {detail}", ["title": title, "detail": $0]) } ?? title }
+    var line: String { detail.map { bkText("{title}: {detail}", ["title": title, "detail": $0], system: true) } ?? title }
 
-    static let friends = WayIn(id: "friends", title: bkText("Race with Friends"), detail: nil, symbol: "person.2.fill", url: WaysIn.go("friends"))
-    static let quick = WayIn(id: "quick", title: bkText("Quick Race"), detail: nil, symbol: "flag.checkered", url: WaysIn.go("quick"))
-    static let trial = WayIn(id: "trial", title: bkText("Time Trial"), detail: nil, symbol: "stopwatch", url: WaysIn.trial(nil))
+    static let friends = WayIn(id: "friends", title: bkText("Race with Friends", system: true), detail: nil, symbol: "person.2.fill", url: WaysIn.go("friends"))
+    static let quick = WayIn(id: "quick", title: bkText("Quick Race", system: true), detail: nil, symbol: "flag.checkered", url: WaysIn.go("quick"))
+    static let trial = WayIn(id: "trial", title: bkText("Time Trial", system: true), detail: nil, symbol: "stopwatch", url: WaysIn.trial(nil))
 }

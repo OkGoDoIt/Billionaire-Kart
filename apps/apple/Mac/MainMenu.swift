@@ -10,9 +10,20 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     private var items: [String: NSMenuItem] = [:]
     private var can: [String: Bool] = [:]
+    private var state: [String: Any]?
+    private let name: String
 
     init(name: String = "Billionaire Kart") {
+        self.name = name
         super.init()
+        rebuild()
+    }
+
+    /// AppKit keeps the menu bar installed. Replace its labels without dropping the last
+    /// command availability, selection handler or sound state supplied by the current page.
+    func rebuild() {
+        bar.removeAllItems()
+        items.removeAll()
         let services = NSMenuItem(title: bkText("Services"), action: nil, keyEquivalent: "")
         services.submenu = NSMenu(title: bkText("Services"))
         NSApp?.servicesMenu = services.submenu
@@ -61,11 +72,12 @@ final class MainMenu: NSObject, NSMenuItemValidation {
                        "shareRoom": "square.and.arrow.up", "qr": "qrcode", "rules": "slider.horizontal.3", "onlineName": "person",
                        "howto": "questionmark.circle", "support": "lifepreserver", "privacy": "hand.raised", "website": "safari"]
         for (id, symbol) in symbols { items[id]?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
-        update(nil)
+        update(state)
     }
 
     /// What the page last said (`menubar.state`); nil: a new page, which has said nothing.
     func update(_ a: [String: Any]?) {
+        state = a
         let now = a?.object("items") ?? [:]
         can = items.keys.reduce(into: [:]) { $0[$1] = now.bool($1) }
         if a != nil { for (id, item) in items { item.isHidden = can[id] == nil } }

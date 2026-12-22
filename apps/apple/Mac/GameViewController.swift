@@ -109,6 +109,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
                 modifiedSince: .distantPast, completionHandler: go)
         }
         loader.onStart = { [weak self] in self?.cover(true) }
+        loader.onLanguageChange = { [weak self] in self?.menus.rebuild() }
         loader.onCommit = { [weak self] in
             self?.cover(false)
             if let self, let asked = self.asking { self.view.window?.endSheet(asked, returnCode: .abort) }   // the page is here after all
@@ -199,7 +200,12 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         if LinkRouter.isPad(url), let page = links.translate(url).flatMap({ URL(string: $0.url) }) { NSWorkspace.shared.open(page); return }
         guard let (link, source) = links.translate(url) else { return BKLog.say("link: ignored \(LinkRouter.describe(url))") }
         BKLog.say("link: \(LinkRouter.describe(url)) (\(source), \(started ? "warm" : "cold"))")
-        if started { bridge.send(event: "link.open", data: ["url": link, "source": source]) } else { loader.launchUrl = link }
+        if started {
+            bridge.send(event: "link.open", data: ["url": link, "source": source])
+        } else {
+            if GameLanguage.use(LinkRouter.entryLanguage(link)) { menus.rebuild() }
+            loader.launchUrl = link
+        }
     }
 
     /// Another window or app took the keyboard, or gave it back: a race pauses, as in the desktop app.

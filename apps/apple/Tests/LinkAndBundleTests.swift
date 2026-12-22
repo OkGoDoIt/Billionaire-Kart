@@ -2,6 +2,52 @@ import XCTest
 
 /// Link translation (3.6.3) and the bundled origin's path and range rules (5.1).
 final class LinkAndBundleTests: XCTestCase {
+    func testLanguageIsPartOfTheLinkAndNeverReplacesItsDestination() throws {
+        let site = ShellConfig.releaseLiveOrigin, r = LinkRouter(liveOrigin: live)
+        for (rest, first) in [("/play?lang=es", "es"), ("/play/?lang=vi&room=BCDF&i=abcdefghij", "vi"),
+                              ("/?race=davos&quick=1&lang=pt_BR", "pt_BR"), ("/r/BCDF?lang=zh%2DHant", "zh-Hant"),
+                              ("/s/abcdefghij?lang=es-MX&lang=de", "es-MX"), ("/pad/?lang=auto#BCDF", "auto"),
+                              ("/?lang=ar#moved=a%2Bb", "ar")] {
+            for origin in [site, "bkart://open"] {
+                let translated = try XCTUnwrap(r.translate(URL(string: origin + rest)!))
+                XCTAssertEqual(translated.url, live + rest)
+                XCTAssertEqual(LinkRouter.entryLanguage(translated.url), first)
+                XCTAssertEqual(r.fromPage(translated.url), translated.url)
+            }
+        }
+        XCTAssertNil(LinkRouter.entryLanguage(live + "/play#lang=vi"))
+        XCTAssertNil(LinkRouter.entryLanguage(live + "/play?lang&lang=es"))
+        for origin in ["bkart://u@open", "bkart://open:8080", "https://u@billionaire-kart.okgodoit.com"] {
+            XCTAssertNil(r.translate(URL(string: origin + "/play?lang=es")!))
+        }
+    }
+
+    func testGameLanguageOnlyUsesInstalledResourcesForThisSession() throws {
+        let before = Locale.preferredLanguages
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).bundle")
+        defer {
+            GameLanguage.use(nil)
+            try? FileManager.default.removeItem(at: temp)
+        }
+        for (tag, title) in [("es", "Juego"), ("zh-Hant", "遊戲")] {
+            let dir = temp.appendingPathComponent(tag + ".lproj")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try "\"Game\" = \"\(title)\";".write(to: dir.appendingPathComponent("Localizable.strings"), atomically: true, encoding: .utf8)
+        }
+        let app = try XCTUnwrap(Bundle(url: temp))
+        XCTAssertTrue(GameLanguage.use("es", in: app))
+        XCTAssertEqual(bkText("Game"), "Juego")
+        XCTAssertFalse(GameLanguage.use("ES", in: app))
+        XCTAssertEqual(bkText("Game", system: true), NSLocalizedString("Game", comment: ""))
+        XCTAssertTrue(GameLanguage.use("zh_hant", in: app))
+        XCTAssertEqual(bkText("Game"), "遊戲")
+        for bad in ["../es", "es/x", "auto", "", "xx", "en-US", "Base"] {
+            GameLanguage.use(bad, in: app)
+            XCTAssertEqual(GameLanguage.current, Bundle.main)
+        }
+        XCTAssertEqual(Locale.preferredLanguages, before)
+    }
+
     func testSchemeLinksMapToTheLiveOrigin() {
         let r = LinkRouter(liveOrigin: "https://billionaire-kart.okgodoit.com")
         XCTAssertEqual(r.translate(URL(string: "bkart://open/?room=BCDF")!)?.url, "https://billionaire-kart.okgodoit.com/?room=BCDF")

@@ -38,7 +38,7 @@ class Distribution(private val activity: ComponentActivity, private val host: Di
         val version = fetched ?: return
         if (!host.onTitle) return
         fetched = null // once for each launch
-        host.offer(activity.getString(R.string.app_new_line, version), yes = { pieces?.finishUpdate() }, no = {})
+        host.offer(version, yes = { pieces?.finishUpdate() }, no = {})
     }
 
     /** The site has a game that only a newer app can run. */

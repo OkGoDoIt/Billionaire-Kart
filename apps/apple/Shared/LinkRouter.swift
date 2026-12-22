@@ -11,7 +11,8 @@ struct LinkRouter {
 
     /// (url on liveOrigin, source) or nil.
     func translate(_ url: URL) -> (url: String, source: String)? {
-        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false), let scheme = comps.scheme?.lowercased()
+        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false), let scheme = comps.scheme?.lowercased(),
+              comps.user == nil, comps.password == nil, comps.port == nil
         else { return nil }
         let source: String
         switch scheme {
@@ -19,7 +20,7 @@ struct LinkRouter {
             guard comps.host?.lowercased() == "open" else { return nil }
             source = "scheme"
         case "https":
-            guard comps.host?.lowercased() == releaseHost, comps.port == nil else { return nil }
+            guard comps.host?.lowercased() == releaseHost else { return nil }
             source = "universal"
         default:
             return nil
@@ -50,6 +51,12 @@ struct LinkRouter {
 
     static func isGamePath(_ path: String) -> Bool {
         pathRegex.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil
+    }
+
+    /// Use the first lang *on the validated launch URL*. Keep the original URL intact for the game,
+    /// which owns regional aliases, saved choices, pack fallbacks and deferring warm links during a race.
+    static func entryLanguage(_ launchUrl: String) -> String? {
+        URLComponents(string: launchUrl)?.queryItems?.first { $0.name == "lang" }?.value
     }
 
     /// The link's path, query, and fragment on `liveOrigin`, if the path is one the game knows.

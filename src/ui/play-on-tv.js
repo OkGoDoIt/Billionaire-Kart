@@ -14,7 +14,6 @@ export function tvDevice() {
 }
 
 const bold = (...kids) => h('strong', {}, kids);
-const mirror = () => bold(icon('mirror'), ' Screen Mirroring');
 
 // A sentence can put its controls in any order. Only these locally built
 // elements get inserted into the instructions, never HTML from a pack.
@@ -32,7 +31,7 @@ function line(source, controls) {
 // Read these English controls before the DOM translator runs. A translated
 // step can move them around, but the path through the OS stays the same.
 function systemControls({ center, mirror, stop, input, source, gaming, move, plus, add, settings, home, airplay, access }) {
-  const label = node => node.textContent.trim();
+  const label = node => node === mirror ? 'Screen Mirroring' : node.textContent.trim();
   if (settings && access) return [settings,airplay,access].map(label).join(' → ');
   if (settings && home) return [label(settings), label(home), 'Allow Access'].join(' → ');
   if (mirror && plus && add) return ['Control Center', label(add), label(mirror)].join(' → ');
@@ -42,6 +41,8 @@ function systemControls({ center, mirror, stop, input, source, gaming, move, plu
 
 function steps(tab, device, app) {
   const mac = device === 'Mac', phone = device === 'iPhone', pad = device === 'iPad';
+  // Apple uses different names on macOS and iOS in some languages.
+  const mirror = () => bold(icon('mirror'), ' ' + (mac && locale !== 'en' ? t('Screen Mirroring on Mac') : 'Screen Mirroring'));
   const unit = mac ? t('Mac') : phone ? t('iPhone') : pad ? t('iPad') : t('device');
   const disconnect = () => line('To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.',
     { center: bold('Control Center'), mirror: mirror(), stop: bold(mac ? 'Stop' : 'Stop Mirroring') });

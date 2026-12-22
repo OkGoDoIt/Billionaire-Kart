@@ -72,8 +72,8 @@ run.addEventListener('click', () => {
 });
 $('.controls').hidden = false;
 
-const url = $('link[rel="canonical"]').href;
 $('#share').addEventListener('click', async () => {
+  const url = $('meta[property="og:url"]').content;
   $('.receipt').textContent = '';
   if (navigator.share) {
     try { await navigator.share({ title: t('Billionaire Kart · KartBench'), url }); return; }

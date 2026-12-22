@@ -20,3 +20,8 @@ h1 { font:86px/1.01 var(--display); letter-spacing:0; text-wrap:balance; text-sh
 .transit .sticker { background:#151822; color:white; }
 .transit .sticker::before { content:'B'; display:inline-block; color:#141524; border-radius:50%; padding:8px 14px 2px; margin-right:12px; background:var(--gold); }
 .keynote .sticker { color:white; background:#141524; border-color:#cedbe5; border-radius:30px; }
+/* Leave air above the display face's stacked Vietnamese vowel and tone marks. */
+:root:lang(vi) h1 { line-height:1.2; }
+:root:lang(vi) :is(.sticker, .ribbon) { padding-top:22px; }
+:root:is(:lang(hi),:lang(th),:lang(ar),:lang(ja),:lang(ko),:lang(zh),:lang(uk),:lang(ru)) :is(h1,.sticker,.ribbon) { line-height:1.2; font-weight:800; }
+:root:not(:lang(en)) .report .scene { object-position:94% center; }

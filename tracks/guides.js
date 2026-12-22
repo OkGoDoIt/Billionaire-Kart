@@ -16,10 +16,10 @@ if (document.visibilityState === 'visible') setTimeout(prepare, 1200);
 else document.addEventListener('visibilitychange', prepare, { once: true });
 
 const send = find('.send');
-const url = find('link[rel="canonical"]').href;
 let timer;
 send.hidden = false;
 send.addEventListener('click', async () => {
+  const url = find('meta[property="og:url"]').content;
   if (navigator.share) {
     try {
       const title = course === 'apple-park' ? find('meta[property="og:title"]').content : document.title;

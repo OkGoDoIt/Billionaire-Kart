@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { takeSlot } from '../slot.mjs';
 import { serve } from './serve.mjs';
 import { resolve, join } from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { TRACKS } from '../../src/content/tracks.js';
 import { languages } from '../../src/i18n/index.js';
 import assert from 'node:assert/strict';
@@ -16,11 +16,15 @@ await takeSlot('guide translations');
 const { origin, server } = await serve(root);
 const browser = await chromium.launch();
 const issues = [];
+const published = process.argv.includes('--published');
 try {
   for (const tag of tags[0] === 'all' ? Object.keys(languages).slice(1) : tags) {
     for (const [device,width,height,touch] of [['phone',390,844,true],['tablet',1024,768,true],['desktop',1280,800,false]]) {
       if (option('--device',device) !== device) continue;
       const context = await browser.newContext({viewport:{width,height}, locale:tag, isMobile:touch, hasTouch:touch, reducedMotion:'reduce', serviceWorkers:'block'});
+      await context.addInitScript(()=>{
+        Object.defineProperty(navigator,'share',{value:async data=>{window.shared=data;}});
+      });
       const page = await context.newPage();
       page.setDefaultTimeout(9000);
       const stem = tag + '-' + device + '-';
@@ -57,6 +61,11 @@ try {
           });
           if (!fit) report('neon letters or bulb out of position');
           await click(button);
+          if (published) {
+            await click(page.locator('.send'));
+            const data = await page.evaluate(()=>window.shared);
+            assert.ok(data.url.endsWith('/tracks/'+id+'/'+tag+'.html'));
+          }
           assert.equal(await repair.evaluate(el=>el.classList.contains('done')),false);
         }
         await open('/quiz/');
@@ -71,6 +80,31 @@ try {
           const r = node.getBoundingClientRect();
           return r.left>=0 && r.right<=innerWidth+1;
         }))) report('clipped quiz links');
+        if (published) {
+          const dir = new URL(page.url()).pathname;
+          const [file] = await Promise.all([page.waitForEvent('download'),click(page.locator('.pass a[download]'))]);
+          const posted = await readFile(join(root,dir,'poster.'+tag+'.jpg'));
+          assert.ok((await readFile(await file.path())).equals(posted),'Save picture should return the translated JPG');
+          await click(page.locator('.pass button'));
+          const shared = await page.evaluate(()=>window.shared);
+          assert.ok(shared.url.endsWith(dir+tag+'.html'));
+          const preview = new URL(shared.url).pathname;
+          const reader = await browser.newPage({javaScriptEnabled:false});
+          await reader.goto(origin+preview);
+          assert.equal(await reader.locator('html').getAttribute('lang'),tag);
+          assert.equal(await reader.locator('meta[property="og:title"]').getAttribute('content'),shared.title);
+          assert.ok((await reader.locator('meta[property="og:image"]').getAttribute('content')).endsWith(dir+'poster.'+tag+'.jpg'));
+          assert.equal(await reader.locator('.license').textContent(),await page.locator('.license').textContent());
+          await reader.close();
+          // The preview speaks the sender's language. The recipient has
+          // explicitly selected another language on this same kind of device.
+          const other = tag==='vi'?'es':'vi';
+          await page.evaluate(tag=>localStorage.setItem('bk-language',tag),other);
+          await page.goto(origin+preview+'?source=shared#result');
+          await page.waitForURL(origin+dir+'?source=shared#result');
+          await page.locator('html[lang="'+other+'"] .license').waitFor();
+          await page.evaluate(()=>localStorage.removeItem('bk-language'));
+        }
         await open('/support/');
         const help = page.locator('#starting-grid');
         await click(help.locator('summary').first());

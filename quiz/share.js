@@ -1,10 +1,10 @@
 // A driver link always previews its license. A canceled share stays canceled.
 const button = document.querySelector('.pass button');
 const statusLine = document.querySelector('[role=status]');
-const url = document.querySelector('link[rel=canonical]').href;
 button.hidden = false;
 if (!navigator.share) button.textContent = 'Copy link';
 button.addEventListener('click', async () => {
+  const url = document.querySelector('meta[property="og:url"]').content;
   statusLine.replaceChildren();
   if (navigator.share) {
     try { await navigator.share({ title: document.querySelector('[property="og:title"]').content, url }); return; }

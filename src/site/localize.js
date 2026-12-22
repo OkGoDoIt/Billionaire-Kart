@@ -25,10 +25,26 @@ export function prepareCopy() {
   const films = filmPath(locale,media.films);
   applyFilms(films);
   if (media.photos?.split(' ').includes(locale)) {
-    for (const img of document.querySelectorAll('img.vista[src^="/assets/tracks/og/"]'))
-      img.src = img.src.replace('/assets/tracks/og/', '/assets/tracks/og/' + locale + '/');
+    // Keep paths root-relative when the publisher serializes the page from
+    // localhost. Guides, directory stamps and the postcard use the same photos.
+    const photo = path => path.replace(/\/assets\/tracks\/og\/(?=[a-z0-9-]+\.jpg$)/, '/assets/tracks/og/' + locale + '/');
+    const card = document.querySelector('.vacation');
+    for (const img of document.querySelectorAll('img[src^="/assets/tracks/og/"]')) {
+      const original = img.getAttribute('src'), localized = photo(original);
+      if (original === localized) continue;
+      const cover = card && original.endsWith('/international-waters.jpg');
+      if (cover) {
+        img.loading = 'eager'; // Also the hero. Detect a failed image before the tenth tile scrolls into view.
+        card.style.setProperty('--vacation-scene', 'url("' + localized + '")');
+      }
+      img.addEventListener('error', () => {
+        if (img.getAttribute('src') === localized) img.setAttribute('src', original);
+        if (cover) card.style.removeProperty('--vacation-scene');
+      }, { once:true });
+      img.setAttribute('src', localized);
+    }
     for (const tag of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))
-      tag.content = tag.content.replace('/assets/tracks/og/', '/assets/tracks/og/' + locale + '/');
+      tag.content = photo(tag.content);
   }
   if (media.controls?.split(' ').includes(locale)) {
     for (const img of document.querySelectorAll('.sheet details > img[src$=".jpg"]'))
@@ -76,6 +92,21 @@ export function prepareCopy() {
 }
 
 function finishCopy(drawingLabels, answers, films) {
+  // Both lines of the directory greeting share the left half of the
+  // postcard. A long first line needn't shrink a one-word punchline too.
+  const greeting = document.querySelector('.vacation h1');
+  if (greeting) {
+    const fit = () => {
+      if (!greeting.isConnected) return;
+      for (const line of [greeting.querySelector('b'), greeting]) {
+        line.style.removeProperty('--line-limit');
+        const size = parseFloat(getComputedStyle(line).fontSize);
+        if (line.offsetWidth) line.style.setProperty('--line-limit', 46 * size / line.offsetWidth + 'cqw');
+      }
+    };
+    fit();
+    document.fonts.ready.then(fit);
+  }
   for (const { label, width } of drawingLabels) {
     if (locale === 'ar') {
       const anchor = getComputedStyle(label).textAnchor;

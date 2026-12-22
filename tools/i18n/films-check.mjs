@@ -61,8 +61,23 @@ try {
         assert.equal(await page.locator('.race-video').getAttribute('poster'),replace('/assets/site/track-davos.webp'));
         const foreign=requests.filter(path=>replace(path)!==path || (path.startsWith('/films/') && !path.startsWith('/films/'+tag+'-')));
         assert.deepEqual(foreign,[]);
+        const flyby=await current(fly);
+        const photos=(await page.locator('html').getAttribute('data-photos'))?.split(' ').includes(tag);
+        const folder='/assets/tracks/og/'+(photos ? tag+'/' : '');
+        assert.equal(await page.locator('img.vista').getAttribute('src'),folder+'davos.jpg');
+        await page.goto(origin+'/tracks/?lang='+tag);
+        await page.locator('html[lang="'+tag+'"] .send:visible').waitFor();
+        const tiles=await page.locator('.stamp-pic img').evaluateAll(imgs=>Promise.all(imgs.map(async img=>{
+          img.loading='eager';
+          await img.decode();
+          return [img.closest('a').pathname.split('/')[2],img.getAttribute('src')];
+        })));
+        assert.ok(tiles.length);
+        for(const [id,src] of tiles) assert.equal(src,folder+id+'.jpg');
+        const postcard=await page.locator('.vacation').evaluate(el=>getComputedStyle(el).backgroundImage);
+        assert.ok(postcard.includes(folder+'international-waters.jpg'));
         assert.deepEqual(errors,[]);
-        console.log(tag,width,trailer,'and',await current(fly));
+        console.log(tag,width,trailer,'and',flyby,tiles.length,'track photos');
       } catch(e) {
         console.error(tag,width,requests,errors);
         throw e;

@@ -37,8 +37,8 @@ const MAX_ID = 120, MAX_ENTRIES = 2000, MAX_TEXT = 200;
 const KEEP = { sections: 16, sectionKey: 40, sectionJson: 65536, fields: 32, fieldJson: 4096, stats: 512, total: 262144 };
 /** A stats counter's name: a word, then optionally `:` and an id (`ach:first_race`, `racer:elon`). Never a number. */
 const STAT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}(:[A-Za-z0-9._-]{1,100})?$/;
-/** Counters kept first: achievement unlocks and racer counts. */
-const DURABLE = /^(ach|racer):/;
+/** Counters kept first: achievement unlocks, racer counts, and the tracks with a beaten ghost. */
+const DURABLE = /^(ach|racer|ghost):/;
 const RETIRED = { sections: ['seenHowTo', 'touchRaces'], settings: ['autoGas', 'pausePortrait'] };   // names old versions wrote
 let room = 0;   // what is left of KEEP.total during one cleanSave
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);

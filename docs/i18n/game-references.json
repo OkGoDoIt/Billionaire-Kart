@@ -1776,7 +1776,7 @@
   "Beat that at {url}": [
     "src/ui/share.js"
   ],
-  "Beat your own ghost in Time Trial.": [
+  "Beat your own Time Trial ghost on five tracks.": [
     "src/content/achievements.js"
   ],
   "Beat {points}": [
@@ -2970,9 +2970,6 @@
   "Finish a split-screen race with friends.": [
     "src/content/achievements.js"
   ],
-  "Finish an online race.": [
-    "src/content/achievements.js"
-  ],
   "Finish dead last. Call it a long-term bet.": [
     "src/content/achievements.js"
   ],
@@ -3027,7 +3024,7 @@
   "Fixed": [
     "src/ui/menus.js"
   ],
-  "Flatten a rival with a Government Bailout.": [
+  "Flatten three rivals with one Government Bailout.": [
     "src/content/achievements.js"
   ],
   "Flawless Quarter": [
@@ -3423,9 +3420,6 @@
   ],
   "Hold a Data Leak to block a Tweet from behind.": [
     "src/content/lobby.js"
-  ],
-  "Hold a drift until the sparks turn purple.": [
-    "src/content/achievements.js"
   ],
   "Hold a tight turn": [
     "src/ui/menus.js"
@@ -4286,7 +4280,7 @@
     "src/game/guide-race.js",
     "src/ui/menus.js"
   ],
-  "Make seven overtakes in one race.": [
+  "Make twenty overtakes in one race and win it.": [
     "src/content/achievements.js"
   ],
   "Mandatory Teams call. Now.": [
@@ -4495,7 +4489,7 @@
   "NOTHING TO SEE HERE!": [
     "src/race/items.js"
   ],
-  "Nail a perfect rocket start.": [
+  "Nail a perfect rocket start and win the race.": [
     "src/content/achievements.js"
   ],
   "Nailing down the rug.": [
@@ -6209,7 +6203,7 @@
   "Speed unit": [
     "src/ui/menus.js"
   ],
-  "Spend ten seconds in the air in one race.": [
+  "Spend thirty seconds in the air in one race.": [
     "src/content/achievements.js"
   ],
   "Spin Doctor": [
@@ -7285,6 +7279,9 @@
   "Turn untouchable and steal a rival’s item. Perfectly legal if you are in Congress.": [
     "src/race/items.js"
   ],
+  "Turn your drift sparks purple three times in one race.": [
+    "src/content/achievements.js"
+  ],
   "Turn your phone sideways": [
     "src/ui/driving-guide.js"
   ],
@@ -7767,19 +7764,22 @@
   "Win a race. Say it was the plan all along.": [
     "src/content/achievements.js"
   ],
+  "Win an online race.": [
+    "src/content/achievements.js"
+  ],
   "Win every cup at 200cc.": [
     "src/content/achievements.js"
   ],
-  "Win every race of a cup.": [
+  "Win every race of a cup at 150cc or faster.": [
     "src/content/achievements.js"
   ],
-  "Win the Offshore Cup. Your accountant would rather not discuss it.": [
+  "Win the Offshore Cup at 150cc or faster. Your accountant would rather not discuss it.": [
     "src/content/achievements.js"
   ],
   "Win the Seed Round Cup.": [
     "src/content/achievements.js"
   ],
-  "Win the Unicorn Cup. Nobody can explain why.": [
+  "Win the Unicorn Cup at 100cc or faster. Nobody can explain why.": [
     "src/content/achievements.js"
   ],
   "Wind tunnel": [

@@ -1009,7 +1009,7 @@ Web logic (`src/platform/achievements.js` + `services.js`):
 - Never in attract mode or autopilot (`config.quiet` / `config.auto`, the tally's guard at `session.js:112`).
 - **Storage (D2g): numeric `stats` keys only.** An unlock is `stats['ach:<id>'] = <unlock ms epoch>`; racers finished
   with are `stats['racer:<racerId>'] = <finished races with that racer>` (incremented in `_finishRace` for each local
-  human's racer). Every shipped `better()` merges numeric stats by max and W1's `cleanSave` keeps unknown numeric stats
+  human's racer), and tracks where the player beat their own ghost `stats['ghost:<track>']`. Every shipped `better()` merges numeric stats by max and W1's `cleanSave` keeps unknown numeric stats
   keys, so no older bundled copy and no cross-origin merge can drop them (max keeps the later unlock time; only
   presence matters). No new section and no change to `save.js` in W6.
 - `achievement.unlock` is sent for every recorded `ach:` key once per page load when `services.achievements` is
@@ -1062,42 +1062,47 @@ Steam Rich Presence text (prepared, P1): P1 adds the fields it needs at that tim
 lap, rank, players, room phase) and a status-text table for owner review; room codes and handles never appear in
 any text. `connect` = `+bkroom <code>` only while `room.joinable`.
 
-### 7.4 Draft achievements (all names and lines are DRAFTS for the owner; total 990 points)
+### 7.4 The achievements (Roger approved the names; 1000 points in all)
 
-| id | src | Trigger | Points | Name | Line |
-|---|---|---|---|---|---|
-| first_race | save | `stats.races ≥ 1` | 5 | Pre-Seed | Finish your first race. Most startups never get this far. |
-| first_win | save | `stats.wins ≥ 1` | 10 | Product-Market Fit | Win a race. Say it was the plan all along. |
-| wins_25 | save | `stats.wins ≥ 25` | 40 | Serial Founder | Win 25 races. Exit, repeat. |
-| races_100 | save | `stats.races ≥ 100` | 40 | Burn Rate | Finish 100 races. Somebody else is paying for the tires. |
-| coins_1000 | save | `stats.coins ≥ 1000` | 30 | Liquidity Event | Bank 1,000 coins across all your races. |
-| takeovers_100 | save | `stats.hitsGiven ≥ 100` | 30 | Hostile Takeover | Land 100 hits on rivals. Call each one a merger. |
-| lawsuits_100 | save | `stats.hitsTaken ≥ 100` | 20 | Lawyered Up | Weather 100 hits. Your legal team bills by the hour. |
-| cup_seed | save | any `trophies['seed:*'].rank === 1` | 30 | Seed Round Closed | Win the Seed Round Cup. |
-| cup_unicorn | save | any `trophies['unicorn:*'].rank === 1` | 40 | Valued at a Billion | Win the Unicorn Cup. Nobody can explain why. |
-| cup_offshore | save | any `trophies['offshore:*'].rank === 1` | 50 | Offshore Account | Win the Offshore Cup. Your accountant would rather not discuss it. |
-| three_stars | save | any trophy `stars === 3` | 50 | Flawless Quarter | Win every race of a cup. |
-| cups_200 | save | rank 1 for `seed:200`, `unicorn:200`, `offshore:200` | 90 | Too Rich to Be Told No | Win every cup at 200cc. |
-| trial_every_track | save | `best['<id>:tt:<cc>'].race` for every id in `TRACKS` (13), any cc | 60 | Ghost Writer | Set a Time Trial time on every track. |
-| beat_ghost | race | TT finish beating an existing best | 20 | Previous Record Holder: You | Beat your own ghost in Time Trial. |
-| rocket_start | race | kart `rocketStart` with data ≥ 1 | 15 | Liftoff | Nail a perfect rocket start. |
-| stalled | race | kart `burnout` | 5 | Failure to Launch | Rev too early and stall on the grid. |
-| purple_sparks | race | kart `driftTier` or `miniTurbo` with data 3 | 15 | Hockey Stick | Hold a drift until the sparks turn purple. |
-| clean_audit | race | own finish rank 1, not TT, that kart's `kart.stats.hitsTaken === 0` (the race's own counter, not the save's total) | 40 | Clean Audit | Win a race without taking a single hit. |
-| monopoly | race | rank 1 at every `lap` > 1 and finish rank 1 | 40 | Monopoly | Lead at the end of every lap and win. |
-| case_dismissed | race | kart `dodged` 'antitrust' | 25 | Case Dismissed | Beat an Antitrust Suit with a funding boost. |
-| perfectly_legal | race | race `steal` by a local kart | 15 | Perfectly Legal | Steal a rival’s item with Insider Trading. |
-| too_big_to_fail | race | `kartHit` with `bailout` by a local kart | 20 | Too Big to Fail | Flatten a rival with a Government Bailout. |
-| spin_doctor | race | ≥ 3 `kartHit` with `pr` by one local kart from one shock | 30 | Spin Doctor | Spin three rivals with one PR Blitz. |
-| hypergrowth | race | `kart.stats.overtakes ≥ 7` at finish | 30 | Hypergrowth | Pass seven rivals in one race. |
-| cloud_native | race | `kart.stats.airtime ≥ 10` at finish | 25 | Cloud Native | Spend ten seconds in the air in one race. |
-| strategic_review | race | tally `rescues ≥ 3` for one kart | 10 | Strategic Review | Get fished out three times in one race. |
-| long_term_thinking | race | own finish rank = field (≥ 4), offline | 5 | Long-Term Thinking | Finish dead last. Call it a long-term bet. |
-| challenge_beaten | race | `verdict(...).beat` on the results screen | 30 | Called Their Bluff | Beat a friend’s challenge. |
-| board_meeting | race | finished race with ≥ 2 local players | 20 | Board Meeting | Finish a split-screen race with friends. |
-| going_public | online | first online race with own results row | 20 | Going Public | Finish an online race. |
-| unicorn_status | online | own `after ≥ 1 000 000 000` in a public race | 80 | Unicorn Status | Reach a billion-dollar valuation online. |
-| diversified | save | `stats['racer:<id>'] ≥ 1` for all 16 racers in `RACERS` | 50 | Diversified Portfolio | Finish a race with every racer. |
+Made harder on 22 December 2026, after a TestFlight tester earned 11 on the first day. "How soon" is an estimate for an ordinary new player,
+who finishes one to five races on a day they play. It comes from the races that the statistics had by then (36 finished races against rivals, median: 16
+overtakes, 3 hits given, 4 taken, 16 coins, 17 s in the air; 7 of them won) and from simulated races. Whoever has an achievement keeps it when
+its rule changes. `tools/achievement-check.mjs` holds each changed rule to its line.
+
+| id | src | Trigger | Points | Name | Line | How soon |
+|---|---|---|---|---|---|---|
+| first_race | save | `stats.races ≥ 1` | 5 | Pre-Seed | Finish your first race. Most startups never get this far. | Race 1 |
+| first_win | save | `stats.wins ≥ 1` | 5 | Product-Market Fit | Win a race. Say it was the plan all along. | Day 1 or 2 |
+| wins_25 | save | `stats.wins ≥ 25` | 40 | Serial Founder | Win 25 races. Exit, repeat. | 4 to 8 weeks |
+| races_100 | save | `stats.races ≥ 100` | 40 | Burn Rate | Finish 100 races. Somebody else is paying for the tires. | 5 to 8 weeks |
+| coins_1000 | save | `stats.coins ≥ 1000` | 30 | Liquidity Event | Bank 1,000 coins across all your races. | 3 to 4 weeks |
+| takeovers_100 | save | `stats.hitsGiven ≥ 100` | 30 | Hostile Takeover | Land 100 hits on rivals. Call each one a merger. | 2 to 3 weeks |
+| lawsuits_100 | save | `stats.hitsTaken ≥ 100` | 15 | Lawyered Up | Weather 100 hits. Your legal team bills by the hour. | 1 to 2 weeks |
+| cup_seed | save | any `trophies['seed:*'].rank === 1` | 20 | Seed Round Closed | Win the Seed Round Cup. | Week 1 |
+| cup_unicorn | save | rank 1 in `trophies['unicorn:<cc>']` at 100cc or faster | 40 | Valued at a Billion | Win the Unicorn Cup at 100cc or faster. Nobody can explain why. | Weeks 1 to 3 |
+| cup_offshore | save | rank 1 in `trophies['offshore:<cc>']` at 150cc or faster | 50 | Offshore Account | Win the Offshore Cup at 150cc or faster. Your accountant would rather not discuss it. | Weeks 2 to 5 |
+| three_stars | save | a trophy with `stars === 3` at 150cc or faster | 50 | Flawless Quarter | Win every race of a cup at 150cc or faster. | A month or more |
+| cups_200 | save | rank 1 for `seed:200`, `unicorn:200`, `offshore:200` | 90 | Too Rich to Be Told No | Win every cup at 200cc. | Very good players only |
+| trial_every_track | save | `best['<id>:tt:<cc>'].race` for every id in `TRACKS` (13), any cc | 50 | Ghost Writer | Set a Time Trial time on every track. | 1 to 3 weeks, for those who try |
+| beat_ghost | save | `stats['ghost:<track>'] ≥ 1` for five tracks (a finished Time Trial that beat the player's best at that class) | 30 | Previous Record Holder: You | Beat your own Time Trial ghost on five tracks. | 1 to 3 weeks, for those who try |
+| rocket_start | race | kart `rocketStart` with data ≥ 1, and rank 1 | 20 | Liftoff | Nail a perfect rocket start and win the race. | Week 1 |
+| stalled | race | kart `burnout` | 5 | Failure to Launch | Rev too early and stall on the grid. | Day 1, by accident |
+| purple_sparks | race | three kart `driftTier` with data 3 in one race | 25 | Hockey Stick | Turn your drift sparks purple three times in one race. | 2 to 4 weeks |
+| clean_audit | race | own finish rank 1, not TT, that kart's `kart.stats.hitsTaken === 0` (the race's own counter, not the save's total) | 40 | Clean Audit | Win a race without taking a single hit. | A month or more |
+| monopoly | race | rank 1 at every `lap` > 1 and finish rank 1 | 40 | Monopoly | Lead at the end of every lap and win. | 2 to 5 weeks |
+| case_dismissed | race | kart `dodged` 'antitrust' | 20 | Case Dismissed | Beat an Antitrust Suit with a funding boost. | A month or more |
+| perfectly_legal | race | race `steal` by a local kart | 10 | Perfectly Legal | Steal a rival’s item with Insider Trading. | Week 1 |
+| too_big_to_fail | race | ≥ 3 `kartHit` with `bailout` by a local kart since its last `itemUse` of one | 30 | Too Big to Fail | Flatten three rivals with one Government Bailout. | 2 to 4 weeks |
+| spin_doctor | race | ≥ 3 `kartHit` with `pr` by one local kart from one shock | 30 | Spin Doctor | Spin three rivals with one PR Blitz. | A month or more |
+| hypergrowth | race | `kart.stats.overtakes ≥ 20`, and rank 1 | 40 | Hypergrowth | Make twenty overtakes in one race and win it. | 2 to 4 weeks |
+| cloud_native | race | `kart.stats.airtime ≥ 30` at finish | 30 | Cloud Native | Spend thirty seconds in the air in one race. | 2 to 4 weeks |
+| strategic_review | race | tally `rescues ≥ 3` for one kart | 10 | Strategic Review | Get fished out three times in one race. | 2 to 4 weeks, or at once on purpose |
+| long_term_thinking | race | own finish rank = field (≥ 4), offline | 5 | Long-Term Thinking | Finish dead last. Call it a long-term bet. | Day 1 or 2 |
+| challenge_beaten | race | `verdict(...).beat` on the results screen | 30 | Called Their Bluff | Beat a friend’s challenge. | With the first challenge from a friend |
+| board_meeting | race | finished race with ≥ 2 local players | 10 | Board Meeting | Finish a split-screen race with friends. | With the first friend on the sofa |
+| going_public | online | own results row with rank 1 in an online race | 30 | Going Public | Win an online race. | 1 to 3 weeks of online races |
+| unicorn_status | online | own `after ≥ 1 000 000 000` in a public race | 80 | Unicorn Status | Reach a billion-dollar valuation online. | Very good or very dedicated players |
+| diversified | save | `stats['racer:<id>'] ≥ 1` for all 16 racers in `RACERS` | 50 | Diversified Portfolio | Finish a race with every racer. | 2 to 5 weeks |
 
 "Too Big to Fail" repeats an item shout and an online tier name (`valuation.js:31`); owner may rename.
 Leaderboards: 13 boards `tt150_<trackId>` for the 13 entries of `TRACKS` (`src/content/tracks.js`) [V].

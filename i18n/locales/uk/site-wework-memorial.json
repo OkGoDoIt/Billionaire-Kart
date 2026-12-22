@@ -84,5 +84,6 @@
   "Next week": "Наступний тиждень",
   "Expense the ladder": "Списати драбину на витрати",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "Заявку закрито. Вас підвищили до директора О-пераційного відділу.",
-  "Expense denied. The O was a rental.": "Витрати відхилено. Літеру О брали напрокат."
+  "Expense denied. The O was a rental.": "Витрати відхилено. Літеру О брали напрокат.",
+  "we{span1}worked.{end1}": "ми {span1}працювали.{end1}"
 }

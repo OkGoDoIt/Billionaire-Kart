@@ -84,5 +84,6 @@
   "Next week": "Nächste Woche",
   "Expense the ladder": "Leiter abrechnen",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "Ticket geschlossen. Du bist jetzt Leiter der O-perationen.",
-  "Expense denied. The O was a rental.": "Kosten abgelehnt. Das O war gemietet."
+  "Expense denied. The O was a rental.": "Kosten abgelehnt. Das O war gemietet.",
+  "we{span1}worked.{end1}": "wir {span1}arbeiteten.{end1}"
 }

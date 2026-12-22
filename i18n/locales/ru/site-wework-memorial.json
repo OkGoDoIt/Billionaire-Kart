@@ -84,5 +84,6 @@
   "Next week": "Следующая неделя",
   "Expense the ladder": "Списать стремянку на расходы",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "Заявка закрыта. Вы повышены до директора О-перационного отдела.",
-  "Expense denied. The O was a rental.": "Расходы отклонены. Букву О брали напрокат."
+  "Expense denied. The O was a rental.": "Расходы отклонены. Букву О брали напрокат.",
+  "we{span1}worked.{end1}": "мы {span1}работали.{end1}"
 }

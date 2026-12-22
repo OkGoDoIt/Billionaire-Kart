@@ -84,5 +84,6 @@
   "Next week": "สัปดาห์หน้า",
   "Expense the ladder": "เบิกค่าบันได",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "ปิดใบแจ้งซ่อมแล้ว เราเลื่อนคุณเป็นหัวหน้าฝ่ายโอเปอเรชัน ดูแลตัว O โดยเฉพาะ",
-  "Expense denied. The O was a rental.": "ไม่อนุมัติเบิก ตัว O นั่นเช่ามา"
+  "Expense denied. The O was a rental.": "ไม่อนุมัติเบิก ตัว O นั่นเช่ามา",
+  "we{span1}worked.{end1}": "เรา{span1}เคยทำงาน{end1}"
 }

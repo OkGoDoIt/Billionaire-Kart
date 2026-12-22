@@ -84,5 +84,6 @@
   "Next week": "अगला हफ़्ता",
   "Expense the ladder": "सीढ़ी का ख़र्च डालें",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "टिकट बंद। तुम्हारा प्रमोशन हुआ, अब तुम O-परेशन्स हेड हो।",
-  "Expense denied. The O was a rental.": "ख़र्च नामंज़ूर। O किराए पर था।"
+  "Expense denied. The O was a rental.": "ख़र्च नामंज़ूर। O किराए पर था।",
+  "we{span1}worked.{end1}": "हम {span1}काम करते थे।{end1}"
 }

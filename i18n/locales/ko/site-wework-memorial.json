@@ -84,5 +84,6 @@
   "Next week": "다음 주",
   "Expense the ladder": "사다리 비용 청구",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "처리 완료. O 운영 본부장으로 승진하셨습니다.",
-  "Expense denied. The O was a rental.": "비용 청구 반려. O는 대여품이었습니다."
+  "Expense denied. The O was a rental.": "비용 청구 반려. O는 대여품이었습니다.",
+  "we{span1}worked.{end1}": "일{span1}했었다.{end1}"
 }

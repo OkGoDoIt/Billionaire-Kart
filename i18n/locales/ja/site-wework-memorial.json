@@ -84,5 +84,6 @@
   "Next week": "翌週へ",
   "Expense the ladder": "脚立を経費で申請",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "チケットを閉じました。あなたを最高O責任者に任命します。",
-  "Expense denied. The O was a rental.": "経費申請は却下。あのOはレンタルでした。"
+  "Expense denied. The O was a rental.": "経費申請は却下。あのOはレンタルでした。",
+  "we{span1}worked.{end1}": "働い{span1}てた。{end1}"
 }

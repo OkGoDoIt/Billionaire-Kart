@@ -84,5 +84,6 @@
   "Next week": "Sonraki hafta",
   "Expense the ladder": "Merdiveni masraf yaz",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "Kayıt kapandı. O-perasyon Müdürü oldun.",
-  "Expense denied. The O was a rental.": "Masraf reddedildi. O kiralıktı."
+  "Expense denied. The O was a rental.": "Masraf reddedildi. O kiralıktı.",
+  "we{span1}worked.{end1}": "biz {span1}çalıştık.{end1}"
 }

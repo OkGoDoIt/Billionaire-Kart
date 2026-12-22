@@ -1,7 +1,7 @@
 // Shared with tools/i18n/public.mjs. A paragraph with an inline control name
 // or link is one message. Words can move around it in the translated sentence.
 // Use the original elements so the translator can never edit a link's target.
-export const inlineSelector = 'p,li,h1,h2,h3,h4,span.seal,div.mailhead,b';
+export const inlineSelector = 'p,li,h1,h2,h3,h4,span.seal,span.wordmark,div.mailhead,b';
 
 export function inlineSource(node) {
   const children = [...node.childNodes], elements = children.filter(n => n.tagName);
@@ -15,7 +15,9 @@ export function inlineSource(node) {
       continue;
     }
     // Ignore structural children, interactive containers and nested markup.
-    if (!['a', 'b', 'em', 'strong', 's', 'i'].includes(tag) ||
+    const styledWord = tag === 'span' && node.tagName.toLowerCase() === 'span' &&
+      (node.classList?.contains('wordmark') || node.attrs?.some(a => a.name === 'class' && a.value === 'wordmark'));
+    if ((!styledWord && !['a', 'b', 'em', 'strong', 's', 'i'].includes(tag)) ||
         child.childNodes.length !== 1 || child.childNodes[0].nodeName !== '#text') return;
     const label = child.childNodes[0].textContent ?? child.childNodes[0].value;
     message += '{' + tag + (++index) + '}' + label + '{end' + index + '}';

@@ -128,7 +128,7 @@ function intranet(ctx) {
   const { t, story, map, notes, clip, route, poster, flyby } = ctx;
   const bars = Array.from({length:34},(_,i)=>`<rect x="${i*5+5}" width="${[1,4,3,2,1,3,2][i%7]}" height="25"/>`).join('');
   return `<div class="workspace">
-<header><span>we<span>worked.</span></span><p>Company directory &nbsp; / &nbsp; 1 active user</p>${route}</header>
+<header><span class="wordmark">we<span>worked.</span></span><p>Company directory &nbsp; / &nbsp; 1 active user</p>${route}</header>
 <div class="staff">
 <aside>
 <div class="credential"><div class="cord"></div>

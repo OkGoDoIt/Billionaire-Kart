@@ -84,5 +84,6 @@
   "Next week": "الأسبوع المقبل",
   "Expense the ladder": "اطلب تعويض ثمن السلّم",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "أُغلقت التذكرة. رقّيناك إلى مدير عمليّات الـO.",
-  "Expense denied. The O was a rental.": "رُفض التعويض. حلقة O كانت مستأجرة."
+  "Expense denied. The O was a rental.": "رُفض التعويض. حلقة O كانت مستأجرة.",
+  "we{span1}worked.{end1}": "كنّا {span1}نعمل.{end1}"
 }

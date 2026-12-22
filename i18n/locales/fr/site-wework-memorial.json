@@ -84,5 +84,6 @@
   "Next week": "Semaine suivante",
   "Expense the ladder": "Passer l’escabeau en frais",
   "Ticket closed. We’ve promoted you to Head of O-perations.": "Ticket fermé. Te voilà à la tête des O-pérations.",
-  "Expense denied. The O was a rental.": "Frais refusés. Le O était en location."
+  "Expense denied. The O was a rental.": "Frais refusés. Le O était en location.",
+  "we{span1}worked.{end1}": "on {span1}bossait.{end1}"
 }

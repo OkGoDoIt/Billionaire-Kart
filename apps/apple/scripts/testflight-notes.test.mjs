@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 test('TestFlight notes stay with their build, preserve edits, and resume a partial upload', async () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
-  const notes = testNotes(root, '2985');
+  const notes = testNotes(root, '2992');
   assert.ok(notes['en-US'] && notes['es-MX'] && notes.vi && notes['zh-Hant']);
   assert.equal(testNotes(root, 'never-published'), undefined);
   const data = [{ id:'first', attributes:{ locale:'en-US', whatsNew:'Owner edit' } },

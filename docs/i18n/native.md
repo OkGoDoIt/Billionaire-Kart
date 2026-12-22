@@ -80,6 +80,17 @@ The dark rectangle behind the logo and language button reproduced with SwiftShad
 
 Chromium still logged first-paint timing and variations seed warnings. Physical hardware, playback, interactive installation, and the live download remain separate release checks.
 
+### Android Direct build 2972, 21 December 2026
+
+The [signed 1.0.0 APK and its update feed](https://github.com/OkGoDoIt/Billionaire-Kart/tree/1107cc55e44e77d2c4fe49d1466f4b05b8c19d4c/download) in `1107cc55` use source `f7a5158c` and race version `13f7981b01ccff`, matching the TestFlight registration in `444b23fa`. The APK is 30,499,951 bytes with SHA-256 `7d0e1adbb7b413a11f47e815cfaca9c52c5f368b17b39553c58b95877c31e21f`.
+
+- All 92 Direct and 91 Play unit tests passed. The APK passed the pinned certificate, signer continuity, v2 and v3 signature, 16 KB alignment, package, and update checks. Game updates are enabled.
+- Verified 713 file hashes, 19 Settings languages, 468 translated Android resource entries, translated startup errors, 18 offline packs, and 27 downloadable voice cues per translated language. The signed files include the Arabic canvas direction fix, the percentage and funding-round labels, and the right-pointing express-lane arrow.
+- The offline Android 16 emulator upgraded from 2959 and retained the first install time and `vi-VN` preference. Verified the Vietnamese menu, warm Spanish link, Vietnamese relaunch, continuous gradient, and Arabic controls. Chromium logged a missing variations seed signature.
+- A private copy of the website from `7aa49a2e` passed the four-width guide check and all 2,422 device and instruction combinations. All 18 translated guides displayed the matching link and digest. English, Spanish, and Vietnamese browser downloads matched the signed APK.
+
+After deployment, repeat the [download guide check](../../tools/android-guide-check.mjs) against the public site. Verify interactive installation, rendering, and voice playback on hardware.
+
 ## Outside the native resource tables
 
 The versioned English sources are `apps/apple/AppStore/listing.md`, both GameKit exports, `docs/native/steam.md`, `apps/desktop/steam/lists.mjs`, `apps/desktop/steam/rich-presence.vdf`, and the TestFlight fallback in `apps/apple/scripts/testflight.mjs`. The extractor records their player-facing text in `i18n/sources/native.json`. Corrections belong in the source documents and versioned `i18n/locales/<tag>/` catalogs. Rerun the editing steps above and regenerate the local files after each correction. The owner's submissions, reviewer notes, privacy declarations, and approved policy are unchanged.

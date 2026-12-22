@@ -76,18 +76,18 @@ main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
    Leave alerts, expanded options, and illustrations in reading order on small screens. */
 @container guide (min-width: 640px) {
   main #guide ol:has(:is(.disk, .ios-picture:not([hidden]), .shot, .menuShot)),
-  #instructions :is([data-variant=phones], [data-variant=pads], [data-variant=pair]) ol:not(:has([data-host=computer]:not([hidden]))) {
+  #instructions :is([data-variant=phones], [data-variant=pads], [data-variant=pair]) ol:has(.tv-shot):not(:has(.tvPlatforms)) {
     position: relative; padding-right: 41%; min-height: 270px;
     display: flex; flex-direction: column; justify-content: center;
   }
   main #guide ol:has(.invitation) { min-height: 320px; }
   main #guide ol :is(.disk, .ios-picture, .shot, .menuShot),
-  #instructions :is([data-variant=phones], [data-variant=pads], [data-variant=pair]) ol:not(:has([data-host=computer]:not([hidden]))) .tv-shot {
+  #instructions :is([data-variant=phones], [data-variant=pads], [data-variant=pair]) ol:has(.tv-shot):not(:has(.tvPlatforms)) .tv-shot {
     position: absolute; right: 19%; top: 50%; transform: translate(50%,-50%); margin: 0; width: 38%;
   }
   main #guide ol :is(.shot, .menuShot, .game-install) { max-width: 364px; }
   #guide #instructions .tv-shot { max-width: 264px; }
-  #guide #instructions ol:has(.tv-shot) { min-height: 300px; }
+  #guide #instructions ol:has(.tv-shot):not(:has(.tvPlatforms)) { min-height: 300px; }
   #guide #instructions li { padding: 9px 0; }
   #guide #instructions li:has(.tv-shot) { align-items: flex-start; }
   #guide #instructions li:has(.tv-shot) .tvLine > div { padding-top: 3px; }

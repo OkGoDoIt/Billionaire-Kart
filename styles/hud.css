@@ -220,6 +220,10 @@
 /* the countdown sits under the start gantry's sign, not on it: the track name stays readable through 3, 2, 1 */
 .hud-banner.count { font-size: calc(var(--u) * 24); --banner-y: 37.5%; color: var(--gold); }
 .hud-banner.go { font-size: calc(var(--u) * 26); --banner-y: 37.5%; color: var(--mint); }
+:root:not(:lang(en)) .hud-banner.go {
+  max-width: calc(var(--u) * 62); white-space: nowrap;
+  font-size: calc(var(--u) * 26 * var(--start-fit, 1));
+}
 .hud-banner.count.cap { font-size: calc(var(--u) * 13); --banner-y: 22%; }   /* split screen: seconds left to finish once another player has (race.capT) */
 .hud-banner.final { color: var(--hot); }
 .hud-banner.finish { color: var(--gold); font-size: calc(var(--u) * 17); --banner-y: 30%; }

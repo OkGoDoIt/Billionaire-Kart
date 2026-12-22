@@ -195,6 +195,13 @@ export class Hud {
     if (this._bReplay && now - this._bReplay.at < 100 && prio > this._bReplay.prio) this._bNext = this._bReplay;
     this._bReplay = queue ? { text, cls, ms, prio, at: now } : null;
     const b = this.$.banner; b.className = 'hud-banner ' + cls; b.textContent = translate(text);
+    // Longer starts (e.g. XUẤT PHÁT!) must stay on one line between the
+    // two HUD columns. Size relative to the pane so split screens still fit.
+    if (locale !== 'en') {
+      b.style.removeProperty('--start-fit');
+      if (cls === 'go' && b.scrollWidth > b.clientWidth && b.clientWidth)
+        b.style.setProperty('--start-fit', .96 * b.clientWidth / b.scrollWidth);
+    }
     // A shared screen stacks its name or controls above the feed. Keep the whole callout below
     // that stack, including when a long name wraps or a second hit arrives during the callout.
     const heading = this.$.feed.closest('.ol-screen-heading');

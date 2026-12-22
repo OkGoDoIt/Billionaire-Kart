@@ -10,12 +10,13 @@
    Usage: node tools/net-check.mjs --pages [--only guest-reload,host-reload,guest-hidden,host-hidden,host-stall,guest-cut,host-cut,lone-reload,left-reload,unseen-reload]
             [--hidden 13] [--port 5211] [--out dir] [--site dir] [--server dir] [--report]
      --languages        use a Spanish host and a Traditional Chinese guest. Also accepts --only languages
+     --store-guest DIR  with --only languages, use a Vietnamese guest with the matching stamped Store assets
      --hidden           seconds out of sight
      --site, --server   another checkout to take the game, or the (built) server, from: an older copy of either must
                         still work with this one
      --report           print the numbers only, and never fail */
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, openSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -39,10 +40,26 @@ let server = null, browser = null;
 process.on('exit', () => { try { server?.kill('SIGKILL'); } catch { /* gone */ } try { execFileSync('dropdb', ['--if-exists', '--force', DB], { stdio: 'ignore' }); } catch { /* best effort */ } });
 
 /* ---------- pages ---------- */
-const VIEW = { width: 720, height: 405 };
+const storeGuest = opt['store-guest'];
+const VIEW = storeGuest ? { width: 1024, height: 576 } : { width: 720, height: 405 };
 async function player(name) {
-  const locale = opt.languages || only?.includes('languages') ? name === 'host' ? 'es-MX' : 'zh-TW' : 'en-US';
+  const locale = opt.languages || only?.includes('languages') ? name === 'host' ? 'es-MX' : storeGuest ? 'vi-VN' : 'zh-TW' : 'en-US';
   const ctx = await browser.newContext({ locale, viewport: VIEW, serviceWorkers: 'block' }), page = await ctx.newPage();
+  if (storeGuest && name === 'guest') {
+    // Use the real game server for navigation, WebSocket, and voice files.
+    // A fulfilled navigation has no loopback network address in Chrome. The
+    // guest runs the Store bundle's modules, language packs, and assets.
+    const root = resolve(storeGuest);
+    const bundle = JSON.parse(readFileSync(join(root, 'bundle.json')));
+    if (bundle.edition !== 'store') throw Error('Expected a stamped Store app');
+    await page.route(BASE + '**', route => {
+      const url = new URL(route.request().url());
+      const key = url.pathname.slice(1);
+      if (Object.hasOwn(bundle.files,key)) return route.fulfill({path:join(root,key)});
+      if (/^(src|styles|vendor|assets)\//.test(key)) return route.abort();
+      return route.continue();
+    });
+  }
   await ctx.addInitScript(() => {
     Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] });
     let hidden = false; const held = [], raf = window.requestAnimationFrame.bind(window);
@@ -138,6 +155,10 @@ async function race(pages, leaveAtStart = false) {
     await until(p, () => BK.app.online.room?.phase === 'track');
     await p.evaluate(() => BK.app.online.conn.send({ t: 'track', id: 'silicon-valley' }));
   }));
+  if (storeGuest) {
+    await Promise.all(pages.map(p => racing(p, .1)));
+    await Promise.all(pages.map(p => p.screenshot({ path:join(out, p.who + '-start.png') })));
+  }
   if (leaveAtStart) { await racing(B, 0); await leave(B); }
   await Promise.all((leaveAtStart ? [A] : pages).map(q => racing(q, 18)));
 }
@@ -255,10 +276,16 @@ try {
     const [a,b] = await Promise.all(pages.map(p => p.evaluate(async () => {
       const { t, locale } = await import('/src/i18n/index.js');
       const { room } = BK.app.online;
-      return { locale, sign:t('MOVE FAST. BREAK LAWS.'), code:room.code, track:BK.app.session.def.id,
+      const edition = (await import('/src/core/edition.js')).default;
+      return { locale, edition, sign:t('MOVE FAST. BREAK LAWS.'), code:room.code, track:BK.app.session.def.id,
         grid:BK.app.session.race.karts.map(k => k.racer.id), version:(await import('/src/core/version.js')).raceVersion() };
     })));
-    ok(a.locale === 'es' && b.locale === 'zh-Hant' && a.sign !== b.sign, 'Spanish and Traditional Chinese signs in one race');
+    if (storeGuest) {
+      ok(a.edition === '' && b.edition === 'store', 'regular and Store clients share a race');
+      await Promise.all(pages.map(p => p.screenshot({ path:join(out, p.who + '-race.png') })));
+    }
+    ok(a.locale === 'es' && b.locale === (storeGuest ? 'vi' : 'zh-Hant') && a.sign !== b.sign &&
+      ![a.sign,b.sign].includes('MOVE FAST. BREAK LAWS.'), 'Spanish and ' + (storeGuest ? 'Vietnamese' : 'Traditional Chinese') + ' signs in one race');
     ok(a.code === b.code && a.track === 'silicon-valley' && b.track === a.track && JSON.stringify(a.grid) === JSON.stringify(b.grid), 'same room, track and starting grid after 18 seconds');
     ok(a.version === b.version && a.version !== 'mixed' && (!opt.site || a.version.length === 14), 'both clients loaded matching race revisions');
   }

@@ -1,30 +1,16 @@
 /* Local integration test. Temporary Playwright contexts only. */
 import { chromium, devices } from 'playwright';
 import { takeSlot } from '../slot.mjs';
-import { createServer } from 'node:http';
-import { resolve, extname, join, sep } from 'node:path';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { serve } from './serve.mjs';
+import { resolve, join } from 'node:path';
+import { writeFile, mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 await takeSlot('language check');
 const before = process.argv.includes('--before'), root = resolve(process.argv[2] || '.');
 const out = process.env.BK_I18N_SHOTS;
 const both = !before && process.argv.includes('--both');
-const mime = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.css':'text/css', '.webp':'image/webp', '.woff2':'font/woff2', '.png':'image/png', '.mp3':'audio/mpeg', '.mp4':'video/mp4', '.svg':'image/svg+xml' };
-const server = createServer(async (req, res) => {
-  let path = new URL(req.url, 'http://localhost').pathname;
-  if (path === '/') path = '/home.html';
-  if (path === '/play') path = '/index.html';
-  const file = join(root, path);
-  try {
-    if (!file.startsWith(root + sep)) throw Error();
-    const body = await readFile(file);
-    res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'Cache-Control':'no-cache' });
-    res.end(body);
-  } catch { res.writeHead(404); res.end(); }
-});
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port;
+const { server, origin } = await serve(root);
 let browser;
 try {
   const options = { headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };

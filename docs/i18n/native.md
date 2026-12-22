@@ -55,7 +55,18 @@ Expect Vietnamese on the final launch and `vi-VN` in Android Settings throughout
 
 On 21 December 2026 the local Direct candidate from `f3d6b553` upgraded build 2474 to 2917 on an isolated Android 16 emulator. The original install time survived. With networking disabled, the three menus displayed Vietnamese, Spanish, and Vietnamese in order. Android's full-screen tip stayed in the device language, English. The WebView log contained a missing variations seed signature. The game started on both cold launches and handled the warm link.
 
-Both flavors passed all 183 unit tests combined. The signed APK passed certificate, alignment, and staged feed checks. Its 19 Settings languages, 468 translated Android resource entries, 18 offline game packs, 713 bundled files, and references to 27 voice cues per language were verified. The candidate predates the translated inline startup errors and later layout changes. Rebuild and repeat these checks for the public download.
+The candidate predates the translated inline startup errors and later layout changes.
+
+### Android Direct build 2949, 21 December 2026
+
+Commit `2119bd15` pairs the signed Direct 1.0.0 APK with `download/android.json`. The source is `415b667c`, race version `0c10b5a2d366ec`. The APK is 30,499,951 bytes with SHA-256 `fb6b0cbaf30c058ad1719f9025475bb91210546306dc21178bac26bb4ac564ca`.
+
+- All 92 Direct and 91 Play unit tests passed. The APK passed the pinned certificate, v2 and v3 signature, 16 KB alignment, package identity, and update checks. Game updates are enabled.
+- Verified all 713 bundled file hashes, 19 Settings languages, 468 translated Android resource entries, 18 offline game packs, translated launch failures, and references to 27 downloadable voice cues per language.
+- The offline Android 16 upgrade from 2474 retained the original install time. The menus displayed Vietnamese, Spanish, then Vietnamese as above. A warm `bkart://open/play?go=howto&lang=ar` link showed the Arabic instructions aligned with the correct thumbs.
+- The download guide passed 2,422 device, version, prompt, and menu combinations on a private copy of the built website. Checks covered widths of 320, 390, 820, and 1,366 pixels. A browser download matched the feed's filename, size, and digest.
+
+Some tiles behind the Vietnamese menu appeared darker on the SwiftShader emulator. Controls remained readable. Chromium logged first-paint timing and variations seed warnings. Check on physical hardware, including playback and the interactive upgrade. This checkpoint covers local verification. Verify the public download against the live feed after deployment.
 
 ## Outside the native resource tables
 

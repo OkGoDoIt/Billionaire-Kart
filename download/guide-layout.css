@@ -39,12 +39,21 @@ main .intro .actions:has(.btn:not(.go, [hidden]) ~ .btn:not([hidden])) {
 }
 main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
 @container (max-width: 380px) {
-  main .intro .actions .btn { min-height: 52px; padding-inline: 6px; }
+  main .intro .actions .btn { min-height: 52px; padding-inline: 7px; }
   main .intro .actions .btn::after { width: 7px; height: 7px; border-width: 2px; margin-left: 5px; }
 }
 
-/* A scanner on a wide screen gets its own column without shrinking the QR code. */
-@media (min-width: 1040px) {
+/* On short screens, keep the controls in reach without scaling down the tap targets. */
+@media (min-width: 640px) and (max-height: 480px) {
+  body > header { padding-block: 6px; }
+  main .stage { margin-block: 8px 20px; }
+  .stage .eyebrow { font-size: 16px; margin-bottom: 4px; }
+  .stage .pitchline { margin-block: 6px 12px; font-size: 16px; }
+  .stage .visual::before { display: none; }
+}
+
+/* Reserve room for the QR code only when a desktop browser displays it. */
+@media (min-width: 920px) {
   main .stage:has(.mobile-qr) {
     grid-template-columns: minmax(0,1fr) minmax(0,1fr) 164px;
     grid-template-rows: repeat(4,auto); gap: 0 3%;
@@ -60,6 +69,9 @@ main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
   .stage:has(.mobile-qr) .pitchline { font-size: 19px; margin: 12px 0 18px; }
 }
 
+@container guide (max-width: 315px) {
+  #linuxGuide .stepLink { font-size: 16px; padding-inline: 9px; }
+}
 /* Wider guides use the space beside the step, never a second row of columns.
    Leave alerts, expanded options, and illustrations in reading order on small screens. */
 @container guide (min-width: 640px) {
@@ -76,11 +88,12 @@ main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
   main #guide ol :is(.shot, .menuShot, .game-install) { max-width: 364px; }
   #guide #instructions .tv-shot { max-width: 264px; }
   #guide #instructions ol:has(.tv-shot) { min-height: 300px; }
-  #guide #instructions li { align-items: flex-start; padding: 9px 0; }
-  #guide #instructions .tvLine > div { padding-top: 3px; }
+  #guide #instructions li { padding: 9px 0; }
+  #guide #instructions li:has(.tv-shot) { align-items: flex-start; }
+  #guide #instructions li:has(.tv-shot) .tvLine > div { padding-top: 3px; }
   #guide #instructions .tvLaunch { display: inline-flex; margin: 0 0 0 12px; vertical-align: middle; }
-  #guide #instructions .tvLine:has(.tv-shot) .tvLaunch { margin-left: 0; }
-  #guide #instructions .tvLine small:has(> a:only-child) { display: inline; margin-left: .6em; }
+  #guide #instructions ol:has(.tv-shot) .tvLaunch { display: flex; margin: 8px 0 4px; }
+  #guide #instructions .tvLine small:has(> a:only-child) { display: inline; margin-left: .5em; }
 
   #installer .pick { grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
   #installer .install-pair, #sourceStep:not([hidden]):has(> [data-mode=settings]:not([hidden])) {

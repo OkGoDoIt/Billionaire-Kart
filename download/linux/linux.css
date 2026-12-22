@@ -88,7 +88,7 @@ header{padding:14px 0}.logo{--ls:4.5px}.stage .body{text-align:center}.actions{j
 #motion.held i{width:0;height:0;border:0;border-left:15px solid var(--ink);border-block:9px solid transparent;margin-left:4px}
 @media(prefers-reduced-motion:reduce){.visual video,.visual video.playing.opening{transition:none}}
 details#guide:not([open]){display:none}
-#guide{max-width:650px;scroll-margin:16px;padding:0 20px}
+#guide{scroll-margin:16px;padding:0 20px}
 #guide summary{font-family:var(--display);font-size:23px;font-weight:400;color:var(--paper);padding-top:4px}
 #guide summary:after{font:600 26px var(--body)}
 #guide li{align-items:flex-start;gap:12px;margin:0;padding:14px 0}

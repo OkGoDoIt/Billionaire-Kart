@@ -59,6 +59,17 @@ try {
   await page.goto(play.href);
   await check('vi','main');
   await speed(false);
+  // Two platform APIs for the primary preference can differ in what they retain.
+  assert.deepEqual(await page.evaluate(async()=>{
+    const units=await import('/src/core/units.js');
+    const read=(languages,language)=>{
+      Object.defineProperties(navigator,{languages:{value:languages,configurable:true},language:{value:language,configurable:true}});
+      units.configureUnits('vi');
+      return units.METRIC;
+    };
+    return [read(['es-US-u-ms-metric'],'es-US'),read(['es-US'],'es-US-u-ms-metric'),
+      read(['es-US','fr-FR-u-ms-metric'],'es-US')];
+  }),[true,true,false]);
   await page.goto(origin+'/play?go=options&lang=es_MX&lang=vi');
   await check('es','options');
   await speed(false);

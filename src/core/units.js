@@ -30,11 +30,14 @@ function country(value) {
     measurement choice, then a regional override, then the device's named time zone.
     With no usable zone, regional settings and languages help disambiguate defaults. */
 export function usesMetric(zone, lang, chosen, requested = 'auto', native, hints = {}) {
-  const pick = preference(requested), device = preference(native), browser = preference(lang);
+  const pick = preference(requested), device = preference(native);
+  // A WebView can strip extensions from one representation of its primary
+  // language. Check both, without using preferences from a fallback language.
+  const primary = (Array.isArray(lang) ? lang : [lang]).map(preference);
   const system = ['metric', 'ussystem', 'uksystem'].includes(chosen) ? chosen : undefined;
-  const units = system || device.units || browser.units || pick.units;
+  const units = system || device.units || primary.find(p => p.units)?.units || pick.units;
   if (units) return units === 'metric';
-  const region = country(hints.regionOverride) || device.region || browser.region || pick.region;
+  const region = country(hints.regionOverride) || device.region || primary.find(p => p.region)?.region || pick.region;
   if (region) return !MILES_REGIONS.has(region);
   if (/^(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Europe|Indian|Mexico|Pacific|US)\//.test(zone || ''))
     return !(MILES_ZONES.has(zone) || /^(US|America\/(Indiana|Kentucky|North_Dakota))\//.test(zone));
@@ -43,7 +46,7 @@ export function usesMetric(zone, lang, chosen, requested = 'auto', native, hints
   // tag. With only generic en-US and a deliberate non-English UI, prefer km/h.
   const place = country(hints.region) || country(pick.locale?.region);
   if (place) return !MILES_REGIONS.has(place);
-  for (const { locale } of [device, browser]) {
+  for (const { locale } of [device, ...primary]) {
     if (!country(locale?.region)) continue;
     if (locale.baseName === 'en-US' && pick.locale && pick.locale.language !== 'en') continue;
     return !MILES_REGIONS.has(locale.region);
@@ -56,7 +59,7 @@ let automatic, setting = 'auto';
 export let METRIC, SPEED_UNIT;
 export function configureUnits(requested) {
   const browser = globalThis.navigator;
-  automatic = usesMetric(zone(), browser?.language || browser?.languages?.[0], shell?.units, requested, shell?.languages?.[0], shell || {});
+  automatic = usesMetric(zone(), [browser?.languages?.[0], browser?.language], shell?.units, requested, shell?.languages?.[0], shell || {});
   setSpeedUnit(setting);
 }
 export const automaticSpeedUnit = () => t(automatic ? 'km/h' : 'mph');

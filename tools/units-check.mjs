@@ -39,6 +39,13 @@ const cases = [
   ['America/New_York', 'en-US', true, null, 'es', 'de-DE-u-ms-metric'], ['Europe/Berlin', 'de-DE', true, 'broken', 'bad_tag_!'],
   ['Europe/Berlin', 'en-x-u-ms-ussystem', true], ['America/New_York', 'en-US', false, null, 'en-US-x-u-ms-metric'],
   ['Europe/Berlin', 'en-u-ms-ussystem-foo', true], ['Europe/Berlin', 'en-u-ms-ussystem-rg-cazzzz', false],
+  // Ordered primary language and singular language can differ in extension detail.
+  ['America/Los_Angeles', ['es-US-u-ms-metric', 'es-US'], true],
+  ['America/Los_Angeles', ['es-US', 'es-US-u-ms-metric'], true],
+  ['Europe/Berlin', ['vi', 'vi-u-rg-gbzzzz'], false],
+  ['Europe/Berlin', ['fr-u-ms-ussystem', 'fr-u-ms-metric'], false],
+  ['America/New_York', ['es-US-u-ms-metric', 'es-US'], false, 'ussystem'],
+  ['UTC', ['es-MX', 'en-US'], true],
 ];
 for (const [zone, lang, metric, ...settings] of cases)
   assert.equal(usesMetric(zone, lang, ...settings), metric, `${zone} with ${lang} and ${settings.join(', ')}`);

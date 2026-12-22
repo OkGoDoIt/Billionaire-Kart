@@ -55,9 +55,11 @@ final class ExternalDisplay {
     /// The iOS 27 accessory is switching on; the move happens when the scene connects.
     private var wantsExternal = false
     private var automatic: DispatchWorkItem?
+    // A Mirror tap or a failed handoff suppresses retries until the display detaches or
+    // the player chooses the TV again. UIKit can disconnect a scene without detaching the TV.
     private var mirror = false
     private var remote: PlayingOnTVView?
-    /// The page's last app.state screen (nil while a new page has not said): the phone screen's button follows it.
+    /// The game reports its screen once it can accept input.
     private var screen: String?
     /// iOS 27: the scene accessory registration (kept for the life of the app).
     private var registration: AnyObject?
@@ -268,7 +270,7 @@ final class ExternalDisplay {
 
     // MARK: moving the game
 
-    private func use(external: Bool) {
+    private func use(external: Bool, failed: Bool = false) {
         automatic?.cancel()
         automatic = nil
         mirror = !external && report.external != nil
@@ -295,7 +297,7 @@ final class ExternalDisplay {
             moveToPhone()
             if wasOnTV { pauseRace() }
             switchAccessoryOff()
-            sendReport()
+            sendReport(failed: failed)
         }
     }
 
@@ -399,8 +401,7 @@ final class ExternalDisplay {
             v.onFailure = { [weak self, weak v] in
                 guard let self, self.remote === v, self.isUsingExternal else { return }
                 BKLog.say("display: controller failed, returning to phone")
-                self.use(external: false)
-                self.sendReport(failed: true)
+                self.use(external: false, failed: true)
             }
             v.onInput = { [weak self, weak v] input in
                 guard let self, self.remote === v, self.isUsingExternal else { return }
@@ -431,6 +432,7 @@ final class ExternalDisplay {
     func showRemoteForDebug() {
         guard let host else { return }
         showRemote(true, in: host)
+        if let menu = TVControls(["mode": "menu"]) { remote?.configure(menu) }
         BKLog.say("display: showing the phone screen (debug)")
     }
     #endif
@@ -464,11 +466,11 @@ struct TVControls {
                 (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
             }
         }
-        guard ["menu", "race", "idle"].contains(args.string("mode") ?? ""),
+        guard let mode = args.string("mode"), ["menu", "race", "idle"].contains(mode),
               let handling = (args["handling"] ?? "classic") as? String,
               ["classic", "instant", "grip", "fixed", "smooth", "linear"].contains(handling),
               let rolls = (args["rolls"] ?? []) as? [String], rolls.count <= 32, rolls.allSatisfy(asset) else { return nil }
-        var fields: [String: Any] = ["mode": args["mode"]!, "handling": handling, "rolls": rolls]
+        var fields: [String: Any] = ["mode": mode, "handling": handling, "rolls": rolls]
         if let language = args.string("language", max: 16) { fields["language"] = language }
         for key in ["item", "racer", "say", "desc"] where args[key] != nil {
             guard let value = args.string(key, max: 256), key == "say" || key == "desc" || asset(value) else { return nil }
@@ -526,7 +528,9 @@ final class PlayingOnTVView: WKWebView, WKNavigationDelegate {
         scrollView.contentInsetAdjustmentBehavior = .never
         load(URLRequest(url: Self.controller))
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-            guard let self, !self.ready else { return }
+            // A retained game page may predate display.controls. Do not strand the player
+            // on the Connecting screen if either side never becomes ready.
+            guard let self, !self.ready || self.latest == nil else { return }
             self.onFailure?()
         }
     }
@@ -538,6 +542,8 @@ final class PlayingOnTVView: WKWebView, WKNavigationDelegate {
         decisionHandler(action.targetFrame?.isMainFrame == true && action.request.url == Self.controller ? .allow : .cancel)
     }
 
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onFailure?() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onFailure?() }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { onFailure?() }
 
     func configure(_ controls: TVControls) {

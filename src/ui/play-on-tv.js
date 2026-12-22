@@ -103,21 +103,17 @@ export function tvGuide(M, params) {
     P.display.use('external', pad);
   };
   const onDisplay = data => {
-    if (away() && !wasAway && P.has('display.automatic') && waiting !== 'friends') {
-      A.input.lastDevice = waiting === 'gamepad' ? (A.input.pads()[0] || A.input.lastDevice) : 'touch';
-      waiting = false;
-      clearTimeout(timer);
-      if (A.session?.paused && !A.session.net && M.stack.some(s => s.name === 'pause')) return M.reset('pause');
-      return home ? M.reset('main') : done();
-    }
-    if (waiting && away()) {
+    const auto = P.has('display.automatic') && !wasAway;
+    if (away() && (auto || waiting)) {
       const friends = waiting === 'friends';
       // Until the first button press, hints and disconnect handling still need to know who is driving.
       A.input.lastDevice = waiting === 'gamepad' ? (A.input.pads()[0] || A.input.lastDevice) : 'touch';
       waiting = false;
       clearTimeout(timer);
       // Create the room only once the host is a TV. Scanning a phone's QR puts guests on their own screens.
-      return friends ? startFriends(M) : done();
+      if (friends) return startFriends(M);
+      if (auto && A.session?.paused && !A.session.net && M.stack.some(s => s.name === 'pause')) return M.reset('pause');
+      return auto && home ? M.reset('main') : done();
     }
     const changed = ready !== attached();
     ready = attached();

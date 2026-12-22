@@ -34,6 +34,7 @@ const PITCHES = [
     name, onName(name): what this player is called, and the way to keep it. onCode(code): another screen was joined.
     onEnd(): a place was given up. home(): the way back to the game this runs inside, if it does.
     names: that game's own words and art, { racer(id), item(id), rolls }, used in place of the screen's.
+    local: the input adapter for a game on this device with an external display.
     input, haptics: that game's. Returns { phone, join(code), ended(), back(), close() }. */
 export function showPad({ el, local = null, code = null, deadline, gasLeft = false, handling, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
 let view = '', roster = null, ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
@@ -121,7 +122,7 @@ function waiting(g) {
   return note;
 }
 // On the device running the game this leaves the TV connected and returns to ordinary mirroring.
-const mirror = () => named(h('button', 'pad-disconnect', 'Mirror'), 'Screen Mirroring', () => phone.press('mirror'));
+const mirror = () => named(h('button', 'pad-disconnect pad-mirror', 'Mirror'), 'Screen Mirroring', () => phone.press('mirror'));
 const VIEWS = {
   connecting: () => {
     const lines = PITCHES[pitch];

@@ -25,7 +25,7 @@ function change(e) {
   if (!t || !t.root.contains(e.target)) return;
   const fire = t.itemT > 0;
   t.itemT = 0;
-  if (phone.state.game.phase === 'intro' && t.pedal && e.type === 'pointerdown') phone.press('pause');
+  if (phone.state.game.phase === 'intro' && t.$.pedalZone.contains(e.target) && e.type === 'pointerdown') phone.press('pause');
   send({ steer: t.raw ? t.axis : 0, pastStop: !!t.pastStop, gas: t.pedal, brake: t.braking,
     lifted: t.$.steerZone.contains(e.target) && !t.tapWatch, fire });
 }

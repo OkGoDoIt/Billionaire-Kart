@@ -18,14 +18,14 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
   }, [mode, item]);
   const moves = async page => (await posts(page)).filter(m => m.cmd === 'display.use').map(m => m.args.target).join();
   const at = (page, name) => page.waitForFunction(name => BK.app.menus.screen?.spec.name === name && !BK.app.wipe.active, name);
-  const start = async (page, split = false) => {
-    await page.evaluate(split => {
+  const start = async (page, split = false, mode = 'vs') => {
+    await page.evaluate(([split, mode]) => {
       const a = BK.app;
       a.motionNeedsTap = false;
       const devices = split ? ['pad0', 'touch'] : ['any'];
-      a.flow = { mode: 'vs', players: devices.length, devices, racers: ['elon', 'sam'].slice(0, devices.length), cc: 100, level: 'normal', cpus: false };
+      a.flow = { mode, players: devices.length, devices, racers: ['elon', 'sam'].slice(0, devices.length), cc: 100, level: 'normal', cpus: false };
       a.startSingle('silicon-valley');
-    }, split);
+    }, [split, mode]);
     await page.waitForFunction(() => !BK.app.attract && !BK.app.staging && BK.app.session && !BK.app.menus.visible, null, { timeout: 120000 });
     await page.evaluate(() => BK.app.session.skipIntro());
     await page.waitForFunction(() => BK.app.session.phase === 'racing', null, { timeout: 120000 });
@@ -56,6 +56,63 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
     ok(await guide.getByRole('button', { name: 'Add players' }).isVisible() && !await guide.getByRole('button', { name: 'Pair a phone' }).isVisible(),
       label + ': local split screen remains available when phone pairing is offline');
     await clean(c, label);
+  }
+
+  // A Time Trial in progress when the OS connects the TV. No transfer button or second game.
+  {
+    const c = await open({ phone: true, shell: { caps: [...caps, 'display.controller', 'display.automatic'] },
+      init: pads, initArg: 0, query: '?go=trial', first: ['racers'] });
+    const { page } = c;
+    await start(page, false, 'timetrial');
+    await page.evaluate(() => { window.trial = BK.app.session; BK.app.pause(); });
+    await at(page, 'pause');
+    await page.getByRole('button', { name: 'Options', exact: true }).tap();
+    await at(page, 'options');
+    await page.getByRole('button', { name: 'Play on TV' }).tap();
+    await at(page, 'tv');
+    await display(page);
+    await display(page, 'external');
+    await at(page, 'pause');
+    await controls(page, 'menu');
+    ok(!await moves(page) && await page.evaluate(() => trial === BK.app.session && trial.paused),
+      'TV: automatic handoff closes setup, preserving the paused Time Trial');
+
+    const pad = await c.ctx.newPage();
+    pad.on('pageerror', err => c.errors.push(err.message));
+    await pad.addInitScript(() => {
+      window.input = [];
+      window.webkit = { messageHandlers: { tvPad: { postMessage: m => input.push(m) } } };
+    });
+    await pad.goto(new URL('/pad/', page.url()).href);
+    await pad.waitForFunction(() => window.input[0]?.action === 'ready');
+    const show = async () => pad.evaluate(data => window.tvPad(data),
+      (await posts(page)).findLast(m => m.cmd === 'display.controls').args);
+    const last = () => pad.evaluate(() => input.at(-1));
+    await show();
+    await pad.locator('.pad-ok').tap();
+    await send(page, 'display.input', await last());
+    await controls(page, 'race', 'boost');
+    await show();
+    await pad.evaluate(() => {
+      const { pedalZone, steerZone } = BKPad.controls.$;
+      const press = (el, type, pointerId, clientX) =>
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, clientY: 200, pointerId }));
+      press(pedalZone, 'pointerdown', 1, 710);
+      press(steerZone, 'pointerdown', 2, 150);
+      press(steerZone, 'pointermove', 2, 270);
+    });
+    await send(page, 'display.input', await last());
+    await page.waitForFunction(() => BK.app.input.states[0].steer > 0.6 && BK.app.input.states[0].throttle);
+    ok(await pad.locator('.pad.road .pad-card').isVisible() && await pad.locator('.pad-item.has').isVisible() &&
+      await page.evaluate(() => trial === BK.app.session && !trial.touch.root.offsetWidth),
+      'TV: OK resumes, and the paired controller drives the same kart with the item on the phone');
+    await pad.locator('.pad-disconnect').tap();
+    ok((await last()).action === 'mirror', 'TV: the controller asks to mirror without disconnecting');
+    await send(page, 'app.pause', { reason: 'overlay' });
+    await display(page);
+    await at(page, 'pause');
+    ok(await idle(page) && !await moves(page), 'TV: mirroring returns to Pause and clears both thumbs');
+    await clean(c, 'TV automatic Time Trial');
   }
 
   // A new app can use the handset even with no gamepad. Back and failure leave it playable here.

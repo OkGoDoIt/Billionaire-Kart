@@ -195,6 +195,9 @@
 .pad:not(:lang(en)) .btn.go.long { white-space: normal; text-wrap: balance; }
 .pad-keys, .pad-code:not(.pad-called) { direction: ltr; }
 
-/* On the host phone, use the same exit as the paired controller. Keep it by Pause, clear of the item. */
+/* The local controller uses the same exit as the paired controller, with room for longer labels. */
+.pad.nav .pad-mirror, .pad.road .pad-mirror { width: auto; max-width: 28%; padding-inline: 0; text-shadow: 0 1px 2px var(--ink); }
+.pad-pause.skip { width: auto; padding-inline: .6em; border-radius: 2em; font-size: max(14px, var(--p) * 16); }
+.pad:not(:lang(en)) .tc-up { font-size: calc(var(--p) * 16); padding: .3em .5em; max-width: calc(var(--p) * 164); white-space: normal; text-align: center; text-wrap: balance; }
 .pad.road .pad-disconnect { top: calc(var(--safe-t) + max(53px, var(--p) * 60) + var(--p) * 14); }
 .pad.road.gas-left .pad-disconnect { right: auto; left: calc(var(--safe-l) + var(--p) * 12); }

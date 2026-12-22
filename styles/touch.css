@@ -107,23 +107,34 @@
 .screen-gasPedal .menu-head .btn { margin-left: auto; flex: none; min-height: 44px; min-width: max(72px, 14 * var(--u)); font-size: max(16px, 2.3 * var(--u)); justify-content: center; }
 .screen-gasPedal .menu-head { margin-bottom: var(--u); }
 .pedal-demo { grid-row: 2; grid-column: 1 / -1; position: relative; container-type: inline-size; overflow: hidden;
-  height: clamp(174px, min(32 * var(--u), 100dvh - var(--safe-t) - var(--safe-b) - 136px), 430px); border-radius: calc(3 * var(--u)); border: 2px solid var(--rim); box-shadow: var(--lift);
+  min-height: clamp(174px, min(32 * var(--u), 100dvh - var(--safe-t) - var(--safe-b) - 136px), 430px); border-radius: calc(3 * var(--u)); border: 2px solid var(--rim); box-shadow: var(--lift);
   background: linear-gradient(#0a1231ed, #0a1231ad 58%, #0a123182), var(--start-line-art, none) center 55% / cover, url('../assets/tracks/silicon-valley.webp') center 55% / cover; }
-.pedal-demo .tc { --b: min(1cqw, 1.1 * var(--u)); --r: min(11.5cqw, max(46px, 15vmin)); }
+/* Let the longer instruction set size both touch zones. A separate area
+   below the words keeps both controls reachable when the text wraps. */
+.pedal-demo .tc { --b: min(1cqw, 1.4dvh); --r: min(11.5cqw, max(46px, 15vmin));
+  position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: inherit; direction: ltr; }
+.pedal-demo .tc-zone { position: relative; grid-row: 1; width: auto; padding-bottom: calc(18 * var(--b) + 12px); }
+.pedal-demo .tc-left { grid-column: 1; }
+.pedal-demo .tc-right { grid-column: 2; }
 .pedal-demo .tc-zone + .tc-zone { background: #2ee6a614; }
 .pedal-demo::after { content:''; position:absolute; left:50%; inset-block:0; border-left:2px dashed #ffffff61; }
-.pedal-demo :is(.tc-stick,.tc-pedal) { opacity: 1; top: 69%; left: 50%; }
+.pedal-demo :is(.tc-stick,.tc-pedal) { opacity: 1; top: auto; bottom: clamp(7 * var(--b), 21%, 12 * var(--b)); left: 50%; }
 .pedal-demo .tc-foot { width: calc(var(--b) * 12); height: calc(var(--b) * 12); }
 .pedal-demo .tc-foot span { font-size: calc(var(--b) * 3); }
 .pedal-demo .tc-down { display:none; }
-.pedal-guide { text-align: center; font: 500 max(14px, 2.15 * var(--u))/1.35 var(--body); padding: max(8px, 2.1 * var(--u)) 6px 0; }
-.pedal-guide h2 { color: var(--gold); font-size: max(19px, 3.2 * var(--u)); }
+.pedal-guide { text-align: center; font: 500 max(14px, 2.15 * var(--u))/1.35 var(--body); padding: max(8px, 2.1 * var(--u)) 6px 0; overflow-wrap: anywhere; }
+.pedal-guide:lang(ar) { direction: rtl; }
+.pedal-guide h2 { color: var(--gold); font-size: max(19px, 2.85 * var(--u)); line-height: 1.2; }
 .pedal-demo .tc-zone.on .tc-knob { background: var(--gold); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pedal-guide { font-size: 14px; line-height: 1.22; padding-top: 8px; }
+  .screen-gasPedal .menu-head h1 { font-size: max(21px, 4 * var(--u)); }
+}
 @media (orientation: portrait) {
   .pedal-picker { gap: 2vh; }
-  .pedal-demo { height: min(45vh, 85vw); }
+  .pedal-demo { min-height: min(45vh, 85vw); }
   .pedal-demo .tc { --b: 1.55cqw; }
-  .pedal-guide { padding-top: 4vh; text-wrap: balance; }
+  .pedal-guide { padding-top: min(3vh, 6vw); text-wrap: balance; }
 }
 
 /* Keep the description readable when Safari's toolbars shorten the race.

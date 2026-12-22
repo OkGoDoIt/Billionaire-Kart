@@ -97,6 +97,9 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
         override var asks: Set<String>
             get() = prefs.getStringSet("asks", null)?.toSet() ?: emptySet()
             set(v) { prefs.edit().putStringSet("asks", v).apply() }
+        override var quick: String?
+            get() = prefs.getString("quick", null)
+            set(v) { prefs.edit().putString("quick", v).apply() }
     }
 
     private val switch = TvSwitch(effects, memory, debug)

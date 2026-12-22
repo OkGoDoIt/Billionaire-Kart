@@ -150,6 +150,8 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         var used: String?
         /** Screens the player sent the game back from at once, twice: they never get it by themselves again. */
         var asks: Set<String>
+        /** The one it was sent back from once. A screen that is no TV is there at every start, so this has to last, too. */
+        var quick: String?
     }
 
     private enum class State { HERE, CONTROLLER, WINDOW, THERE }
@@ -170,7 +172,6 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
     private var asked = false
     private var movedAt = 0L
     private var movedByItself = false
-    private var quick: String? = null
     private var tries = 0
     private var gaveUp = 0
     private var pageEnds = 0
@@ -248,8 +249,8 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
     /** Sent back within seconds of moving by itself: the second time in a row, this screen has to be chosen from then on. */
     private fun rejected() {
         val name = screen?.name ?: return
-        if (!movedByItself || fx.now() - movedAt > QUICK_MS) { quick = null; return }
-        if (quick == name) { memory.asks += name; quick = null; fx.log("tv: $name only when asked from now on") } else quick = name
+        if (!movedByItself || fx.now() - movedAt > QUICK_MS) { memory.quick = null; return }
+        if (memory.quick == name) { memory.asks += name; memory.quick = null; fx.log("tv: $name only when asked from now on") } else memory.quick = name
     }
 
     private fun canMove(): Boolean {

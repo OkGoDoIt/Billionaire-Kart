@@ -30,6 +30,7 @@ class TvSwitchTest {
         var onTv = false
         override var used: String? = null
         override var asks = emptySet<String>()
+        override var quick: String? = null
         val switch = TvSwitch(this, this, debug)
 
         override fun after(ms: Long, fn: () -> Unit): () -> Unit {
@@ -176,6 +177,18 @@ class TvSwitchTest {
         for (id in 10..11) { p.screens(cable.copy(id = id)); p.arrive(); assertTrue(p.onTv); p.pass(2000); p.switch.use(false); p.screens() }
         p.screens(cable.copy(id = 12)); p.arrive(); assertFalse(p.onTv); assertEquals(setOf("Samsung"), p.asks); assertNotNull(p.external)
         p.switch.use(true); p.arrive(); assertTrue("the player wants it after all", p.onTv); assertTrue(p.asks.isEmpty())
+    }
+
+    @Test fun aScreenThatIsNoTvIsThereAtEveryStart() {
+        var quick: String? = null; var asks = emptySet<String>()
+        val starts = (1..4).map {
+            val p = Phone().also { it.quick = quick; it.asks = asks }
+            p.screens(cable); p.ready(); p.arrive(); val moved = p.onTv
+            p.pass(3000); p.switch.use(false); quick = p.quick; asks = p.asks; moved
+        }
+        assertEquals(listOf(true, true, false, false), starts)
+        val q = Phone(); q.ready(); q.screens(cable); q.arrive(); q.pass(3000); q.switch.use(false); q.switch.use(true); q.arrive(); q.pass(60000); q.switch.use(false)
+        assertNull("a long race in between says that it is one", q.quick)
     }
 
     @Test fun googleCastIsMirroredUntilThePlayerChooses() {

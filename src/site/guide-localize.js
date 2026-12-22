@@ -1,5 +1,36 @@
 import { locale, t } from '../i18n/index.js';
 import { guideMessages, guideParts, guideText } from './guide-copy.js';
+import { filmPath } from './films.js';
+
+// Only localize these providers' language selectors. The support article,
+// device parameter, and anchor still identify the same instructions.
+const apple = {
+  es:'es-es', 'zh-Hans':'zh-cn', 'zh-Hant':'zh-tw', vi:'vi-vn', th:'th-th',
+  ru:'ru-ru', fr:'fr-fr', 'pt-BR':'pt-br', de:'de-de', ja:'ja-jp', pl:'pl-pl',
+  ko:'ko-kr', tr:'tr-tr', uk:'uk-ua', it:'it-it', id:'id-id', hi:'hi-in', ar:'ar-sa'
+};
+export function guideSupportURL(href, language) {
+  if (language==='en' || !href.startsWith('https://support.')) return href;
+  const url=new URL(href);
+  if (url.origin==='https://support.google.com' && url.searchParams.get('hl')==='en')
+    url.searchParams.set('hl',language);
+  if (url.origin==='https://support.apple.com' && Object.hasOwn(apple,language)) {
+    // Apple offers the Mac guide in Hindi, but the iPhone article in India
+    // is currently English. Keep its working address in that case.
+    if (url.pathname==='/en-us/102661' && language!=='hi')
+      url.pathname='/'+apple[language]+'/102661';
+    if (url.pathname.startsWith('/guide/mac-help/'))
+      url.pathname='/'+apple[language]+url.pathname;
+  }
+  return url.href;
+}
+
+function supportLinks(root, language) {
+  for (const link of root.querySelectorAll('a[href^="https://support."]')) {
+    const localized=guideSupportURL(link.href, language);
+    if (localized!==link.href) link.href=localized;
+  }
+}
 
 // Each instruction stays in its original parent. Move the actual links,
 // buttons and file labels, keeping their destination, state and handlers.
@@ -134,6 +165,13 @@ function guideImages() {
 // preview and when opening a guide. Keep the canonical URL for all languages.
 export function translateGuide(root, lookup, language) {
   if (language === 'en') return;
+  supportLinks(root,language);
+  // Interactive guides handle media in guide-picker.js. A crawler never
+  // loads that module. Stamp the still from the same approved film manifest.
+  const art=root.querySelector('#art[src]');
+  const replace=filmPath(language,root.dataset.films);
+  if (art && replace && !root.querySelector('#film')?.dataset.localFilm)
+    art.setAttribute('src',replace(art.getAttribute('src')));
   if (root.dataset.previews?.split(' ').includes(language)) {
     for (const tag of root.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))
       tag.content = tag.content.replace(/\/(og(?:-[a-z]+)?)\.jpg$/, '/$1.' + language + '.jpg');
@@ -171,6 +209,7 @@ export function watchGuide(main, preview) {
       while (parent && !roots.has(parent)) parent = parent.parentElement;
       if (!parent) {
         if (locale !== 'en') guideMessages(root, entry => applyGuideMessage(entry, t));
+        supportLinks(root,locale);
         prepare(root);
       }
     }

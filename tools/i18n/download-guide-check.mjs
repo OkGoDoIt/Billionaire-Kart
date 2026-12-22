@@ -6,6 +6,7 @@ import { parse, parseFragment } from 'parse5';
 import { languages, validEntry } from '../../src/i18n/index.js';
 import { qrSvg } from '../../src/ui/qr.js';
 import { guideMessages, guideParts, guideText } from '../../src/site/guide-copy.js';
+import { guideSupportURL, translateGuide } from '../../src/site/guide-localize.js';
 import { filmPath } from '../../src/site/films.js';
 import { downloadGuides } from './download-guides.mjs';
 
@@ -40,6 +41,22 @@ guideText('Android 12L example. Open full screenshot', (key, data) => {
 });
 assert.deepEqual(args, [['Android {version} example',{version:'12L'}],['{caption}. Open full screenshot',{caption:'example'}]]);
 
+const support='https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop&hl=en';
+const mirror='https://support.apple.com/en-us/102661#mirroriOS';
+const macHelp='https://support.apple.com/guide/mac-help/mchld7e543a0/27/mac/27';
+assert.equal(guideSupportURL(support,'zh-Hant'),support.replace('hl=en','hl=zh-Hant'));
+assert.equal(guideSupportURL(mirror,'vi'),mirror.replace('en-us','vi-vn'));
+assert.equal(guideSupportURL(mirror,'hi'),mirror);
+assert.equal(guideSupportURL(macHelp,'hi'),macHelp.replace('/guide/','/hi-in/guide/'));
+assert.equal(guideSupportURL(support.replace('google.com','example.org'),'es'),support.replace('google.com','example.org'));
+let still='../../assets/site/phone.webp';
+const poster={getAttribute:()=>still,setAttribute:(key,value)=>{still=value;}};
+const preview={dataset:{films:'vi-abcdef0123456789'},querySelectorAll:()=>[],querySelector:s=>s.startsWith('#art')?poster:null};
+translateGuide(preview,null,'es');
+assert.equal(still,'../../assets/site/phone.webp');
+translateGuide(preview,null,'vi');
+assert.equal(still,'/films/vi-abcdef0123456789/phone.webp');
+
 const translated = globSync('i18n/locales/*/guide-*.json');
 for (const path of translated) {
   for (const [key, value] of Object.entries(read(path))) {
@@ -73,6 +90,12 @@ function metadata(file) {
   const html = parse(readFileSync(file,'utf8')).childNodes.find(node=>node.tagName==='html');
   const head = html.childNodes.find(node=>node.tagName==='head');
   const fields = { lang: html.attrs.find(attr=>attr.name==='lang')?.value };
+  function still(node) {
+    if (node.tagName==='img' && node.attrs.some(a=>a.name==='id' && a.value==='art'))
+      fields.art=node.attrs.find(a=>a.name==='src').value;
+    for (const child of node.childNodes || []) still(child);
+  }
+  still(html);
   for (const node of head.childNodes) {
     if (node.tagName==='title') fields.title = node.childNodes[0].value;
     if (node.tagName!=='meta') continue;
@@ -179,6 +202,7 @@ if (site) {
           },image),[1200,630],label);
           const replace = filmPath(tag,await page.getAttribute('html','data-films')) || (path=>path);
           const file = name === 'ios' || name === 'android' ? 'phone' : 'hero';
+          assert.equal(new URL(preview.art,preview['og:url']).pathname,replace('/assets/site/'+file+'.webp'),label);
           const current = selector=>page.locator(selector).evaluate(el=>new URL(el.currentSrc).pathname);
           assert.equal(await current('#art'),replace('/assets/site/'+file+'.webp'),label);
           assert.equal(await page.getAttribute('#film','src'),null);
@@ -193,8 +217,8 @@ if (site) {
           // browser and model. Never substitute an unrelated Android version.
           await page.selectOption('#device','pixel');
           await page.selectOption('#osVersion','16');
-          const shot = async role=>{
-            const url='steps/16/'+tag+'/'+role+'.png';
+          const shot = async (role,file=role)=>{
+            const url='steps/16/'+tag+'/'+file+'.png';
             const figure=page.locator('figure[data-shot="'+role+'"]');
             await figure.locator('img[src="'+url+'"]').waitFor();
             await figure.scrollIntoViewIfNeeded();
@@ -214,6 +238,13 @@ if (site) {
           await shot('prompt');
           await shot('settings');
           await check('android16-permission');
+          if (read(join(site,'download/android/steps/16',tag,'layout.json')).menuApps) {
+            await page.selectOption('#promptChoice','manual');
+            for (const role of ['menuApps','menuSpecial','menuInstall','menuSource']) await shot(role);
+            await shot('settings','menuSettings');
+            await check('android16-manual');
+            await page.selectOption('#promptChoice','settings');
+          }
           await click('#nextStep');
           await shot('install');
           await shot('installed');
@@ -306,6 +337,18 @@ if (site) {
           await page.waitForURL(origin+new URL(link).pathname+'?source=shared#guide');
           await page.waitForSelector('html[lang="'+receiver+'"] main[translate=no]',{state:'attached'});
           await page.evaluate(()=>localStorage.removeItem('bk-language'));
+        }
+        if (name==='android' && tag==='vi' && width===390) {
+          // One corrupt asset must restore its own original frame and link.
+          await page.route('**/steps/16/vi/prompt.png',route=>route.fulfill({contentType:'image/png',body:'corrupt'}));
+          await page.reload();
+          await click('#primary');
+          await page.selectOption('#device','pixel');
+          await page.selectOption('#osVersion','16');
+          await click('#nextStep');
+          await page.waitForSelector('[data-shot="settings"] img[src="steps/16/vi/settings.png"]');
+          await page.waitForSelector('[data-shot="prompt"] a[href="steps/bk-prompt.png"]');
+          await page.locator('[data-shot="prompt"] img').evaluate(img=>img.decode());
         }
       }
       if (published) {

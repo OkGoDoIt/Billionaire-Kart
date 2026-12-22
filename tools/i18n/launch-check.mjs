@@ -25,14 +25,18 @@ try {
     page.on('console',m=>{if(m.type()==='error' && !m.location().url.endsWith('/src/main.js')) errors.push(m.text()+' '+m.location().url);});
     await page.route('**/api/**',route=>route.fulfill({json:{}}));
     await page.route('**/healthz',route=>route.fulfill({json:{ok:true}}));
-    await page.route('**/src/main.js',route=>route.fulfill({status:503}),{times:1});
+    // main.js can be requested twice, first as a preload and then as a module.
+    await page.route('**/src/main.js',route=>route.fulfill({status:503}));
     await page.addInitScript(({native,preference})=>{
       localStorage.setItem('bk-language','fr');
       if (native) window.BKShell={languages:['en-US'],launchUrl:'bkart://open/play?lang='+preference,post(){}};
     }, {native,preference});
     await page.goto(origin+'/play?go=menu'+(native?'':'&lang='+preference));
     const message=page.locator('.boot-fail span'), retry=page.locator('.boot-fail button');
-    await retry.waitFor({timeout:5000});
+    await retry.waitFor({timeout:6000}).catch(async e=>{
+      console.error(errors, await page.evaluate(()=>[document.getElementById('boot')?.className,typeof window.BK]));
+      throw e;
+    });
     assert.equal(await message.textContent(),pack["The game didn't load."]);
     assert.equal(await retry.textContent(),pack[native?'Try again':'Reload']);
     assert.equal(await page.locator('#boot').getAttribute('dir'),tag==='ar'?'rtl':'ltr');
@@ -46,8 +50,11 @@ try {
     }
     await page.evaluate(()=>BKBoot.fail('webgl'));
     assert.equal(await message.textContent(),pack[native?'3D graphics are unavailable. Try restarting the app.':'3D graphics are unavailable. Try another browser.']);
-    if (out) await page.screenshot({path:join(out,tag+(native?'-app':'')+'.png')});
+    assert.equal(await page.locator('#boot .logo-main').evaluate(el=>getComputedStyle(el).direction),'ltr');
+    await page.evaluate(()=>document.fonts.ready);
+    if (out) await page.screenshot({path:join(out,tag+(native?'-app':'')+'.png'),animations:'disabled'});
     if (!native) {
+      await page.unroute('**/src/main.js');
       await retry.click();
       await page.waitForFunction(tag=>!document.getElementById('boot') && document.documentElement.lang===tag && window.BK?.app?.menus?.screen?.spec.name==='main',tag,{timeout:24000});
       assert.equal(await page.evaluate(()=>localStorage.getItem('bk-language')),'fr');

@@ -137,7 +137,7 @@ if (window.BKShell) {
 <canvas id="game"></canvas>
 <div id="ui"></div>
 <div id="boot" role="progressbar" aria-label="Loading Billionaire Kart" aria-valuemin="0" aria-valuemax="5" aria-valuenow="1">
-  <div class="logo" aria-hidden="true"><div class="logo-top">BILLIONAIRE</div><div class="logo-main"><span style="--i:0">K</span><span style="--i:1">A</span><span style="--i:2">R</span><span style="--i:3">T</span></div></div>
+  <div class="logo" dir="ltr" aria-hidden="true"><div class="logo-top">BILLIONAIRE</div><div class="logo-main"><span style="--i:0">K</span><span style="--i:1">A</span><span style="--i:2">R</span><span style="--i:3">T</span></div></div>
   <div class="boot-lights"><i class="on"></i><i></i><i></i><i></i><i></i></div>
   <div class="boot-grid"></div>
   <div class="boot-fail"><span role="alert">The game didn't load.</span><button type="button" onclick="location.reload()">Reload</button></div>
@@ -203,7 +203,7 @@ window.BKBoot = (() => {
     tags.push(...(navigator.languages || []), navigator.language);
     try { tags.push(Intl.DateTimeFormat().resolvedOptions().locale); } catch {}
     const tag = tags.map(match).find(Boolean) || 'en';
-    root.lang = tag;
+    document.documentElement.lang = root.lang = tag;
     fallback = copy[tag];
     root.setAttribute('aria-label', fallback[0]);
     const link = document.querySelector('link[rel=manifest]');

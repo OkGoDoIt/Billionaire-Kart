@@ -10,7 +10,8 @@ import { languages, validEntry } from '../../src/i18n/index.js';
 import { aptMessages, linuxInstaller } from './native-installer.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const read = p => readFileSync(resolve(root, p), 'utf8');
+// Windows can check out the same multiline metadata with CRLF line endings.
+const read = p => readFileSync(resolve(root, p), 'utf8').replaceAll('\r\n', '\n');
 const unique = a => [...new Set(a)].sort();
 const all = (text, pattern) => [...text.matchAll(pattern)].map(m => m[1]);
 const write = (file, content) => {

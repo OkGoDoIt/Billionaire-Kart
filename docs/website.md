@@ -19,7 +19,7 @@ The front page only knows about the game what the game's own lists say. **After 
 
 The quiz starts at the lineup and in the navigation bar. Each answer links to a fragment on the same page. Back changes the last answer. The four choices lead to one of 16 public license pages. Only that final address goes in the share sheet, with its own preview image. The quiz belongs in the sitemap. The individual results have `noindex`.
 
-Edit the questions, punchlines, and course pairings in `tools/quiz-copy.mjs`. Keep each fork tied to the answer above it. Edit the plate names and layout in `tools/gen-quiz.mjs` and `quiz/quiz.css`. Run `node tools/gen-quiz.mjs --posters` to write the pages and pictures, then `node tools/home-check.mjs`. The race button carries the matching driver and track to the normal picker. The quiz stays out of the apps.
+Edit the questions, punchlines, and course pairings in `tools/quiz-copy.mjs`. Keep each fork tied to the answer above it. Edit the plate names and layout in `tools/gen-quiz.mjs` and `quiz/quiz.css`. Run `node tools/gen-quiz.mjs --posters` to write the pages and pictures, then `node tools/home-check.mjs`. The quiz stays out of the apps.
 
 ## Track grid and motion
 
@@ -59,7 +59,7 @@ A copy installed before the front page existed opens `/`. The first script in `h
 
 `/play?go=create` (a new room), `?go=find`, `?race=<track>`, `?racer=<id>`, and `?get=app` (the Home Screen instructions). They are read in `src/main.js`.
 
-A front-page racer card links to `/play?race=<track>&racer=<id>&quick=1`. Use the course from the driver’s license in `tools/quiz-copy.mjs`. The player keeps that driver through replays and later courses. A missing or retired driver ID on a link with `racer=` falls back to the picker.
+The front-page racer card and the license’s “Race as” button both link to `/play?race=<track>&racer=<id>&quick=1`. They use `driverRaceUrl` in `tools/quiz-copy.mjs` to start the web race at the lights with the license’s driver and course. The player keeps that driver through replays and later courses. A missing or retired driver ID on a link with `racer=` falls back to the picker.
 
 The track cards and guide buttons link to `/play?race=<track>&quick=1`. On the web the game loads that course and the grid together, skips the flyby, and starts the countdown. `src/game/guide-race.js` picks a driver for each setting, or anyone on the roster for a course without a clear match. The field uses 150cc, easy opponents, steering help, and fresh hints. A saved motion preference requires a sensor sample before it takes effect. Entry never requests sensor access, full screen, or an install.
 
@@ -83,9 +83,13 @@ For the website, publish a ready guide as `download/<id>/index.html`. The suppor
 
 The verified [Mac guide](https://billionaire-kart.okgodoit.com/download/mac/) has a separate publisher. Its public URL is registered explicitly in `tools/home-downloads.mjs`. Update that entry when moving or retiring the independent route. The same file owns the guide labels. The default action is Download for. Use `action: 'Install on'` for web apps or `action: 'Play on'` for instructions such as casting to a TV. Recheck the action and hint when a native build becomes available. Test with `node tools/home-check.mjs`.
 
+On macOS, either gold Download for Mac link opens the guide at `#dmg`. Only a regular click or keyboard activation in the same tab sets `bk-mac-dmg-intent` in session storage. The guide consumes that timestamp once, within 30 seconds, and uses its current release feed to start the download. A shared link or blocked storage still opens the instructions with a manual download link. The Mac option on other devices opens the general guide.
+
 `src/platform/browser.js` identifies the platform from browser hints and the user agent. Desktop-mode iPads can report a Mac with multiple touch points. A generic Linux browser cannot distinguish a Steam Deck from a PC. Leave version checks, CPU selection, store availability, and individual downloads to each guide.
 
 `src/site/stores.js` is for direct store links on game results. A store with no `url` does not show.
+
+To offer the same platforms inside a guide, put `<select id="platform" aria-label="Choose a platform" hidden></select>` in its header and load `../../src/site/guide-picker.js` as a module. The site build fills the options, selects this guide, and keeps the Mac address absolute. The picker stays hidden in an unbuilt page or when there is no alternative. Use a 44 px control and check the packaged site after rotating or using Back.
 
 The site build adds `src/site/mobile-qr.js` and its stylesheet to the iOS and Android guides. On computers with a mouse or trackpad and no touch screen, the QR code and Copy link appear after `main .actions`. Keep the normal buttons available. Scanning opens the public guide with no query or fragment so the phone gets its own instructions. For a single direct store offer, use a visible `a#primary` in the actions with exactly the verified URL from `src/site/stores.js`. Both the QR code and Copy link will then use that URL. Leave setup steps and beta access on the guide.
 

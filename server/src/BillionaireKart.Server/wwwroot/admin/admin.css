@@ -618,3 +618,37 @@ td.raced { white-space: nowrap; }
   #entrances th { font-size: 12px; white-space: normal; }
   #entrances .name { overflow-wrap: anywhere; }
 }
+
+/* Analytics filters and two-way comparisons */
+#explore .control { padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; }
+#explore .control:hover { background: var(--panel); }
+#explore .filter-chip { max-width: 100%; overflow-wrap: anywhere; }
+#explore .filter-chip a { flex: none; }
+#explore .filter-chip small { flex: none; }
+.exploration { margin-bottom: 14px; }
+.exploration form, .exploration label { margin: 0; min-width: 0; max-width: 100%; }
+.exploration nav, .exploration .scroll { margin-top: 14px; }
+.exploration .scroll + .sub { display: block; margin-top: 10px; }
+.exploration select { max-width: min(330px, 100% - 6px); }
+table.comparison { overflow: visible; }
+table.comparison th, table.comparison td.num { padding: 0; }
+table.comparison th { vertical-align: middle; }
+table.comparison th:first-child { position: sticky; left: 0; background: var(--panel); }
+table.comparison th a { white-space: normal; overflow-wrap: anywhere; min-width: min(90px, 24vw); max-width: min(238px, 35vw); }
+table.comparison th.num a { margin-left: auto; }
+table.comparison th:first-child, table.comparison td.quiet { padding: 8px 12px; }
+table.comparison th[scope=row] { padding: 0; text-align: left; font-weight: 500; color: var(--accent); }
+table.comparison a { display: block; padding: 10px 12px; color: inherit; text-decoration: none; }
+table.comparison a:hover { text-decoration: underline; }
+table.comparison small { display: block; font-weight: 400; }
+table.comparison .num { min-width: 76px; }
+@media (max-width: 620px) {
+  table.comparison a, table.comparison th:first-child, table.comparison td.quiet { padding: 11px 6px; }
+  table.comparison th a { max-width: 28vw; }
+  table.comparison th.num a, table.comparison .num { min-width: 70px; }
+  table.comparison th.num a { overflow-wrap: normal; }
+  .exploration .funnel-options, .exploration form, .exploration label { width: 100%; }
+  .exploration label { display: flex; justify-content: space-between; align-items: center; }
+  .exploration label select { width: 72%; margin: 0; min-height: 44px; }
+  #explore .control, .exploration button { display: flex; align-items: center; min-height: 44px; }
+}

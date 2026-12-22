@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
 import { later, send } from './uploads.js';
 import { canGo } from './canvasmem.js';
+import { fontsReady, fontsLoaded } from './fonts.js';
 
 export function canvasTex(w, h, draw, { repeat = true, aniso = 8, srgb = true, mip = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -102,14 +103,13 @@ export class Sheet {
    can still come out in the fallback font (Safari can paint a just-loaded font late), so it is painted again once
    the fonts settle. A sign painted later already has them: painting and uploading it twice is wasted work at the
    start of every race, a quarter of a second of it on a phone for a track's sheets of signs. */
-const FONTS = ['40px "Luckiest Guy"', '600 20px "Fredoka"'];
 let fontsSettled = Infinity;
-if (typeof document !== 'undefined' && document.fonts?.load) Promise.all(FONTS.map(f => document.fonts.load(f))).then(() => { fontsSettled = performance.now(); }, () => {});
+fontsReady.then(() => { fontsSettled = performance.now(); });
 /** Call repaint() once the web fonts have arrived, if a canvas painted just now might not have had them. */
 export function whenFontsArrive(repaint) {
   const fonts = typeof document !== 'undefined' && document.fonts;
   if (!fonts?.ready) return;
-  if (fonts.status === 'loaded' && performance.now() - fontsSettled > 2000 && FONTS.every(f => fonts.check(f))) return;
+  if (fonts.status === 'loaded' && performance.now() - fontsSettled > 2000 && fontsLoaded()) return;
   fonts.ready.then(repaint);
 }
 

@@ -16,18 +16,17 @@
    Linux: what starts is a small launcher (linux/launch.sh), the program itself is billionaire-kart.bin beside it.
    chrome-sandbox here is not setuid (it cannot be, from a plain folder), so where unprivileged user namespaces are
    blocked (Ubuntu 24.04 and later, by AppArmor) the launcher says to take the .deb (scripts/deb.mjs), which carries an
-   AppArmor profile; never ship --no-sandbox. */
+   AppArmor profile. BK_STORE=snap makes a separate strict Snapcraft project under out/snap-<arch> instead. */
 import { desktopResources, appleResources, readCatalogs } from '../../../tools/i18n/native.mjs';
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP = join(HERE, '..');
-const OUT = join(DESKTOP, 'out');
 const GAME = join(DESKTOP, 'game');
 const pkg = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
 
@@ -42,6 +41,10 @@ if (!platform || !ARCHES[platform].includes(arch)) {
   console.error('usage: node scripts/package.mjs <mac|win|linux> <arch>\n  mac: arm64, x64, universal   win: x64, arm64   linux: x64, arm64');
   process.exit(2);
 }
+const snap = process.env.BK_STORE === 'snap';
+if (snap && platform !== 'linux') throw new Error('BK_STORE=snap requires Linux');
+// A Snap binary must never replace the folder that deb.mjs or the standalone archive will ship.
+const OUT = join(DESKTOP, 'out', snap ? `snap-${arch}` : '');
 /* The build number: how many commits there are, as in the App Store builds. The app goes by it to know a newer one
    (app-update.js). A checkout without its history has too few, which is right for a test and refused for a release. */
 pkg.buildNumber = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();
@@ -52,12 +55,19 @@ const identity = platform === 'darwin' && process.env.BK_MAC_IDENTITY || null;
    computer instead, for a test. */
 const release = platform === 'darwin' ? /^Developer ID Application/.test(identity || '') : process.env.BK_RELEASE === '1';
 const appUpdates = !process.env.BK_STORE && (platform !== 'darwin' || !!identity) && (process.env.BK_APP_FEED || release);
+// A direct release may have included extra local fixes ahead of main. Never reuse a published build number.
+if (platform === 'darwin' && release && process.env.BK_PREVIOUS_MAC_BUILD) {
+  const previous = Number(process.env.BK_PREVIOUS_MAC_BUILD);
+  if (!Number.isSafeInteger(previous) || previous < 1 || Number(pkg.buildNumber) <= 1000) throw Error('Invalid previous Mac build or incomplete history');
+  pkg.buildNumber = String(Math.max(+pkg.buildNumber, previous + 1));
+}
 const testCopy = !process.env.BK_STORE && (!release || !!process.env.BK_APP_FEED);
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
-const gameUpdates = !testCopy && process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
+const gameUpdates = !snap && process.env.BK_STORE !== 'microsoft' && !testCopy && process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
 /* BK_STORE=microsoft: for the Microsoft Store (scripts/msix.mjs). BK_STORE=steam BK_STEAM_APP_ID=<id>: for Steam (scripts/steam.mjs). */
 const microsoft = process.env.BK_STORE === 'microsoft' ? { store: 'microsoft' } : null;
+if (microsoft && (platform !== 'win32' || process.env.BK_EDITION !== 'store')) throw new Error('Microsoft packages require win and BK_EDITION=store');
 const steam = process.env.BK_STORE === 'steam' ? (await import('./steam.mjs')).steamPackage({ platform, arch }) : null;
 
 /* The files of the app itself (inside app.asar): package.json and every .js file beside it. Everything else in this folder
@@ -87,6 +97,17 @@ if (!skipGame || !existsSync(join(GAME, 'version.txt'))) {
 for (const f of ['index.html', 'version.txt', 'bundle.json']) if (!existsSync(join(GAME, f))) throw new Error(`the game copy has no ${f}`);
 if (existsSync(join(GAME, 'assets', 'bliss.jpg'))) throw new Error('the game copy holds the private photo');
 const build = readFileSync(join(GAME, 'version.txt'), 'utf8').trim();
+if (snap && build !== execFileSync('git', ['rev-parse', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim()) {
+  throw new Error('Rebuild the Snap game from the current commit');
+}
+if (microsoft) {
+  // --skip-game may point at a previous build or at the direct edition of the same commit.
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();
+  const edition = readFileSync(join(GAME, 'src/core/edition.js'), 'utf8').trim();
+  if (build !== head || !/^export default\s*["']store["'];?$/.test(edition)) throw new Error('Rebuild the Store edition from the current commit');
+}
+const snapPackage = snap ? await import('../linux/snap.mjs') : null;
+const snapFields = snap && { store: 'snap', gameCsp: snapPackage.gameCsp(readFileSync(join(GAME, 'index.html'), 'utf8')) };
 
 // the calls that only Windows has (winhelp.js): built where it can be, and the app does without them elsewhere
 const helper = join(DESKTOP, 'native', 'win', 'build', 'Release', 'bkwin.node');
@@ -104,7 +125,7 @@ const [dir] = await packager({
   afterCopy: [({ buildPath }) => {
     desktopResources(buildPath, readCatalogs());
     const file = join(buildPath, 'package.json');
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates, testCopy, ...microsoft, ...steam?.fields }, null, 2));
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates, testCopy, ...microsoft, ...steam?.fields, ...snapFields }, null, 2));
   }],
   appVersion: pkg.version,
   // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)
@@ -140,7 +161,7 @@ if (platform === 'win32') renameSync(join(dir, 'electron_wer.dll'), join(dir, `$
 const binary = platform === 'darwin' ? join(dir, `${NAME}.app`) : platform === 'win32' ? join(dir, `${NAME}.exe`) : join(dir, LINUX_EXE);
 await flipFuses(binary, fuses);
 const wire = await getCurrentFuseWire(binary);
-if (platform === 'linux') (await import('../linux/finish.mjs')).finish(dir);   // the program behind its launcher
+if (platform === 'linux' && !snap) (await import('../linux/finish.mjs')).finish(dir);   // the program behind its launcher
 steam?.add(dir);
 step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${({ 48: 'off', 49: 'on' })[v] ?? v}`).join(' '));
 
@@ -150,7 +171,25 @@ step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k,
 //    under it: this build alone also turns library validation off. A Developer ID build must not.
 if (identity) {
   const { signMac } = await import('./sign-mac.mjs');
-  await signMac({ app: binary, out: OUT, entitlements: join(DESKTOP, 'entitlements.mac.plist'), identity, version: pkg.version, build: +pkg.buildNumber, step });
+  // Keep the product name and save path stable. A Finder drag must never overwrite the native Mac app.
+  const app = release ? join(dir, `${NAME} Direct.app`) : binary;
+  if (app !== binary) {
+    renameSync(binary, app);
+    // Finder only uses the localized display name if the raw value matches the filename.
+    // Preserve the app's path for upgrades and coexistence with the native Mac app.
+    const contents = join(app, 'Contents'), resources = join(contents, 'Resources');
+    const set = (key, value) => execFileSync('plutil', ['-replace', key, '-string', value, join(contents, 'Info.plist')]);
+    set('CFBundleDisplayName', NAME + ' Direct');
+    set('CFBundleDevelopmentRegion', 'en');
+    const locales = readdirSync(resources).filter(name => name.endsWith('.lproj'));
+    if (!locales.includes('en.lproj')) throw Error('Missing the default Mac localization');
+    for (const locale of locales) {
+      // Keep the localized camera and other usage strings already written by appleResources.
+      writeFileSync(join(resources, locale, 'InfoPlist.strings'), `"CFBundleDisplayName" = "${NAME}";\n`, { flag: 'a' });
+    }
+  }
+  await signMac({ app, out: OUT, entitlements: join(DESKTOP, 'entitlements.mac.plist'), identity, version: pkg.version, build: +pkg.buildNumber, step,
+    signOnly: process.argv.includes('--sign-only') });
 } else if (platform === 'darwin' && process.platform === 'darwin') {
   const release = readFileSync(join(DESKTOP, 'entitlements.mac.plist'), 'utf8');
   const adhoc = join(OUT, 'entitlements.adhoc.plist');
@@ -163,4 +202,5 @@ if (identity) {
 if (process.platform !== 'win32') {
   try { step('size', execFileSync('du', ['-sh', dir], { encoding: 'utf8' }).trim().split('\t')[0]); } catch {}
 }
-console.log(dir);
+if (snap) snapPackage.prepare({ dir, out: OUT, arch, pkg });
+console.log(snap ? OUT : dir);

@@ -68,7 +68,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
         Days = Ranges.Any(r => r.Days == days) ? days : 30;
         foreach (var d in Dimension.All)
             if (View != "testflight" && Request.Query.TryGetValue(d.Key, out var v) && v.Count > 0 && v[0] is { Length: <= Dimension.MaxValue } value) Filters[d.Key] = value;
-        By = Open.FirstOrDefault(d => d.Key == by) ?? Open.FirstOrDefault(d => d.Key != "track") ?? Open.First();
+        By = Open.FirstOrDefault(d => d.Key == by) ?? Open.FirstOrDefault(d => d.Key != "track") ?? Open.FirstOrDefault() ?? Dimension.All[0];
         Sort = sort is "people" or "visits" or "finished" or "quit" or "place" or "time" or "fps" ? sort : "";
 
         var now = DateTimeOffset.UtcNow;
@@ -87,6 +87,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
             return;
         }
         await SamePerson.RefreshAsync(db);
+        await Explore();
         var before = Slice.Over(Slice.From.AddDays(-Days), Slice.From);
         Earlier = before;
 
@@ -215,23 +216,29 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     public string Spark(Func<Bucket, double> figure) => string.Join(',', Series.Select(b => figure(b).ToString("0.###", CultureInfo.InvariantCulture)));
 
     /// <summary>This page's address with one thing changed: a filter added or removed, another range, another cut, another order.</summary>
-    public string Link(int? days = null, (string Key, string Value)? add = null, string? remove = null, string? by = null, string? sort = null, bool clear = false, string? view = null)
+    public string Link(int? days = null, (string Key, string Value)? add = null, string? remove = null, string? by = null, string? sort = null, bool clear = false, string? view = null, bool pivot = true, (string Key, string Value)? second = null)
+        => "/admin/analytics" + QueryString.Create(State(days, add, remove, by, sort, clear, view, pivot, second));
+
+    public List<KeyValuePair<string, string?>> State(int? days = null, (string Key, string Value)? add = null, string? remove = null, string? by = null, string? sort = null, bool clear = false, string? view = null, bool pivot = true, (string Key, string Value)? second = null)
     {
         var q = new List<KeyValuePair<string, string?>> { new("days", (days ?? Days).ToString(CultureInfo.InvariantCulture)) };
         if ((view ?? View) is { Length: > 0 } section) q.Add(new("view", section));
         if (!clear && view != "testflight") foreach (var (k, v) in Filters.OrderBy(f => f.Key)) if (k != remove && k != add?.Key) q.Add(new(k, v));
         if (add is { } a) q.Add(new(a.Key, a.Value));
+        if (second is { } b) q.Add(new(b.Key, b.Value));
+        if (pivot && view != "testflight" && add?.Key != Row.Key && add?.Key != Column.Key)
+            q.AddRange(PivotState());
         // the cut and its order belong to the overview's table; the other sections' addresses stay short
         if ((view ?? View).Length == 0 || by != null)
         {
             var cut = by ?? By.Key;
-            if (cut != add?.Key) q.Add(new("by", cut));
+            if (cut != add?.Key && cut != second?.Key) q.Add(new("by", cut));
             if ((sort ?? (by == null ? Sort : "")) is { Length: > 0 } order) q.Add(new("sort", order));
         }
         if (view == null && View is "journeys" or "people")
             foreach (var key in new[] { "step", "per", "compare", "start", "path", "stopped", "order" })
                 foreach (var value in Request.Query[key]) q.Add(new(key, value));
-        return "/admin/analytics" + QueryString.Create(q);
+        return q;
     }
 
     /// <summary>Events in the selected slice, with their visit and consolidated identity.</summary>

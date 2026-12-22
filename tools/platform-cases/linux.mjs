@@ -14,7 +14,11 @@ export async function linuxCases({ open, ok, posts, wait, toMain, clean }) {
   ok((r => r?.shown && r.button)(await row(page)), 'New version: the row comes while Options is open');
   await page.locator('.opt', { hasText: 'New version' }).click(); await wait(page, 100);
   const url = (await posts(page)).filter(m => m.cmd === 'app.openExternal').at(-1)?.args.url;
-  ok(/^https:\/\/[a-z0-9.-]+\/$/.test(url || ''), 'and opens the website: ' + url);
+  ok(/^https:\/\/[a-z0-9.-]+\/download\/linux\/$/.test(url || ''), 'and opens the website: ' + url);
+  await deliver(page, null);
+  ok((await row(page))?.shown === false, 'New version: a withdrawn offer disappears from the open panel');
+  await deliver(page, '1.0.3');
+  ok((await row(page))?.shown, 'New version: a later release can be offered again');
   await clean(c, 'New version');
 
   const deck = await open({ shell: { platform: 'desktop', os: 'linux', form: 'handheld', mode: 'bundled', caps: CAPS.filter(x => x !== 'window'), more: { newVersion: '1.0.2' } } });

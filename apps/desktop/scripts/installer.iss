@@ -1,6 +1,6 @@
 ; The Windows download: one file that puts the game in the Start menu, for this user only, with no administrator password
 ; and no questions but one tick for a desktop shortcut. scripts/installer.mjs runs it:
-;   ISCC /DVersion=1.0.0 /DBuild=5120 /DSource=<the packaged folder> /DOut=<folder> installer.iss
+;   ISCC /DVersion=1.0.0 /DBuild=5120 /DSource=<the packaged folder> /DOut=<folder> /DAllowed=arm64 /DOutputName=Billionaire-Kart-Setup-arm64 installer.iss
 ; A newer one installs over an older one. win-update.js runs it without a window when the player quits.
 ; AppId, the app id, and the CLSID never change: Windows and the installed copies go by them (main.js has the last two).
 #define Name "Billionaire Kart"
@@ -14,13 +14,14 @@ AppName={#Name}
 AppVersion={#Version}
 AppVerName={#Name}
 VersionInfoVersion={#Version}.{#Build}
+VersionInfoOriginalFileName={#OutputName}.exe
 AppPublisher=OkGoDoIt
 AppPublisherURL=https://billionaire-kart.okgodoit.com/
 AppSupportURL=https://billionaire-kart.okgodoit.com/support/
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\{#Name}
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Allowed}
+ArchitecturesInstallIn64BitMode={#Allowed}
 MinVersion=10.0
 DisableWelcomePage=yes
 DisableDirPage=yes
@@ -40,14 +41,16 @@ CloseApplications=yes
 CloseApplicationsFilter=app.asar,resources.pak,icudtl.dat,chrome_*.pak
 RestartApplications=no
 OutputDir={#Out}
-OutputBaseFilename=Billionaire-Kart-Setup
+OutputBaseFilename={#OutputName}
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+en.ConfirmUninstall=Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.
+
 [CustomMessages]
 en.DesktopShortcut=Create a desktop shortcut
-en.DeleteProgress=Delete your progress too?
 #include AddBackslash(Out) + "installer-languages.iss"
 
 [Tasks]
@@ -59,7 +62,15 @@ Type: filesandordirs; Name: "{app}\resources"
 Type: filesandordirs; Name: "{app}\locales"
 
 [Files]
+#ifdef ArmSource
+; Both packages carry the same stamped game. Store it once. The Windows OS, not
+; the browser or the setup stub, determines which native app and helper run.
+Source: "{#Source}\resources\game\*"; DestDir: "{app}\resources\game"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Source}\*"; Excludes: "\resources\game\*"; DestDir: "{app}"; Check: not IsArm64; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+Source: "{#ArmSource}\*"; Excludes: "\resources\game\*"; DestDir: "{app}"; Check: IsArm64; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+#else
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 
 [Icons]
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Exe}"; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "{#Toast}"
@@ -79,21 +90,33 @@ Type: filesandordirs; Name: "{app}"
 
 [Code]
 procedure CloseTheGame;
-var Code: Integer;
+var Code: Integer; PowerShell: String;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/im "{#Exe}"', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  if Code = 0 then Sleep(2000);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im "{#Exe}"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  { Store and Steam can have the same image name. Resolve only our own file
+    using the working directory, without putting a user path in a command. }
+  if not FileExists(ExpandConstant('{app}\{#Exe}')) then Exit;
+  { Inno Setup 6 uses a 32-bit uninstaller. Use native PowerShell to read 64-bit process paths. }
+  PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(PowerShell) then PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if not Exec(PowerShell,
+    '-NoProfile -NonInteractive -Command "' +
+    '$exe = [IO.Path]::Combine([Environment]::CurrentDirectory, ''{#Exe}''); ' +
+    '$apps = @(Get-Process -Name ''{#Name}'' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }); ' +
+    'foreach ($p in $apps) { if ($p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() } }; ' +
+    'foreach ($p in $apps) { if (!$p.HasExited -and !$p.WaitForExit(5000)) { $p.Kill() } }"',
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Log('Could not close the installed game automatically');
 end;
 
-{ The player's folder: everything but the save goes, and the save only if they say so. }
+{ Keep saves across uninstall and leave the Store cache alone. }
 procedure ClearData(Folder: String);
 var Found: TFindRec;
 begin
   if FindFirst(Folder + '\*', Found) then
   try
     repeat
-      if (Found.Name <> '.') and (Found.Name <> '..') and (CompareText(Found.Name, 'save') <> 0) then
+      if (Found.Name <> '.') and (Found.Name <> '..') and
+         (CompareText(Found.Name, 'save') <> 0) and (CompareText(Found.Name, 'game-store') <> 0) then
         if Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then DelTree(Folder + '\' + Found.Name, True, True, True)
         else DeleteFile(Folder + '\' + Found.Name);
     until not FindNext(Found);
@@ -113,8 +136,6 @@ begin
     Folder := ExpandConstant('{userappdata}\{#Name}');
     if not DirExists(Folder) then Exit;
     ClearData(Folder);
-    if DirExists(Folder + '\save') and not UninstallSilent then
-      if MsgBox(CustomMessage('DeleteProgress'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then DelTree(Folder + '\save', True, True, True);
     RemoveDir(Folder);
   end;
 end;

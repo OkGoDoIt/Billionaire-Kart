@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Billionaire Kart on Steam Deck</title>
+<meta name="description" content="Play Billionaire Kart in Chrome on your Steam Deck or install the web app in Desktop Mode.">
+<meta name="theme-color" content="#0b1026">
+<meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/site/og.jpg">
+<link rel="icon" href="../../assets/icons/icon-48.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="stylesheet" href="../../styles/main.css">
+<link rel="stylesheet" href="../../styles/site.css">
+<link rel="stylesheet" href="../../styles/home.css">
+<link rel="stylesheet" href="steam.css">
+<script type="module" src="../../src/site/guide-picker.js"></script>
+<script type="module" src="steam.js"></script>
+</head>
+<body>
+<header>
+  <a href="../../" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
+  <select id="platform" aria-label="Choose a platform" hidden></select>
+</header>
+<main>
+  <div class="stage">
+    <div class="visual">
+      <img id="art" alt="Karts racing through the Mars Colony circuit" fetchpriority="high" src="../../assets/site/hero.webp" width="1280" height="720">
+      <video id="film" class="opening" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <button id="motion" class="hero-pause" type="button" aria-label="Play the film" hidden><i></i></button>
+    </div>
+    <div class="intro">
+      <p class="eyebrow">Eight egos. One trophy.</p>
+      <h1>Race on Steam Deck</h1>
+      <p class="pitchline">We’re working on a <strong>Steam release</strong>.</p>
+      <div class="actions">
+        <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
+        <button class="btn gold" id="linuxSetup" type="button" aria-controls="linuxGuide" aria-expanded="false" hidden>Download for Linux</button>
+        <button class="btn gold" id="primary" type="button" aria-controls="guide" aria-expanded="false" hidden>Install web app</button>
+      </div>
+      <p role="status" id="appNote"></p>
+    </div>
+  </div>
+  <details class="guide" id="linuxGuide">
+    <summary>Add a non-Steam game</summary>
+    <p>We haven’t tested this Linux build on Steam Deck.</p>
+    <ol>
+      <li><div>Press <b>STEAM → Power → Switch to Desktop</b>. Open this page on your Deck.
+        <a class="stepLink" id="archive">Download Linux app</a></div></li>
+      <li><div>In <b>Downloads</b>, open the archive and choose <b>Extract</b>. Save the whole <b>Billionaire Kart</b> folder in <b>Home</b>.</div></li>
+      <li><div>Open that folder. Right-click <b>billionaire-kart</b> and choose <b>Add to Steam</b>.</div></li>
+      <li><div>Choose <b>Return to Gaming Mode</b>. Find the game in <b>Library → Non-Steam</b> and select <b>Play</b>.</div></li>
+    </ol>
+  </details>
+  <details class="guide" id="guide">
+    <summary>Install in Desktop Mode</summary>
+    <ol>
+      <li><div>Press <b>STEAM → Power → Switch to Desktop</b>. Open the game in <b>Google Chrome</b>.
+        <a class="stepLink" href="https://billionaire-kart.okgodoit.com/play" target="_blank" rel="noopener">Open the game</a></div></li>
+      <li><div>Select <b>Install</b> in the address bar. If it’s missing, choose <b>⋮ → Cast, save, and share → Install page as app…</b>.
+        <figure class="shot">
+          <a href="chromium-menu.png" target="_blank" rel="noopener" aria-label="Full-size Chromium menu on Linux"><img src="chromium-menu.png" width="364" height="161" alt="Cast, save, and share appears between Find and edit and More tools."></a>
+          <figcaption>Chromium menu on Linux</figcaption>
+        </figure></div></li>
+      <li><div>Choose <b>Install</b> to open <b>Billionaire Kart</b> in Chrome. This won’t add a tile to your Steam Library.</div></li>
+    </ol>
+    <details class="extra">
+      <summary>Can’t find Chrome or the game?</summary>
+      <p>Open <b>Discover</b> on the desktop, search for <a href="https://flathub.org/apps/com.google.Chrome" target="_blank" rel="noopener">Google Chrome</a>, and select <b>Install</b>.</p>
+      <p>No game icon? Open the game in Chrome and select the star in the address bar to save a bookmark.</p>
+      <a href="https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop&amp;hl=en" target="_blank" rel="noopener">Google’s web app guide</a>
+    </details>
+    <details class="extra" id="gaming">
+      <summary>Already use Chrome in Gaming Mode?</summary>
+      <p>In Chrome, <a href="https://billionaire-kart.okgodoit.com/play" target="_blank" rel="noopener">open the game</a> and select the star to bookmark <b>Billionaire Kart</b>.</p>
+      <p>Next time, open <b>Library → Non-Steam → Google Chrome → Play</b>, then <b>⋮ → Bookmarks and lists → Billionaire Kart</b>.</p>
+    </details>
+  </details>
+</main>
+<footer><a href="../../tracks/">Tracks</a><a href="../../support/">Support</a><a href="../../privacy/">Privacy</a></footer>
+</body>
+</html>

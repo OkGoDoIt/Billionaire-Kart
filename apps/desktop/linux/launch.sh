@@ -54,7 +54,7 @@ sandbox() {
 }
 
 if ! sandbox; then
-  say="Billionaire Kart can’t start from this folder. Get the installer at billionaire-kart.okgodoit.com."
+  say="Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play"
   lang=${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}
   case "$lang" in
     zh_TW*|zh_HK*|zh_MO*|zh_Hant*|zh-TW*|zh-HK*|zh-MO*|zh-Hant*) lang=zh-Hant ;;

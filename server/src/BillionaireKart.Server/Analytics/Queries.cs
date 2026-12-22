@@ -17,6 +17,37 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
     // Older race starts have no field or human count. Only exclude races known to have no AI.
     internal const string WithAi = "r.mode <> 'timetrial' AND coalesce(r.field > r.humans, true)";
 
+    // Apple uses the same store identifier for TestFlight and store builds. Only the native
+    // installer marker distinguishes TestFlight. Older builds and Macs may have no marker.
+    static string TestFlight(string alias) => $"""
+        {alias}.browser = 'app' AND {alias}.context->>'app' IN ('ios', 'ipados', 'macos')
+        AND {alias}.context->>'app_store' = 'appstore' AND {alias}.context->'hw'->>'installer' = 'testflight'
+        """;
+
+    static string Via(string alias) => $"""
+        CASE WHEN {TestFlight(alias)} THEN 'testflight'
+             WHEN {alias}.browser = 'app' THEN CASE {alias}.context->>'app_store'
+                 WHEN 'appstore' THEN 'apple' WHEN 'play' THEN 'play' WHEN 'steam' THEN 'steam'
+                 WHEN 'direct' THEN 'direct' WHEN 'amazon' THEN 'amazon' WHEN 'dev' THEN 'dev' ELSE 'other' END
+             WHEN {alias}.standalone THEN 'webapp' ELSE 'browser' END
+        """;
+
+    // Include website-only arrivals when determining where someone was first seen.
+    static string FirstVisit(string field) => $"""
+        (SELECT {field} FROM analytics_visits prior
+         WHERE prior.person_id = v.person_id AND NOT prior.automated AND prior.started_at < @to
+         ORDER BY prior.started_at, prior.id LIMIT 1)
+        """;
+
+    static string Week(string alias) => $"to_char(date_trunc('week', {alias}.started_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD')";
+
+    static string Route(string v) => v switch
+    {
+        "testflight" => "TestFlight", "apple" => "Apple app (source unknown)", "browser" => "Browser", "webapp" => "Web app",
+        "play" => "Google Play", "amazon" => "Amazon Appstore", "steam" => "Steam", "direct" => "A download",
+        "dev" => "A test build", "other" => "Other app", _ => v,
+    };
+
     public static readonly IReadOnlyList<Dimension> All =
     [
         new("track", "Track", true, "r.track", Names.Track, Picture: "tracks"),
@@ -27,6 +58,19 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("level", "AI skill", true, $"CASE WHEN {WithAi} THEN r.level END", v => v switch { "easy" => "Relaxed", "normal" => "Competitive", "hard" => "Ruthless", _ => v }),
         new("players", "Players", true, "r.players", v => v == "1" ? "1 player" : v + " players"),
         new("controls", "Controls", true, "r.controls", v => v switch { "touch" => "Touch screen", "keyboard" => "Keyboard", "pad" => "Controller", "phone" => "Phone", _ => v }),
+        new("via", "Played via", false, Via("v"), Route),
+        // Use the person's whole recorded history up to the end of each period, independent
+        // of the other filters. A prior-period figure must not include a later beta signup.
+        new("firstvia", "First seen via", false, FirstVisit(Via("prior")), Route),
+        new("firstchannel", "First arrival", false, FirstVisit("prior.channel"), Channel),
+        new("firstcampaign", "First campaign", false, FirstVisit("prior.utm_campaign"), Empty: "No campaign"),
+        new("firstweek", "Week first seen", false, FirstVisit(Week("prior"))),
+        new("week", "Visit week", false, Week("v")),
+        new("tester", "TestFlight history", false, $"""
+            CASE WHEN EXISTS (SELECT 1 FROM analytics_visits prior WHERE prior.person_id = v.person_id
+                AND NOT prior.automated AND prior.started_at < @to AND {TestFlight("prior")})
+                THEN 'yes' ELSE 'no' END
+            """, v => v == "yes" ? "Used TestFlight" : "No recorded TestFlight visit"),
         new("device", "Device", false, "v.device", v => v switch { "phone" => "Phone", "tablet" => "Tablet", "desktop" => "Computer", "tv" => "TV", "handheld" => "Handheld", _ => v }),
         new("system", "System", false, "v.platform", v => v switch { "ios" => "iPhone or iPad", "android" => "Android", "desktop" => "Computer", _ => v }),
         new("model", "Model", false, "v.model"),
@@ -37,7 +81,8 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("installed", "Installed", false, "CASE WHEN v.browser = 'app' THEN 'app' WHEN v.standalone THEN 'yes' ELSE 'no' END", v => v switch { "app" => "The app", "yes" => "Installed from the browser", _ => "Browser" }),
         // what the native apps add to their visits (src/platform/, P.context()): which app, and where it came from
         new("app", "App", false, "v.context->>'app'", v => v switch { "ios" => "iPhone", "ipados" => "iPad", "android" => "Android", "windows" => "Windows", "macos" => "Mac", "linux" => "Linux", _ => v }, Empty: "Not the app"),
-        new("store", "App from", false, "v.context->>'app_store'", v => v switch { "appstore" => "App Store", "play" => "Google Play", "amazon" => "Amazon Appstore", "steam" => "Steam", "direct" => "A download", "dev" => "A test build", _ => v }, Empty: "Not the app"),
+        new("store", "App from", false, "v.context->>'app_store'", v => v switch { "appstore" => "Apple (including TestFlight)", _ => Route(v) }, Empty: "Not the app"),
+        new("appversion", "App version", false, "left(v.context->>'app_version', 20)"),
         new("visitor", "New or returning", false, "CASE WHEN v.back THEN 'back' ELSE 'new' END", v => v == "back" ? "Returning" : "New"),
         new("arrived", "Arrived by", false, "v.channel", Channel),
         new("firstpage", "First stop", false, Entrance.FirstStop, Entrance.Name),

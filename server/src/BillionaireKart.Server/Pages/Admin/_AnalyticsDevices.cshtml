@@ -72,7 +72,7 @@
           <tbody>
           @foreach (var a in Model.AppVersions)
           {
-            <tr><td class="name"><a href="@Model.Link(add: ("app", a.K))">@Dimension.ByKey["app"].NameOf(a.K)</a></td><td>@Dimension.ByKey["store"].NameOf(a.K2)</td><td class="mono">@a.K3</td><td class="num">@AnalyticsModel.Num(a.N)</td><td class="num">@AnalyticsModel.Num(a.A)</td><td class="num">@AnalyticsModel.MsText(a.B)</td></tr>
+            <tr><td class="name"><a href="@Model.Link(add: ("app", a.K))">@Dimension.ByKey["app"].NameOf(a.K)</a></td><td><a href="@Model.Link(add: ("via", a.K2))">@Dimension.ByKey["via"].NameOf(a.K2)</a></td><td class="mono"><a href="@Model.Link(add: ("appversion", a.K3))">@Dimension.ByKey["appversion"].NameOf(a.K3)</a></td><td class="num">@AnalyticsModel.Num(a.N)</td><td class="num">@AnalyticsModel.Num(a.A)</td><td class="num">@AnalyticsModel.MsText(a.B)</td></tr>
           }
           </tbody>
         </table>

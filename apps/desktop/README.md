@@ -8,6 +8,7 @@ An Electron app with one window that shows the web game. It always runs the game
 - `build-game.mjs`: makes the shipped copy in `game/`
 - `scripts/`: `package.mjs` (packages into `out/`), `sign-mac.mjs` (a Mac app for players: [The Mac download](../../docs/native-apps.md#desktop-downloads)), and `icons.mjs`
 - `form.js`, `pads.js`, `name.js`, `linux-entry.js`, `linux-update.js`, `linux/`: Linux and the Steam Deck ([docs/native/linux.md](../../docs/native/linux.md))
+- `snap.js`, `linux/snap.mjs`, and `linux/snapcraft.yaml` package the [strict Snap](../../docs/native/snap.md) with `BK_STORE=snap`.
 - `steam.js`, `steam-client.js`, `steam/`: Steam ([docs/native/steam.md](../../docs/native/steam.md))
 - `test/`: unit tests
 

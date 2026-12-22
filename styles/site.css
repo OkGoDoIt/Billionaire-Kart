@@ -8,6 +8,9 @@ h1, h2, h3 { font-family: var(--display); font-weight: normal; margin: 0; letter
 p, ul { margin: 0; text-wrap: pretty; } a { color: inherit; text-underline-offset: 0.2em; }
 :focus-visible { outline: 4px solid var(--gold); outline-offset: 3px; border-radius: 8px; }
 
+/* The link can wrap the logo. An underline from that parent paints across the letters. */
+a:has(> .logo) { text-decoration: none; }
+
 /* the game's name, as on its title screen; --ls is its size */
 .logo { font-family: var(--display); line-height: 0.86; text-align: center; text-decoration: none; filter: drop-shadow(0 0.5em 0 rgba(0,0,0,0.38)); font-size: var(--ls, 11px); display: inline-block; }
 .logo-top { display: block; font-size: 3.2em; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 0.16em var(--ink); letter-spacing: 0.04em; transform: rotate(-3deg); }

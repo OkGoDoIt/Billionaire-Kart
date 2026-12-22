@@ -445,14 +445,20 @@ To do:
 
 ### Android download from the website
 
-- [ ] Owner: approve a release key (below), and where the file is kept. The app expects `/download/android.json` on the site.
-- [ ] Make the key once, outside the repository, and keep a copy of it somewhere safe: without it no later version can replace the app.
-  `keytool -genkeypair -keystore ~/keys/billionaire-kart.jks -alias direct -keyalg RSA -keysize 4096 -validity 10000`
-- [ ] Set `bkKeystore`, `bkKeystorePassword`, `bkKeyAlias`, and `bkKeyPassword` in `~/.gradle/gradle.properties`.
-- [ ] Put the fingerprint (`keytool -list -v -keystore … -alias direct`, the SHA256 line) in `apps/android/signing.json` as `direct`, run
-  `node apps/android/scripts/assetlinks.mjs`, and commit both files.
-- [ ] For each release: `./gradlew :app:assembleDirectRelease`, then `node apps/android/scripts/release.mjs`. It checks the key and writes the app and
-  `android.json`. Both go to `/download/` on the site.
+Signed Direct releases are public on the [Android page](https://billionaire-kart.okgodoit.com/download/android/).
+Keep the existing Direct key outside Git and backed up. Its public certificate fingerprint is pinned in
+`download/android/release.js`. The separate `apps/android/signing.json` controls App Links and can stay unset.
+Do not change link associations as part of publishing a download.
+
+1. Commit the source, then run the Direct and Play unit tests and assemble a Direct release with game updates enabled.
+   On the signing Mac use the existing local signing helper for the unsigned output, or Gradle with the same key.
+   Keep the signed output in `apps/android/app/build/outputs/apk/direct/release/app-direct-release.apk`.
+2. From the repository root run `node apps/android/scripts/release.mjs download`. It checks the package, release
+   certificate, and version before writing the APK and `download/android.json`. A new binary needs a higher build number.
+3. Include the signed APK and feed together in the website PR. Rebuild the site, check the Android guide and an
+   in-place update, and run the full suite before pushing. After deployment verify the live file against the feed.
+   The Direct app checks this feed for shell updates. It refreshes game content separately.
+
 - [ ] Owner: Google asks who makes an app, also for downloads outside its store: register the package and the key as a verified developer, with ID.
 
 ### Desktop downloads

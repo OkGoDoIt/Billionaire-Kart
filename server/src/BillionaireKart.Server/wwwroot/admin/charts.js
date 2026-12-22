@@ -223,7 +223,7 @@ for (const row of document.querySelectorAll('.views, .tabs')) { const on = row.q
 for (const form of document.querySelectorAll('form[data-submit]')) {
   form.classList.add('live');
   form.addEventListener('change', () => {
-    for (const field of form.elements) if (field.name && !field.value) field.disabled = true;   // an empty choice stays out of the address
+    for (const field of form.elements) if (field.type !== 'hidden' && field.name && !field.value) field.disabled = true;   // an empty choice stays out of the address
     form.requestSubmit();
   });
 }
@@ -236,3 +236,16 @@ customElements.define('bk-spark', Spark);
 const ticked = form => { const n = form.querySelectorAll('input[name=who]:checked').length, bar = form.querySelector('.combine-bar'); bar.hidden = n < 2; bar.querySelector('button').textContent = `Combine these ${n}`; };
 for (const form of document.querySelectorAll('form.combine')) { form.addEventListener('change', () => ticked(form)); ticked(form); }   // a page gone back to may have kept its ticks
 addEventListener('pageshow', () => document.querySelectorAll('form.combine').forEach(ticked));
+
+// Choosing the opposite axis swaps the two instead of comparing a field to itself.
+for (const form of document.querySelectorAll('form[data-pivot]')) {
+  const { rows, cols } = form.elements;
+  for (const [axis, other] of [[rows, cols], [cols, rows]]) {
+    axis.addEventListener('change', () => {
+      if (axis.value === other.value) other.value = axis.dataset.previous;
+      other.dataset.previous = other.value;
+      axis.dataset.previous = axis.value;
+    });
+    axis.dataset.previous = axis.value;
+  }
+}

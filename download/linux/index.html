@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Billionaire Kart for Linux</title>
+<meta name="description" content="Play Billionaire Kart in your browser or install it on Linux.">
+<link rel="stylesheet" href="./linux.css">
+<link rel="canonical" href="https://billionaire-kart.okgodoit.com/download/linux/">
+<script type="module" src="../../src/site/guide-picker.js"></script>
+<script type="module" src="./film.js"></script>
+<script type="module" src="./install.js"></script>
+</head>
+<body class="b">
+<header>
+  <a href="https://billionaire-kart.okgodoit.com/" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
+  <select id="platform" aria-label="Choose a platform" hidden></select>
+</header>
+<main>
+  <div class="stage">
+    <div class="visual">
+      <img alt="" id="art" fetchpriority="high" src="../../assets/site/hero.webp">
+      <video id="film" class="opening" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <button id="motion" type="button" aria-label="Play the film" hidden><i></i></button>
+    </div>
+    <div class="body">
+      <p class="eyebrow">Eight egos. One trophy.</p>
+      <h1>Race on Linux</h1>
+      <p class="pitchline" id="copy">The <strong>Linux download</strong> is coming soon.</p>
+      <div class="installGroup">
+        <div class="actions">
+          <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
+          <button type="button" id="primary" class="btn gold" aria-expanded="false" aria-controls="guide" hidden>Install web app</button>
+        </div>
+        <section id="options" class="dropdown" aria-label="Install on Linux" hidden>
+          <button type="button" class="method" data-route="deb">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+            <span>Debian-based Linux<small>Ubuntu or Debian · .deb</small></span>
+          </button>
+          <button type="button" class="method" data-route="folder">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18V6a2 2 0 0 1 2-2h5l2 3h8a2 2 0 0 1 2 2v2M2 18l3-7h17l-3 8a2 2 0 0 1-2 1H4a2 2 0 0 1-2-2Z"/></svg>
+            <span>Other Linux systems<small>Run from a folder · .tar.gz</small></span>
+          </button>
+          <button type="button" class="method" data-route="web">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg>
+            <span>Install web app<small>Add the game with Chrome</small></span>
+          </button>
+        </section>
+      </div>
+    </div>
+  </div>
+  <section id="guide" class="linuxSteps" aria-labelledby="how" hidden>
+    <div class="linuxBar">
+      <button type="button" class="previous" id="previous">‹ All install options</button>
+      <button type="button" class="dismiss" aria-label="Close install guide">×</button>
+    </div>
+    <h2 id="how" tabindex="-1"></h2>
+    <div id="instructions"></div>
+  </section>
+  <template id="files">
+    Download for your processor.
+    <div class="linuxFiles">
+      <div data-cpu="x64"><a class="stepLink">Intel or AMD</a></div>
+      <div data-cpu="arm64"><a class="stepLink">ARM64</a></div>
+    </div>
+    <details class="cpuHelp">
+      <summary>Which processor?</summary>
+      <p>Run <code>uname -m</code> in Terminal. <code>x86_64</code> means Intel or AMD. <code>aarch64</code> means ARM64.</p>
+    </details>
+  </template>
+  <template id="deb" data-title="Install a Debian package">
+    <ol>
+      <li><div class="choose"></div></li>
+      <li><div>Open the <b>.deb</b> in your software installer. Click <b>Install</b> and confirm when prompted.</div></li>
+      <li><div>Open <b>Billionaire Kart</b> from your applications menu.</div></li>
+    </ol>
+    <details class="cpuHelp">
+      <summary>Get updates through APT</summary>
+      <p>Download the installer. Open Terminal in your Downloads folder and run <code>sh ./install.sh</code>. Confirm the installation, then open <b>Billionaire Kart</b> from your applications menu.</p>
+      <a class="stepLink" href="./install.sh" download="install.sh">Download installer</a>
+    </details>
+  </template>
+  <template id="folder" data-title="Run from a folder">
+    <ol>
+      <li><div class="choose"></div></li>
+      <li><div>Extract the entire <b>.tar.gz</b> file.</div></li>
+      <li><div>Open Terminal in the extracted <b>Billionaire Kart</b> folder and run <code>./billionaire-kart</code>.
+        <small>If Ubuntu can’t start the folder, choose <b>All install options → Debian-based Linux</b>.</small></div></li>
+    </ol>
+  </template>
+  <template id="web" data-title="Install with Chrome">
+    <ol>
+      <li><div>Open the game in <b>Google Chrome</b> on Linux.
+        <a class="stepLink" href="https://billionaire-kart.okgodoit.com/play" target="_blank" rel="noopener">Open the game</a></div></li>
+      <li><div>Click <b>⋮</b> at the top right. Choose <b>Cast, save, and share</b>, then <b>Install page as app…</b>
+        <a class="menuShot" href="./chromium-menu.png" target="_blank" rel="noopener" aria-label="View the Chromium menu at full size">
+          <img src="./chromium-menu.png" width="364" height="161" alt="Cast, save, and share in the Chromium menu">
+        </a><small>Chromium on Linux</small></div></li>
+      <li><div>Click <b>Install</b>. Open <b>Billionaire Kart</b> in your applications menu.
+        <small><a href="https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop&amp;hl=en" target="_blank" rel="noopener">Chrome installation help</a></small></div></li>
+    </ol>
+  </template>
+</main>
+<footer>
+  <a href="https://billionaire-kart.okgodoit.com/tracks/">Tracks</a>
+  <a href="https://billionaire-kart.okgodoit.com/support/">Support</a>
+  <a href="https://billionaire-kart.okgodoit.com/privacy/">Privacy</a>
+</footer>
+</body>
+</html>

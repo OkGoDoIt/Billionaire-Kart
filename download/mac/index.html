@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Billionaire Kart for Mac</title>
+<meta name="description" content="Race on your Mac with a keyboard or controller. Play free in your browser or see installation options for your Mac.">
+<meta name="theme-color" content="#0b1026">
+<meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/site/og.jpg">
+<link rel="icon" href="../../assets/icons/icon-48.png">
+<link rel="stylesheet" href="../../styles/main.css">
+<link rel="stylesheet" href="../../styles/site.css">
+<link rel="stylesheet" href="../../styles/home.css">
+<link rel="stylesheet" href="mac.css">
+<script type="module" src="mac.js"></script>
+</head>
+<body>
+<header>
+  <a href="/" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
+  <select id="platform" aria-label="Choose a platform" hidden>
+    <option value="/download/mac/" selected>Mac</option>
+  </select>
+</header>
+<main>
+  <div class="stage">
+    <div class="visual">
+      <img alt="Three karts racing through the Mars Colony circuit" id="art" fetchpriority="high" src="../../assets/site/hero.webp" width="1280" height="720">
+      <video id="film" class="opening" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <button id="motion" type="button" aria-label="Play the film" hidden><i></i></button>
+    </div>
+    <div class="intro">
+      <p class="eyebrow">Eight egos. One trophy.</p>
+      <h1>Race on Mac</h1>
+      <p class="pitchline" id="storeStatus" hidden>Coming soon to the <strong>Mac App Store</strong>.</p>
+      <div class="actions">
+        <a class="btn go" href="/play">Play in browser</a>
+        <button type="button" id="primary" class="btn gold" aria-controls="guide" aria-expanded="false" hidden>Download for Mac</button>
+        <button type="button" id="alternative" class="btn gold" aria-controls="guide" aria-expanded="false" hidden></button>
+      </div>
+      <button type="button" id="web" aria-controls="guide" aria-expanded="false" hidden>Install web app</button>
+    </div>
+  </div>
+  <section id="guide" aria-labelledby="install" hidden>
+    <div class="heading">
+      <h2 id="install">Install on your Mac</h2>
+      <button id="close" aria-label="Close installation instructions" type="button">×</button>
+    </div>
+    <div id="direct" hidden>
+      <p id="compat">macOS 13 or later · Apple silicon and Intel</p>
+      <ol>
+        <li><div><span id="downloadIntro">Download the game. </span>In <b>Finder → Downloads</b>, open the disk image.
+          <a class="btn go" id="download" download><span id="downloadLabel">Download for Mac</span> <span id="size"></span></a>
+        </div></li>
+        <li><div>Drag <b>Billionaire Kart</b> to <b>Applications</b>. When the copy finishes, eject the disk.
+          <div class="disk" aria-hidden="true">
+            <img src="install.png" alt="" loading="lazy" width="640" height="400">
+            <img class="kart" src="../../assets/icons/icon-192.png" alt="" loading="lazy" width="192" height="192">
+            <svg class="folder" viewBox="0 0 100 100" fill="none">
+              <path fill="#1995d8" d="M3 22q0-6 6-6h27l9 8h46q6 0 6 6v48H3Z"/>
+              <rect x="3" y="30" width="94" height="57" rx="6" fill="#70ceff"/>
+              <path stroke="#1472ab" stroke-width="6" stroke-linecap="round" d="M35 73l17-31m-5 0 18 31M32 65h36"/>
+            </svg>
+          </div>
+        </div></li>
+        <li><div>In <b>Finder → Applications</b>, double-click <b>Billionaire Kart</b>. If asked to confirm, click <b>Open</b>.</div></li>
+      </ol>
+    </div>
+    <div id="webapp" hidden>
+      <label for="browser">Browser on your Mac</label>
+      <select id="browser">
+        <option value="safari">Safari · macOS 14 or later</option>
+        <option value="chrome">Chrome</option>
+      </select>
+      <ol>
+        <li><div>Open the game in <b id="browserName"></b>.
+          <a class="btn go" href="/play" target="_blank" rel="noopener">Open game</a>
+        </div></li>
+        <li id="safari"><div>Choose <b>File → Add to Dock</b>, then click <b>Add</b>. Open the game from your Dock.</div></li>
+        <li id="chrome" hidden><div>Choose <b>More (⋮) → Cast, save, and share → Install page as app…</b> then click <b>Install</b> to open the game.</div></li>
+      </ol>
+    </div>
+    <div id="apple" hidden></div>
+    <p class="saves">Each app saves separately. To continue a cup, reopen the app or browser where you started it.</p>
+  </section>
+</main>
+<footer><a href="/tracks/">Tracks</a><a href="/support/">Support</a><a href="/privacy/">Privacy</a></footer>
+</body>
+</html>

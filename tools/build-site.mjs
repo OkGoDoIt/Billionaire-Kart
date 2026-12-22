@@ -37,7 +37,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, dirname, basename, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withDownloads, withMobileQr } from './home-downloads.mjs';
+import { availableGuides, withDownloads, withGuidePicker, withMobileQr } from './home-downloads.mjs';
 import { compile as languagePacks } from './i18n/packs.mjs';
 import { raceFingerprint } from '../src/core/version.js';
 
@@ -158,12 +158,12 @@ async function assemble(edition) {
   if (!edition && !APP && !EDITION) {
     const home = join(OUT, 'home.html');
     await writeFile(home, withDownloads(await readFile(home, 'utf8'), OUT));
-    // The platform owners publish their guides independently. Attach phone
-    // handoff only to the guides that ship, never to feeds or to the game.
-    for (const platform of ['ios', 'android']) {
-      const page = join(OUT, 'download', platform, 'index.html');
-      if (!existsSync(page)) continue;
-      await writeFile(page, withMobileQr(await readFile(page, 'utf8')));
+    const live = availableGuides(OUT);
+    for (const { id, url } of live) {
+      if (url) continue; // Independent publisher.
+      const page = join(OUT, 'download', id, 'index.html');
+      const html = withGuidePicker(await readFile(page, 'utf8'), live, id);
+      await writeFile(page, id === 'ios' || id === 'android' ? withMobileQr(html) : html);
     }
   }
   let before = 0, after = 0;

@@ -9,6 +9,7 @@
   void Keep()
   {
     <input type="hidden" name="view" value="journeys"><input type="hidden" name="days" value="@Model.Days">
+    @foreach (var (k, v) in Model.PivotState()) { <input type="hidden" name="@k" value="@v"> }
     @foreach (var (k, v) in Model.Filters) { <input type="hidden" name="@k" value="@v"> }
   }
 }

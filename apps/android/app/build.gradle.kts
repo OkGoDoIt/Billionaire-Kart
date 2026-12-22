@@ -120,6 +120,11 @@ dependencies {
     implementation("androidx.browser:browser:1.10.0")
     implementation("com.google.zxing:core:3.5.4") // offline reader for one player-selected picture, both flavors
     "playImplementation"("com.google.android.gms:play-services-code-scanner:16.1.0")
+    constraints {
+        "playImplementation"("androidx.fragment:fragment:1.9.2") {
+            because("Play services brings in Fragment 1.0.0, which predates the Activity Result APIs")
+        }
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }

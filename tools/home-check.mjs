@@ -18,7 +18,7 @@ import { TRACKS } from '../src/content/tracks.js';
 import { results as licenses } from './quiz-copy.mjs';
 import { ITEMS } from '../src/race/items.js';
 import { tmpdir } from 'node:os';
-import { withDownloads, withMobileQr } from './home-downloads.mjs';
+import { availableGuides, withDownloads, withGuidePicker, withMobileQr } from './home-downloads.mjs';
 import { device } from '../src/platform/browser.js';
 import { takeSlot } from './slot.mjs';
 
@@ -538,15 +538,20 @@ try {
     await choices.first().tap();
     await page.goBack();
     ok(await page.locator('.start').isVisible(), 'Back undoes a quiz answer');
-    for (const i of [1, 0, 1, 0]) await choices.nth(i).tap();
-    await page.waitForURL('**/quiz/*/');
-    const dest = new URL(await page.locator('.actions .play').getAttribute('href'), page.url());
-    const id = page.url().split('/').at(-2);
-    ok(dest.pathname === '/play' && dest.searchParams.get('racer') === id && RACERS.some(r => r.id === id)
-      && TRACKS.some(t => t.id === dest.searchParams.get('race')), 'a license opens its own driver and suggested track');
+    // Satya shares a course with Holmes, the default driver for a track-only link.
+    for (const i of [0, 1, 0, 0]) await choices.nth(i).tap();
+    await page.waitForURL('**/quiz/satya/');
     await page.locator('.again').tap();
     await page.waitForURL('**/quiz/');
     ok(await page.locator('.start').isVisible() && !errors.length, 'a shared result leads back to the first question');
+    await page.goBack();
+    await page.locator('.actions .play').tap();
+    await page.waitForFunction(() => window.BK?.app?.session?.config.quick && !BK.app.staging, null, { timeout: 90000 });
+    ok(await page.evaluate(() => {
+      const s = BK.app.session;
+      return !BK.app.menus.visible && s.phase === 'countdown' && s.config.trackId === 'wework-memorial' &&
+        s.race.players[0].racer.id === 'satya';
+    }) && !errors.length, 'Race as starts the countdown with the license’s driver and course');
     await ctx.close();
   }
 
@@ -593,7 +598,10 @@ try {
         if (installed) localStorage.setItem('bk-install', '{"installed":true}');
       }, { touch, installed });
       const page = await ctx.newPage();
-      await page.route(base + '/', r => r.fulfill({ contentType: 'text/html', body }));
+      // The Mac publisher shares the homepage origin in production. Stand in for
+      // its guide without fetching a real installer or leaving the test server.
+      const localHome = body.replaceAll('https://billionaire-kart.okgodoit.com/download/mac/', '/download/mac/');
+      await page.route(base + '/', r => r.fulfill({ contentType: 'text/html', body: localHome }));
       await page.goto(base + '/');
       // Page load can precede language negotiation and the platform-specific buttons.
       await page.locator('.hero details.downloads').waitFor({ state: 'detached' });
@@ -618,13 +626,23 @@ try {
       const correct = await page.evaluate(({ target, ids }) => ['.hero', '.end'].every(sel => {
         const root = document.querySelector(sel), [play, second, extra] = root.querySelectorAll('.ways a');
         const paths = [...root.querySelectorAll('[data-store]')].map(a => new URL(a.href).pathname).sort();
-        return play.pathname === '/play' && !play.search && !extra &&
+        return root.querySelector('[data-store="mac"]')?.hash === (target === 'mac' ? '#dmg' : '') &&
+          play.pathname === '/play' && !play.search && !extra &&
           (target === 'install' ? second?.search === '?get=app' : target ? second?.dataset.store === target : !second) &&
           paths.join() === ids.map(id => '/download/' + id + '/').sort().join() &&
           (!root.querySelector('button.downloads') || root.querySelectorAll('dialog a').length > 1) &&
           document.documentElement.scrollWidth <= innerWidth;
       }), { target, ids: body === all ? ['mac', ...slugs] : ['mac'] });
       ok(correct, `${width}px: play first, ${target || 'no second button'}, every public guide once at both ends`);
+      if (target === 'mac') {
+        await page.route(base + '/download/mac/**', r => r.fulfill({ contentType: 'text/html', body: '<title>Mac</title>' }));
+        ok(await page.evaluate(() => !sessionStorage.getItem('bk-mac-dmg-intent')), 'showing Mac options requests no download');
+        if (body === all) await page.locator('.end .store').press('Enter');
+        else await page.locator('.hero .store').click();
+        await page.waitForURL(base + '/download/mac/#dmg');
+        ok(await page.evaluate(() => Number(sessionStorage.getItem('bk-mac-dmg-intent')) > Date.now() - 30000),
+          'a Mac download click opens the DMG instructions with a fresh request in this tab');
+      }
       if (target === null && !touch) {
         // A late browser offer enables a real desktop install, usable only once.
         await page.evaluate(() => {
@@ -644,6 +662,65 @@ try {
       await ctx.close();
     }
   } finally { await rm(site, { recursive: true, force: true }); }
+
+  // Follow the real Steam Deck link. A browser install offer is single-use,
+  // and a decline must leave the steps and the game available.
+  if (availableGuides(ROOT).some(g => g.id === 'steam')) {
+    const { ctx, page, errors } = await open('/', { ua: 'X11; Linux Steam Deck', touch: true, calm: true });
+    try {
+      const channel = 'https://billionaire-kart.okgodoit.com/download/linux.json';
+      let release = null;
+      await page.route(channel, route => route.fulfill({
+        contentType: 'application/json', body: JSON.stringify(release), headers: { 'Access-Control-Allow-Origin': '*' }
+      }));
+      if (ROOT === REPO) {
+        const source = await readFile(join(ROOT, 'download/steam/index.html'), 'utf8');
+        await page.route(base + '/download/steam/', route => route.fulfill({
+          contentType: 'text/html', body: withGuidePicker(source, availableGuides(ROOT), 'steam')
+        }));
+      }
+      const destinations = await page.locator('.hero [data-store]').evaluateAll(links => links.map(a => a.href).sort());
+      await page.locator('.hero .ways [data-store=steam]').tap();
+      await page.waitForURL(base + '/download/steam/');
+      await page.waitForSelector('#primary:visible');
+      ok(await page.locator('#platform').evaluate((picker, urls) =>
+        picker.hidden === (urls.length < 2) && new URL(picker.value, location.href).href === location.href &&
+        [...picker.options].map(o => new URL(o.value, location.href).href).sort().join() === urls.join(), destinations),
+        'the guide selects itself and offers exactly the public homepage destinations');
+      await page.evaluate(() => {
+        window.prompts = 0;
+        dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+          prompt() { window.prompts++; }, userChoice: Promise.resolve({ outcome: 'dismissed' })
+        }));
+      });
+      await page.tap('#primary');
+      await page.waitForSelector('#guide[open]');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#guide[open]');
+      ok(await page.isHidden('#linuxSetup') && await page.evaluate(() => window.prompts === 1 &&
+        document.querySelector('.actions > :first-child').href === 'https://billionaire-kart.okgodoit.com/play') &&
+        !errors.length, 'Steam Deck offers browser play and falls back to the guide after one install prompt');
+      const root = 'https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/linux-v1.0.0-123/';
+      const name = 'billionaire-kart-linux-amd64.deb';
+      release = { version: '1.0.0', build: 123, tag: 'linux-v1.0.0-123', name, url: root + name,
+        commit: 'a'.repeat(40), sha256: 'b'.repeat(64) };
+      await page.reload();
+      await page.tap('#linuxSetup');
+      ok(await page.isVisible('#archive') && await page.getAttribute('#archive', 'href') === root + 'billionaire-kart-linux-x64.tar.gz',
+        'Deck gets only the x64 folder from the promoted release');
+      await page.tap('#primary');
+      ok(await page.isHidden('#archive') && await page.isVisible('#guide'), 'switching to Chrome hides Linux steps');
+      await page.tap('#linuxSetup');
+      release = null;
+      const refresh = page.waitForResponse(channel);
+      await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      await refresh;
+      ok(await page.isHidden('#linuxSetup') && await page.isHidden('#archive') &&
+        !await page.getAttribute('#archive', 'href') && await page.isVisible('#primary') && !errors.length,
+        'returning to a withdrawn release removes the download and keeps web installation');
+    } finally { await ctx.close(); }
+  }
 
   // Stand in for each platform owner's page even before the guide is public.
   // Decode the rendered code, including the browser's scaling and quiet zone.

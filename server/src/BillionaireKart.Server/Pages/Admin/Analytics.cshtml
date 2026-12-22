@@ -49,24 +49,20 @@
   @foreach (var v in AnalyticsModel.Views) { <a href="@Model.Link(view: v.Key)" class="@(v.Key == Model.View ? "on" : "")" aria-current="@(v.Key == Model.View ? "page" : null)">@v.Label</a> }
 </nav>
 
-@if (Model.Filters.Count > 0)
-{
-  <div class="filters" aria-label="Looking at only">
-    <span class="sub">Only</span>
-    @foreach (var (key, value) in Model.Filters.OrderBy(f => f.Key))
-    {
-      var dim = Dimension.ByKey[key];
-      <span class="filter-chip"><small>@dim.Label</small>@dim.NameOf(value)<a href="@Model.Link(remove: key)" aria-label="Stop filtering by @dim.Label">✕</a></span>
-    }
-    @if (Model.Filters.Count > 1) { <a href="@Model.Link(clear: true)">Show everything</a> }
-  </div>
-}
-
 @if (Model.View == "testflight")
 {
   <partial name="_AnalyticsTestFlight" model="Model" />
+  <div class="card section">
+    <div class="card-head"><h2>Explore game activity</h2><span class="sub">Based on TestFlight visits reported by the iPhone and iPad apps.</span></div>
+    <nav class="funnel-options" aria-label="TestFlight activity">
+      <a href="@Model.Link(view: "people", add: ("firstvia", "testflight"))">First seen via TestFlight</a>
+      <a href="@Model.Link(view: "people", add: ("tester", "yes"))">Everyone who used TestFlight</a>
+      <a href="@Model.Link(view: "", add: ("via", "testflight"))">TestFlight visits only</a>
+    </nav>
+  </div>
   return;
 }
+<partial name="_AnalyticsExplore" model="Model" />
 @if (Model.Beta is {} beta && (beta.Stale || beta.Low || !beta.LinkEnabled))
 {
   <div class="card left-out">

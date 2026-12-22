@@ -155,7 +155,7 @@ const text = (root, p) => readFileSync(join(root, p), 'utf8');
 
 /* ---------- what is in it ---------- */
 const FILES = 'Files';
-const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'tracks/', 'quiz/', 'privacy/', 'support/', 'src/site/', 'assets/site/', 'assets/tracks/og/', '.well-known/', 'editions/'];   // as build-site.mjs
+const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'tracks/', 'quiz/', 'privacy/', 'support/', 'download/', 'src/site/', 'assets/site/', 'assets/tracks/og/', '.well-known/', 'editions/'];   // as build-site.mjs
 const notInApp = p => p.startsWith('i18n/packs/voices/') || p.endsWith('.site.json') || p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 const removed = p => remove.some(r => p === r || p.startsWith(r.replace(/\/*$/, '/')));
 const bundle = JSON.parse(text(copy, 'bundle.json'));

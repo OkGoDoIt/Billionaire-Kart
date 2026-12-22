@@ -34,3 +34,5 @@
 **Online.** [Trackside](docs/research/online-play.md) is the public lobby design. Keep the wait, the next action, and the invitation in view together. Watching is a separate way to join, with a clear choice to take a seat between races.
 
 **Research.** `docs/research/` holds notes on how the reference games work mechanically, what players and reviewers praise and criticise, and a visual study of their composition, HUD, and track dressing.
+
+**Keyboard** (December 21). Keep the [assigned keys](screenshots/keyboard-clarity/desktop.png) white, with “or” between alternatives. The mint Add key button sits in a separate column or beside the action name on [portrait screens](screenshots/keyboard-clarity/phone.png). Hide it when the action has four keys. The [change prompt](screenshots/keyboard-clarity/change.png) names the action and shows the current key. Only alternate keys can be removed.

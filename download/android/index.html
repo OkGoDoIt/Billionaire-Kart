@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Billionaire Kart for Android</title>
+<meta name="description" content="Play Billionaire Kart in your browser, add it to your Home screen, or download the game for Android.">
+<meta name="theme-color" content="#0b1026">
+<meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/site/og.jpg">
+<link rel="icon" href="../../assets/icons/icon-48.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="stylesheet" href="../../styles/main.css">
+<link rel="stylesheet" href="../../styles/site.css">
+<link rel="stylesheet" href="../../styles/home.css">
+<link rel="stylesheet" href="android.css">
+<script type="module" src="../../src/site/guide-picker.js"></script>
+<script type="module" src="android.js"></script>
+</head>
+<body>
+<header>
+  <a href="../../" aria-label="Billionaire Kart"><span class="logo" aria-hidden="true"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></span></a>
+  <select id="platform" aria-label="Choose a platform" hidden></select>
+</header>
+<main>
+  <div class="stage">
+    <div class="visual">
+      <img id="art" alt="Billionaire Kart race on a phone" fetchpriority="high" src="../../assets/site/phone.webp">
+      <video id="film" class="opening" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <button id="motion" class="hero-pause" type="button" aria-label="Play the film" hidden><i></i></button>
+    </div>
+    <div class="intro">
+      <p class="eyebrow">Eight egos. One trophy.</p>
+      <h1>Race on Android</h1>
+      <p class="pitchline" id="copy">Free in your browser. No download required.</p>
+      <div class="actions">
+        <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
+        <button class="btn gold" id="primary" type="button" aria-controls="guide" aria-expanded="false" hidden>Download APK</button>
+        <a class="btn sky" id="homeAction" href="https://billionaire-kart.okgodoit.com/play?get=app" hidden>Add to Home screen</a>
+      </div>
+    </div>
+  </div>
+  <details id="guide">
+    <summary>Install on Android</summary>
+    <div id="installer">
+      <div class="pick">
+        <label for="device">Your phone or tablet</label>
+        <select id="device"><option hidden value="">Choose your phone</option></select>
+        <label id="versionLabel" for="osVersion">Android</label>
+        <select id="osVersion"><option value="">Not sure</option></select>
+      </div>
+      <details id="findVersion" class="extra" hidden><summary>Find your Android version</summary>
+        <p id="versionSteps"></p>
+      </details>
+      <p id="compatibility" class="safe" hidden></p>
+      <div class="progress" aria-label="Installation steps"><button>1 · Download</button><button>2 · Permission</button><button>3 · Install</button></div>
+      <section>
+        <h2>Download the game</h2>
+        <a class="stepLink download" id="apkFile" download><span>Download APK · <span id="mb"></span> MB</span></a>
+        <small>Android 8 or later</small>
+        <p id="transfer" hidden>On a computer? Move the file to <b>Downloads</b> on your phone.</p>
+        <p>If your browser asks, tap <b>Download</b>. When it finishes, tap <b>Open</b>.</p>
+        <p id="fileRoute">Missed it? Open <b id="filesApp">Files</b> and tap <b>Downloads</b>.</p>
+        <p id="fireFiles" hidden>Missed it? Open <b>Files</b> and tap <b>Downloads</b>. If you see <b>Documents</b>, tap the three lines at the top left first.</p>
+        <p id="miFiles" hidden>Missed it? Open <b>File Manager</b>, tap the magnifying glass, then <b>APKs</b>.</p>
+        <figure data-shot="files"></figure>
+        <div id="myFiles" hidden>
+          <div class="fileLayout" aria-hidden="true"><span>Documents</span><span class="tile">Downloads</span><span>Installation files</span></div>
+          <a id="fileExample" target="_blank" rel="noopener">See Samsung’s My Files guide</a>
+        </div>
+        <p>Tap <b><span data-filename></span></b> to start.</p>
+        <details class="extra" id="hashes">
+          <summary>File and signing details</summary>
+          <small>Version <span id="appVersion"></span> · Build <span id="build"></span></small>
+          <small>APK file · SHA-256</small>
+          <code id="apkHash"></code>
+          <small>Signing certificate · SHA-256</small>
+          <code id="certificateHash"></code>
+        </details>
+      </section>
+      <section hidden>
+        <h2>Allow installation</h2>
+        <p id="skipLine">Already see <b>Install</b>? <button class="jump" type="button" id="skip">Go to step 3</button></p>
+        <div id="whichPrompt" hidden>
+          <label for="promptChoice">What do you see?</label>
+          <select id="promptChoice"><option value="settings">Settings</option><option value="manual">I can’t find the switch</option><option value="consent">Continue</option>
+            <option value="scan">Play Protect · Scan app</option>
+            <option value="send">Send app for a check?</option>
+            <option value="identity">Unverified developer</option>
+            <option value="harmful">App blocked</option>
+            <option value="managed">Blocked by administrator</option>
+          </select>
+        </div>
+        <div id="consentStep" data-mode="consent" hidden>
+          <p>Tap <b>Continue</b> to allow this install.</p>
+          <figure data-shot="consent"></figure>
+        </div>
+        <div id="sourceStep">
+          <div data-mode="settings">
+            <p>Tap <b>Settings</b>. Look for the app named in the message.</p>
+            <figure data-shot="prompt"></figure>
+          </div>
+          <div id="menu" data-mode="manual" hidden>
+            <div id="variantPick" hidden><label for="variant">Which menu do you see in Settings?</label><select id="variant"></select></div>
+            <ol id="menuText" class="tapSteps" aria-live="polite"></ol>
+          </div>
+          <div id="quickSwitch"><div id="switchStep">
+            <p id="allowText"></p>
+            <figure data-shot="settings"></figure>
+            <div id="grant" class="settingRow" aria-hidden="true" hidden><span></span><i></i></div>
+            <figure data-shot="confirm" hidden></figure>
+          </div></div>
+          <p>Still in Settings? Tap <b>Back</b>. If the installer closed, open the game file again in <b>Downloads</b>.</p>
+          <div data-mode="manual" hidden><div id="manufacturer"></div></div>
+        <p id="autoHint" hidden>Can’t move the switch? <button class="jump" data-go="blocked">Check Auto Blocker</button></p>
+        <button class="jump" id="findSwitch" data-go="manual">Can’t find the switch?</button>
+        </div>
+        <div id="blockedStep" data-mode="blocked" hidden>
+          <p>Tap <b>OK</b> to close the Auto Blocker message.</p>
+          <figure data-shot="blocked" hidden></figure>
+          <p>Open <b>Settings</b> and tap <b>Security and privacy</b>.</p>
+          <figure data-shot="autoSecurity" hidden></figure>
+          <p>Tap <b>Auto Blocker</b>.</p>
+          <figure data-shot="autoMenu" hidden></figure>
+          <p>If <b>Auto Blocker</b> is on, switch it off for this install.</p>
+          <figure data-shot="autoToggle" hidden></figure>
+          <p>Open <b>My Files</b>, tap <b>Downloads</b>, then tap <b><span data-filename></span></b> again. <button class="jump" data-go="settings">See a Settings button?</button></p>
+          <p>If you turned <b>Auto Blocker</b> off, turn it back on after installing.</p>
+          <a href="https://www.samsung.com/us/support/troubleshoot/TSG10001914/" target="_blank" rel="noopener">Samsung’s installation guide</a>
+        </div>
+        <div id="scanStep" data-mode="scan" hidden>
+          <p>Tap <b>Scan app</b> and wait for the result.</p>
+          <figure data-shot="scan" hidden></figure>
+          <p>When <b>Install</b> appears, tap it. Then tap <b>Open</b>.</p>
+          <figure data-shot="clear" hidden></figure>
+          <p>Scan paused? Check your connection and reopen the file in <b>Downloads</b>.</p>
+          <button class="jump" data-go="harmful">I see “App blocked”</button>
+        </div>
+        <div data-mode="send" hidden>
+          <p>Tap <b>Send this time</b> and wait for the check to finish.</p>
+          <figure data-shot="send" hidden></figure>
+          <p>When you see <b>Open</b>, tap it to play.</p>
+          <button class="jump" data-go="harmful">I see “App blocked”</button>
+        </div>
+        <div id="identityStep" data-mode="identity" hidden>
+          <p>On the <b>Unverified developer</b> screen, tap <b>Install anyway</b> if it’s there, then <b>Open</b>.</p>
+          <p>No button? First-time setup takes <b>24 hours</b> and applies to your whole phone.</p>
+          <ol class="identitySteps">
+            <li><div>Open <b>Settings</b> and search for <b>Developer options</b>.
+              <details class="extra"><summary>Can’t find it?</summary>
+                <p id="buildPath"></p>
+                <p>Tap <b>Build number</b> seven times. Go back to <b>Settings</b> and search again.</p>
+              </details>
+            </div></li>
+            <li><div>Choose <b>Allow apps from unverified developers</b> and follow the prompts.</div></li>
+            <li><div>After the wait, choose <b>7 days</b>. Open <b><span data-filename></span></b> in <b>Downloads</b> and tap <b>Install anyway</b>.</div></li>
+          </ol>
+          <p><a href="https://support.google.com/android/answer/17588095?hl=en" target="_blank" rel="noopener">Google’s step-by-step guide</a></p>
+          <button class="jump" data-go="harmful">Different message? App blocked</button>
+        </div>
+        <div data-mode="harmful" hidden>
+          <p>Tap <b>Got it</b> or <b>Don’t install</b>.</p>
+          <figure data-shot="verdict" hidden></figure>
+          <p><a href="https://billionaire-kart.okgodoit.com/support/">Show us the message</a> so we can help.</p>
+        </div>
+        <div data-mode="managed" hidden>
+          <p>Ask your school or workplace to approve <b>Billionaire Kart</b>, or open this page on your own phone.</p>
+          <p>If your account uses <a href="https://support.google.com/accounts/answer/9764949?hl=en" target="_blank" rel="noopener">Advanced Protection</a>, it may require a Play Store install.</p>
+        </div>
+        <p id="fallback" hidden>You can also <a href="https://billionaire-kart.okgodoit.com/play">play in your browser</a>.</p>
+      </section>
+      <section hidden>
+        <h2>Install and open</h2>
+        <p>Tap <b>Install</b>. Already have the game? Tap <b>Update</b>.</p>
+        <figure data-shot="install"></figure>
+        <p id="scanLink">Play Protect asking to scan? <button class="jump" data-go="scan">Show me what to tap</button></p>
+        <p id="putBack" hidden>If you switched <b>Auto Blocker</b> off, open <b>Settings</b>, tap <b>Security and privacy</b>, and turn it back on.</p>
+        <p>Tap <b>Open</b> to play.</p>
+        <figure data-shot="installed"></figure>
+        <div id="updateHelp" hidden>
+          <p>See <b>Update needed</b>? Tap <b>Update</b>. Once the update finishes, open the game again.</p>
+          <figure data-shot="webview"></figure>
+        </div>
+        <details class="extra"><summary>App not installed?</summary><p>Open <b>Settings</b> and search for <b>Storage</b> to check for space. Then download the game again.</p><p>See a package conflict? <a href="https://billionaire-kart.okgodoit.com/support/">Contact us</a> before deleting the game.</p></details>
+      </section>
+      <div class="nav"><button id="backStep" hidden>Back</button><button class="forward" id="nextStep">Next · Permission →</button></div>
+    </div>
+  </details>
+</main>
+<footer><a href="../../tracks/">Tracks</a><a href="../../support/">Support</a><a href="../../privacy/">Privacy</a></footer>
+</body>
+</html>

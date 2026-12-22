@@ -71,10 +71,20 @@ class PhoneTest {
         assertEquals("it ended while the game was away", change(other = false), r.arrived(playing = false, call = false))
         // a call with the game holding the focus: two words for one thing, and one pause
         assertEquals(change(quiet = true), r.focusAway()); assertEquals(change(), r.call(true))
-        assertEquals("the end of the call counts for both", change(quiet = false), r.call(false)); assertEquals(change(), r.focusBack())
+        assertEquals("the end of the call counts for both", change(quiet = false), r.call(false)); assertEquals(change(), r.focusBack(inCall = false))
         assertEquals("the player starts music from the shade: no pause", change(other = true), r.focusTaken())
         assertEquals(change(quiet = true), r.unplugged()); assertEquals("and plays on", change(quiet = false), r.touched())
         assertEquals("opened during a call", change(other = false, quiet = true), r.arrived(playing = true, call = true))
+        assertEquals(change(), r.focusDelayed())
+        assertEquals("still waiting for Android", change(), r.call(false))
+        assertEquals(change(quiet = false), r.focusBack(inCall = false))
+        r.arrived(playing = false, call = true)
+        r.focusDelayed()
+        assertEquals("gain before hangup", change(), r.focusBack(inCall = true))
+        assertEquals(change(quiet = false), r.call(false))
+        r.arrived(playing = false, call = true)
+        r.focusDelayed()
+        assertEquals("no mode listener on older phones", change(quiet = false), r.focusBack(inCall = false))
     }
 
     private fun state(members: Int, phase: String = "lobby", joined: String? = null, public: Boolean = false, code: String = "BCDF") =

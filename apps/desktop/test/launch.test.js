@@ -63,7 +63,8 @@ test('no sandbox: one line that says what to do, never a start without it', { sk
   const refused = [1, 'unshare: write failed /proc/self/uid_map: Operation not permitted'];
   const r = start({ DISPLAY: ':0' }, { unshare: refused });
   assert.equal(r.code, 1); assert.deepEqual(r.args, []);
-  assert.match(r.err, /billionaire-kart\.okgodoit\.com/); assert.match(r.shown, /can’t start from this folder/);
+  assert.match(r.err, /https:\/\/billionaire-kart\.okgodoit\.com\/play/);
+  assert.match(r.shown, /can’t start from this folder/);
   assert.match(start({ LANG: 'en_US', LC_MESSAGES: 'zh_HK.UTF-8' }, { unshare: refused }).shown, /無法啟動/);
   assert.match(start({ LANG: 'zh_TW', LC_ALL: 'C' }, { unshare: refused }).shown, /can’t start from this folder/);
   assert.equal(start({ DISPLAY: ':0', BK_NO_DIALOG: '1' }, { unshare: refused }).shown, null);

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { RACERS, RACER_BY_ID } from '../src/content/racers.js';
 import { TRACK_BY_ID } from '../src/content/tracks.js';
 import { portraitClips } from '../src/ui/portrait-clips.js';
-import { questions, results } from './quiz-copy.mjs';
+import { driverRaceUrl, questions, results } from './quiz-copy.mjs';
 
 const root = new URL('../quiz/', import.meta.url);
 const origin = 'https://billionaire-kart.okgodoit.com/quiz/';
@@ -70,7 +70,7 @@ function outcome(result) {
   return `<main class="result">
 ${license(result)}
 <div class="actions">
-<a class="play" href="../../play?racer=${id}&amp;race=${track}">Race as ${name}</a>
+<a class="play" href="../../${esc(driverRaceUrl(result))}">Race as ${name}</a>
 <a class="again" href="../">Take the quiz</a>
 </div>
 <div class="pass"><button type="button" hidden>Share license</button><a href="poster.jpg" download="billionaire-kart-${id}.jpg">Save picture</a></div>

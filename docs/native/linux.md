@@ -1,23 +1,26 @@
 # The Linux app, and the Steam Deck
 
-Written on 16 December 2026. The app is the Electron one ([apps/desktop](../../apps/desktop/README.md)). Steam itself has its own page: [steam.md](steam.md).
+Updated on 21 December 2026. The app is the Electron one ([apps/desktop](../../apps/desktop/README.md)). Steam itself has its own page: [steam.md](steam.md).
 
 ## What there is
 
 | File | For | Made by |
 |---|---|---|
-| `billionaire-kart-linux-amd64.deb` (about 130 MB) | Ubuntu 22.04 and later, Debian 12 and later, Linux Mint, and their relatives | `scripts/package.mjs linux x64`, then `scripts/deb.mjs x64` (on Linux) |
-| `billionaire-kart-linux-x64.tar.gz` (about 150 MB) | Steam Deck and every other Linux | The folder from `scripts/package.mjs linux x64`, packed |
+| `billionaire-kart-linux-amd64.deb` (about 130 MB) | Compatible x86-64 Debian and Ubuntu systems | `scripts/package.mjs linux x64`, then `scripts/deb.mjs x64` (on Linux) |
+| `billionaire-kart-linux-x64.tar.gz` (about 150 MB) | Compatible x86-64 Linux desktops | The folder from `scripts/package.mjs linux x64`, packed |
 
-The same two exist for `arm64`.
+ARM64 uses `billionaire-kart-linux-arm64.deb` and `billionaire-kart-linux-arm64.tar.gz`. See [Linux delivery](linux-channels.md) for installation, trust, and updates.
 
 - **The .deb** puts the game in `/opt/billionaire-kart`, in the menus with five ways to play on a right-click, and installs an AppArmor
   profile. Without the profile Ubuntu 23.10 and later do not let Chromium start its sandbox, and the app never starts without it.
-- **The folder** runs from anywhere. It puts itself in the menus the first time it runs, unless the .deb is installed. On Ubuntu it cannot
-  start, and says where to get the installer.
-- **No AppImage:** it meets the same block on Ubuntu, and cannot bring a profile. **No Flatpak:** Flathub takes no submissions made with AI.
+- **The folder** adds itself to the menu on first launch unless the .deb is installed. On a system that restricts user namespaces, including Ubuntu with its default AppArmor restriction, it can refuse startup and point to browser play. Keep those protections in place.
+- AppImage and Flatpak are unavailable.
 
-## How it starts
+## Snap Store
+
+The [strict Snap](snap.md) packages a separate, fixed copy of the game on amd64 and arm64. The **snap** choice in the Apps workflow builds, reviews, and runs both architectures. Snapd owns the desktop launcher and all updates for this package.
+
+## How the .deb and folder start
 
 `billionaire-kart` is a small script (`linux/launch.sh`), and the program beside it is `billionaire-kart.bin`. The script
 
@@ -30,8 +33,9 @@ controller hints, on a Legion Go as on a Deck. Everything else is a normal windo
 
 ## What is proven, and how
 
-The job "Desktop (Linux)" of the Apps workflow runs `linux/check.sh` on Ubuntu 26.04, and the release workflow runs it on 24.04. Each start is
-the app's self-test, with the sandbox on:
+The automatic workflow builds and tests the installed game on native x86-64 and ARM64 Ubuntu runners with the host settings intact. It checks for a clean refusal of the plain folder where Ubuntu restricts namespaces. Its launch checks use software rendering.
+
+The separate [manual Apps run](https://github.com/OkGoDoIt/Billionaire-Kart/actions/runs/50872145347) at `ab886308` retained smoke evidence. Its older test harness changes the runner's namespace policy for folder tests, so those results cannot establish compatibility with a restricted host. It covered
 
 1. the .deb, installed with `apt`, under Ubuntu's own block, and its removal
 2. the folder where nothing blocks it, and its message where something does
@@ -40,16 +44,9 @@ the app's self-test, with the sandbox on:
 Not proven, because it needs the real thing: gaming mode itself, controllers through Steam Input, sound, sleep and wake, and
 a real graphics card. That is the afternoon with a Deck, below.
 
-## Releasing
+## Releasing standalone Linux
 
-1. Raise `version` in `apps/desktop/package.json`, commit, and merge to `main`.
-2. Run **Desktop release** by hand in Actions with the matching tag, such as `desktop-v1.0.1`. The workflow builds, checks, and makes
-   a **draft** release. Nobody but the owner sees it.
-3. Owner: open the draft on GitHub, try the files, and press **Publish release**.
-4. Take `linux.json` from the release, commit it as `download/linux.json`, and deploy. From then on, apps from an earlier release show
-   **New version** in Options. Never do this before step 3: the file names an address that does not answer until then.
-5. The first time only: in `src/site/stores.js`, set the two addresses of the `linux` line, which are written above it. The website's
-   first button on a Linux computer is then **Download for Linux**. They stay the same for every later release.
+The [automatic Linux workflow](../../.github/workflows/linux-apt.yml) follows the successful main website deployment and builds both CPU variants. It publishes a Linux-only GitHub release and updates the [APT repository and Linux feed](../../ops/linux-apt/README.md). Do not start the joint manual Desktop release or commit a separate feed for this route. The Steam release process is independent.
 
 ## An afternoon with a Deck
 

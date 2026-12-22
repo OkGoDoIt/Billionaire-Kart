@@ -13,8 +13,9 @@ import { ballroomRoofLetters, fewDraws } from '../../src/models/props-capitol-hi
 
 const ink = [], requests = [];
 const ctx = {
+  direction: 'ltr',
   measureText(text) { return { width: [...text].length * parseFloat(this.font) }; },
-  fillText(text) { ink.push({ text, width: this.measureText(text).width }); },
+  fillText(text) { ink.push({ text, width: this.measureText(text).width, direction: this.direction, align: this.textAlign }); },
   fillRect() {}, strokeRect() {}, strokeText() {}, createLinearGradient() { return { addColorStop() {} }; },
   drawImage() {}, setTransform() {}, scale() {}, translate() {},
 };
@@ -59,9 +60,25 @@ sky.setPanorama(town);
 assert.equal(sky.uniforms.uPanoOn.value, 4);
 sky.setPanorama(skylineTexture(panorama(), 'assets/backdrops/international-waters.webp'));
 assert.equal(sky.uniforms.uPanoOn.value, 1);
+await loadLanguage('ar', { request: async () => Response.json({
+  DUSTY: 'غبار', BALLROOM: 'قاعة الرقص', 'DJ SERIES B': 'دي جي جولة التمويل B', 'LAKE {percent}%': 'البحيرة {percent}٪',
+}) });
+// Isolated textures default to LTR even when the page is RTL. Mixed-script
+// labels need an RTL paragraph without moving the cell or the next counter.
+fitText(ctx, 'DJ SERIES B', 200, 70, 400, 120, 30, 'sans-serif');
+assert.equal(ink.at(-1).direction, 'rtl');
+assert.equal(ctx.direction, 'ltr');
+for (const [align, physical] of Object.entries({ start: 'left', end: 'right', left: 'left', right: 'right', center: 'center' })) {
+  ctx.textAlign = align;
+  paintLabel(ctx, 'LAKE {percent}%', 0, 45, 120, { percent: 2 });
+  assert.equal(ink.at(-1).text, 'البحيرة 2٪');
+  assert.equal(ink.at(-1).direction, 'rtl');
+  assert.equal(ink.at(-1).align, physical);
+  assert.equal(ctx.direction, 'ltr');
+  assert.equal(ctx.textAlign, align);
+}
 // Sculpted English letters have no font fallback. Shape a complete translation
 // on their original supports, even for a script whose letters have to join.
-await loadLanguage('ar', { request: async () => Response.json({ DUSTY: 'غبار', BALLROOM: 'قاعة الرقص' }) });
 ink.length = 0;
 const neon = neonWord(), roof = fewDraws(ballroomRoofLetters());
 assert.deepEqual(ink.map(line => line.text), ['غبار', 'قاعة الرقص']);

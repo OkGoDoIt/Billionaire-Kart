@@ -56,7 +56,7 @@ function androidSteps(tab, unit) {
     ? line('Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.', device)
     : line('Turn your {device} sideways. Drive as usual.', device);
   if (tab === 'help') return ['TV help',
-    line('No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.', { cast, settings: bold(locale === 'en' ? 'Settings' : t('Settings on Android')), ...device }),
+    line('No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.', { cast, settings: bold(locale === 'en' ? 'Settings' : t('Settings on this device')), ...device }),
     line('No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.', { home: bold('Google Home'), castScreen: bold('Cast my screen') }),
     line('TV a beat behind? Watch your own screen while mirroring, try {gaming} on the TV, or use HDMI.', { gaming: bold('Game Mode') }),
     disconnect()];

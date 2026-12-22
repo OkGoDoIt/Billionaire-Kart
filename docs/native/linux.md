@@ -18,7 +18,7 @@ ARM64 uses `billionaire-kart-linux-arm64.deb` and `billionaire-kart-linux-arm64.
 
 ## Snap Store
 
-The [strict Snap](snap.md) packages a separate, fixed copy of the game on amd64 and arm64. After a successful main deployment, the Snap Store workflow builds, checks, and uploads both architectures for review. The publisher controls releases. The **snap** choice in Apps runs only the builds and tests. Snapd owns the desktop launcher and all updates for this package.
+The [strict Snap](snap.md) packages a separate, fixed copy of the game on amd64 and arm64. After a successful main deployment, the Snap Store workflow builds and checks both architectures, uploads them for review, and releases the pair to latest/stable. The **snap** choice in Apps runs only the builds and tests. Snapd owns the desktop launcher and all updates for this package.
 
 ## How the .deb and folder start
 
@@ -46,7 +46,7 @@ a real graphics card. That is the afternoon with a Deck, below.
 
 ## Releasing standalone Linux
 
-The [automatic Linux workflow](../../.github/workflows/linux-apt.yml) follows the successful main website deployment and builds both CPU variants. It publishes a Linux-only GitHub release and updates the [APT repository and Linux feed](../../ops/linux-apt/README.md). Do not start the joint manual Desktop release or commit a separate feed for this route. The Steam release process is independent.
+The [automatic Linux workflow](../../.github/workflows/linux-apt.yml) follows the successful main website deployment and builds both CPU variants. It publishes a Linux-only GitHub release and updates the [APT repository and Linux feed](../../ops/linux-apt/README.md). Do not start the joint manual Desktop release or commit a separate feed for this route. The [Snap](snap.md#how-an-update-goes-out) follows the same deployment through its own workflow. The Steam release process is independent.
 
 ## An afternoon with a Deck
 

@@ -10,7 +10,8 @@
    With --live-server the site will change without the service. Compare clients to the running server instead.
 
    A build that does not come out with the race version the list names would be of no use to the store build, so it stops the
-   deploy. Other uses:
+   deploy. Snaps are not on the list: every deploy releases one, and tools/snap-versions.mjs finds the ones that people have.
+   One that cannot be kept is a warning, because its next version comes out of this very deploy. Other uses:
 
      node tools/keep-versions.mjs --add <store> <app version> [<commit>]     puts a store build on the list: do this when it
                                                                              goes to review, and deploy before it is released
@@ -23,6 +24,7 @@ import { existsSync, linkSync, copyFileSync, mkdirSync, mkdtempSync, readFileSyn
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { raceFingerprint } from '../src/core/version.js';
+import { snapVersions, warn } from './snap-versions.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -218,18 +220,34 @@ async function main(args) {
       server = res.ok && await res.json();
       if (!server?.ok) throw new Error('Cannot confirm the running server is healthy');
     } else server = git('show', refs[0] + ':server/src/BillionaireKart.Server/Rooms/Model.cs');
-    checkProtocols(entries, server, git('rev-parse', refs[0]));
-    if (!entries.length) return;
-    await checkControllers(entries, refs[0]);
-    const kept = new Map(entries.map(e => [e.race, e]));
-    for (const e of kept.values()) {
-      const t0 = Date.now(), built = build(e.commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim(), name = `${e.store} ${e.version} (${e.commit.slice(0, 7)})`;
-      if (race !== e.race) throw new Error(`${name} now builds as race version ${race}, but the app in the store has ${e.race}: nobody could race with it`);
-      const done = site && keep(site, built);
+    const head = git('rev-parse', refs[0]);
+    checkProtocols(entries, server, head);
+    if (entries.length) await checkControllers(entries, refs[0]);
+    const named = e => `${e.store} ${e.version} (${e.commit.slice(0, 7)})`, have = new Set();
+    const take = e => {
+      const t0 = Date.now(), built = build(e.commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim(), name = named(e);
+      if (e.race && race !== e.race) throw new Error(`${name} now builds as race version ${race}, but the app in the store has ${e.race}: nobody could race with it`);
+      const done = site && !have.has(race) && keep(site, built);
       const rules = done?.rules ?? raceRules(built, race);
+      have.add(race);
       // Each archive includes every screenshot and language pack. Only the files in site/v are needed now.
       rmSync(join(scratch, e.commit), { recursive: true, force: true });
       console.log(`keep-versions: ${name}, race version ${race}, rules ${rules}${done ? `, at /v/${race}/: ${done.files} files, ${done.linked} of them shared, ${(done.bytes / 1048576).toFixed(1)} MB more` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
+    };
+    for (const e of new Map(entries.map(e => [e.race, e])).values()) take(e);
+    // The Snaps last: the list has to hold whatever happens here.
+    const own = site && existsSync(join(site, 'race.txt')) ? readFileSync(join(site, 'race.txt'), 'utf8').trim() : undefined;
+    if (own) have.add(own);
+    for (const e of site ? await snapVersions(entries, own) : []) {
+      try {
+        checkProtocols([e], server, head);
+        await checkControllers([e], refs[0]);
+        take(e);
+      } catch (why) {
+        // Half a copy, which has no race.txt yet, would fail the check of the live site.
+        for (const v of existsSync(join(site, 'v')) ? readdirSync(join(site, 'v')) : []) if (!existsSync(join(site, 'v', v, 'race.txt'))) rmSync(join(site, 'v', v), { recursive: true, force: true });
+        warn(`${named(e)} is not kept, so its players cannot race online until their next update: ${why.message}`);
+      }
     }
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 }

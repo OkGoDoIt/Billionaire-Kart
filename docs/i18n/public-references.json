@@ -774,6 +774,9 @@
   "Auditor’s disclosure · I’m his cousin.": [
     "tracks/crypto-cove/index.html"
   ],
+  "Automatic updates": [
+    "download/linux/index.html"
+  ],
   "Autopilot at ludicrous speed, flattening anyone in the way. Too big to fail.": [
     "support/index.html"
   ],
@@ -3168,8 +3171,7 @@
     "download/mac/index.html",
     "download/steam/index.html",
     "download/tv/index.html",
-    "download/windows/index.html",
-    "download/linux/install.js"
+    "download/windows/index.html"
   ],
   "Install Billionaire Kart": [
     "download/android/guide.js"
@@ -3179,6 +3181,9 @@
   ],
   "Install and open": [
     "download/android/index.html"
+  ],
+  "Install from the Snap Store": [
+    "download/linux/index.html"
   ],
   "Install in Desktop Mode": [
     "download/steam/index.html"
@@ -3200,6 +3205,9 @@
   ],
   "Install on {device}": [
     "src/site/home.js"
+  ],
+  "Install the game from its store page.": [
+    "download/linux/index.html"
   ],
   "Install the web app": [
     "home.html",
@@ -4386,6 +4394,9 @@
   ],
   "Open {b1}Start{end1} and choose {b2}Billionaire Kart{end2}.": [
     "download/windows/index.html"
+  ],
+  "Or run this in Terminal.": [
+    "download/linux/index.html"
   ],
   "Other / not sure": [
     "download/android/guide.js"
@@ -6603,9 +6614,6 @@
   "The whole market just shrank. You sold yesterday.": [
     "home.html"
   ],
-  "The {strong1}Linux download{end1} is coming soon.": [
-    "download/linux/index.html"
-  ],
   "They’re still talking, so on the final lap you can drive across what used to be a lake.": [
     "quiz/jensen/index.html"
   ],
@@ -6714,6 +6722,9 @@
   ],
   "To keep the cars together, we’re attaching the front of each one to the back of the next.": [
     "tracks/boring-tunnel/index.html"
+  ],
+  "To play with a controller, run this in Terminal.": [
+    "download/linux/index.html"
   ],
   "Too Big to Fail": [
     "src/content/valuation.js"

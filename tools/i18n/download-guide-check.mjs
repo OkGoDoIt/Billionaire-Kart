@@ -250,6 +250,20 @@ if (site) {
           await click('#motion');
         }
         await click(({ios:'#webApp',mac:'#web',windows:'#win-web'})[name] || '#primary');
+        if (name === 'linux') {
+          // The direct release feed is empty here. The Store and web app are independent.
+          assert.equal(await page.innerText('[data-route="snap"] small'), pack['Automatic updates']);
+          assert.equal(await page.locator('#options .method:visible').count(), 2);
+          await check('install options');
+          await click('[data-route="snap"]');
+          assert.equal(await page.getAttribute('#instructions .stepLink', 'href'), 'https://snapcraft.io/billionaire-kart');
+          // A strict Snap reads gamepads only after the second command.
+          assert.deepEqual(await page.locator('#instructions code').allInnerTexts(),
+            ['sudo snap install billionaire-kart', 'sudo snap connect billionaire-kart:joystick']);
+          await check('snap');
+          await click('#previous');
+          await click('[data-route="web"]');
+        }
         if (name === 'android') {
           // The language can come from this link, independently of the
           // browser and model. Never substitute an unrelated Android version.

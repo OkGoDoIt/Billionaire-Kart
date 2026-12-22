@@ -1,6 +1,6 @@
 # Linux delivery for #439
 
-The [Linux page](https://billionaire-kart.okgodoit.com/download/linux/) offers browser play and the web app. Its native choices appear once the [release feed](https://billionaire-kart.okgodoit.com/download/linux.json) names a public GitHub release.
+The [Linux page](https://billionaire-kart.okgodoit.com/download/linux/) offers browser play, the [Snap Store](https://snapcraft.io/billionaire-kart), and the web app. Its Debian and folder choices appear once the [release feed](https://billionaire-kart.okgodoit.com/download/linux.json) names a public GitHub release.
 
 ## Verify the signed checksums
 
@@ -39,14 +39,14 @@ The [installer](../../download/linux/install.sh) pins the SHA-256 of the entire 
 
 ## Snap Store
 
-Roger owns the publisher account, agreements, name, store review, interface requests, and releases. The store provides [signed revision assertions](https://documentation.ubuntu.com/core/reference/assertions/snap-revision/). A reserved name or publisher account alone proves neither an approved revision nor sandbox compatibility.
+The Snap is public on latest/stable for amd64 and arm64. Each successful main website deployment [releases its own pair](snap.md#how-an-update-goes-out) after the Store's review. Roger owns the publisher account, agreements, name, interface requests, and [the login that GitHub releases with](snap.md#authorize-uploads-and-releases). The store provides [signed revision assertions](https://documentation.ubuntu.com/core/reference/assertions/snap-revision/).
 
 The [dedicated Snap build](snap.md) uses strict confinement and the ordinary [browser-support plug](https://snapcraft.io/docs/reference/interfaces/browser-support-interface/). Only this package disables Chromium’s process sandbox. It runs the game code shipped in the revision, restricts scripts to the bundle, and leaves updates to snapd. Debian, standalone, and Steam builds keep their Chromium sandbox.
 
-Snap progress is separate from Debian and standalone progress. Test the signed Store revision, a hardware GPU, physical controllers, audio, QR scanning, and a saved cup across a Store refresh before advertising it.
+Snap progress is separate from Debian and standalone progress. A hardware GPU, physical controllers, audio, QR scanning, and a saved cup across a Store refresh have not been tested on real hardware.
 
 ## Updates and the website
 
 The same production Debian packages are available both directly and via signed APT. When the installed game detects the dedicated APT source, it leaves app upgrades to APT. A standalone installation or extracted folder shows a newer build in Options and links to the Linux guide. A withdrawal clears the offer. Offline checks preserve the previous valid offer, and the game retains its bundled offline copy.
 
-The Linux feed names the amd64 Debian asset for compatibility with existing clients. Linux only uses it for a notification. The guide selects the actual file by processor and install route. The feed and APT archive move together after both architectures have passed and all GitHub release assets have been checked. Snap remains separate and unavailable.
+The Linux feed names the amd64 Debian asset for compatibility with existing clients. Linux only uses it for a notification. The guide selects the actual file by processor and install route. The feed and APT archive move together after both architectures have passed and all GitHub release assets have been checked. The Snap has its own workflow and updates through snapd, so it neither uses this feed nor waits for it.

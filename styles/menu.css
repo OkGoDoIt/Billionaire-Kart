@@ -783,7 +783,7 @@ dialog.key-prompt {
 .menu-layer .focus:is(.card,.chip,.opt,.btn,.back,.item-tile,.pad-row,.seg-btn,.opt-ctl button) {
   outline: var(--ring) solid white; outline-offset: var(--ring); transform: none;
 }
-.menu-layer.tapping .focus:is(.card,.chip,.opt,.btn,.back,.item-tile,.pad-row,.seg-btn,.opt-ctl button,.ol-key) { outline: none; transform: none; }
+.menu-layer.tapping .focus:is(.card,.chip,.opt,.btn,.back,.item-tile,.pad-row,.seg-btn,.opt-ctl button,.ol-key,.language-shortcut,.game-center) { outline: none; transform: none; }
 .menu-screen :is(.chip,.btn,.card,.opt,.item-tile,.back):active:not(:disabled) { transform: translateY(2px); filter: brightness(.95); }
 .section-title {
   display: flex; align-items: center; gap: .46em; font-size: max(18px, var(--u) * 2.65);

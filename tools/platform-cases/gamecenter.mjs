@@ -251,6 +251,21 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     await clean(c, 'Game Center button');
   }
   {
+    const c = await open({ phone: true, shell: { mode: 'bundled', caps: DASH, replies: IN } }), { page } = c;
+    await toMain(page);
+    const ring = () => page.evaluate(() => getComputedStyle(document.querySelector('.game-center')).outlineStyle);
+    await page.locator('.game-center').tap(); await wait(page, 100);
+    const tapped = await ring();
+    await page.evaluate(() => { const m = BK.app.menus; m.handle('down', 'pad0'); m.handle('up', 'pad0'); m.focus(document.querySelector('.game-center')); });
+    ok(tapped === 'none' && await ring() === 'solid', `Game Center button: no ring stays after a tap, and a controller shows one: ${tapped}, ${await ring()}`);
+    await page.evaluate(() => { const m = BK.app.menus; m.reset('title'); m.focus(document.querySelector('.game-center')); window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: false } }); });
+    await wait(page, 100);
+    await page.evaluate(() => BK.app.menus.handle('confirm', 'pad0'));
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 5000 }).catch(() => {});
+    ok(await page.evaluate(() => BK.app.menus.screen.spec.name) === 'main', 'Game Center button: confirm still starts the game after a sign-out with the button chosen');
+    await clean(c, 'Game Center button by touch');
+  }
+  {
     const c = await open({ shell: { mode: 'bundled', caps: CAPS, replies: IN } });
     await toMain(c.page);
     ok(!await c.page.locator('.game-center').count(), 'an app that draws its own Game Center badge gets no second one');

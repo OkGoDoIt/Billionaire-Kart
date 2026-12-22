@@ -1150,7 +1150,7 @@ W = Windows, M = macOS, L = Linux, D = Steam Deck.
 | Android WebView version gate (≥ 111) | A T | Now | Below it the CSS/JS breaks. |
 | Android TV launcher, banner, no-touch manifest | T | Now | Same APK; emulator image present. |
 | Analytics app dimension + UA token | all | Now | Owner can see app play. |
-| Game Center: auth, access point, achievements, Time Trial boards | i P | Now (owner signs in to verify; ASC record to ship) | Owner has the team; local config testable. |
+| Game Center: auth, dashboard button, achievements, Time Trial boards | i P | Now (owner signs in to verify; ASC record to ship) | Owner has the team; local config testable. |
 | Achievements/leaderboards web logic | all | Now | One table, every service. |
 | Play on TV (external display scene) | i P | Now·HW | Only Apple TV route; Simulator external display; AirPlay latency on device. |
 | tvOS probe (1 hour) | tvOS sim, owner's Apple TV | Now | Decides whether a sideload target is worth it. |
@@ -1554,7 +1554,7 @@ Package scopes:
   iPad` against localhost:5210, the bundle (`-BKForceBundled`), and probe.html.
 - **A2:** Core Haptics engine and effect table, GCController slot table, `pads.changed`, rumble engines, Game Mode
   keys; plumbing verified by logs in Simulator with a Mac-connected pad; feel on device later.
-- **A3:** GameKit config for 7.4 and 13 boards, auth, access point by `app.state`, unlock/submit/show; verified with a
+- **A3:** GameKit config for 7.4 and 13 boards, auth, unlock/submit/show; verified with a
   fake services path and by the owner signing in.
 - **A4:** scene accessory + pre-27 path, web view move, phone screen, `display.*`; verified with Simulator external
   display.

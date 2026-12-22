@@ -603,7 +603,7 @@ export class Menus {
     // in a phone browser the get-the-app sheet comes first; its "Play in Safari" is this same first tap
     return {
       onClose: autoInstall({ room: roomNow() || null, onPlay: go, openLanguage }),
-      el, onAction: a => { if (a === 'confirm' && this.focusEl && (this.focusEl === language || this.focusEl === gameCenter)) this.focusEl.click(); else if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); },
+      el, onAction: a => { if (a === 'confirm' && this.focusEl?.offsetParent && (this.focusEl === language || this.focusEl === gameCenter)) this.focusEl.click(); else if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); },
       pass: on => {
         if (on && !roomNow() && !cid) this._enterMain(document.getElementById('boot'));
         else label();

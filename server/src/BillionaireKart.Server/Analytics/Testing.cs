@@ -10,8 +10,9 @@ namespace BillionaireKart.Server.Analytics;
 /// </summary>
 public static partial class Testing
 {
-    /// <summary>Crawlers, headless browsers, and the browser pane inside the Claude desktop app, where the game is built ("Claude/19.9").</summary>
-    [GeneratedRegex(@"bot|crawl|spider|headless|lighthouse|preview|facebookexternalhit|playwright|puppeteer|\bClaude/\d", RegexOptions.IgnoreCase)]
+    /// <summary>Crawlers, page fetchers ("compatible; Shap-User/0.1.0": no browser has said that word since Internet Explorer), headless
+    /// browsers, and the browser pane inside the Claude desktop app, where the game is built ("Claude/19.9").</summary>
+    [GeneratedRegex(@"bot|\bcompatible;|crawl|spider|headless|lighthouse|preview|facebookexternalhit|playwright|puppeteer|\bClaude/\d", RegexOptions.IgnoreCase)]
     private static partial Regex Machine();
 
     /// <param name="visit">What the game said of the visit.</param>

@@ -20,6 +20,7 @@ export const QUALITY = {
 };
 
 const STEP_BYTES = 4 * 1024 * 1024, STEP_MESHES = 48;   // warmScene(): one large mesh can exceed the byte budget
+const FEW_SHADERS = 4;   // warmScene() behind a menu: this many of the demo's may be unfinished at a time
 const STEP_PIXELS = 1024 * 1024;   // sendTextures(): how much goes to the graphics card between two pauses
 /** Let the browser finish what it has on hand, and take back what is no longer used. */
 export const breath = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -476,8 +477,9 @@ export class Gfx {
 
   /** On the title, race load and recovery paths, let the driver finish linking before drawing. Then send
       the meshes in groups. A single offscreen pixel still used to upload the whole track (about 80 MB on
-      Capitol Hill) and wait on all its shaders in one task. Never leave temporary scene changes across a yield. */
-  async warmScene(root, gone) {
+      Capitol Hill) and wait on all its shaders in one task. Never leave temporary scene changes across a yield.
+      `live`: a menu is in front of it, so a tap may need the graphics card at any moment. */
+  async warmScene(root, gone, live = false) {
     const r = this.renderer;
     if (!this.views.length || gone()) return;
     const parallel = r.extensions.has('KHR_parallel_shader_compile');
@@ -501,13 +503,19 @@ export class Gfx {
     // never tries to upload an entire track itself. Keep submitting groups even on a cold cache.
     const compile = async () => {
       if (!parallel) return;
-      const pending = [];
-      for (const batch of batches) {
+      const pending = [], { programs } = r.info;
+      let since = performance.now();
+      // A phone finishes shaders in the order they were sent, and the first question about a new one waits for all of
+      // those: with the whole demo sent at once, a tap that opened the racers stood still for up to nine seconds.
+      for (const batch of live ? meshes.map(m => [m]) : batches) {
         if (gone()) return;
-        const group = new THREE.Group();
+        const group = new THREE.Group(), had = programs.length;
         group.children = batch;   // use this batch with the scene's lights without reparenting the meshes
-        pending.push(this.ready(group));
-        await breath();
+        const ready = this.ready(group);
+        if (!live) { pending.push(ready); await breath(); continue; }
+        for (let n = programs.length; n > had; n--) pending.push(ready);
+        while (pending.length > FEW_SHADERS && !gone()) { await pending.shift(); since = performance.now(); }
+        if (performance.now() - since > 8) { await breath(); since = performance.now(); }
       }
       await Promise.all(pending);
     };

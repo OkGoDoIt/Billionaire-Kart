@@ -18,7 +18,7 @@ A visit keeps a short trail on the device. It records the last 30 steps and rela
 
 A page ending normally removes its trail. The next launch checks for abandoned trails and uses browser locks to avoid reporting another open tab. A native process failure is **certain** when the app observed it. A rapid return in the same tab, an app ending in use, or losing the page during a race build is **likely**. Other visible pages that disappear are **possible** and counted separately. A hidden page can end normally while its device reclaims memory. A missing trail alone never proves a crash.
 
-If the high-performance GPU is unavailable, the game tries the default GPU on the same canvas. If neither supplies WebGL 2, the browser reports a single failed start on that visit. The player can retry. A missing script still has its own fallback report even if the tracker cannot start.
+If the high-performance GPU is unavailable, the game tries the default GPU on the same canvas. If neither supplies WebGL 2, the browser reports a single failed start on that visit. The player can retry. A missing script still has its own fallback report even if the tracker cannot start. A film counts as missing only if the page is still open a second later, since WebKit also fails one that is arriving as the page is left.
 
 A page can become visible before the browser delivers its resume event. The freeze timer and active time exclude that interval, including any overdue timer fired before the event.
 

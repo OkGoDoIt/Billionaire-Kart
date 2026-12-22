@@ -214,6 +214,7 @@ public sealed class SamePersonTests(TestApp app)
         Assert.False(Testing.Is(renderer.RootElement, Chrome, "Another network"));
         using var ordinary = JsonDocument.Parse("{}");
         Assert.False(Testing.Is(ordinary.RootElement, Chrome, "Internet Archive"));
+        Assert.True(Testing.Is(ordinary.RootElement, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; Shap-User/0.1.0", null));   // a page fetcher that names itself, and has no graphics to play on
 
         var admin = await app.Admin;
         async Task Mark(Guid who, bool on)

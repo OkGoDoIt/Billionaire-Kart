@@ -62,3 +62,16 @@ Regression coverage includes a stalled disk queue and a reload racing a deferred
 On December 18 the production reports included a 1,018 ms native hang on build 2250. Rebuilding the Store archives for 1994 and 2250 and resolving the app offsets against each matching source build pointed to the same background path in both samples. The WebKit scheme handler was resolving a local resource inside `fileURL(for:)`. These are reconstructed symbols. The sampled branch of an aggregated tree cannot establish why the main thread waited.
 
 The handler now appends one checked relative file path and reads the body directly. Only a range request needs a separate size lookup. In a local optimized Swift harness, each handler returned the expected bytes and lengths for all 648 files in the reconstructed 2250 manifest. Six warm measurements each averaged four serial passes. Median path resolution for the full set took 8.81 ms before and 1.63 ms after. Serving its 323 HTML, CSS, and JS files took 24.35 ms before and 9.11 ms after. These are Mac file operations. Check future device hang reports independently.
+
+### A tap behind the demo, and frames that stopped after a return (#630)
+
+An iPhone 11 on builds with the frame history waited 9,526 and 6,493 ms for the racer picker to open, both times while the demo was at its shaders. WebKit's graphics process works through what it is sent in order, and the first `getProgramInfoLog` of a new program waits for all of it. `warmScene()` sent the demo's 50 programs within 100 ms, 29 of them in its first group. Behind a menu it now keeps four unfinished, plus those of the mesh sent last. A race still sends everything at once under the wipe.
+
+| Racers opened during the demo's shaders, nothing cached | Before | After |
+| --- | ---: | ---: |
+| iPhone app, iOS 27.0 Simulator, 700 ms in, three launches each | 10,543–11,660 ms | 100–114 ms |
+| Mac WebKit, 60 and 300 ms in, ten loads each | 310–3,481 ms | 22–127 ms |
+
+Left alone, the first demo in Mac WebKit was ready after 3.1 to 5.5 s, 3.1 in three of five loads, against 1.9–2.0 s before. With cached programs both took 0.7–0.9 s. In the simulator the picker's own first frames still left a gap of 1.9–2.5 s with nothing cached. The Mac was shared, so compare the columns and not the exact times. Run `node tools/platform-check.mjs --only title` for the regression test.
+
+An iPhone 17 on build 2431 is a different case and is not explained. It came back after 23 seconds, drew two frames, and then none for at least 5.9 seconds, with its timers on time. The shader step took 1.3 s, so its programs were cached, and it was over 4.7 seconds before the report. The page's loop had not died: a later stretch of 7.7 seconds raised no second alert, and no script error was recorded. On the iOS 27.0 Simulator 38 trips to Settings and back did not stop the frames. They covered cold and cached programs, leaving at launch and just before the shader step, and suspending the page and graphics processes and resuming them together or 1.5 seconds apart. The longest gap was 0.8 s. To settle it, capture a sysdiagnose from the phone within minutes of the frozen picture, or have the app note at the stall whether its own display link still ticks and whether the web view is in the window.

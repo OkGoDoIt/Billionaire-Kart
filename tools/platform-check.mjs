@@ -270,6 +270,31 @@ async function titleCases() {
     ok(await page.evaluate(() => !BK.app.session && BK.app.menus.screen.spec.name === 'racers' && !BK.gfx.cover), 'leaving the menu cancels the unfinished demo');
     await clean(c, platform + ' cold title');
   }
+  // A phone finishes shaders in the order they were sent, and the first question about a new one waits for all of those.
+  // Model it, and count how many of the demo's are ahead of a tap on the menu: they held one up for nine seconds.
+  {
+    const c = await open({ shell: { mode: 'bundled', platform: 'ios' }, phone: true, passes: true, init: () => {
+      sessionStorage.setItem('bk-next-track', 'singularity-speedway');
+      const G = WebGL2RenderingContext.prototype, link = G.linkProgram, ask = G.getProgramParameter, due = new Map(), DONE = 0x91B1;   // (COMPLETION_STATUS_KHR)
+      let free = 0;
+      const S = window.__shaders = { sent: 0, most: 0, ahead: () => [...due.values()].filter(t => t > performance.now()).length };
+      G.linkProgram = function (p) { free = Math.max(free, performance.now()) + 40; due.set(p, free); if (S.warming) { S.sent++; S.most = Math.max(S.most, S.ahead()); } return link.call(this, p); };
+      G.getProgramParameter = function (p, what) { return what === DONE && performance.now() < due.get(p) ? false : ask.call(this, p, what); };
+      Object.defineProperty(window, 'BK', { configurable: true, set(value) {
+        Object.defineProperty(window, 'BK', { configurable: true, writable: true, value });
+        const warm = value.gfx.warmScene.bind(value.gfx);
+        value.gfx.warmScene = async (...args) => { S.warming = true; try { await warm(...args); } finally { S.warming = false; } };
+      } });
+    } });
+    const { page } = c;
+    await page.waitForFunction(() => __shaders.sent >= 8 && BK.app.menus.screen?.spec.name === 'main', null, { polling: 5, timeout: 60000 });
+    const ahead = await page.evaluate(() => { const n = __shaders.ahead(); [...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Time Trial')).click(); return n; });
+    await page.waitForFunction(() => BK.app.showroom);
+    const { most, sent } = await page.evaluate(() => __shaders);
+    // four, and those of the one mesh that was sent last
+    ok(ahead <= 8 && most <= 8, `a tap on the menu waits for a few of the demo's shaders, never all of them: ${ahead} ahead of it, ${most} at most, ${sent} sent`);
+    await clean(c, 'menu over a cold demo');
+  }
   // Stop a real Bliss Hills build after it has registered the sky restore hook,
   // before it has made any karts. The menu and the native lifecycle stay live.
   {

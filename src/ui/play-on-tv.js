@@ -24,6 +24,8 @@ const line = (source, controls) => t(source).split(/(\{\w+\})/).map(part =>
 function steps(tab, device, app) {
   const mac = device === 'Mac', phone = device === 'iPhone', pad = device === 'iPad';
   const unit = mac ? t('Mac') : phone ? t('iPhone') : pad ? t('iPad') : t('device');
+  const automatic = P.has('display.automatic');
+  const controller = () => line('The game moves to the TV automatically. Your {device} becomes the controller.', { device: unit });
   const disconnect = () => line('To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.',
     { center: bold('Control Center'), mirror: mirror(), stop: bold(mac ? 'Stop' : 'Stop Mirroring') });
   if (tab === 'help' && !device) return ['TV help',
@@ -35,7 +37,7 @@ function steps(tab, device, app) {
     P.has('display.controller') && (P.display.using === 'device' || P.display.handset) &&
       line('Using this {device} as a controller? Use the arrows and {ok} to choose a race.', { device: unit, ok: bold('OK') }),
     P.display.handset && line('Slide to steer. Hold {go} to drive, pull down to brake, and tap your item to use it.', { go: bold('GO') }),
-    P.display.using === 'external' && line('Want the game back on your {device}? Tap {play}. Your TV may still show your screen.', { device: unit, play: bold('Play here') }),
+    P.display.using === 'external' && line('Want the game back on your {device}? Tap {play}. Your TV may still show your screen.', { device: unit, play: bold(automatic ? 'Mirror' : 'Play here') }),
     !P.display.handset && line('TV a beat behind? Try {gaming} on your TV or connect with HDMI.', { gaming: bold('Game Mode') }),
     disconnect()];
   if (tab === 'help') return ['TV help',
@@ -57,16 +59,18 @@ function steps(tab, device, app) {
     line('Connect your {device} directly to the {tv} with an HDMI cable. You may need a video adapter.', { device: unit, tv: bold('TV') }),
     line('On the TV remote, press {input} or {source}. Choose the HDMI port you plugged into.', { input: bold('Input'), source: bold('Source') }),
     mac ? ['If you see an empty desktop, drag the game window onto the TV. Click the game and drive with your keys or a controller.']
+      : automatic ? controller()
       : pad ? line('Seeing a second desktop? Open the game’s window menu and choose {move} to play there with a gamepad.', { move: bold('Move to Display') })
       : ['If the game appears on both screens, play as usual. Turn your device sideways for a wider view.'],
     line('No picture? Check that your {device} and adapter support video output.', { device: unit })];
-  return [mac ? 'Share your Mac' : t('Mirror your {device}', { device: unit }),
+  return [mac ? 'Share your Mac' : automatic ? 'Play on TV' : t('Mirror your {device}', { device: unit }),
     line('Put your {device} and Apple TV or AirPlay TV on the {wifi}.', { device: unit, wifi: bold('same Wi-Fi') }),
     mac ? line('Click {center} in the menu bar at the top right.', { center: bold(icon('controlCenter'), ' Control Center') })
       : [line('Open {center}. Swipe down from the top right.', { center: bold('Control Center') }), phone && ' With a Home button, swipe up from the bottom.'],
     line(mac ? 'Click {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.'
       : 'Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.', { mirror: mirror(), device: unit }),
     mac ? ['Share the game window or mirror your screen. If you extend the desktop, drag the game onto the TV.']
+      : automatic ? controller()
       : line(P.has('display.controller') ? 'Turn your {device} sideways. Drive as usual or choose a controller.' : 'Turn your {device} sideways. Drive as usual.', { device: unit })];
 }
 
@@ -99,6 +103,13 @@ export function tvGuide(M, params) {
     P.display.use('external', pad);
   };
   const onDisplay = data => {
+    if (away() && !wasAway && P.has('display.automatic') && waiting !== 'friends') {
+      A.input.lastDevice = waiting === 'gamepad' ? (A.input.pads()[0] || A.input.lastDevice) : 'touch';
+      waiting = false;
+      clearTimeout(timer);
+      if (A.session?.paused && !A.session.net && M.stack.some(s => s.name === 'pause')) return M.reset('pause');
+      return home ? M.reset('main') : done();
+    }
     if (waiting && away()) {
       const friends = waiting === 'friends';
       // Until the first button press, hints and disconnect handling still need to know who is driving.
@@ -138,8 +149,8 @@ export function tvGuide(M, params) {
       : choice('pad', 'Controls', 'See how to play together on one TV.', more, 'c3');
     const choices = h('div', { class: 'tv-choices' },
       away() ? choice('tv', 'Keep playing on TV', 'Return to the game.', done, 'go', true)
-        : choice('mirror', 'Keep mirroring', 'Play on both screens with your usual controls.', done, 'c1', !handset && !pad),
-      away() ? choice(device === 'iPad' ? 'tablet' : 'phone', 'Play here', 'Bring the game back. AirPlay may still mirror your screen.', here, 'c1') : drive,
+        : choice('mirror', 'Keep mirroring', 'Play on both screens with your usual controls.', here, 'c1', !handset && !pad),
+      away() ? choice(device === 'iPad' ? 'tablet' : 'phone', P.has('display.automatic') ? 'Mirror' : 'Play here', 'Play on both screens with your usual controls.', here, 'c1') : drive,
       !away() && handset && pad ? choice('pad', 'Use gamepad', 'Drive with your connected gamepad.', () => use(true), 'c3') : friends);
     return [h('div', { class:'tv-ready' }, h('div', { class:'tv-preview' }, art,
       h('h2', {}, away() ? 'Playing on TV' : 'TV connected'), tip), choices),

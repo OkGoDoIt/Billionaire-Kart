@@ -194,3 +194,7 @@
 .pad:lang(vi) .pad-said { padding-top: .48em; }
 .pad:not(:lang(en)) .btn.go.long { white-space: normal; text-wrap: balance; }
 .pad-keys, .pad-code:not(.pad-called) { direction: ltr; }
+
+/* On the host phone, use the same exit as the paired controller. Keep it by Pause, clear of the item. */
+.pad.road .pad-disconnect { top: calc(var(--safe-t) + max(53px, var(--p) * 60) + var(--p) * 14); }
+.pad.road.gas-left .pad-disconnect { right: auto; left: calc(var(--safe-l) + var(--p) * 12); }

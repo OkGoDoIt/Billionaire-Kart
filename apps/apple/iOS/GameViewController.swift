@@ -353,7 +353,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func lifecycle(pause: Bool, reason: String) {
-        if pause { display?.cancelInput() }
+        if pause { display?.cancelInput() } else if reason == "inactive" { display?.becameActive() }
         if !pause { settings?.refresh() }
         if pause { audio.rest() } else { audio.look() }
         problems.state(reason == "background" && pause ? "background" : pause || reason == "background" ? "inactive" : "active")

@@ -244,14 +244,14 @@ try {
   }
 
   // The card itself races. The separate guide and share controls must still
-  // lead to the guide and the public picker link, even over the stretched link.
+  // point to the same guide, even over the stretched link.
   {
     const { page, ctx, errors } = await open('/', { size: [390, 744], touch: true, calm: true });
     const routes = await page.locator('.track').evaluateAll(cards => cards.map(card => {
       const id = card.id.slice('track-'.length), race = card.querySelector('.go');
       return race.pathname === '/play' && race.search === '?race=' + id + '&quick=1' &&
         card.querySelector('.guide-link')?.pathname === '/tracks/' + id + '/' &&
-        new URL(card.querySelector('.track-share').dataset.url).pathname === '/t/' + id + '/';
+        card.querySelector('.track-share').dataset.url === 'https://billionaire-kart.okgodoit.com' + card.querySelector('.guide-link').pathname;
     }));
     ok(routes.length === TRACKS.length && routes.every(Boolean), 'every track has its own guided race, guide, and share link');
     const picks = await page.locator('.racer').evaluateAll(cards => cards.map(a => [a.id, a.pathname, a.search]));
@@ -265,11 +265,16 @@ try {
       return target === c.querySelector(['.film', 'h4', '.about p'].includes(sel) ? '.go' : sel);
     }));
     ok(targets.every(Boolean), 'the artwork, name, and description race without covering the other controls');
+    await page.evaluate(() => { navigator.share = async data => { window.lastShare = data; }; });
+    await card.locator('.track-share').tap();
+    const share = await page.evaluate(() => window.lastShare);
     await card.locator('.guide-link').tap();
     await page.waitForURL('**/tracks/bliss-hills/');
     await page.waitForFunction(() => document.querySelector('link[rel=prefetch][href$="/assets/backdrops/bliss-hills.webp"]') ||
       performance.getEntriesByType('resource').some(r => r.name.endsWith('/assets/backdrops/bliss-hills.webp')));
     ok(await page.locator('.flyby video').evaluate(v => v.paused && !v.currentSrc), 'the guide respects reduced motion without fetching its flyby');
+    ok(share?.url === await page.locator('meta[property="og:url"]').getAttribute('content') &&
+      share.title === await page.title(), 'the landing page shares the guide URL and title');
     // A guide visit should teach even a returning player without rewriting their controls.
     await page.addInitScript(() => {
       localStorage.setItem('billionaire-kart-v2', JSON.stringify({ settings: { touchSteer: false, motionAsked: true } }));

@@ -1003,9 +1003,6 @@
   "Billionaire Kart — WeWork Memorial": [
     "t/wework-memorial/index.html"
   ],
-  "Billionaire Kart — {track}": [
-    "src/site/home.js"
-  ],
   "Billionaire Kart: a free kart racer starring tech’s biggest egos": [
     "home.html"
   ],
@@ -1668,9 +1665,7 @@
     "src/site/mobile-qr.js"
   ],
   "Copy this link": [
-    "tracks/guides.js"
-  ],
-  "Copy this race link": [
+    "tracks/guides.js",
     "src/site/home.js"
   ],
   "Copy this test link": [

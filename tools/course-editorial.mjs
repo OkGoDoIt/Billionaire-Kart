@@ -155,3 +155,6 @@ export const editorial = {
     share: 'Finally, something moving fast at Apple Park.',
   },
 };
+
+export const guideTitle = t => t.name + ' track guide · Billionaire Kart';
+export const guideHeadline = t => editorial[t.id].headline + ' · ' + t.name;

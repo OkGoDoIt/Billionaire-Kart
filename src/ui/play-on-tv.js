@@ -1,6 +1,6 @@
 /* Mirroring is a system choice. Only a real display.changed from a capable app can offer
    separate controls. A browser never has to guess whether the player connected a TV. */
-import { t } from '../i18n/index.js';
+import { locale, t } from '../i18n/index.js';
 import P from '../platform/platform.js';
 import { startFriends } from '../platform/go.js';
 import { h, icon, selected } from './menus.js';
@@ -18,8 +18,27 @@ const mirror = () => bold(icon('mirror'), ' Screen Mirroring');
 
 // A sentence can put its controls in any order. Only these locally built
 // elements get inserted into the instructions, never HTML from a pack.
-const line = (source, controls) => t(source).split(/(\{\w+\})/).map(part =>
-  part.startsWith('{') ? controls[part.slice(1,-1)] : part);
+function line(source, controls) {
+  const translated = t(source);
+  const parts = translated.split(/(\{\w+\})/).map(part =>
+    part.startsWith('{') ? controls[part.slice(1,-1)] : part);
+  if (locale !== 'en' && translated !== source) {
+    const names = systemControls(controls);
+    if (names) parts.push(h('small', { class:'tv-os', lang:'en', dir:'ltr', translate:'no' }, names));
+  }
+  return parts;
+}
+
+// Read these English controls before the DOM translator runs. A translated
+// step can move them around, but the path through the OS stays the same.
+function systemControls({ center, mirror, stop, input, source, gaming, move, plus, add, settings, home, airplay, access }) {
+  const label = node => node.textContent.trim();
+  if (settings && access) return [settings,airplay,access].map(label).join(' → ');
+  if (settings && home) return [label(settings), label(home), 'Allow Access'].join(' → ');
+  if (mirror && plus && add) return ['Control Center', label(add), label(mirror)].join(' → ');
+  if (input && source) return [label(input),label(source)].join(' or ');
+  return [center,mirror,stop,gaming,move].filter(Boolean).map(label).filter(name=>t(name)!==name).join(' → ');
+}
 
 function steps(tab, device, app) {
   const mac = device === 'Mac', phone = device === 'iPhone', pad = device === 'iPad';
@@ -163,7 +182,13 @@ export function tvGuide(M, params) {
       return b;
     }));
     const [name, ...lines] = steps(tab, device, A);
-    const list = h('ol', { class:'tv-steps' }, lines.filter(Boolean).map(line => h('li', {}, h('p', {}, line))));
+    const list = h('ol', { class:'tv-steps' }, lines.filter(Boolean).map(line => {
+      const step = h('p', {}, line);
+      // A phone may add one more sentence for devices with a Home button.
+      const labels = step.querySelector('.tv-os');
+      if (labels && labels.nextSibling) step.append(labels);
+      return h('li', {}, step);
+    }));
     const panel = h('div', { class:'panel tv-instructions' }, h('div', { class:'tv-preview' }, art, h('h2', {}, name), tip), list);
     const leave = button('Done', done, 'go');
     if (tab === 'help') return [panel, footer(button('Back to setup', () => switchTo(null), '', true), leave)];

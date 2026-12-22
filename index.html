@@ -317,7 +317,22 @@ if ('serviceWorker' in navigator) {
   if (local) navigator.serviceWorker.getRegistration(gameScope).then(r => {
     if (r?.scope === gameScope) return r.unregister();
   }).catch(() => {});
-  else if (!kept) BKBoot.ready.then(() => navigator.serviceWorker.register(new URL('sw.js', gameScope))).catch(() => {});
+  else if (!kept) {
+    const sw = navigator.serviceWorker, previous = sw.controller;
+    BKBoot.ready.then(async () => {
+      const registration = await sw.register(new URL('sw.js', gameScope));
+      // A worker from before localization passes the first language request straight through.
+      // Give its replacement the selected pack for the next offline start, even without a reload.
+      const lang = document.documentElement.lang;
+      if (!previous || lang === 'en' || !/^[a-z]{2}(?:-[A-Za-z]{2,4})?$/.test(lang)) return;
+      const pack = new URL('i18n/packs/' + lang + '.json', gameScope);
+      if (await caches.match(pack, { cacheName: 'billionaire-kart:' + gameScope })) return;
+      const warm = () => fetch(pack, { cache: 'force-cache' }).catch(() => {});
+      if (sw.controller !== previous) return warm();
+      sw.addEventListener('controllerchange', warm, { once: true });
+      if (!registration.installing && !registration.waiting) await registration.update();
+    }).catch(() => {});
+  }
 }
 </script>
 </body>

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { TRACKS } from './tracks.mjs';
 import { CUPS } from '../src/content/cups.js';
-import { editorial } from './course-editorial.mjs';
+import { editorial, guideTitle, guideHeadline } from './course-editorial.mjs';
 import { story, esc, kart } from './course-stories.mjs';
 import { courses } from './course-data.mjs';
 import { courseMap } from './course-map.mjs';
@@ -23,7 +23,7 @@ const cupOf = t => CUPS.find(c => c.tracks.includes(t.id));
 const badge = t => `<img alt="" width="46" height="46" src="/${cupOf(t)?.emblem || 'assets/ui/star.webp'}">${cupOf(t)?.name || 'Bonus track'}`;
 const logo = `<a class="logo" href="/" aria-label="Billionaire Kart"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></a>`;
 const all = 'Track guides';
-const label = t => t ? (editorial[t.id].headline + ' · ' + t.name) : 'Thirteen tracks. One very nervous legal department.';
+const label = t => t ? guideHeadline(t) : 'Thirteen tracks. One very nervous legal department.';
 const play = (t, label = 'Play now') => t
   ? `<a class="btn go" data-race="${t.id}" href="/play?race=${t.id}&amp;quick=1" aria-label="Race ${esc(t.name)} now">${label}</a>`
   : '<a class="btn go" href="/play">Play now</a>';
@@ -54,7 +54,7 @@ function page(t, body) {
 <meta charset="utf-8">
 <!-- Made by tools/gen-guides.mjs. The secret shortcut for people reading the source is /tracks/pit-wall.txt -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${esc(title(t))}${t ? ' track guide' : ''} · Billionaire Kart</title>
+<title>${esc(t ? guideTitle(t) : 'Track guides · Billionaire Kart')}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${canonical}">
 <meta name="theme-color" content="#0b1026">

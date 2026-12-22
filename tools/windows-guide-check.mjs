@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // node tools/windows-guide-check.mjs [site root] [screenshot folder]
+// For a source checkout, run node tools/i18n/packs.mjs first.
 // Only inert downloads are served by the isolated browser. Never launch an EXE.
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
@@ -7,6 +8,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { availableGuides, withGuidePicker } from './home-downloads.mjs';
 import { takeSlot } from './slot.mjs';
+import { manifestURL } from '../src/site/windows-downloads.js';
 
 const root = resolve(process.argv[2] || '.'), shots = process.argv[3];
 const origin = 'https://guide.test', path = '/download/windows/';
@@ -14,9 +16,12 @@ const source = await readFile(join(root, path, 'index.html'), 'utf8');
 const html = withGuidePicker(source, availableGuides(root), 'windows');
 const release = 'https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/';
 const game = 'https://billionaire-kart.okgodoit.com/play';
+const fallback = /releases\/download\/(windows-v[^/]+)/.exec(html)[1];
+const upcoming = {version:'1.0.1',build:98765,signature:'unsigned',commit:'f'.repeat(40),
+  files:Object.fromEntries(['x64','arm64','universal'].map((arch,i)=>[arch,{size:(123+i)*1e6,sha256:'1'.repeat(64)}]))};
 const cases = [
   [1366,900,'x64'], [820,1080,'arm64'], [390,844,'universal'],
-  [320,720,'denied'], [1024,820,'32'], [1280,780,'wow64'], [1440,900,'late']
+  [320,720,'denied'], [1024,820,'32'], [1280,780,'wow64','fr'], [1440,900,'late','fr']
 ];
 if (shots) await mkdir(shots, { recursive: true });
 await takeSlot('Windows download guide');
@@ -24,7 +29,7 @@ for (const engine of [chromium, webkit]) {
   const browser = await engine.launch({headless:true});
   const errors = [];
   try {
-    for (const [width, height, mode] of cases) {
+    for (const [width, height, mode, lang] of cases) {
       const touch = width <= 820;
       const page = await browser.newPage({ viewport:{width,height}, hasTouch:touch, isMobile:touch,
         reducedMotion:'reduce', serviceWorkers:'block' });
@@ -39,8 +44,15 @@ for (const engine of [chromium, webkit]) {
         }};
         Object.defineProperty(navigator,'userAgentData',{ value:mode==='universal'?undefined:hints });
       },mode);
+      let lookups = 0;
       await page.route('**/*', route => {
         const url = new URL(route.request().url());
+        if (url.href===manifestURL) {
+          lookups++;
+          assert(!route.request().headers().referer);
+          const json = mode==='wow64' ? upcoming : mode==='late' ? {...upcoming,build:1} : {};
+          return route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}});
+        }
         // WebKit doesn't emit download events for intercepted cross-origin attachments.
         if (url.href.startsWith(release) && engine === webkit) return route.abort('aborted');
         if (url.href.startsWith(release)) return route.fulfill({body:'Inert check',headers:{
@@ -49,7 +61,8 @@ for (const engine of [chromium, webkit]) {
         if (url.pathname===path) return route.fulfill({body:html, contentType:'text/html'});
         return route.fulfill({path:join(root,url.pathname)});
       });
-      await page.goto(origin+path);
+      await page.goto(origin+path+(lang?'?lang='+lang:''));
+      if (lang) await page.waitForSelector('html[lang="'+lang+'"] main[translate="no"]');
       await page.evaluate(()=>document.fonts.ready);
       const press = locator => touch ? locator.tap() : locator.click();
       const capture = async name => {
@@ -57,13 +70,21 @@ for (const engine of [chromium, webkit]) {
       };
       assert.equal(await page.locator('.actions > :first-child').getAttribute('href'), game);
       assert.equal(await page.locator('#platform').inputValue(), '../windows/');
+      assert.equal(lookups,0);
       const direct = page.locator('[data-open=direct]');
       assert.equal(await direct.isVisible(), mode!=='32');
       if (mode==='32') {
         assert.equal(await page.locator('a.download').count(),0);
         await capture('browser-only');
       } else {
+        const labels = page.locator('a.download .win-size');
+        const before = await labels.allTextContents();
+        if (lang==='fr') assert(before.every(text=>/^· \d+ Mo$/.test(text)));
         await press(direct);
+        if (mode==='wow64') {
+          await page.waitForSelector('a[data-arch=x64][href*="-98765-"]');
+          assert.deepEqual((await labels.allTextContents()).sort(),['· 123 Mo','· 124 Mo','· 125 Mo']);
+        }
         const expected = mode==='wow64'?'x64':['denied','late'].includes(mode)?'universal':mode;
         assert.equal(await page.locator('a.download:visible').getAttribute('data-arch'),expected);
         await press(page.locator('#win-alternatives summary'));
@@ -99,6 +120,8 @@ for (const engine of [chromium, webkit]) {
           }
         }
         assert.equal(tags.size,1);
+        assert.equal([...tags][0],mode==='wow64'?'windows-v1.0.1-98765-ffffffffffff':fallback);
+        if (mode!=='wow64') assert.deepEqual(await labels.allTextContents(),before);
         assert.match([...tags][0],/^windows-v\d+\.\d+\.\d+-\d+-[0-9a-f]{12}$/);
         await press(page.locator('.win-shot').first());
         await press(page.locator('#win-other'));
@@ -137,6 +160,7 @@ for (const engine of [chromium, webkit]) {
       }
       await page.keyboard.press('Escape');
       assert(!await page.isVisible('#guide'));
+      assert.equal(lookups,mode==='32'?0:1);
       await page.close();
       console.log(engine.name(),width,mode,'passed');
     }

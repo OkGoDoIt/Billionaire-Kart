@@ -522,7 +522,8 @@ function dress(ctx) {
     const pillars = [];
     for (const side of [1, -1]) for (const t of [0.2, 0.55, 0.9]) { const e = edgeAt(t, side); pillars.push([e[0], e[2], e[1] - 0.25, surfAt(t, side) - 0.15]); }
     const iL = Math.min(track.N - 1, Math.floor((r.s0 + r.len + 0.5) / track.ds));
-    const towers = [1, -1].map(side => { const hw = (side > 0 ? track.hwL[iL] : track.hwR[iL]) + 1.4; track.pointAt(r.s0 + r.len + 0.5, side * hw, EV, 0); return { x: EV.x, z: EV.z, y0: EV.y - 6, y1: EV.y + 9.5 }; });
+    // Leave 12 m below the banner for the taller left kicker, already airborne at the arch.
+    const towers = [1, -1].map(side => { const hw = (side > 0 ? track.hwL[iL] : track.hwR[iL]) + 1.4; track.pointAt(r.s0 + r.len + 0.5, side * hw, EV, 0); return { x: EV.x, z: EV.z, y0: EV.y - 6, y1: EV.y + 15.3 }; });
     const yawT = track.yawAt(r.s0 + r.len);
     const jump = M.crestJump({ L: sidesE.L, R: sidesE.R, pillars, towers, travelYaw: yawT, sign: null });
     group.add(jump); bake.add(jump);

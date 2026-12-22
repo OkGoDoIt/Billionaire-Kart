@@ -98,6 +98,9 @@ echo "deployed $SHA: $SITE_URL"
 
 # This route bypasses the Checks workflow. Queue the same build for the verified live
 # commit, without making a completed site deployment depend on the Windows runners.
-if ! gh workflow run windows-builds.yml --repo OkGoDoIt/Billionaire-Kart --ref main --raw-field "commit=$SHA"; then
+# Only the current main deployment may publish. Rollbacks and other refs still get read-only builds.
+WINDOWS_WORKFLOW=windows-builds.yml
+if [[ "$SHA" == "$(git rev-parse origin/main)" ]]; then WINDOWS_WORKFLOW=windows-direct.yml; fi
+if ! gh workflow run "$WINDOWS_WORKFLOW" --repo OkGoDoIt/Billionaire-Kart --ref main --raw-field "commit=$SHA"; then
   echo "Windows builds did not queue for $SHA. Check GitHub Actions and the commit's availability on origin." >&2
 fi

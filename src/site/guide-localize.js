@@ -1,6 +1,7 @@
 import { locale, t } from '../i18n/index.js';
 import { guideMessages, guideParts, guideText } from './guide-copy.js';
 import { filmPath } from './films.js';
+import { englishLine, systemLabels } from './system-labels.js';
 
 // Only localize these providers' language selectors. The support article,
 // device parameter, and anchor still identify the same instructions.
@@ -37,13 +38,28 @@ function supportLinks(root, language) {
 export function applyGuideMessage(entry, lookup) {
   const { key, node, attribute, nodes, tokens, leading, trailing } = entry;
   const output = guideText(key, lookup);
+  const parent = nodes?.[0].parentElement;
+  // The file manager and the Share menu are swapped independently of the
+  // rest of their sentence. Keep one English path with the whole step.
+  if (parent?.id === 'filesApp' && /^(Files|My Files|Files or My Files|File Manager)$/.test(key)) {
+    const row = parent.closest('#fileRoute')?.querySelector('.guide-en');
+    if (row) row.lastElementChild.textContent = key + ' → Downloads';
+  }
   if (output === key) return;
   if (attribute) { node.setAttribute(attribute, output); return; }
   if (!nodes) return;
-  const parent = nodes[0].parentNode;
+  let labels = systemLabels(key, output);
   if (!tokens.length) {
     if (parent.tagName === 'OPTION' && !parent.hasAttribute('value')) parent.value = parent.text;
     nodes[0].data = leading + output + trailing;
+    if (parent.matches('#promptChoice option:not([value=manual]), #variant option') && key !== 'Search Settings') {
+      parent.dataset.systemLabel = key;
+      parent.dataset.localLabel = output;
+      // The platform's native picker only accepts text. Isolate the two
+      // scripts without changing the stable option value.
+      nodes[0].data = output + ' · \u2066' + key + '\u2069';
+    }
+    if (labels) nodes[0].after(englishLine(labels));
     return;
   }
   const parts = guideParts(output, tokens);
@@ -58,9 +74,46 @@ export function applyGuideMessage(entry, lookup) {
       fragment.append(part.node);
     }
   }
+  if (parent.id === 'shareStep' && labels) {
+    parent.dataset.path = labels;
+    const row = parent.parentElement.querySelector(':scope > .guide-en');
+    if (row) row.lastElementChild.textContent = labels + ' → Add to Home Screen';
+  } else if (labels) {
+    const share = parent.querySelector(':scope > #shareStep')?.dataset.path;
+    if (share) labels = share + ' → ' + labels;
+    fragment.append(englishLine(labels));
+  }
   if (trailing) fragment.append(trailing);
   for (const child of nodes) if (child.nodeType === 3) child.remove();
   parent.insertBefore(fragment, next);
+}
+
+// A closed native select truncates long bilingual labels. Let its selected
+// value wrap in the same layout as a guide step, with the real select on
+// top for touch, keyboard, assistive technology and the native menu.
+function androidChoices(main) {
+  const update = [];
+  for (const select of main.querySelectorAll('#promptChoice, #variant')) {
+    const wrapper = document.createElement('div'), caption = document.createElement('div');
+    wrapper.className = 'guide-choice';
+    caption.setAttribute('aria-hidden','true');
+    caption.translate = false;
+    select.replaceWith(wrapper);
+    wrapper.append(caption,select);
+    let previous;
+    const sync = () => {
+      const option = select.selectedOptions[0];
+      if (option === previous) return;
+      previous = option;
+      const { systemLabel, localLabel } = option?.dataset || {};
+      caption.replaceChildren(localLabel || option?.text || '');
+      if (systemLabel) caption.append(englishLine(systemLabel));
+    };
+    select.addEventListener('change', sync);
+    update.push(sync);
+    sync();
+  }
+  return () => { for (const sync of update) sync(); };
 }
 
 // These two original illustrations are SVGs rather than screenshots. Preserve
@@ -193,6 +246,7 @@ export function watchGuide(main, preview) {
   document.head.append(css);
   if (locale === 'en' && !preview) return;
   translateGuide(document.documentElement, t, locale);
+  const updateChoices = locale !== 'en' && androidChoices(main);
   const images = guideImages();
   function prepare(root) {
     images?.(root);
@@ -204,7 +258,7 @@ export function watchGuide(main, preview) {
   const observer = new MutationObserver(records => {
     const roots = new Set(records.map(e => e.target.nodeType === 3 ? e.target.parentElement : e.target));
     for (const root of roots) {
-      if (!root?.isConnected || root.closest('code, pre, [data-filename]')) continue;
+      if (!root?.isConnected || root.closest('code, pre, [data-filename], .guide-en')) continue;
       let parent = root.parentElement;
       while (parent && !roots.has(parent)) parent = parent.parentElement;
       if (!parent) {
@@ -213,6 +267,7 @@ export function watchGuide(main, preview) {
         prepare(root);
       }
     }
+    if (updateChoices) updateChoices();
     observer.takeRecords();
   });
   observer.observe(main, { childList: true, characterData: true, subtree: true,

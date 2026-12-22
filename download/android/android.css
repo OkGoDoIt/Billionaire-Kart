@@ -143,7 +143,8 @@ li + li, .extra { border-top: 1px solid var(--rim); }
 #installer #manufacturer a{display:inline-flex;align-items:center;padding:9px 0}
 #installer>section{scroll-margin-top:10px}
 @media(max-width:490px){#installer .progress button{font-size:clamp(13px,3.75vw,16px)}#installer .pick{gap:5px 7px}#installer .stepLink{width:100%;justify-content:center}}
-@media(max-width:380px){#installer .pick{grid-template-columns:100%}#installer .pick #osVersion,#installer .pick #versionLabel{grid-column:1;grid-row:auto}}
+/* Give the device name a full row before the version menu can truncate it. */
+@media(max-width:560px){#installer .pick{grid-template-columns:100%}#installer .pick #osVersion,#installer .pick #versionLabel{grid-column:1;grid-row:auto}}
 #installer #apkFile[hidden]{display:none}
 #whichPrompt{margin:6px 0 12px}#whichPrompt label{display:block;margin-bottom:4px;color:var(--muted);font-size:15px}
 #installer figure[data-file^="steps/android-12L-"]:not([data-shot="files"]){width:100%}

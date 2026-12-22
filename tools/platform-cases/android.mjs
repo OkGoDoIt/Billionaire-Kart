@@ -1,6 +1,6 @@
 /* What only Android's app says to the page (docs/native/amendments-android.md): power and heat, the frame rate a race
    cannot reach, a phone that is unfolded, and the Back gesture on its way. Run by tools/platform-check.mjs (--only android). */
-export async function androidCases({ open, ok, posts, wait, toMain, clean, racing }) {
+export async function androidCases({ open, ok, posts, wait, toMain, clean, racing, KEY }) {
   const deliver = (page, ev, data) => page.evaluate(([ev, data]) => new Promise(resolve => {
     window.__deliver({ v: 1, ev, data }); setTimeout(resolve, 0);   // the stand-in delivers on the next turn
   }), [ev, data]);
@@ -91,4 +91,36 @@ export async function androidCases({ open, ok, posts, wait, toMain, clean, racin
   ok((await posts(page)).filter(m => m.cmd === 'screen.frameRate').map(m => m.args.hz).join() === '60,0',
     'switching to Performance retries the fast display once');
   await clean(c, 'an Android app');
+
+  // Native shortcuts bypass the DOM. A language change must refresh their
+  // labels on relaunch without changing the saved cup, track, or best time.
+  const shortcuts = await open({
+    phone: true, shell: { platform: 'android', os: 'android', mode: 'bundled', caps: ['shortcuts', 'shortcuts.pin'],
+      replies: { 'shortcut.pin': { ok: true, value: { result: 'asked' } } } },
+    local: {
+      [KEY]: JSON.stringify({ last: { trialTrack: 'davos', trialCc: 100 }, best: { 'davos:tt:100': { race: 78.5 } } }),
+      [KEY + ':cup']: JSON.stringify({ at: Date.now(), cup: 'seed', index: 1, cc: 100, racers: ['elon', 'sam'], grid: [],
+        totals: { elon: 10, sam: 8 }, places: { elon: [1], sam: [2] } }),
+    },
+    route: async ctx => {
+      await route(ctx);
+      // This check also runs in a clean checkout before packs are compiled.
+      await ctx.route('**/i18n/packs/es.json', r => r.fulfill({ json: { 'Seed Round Cup': 'Copa Capital Semilla', 'Davos Circuit': 'Circuito de Davos' } }));
+    },
+  });
+  const p = shortcuts.page;
+  await toMain(p);
+  await p.locator('.language-shortcut').tap();
+  await p.locator('.language-list button[lang=es]').tap();
+  await p.waitForFunction(() => document.documentElement.lang === 'es' && window.__posts.some(m => m.cmd === 'shortcuts.state'));
+  const state = (await posts(p)).find(m => m.cmd === 'shortcuts.state').args;
+  ok(state.cup?.title === 'Copa Capital Semilla' && state.cup.race === 2 && state.cup.races === 4 &&
+    state.track?.name === 'Circuito de Davos' && state.track.id === 'davos' && state.track.best === 78.5,
+    'after changing language, the icon menu gets translated labels and the same progress: ' + JSON.stringify(state));
+  await toMain(p);
+  await p.evaluate(() => BK.app.menus.open('tracks', { pin: true }));
+  await p.locator('.card.track').filter({ hasText: 'Circuito de Davos' }).tap();
+  const pin = (await posts(p)).find(m => m.cmd === 'shortcut.pin')?.args;
+  ok(pin?.track === 'davos' && pin.name === state.track.name, 'the Android pin uses the same localized label and track ID');
+  await clean(shortcuts, 'localized app shortcuts');
 }

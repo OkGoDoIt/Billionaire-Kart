@@ -2,10 +2,12 @@
 // Measure source artwork first, then finish after the DOM translation.
 import { filmPath, applyFilms } from './films.js';
 import { t, locale } from '../i18n/index.js';
+import { englishLine, supportLabels } from './system-labels.js';
 import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, homeLabel } from './copy.js';
 
 export function prepareCopy() {
   let answers;
+  const references = [];
   const drawingLabels = [];
   if (locale === 'en') return;
   const media = document.documentElement.dataset;
@@ -19,7 +21,7 @@ export function prepareCopy() {
     // localization. Only the preview has a language, never the recipient.
     for (const tag of document.querySelectorAll('meta[property="og:url"]'))
       tag.content += new URL(tag.content).pathname.startsWith('/t/') ? '?hl=' + locale : locale + '.html';
-    for (const share of document.querySelectorAll('.track-share[data-url]')) share.dataset.url += '?hl=' + locale;
+    for (const share of document.querySelectorAll('.track-share[data-url]')) share.dataset.url += locale + '.html';
     // Read the attribute, not .href. During publication the latter includes
     // a loopback origin which cannot be part of a downloadable URL.
     for (const file of document.querySelectorAll('a[href="poster.jpg"], img[src="poster.jpg"]')) {
@@ -57,6 +59,17 @@ export function prepareCopy() {
     for (const img of document.querySelectorAll('.sheet details > img[src$=".jpg"]'))
       img.src = '/assets/site/support/' + img.getAttribute('src').replace(/\.jpg$/, '.' + locale + '.jpg');
   }
+  // The English line break and red full stop otherwise split the name
+  // into two translation keys. Let the localized name wrap in its own order.
+  const summit = document.querySelector('.forum-opener h1');
+  if (summit) {
+    const name = t('Davos Circuit'), city = t('Davos');
+    // Give unspaced names a break between words without inserting a space.
+    const parts = !name.includes(' ') && name.startsWith(city)
+      ? [city, document.createElement('wbr'), name.slice(city.length)] : [name];
+    summit.translate = false;
+    summit.replaceChildren(...parts, summit.querySelector('span'));
+  }
   // Charts, maps and the Martian floor plan have fixed SVG coordinates.
   // Retain their English label bounds without shrinking short translations.
   for (const label of document.querySelectorAll('main svg text, main svg tspan')) {
@@ -89,13 +102,18 @@ export function prepareCopy() {
     const translated = t(source);
     if (translated === source) continue;
     const parts = inlineParts(translated, paragraph.children);
+    const labels = answers && parts && supportLabels(source);
+    if (labels) references.push([paragraph,labels]);
     if (parts) paragraph.replaceChildren(...parts.map(part => {
       if (typeof part === 'string') return part;
       if (part.label != null) part.el.textContent = part.label;
       return part.el;
     }));
   }
-  return () => finishCopy(drawingLabels, answers, path => films ? films(art(path)) : art(path));
+  return () => {
+    finishCopy(drawingLabels, answers, path => films ? films(art(path)) : art(path));
+    for (const [paragraph,labels] of references) paragraph.append(englishLine(labels));
+  };
 }
 
 function finishCopy(drawingLabels, answers, mediaURL) {

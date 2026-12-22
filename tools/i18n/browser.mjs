@@ -80,6 +80,13 @@ try {
       const title = page.locator('.screen-title');
       if (!before) {
         await shot(touch ? 'install' : 'title');
+        if (touch) {
+          const controls = page.locator('.install-sheet .install-os[lang=en][dir=ltr][translate=no]');
+          assert.deepEqual(await controls.allTextContents(), ['Share','Add to Home Screen','Add'],
+            'Keep the English iOS commands alongside translated guidance');
+          assert.ok(await page.locator('.install-sheet').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+            'The play button should be visible with the extra labels');
+        }
         await click(page.locator(touch ? '.install-overlay .language-shortcut' : '.screen-title .language-shortcut'));
         await page.locator('.screen-language').waitFor();
         await click(page.locator('.screen-language .back'));

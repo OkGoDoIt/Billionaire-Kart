@@ -63,6 +63,9 @@
   font:1.17em/1 var(--display); color:var(--ink); background:var(--accent); box-shadow:var(--button-bevel);
 }
 .tv-steps strong { color:var(--gold); }
+.tv-steps p { min-width:0; overflow-wrap:anywhere; }
+.tv-os { display:block; font-size:max(13px,.94em); color:var(--muted); margin-block-start:.18em; text-wrap:pretty; text-align:inherit; }
+.tv-os::before { content:'EN'; color:var(--sky); font-weight:800; font-size:.82em; margin-inline-end:.5em; }
 .tv-steps .menu-icon { vertical-align:-.2em; }
 .tv-choice.btn {
   display:grid; grid-template-columns:auto 1fr; align-items:center; justify-items:start;
@@ -109,6 +112,12 @@
   .tv-instructions { padding:.9em .8em; }
   .tv-steps { gap:.62em; }
   .tv-art { width:46%; }
+}
+/* Keep the instructions and the action in reach before the illustration. */
+@media (orientation:portrait) and (max-width:540px) {
+  .tv-instructions:has(.tv-os) { padding:.85em; gap:.7em; }
+  .tv-instructions:has(.tv-os) .tv-art { display:none; }
+  .tv-steps:has(.tv-os) { gap:.6em; }
 }
 @media (orientation:landscape) and (max-height:540px) {
   .screen-tv { --tv-gap:9px; --tv-width:min(100%, var(--u) * 108); --tv-text:clamp(14px, 3.9 * var(--vh), 18px); }

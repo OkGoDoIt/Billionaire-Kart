@@ -306,7 +306,7 @@ function decorate(ctx) {
     mesh.material = unlit.get(r.p);
     return mesh;
   }
-  const putSign = (lines, wM, hM, x, y, z, yawDeg = 0, opts = {}) => { const o = { w: 1020, h: 256, ...opts }; atlas.place(atlas.add(o.w, o.h, signDraw(lines, o)), [x, y, z], yawDeg * DEG, wM, hM); };
+  const putSign = (lines, wM, hM, x, y, z, yawDeg = 0, opts = {}) => { const o = { w: 1020, h: 256, ...opts }; atlas[o.both ? 'place2' : 'place'](atlas.add(o.w, o.h, signDraw(lines, o)), [x, y, z], yawDeg * DEG, wM, hM); };
 
   /* ---- shared interior textures ---- */
   const wallTex = canvasTex(256, 256, (g) => {
@@ -588,7 +588,7 @@ function dressSectors(ctx, H) {
   // door plates angled toward the oncoming karts, the far end just touching the frosted fronts (x 82)
   const plate = (text, w, h, z, size) => putSign([text], w, h, 81.95 - w / 2 * Math.cos(62 * DEG), 6.0, z, -62, { bg: '#3c4149', fg: '#f5efe0', size });
   plate('CHIEF VIBES OFFICER', 5.2, 1.0, 21, 80); plate('HEAD OF SYNERGY', 5.2, 1.0, 7, 80); plate('REGIONAL MANAGER OF COMMUNITY', 6.8, 1.05, -6, 70);
-  putSign(['COFFEE — BACK IN 5 MIN (2019)'], 6.1, 1.0, 81.2, 5.1, 30, -62, { bg: '#4a3a22', fg: '#ffe9a8', size: 70 });
+  putSign(['COFFEE — BACK IN 5 MIN (2019)'], 6.1, 1.0, 81.2, 5.1, 30, -62, { bg: '#4a3a22', fg: '#ffe9a8', size: 70, both: true });
   bakePlace(W.keg(), 77.6, 30.5, { yaw: -Math.PI / 2, y: 3.44 });
   bakePlace(W.deskUnit(), 78.2, 14, { yaw: -Math.PI / 2, y: 3.44 });       // the lone lit office
   for (const z of [21, 3]) bakePlace(W.planter(2.6), 58.6, z, { yaw: Math.PI / 2, y: 3.44 });
@@ -721,7 +721,7 @@ function dressSectors(ctx, H) {
   bakePut(W.meetingRoom(7, 11), -83.5, 6, 16, 180);
   putSign(['DISRUPTION'], 5.1, 1.2, -83.5, 8.9, 10.4, 180, { bg: '#3c4149', fg: '#f5efe0', size: 90 });
   putSign(['SYNERGY → ??? → PROFIT'], 3.4, 1.1, -83.5, 7.4, 11.2, 180, { bg: '#f4f1e8', fg: '#2a4a8f', size: 80 });
-  putSign(['EXIT STRATEGY'], 10, 2.4, -97, 9.2, -15.5, 0, { bg: '#3a2a4a', fg: '#e8d8ff' });
+  putSign(['EXIT STRATEGY'], 10, 2.4, -97, 9.2, -15.5, 0, { bg: '#3a2a4a', fg: '#e8d8ff', both: true });
   const tgim2 = banner(7.5, 1.9, [{ t: "THANK GOD IT'S MONDAY", strike: '#ff3b30' }, { t: "THANK GOD IT'S OVER", fg: '#ff8a7a' }], { bg: '#23262d', fg: '#f5efe0', size: 92 });
   bakePut(tgim2, -90, 11.6, 34, 90);
 

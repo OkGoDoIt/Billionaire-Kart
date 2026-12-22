@@ -9,6 +9,7 @@ import { Sky, SKY_PRESETS } from './sky.js';
 import { drain } from './uploads.js';
 import { sceneTextures, sendAndLetGo } from './canvasmem.js';
 import { clamp } from '../core/util.js';
+import P from '../platform/platform.js';
 
 /* maxPixelRatio caps sharpness; pixels is a budget of rendered pixels, so a small, dense phone screen can
    use more of its pixel ratio than a big monitor without costing more to draw. */
@@ -203,6 +204,7 @@ export class Gfx {
     this.scene = new THREE.Scene();
     this.scene.matrixWorldAutoUpdate = false;   // render() updates the world matrices once a frame; three.js would do it again for every split-screen pane
     this.views = [];
+    P.on('display', () => { this.resizePending = true; });   // another screen, with pixels of its own: see resize
     this.resizeHooks = new Set();   // called after the canvas changes size (the race lays its split screen out again)
     this._stillDrawn = 0; this._stillAt = 0;   // see still()
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
@@ -321,7 +323,9 @@ export class Gfx {
   resize() {
     this._stillDrawn = 0;   // the canvas may have been cleared: see still()
     const w = Math.max(2, this.stage.clientWidth), h = Math.max(2, this.stage.clientHeight);
-    const fit = q => Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, Math.max(1, Math.sqrt(q.pixels / (w * h))));
+    // on a TV, an Android WebView still says the phone's ratio: more than the TV has is work nobody sees
+    const real = P.display.using === 'external' && P.display.external?.w > 0 ? Math.max(1, P.display.external.w / w) : Infinity;
+    const fit = q => Math.min(window.devicePixelRatio || 1, real, q.maxPixelRatio, Math.max(1, Math.sqrt(q.pixels / (w * h))));
     // the canvas is sized for the tier it was last set up for; a tier lowered live since then only shrinks what is drawn into it
     const pr = fit(this.built), shrink = Math.min(1, fit(this.q) / pr) * (this.thrifty ? 0.77 : 1);
     const windowChanged = w !== this.width || h !== this.height || pr !== this.pixelRatio;

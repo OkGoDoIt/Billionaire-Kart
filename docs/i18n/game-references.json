@@ -1932,6 +1932,9 @@
   "Bring the game back. AirPlay may still mirror your screen.": [
     "src/ui/play-on-tv.js"
   ],
+  "Bring the game back. The TV may still show your screen.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Broadcast rights": [
     "src/ui/connecting.js"
   ],
@@ -2079,6 +2082,15 @@
   "Cash in early to raise your top speed.": [
     "src/ui/menus.js"
   ],
+  "Cast": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Cast entire screen": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Cast my screen": [
+    "src/ui/play-on-tv.js"
+  ],
   "Challenge a friend": [
     "src/ui/menus.js"
   ],
@@ -2210,6 +2222,9 @@
   ],
   "Choose when to drift": [
     "src/ui/menus.js"
+  ],
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": [
+    "src/ui/play-on-tv.js"
   ],
   "Choose {add} here, or in Quick Race or Grand Prix.": [
     "src/ui/play-on-tv.js"
@@ -3279,6 +3294,9 @@
   "Good morning. To the lead.": [
     "src/content/racer-words.js"
   ],
+  "Google Home": [
+    "src/ui/play-on-tv.js"
+  ],
   "Google Play": [
     "src/ui/online.js"
   ],
@@ -3693,6 +3711,9 @@
     "src/ui/play-on-tv.js"
   ],
   "If you see an empty desktop, drag the game window onto the TV. Click the game and drive with your keys or a controller.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "If your {device} asks what to show, choose {share}.": [
     "src/ui/play-on-tv.js"
   ],
   "If you’d like to scan instead, try again and allow camera access.": [
@@ -4329,6 +4350,9 @@
   "Minus": [
     "src/core/input.js"
   ],
+  "Mirror": [
+    "src/ui/play-on-tv.js"
+  ],
   "Mirror your {device}": [
     "src/ui/play-on-tv.js"
   ],
@@ -4563,6 +4587,9 @@
   "No QR code found. Try another photo or type the code.": [
     "src/ui/online.js"
   ],
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": [
+    "src/ui/play-on-tv.js"
+  ],
   "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open {settings} → {home} and check AirPlay and Allow Access.": [
     "src/ui/play-on-tv.js"
   ],
@@ -4623,6 +4650,9 @@
   ],
   "No weak spots, no surprises, 99.9% uptime. Would like to add a Copilot to your kart. You cannot say no.": [
     "src/content/racer-words.js"
+  ],
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": [
+    "src/ui/play-on-tv.js"
   ],
   "No, the yacht is unrelated.": [
     "src/ui/connecting.js"
@@ -5309,6 +5339,9 @@
   "Put your {device} and Apple TV or AirPlay TV on the {wifi}.": [
     "src/ui/play-on-tv.js"
   ],
+  "Put your {device} and TV on the {wifi}.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Putting bandwidth up for auction.": [
     "src/ui/connecting.js"
   ],
@@ -5599,6 +5632,9 @@
     "src/content/racer-words.js"
   ],
   "Return to the game.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": [
     "src/ui/play-on-tv.js"
   ],
   "Returning this result.": [
@@ -6072,6 +6108,9 @@
   "Small slides turn sooner than in Classic. Slide almost all the way to start a wider, gentler drift. Straighten up to release the boost.": [
     "src/ui/menus.js"
   ],
+  "Smart View": [
+    "src/ui/play-on-tv.js"
+  ],
   "Smear Campaign": [
     "src/content/lobby.js",
     "src/race/items.js"
@@ -6335,6 +6374,9 @@
   ],
   "Sweet Baby Ray’s for everyone.": [
     "src/content/racer-words.js"
+  ],
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": [
+    "src/ui/play-on-tv.js"
   ],
   "Switch targets and your slipstream starts over.": [
     "src/content/lobby.js"
@@ -7029,6 +7071,9 @@
     "src/content/racer-words.js"
   ],
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": [
     "src/ui/play-on-tv.js"
   ],
   "To fire backward, let off the gas and hold the brake.": [
@@ -7740,6 +7785,9 @@
   "Winning margin": [
     "src/ui/finish-stories.js",
     "src/ui/results.js"
+  ],
+  "Wireless": [
+    "src/ui/play-on-tv.js"
   ],
   "With a Home button, swipe up from the bottom.": [
     "src/ui/play-on-tv.js"

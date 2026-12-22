@@ -509,7 +509,10 @@
   "AirPlay": [
     "download/tv/guide.js"
   ],
-  "AirPlay can add a delay. While mirroring, watch your device for tight turns. For a quicker response, try your TV’s {b1}Game Mode{end1} or connect directly to the TV with HDMI. Choose the matching HDMI input on the TV.": [
+  "AirPlay and casting can add a delay. While mirroring, watch your device for tight turns. For a quicker response, try your TV’s {b1}Game Mode{end1} or connect directly to the TV with HDMI. Choose the matching HDMI input on the TV.": [
+    "support/index.html"
+  ],
+  "AirPlay can add a delay. While mirroring, watch your device for tight turns. For a quicker response, try your TV’s Game Mode or connect directly to the TV with HDMI. Choose the matching HDMI input on the TV. You may need a video adapter. Check your iPhone’s USB-C video support or see Apple’s cable guides for iPhone and iPad.": [
     "support/index.html"
   ],
   "AirPlay or Google Cast": [
@@ -625,6 +628,9 @@
   ],
   "Amount due": [
     "tracks/datacenter-dash/index.html"
+  ],
+  "An HDMI cable works, too, if your device supports video output. If it asks what to show, choose {b1}Mirror{end1}.": [
+    "support/index.html"
   ],
   "An audit of the inch.": [
     "quiz/index.html"
@@ -1200,6 +1206,9 @@
   "Can I put just the controls on my iPhone or iPad?": [
     "support/index.html"
   ],
+  "Can I put just the controls on my phone or tablet?": [
+    "support/index.html"
+  ],
   "Can I skip the flyover?": [
     "support/index.html"
   ],
@@ -1296,6 +1305,9 @@
   "Cast in Chrome": [
     "download/tv/guide.js"
   ],
+  "Cast or Smart View": [
+    "download/tv/guide.js"
+  ],
   "Cast your advisory vote": [
     "tracks/davos/index.html"
   ],
@@ -1365,6 +1377,12 @@
   ],
   "Choose your TV from the list.": [
     "download/tv/guide.js"
+  ],
+  "Choose your TV, then {b1}Cast entire screen{end1} if asked.": [
+    "download/tv/guide.js"
+  ],
+  "Choose your TV, then {b1}Cast entire screen{end1} if asked. Your TV may ask you to allow it.": [
+    "support/index.html"
   ],
   "Choose your alignment.": [
     "tracks/singularity-speedway/index.html"
@@ -1605,13 +1623,16 @@
   "Connect your Mac and TV to the same Wi-Fi. Click {b1}Control Center{end1} in the menu bar, then {b2}Screen Mirroring{end2}. Choose your Apple TV or AirPlay-compatible TV. Enter the code on your Mac if asked.": [
     "support/index.html"
   ],
-  "Connect your TV with AirPlay or HDMI.": [
+  "Connect your TV wirelessly or with HDMI.": [
     "download/tv/guide.js"
   ],
   "Connect your computer to the TV with an {b1}HDMI cable{end1}.": [
     "download/tv/guide.js"
   ],
   "Connect your iPhone or iPad and your Apple TV or AirPlay-compatible smart TV to the same Wi-Fi.": [
+    "support/index.html"
+  ],
+  "Connect your phone or tablet and your TV to the same Wi-Fi.": [
     "support/index.html"
   ],
   "Connect your phone or tablet to the TV with an {b1}HDMI cable{end1}.": [
@@ -2578,14 +2599,8 @@
   "Good. Now it can move and stay still.": [
     "tracks/special.js"
   ],
-  "Google Cast": [
-    "download/tv/guide.js"
-  ],
   "Google Chrome": [
     "download/windows/index.html"
-  ],
-  "Google Home casting help ↗": [
-    "download/tv/guide.js"
   ],
   "Google Play": [
     "src/site/stores.js"
@@ -2781,6 +2796,9 @@
     "support/index.html"
   ],
   "How do I play from my Mac?": [
+    "support/index.html"
+  ],
+  "How do I play on TV from my Android phone or tablet?": [
     "support/index.html"
   ],
   "How do I start my first race?": [
@@ -3019,6 +3037,9 @@
   "If Ubuntu can’t start the folder, choose {b1}All install options → Debian-based Linux{end1}.": [
     "download/linux/index.html"
   ],
+  "If both screens still match, open Options → Play on TV. Under TV connected, choose your device as the controller. Use the arrows and OK to choose a race. Slide to steer, hold GO to accelerate, pull down to brake or reverse, and tap your item to use it. Prefer a gamepad? Pair it over Bluetooth with the device running the game. Press a button in the game, then pick Use gamepad if it appears. Older apps may require a gamepad for separate screens. In a browser, keep mirroring or pair another phone.": [
+    "support/index.html"
+  ],
   "If both screens still match, open {b1}Options{end1} → {b2}Play on TV{end2}.": [
     "download/tv/guide.js"
   ],
@@ -3038,9 +3059,6 @@
     "download/tv/guide.js"
   ],
   "If you see an iPad desktop, choose {b1}Move to Display{end1} in the window menu to play with a gamepad.": [
-    "download/tv/guide.js"
-  ],
-  "If you see {b1}Cast one app{end1}, choose Billionaire Kart or the browser running the game.": [
     "download/tv/guide.js"
   ],
   "If you switched {b1}Auto Blocker{end1} off, open {b2}Settings{end2}, tap {b3}Security and privacy{end3}, and turn it back on.": [
@@ -3083,10 +3101,10 @@
   "In the app": [
     "download/tv/guide.js"
   ],
-  "In the iPhone or iPad app, {b1}With friends{end1} moves the game to the TV and opens {b2}Add players{end2} for a Quick Race.": [
+  "In the iPhone, iPad, and Mac apps, turn on iCloud and use the same Apple Account. Trophies and best times travel with you. Ghosts and settings stay on each device.": [
     "support/index.html"
   ],
-  "In the iPhone, iPad, and Mac apps, turn on iCloud and use the same Apple Account. Trophies and best times travel with you. Ghosts and settings stay on each device.": [
+  "In the iPhone, iPad, or Android app, {b1}With friends{end1} moves the game to the TV and opens {b2}Add players{end2} for a Quick Race.": [
     "support/index.html"
   ],
   "In the spirit of open dialogue, please have your badge, wristband, and second invitation ready.": [
@@ -3109,9 +3127,6 @@
   ],
   "In {b1}Finder → Downloads{end1}, open the disk image.": [
     "download/mac/index.html"
-  ],
-  "In {b1}Google Home → Devices{end1}, press and hold your TV’s tile.": [
-    "download/tv/guide.js"
   ],
   "In {b1}Players{end1}, choose {b2}Change screen{end2}. Pick the display you want, or choose {b3}This device{end3} to bring the race back to your phone. Joining by link or four-letter code starts you on your own screen.": [
     "support/index.html"
@@ -4113,6 +4128,9 @@
   "On Apple’s page, click {b1}View in TestFlight{end1} under {b2}View Billionaire Kart Beta{end2}.": [
     "download/mac/mac-store.js"
   ],
+  "On a Samsung Galaxy, tap {b1}Smart View{end1}. Other phones may call it screen casting, mirroring, or projection.": [
+    "download/tv/guide.js"
+  ],
   "On a computer? Move the file to {b1}Downloads{end1} on your phone.": [
     "download/android/index.html"
   ],
@@ -4527,6 +4545,9 @@
   "Petal Search": [
     "download/android/guide.js"
   ],
+  "Phone or tablet": [
+    "download/tv/guide.js"
+  ],
   "Phones": [
     "download/tv/guide.js"
   ],
@@ -4879,7 +4900,7 @@
   "Put the track back": [
     "tracks/special.js"
   ],
-  "Put your Android device and your {b1}Chromecast{end1} or {b2}TV with Google Cast{end2} on the {b3}same Wi‑Fi{end3}.": [
+  "Put your Android device and TV on the {b1}same Wi‑Fi{end1}.": [
     "download/tv/guide.js"
   ],
   "Put your Mac and your {b1}Apple TV{end1} or {b2}TV with AirPlay{end2} on the {b3}same Wi‑Fi{end3}.": [
@@ -5299,6 +5320,9 @@
   ],
   "Return to the game.": [
     "download/tv/guide.js"
+  ],
+  "Return to the game. When the app moves it to the TV, your device becomes the controller. If both screens match, play as usual.": [
+    "support/index.html"
   ],
   "Revenue": [
     "tracks/silicon-valley/index.html"
@@ -6027,12 +6051,6 @@
   "Steer from your phone, tablet, or computer.": [
     "download/tv/index.html"
   ],
-  "Steer on the touchscreen.": [
-    "download/tv/guide.js"
-  ],
-  "Steer on your phone or tablet.": [
-    "download/tv/guide.js"
-  ],
   "Steer with the paired phone.": [
     "download/tv/guide.js"
   ],
@@ -6142,6 +6160,12 @@
   "Sweeping canyon views from every room, including several that originally had walls.": [
     "tracks/mars-colony/index.html"
   ],
+  "Swipe down from the top of the screen and tap {b1}Cast{end1}.": [
+    "download/tv/guide.js"
+  ],
+  "Swipe down from the top of the screen and tap {b1}Cast{end1}. On a Samsung Galaxy, tap {b2}Smart View{end2}. Other phones may call it screen casting, mirroring, or projection.": [
+    "support/index.html"
+  ],
   "Swipe down from the top right to open {b1}Control Center{end1}.": [
     "download/tv/guide.js"
   ],
@@ -6166,6 +6190,9 @@
   "TV": [
     "home.html",
     "tools/home-downloads.mjs"
+  ],
+  "TV not listed? For Google TV or Chromecast, open {b1}Google Home{end1}, hold your TV’s tile, and choose {b2}Cast{end2} → {b3}Cast my screen{end3}. {a4}See Google’s casting steps{end4}.": [
+    "support/index.html"
   ],
   "TV setup": [
     "download/tv/index.html",
@@ -6224,6 +6251,9 @@
   "Taking your thumbs public.": [
     "src/pad/page.js"
   ],
+  "Tap Play here to show the same picture on both screens until you disconnect. To disconnect, open Control Center, choose Screen Mirroring, then Stop Mirroring (Stop on a Mac). Using a cable? Unplug it. Lost the TV mid-race? Look for the game on your device and tap Resume if it’s paused. Online races keep going.": [
+    "support/index.html"
+  ],
   "Tap the app that opened the file.": [
     "download/android/guide.js"
   ],
@@ -6259,9 +6289,6 @@
   ],
   "Tap {b1}Build number{end1} seven times. Go back to {b2}Settings{end2} and search again.": [
     "download/android/index.html"
-  ],
-  "Tap {b1}Cast → Cast my screen → Cast screen{end1}.": [
-    "download/tv/guide.js"
   ],
   "Tap {b1}Continue{end1} to allow this install.": [
     "download/android/index.html"
@@ -6731,7 +6758,7 @@
   "To cut wait times, we’re putting more seats in each car.": [
     "tracks/boring-tunnel/index.html"
   ],
-  "To disconnect, open {b1}Control Center{end1}, choose {b2}Screen Mirroring{end2}, then {b3}Stop Mirroring{end3} ({b4}Stop{end4} on a Mac). Using a cable? Unplug it.": [
+  "To disconnect, open {b1}Control Center{end1}, choose {b2}Screen Mirroring{end2}, then {b3}Stop Mirroring{end3} ({b4}Stop{end4} on a Mac). On Android, tap {b5}Cast{end5} or {b6}Smart View{end6} again. Using a cable? Unplug it.": [
     "support/index.html"
   ],
   "To keep the cars together, we’re attaching the front of each one to the back of the next.": [
@@ -7057,6 +7084,9 @@
   "Use the name in the message, like Silk Browser or Files.": [
     "download/android/guide.js"
   ],
+  "Use the {b1}Android app{end1} for separate controls.": [
+    "download/tv/guide.js"
+  ],
   "Use the {b1}iPhone or iPad app{end1} for separate controls.": [
     "download/tv/guide.js"
   ],
@@ -7366,6 +7396,9 @@
   "When moon?": [
     "tracks/crypto-cove/index.html"
   ],
+  "When the app moves the game to the TV, your phone or tablet becomes the controller. If both screens match, play as usual, or choose {b1}Play on TV{end1} in the menu.": [
+    "download/tv/guide.js"
+  ],
   "When the ring under your kart turns gold, use a Series A, Triple Round, or Series F boost.": [
     "support/index.html"
   ],
@@ -7536,7 +7569,13 @@
   "Yes! For a friend’s race, enter the four letters in {a1}Join a race{end1}. To use your phone in place of a gamepad, {a2}enter a controller code{end2} instead.": [
     "support/index.html"
   ],
+  "Yes! On the device showing the race on TV, open Add players in Quick Race or Grand Prix. Have friends scan the QR code on the TV. Everyone needs internet. In the iPhone or iPad app, With friends moves the game to the TV and opens Add players for a Quick Race. Up to four karts fit on the TV. Mirroring a phone? Friends may start on their own screens. In Players, they can pick Change screen and choose your phone if there’s room. While driving, friends can tap Show race here to see their kart on their phone, too.": [
+    "support/index.html"
+  ],
   "Yes! On the device showing the race on TV, open {a1}Add players{end1} in Quick Race or Grand Prix. Have friends scan the QR code on the TV. Everyone needs internet.": [
+    "support/index.html"
+  ],
+  "Yes, in the iPhone, iPad, and Android apps.": [
     "support/index.html"
   ],
   "Yes, it really does take you back to where you started.": [
@@ -7648,6 +7687,9 @@
   "You won the photo finish. All it took was a very precise crop.": [
     "quiz/trump/index.html"
   ],
+  "Your TV may ask you to allow it.": [
+    "download/tv/guide.js"
+  ],
   "Your accessories are ready. Kart sold separately.": [
     "tracks/special.js"
   ],
@@ -7663,7 +7705,7 @@
   "Your cloth has a different port.": [
     "tracks/special.js"
   ],
-  "Your device and adapter must support video output.": [
+  "Your device and adapter must support video output. If your phone asks what to show, choose {b1}Mirror{end1}.": [
     "download/tv/guide.js"
   ],
   "Your driver badge": [
@@ -7917,6 +7959,9 @@
   "{b1}TV missing from the list?{end1} Wake it up and check that both devices are on the same Wi-Fi. On Apple TV, check {a2}AirPlay and Allow Access{end2} in Settings. Still stuck? Try {a3}Apple’s AirPlay fixes{end3}.": [
     "support/index.html"
   ],
+  "{b1}TV not listed?{end1} · For Google TV or Chromecast, open {b2}Google Home{end2}, hold your TV’s tile, and choose {b3}Cast → Cast my screen → Cast screen{end3}. {a4}Google Home casting help ↗{end4}": [
+    "download/tv/guide.js"
+  ],
   "{b1}TV showing an empty iPad desktop?{end1} With a cable connected, press and hold the game’s window controls and choose {a2}Move to Display{end2} to play there with a gamepad. Choose {b3}Move to iPad{end3} to bring it back.": [
     "support/index.html"
   ],
@@ -7929,10 +7974,10 @@
   "{b1}To stop{end1} · Control Center → Screen Mirroring → Stop.": [
     "download/tv/guide.js"
   ],
-  "{b1}To stop{end1} · Hold the TV tile in Google Home → Stop mirroring.": [
+  "{b1}To stop{end1} · Stop mirroring or unplug the cable.": [
     "download/tv/guide.js"
   ],
-  "{b1}To stop{end1} · Stop mirroring or unplug the cable.": [
+  "{b1}To stop{end1} · Tap Cast or Smart View again, then disconnect.": [
     "download/tv/guide.js"
   ],
   "{b1}To stop{end1} · Unplug the cable.": [

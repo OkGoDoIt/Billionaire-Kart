@@ -8,6 +8,7 @@ import { h, icon, selected, padGuide, padPicture, canBeController } from './menu
 import { roomKind } from './private.js';
 
 export function tvDevice() {
+  if (P.os === 'android') return ['phone', 'tablet'].includes(P.form) ? P.form : null;
   if (P.has('externalDisplay') || P.os === 'ios' || P.os === 'ipados') {
     return P.form === 'tablet' || P.os === 'ipados' || (!P.native && /iPad|Macintosh/.test(navigator.userAgent)) ? 'iPad' : 'iPhone';
   }
@@ -32,18 +33,48 @@ function line(source, controls) {
 
 // Read these English controls before the DOM translator runs. A translated
 // step can move them around, but the path through the OS stays the same.
-function systemControls({ center, mirror, stop, input, source, gaming, move, plus, add, settings, home, airplay, access }) {
+function systemControls({ center, mirror, stop, input, source, gaming, move, plus, add, settings, home, airplay, access, cast, smart, entire, share, castScreen }) {
   const label = node => node === mirror ? 'Screen Mirroring' : node.textContent.trim();
   if (settings && access) return [settings,airplay,access].map(label).join(' → ');
   if (settings && home) return [label(settings), label(home), 'Allow Access'].join(' → ');
   if (mirror && plus && add) return ['Control Center', label(add), label(mirror)].join(' → ');
   if (input && source) return [label(input),label(source)].join(' or ');
-  return [center,mirror,stop,gaming,move].filter(Boolean).map(label).filter(name=>t(name)!==name).join(' → ');
+  return [center,mirror,stop,gaming,move,cast,entire,share,castScreen].filter(Boolean).map(label).filter(name=>t(name)!==name).join(' → ');
 }
 
-const deviceWord = device => device === 'Mac' ? t('Mac') : device === 'iPhone' ? t('iPhone') : device === 'iPad' ? t('iPad') : t('device');
+const android = device => device === 'phone' || device === 'tablet';
+const deviceWord = device => android(device) ? t(device) : device === 'Mac' ? t('Mac') : device === 'iPhone' ? t('iPhone') : device === 'iPad' ? t('iPad') : t('device');
+
+/* Android's makers each have their own name for casting. Cast is Google's, on a Pixel and the phones close to it, and
+   Smart View is on every Samsung in every language. A connected TV gets the game by itself, except over Google Cast,
+   where the game stays in the player's hands until they choose. */
+function androidSteps(tab, unit) {
+  const device = { device: unit }, cast = bold('Cast'), smart = bold('Smart View');
+  const disconnect = () => line('To disconnect, tap {cast} or {smart} again, or unplug the cable.', { cast: bold('Cast'), smart: bold('Smart View') });
+  if (tab === 'disconnect') return disconnect();
+  const moves = () => P.has('display.automatic')
+    ? line('Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.', device)
+    : line('Turn your {device} sideways. Drive as usual.', device);
+  if (tab === 'help') return ['TV help',
+    line('No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.', { cast, settings: bold('Settings'), ...device }),
+    line('No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.', { home: bold('Google Home'), castScreen: bold('Cast my screen') }),
+    line('TV a beat behind? Watch your own screen while mirroring, try {gaming} on the TV, or use HDMI.', { gaming: bold('Game Mode') }),
+    disconnect()];
+  if (tab === 'hdmi') return ['Connect a cable',
+    line('Connect your {device} directly to the {tv} with an HDMI cable. You may need a video adapter.', { ...device, tv: bold('TV') }),
+    line('On the TV remote, press {input} or {source}. Choose the HDMI port you plugged into.', { input: bold('Input'), source: bold('Source') }),
+    line('If your {device} asks what to show, choose {share}.', { ...device, share: bold('Mirror') }),
+    moves(),
+    line('No picture? Check that your {device} and adapter support video output.', device)];
+  return [P.has('display.automatic') ? 'Play on TV' : t('Mirror your {device}', device),
+    line('Put your {device} and TV on the {wifi}.', { ...device, wifi: bold('same Wi-Fi') }),
+    line('Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.', { cast, smart }),
+    line('Choose your TV, then {entire} if asked. Your TV may ask you to allow it.', { entire: bold('Cast entire screen') }),
+    moves()];
+}
 
 function steps(tab, device) {
+  if (android(device) && (tab !== 'help' || !P.display.external)) return androidSteps(tab, deviceWord(device));
   const mac = device === 'Mac', phone = device === 'iPhone', pad = device === 'iPad';
   // Apple uses different names on macOS and iOS in some languages.
   const mirror = () => bold(icon('mirror'), ' ' + (mac && locale !== 'en' ? t('Screen Mirroring on a computer') : 'Screen Mirroring'));
@@ -63,7 +94,7 @@ function steps(tab, device) {
     P.display.handset && line('Slide to steer. Hold {go} to drive, pull down to brake, and tap your item to use it.', { go: bold('GO') }),
     P.display.using === 'external' && line('Want the game back on your {device}? Tap {play}. Your TV may still show your screen.', { device: unit, play: bold('Play here') }),
     !P.display.handset && line('TV a beat behind? Try {gaming} on your TV or connect with HDMI.', { gaming: bold('Game Mode') }),
-    disconnect()];
+    android(device) ? androidSteps('disconnect') : disconnect()];
   if (tab === 'help') return ['TV help',
     !mac && line('Missing {mirror}? In Control Center, tap {plus}, then {add}.', { mirror: mirror(), plus: bold('+'), add: bold('Add a Control') }),
     line('No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open {settings} → {home} and check AirPlay and Allow Access.',
@@ -91,7 +122,7 @@ function steps(tab, device) {
 
 // Play on TV and Play together use the same panel and steps. How to play opens both.
 export function tvGuide(M, params, together = false) {
-  const A = M.app, device = tvDevice(), first = device ? 'airplay' : 'hdmi';
+  const A = M.app, device = tvDevice(), large = device === 'iPad' || device === 'tablet', first = device ? 'airplay' : 'hdmi';
   const attached = () => P.has('externalDisplay') && !!P.display.external;
   const away = () => P.display.using === 'external';
   const hasPad = () => A.input.pads().length > 0;
@@ -152,7 +183,7 @@ export function tvGuide(M, params, together = false) {
     const handset = P.has('display.controller') && (!race || race.touch);
     const pad = gamepad && (!race || !A.input.assign.includes('touch'));
     const drive = handset
-      ? choice(device === 'iPad' ? 'tablet' : 'phone', t('Use {device} as controller', { device: t(device) }), 'Watch the race on TV. Steer and use items here.', () => use(false), 'go', true)
+      ? choice(large ? 'tablet' : 'phone', t('Use {device} as controller', { device: t(device) }), 'Watch the race on TV. Steer and use items here.', () => use(false), 'go', true)
       : pad
         ? choice('pad', 'Use gamepad', 'Put the race on TV and drive with your gamepad.', () => use(true), 'go', true)
         : choice('pad', 'Controller setup', race ? 'Check the controls for each driver.' : 'Connect a gamepad for a full TV view.', controllers, 'go');
@@ -162,7 +193,7 @@ export function tvGuide(M, params, together = false) {
     const choices = h('div', { class: 'tv-choices' },
       away() ? choice('tv', 'Keep playing on TV', 'Return to the game.', done, 'go', true)
         : choice('mirror', 'Keep mirroring', 'Play on both screens with your usual controls.', here, 'c1', !handset && !pad),
-      away() ? choice(device === 'iPad' ? 'tablet' : 'phone', 'Play here', 'Bring the game back. AirPlay may still mirror your screen.', here, 'c1') : drive,
+      away() ? choice(large ? 'tablet' : 'phone', 'Play here', android(device) ? 'Bring the game back. The TV may still show your screen.' : 'Bring the game back. AirPlay may still mirror your screen.', here, 'c1') : drive,
       !away() && handset && pad ? choice('pad', 'Use gamepad', 'Drive with your connected gamepad.', () => use(true), 'c3') : friends);
     return [h('div', { class:'tv-ready' }, h('div', { class:'tv-preview' }, art,
       h('h2', {}, away() ? 'Playing on TV' : 'TV connected'), tip), choices),
@@ -193,7 +224,7 @@ export function tvGuide(M, params, together = false) {
     const leave = button('Done', done, 'go', tab !== 'help' && !device);
     if (tab === 'help') return [guide, footer(button('Back to setup', () => switchTo(null), '', true), leave)];
     // A cable is the only way to connect some computers. One choice needs no tabs.
-    return [device && tabs(tab, [['airplay', 'AirPlay', 'mirror'], ['hdmi', 'HDMI', 'cable']]), guide,
+    return [device && tabs(tab, [android(device) ? ['airplay', 'Wireless', 'cast'] : ['airplay', 'AirPlay', 'mirror'], ['hdmi', 'HDMI', 'cable']]), guide,
       footer(button('Need help?', help), button('Controllers', controllers), leave)].filter(Boolean);
   }
 

@@ -50,9 +50,12 @@ export function tvGuide(guides) {
   const wifi = (device,tv) => row('Put your '+device+' and '+tv+' on the <b>same Wi‑Fi</b>.');
   const apple = 'your <b>Apple TV</b> or <b>TV with AirPlay</b>';
   const google = 'your <b>Chromecast</b> or <b>TV with Google Cast</b>';
+  const cast = '<b>Cast</b>', smart = '<b>Smart View</b>';
   const chooseTV = device => row('Choose your TV from the list.', 'If the TV shows a code, enter it on your '+device+'.');
   const automatic = 'Return to the app. The game moves to your TV automatically, and your device becomes the controller.';
   const mirror = '<b>Screen Mirroring</b>';
+  // A cable and most casting give the app a screen of its own. Google Cast often only copies the phone.
+  const either = 'When the app moves the game to the TV, your phone or tablet becomes the controller. If both screens match, play as usual, or choose <b>Play on TV</b> in the menu.';
   const wireless = [
     ['ios','iPhone or iPad','AirPlay',
       steps(wifi(mobile,apple),
@@ -61,13 +64,14 @@ export function tvGuide(guides) {
         chooseTV(mobile),
         launch('ios',automatic)) +
       stop('Control Center → Screen Mirroring → Stop Mirroring')],
-    ['android','Android','Google Cast',
-      steps(wifi('Android device',google),
+    ['android','Android','Cast or Smart View',
+      steps(row('Put your Android device and TV on the <b>same Wi‑Fi</b>.'),
         launch('android'),
-        row('In <b>Google Home → Devices</b>, press and hold your TV’s tile.',link('https://support.google.com/chromecast/answer/6059461?hl=en','Google Home casting help ↗'),cue('tv')),
-        row('Tap <b>Cast → Cast my screen → Cast screen</b>.','If you see <b>Cast one app</b>, choose Billionaire Kart or the browser running the game.',cue('cast')),
-        row('Return to the game.','Steer on your phone or tablet.')) +
-      stop('Hold the TV tile in Google Home → Stop mirroring')],
+        row('Swipe down from the top of the screen and tap '+cast+'.','On a Samsung Galaxy, tap '+smart+'. Other phones may call it screen casting, mirroring, or projection.',cue('cast')),
+        row('Choose your TV, then <b>Cast entire screen</b> if asked.','Your TV may ask you to allow it.',cue('tv')),
+        row('Return to the game.',either)) +
+      '<p class="tvStop"><b>TV not listed?</b> · For Google TV or Chromecast, open <b>Google Home</b>, hold your TV’s tile, and choose <b>Cast → Cast my screen → Cast screen</b>. '+link('https://support.google.com/chromecast/answer/6059461?hl=en','Google Home casting help ↗')+'</p>' +
+      stop('Tap Cast or Smart View again, then disconnect')],
     ['mac','Mac','AirPlay',
       steps(wifi('Mac',apple),
         launch('mac'),
@@ -93,13 +97,13 @@ export function tvGuide(guides) {
     ['ios','iPhone or iPad','',cable('ios',mobile,
       'Use a compatible video adapter. '+(answer('tv-cable','Check your adapter ↗')),
       automatic+'<span data-ipad> If you see an iPad desktop, choose <b>Move to Display</b> in the window menu to play with a gamepad.</span>')],
-    ['android','Android','',cable('android','phone or tablet','Your device and adapter must support video output.','Steer on the touchscreen.')],
+    ['android','Android','',cable('android','phone or tablet','Your device and adapter must support video output. If your phone asks what to show, choose <b>Mirror</b>.',either)],
     ['computer','Computer','',cable('computer','computer','Use a video adapter if needed.','If you see a second desktop, drag the game window onto the TV.')]
   ];
   const controllers = [
-    ['app','iPhone or iPad','In the app',
-      steps(row('Connect your TV with AirPlay or HDMI.','',cue('tv')),
-        row(start('ios','Use the <b>iPhone or iPad app</b> for separate controls.'),automatic),
+    ['app','Phone or tablet','In the app',
+      steps(row('Connect your TV wirelessly or with HDMI.','',cue('tv')),
+        row('<div hidden data-app="ios">'+start('ios','Use the <b>iPhone or iPad app</b> for separate controls.')+'</div><div hidden data-app="android">'+start('android','Use the <b>Android app</b> for separate controls.')+'</div>',automatic),
         row('Use the arrows and <b>OK</b> to choose a race.','Watch the TV and steer on your device.'),
         row('If both screens still match, open <b>Options</b> → <b>Play on TV</b>.','',photo('options','Play on TV between Graphics and Camera shake','See all options')),
         row('Under <b>TV connected</b>, choose your device as the controller.',answer('tv-controls','Missing this choice? ↗'),photo('connected','Use phone as controller below Keep mirroring'))) +

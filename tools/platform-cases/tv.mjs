@@ -1,4 +1,4 @@
-/* Play on TV through the iOS bridge. The simulated display reports attachment and transfer separately,
+/* Play on TV through the bridge of the iPhone, iPad, and Android apps. The simulated display reports attachment and transfer separately,
    as a real AirPlay receiver or HDMI screen can appear before the player switches to it. */
 export async function tvCases({ open, ok, wait, posts, clean, pads }) {
   const screen = { w: 1920, h: 1080, hz: 60 };
@@ -338,5 +338,62 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
       getComputedStyle(BK.app.session.touch.root).display !== 'none' && !!document.querySelector('.hud-touch')),
       label + ': returning to the iPad restores the overlay and touch assist');
     await clean(c, label);
+  }
+
+  /* Android. The app moves the game for a cable or Miracast; over Google Cast, whose screen it only offers, the game stays
+     on the phone until the player chooses. The words for casting are Android's own, in the app and in a browser. */
+  {
+    const label = 'TV in an Android browser';
+    const c = await open({ query: '?go=tv', first: ['tv'], phone: true, init: () => {
+      Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' });
+      Object.defineProperty(navigator, 'platform', { value: 'Linux armv8l' });
+    } });
+    const guide = c.page.locator('.screen-tv'), text = await guide.innerText();
+    ok(/Cast/.test(text) && /Smart View/.test(text) && !/AirPlay|Control Center|iPhone/.test(text) && !/becomes the controller/.test(text),
+      label + ': the steps name Android\u2019s controls, and promise only a mirror');
+    await guide.locator('[data-tab=hdmi]').tap();
+    ok(/Mirror/.test(await guide.innerText()), label + ': the cable steps say what to choose');
+    await guide.getByRole('button', { name: /Need help/ }).tap();
+    ok(/Google Home/.test(await guide.innerText()) && /To disconnect/.test(await guide.innerText()), label + ': help covers a missing TV and how to stop');
+    await clean(c, label);
+  }
+  for (const form of ['phone', 'tablet']) {
+    const label = 'TV on an Android ' + form;
+    const c = await open({ phone: true, viewport: form === 'tablet' ? { width: 1024, height: 700 } : undefined, init: pads, initArg: 0,
+      shell: { platform: 'android', os: 'android', form, caps: [...caps, 'display.controller', 'display.automatic'] }, query: '?go=options', first: ['options'] });
+    const { page } = c;
+    await page.getByRole('button', { name: /Play on TV/ }).tap();
+    await at(page, 'tv');
+    ok(/becomes the controller/.test(await page.locator('.screen-tv').innerText()), label + ': the app says what a connected TV does');
+    await display(page);
+    const here = page.getByRole('button', { name: new RegExp('Use ' + form + ' as controller', 'i') });
+    await here.waitFor();
+    ok(!await moves(page) && await page.evaluate(() => BK.app.input.touch && !document.querySelector('.menu-layer.tv')), label + ': a screen that is only offered moves nothing');
+    await start(page);
+    await display(page);
+    ok(await page.evaluate(() => BK.app.session.touch.t.active && !BK.app.session.paused), label + ': mirrored, the race goes on with the touch controls');
+    await page.evaluate(() => { BK.app.pause(); });
+    await at(page, 'pause');
+    await page.evaluate(() => BK.app.menus.open('tv'));
+    await at(page, 'tv');
+    await here.tap();
+    ok(await moves(page) === 'external', label + ': the player asks for it');
+    await display(page, 'external', { w: 960, h: 540, hz: 60 });
+    await controls(page, 'menu');
+    await page.waitForFunction(() => { const c = BK.gfx.canvas; return c.width <= Math.max(960, innerWidth) + 1; });
+    ok(true, label + ': no more pixels than the TV has');
+    await page.evaluate(() => { while (BK.app.menus.screen?.spec.name !== 'pause' && BK.app.menus.stack.length) BK.app.menus.back(); BK.app.menus.open('tv'); });
+    await at(page, 'tv');
+    const connected = await page.locator('.screen-tv').innerText();
+    ok(/Play here/i.test(connected) && !/AirPlay/.test(connected), label + ': Play here says nothing of AirPlay');
+    await page.getByRole('button', { name: /Need help/ }).tap();
+    ok(/Smart View/.test(await page.locator('.screen-tv').innerText()), label + ': help says how to disconnect');
+    await display(page, 'device', null);
+    await clean(c, label);
+  }
+  {
+    const c = await open({ shell: { platform: 'android', os: 'android', form: 'tv', caps: ['store', 'live', 'links'] }, query: '?go=options', first: ['options'] });
+    ok(!await c.page.getByRole('button', { name: /Play on TV/ }).count(), 'Android TV: it is the TV, and offers no other');
+    await clean(c, 'Android TV');
   }
 }

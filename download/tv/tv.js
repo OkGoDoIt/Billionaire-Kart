@@ -32,7 +32,7 @@ const preferred = initial==='mac' ? 'mac' : /Steam Deck|SteamOS/i.test(os) ? 'st
 const active = {
   wireless:initial,
   cable:['mac','chrome'].includes(initial) ? 'computer' : initial,
-  controller:ios ? 'app' : 'pair',
+  controller:ios || initial==='android' ? 'app' : 'pair',
   friends:'phones'
 };
 // Links from the homepage name the task, even when the device default differs.
@@ -126,6 +126,8 @@ function showSteps(button) {
     if(node.dataset.host===host)node.replaceWith(...node.childNodes);
     else node.remove();
   }
+  const app = active.wireless === 'android' ? 'android' : 'ios';
+  for(const node of instructions.querySelectorAll('[data-app]')) node.hidden = node.dataset.app !== app;
   if(preferred) for(const links of instructions.querySelectorAll('.tvPlatforms')){
     const first = links.querySelector('.'+preferred);
     if(first) links.prepend(first);
@@ -156,7 +158,7 @@ instructions.addEventListener('change', event => {
       active.cable = ['mac','chrome'].includes(option.value) ? 'computer' : option.value;
       if (active.cable === 'computer') desktop = option.value;
     } else active.wireless = option.value === 'computer' ? desktop : option.value;
-    if (!choseController) active.controller = active.cable === 'ios' ? 'app' : 'pair';
+    if (!choseController) active.controller = ['ios','android'].includes(active.cable) ? 'app' : 'pair';
   }
 });
 

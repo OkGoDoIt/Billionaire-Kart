@@ -7,6 +7,15 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
+    <!-- The TV's window (TvDisplay.kt): nothing of its own, and never see-through, because Android mirrors the phone behind it. -->
+    <style name="Theme.BK.Tv">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <!-- Held only until the first page commits (section 5.2), then the web's own loading screen takes over. -->
     <style name="Theme.BK.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/bk_night</item>

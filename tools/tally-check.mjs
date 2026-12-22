@@ -124,6 +124,15 @@ let visitor;
   await page.pass(15);
   const four = page.sent.flatMap(b => b.e), boom = four.find(e => e.n === 'error');
   ok(four.some(e => e.n === 'load_fail' && e.p.tag === 'img') && boom?.p.where === '/src/x.js:3:9' && boom.p.message === 'Error' && boom.p.doing === 'menu' && boom.p.steps.at(-1)[1] === 'load_fail', 'a file that would not load and a script error are told apart, each with what the game was doing');
+  // WebKit fails a film that is still arriving as the page is left, a moment before it says the page is going
+  const film = file => page.listeners.error({ target: { tagName: 'SOURCE', src: 'http://localhost:5210/assets/site/' + file } });
+  film('gone.mp4');
+  await page.pass(15);
+  film('left.mp4'); page.listeners.pagehide(); await settle();
+  page.listeners.pageshow({ persisted: true });
+  await page.pass(15);
+  const films = page.sent.flatMap(b => b.e).filter(e => e.n === 'load_fail' && e.p.tag === 'source').map(e => e.p.src);
+  ok(films.join() === '/assets/site/gone.mp4', 'a film that would not load counts, and one the page let go of as it was left does not: ' + films.join(', '));
 }
 
 // Long pauses used to strand the next lap and finish on a new visit with no matching start.

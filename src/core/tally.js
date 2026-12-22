@@ -279,7 +279,7 @@ function start() {
     leave();
   });
   addEventListener('online', reconnect);
-  addEventListener('pagehide', () => { frames?.(false); leave(); flight.end(); });
+  addEventListener('pagehide', () => { pagesLeft++; frames?.(false); leave(); flight.end(); });
   // an app says when it is being put away or covered, which comes before the page is hidden, or instead of it
   P.on('pause', d => {
     if (d.reason === 'headphones') return;   // audio interruption, no matching resume
@@ -361,10 +361,14 @@ function renew() {
   flight.open(() => ctx);
 }
 
-/** A picture, sound, or script the page asked for and did not get. */
+/** A picture, sound, or script the page asked for and did not get. WebKit says so too of a film still arriving as the
+    page is left, a moment before the page hears that it is going: a film counts once the page has stayed. */
+let pagesLeft = 0;
 function missing(el) {
-  const src = String(el.src || el.href || el.currentSrc || '');
-  if (src) missingFile(src, String(el.tagName || '').toLowerCase());
+  const src = String(el.src || el.href || el.currentSrc || ''), tag = String(el.tagName || '').toLowerCase(), was = pagesLeft;
+  if (!src) return;
+  if (!/^(source|video|audio)$/.test(tag)) return missingFile(src, tag);
+  setTimeout(() => { if (pagesLeft === was) missingFile(src, tag); }, 1000);
 }
 /** The same for what the game's loaders ask for themselves (src/game/app.js). */
 export function missingFile(src, tag) {

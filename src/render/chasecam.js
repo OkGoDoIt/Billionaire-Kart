@@ -89,7 +89,9 @@ export class ChaseCam {
     const tall = (aspect < 1.2 ? 1.18 : 1) * (this.pullBack || 1);
     const dist = (this.dist + speedN * 0.7 - this.kick * 0.5 + surge) * tall * (k.shrinkT > 0 ? 0.8 : 1);
     const height = (this.height + (k.grounded ? 0 : 0.25)) * tall;
-    this.y = damp(this.y, p.y, k.grounded ? 12 : 6, dt);
+    // Follow a fall closely enough to keep the kart clear of the bottom
+    // controls, then keep it in frame on the much faster lift back up.
+    this.y = damp(this.y, p.y, view.falling ? (k.rescueT > 0 ? 18 : 12) : k.grounded ? 12 : 6, dt);
     _want.set(p.x - Math.sin(yaw) * dist, this.y + height + k.pitch * -1.2 + dip, p.z - Math.cos(yaw) * dist);
     // keep the camera above the ground behind the kart
     const gy = this.track.hasTerrain && !this.track.tunnel[k.hint] && !this.track.bridge[k.hint] ? Math.max(this.track.terrainHeight(_want.x, _want.z), -1e3) : -1e3;

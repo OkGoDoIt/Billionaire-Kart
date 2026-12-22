@@ -8,7 +8,7 @@ import { siteFooter } from './site-footer.mjs';
 import { glob, readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ORIGIN, availableGuides, withDownloads, withGuideSitemap } from './home-downloads.mjs';
+import { ORIGIN, availableGuides, withDownloads, withGuideShare, withGuideSitemap } from './home-downloads.mjs';
 import { courses } from './course-data.mjs';
 import { driverRaceUrl, results as licenses } from './quiz-copy.mjs';
 import { trackCopy } from './track-copy.mjs';
@@ -347,8 +347,14 @@ const pages = [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', sitemap
 if (process.argv.includes('--check') && !(await readFile(join(ROOT, 'privacy/index.html'), 'utf8')).includes(siteFooter)) {
   throw Error('Privacy footer differs. Ask Roger before changing privacy/index.html.');
 }
+const byPath = new Map(availableGuides(ROOT).map(g => [join('download', g.id, 'index.html'), g]));
 for await (const file of glob(['support/index.html', 'tracks/kartbench/index.html', 'download/*/index.html'], { cwd: ROOT })) {
-  const html = await readFile(join(ROOT, file), 'utf8');
+  let html = await readFile(join(ROOT, file), 'utf8');
+  const platform = byPath.get(file);
+  if (platform) {
+    await access(join(ROOT, 'assets/site', `og-${platform.id}.jpg`));
+    html = withGuideShare(html, platform);
+  }
   if (!html.includes('<footer class="foot">')) throw Error('Missing site footer in ' + file);
   pages.push([file, html.replace(/<footer class="foot">[\s\S]*?<\/footer>/, siteFooter)]);
 }

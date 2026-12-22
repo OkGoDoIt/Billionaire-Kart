@@ -89,6 +89,8 @@ On macOS, either gold Download for Mac link opens the guide at `#dmg`. Only a re
 
 `src/site/stores.js` is for direct store links on game results. A store with no `url` does not show.
 
+Each platform guide has a 1200 × 630 link preview. Edit its title and description in the page head. Keep the game and platform in the title and the platform in the description. Run `node tools/site-media.mjs guide-cards` after changing the bridge artwork or platform names and colors. This writes `assets/site/og-<id>.jpg` without changing the homepage picture. Run `node tools/gen-home.mjs` to update the static Open Graph and Twitter tags between the share markers, the canonical links, and the sitemap.
+
 Load `../guide-layout.css` after the platform stylesheet. Keep the guide and the introduction aligned. When two install choices are available, pair them below Play in browser. Steps follow a single reading direction. Short sequences can run across the guide when the entire sequence fits in one row. Otherwise, keep them in a numbered list and use the extra space for an illustration or action. On small screens keep the illustration next to its instruction. Check the open guide after rotating, switching methods, and expanding extra help.
 
 To offer the same platforms inside a guide, put `<select id="platform" aria-label="Choose a platform" hidden></select>` in its header and load `../../src/site/guide-picker.js` as a module. The site build fills the options, selects this guide, and keeps the Mac address absolute. The picker stays hidden in an unbuilt page or when there is no alternative. Use a 44 px control and check the packaged site after rotating or using Back.

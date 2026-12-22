@@ -3,7 +3,7 @@ import { chromium, devices } from 'playwright';
 import { takeSlot } from '../slot.mjs';
 import { serve } from './serve.mjs';
 import { resolve, join } from 'node:path';
-import { writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 await takeSlot('language check');

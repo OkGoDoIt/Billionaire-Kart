@@ -72,10 +72,21 @@
 .tv-choice .btn-ico svg { width:100%; height:100%; margin:0; }
 .tv-choice .btn-sub { font-size:.78em; line-height:1.19; opacity:.9; }
 .screen-howto .foot:has(.tv-help) .btn { min-width:0; padding-inline:.95em; font-size:calc(var(--u) * 2.35); min-height:44px; justify-content:center; }
-/* Full screen and Play on TV can both appear in Display. Keep the six left-column rows in view. */
+/* Full screen and Play on TV can both appear alongside the speed unit. Keep all seven rows in view. */
 @media (orientation:landscape) and (min-height:541px) {
   .menu-layer:not(.tv) .screen-options:has(.opt-display .opt:nth-of-type(4)) {
     padding-block:calc(var(--safe-t) + var(--u) * 2.25) calc(var(--safe-b) + var(--u) * 2.25);
+  }
+  .menu-layer:not(.tv) .screen-options:has(.opt-display .opt:nth-of-type(5), .opt-info .opt:nth-of-type(5)) {
+    --u:min(1vw, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 64);
+    --settings-width:min(100%, var(--u) * 110);
+    --space:var(--u);
+    padding-block:calc(var(--safe-t) + var(--u) * 1.5) calc(var(--safe-b) + var(--u) * 1.5);
+  }
+  /* Native Support and Privacy actions can bring the right column to nine rows. */
+  .menu-layer:not(.tv) .screen-options:has(.opt-info .opt:nth-of-type(5)) {
+    --u:min(1vw, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 75);
+    --settings-width:min(100%, var(--u) * 131);
   }
 }
 @media (orientation:portrait) {

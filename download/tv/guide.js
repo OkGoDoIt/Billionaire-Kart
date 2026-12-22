@@ -103,7 +103,7 @@ export function tvGuide(guides) {
         row('Use the arrows and <b>OK</b> to choose a race.','Watch the TV and steer on your device.'),
         row('If both screens still match, open <b>Options</b> → <b>Play on TV</b>.','',photo('options','Play on TV between Graphics and Camera shake','See all options')),
         row('Under <b>TV connected</b>, choose your device as the controller.',answer('tv-controls','Missing this choice? ↗'),photo('connected','Use phone as controller below Keep mirroring'))) +
-      '<p class="tvStop">Tap <b>Mirror</b> to show the same picture on both screens until you disconnect.</p>' +
+      '<p class="tvStop">Tap <b>Play here</b> to show the same picture on both screens until you disconnect.</p>' +
       stop('Stop mirroring or unplug the cable')],
     ['pair','Another phone','Browser or app',
       steps(launchHost(),

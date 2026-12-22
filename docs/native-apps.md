@@ -92,7 +92,7 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 
 ### Play on TV
 
-Open **How to play → Play on TV** or launch with `-BKStartPath '/index.html?go=tv'`. AirPlay and HDMI are system connections. Connecting a compatible display moves the game automatically. The iPhone or iPad runs the [shared phone controller](../src/pad/page.js) locally. Tap **Mirror** for ordinary mirroring until the display disconnects, or pick **Play on TV** to switch back sooner. Mac and web players can use the setup guide and the existing controllers. See [player scenarios and screenshots](research/play-on-tv.md) and the [bridge contract](native/architecture.md#3614-externaldisplay--play-on-tv-ios).
+Open **How to play → Play on TV** or launch with `-BKStartPath '/index.html?go=tv'`. AirPlay and HDMI are system connections. Connecting a compatible display moves the game automatically. The iPhone or iPad runs the [shared phone controller](../src/pad/page.js) locally. Tap **Play here** for ordinary mirroring until the display disconnects, or pick **Play on TV** to switch back sooner. Mac and web players can use the setup guide and the existing controllers. See [player scenarios and screenshots](research/play-on-tv.md) and the [bridge contract](native/architecture.md#3614-externaldisplay--play-on-tv-ios).
 
 Run `node tools/platform-check.mjs --only tv` from the repository root for web setup, transfer, cancellation, failure, retry, split input, gamepad loss, and older app behavior. Give a booted iPhone or iPad Simulator an external display for the native checks.
 
@@ -103,7 +103,7 @@ xcrun simctl io "BK Native iPhone" screenConfig --display=external power on     
 
 1. Connect before launching, from Main, mid-race, and from **Time Trial → Pause → Options → Play on TV**. The app should move automatically in each case. A paused trial returns to Pause on the TV. The phone shows the same racer card, arrows, and OK as a paired phone.
 2. Check that arrows and OK work immediately on Main. Start a race, use Skip, drive, use an item, pause, and resume. Switch the gas side in Options. Test both orientations.
-3. Tap **Mirror** on the controller. Check that resuming and opening menus leave the game on the phone. Reconnect the display to switch back automatically, then power it off while holding GO. A local race should return paused. Resume and verify the same race and released controls. Online racers continue.
+3. Tap **Play here** on the controller. Check that resuming and opening menus leave the game on the phone. Reconnect the display to switch back automatically, then power it off while holding GO. A local race should return paused. Resume and verify the same race and released controls. Online racers continue.
 4. With a local server, choose **With friends**. Verify the host is a TV, a second phone scanning the invitation joins its screen, and both drivers control their own karts.
 
 Debug scripts can post `debug.tvButton` with `{name}` for `up`, `down`, `left`, `right`, `confirm`, `gas`, `steerLeft`, `steerRight`, `brake`, `item`, `release`, `pause`, and `here`. Capture either screen with `xcrun simctl io "BK Native iPhone" screenshot --display=external tv.png` or `--display=internal`. These scripts exercise the bridge and game. These debug presses operate the actual controller page. The platform tests check both touch zones together, and the Swift tests cover the display report and controller data. Use physical devices for the checks below.

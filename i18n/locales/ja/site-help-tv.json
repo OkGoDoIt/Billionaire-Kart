@@ -27,7 +27,7 @@
   "{b1}TV missing from the list?{end1} Wake it up and check that both devices are on the same Wi-Fi. On Apple TV, check {a2}AirPlay and Allow Access{end2} in Settings. Still stuck? Try {a3}Apple’s AirPlay fixes{end3}.": "{b1}一覧にテレビがない？{end1}テレビの電源を入れ、両方が同じ Wi-Fi に接続されているか確認します。Apple TV では設定の {a2}AirPlay とアクセスを許可{end2}を確認してください。それでもダメなら {a3}Apple の AirPlay トラブル対処法{end3}をどうぞ。",
   "{b1}TV showing an empty iPad desktop?{end1} With a cable connected, press and hold the game’s window controls and choose {a2}Move to Display{end2} to play there with a gamepad. Choose {b3}Move to iPad{end3} to bring it back.": "{b1}テレビに空の iPad デスクトップが映っている？{end1}ケーブル接続時はゲームのウインドウコントロールを長押しし、{a2}ディスプレイに移動{end2}を選ぶとゲームパッドで遊べます。戻すには{b3}iPad に移動{end3}を選びます。",
   "How do I stop playing on the TV?": "テレビでのプレイを終えるには？",
-  "Tap {b1}Mirror{end1} to show the same picture on both screens until you disconnect.": "「{b1}ミラーリング{end1}」をタップすると、接続を解除するまで両方の画面に同じ映像が表示されます。",
+  "Tap {b1}Play here{end1} to show the same picture on both screens until you disconnect.": "「{b1}ここで遊ぶ{end1}」をタップすると、接続を解除するまで両方の画面に同じ映像が表示されます。",
   "To disconnect, open {b1}Control Center{end1}, choose {b2}Screen Mirroring{end2}, then {b3}Stop Mirroring{end3} ({b4}Stop{end4} on a Mac). Using a cable? Unplug it.": "接続を切るには{b1}コントロールセンター{end1}で{b2}画面ミラーリング{end2}を選び、{b3}ミラーリングを停止{end3}（Mac では{b4}停止{end4}）を押します。ケーブルなら抜くだけです。",
   "Lost the TV mid-race? Look for the game on your device and tap {b1}Resume{end1} if it’s paused. Online races keep going.": "レース中にテレビが切れたら、手元の端末でゲームを探し、一時停止中なら{b1}再開{end1}をタップしてください。オンラインのレースは進み続けます。"
 }

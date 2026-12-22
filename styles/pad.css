@@ -195,9 +195,35 @@
 .pad:not(:lang(en)) .btn.go.long { white-space: normal; text-wrap: balance; }
 .pad-keys, .pad-code:not(.pad-called) { direction: ltr; }
 
-/* The local controller uses the same exit as the paired controller, with room for longer labels. */
-.pad.nav .pad-mirror, .pad.road .pad-mirror { width: auto; max-width: 28%; padding-inline: 0; text-shadow: 0 1px 2px var(--ink); }
-.pad-pause.skip { width: auto; padding-inline: .6em; border-radius: 2em; font-size: max(14px, var(--p) * 16); }
 .pad:not(:lang(en)) .tc-up { font-size: calc(var(--p) * 16); padding: .3em .5em; max-width: calc(var(--p) * 164); white-space: normal; text-align: center; text-wrap: balance; }
-.pad.road .pad-disconnect { top: calc(var(--safe-t) + max(53px, var(--p) * 60) + var(--p) * 14); }
-.pad.road.gas-left .pad-disconnect { right: auto; left: calc(var(--safe-l) + var(--p) * 12); }
+
+/* Same controller on a phone driving its own TV. Keep the TV panel above the pedal,
+   opposite the item, with both actions within reach on a narrow cover screen. */
+.pad.local { --wide: calc(100vw - var(--safe-l) - var(--safe-r)); --high: calc(100dvh - var(--safe-t) - var(--safe-b)); --p: min(var(--wide) / 700, var(--high) / 390); }
+.pad-tv { position: absolute; right: calc(var(--safe-r) + var(--p) * 7); top: calc(var(--safe-t) + var(--p) * 7); z-index: 6;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(var(--wide) * .31, var(--p) * 235); gap: calc(var(--p) * 7);
+  padding: calc(var(--p) * 9); border-radius: calc(var(--p) * 18); background: var(--ink); text-align: center; box-shadow: 0 4px #060b2144; }
+.pad-tv strong { order: -1; grid-column: span 2; font: normal max(14px, var(--p) * 24)/1 var(--display); color: var(--gold); text-wrap: balance; }
+.pad .pad-tv .btn { position: static; --u: calc(var(--p) * 7); min-width: 0; width: 100%; min-height: max(44px, var(--p) * 45); padding: .18em .18em 0;
+  white-space: normal; text-wrap: balance; overflow-wrap: anywhere; text-decoration: none; text-shadow: none; color: var(--ink);
+  background: linear-gradient(#fff,#e8ecf7); border: 0; font: normal max(13px, var(--p) * 17)/1 var(--display); border-radius: .6em; }
+.pad.local .pad-keys { left: calc(var(--safe-l) + max(80px, var(--p) * 105)); top: calc(100% - var(--safe-b) - max(82px, var(--p) * 108)); }
+@media (orientation: landscape) {
+  .pad.local.gas-left .pad-tv { right: auto; left: calc(var(--safe-l) + var(--p) * 7); }
+  .pad.local .pad-info { width: min(var(--wide) * .31, var(--p) * 216); }
+  .pad.local .pad-effect { font-size: max(11px, var(--p) * 15); }
+  .pad.local .pad-card { --w: min(var(--wide) * .31, var(--p) * 236); left: calc(var(--safe-l) + var(--wide) / 2); }
+  .pad.local.road .pad-card { --w: min(var(--wide) * .31, var(--wide) - var(--r) * 4 - var(--p) * 210, var(--p) * 236); }
+}
+@media (orientation: portrait) {
+  .pad.local { --p: min(var(--wide) / 390, var(--high) / 806); }
+  .pad-tv { left: 50%; transform: translateX(-50%); width: min(var(--wide) - 16px, max(240px, var(--p) * 290)); }
+  .pad.local .pad-card { top: calc(var(--safe-t) + max(96px, var(--p) * 118)); --w: min(var(--p) * 158, (var(--high) - 100px - var(--p) * 471) * .62); }
+  .pad.local.nav .pad-card { --w: min(var(--p) * 225, (var(--high) - 118px - max(165px, var(--p) * 220)) * .62); }
+}
+@media (max-height: 490px) and (orientation: portrait), (max-width: 500px) and (orientation: landscape) {
+  .pad.local .pad-card { display: none; }
+  .pad.local .pad-tv { width: min(220px, var(--wide) * .49); }
+  .pad.local .pad-info { width: min(200px, var(--wide) * .45); }
+  .pad.local .pad-effect { display: none; }
+}

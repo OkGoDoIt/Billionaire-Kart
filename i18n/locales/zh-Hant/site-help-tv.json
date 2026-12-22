@@ -27,7 +27,7 @@
   "{b1}TV missing from the list?{end1} Wake it up and check that both devices are on the same Wi-Fi. On Apple TV, check {a2}AirPlay and Allow Access{end2} in Settings. Still stuck? Try {a3}Apple’s AirPlay fixes{end3}.": "{b1}清單裡沒有電視？{end1}喚醒電視，確認兩台裝置連著同一個 Wi-Fi。在 Apple TV 的設定裡檢查 {a2}AirPlay 和允許取用{end2}。還不行？試試 {a3}Apple 的 AirPlay 故障排除方法{end3}。",
   "{b1}TV showing an empty iPad desktop?{end1} With a cable connected, press and hold the game’s window controls and choose {a2}Move to Display{end2} to play there with a gamepad. Choose {b3}Move to iPad{end3} to bring it back.": "{b1}電視上只有空白的 iPad 桌面？{end1}用線連線時，按住遊戲視窗的控制按鈕，選{a2}移至顯示器{end2}，就能用手把在電視上玩。選{b3}移至 iPad{end3}可以移回來。",
   "How do I stop playing on the TV?": "怎麼結束電視上的遊戲？",
-  "Tap {b1}Mirror{end1} to show the same picture on both screens until you disconnect.": "點一下「{b1}鏡像輸出{end1}」，兩個螢幕就會顯示相同的畫面，直到中斷連線。",
+  "Tap {b1}Play here{end1} to show the same picture on both screens until you disconnect.": "點一下「{b1}在這裡玩{end1}」，兩個螢幕就會顯示相同的畫面，直到中斷連線。",
   "To disconnect, open {b1}Control Center{end1}, choose {b2}Screen Mirroring{end2}, then {b3}Stop Mirroring{end3} ({b4}Stop{end4} on a Mac). Using a cable? Unplug it.": "要中斷連線，開啟{b1}控制中心{end1}，選{b2}螢幕鏡像輸出{end2}，再選{b3}停止鏡像輸出{end3}（Mac 上選{b4}停止{end4}）。用線連線？拔掉就行。",
   "Lost the TV mid-race? Look for the game on your device and tap {b1}Resume{end1} if it’s paused. Online races keep going.": "比賽中途電視斷線了？在裝置上找到遊戲。如果暫停了，點{b1}繼續比賽{end1}。線上比賽會繼續。"
 }

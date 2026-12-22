@@ -3781,9 +3781,6 @@
   "Mines": [
     "tracks/bliss-hills/index.html"
   ],
-  "Mirror": [
-    "src/pad/page.js"
-  ],
   "Missed it? Open {app1} and tap {b2}Downloads{end2}.": [
     "download/android/index.html"
   ],
@@ -4701,6 +4698,9 @@
   "Playing in a browser? These steps work there, too. {a1}See Apple’s pictures of the controls{end1}.": [
     "support/index.html"
   ],
+  "Playing on TV": [
+    "src/pad/page.js"
+  ],
   "Plaza · Take the right lane": [
     "tracks/apple-park/index.html",
     "tracks/pit-wall.txt"
@@ -5515,9 +5515,6 @@
   "Schematic of the dig, casino, ring, and portal stops. The express skips the dig on the last lap.": [
     "tracks/boring-tunnel/index.html"
   ],
-  "Screen Mirroring": [
-    "src/pad/page.js"
-  ],
   "Scroll down and tap {b1}More security & privacy{end1}.": [
     "download/android/guide.js"
   ],
@@ -6262,10 +6259,6 @@
   "Tap {b1}Install{end1}. Already have the game? Tap {b2}Update{end2}.": [
     "download/android/index.html"
   ],
-  "Tap {b1}Mirror{end1} to show the same picture on both screens until you disconnect.": [
-    "support/index.html",
-    "download/tv/guide.js"
-  ],
   "Tap {b1}More settings{end1}.": [
     "download/android/guide.js"
   ],
@@ -6280,6 +6273,10 @@
   ],
   "Tap {b1}Petal Search{end1}.": [
     "download/android/guide.js"
+  ],
+  "Tap {b1}Play here{end1} to show the same picture on both screens until you disconnect.": [
+    "support/index.html",
+    "download/tv/guide.js"
   ],
   "Tap {b1}Privacy{end1}.": [
     "download/android/guide.js"

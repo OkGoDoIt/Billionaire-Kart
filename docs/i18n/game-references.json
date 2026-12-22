@@ -4301,9 +4301,6 @@
   "Minus": [
     "src/core/input.js"
   ],
-  "Mirror": [
-    "src/ui/play-on-tv.js"
-  ],
   "Mirror your {device}": [
     "src/ui/play-on-tv.js"
   ],

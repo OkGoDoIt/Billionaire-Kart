@@ -56,7 +56,7 @@ function steps(tab, device, app) {
     P.has('display.controller') && (P.display.using === 'device' || P.display.handset) &&
       line('Using this {device} as a controller? Use the arrows and {ok} to choose a race.', { device: unit, ok: bold('OK') }),
     P.display.handset && line('Slide to steer. Hold {go} to drive, pull down to brake, and tap your item to use it.', { go: bold('GO') }),
-    P.display.using === 'external' && line('Want the game back on your {device}? Tap {play}. Your TV may still show your screen.', { device: unit, play: bold(automatic ? 'Mirror' : 'Play here') }),
+    P.display.using === 'external' && line('Want the game back on your {device}? Tap {play}. Your TV may still show your screen.', { device: unit, play: bold('Play here') }),
     !P.display.handset && line('TV a beat behind? Try {gaming} on your TV or connect with HDMI.', { gaming: bold('Game Mode') }),
     disconnect()];
   if (tab === 'help') return ['TV help',
@@ -165,7 +165,7 @@ export function tvGuide(M, params) {
     const choices = h('div', { class: 'tv-choices' },
       away() ? choice('tv', 'Keep playing on TV', 'Return to the game.', done, 'go', true)
         : choice('mirror', 'Keep mirroring', 'Play on both screens with your usual controls.', here, 'c1', !handset && !pad),
-      away() ? choice(device === 'iPad' ? 'tablet' : 'phone', P.has('display.automatic') ? 'Mirror' : 'Play here', 'Bring the game back. AirPlay may still mirror your screen.', here, 'c1') : drive,
+      away() ? choice(device === 'iPad' ? 'tablet' : 'phone', 'Play here', 'Bring the game back. AirPlay may still mirror your screen.', here, 'c1') : drive,
       !away() && handset && pad ? choice('pad', 'Use gamepad', 'Drive with your connected gamepad.', () => use(true), 'c3') : friends);
     return [h('div', { class:'tv-ready' }, h('div', { class:'tv-preview' }, art,
       h('h2', {}, away() ? 'Playing on TV' : 'TV connected'), tip), choices),

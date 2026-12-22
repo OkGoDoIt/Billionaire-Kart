@@ -1,6 +1,6 @@
 # Play on TV
 
-Updated December 22, 2026. In the iPhone and iPad app, connect through Screen Mirroring in Control Center or use a video cable. A compatible display automatically gets the game. The phone shows the same controller used for QR pairing. **Mirror** returns to ordinary mirroring for this connection.
+Updated December 22, 2026. In the iPhone and iPad app, connect through Screen Mirroring in Control Center or use a video cable. A compatible display automatically gets the game. The phone shows the same controller used for QR pairing. **Play here** returns to ordinary mirroring for this connection.
 
 ## What can stay on each screen
 
@@ -66,7 +66,7 @@ These individual experiences on different hardware suggest what to test. They te
 
 ### Verification
 
-The automatic handoff was exercised on iOS 27.0 and iPadOS 26.5 simulators. Time Trial transferred from the guide, and the same paused session resumed from the controller. A 3840×2160 external scene rendered a 3840×2160 game canvas. The phone showed the shared [menu](../../screenshots/airplay/menus.jpg) and [driving controls](../../screenshots/airplay/controller.jpg). Connecting before launch and during a race, tapping Mirror, resuming locally, reconnecting, and unplugging with both thumbs held were checked separately.
+The automatic handoff was exercised on iOS 27.0 and iPadOS 26.5 simulators. Time Trial transferred from the guide, and the same paused session resumed from the controller. A 3840×2160 external scene rendered a 3840×2160 game canvas. The phone showed the shared [menu](../../screenshots/airplay/menus.jpg) and [driving controls](../../screenshots/airplay/controller.jpg). Connecting before launch and during a race, tapping Play here, resuming locally, reconnecting, and unplugging with both thumbs held were checked separately.
 
 Earlier manual-transfer tests follow.
 

@@ -64,7 +64,7 @@ const card = () => {
 };
 /** The race screen's item slot (src/ui/hud.js), here by the thumb that uses it. update() fills it. */
 const slot = () => { const i = h('img'); i.alt = ''; return h('div', 'pad-item empty', i); };
-const pad = (cls, ...kids) => { const r = me(), e = h('div', 'pad ' + cls, ...kids); e.style.setProperty('--pc', COLORS[r.p - 1]); e.style.setProperty('--rc', r.color); return e; };
+const pad = (cls, ...kids) => { const r = me(), e = h('div', 'pad ' + cls + (local ? ' local' : ''), ...kids); e.style.setProperty('--pc', COLORS[r.p - 1]); e.style.setProperty('--rc', r.color); return e; };
 const rank = n => { const e = h('b', 'pad-rank pad-out', String(n), locale === 'en' && h('span', '', ordinalSuffix(n).toUpperCase())); e.dataset.r = n; return e; };
 
 /* ---------- views ---------- */
@@ -121,8 +121,13 @@ function waiting(g) {
   note.translate = false; // A player's typed name might itself be a word in the dictionary.
   return note;
 }
-// On the device running the game this leaves the TV connected and returns to ordinary mirroring.
-const mirror = () => named(h('button', 'pad-disconnect pad-mirror', 'Mirror'), 'Screen Mirroring', () => phone.press('mirror'));
+const tvPanel = race => {
+  const action = race ? t('Pause') : t('Back');
+  return h('header', 'pad-tv',
+    named(h('button', 'btn pad-disconnect', t('Play here')), t('Play here'), () => phone.press('mirror')),
+    h('strong', 'pad-out', t('Playing on TV')),
+    named(h('button', 'btn ' + (race ? 'pad-pause' : 'pad-back'), action), action, () => phone.press(race ? 'pause' : 'back')));
+};
 const VIEWS = {
   connecting: () => {
     const lines = PITCHES[pitch];
@@ -155,12 +160,11 @@ const VIEWS = {
   },
   paused: () => beside(out('Paused'), btn('Resume', () => phone.say({ resume: 1 }), 'go'), btn('Leave race', askLeave, 'danger')),
   leave: () => beside(out('Leave the race?'), btn('Leave', () => { leaving = false; phone.leave(); }, 'danger'), btn('Cancel', () => { leaving = false; draw(); })),
-  nav: () => pad('nav', card(), back(() => phone.press('back')), local ? mirror() : named(h('button', 'pad-disconnect', 'Leave'), 'Leave', askLeave),
+  nav: () => pad('nav', card(), local ? tvPanel(false) : [back(() => phone.press('back')), named(h('button', 'pad-disconnect', 'Leave'), 'Leave', askLeave)],
     h('div', 'pad-keys', ['up', 'left', 'right', 'down'].map(k => { const b = named(h('button', '', svg(CHEVRON[k])), k[0].toUpperCase() + k.slice(1), () => {}); b.dataset.k = k; hold(b, k); return b; })),
     (() => { const b = h('button', 'pad-ok', h('b', 'pad-out', 'OK')); b.onclick = () => { phone.haptics.tap(8); phone.press('confirm'); }; return b; })()),
   road: () => {
-    const e = pad('road', card(), slot(), local && mirror(),
-      named(h('button', 'pad-pause', 'II'), 'Pause', () => phone.press('pause')));
+    const e = pad('road', card(), slot(), local ? tvPanel(true) : named(h('button', 'pad-pause', 'II'), 'Pause', () => phone.press('pause')));
     phone.drive(e);
     e.querySelector('.tc-up')?.setAttribute('data-flick', t('FLICK UP'));
     return e;
@@ -239,7 +243,7 @@ function update() {
     const pause = el.querySelector('.pad-pause'), intro = g.phase === 'intro';
     if (intro !== pause.classList.contains('skip')) {
       pause.classList.toggle('skip', intro);
-      pause.textContent = intro ? t('Skip') : 'II';
+      pause.textContent = intro ? t('Skip') : t('Pause');
       pause.setAttribute('aria-label', intro ? t('Skip') : t('Pause'));
     }
   }

@@ -3,7 +3,7 @@ import WebKit
 import CoreText
 
 // The game view moves to the external scene. The phone runs the bundled /pad/ controller with a
-// local input bridge. Mirror releases the external window for the rest of this connection.
+// local input bridge. Play here releases the external window for the rest of this connection.
 // iOS 27 connects the scene when we enable the scene accessory. On 17–26 it comes by role.
 
 /// The facts `display.changed` reports; pure, so it is unit-tested.
@@ -55,7 +55,7 @@ final class ExternalDisplay {
     /// The iOS 27 accessory is switching on; the move happens when the scene connects.
     private var wantsExternal = false
     private var automatic: DispatchWorkItem?
-    // A Mirror tap or a failed handoff suppresses retries until the display detaches or
+    // A Play here tap or a failed handoff suppresses retries until the display detaches or
     // the player chooses the TV again. UIKit can disconnect a scene without detaching the TV.
     private var mirror = false
     private var remote: PlayingOnTVView?
@@ -239,7 +239,7 @@ final class ExternalDisplay {
         releaseTVWindow()
         var stillAvailable = false
         if #available(iOS 27.0, *), let reg = registration as? UISceneAccessoryRegistration {
-            // The scene can end with the display still there (Mirror switched the accessory off, the app went to
+            // The scene can end with the display still there (Play here switched the accessory off, the app went to
             // the background, the system took the scene back): the display stays reported. When it was unplugged,
             // isAvailable may still read true for a moment; readAvailability clears it once it reads false.
             stillAvailable = reg.isAvailable
@@ -571,7 +571,7 @@ final class PlayingOnTVView: WKWebView, WKNavigationDelegate {
             const pointer = (el, type, id, x = 100, y = 100) => el.dispatchEvent(
                 new PointerEvent(type, { bubbles: true, pointerId: id, clientX: x, clientY: y }));
             if (name === 'here') document.querySelector('.pad-disconnect').click();
-            else if (name === 'pause') document.querySelector('.pad-pause, .pad-back button').click();
+            else if (name === 'pause') document.querySelector('.pad-pause, button.pad-back').click();
             else if (name === 'confirm') document.querySelector('.pad-ok').click();
             else if (name === 'item') {
                 pointer(t.$.steerZone, 'pointerdown', 2);

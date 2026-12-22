@@ -38,5 +38,6 @@
   "Then open Billionaire Kart from your Home Screen. It goes straight to room {room}.": "Ouvre ensuite Billionaire Kart depuis ton écran d’accueil. Tu rejoindras directement la salle {room}.",
   "This in-app browser can’t install games. Open the page in your browser first.": "Ce navigateur intégré ne permet pas d’installer de jeux. Ouvre d’abord la page dans ton navigateur.",
   "You have Billionaire Kart on your Home Screen. Open it there to play full screen.": "Billionaire Kart est déjà sur ton écran d’accueil. Ouvre-le de là pour jouer en plein écran.",
-  "the browser": "le navigateur"
+  "the browser": "le navigateur",
+  "Billionaire Kart plays full screen, with no browser bars in the way.": "Billionaire Kart se joue en plein écran, sans les barres du navigateur."
 }

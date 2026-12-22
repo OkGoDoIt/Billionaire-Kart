@@ -259,14 +259,15 @@ export function finishScreen(M, opt) {
     const fit = [...panel.querySelectorAll('.fit-result, .btn-label, .badge, .finish-cols span')];
     panel.classList.add('measuring');
     for (const node of fit) node.style.fontSize = '';
-    // The offer names a device, which is long in some languages. Two lines
-    // read better than one that would have to shrink a lot to fit.
+    // The offer can name a device, which is long in some languages. Give it
+    // one line or two, whichever leaves the larger letters.
     const offer = foot.querySelector('.finish-install:not([hidden])');
     if (offer) {
-      const label = offer.querySelector('.btn-label');
       offer.classList.remove('two-lines');
-      offer.style.setProperty('--row', offer.clientHeight + 'px');
-      offer.classList.toggle('two-lines', label.scrollWidth * .8 > label.clientWidth);
+      const label = offer.querySelector('.btn-label'), size = parseFloat(getComputedStyle(label).fontSize);
+      const two = Math.min(size, offer.clientHeight * .37);
+      label.style.setProperty('--two', two + 'px');
+      offer.classList.toggle('two-lines', two > size * label.clientWidth / label.scrollWidth);
     }
     // Optical sizing and flex layout can change advance widths when the
     // font shrinks. Recheck only the adjusted labels, with reads batched.

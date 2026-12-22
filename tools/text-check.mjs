@@ -293,6 +293,7 @@ async function fillWithLongest(localized) {
     },
     pill: () => { online('onlineRoom', () => room(8))(); O.setPill('The race server is updating. Back in a moment.', true); },
     install: () => { screens.main(); BKInstall.open(null, { room: 'WMWM' }); },
+    'install-app': () => { screens.main(); BKInstall.open(null); },
     'install-have': () => { screens.main(); BKInstall.open(null, { room: 'WMWM', hasApp: true }); },
   };
 
@@ -321,7 +322,7 @@ async function fillWithLongest(localized) {
     bring: ['Bring in your progress?', '88 records, 12 trophies, and 8888 races from your browser.', 'Bring it in', 'Not now'], unreachable: ['Can’t reach the online server', '=Back'],
     quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'],
     'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()],
-    'results-guide': [...racersIn(8), def.name, 'Race again', new URLSearchParams(location.search).has('install') ? 'Add to Home Screen' : 'Download for Windows', 'Main menu'],
+    'results-guide': [...racersIn(8), def.name, 'Race again', new URLSearchParams(location.search).has('install') ? 'Get the app' : 'Download for Windows', 'Main menu'],
     'results-last': [...racersIn(8), def.name, '=8th place', winner, '=You', ...exits()],
     'results-4': [...sharedFinish, 'New best time', 'New best lap'],
     'results-4-numbered': [...sharedFinish, '=New best time by P1', '=New best lap by P2'],
@@ -352,7 +353,7 @@ async function fillWithLongest(localized) {
     'online-results': [...racersIn(8), ...people(8), def.name, 'Next race', '=Leave'], 'online-results-cup': [...racersIn(8), ...people(8), def.name, cup.name, 'Race 3 of 4', '60 pts', ['=+15', 8], ['=60', 8], 'Next race', '=Leave'], 'results-note': [...racersIn(8), ...people(8), 'is reconnecting', 'Next race', '=Leave'],
     'online-results-public': [...racersIn(8), ...people(8, true), def.name, 'Your valuation', 'Waiting for the others', '=Leave'], 'rich-list': [[person, 21], '=8888', 'All time', 'This week'], 'online-pause': [def.name, '=Resume', 'Rescue kart', '=Options', 'Leave race'],
     'watch-pause': [def.name, 'Resume watching', '=Options', 'Stop watching'],
-    pill: ['The race server is updating. Back in a moment.', ...people(8)], install: ['Join room WMWM', 'I already have the app', 'Play in Safari', 'Add to Home Screen'], 'install-have': ['Open the app', 'WMWM', 'I don’t have the app', 'Play in Safari'],
+    pill: ['The race server is updating. Back in a moment.', ...people(8)], 'install-app': ['Get the app', 'Install with TestFlight', 'Add to Home Screen', 'Play in Safari'], install: ['Join room WMWM', 'I already have the app', 'Play in Safari', 'Add to Home Screen'], 'install-have': ['Open the app', 'WMWM', 'I don’t have the app', 'Play in Safari'],
     'race-card': [def.name, `${cup.name} · Race 4 of 4`, tagline], 'race-banner': ['You’re racing next', 'Reconnecting…', ...(O.tell ? [typed[0], 'is reconnecting'] : [])],
   };
   window.__wants = name => wants[name] || null;

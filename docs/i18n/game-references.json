@@ -1578,6 +1578,9 @@
   "And I’m on hold": [
     "src/ui/connecting.js"
   ],
+  "Android": [
+    "src/ui/install.js"
+  ],
   "Another player is updating. Try again shortly.": [
     "src/ui/online.js"
   ],
@@ -1706,6 +1709,7 @@
   ],
   "Back": [
     "src/ui/bring.js",
+    "src/ui/install.js",
     "src/ui/menus.js",
     "src/ui/online.js",
     "src/ui/results.js"
@@ -1818,6 +1822,9 @@
     "index.html"
   ],
   "Billionaire Kart plays full screen from your Home Screen, with no browser bars in the way.": [
+    "src/ui/install.js"
+  ],
+  "Billionaire Kart plays full screen, with no browser bars in the way.": [
     "src/ui/install.js"
   ],
   "Billionaire Kart.": [
@@ -2701,6 +2708,9 @@
     "src/ui/install.js"
   ],
   "Download for Windows": [
+    "src/ui/install.js"
+  ],
+  "Download for {device}": [
     "src/ui/install.js"
   ],
   "Download…": [
@@ -3762,6 +3772,12 @@
   "Install app": [
     "src/ui/install.js",
     "src/ui/menus.js"
+  ],
+  "Install web app": [
+    "src/ui/install.js"
+  ],
+  "Install with TestFlight": [
+    "src/ui/install.js"
   ],
   "Installing hill 1 of 1.": [
     "src/game/app.js"

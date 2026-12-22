@@ -1185,7 +1185,7 @@ export class Menus {
           removeEventListener('offline', refresh);
           removeEventListener('online', refresh);
         };
-        buttons.push(won ? next : again, sharing[0], won ? again : next, ...sharing.slice(1), leave, install);
+        buttons.push(won ? next : again, sharing[0], won ? again : next, install, ...sharing.slice(1), leave);
       } else buttons.splice(1, 0, ...sharing);
     }
     const privateResult = !gp && !trialCc && !A.flow.challenge && !guide && A.flow.privatePlay;
@@ -1330,7 +1330,7 @@ export class Menus {
     // installing is a row too, wherever the browser allows it; the label says what tapping does here
     const installRow = () => {
       const spec = installButton(); if (!spec) return null;
-      const row = h('button', { class: 'opt', 'data-f': true, onclick: () => { spec.act(row); A.audio?.ui('move'); } }, h('span', {}, 'Install app'), h('div', { class: 'opt-ctl' }, h('b', {}, spec.label === 'Install app' ? 'Install' : 'Guide')));
+      const row = h('button', { class: 'opt', 'data-f': true, onclick: () => { spec.act(row); A.audio?.ui('move'); } }, h('span', {}, 'Install app'), h('div', { class: 'opt-ctl' }, h('b', {}, spec.steps ? 'Guide' : 'Install')));
       return row;
     };
     /* the App Store's edition: the switch for play statistics, which starts on */

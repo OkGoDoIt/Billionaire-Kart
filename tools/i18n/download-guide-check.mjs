@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { parseFragment } from 'parse5';
+import { parse, parseFragment } from 'parse5';
 import { validEntry } from '../../src/i18n/index.js';
 import { guideMessages, guideParts, guideText } from '../../src/site/guide-copy.js';
 import { filmPath } from '../../src/site/films.js';
@@ -50,6 +50,22 @@ console.log('Download guides:', pages.length, 'pages,', inventory.size, 'message
 
 const option = (name, fallback) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback;
 const site = option('--site');
+
+// Parse the published files with no JavaScript, just as a crawler would.
+// Compare their metadata to the interactive page and the approved copy.
+function metadata(file) {
+  const html = parse(readFileSync(file,'utf8')).childNodes.find(node=>node.tagName==='html');
+  const head = html.childNodes.find(node=>node.tagName==='head');
+  const fields = { lang: html.attrs.find(attr=>attr.name==='lang')?.value };
+  for (const node of head.childNodes) {
+    if (node.tagName==='title') fields.title = node.childNodes[0].value;
+    if (node.tagName!=='meta') continue;
+    const attr=Object.fromEntries(node.attrs.map(a=>[a.name,a.value]));
+    fields[attr.name || attr.property] = attr.content;
+  }
+  return fields;
+}
+
 if (site) {
   const { takeSlot } = await import('../slot.mjs');
   const { serve } = await import('./serve.mjs');
@@ -64,6 +80,7 @@ if (site) {
     if (shots) mkdirSync(shots, { recursive:true });
     for (const tag of option('--lang','es,vi').split(',')) for (const width of [390,820,1366]) {
       if (+option('--width', width) !== width) continue;
+      const pack = read(join(site,'i18n/packs/'+tag+'.site.json'));
       const touch = width < 1000;
       const page = await browser.newPage({viewport:{width,height:844}, reducedMotion:'reduce', serviceWorkers:'block', hasTouch:touch, isMobile:touch});
       page.setDefaultTimeout(8000);
@@ -123,6 +140,27 @@ if (site) {
         };
         await check('start');
         if (published) {
+          const source=metadata(join(site,path));
+          const preview=metadata(join(site,'download',name,tag+'.html'));
+          const image='/assets/site/og-'+name+'.'+tag+'.jpg';
+          assert.equal(preview.lang,tag,label);
+          assert.equal(preview.title,pack[source.title],label);
+          assert.equal(preview.description,pack[source.description],label);
+          assert.equal(preview['og:url'],source['og:url']+tag+'.html',label);
+          for (const network of ['og:','twitter:']) {
+            assert.equal(preview[network+'image'],new URL(image,source['og:url']).href,label);
+            for (const field of ['title','description','image:alt'])
+              assert.equal(preview[network+field],pack[source[network+field]],label);
+          }
+          assert.equal(await page.title(),preview.title,label);
+          for (const field of ['og:url','og:image','twitter:image','og:image:alt','twitter:image:alt','description'])
+            assert.equal(await page.getAttribute('meta:is([name="'+field+'"],[property="'+field+'"])','content'),preview[field],label);
+          assert.deepEqual(await page.evaluate(async url=>{
+            const img=new Image();
+            img.src=url;
+            await img.decode();
+            return [img.naturalWidth,img.naturalHeight];
+          },image),[1200,630],label);
           const replace = filmPath(tag,await page.getAttribute('html','data-films')) || (path=>path);
           const file = name === 'ios' || name === 'android' ? 'phone' : 'hero';
           const current = selector=>page.locator(selector).evaluate(el=>new URL(el.currentSrc).pathname);
@@ -162,7 +200,7 @@ if (site) {
         }
         if (name === 'mac') {
           await page.selectOption('#browser','safari');
-          assert.equal(await page.textContent('#browserName'),'Safari');
+          assert.equal(await page.textContent('#browserName'),pack.Safari || 'Safari');
           assert.doesNotMatch(await page.innerText('#install'), /Install the web app/);
         }
         if (name === 'tv') for (const method of ['wireless','cable','controller','friends']) {

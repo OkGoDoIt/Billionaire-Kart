@@ -130,32 +130,37 @@ function guideImages() {
   };
 }
 
+// Use the same grouped instructions and metadata when publishing a static
+// preview and when opening a guide. Keep the canonical URL for all languages.
+export function translateGuide(root, lookup, language) {
+  if (language === 'en') return;
+  if (root.dataset.previews?.split(' ').includes(language)) {
+    for (const tag of root.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))
+      tag.content = tag.content.replace(/\/(og(?:-[a-z]+)?)\.jpg$/, '/$1.' + language + '.jpg');
+    for (const tag of root.querySelectorAll('meta[property="og:url"]'))
+      if (tag.content.endsWith('/')) tag.content += language + '.html';
+  }
+  // The shared visitor translator handles the title, metadata and header,
+  // plus the rest of the footer after grouping the author link.
+  for (const node of root.querySelectorAll('main, .foot .by')) {
+    guideMessages(node, entry => applyGuideMessage(entry, lookup));
+    node.translate = false;
+  }
+}
+
 export function watchGuide(main, preview) {
   const css = document.createElement('link');
   css.rel = 'stylesheet';
   css.href = new URL('./guide.css', import.meta.url);
   document.head.append(css);
   if (locale === 'en' && !preview) return;
-  if (document.documentElement.dataset.previews?.split(' ').includes(locale)) {
-    for (const tag of document.querySelectorAll('meta[property="og:image"]'))
-      tag.content = tag.content.replace(/\/og\.jpg$/, '/og.' + locale + '.jpg');
-  }
-  // The shared visitor translator owns the title, metadata, header and footer.
-  // This region also needs grouped steps each time a platform rebuilds a list.
-  if (locale !== 'en') main.translate = false;
-  // The shared footer uses the same grouped author link as the homepage.
-  const credit = document.querySelector('.foot .by');
-  if (locale !== 'en' && credit) {
-    guideMessages(credit, entry => applyGuideMessage(entry, t));
-    credit.translate = false;
-  }
+  translateGuide(document.documentElement, t, locale);
   const images = guideImages();
-  function translate(root) {
-    if (locale !== 'en') guideMessages(root, entry => applyGuideMessage(entry, t));
+  function prepare(root) {
     images?.(root);
     if (preview) for (const link of root.querySelectorAll('a[href]')) preview(link);
   }
-  translate(main);
+  prepare(main);
   if (locale !== 'en') for (const img of main.querySelectorAll('.win-shot img[src$=".svg"]'))
     exampleImage(img).catch(() => {}); // Original art stays available offline.
   const observer = new MutationObserver(records => {
@@ -164,7 +169,10 @@ export function watchGuide(main, preview) {
       if (!root?.isConnected || root.closest('code, pre, [data-filename]')) continue;
       let parent = root.parentElement;
       while (parent && !roots.has(parent)) parent = parent.parentElement;
-      if (!parent) translate(root);
+      if (!parent) {
+        if (locale !== 'en') guideMessages(root, entry => applyGuideMessage(entry, t));
+        prepare(root);
+      }
     }
     observer.takeRecords();
   });

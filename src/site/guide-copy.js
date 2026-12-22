@@ -103,7 +103,8 @@ export function guideMessages(root, visit) {
       }
       // A platform action copies this to a visible heading when clicked.
       if (node.attrs && attr(node, 'data-title')) visit({ key: attr(node, 'data-title') });
-      if (name === 'meta' && attr(node, 'name') === 'description') visit({ key: attr(node, 'content') });
+      if (name === 'meta' && /^(description|(og|twitter):(title|description|image:alt))$/.test(attr(node, 'property') || attr(node, 'name')))
+        visit({ key: attr(node, 'content') });
     }
     if (ignoreLabel) return;
     let group = [];

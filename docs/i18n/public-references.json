@@ -633,10 +633,12 @@
     "home.html",
     "src/site/stores.js",
     "tools/home-downloads.mjs",
-    "download/android/index.html",
     "download/tv/guide.js"
   ],
   "Android 8 or later": [
+    "download/android/index.html"
+  ],
+  "Android version": [
     "download/android/index.html"
   ],
   "Android {version} example": [
@@ -923,16 +925,37 @@
     "quiz/trump/index.html",
     "quiz/zuck/index.html"
   ],
+  "Billionaire Kart on Android · Four rivals race across the Golden Gate Bridge.": [
+    "download/android/index.html"
+  ],
+  "Billionaire Kart on Linux · Four rivals race across the Golden Gate Bridge.": [
+    "download/linux/index.html"
+  ],
+  "Billionaire Kart on Mac · Four rivals race across the Golden Gate Bridge.": [
+    "download/mac/index.html"
+  ],
   "Billionaire Kart on Steam Deck": [
+    "download/steam/index.html"
+  ],
+  "Billionaire Kart on Steam Deck · Four rivals race across the Golden Gate Bridge.": [
     "download/steam/index.html"
   ],
   "Billionaire Kart on TV": [
     "download/tv/index.html"
   ],
+  "Billionaire Kart on TV · Four rivals race across the Golden Gate Bridge.": [
+    "download/tv/index.html"
+  ],
   "Billionaire Kart on Windows": [
     "download/windows/index.html"
   ],
+  "Billionaire Kart on Windows · Four rivals race across the Golden Gate Bridge.": [
+    "download/windows/index.html"
+  ],
   "Billionaire Kart on iPhone and iPad": [
+    "download/ios/index.html"
+  ],
+  "Billionaire Kart on iPhone and iPad · Four rivals race across the Golden Gate Bridge.": [
     "download/ios/index.html"
   ],
   "Billionaire Kart race on a phone": [
@@ -1098,6 +1121,9 @@
   ],
   "Breaking": [
     "tracks/capitol-hill/index.html"
+  ],
+  "Bring the race to your TV. Steer with your phone or share the screen with up to four players.": [
+    "download/tv/index.html"
   ],
   "Browser": [
     "download/tv/guide.js"
@@ -1909,9 +1935,6 @@
     "download/android/index.html"
   ],
   "Download ARM64": [
-    "download/windows/index.html"
-  ],
-  "Download Billionaire Kart for Windows, play in your browser, or install the web app.": [
     "download/windows/index.html"
   ],
   "Download EXE": [
@@ -4545,18 +4568,6 @@
   "Platforms": [
     "tools/home-downloads.mjs"
   ],
-  "Play Billionaire Kart in Chrome on your Steam Deck or install the web app in Desktop Mode.": [
-    "download/steam/index.html"
-  ],
-  "Play Billionaire Kart in Safari, install with TestFlight, or add the game to your Home Screen.": [
-    "download/ios/index.html"
-  ],
-  "Play Billionaire Kart in your browser or install it on Linux.": [
-    "download/linux/index.html"
-  ],
-  "Play Billionaire Kart in your browser, add it to your Home screen, or download the game for Android.": [
-    "download/android/index.html"
-  ],
   "Play Minesweeper at speed": [
     "tracks/bliss-hills/index.html",
     "tracks/pit-wall.txt"
@@ -5028,6 +5039,9 @@
   "Race footage from WeWork Memorial": [
     "tracks/wework-memorial/index.html"
   ],
+  "Race from Silicon Valley to Mars on Linux. Pick a billionaire and drift past the competition.": [
+    "download/linux/index.html"
+  ],
   "Race it": [
     "home.html"
   ],
@@ -5067,8 +5081,11 @@
   "Race on iPhone & iPad": [
     "download/ios/index.html"
   ],
-  "Race on your Mac with a keyboard or controller. Play free in your browser or see installation options for your Mac.": [
+  "Race through Apple Park on your Mac. Take the corners with a keyboard or controller and beat the CEO to the roof.": [
     "download/mac/index.html"
+  ],
+  "Race through Bliss Hills on Windows. The wallpaper never had this much traffic.": [
+    "download/windows/index.html"
   ],
   "Race with friends": [
     "home.html",
@@ -5731,9 +5748,6 @@
   "Should the public have a say?": [
     "tracks/davos/index.html"
   ],
-  "Show Billionaire Kart on your TV with AirPlay, Google Cast, or HDMI. Steer on your device or race with friends.": [
-    "download/tv/index.html"
-  ],
   "Show losses": [
     "tracks/business.js"
   ],
@@ -6133,6 +6147,12 @@
   "Take Outside Checkout on the right for a boost when the arm’s up. If it’s down, In-App on the left is always open. Take the stairs at the end of the loop.": [
     "tracks/apple-park/index.html",
     "tracks/pit-wall.txt"
+  ],
+  "Take eight egos and one trophy on the road. Race your friends in Chrome on Steam Deck.": [
+    "download/steam/index.html"
+  ],
+  "Take tech’s biggest egos for a spin on Android. Drift through Silicon Valley and serve your friends subpoenas at full speed.": [
+    "download/android/index.html"
   ],
   "Take the Hot Desk Express to the meeting that could’ve been a lap.": [
     "quiz/satya/index.html"
@@ -6667,6 +6687,9 @@
   ],
   "Ticket closed. We’ve promoted you to Head of O-perations.": [
     "tracks/business.js"
+  ],
+  "Tilt your iPhone or iPad to steer through Apple Park. Race your friends to the rooftop finish.": [
+    "download/ios/index.html"
   ],
   "Time remaining: until somebody picks up the phone.": [
     "tracks/bliss-hills/index.html"

@@ -1,10 +1,12 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace BillionaireKart.Server.Web;
 
 /// <summary>The few words a social preview can show before any JavaScript runs.
 /// The recipient's game still chooses its own language, independently of the sender.</summary>
-internal sealed class LinkLanguage(string tag, Dictionary<string, string> words)
+internal sealed partial class LinkLanguage(string tag, Dictionary<string, string> words)
 {
     public string Tag { get; } = tag;
     public string Text(string source, string? field = null, string? value = null)
@@ -40,6 +42,20 @@ internal sealed class LinkLanguage(string tag, Dictionary<string, string> words)
             "pt" => Locales.GetValueOrDefault("pt-BR"),
             _ => Locales.GetValueOrDefault(parts[0])
         };
+    }
+
+    // Preserve a requested language, script and region so the game can apply its
+    // normal locale matching. Never forward a sender's preview hint or browser headers.
+    [GeneratedRegex(@"\A[A-Za-z]{2}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?\z")]
+    private static partial Regex LanguageTag();
+
+    public static string ForwardChoice(HttpRequest request, string destination)
+    {
+        if (request.Query["lang"] is not { Count: 1 } choice || choice[0] is not { Length: > 0 and <= 11 } value)
+            return destination;
+        var tag = value.Replace('_', '-');
+        if (tag != "auto" && (!LanguageTag().IsMatch(tag) || Match(tag) == null)) return destination;
+        return QueryHelpers.AddQueryString(destination, "lang", tag);
     }
 
     public static LinkLanguage For(HttpRequest request)

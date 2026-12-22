@@ -26,7 +26,8 @@ public static class InviteApi
     static async Task<IResult> Page(string key, HttpContext ctx, RoomManager rooms, ILogger<RoomManager> log)
     {
         bool picture = key.EndsWith(".jpg", StringComparison.Ordinal);
-        if (RoomHandoff.NormalizeCode(picture ? key[..^4] : key) is not { } code) return picture ? Results.NotFound() : Results.Redirect("/");
+        if (RoomHandoff.NormalizeCode(picture ? key[..^4] : key) is not { } code)
+            return picture ? Results.NotFound() : Results.Redirect(LinkLanguage.ForwardChoice(ctx.Request, "/"));
         var invite = await FindAsync(rooms, code, RoomHandoff.Network(ctx.Connection.RemoteIpAddress));
         var language = LinkLanguage.For(ctx.Request);
         ctx.Response.Headers.Vary = "Accept-Language";
@@ -61,7 +62,7 @@ public static class InviteApi
             },
             Description = invite == null ? language.Text("Open one of your own in Billionaire Kart.") : invite.Public ? language.Text("Race in room {code}. Anyone can join.", "code", code) : language.Text("Join room {code} in Billionaire Kart.", "code", code),
             Image = origin + (drawn ? $"/r/{code}.jpg?v={InviteCard.Version(code, invite!.Name!, invite.Racer, language)}&hl={language.Tag}" : PlainPicture),
-            Game = $"/play?room={code}{hint}{(sent != null ? "&i=" + sent : "")}",
+            Game = LinkLanguage.ForwardChoice(ctx.Request, $"/play?room={code}{hint}{(sent != null ? "&i=" + sent : "")}"),
             Button = invite != null ? language.Text("Join the race") : language.Text("Play now"),
             Redirect = !previewer,
         }.Html(), "text/html; charset=utf-8");

@@ -75,6 +75,11 @@ public sealed class ShareTests(TestApp app)
         // A person is sent on into the game with the challenge.
         var person = await (await Get(http, $"/s/{id}", Safari)).Content.ReadAsStringAsync();
         Assert.Contains($"location.replace(\"/?c={id}\")", person);
+        var chosen = await (await Get(http, $"/s/{id}?hl=es&lang=vi&i=abcdefgh", Safari)).Content.ReadAsStringAsync();
+        Assert.Contains($"location.replace(\"/?c={id}\\u0026i=abcdefgh\\u0026lang=vi\")", chosen);
+        Assert.Contains($"href=\"/?c={id}&amp;i=abcdefgh&amp;lang=vi\"", chosen);
+        Assert.Contains($"<meta property=\"og:url\" content=\"http://localhost/s/{id}\">", chosen);
+        Assert.Contains("lang=\"es\"", chosen);
 
         var picture = await Get(http, $"/s/{id}.jpg", Safari);
         Assert.Equal("image/jpeg", picture.Content.Headers.ContentType!.MediaType);
@@ -93,6 +98,7 @@ public sealed class ShareTests(TestApp app)
         var nowhere = await Get(http, "/s/not-an-id!", Safari);
         Assert.Equal(HttpStatusCode.Redirect, nowhere.StatusCode);
         Assert.Equal("/", nowhere.Headers.Location!.ToString());
+        Assert.Equal("/?lang=vi", (await Get(http, "/s/foo?lang=vi&hl=es", Safari)).Headers.Location!.ToString());
 
         // The hourly limit is a setting.
         await app.UseSettings(new() { ["SharesPerHour"] = "1" });
@@ -131,6 +137,8 @@ public sealed class ShareTests(TestApp app)
         var (translated, localizedImage) = await Card("&hl=zh-TW");
         Assert.Contains("lang=\"zh-Hant\"", translated);
         Assert.Contains("hl=zh-Hant", localizedImage);
+        Assert.Equal(localizedImage, (await Card("&hl=zh-TW&lang=es")).Image);
+        Assert.Contains($"href=\"/play?room={code}&amp;i=abcdefgh\"", translated);
         Assert.NotEqual(image, localizedImage);
         var local = await Get(http, localizedImage, ApplePreview);
         Assert.Equal("image/jpeg", local.Content.Headers.ContentType!.MediaType);
@@ -146,6 +154,9 @@ public sealed class ShareTests(TestApp app)
 
         // a person goes on into the game, with which sending of the link it was
         Assert.Contains($"location.replace(\"/play?room={code}\\u0026i=abcdefgh\")", await (await Get(http, $"/r/{code}?i=abcdefgh", Safari)).Content.ReadAsStringAsync());
+        var chosen = await (await Get(http, $"/r/{code}?screen=Blue%20TV&lang=es&hl=vi&i=abcdefgh", Safari)).Content.ReadAsStringAsync();
+        Assert.Contains($"location.replace(\"/play?room={code}\\u0026screen=Blue%20TV\\u0026i=abcdefgh\\u0026lang=es\")", chosen);
+        Assert.Contains($"href=\"/play?room={code}&amp;screen=Blue%20TV&amp;i=abcdefgh&amp;lang=es\"", chosen);
 
         // A viewer with no drivers can still invite friends. The preview names no one.
         await guest.Send(new { t = "leave" });
@@ -173,6 +184,7 @@ public sealed class ShareTests(TestApp app)
         Assert.Contains($"/play?room={gone}", await (await Get(http, $"/r/{gone}", Safari)).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await Get(http, $"/r/{gone}.jpg", ApplePreview)).StatusCode);
         Assert.Equal("/", (await Get(http, "/r/nonsense", Safari)).Headers.Location!.ToString());
+        Assert.Equal("/?lang=es", (await Get(http, "/r/nonsense?hl=vi&lang=es", Safari)).Headers.Location!.ToString());
     }
 
     [Theory]

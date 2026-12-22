@@ -116,7 +116,7 @@ public static partial class ShareApi
     {
         bool picture = key.EndsWith(".jpg", StringComparison.Ordinal);
         var id = picture ? key[..^4] : key;
-        if (!IdPattern().IsMatch(id)) return picture ? Results.NotFound() : Results.Redirect("/");
+        if (!IdPattern().IsMatch(id)) return picture ? Results.NotFound() : Results.Redirect(LinkLanguage.ForwardChoice(ctx.Request, "/"));
         var since = DateTimeOffset.UtcNow.AddDays(-settings.Current.ShareKeepDays);
         var deadline = DateTimeOffset.UtcNow + ArrivalWait;
 
@@ -141,7 +141,7 @@ public static partial class ShareApi
             await Task.Delay(ArrivalPoll, ctx.RequestAborted);
             row = await live.Select(x => new { x.Title, x.Description }).FirstOrDefaultAsync();
         }
-        if (row == null) return Results.Redirect("/");
+        if (row == null) return Results.Redirect(LinkLanguage.ForwardChoice(ctx.Request, "/"));
 
         var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
         var agent = ctx.Request.Headers.UserAgent.ToString();
@@ -161,7 +161,8 @@ public static partial class ShareApi
         {
             Language = language.Tag,
             Title = row.Title, Description = row.Description, Url = $"{origin}/s/{id}", Image = $"{origin}/s/{id}.jpg",
-            Game = $"/?c={id}{(code != null ? "&i=" + code : "")}", Button = language.Text("Race it"), Redirect = !previewer,
+            Game = LinkLanguage.ForwardChoice(ctx.Request, $"/?c={id}{(code != null ? "&i=" + code : "")}"),
+            Button = language.Text("Race it"), Redirect = !previewer,
         }.Html(), "text/html; charset=utf-8");
     }
 

@@ -5,6 +5,25 @@ namespace BillionaireKart.Tests;
 
 public sealed class LinkLanguageTests
 {
+    [Theory]
+    [InlineData("?hl=es", "")]
+    [InlineData("?lang=auto", "&lang=auto")]
+    [InlineData("?lang=en", "&lang=en")]
+    [InlineData("?lang=zh_Hant_HK", "&lang=zh-Hant-HK")]
+    [InlineData("?lang=es-419", "&lang=es-419")]
+    [InlineData("?lang=pt-PT", "&lang=pt-PT")]
+    [InlineData("?lang=nl", "")]
+    [InlineData("?lang=vi&lang=es", "")]
+    [InlineData("?lang=es-%26room%3DZZZZ", "")]
+    [InlineData("?lang=vi-%0d%0a", "")]
+    public void OnlyExplicitSupportedLanguageChoicesReachTheGame(string query, string suffix)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.AcceptLanguage = "zh-TW";
+        ctx.Request.QueryString = new QueryString(query);
+        Assert.Equal("/play?room=BCDF" + suffix, LinkLanguage.ForwardChoice(ctx.Request, "/play?room=BCDF"));
+    }
+
     [Fact]
     public void PreviewLanguageDoesNotChangeTheRecipientsRaceOrAllowMarkup()
     {

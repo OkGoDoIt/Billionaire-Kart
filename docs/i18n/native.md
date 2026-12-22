@@ -68,6 +68,18 @@ Commit `2119bd15` pairs the signed Direct 1.0.0 APK with `download/android.json`
 
 Some tiles behind the Vietnamese menu appeared darker on the SwiftShader emulator. Controls remained readable. Chromium logged first-paint timing and variations seed warnings. Check on physical hardware, including playback and the interactive upgrade. This checkpoint covers local verification. Verify the public download against the live feed after deployment.
 
+### Android Direct build 2959, 21 December 2026
+
+Commit `3c36deb6` pairs the signed 1.0.0 APK with its feed. The source is `a95a4858`, race version `0c10b5a2d366ec`. The APK is 30,499,951 bytes with SHA-256 `f63c98986c71d753a5afefbfd08adf8a71764ecaf901fa1dafdca48ff08b9e3a`.
+
+The dark rectangle behind the logo and language button reproduced with SwiftShader on Android 16, including in an older release. The same menu looked clean with host graphics. Giving the full-screen gradient its own compositing layer and animating its opacity kept the shade continuous on both renderers. Check for a sharp boundary around the upper third of the menu after the fade finishes and after rotation.
+
+- The signed build passed the same 183 unit tests, certificate, signature, alignment, package, update, asset, resource, and language checks as 2949. Game updates are enabled.
+- An offline upgrade from 2949 retained the install time and Android's `vi-VN` preference. On SwiftShader, cold launch in Vietnamese, a warm Spanish link, and relaunch in Vietnamese all showed a continuous background. The Arabic touch diagram matched the controls.
+- The local download guide passed all 2,422 combinations and four widths again. With the separately hosted film assets mounted, all 18 translated guides linked to the same APK and displayed its digest. Downloads in English, Spanish, and Vietnamese matched the filename, size, and SHA-256 above.
+
+Chromium still logged first-paint timing and variations seed warnings. Physical hardware, playback, interactive installation, and the live download remain separate release checks.
+
 ## Outside the native resource tables
 
 The versioned English sources are `apps/apple/AppStore/listing.md`, both GameKit exports, `docs/native/steam.md`, `apps/desktop/steam/lists.mjs`, `apps/desktop/steam/rich-presence.vdf`, and the TestFlight fallback in `apps/apple/scripts/testflight.mjs`. The extractor records their player-facing text in `i18n/sources/native.json`. Corrections belong in the source documents and versioned `i18n/locales/<tag>/` catalogs. Rerun the editing steps above and regenerate the local files after each correction. The owner's submissions, reviewer notes, privacy declarations, and approved policy are unchanged.

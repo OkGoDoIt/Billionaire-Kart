@@ -17,6 +17,13 @@ a:has(> .logo) { text-decoration: none; }
 .logo-main { display: block; font-size: 8.4em; paint-order: stroke fill; -webkit-text-stroke: 0.1em var(--ink); transform: rotate(-3deg); margin-top: 0.03em; }
 .logo-main span:nth-child(1) { color: var(--gold); } .logo-main span:nth-child(2) { color: var(--hot); } .logo-main span:nth-child(3) { color: var(--sky); } .logo-main span:nth-child(4) { color: var(--mint); }
 
+/* Luckiest Guy draws i and ı alike. Preserve Turkish casing, including
+   mixed-case product names, on live pages and the artwork made from them. */
+:root:lang(tr) { --display: var(--body); }
+:root:lang(tr) :is(h1,h2,h3,h4,.vacation h1 b,.btn,.play,.again,.band,.ribbon,.sticker,.stepLink,
+  .license header,.answers a span,.pick b,.racer .title,.exam strong,.platforms b) { font-weight: 700; }
+:root:lang(tr) .poster .round::after { font-family: "Luckiest Guy", "Arial Black", system-ui, sans-serif; }
+
 /* In the quiz the language selector sits beside the footer links.
    Let it move to a new row before breaking up the individual titles. */
 body > footer.links[data-language-picker] { flex-wrap:wrap; row-gap:8px; }

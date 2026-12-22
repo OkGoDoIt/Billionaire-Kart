@@ -65,7 +65,7 @@ const android = [...xml.matchAll(/<string name="([^"]+)">([^<]+)<\/string>|<plur
   });
 assert.equal(android.length, all(xml, /<(?:string|plurals) name="([^"]+)">/g).length, 'missed Android resource');
 
-const electron = ['main', 'window', 'windows', 'mac', 'mac-update', 'attention', 'linux-entry']
+const electron = ['main', 'window', 'windows', 'mac', 'mac-update', 'attention', 'linux-entry', 'details']
   .flatMap(f => all(desktop(f), /\bt\('([^']+)'/g));
 electron.push(...all(desktop('linux-entry'), /field\('Comment', '([^']+)'/g),
   ...all(desktop('linux-entry'), /\['\w+', '([A-Z][^']+)'\]/g));
@@ -101,6 +101,25 @@ export const listingFields = {
   ios: descriptions[0], mac: descriptions[1],
 };
 metadata.push(...Object.values(listingFields).flatMap(s => s.split(/\n+/)).map(s => s.replace(/^• /, '')));
+
+// Store drafts use the same paragraphs as App Store Connect where the source
+// matches. Keep platform-specific differences and owner-review fields separate.
+export const betaFallback = read('apps/apple/scripts/testflight.mjs').match(/const whatsNew = .*\|\| '([^']+)'/)[1];
+const draft = read('docs/native/steam.md').split('## The store page (draft)')[1].split('\n### Pictures')[0];
+const requirements = [...draft.split('**System requirements**')[1].matchAll(/^\| (\w+) \| (.+?) \| (.+?) \|$/gm)];
+assert.deepEqual(requirements.map(r => r[1]), ['System', 'Memory', 'Graphics', 'Storage', 'Network']);
+export const storeDraft = {
+  short: draft.match(/^\| Short description \| (.+) \|$/m)[1],
+  about: all(draft.split('**About this game**')[1].split('**System requirements**')[0], /^> ?(.*)$/gm)
+    .map(s => s.replace(/^\*\*(.+)\*\*$/, (_, heading) => heading.toUpperCase()).replaceAll("'", '’')),
+  requirements: requirements.map(([, field, windows, linux]) => ({ field, windows, linux })),
+  content: draft.match(/^\*\*Content:\*\* (.+)$/m)[1],
+  disclosure: draft.match(/\*\*AI, for the content survey:\*\* "([^"]+)"/)[1].replace(/\s+/g, ' '),
+};
+assert.ok(storeDraft.about.length);
+metadata.push(betaFallback, storeDraft.short, storeDraft.disclosure, storeDraft.content,
+  ...storeDraft.about.filter(Boolean).map(s => s.replace(/^- /, '')),
+  ...storeDraft.requirements.flatMap(r => [r.windows, r.linux]));
 
 const native = unique([...apple, ...tv, ...phrases, ...storeTracks, ...directTracks, ...settings, ...info.map(i => i[1]),
   ...android.map(a => a.source), ...electron, ...metadata]);

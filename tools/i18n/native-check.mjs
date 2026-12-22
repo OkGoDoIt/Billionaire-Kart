@@ -3,12 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { appleResources, androidResources, desktopResources, installerResources, readCatalogs, kits } from './native.mjs';
+import { appleResources, androidResources, desktopResources, installerResources, readCatalogs, kits, storeDraft } from './native.mjs';
 import { proposals } from './native-proposals.mjs';
 import { languages, loadLanguage } from '../../src/i18n/index.js';
 import locale from '../../apps/desktop/locale.js';
 import menus from '../../apps/desktop/window.js';
 import attention from '../../apps/desktop/attention.js';
+import details from '../../apps/desktop/details.js';
+import { achievements, boards } from '../../apps/desktop/steam/lists.mjs';
 import { descriptions, manifest } from '../../apps/desktop/scripts/msix.mjs';
 import { finish } from '../../apps/desktop/linux/finish.mjs';
 
@@ -64,6 +66,8 @@ try {
   assert.deepEqual(Object.keys(actual), Object.keys(languages).filter(tag => tag !== 'en'));
   appleResources(folder, 'ios', true, actual);
   androidResources(folder, actual);
+  desktopResources(folder, actual);
+  const appWords = JSON.parse(read('native-words.json'));
   proposals(folder, actual);
   mkdirSync(join(folder, 'Languages'));
   writeFileSync(join(folder, 'Languages/French.isl'), '');
@@ -80,6 +84,15 @@ try {
   finish(folder);
   for (const [tag, dict] of Object.entries(actual)) {
     for (const key of inventory) assert.ok(dict[key], tag + ': missing ' + key);
+    locale.select([tag], appWords);
+    const report = details.detailsText({ version:'1.2.3', build:'456', game:'abc, shipped', os:'windows',
+      osVersion:'10.0.11111', arch:'x64', electron:'45', lastExit:{ reason:'web_process', at:0 }, lines:['raw log'] });
+    const parts = report.split('\n');
+    assert.equal(parts[1], dict['Game: {game}'].replace('{game}', 'abc, shipped'));
+    assert.equal(parts[2], dict['System: {system}'].replace('{system}', 'Windows, 10.0.11111, x64'));
+    assert.equal(parts[4], dict['Last time: {reason}, {time}'].replace('{reason}', 'web_process').replace('{time}', '1970-01-01T00:00:00.000Z'));
+    assert.equal(parts.at(-1), 'raw log');
+    assert.ok(!appWords[tag][storeDraft.short], 'Store descriptions must stay outside the desktop package');
     const code = tag.replace('-', '');
     const confirm = 'Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.';
     assert.ok(installer.split('[Messages]')[1].split('[CustomMessages]')[0].includes(code + '.ConfirmUninstall=' + dict[confirm]));
@@ -98,6 +111,29 @@ try {
       assert.deepEqual(Object.keys(loc[kind]), Object.keys(groups));
       for (const [id, rows] of Object.entries(groups)) {
         assert.equal(loc[kind][id].name, dict[rows.find(r => r.locale === 'en-US').name]);
+      }
+    }
+    const play = JSON.parse(read(tag + '/play-games.json'));
+    const page = JSON.parse(read(tag + '/steam-page.json'));
+    assert.equal(play.locale, JSON.parse(read(tag + '/google-play.json')).locale);
+    assert.equal(page.shortDescription, dict[storeDraft.short]);
+    assert.equal(page.forOwnerReview.aiDisclosure, dict[storeDraft.disclosure]);
+    assert.ok(page.about.startsWith(dict[storeDraft.about[0]]));
+    const mobile = JSON.parse(read(tag + '/google-play.json')).fullDescription;
+    assert.ok(mobile.startsWith(JSON.parse(read(tag + '/app-store.json')).ios.split('\n')[0]));
+    assert.equal(mobile, JSON.parse(read(tag + '/windows-store.json')).description);
+    assert.deepEqual(Object.keys(play.leaderboards), Object.keys(loc.leaderboardLocalizations));
+    assert.deepEqual(Object.keys(play.achievements), Object.keys(loc.achievementLocalizations));
+    for (const [key, board] of Object.entries(loc.leaderboardLocalizations)) {
+      assert.ok(play.leaderboards[key].name.includes(board.name), key);
+    }
+    for (const [edition, file] of ['steam-direct.json', 'steam.json'].entries()) {
+      const steam = JSON.parse(read(tag + '/' + file));
+      assert.deepEqual(steam.leaderboards.map(b => b.api), boards.map(b => b.api));
+      assert.deepEqual(steam.achievements.map(a => a.api), achievements.map(a => a.api));
+      for (const [id, tracks] of [['TT150_CUPERTINO', ['Apple Park', 'Cupertino Circuit']],
+        ['TT150_COWORKING', ['WeWork Memorial', 'WeWere Memorial']]]) {
+        assert.ok(steam.leaderboards.find(b => b.api === id).name.includes(dict[tracks[edition]]), tag + '/' + file + ' ' + id);
       }
     }
     assert.ok(read('xml/bk_locales.xml').includes('android:name="' + tag + '"'));

@@ -3,15 +3,18 @@
    are, how the last run ended, and the end of the log (log.js), as a text for the player to paste where they want it. The page
    adds the graphics card and the controllers, which it knows better. */
 
+const { t } = require('./locale');
 const SYSTEM = { macos: 'macOS', windows: 'Windows', linux: 'Linux' };
 
 function detailsText({ version, build, game, store, os, osVersion, arch, electron, session, lastExit, lines }) {
+  // Keep diagnostic identifiers and the original log readable by support.
+  const system = [SYSTEM[os] || os, osVersion, arch, session].filter(Boolean).join(', ');
   return [
     `Billionaire Kart ${version} (${build})${store && store !== 'direct' ? ', ' + store : ''}`,
-    `Game: ${game}`,
-    `System: ${[SYSTEM[os] || os, osVersion, arch, session].filter(Boolean).join(', ')}`,
+    t('Game: {game}', { game }),
+    t('System: {system}', { system }),
     `Electron: ${electron}`,
-    ...(lastExit ? [`Last time: ${lastExit.reason}, ${new Date(lastExit.at).toISOString()}`] : []),
+    ...(lastExit ? [t('Last time: {reason}, {time}', { reason:lastExit.reason, time:new Date(lastExit.at).toISOString() })] : []),
     '', ...lines,
   ].join('\n');
 }

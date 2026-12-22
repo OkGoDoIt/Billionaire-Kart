@@ -330,7 +330,7 @@ async function app() {
     for (const n of ['once', 'twice']) { c.browser('Browser.crashGpuProcess'); await sleep(5000); ok(await until(drawing, 40000), `the graphics process dies ${n}, and the game draws again`); }
     ok(/process gone: GPU/.test(read()), 'and the log says so');
     const details = await c.run(`import('/src/platform/bridge.js').then(b => b.request('app.details')).then(r => r.value.text)`);
-    ok(/^Billionaire Kart \d/.test(details) && /System: Windows, 10\.0\.\d+/.test(details), 'Copy details: ' + details.split('\n').slice(0, 4).join(' / '));
+    ok(/^Billionaire Kart \d/.test(details) && /Windows, 10\.0\.\d+/.test(details.split('\n')[2]), 'Copy details: ' + details.split('\n').slice(0, 4).join(' / '));
     note('sound outputs', await c.run(`navigator.mediaDevices.enumerateDevices().then(l => l.filter(d => d.kind === 'audiooutput').map(d => d.label).join('; ') || 'none')`));
   } finally {
     if (child) spawnSync('taskkill', ['/f', '/t', '/pid', String(child.pid)]);

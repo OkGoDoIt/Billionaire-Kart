@@ -7,6 +7,7 @@ import { Input } from '../core/input.js';
 import { isTouchDevice, watchFlyoverTaps } from '../ui/touch.js';
 import { keyboardBindings, readLayout } from '../core/keyboard.js';
 import { Save, trialKey } from '../core/save.js';
+import { setSpeedUnit } from '../core/units.js';
 import { Menus } from '../ui/menus.js';
 import { handleInstallAction, takeRoom, announceApp } from '../ui/install.js';
 import { Wipe } from '../ui/wipe.js';
@@ -287,6 +288,7 @@ export class App {
 
   applySettings(initial = false) {
     const S = this.save.settings;
+    setSpeedUnit(S.speedUnit);
     if (S.quality !== 'auto') this.menuQuality = null;
     const want = S.quality === 'auto' ? (this.menuQuality || this.autoQuality || detectQuality()) : S.quality;
     if (!initial && want !== this.gfx.qualityName) this.gfx.applyQuality(want);

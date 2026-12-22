@@ -111,7 +111,7 @@ export class Hud {
       <div class="hud-talk"><img alt=""><div><b></b><span></span></div></div>
       <div class="hud-wrong">WRONG WAY</div>
       <div class="hud-ink"><i>EXCLUSIVE!</i><i>SOURCES SAY</i><i>SHOCKING!</i><i>SCANDAL</i><i>YOU WON’T BELIEVE</i></div>
-      <div class="hud-speed"><b>0</b><span>${SPEED_UNIT}</span></div>
+      <div class="hud-speed"><b>0</b><span></span></div>
       <div class="hud-draft"></div>`;
     parent.appendChild(root);
     const q = s => root.querySelector(s);
@@ -384,6 +384,8 @@ export class Hud {
     const capN = race.state === 'racing' && race.capT > 0 && race.capT <= CAP_COUNTDOWN && !k.finished ? Math.ceil(race.capT) : 0;
     if (capN !== this._capN) { this._capN = capN; if (capN) this.banner(String(capN), 'count cap', 900, 3); }   // the start countdown's look, in this pane's own callout slot
     $.ink.classList.toggle('show', k.inkT > 0);
+    // Display settings can change while a race is paused. Refresh every pane on resume.
+    if (this.lastSpeedUnit !== SPEED_UNIT) $.speed.lastElementChild.textContent = this.lastSpeedUnit = SPEED_UNIT;
     $.speedN.textContent = speedShown(k.speed);
     this.mapT -= dt; if (this.mapT <= 0 && !this.root.classList.contains('hud-nomap')) { this.mapT = 0.05; this._drawMap(); }
   }

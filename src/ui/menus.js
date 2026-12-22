@@ -1335,6 +1335,7 @@ export class Menus {
         group('sound', 'Audio', stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct), soundOutputRow(A) ?? outputRow(A, offs)),
         group('display', 'Display',
           cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
+          cycle('Speed unit', 'speedUnit', [['auto', 'Automatic'], ['km/h', translate('km/h')], ['mph', translate('mph')]]),
           tvRow, P.fullscreen.supported && fullScreenRow(), cycle('Camera shake', 'shake', onoff))),
       h('div', { class: 'opt-column' },
         group('wheel', 'Driving', keyRow, padRow,

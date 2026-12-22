@@ -1,9 +1,6 @@
-/* Miles or kilometres. A measurement system the player chose in their device's settings comes first: an app says what it
-   is (BKShell.units), and a browser does not, unless its language carries it ("en-US-u-ms-metric"). With no choice made,
-   it is the country the player is in. The device's time zone says which country that is: a browser's language is "en-US"
-   for people all over the world, so it is asked only when there is no zone to go by.
-   The United States and its territories, and the United Kingdom and its islands, read mph. Everywhere else reads km/h. */
+/* Speed is display-only. Keep physics, results and network traffic in metres per second. */
 import { shell } from '../platform/bridge.js';
+import { t } from '../i18n/index.js';
 
 const MILES_ZONES = new Set([
   ...['New_York', 'Detroit', 'Chicago', 'Menominee', 'Denver', 'Boise', 'Phoenix', 'Los_Angeles', 'Anchorage', 'Juneau', 'Sitka', 'Metlakatla',
@@ -13,19 +10,49 @@ const MILES_ZONES = new Set([
 ]);
 const MILES_REGIONS = new Set(['US', 'PR', 'VI', 'GU', 'MP', 'AS', 'UM', 'GB', 'JE', 'GG', 'IM']);
 
-/** Does this player read metric units? By what they chose (chosen: 'metric', 'ussystem', or 'uksystem'), else by the time
-    zone, else by the language when the zone names no place ("UTC"). */
-export function usesMetric(zone, lang, chosen) {
-  const set = chosen || /-u-(?:.+-)?ms-(metric|ussystem|uksystem)\b/i.exec(lang || '')?.[1].toLowerCase();
-  if (set) return set === 'metric';
+// Read only the Unicode extension. A private label like en-x-u-ms-metric is not a unit preference.
+function preference(tag) {
+  if (!tag || tag === 'auto') return {};
+  try {
+    const locale = new Intl.Locale(tag.replaceAll('_', '-'));
+    const ext = locale.toString().split('-x-')[0].split('-u-')[1]?.split(/-\w-/)[0] || '';
+    const units = /(?:^|-)ms-(metric|ussystem|uksystem)(?:-|$)/.exec(ext)?.[1];
+    const region = /(?:^|-)rg-([a-z]{2})zzzz(?:-|$)/.exec(ext)?.[1].toUpperCase();
+    return { units, region, locale };
+  } catch { return {}; }
+}
+
+/** Automatic speed units. An explicit system wins over a region. A deliberate language choice
+    without a region can inherit a matching regional locale. English alone does not identify a country. */
+export function usesMetric(zone, lang, chosen, requested = 'auto', native) {
+  const pick = preference(requested), device = preference(native), browser = preference(lang);
+  const system = ['metric', 'ussystem', 'uksystem'].includes(chosen) ? chosen : undefined;
+  const units = pick.units || system || device.units || browser.units;
+  if (units) return units === 'metric';
+  const region = pick.region || pick.locale?.region || device.region || browser.region;
+  if (region) return !MILES_REGIONS.has(region);
+  if (pick.locale && pick.locale.language !== 'en') {
+    const match = [device, browser].find(p => p.locale?.region && p.locale.language === pick.locale.language);
+    return !MILES_REGIONS.has(match?.locale.region);
+  }
+  // Automatic language or plain English. Browser en-US is common elsewhere, so the
+  // named time zone wins over an inferred regional default, as in earlier versions.
   if (/^(?!Etc\/)[A-Za-z_]+\//.test(zone || '')) return !(MILES_ZONES.has(zone) || /^(US|America\/(Indiana|Kentucky|North_Dakota))\//.test(zone));
-  const [language, ...rest] = String(lang || 'en').split('-'), region = rest.find(p => /^([A-Za-z]{2}|\d{3})$/.test(p));
-  return region ? !MILES_REGIONS.has(region.toUpperCase()) : language.toLowerCase() !== 'en';
+  return !MILES_REGIONS.has(device.locale?.region || browser.locale?.region);
 }
 
 const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } };
-export const METRIC = usesMetric(zone(), globalThis.navigator?.language, shell?.units);
-
-/** The unit on the speedometer, and a speed in it. Karts move in metres per second, and the number shown is honest. */
-export const SPEED_UNIT = METRIC ? 'km/h' : 'mph';
-export const speedShown = ms => Math.round(ms * (METRIC ? 3.6 : 2.23694));
+let automatic, setting = 'auto';
+export let METRIC, SPEED_UNIT;
+export function configureUnits(requested) {
+  const browser = globalThis.navigator;
+  automatic = usesMetric(zone(), browser?.language || browser?.languages?.[0], shell?.units, requested, shell?.languages?.[0]);
+  setSpeedUnit(setting);
+}
+export function setSpeedUnit(value) {
+  setting = value;
+  METRIC = value === 'km/h' || (value !== 'mph' && automatic);
+  SPEED_UNIT = t(METRIC ? 'km/h' : 'mph');
+}
+configureUnits();
+export const speedShown = ms => Math.round(ms * (METRIC ? 3.6 : 3600 / 1609.344));

@@ -226,7 +226,9 @@ export function finishScreen(M, opt) {
   const foot = h('div', { class:opt.guide ? 'foot guide-actions' : 'foot' }, buttons);
   const panel = h('div', { class:'panel results finish-grid' + (final ? ' cupres' : '') + (online ? ' ol-res' : '') + (trialCc ? ' trial-results' : '') },
     podium(rows, outcome(rows, opt), opt), board, foot);
-  const scene = track?.backdrop?.img || track?.thumb;
+  // The tunnel's panorama has painted casino names. Outside the race, use
+  // the same translated photograph and overlay as the track chooser.
+  const scene = track?.id === 'boring-tunnel' && locale !== 'en' ? track.thumb : track?.backdrop?.img || track?.thumb;
   const el = h('div', { class:'finish screen-results', style:scene ? `--scene:url("${new URL(scene, document.baseURI).href}");--scene-text:${scene === track.thumb && lettering(track.id).css || 'none'}` : '' },
     h('div', { class:'finish-paper', 'aria-hidden':true }, Array.from({ length:30 }, () =>
       h('i', { style:`left:${jitter(0,100)}%;top:${jitter(0,100)}%;transform:rotate(${jitter(0,360)}deg)` }))), panel);

@@ -2,7 +2,8 @@
    needed. Use tools/text-check.mjs separately for actual type and clipping. */
 import assert from 'node:assert/strict';
 import { loadLanguage } from '../../src/i18n/index.js';
-import { bannerTexture, fitText, AD_SETS, AD_IMAGES, sponsorKey } from '../../src/render/textures.js';
+import { bannerTexture, fitText, AD_SETS, AD_IMAGES, sponsorKey, skylineTexture } from '../../src/render/textures.js';
+import { Sky } from '../../src/render/sky.js';
 import { slogans } from '../../src/render/sponsor-copy.js';
 import { paintLabel } from '../../src/render/sign-text.js';
 import { fitText as paintCove } from '../../src/models/props-crypto-cove.js';
@@ -15,11 +16,12 @@ const ctx = {
   measureText(text) { return { width: [...text].length * parseFloat(this.font) }; },
   fillText(text) { ink.push({ text, width: this.measureText(text).width }); },
   fillRect() {}, strokeRect() {}, strokeText() {}, createLinearGradient() { return { addColorStop() {} }; },
+  drawImage() {}, setTransform() {}, scale() {}, translate() {},
 };
 globalThis.document = { createElement() { return { getContext: () => ctx }; } };
 globalThis.Image = class { set src(url) { requests.push(url); } };
 
-const entries = { 'LAP {lap}/{total}': '第{lap}圈（共{total}圈）', 'HOLD IT WRONG': '你拿的姿势不对' };
+const entries = { 'LAP {lap}/{total}': '第{lap}圈（共{total}圈）', 'HOLD IT WRONG': '你拿的姿势不对', 'DESERT ROSE':'沙漠玫瑰' };
 for (const [id, n] of Object.entries({ ...AD_SETS, '': AD_IMAGES })) {
   assert.equal(slogans[id].length, n);
   for (const key of slogans[id]) entries[key] = '★' + key;
@@ -44,6 +46,19 @@ for (const set of Object.keys(slogans)) {
   tex.dispose();
 }
 assert.equal(requests.length, 0, 'English image requests would overwrite painted translations');
+// Both towns must display the same inscription, even on the flipped bitmap
+// path. Other tracks continue to mirror the scenery at the horizon seam.
+const desert = 'assets/backdrops/boring-tunnel.webp';
+const panorama = () => ({ image: { width:4096, height:512 }, userData:{}, flipY:false });
+const sky = new Sky();
+ink.length = 0;
+const town = skylineTexture(panorama(), desert);
+assert.equal(ink.map(line => line.text).join('').split('沙漠玫瑰').length, 3);
+assert.ok(town.flipY);
+sky.setPanorama(town);
+assert.equal(sky.uniforms.uPanoOn.value, 4);
+sky.setPanorama(skylineTexture(panorama(), 'assets/backdrops/international-waters.webp'));
+assert.equal(sky.uniforms.uPanoOn.value, 1);
 // Sculpted English letters have no font fallback. Shape a complete translation
 // on their original supports, even for a script whose letters have to join.
 await loadLanguage('ar', { request: async () => Response.json({ DUSTY: 'غبار', BALLROOM: 'قاعة الرقص' }) });
@@ -53,6 +68,7 @@ assert.deepEqual(ink.map(line => line.text), ['غبار', 'قاعة الرقص']
 assert.ok(neon.children.some(part => part.material.map && part.material.emissiveMap));
 assert.ok(roof.children.some(part => part.material?.map && part.material.alphaTest));
 await loadLanguage('en');
+assert.equal(skylineTexture(panorama(), desert).image.width, 4096);
 const original = neonWord();
 assert.equal(original.children.some(part => part.material.map), false);
 const frame = group => group.children.find(part => part.name === 'frame').geometry.attributes.position.array;

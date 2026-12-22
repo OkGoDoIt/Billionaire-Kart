@@ -1,5 +1,5 @@
 /* Procedural canvas textures. Browser only. */
-import { t } from '../i18n/index.js';
+import { locale, t } from '../i18n/index.js';
 import { translatedSign } from './sign-text.js';
 import { slogans } from './sponsor-copy.js';
 import * as THREE from 'three';
@@ -293,6 +293,45 @@ export function puffTexture(size = 128, seed = 5) {
       g.fillStyle = gr; g.fillRect(0, 0, w, w);
     }
   });
+}
+
+// The desert skyline has two complete towns at x = 90..2210. The second
+// mirrors the first around x = 1150. The far end of the image is cropped.
+// Use the intact pair and repaint each set of signs facing the driver.
+export function skylineTexture(tex, url) {
+  if (url !== 'assets/backdrops/boring-tunnel.webp' || locale === 'en') return tex;
+  const img = tex.image;
+  if (img.width !== 4096 || img.height !== 512) return tex;
+  const c = document.createElement('canvas');
+  c.width = 2120; c.height = 512;
+  const g = c.getContext('2d');
+  if (!g) return tex;
+  if (!tex.flipY) { g.translate(0, c.height); g.scale(1, -1); }
+  g.drawImage(img, -90, 0);
+  g.setTransform(1, 0, 0, 1, -90, 0);
+  g.direction = locale === 'ar' ? 'rtl' : 'ltr';
+  function panel(key, x, y, w, h, bg, ink = '#fff4df', lines = 1) {
+    for (const cx of [x, 2300 - x]) {
+      g.fillStyle = bg;
+      g.fillRect(cx - w / 2, y - h / 2, w, h);
+      fitText(g, key, cx, y, w - 3, h - 2, h, '"Luckiest Guy", sans-serif', { lines, fill: ink });
+    }
+  }
+  panel('NEON OASIS', 224, 326, 68, 16, '#ab491b');
+  panel('NEON OASIS', 224, 369, 92, 68, '#d12b73', '#ffdfed', 2);
+  panel('SLOTS • LOUNGE • BAR', 224, 419, 86, 16, '#008181');
+  panel('CONSTRUCT', 360, 444, 34, 10, '#ffcb8d', '#78300d');
+  panel('CONSTRUCT', 322, 482, 32, 10, '#ffcb8d', '#78300d');
+  panel('CONSTRUCT', 367, 485, 34, 10, '#ffcb8d', '#78300d');
+  panel('GOLDEN DUNE', 541, 70, 88, 58, '#d60e49', '#fff6d9', 2);
+  panel('CASINO', 541, 115, 58, 22, '#007e79');
+  panel('PYRAMID HOTEL', 726, 146, 100, 58, '#c5004b', '#ffecf1', 2);
+  panel('CASINO • RESORT • SPA', 724, 422, 152, 20, '#007975');
+  panel('LUCKY CACTUS CASINO', 912, 297, 112, 44, '#cd1b4d', '#fff1cb', 2);
+  panel('DESERT ROSE', 1008, 438, 64, 42, '#d56117', '#fff7b6', 2);
+  tex.image = c; tex.flipY = true; img.close?.();
+  tex.userData.panoramaRepeats = 4;
+  return tex;
 }
 
 // Top and bottom lettering bands in the two 2048 × 1366 poster sheets.

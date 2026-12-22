@@ -8,7 +8,7 @@ import { splitLayout } from './splitlayout.js';
 import { KartView, TAG_LAYER } from './kartview.js';
 import { ChaseCam, IntroCam, TvCam } from './chasecam.js';
 import { Particles, rgbOf } from './particles.js';
-import { loadTexture } from './textures.js';
+import { loadTexture, skylineTexture } from './textures.js';
 import { releaseCanvases } from './canvasmem.js';
 import { pace } from './uploads.js';
 import { buildItemBoxes, itemModel, coinGeometry, coinMaterial } from '../models/items.js';
@@ -68,7 +68,9 @@ export class RaceView {
     gfx.settle();   // a quality tier lowered mid-race last time is finished now, while the screen is covered
     this.root = new THREE.Group(); this.root.name = 'race'; scene.add(this.root);
     this.sky = gfx.setSky(def.sky || 'day', def.skyOverrides || {});
-    if (def.backdrop) loadTexture(def.backdrop.img, tex => { if (gfx.sky === this.sky) this.sky.setPanorama(tex, def.backdrop); });
+    if (def.backdrop) loadTexture(def.backdrop.img, tex => {
+      if (gfx.sky === this.sky) this.sky.setPanorama(skylineTexture(tex, def.backdrop.img), def.backdrop);
+    });
     this.owned = [];                         // see own()
     this.anim = [];                          // per-frame callbacks from scenery
     this.karts = [];

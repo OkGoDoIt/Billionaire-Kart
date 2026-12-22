@@ -61,6 +61,7 @@
   content:var(--go-label,'GO'); font:.62em/1 var(--display); padding-top:.18em; box-sizing:border-box;
   color:var(--ink); background:var(--mint); display:grid; place-items:center;
 }
+html:not(:lang(en)) .tv-handset::after { font-size:.44em; }
 .tv-steps { margin:0; padding:0; display:grid; gap:.82em; list-style:none; font-weight:500; line-height:1.27; }
 .tv-steps li { display:flex; gap:.72em; align-items:start; counter-increment:steps; }
 .tv-steps li::before {

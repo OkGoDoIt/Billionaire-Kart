@@ -966,7 +966,7 @@ html:not(:lang(en)) .main-nav > .btn.big:not(.cup-on) .btn-label { max-width: 10
 html:lang(ar) .main-nav > .btn.big:has(.menu-icon) { padding-left: 2.2em; padding-right: .85em; text-align: right; }
 html:lang(ar) .main-nav > .btn.big .menu-icon { left: .66em; right: auto; }
 html:lang(ar) :is(.screen-main,.screen-title) .language-shortcut { right:auto; left:calc(clamp(12px,2vw,20px) + var(--safe-l)); }
-html:lang(ar) :is(.screen-cups,.screen-tracks,.screen-setup,.screen-racers,.screen-items,.screen-privateRoom) .back svg { transform:scaleX(-1); margin:0 0 0 6%; }
+html:lang(ar) .menu-layer .back svg { transform:scaleX(-1); margin:0 0 0 6%; }
 html:lang(ar) :is(.screen-cups,.screen-tracks,.screen-setup) .card, html:lang(ar) .screen-title .challenge { text-align:start; }
 html:lang(ar) .screen-cups .cup ol { padding-left:0; padding-right:1.3em; }
 @media (orientation: portrait) {

@@ -69,7 +69,8 @@ for (const path of translated) {
 for (const tag of Object.keys(languages).filter(tag=>tag!=='en')) {
   const dir='download/android/steps/16/'+tag;
   const layout=read(join(dir,'layout.json'));
-  for (const role of ['files','prompt','settings','install','installed']) assert.ok(layout[role],dir+' misses '+role);
+  for (const role of ['files','prompt','settings','install','installed','menuApps','menuSearch','menuSpecial',
+    'menuInstall','menuSource','menuSettings']) assert.ok(layout[role],dir+' misses '+role);
   for (const [role,rect] of Object.entries(layout)) {
     const file=join(dir,(role==='menuSearch'?'menuApps':role)+'.png');
     const img=readFileSync(file);
@@ -238,13 +239,11 @@ if (site) {
           await shot('prompt');
           await shot('settings');
           await check('android16-permission');
-          if (read(join(site,'download/android/steps/16',tag,'layout.json')).menuApps) {
-            await page.selectOption('#promptChoice','manual');
-            for (const role of ['menuApps','menuSpecial','menuInstall','menuSource']) await shot(role);
-            await shot('settings','menuSettings');
-            await check('android16-manual');
-            await page.selectOption('#promptChoice','settings');
-          }
+          await page.selectOption('#promptChoice','manual');
+          for (const role of ['menuApps','menuSpecial','menuInstall','menuSource']) await shot(role);
+          await shot('settings','menuSettings');
+          await check('android16-manual');
+          await page.selectOption('#promptChoice','settings');
           await click('#nextStep');
           await shot('install');
           await shot('installed');

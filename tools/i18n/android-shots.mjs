@@ -169,5 +169,44 @@ function installation() {
   dialog('installed','install_success','button2');
   assert.equal(run('pm uninstall com.okgodoit.billionairekart'),'Success');
   run('cmd appops set com.android.providers.downloads REQUEST_INSTALL_PACKAGES default');
+  // Measure the separate route through the Settings menu as well. Android
+  // positions and wraps each row differently depending on the translation.
+  const marked=(name,point,box)=>{
+    assert.ok(point?.package==='com.android.settings'&&point.text,name+' '+point?.text);
+    console.log(tag,name,point.text);
+    const [x,y,r,b]=box||[Math.max(12,point.x-28),point.y-24,Math.min(1068,point.r+28),point.b+24];
+    capture(name,[y-58,b+58,x,y,r-x,b-y]);
+    run('input tap '+point.cx+' '+point.cy+'; sleep .55');
+  };
+  const titles=nodes=>nodes.filter(n=>n.id==='title');
+  function bottom(name){
+    run('input swipe 572 2075 572 612 220; sleep .8');
+    return dump(name);
+  }
+  run('am force-stop com.android.settings;am start -W -a android.settings.SETTINGS;sleep .65');
+  const first=dump('menuApps'),search=pick(first,'search_action_bar'),apps=titles(first)[3];
+  const appRow=first.find(n=>n.clickable==='true'&&n.y<=apps.cy&&n.b>=apps.cy);
+  rects.menuSearch=[search.y-15,search.b+36,search.x,search.y,search.r-search.x,search.b-search.y];
+  marked('menuApps',apps,[23,appRow.y+12,1057,appRow.b-12]);
+  // These positions follow the Settings list on the API 36 Google APIs
+  // image. Verify the heading after each action, including both routes to
+  // the install permission. Stop if Android has moved an item.
+  const second=bottom('menuSpecial');
+  assert.equal(pick(second,'collapsing_toolbar')['content-desc'],apps.text);
+  const special=titles(second).at(-3);
+  marked('menuSpecial',special);
+  const third=bottom('menuInstall');
+  assert.equal(pick(third,'collapsing_toolbar')['content-desc'],special.text);
+  const unknown=titles(third).at(-8);
+  marked('menuInstall',unknown);
+  const fourth=dump('menuSource');
+  assert.ok(fourth.some(n=>n.text===unknown.text));
+  const browser=fourth.find(n=>n.text==='Chrome');
+  assert.ok(browser);
+  const row=fourth.find(n=>n.clickable==='true'&&n.y<=browser.cy&&n.b>=browser.cy);
+  marked('menuSource',browser,[25,row.y+13,1055,row.b-13]);
+  const last=dump('menuSettings'),control=last.find(n=>n.checkable==='true');
+  assert.ok(last.some(n=>n.text==='Chrome')&&control?.package==='com.android.settings'&&control.checked==='false');
+  capture('menuSettings',[control.y-34,control.b+42,tag==='ar'?18:873,control.cy-67,189,134]);
   writeFileSync(join(dir,'layout.json'),JSON.stringify(rects)+'\n');
 }

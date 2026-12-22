@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Billionaire Kart on Windows</title>
-<meta name="description" content="Play Billionaire Kart on Windows in your browser or install the web app with Microsoft Edge or Google Chrome.">
+<meta name="description" content="Download Billionaire Kart for Windows, play in your browser, or install the web app.">
 <meta name="theme-color" content="#0b1026">
 <meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/site/og.jpg">
 <link rel="icon" href="../../assets/icons/icon-48.png">
@@ -34,17 +34,69 @@
       <p class="pitchline">Coming soon to the <strong>Microsoft Store</strong>.</p>
       <div class="actions">
         <a class="btn go" id="play" href="https://billionaire-kart.okgodoit.com/play">Play in browser</a>
-        <button class="btn gold" id="primary" type="button" aria-controls="guide" aria-expanded="false" hidden>Install web app</button>
+        <button class="btn gold" id="primary" type="button" data-open="direct" data-title="Download for Windows" aria-controls="guide" aria-expanded="false" hidden>Download EXE</button>
+        <button class="btn sky" id="win-web" type="button" data-open="web" data-title="Install the web app" aria-controls="guide" aria-expanded="false" hidden>Install web app</button>
       </div>
     </div>
   </div>
-  <details id="guide"><summary id="how">Install the web app</summary><div id="win-guide"><section data-method="web">
+  <details id="guide">
+    <summary id="how">Install the web app</summary>
+    <div id="win-guide">
+      <section data-method="direct" id="win-pc" hidden>
+        <ol>
+          <li><div>
+            <div id="win-recommended" aria-live="polite"></div>
+            <details id="win-alternatives" class="win-details" open>
+              <summary>Other Windows downloads</summary>
+              <div id="win-files">
+                <!-- windows-downloads -->
+                <a class="stepLink download" data-arch="universal" href="https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/windows-v1.0.0-2504-5127f9b5efed/Billionaire-Kart-Setup-universal.exe" download="Billionaire-Kart-Setup-universal.exe">
+                  <span>Download Universal<small>Any 64-bit PC <span class="win-size">· 252 MB</span></small></span>
+                </a>
+                <a class="stepLink download" data-arch="x64" href="https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/windows-v1.0.0-2504-5127f9b5efed/Billionaire-Kart-Setup.exe" download="Billionaire-Kart-Setup.exe">
+                  <span>Download x64<small>Intel or AMD <span class="win-size">· 144 MB</span></small></span>
+                </a>
+                <a class="stepLink download" data-arch="arm64" href="https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/windows-v1.0.0-2504-5127f9b5efed/Billionaire-Kart-Setup-arm64.exe" download="Billionaire-Kart-Setup-arm64.exe">
+                  <span>Download ARM64<small>Windows on Arm <span class="win-size">· 138 MB</span></small></span>
+                </a>
+                <!-- end windows-downloads -->
+              </div>
+            </details>
+          </div></li>
+          <li><div>Open <b>Downloads</b> and double-click the <b>Billionaire Kart</b> installer.
+            <small id="win-edge-help" hidden>If Edge says the file isn’t commonly downloaded, choose <b>… → Keep</b>, then <b>Show more → Keep anyway</b> if asked.</small>
+          </div></li>
+          <li><div class="win-prompt">
+            <div><b>“Windows protected your PC”?</b> Select <b>More info</b>.</div>
+            <a class="win-shot" href="more-info.svg" aria-haspopup="dialog" aria-label="Enlarge More info example">
+              <img src="more-info.svg" width="960" height="820" alt="More info below the Windows message">
+            </a>
+          </div></li>
+          <li><div class="win-prompt">
+            <div>For the <b>Billionaire Kart</b> installer, choose <b>Run anyway</b> if it’s offered.</div>
+            <a class="win-shot" href="run-anyway.svg" aria-haspopup="dialog" aria-label="Enlarge Run anyway example">
+              <img src="run-anyway.svg" width="960" height="820" alt="Run anyway at the bottom of the window">
+            </a>
+          </div></li>
+          <li><div>Choose whether to add a desktop shortcut and finish Setup. The game opens automatically.</div></li>
+          <li><div class="win-launch"><img width="46" height="46" src="../../assets/icons/icon-192.png" alt=""><span>Next time, open <b>Start</b> and choose <b>Billionaire Kart</b>.</span></div></li>
+        </ol>
+        <dialog id="win-example" aria-labelledby="win-caption" closedby="any">
+          <div><b id="win-caption"></b><button type="button" aria-label="Close example" autofocus>×</button></div>
+          <div class="win-whole"></div>
+          <button type="button" id="win-other"></button>
+        </dialog>
+      </section>
+      <section data-method="web" hidden>
       <fieldset class="win-choices"><legend>Choose your browser</legend><label><input type="radio" name="win-browser" value="edge"><span>Microsoft Edge</span></label><label><input type="radio" name="win-browser" value="chrome"><span>Google Chrome</span></label></fieldset><ol>
         <li><div>Open the game in <b data-browser="edge">Microsoft Edge</b><b data-browser="chrome" hidden>Google Chrome</b>.<a class="stepLink" href="https://billionaire-kart.okgodoit.com/play" target="_blank" rel="noopener">Open the game</a></div></li>
         <li><div><span data-browser="edge">Click <b class="win-menu" aria-label="Settings and more">…</b> at the top right. Choose <b>More tools → Apps → Install this site as an app</b>.</span><span data-browser="chrome" hidden>Click <b class="win-menu" aria-label="More">⋮</b> at the top right. Choose <b>Cast, save, and share → Install page as app…</b></span></div></li>
         <li><div>Choose <b>Install</b>.</div></li>
         <li><div><div class="win-launch"><img width="46" height="46" src="../../assets/icons/icon-192.png" alt=""><span>Open <b>Start</b> and choose <b>Billionaire Kart</b>.</span></div></div></li>
-      </ol></section></div></details>
+      </ol>
+      </section>
+    </div>
+  </details>
 </main>
 <footer><a href="../../tracks/">Tracks</a><a href="../../support/">Support</a><a href="../../privacy/">Privacy</a></footer>
 </body>

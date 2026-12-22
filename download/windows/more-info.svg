@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 820">
+  <title>Windows example with More info highlighted</title>
+  <rect width="960" height="820" fill="#075b9e"/>
+  <g fill="#fff" font-family="Segoe UI,Arial,sans-serif">
+    <text x="36" y="80" font-size="50">Windows protected your PC</text>
+    <path d="M40 130H875 M40 168H684" fill="none" stroke="#85b7da" stroke-width="13" stroke-linecap="round"/>
+    <text x="38" y="231" font-size="32" text-decoration="underline">More info</text>
+    <rect x="21" y="191" width="177" height="65" rx="10" fill="none" stroke="#ffd23c" stroke-width="8"/>
+    <rect x="715" y="704" width="203" height="68"/>
+    <text x="817" y="749" font-size="29" fill="#12142b" text-anchor="middle">Don’t run</text>
+  </g>
+</svg>

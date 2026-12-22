@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// node tools/windows-guide-check.mjs [site root] [screenshot folder]
+// Only inert downloads are served by the isolated browser. Never launch an EXE.
+import assert from 'node:assert/strict';
+import { join, resolve } from 'node:path';
+import { mkdir, readFile } from 'node:fs/promises';
+import { chromium, webkit } from 'playwright';
+import { availableGuides, withGuidePicker } from './home-downloads.mjs';
+import { takeSlot } from './slot.mjs';
+
+const root = resolve(process.argv[2] || '.'), shots = process.argv[3];
+const origin = 'https://guide.test', path = '/download/windows/';
+const source = await readFile(join(root, path, 'index.html'), 'utf8');
+const html = withGuidePicker(source, availableGuides(root), 'windows');
+const release = 'https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/';
+const game = 'https://billionaire-kart.okgodoit.com/play';
+const cases = [
+  [1366,900,'x64'], [820,1080,'arm64'], [390,844,'universal'],
+  [320,720,'denied'], [1024,820,'32'], [1280,780,'wow64'], [1440,900,'late']
+];
+if (shots) await mkdir(shots, { recursive: true });
+await takeSlot('Windows download guide');
+for (const engine of [chromium, webkit]) {
+  const browser = await engine.launch({headless:true});
+  const errors = [];
+  try {
+    for (const [width, height, mode] of cases) {
+      const touch = width <= 820;
+      const page = await browser.newPage({ viewport:{width,height}, hasTouch:touch, isMobile:touch,
+        reducedMotion:'reduce', serviceWorkers:'block' });
+      page.setDefaultTimeout(8000);
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('console', m => {if(m.type()==='error') errors.push(m.text())});
+      await page.addInitScript(mode => {
+        const hints = { platform:'Windows', async getHighEntropyValues() {
+          if (mode==='denied') throw Error('permission denied');
+          if (mode==='late') await new Promise(resolve => { window.finishHints = resolve; });
+          return { architecture:mode==='arm64'?'arm':'x86', bitness:mode==='32'?'32':'64', wow64:mode==='wow64' };
+        }};
+        Object.defineProperty(navigator,'userAgentData',{ value:mode==='universal'?undefined:hints });
+      },mode);
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        // WebKit doesn't emit download events for intercepted cross-origin attachments.
+        if (url.href.startsWith(release) && engine === webkit) return route.abort('aborted');
+        if (url.href.startsWith(release)) return route.fulfill({body:'Inert check',headers:{
+          'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+url.pathname.split('/').pop()+'"'}});
+        if (url.origin!==origin) return route.abort();
+        if (url.pathname===path) return route.fulfill({body:html, contentType:'text/html'});
+        return route.fulfill({path:join(root,url.pathname)});
+      });
+      await page.goto(origin+path);
+      await page.evaluate(()=>document.fonts.ready);
+      const press = locator => touch ? locator.tap() : locator.click();
+      const capture = async name => {
+        if (shots && engine === chromium) await page.screenshot({path:join(shots,name+'.png'),fullPage:true});
+      };
+      assert.equal(await page.locator('.actions > :first-child').getAttribute('href'), game);
+      assert.equal(await page.locator('#platform').inputValue(), '../windows/');
+      const direct = page.locator('[data-open=direct]');
+      assert.equal(await direct.isVisible(), mode!=='32');
+      if (mode==='32') {
+        assert.equal(await page.locator('a.download').count(),0);
+        await capture('browser-only');
+      } else {
+        await press(direct);
+        const expected = mode==='wow64'?'x64':['denied','late'].includes(mode)?'universal':mode;
+        assert.equal(await page.locator('a.download:visible').getAttribute('data-arch'),expected);
+        await press(page.locator('#win-alternatives summary'));
+        if (mode==='late') {
+          await page.evaluate(()=>window.finishHints());
+          assert.equal(await page.locator('#win-recommended a').getAttribute('data-arch'),'universal');
+        }
+        assert.equal(await page.locator('a.download:visible').count(),3);
+        await page.locator('.win-shot img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+        const frames = await page.locator('.win-shot').evaluateAll(list=>list.map(el=>{
+          const {left,width,height} = el.getBoundingClientRect();
+          return {left,width,height};
+        }));
+        assert.deepEqual(frames[0],frames[1]);
+        if (['x64','arm64','universal'].includes(mode)) await capture(mode);
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+          [...document.querySelectorAll('a.download,.actions .btn')].every(a=>a.scrollWidth<=a.clientWidth+2 && a.getBoundingClientRect().height>=44)));
+        const tags = new Set();
+        for (const arch of ['x64','arm64','universal']) {
+          const link = page.locator('a[data-arch='+arch+']');
+          const url = await link.getAttribute('href');
+          const name = 'Billionaire-Kart-Setup'+(arch==='x64'?'':'-'+arch)+'.exe';
+          assert(url.startsWith(release) && url.endsWith('/'+name));
+          tags.add(url.slice(release.length,-name.length-1));
+          assert.equal(await link.getAttribute('download'),name);
+          if (engine === webkit) {
+            await Promise.all([page.waitForRequest(url),press(link)]);
+          } else {
+            const [download] = await Promise.all([page.waitForEvent('download'),press(link)]);
+            assert.equal(download.suggestedFilename(),name);
+            assert.equal(download.url(),url);
+            await download.delete();
+          }
+        }
+        assert.equal(tags.size,1);
+        assert.match([...tags][0],/^windows-v\d+\.\d+\.\d+-\d+-[0-9a-f]{12}$/);
+        await press(page.locator('.win-shot').first());
+        await press(page.locator('#win-other'));
+        assert(await page.isVisible('#win-example'));
+        if (touch) await page.touchscreen.tap(4,100);
+        else await page.mouse.click(4,100);
+        assert(!await page.isVisible('#win-example'));
+        assert(await page.isVisible('#win-pc'));
+        await press(page.locator('.win-shot').last());
+        await page.keyboard.press('Escape');
+        assert(!await page.isVisible('#win-example'));
+        assert(await page.isVisible('#win-pc'));
+      }
+      await press(page.locator('[data-open=web]'));
+      assert.equal(await page.locator('#guide .stepLink:visible').getAttribute('href'),game);
+      for (const key of ['edge','chrome']) {
+        await press(page.locator('input[value='+key+']'));
+        assert(await page.locator('span[data-browser='+key+']').isVisible());
+      }
+      await page.keyboard.press('Escape');
+      assert(!await page.isVisible('#guide'));
+      await page.close();
+      console.log(engine.name(),width,mode,'passed');
+    }
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+}

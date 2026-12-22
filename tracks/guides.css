@@ -5,8 +5,8 @@
 .guides :where(button, input, label) { cursor: pointer; }
 .guides button { font: inherit; }
 .guides :is(a, button, input):focus-visible { outline: 4px solid white; box-shadow: 0 0 0 7px var(--ink); outline-offset: 0; }
-.mast, .guides main, .fine { max-width: 1240px; width: calc(100% - 2 * var(--gutter) - var(--safe-l) - var(--safe-r)); margin-inline: auto; }
-.mast, .mast nav, .fine, .send, .calls, .cupmark, .next-guide { display: flex; align-items: center; gap: 14px; }
+.mast, .guides main { max-width: 1240px; width: calc(100% - 2 * var(--gutter) - var(--safe-l) - var(--safe-r)); margin-inline: auto; }
+.mast, .mast nav, .send, .calls, .cupmark, .next-guide { display: flex; align-items: center; gap: 14px; }
 .mast { justify-content: space-between; min-height: 90px; padding-block: calc(13px + var(--safe-t)) 17px; }
 .mast .logo { --ls: 4.8px; }
 .game-brand { display: flex; align-items: center; gap: 15px; }
@@ -31,8 +31,7 @@
 .guides .btn:hover { filter: brightness(1.07); transform: translateY(-2px); }
 .guides .btn:active { box-shadow: var(--button-bevel); transform: translateY(4px); }
 .calls { flex-wrap: wrap; }
-.fine { justify-content: center; flex-wrap: wrap; gap: 12px 26px; padding-block: 36px calc(var(--safe-b) + 44px); font-size: 16px; color: var(--muted); }
-.fine a { padding-block: 7px; }
+.edition-link { text-align: center; margin-top: 24px; font-size: 16px; }
 
 /* Playback, the map, and the link out are shared across the different publications. */
 .guides .flyby { position: relative; aspect-ratio: 16 / 9; overflow: hidden; isolation: isolate; }
@@ -67,7 +66,6 @@
   .game-brand { gap: 4px; }
   .guides .btn { font-size: 18px; padding: 12px 15px 8px; }
   .next-guide { padding: 10px; }
-  .fine { gap: 4px 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .flyby.started .vista { transition: none; } }
 @media (max-width: 370px) {

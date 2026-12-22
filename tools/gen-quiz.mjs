@@ -2,6 +2,7 @@
 // node tools/gen-quiz.mjs [--check] [--posters]
 // The four choices are just fragment links. They work with scripts off and Back
 // undoes the last choice. Only the result needs a public address and an image.
+import { siteFooter } from './site-footer.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -121,7 +122,8 @@ ${result ? '<script defer src="../share.js"></script>' : ''}
 </head><body>
 <nav><a href="${home}" aria-label="Billionaire Kart home">${logo}</a><a href="${home}tracks/">Tracks</a><a class="play" href="${home}play">Play now</a></nav>
 ${result ? outcome(result) : quiz}
-<footer class="links"><a href="${home}#racers">All drivers</a><a href="${home}support/">How to play</a><a href="${home}privacy/">Privacy</a></footer>
+<div class="links"><a href="${home}#racers">All drivers</a></div>
+${siteFooter}
 </body></html>
 `;
 }

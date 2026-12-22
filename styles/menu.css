@@ -449,6 +449,9 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
 /* touch: a picture of the screen, one half per thumb */
 .howto.touch { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .pad-diagram { display: grid; grid-template-columns: 1fr 1fr; border: calc(var(--u) * 0.4) solid rgba(255,255,255,0.85); border-radius: calc(var(--u) * 3); overflow: hidden; margin-top: calc(var(--u) * 0.6); }
+/* Columns correspond to physical thumbs. Read the text inside each in Arabic. */
+.pad-diagram:lang(ar) { direction:ltr; }
+.pad-diagram:lang(ar) > :is(.pd-half,.pd-whole) { direction:rtl; }
 .pd-half { display: flex; flex-direction: column; gap: calc(var(--u) * 0.7); padding: calc(var(--u) * 1.6) calc(var(--u) * 1.6) calc(var(--u) * 2); min-height: calc(var(--u) * 19); font-size: calc(var(--u) * 1.8); line-height: 1.2; }
 .pd-half + .pd-half { border-left: calc(var(--u) * 0.3) dashed rgba(255,255,255,0.5); background: rgba(46,230,166,0.12); }
 .pd-half b { font-family: var(--display); font-weight: normal; font-size: calc(var(--u) * 2.3); color: var(--gold); letter-spacing: 0.02em; }

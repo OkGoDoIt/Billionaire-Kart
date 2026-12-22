@@ -631,7 +631,6 @@
   ],
   "Android": [
     "home.html",
-    "src/site/stores.js",
     "tools/home-downloads.mjs",
     "download/tv/guide.js"
   ],
@@ -665,8 +664,7 @@
     "download/tv/guide.js"
   ],
   "App Store": [
-    "tracks/apple-park/index.html",
-    "src/site/stores.js"
+    "tracks/apple-park/index.html"
   ],
   "App blocked": [
     "download/android/index.html"
@@ -1951,14 +1949,12 @@
     "tracks/datacenter-dash/index.html"
   ],
   "Download for Linux": [
-    "src/site/stores.js",
     "download/steam/index.html"
   ],
   "Download for Mac": [
     "download/mac/index.html"
   ],
   "Download for Windows": [
-    "src/site/stores.js",
     "download/windows/index.html"
   ],
   "Download for other platforms": [
@@ -2519,18 +2515,6 @@
     "download/ios/index.html",
     "download/mac/mac-store.js"
   ],
-  "Get it on Google Play": [
-    "src/site/stores.js"
-  ],
-  "Get it on Steam": [
-    "src/site/stores.js"
-  ],
-  "Get it on the App Store": [
-    "src/site/stores.js"
-  ],
-  "Get it on the Mac App Store": [
-    "src/site/stores.js"
-  ],
   "Get there eventually.": [
     "tracks/boring-tunnel/index.html"
   ],
@@ -2586,9 +2570,6 @@
   ],
   "Google Home casting help ↗": [
     "download/tv/guide.js"
-  ],
-  "Google Play": [
-    "src/site/stores.js"
   ],
   "Google’s Pixel guide": [
     "download/android/guide.js"
@@ -3566,7 +3547,6 @@
   ],
   "Linux": [
     "home.html",
-    "src/site/stores.js",
     "tools/home-downloads.mjs",
     "download/tv/guide.js"
   ],
@@ -3645,13 +3625,11 @@
   ],
   "Mac": [
     "home.html",
-    "src/site/stores.js",
     "tools/home-downloads.mjs",
     "download/mac/index.html",
     "download/tv/guide.js"
   ],
   "Mac App Store": [
-    "src/site/stores.js",
     "download/mac/mac-store.js"
   ],
   "Mac beta · macOS {version} or later": [
@@ -6010,19 +5988,10 @@
   "Steal this poster": [
     "tracks/burning-circuit/index.html"
   ],
-  "Steam": [
-    "src/site/stores.js"
-  ],
   "Steam Deck": [
     "home.html",
     "tools/home-downloads.mjs",
     "download/tv/guide.js"
-  ],
-  "Steam Deck and other Linux": [
-    "src/site/stores.js"
-  ],
-  "Steam and Steam Deck": [
-    "src/site/stores.js"
   ],
   "Steer from your phone, tablet, or computer.": [
     "download/tv/index.html"
@@ -6940,9 +6909,6 @@
   "Ubuntu or Debian · .deb": [
     "download/linux/index.html"
   ],
-  "Ubuntu, Debian, and Mint": [
-    "src/site/stores.js"
-  ],
   "Uncoupled. Please allow an extra 45 minutes.": [
     "tracks/guides.js"
   ],
@@ -7469,12 +7435,8 @@
   ],
   "Windows": [
     "home.html",
-    "src/site/stores.js",
     "tools/home-downloads.mjs",
     "download/tv/guide.js"
-  ],
-  "Windows PC": [
-    "src/site/stores.js"
   ],
   "Windows example with More info highlighted": [
     "download/windows/more-info.svg"

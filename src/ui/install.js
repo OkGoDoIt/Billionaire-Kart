@@ -27,7 +27,7 @@
 import { locale, t } from '../i18n/index.js';
 import { languageButton } from '../i18n/dom.js';
 import { track } from '../core/tally.js';
-import { api, roomIn, screenIn } from '../core/server.js';
+import { api, roomIn, screenIn, SITE } from '../core/server.js';
 import P from '../platform/platform.js';
 import { device, installed, markInstalled } from '../platform/browser.js';
 
@@ -144,7 +144,7 @@ export function installContext() {
   const ua = navigator.userAgent || '';
   const standalone = launchedStandalone;
   const here = device();
-  const inApp = /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|Snapchat|TikTok|Line\//.test(ua);
+  const inApp = /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\//.test(ua);
   const browser = inApp ? 'inapp'
     : /EdgiOS|EdgA|Edg\//.test(ua) ? 'edge'
     : /FxiOS|Firefox\//.test(ua) ? 'firefox'
@@ -337,30 +337,35 @@ export function installButton({ results = false } = {}) {
   return { label: kind === 'prompt' ? 'Install app' : 'Get the app', act: trigger => likelyHasApp().then(hasApp => openInstall(trigger, { hasApp })) };
 }
 
-// A guide race only. The live store list belongs to the website and isn't in the
-// native bundle. Don't require the network to use the Home Screen instructions.
-let checkedStores = false, storeForDevice, checkedApps = false, installedHere = false;
+/* After a race from the website, one quiet button offers the game for the device in hand. It opens our own guide for that
+   device, which knows the downloads, stores, and betas there are today, so nothing here goes out of date. */
+const GUIDES = { windows: 'Download for Windows', mac: 'Download for Mac', linux: 'Download for Linux', ios: 'Get the app' };
+const GUIDE_KEY = 'bk-guide-seen';
+let checkedApps = false, installedHere = false;
+/** Followed in the last month: they have it, or have decided. No browser can tell us which (a Mac or Windows app leaves no trace here). */
+function followedGuide() {
+  try { return Date.now() - +localStorage.getItem(GUIDE_KEY) < APP_MS; } catch { return false; }
+}
 function finishInstall() {
-  if (P.native || P.edition || installContext().standalone || installed() || installedHere || seenInstalledHere()) return null;
+  const c = installContext();
+  if (P.native || P.edition || !navigator.onLine || c.standalone || installed() || installedHere) return null;
   if (!checkedApps) {
     checkedApps = true;
     // Only a positive signal hides an offer. Never gate the next race on it.
-    navigator.getInstalledRelatedApps?.().then(apps => {
-      if (apps.some(a => a.platform === 'webapp' || a.platform === 'play' && a.id === 'com.okgodoit.billionairekart')) {
-        installedHere = true;
-        notify();
-      }
-    }).catch(() => {});
+    const found = has => { if (has) { installedHere = true; notify(); } };
+    likelyHasApp().then(found);
+    navigator.getInstalledRelatedApps?.().then(apps => found(apps.some(a => a.platform === 'play' && a.id === 'com.okgodoit.billionairekart'))).catch(() => {});
   }
-  if (!checkedStores && navigator.onLine) {
-    checkedStores = true;
-    import('../site/stores.js').then(({ STORES }) => {
-      const here = device();
-      storeForDevice = STORES.find(s => s.url && s.leads.includes(here));
-      if (storeForDevice) notify();
-    }).catch(() => { /* an offline race can still finish */ });
-  }
-  if (storeForDevice && navigator.onLine) return { label: storeForDevice.name, sub: storeForDevice.button, act: () => { track('store_open', { on: 'results', store: storeForDevice.id }); P.openExternal(storeForDevice.url); } };
+  // A large Android tablet asks for desktop pages, and then calls itself a Linux computer.
+  // In-app browsers may not open another tab, so they keep the steps that lead out of them.
+  const here = device(), label = !c.forced && !c.inApp && !(here === 'linux' && c.coarse) && GUIDES[here];
+  if (label) return followedGuide() ? null : { label, sub: label, act: () => {
+    track('store_open', { on: 'results', store: here });
+    try { localStorage.setItem(GUIDE_KEY, String(Date.now())); } catch { /* private mode */ }
+    const url = `https://${SITE}/download/${here}/`;
+    // A controller's press does not count as a click in Safari, which then blocks a new tab without a word.
+    if (navigator.userActivation?.isActive === false) location.assign(url); else P.openExternal(url);
+  } };
   const kind = installOffer();
   if (!kind) return null;
   if (kind === 'prompt') return { label: 'Install app', sub: 'Play full screen', act: () => promptInstall() };

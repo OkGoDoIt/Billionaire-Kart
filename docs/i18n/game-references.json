@@ -2679,6 +2679,15 @@
   "Down round: {tier}": [
     "src/ui/online.js"
   ],
+  "Download for Linux": [
+    "src/ui/install.js"
+  ],
+  "Download for Mac": [
+    "src/ui/install.js"
+  ],
+  "Download for Windows": [
+    "src/ui/install.js"
+  ],
   "Download…": [
     "src/ui/new-version.js"
   ],

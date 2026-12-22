@@ -87,7 +87,7 @@ On macOS, either gold Download for Mac link opens the guide at `#dmg`. Only a re
 
 `src/platform/browser.js` identifies the platform from browser hints and the user agent. Desktop-mode iPads can report a Mac with multiple touch points. A generic Linux browser cannot distinguish a Steam Deck from a PC. Leave version checks, CPU selection, store availability, and individual downloads to each guide.
 
-`src/site/stores.js` is for direct store links on game results. A store with no `url` does not show.
+After a race started from the website, the results screen ends with one quiet button for the device in hand: Download for Windows, Mac, or Linux, or Get the app on iPhone and iPad. It opens that device's guide, so new downloads, stores, and betas only need a change to the guide. `finishInstall()` in `src/ui/install.js` decides. It shows nothing in an app, in an installed copy, offline, or for a month after someone followed it. In-app browsers and Android keep the Home Screen instructions. `src/site/stores.js` holds only the verified App Store and Google Play pages for the QR code below.
 
 Each platform guide has a 1200 × 630 link preview. Edit its title and description in the page head. Keep the game and platform in the title and the platform in the description. Run `node tools/site-media.mjs guide-cards` after changing the bridge artwork or platform names and colors. This writes `assets/site/og-<id>.jpg` without changing the homepage picture. Run `node tools/gen-home.mjs` to update the static Open Graph and Twitter tags between the share markers, the canonical links, and the sitemap.
 

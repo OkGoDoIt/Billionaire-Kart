@@ -431,7 +431,40 @@ try {
     const finish = page.locator('.finish');
     ok(await finish.locator('[data-command=shareResult]').isVisible() && await finish.locator('[data-command=again]').isVisible(),
       'a guide finish keeps replay and the shareable results poster');
-    await finish.locator('.finish-install').tap();
+    // The offer follows the device in hand. One finish can stand in for all of them: only what the browser says changes.
+    const offer = finish.locator('.finish-install');
+    const as = (userAgent, coarse, points = 0) => page.evaluate(([userAgent, coarse, points]) => {
+      const real = window.realMedia ||= window.matchMedia.bind(window);
+      window.matchMedia = q => q === '(pointer: coarse)' ? { matches: coarse } : real(q);
+      for (const [k, value] of Object.entries({ userAgent, maxTouchPoints: points, userAgentData: undefined })) Object.defineProperty(navigator, k, { configurable: true, value });
+      dispatchEvent(new Event('online'));
+      const b = document.querySelector('.finish-install');
+      return b.hidden ? null : b.querySelector('.btn-label').textContent;
+    }, [userAgent, coarse, points]);
+    const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15';
+    const LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
+    const guides = [['windows', 'Download for Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0', false], ['mac', 'Download for Mac', MAC, false],
+      ['linux', 'Download for Linux', LINUX, false], ['ios', 'Get the app', MAC, true, 5], ['ios', 'Get the app', IPHONE, true, 5]];
+    for (const [id, label, ...what] of guides) {
+      const shown = await as(...what), asks = ctx.waitForEvent('request', { predicate: r => r.url().includes('/download/'), timeout: 10000 });
+      await ctx.route('**/download/*/', r => r.abort());
+      await offer.click();
+      const went = (await asks).url();
+      ok(shown === label && went === `https://billionaire-kart.okgodoit.com/download/${id}/`, `a finish on ${id} offers "${shown}" and opens ${went}`);
+      ok(await as(...what) === null, 'and rests once it has been followed');
+      await page.evaluate(() => localStorage.removeItem('bk-guide-seen'));
+    }
+    for (const p of ctx.pages()) if (p !== page) await p.close();
+    ok(await as(LINUX, true, 10) === null, 'an Android tablet that asks for desktop pages is not offered Linux');
+    await as(MAC, false);
+    await ctx.setOffline(true); await page.waitForFunction(() => document.querySelector('.finish-install').hidden);
+    await ctx.setOffline(false); await page.waitForFunction(() => !document.querySelector('.finish-install').hidden);
+    ok(await finish.locator('[data-command=again]').isVisible() && await finish.locator('[data-command=next]').isVisible(), 'the offer leaves without a connection and comes back with it, and racing on stays');
+    await page.evaluate(() => localStorage.setItem('bk-install', '{"installed":true}'));
+    ok(await as(MAC, false) === null, 'someone who installed the web app is offered nothing');
+    await page.evaluate(() => localStorage.removeItem('bk-install'));
+    ok(await as(IPHONE + ' Instagram 412.0', true, 5) === 'How to install' && await as(IPHONE + ' BytedanceWebview/d8a21c6', true, 5) === 'How to install', 'an in-app browser gets the way out of it first');
+    await offer.tap();
     await page.locator('.install-play').tap();
     await finish.locator('[data-command=next]').tap();
     await page.waitForFunction(() => BK.app.session?.config.trackId === 'crypto-cove' && !BK.app.staging, null, { timeout: 60000 });

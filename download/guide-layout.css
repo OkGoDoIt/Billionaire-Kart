@@ -153,6 +153,8 @@ main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
 #win-pc .win-prompt > div, #win-caption { min-width: 0; overflow-wrap: anywhere; }
 #win-pc .win-prompt > div { text-wrap: pretty; }
 #win-caption { padding-block: 8px; }
+html:has(#win-example[open]) { overflow: hidden; }
+#win-example button:focus-visible { outline-offset: -3px; }
 
 /* In short landscape windows keep the action and its picture in one view.
    The full example uses the height for the OS window and a second column

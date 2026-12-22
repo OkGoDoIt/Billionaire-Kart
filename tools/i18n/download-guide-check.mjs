@@ -352,9 +352,31 @@ if (site) {
           }), label+' clipped example');
           await click('.win-shot');
           await check('example1');
+          // Rotating the phone with the example open must leave both actions
+          // visible. A tap helper could otherwise scroll a clipped button in.
+          const example = page.locator('#win-example[open]');
+          async function visibleExample(action) {
+            await page.waitForFunction(text => document.querySelector('#win-caption .guide-en > :last-child')?.textContent === text,action);
+            assert.ok(await example.evaluate(async dialog => {
+              await document.fonts.ready;
+              await dialog.querySelector('img').decode();
+              const frame = dialog.getBoundingClientRect();
+              return dialog.scrollWidth <= dialog.clientWidth + 1 && dialog.scrollHeight <= dialog.clientHeight + 1 &&
+                [...dialog.querySelectorAll('button')].every(button => {
+                  const box = button.getBoundingClientRect();
+                  return box.height >= 44 && box.top >= frame.top && box.bottom <= frame.bottom &&
+                    box.top >= 0 && box.bottom <= innerHeight;
+                });
+            }),label+' hidden example controls for '+action);
+          }
+          if (width === 390) await page.setViewportSize({width:568,height:320});
+          await visibleExample('More info');
           await click('#win-other');
+          await visibleExample('Run anyway');
+          if (width === 390) await page.setViewportSize({width,height:844});
           await check('example2');
           await page.keyboard.press('Escape');
+          await example.waitFor({state:'hidden'});
         }
         await page.waitForSelector('#guide');
         if (name !== 'tv') await check('steps');

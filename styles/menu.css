@@ -40,6 +40,13 @@
   .challenge:not([hidden]) + .press { margin-top: calc(var(--u) * 2.4); }
 }
 .fine { position: absolute; bottom: calc(var(--u) * 2 + var(--safe-b)); font-size: calc(var(--u) * 1.5); opacity: 0.75; text-shadow: 0 1px 3px #000; }
+/* A translated challenge adds three lines between the logo and start prompt.
+   Keep the animated prompt clear of the disclaimer, including TV safe areas. */
+@media (orientation: landscape) {
+  .screen-title:not(:lang(en)):has(.challenge:not([hidden])) {
+    --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 64));
+  }
+}
 
 /* main menu */
 @property --menu-shade { syntax: '<number>'; inherits: false; initial-value: 1; }
@@ -141,6 +148,8 @@
 .cards.tracks.many .track-caption { display: grid; padding: .48em .5em .42em; font-size: var(--track-name); gap: .1em; }
 .cards.tracks.many .track-caption h2 { font-size: 1em; letter-spacing: .01em; -webkit-text-stroke: 0; }
 .screen-tracks .cards:has(.track-best) .track-caption { grid-template-rows: auto .9em; }
+.screen-tracks:not(:lang(en)) .track-caption { grid-template-columns: minmax(0, 1fr); }
+.screen-tracks:not(:lang(en)) .track-best { white-space: nowrap; }
 .track-best { font: 600 .86em/1 var(--body); color: var(--gold); font-variant-numeric: tabular-nums; }
 .screen-tracks .cards .foot { grid-column: auto; align-self: center; margin: 0; gap: var(--u); }
 .screen-tracks .cards .foot .btn.small { font-size: var(--track-name); padding-inline: .4em; width: 100%; min-height: 44px; justify-content: center; white-space: normal; text-wrap: balance; }
@@ -195,6 +204,12 @@
 .card.cup h2 { grid-column: 1 / -1; font-size: calc(var(--u) * 3.05); line-height: 1.08; }
 .cup > p { grid-column: 1 / -1; }
 .cup ol { grid-column: 1; grid-row: 3; align-self: center; margin: calc(var(--u) * 1.25) 0 0; padding-left: 1.3em; font-weight: 600; font-size: calc(var(--u) * 1.7); line-height: 1.45; }
+@media (orientation: landscape) {
+  .screen-cups:is(:lang(ru),:lang(uk)) .cup {
+    grid-template-columns: minmax(0, 1fr) calc(var(--u) * 5.5);
+    padding-inline: calc(var(--u) * 1.6);
+  }
+}
 .cup li.soon { opacity: 0.45; font-weight: 400; }
 .cup-emblem { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; width: 100%; object-fit: contain; filter: drop-shadow(0 calc(var(--u) * 0.45) 0 rgba(0,0,0,0.35)); pointer-events: none; }
 .cup .cup-best { grid-column: 1 / -1; }
@@ -446,7 +461,19 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
 .item-tile { font: inherit; color: #fff; position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 0.5); background: rgba(18,20,43,0.9); border: calc(var(--u) * 0.35) solid rgba(255,255,255,0.85); border-radius: calc(var(--u) * 1.8); padding: calc(var(--u) * 0.8) calc(var(--u) * 0.3) calc(var(--u) * 0.7); cursor: pointer; text-align: center; min-width: 0; box-shadow: 0 calc(var(--u) * 0.5) 0 rgba(0,0,0,0.4); }
 .item-tile img { width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); border-radius: 50%; object-fit: cover; flex: none; background: #0b0d20; }
 .item-tile span { font-weight: 700; font-size: calc(var(--u) * 1.4); line-height: 1.12; min-height: 2.24em; display: grid; place-items: center; }   /* whole words only: a name wraps at its space or not at all */
+.screen-items:not(:lang(en)) .item-tile span { min-width: 0; max-width: 100%; }
 .item-tile em { position: absolute; left: 58%; top: calc(var(--u) * 3.9); font-style: normal; font-family: var(--display); font-size: calc(var(--u) * 1.9); color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 0.2em var(--ink); }
+/* Give longer single words four wide columns and keep all 16 items in view. */
+@media (orientation: landscape) {
+  .screen-items:not(:lang(en)) .item-card { padding: calc(var(--u) * 1.8); }
+  .screen-items:not(:lang(en)) .i-icon { width: calc(var(--u) * 10); height: auto; }
+  .screen-items:is(:lang(ru),:lang(uk),:lang(de),:lang(pl)) .item-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(var(--u) * .7);
+  }
+  .screen-items:is(:lang(ru),:lang(uk),:lang(de),:lang(pl)) .item-tile { padding-block: calc(var(--u) * .3); }
+  .screen-items:is(:lang(ru),:lang(uk),:lang(de),:lang(pl)) .item-tile img { width: calc(var(--u) * 4); height: auto; }
+  .screen-items:is(:lang(ru),:lang(uk),:lang(de),:lang(pl)) .item-tile em { top: calc(var(--u) * 2.1); }
+}
 .item-tile.sel { outline: calc(var(--u) * 0.55) solid var(--gold); outline-offset: calc(var(--u) * 0.3); z-index: 1; }
 .item-tile.focus { outline: calc(var(--u) * 0.55) solid var(--gold); outline-offset: calc(var(--u) * 0.3); z-index: 2; }
 .item-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(var(--u) * 1.4); background: rgba(18,20,43,0.93); border: calc(var(--u) * 0.45) solid #fff; border-radius: calc(var(--u) * 2.6); padding: calc(var(--u) * 2.4) calc(var(--u) * 2.6) calc(var(--u) * 2.8); box-shadow: 0 calc(var(--u) * 0.9) 0 rgba(0,0,0,0.4); }
@@ -931,9 +958,17 @@ dialog.key-prompt {
 :root:lang(ar) :is(.tc, .hud, .logo, .map, .pad-picture, .code, .players-code) { direction: ltr; }
 :root:lang(ar) :is(.hud-banner, .hud-feed, .hud-talk, .hud-item-info) { direction: rtl; }
 /* Long translated names must leave room for the mode icon. */
-html:not(:lang(en)) .main-nav > .btn.big:not(.cup-on) .btn-label { max-width: 100%; white-space: nowrap; }
+html:not(:lang(en)) .main-nav > .btn.big:not(.cup-on) .btn-label { max-width: 100%; white-space: nowrap; letter-spacing: .02em; }
 html:lang(ar) .main-nav > .btn.big:has(.menu-icon) { padding-left: 2.2em; padding-right: .85em; text-align: right; }
 html:lang(ar) .main-nav > .btn.big .menu-icon { left: .66em; right: auto; }
+html:lang(ar) :is(.screen-main,.screen-title) .language-shortcut { right:auto; left:calc(clamp(12px,2vw,20px) + var(--safe-l)); }
+html:lang(ar) :is(.screen-cups,.screen-tracks,.screen-setup,.screen-racers,.screen-items,.screen-privateRoom) .back svg { transform:scaleX(-1); margin:0 0 0 6%; }
+html:lang(ar) :is(.screen-cups,.screen-tracks,.screen-setup) .card, html:lang(ar) .screen-title .challenge { text-align:start; }
+html:lang(ar) .screen-cups .cup ol { padding-left:0; padding-right:1.3em; }
+@media (orientation: portrait) {
+  html:lang(ar) .screen-items .item-tile { text-align:start; }
+  html:lang(ar) .screen-items .item-tile em { left:auto; right:calc(var(--u) * 4); }
+}
 
 /* Leave room for capital accents and the two marks above Vietnamese vowels. */
 html:is(:lang(vi),:lang(es),:lang(fr),:lang(pt)) .main-nav > .btn.big .btn-label { position:relative; top:.085em; }

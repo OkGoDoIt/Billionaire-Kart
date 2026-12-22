@@ -159,6 +159,28 @@ export function selected(button, on) {
   button.classList.toggle('sel', on);
   button.setAttribute('aria-pressed', String(on));
 }
+
+// Keep each label at full size unless a line still overflows after wrapping.
+// A centered word can overhang both edges, so measure its full line width.
+function fitMenuLabels(el, selector) {
+  if (locale === 'en') return;
+  const layout = () => {
+    const labels = [...el.querySelectorAll(selector)];
+    for (const label of labels) label.style.fontSize = '';
+    const line = document.createRange();
+    const sizes = labels.map(label => {
+      const width = label.getBoundingClientRect().width;
+      if (!width) return;
+      line.selectNodeContents(label);
+      const textWidth = line.getBoundingClientRect().width;
+      if (textWidth > width) return parseFloat(getComputedStyle(label).fontSize) * (width - 2) / textWidth;
+    });
+    labels.forEach((label, i) => { if (sizes[i]) label.style.fontSize = sizes[i] + 'px'; });
+  };
+  if (document.fonts.status === 'loading') document.fonts.ready.then(() => { if (el.isConnected) layout(); });
+  return layout;
+}
+
 // Shared by How to play and Change controls. Read the current settings each time
 // so swapping thumbs or remapping a button updates both guides.
 export function touchDiagram(app, preview = false) {
@@ -707,18 +729,8 @@ export class Menus {
     const offInstall = onInstallChange(drawInstall);
     const refresh = () => drawOnline(A.onlineState), phones = A.input.phones;
     if (phones) phones.onChange = refresh;
-    // A translation can be much longer than the original. Measure the title at
-    // full size after fonts load and whenever the menu changes orientation.
-    const fitModes = () => {
-      const labels = el.querySelectorAll('.main-nav > .btn.big:not(.cup-on) .btn-label');
-      for (const label of labels) label.style.fontSize = '';
-      const scales = Array.from(labels, label => {
-        const width = label.clientWidth;
-        return width && label.scrollWidth > width ? (width - 1) / label.scrollWidth : 1;
-      });
-      labels.forEach((label, i) => { if (scales[i] < 1) label.style.fontSize = scales[i] + 'em'; });
-    };
-    return { el, onOpen: look, onLayout: locale === 'en' ? null : fitModes, onClose: () => { nearby?.close(); if (phones?.onChange === refresh) phones.onChange = null; offTV(); offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    const fitModes = fitMenuLabels(el, '.main-nav > .btn.big:not(.cup-on) .btn-label');
+    return { el, onOpen: look, onLayout: fitModes, onClose: () => { nearby?.close(); if (phones?.onChange === refresh) phones.onChange = null; offTV(); offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {
@@ -1037,7 +1049,8 @@ export class Menus {
       }
       refreshPeople(this, el);
     };
-    return { el, onOpen: () => resume(privateRoom(A)), onRoom: resume };
+    return { el, onOpen: () => resume(privateRoom(A)), onRoom: resume,
+      onLayout: fitMenuLabels(el, '.track-caption h2, .track-best') };
   }
 
   /* ---------- pause ---------- */
@@ -1833,7 +1846,7 @@ export class Menus {
     const press = kind === 'touch' ? 'Tap the steering side' : kind === 'remote' ? 'Press Select' : 'Press the item button';
     const el = h('div', {}, this.header('Items', translate('Drive through a box. {press} to stop the spin early, then again to use the item.', { press: translate(press) })),
       h('div', { class: 'item-layout' }, grid, h('aside', { class: 'item-card', 'aria-live': 'polite', 'aria-atomic': 'true' }, icon, h('div', {}, name, desc, tip))));
-    return { el, onOpen: () => show(list[0]) };
+    return { el, onOpen: () => show(list[0]), onLayout: fitMenuLabels(el, '.item-tile span') };
   }
 
   /* ---------- records ---------- */

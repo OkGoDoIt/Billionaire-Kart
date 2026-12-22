@@ -15,7 +15,8 @@ const controls = new Set([
   'System security','Security','App installation','Unknown source installations','Install apps from external sources',
   'App management','Advanced options','Security & Privacy','Apps from Unknown Sources','App info','Permissions',
   'In-app installations','General','Share','View More','View Billionaire Kart Beta','Control Center',
-  'Screen Mirroring','Cast one app','More','Cast tab','Input','Source','Move to Display'
+  'Screen Mirroring','Cast one app','More','Cast tab','Input','Source','Move to Display',
+  'Cast','Smart View','Cast entire screen','Cast my screen','Mirror','Google Home'
 ]);
 
 // These phrases don't have separate inline controls, or describe alternatives.
@@ -43,6 +44,7 @@ export const systemPaths = new Map([
   ['{b1}To stop{end1} · Control Center → Screen Mirroring → Stop.','Control Center → Screen Mirroring → Stop'],
   ['{b1}To stop{end1} · Hold the TV tile in Google Home → Stop mirroring.','Google Home → Stop mirroring'],
   ['{b1}To stop{end1} · Cast beside the address bar → Stop casting.','Cast → Stop casting'],
+  ['{b1}To stop{end1} · Tap Cast or Smart View again, then disconnect.','Cast or Smart View'],
   ['Example 1 · More info','More info'],
   ['Example 2 · Run anyway','Run anyway']
 ]);

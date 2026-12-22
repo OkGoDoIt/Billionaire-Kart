@@ -90,6 +90,39 @@ The protection column cites the local Samsung support route for Settings, Securi
 | zh-Hans | [Samsung](https://www.samsung.com.cn/support/mobile-devices/protect-your-galaxy-device-with-the-new-auto-blocker-feature/) | [My Files](https://www.samsung.com.cn/support/mobile-devices/how-to-find-and-manage-files-on-your-samsung-galaxy-device/) | 我的文件 → 下载列表 |
 | zh-Hant | [Samsung](https://www.samsung.com/tw/support/mobile-devices/protect-your-galaxy-device-with-the-new-auto-blocker-feature/) | [My Files](https://www.samsung.com/tw/support/mobile-devices/how-to-find-and-manage-files-on-your-samsung-galaxy-device/) | 我的檔案 → 下載內容 |
 
+## Casting to a TV
+
+Checked in December 2026 for the [Android steps](../../research/play-on-tv-android.md#what-players-tap). From the translated resources of [SystemUI](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-qpr2-release/packages/SystemUI/res/values/strings.xml) in `android17-qpr2-release` (Android 14: `android14-qpr3-release`). These are the words of a Pixel and of phones close to it. Other makers use their own. Not checked on a phone.
+
+| Language | Cast (Android 15 to 17) | Before that | Cast entire screen | Stop casting | Mirror (cable) |
+|---|---|---|---|---|---|
+| en | Cast | Screen Cast | Cast entire screen | Stop casting | Mirror |
+| ar | البث | بث الشاشة | بث محتوى الشاشة بالكامل | إيقاف البث | النسخ المطابق |
+| de | Streamen | Bildschirm übertragen | Gesamten Bildschirm streamen | Streamen beenden | Spiegeln |
+| es (Spain) | Enviar | Enviar pantalla | Enviar toda la pantalla | Dejar de enviar contenido | Proyectar |
+| es (Latin America) | Transmitir | Transmisión de pantalla | Transmitir pantalla entera | Detener transmisión | Duplicar |
+| fr (France) | Caster | Diffusion écran | Caster tout l'écran | Arrêter de caster | Dupliquer |
+| fr (Canada) | Diffuser | Diffusion de l'écran | Diffuser l'intégralité de l'écran | Arrêter la diffusion | Dupliquer |
+| hi | कास्ट करें | स्क्रीन कास्ट | पूरी स्क्रीन को कास्ट करें | कास्ट करना बंद करें | डिसप्ले मिरर करें |
+| id | Transmisi | Transmisi Layar | Transmisikan seluruh layar | Hentikan transmisi | Cerminkan |
+| it | Trasmetti | Trasmissione schermo | Trasmetti schermo intero | Interrompi trasmissione | Mirroring |
+| ja | キャスト | 画面のキャスト | 画面全体をキャスト | キャストを停止 | ミラーリング |
+| ko | Cast | 화면 전송 | 전체 화면 전송 | 캐스팅 중지 | 미러링 |
+| pl | Przesyłanie | Przesyłanie ekranu | Przesyłanie całego ekranu | Zatrzymaj przesyłanie | Odbicie lustrzane |
+| pt-BR | Transmissão | Transmissão de tela | Transmitir tela inteira | Interromper transmissão | Espelhar |
+| ru | Трансляция | Трансляция экрана | Весь экран | Остановить трансляцию | Дублировать |
+| th | แคสต์ | การแคสต์หน้าจอ | แคสต์ทั้งหน้าจอ | หยุดแคสต์ | มิเรอร์ |
+| tr | Yayınla | Ekran Yayını | Tüm ekranı yayınla | Yayını durdur | Ayna |
+| uk | Трансляція | Трансляція екрана | Транслювати весь екран | Припинити трансляцію | Дублювати |
+| vi | Truyền | Truyền màn hình | Truyền toàn bộ màn hình | Dừng truyền | Phản chiếu |
+| zh-Hans | 投放 | 屏幕投放 | 投放整个屏幕 | 停止投屏 | 镜像 |
+| zh-Hant (Taiwan) | 投放 | 螢幕投放 | 投放整個畫面 | 停止投放 | 鏡像 |
+
+- **Smart View** is the same on Samsung's own pages in every language that could be read. Hindi, Indonesian, and Simplified Chinese could not be, and Korean pages also write 스마트 뷰.
+- **Spanish and French** have two words each, by region.
+- Android 14 and later ask what to cast and start on one app, which is why the steps name **Cast entire screen**.
+- Google Home's own labels (Cast my screen) are not in Android's resources. Google serves its help page in English for several languages.
+
 ## Limitations
 
 - The photos do not establish the exact terms on an international retail Pixel with proprietary Google components or patches, Google Play Protect, the new developer-verification flow, Android versions other than 16, or stock app replacements. Google’s [Pixel help](https://support.google.com/pixelphone/answer/7391672) is useful for the flow. Directly observed UI and tagged Android resources take precedence for matching the examples.

@@ -512,9 +512,6 @@
   "AirPlay and casting can add a delay. While mirroring, watch your device for tight turns. For a quicker response, try your TV’s {b1}Game Mode{end1} or connect directly to the TV with HDMI. Choose the matching HDMI input on the TV.": [
     "support/index.html"
   ],
-  "AirPlay can add a delay. While mirroring, watch your device for tight turns. For a quicker response, try your TV’s Game Mode or connect directly to the TV with HDMI. Choose the matching HDMI input on the TV. You may need a video adapter. Check your iPhone’s USB-C video support or see Apple’s cable guides for iPhone and iPad.": [
-    "support/index.html"
-  ],
   "AirPlay or Google Cast": [
     "home.html",
     "tools/home-downloads.mjs",
@@ -1201,9 +1198,6 @@
     "tracks/burning-circuit/index.html"
   ],
   "Can I hit someone behind me?": [
-    "support/index.html"
-  ],
-  "Can I put just the controls on my iPhone or iPad?": [
     "support/index.html"
   ],
   "Can I put just the controls on my phone or tablet?": [
@@ -3036,9 +3030,6 @@
   ],
   "If Ubuntu can’t start the folder, choose {b1}All install options → Debian-based Linux{end1}.": [
     "download/linux/index.html"
-  ],
-  "If both screens still match, open Options → Play on TV. Under TV connected, choose your device as the controller. Use the arrows and OK to choose a race. Slide to steer, hold GO to accelerate, pull down to brake or reverse, and tap your item to use it. Prefer a gamepad? Pair it over Bluetooth with the device running the game. Press a button in the game, then pick Use gamepad if it appears. Older apps may require a gamepad for separate screens. In a browser, keep mirroring or pair another phone.": [
-    "support/index.html"
   ],
   "If both screens still match, open {b1}Options{end1} → {b2}Play on TV{end2}.": [
     "download/tv/guide.js"
@@ -6251,9 +6242,6 @@
   "Taking your thumbs public.": [
     "src/pad/page.js"
   ],
-  "Tap Play here to show the same picture on both screens until you disconnect. To disconnect, open Control Center, choose Screen Mirroring, then Stop Mirroring (Stop on a Mac). Using a cable? Unplug it. Lost the TV mid-race? Look for the game on your device and tap Resume if it’s paused. Online races keep going.": [
-    "support/index.html"
-  ],
   "Tap the app that opened the file.": [
     "download/android/guide.js"
   ],
@@ -7567,9 +7555,6 @@
     "support/index.html"
   ],
   "Yes! For a friend’s race, enter the four letters in {a1}Join a race{end1}. To use your phone in place of a gamepad, {a2}enter a controller code{end2} instead.": [
-    "support/index.html"
-  ],
-  "Yes! On the device showing the race on TV, open Add players in Quick Race or Grand Prix. Have friends scan the QR code on the TV. Everyone needs internet. In the iPhone or iPad app, With friends moves the game to the TV and opens Add players for a Quick Race. Up to four karts fit on the TV. Mirroring a phone? Friends may start on their own screens. In Players, they can pick Change screen and choose your phone if there’s room. While driving, friends can tap Show race here to see their kart on their phone, too.": [
     "support/index.html"
   ],
   "Yes! On the device showing the race on TV, open {a1}Add players{end1} in Quick Race or Grand Prix. Have friends scan the QR code on the TV. Everyone needs internet.": [

@@ -75,9 +75,9 @@ public sealed class ShareTests(TestApp app)
         // A person is sent on into the game with the challenge.
         var person = await (await Get(http, $"/s/{id}", Safari)).Content.ReadAsStringAsync();
         Assert.Contains($"location.replace(\"/?c={id}\")", person);
-        var chosen = await (await Get(http, $"/s/{id}?hl=es&lang=vi&i=abcdefgh", Safari)).Content.ReadAsStringAsync();
-        Assert.Contains($"location.replace(\"/?c={id}\\u0026i=abcdefgh\\u0026lang=vi\")", chosen);
-        Assert.Contains($"href=\"/?c={id}&amp;i=abcdefgh&amp;lang=vi\"", chosen);
+        var chosen = await (await Get(http, $"/s/{id}?hl=es&lang=vi-u-rg-uszzzz&i=abcdefgh", Safari)).Content.ReadAsStringAsync();
+        Assert.Contains($"location.replace(\"/?c={id}\\u0026i=abcdefgh\\u0026lang=vi-u-rg-uszzzz\")", chosen);
+        Assert.Contains($"href=\"/?c={id}&amp;i=abcdefgh&amp;lang=vi-u-rg-uszzzz\"", chosen);
         Assert.Contains($"<meta property=\"og:url\" content=\"http://localhost/s/{id}\">", chosen);
         Assert.Contains("lang=\"es\"", chosen);
 
@@ -154,9 +154,9 @@ public sealed class ShareTests(TestApp app)
 
         // a person goes on into the game, with which sending of the link it was
         Assert.Contains($"location.replace(\"/play?room={code}\\u0026i=abcdefgh\")", await (await Get(http, $"/r/{code}?i=abcdefgh", Safari)).Content.ReadAsStringAsync());
-        var chosen = await (await Get(http, $"/r/{code}?screen=Blue%20TV&lang=es&hl=vi&i=abcdefgh", Safari)).Content.ReadAsStringAsync();
-        Assert.Contains($"location.replace(\"/play?room={code}\\u0026screen=Blue%20TV\\u0026i=abcdefgh\\u0026lang=es\")", chosen);
-        Assert.Contains($"href=\"/play?room={code}&amp;screen=Blue%20TV&amp;i=abcdefgh&amp;lang=es\"", chosen);
+        var chosen = await (await Get(http, $"/r/{code}?screen=Blue%20TV&lang=es-US-u-ms-metric&hl=vi&i=abcdefgh", Safari)).Content.ReadAsStringAsync();
+        Assert.Contains($"location.replace(\"/play?room={code}\\u0026screen=Blue%20TV\\u0026i=abcdefgh\\u0026lang=es-US-u-ms-metric\")", chosen);
+        Assert.Contains($"href=\"/play?room={code}&amp;screen=Blue%20TV&amp;i=abcdefgh&amp;lang=es-US-u-ms-metric\"", chosen);
 
         // A viewer with no drivers can still invite friends. The preview names no one.
         await guest.Send(new { t = "leave" });

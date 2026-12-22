@@ -44,17 +44,51 @@ internal sealed partial class LinkLanguage(string tag, Dictionary<string, string
         };
     }
 
-    // Preserve a requested language, script and region so the game can apply its
-    // normal locale matching. Never forward a sender's preview hint or browser headers.
-    [GeneratedRegex(@"\A[A-Za-z]{2}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?\z")]
+    // A supported language, optional script and region, and one Unicode locale
+    // extension. Keep the client's 100-character limit and exclude private use.
+    [GeneratedRegex(@"\A([A-Za-z]{2}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?)(?:-[uU](?:-([A-Za-z0-9]{2,8}))+)?\z")]
     private static partial Regex LanguageTag();
 
+    [GeneratedRegex(@"\A[a-z]{2}[a-z0-9]{1,4}\z")]
+    private static partial Regex RegionOverride();
+
+    static bool ValidChoice(string tag)
+    {
+        var match = LanguageTag().Match(tag);
+        if (!match.Success || Match(match.Groups[1].Value) == null) return false;
+        var fields = match.Groups[2].Captures;
+        if (fields.Count == 0) return true;
+
+        // UTS #35: distinct attributes, then distinct two-character keys with
+        // zero or more type subtags. Only the speed preferences need interpretation.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int i = 0;
+        while (i < fields.Count && fields[i].Length > 2)
+            if (!seen.Add(fields[i++].Value)) return false;
+        while (i < fields.Count)
+        {
+            var key = fields[i++].Value.ToLowerInvariant();
+            if (!char.IsAsciiLetter(key[1]) || !seen.Add(key)) return false;
+            int start = i;
+            while (i < fields.Count && fields[i].Length > 2) i++;
+            if (key is "ms" or "rg")
+            {
+                if (i != start + 1) return false;
+                var type = fields[start].Value.ToLowerInvariant();
+                if (key == "ms" && type is not ("metric" or "ussystem" or "uksystem")) return false;
+                if (key == "rg" && !RegionOverride().IsMatch(type)) return false;
+            }
+        }
+        return true;
+    }
+
+    // Never forward a sender's preview hint or browser headers.
     public static string ForwardChoice(HttpRequest request, string destination)
     {
-        if (request.Query["lang"] is not { Count: 1 } choice || choice[0] is not { Length: > 0 and <= 11 } value)
+        if (request.Query["lang"] is not { Count: 1 } choice || choice[0] is not { Length: > 0 and <= 100 } value)
             return destination;
         var tag = value.Replace('_', '-');
-        if (tag != "auto" && (!LanguageTag().IsMatch(tag) || Match(tag) == null)) return destination;
+        if (tag != "auto" && !ValidChoice(tag)) return destination;
         return QueryHelpers.AddQueryString(destination, "lang", tag);
     }
 

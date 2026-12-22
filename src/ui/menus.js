@@ -717,9 +717,11 @@ export class Menus {
         onlineBtn, discovery, join,
         row, controller));
     if (!A.online?.room) {
-      const language = languageButton(() => this.open('language'));
+      // The shortcut takes D-pad focus, but is never a native menu-bar command.
+      const language = languageButton(() => {
+        if (!A.online?.room && (!A.session || A.attract)) this.open('language');
+      });
       language.dataset.f = '';
-      language.dataset.command = 'language';
       el.append(language);
     }
     for (const [i, id] of ['trophy', 'flag', 'clock', 'globe'].entries()) el.querySelector('.c' + (i + 1)).append(icon(id));

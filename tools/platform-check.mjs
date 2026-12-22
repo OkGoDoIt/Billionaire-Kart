@@ -2065,7 +2065,7 @@ try {
     const cdp = await c.ctx.newCDPSession(page);
     const KC = { Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, MediaPlayPause: 179 };
     const trace = [];
-    const where = () => page.evaluate(() => ({ screen: BK.app.menus.visible ? BK.app.menus.screen?.spec.name : (BK.app.session && !BK.app.attract ? 'race' : BK.app.menus.screen?.spec.name), language: BK.app.menus.focusEl?.dataset.command === 'language', focus: (BK.app.menus.focusEl?.innerText || BK.app.menus.focusEl?.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 30) }));
+    const where = () => page.evaluate(() => ({ screen: BK.app.menus.visible ? BK.app.menus.screen?.spec.name : (BK.app.session && !BK.app.attract ? 'race' : BK.app.menus.screen?.spec.name), language: BK.app.menus.focusEl?.classList.contains('language-shortcut'), focus: (BK.app.menus.focusEl?.innerText || BK.app.menus.focusEl?.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 30) }));
     const remote = async (key, label) => {
       const ev = { key, code: '', windowsVirtualKeyCode: KC[key], nativeVirtualKeyCode: KC[key] };
       await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });

@@ -274,6 +274,12 @@ function update() {
 }
 let rolling = 0, at0 = 0;
 const art = name => picture(`assets/items/${name}.webp`);
+// A paired host can have a newer catalog. Use the same local art for both
+// gestures as for the item slot, including when the two editions differ.
+phone.itemIcon = id => {
+  const img = names ? names.item(id)?.img : phone.state.game.img;
+  return img ? art(img) : picture('assets/icons/icon-48.png');
+};
 
 /* ---------- start ---------- */
 const root = document.documentElement.style, size = () => { root.setProperty('--r', thumbTravel() + 'px'); phone.controls?.rest(); if (view) draw(); };

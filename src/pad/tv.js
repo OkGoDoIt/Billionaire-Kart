@@ -14,7 +14,14 @@ const phone = {
   input: { touch: {}, motion: { seq: 0 }, tilt: {} }, haptics: { tap() {} },
   kart: { race: { frozen: true } },
   press(action) { send({ action }); },
-  drive(root) { mountControls(this, root); },
+  drive(root) {
+    mountControls(this, root);
+    // The game's item button stops pointerdown before it reaches the wheel or
+    // document. Forward its press after TouchControls has consumed the tap.
+    const item = root?.querySelector('.tc-use');
+    item?.addEventListener('pointerdown', change);
+    item?.addEventListener('click', e => { if (!e.detail) change(e); });
+  },
 };
 showPad({ el: document.querySelector('.pad'), local: phone });
 

@@ -89,10 +89,38 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
       (await posts(page)).findLast(m => m.cmd === 'display.controls').args);
     const last = () => pad.evaluate(() => input.at(-1));
     await show();
+    // Fold, rotate and resize the same controller, including the two Duo sizes.
+    const sizes = [[466, 678], [678, 466], [669, 951], [951, 669], [320, 568], [568, 320], [1024, 768], [844, 390]];
+    async function panelFits() {
+      for (const [width, height] of sizes) {
+        await pad.setViewportSize({ width, height });
+        const fits = await pad.evaluate(() => {
+          const panel = document.querySelector('.pad-tv').getBoundingClientRect();
+          const free = [...document.querySelectorAll('.tc-up,.pad-keys,.pad-card,.pad-item,.pad-ok,.tc-foot')].every(e => {
+            const b = e.getBoundingClientRect();
+            return b.bottom <= panel.top || b.top >= panel.bottom || b.right <= panel.left || b.left >= panel.right;
+          });
+          return free && [...document.querySelectorAll('.pad-tv button')].every(button => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            return width >= 44 && height >= 44 && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          });
+        });
+        ok(fits, `TV: accessible controls at ${width} × ${height}`);
+      }
+    }
+    await panelFits();
     await pad.locator('.pad-ok').tap();
     await send(page, 'display.input', await last());
     await controls(page, 'race', 'boost');
     await show();
+    await panelFits();
+    await pad.locator('.tc-use').tap();
+    ok(await pad.evaluate(() => {
+      const { upImg, tapImg } = BKPad.controls.$;
+      const src = document.querySelector('.pad-item img').src;
+      return src.endsWith('/boost.webp') && upImg.src === src && tapImg.src === src &&
+        upImg.offsetWidth && tapImg.offsetWidth && input.filter(m => m.fire).length === 1;
+    }), 'TV: both gestures show the held item and one tap sends one use');
     await pad.evaluate(() => {
       const { pedalZone, steerZone } = BKPad.controls.$;
       const press = (el, type, pointerId, clientX) =>

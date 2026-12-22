@@ -37,7 +37,7 @@ export const codeFrom = text => { const c = String(text || '').split('#').pop().
 export function mountControls(phone, root) {
   phone.controls?.dispose();
   root?.classList.toggle('gas-left', phone.gasLeft);
-  phone.controls = root && new TouchControls(root, phone.input, phone.kart, { haptics: phone.haptics, keepLabel: true, gasLeft: phone.gasLeft, handling: phone.handling, flickReady: () => phone.input.motion.enabled && phone.input.motion.available });
+  phone.controls = root && new TouchControls(root, phone.input, phone.kart, { haptics: phone.haptics, icon: phone.itemIcon, keepLabel: true, gasLeft: phone.gasLeft, handling: phone.handling, flickReady: () => phone.input.motion.enabled && phone.input.motion.available });
 }
 
 export class PadPhone {

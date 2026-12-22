@@ -8,6 +8,7 @@ export const languages = Object.freeze({
 });
 const key = 'bk-language';
 export let locale = 'en', choice = 'auto', requestedLanguage = 'auto';
+export let languageOverride;
 let pack = Object.create(null), plurals;
 
 export function matchLanguage(tag) {
@@ -148,18 +149,20 @@ async function rememberFirstPack(url, res, messages) {
   }
 }
 
-export async function loadLanguage(preference = readChoice(), {
+export async function loadLanguage(preference = linkLanguage(), {
   device = globalThis.BKShell?.languages, browser = browserLanguages(),
   request = globalThis.fetch, timeout = 3000, site = false, pad = false,
 } = {}) {
-  requestedLanguage = languageTag(preference) || 'auto';
+  // Only an explicit launch link follows this player through an in-game version change.
+  languageOverride = languageTag(preference);
+  requestedLanguage = languageOverride || storedChoice();
   choice = matchLanguage(requestedLanguage) || 'auto';
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
   // An older retained game may only have its full language pack. Prefer
   // that version's words over falling back to another language.
   const suffixes = site ? ['.site.json'] : pad ? ['.pad.json', '.json'] : ['.json'];
   try {
-    for (const tag of languageOrder(preference, device, browser)) {
+    for (const tag of languageOrder(requestedLanguage, device, browser)) {
       if (tag === 'en' || controller.signal.aborted) break;
       for (const suffix of suffixes) {
         try {

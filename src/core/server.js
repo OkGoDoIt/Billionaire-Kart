@@ -6,6 +6,7 @@ import P from '../platform/platform.js';
 import { shell, has } from '../platform/bridge.js';
 import { mirrorSet } from '../platform/store.js';
 import { readParty } from './party-code.js';
+import { languageOverride } from '../i18n/index.js';
 
 /* Where a server lives beside the game: the live site, and the development server (server/README.md). */
 const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):5[23]\d\d$/;   // 5210 by hand; the tools and sessions that start a server of their own take the others
@@ -133,8 +134,13 @@ export function goLink(q) {
   return { go, ...(room && { room }), ...(screen && { screen }), ...(party && ['friends', 'create'].includes(go) && { party, ...(how && { how }) }),
     ...(go === 'trial' && /^[a-z0-9-]{1,60}$/.test(track) && { track }), ...(go === 'trial' && [50, 100, 150, 200].includes(cc) && { cc }) };
 }
-/** The address goLink reads. */
-export const goQuery = ({ go, room, screen, party, watch } = {}) => '?' + new URLSearchParams(watch ? { go: 'online', watch } : { go: go || 'online', ...(room && { room }), ...(room && screen && { screen }), ...(party && { c: party }) });
+/** Continue this launch on another version. Shared invites use the recipient's own language. */
+export function goQuery({ go, room, screen, party, watch } = {}) {
+  const q = new URLSearchParams(watch ? { go: 'online', watch } :
+    { go: go || 'online', ...(room && { room }), ...(room && screen && { screen }), ...(party && { c: party }) });
+  if (languageOverride) q.set('lang', languageOverride);
+  return '?' + q;
+}
 
 /** A kept version keeps its way back into the room in the address, so a reload carries on there. */
 export const keepAddress = (room, watch) => { if (keptAt) history.replaceState(history.state, '', keptAt + goQuery({ room, watch })); };

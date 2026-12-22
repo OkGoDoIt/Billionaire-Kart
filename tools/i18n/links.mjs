@@ -72,6 +72,10 @@ try {
   }),[true,true,false]);
   await page.goto(origin+'/play?go=options&lang=es_MX&lang=vi');
   await check('es','options');
+  const resume=opts=>page.evaluate(async args=>(await import('/src/core/server.js')).goQuery(args),opts);
+  assert.equal(await resume({room:'BCDF',screen:2}),'?go=online&room=BCDF&screen=2&lang=es-MX');
+  await page.goto(origin+'/play'+await resume({go:'options'}));
+  await check('es','options');
   await speed(false);
   await page.goto(origin+'/play?lang=es-US&go=options');
   await check('es','options');
@@ -90,13 +94,16 @@ try {
   await speed(false);
   await page.goto(origin+'/play?lang=bogus&go=menu');
   await check('fr','main');
+  assert.equal(await resume({room:'BCDF'}),'?go=online&room=BCDF');
   await page.evaluate(()=>{sessionStorage.native='1';sessionStorage.units='metric';sessionStorage.cold='bkart://open/play?lang=vi-u-ms-ussystem';});
   await page.goto(origin+'/play');
   await check('vi','main',true);
+  assert.equal(await resume({watch:'BCDF'}),'?go=online&watch=BCDF&lang=vi-u-ms-ussystem');
   await speed(true);
   const deliver=url=>page.evaluate(url=>openLink(url),url);
   await deliver('https://billionaire-kart.okgodoit.com/play?lang=es-MX&go=options');
   await check('es','options',true);
+  assert.equal(await resume({go:'menu'}),'?go=menu&lang=es-MX');
   assert.equal(await page.evaluate(()=>history.state?.bkLanguageLink),undefined);
   await speed(true);
   // Release the system preference. The US time zone now decides for both languages.

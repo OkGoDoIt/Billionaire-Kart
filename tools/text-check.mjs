@@ -16,7 +16,7 @@
    scroll. An empty screen fails. The name tags over the karts and the shared picture must draw their names unsqueezed.
    No race server is needed: the rooms are made up in the page.
 
-   --lang vi runs additional layout checks after the standard English run. The
+   --lang vi runs the layout checks with the actual roster and courses.
    English phrases in wants aren't valid assertions about translated copy.
    Check the loaded language and that each screen has visible text instead.
    Usage: node tools/text-check.mjs [--signs | --screens] [--out dir] [--root dir]      exits 1 if anything is flagged
@@ -112,7 +112,7 @@ function fakeShell(cfg) {
 
 /* Runs in the page once: fills every list of names with the longest ones and builds window.__screens, the ways to open
    each screen. A value that only one racer or track has today is given to all, so whoever is in a slot fills it. */
-async function fillWithLongest() {
+async function fillWithLongest(localized) {
   const load = p => import(p), A = BK.app, M = A.menus;
   const [{ RACERS }, { TRACKS, loadTrack, TRACK_BY_ID }, { CUPS }, { HANDLE_TITLES, words, handleId }, { Online }, { RaceSession }, { WatchPanel }, share, { ITEMS }, { handleName }, { PAD_ACTIONS }, { KEY_ACTIONS }, { CLASSES }, { default: P }, { tagArt }, { nameHtml }] = await Promise.all(['/src/content/racers.js', '/src/content/tracks.js', '/src/content/cups.js', '/src/content/handles.js', '/src/ui/online.js', '/src/game/session.js', '/src/ui/watch.js', '/src/ui/share.js', '/src/race/items.js', '/src/content/handles.js', '/src/core/input.js', '/src/core/keyboard.js', '/src/race/kart.js', '/src/platform/platform.js', '/src/render/kartview.js', '/src/ui/symbols.js'].map(load));
   await Promise.all(TRACKS.map(t => loadTrack(t.id)));
@@ -129,8 +129,13 @@ async function fillWithLongest() {
   const title = widest(RACERS.map(r => r.title)), special = widest(RACERS.map(r => r.special.name)), text = widest(RACERS.map(r => r.special.text)), quote = widest(RACERS.map(r => r.quote)), bio = widest(RACERS.map(r => r.bio));
   const win = widest(RACERS.map(r => r.barks.win)), lose = widest(RACERS.map(r => r.barks.lose)), bark = widest(RACERS.flatMap(r => Object.values(r.barks).flat()));
   const note = widest(TRACKS.flatMap(t => t.lapNotes || []).map(n => n.replace(/<[^>]+>/g, '')).concat(''));
-  RACERS.forEach((r, i) => { r.name = names[i % 3]; r.title = title; r.quote = quote; r.bio = bio; r.special = { ...r.special, name: special, text }; r.barks = { ...r.barks, win, lose }; });
-  TRACKS.forEach((t, i) => { t.name = trackNames[i % 3]; t.tagline = tagline; });
+  // The widest English entries are not the widest translations. The racer
+  // picker sizes each row from all 16 profiles, including the hidden ones.
+  // Replacing them hid overlaps in the Spanish and Vietnamese stat panels.
+  if (!localized) {
+    RACERS.forEach((r, i) => { r.name = names[i % 3]; r.title = title; r.quote = quote; r.bio = bio; r.special = { ...r.special, name: special, text }; r.barks = { ...r.barks, win, lose }; });
+    TRACKS.forEach((t, i) => { t.name = trackNames[i % 3]; t.tagline = tagline; });
+  }
   const cup = CUPS.find(c => c.name === widest(CUPS.map(c => c.name)));
   const trackId = TRACKS.find(t => t.name === trackNames[0]).id, def = TRACK_BY_ID[trackId];
   // a save with something in every place: long times, large counts, a trophy with three stars for every cup
@@ -518,7 +523,7 @@ async function screens() {
     await page.waitForFunction(() => ['title', 'main'].includes(window.BK?.app?.menus?.screen?.spec.name) && !document.getElementById('boot'), null, { timeout: 120000 });
     const loaded = await page.locator('html').getAttribute('lang');
     if (loaded !== lang) throw Error('Expected ' + lang + ' but loaded ' + loaded);
-    const known = await page.evaluate(fillWithLongest);
+    const known = await page.evaluate(fillWithLongest, lang !== 'en');
     const list = known.screens.filter(n => (only ? only.some(o => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1)))) : true)
       && !(place.name !== 'touch' && /^(install|gasPedal|steering)/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard/.test(n)));
     for (const { w, h, safe } of sizes) {

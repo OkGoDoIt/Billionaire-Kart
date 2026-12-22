@@ -32,7 +32,9 @@ export function launchCopy(out) {
   // matchLanguage only depends on the available language keys. Reuse the same
   // matcher before the module graph loads, including both Chinese scripts.
   const data=JSON.stringify(labels).replaceAll('<','\\u003c');
-  writeFileSync(file,html.replace(marker,()=>`(() => {const languages=${data};return [languages,${matchLanguage}]})()`));
+  // The compiler itself may be checked out with Windows line endings.
+  const matcher=String(matchLanguage).replaceAll('\r\n','\n');
+  writeFileSync(file,html.replace(marker,()=>`(() => {const languages=${data};return [languages,${matcher}]})()`));
   return manifests;
 }
 

@@ -132,7 +132,9 @@ if (STAMP || EDITION) {
 if (STAMP) {
   sha = git('rev-parse', 'HEAD');
   at = Number(git('show', '-s', '--format=%ct', 'HEAD'));
-  git('archive', '--format=tar', '-o', join(scratch, 'head.tar'), sha, '--', ...SOURCES);
+  // Git for Windows can convert text inside archives to CRLF. Use the same
+  // bytes as the release server for multiline edition swaps and file hashes.
+  git('-c', 'core.autocrlf=input', 'archive', '--format=tar', '-o', join(scratch, 'head.tar'), sha, '--', ...SOURCES);
   // Relative names, run from the scratch folder: GNU tar (Git for Windows) reads "C:\..." as host:file.
   execFileSync('tar', ['-xf', 'head.tar', '-C', 'tree'], { cwd: scratch, stdio: 'inherit' });
 } else if (EDITION) for (const p of SOURCES) await cp(join(ROOT, p), join(from, p), { recursive: true });   // a copy to change
@@ -211,7 +213,8 @@ async function applyEdition() {
   }
   for (const [p, pairs] of Object.entries(swaps)) {
     if (!existsSync(join(from, p))) { wrong.push(`swaps: the game has no ${p}`); continue; }
-    let text = await readFile(join(from, p), 'utf8');
+    // An unstamped local edition can come directly from a Windows checkout.
+    let text = (await readFile(join(from, p), 'utf8')).replaceAll('\r\n', '\n');
     for (const [original, replacement] of pairs) {
       if (!original || !text.includes(original)) wrong.push(`swaps: ${p} no longer holds ${JSON.stringify(original)}`);
       else text = text.replaceAll(original, () => replacement);

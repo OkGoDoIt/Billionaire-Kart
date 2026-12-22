@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 arch=${1:?expected x64 or arm64}
 previous=$(mktemp -d "$(cygpath -u "${RUNNER_TEMP:?}")/bk-previous-XXXXXXXX")
-git worktree add --detach "$previous" HEAD^1
+# A previous package may still use the LF-only translation compiler.
+git -c core.autocrlf=input worktree add --detach "$previous" HEAD^1
 trap 'git worktree remove --force "$previous"' EXIT
 (
   cd "$previous"

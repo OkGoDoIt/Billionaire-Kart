@@ -157,7 +157,8 @@ export function build(commit, scratch, edition = false) {
   ensureCommit(commit);
   const tree = join(scratch, commit, 'tree'), out = join(scratch, commit, 'site');
   mkdirSync(tree, { recursive: true });
-  git('archive', '--format=tar', '-o', join(scratch, commit, 'tree.tar'), commit);
+  // Recreate the published files even when Git would check out CRLF locally.
+  git('-c', 'core.autocrlf=input', 'archive', '--format=tar', '-o', join(scratch, commit, 'tree.tar'), commit);
   execFileSync('tar', ['-xf', '../tree.tar', '--exclude', 'screenshots', '--exclude', 'docs'], { cwd: tree });
   execFileSync('npm', ['ci', '--ignore-scripts', '--silent', '--no-audit', '--no-fund'], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' });
   execFileSync(process.execPath, ['tools/build-site.mjs', out, '--commit', commit, '--time', git('show', '-s', '--format=%ct', commit), ...(edition ? ['--edition', 'store'] : [])], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'] });

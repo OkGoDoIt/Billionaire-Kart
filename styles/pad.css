@@ -189,4 +189,8 @@
    steering, the naming keyboard, and the race. Pairing codes read left to right. */
 .pad-language { display: none; position: absolute; z-index: 6; top: calc(var(--safe-t) + 12px); right: calc(var(--safe-r) + 12px); }
 .pad-language:has(~ .pad.plain:not(.called) .pad-code) { display: block; }
+/* Give the stacked accents of the Vietnamese display face room above the text. */
+.pad:lang(vi) .btn-label { position: relative; top: .14em; }
+.pad:lang(vi) .pad-said { padding-top: .48em; }
+.pad:not(:lang(en)) .btn.go.long { white-space: normal; text-wrap: balance; }
 .pad-keys, .pad-code:not(.pad-called) { direction: ltr; }

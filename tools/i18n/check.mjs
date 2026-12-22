@@ -60,6 +60,13 @@ assert.equal(locale, 'en');
 assert.equal(t('Join {room}', {room:'Dave'}), 'Join Dave');
 await loadLanguage('es', { timeout:10, request:(_, {signal}) => new Promise((resolve,reject) => signal.addEventListener('abort',reject)) });
 assert.equal(locale, 'en');
+const retained = [];
+await loadLanguage('auto', { device:['vi-VN', 'es'], pad:true, request:async url => {
+  retained.push(url.pathname.split('/').at(-1));
+  return url.pathname.endsWith('.pad.json') ? {ok:false} : res({ Start:'Bắt đầu' });
+} });
+assert.deepEqual(retained, ['vi.pad.json','vi.json']);
+assert.equal(t('Start'), 'Bắt đầu');
 
 const titles = new Set([...words.title, ...words.first.flatMap(f => words.last.map(l => f + ' ' + l))]);
 const folder = mkdtempSync(join(tmpdir(), 'bk-i18n-'));
@@ -68,6 +75,7 @@ assert.deepEqual(new Set(json('i18n/sources/voice.json')), scripts);
 const source = name => json('i18n/sources/' + name + '.json');
 const gameKeys = new Set(['game','scenery','pad'].flatMap(source));
 const siteKeys = source('public');
+const padKeys = new Set(['pad','pad-host'].flatMap(source));
 function requireKeys(tag, surface, pack, keys) {
   const missing = keys.filter(key => !Object.hasOwn(pack, key));
   assert.equal(missing.length, 0, tag + ' ' + surface + ' omits ' + missing.length + ' messages, starting with ' + missing[0]);
@@ -118,6 +126,17 @@ try {
       // Names are chosen and claimed in the canonical English banks. Display
       // words are context-specific, and must not erase those distinctions.
       if (!edition) {
+        const pad = json(join(root, 'i18n/packs',tag + '.pad.json'));
+        requireKeys(tag, 'standalone controller', pad, [...padKeys]);
+        assert.equal(Object.keys(pad).length, padKeys.size);
+        for (const key of ['@voice', 'WRONG WAY', 'Tap to start']) assert.equal(pad[key], undefined);
+        for (const key of ['Start', 'Pair', 'GO', 'Race again', 'Change track', 'See final standings', 'Replay cup', 'Main menu',
+          'Race {track}', 'Players', 'Add players', '@title Thought Leader', '{first} {last}', ...RACERS.map(r => r.name),
+          ...TRACKS.map(t => t.name), ...Object.values(ITEMS).flatMap(i => [i.name, i.desc])]) {
+          assert.ok(pad[key] && pad[key] === pack[key], tag + ' controller: ' + key);
+        }
+        for (const key of ['WeWere Memorial', 'Cupertino Circuit', ...json('tools/i18n/aliases.json')])
+          assert.ok(pad[key], tag + ' controller missing Store key ' + key);
         const site = json(join(root, 'i18n/packs',tag + '.site.json'));
         requireKeys(tag, 'website', site, siteKeys);
         assert.equal(site['@voice'],undefined);
@@ -126,7 +145,7 @@ try {
         assert.equal(site['WRONG WAY'],undefined);
         assert.equal(site['@title Thought Leader'],pack['@title Thought Leader']);
         assert.ok(!Object.hasOwn(site, '@title Supplement Stack'));
-      }
+      } else assert.equal(existsSync(join(root, 'i18n/packs',tag + '.pad.json')), false);
       if (pack['@title Thought Leader'] && pack['{first} {last}']) {
         const names = new Map();
         for (const entry of titles) {

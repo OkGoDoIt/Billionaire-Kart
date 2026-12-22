@@ -4508,6 +4508,7 @@
     "src/ui/private.js"
   ],
   "Next track": [
+    "src/pad/screen.js",
     "src/ui/menus.js"
   ],
   "Next · Engine class": [

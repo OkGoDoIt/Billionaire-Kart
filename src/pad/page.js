@@ -2,7 +2,7 @@
    (src/pad/app.js): one view for each thing the screen says is going on (PadPhone's
    state.game, made by `_picture` in src/pad/screen.js). A view is built when it changes; what moves inside it (place,
    item, the count) is updated in place, so a thumb never loses the control under it. Styles: styles/pad.css. */
-import { t, locale } from '../i18n/index.js';
+import { t, locale, trackInSentence } from '../i18n/index.js';
 import { validHandle } from '../content/handles.js';
 import { handleName } from '../i18n/handles.js';
 import { PadPhone, codeFrom } from './phone.js';
@@ -110,7 +110,10 @@ const askLeave = () => { leaving = true; draw(); };
 const aside = (...kids) => { const e = beside(...kids); e.append(back(askLeave)); return e; };
 const rename = () => btn(phone.name ? 'Change name' : 'Add your name', () => { naming = true; draw(); el.querySelector('input').focus(); });
 const change = () => btn('Change racer', () => { picking = true; looking = null; draw(); });
-const acts = g => (g.acts || []).map(label => t(label)).map((label, i) => btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : '')));
+const acts = g => (g.acts || []).map((source, i) => {
+  const label = i === 0 && g.nextTrack ? t('Race {track}', { track: trackInSentence(g.nextTrack) }) : t(source);
+  return btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : ''));
+});
 function waiting(g) {
   const player = (!P.communicationRestricted && g.first) || t('Player 1');
   const note = h('p', '', g.start ? t('Waiting for {player} to start.', { player }) : t('{player} is choosing the next race.', { player }));

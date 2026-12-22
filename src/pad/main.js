@@ -10,7 +10,7 @@ import { scriptFault } from '../core/fault.js';
 /* The name typed here, or in the game on this phone: it is the one friends see in their rooms (Save.roomName in
    src/core/save.js, which takes the latest of two). The bundled controller waits for Save to reconcile with the app
    before telling the screen a name. A browser needs only the name and keeps this page small. */
-await startPage();
+await startPage(undefined, undefined, { pad: P.mode !== 'bundled' });
 
 let appSave = null, edited = false;
 const KEY = 'billionaire-kart-v2', saved = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && typeof d === 'object' ? d : {}; } catch { return {}; } };

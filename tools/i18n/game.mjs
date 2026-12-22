@@ -17,6 +17,12 @@ function write(path, value) {
 // new location still needs review, even when it looks like a platform ID.
 const excluded = Object.values(JSON.parse(read('docs/i18n/game-exclusions.json')));
 const sources = new Map(), review = new Map(), editions = { regular: new Set(), store: new Set() };
+// A web controller may drive either edition. The host sends names, item
+// effects, and actions from Join and Results. Include the labels, not the
+// whole racing game or its spoken calls, in the controller's own download.
+const padHost = new Set();
+const padFiles = new Set(['src/ui/touch.js', 'src/ui/join.js', 'src/ui/players.js', 'src/i18n/dom.js',
+  'src/i18n/handles.js', 'src/content/handles.js']);
 let edition, file;
 function record(value, queue = sources) {
   if (!value || value === 'b' || value === 'small') return;
@@ -30,6 +36,7 @@ function record(value, queue = sources) {
   if (!queue.has(value)) queue.set(value, new Set());
   queue.get(value).add(file);
   if (queue === sources) editions[edition].add(value);
+  if (queue === sources && padFiles.has(file)) padHost.add(value);
 }
 
 function markup(tree) {
@@ -52,8 +59,10 @@ function visible(s, explicit) {
 }
 function script(code) {
   const ast = parse(code, { sourceType: 'module', ecmaVersion: 'latest' });
-  function visit(node, parent, field = '') {
+  function visit(node, parent, field = '', padAction = false) {
     if (!node?.type) return;
+    if (file === 'src/ui/menus.js' && node.type === 'MethodDefinition')
+      padAction = ['s_results', 's_cupResults', 'racePlayersLabel'].includes(node.key.name);
     if (node.type === 'VariableDeclarator') {
       if (file === 'src/ui/name-picker.js' && node.id.name === 'picks') return; // combinations of the two word banks
       if (file === 'src/content/handles.js' && node.id.name?.startsWith('HANDLE_')) {
@@ -65,7 +74,7 @@ function script(code) {
     if (node.type === 'Property') {
       const key = node.key.name || node.key.value;
       if (/^(?:class|src|style|type|id|img|icon|href|command|key|target|role|dir|lang|method|mode|event|kind|code|color|data-.*)$/.test(key)) return;
-      visit(node.value, node, key);
+      visit(node.value, node, key, padAction);
       return;
     }
     const call = parent?.type === 'CallExpression' && (parent.callee.name || parent.callee.property?.name);
@@ -78,6 +87,8 @@ function script(code) {
       if (parent.type === 'ImportDeclaration' || parent.type === 'ImportExpression' || parent.type === 'SwitchCase' ||
         ['querySelector','querySelectorAll','closest','matches','classList','getElementById','addEventListener','removeEventListener','createElement','getAttribute','toLocaleString','getContext'].includes(call)) return;
       visible(node.value, explicit);
+      if (padAction || (field === 'name' && ['src/content/racer-words.js','src/content/tracks.js'].includes(file)) ||
+          (file === 'src/race/items.js' && ['name','desc'].includes(field))) padHost.add(node.value);
     }
     if (node.type === 'TemplateLiteral') {
       const raw = node.quasis.map(q => q.value.cooked).join('{…}');
@@ -86,8 +97,8 @@ function script(code) {
       else if (/[A-Z][a-z]|[A-Z]{2}| [a-z]+ /.test(raw) && !/^(?:[.#/]|https?:|data:|\w+\/)/.test(raw)) record(raw, review);
     }
     for (const value of Object.values(node)) {
-      if (Array.isArray(value)) for (const item of value) visit(item, node, field);
-      else if (value?.type) visit(value, node, field);
+      if (Array.isArray(value)) for (const item of value) visit(item, node, field, padAction);
+      else if (value?.type) visit(value, node, field, padAction);
     }
   }
   visit(ast);
@@ -130,6 +141,7 @@ for (const [path, pattern] of [
 }
 const refs = map => Object.fromEntries([...map.keys()].sort().map(key => [key, [...map.get(key)]]));
 write('i18n/sources/game.json', [...sources.keys()].sort());
+write('i18n/sources/pad-host.json', [...padHost].filter(key => sources.has(key)).sort());
 write('docs/i18n/game-references.json', refs(sources));
 write('docs/i18n/game-dynamic.json', refs(review));
 write('i18n/sources/game-editions.json', Object.fromEntries(['regular','store'].map(e => [e + 'Only',

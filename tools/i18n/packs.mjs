@@ -15,6 +15,7 @@ export function compile(root, out, edition = '', report = false) {
   const voice = store ? ['Apple Park!', 'WeWork Memorial!'] : ['Cupertino Circuit!', 'WeWere Memorial!'];
   const omit = new Set([...source('game-editions')[exclude], ...source('scenery-editions')[exclude], ...voice]);
   const game = new Set(['game','scenery','voice','pad'].flatMap(source));
+  const controller = new Set(['pad', 'pad-host'].flatMap(source));
   // Public pages show the leaderboard and a language picker. Leave the
   // game's HUD, menus, announcer, and course textures out of their download.
   const site = new Set([...source('public'), 'Language', 'Automatic', 'Close', 'GO', 'Racer', '{first} {last}',
@@ -25,7 +26,7 @@ export function compile(root, out, edition = '', report = false) {
   for (const tag of Object.keys(languages)) {
     const folder = join(base, 'locales', tag);
     if (tag === 'en' || !existsSync(folder)) continue;
-    const messages = Object.create(null), web = Object.create(null);
+    const messages = Object.create(null), web = Object.create(null), pad = Object.create(null);
     // Shared words, such as “Rich List”, can already have an approved shell
     // translation. A game- or site-specific translation takes precedence.
     const native = Object.create(null);
@@ -36,6 +37,9 @@ export function compile(root, out, edition = '', report = false) {
       const data = read('locales/' + tag + '/' + name);
       for (const [key, target] of Object.entries(data)) {
         if (!validEntry(key, target)) throw Error(tag + '/' + name + ' invalid translation: ' + key);
+        // The standalone web controller can also receive a store game's
+        // aliases. Never ship this combined vocabulary inside an app.
+        if (!store && controller.has(key) && name !== 'native.json') pad[key] = target;
         if (name === 'native.json') {
           if (game.has(key) && !omit.has(key) && typeof target === 'string') native[key] = target;
           continue;
@@ -51,6 +55,7 @@ export function compile(root, out, edition = '', report = false) {
     for (const [key, target] of Object.entries(native)) {
       messages[key] ??= target;
       web[key] ??= target;
+      if (controller.has(key)) pad[key] ??= target;
     }
     const save = (path, data) => {
       const file = JSON.stringify(data);
@@ -60,7 +65,10 @@ export function compile(root, out, edition = '', report = false) {
     const voiceHash = audioPacks(root, dest, tag, store);
     if (voiceHash) messages['@voice'] = voiceHash;
     const bytes = save('', messages);
-    if (!store) save('.site', Object.fromEntries(Object.entries(web).filter(([k]) => site.has(k))));
+    if (!store) {
+      save('.site', Object.fromEntries(Object.entries(web).filter(([k]) => site.has(k))));
+      save('.pad', pad);
+    }
     if (report) console.log(tag, Object.keys(web).length, 'entries,', bytes, 'gzip bytes for the game');
   }
 }

@@ -5075,7 +5075,8 @@
     "download/tv/guide.js"
   ],
   "Race {track}": [
-    "home.html"
+    "home.html",
+    "src/pad/page.js"
   ],
   "Racer": [
     "src/pad/page.js"

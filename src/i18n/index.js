@@ -142,7 +142,7 @@ async function rememberFirstPack(url, res, messages) {
   if (/\/v\/[0-9a-f]+\/$/.test(scope.pathname)) return;
   const cache = await caches.open('billionaire-kart:' + scope.href);
   await cache.put(url.href, Response.json(messages));
-  if (url.pathname.endsWith('/vi.json')) {
+  if (/\/vi(?:\.pad)?\.json$/.test(url.pathname)) {
     const fonts = ['baloo-2-latin-wght', 'baloo-2-vietnamese-wght', 'bangers-latin-400', 'bangers-vietnamese-400'];
     await cache.addAll(fonts.map(name => new URL('assets/fonts/' + name + '-normal.woff2', scope)));
   }
@@ -150,28 +150,33 @@ async function rememberFirstPack(url, res, messages) {
 
 export async function loadLanguage(preference = readChoice(), {
   device = globalThis.BKShell?.languages, browser = browserLanguages(),
-  request = globalThis.fetch, timeout = 3000, site = false,
+  request = globalThis.fetch, timeout = 3000, site = false, pad = false,
 } = {}) {
   requestedLanguage = languageTag(preference) || 'auto';
   choice = matchLanguage(requestedLanguage) || 'auto';
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
+  // An older retained game may only have its full language pack. Prefer
+  // that version's words over falling back to another language.
+  const suffixes = site ? ['.site.json'] : pad ? ['.pad.json', '.json'] : ['.json'];
   try {
     for (const tag of languageOrder(preference, device, browser)) {
       if (tag === 'en' || controller.signal.aborted) break;
-      try {
-        const url = new URL('../../i18n/packs/' + tag + (site ? '.site.json' : '.json'), import.meta.url);
-        const res = await request(url, { signal: controller.signal, cache: 'no-cache' });
-        if (!res.ok) continue;
-        const data = await res.json();
-        if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
-        const messages = Object.create(null);
-        for (const [source, target] of Object.entries(data)) if (validEntry(source, target)) messages[source] = target;
-        if (!Object.keys(messages).length) continue;
-        plurals = new Intl.PluralRules(tag);
-        pack = messages;
-        if (!site) rememberFirstPack(url, res, messages).catch(() => {});
-        return locale = tag;
-      } catch { /* Offline, malformed, or missing. Try the next preference within the same deadline. */ }
+      for (const suffix of suffixes) {
+        try {
+          const url = new URL('../../i18n/packs/' + tag + suffix, import.meta.url);
+          const res = await request(url, { signal: controller.signal, cache: 'no-cache' });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
+          const messages = Object.create(null);
+          for (const [source, target] of Object.entries(data)) if (validEntry(source, target)) messages[source] = target;
+          if (!Object.keys(messages).length) continue;
+          plurals = new Intl.PluralRules(tag);
+          pack = messages;
+          if (!site) rememberFirstPack(url, res, messages).catch(() => {});
+          return locale = tag;
+        } catch { /* Offline, malformed, or missing. Try the next preference within the same deadline. */ }
+      }
     }
     pack = Object.create(null);
     return locale = 'en';

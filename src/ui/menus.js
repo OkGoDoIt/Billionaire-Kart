@@ -1136,6 +1136,7 @@ export class Menus {
         const won = me.rank === 1 && !me.estimated;
         const primary = { cls: 'go', def: true };
         const next = this.btn(won ? translate('Race {track}', { track: trackInSentence(course.name) }) : 'Next track', () => A.startQuick(course.id), { command: 'next', ...(won && primary) });
+        if (won) next.dataset.padTrack = course.name;
         next.title = course.name;
         const again = this.btn(me.estimated ? 'Try again' : 'Race again', () => A.restartRace(), { command: 'again', ...(!won && primary) });
         let offer;

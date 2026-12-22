@@ -1,3 +1,4 @@
+import { lettering } from '../i18n/thumbnails.js';
 /* One finish screen for the race, the cup and the time trial. The menu that owns
    the race supplies its own buttons and continues to update them while we wait. */
 import { t, locale } from '../i18n/index.js';
@@ -226,7 +227,7 @@ export function finishScreen(M, opt) {
   const panel = h('div', { class:'panel results finish-grid' + (final ? ' cupres' : '') + (online ? ' ol-res' : '') + (trialCc ? ' trial-results' : '') },
     podium(rows, outcome(rows, opt), opt), board, foot);
   const scene = track?.backdrop?.img || track?.thumb;
-  const el = h('div', { class:'finish screen-results', style:scene ? `--scene:url("${new URL(scene, document.baseURI).href}")` : '' },
+  const el = h('div', { class:'finish screen-results', style:scene ? `--scene:url("${new URL(scene, document.baseURI).href}");--scene-text:${scene === track.thumb && lettering(track.id).css || 'none'}` : '' },
     h('div', { class:'finish-paper', 'aria-hidden':true }, Array.from({ length:30 }, () =>
       h('i', { style:`left:${jitter(0,100)}%;top:${jitter(0,100)}%;transform:rotate(${jitter(0,360)}deg)` }))), panel);
 

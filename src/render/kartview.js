@@ -7,6 +7,7 @@ import { buildItemModel, TRAIL_MODEL } from '../models/items.js';
 import { whiteTex } from './textures.js';
 import { canGo } from './canvasmem.js';
 import { drawSymbol, symbolWidth } from '../ui/symbols.js';
+import { canvasFont } from '../i18n/index.js';
 import { whoIs } from '../game/who.js';
 import { clamp, lerp, damp, wrapAngle, easeOutCubic, smoothstep } from '../core/util.js';
 import { rgbOf } from './particles.js';
@@ -101,9 +102,10 @@ function declutter(renderer, scene, cam) {
 }
 
 let RULER = null;   // measures a name before its tag is drawn
-const INK = '#12142b', FACE = '"Luckiest Guy", "Arial Black", sans-serif', TAG_PX = 110;   // canvas pixels to the meter
+const INK = '#12142b', TAG_FONT = '"Luckiest Guy", "Arial Black", sans-serif', TAG_PX = 110;   // canvas pixels to the meter
 /** Draws the tag for who is at the wheel (src/game/who.js). Returns the canvas. */
 export function tagArt({ person, symbol, first, second, color, away }, c = document.createElement('canvas')) {
+  const FACE = canvasFont(TAG_FONT);
   const ruler = (RULER ||= document.createElement('canvas').getContext('2d'));
   const width = (text, px) => { ruler.font = `${px}px ${FACE}`; return ruler.measureText(text).width; };
   const fit = (text, px, max) => Math.min(px, px * max / width(text, px));

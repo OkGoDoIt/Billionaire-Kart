@@ -3,7 +3,7 @@ import { chromium, devices } from 'playwright';
 import { takeSlot } from '../slot.mjs';
 import { createServer } from 'node:http';
 import { resolve, extname, join, sep } from 'node:path';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 await takeSlot('language check');
@@ -32,6 +32,7 @@ try {
     args: [...options.args, '--use-angle=metal', '--enable-gpu'] }).catch(() => chromium.launch(options))
     : await chromium.launch(options);
   for (const [kind,width,height,touch] of [['phone',390,844,true], ['desktop',1280,720,false], ['tablet',1024,768,true]]) {
+   if (process.argv.includes('--cards') && kind !== 'desktop') continue;
    for (const language of both ? ['vi','es'] : [!before && process.argv.includes('--vi') ? 'vi' : 'es']) {
     const vi = language === 'vi', languageMark = language.toUpperCase();
     const shots = out && (both ? join(out,language) : out);
@@ -118,6 +119,41 @@ try {
       const hash = JSON.parse(await readFile(join(root, 'i18n/packs', language + '.json')))['@voice'];
       const allowed = [language + '.json', language + '.site.json', 'voices/' + hash + '.json'];
       assert.ok(packs.every(url => allowed.includes(url.split('/i18n/packs/')[1])), 'only the selected language should load');
+      if (kind === 'desktop') {
+        const cards = await page.evaluate(async () => {
+          const { cardWords, drawCard } = await import('./src/ui/share.js');
+          const { RACERS } = await import('./src/content/racers.js');
+          const { TRACK_BY_ID } = await import('./src/content/tracks.js');
+          const result = { mode:'single', rank:1, fieldSize:8, racer:RACERS.find(r => r.id === 'elon'),
+            track:TRACK_BY_ID['silicon-valley'], cc:150, time:117.7 };
+          const captures = {};
+          const { lettering } = await import('./src/i18n/thumbnails.js');
+          const localized = lettering(result.track.id).image;
+          if (!localized) throw Error('Missing translated track preview');
+          const sample = document.createElement('canvas');
+          sample.width = 640; sample.height = 360;
+          const g = sample.getContext('2d');
+          for (const track of Object.values(TRACK_BY_ID)) {
+            const overlay = lettering(track.id).image;
+            if (!overlay) continue;
+            const image = new Image();
+            image.src = track.thumb;
+            await image.decode();
+            g.drawImage(image,0,0,640,360);
+            g.drawImage(overlay,0,0);
+            captures['thumb-' + track.id] = sample.toDataURL().split(',')[1];
+          }
+          for (const [id, options] of Object.entries({ win:{}, dnf:{ rank:8, estimated:true }, trial:{mode:'trial', trial:'best'} })) {
+            const race = { ...result, ...options }, words = cardWords(race, () => .02);
+            const { canvas } = await drawCard(race, words);
+            if (!words.head || !words.title || /\{\w+\}/.test(JSON.stringify(words))) throw Error('Bad card: ' + id);
+            captures[id] = canvas.toDataURL().split(',')[1];
+          }
+          return captures;
+        });
+        if (shots) for (const [id, data] of Object.entries(cards))
+          await writeFile(join(shots,'after-card-' + id + '.png'), Buffer.from(data, 'base64'));
+      }
       // Switch a title to its two-word version, then edit and save. Spanish
       // displays the noun first. The saved ID still uses the English banks.
       await page.evaluate(() => {

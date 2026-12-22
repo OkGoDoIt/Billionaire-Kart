@@ -89,6 +89,29 @@ export function screenLabel(label) {
   return screenDevice(device) + ' · ' + (extra ? t('Extra {number}', {number:extra}) : colors[color]);
 }
 
+// Facts and buttons can use a bare name. Spanish headlines and challenges
+// read as sentences, so restore the article where the course needs one.
+export function trackInSentence(source) {
+  const name = t(source);
+  if (locale !== 'es' || !name) return name;
+  if (/^(Circuito|Rally|Ascenso|Autódromo|Memorial|Gran Premio) /.test(name)) return 'el ' + name;
+  if (/^Colinas /.test(name)) return 'las ' + name;
+  if (/^Colonia /.test(name)) return 'la ' + name;
+  return name;
+}
+
+// Canvas uses a CSS font string, but cannot resolve the page's custom
+// properties. Use the same extended alphabet as the menus and load both
+// subsets before measuring text that will become a permanent texture.
+export function canvasFont(font) {
+  return locale === 'vi' ? font.replaceAll('Luckiest Guy', 'Bangers').replace(/\bFredoka\b/g, 'Baloo 2') : font;
+}
+export function prepareLettering() {
+  if (locale !== 'vi' || !globalThis.document?.fonts) return;
+  return Promise.all(['40px "Bangers"', '600 20px "Baloo 2"'].map(f =>
+    document.fonts.load(f, 'Việt').catch(() => {})));
+}
+
 // The worker is installed only *after* a first game launch. Put that
 // successful, validated pack in the same scoped cache as the offline shell.
 // An installed worker already captures subsequent loads, and versioned
@@ -102,6 +125,10 @@ async function rememberFirstPack(url, res, messages) {
   if (/\/v\/[0-9a-f]+\/$/.test(scope.pathname)) return;
   const cache = await caches.open('billionaire-kart:' + scope.href);
   await cache.put(url.href, Response.json(messages));
+  if (url.pathname.endsWith('/vi.json')) {
+    const fonts = ['baloo-2-latin-wght', 'baloo-2-vietnamese-wght', 'bangers-latin-400', 'bangers-vietnamese-400'];
+    await cache.addAll(fonts.map(name => new URL('assets/fonts/' + name + '-normal.woff2', scope)));
+  }
 }
 
 export async function loadLanguage(preference = readChoice(), {

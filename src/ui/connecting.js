@@ -1,3 +1,4 @@
+import { lettering } from '../i18n/thumbnails.js';
 /* Short bits for the ten seconds before a welcome. No sound or
    minimum display time. The track photos are the game's own menu thumbnails. */
 import { h, icon } from './menus.js';
@@ -79,7 +80,7 @@ export function intermission() { return photo(intermissions()); }
 
 function photo([id, setup, payoff]) {
   const src = new URL(TRACK_BY_ID[id].thumb, document.baseURI).href;
-  return h('div', { class: 'ol-meme', style: `--photo:url("${src}")` },
+  return h('div', { class: 'ol-meme', style: `--photo:url("${src}");--photo-text:${lettering(id).css || 'none'}` },
     h('h3', {}, setup), h('h3', {}, payoff));
 }
 

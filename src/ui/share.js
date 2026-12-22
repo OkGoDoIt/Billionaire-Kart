@@ -1,3 +1,4 @@
+import { lettering } from '../i18n/thumbnails.js';
 /* Sharing a result. What a friend receives is one link, billionaire-kart.okgodoit.com/s/<id>, whose preview is the
    card: the race as a poster (the track behind, a huge place number, the racer's portrait, the trophy) with a
    business-news headline from content/snark.js. The preview's title is the challenge ("Beat my 1:57.7 on Silicon
@@ -12,7 +13,7 @@
    if the server goes away. Save picture (savePrepared) is a separate action.
    result: { racer, rank, fieldSize, track: {id, name}, time, estimated, stats, cc, mode: 'race'|'gp'|'trial'|'cup',
              trial: 'best'|'first'|'slower'|'matched', delta, cup, points } */
-import { t, locale, points } from '../i18n/index.js';
+import { t, locale, points, canvasFont, prepareLettering, trackInSentence } from '../i18n/index.js';
 import { coded } from '../core/links.js';
 import { HEADLINES, headline, bucketFor } from '../content/snark.js';
 import { fmtTime, ordinal } from '../core/util.js';
@@ -25,7 +26,7 @@ const INK = '#12142b', GOLD = '#ffd23c', HOT = '#ff4d6d', SKY = '#38b6ff', MINT 
 const PLACE_COLOR = { 1: GOLD, 2: '#dfe6f2', 3: '#f0a865' };
 const TROPHY = { 1: 'gold', 2: 'silver', 3: 'bronze' };
 const hex = n => '#' + n.toString(16).padStart(6, '0');
-const DISPLAY = '"Luckiest Guy", "Arial Black", Impact, sans-serif', BODY = '"Fredoka", "Trebuchet MS", sans-serif';
+const LOGO = '"Luckiest Guy", "Arial Black", Impact, sans-serif', COPY = '"Fredoka", "Trebuchet MS", sans-serif';
 
 /** Where people go to play: the game's home (src/moved.js forwards the old GitHub address there). */
 export const gameAddress = () => 'https://billionaire-kart.okgodoit.com/';
@@ -34,8 +35,8 @@ const shortAddress = () => gameAddress().replace(/^https?:\/\//, '').replace(/\/
 const loadImage = src => new Promise(res => { if (!src) return res(null); const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
 
 /** Word-wrap text into at most maxLines lines of maxW, shrinking from size down to min until it fits. */
-function fitLines(ctx, text, font, maxW, maxLines, size, min) {
-  for (let s = size; s >= min; s -= 2) {
+function fitLines(ctx, text, font, maxW, maxLines, size, min, maxHeight = Infinity) {
+  for (let s = size; s >= (locale === 'en' ? min : 10); s -= 2) {
     ctx.font = font(s);
     const words = typeof Intl.Segmenter === 'function' && ['zh-Hans','zh-Hant','ja','th'].includes(locale)
       ? Array.from(new Intl.Segmenter(locale, { granularity: 'word' }).segment(text), w => w.segment)
@@ -47,7 +48,15 @@ function fitLines(ctx, text, font, maxW, maxLines, size, min) {
       if (ctx.measureText(next.trimEnd()).width <= maxW || !line) line = next; else { lines.push(line.trimEnd()); line = w; }
     }
     lines.push(line.trimEnd());
-    if (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= maxW)) return { size: s, lines };
+    if (lines.length > maxLines || !lines.every(l => ctx.measureText(l).width <= maxW)) continue;
+    if (locale !== 'en' && maxHeight < Infinity) {
+      const height = lines.reduce((sum, line) => {
+        const m = ctx.measureText(line);
+        return sum + m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + s * .27;
+      }, 0);
+      if (height > maxHeight) continue;
+    }
+    return { size:s, lines };
   }
   ctx.font = font(min);
   return { size: min, lines: [text] };
@@ -75,15 +84,15 @@ function stroked(ctx, text, x, y, fill, stroke = INK, width = 0.14) {
 /** The preview's title: the challenge, in the sharer's voice. */
 export function challengeTitle(r) {
   if (r.mode === 'cup') return t('Beat my {points} in the {cup}', { points: points(r.points), cup: t(r.cup.name) });
-  if (r.estimated) return t('Can you finish {track}?', { track: t(r.track.name) });
-  return t('Beat my {time} on {track}', { time: fmtTime(r.time), track: t(r.track.name) });
+  if (r.estimated) return t('Can you finish {track}?', { track: trackInSentence(r.track.name) });
+  return t('Beat my {time} on {track}', { time: fmtTime(r.time), track: trackInSentence(r.track.name) });
 }
 
 /** Choose the words for a result. Exported for the review sheet and tests. */
 export function cardWords(r, rng = Math.random) {
   const vars = { name: t(r.racer.name), track: t(r.track?.name) || '', place: r.rank, n: r.fieldSize, cup: t(r.cup?.name) || '', delta: r.delta || '' };
   const bucket = bucketFor({ mode: r.mode, rank: r.rank, fieldSize: r.fieldSize, estimated: r.estimated, trial: r.trial });
-  const head = headline(bucket, vars, rng);
+  const head = headline(bucket, { ...vars, track:trackInSentence(r.track?.name) || '' }, rng);
   const quote = r.mode === 'trial' ? null : t(r.rank === 1 ? r.racer.barks?.win : r.racer.barks?.lose);
   const where = r.mode === 'cup' ? vars.cup : vars.track;
   const timeBit = r.mode === 'cup' ? points(r.points) : r.estimated ? t('Did not finish') : fmtTime(r.time);
@@ -93,7 +102,8 @@ export function cardWords(r, rng = Math.random) {
 
 /** Draw the card with the given words (cardWords). Returns a canvas of W x H. */
 export async function drawCard(r, words = cardWords(r)) {
-  await Promise.all([document.fonts.load(`80px ${DISPLAY}`), document.fonts.load(`600 30px ${BODY}`)]).catch(() => {});
+  const DISPLAY = canvasFont(LOGO), BODY = canvasFont(COPY);
+  await Promise.all([prepareLettering(), document.fonts.load(`80px ${LOGO}`), document.fonts.load(`600 30px ${BODY}`)]).catch(() => {});
   const [bg, face, trophy] = await Promise.all([
     loadImage(r.track?.id ? `assets/tracks/${r.track.id}.webp` : null),
     loadImage(r.racer.portrait),
@@ -104,7 +114,11 @@ export async function drawCard(r, words = cardWords(r)) {
 
   // the track, darkened on the left and along the bottom so the words read
   ctx.fillStyle = '#1b2350'; ctx.fillRect(0, 0, W, H);
-  if (bg) cover(ctx, bg, 0, 0, W, H);
+  if (bg) {
+    cover(ctx, bg, 0, 0, W, H);
+    const overlay = lettering(r.track.id).image;
+    if (overlay) cover(ctx, overlay, 0, 0, W, H);
+  }
   let g = ctx.createLinearGradient(0, 0, W, 0);
   g.addColorStop(0, 'rgba(18,20,43,0.94)'); g.addColorStop(0.5, 'rgba(18,20,43,0.62)'); g.addColorStop(0.78, 'rgba(18,20,43,0.05)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -135,21 +149,48 @@ export async function drawCard(r, words = cardWords(r)) {
   // the place, huge and tilted, like the podium headline
   const L = 60, colW = px - L - 40;
   ctx.save(); ctx.translate(L, 34); ctx.rotate(-0.06); ctx.textBaseline = 'top';
+  const place = (text, size, color, outline) => {
+    ctx.font = `${size}px ${DISPLAY}`;
+    if (locale !== 'en') {
+      const w = ctx.measureText(text).width + 2 * size * outline;
+      if (w > colW) ctx.font = `${Math.floor(size * colW / w)}px ${DISPLAY}`;
+    }
+    let offset = 0;
+    if (locale !== 'en') {
+      let m = ctx.measureText(text);
+      const height = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * outline * parseFloat(ctx.font) + m.width * .06;
+      if (height > 211) {
+        ctx.font = `${Math.floor(parseFloat(ctx.font) * 211 / height)}px ${DISPLAY}`;
+        m = ctx.measureText(text);
+      }
+      // The top edge rises with the tilt. Keep accents and the outline
+      // on the card even when a result spans the full width of the column.
+      offset = Math.max(0, m.actualBoundingBoxAscent + outline * parseFloat(ctx.font) + m.width * .06 - 16);
+    }
+    stroked(ctx, text, 0, offset, color, INK, outline);
+  };
   if (r.mode === 'trial') {
-    ctx.font = `150px ${DISPLAY}`; stroked(ctx, t(r.trial === 'best' ? 'RECORD' : 'TIME'), 0, 0, r.trial === 'best' ? GOLD : '#fff', INK, 0.07);
+    place(t(r.trial === 'best' ? 'RECORD' : 'TIME'), 150, r.trial === 'best' ? GOLD : '#fff', 0.07);
   } else {
     const ord = r.estimated ? t('DNF') : String(r.rank);
-    ctx.font = `210px ${DISPLAY}`; stroked(ctx, ord, 0, 0, PLACE_COLOR[r.rank] || '#fff', INK, 0.06);
+    place(ord, 210, PLACE_COLOR[r.rank] || '#fff', 0.06);
     if (!r.estimated && locale === 'en') { const w = ctx.measureText(ord).width; ctx.font = `92px ${DISPLAY}`; stroked(ctx, ordinal(r.rank).slice(String(r.rank).length).toUpperCase(), w + 8, 18, PLACE_COLOR[r.rank] || '#fff', INK, 0.08); }
   }
   ctx.restore();
 
   // the headline, then the facts and two numbers
   ctx.textBaseline = 'top';
-  const hl = fitLines(ctx, words.head, s => `${s}px ${DISPLAY}`, colW, 3, 60, 36);
+  const hl = fitLines(ctx, words.head, s => `${s}px ${DISPLAY}`, colW, 3, 60, 36, 205);
   let y = 250;
   ctx.font = `${hl.size}px ${DISPLAY}`;
-  for (const l of hl.lines) { stroked(ctx, l, L, y, '#fff', INK, 0.12); y += hl.size * 1.08; }
+  for (const l of hl.lines) {
+    if (locale !== 'en') {
+      const metrics = ctx.measureText(l);
+      const baseline = y + metrics.actualBoundingBoxAscent;
+      stroked(ctx, l, L, baseline, '#fff', INK, .10);
+      y = baseline + metrics.actualBoundingBoxDescent + hl.size * .27;
+    } else { stroked(ctx, l, L, y, '#fff', INK, .12); y += hl.size * 1.08; }
+  }
   y += 14;
   ctx.font = `600 26px ${BODY}`; ctx.fillStyle = MINT;
   ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 8;
@@ -159,8 +200,8 @@ export async function drawCard(r, words = cardWords(r)) {
   // the game's mark and where to play
   const fy = H - 74;
   ctx.save(); ctx.translate(L, fy); ctx.rotate(-0.05);
-  ctx.font = `22px ${DISPLAY}`; stroked(ctx, 'BILLIONAIRE', 0, 0, '#fff', INK, 0.16);
-  ctx.font = `44px ${DISPLAY}`; let kx = -2;
+  ctx.font = `22px ${LOGO}`; stroked(ctx, 'BILLIONAIRE', 0, 0, '#fff', INK, 0.16);
+  ctx.font = `44px ${LOGO}`; let kx = -2;
   [['K', GOLD], ['A', HOT], ['R', SKY], ['T', MINT]].forEach(([c, col]) => { stroked(ctx, c, kx, 18, col, INK, 0.1); kx += ctx.measureText(c).width + 1; });
   ctx.restore();
   ctx.font = `600 22px ${BODY}`; ctx.fillStyle = 'rgba(255,253,245,0.88)'; ctx.textBaseline = 'middle';

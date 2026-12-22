@@ -1,5 +1,5 @@
 /* The editor owns a draft. Only Save writes it. The picker saves canonical IDs even when the columns change order. */
-import { t } from '../i18n/index.js';
+import { t, canvasFont } from '../i18n/index.js';
 import { displayTitle, handlePart, pairOrder } from '../i18n/handles.js';
 import { esc } from './symbols.js';
 import { words, handleId, handleTitle, validHandle, numberFor } from '../content/handles.js';
@@ -273,7 +273,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     strip.step = Math.max(1, Math.round(side / rows));
     strip.style.setProperty('--row', strip.step + 'px');
     const ctx = document.createElement('canvas').getContext('2d');
-    ctx.font = '700 100px Fredoka';
+    ctx.font = canvasFont('700 100px "Fredoka"');
     const width = strip.clientWidth - 13,
       max = Math.min(strip.step * 0.5, width * (active === 'title' ? 0.107 : 0.18));
     for (const option of strip.children) {

@@ -1,3 +1,4 @@
+import { trackPhoto } from '../i18n/thumbnails.js';
 /* Online play's screens and the flow between them (docs/online-protocol.md). Loaded with import() the first time
    the player goes online (App.goOnline), so the offline game never fetches it; it in turn loads the connection
    and the race netcode the same way. Every screen is a Menus screen (s_<name>) added to the app's Menus, built
@@ -2272,7 +2273,7 @@ export class Online {
       const b = h('button', { class: 'card track', 'data-f': true, onclick: () => pick(id) }, h('div', thumb, kids, dots), h('h2', {}, name));
       cards.set(id, { b, dots }); return b;
     };
-    const list = ids.map(id => { const t = TRACK_BY_ID[id]; return card(id, t.name, { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '', kids: !t.thumb && h('span', {}, t.name[0]) }); });
+    const list = ids.map(id => { const t = TRACK_BY_ID[id]; return card(id, t.name, { class: 'track-thumb', style: trackPhoto(t), kids: !t.thumb && h('span', {}, t.name[0]) }); });
     list.push(card('random', 'Random', { class: 'track-thumb ol-random', kids: [h('b', {}, '?'), h('small', {}, 'Let the market decide.')] }));
     const grid = h('div', { class: 'cards tracks ' + (pub ? 'ol-vote' : 'many ol-all') }, list);
     if (room.unified) grid.classList.add('pr-vote');

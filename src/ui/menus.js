@@ -1,4 +1,5 @@
-import { locale, languages, points, t as translate } from '../i18n/index.js';
+import { trackPhoto } from '../i18n/thumbnails.js';
+import { locale, languages, points, trackInSentence, t as translate } from '../i18n/index.js';
 import { languageButton, languageRows, translateTree } from '../i18n/dom.js';
 import { HANDLING } from '../core/steering.js';
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
@@ -1016,7 +1017,7 @@ export class Menus {
     const cards = TRACKS.map(t => {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
       const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => choose(t) },
-        h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0])),
+        h('div', { class: 'track-thumb', style: trackPhoto(t) }, !t.thumb && h('span', {}, t.name[0])),
         h('div', { class: 'track-caption' }, h('h2', {}, t.name), best?.race && h('em', { class: 'track-best' }, translate('Best {time}', { time: fmtTime(best.race) }))));
       card.addEventListener('menufocus', () => { sub.textContent = t.tagline || '\u00a0'; });
       return card;
@@ -1133,7 +1134,7 @@ export class Menus {
         const course = TRACKS[(TRACKS.findIndex(t => t.id === track.id) + 1) % TRACKS.length];
         const won = me.rank === 1 && !me.estimated;
         const primary = { cls: 'go', def: true };
-        const next = this.btn(won ? translate('Race {track}', { track: translate(course.name) }) : 'Next track', () => A.startQuick(course.id), { command: 'next', ...(won && primary) });
+        const next = this.btn(won ? translate('Race {track}', { track: trackInSentence(course.name) }) : 'Next track', () => A.startQuick(course.id), { command: 'next', ...(won && primary) });
         next.title = course.name;
         const again = this.btn(me.estimated ? 'Try again' : 'Race again', () => A.restartRace(), { command: 'again', ...(!won && primary) });
         let offer;

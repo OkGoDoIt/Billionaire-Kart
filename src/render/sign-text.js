@@ -1,6 +1,6 @@
 /* Presentation only. Translate each whole inscription before measuring or
    breaking it. No localized label ever replaces a track or scenery ID. */
-import { t } from '../i18n/index.js';
+import { t, canvasFont } from '../i18n/index.js';
 
 let segmenter;
 function breaks(text) {
@@ -19,6 +19,7 @@ function breaks(text) {
 export function translatedSign(g, source, cx, cy, maxW, maxH, size, font, lines, fill, stroke, lw, gap = 1.05) {
   const text = t(source);
   if (text === source) return null;
+  font = canvasFont(font);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   g.font = `${size}px ${font}`;
   const layouts = [[text]];
@@ -53,10 +54,11 @@ export function translatedSign(g, source, cx, cy, maxW, maxH, size, font, lines,
 // baseline. Shrink the type proportionally and restore it before the next cell.
 export function paintLabel(g, key, x, y, width, values) {
   const text = t(key, values), font = g.font;
+  g.font = canvasFont(font);
   const w = g.measureText(text).width;
   if (w > width) {
-    g.font = font.replace(/([.\d]+)px/, (_, px) => Math.max(1, Math.floor(px * width / w)) + 'px');
+    g.font = g.font.replace(/([.\d]+)px/, (_, px) => Math.max(1, Math.floor(px * width / w)) + 'px');
     g.fillText(text, x, y);
-    g.font = font;
   } else g.fillText(text, x, y);
+  g.font = font;
 }

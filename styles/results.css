@@ -8,7 +8,7 @@
   align-items:center; justify-content:center; overflow:hidden;
   background:linear-gradient(180deg,#0b194989,transparent 32%,#0a164349 52%,#091335 64%,#080e29 92%),
     linear-gradient(90deg,#0b266f22,#0c217055 42%,#0c1941 80%),
-    var(--scene,none) left 22% / max(98vw,162vh) 56% no-repeat,
+    var(--scene-text,none) left 22% / max(98vw,162vh) 56% no-repeat, var(--scene,none) left 22% / max(98vw,162vh) 56% no-repeat,
     url(../assets/sky-valley.webp) left top / max(100vw,126vh) 64% no-repeat, #0e1d4a;
 }
 .finish .finish-paper { position:absolute; width:auto; max-width:none; margin:0; height:auto; align-self:stretch; inset:10% 55% 44% 1%; pointer-events:none }
@@ -166,7 +166,7 @@
   .menu-layer .menu-screen.finish {
     --u:min(var(--fw) / 59,var(--fh) / 105);
     background:linear-gradient(180deg,#0d1b56a8,transparent 15%,#0c1e54 28%,#080e2c 95%),
-      var(--scene,none) center 2% / 100% 25% no-repeat,url(../assets/sky-valley.webp) left top / 100% 30% no-repeat,#0e1d4a;
+      var(--scene-text,none) center 2% / 100% 25% no-repeat, var(--scene,none) center 2% / 100% 25% no-repeat,url(../assets/sky-valley.webp) left top / 100% 30% no-repeat,#0e1d4a;
   }
   .finish .panel.results.finish-grid { width:min(94%,calc(var(--u) * 69)); height:min(95%,calc(var(--u) * 128)); grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,34fr) minmax(0,66fr) auto }
   .finish .finish-paper { inset:6% 4% auto; height:17% }

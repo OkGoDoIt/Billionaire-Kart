@@ -89,6 +89,8 @@ main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
   #guide #instructions .tv-shot { max-width: 264px; }
   #guide #instructions ol:has(.tv-shot) { min-height: 300px; }
   #guide #instructions li { padding: 9px 0; }
+  #guide #instructions li:has(.tvLaunch, .tvPlatforms) { align-items: flex-start; }
+  #guide #instructions .tvLine:has(.tvLaunch, .tvPlatforms) { padding-top: 3px; }
   /* With a screenshot alongside, wrap the choices inside one step, never the steps. */
   #instructions ol:has(.tv-shot) .tvLine > div:has(.tvPlatforms) { width: 100%; }
   @container guide (max-width: 1020px) {

@@ -26,6 +26,9 @@
 <body>
 <div data-language-picker class="pad-language"></div>
 <div class="pad plain"><div class="logo"><div class="logo-top">BILLIONAIRE</div><div class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></div></div><h1 class="pad-out">Connecting…</h1></div>
-<script type="module" src="src/pad/main.js"></script>
+<script type="module">
+const entry = window.webkit?.messageHandlers?.tvPad ? 'src/pad/tv.js' : 'src/pad/main.js';
+await import(new URL(entry, document.baseURI));
+</script>
 </body>
 </html>

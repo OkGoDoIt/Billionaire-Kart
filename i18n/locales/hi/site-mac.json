@@ -1,9 +1,9 @@
 {
-  "Already have TestFlight? Skip to step 2. Otherwise, open Apple’s {b1}TestFlight{end1} in the Mac App Store. Click {b2}Get{end2}, then {b3}Install{end3}.": "TestFlight पहले से है? सीधे चरण 2 पर जाएँ। नहीं तो Mac App Store में Apple का {b1}TestFlight{end1} खोलें। {b2}पाएँ{end2} पर क्लिक करें, फिर {b3}इंस्टॉल करें{end3} पर।",
+  "Already have TestFlight? Skip to step 2. Otherwise, open Apple’s {b1}TestFlight{end1} in the Mac App Store. Click {b2}Get{end2}, then {b3}Install{end3}.": "TestFlight पहले से है? सीधे चरण 2 पर जाएँ। नहीं तो Mac App Store में Apple का {b1}TestFlight{end1} खोलें। {b2}डाउनलोड{end2} पर क्लिक करें, फिर {b3}इंस्टॉल करें{end3} पर।",
   "Already playing the native Mac app?": "पहले से Mac वाले ऐप में खेल रहे हैं?",
   "Billionaire Kart for Mac": "Mac के लिए Billionaire Kart",
   "Choose {b1}Billionaire Kart → Check for Updates…{end1} from the menu bar. Finish your race before restarting.": "मेन्यू बार से {b1}Billionaire Kart → अपडेट देखें…{end1} चुनें। दोबारा शुरू करने से पहले अपनी रेस पूरी कर लें।",
-  "Click {b1}Get{end1}, then {b2}Install{end2}. Confirm the download in the App Store if asked. Click {b3}Open{end3} to race.": "{b1}पाएँ{end1}, फिर {b2}इंस्टॉल करें{end2} पर क्लिक करें। अगर पूछा जाए तो App Store में डाउनलोड की पुष्टि करें। रेस के लिए {b3}खोलें{end3} पर क्लिक करें।",
+  "Click {b1}Get{end1}, then {b2}Install{end2}. Confirm the download in the App Store if asked. Click {b3}Open{end3} to race.": "{b1}डाउनलोड{end1}, फिर {b2}इंस्टॉल करें{end2} पर क्लिक करें। अगर पूछा जाए तो App Store में डाउनलोड की पुष्टि करें। रेस के लिए {b3}खोलें{end3} पर क्लिक करें।",
   "Close installation instructions": "इंस्टॉल करने के निर्देश बंद करें",
   "Download DMG": "DMG डाउनलोड करें",
   "Download for Mac": "Mac के लिए डाउनलोड करें",

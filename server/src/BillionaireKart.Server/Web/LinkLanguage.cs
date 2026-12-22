@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BillionaireKart.Server.Data;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace BillionaireKart.Server.Web;
@@ -15,6 +16,20 @@ internal sealed partial class LinkLanguage(string tag, Dictionary<string, string
         return field == null ? text : text.Replace("{" + field + "}", value, StringComparison.Ordinal);
     }
 
+    // Match src/i18n/handles.js for generated names. Never parse a typed
+    // private-room name, even when it happens to match a preset.
+    public string Handle(int id, int number)
+    {
+        var title = Handles.Title(id) ?? "Racer";
+        if (id < Handles.TitleCount)
+            title = words.GetValueOrDefault("@title " + title, title);
+        else if (title.Split(' ', 2) is [var first, var last])
+            title = Text("{first} {last}")
+                .Replace("{first}", words.GetValueOrDefault("@first " + first, first))
+                .Replace("{last}", words.GetValueOrDefault("@last " + last, last));
+        return $"{title} #{number}";
+    }
+
     static readonly LinkLanguage English = new("en", []);
     static readonly Dictionary<string, LinkLanguage> Locales = Load();
 
@@ -22,18 +37,25 @@ internal sealed partial class LinkLanguage(string tag, Dictionary<string, string
     {
         var locales = new Dictionary<string, LinkLanguage>(StringComparer.OrdinalIgnoreCase) { ["en"] = English };
         var assembly = typeof(LinkLanguage).Assembly;
-        foreach (var file in assembly.GetManifestResourceNames().Where(n => n.StartsWith("i18n/") && n.EndsWith("/links.json")))
+        var catalogs = assembly.GetManifestResourceNames().Where(n => n.StartsWith("i18n/"))
+            .GroupBy(file => file.Replace('\\', '/').Split('/')[1]);
+        foreach (var catalog in catalogs)
         {
-            using var stream = assembly.GetManifestResourceStream(file)!;
-            var id = file.Split('/')[1];
-            locales.Add(id, new LinkLanguage(id, JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!));
+            var entries = new Dictionary<string, string>();
+            foreach (var file in catalog)
+            {
+                using var stream = assembly.GetManifestResourceStream(file)!;
+                foreach (var (key, value) in JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!)
+                    entries.Add(key, value);
+            }
+            locales.Add(catalog.Key, new LinkLanguage(catalog.Key, entries));
         }
         return locales;
     }
 
     static LinkLanguage? Match(string? tag)
     {
-        if (string.IsNullOrEmpty(tag) || tag.Length > 64) return null;
+        if (string.IsNullOrEmpty(tag) || tag.Length > 100) return null;
         if (Locales.TryGetValue(tag, out var exact)) return exact;
         string[] parts = tag.ToLowerInvariant().Split('-');
         return parts[0] switch
@@ -82,19 +104,22 @@ internal sealed partial class LinkLanguage(string tag, Dictionary<string, string
         return true;
     }
 
-    // Never forward a sender's preview hint or browser headers.
-    public static string ForwardChoice(HttpRequest request, string destination)
+    static string? Choice(HttpRequest request, string key)
     {
-        if (request.Query["lang"] is not { Count: 1 } choice || choice[0] is not { Length: > 0 and <= 100 } value)
-            return destination;
+        if (request.Query[key] is not { Count: 1 } choice || choice[0] is not { Length: > 0 and <= 100 } value)
+            return null;
         var tag = value.Replace('_', '-');
-        if (tag != "auto" && !ValidChoice(tag)) return destination;
-        return QueryHelpers.AddQueryString(destination, "lang", tag);
+        return tag == "auto" || ValidChoice(tag) ? tag : null;
     }
+
+    // Never forward a sender's preview hint or browser headers.
+    public static string ForwardChoice(HttpRequest request, string destination) =>
+        Choice(request, "lang") is { } tag ? QueryHelpers.AddQueryString(destination, "lang", tag) : destination;
 
     public static LinkLanguage For(HttpRequest request)
     {
-        if (Match(request.Query["hl"].ToString()) is { } preview) return preview;
+        var preview = Match(Choice(request, "hl")) ?? Match(Choice(request, "lang"));
+        if (preview != null) return preview;
         var preferences = request.GetTypedHeaders().AcceptLanguage;
         if (preferences != null)
             foreach (var entry in preferences.Where(a => a.Quality != 0).OrderByDescending(a => a.Quality ?? 1))

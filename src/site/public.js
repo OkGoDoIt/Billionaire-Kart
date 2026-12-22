@@ -1,9 +1,18 @@
 // Start once per visitor page. Redirects, the protected privacy policy, and
 // the admin site don't use this entry point.
-import { startPage, languageButton, languageRows } from '../i18n/dom.js';
-import { t, locale, linkLanguage } from '../i18n/index.js';
+import { startPage, languageButton, languageIcon, languageRows } from '../i18n/dom.js';
+import { t, locale, languages, linkLanguage } from '../i18n/index.js';
 import { textCopy } from './copy.js';
 import { prepareCopy } from './localize.js';
+import { shareLanguage } from '../i18n/share-language.js';
+
+// A copied link can show a Spanish card to a Vietnamese reader. Start with
+// the normal keys, so the reader's choice also wins for titles and re-shares.
+for (const field of document.head.querySelectorAll('[data-share-source]')) {
+  if (field.localName === 'title') field.textContent = field.dataset.shareSource;
+  else field.content = field.dataset.shareSource;
+  delete field.dataset.shareSource;
+}
 
 const picker = document.querySelector('.foot nav') || document.querySelector('body > footer') || document.querySelector('.read > main');
 if (picker) picker.dataset.languagePicker = '';
@@ -16,6 +25,24 @@ await startPage(async () => {
   watchGuide(guide, preview && previewLink);
 });
 finish?.();
+if (document.documentElement.dataset.previews) shareLanguage(locale, preview);
+
+// The closed control names the language on the page. The native menu keeps
+// the reader's actual preference, including Automatic and unavailable packs.
+const select = picker?.closest('footer')?.querySelector('select.language-picker');
+if (select) {
+  const control = document.createElement('label');
+  control.className = 'footer-language';
+  control.translate = false;
+  control.innerHTML = languageIcon;
+  const name = document.createElement('span');
+  name.className = 'language-name';
+  name.dir = 'auto';
+  name.textContent = languages[locale];
+  select.setAttribute('aria-label', t('Language') + ' · ' + name.textContent);
+  select.replaceWith(control);
+  control.append(name, select);
+}
 
 // A preview on the landing page should carry through Play and the guides.
 // Never append it to a share URL, an external site, or a player's saved choice.

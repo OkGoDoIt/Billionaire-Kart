@@ -36,9 +36,7 @@ apple.push(...all(swift('Shared/GameCommand'), /"([A-Z][^"]*)"/g),
   ...all(swift('Mac/MainMenu'), /(?:menu|item|game)\((?:"\w+", )?"([A-Z][^"]+)"/g),
   ...all(swift('Shared/Intents'), /"([A-Z][^"]*)"/g).map(s => s.replaceAll('\\(\\.$track)', '{track}')),
   ...all(swift('Widgets/Widgets'), /(?:displayName|Label)\("([^"]+)"/g),
-  ...all(swift('Shared/AppShortcuts'), /shortTitle: "([^"]+)"/g),
-  ...all(swift('Shared/ExternalDisplay').split('static func backLabel(')[1].split('var backLabel:')[0], /"([A-Z][^"]*)"/g),
-  'Up', 'Down', 'Left', 'Right', '{amount}% left', '{amount}% right');
+  ...all(swift('Shared/AppShortcuts'), /shortTitle: "([^"]+)"/g));
 const settings = all(read('apps/apple/iOS/Settings.bundle/Root.plist'), /<key>(?:Title|FooterText)<\/key>\s*<string>([^<]+)<\/string>/g);
 const info = [...read('apps/apple/iOS/Info.plist').matchAll(/<key>(NS\w+UsageDescription|UIApplicationShortcutItemTitle)<\/key>\s*<string>([^<]+)<\/string>/g)]
   .map(([, id, value]) => [id === 'UIApplicationShortcutItemTitle' ? value : id, value]);

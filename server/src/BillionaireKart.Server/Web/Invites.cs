@@ -1,4 +1,3 @@
-using BillionaireKart.Server.Pages.Admin;
 using BillionaireKart.Server.Rooms;
 using BillionaireKart.Server.Settings;
 
@@ -40,8 +39,8 @@ public static class InviteApi
         bool picture = key.EndsWith(".jpg", StringComparison.Ordinal);
         if (RoomHandoff.NormalizeCode(picture ? key[..^4] : key) is not { } code)
             return picture ? Results.NotFound() : Results.Redirect(LinkLanguage.ForwardChoice(ctx.Request, "/"));
-        var invite = await FindAsync(rooms, code, RoomHandoff.Network(ctx.Connection.RemoteIpAddress));
         var language = LinkLanguage.For(ctx.Request);
+        var invite = await FindAsync(rooms, code, RoomHandoff.Network(ctx.Connection.RemoteIpAddress), language);
         ctx.Response.Headers.Vary = "Accept-Language";
         if (picture)
         {
@@ -81,7 +80,7 @@ public static class InviteApi
     }
 
     /// <summary>Only a friends' room identifies its host. A public link is useful while somebody is still there.</summary>
-    static async Task<Invite?> FindAsync(RoomManager rooms, string code, string network)
+    static async Task<Invite?> FindAsync(RoomManager rooms, string code, string network, LinkLanguage language)
     {
         Invite? found = null;
         if (rooms.Rooms.TryGetValue(code, out var room) && Misses.TryCount(network, MissesAllowed, count: false))
@@ -89,7 +88,7 @@ public static class InviteApi
             {
                 if (r.Closed) return Task.CompletedTask;
                 if (r.IsPublic) { if (r.Members.Count > 0) found = new(true); }
-                else if (r.Host is { } h && r.Find(h) is { } host) found = new(false, host.Name ?? Fmt.Handle(host.Player.HandleTitle, host.Player.HandleNumber), host.Racer);
+                else if (r.Host is { } h && r.Find(h) is { } host) found = new(false, host.Name ?? language.Handle(host.Player.HandleTitle, host.Player.HandleNumber), host.Racer);
                 else found = new(false);   // spectators can still invite friends to take the first seat
                 return Task.CompletedTask;
             });

@@ -3013,6 +3013,12 @@
   "If Ubuntu can’t start the folder, choose {b1}All install options → Debian-based Linux{end1}.": [
     "download/linux/index.html"
   ],
+  "If both screens still match, open {b1}Options{end1} → {b2}Play on TV{end2}.": [
+    "download/tv/guide.js"
+  ],
+  "If both screens still match, open {b1}Options{end1} → {b2}Play on TV{end2}. Under {b3}TV connected{end3}, choose your device as the controller.": [
+    "support/index.html"
+  ],
   "If it’s hidden, tap {b1}Advanced{end1} first.": [
     "download/android/guide.js"
   ],
@@ -3044,9 +3050,6 @@
     "download/android/index.html"
   ],
   "If your friend started solo, you can see their lap and choose {b1}Change racer{end1} while you wait. They can pause, open {b2}Players{end2}, and choose {b3}Continue{end3} to restart with everyone or have you join the next race.": [
-    "support/index.html"
-  ],
-  "If your iPhone or iPad shows only controls, tap {b1}Play here{end1} to bring the game back. The TV may still mirror your screen.": [
     "support/index.html"
   ],
   "If {b1}Auto Blocker{end1} is on, switch it off for this install.": [
@@ -3102,9 +3105,6 @@
     "download/mac/index.html"
   ],
   "In {b1}Google Home → Devices{end1}, press and hold your TV’s tile.": [
-    "download/tv/guide.js"
-  ],
-  "In {b1}Options{end1}, tap {b2}Play on TV{end2} under {b3}Display{end3}.": [
     "download/tv/guide.js"
   ],
   "In {b1}Players{end1}, choose {b2}Change screen{end2}. Pick the display you want, or choose {b3}This device{end3} to bring the race back to your phone. Joining by link or four-letter code starts you on your own screen.": [
@@ -4148,9 +4148,6 @@
   "Once two people are racing, go to {b1}Engine class{end1} and pick {b2}Off{end2} under {b3}AI racers{end3}. If you don’t see it, check that your friend’s racing, too. Spectators don’t count!": [
     "support/index.html"
   ],
-  "Once your TV is connected, open {b1}Options{end1} in the iPhone or iPad app. Choose {b2}Play on TV{end2}, then choose the option to use your phone or tablet as the controller. Keep the game open while you drive.": [
-    "support/index.html"
-  ],
   "Once you’ve turned past the station, the deep straight gives you space for a boost. Get your kart lined up before you fire it.": [
     "tracks/boring-tunnel/index.html",
     "tracks/pit-wall.txt"
@@ -4700,6 +4697,9 @@
   ],
   "Playing in a browser? These steps work there, too. {a1}See Apple’s pictures of the controls{end1}.": [
     "support/index.html"
+  ],
+  "Playing on TV": [
+    "src/pad/page.js"
   ],
   "Plaza · Take the right lane": [
     "tracks/apple-park/index.html",
@@ -5274,8 +5274,9 @@
   "Return to reception for your third badge scan. You may now go home and start your work.": [
     "tracks/wework-memorial/index.html"
   ],
-  "Return to the game and turn your device sideways. You’ll see the same race on both screens. Drive as usual!": [
-    "support/index.html"
+  "Return to the app. The game moves to your TV automatically, and your device becomes the controller.": [
+    "support/index.html",
+    "download/tv/guide.js"
   ],
   "Return to the game.": [
     "download/tv/guide.js"
@@ -5612,6 +5613,9 @@
   "Select {b1}Install{end1} in the address bar. If it’s missing, choose {b2}⋮ → Cast, save, and share → Install page as app…{end2}.": [
     "download/steam/index.html"
   ],
+  "Select {b1}Install{end1}.": [
+    "download/windows/index.html"
+  ],
   "Sell before the drop": [
     "tracks/crypto-cove/index.html",
     "tracks/pit-wall.txt"
@@ -5818,6 +5822,9 @@
   ],
   "Ski map": [
     "tracks/davos/index.html"
+  ],
+  "Skip": [
+    "src/pad/page.js"
   ],
   "Skip the dig": [
     "tracks/boring-tunnel/index.html",
@@ -6269,6 +6276,10 @@
   ],
   "Tap {b1}Petal Search{end1}.": [
     "download/android/guide.js"
+  ],
+  "Tap {b1}Play here{end1} to show the same picture on both screens until you disconnect.": [
+    "support/index.html",
+    "download/tv/guide.js"
   ],
   "Tap {b1}Privacy{end1}.": [
     "download/android/guide.js"
@@ -7026,9 +7037,6 @@
   ],
   "Use your phone as a controller →": [
     "home.html"
-  ],
-  "Use your usual controls.": [
-    "download/tv/guide.js"
   ],
   "VE": [
     "tracks/wework-memorial/index.html"
@@ -7896,7 +7904,7 @@
   "{b1}To stop{end1} · Hold the TV tile in Google Home → Stop mirroring.": [
     "download/tv/guide.js"
   ],
-  "{b1}To stop{end1} · Tap Play here to bring the race back. Stop mirroring or unplug the cable to disconnect.": [
+  "{b1}To stop{end1} · Stop mirroring or unplug the cable.": [
     "download/tv/guide.js"
   ],
   "{b1}To stop{end1} · Unplug the cable.": [

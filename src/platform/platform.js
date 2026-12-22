@@ -264,6 +264,7 @@ if (shell) {
   });
   onEvent('display.changed', d => {
     external = d.external && typeof d.external === 'object' ? d.external : null;
+    if (!external || (displayUsing === 'external' && d.using !== 'external')) preferGamepad = false;
     displayUsing = external && d.using === 'external' ? 'external' : 'device';
   });
   onEvent('window.changed', d => { if (d.mode === 'windowed' || d.mode === 'fullscreen') windowMode = d.mode; });

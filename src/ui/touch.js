@@ -233,6 +233,7 @@ export class TouchControls {
   }
 
   steer(v) {
+    this.axis = v; // The local TV controller forwards the position before the game applies the curve.
     const a = Math.abs(v);
     this.raw = this.handling === 'classic' || this.handling === 'instant'
       ? (a < 0.06 ? 0 : Math.sign(v) * Math.pow((a - 0.06) / 0.94, 1.15))

@@ -49,6 +49,7 @@ const SHELL = [
   'src/i18n/bridge.js',
   'src/i18n/handles.js',
   'src/i18n/index.js',
+  'src/i18n/share-language.js',
   'src/i18n/thumbnails.js',
   'src/i18n/dom.js',
   'src/main.js',

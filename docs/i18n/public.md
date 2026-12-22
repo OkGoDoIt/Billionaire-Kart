@@ -28,6 +28,8 @@ The initial `tools/i18n/site-*.json` batches preserve page order for authoring. 
 
 ## Installation instructions
 
+Use the [device control references](controls/README.md) for the actual localized names shown by Windows, Android, Apple, Chrome, and Edge. Keep browser and device variants separate when the same English button has different translations.
+
 Run `node tools/i18n/download-guides.mjs` for a list of instructions and their sources. The public inventory includes these messages. The extractor also runs the Android permission menus for each phone family and Android version, both Mac store paths, the TV setup wizard with and without platform installers, and the authored Windows illustrations. A real installer, device, or live store listing is unnecessary.
 
 Keep each step in one sentence with paired links, emphasis, and buttons. Move a pair together, keeping both markers. Keep the two adjacent browser alternatives `{browser1}{browser2}` together. A standalone slot such as `{code1}`, `{device1}`, or `{filename1}` represents an existing element. Never translate a shell command or a file name. Android screenshot matching and the permission routes rely on the original menu values. Match the local OS labels in translated text. Preserve warnings, alternative actions, and the steps for restoring security settings.
@@ -55,6 +57,13 @@ After publishing into the local folder, run `BK_I18N_SHOTS=/tmp/kart-install nod
 The desktop check compares both phone QR codes with the direct installer guide URLs. A copied link uses the sender’s localized preview, then opens the guide in the recipient’s language. Keep any query and fragment through that redirect. The check also verifies that Google and Apple support links retain their article, device, and section when switching languages. Keep the original address if the provider lacks that article in a language.
 
 ## Shipping localized previews and downloads
+
+The person sharing a page chooses the preview language. The person opening it chooses the reading language. Keep the two inputs separate.
+
+- Use `?hl=vi` to share the Vietnamese artwork and text. A recipient with Spanish selected opens the page in Spanish. A fresh share from there uses Spanish. The game, controller, app links, and unit selector must never use `hl` to select a pack. For a link intended to launch in Vietnamese, use `?lang=vi`. That choice lasts for the visit and leaves the saved language alone.
+- Public guide and quiz buttons use a translated sibling such as `/quiz/thiel/vi.html`. The crawler reads the translated document. The browser returns to the interactive page with the reader's preferences. Use `/t/<course>/?hl=vi` for a race and the guide address for a guide. Preserve any room ID, result ID, and invitation code. Keep controller pairing codes in the fragment. Never replace a user-entered racer name with a translated one.
+- [share-pages.mjs](../../tools/i18n/share-pages.mjs) publishes the first HTTP response, including movie and poster references, without relying on script execution in Messages. Hosted game and controller entries reuse the landing card. The signed and offline shells stay separate. Room and result previews come from the server, including the sender's generated name. Keep the server's embedded resources and CI deploy inputs in sync.
+- When adding a language, update the safe list in [nginx](../../ops/nginx/billionaire-kart.conf), test regional aliases and an unknown tag, and check `node tools/i18n/published-check.mjs <site>` and `node tools/i18n/published-check.mjs --live`. Inspect the unmodified HTTP response and then share again from a browser with a different saved language. A messaging app may retain its own cached copy.
 
 Both deployment paths run `node tools/i18n/publish.mjs <site>` on the built website before uploading it. It uses Playwright Chromium and local fonts for each script. Pass `vi,es` as the last argument for a focused development build. Start with a fresh output folder from `node tools/build-site.mjs <site>`. Keep the site artifacts out of native bundles.
 

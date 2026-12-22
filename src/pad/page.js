@@ -34,11 +34,12 @@ const PITCHES = [
     name, onName(name): what this player is called, and the way to keep it. onCode(code): another screen was joined.
     onEnd(): a place was given up. home(): the way back to the game this runs inside, if it does.
     names: that game's own words and art, { racer(id), item(id), rolls }, used in place of the screen's.
+    local: the input adapter for a game on this device with an external display.
     input, haptics: that game's. Returns { phone, join(code), ended(), back(), close() }. */
-export function showPad({ el, code = null, deadline, gasLeft = false, handling, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
+export function showPad({ el, local = null, code = null, deadline, gasLeft = false, handling, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
 let view = '', roster = null, ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
 let pitch = Math.floor(Math.random() * PITCHES.length), nextLine;
-const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, gasLeft, handling, name });
+const phone = window.BKPad = local || new PadPhone({ onChange: draw, input, haptics, gasLeft, handling, name });
 // The screen may be newer than a bundled controller. Keep a new racer selectable by ID,
 // without borrowing its name from a different edition or requesting art the app lacks.
 const racerOf = id => {
@@ -63,7 +64,7 @@ const card = () => {
 };
 /** The race screen's item slot (src/ui/hud.js), here by the thumb that uses it. update() fills it. */
 const slot = () => { const i = h('img'); i.alt = ''; return h('div', 'pad-item empty', i); };
-const pad = (cls, ...kids) => { const r = me(), e = h('div', 'pad ' + cls, ...kids); e.style.setProperty('--pc', COLORS[r.p - 1]); e.style.setProperty('--rc', r.color); return e; };
+const pad = (cls, ...kids) => { const r = me(), e = h('div', 'pad ' + cls + (local ? ' local' : ''), ...kids); e.style.setProperty('--pc', COLORS[r.p - 1]); e.style.setProperty('--rc', r.color); return e; };
 const rank = n => { const e = h('b', 'pad-rank pad-out', String(n), locale === 'en' && h('span', '', ordinalSuffix(n).toUpperCase())); e.dataset.r = n; return e; };
 
 /* ---------- views ---------- */
@@ -120,6 +121,13 @@ function waiting(g) {
   note.translate = false; // A player's typed name might itself be a word in the dictionary.
   return note;
 }
+const tvPanel = race => {
+  const action = race ? t('Pause') : t('Back');
+  return h('header', 'pad-tv',
+    named(h('button', 'btn pad-disconnect', t('Play here')), t('Play here'), () => phone.press('mirror')),
+    h('strong', 'pad-out', t('Playing on TV')),
+    named(h('button', 'btn ' + (race ? 'pad-pause' : 'pad-back'), action), action, () => phone.press(race ? 'pause' : 'back')));
+};
 const VIEWS = {
   connecting: () => {
     const lines = PITCHES[pitch];
@@ -152,10 +160,15 @@ const VIEWS = {
   },
   paused: () => beside(out('Paused'), btn('Resume', () => phone.say({ resume: 1 }), 'go'), btn('Leave race', askLeave, 'danger')),
   leave: () => beside(out('Leave the race?'), btn('Leave', () => { leaving = false; phone.leave(); }, 'danger'), btn('Cancel', () => { leaving = false; draw(); })),
-  nav: () => pad('nav', card(), back(() => phone.press('back')), named(h('button', 'pad-disconnect', 'Leave'), 'Leave', askLeave),
+  nav: () => pad('nav', card(), local ? tvPanel(false) : [back(() => phone.press('back')), named(h('button', 'pad-disconnect', 'Leave'), 'Leave', askLeave)],
     h('div', 'pad-keys', ['up', 'left', 'right', 'down'].map(k => { const b = named(h('button', '', svg(CHEVRON[k])), k[0].toUpperCase() + k.slice(1), () => {}); b.dataset.k = k; hold(b, k); return b; })),
     (() => { const b = h('button', 'pad-ok', h('b', 'pad-out', 'OK')); b.onclick = () => { phone.haptics.tap(8); phone.press('confirm'); }; return b; })()),
-  road: () => { const e = pad('road', card(), slot(), named(h('button', 'pad-pause', 'II'), 'Pause', () => phone.press('pause'))); phone.drive(e); e.querySelector('.tc-up')?.setAttribute('data-flick', t('FLICK UP')); return e; },
+  road: () => {
+    const e = pad('road', card(), slot(), local ? tvPanel(true) : named(h('button', 'pad-pause', 'II'), 'Pause', () => phone.press('pause')));
+    phone.drive(e);
+    e.querySelector('.tc-up')?.setAttribute('data-flick', t('FLICK UP'));
+    return e;
+  },
 };
 /** An arrow goes once when pressed, and again and again while held, as a controller's does (Input._padMenus). */
 function hold(b, name) {
@@ -226,6 +239,14 @@ function update() {
   }
   if (!el.classList.contains('road')) return;
   // the place, where the Join screen's card says what this player holds
+  if (local) {
+    const pause = el.querySelector('.pad-pause'), intro = g.phase === 'intro';
+    if (intro !== pause.classList.contains('skip')) {
+      pause.classList.toggle('skip', intro);
+      pause.textContent = intro ? t('Skip') : t('Pause');
+      pause.setAttribute('aria-label', intro ? t('Skip') : t('Pause'));
+    }
+  }
   const at = el.querySelector('.pad-card').children[1];
   if (g.rank && !g.frozen && g.phase === 'race' && at.dataset.r !== String(g.rank)) at.replaceWith(rank(g.rank));
   const box = el.querySelector('.pad-item'), img = box.firstChild, key = g.count ? 'c' + g.count : g.item ? g.item + ':' + (g.uses || '') : g.roll ? 'roll' : '';
@@ -253,6 +274,12 @@ function update() {
 }
 let rolling = 0, at0 = 0;
 const art = name => picture(`assets/items/${name}.webp`);
+// A paired host can have a newer catalog. Use the same local art for both
+// gestures as for the item slot, including when the two editions differ.
+phone.itemIcon = id => {
+  const img = names ? names.item(id)?.img : phone.state.game.img;
+  return img ? art(img) : picture('assets/icons/icon-48.png');
+};
 
 /* ---------- start ---------- */
 const root = document.documentElement.style, size = () => { root.setProperty('--r', thumbTravel() + 'px'); phone.controls?.rest(); if (view) draw(); };
@@ -269,7 +296,8 @@ function backOut() {
   else if (g.nav) return phone.press('back');
   leaving = true; draw();
 }
-if (code) go(code, deadline); else { phone.state.why = 'code'; draw(); }
+if (local) local.draw = draw;
+else if (code) go(code, deadline); else { phone.state.why = 'code'; draw(); }
 return {
   refreshName() {
     if (P.communicationRestricted) { naming = false; phone.rename(''); }

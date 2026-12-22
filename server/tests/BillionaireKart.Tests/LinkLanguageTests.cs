@@ -52,6 +52,27 @@ public sealed class LinkLanguageTests
         Assert.Equal("/play", LinkLanguage.ForwardChoice(request, "/play"));
     }
 
+    [Theory]
+    [InlineData("?hl=es-419&lang=vi", "es", "&lang=vi")]
+    [InlineData("?hl=en&lang=vi", "en", "&lang=vi")]
+    [InlineData("?lang=vi_VN", "vi", "&lang=vi-VN")]
+    [InlineData("?lang=es-US-u-ms-metric", "es", "&lang=es-US-u-ms-metric")]
+    [InlineData("?hl=zh_Hant_HK", "zh-Hant", "")]
+    [InlineData("?hl=es&hl=en&lang=vi", "vi", "&lang=vi")]
+    [InlineData("?hl=es-%2Fbad&lang=vi", "vi", "&lang=vi")]
+    [InlineData("?hl=nl&lang=pt-PT", "pt-BR", "&lang=pt-PT")]
+    [InlineData("?lang=vi&lang=es", "fr", "")]
+    [InlineData("?hl=vi-u-ms-invalid&lang=es-x-bad", "fr", "")]
+    [InlineData("?lang=auto", "fr", "&lang=auto")]
+    public void PreviewPrefersValidHintThenExplicitLanguageThenHeaders(string query, string preview, string game)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Headers.AcceptLanguage = "de;q=0, en;q=0.2, fr-CA;q=0.9";
+        request.QueryString = new QueryString(query);
+        Assert.Equal(preview, LinkLanguage.For(request).Tag);
+        Assert.Equal("/play?room=BCDF" + game, LinkLanguage.ForwardChoice(request, "/play?room=BCDF"));
+    }
+
     [Fact]
     public void PreviewLanguageDoesNotChangeTheRecipientsRaceOrAllowMarkup()
     {
@@ -60,6 +81,7 @@ public sealed class LinkLanguageTests
         Assert.Equal("zh-Hant", LinkLanguage.For(ctx.Request).Tag);
         ctx.Request.QueryString = new QueryString("?hl=es-419");
         var language = LinkLanguage.For(ctx.Request);
+        Assert.Equal("Líder de opinión #7", language.Handle(0, 7));
         var title = language.Text("{name} wants to race you", "name", "<b>A</b>");
         Assert.Equal("<b>A</b> te reta a una carrera", title);
         var html = new LinkPage

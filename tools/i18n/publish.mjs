@@ -7,6 +7,7 @@ import { takeSlot } from '../slot.mjs';
 import { chromium } from 'playwright';
 import { serve } from './serve.mjs';
 import { staticBody } from './static-body.mjs';
+import { sharePages } from './share-pages.mjs';
 import { poster } from '../course-posters.mjs';
 import { availableGuides } from '../home-downloads.mjs';
 import { TRACKS } from '../../src/content/tracks.js';
@@ -245,6 +246,7 @@ try {
     await write(path ? path+'index.html' : 'home.html',path.startsWith('t/') ? html :
       html.replace('</body>','<noscript><nav>'+links+'</nav></noscript>\n</body>'));
   }
+  await sharePages(root, paths, tags);
 } finally { await browser.close(); server.close(); }
 
 async function fitPoster(course) {

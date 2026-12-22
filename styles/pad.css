@@ -30,8 +30,7 @@
 .pad-rank[data-r="1"] { color: var(--gold); } .pad-rank[data-r="2"] { color: #e6edf7; } .pad-rank[data-r="3"] { color: #ffbf80; }
 @media (orientation: portrait) { .pad-card { --w: calc(var(--p) * 226); left: 50%; bottom: auto; height: calc(var(--k) * 39.5); } }
 
-/* Keep the item above the thumbs. On small phones its text can extend over the portrait while held. */
-.pad.road { --p: min((100vw - var(--safe-l) - var(--safe-r)) / 700, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 390); }
+/* Keep item details above the steering thumb. */
 .pad-item { --s: calc(var(--p) * 80); --x: calc(var(--p) * 112 + var(--safe-l)); position: absolute; z-index: 1; left: calc(var(--x) - var(--s) / 2); top: calc(var(--p) * 14 + var(--safe-t)); width: var(--s); height: var(--s); border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #3a4170 0%, #171a36 55%, #0b0d20 100%); box-shadow: 0 0 0 calc(var(--s) * 0.041) #0b0d20, 0 0 0 calc(var(--s) * 0.085) var(--gold), 0 calc(var(--s) * 0.1) 0 calc(var(--s) * 0.06) rgba(0,0,0,0.28); }
 /* empty: the place an item will land, in the player's own color, and quiet */
 .pad-item.empty { background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--pc) 48%, #12142b), color-mix(in srgb, var(--pc) 66%, #12142b)); box-shadow: inset 0 calc(var(--s) * 0.07) calc(var(--s) * 0.08) rgba(0,0,0,0.35), 0 0 0 calc(var(--s) * 0.03) rgba(255,255,255,0.45); }
@@ -50,17 +49,15 @@
 @keyframes pad-pop { from { transform: scale(0.55); } to { transform: none; } }
 @keyframes pad-pulse { from { transform: none; } to { transform: scale(1.06); } }
 @media (orientation: portrait) {
-  .pad.road { --p: min(100vw / 390, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 806); }
-  .pad.road .pad-card { --w: calc(var(--p) * 181); }
   .pad-item { --s: calc(var(--p) * 126); --x: calc(var(--r) + var(--p) * 41); top: auto; bottom: calc(var(--safe-b) + var(--p) * 270); }
   .pad-info { --offset: calc(var(--r) + var(--p) * 125); left: var(--offset); top: auto; bottom: calc(var(--safe-b) + var(--p) * 333); width: min(100% - var(--offset) - 10px, max(200px, var(--p) * 220)); text-align: left; text-wrap: pretty; padding: calc(var(--p) * 10); }
-  .pad .pad-effect { font-size: max(14px, var(--p) * 16); }
+  .pad.road .pad-effect { font-size: max(11px, var(--p) * 16); }
 }
 @media (prefers-reduced-motion: reduce) { .pad-item.pop, .pad-item.golden, .pad-item.rolling::before { animation: none; } }
 
 /* ---- the driving controls: touch.js as it is, dressed for a screen with nothing behind it ---- */
 /* --r is the thumb's travel, thumbTravel() in src/ui/touch.js: src/pad/page.js sets it, and the track is drawn to match */
-.pad .tc { --b: calc(var(--p) * 8); z-index: auto; } .pad .tc-pause, .pad .tc-tap img, .pad .tc-up img { display: none; }
+.pad .tc { --b: calc(var(--p) * 8); z-index: auto; } .pad .tc-pause { display: none; }
 .pad .tc-zone { z-index: 2; }
 /* Leave a gutter even when both thumbs land near the middle. Only the artwork is constrained. */
 .pad .tc-zone.on :is(.tc-stick, .tc-pedal) { left: clamp(var(--clear), var(--thumb-x, var(--home-x)), 100% - var(--clear)); }
@@ -76,13 +73,29 @@
 .pad .tc-zone.on .tc-foot, .pad-ok:active { box-shadow: 0 calc(var(--p) * 2) 0 #0b7a55, 0 calc(var(--p) * 2) 0 calc(var(--p) * 5) var(--ink), inset 0 0 calc(var(--p) * 16) rgba(255,255,255,0.6); filter: none; } .pad .tc-zone.on .tc-foot { margin-top: calc(var(--p) * 2); }
 .pad .tc-pedal.braking .tc-foot { background: radial-gradient(ellipse 52% 24% at 50% 16%, rgba(255,255,255,0.7), rgba(255,255,255,0) 100%), linear-gradient(180deg, #ffb0be, #ff5d7c 60%, #d8355a); } .pad .tc-pedal.braking .tc-foot span { font-size: calc(var(--p) * 32); }
 .pad .tc-down { top: calc(var(--p) * 106); color: #fff; font-size: max(11px, var(--p) * 16); }
-/* with an item in hand, the two ways to use it, each by the thumb that does it */
-.pad .tc-tap, .pad .tc-up { transform: translate(-50%, -50%); border: calc(var(--p) * 4) solid var(--ink); border-radius: 2em; background: linear-gradient(180deg, #ffe680, #ffd23c); color: var(--ink); font: normal calc(var(--p) * 24)/1 var(--display); padding: 0.34em 0.8em 0.2em; width: auto; height: auto; white-space: nowrap; letter-spacing: 0.03em; box-shadow: 0 calc(var(--p) * 4) 0 rgba(0,0,0,0.35); opacity: 0; }
-.pad .tc-tap { position: fixed; left: calc(var(--p) * 112 + var(--safe-l)); top: calc(var(--p) * 89 + var(--safe-t)); font-size: calc(var(--p) * 18); padding: 0.28em 0.7em 0.14em; } .pad .tc-up { top: calc(var(--p) * -112); } .pad .tc-up::after { content: none; } .pad .tc-up::before { content: attr(data-flick); } .pad .tc-up { z-index: 1; } .pad .tc-tap b { font: inherit; color: inherit; padding: 0; letter-spacing: inherit; } .pad .has-item .tc-tap, .pad .has-item .tc-up { opacity: 1 !important; transform: translate(-50%, -50%); }
+/* Use the game's own item button, just below the track. Keep the same item
+   visible over the pedal even before the player puts a thumb down. */
+.pad .tc-use {
+  --inset: calc(var(--safe-edge) + var(--r) + var(--p) * 50);
+  top: auto; bottom: calc(var(--safe-b) + var(--p) * 5);
+  width: max(90px, var(--p) * 120); height: max(48px, var(--p) * 56);
+}
+.pad .tc-use .tc-tap { width: max-content; }
+.pad .tc-up {
+  top: calc(var(--p) * -112); display: flex; align-items: center; gap: calc(var(--p) * 5);
+  width: max-content; max-width: calc(var(--p) * 170); height: auto;
+  padding: calc(var(--p) * 3) calc(var(--p) * 10) calc(var(--p) * 3) calc(var(--p) * 4);
+  background: #0b0d20ed; border-radius: 2em; color: var(--gold);
+  font: normal calc(var(--p) * 18)/1 var(--display); text-wrap: balance;
+}
+.pad .tc-up img { width: calc(var(--p) * 36); height: calc(var(--p) * 36); flex: none; }
+.pad .tc-up::after { content: attr(data-flick); position: static; transform: none; font-size: inherit; padding-top: .13em; }
+.pad .tc.has-item .tc-up { opacity: 1; }
 @media (orientation: portrait) {
   .pad .tc-zone { top: auto; height: calc(var(--p) * 420 + var(--safe-b)); --min-y: calc(var(--p) * 230); }
+  .pad .has-item .tc-pedal { --min-y: calc(var(--p) * 286); }
   .pad .tc-stick { --inset: calc(var(--r) + var(--p) * 41); } .pad .tc-stick::before { left: calc(var(--r) * -1 - var(--p) * 32); width: calc(var(--r) * 2 + var(--p) * 64); } .pad .tc-stick::after { left: calc(var(--r) * -1 - var(--p) * 20); width: calc(var(--r) * 2 + var(--p) * 40); } .pad .tc-knob { width: calc(var(--p) * 78); height: calc(var(--p) * 78); }
-  .pad .tc-tap { left: calc(var(--r) + var(--p) * 41); top: auto; bottom: calc(var(--safe-b) + var(--p) * 234); }
+  .pad .tc-use { --inset: calc(var(--safe-edge) + var(--r) + var(--p) * 41); }
   .pad .tc-stick { --clear: calc(var(--r) + var(--p) * 39); }
   .pad .tc-pedal::before { width: calc(var(--p) * 144); height: calc(var(--p) * 144); left: calc(var(--p) * -72); top: calc(var(--p) * -67); }
   .pad .tc-foot { width: calc(var(--p) * 124); height: calc(var(--p) * 124); }
@@ -96,21 +109,9 @@
 .pad.road.gas-left { --item-x: calc(100% - var(--p) * 112 - var(--safe-r)); }
 .pad.road.gas-left .pad-pause { right: auto; left: calc(var(--p) * 12 + var(--safe-l)); }
 .pad.road.gas-left .pad-item { --x: var(--item-x); }
-.pad.road.gas-left .tc-tap { left: var(--item-x); }
 .pad.road.gas-left .pad-info { left: auto; right: calc(var(--safe-r) + var(--p) * 4); }
 @media (orientation: landscape) {
   .pad .has-item .tc-stick { --min-y: calc(var(--safe-t) + var(--p) * 278); }
-  /* On a squarer screen the steering track grows with thumb travel. Center the card in
-     the gap between the track (2r + 87p) and the pedal (177p), leaving 17p either side. */
-  .pad.road .pad-card {
-    --mid: calc((100vw + var(--safe-l) - var(--safe-r)) / 2);
-    --shift: max(var(--p) * 14, var(--r) - var(--p) * 45);
-    --w: min(var(--p) * 236, 100vw - var(--safe-l) - var(--safe-r) - var(--r) * 2 - var(--p) * 298);
-    max-height: calc(var(--w) * 2.1);
-    margin-block: auto;
-    left: calc(var(--mid) + var(--shift));
-  }
-  .pad.road.gas-left .pad-card { left: calc(var(--mid) - var(--shift)); }
 }
 @media (orientation: portrait) {
   .pad.road.gas-left { --item-x: calc(100% - var(--r) - var(--p) * 41); }
@@ -194,3 +195,109 @@
 .pad:lang(vi) .pad-said { padding-top: .48em; }
 .pad:not(:lang(en)) .btn.go.long { white-space: normal; text-wrap: balance; }
 .pad-keys, .pad-code:not(.pad-called) { direction: ltr; }
+
+/* The hint is anchored to a zero-width pedal. Give translated text a line of its own. */
+.pad:not(:lang(en)) .tc-up { font-size: calc(var(--p) * 14); text-align: center; }
+.pad:not(:lang(en)) .tc-foot span { font-size: calc(var(--p) * 38); }
+.pad:is(:lang(ja), :lang(ar)) .tc-foot span { font-size: calc(var(--p) * 24); }
+.pad:not(:lang(en)) .tc-pedal.braking .tc-foot span { font-size: calc(var(--p) * 21); }
+.pad .tc-down { background: none; color: #c7d6f3; }
+
+/* The color on the badge belongs to the player. Both local and paired pads use the
+   same driver badge, steering track, D-pad and pedal. Keep pair/setup screens as-is. */
+.pad:is(.road, .nav) {
+  --wide: calc(100vw - var(--safe-l) - var(--safe-r));
+  --high: calc(var(--vh) * 100 - var(--safe-t) - var(--safe-b));
+  --p: min(var(--wide) / 700, var(--high) / 390);
+  isolation: isolate;
+  background: radial-gradient(ellipse 73% 87% at 50% 35%, #263f70, #16254a 64%, #0d1634);
+}
+.pad:is(.road, .nav) .pad-card {
+  --w: min(var(--wide) * .3, var(--p) * 222);
+  left: calc(var(--safe-l) + var(--wide) / 2); margin-block: auto; height: calc(var(--w) * 1.48);
+  padding: 0; background: none; box-shadow: none; border: none;
+  grid-template-columns: 1fr 1fr; grid-template-rows: 18% minmax(0, 1fr) 16%; gap: 0;
+  filter: drop-shadow(0 calc(var(--k) * .6) #08092580);
+}
+.pad:is(.road, .nav) .pad-card::before {
+  content: ""; position: absolute; top: 0; left: 9%; width: 82%; height: 18%;
+  border: calc(var(--k) * .34) solid var(--ink); border-radius: calc(var(--k) * 1.35);
+  background: linear-gradient(110deg, var(--pc) 46%, var(--ink) 46% 49%, #2a457b 49%, var(--ink));
+  box-shadow: inset 0 calc(var(--k) * .3) #ffffff45;
+}
+.pad:is(.road, .nav) .pad-pn, .pad.road .pad-rank, .pad:is(.road, .nav) .pad-kind {
+  position: relative; z-index: 1; justify-self: center; font-size: calc(var(--k) * 4.7);
+  padding: .15em 0 0; color: white;
+}
+.pad:is(.road, .nav) .pad-pn { margin-left: 14%; }
+.pad.road .pad-rank, .pad:is(.road, .nav) .pad-kind { margin-right: 14%; }
+.pad.road .pad-rank[data-r="1"] { color: var(--gold); }
+.pad.road .pad-rank span { font-size: max(11px, .46em); }
+.pad:is(.road, .nav) .pad-face {
+  width: 93%; height: auto; aspect-ratio: 1; place-self: center; border-radius: 50%;
+  box-shadow: 0 0 0 calc(var(--k) * .55) var(--gold), 0 0 0 var(--k) var(--ink);
+}
+.pad:is(.road, .nav) .pad-name {
+  position: relative; transform: rotate(-4deg); align-self: center;
+  background: var(--ink); color: var(--gold); font-size: calc(var(--k) * 4.6);
+  padding: .22em .28em .04em; line-height: 1; border: calc(var(--k) * .32) solid var(--gold); border-radius: calc(var(--k) * 1.5);
+}
+.pad:is(.road, .nav) .pad-name.long { font-size: calc(var(--k) * 2.82); }
+.pad:is(.road, .nav) .pad-name.preset { font-size: max(11px, var(--k) * 1.9); padding: .36em .55em; }
+.pad .pad-info { background: none; color: #e0eaff; }
+.pad .tc-stick::before, .pad .tc-pedal::before, .pad-ok::before {
+  box-shadow: inset 0 calc(var(--p) * 7) calc(var(--p) * 10) #020413c9, 0 0 0 calc(var(--p) * 3) #9eb5e0, 0 0 0 calc(var(--p) * 7) #070923, 0 calc(var(--p) * 12) 0 calc(var(--p) * 4) #04051d8a;
+}
+.pad .tc-knob {
+  background: radial-gradient(circle, #cbd8f2 0 11%, #a4b2ca 12% 14%, #e9f1ff 15% 20%, #b3c2db 21% 23%, #fff 24% 30%, #adbeda 31% 33%, transparent 34%),
+    linear-gradient(165deg, white 20%, #becff3 76%, #899bbb 78%);
+}
+.pad.nav > .pad-disconnect { background: var(--panel); border: 2px solid var(--rim); border-radius: 1em; text-decoration: none; }
+@media (orientation: landscape) and (max-aspect-ratio: 5/3) {
+  .pad.road .pad-card { --w: min(var(--p) * 210, (var(--high) - var(--p) * 209) / 1.48); bottom: calc(var(--safe-b) + var(--p) * 190); }
+}
+@media (orientation: portrait) {
+  .pad:is(.road, .nav) { --p: min(var(--wide) / 390, var(--high) / 806); }
+  .pad:is(.road, .nav) .pad-card { margin-block: 0; --w: calc(var(--p) * 208); }
+  .pad.road .pad-card { --w: calc(var(--p) * 182); }
+}
+/* Same controller on a phone driving its own TV. Keep the TV panel above the pedal,
+   opposite the item, with both actions within reach on a narrow cover screen. */
+.pad-tv { position: absolute; right: calc(var(--safe-r) + var(--p) * 7); top: calc(var(--safe-t) + var(--p) * 7); z-index: 6;
+  background: var(--surface); border: calc(var(--p) * 2) solid #7691be;
+  box-shadow: 0 0 0 calc(var(--p) * 3) #081027, 0 calc(var(--p) * 6) 0 calc(var(--p) * 3) #04082288;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(var(--wide) * .31, var(--p) * 235); gap: calc(var(--p) * 7);
+  padding: calc(var(--p) * 9); border-radius: calc(var(--p) * 18); text-align: center; }
+.pad-tv strong { display: flex; align-items: center; justify-content: center; gap: .25em; order: -1; grid-column: span 2; font: normal max(14px, var(--p) * 21)/1 var(--display); color: var(--gold); text-wrap: balance; }
+.pad-tv strong::before { content: ""; flex: none; width: .95em; height: .61em; border: .11em solid currentColor; border-radius: .16em; box-shadow: 0 .35em 0 -.25em currentColor; transform: translateY(-.13em); }
+.pad .pad-tv .btn { box-shadow: inset 0 -.22em #c0cde6, 0 .16em #040925; position: static; --u: calc(var(--p) * 7); min-width: 0; width: 100%; min-height: max(48px, var(--p) * 45); padding: .18em .18em 0;
+  white-space: normal; text-wrap: balance; overflow-wrap: anywhere; text-decoration: none; text-shadow: none; color: var(--ink);
+  background: linear-gradient(#fff,#e8ecf7); border: 0; font: normal max(13px, var(--p) * 17)/1 var(--display); border-radius: .6em; }
+.pad .pad-tv .btn:active { box-shadow: inset 0 .1em #abb9d3; transform: translateY(2px); }
+.pad.local .pad-keys { left: calc(var(--safe-l) + max(80px, var(--p) * 105)); top: calc(100% - var(--safe-b) - max(82px, var(--p) * 108)); }
+@media (orientation: landscape) {
+  .pad.local.gas-left .pad-tv { right: auto; left: calc(var(--safe-l) + var(--p) * 7); }
+  .pad.road .pad-info { width: min(var(--wide) * .31, var(--p) * 216); }
+  .pad.road .pad-effect { font-size: max(11px, var(--p) * 15); }
+  .pad.local:not(:lang(en)) .pad-tv strong { font-size: max(13px, var(--p) * 17); }
+  .pad.local:not(:lang(en)) .pad-tv { gap: calc(var(--p) * 5); padding: calc(var(--p) * 6); }
+}
+@media (orientation: portrait) {
+  .pad-tv { left: 50%; transform: translateX(-50%); width: min(var(--wide) - 16px, max(240px, var(--p) * 290)); }
+  /* Fill the space between the TV actions and the top of the item. */
+  .pad.road .pad-info { bottom: calc(var(--safe-b) + var(--p) * 281); min-height: calc(var(--p) * 104); display: grid; align-content: center; width: min(100% - var(--offset) - 10px, max(220px, var(--p) * 250)); }
+  .pad.local .pad-card {
+    --header: max(105px, var(--p) * 133);
+    top: calc(var(--safe-t) + var(--header));
+    --w: min(var(--wide) * .49, (var(--high) - var(--header) - var(--p) * 408) / 1.48);
+  }
+  .pad.local.nav .pad-card { --w: min(var(--wide) * .59, (var(--high) - var(--header) - max(175px, var(--p) * 248)) / 1.48); }
+}
+@media (max-height: 490px) and (orientation: portrait), (max-width: 500px) and (orientation: landscape) {
+  .pad.local .pad-card { display: none; }
+  .pad.local .pad-tv { width: min(230px, var(--wide) * .47); }
+  .pad.local .pad-info { width: min(200px, var(--wide) * .45); }
+  .pad.local .pad-effect { display: none; }
+  .pad .tc-use { bottom: var(--safe-b); }
+  .pad.local .tc-down { font-size: min(11px, var(--p) * 17); }
+}

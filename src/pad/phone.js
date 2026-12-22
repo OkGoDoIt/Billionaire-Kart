@@ -33,6 +33,13 @@ const CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 /** The code in what was typed or scanned ("kmrt", or the whole address), or null. */
 export const codeFrom = text => { const c = String(text || '').split('#').pop().trim().toUpperCase(); return CODE.test(c) ? c : null; };
 
+// Shared by phones paired to another player and the local AirPlay controller.
+export function mountControls(phone, root) {
+  phone.controls?.dispose();
+  root?.classList.toggle('gas-left', phone.gasLeft);
+  phone.controls = root && new TouchControls(root, phone.input, phone.kart, { haptics: phone.haptics, icon: phone.itemIcon, keepLabel: true, gasLeft: phone.gasLeft, handling: phone.handling, flickReady: () => phone.input.motion.enabled && phone.input.motion.available });
+}
+
 export class PadPhone {
   /** input, haptics: the running game's own, when this is opened inside our app (src/pad/app.js). */
   constructor({ onChange = () => {}, input = null, haptics = null, gasLeft = false, handling, name = '' }) {
@@ -148,9 +155,7 @@ export class PadPhone {
   }
   _syncMotion() { this.input.setMotionActive(!!this.controls && !this.state.game.paused && !document.hidden); }
   drive(root) {
-    this.controls?.dispose();
-    root?.classList.toggle('gas-left', this.gasLeft);
-    this.controls = root && new TouchControls(root, this.input, this.kart, { haptics: this.haptics, keepLabel: true, gasLeft: this.gasLeft, handling: this.handling, flickReady: () => this.input.motion.enabled && this.input.motion.available });
+    mountControls(this, root);
     this._syncMotion();
   }
   say(m) { this.link.text({ t: 'say', m }); }

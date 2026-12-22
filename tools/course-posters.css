@@ -23,5 +23,7 @@ h1 { font:86px/1.01 var(--display); letter-spacing:0; text-wrap:balance; text-sh
 /* Leave air above the display face's stacked Vietnamese vowel and tone marks. */
 :root:lang(vi) h1 { line-height:1.2; }
 :root:lang(vi) :is(.sticker, .ribbon) { padding-top:22px; }
+/* Keep Korean particles on the same line as their nouns. */
+:root:lang(ko) h1 { word-break:keep-all; overflow-wrap:anywhere; }
 :root:is(:lang(hi),:lang(th),:lang(ar),:lang(ja),:lang(ko),:lang(zh),:lang(uk),:lang(ru)) :is(h1,.sticker,.ribbon) { line-height:1.2; font-weight:800; }
 :root:not(:lang(en)) .report .scene { object-position:94% center; }

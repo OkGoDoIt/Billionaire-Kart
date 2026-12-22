@@ -22,7 +22,7 @@ The owner asked for two things:
 - **A downloaded version must boot.** If it does not reach the title, the app loads the last version that booted, or else
   the copy it shipped with. Only a version whose code fails is ruled out for good; anything else gets another try.
 - **The race version decides who can race together.** It is a fingerprint of the code that decides a race, so a change to
-  a menu, a picture, or a sound does not touch it. The server compares it for equality with what the site serves now.
+  a menu, a picture, or a sound does not touch it, and one to a track's paint is said not to (`tools/race-same.json`). The server compares it for equality with what the site serves now.
 - **A room changes version only between races.** Members on the old version are told, update, and come back to their
   seats. The room waits for them for a short while. Everyone is moved to the version the site serves, so public
   matchmaking stays in one piece.
@@ -222,6 +222,25 @@ version it is told to, and a *kept version* is one that the site still carries f
 
 (Loading the website for Online inside a store build is not an option on Apple platforms: it would show content Apple has
 never reviewed.)
+
+### A change that leaves racing as it was
+
+Tracks hold their scenery, and the lobby and the race setup are a file each, so much of what changes in these files changes
+no race. Of 51 merges that touched them in two weeks of December 2026, 13 changed only what is drawn and 20 only the lobby
+or the setup, and each one still made a new race version. `tools/race-same.json` keeps such a change out of it. For each file
+it names the file's own hash and the hash it counts as, which is that of the file it replaces:
+
+```json
+{ "same": { "src/tracks/davos.js": ["8c24e701aa94", "4e48baf56728"] } }
+```
+
+The builder puts the second one into `race-files.js`, and into the line that the file records when it runs. A page that has
+one file from before the deploy and one from after is then as good as either. A `null` in place of a hash stands for a file
+that was not there. An entry holds for one exact file: edit the file again, and it counts as itself.
+
+`node tools/race-same.mjs --same` writes the entries. Without an option it fails when the race version is not the one on
+main and nobody has said why. Never use it for a change to the simulation, to what is sent during a race, or to a track's
+road, its boxes, or anything solid beside it.
 
 ### Checking compatibility across releases
 

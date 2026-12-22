@@ -26,6 +26,12 @@ On a shared machine, never run more than four builds, browser tests, or simulati
 
 When you change a screen or control, check the [website screenshot list](docs/website.md#screenshots-players-see). Run `node tools/support-shots.mjs --check` to see which support pictures need a look. Update the picture and its answer together when the controls, labels, or layout change.
 
+## One race for everybody
+
+People on different versions of the game race each other, and that should stay easy. The race version may change only when racing really does: a new track, a new layout, other items or driving, or another way of running an online race (Roger's rule). A repainted sign, a lobby screen, or a cleanup must not split anybody.
+
+The build cannot tell those apart, so `node tools/race-same.mjs` asks whenever a file behind a race changed, and `npm test` runs it. Answer with `--same` (they race the same, and the race version stays) or `--changed "<why>"`, and commit `tools/race-same.json`. A track file holds both its road and its scenery: for a change you are not sure of, run `node tools/sim.mjs --quick --verbose` before and after, and compare.
+
 ## Every text in every language
 
 The game, the website, and the apps speak English and 18 other languages. A new or changed text is finished when all of them have it, in the same pull request.

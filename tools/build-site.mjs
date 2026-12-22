@@ -16,7 +16,9 @@
 
    The code and styles are made compact on the way (comments, spacing, and long local names go), file by file: no
    bundling, the same files under the same names. Each keeps a source map beside it, which only a browser's developer
-   tools fetch. The race version is taken from the compact files, so a comment does not change it.
+   tools fetch. The race version is taken from the compact files, so a comment does not change it. A race file that
+   races as the one before it did, such as a track with a sign repainted, counts as that one: tools/race-same.json,
+   written by tools/race-same.mjs.
 
    --stamp copies from the committed HEAD (git archive), never from the working tree, so uncommitted edits and ignored
    files cannot ship. The apps and CI use it. --app leaves out what only the website has (its pages and films, source
@@ -80,6 +82,8 @@ const RACE_CONTENT = ['src/content/tracks.js', 'src/content/racers.js', 'src/con
 const RACE_WORDS = ['src/content/racer-words.js'];
 /* They set a race up, but most of what they import only draws it: counted without their imports. */
 const RACE_ALONE = ['src/game/session.js', 'src/ui/online.js'];
+/* { path: [the file's own hash, the hash it counts as] }. A null is a file that is not there: one that is new, or gone. */
+const SAME = 'tools/race-same.json';
 /* The names and sizes the apps accept in bundle.json (readManifest in apps/desktop/versions.js and its two twins): one file
    outside them, and no app would ever update again. */
 const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/, APP_FILE_BYTES = 20 << 20, APP_FILES = 5000, APP_BYTES = 300 << 20;
@@ -122,7 +126,7 @@ async function raceFiles() {
 }
 
 /** Read for an edition and never copied to the site. */
-const SOURCES = [...FILES, ...DIRS, 'i18n/sources', 'i18n/locales', 'i18n/recordings', ...(EDITION || STAMP && !APP ? ['editions'] : [])];
+const SOURCES = [...FILES, ...DIRS, 'i18n/sources', 'i18n/locales', 'i18n/recordings', SAME, ...(EDITION || STAMP && !APP ? ['editions'] : [])];
 let from = ROOT, scratch = null;
 if (STAMP || EDITION) {
   scratch = await mkdtemp(join(tmpdir(), 'bk-stamp-'));
@@ -235,13 +239,17 @@ try {
   const deciding = await raceFiles();   // in every build, so an import it cannot follow stops the first one that has it
   const hashes = {};
   for (const p of deciding) hashes[p] = sha256(await readFile(join(OUT, p))).slice(0, 12);
+  for (const [p, [own, as]] of Object.entries(JSON.parse(await readFile(join(from, SAME), 'utf8')).same)) {
+    if ((hashes[p] ?? null) !== own) continue;   // changed again since: it counts as itself
+    if (as) hashes[p] = as; else delete hashes[p];
+  }
   if (EDITION) {
     await applyEdition();
     await assemble(true);
     await raceFiles();
   }
   if (sha) {
-    for (const p of deciding) if (existsSync(join(OUT, p))) await appendFile(join(OUT, p), `\n;(globalThis.BKR??={})[${JSON.stringify(p)}]="${hashes[p]}";\n`);
+    for (const p of deciding) if (hashes[p] && existsSync(join(OUT, p))) await appendFile(join(OUT, p), `\n;(globalThis.BKR??={})[${JSON.stringify(p)}]="${hashes[p]}";\n`);
     race = raceFingerprint(hashes);
     await writeFile(join(OUT, 'src/core/race-files.js'), `export default ${JSON.stringify(hashes, null, 1)};\n`);
     await writeFile(join(OUT, 'version.txt'), sha + '\n');

@@ -171,5 +171,27 @@
   "{count} players here": {
     "one": "{count} Spieler hier",
     "other": "{count} Spieler hier"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "%1 von diesem PC entfernen?%n%nDeine gespeicherten Cups und Wiederholungen bleiben auf diesem PC.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "Billionaire Kart kann aus diesem Ordner nicht gestartet werden. Spiele im Browser unter https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Ziehe Billionaire Kart in den Ordner „Programme“.",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "Rase mit Raketen-Karts durchs Silicon Valley und darüber hinaus. Fahre einen Grand Prix offline, tritt im Splitscreen an oder spiele online mit Freunden.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "Verbinde browser-support und starte Billionaire Kart mit snap run billionaire-kart.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "Das signierte Installationsprogramm für Linux ist noch nicht verfügbar. Spiele unter https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "Dieses Installationsprogramm akzeptiert keine Argumente.",
+  "Run the installer as your regular user.": "Starte das Installationsprogramm mit deinem normalen Benutzerkonto.",
+  "This installer requires {tool} on Debian or Ubuntu.": "Unter Debian oder Ubuntu benötigt dieses Installationsprogramm {tool}.",
+  "This installer requires APT 2.4 or later.": "Dieses Installationsprogramm benötigt APT 2.4 oder neuer.",
+  "No package for {arch}.": "Kein Paket für {arch} verfügbar.",
+  "Invalid repository address.": "Ungültige Paketquellenadresse.",
+  "The repository details have changed. Get the latest installer.": "Die Angaben zur Paketquelle haben sich geändert. Lade das neueste Installationsprogramm herunter.",
+  "The repository has no dedicated signing key.": "Die Paketquelle hat keinen eigenen Signaturschlüssel.",
+  "Expected one repository URL.": "Genau eine URL für die Paketquelle erwartet.",
+  "Invalid repository URL.": "Ungültige URL der Paketquelle.",
+  "Invalid repository host.": "Ungültiger Host der Paketquelle.",
+  "The repository path is already in use.": "Der Pfad der Paketquelle wird bereits verwendet.",
+  "An existing repository setting differs. No settings were changed.": "Eine vorhandene Einstellung der Paketquelle weicht ab. Es wurden keine Einstellungen geändert.",
+  "Adding the Billionaire Kart repository for installation and updates.": "Die Paketquelle für die Installation und Aktualisierung von Billionaire Kart wird hinzugefügt.",
+  "The downloaded package does not match this computer.": "Das heruntergeladene Paket passt nicht zu diesem Computer.",
+  "Open Billionaire Kart from your applications menu.": "Öffne Billionaire Kart im Anwendungsmenü."
 }

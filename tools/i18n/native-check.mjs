@@ -67,11 +67,13 @@ try {
   for (const [tag, dict] of Object.entries(actual)) {
     for (const key of inventory) assert.ok(dict[key], tag + ': missing ' + key);
     const code = tag.replace('-', '');
-    assert.ok(installer.includes(code + '.DeleteProgress=' + dict['Delete your progress too?']));
+    const confirm = 'Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.';
+    assert.ok(installer.split('[Messages]')[1].split('[CustomMessages]')[0].includes(code + '.ConfirmUninstall=' + dict[confirm]));
+    assert.ok(!installer.includes('DeleteProgress'));
     assert.ok(installer.includes(code + '.DesktopShortcut=' + dict['Create a desktop shortcut']));
     assert.ok(appx.includes('Language="' + tag + '"'));
     assert.equal(msix[tag], dict['A parody party kart racer']);
-    assert.ok(read('resources/launch-' + tag + '.txt').includes('billionaire-kart.okgodoit.com'));
+    assert.ok(read('resources/launch-' + tag + '.txt').includes('https://billionaire-kart.okgodoit.com/play'));
     const siri = read(tag + '.lproj/AppShortcuts.strings');
     assert.equal(siri.trim().split('\n').length, 16);
     assert.ok(siri.includes(JSON.stringify(dict['Race on {track} in {app}']

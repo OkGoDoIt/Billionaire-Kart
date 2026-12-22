@@ -173,5 +173,27 @@
     "few": "W pokoju: {count} gracze",
     "many": "W pokoju: {count} graczy",
     "other": "W pokoju: {count} gracza"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "Usunąć %1 z tego komputera?%n%nZapisane puchary i powtórki pozostaną na tym komputerze.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "Nie można uruchomić Billionaire Kart z tego folderu. Zagraj w przeglądarce pod adresem https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Przeciągnij Billionaire Kart do folderu Aplikacje.",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "Pędź rakietowym gokartem przez Dolinę Krzemową i dalej. Weź udział w Grand Prix offline, ścigaj się na podzielonym ekranie lub zagraj ze znajomymi online.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "Połącz interfejs browser-support i uruchom Billionaire Kart poleceniem snap run billionaire-kart.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "Podpisany instalator dla Linuksa nie jest jeszcze dostępny. Zagraj na https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "Ten instalator nie przyjmuje argumentów.",
+  "Run the installer as your regular user.": "Uruchom instalator ze zwykłego konta użytkownika.",
+  "This installer requires {tool} on Debian or Ubuntu.": "W systemie Debian lub Ubuntu instalator wymaga narzędzia {tool}.",
+  "This installer requires APT 2.4 or later.": "Instalator wymaga APT 2.4 lub nowszego.",
+  "No package for {arch}.": "Brak pakietu dla architektury {arch}.",
+  "Invalid repository address.": "Nieprawidłowy adres repozytorium.",
+  "The repository details have changed. Get the latest installer.": "Dane repozytorium uległy zmianie. Pobierz najnowszy instalator.",
+  "The repository has no dedicated signing key.": "Repozytorium nie ma własnego klucza do podpisywania.",
+  "Expected one repository URL.": "Oczekiwano jednego adresu URL repozytorium.",
+  "Invalid repository URL.": "Nieprawidłowy URL repozytorium.",
+  "Invalid repository host.": "Nieprawidłowy host repozytorium.",
+  "The repository path is already in use.": "Ścieżka repozytorium jest już używana.",
+  "An existing repository setting differs. No settings were changed.": "Jedno z ustawień repozytorium jest inne. Nie zmieniono żadnych ustawień.",
+  "Adding the Billionaire Kart repository for installation and updates.": "Dodawanie repozytorium Billionaire Kart do instalacji i aktualizacji.",
+  "The downloaded package does not match this computer.": "Pobrany pakiet nie jest zgodny z tym komputerem.",
+  "Open Billionaire Kart from your applications menu.": "Otwórz Billionaire Kart z menu aplikacji."
 }

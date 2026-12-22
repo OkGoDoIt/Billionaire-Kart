@@ -175,5 +175,27 @@
     "few": "هنا {count} لاعبين",
     "many": "هنا {count} لاعبًا",
     "other": "عدد اللاعبين هنا {count}"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "هل تريد إزالة %1 من هذا الكمبيوتر؟%n%nستبقى الكؤوس والإعادات المحفوظة على هذا الكمبيوتر.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "يتعذّر تشغيل Billionaire Kart من هذا المجلد. العب في المتصفّح عبر https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "اسحب Billionaire Kart إلى مجلد «التطبيقات».",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "انطلق بعربات الكارت الصاروخية عبر وادي السيليكون وما بعده. خض سباق الجائزة الكبرى بلا إنترنت، أو تسابق على شاشة منقسمة، أو العب مع أصدقائك عبر الإنترنت.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "وصّل واجهة browser-support ثم شغّل Billionaire Kart بالأمر snap run billionaire-kart.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "برنامج تثبيت Linux الموقّع غير متاح بعد. العب على https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "لا يقبل برنامج التثبيت أي وسائط.",
+  "Run the installer as your regular user.": "شغّل برنامج التثبيت بحساب المستخدم العادي.",
+  "This installer requires {tool} on Debian or Ubuntu.": "يتطلّب التثبيت على Debian أو Ubuntu أداة {tool}.",
+  "This installer requires APT 2.4 or later.": "يتطلّب التثبيت APT 2.4 أو إصدارًا أحدث.",
+  "No package for {arch}.": "لا توجد حزمة لمعمارية {arch}.",
+  "Invalid repository address.": "عنوان المستودع غير صالح.",
+  "The repository details have changed. Get the latest installer.": "تغيّرت معلومات المستودع. نزّل أحدث برنامج تثبيت.",
+  "The repository has no dedicated signing key.": "لا يملك المستودع مفتاح توقيع خاصًا به.",
+  "Expected one repository URL.": "يجب توفير رابط واحد للمستودع.",
+  "Invalid repository URL.": "رابط المستودع غير صالح.",
+  "Invalid repository host.": "مضيف المستودع غير صالح.",
+  "The repository path is already in use.": "مسار المستودع مستخدم بالفعل.",
+  "An existing repository setting differs. No settings were changed.": "أحد إعدادات المستودع الحالية مختلف. لم تتغيّر أي إعدادات.",
+  "Adding the Billionaire Kart repository for installation and updates.": "تجري إضافة مستودع Billionaire Kart للتثبيت والتحديثات.",
+  "The downloaded package does not match this computer.": "الحزمة التي نزّلتها غير متوافقة مع هذا الكمبيوتر.",
+  "Open Billionaire Kart from your applications menu.": "افتح Billionaire Kart من قائمة التطبيقات."
 }

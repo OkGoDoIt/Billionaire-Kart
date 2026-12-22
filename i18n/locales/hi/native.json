@@ -171,5 +171,27 @@
   "{count} players here": {
     "one": "यहाँ {count} खिलाड़ी है",
     "other": "यहाँ {count} खिलाड़ी हैं"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "इस पीसी से %1 हटाएँ?%n%nआपके सेव किए गए कप और रीप्ले इसी पीसी पर रहेंगे।",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "इस फ़ोल्डर से Billionaire Kart शुरू नहीं हो सकता। ब्राउज़र में यहाँ खेलें https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Billionaire Kart को ऐप्लिकेशन फ़ोल्डर में खींचें।",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "सिलिकॉन वैली और उसके आगे तक रॉकेट कार्ट दौड़ाएँ। ऑफ़लाइन ग्रां प्री खेलें, स्प्लिट स्क्रीन पर रेस करें या दोस्तों के साथ ऑनलाइन खेलें।",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "browser-support कनेक्ट करें और snap run billionaire-kart कमांड से Billionaire Kart शुरू करें।",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "हस्ताक्षरित Linux इंस्टॉलर अभी उपलब्ध नहीं है। यहाँ खेलें https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "इस इंस्टॉलर में आर्ग्युमेंट नहीं दिए जा सकते।",
+  "Run the installer as your regular user.": "इंस्टॉलर को अपने सामान्य यूज़र खाते से चलाएँ।",
+  "This installer requires {tool} on Debian or Ubuntu.": "Debian या Ubuntu पर इस इंस्टॉलर के लिए {tool} ज़रूरी है।",
+  "This installer requires APT 2.4 or later.": "इस इंस्टॉलर के लिए APT 2.4 या बाद का वर्शन ज़रूरी है।",
+  "No package for {arch}.": "{arch} के लिए कोई पैकेज नहीं है।",
+  "Invalid repository address.": "रिपॉज़िटरी का पता अमान्य है।",
+  "The repository details have changed. Get the latest installer.": "रिपॉज़िटरी का विवरण बदल गया है। नया इंस्टॉलर डाउनलोड करें।",
+  "The repository has no dedicated signing key.": "रिपॉज़िटरी की अपनी हस्ताक्षर कुंजी नहीं है।",
+  "Expected one repository URL.": "रिपॉज़िटरी का सिर्फ़ एक URL होना चाहिए।",
+  "Invalid repository URL.": "रिपॉज़िटरी का URL अमान्य है।",
+  "Invalid repository host.": "रिपॉज़िटरी का होस्ट अमान्य है।",
+  "The repository path is already in use.": "रिपॉज़िटरी का पाथ पहले से इस्तेमाल में है।",
+  "An existing repository setting differs. No settings were changed.": "रिपॉज़िटरी की मौजूदा सेटिंग अलग है। कोई सेटिंग नहीं बदली गई।",
+  "Adding the Billionaire Kart repository for installation and updates.": "इंस्टॉल और अपडेट के लिए Billionaire Kart की रिपॉज़िटरी जोड़ी जा रही है।",
+  "The downloaded package does not match this computer.": "डाउनलोड किया गया पैकेज इस कंप्यूटर के लिए सही नहीं है।",
+  "Open Billionaire Kart from your applications menu.": "ऐप्लिकेशन मेन्यू से Billionaire Kart खोलें।"
 }

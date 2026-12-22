@@ -171,5 +171,27 @@
   "{count} players here": {
     "one": "{count} joueur ici",
     "other": "{count} joueurs ici"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "Désinstaller %1 de ce PC ?%n%nVos coupes et vos replays enregistrés resteront sur ce PC.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "Impossible de lancer Billionaire Kart depuis ce dossier. Jouez dans votre navigateur sur https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Faites glisser Billionaire Kart dans Applications.",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "Pilotez des karts à réaction dans la Silicon Valley et au-delà. Disputez un Grand Prix hors ligne, jouez en écran partagé ou retrouvez vos amis en ligne.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "Connectez browser-support, puis lancez Billionaire Kart avec snap run billionaire-kart.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "Le programme d’installation signé pour Linux n’est pas encore disponible. Jouez sur https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "Ce programme d’installation n’accepte aucun argument.",
+  "Run the installer as your regular user.": "Lancez le programme d’installation depuis votre compte habituel.",
+  "This installer requires {tool} on Debian or Ubuntu.": "Sous Debian ou Ubuntu, ce programme d’installation nécessite {tool}.",
+  "This installer requires APT 2.4 or later.": "Ce programme d’installation nécessite APT 2.4 ou une version ultérieure.",
+  "No package for {arch}.": "Aucun paquet pour {arch}.",
+  "Invalid repository address.": "Adresse du dépôt non valide.",
+  "The repository details have changed. Get the latest installer.": "Les informations du dépôt ont changé. Téléchargez le dernier programme d’installation.",
+  "The repository has no dedicated signing key.": "Le dépôt n’a pas de clé de signature dédiée.",
+  "Expected one repository URL.": "Une seule URL de dépôt est attendue.",
+  "Invalid repository URL.": "URL du dépôt non valide.",
+  "Invalid repository host.": "Hôte du dépôt non valide.",
+  "The repository path is already in use.": "Le chemin du dépôt est déjà utilisé.",
+  "An existing repository setting differs. No settings were changed.": "La configuration du dépôt diffère. Aucun paramètre n’a été modifié.",
+  "Adding the Billionaire Kart repository for installation and updates.": "Ajout du dépôt de Billionaire Kart pour l’installation et les mises à jour.",
+  "The downloaded package does not match this computer.": "Le paquet téléchargé ne convient pas à cet ordinateur.",
+  "Open Billionaire Kart from your applications menu.": "Ouvrez Billionaire Kart depuis le menu des applications."
 }

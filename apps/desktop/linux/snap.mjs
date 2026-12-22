@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import entry from '../linux-entry.js';
+import { readCatalogs } from '../../../tools/i18n/native.mjs';
 
 // Only the shipped scripts, including the inline boot code, import map, and two failure handlers.
 // Online play still needs fetch and WebSockets. No network origin can supply a script or a frame.
@@ -28,7 +29,7 @@ export function prepare({ dir, out, arch, pkg }) {
   renameSync(dir, app);
   chmodSync(app, 0o755);   // Electron Packager's temporary directory can start as 0700
   copyFileSync(join(app, 'resources/icon.png'), join(gui, 'icon.png'));
-  writeFileSync(join(gui, entry.FILE), entry.desktopEntry({ exe: 'billionaire-kart', icon: '${SNAP}/meta/gui/icon.png' }));
+  writeFileSync(join(gui, entry.FILE), entry.desktopEntry({ exe: 'billionaire-kart', icon: '${SNAP}/meta/gui/icon.png', catalogs: readCatalogs() }));
   const recipe = readFileSync(new URL('./snapcraft.yaml', import.meta.url), 'utf8')
     .replace('@VERSION@', `${pkg.version}-${pkg.buildNumber}`).replace('@ARCH@', arch === 'x64' ? 'amd64' : 'arm64');
   writeFileSync(join(out, 'snap/snapcraft.yaml'), recipe);

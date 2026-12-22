@@ -173,5 +173,27 @@
     "few": "{count} игрока в комнате",
     "many": "{count} игроков в комнате",
     "other": "В комнате — {count}"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "Удалить %1 с этого компьютера?%n%nСохранённые кубки и повторы останутся на этом компьютере.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "Не удаётся запустить Billionaire Kart из этой папки. Играйте в браузере по адресу https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Перетащите Billionaire Kart в папку «Программы».",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "Мчитесь на ракетных картах по Кремниевой долине и за её пределами. Пройдите Гран-при без интернета, соревнуйтесь на разделённом экране или гоняйте с друзьями по сети.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "Подключите интерфейс browser-support и запустите Billionaire Kart командой snap run billionaire-kart.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "Подписанный установщик для Linux пока недоступен. Играйте по адресу https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "Установщик не принимает аргументы.",
+  "Run the installer as your regular user.": "Запустите установщик от имени обычного пользователя.",
+  "This installer requires {tool} on Debian or Ubuntu.": "В Debian и Ubuntu для установки требуется {tool}.",
+  "This installer requires APT 2.4 or later.": "Для установки требуется APT 2.4 или новее.",
+  "No package for {arch}.": "Нет пакета для архитектуры {arch}.",
+  "Invalid repository address.": "Неверный адрес репозитория.",
+  "The repository details have changed. Get the latest installer.": "Данные репозитория изменились. Скачайте последнюю версию установщика.",
+  "The repository has no dedicated signing key.": "У репозитория нет отдельного ключа подписи.",
+  "Expected one repository URL.": "Ожидался один URL репозитория.",
+  "Invalid repository URL.": "Неверный URL репозитория.",
+  "Invalid repository host.": "Неверное имя хоста репозитория.",
+  "The repository path is already in use.": "Путь к репозиторию уже используется.",
+  "An existing repository setting differs. No settings were changed.": "Текущая настройка репозитория отличается. Настройки не изменены.",
+  "Adding the Billionaire Kart repository for installation and updates.": "Добавляем репозиторий Billionaire Kart для установки и обновлений.",
+  "The downloaded package does not match this computer.": "Скачанный пакет не подходит для этого компьютера.",
+  "Open Billionaire Kart from your applications menu.": "Откройте Billionaire Kart из меню приложений."
 }

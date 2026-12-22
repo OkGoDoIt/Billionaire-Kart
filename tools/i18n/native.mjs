@@ -7,6 +7,7 @@ import { resolve, join, dirname } from 'node:path';
 import assert from 'node:assert/strict';
 import { VOICE } from '../../src/content/audio-manifest.js';
 import { languages, validEntry } from '../../src/i18n/index.js';
+import { aptMessages, linuxInstaller } from './native-installer.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = p => readFileSync(resolve(root, p), 'utf8');
@@ -73,7 +74,13 @@ electron.push(...all(desktop('window').split('function menuTemplate')[1].split('
 export const presence = read('apps/desktop/steam/rich-presence.vdf');
 const steam = all(presence, /"#\w+"\s+"([^"]+)"/g);
 const prompts = [...read('apps/desktop/scripts/installer.iss').matchAll(/^en\.(\w+)=(.+)$/gm)].map(m => m.slice(1));
-const metadata = [...steam,
+const snap = read('apps/desktop/linux/snapcraft.yaml');
+export const snapFields = {
+  summary: snap.match(/^summary: (.+)$/m)[1],
+  description: snap.match(/^description: \|\n((?:  .+\n)+)/m)[1].trim().replace(/\n +/g, ' '),
+};
+export const dragText = 'Drag Billionaire Kart to Applications.';
+const metadata = [...steam, ...aptMessages, ...Object.values(snapFields), dragText,
   ...all(read('apps/desktop/scripts/package.mjs'), /UsageDescription: '([^']+)'/g),
   ...prompts.map(([, source]) => source),
   ...all(read('apps/desktop/linux/launch.sh'), /say="([^"]+)"/g),
@@ -114,6 +121,7 @@ function checkSources(update) {
     else assert.ok(read(path) === data, path + ' needs node tools/i18n/native.mjs --write');
     console.log(surface + ':', rows.length, 'unique strings');
   }
+  linuxInstaller(readCatalogs(), update);
 }
 
 export function readCatalogs() {
@@ -211,8 +219,8 @@ export function desktopResources(folder, catalogs) {
 }
 
 // Inno Setup has different sets of translations in different 6.x releases.
-// Missing system messages can fall back to Default.isl without losing either
-// game-specific question, particularly the choice to delete a saved game.
+// Keep the localized shortcut and save-retention message if the compiler
+// falls back to English for its own system messages.
 export function installerResources(folder, compiler, catalogs) {
   const inno = {
     es:['Spanish','0C0A'], 'zh-Hans':['ChineseSimplified','0804'], 'zh-Hant':['ChineseTraditional','0404'],
@@ -221,7 +229,7 @@ export function installerResources(folder, compiler, catalogs) {
     ko:['Korean','0412'], tr:['Turkish','041F'], uk:['Ukrainian','0422'], it:['Italian','0410'],
     id:['Indonesian','0421'], hi:['Hindi','0439'], ar:['Arabic','0401'],
   };
-  const names = ['[Languages]'], options = ['[LangOptions]'], messages = ['[CustomMessages]'];
+  const names = ['[Languages]'], options = ['[LangOptions]'], system = ['[Messages]'], messages = ['[CustomMessages]'];
   for (const [tag, words] of Object.entries(catalogs)) {
     const [name, id] = inno[tag], code = tag.replace('-', '');
     const file = existsSync(join(compiler, 'Languages', name + '.isl')) ? 'Languages\\' + name + '.isl' : 'Default.isl';
@@ -231,10 +239,11 @@ export function installerResources(folder, compiler, catalogs) {
     for (const [key, source] of prompts) {
       const value = words[source] || source;
       assert.ok(!/[\r\n{}]/.test(value), tag + ' invalid installer message');
-      messages.push(code + '.' + key + '=' + value);
+      assert.deepEqual(value.match(/%./g), source.match(/%./g), tag + ' changed Inno placeholders');
+      (key === 'ConfirmUninstall' ? system : messages).push(code + '.' + key + '=' + value);
     }
   }
-  write(join(folder, 'installer-languages.iss'), '\ufeff' + [...names, ...options, ...messages].join('\r\n') + '\r\n');
+  write(join(folder, 'installer-languages.iss'), '\ufeff' + [...names, ...options, ...system, ...messages].join('\r\n') + '\r\n');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

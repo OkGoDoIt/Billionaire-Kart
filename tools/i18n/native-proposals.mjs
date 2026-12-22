@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { achievements, boards } from '../../apps/desktop/steam/lists.mjs';
-import { kits, listingFields, presence, readCatalogs } from './native.mjs';
+import { kits, listingFields, presence, readCatalogs, snapFields, dragText } from './native.mjs';
 
 const valve = {
   es:'spanish', 'zh-Hans':'schinese', 'zh-Hant':'tchinese', vi:'vietnamese', th:'thai',
@@ -65,6 +65,8 @@ export function proposals(folder, catalogs) {
     // Keep Hindi text available for review without suggesting an unsupported upload code.
     save(language ? 'rich-presence.vdf' : 'rich-presence.txt', messages);
     save('debian-description.txt', t('A parody party kart racer') + '\n' + t('Tech moguls, rocket karts, and the weapons of their world.') + '\n');
+    save('snap.json', json({ summary: t(snapFields.summary), description: t(snapFields.description) }));
+    save('mac-install.txt', t(dragText) + '\n');
   }
 }
 

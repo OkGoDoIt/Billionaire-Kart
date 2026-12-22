@@ -32,7 +32,10 @@ const FEATURES = ['./mac', './windows', './attention', './name', './pads', './st
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const SNAP = !DEV && pkg.store === 'snap';
 if (SNAP && !require('./snap').confined(pkg)) {
-  console.error('Start Billionaire Kart through snap run billionaire-kart with browser-support connected.');
+  // The Snap check runs before Electron is ready to provide its preferred languages.
+  const { LC_ALL, LC_MESSAGES, LANG } = process.env;
+  require('./locale').start([LC_ALL || LC_MESSAGES || LANG || 'en']);
+  console.error(t('Start Billionaire Kart through snap run billionaire-kart with browser-support connected.'));
   process.exit(1);
 }
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';

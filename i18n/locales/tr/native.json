@@ -170,5 +170,27 @@
   "{track}, {time} to beat": "{track}, geçmen gereken süre {time}",
   "{count} players here": {
     "other": "Burada {count} oyuncu var"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "%1 bu bilgisayardan kaldırılsın mı?%n%nKayıtlı kupaların ve tekrarların bu bilgisayarda kalacak.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "Billionaire Kart bu klasörden başlatılamıyor. Tarayıcıda oyna: https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Billionaire Kart’ı Uygulamalar klasörüne sürükle.",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "Roketli kartlarla Silikon Vadisi’nde ve ötesinde yarış. Çevrimdışı Grand Prix’ye katıl, bölünmüş ekranda yarış veya arkadaşlarınla çevrimiçi oyna.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "browser-support bağlantısını kurup snap run billionaire-kart komutuyla Billionaire Kart’ı başlat.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "İmzalı Linux yükleyicisi henüz hazır değil. Buradan oyna: https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "Bu yükleyici argüman kabul etmiyor.",
+  "Run the installer as your regular user.": "Yükleyiciyi normal kullanıcı hesabınla çalıştır.",
+  "This installer requires {tool} on Debian or Ubuntu.": "Debian veya Ubuntu’da bu yükleyici için {tool} gerekir.",
+  "This installer requires APT 2.4 or later.": "Bu yükleyici için APT 2.4 veya üzeri gerekir.",
+  "No package for {arch}.": "{arch} için paket yok.",
+  "Invalid repository address.": "Geçersiz depo adresi.",
+  "The repository details have changed. Get the latest installer.": "Depo bilgileri değişti. En son yükleyiciyi indir.",
+  "The repository has no dedicated signing key.": "Deponun kendine ait imzalama anahtarı yok.",
+  "Expected one repository URL.": "Tek bir depo URL’si bekleniyordu.",
+  "Invalid repository URL.": "Geçersiz depo URL’si.",
+  "Invalid repository host.": "Geçersiz depo sunucusu.",
+  "The repository path is already in use.": "Depo yolu zaten kullanılıyor.",
+  "An existing repository setting differs. No settings were changed.": "Mevcut depo ayarlarından biri farklı. Hiçbir ayar değiştirilmedi.",
+  "Adding the Billionaire Kart repository for installation and updates.": "Kurulum ve güncellemeler için Billionaire Kart deposu ekleniyor.",
+  "The downloaded package does not match this computer.": "İndirilen paket bu bilgisayarla uyumlu değil.",
+  "Open Billionaire Kart from your applications menu.": "Uygulamalar menüsünden Billionaire Kart’ı aç."
 }

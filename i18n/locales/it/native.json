@@ -171,5 +171,27 @@
   "{count} players here": {
     "one": "{count} giocatore qui",
     "other": "{count} giocatori qui"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "Rimuovere %1 da questo PC?%n%nLe coppe e i replay salvati resteranno su questo PC.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "Impossibile avviare Billionaire Kart da questa cartella. Gioca nel browser su https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Trascina Billionaire Kart in Applicazioni.",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "Sfreccia su kart a razzo nella Silicon Valley e oltre. Disputa un Gran Premio offline, gareggia a schermo condiviso o gioca online con gli amici.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "Collega browser-support e avvia Billionaire Kart con snap run billionaire-kart.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "Il programma di installazione firmato per Linux non è ancora disponibile. Gioca su https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "Questo programma di installazione non accetta argomenti.",
+  "Run the installer as your regular user.": "Avvia il programma di installazione con il tuo account abituale.",
+  "This installer requires {tool} on Debian or Ubuntu.": "Su Debian o Ubuntu, questo programma di installazione richiede {tool}.",
+  "This installer requires APT 2.4 or later.": "Il programma di installazione richiede APT 2.4 o versioni successive.",
+  "No package for {arch}.": "Nessun pacchetto per {arch}.",
+  "Invalid repository address.": "Indirizzo del repository non valido.",
+  "The repository details have changed. Get the latest installer.": "I dati del repository sono cambiati. Scarica il programma di installazione più recente.",
+  "The repository has no dedicated signing key.": "Il repository non ha una chiave di firma dedicata.",
+  "Expected one repository URL.": "È richiesto un solo URL del repository.",
+  "Invalid repository URL.": "URL del repository non valido.",
+  "Invalid repository host.": "Host del repository non valido.",
+  "The repository path is already in use.": "Il percorso del repository è già in uso.",
+  "An existing repository setting differs. No settings were changed.": "Una delle impostazioni del repository è diversa. Nessuna impostazione è stata modificata.",
+  "Adding the Billionaire Kart repository for installation and updates.": "Aggiunta del repository di Billionaire Kart per l’installazione e gli aggiornamenti.",
+  "The downloaded package does not match this computer.": "Il pacchetto scaricato non è compatibile con questo computer.",
+  "Open Billionaire Kart from your applications menu.": "Apri Billionaire Kart dal menu delle applicazioni."
 }

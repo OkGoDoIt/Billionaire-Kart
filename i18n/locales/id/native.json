@@ -170,5 +170,27 @@
   "{track}, {time} to beat": "{track}, kalahkan waktu {time}",
   "{count} players here": {
     "other": "Ada {count} pemain di sini"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "Hapus %1 dari PC ini?%n%nPiala dan tayangan ulang yang kamu simpan akan tetap ada di PC ini.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "Billionaire Kart tidak bisa dijalankan dari folder ini. Main di peramban lewat https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Seret Billionaire Kart ke folder Aplikasi.",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "Pacu kart roket melintasi Silicon Valley dan sekitarnya. Ikuti Grand Prix tanpa internet, balapan di layar terbagi, atau main daring bersama teman.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "Hubungkan browser-support, lalu jalankan Billionaire Kart dengan perintah snap run billionaire-kart.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "Pemasang Linux bertanda tangan digital belum tersedia. Main di https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "Pemasang ini tidak menerima argumen.",
+  "Run the installer as your regular user.": "Jalankan pemasang dengan akun pengguna biasa.",
+  "This installer requires {tool} on Debian or Ubuntu.": "Di Debian atau Ubuntu, pemasang ini memerlukan {tool}.",
+  "This installer requires APT 2.4 or later.": "Pemasang ini memerlukan APT 2.4 atau versi lebih baru.",
+  "No package for {arch}.": "Tidak ada paket untuk {arch}.",
+  "Invalid repository address.": "Alamat repositori tidak valid.",
+  "The repository details have changed. Get the latest installer.": "Detail repositori telah berubah. Unduh pemasang terbaru.",
+  "The repository has no dedicated signing key.": "Repositori tidak memiliki kunci penandatanganan khusus.",
+  "Expected one repository URL.": "Harus ada satu URL repositori.",
+  "Invalid repository URL.": "URL repositori tidak valid.",
+  "Invalid repository host.": "Host repositori tidak valid.",
+  "The repository path is already in use.": "Lokasi repositori sudah digunakan.",
+  "An existing repository setting differs. No settings were changed.": "Ada pengaturan repositori yang berbeda. Tidak ada pengaturan yang diubah.",
+  "Adding the Billionaire Kart repository for installation and updates.": "Menambahkan repositori Billionaire Kart untuk pemasangan dan pembaruan.",
+  "The downloaded package does not match this computer.": "Paket yang diunduh tidak cocok dengan komputer ini.",
+  "Open Billionaire Kart from your applications menu.": "Buka Billionaire Kart dari menu aplikasi."
 }

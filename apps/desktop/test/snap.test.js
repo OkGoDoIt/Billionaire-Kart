@@ -3,6 +3,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { confined } = require('../snap');
 
+test('a Snap shares localized launcher actions without changing links', async t => {
+  const { prepare } = await import('../linux/snap.mjs');
+  const fs = require('node:fs'), path = require('node:path');
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bk-snap-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const dir = path.join(out, 'app');
+  fs.mkdirSync(path.join(dir, 'resources'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'resources', 'icon.png'), '');
+  prepare({ dir, out, arch: 'x64', pkg: { version: '1', buildNumber: 2 } });
+  const entry = fs.readFileSync(path.join(out, 'snap/gui/billionaire-kart.desktop'), 'utf8');
+  assert.match(entry, /^Comment\[zh_TW\]=.+$/m);
+  assert.match(entry, /^Name\[ar\]=.+$/m);
+  assert.match(entry, /^Exec=billionaire-kart "bkart:\/\/open\/\?go=quick"$/m);
+});
+
 test('a Snap can fetch multiplayer data but only run scripts shipped with the game', async () => {
   const { gameCsp } = await import('../linux/snap.mjs');
   const csp = gameCsp('<script>boot()</script><script src="https://example.com/remote.js"></script>');

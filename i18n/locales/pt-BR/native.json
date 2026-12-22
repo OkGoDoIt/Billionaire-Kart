@@ -171,5 +171,27 @@
   "{count} players here": {
     "one": "{count} jogador aqui",
     "other": "{count} jogadores aqui"
-  }
+  },
+  "Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.": "Remover %1 deste computador?%n%nAs copas e os replays salvos continuarão neste computador.",
+  "Billionaire Kart can’t start from this folder. Play in your browser at https://billionaire-kart.okgodoit.com/play": "Não é possível iniciar o Billionaire Kart nesta pasta. Jogue no navegador em https://billionaire-kart.okgodoit.com/play",
+  "Drag Billionaire Kart to Applications.": "Arraste o Billionaire Kart para Aplicativos.",
+  "Race rocket karts through Silicon Valley and beyond. Play a Grand Prix offline, race on a split screen, or join friends online.": "Pilote karts a jato pelo Vale do Silício e muito além. Dispute um Grande Prêmio offline, corra em tela dividida ou jogue online com os amigos.",
+  "Start Billionaire Kart through snap run billionaire-kart with browser-support connected.": "Conecte browser-support e inicie o Billionaire Kart com snap run billionaire-kart.",
+  "The signed Linux installer is not available yet. Play at https://billionaire-kart.okgodoit.com/play": "O instalador assinado para Linux ainda não está disponível. Jogue em https://billionaire-kart.okgodoit.com/play",
+  "This installer takes no arguments.": "Este instalador não aceita argumentos.",
+  "Run the installer as your regular user.": "Execute o instalador com sua conta de usuário habitual.",
+  "This installer requires {tool} on Debian or Ubuntu.": "No Debian ou Ubuntu, este instalador exige {tool}.",
+  "This installer requires APT 2.4 or later.": "Este instalador exige APT 2.4 ou posterior.",
+  "No package for {arch}.": "Não há pacote para {arch}.",
+  "Invalid repository address.": "Endereço do repositório inválido.",
+  "The repository details have changed. Get the latest installer.": "Os dados do repositório mudaram. Baixe o instalador mais recente.",
+  "The repository has no dedicated signing key.": "O repositório não tem uma chave de assinatura própria.",
+  "Expected one repository URL.": "Era esperado um único URL do repositório.",
+  "Invalid repository URL.": "URL do repositório inválido.",
+  "Invalid repository host.": "Host do repositório inválido.",
+  "The repository path is already in use.": "O caminho do repositório já está em uso.",
+  "An existing repository setting differs. No settings were changed.": "Uma configuração existente do repositório é diferente. Nenhuma configuração foi alterada.",
+  "Adding the Billionaire Kart repository for installation and updates.": "Adicionando o repositório do Billionaire Kart para instalação e atualizações.",
+  "The downloaded package does not match this computer.": "O pacote baixado não é compatível com este computador.",
+  "Open Billionaire Kart from your applications menu.": "Abra o Billionaire Kart pelo menu de aplicativos."
 }

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as javascript } from 'acorn';
 import { downloadGuides } from './download-guides.mjs';
+import { staticBody } from './static-body.mjs';
 import { guideParts } from '../../src/site/guide-copy.js';
 import { parse, parseFragment } from 'parse5';
 import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, textCopy, homeLabel } from '../../src/site/copy.js';
@@ -62,7 +63,7 @@ function html(path, node, answers) {
   for (const child of node.childNodes || []) html(path, child, answers);
 }
 for (const path of pages) {
-  const page = parse(read(path));
+  const page = parse(staticBody(read(path)));
   html(path, page, path === 'support/index.html' ? supportAnswers(page) : undefined);
 }
 for (const path of files('tracks/**/*.txt')) textCopy(read(path), value => add(path, value));

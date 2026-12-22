@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, parseFragment } from 'parse5';
 import { parse as javascript } from 'acorn';
+import { staticBody } from './static-body.mjs';
 import { guideMessages, guideParts, guideText } from '../../src/site/guide-copy.js';
 import { tvGuide } from '../../download/tv/guide.js';
 import { macStoreGuide } from '../../download/mac/mac-store.js';
@@ -86,7 +87,7 @@ export function downloadGuides(add) {
     emit(key);
   });
   const html = line => collect(parseFragment(line));
-  for (path of pages) collect(parse(read(path)));
+  for (path of pages) collect(parse(staticBody(read(path))));
   for (path of scripts) labels(path, emit, html);
   path = 'download/android/guide.js';
   for (const sample of ['See My Files on the Galaxy S22 (PDF)', 'Install Billionaire Kart. Open full screenshot',

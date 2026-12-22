@@ -6840,6 +6840,9 @@
     "tracks/davos/index.html",
     "tracks/pit-wall.txt"
   ],
+  "Turn on JavaScript to run the test.": [
+    "tracks/kartbench/index.html"
+  ],
   "Turn on installation for that app.": [
     "download/android/guide.js"
   ],

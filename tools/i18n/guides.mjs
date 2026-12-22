@@ -98,6 +98,19 @@ try {
           assert.equal(await reader.locator('meta[property="og:title"]').getAttribute('content'),shared.title);
           assert.ok((await reader.locator('meta[property="og:image"]').getAttribute('content')).endsWith(dir+'poster.'+tag+'.jpg'));
           assert.equal(await reader.locator('.license').textContent(),await page.locator('.license').textContent());
+          // Without scripts the benchmark needs an explanation, and the
+          // TV setup button must still lead to readable instructions.
+          if (device==='phone') {
+            const copy=JSON.parse(await readFile(join(root,'i18n/packs/'+tag+'.site.json'),'utf8'));
+            await reader.goto(origin+'/tracks/kartbench/'+tag+'.html');
+            assert.ok((await reader.locator('main').textContent()).includes(copy['Turn on JavaScript to run the test.']));
+            await reader.goto(origin+'/download/tv/'+tag+'.html');
+            const tv=reader.locator('main a[href="/support/'+tag+'.html#tv"]');
+            assert.equal(await tv.textContent(),copy['TV setup']);
+            await tv.click();
+            assert.equal(await reader.locator('html').getAttribute('lang'),tag);
+            assert.equal(await reader.locator('#tv').count(),1);
+          }
           await reader.close();
           // The preview speaks the sender's language. The recipient has
           // explicitly selected another language on this same kind of device.

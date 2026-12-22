@@ -253,10 +253,15 @@ export function finishScreen(M, opt) {
       button.style.gridRow = '';
     });
     if (share) { share.style.gridColumn = '5 / 7'; share.style.gridRow = '1'; }
-    const fit = [...panel.querySelectorAll('.fit-result, .btn-label, .badge')];
+    // An end-aligned or centered label can overflow past the origin,
+    // where scrollWidth misses it. Measure from the logical start in
+    // either writing direction, then restore alignment before painting.
+    const fit = [...panel.querySelectorAll('.fit-result, .btn-label, .badge, .finish-cols span')];
+    panel.classList.add('measuring');
     for (const node of fit) node.style.fontSize = '';
-    const sizes = fit.map(node => node.scrollWidth > node.clientWidth + 1 && node.clientWidth ?
-      parseFloat(getComputedStyle(node).fontSize) * node.clientWidth / node.scrollWidth * .98 : null);
+    const sizes = fit.map(node => node.scrollWidth > node.clientWidth && node.clientWidth ?
+      parseFloat(getComputedStyle(node).fontSize) * (node.clientWidth - 1) / node.scrollWidth * .95 : null);
+    panel.classList.remove('measuring');
     fit.forEach((node, i) => { if (sizes[i]) node.style.fontSize = sizes[i] + 'px'; });
     play?.update();
   }

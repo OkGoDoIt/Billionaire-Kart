@@ -161,12 +161,35 @@ try {
     console.log(tag,files.size,'static pages, 31 posters, home card, 2 souvenirs');
   }
   // Platform guides have their own dynamic content and no static share pages.
-  if (films) for (const name of await readdir(join(root,'download'))) {
+  for (const name of await readdir(join(root,'download'))) {
     const file='download/'+name+'/index.html';
     if (!await allFiles([file])) continue;
+    let attributes=films ? ' data-films="'+films+'"' : '';
+    if (name==='tv') {
+      // These are full screenshots. Their localized control positions vary
+      // with the length of the labels and are measured when capturing them.
+      const frames={}, keys=['options','connected','pair','invite'];
+      for (const tag of tags) {
+        const meta='assets/site/support/tv.'+tag+'.json';
+        if (!await allFiles([meta,...keys.map(k=>'assets/site/support/tv-'+k+'.'+tag+'.jpg')])) continue;
+        const crops=JSON.parse(await read(meta));
+        frames[tag]=Object.fromEntries(keys.map(k=>{
+          const box=crops[k];
+          if (!Array.isArray(box) || box.length!==9 || !box.every(Number.isInteger)) throw Error('Invalid crop '+meta+' '+k);
+          return [k,box];
+        }));
+      }
+      if (Object.keys(frames).length) attributes+=" data-tv-frames='"+JSON.stringify(frames)+"'";
+    }
+    if (name==='ios') {
+      const installs=[];
+      for (const tag of tags) if (await allFiles(['assets/site/support/ios-install.'+tag+'.jpg'])) installs.push(tag);
+      if (installs.length) attributes+=' data-installers="'+installs.join(' ')+'"';
+    }
+    if (!attributes) continue;
     const source=await read(file);
     if (!source.includes('<html lang="en">')) throw Error('Check media stamp in '+file);
-    await write(file,source.replace('<html lang="en">','<html lang="en" data-films="'+films+'">'));
+    await write(file,source.replace('<html lang="en">','<html lang="en"'+attributes+'>'));
   }
   // Expose only finished targets. Leave the original source and the
   // owner-controlled privacy policy out of this pass.

@@ -45,9 +45,13 @@ async function exampleImage(img) {
     if (line.localName !== 'text') continue;
     const style = attr => line.getAttribute(attr) || line.parentElement.getAttribute(attr);
     const middle = style('text-anchor') === 'middle';
-    const width = middle ? 184 : style('font-size') === '50' ? 882 : 146;
+    const link = line.hasAttribute('text-decoration');
+    const width = middle ? 184 : 882;
     ctx.font = (style('font-weight') || '400') + ' ' + style('font-size') + 'px "Segoe UI", Arial, sans-serif';
-    if (ctx.measureText(line.textContent).width > width) {
+    const measured = ctx.measureText(line.textContent).width;
+    // The link is the only control on its line. Grow its outline first.
+    if (link) line.nextElementSibling.setAttribute('width', Math.min(measured+38,920));
+    if (measured > width) {
       line.setAttribute('textLength', width);
       line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
     }
@@ -61,6 +65,45 @@ async function exampleImage(img) {
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
 }
 
+// Project-owned instructions are photographed in the actual translated game.
+// The guide displays a crop, but the same link opens the unmarked full image.
+function guideImages() {
+  const media = document.documentElement.dataset;
+  const frames = media.tvFrames && JSON.parse(media.tvFrames)[locale];
+  const installer = media.installers?.split(' ').includes(locale);
+  if (!frames && !installer) return;
+  return root => {
+    if (installer) for (const img of root.querySelectorAll('.game-install img[src="game-install.jpg"]')) {
+      if (img.dataset.retry) continue;
+      img.dataset.retry = 'true';
+      img.parentElement.style.aspectRatio = 'auto';
+      img.addEventListener('error', () => { img.src = 'game-install.jpg'; }, { once:true });
+      img.src = '/assets/site/support/ios-install.' + locale + '.jpg';
+    }
+    if (frames) for (const img of root.querySelectorAll('.tvCrop img[src^="tv-"]')) {
+      const crop = img.parentElement, link = crop.closest('a');
+      const key = Object.keys(frames).find(name => crop.classList.contains(name));
+      if (!key || !link || img.dataset.retry) continue;
+      const [width,x,y,w,h,top,right,bottom,left] = frames[key];
+      const original = img.getAttribute('src');
+      const percent = (v,d) => 100*v/d+'%';
+      crop.classList.remove('loaded');
+      crop.style.aspectRatio = w+'/'+h;
+      crop.style.setProperty('--target', [percent(top,h),percent(right,w),percent(bottom,h),percent(left,w)].join(' '));
+      Object.assign(img.style,{top:percent(-y,h),left:percent(-x,w),width:percent(width,w)});
+      img.dataset.fallback = original;
+      img.addEventListener('error', () => {
+        img.dataset.retry = 'true';
+        delete img.dataset.fallback;
+        crop.removeAttribute('style');
+        img.removeAttribute('style');
+        link.href = img.src = original;
+      }, { once:true });
+      link.href = img.src = '/assets/site/support/tv-' + key + '.' + locale + '.jpg';
+    }
+  };
+}
+
 export function watchGuide(main, preview) {
   const css = document.createElement('link');
   css.rel = 'stylesheet';
@@ -70,8 +113,10 @@ export function watchGuide(main, preview) {
   // The shared visitor translator owns the title, metadata, header and footer.
   // This region also needs grouped steps each time a platform rebuilds a list.
   if (locale !== 'en') main.translate = false;
+  const images = guideImages();
   function translate(root) {
     if (locale !== 'en') guideMessages(root, entry => applyGuideMessage(entry, t));
+    images?.(root);
     if (preview) for (const link of root.querySelectorAll('a[href]')) preview(link);
   }
   translate(main);

@@ -1,18 +1,27 @@
 # Billionaire Kart localization
 
-Working branch `codex/internationalization` starts at `f989ad90` in worktree 9797. Keep separate until integration. Roger owns official store submission and the approved privacy policy. No policy edits or translated publication of legal text without his specific review. Admin and analytics stay English.
+Working branch `codex/internationalization` starts at `f989ad90` in worktree 9797. Track integration and release in [#668](https://github.com/OkGoDoIt/Billionaire-Kart/issues/668). Roger owns official store submission and the approved privacy policy. No policy edits or translated publication of legal text without his specific review. Admin and analytics stay English.
 
 ## Resume here
 
 - [x] Inspect web, native, content, editions, and multiplayer architecture. Review locale and tooling evidence below.
-- [ ] Extract the English inventory with references, including substitutions and source variants. Check rendered output against it.
-- [ ] Hook up selection, restart, offline behavior, network failure, HUD, controls, results, and shares. Never reload a live race on a language change.
+- [x] Extract the English inventory with references, including substitutions and source variants. Check rendered output against it.
+- [x] Hook up selection, restart, offline behavior, network failure, HUD, controls, results, and shares. Never reload a live race on a language change.
 - [ ] Finish the public pages, controller, metadata, server link previews, installation guides, and generated text.
 - [ ] Verify all track signs, painted surfaces, and art per edition. Check generated assets, captions, screenshots, videos, and social cards individually.
 - [ ] Finish shell strings, permissions, system UI, listings, and localized spoken calls, including offline fallback.
 - [ ] Author and independently review every catalog. Check the punchline, speaker, button labels, variable grammar, plurals, and length in context. Never count English fallback as translated.
 - [ ] Test multiple languages together online, store versus web, old builds, pad, offline relaunch, failed/corrupt downloads, language reset, and real devices. Confirm one race hash and identical simulation outcomes. Do not expand compatibility exceptions to hide a mismatch.
 - [ ] Sync the integration branch, re-extract, and reconcile intervening changes with other owners only at integration. Run the full suite before push. Share before/after phone, tablet, and desktop pictures for review, then open the PR with screenshots. Verify live game and marketing site after deploy. Verify each native channel, hand off official submissions to Roger, and record build IDs and observed results.
+
+### Integration in progress, 21 December, 18:07 Pacific
+
+- The localization branch includes changes from main through `4f718245`. Run `npm run i18n:status` for the current counts. The first checks after the new download guides cover 2,796 game messages, 2,360 public messages, 1,472 track and scenery messages, 397 native messages, 14 server link messages, and 29 voice recordings for each of 18 languages. Some keys overlap. A screen review found mixed-language times, lap counts, and control labels. Repeat the review after extraction. The latest `npm test` is in progress.
+- `node tools/i18n/menu-art.mjs . all` checks both pedal positions at five display sizes. `node tools/text-check.mjs --screens --lang vi --only 'results*,cup-results*,online-results*' --size 390x844,667x375,820x1180,1280x720 --shots` checks localized layout, including a photo finish by less than one millisecond. Also run the default English test for its exact expectations. Inspect the resulting images individually.
+- At `aa345528`, a Spanish host and Vietnamese and Spanish phones could pair, resume, drive, use items, pause, and rematch via `node tools/pad-check.mjs --only languages`. Controller-only web downloads measured 10,630 compressed bytes in Spanish and 11,449 in Vietnamese. The full game uses separate data. One iOS 26.5 simulator running `2e3929b7` loaded the Vietnamese voice from a local ASP.NET service, decoded “Go!”, and replayed it after an offline relaunch. A Spanish link on the same device worked offline without saving the link's preference.
+- All 234 course previews are in Git. The website publisher generates 54 preview pages and seven download cards per language, including platform metadata, plus the home card, 31 posters, and two text souvenirs. Check the interactive pages as well as the static preview metadata. Run `node tools/i18n/films-check.mjs /path/to/published/site` with the checked captures available. See [website media](public.md).
+- The live server now has the film and translated track routes, the APT route, and the installer that retains older voice packs. Verified the nginx configuration, HTTPS responses, and the approved privacy bytes after reload. Installed and checked 480 public media files for vi, es, zh-Hans, zh-Hant, th, fr, ru, tr, pt-BR, and uk. Finish the other eight packs and commit the content manifests before release. The game and website have **not** yet switched to the localization branch. No app submission or store upload.
+- Next, complete the locale and regression runs. Retest any new English messages on main, verify the release against the actual host, and keep [#668](https://github.com/OkGoDoIt/Billionaire-Kart/issues/668) open for outstanding device or channel checks. The older notes below record earlier partial runs.
 
 ## Which languages
 

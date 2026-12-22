@@ -1813,7 +1813,7 @@ try {
     ok(backs.join() === 'false,true,true,true,false', 'app: app.setBackHandling with each, on except on the title: ' + backs.join(' '));
     ok(list.findIndex(m => m.cmd === 'app.state') === list.findIndex(m => m.cmd === 'app.setBackHandling') - 1, 'app: app.setBackHandling follows its app.state');
     const ctxOut = await page.evaluate(async () => (await import('/src/platform/platform.js')).default.context());
-    ok(ctxOut.standalone === true && ctxOut.browser === 'app' && ctxOut.app === 'ios' && ctxOut.app_form === 'phone' && ctxOut.app_store === 'dev' && ctxOut.app_version === '1.0.0' && ctxOut.bundled === false,
+    ok(ctxOut.standalone === true && ctxOut.browser === 'app' && ctxOut.app === 'ios' && ctxOut.app_form === 'phone' && ctxOut.app_store === 'dev' && ctxOut.app_version === '1.0.0' && ctxOut.app_build === '7' && ctxOut.bundled === false,
       'app: the analytics context names the app: ' + JSON.stringify(ctxOut));
     ok(await page.evaluate(async () => { const i = await import('/src/ui/install.js'); const c = i.installContext(); return c.standalone === true && c.app === 'ios' && i.installOffer() === null && i.installButton() === null && i.installPanel() === null; }),
       'app: install.js says installed (standalone, app: os) and offers nothing');

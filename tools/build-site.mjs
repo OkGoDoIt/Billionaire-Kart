@@ -68,6 +68,9 @@ const OUT = resolve(out || join(ROOT, '_site'));
 const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
 const DIRS = ['src', 'styles', 'assets', 't', 'tracks', 'quiz', 'pad', 'privacy', 'support', 'download', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known',
   'editions/store/files/assets/portraits'];   // for a phone that steers a game from the App Store (src/pad/page.js)
+/** The oldest engines the apps support: iOS 17 and macOS 14, and Android's MIN_WEBVIEW_MAJOR (Config.kt). A newer piece of
+    language or style is written the way these understand, or stops the build. What a script calls is not looked at. */
+const TARGET = ['ios17', 'safari17', 'chrome111'];
 /** The bridge contract version (window.BKShell.v) this copy of the game speaks. */
 const CONTRACT = 1;
 /** Never copied, in any mode. Lower case: compared case-insensitively, as git ignores it on macOS and Windows. */
@@ -151,7 +154,7 @@ const keep = src => {
   const name = basename(src);
   return !name.endsWith('.md') && (!name.startsWith('.') || name === '.well-known') && !NEVER.includes(rel(src).toLowerCase());
 };
-const compact = (code, options) => transform(code, { target: 'esnext', minify: true, legalComments: 'inline', ...options });
+const compact = (code, options) => transform(code, { target: TARGET, minify: true, legalComments: 'inline', ...options });
 
 /** Copy the site's files out of `from` into OUT and make the code and styles compact. An edition gets no source maps. */
 let manifests;

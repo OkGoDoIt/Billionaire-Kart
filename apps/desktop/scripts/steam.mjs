@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* What a package for Steam has that the others have not (docs/native/steam.md). scripts/package.mjs calls it when asked:
      BK_STORE=steam BK_STEAM_APP_ID=<id> node scripts/package.mjs <win x64|linux x64>
-   "store": "steam" and the app's number in its package.json, and beside the app, in resources/steam/:
+   "store": "steam" and the app's number in its package.json, no updates of its own (Steam does that: Valve's rule), and beside the app, in resources/steam/:
      sdk/redistributable_bin/…   Valve's library. Only the owner can get it: it comes with Valve's SDK agreement. He unpacks the SDK
                                  as apps/desktop/steam_sdk/ (ignored by git), or names its folder in BK_STEAM_SDK.
      node_modules/…              steamworks-ffi-node and koffi (MIT), fetched here from npm at the version below, and used by no
@@ -45,7 +45,7 @@ export function steamPackage({ platform, arch }, env = process.env) {
   if (!Number.isInteger(id) || id <= 0) throw new Error('BK_STORE=steam needs BK_STEAM_APP_ID, the number Steam gave the game (480 is Valve’s test app)');
   if (platform === 'darwin') throw new Error('no package for Steam on the Mac yet: Valve’s library would have to be signed with the app');
   valveFile(platform, arch, env);
-  return { fields: { store: 'steam', steamAppId: id }, add: dir => fill(join(dir, 'resources', 'steam'), platform, arch, env) };
+  return { fields: { store: 'steam', steamAppId: id, gameUpdates: false, appUpdates: false }, add: dir => fill(join(dir, 'resources', 'steam'), platform, arch, env) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

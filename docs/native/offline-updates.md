@@ -21,6 +21,9 @@ The owner asked for two things:
   loads that player's version, kept on the site, and goes back to its usual one afterwards.
 - **A downloaded version must boot.** If it does not reach the title, the app loads the last version that booted, or else
   the copy it shipped with. Only a version whose code fails is ruled out for good; anything else gets another try.
+- **A version that the site takes back does not start.** The next look at the site drops one that was waiting for the next
+  launch.
+- **An app keeps to its own edition.** One with altered names never takes the website's copy, and the other way round.
 - **The race version decides who can race together.** It is a fingerprint of the code that decides a race, so a change to
   a menu, a picture, or a sound does not touch it, and one to a track's paint is said not to (`tools/race-same.json`). The server compares it for equality with what the site serves now.
 - **A room changes version only between races.** Members on the old version are told, update, and come back to their
@@ -96,6 +99,11 @@ the `update.use` that follows the `update.get` that fetched it. Whatever loads n
 back asks the site for its `version.txt` at most, unless a deploy came meanwhile. The last one stays on the device, one at a
 time, and the next race on it needs no download. If the shipped copy has that race version already, it is used as it is.
 
+**The edition.** `bundle.json` names its edition (`"edition": "store"`), and the website's own has none. The app takes a list only
+if its edition is that of the copy it shipped with. That holds for an update, for a kept version, and for a version that is on
+the device already. Any other is a failed check. The store builds do not update, so there this is only a safety net: with one wrong
+setting they would otherwise load the original names.
+
 **When it changes:** at launch; when the app comes back after ten minutes or more away and is on the title or the main
 menu; and when the page asks, which it does only on the way into Online.
 
@@ -104,7 +112,17 @@ leaving a race, at most every ten minutes (one minute after a failure). While a 
 newer than the usual one. Never during a race: entering one stops a download where it is, and files already fetched are kept.
 
 **What it takes by itself:** a version newer than the one running, or any different one when the running version was
-itself a download (the site was rolled back). On a metered connection it leaves more than 10 MB for later.
+itself a download (the site was rolled back). On a metered connection the Android and Apple apps leave more than 10 MB for
+later. The desktop app does not: Electron 45 has no way to tell, and on a Mac the page's own `navigator.connection` knows a speed and
+nothing about cost. There an update of that size comes at once.
+
+**When the site goes back** while a newer version waits for the next launch, that one is dropped at the next check, before
+anything is downloaded (`withdraw`). It stays only if it is a step on the way: newer than what runs, and older than what the site
+serves now. An app that has not looked at the site since, because it was closed or had no connection, still starts it. Its first check
+then fetches what the site serves, for the launch after.
+
+**`version.txt` and `bundle.json` have to name the same commit.** A deploy between the two requests is a failed check: what is
+ruled out or put aside was looked up for the first of them.
 
 **What Online takes:** exactly what the site serves, older or newer (`asked`). Code comes first. A picture or sound that
 only changed may lag: the old one stands in, and the rest is fetched later. Code and new files never lag.
@@ -139,7 +157,10 @@ system takes back meanwhile is started again with the same version on return. On
 back in front of the player (`didCrash()` is false), within the crash limit.
 
 **Crashes after the title** reload the page three times a minute, then load the shipped copy once, then stop. Returning to
-the app, or `update.use`, starts that count over.
+the app, or `update.use`, starts that count over. When the shipped copy has to step in, the downloaded version that kept crashing is
+put aside (`keptCrashing`), like one that used up its two tries: no launch picks it, no check fetches it for a day (`later`), and
+going Online takes it at once. A newer version comes at once. A damaged file is removed and fetched again, and then
+nothing is held against the version.
 
 **Changing version in a running app** also empties the web view's caches (never its storage). WebKit hands a new page the
 scripts that the page before it had preloaded, whatever their headers say. Found on the Apple TV Simulator: one broken
@@ -147,7 +168,8 @@ version made the good one, and then the shipped copy, fail after it. A web page 
 empty its caches, so it asks for every script again just before it reloads (`freshFiles` in `src/core/server.js`).
 
 **Off switch, per build:** `BK_GAME_UPDATES=NO` for the iPhone, iPad, and Apple TV apps, where the updater is then not
-compiled at all; `-PbkGameUpdates=false` on Android; and `BK_GAME_UPDATES=0` when packaging the desktop app. Off means the
+compiled at all; `-PbkGameUpdates=false` on Android; and `BK_GAME_UPDATES=0` when packaging the desktop app. Every desktop package
+for a store (`BK_STORE`: Microsoft, Snap, and Steam, whichever names it has) has it off. Off means the
 app runs its shipped copy only, deletes any download, and does not announce `updates`.
 
 ## Bridge
@@ -192,7 +214,7 @@ Then both carry on to what was asked for, with no extra tap.
 | 2b | The host is the one with the old copy | Same. The host keeps the room and the host's seat while moving | `VersionTests` |
 | 3a | Site and server go live apart, or the site alone | The server follows the site's own file, so there is one answer | `VersionTests` |
 | 3b | A page or an app catches a deploy half way | Web: the fingerprint matches nothing, and the page moves. App: a hash differs, the check fails, and the files already right are kept | unit tests, `version-check` |
-| 4a | Rollback | Equality, not order: everyone moves to what the site serves | unit tests |
+| 4a | Rollback | Equality, not order: everyone moves to what the site serves. A newer version that was waiting for the next launch is dropped | unit tests, real apps |
 | 4b | Store build newer than the site | Offline it stays on its own copy. Online takes the site's version | unit tests, real apps |
 | 5a | Slow or dropping connection | Real progress. Each file is tried three times. A later try keeps what arrived | unit tests, real apps |
 | 5b | Wi-Fi sign-in page, full disk, app sent to the back | A failed check, the same as 7a. Nothing half written is ever used | unit tests |
@@ -201,6 +223,8 @@ Then both carry on to what was asked for, with no extra tap.
 | 7a | The update fails | "Couldn’t update the game", with Try again and Back. Everything offline is unaffected | real apps |
 | 7b | The update's code does not run | The last good version loads, and that commit is never taken again. Online shows 7a until the next deploy | unit tests, real apps |
 | 7d | The update is slow to start, loses its process, or has a damaged file | The last good version loads. The update is tried again later, and at once when the player goes Online | unit tests, real apps |
+| 7e | The update starts, and then its page crashes more than three times in a minute | The shipped copy loads, and the update is put aside for a day, or until the player goes Online or a newer one is out | unit tests, real apps |
+| 7f | The site answers with another edition's list | A failed check. Nothing of it is downloaded | unit tests, real apps |
 | 7c | A page that has just moved is told again | It does not move a second time by itself. It shows 7a | `version-check` |
 | 8a | An old open tab, or a copy from the service worker | Told, then a reload. The worker is network-first, so the reload is current. A tab that the new online module does not even load into reloads the same way | `version-check` |
 | 8b | Pages from before this change send no version | Told. They already answer `old` with a reload, after which they are current. They land on the title. One that opens Online only after the deploy gets today's online module, reports `mixed`, and moves as in 8a | `VersionTests`, `version-check` |

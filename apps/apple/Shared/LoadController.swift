@@ -217,7 +217,9 @@ final class LoadController {
         BKLog.say("load: web content process ended (\(crashLimit.recent.count) in a minute)")
         switch step {
         case .reload: start(reason: "web content crash")
-        case .bundled: start(reason: "the page keeps crashing", shippedOnly: true)
+        case .bundled:
+            versions.keptCrashing(versions.running)
+            start(reason: "the page keeps crashing", shippedOnly: true)
         case .stop:
             // Even the shipped copy crashed (memory pressure): stop instead of reloading forever.
             watch?.cancel()

@@ -5,9 +5,9 @@
    clock stands still while the window cannot be seen: Chromium draws nothing then, so no page can get there. The copy
    the app shipped with has no clock on it, because there is nothing left to fall back to, unless it runs as a version
    kept for store builds: then the usual one is.
-   A renderer that crashes is reloaded at most CRASH_MAX times within CRASH_WINDOW_MS, then the shipped copy loads once,
-   and if that crashes too nothing reloads until the app comes back to the foreground (amendment 4). Coming back, or the
-   page asking for a version, starts that count over.
+   A renderer that crashes is reloaded at most CRASH_MAX times within CRASH_WINDOW_MS, then the shipped copy loads once, the
+   version that kept crashing is put aside, and if the shipped copy crashes too nothing reloads until the app comes back to the
+   foreground (amendment 4). Coming back, or the page asking for a version, starts that count over.
    This also decides when to look for a newer version: never during a race.
    The Electron parts (loading, timers) are passed in, so this file runs under plain Node in tests. */
 
@@ -103,7 +103,11 @@ class LoadController {
     const t = this.now();
     this.crashes = [...this.crashes.filter(x => t - x < CRASH_WINDOW_MS), t];
     if (!this.shippedTried && this.crashes.length <= CRASH_MAX) return this.start('renderer ' + reason);
-    if (!this.shippedTried) { this.shippedTried = true; return this.start('the page keeps crashing', true); }
+    if (!this.shippedTried) {
+      if (!this.hidden) this.versions.keptCrashing(this.versions.running);
+      this.shippedTried = true;
+      return this.start('the page keeps crashing', true);
+    }
     this._problem('stopped', 'the page kept ending');
     this.log('load: the page keeps crashing; not reloading');
     this.stop();

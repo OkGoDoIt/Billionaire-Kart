@@ -8,9 +8,9 @@ package com.okgodoit.billionairekart
  * takes back is started again on return. The copy the app shipped with has no clock on it, because there is nothing left to
  * fall back to, unless it runs as a version kept for store builds: then the usual one is.
  *
- * A renderer that crashes is started again at most three times a minute, then the shipped copy loads once, and then
- * nothing reloads until the app comes back to the foreground, is launched again, or the player presses Reload
- * (amendment 4). Coming back, or the page asking for a version, starts that count over. This also decides when to look
+ * A renderer that crashes is started again at most three times a minute, then the shipped copy loads once, the version that
+ * kept crashing is put aside, and then nothing reloads until the app comes back to the foreground, is launched again, or the
+ * player presses Reload (amendment 4). Coming back, or the page asking for a version, starts that count over. This also decides when to look
  * for a newer version: never during a race.
  *
  * Plain Kotlin with every side effect behind [Effects], so the JVM tests drive it with a fake clock.
@@ -137,6 +137,7 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         crashes.addLast(t)
         if (!shippedTried) {
             shippedTried = crashes.size > CRASH_MAX
+            if (shippedTried) versions.keptCrashing(versions.running)
             start(if (shippedTried) "the page keeps crashing" else "renderer gone (${crashes.size} in a minute)", shippedOnly = shippedTried)
             return true
         }

@@ -1,6 +1,8 @@
 /* Playing together, from the page's side (docs/native/amendments-rooms.md): what an app hears of the room, its own invite
    buttons, the name it suggests, the links that start something (?go=, /r/CODE, party codes), and what its menus can offer.
    Run by tools/platform-check.mjs (--only rooms), which hands over its tools. */
+import { readFileSync } from 'node:fs';
+
 export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored, save, KEY, racing }, nearbyOnly = false) {
   /* the game's own online screens over a connection that only notes what is sent */
   const online = page => page.evaluate(async () => {
@@ -341,6 +343,19 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await edit.click(); await box.fill(''); await box.press('Enter'); await edit.click();
     ok(!await box.evaluate(f => f.list) && await box.inputValue() === '', 'after clearing it the name stays cleared');
     await clean(c, platform + ' first name');
+  }
+  // An Android app answers only on the screens it knows for that (PlayerName.kt), so the editor has to be on one of them.
+  {
+    const c = await open({ shell: { platform: 'android', os: 'android', caps: ['store', 'firstName'], replies: { 'identity.firstName': { ok: true, value: { name: 'Zoë' } } } } });
+    const { page } = c, kt = readFileSync(new URL('../../apps/android/app/src/main/kotlin/com/okgodoit/billionairekart/PlayerName.kt', import.meta.url), 'utf8');
+    const screens = [.../SCREENS = setOf\(([^)]*)\)/.exec(kt)?.[1].matchAll(/"(\w+)"/g) || []].map(m => m[1]);
+    await toMain(page); await online(page);
+    await route(page, { unified: true }); await page.evaluate(() => BK.app.menus.open('privatePlayer', { id: 'm1' }));
+    await page.getByRole('button', { name: 'Change name' }).click();
+    await page.waitForFunction(() => document.querySelector('input.ol-name-in')?.list?.options[0]?.value === 'Zoë');
+    const list = await posts(page), at = list.findLastIndex(m => m.cmd === 'identity.firstName'), on = list.slice(0, at).findLast(m => m.cmd === 'app.state')?.args.screen;
+    ok(at > 0 && screens.includes(on), `Android offers the first name on the screen that asks for it (${on}; it knows ${screens.join(', ')})`);
+    await clean(c, 'the first name on its own screen');
   }
 
   // ?go= in an app, warm and cold

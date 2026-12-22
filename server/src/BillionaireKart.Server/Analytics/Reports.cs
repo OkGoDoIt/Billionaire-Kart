@@ -469,7 +469,7 @@ public sealed partial class Slice
     public Task<List<Cut>> AppVersions(KartDb db) => Cuts(db, $"""
         SELECT v.context->>'app' AS k, {Dimension.ByKey["via"].Sql} AS k2, {Dimension.ByKey["appversion"].Sql} AS k3, count(*) AS n, count(DISTINCT v.person_id) AS a,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY analytics_num(v.context#>'{Braces("hw,launchMs")}')) AS b
-        FROM analytics_visits v WHERE {VisitWhere} AND v.context->>'app' <> '' GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 20
+        FROM analytics_visits v WHERE {VisitWhere} AND v.context->>'app' <> '' GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 60
         """);
 
     /// <summary>How the apps' runs ended, where the device says at the next opening: k 'crash', 'anr', 'memory', 'web_process', or

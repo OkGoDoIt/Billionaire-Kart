@@ -82,7 +82,8 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         // what the native apps add to their visits (src/platform/, P.context()): which app, and where it came from
         new("app", "App", false, "v.context->>'app'", v => v switch { "ios" => "iPhone", "ipados" => "iPad", "android" => "Android", "windows" => "Windows", "macos" => "Mac", "linux" => "Linux", _ => v }, Empty: "Not the app"),
         new("store", "App from", false, "v.context->>'app_store'", v => v switch { "appstore" => "Apple (including TestFlight)", _ => Route(v) }, Empty: "Not the app"),
-        new("appversion", "App version", false, "left(v.context->>'app_version', 20)"),
+        // the version is the same for months, so the build number tells the apps apart (older visits have none)
+        new("appversion", "App version", false, "left(v.context->>'app_version', 20) || coalesce(' (' || left(v.context->>'app_build', 20) || ')', '')"),
         new("visitor", "New or returning", false, "CASE WHEN v.back THEN 'back' ELSE 'new' END", v => v == "back" ? "Returning" : "New"),
         new("arrived", "Arrived by", false, "v.channel", Channel),
         new("firstpage", "First stop", false, Entrance.FirstStop, Entrance.Name),

@@ -15,11 +15,13 @@ final class GameVersionsTests: XCTestCase {
         let sha: String
         let files: [String: String]
         let bundle: Data
-        init(_ c: Character, at: Int, _ changed: [String: String] = [:], race: String = "aaaaaaaa", contract: Int = 1) {
+        init(_ c: Character, at: Int, _ changed: [String: String] = [:], race: String = "aaaaaaaa", contract: Int = 1, edition: String? = nil) {
             sha = GameVersionsTests.id(c)
             files = ["index.html": "<html>", "src/main.js": "one", "assets/a.webp": "pic"].merging(changed) { $1 }
             let list = files.mapValues { [GameVersionsTests.hash($0), $0.utf8.count] as [Any] }
-            bundle = try! JSONSerialization.data(withJSONObject: ["v": 1, "sha": sha, "at": at, "contract": contract, "race": race, "files": list])
+            var m: [String: Any] = ["v": 1, "sha": sha, "at": at, "contract": contract, "race": race, "files": list]
+            m["edition"] = edition
+            bundle = try! JSONSerialization.data(withJSONObject: m)
         }
     }
     private static func hash(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
@@ -371,6 +373,68 @@ final class GameVersionsTests: XCTestCase {
         site = Build("a", at: 800, ["src/main.js": "eight"]); r = await update(boot()); expect(r, "ready"); expect(read(boot()), "eight")
     }
 
+    func testAVersionTheSiteHasTakenBackIsDroppedBeforeALaunchCanStartIt() async {
+        let three = Build("3", at: 300, ["src/main.js": "three"]), four = Build("4", at: 400, ["src/main.js": "four"])
+        // back to the copy the app came with, to one from before it, and to a download that is running
+        site = two
+        var v = boot(), r = await update(v); expect(r, "ready")
+        site = one; asked = []; r = await update(v); expect(r, "current"); XCTAssertEqual(asked, ["version.txt"]); expect(read(boot()), "one")
+        site = two; _ = await update(v)
+        site = Build("9", at: 50, ["src/main.js": "old"]); r = await update(v); expect(r, "current"); expect(read(boot()), "one")
+        site = two; _ = await update(v); v = boot(); site = three; r = await update(v); expect(r, "ready")
+        site = two; r = await update(v, online: true); expect(r, "current"); expect(read(boot()), "two")
+        // back to one in between, which cannot be fetched just now: the one that was taken back does not start meanwhile
+        clear(); site = four; v = boot(); _ = await update(v)
+        site = three; alter = { $0 == "src/main.js" ? nil : $1 }; r = await update(v); expect(r, "failed"); expect(read(boot()), "one")
+        // back to one that does not work here
+        alter = nil; _ = await update(v); v = start("three"); v.failed(v.running, why: "test", broken: true); v.loading(v.pick()); v.booted(v.running)
+        site = four; r = await update(v); expect(r, "ready"); site = three; r = await update(v); expect(r, "failed"); expect(read(boot()), "one")
+        // and while a kept version runs: the way back leads to what the site serves
+        clear(); v = await current(); _ = await getKept(v); use(v)
+        site = three; r = await update(v); expect(r, "ready"); site = two; r = await update(v); expect(r, "current")
+        expect(v.pick().sha, two.sha); use(v); expect(read(v), "two")
+    }
+
+    func testAStepOnTheWayToTheNewestStillStarts() async {
+        site = two; let v = boot(); _ = await update(v)
+        site = Build("3", at: 300, ["src/main.js": "three"]); alter = { $0 == "src/main.js" ? nil : $1 }
+        let r = await update(v); expect(r, "failed"); expect(read(boot()), "two")
+    }
+
+    func testOneThatStartsAndThenKeepsCrashingIsPutAside() async throws {
+        site = two; _ = await update(boot())
+        func crash() -> GameVersions {
+            let v = boot(); expect(read(v), "two")
+            v.keptCrashing(v.running); v.loading(v.shipped); v.booted(v.running)
+            return v
+        }
+        var v = crash(), r = await update(v); expect(r, "current")   // the site still serves it
+        expect(read(boot()), "one"); r = await update(boot()); expect(r, "current")
+        r = await update(v, online: true); expect(r, "ready"); v = crash()   // a player who asks gets it at once
+        time += 25 * 3600; r = await update(boot()); expect(r, "ready"); v = crash()
+        site = Build("3", at: 300, ["src/main.js": "three"]); r = await update(v); expect(r, "ready"); expect(read(boot()), "three")   // a newer one at once
+        // the copy the app came with is never put aside; a damaged file is fetched again and nothing is held against the version
+        clear(); site = two; v = boot(); v.keptCrashing(v.running); r = await update(v); expect(r, "ready")
+        v = boot(); try Data("tw0".utf8).write(to: home.appendingPathComponent("game/f/" + GameVersionsTests.hash("two")))
+        v.keptCrashing(v.running); v.loading(v.shipped); v.booted(v.running)
+        r = await update(v); expect(r, "ready"); expect(read(boot()), "two")
+    }
+
+    func testAnAppNeverTakesAnotherEdition() async throws {
+        let changed = ["src/main.js": "two"]
+        for (own, other) in [("store", nil), (nil, "store")] as [(String?, String?)] {
+            clear(); try install(Build("1", at: 100, edition: own))
+            site = Build("2", at: 200, changed, edition: other); keeps["cccccccc"] = Build("5", at: 150, changed, race: "cccccccc", edition: other)
+            asked = []
+            var r = await update(boot()); expect(r, "failed"); r = await update(boot(), online: true); expect(r, "failed"); r = await getKept(boot()); expect(r, "failed")
+            expect(read(boot()), "one"); XCTAssertFalse(asked.contains { $0.hasSuffix("main.js") })
+            site = Build("3", at: 300, changed, edition: own); r = await update(boot()); expect(r, "ready"); expect(read(boot()), "two")
+            try install(Build("1", at: 100, edition: other)); expect(read(boot()), "one")   // the app was replaced by the other one, over the same folder
+        }
+        let good = try XCTUnwrap(JSONSerialization.jsonObject(with: two.bundle) as? [String: Any])
+        for bad in [7, NSNull()] as [Any] { XCTAssertNil(GameManifest(try JSONSerialization.data(withJSONObject: good.merging(["edition": bad]) { $1 }))) }
+    }
+
     func testAChangedPictureMayFollowLater() async {
         site = two
         var r = await update(boot(), online: true); expect(r, "ready")
@@ -544,6 +608,22 @@ final class GameVersionsTests: XCTestCase {
             loader.cameToForeground(after: 1)
             XCTAssertEqual(loader.phase, .loading)
         }
+    }
+
+    func testAVersionThatKeepsCrashingAfterItsTitleIsNotWhatTheNextLaunchStarts() async {
+        site = two; _ = await update(boot()); _ = boot()
+        let v = launch(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: v)
+        var loads: [String] = []
+        loader.load = { _, _ in loads.append(String(v.running.sha.prefix(1))) }
+        loader.later = { _, _ in }
+        func up() { for cmd in ["app.boot", "app.ready"] { bridge.handle("{\"v\":1,\"cmd\":\"\(cmd)\",\"args\":{}}", origin: ShellConfig.bundledOrigin) { _ in } } }
+        loader.start(reason: "test"); up()
+        for _ in 0..<3 { loader.webContentCrashed(); up() }
+        XCTAssertEqual(loads, ["2", "2", "2", "2"]); expect(launch().pick().sha, two.sha)
+        loader.webContentCrashed(); up()
+        XCTAssertEqual(loads.last, "1"); expect(launch().pick().sha, one.sha)
+        loader.cameToForeground(after: 1000); loader.webContentCrashed(); XCTAssertEqual(loads.last, "1")
     }
 
     @MainActor func testLinksSurviveWebProcessLossUntilTheNewPageListens() {

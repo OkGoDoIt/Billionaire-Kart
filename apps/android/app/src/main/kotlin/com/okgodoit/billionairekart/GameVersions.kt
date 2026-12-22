@@ -24,7 +24,11 @@ import kotlin.math.abs
 data class GameFile(val hash: String, val size: Int)
 
 /** `bundle.json` as the site builder writes it, checked line by line. */
-class GameManifest private constructor(val sha: String, val at: Long, val contract: Int, val race: String, val files: Map<String, GameFile>) {
+class GameManifest private constructor(
+    val sha: String, val at: Long, val contract: Int, val race: String,
+    /** "" for the game itself, else the name of the one with other words and pictures (tools/build-site.mjs). */
+    val edition: String, val files: Map<String, GameFile>,
+) {
     companion object {
         const val MAX_BYTES = 2 shl 20
         const val MAX_FILES = 5000
@@ -50,7 +54,8 @@ class GameManifest private constructor(val sha: String, val at: Long, val contra
                 total += size
             }
             require(total <= MAX_TOTAL_BYTES)
-            GameManifest(m.getString("sha"), m.getLong("at"), m.getInt("contract"), m.getString("race"), files)
+            require(!m.has("edition") || m.get("edition") is String)
+            GameManifest(m.getString("sha"), m.getLong("at"), m.getInt("contract"), m.getString("race"), m.optString("edition"), files)
         } catch (e: Exception) { null }
     }
 }
@@ -92,6 +97,7 @@ class GameVersions(
 
     private val list = GameManifest.read(shippedList)
     val enabled = enabled && list != null
+    private val edition = list?.edition ?: ""
     val shipped = GameVersion(list?.sha ?: "", list?.at ?: 0, list?.race ?: "", list?.files ?: emptyMap())
     private val pathOfHash = shipped.files.entries.associate { it.value.hash to it.key }
     /** The version the page is running. */
@@ -145,9 +151,10 @@ class GameVersions(
     // ---- which version loads ------------------------------------------------------------------------------------------
 
     /** The version to load now: never a kept one. Anything that cannot be used is dropped on the way. */
-    @Synchronized fun pick(): GameVersion {
+    @Synchronized fun pick(): GameVersion = pick(listOf(true, false))
+    private fun pick(which: List<Boolean>): GameVersion {
         if (!enabled) return shipped
-        for (isNext in listOf(true, false)) {
+        for (isNext in which) {
             val want = (if (isNext) next else good) ?: continue
             if (want.sha in benched) continue
             val spent = want.tries >= LAUNCHES
@@ -225,6 +232,23 @@ class GameVersions(
     }
 
     /**
+     * It reached the title, and then its page kept crashing until the shipped copy took its place. No launch picks it again:
+     * like one that used up its tries it is left alone for a day, unless a player goes online. A newer one comes at once.
+     */
+    @Synchronized fun keptCrashing(v: GameVersion) {
+        if (!v.downloaded) return
+        val damaged = sweep(v) // then the next check fetches what is missing, and it is as new
+        log("versions: ${v.sha.take(7)} kept crashing${if (damaged > 0) "; $damaged damaged files removed" else ""}")
+        if (damaged == 0) {
+            benched += v.sha
+            later = v.sha to now()
+        }
+        if (next?.sha == v.sha) next = null
+        if (good?.sha == v.sha) good = null
+        save()
+    }
+
+    /**
      * Removes every downloaded file of this version that is not what it should be (worn storage, a write cut short);
      * returns how many. Reading them all is worth it only once something has gone wrong.
      */
@@ -240,10 +264,13 @@ class GameVersions(
     /** A picture or sound that only changed may lag behind: its older self stands in until it arrives. Code never does. */
     private fun standIn(path: String): String? = path.takeIf { MEDIA.containsMatchIn(it) && it in shipped.files }
 
+    /** A downloaded version's bundle.json, or null. */
+    private fun manifest(sha: String): GameManifest? = GameManifest.read(try { File(dir, "$sha.json").readText() } catch (e: IOException) { null })
+
     /** A downloaded version with every path resolved, or null if something it cannot do without is gone. */
     private fun open(sha: String): GameVersion? {
-        val m = GameManifest.read(try { File(dir, "$sha.json").readText() } catch (e: IOException) { null }) ?: return null
-        if (m.sha != sha || m.contract > CONTRACT) return null
+        val m = manifest(sha) ?: return null
+        if (m.sha != sha || m.contract > CONTRACT || m.edition != edition) return null
         val found = HashMap<String, Any>(m.files.size * 2)
         val missing = mutableListOf<String>()
         for ((path, f) in m.files) found[path] = have(f) ?: standIn(path)?.also { missing += path } ?: return null
@@ -295,12 +322,18 @@ class GameVersions(
         val live = String(get(job, "version.txt", 100)).trim()
         if (!GameManifest.SHA.matches(live)) throw IOException("the site did not answer with a version") // a sign-in page, an error page
         val away = visiting != null && !(online && live == running.sha)
-        val run = if (away) pick() else running // on a kept version, the usual one is what may be behind
+        val has = if (away) synchronized(this) { pick(listOf(false)) } else running // on a kept version, the usual one is what may be behind
+        if (live == has.sha) withdraw(live, has)
+        var run = if (away) pick() else has
         if (away && online && live == run.sha) return "ready" // it never left the device
         if (live == run.sha && run.missing.isEmpty()) return "current"
         synchronized(this) {
-            if (live in bad) throw IOException("${live.take(7)} does not work on this device")
+            if (live in bad) {
+                withdraw(live, has)
+                throw IOException("${live.take(7)} does not work on this device")
+            }
             if (!online && (live in benched || later?.let { it.first == live && abs(now() - it.second) < LATER_MS } == true)) {
+                withdraw(live, has)
                 log("versions: ${live.take(7)} did not start here; not again yet")
                 return "current"
             }
@@ -308,6 +341,11 @@ class GameVersions(
         }
         val text = String(get(job, "bundle.json", GameManifest.MAX_BYTES))
         val m = GameManifest.read(text) ?: throw IOException("the site did not answer with a list of files")
+        // what was asked above is about the version in version.txt: a deploy between the two requests must not bring in another
+        if (m.sha != live) throw IOException("the site changed during the update")
+        sameEdition(m)
+        withdraw(live, has, m.at)
+        if (away) run = pick()
         if (m.contract > CONTRACT) return "store"
         // by itself the app only moves forward, or back when the site went back from a version it got here
         if (!online && m.sha != run.sha && m.at <= run.at && !run.downloaded) return "current"
@@ -326,6 +364,28 @@ class GameVersions(
         }
         log("versions: ${m.sha.take(7)} is ready")
         return "ready"
+    }
+
+    /**
+     * The site serves [live], from the time [at] once that is known, and the player has [has]. The version that waits for the
+     * next launch may start only if it is that one or a step on the way to it. Otherwise the site went back from it, and it is
+     * dropped. So is the one to go back to, once the site serves the very copy the app came with and that is running.
+     */
+    @Synchronized private fun withdraw(live: String, has: GameVersion, at: Long = 0) {
+        val n = next?.sha?.takeIf { it != live }
+        val from = n?.let(::manifest)?.at ?: 0
+        val dropNext = n != null && !(has.at < from && from < at)
+        val dropGood = good != null && good?.sha != live && has === shipped && live == has.sha
+        if (!dropNext && !dropGood) return
+        for (gone in listOfNotNull(n.takeIf { dropNext }, good?.sha.takeIf { dropGood })) log("versions: ${gone.take(7)} dropped (the site serves ${live.take(7)})")
+        if (dropNext) next = null
+        if (dropGood) good = null
+        save()
+    }
+
+    /** Another edition has other names and pictures: an app never leaves the one it came with, whatever its address serves. */
+    private fun sameEdition(m: GameManifest) {
+        if (m.edition != edition) throw IOException("the site has another edition of the game (${m.edition.ifEmpty { "the original" }})")
     }
 
     /**
@@ -348,6 +408,7 @@ class GameVersions(
         val text = String(get(job, folder + "bundle.json", GameManifest.MAX_BYTES))
         val m = GameManifest.read(text)
         if (m == null || m.race != race) throw IOException("the site does not keep that version")
+        sameEdition(m)
         synchronized(this) {
             if (m.sha in bad) throw IOException("${m.sha.take(7)} does not work on this device")
             if (m.contract > CONTRACT) return "store"
@@ -456,7 +517,7 @@ class GameVersions(
         val hashes = coming?.files?.values?.mapTo(HashSet()) { it.hash } ?: HashSet()
         for (sha in listOfNotNull(next?.sha, good?.sha, kept?.sha, running.sha.takeIf { running.downloaded })) {
             names += "$sha.json"
-            GameManifest.read(try { File(dir, "$sha.json").readText() } catch (e: IOException) { null })?.files?.values?.forEach { hashes += it.hash }
+            manifest(sha)?.files?.values?.forEach { hashes += it.hash }
         }
         dir.listFiles()?.forEach { if (it.name !in names) it.deleteRecursively() }
         File(dir, "f").listFiles()?.forEach { if (it.name !in hashes) it.delete() }

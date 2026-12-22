@@ -299,6 +299,9 @@ The rules:
 - **An old app with a new page:** the capability is missing, so the page must do what it did before, or hide the control.
 - **A new app with an old page:** rare now that a page comes from the app's own copy or a newer one. The page may never send the new command and ignores events it does not know. The app must work without an answer.
 - **Unknown commands:** the app answers a request with `unsupported` and drops a notice. A request over its size limit is answered `invalid`.
+- **The page's screens are part of the contract.** The apps go by their names in `app.state` (the camera only on `onlineJoin`, a first
+  name only on `privateName`, nothing interrupts `race`). `node tools/apps-agree-check.mjs`, in `npm test` and on GitHub, reads those names from
+  the apps' code and fails when the page has no such screen any more. Moving a function to another screen needs a look too.
 - **Check everything in the app:** allowed origin, main frame only, types, ranges, and sizes.
 - **Deploy the server and the site first.** No app may reach players before the live server accepts its requests.
 - **A page that needs a newer app** than the ones in use raises `CONTRACT` in `tools/build-site.mjs`. Older apps then leave that version alone and say "Update needed" when the player goes online. Avoid it: a capability is almost always enough.

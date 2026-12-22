@@ -626,7 +626,7 @@ public sealed class AnalyticsTests(TestApp app)
         long sent = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var batch = new
         {
-            v = new { visitor, visit, started = sent - 60_000, landing = "home", device = "tv", platform = "android", browser = "app", standalone = true, app = "android", app_form = "tv", app_store = "play", app_version = "1.0.0", bundled = false },
+            v = new { visitor, visit, started = sent - 60_000, landing = "home", device = "tv", platform = "android", browser = "app", standalone = true, app = "android", app_form = "tv", app_store = "play", app_version = "1.0.0", app_build = "3100", bundled = false },
             sent, active = 50, live = true,
             e = new object[] { new { n = "screen", t = sent - 50_000, s = 1, p = new { name = "main" } } },
         };
@@ -636,7 +636,7 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal("app", stored.Browser);
 
         var admin = await app.Admin;
-        foreach (var (by, label) in new[] { ("app", "Android"), ("store", "Google Play"), ("browser", "The app"), ("installed", "The app"), ("device", "TV") })
+        foreach (var (by, label) in new[] { ("app", "Android"), ("store", "Google Play"), ("browser", "The app"), ("installed", "The app"), ("device", "TV"), ("appversion", "1.0.0 (3100)") })
         {
             var html = await admin.GetStringAsync($"/admin/analytics?days=1&by={by}");
             Assert.Contains($">{label}<", html);
@@ -644,6 +644,7 @@ public sealed class AnalyticsTests(TestApp app)
         var narrowed = await admin.GetStringAsync("/admin/analytics?days=1&app=android&store=play&device=tv");
         Assert.Contains("Stop filtering by App from", narrowed);
         Assert.DoesNotContain("Nothing matches", narrowed);
+        Assert.Contains(">1.0.0 (3100)<", await admin.GetStringAsync("/admin/analytics?days=1&view=devices&appversion=1.0.0%20(3100)"));   // the table of the apps, and the way in from it
     }
 
     [Fact]

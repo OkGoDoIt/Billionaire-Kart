@@ -626,7 +626,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 }
 
 /// Amendment 4: three restarts a minute, then the shipped copy once, then nothing until the app is back in the
-/// foreground. A downloaded version that ends before its title never counts: the one before it loads.
+/// foreground. The version that kept crashing is put aside. A downloaded one that ends before its title never counts: the
+/// one before it loads.
 - (void)webViewWebContentProcessDidTerminate:(id)wv {
     if (_away) {   // the system takes memory back from apps nobody is looking at: the page loads again on return
         _endedAway = YES;
@@ -648,7 +649,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         BKSay(@"load: stopped after crashes; next start when the app comes back to the foreground");
         return;
     }
-    if (_crashes.count > 3) _bundledAfterCrashes = YES;
+    if (_crashes.count > 3) { _bundledAfterCrashes = YES; [_versions keptCrashing:_versions.running]; }
     [self startReason:_bundledAfterCrashes ? @"web content crash, the last try" : @"web content crash" shippedOnly:_bundledAfterCrashes];
 }
 

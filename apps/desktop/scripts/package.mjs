@@ -63,8 +63,9 @@ if (platform === 'darwin' && release && process.env.BK_PREVIOUS_MAC_BUILD) {
 }
 const testCopy = !process.env.BK_STORE && (!release || !!process.env.BK_APP_FEED);
 const skipGame = process.argv.includes('--skip-game');
-/* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
-const gameUpdates = !snap && process.env.BK_STORE !== 'microsoft' && !testCopy && process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
+/* Does the game update itself (docs/native/offline-updates.md)? Not in a package from a store, Steam included: the store does the
+   updating. BK_GAME_UPDATES=0: a package that only ever runs the game it came with. */
+const gameUpdates = !process.env.BK_STORE && !testCopy && process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
 /* BK_STORE=microsoft: for the Microsoft Store (scripts/msix.mjs). BK_STORE=steam BK_STEAM_APP_ID=<id>: for Steam (scripts/steam.mjs). */
 const microsoft = process.env.BK_STORE === 'microsoft' ? { store: 'microsoft' } : null;
 if (microsoft && (platform !== 'win32' || process.env.BK_EDITION !== 'store')) throw new Error('Microsoft packages require win and BK_EDITION=store');

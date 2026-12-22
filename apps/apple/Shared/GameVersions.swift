@@ -47,6 +47,8 @@ struct GameManifest {
     let at: Int
     let contract: Int
     let race: String
+    /// "" for the game itself, else the name of the one with other words and pictures (tools/build-site.mjs).
+    let edition: String
     let files: [String: GameFile]
 
     init?(_ data: Data?) {
@@ -59,7 +61,7 @@ struct GameManifest {
         guard let data, data.count <= GameManifest.maxBytes,
               let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], integer(m["v"]) == 1,
               let sha = m["sha"] as? String, fits(sha, "[0-9a-f]{40}"), let at = integer(m["at"]), let contract = integer(m["contract"]),
-              let race = m["race"] as? String, fits(race, "[0-9a-f]{8,64}"), let list = m["files"] as? [String: [Any]],
+              let race = m["race"] as? String, fits(race, "[0-9a-f]{8,64}"), let edition = m["edition", default: ""] as? String, let list = m["files"] as? [String: [Any]],
               list.count <= GameManifest.maxFiles, list["index.html"] != nil else { return nil }
         var files: [String: GameFile] = [:], total = 0
         for (path, f) in list {
@@ -74,6 +76,7 @@ struct GameManifest {
         self.at = at
         self.contract = contract
         self.race = race
+        self.edition = edition
         self.files = files
     }
 }
@@ -99,6 +102,7 @@ struct GameManifest {
     @objc func left() {}
     @objc func booted(_ v: GameVersion) {}
     @objc func failed(_ v: GameVersion, why: String, broken: Bool) {}
+    @objc func keptCrashing(_ v: GameVersion) {}
     @objc func stop() -> Bool { false }
     /// The file for a path of a downloaded version; nil means the shipped copy answers.
     @objc func downloadedFile(_ path: String) -> URL? { nil }
@@ -149,6 +153,7 @@ struct GameManifest {
     @objc let shipped: GameVersion
     private let root: URL, dir: URL, origin: String
     private let enabled: Bool
+    private let edition: String
     private let pathOfHash: [String: String]
     private var state: State
     /// Versions that did not start since this launch: not again by themselves until the next one.
@@ -179,6 +184,7 @@ struct GameManifest {
         self.origin = origin
         let m = GameManifest(try? Data(contentsOf: root.appendingPathComponent("bundle.json")))
         enabled = m != nil
+        edition = m?.edition ?? ""
         shipped = GameVersion(sha: m?.sha ?? "", at: m?.at ?? 0, race: m?.race ?? "", files: m?.files ?? [:])
         pathOfHash = Dictionary((m?.files ?? [:]).map { ($1.hash, $0) }, uniquingKeysWith: { a, _ in a })
         current = shipped
@@ -203,9 +209,10 @@ struct GameManifest {
     // MARK: which version loads
 
     /// The version to load now: never a kept one. Anything that cannot be used is dropped on the way.
-    @objc func pick() -> GameVersion {
+    @objc func pick() -> GameVersion { pick(from: [\.next, \.good]) }
+    private func pick(from places: [WritableKeyPath<State, Kept?>]) -> GameVersion {
         guard enabled else { return shipped }
-        for which in [\State.next, \State.good] {
+        for which in places {
             guard let want = state[keyPath: which], !benched.contains(want.sha) else { continue }
             let v = want.tries < GameVersions.launches ? open(want.sha) : nil
             if let v, v.at > shipped.at || want.asked { return v }
@@ -288,6 +295,20 @@ struct GameManifest {
         save()
     }
 
+    /// It reached the title, and then its page kept crashing until the shipped copy took its place. No launch picks it again:
+    /// like one that used up its tries it is left alone for a day, unless a player goes online. A newer one comes at once.
+    @objc func keptCrashing(_ v: GameVersion) {
+        guard v.downloaded else { return }
+        let damaged = sweep(v)                 // then the next check fetches what is missing, and it is as new
+        BKLog.say("versions: \(v.sha.prefix(7)) kept crashing\(damaged > 0 ? "; \(damaged) damaged files removed" : "")")
+        if damaged == 0 {
+            benched.insert(v.sha)
+            state.later = Later(sha: v.sha, at: now())
+        }
+        for which in [\State.next, \State.good] where state[keyPath: which]?.sha == v.sha { state[keyPath: which] = nil }
+        save()
+    }
+
     /// Removes every downloaded file of this version that is not what it should be (worn storage, a write cut short);
     /// returns how many. Reading them all is worth it only once something has gone wrong.
     private func sweep(_ v: GameVersion) -> Int {
@@ -321,9 +342,12 @@ struct GameManifest {
         ["webp", "png", "jpg", "jpeg", "mp3", "ogg", "wav"].contains((path as NSString).pathExtension.lowercased())
     }
 
+    /// A downloaded version's bundle.json, or nil.
+    private func manifest(_ sha: String) -> GameManifest? { GameManifest(try? Data(contentsOf: file(sha + ".json"))) }
+
     /// A downloaded version with every path resolved, or nil if something it cannot do without is gone.
     private func open(_ sha: String) -> GameVersion? {
-        guard let m = GameManifest(try? Data(contentsOf: file(sha + ".json"))), m.sha == sha, m.contract <= GameVersions.contract else { return nil }
+        guard let m = manifest(sha), m.sha == sha, m.contract <= GameVersions.contract, m.edition == edition else { return nil }
         var found: [String: URL] = [:], missing: [String] = []
         for (path, f) in m.files {
             if let url = have(f) { found[path] = url; continue }
@@ -378,11 +402,17 @@ struct GameManifest {
         let live = String(decoding: try await fetch("version.txt", 100), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard live.range(of: #"\A[0-9a-f]{40}\z"#, options: .regularExpression) != nil else { throw Failure("the site did not answer with a version") }   // a sign-in page, an error page
         let away = onKept && !(online && live == running.sha)
-        let run = away ? pick() : running                       // on a kept version, the usual one is what may be behind
+        let has = away ? pick(from: [\.good]) : running          // on a kept version, the usual one is what may be behind
+        if live == has.sha { withdraw(live, has) }
+        var run = away ? pick() : has
         if away && online && live == run.sha { return "ready" }   // it never left the device
         if live == run.sha && run.missing.isEmpty { return "current" }
-        if state.bad.contains(live) { throw Failure("\(live.prefix(7)) does not work on this device") }
+        if state.bad.contains(live) {
+            withdraw(live, has)
+            throw Failure("\(live.prefix(7)) does not work on this device")
+        }
         if !online, benched.contains(live) || state.later.map({ $0.sha == live && abs(now().timeIntervalSince($0.at)) < GameVersions.laterFor }) == true {
+            withdraw(live, has)
             BKLog.say("versions: \(live.prefix(7)) did not start here; not again yet")
             return "current"
         }
@@ -392,6 +422,9 @@ struct GameManifest {
         // All checks above concern version.txt. A deploy between the two requests must not
         // replace that version with one that already failed on this device.
         guard m.sha == live else { throw Failure("the site changed during the update") }
+        try sameEdition(m)
+        withdraw(live, has, at: m.at)
+        if away { run = pick() }
         if m.contract > GameVersions.contract { return "store" }
         // by itself the app only moves forward, or back when the site went back from a version it got here
         if !online && m.sha != run.sha && m.at <= run.at && !run.downloaded { return "current" }
@@ -410,6 +443,27 @@ struct GameManifest {
         return "ready"
     }
 
+    /// The site serves `live`, from the time `at` once that is known, and the player has `has`. The version that waits for the
+    /// next launch may start only if it is that one or a step on the way to it. Otherwise the site went back from it, and it is
+    /// dropped. So is the one to go back to, once the site serves the very copy the app came with and that is running.
+    private func withdraw(_ live: String, _ has: GameVersion, at: Int = 0) {
+        func drop(_ which: WritableKeyPath<State, Kept?>) {
+            BKLog.say("versions: \(state[keyPath: which]?.sha.prefix(7) ?? "") dropped (the site serves \(live.prefix(7)))")
+            state[keyPath: which] = nil
+            save()
+        }
+        if let next = state.next, next.sha != live {
+            let from = manifest(next.sha)?.at ?? 0
+            if !(has.at < from && from < at) { drop(\.next) }
+        }
+        if let good = state.good, good.sha != live, has === shipped, live == has.sha { drop(\.good) }
+    }
+
+    /// Another edition has other names and pictures: an app never leaves the one it came with, whatever its address serves.
+    private func sameEdition(_ m: GameManifest) throws {
+        if m.edition != edition { throw Failure("the site has another edition of the game (\(m.edition.isEmpty ? "the original" : m.edition))") }
+    }
+
     /// The version that the site keeps for store builds with this race version. It stands beside the usual ones and replaces
     /// none of them, so the way back needs no download. The last one stays on the device for the next time.
     @MainActor private func bringKept(_ race: String, progress: @escaping (Int, Int) -> Void) async throws -> String {
@@ -423,6 +477,7 @@ struct GameManifest {
         }
         let folder = "v/\(race)/", text = try await fetch(folder + "bundle.json", GameManifest.maxBytes)
         guard let m = GameManifest(text), m.race == race else { throw Failure("the site does not keep that version") }
+        try sameEdition(m)
         if state.bad.contains(m.sha) { throw Failure("\(m.sha.prefix(7)) does not work on this device") }
         if m.contract > GameVersions.contract { return "store" }
         state.kept = nil                       // one at a time
@@ -535,7 +590,7 @@ struct GameManifest {
         var names: Set<String> = ["state.json", "f"], hashes = Set((coming?.files ?? [:]).values.map(\.hash))
         for sha in [state.next?.sha, state.good?.sha, state.kept?.sha, running.downloaded ? running.sha : nil].compactMap({ $0 }) {
             names.insert(sha + ".json")
-            GameManifest(try? Data(contentsOf: file(sha + ".json")))?.files.values.forEach { hashes.insert($0.hash) }
+            manifest(sha)?.files.values.forEach { hashes.insert($0.hash) }
         }
         for n in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !names.contains(n) { try? fm.removeItem(at: file(n)) }
         for n in (try? fm.contentsOfDirectory(atPath: file("f").path)) ?? [] where !hashes.contains(n) { try? fm.removeItem(at: file("f/" + n)) }

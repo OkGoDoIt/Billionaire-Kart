@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "Hole das Spiel zurück. Der Fernseher zeigt eventuell weiterhin deinen Bildschirm.",
+  "Cast": "Streamen",
+  "Cast entire screen": "Gesamten Bildschirm streamen",
+  "Cast my screen": "Bildschirm streamen",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "Wähle deinen Fernseher, dann bei Nachfrage {entire}. Eventuell musst du die Verbindung am Fernseher erlauben.",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "Fragt dein {device}, was angezeigt werden soll, wähle {share}.",
+  "Mirror": "Spiegeln",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "Fernseher fehlt? Wecke ihn auf und prüfe das WLAN. Öffne bei Google TV oder Chromecast {home}, halte die Kachel deines Fernsehers gedrückt und wähle {castScreen}.",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "{cast} fehlt? Auf deinem {device} heißt die Funktion vielleicht Bildschirmübertragung, Spiegelung oder Projektion. Suche danach in den {settings}.",
+  "Put your {device} and TV on the {wifi}.": "Verbinde dein {device} und den Fernseher mit {wifi}.",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "Kehre zum Spiel zurück. Sobald es auf den Fernseher wechselt, wird dein {device} zum Controller. Zeigen beide Bildschirme dasselbe, spiele wie gewohnt.",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "Wische vom oberen Bildschirmrand nach unten und tippe auf {cast}. Auf einem Samsung Galaxy tippst du auf {smart}.",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "Tippe zum Trennen erneut auf {cast} oder {smart} oder ziehe das Kabel ab.",
+  "Wireless": "Kabellos",
+  "Settings on this device": "Einstellungen"
+}

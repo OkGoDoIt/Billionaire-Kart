@@ -111,6 +111,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var rooms: RoomKeeper
     private lateinit var shortcuts: Shortcuts
     private lateinit var edition: Distribution
+    /** Play on TV, on a device that can. */
+    private var tv: TvDisplay? = null
     private lateinit var cameraAsk: ActivityResultLauncher<Array<String>>
     private lateinit var noticesAsk: ActivityResultLauncher<String>
     private var webView: WebView? = null
@@ -127,6 +129,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var form = "phone"
     private var bundledBuild = ""
     private var currentOrigin: String? = null
+    /** The phone's own, and what the game has: on a TV they differ. */
+    private var deviceInsets = JSONObject().put("t", 0).put("r", 0).put("b", 0).put("l", 0)
     private var insetsCss = JSONObject().put("t", 0).put("r", 0).put("b", 0).put("l", 0)
     private var networkUp = true
     /** There is a network, whether or not Android could confirm that it reaches the internet. */
@@ -267,7 +271,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             else -> null
         }
         power = Power(applicationContext, send = { ev, data -> if (webView != null) bridge.event(ev, data) }, changed = { race.apply() })
-        race = RaceMode(this, power) { webView }
+        race = RaceMode(this, power, tvHz = { tv?.hz ?: 0f }) { webView }
         power.start()
         sound = Sound(applicationContext, onOther = ::otherMusic, onPause = { if (it) pauseInactive(PauseWhy.SOUND) else resumeInactive(PauseWhy.SOUND) })
         // a TV's game mode: no picture processing between the kart and the eye, for as long as the game is up
@@ -340,6 +344,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         problems = Problems.start(applicationContext, cfg, versions, form, saveWriter, main) { bridge.installScriptSoon() }
         if (seat != null) launchUrl = seat.launch(cfg.liveOrigin, System.currentTimeMillis(), launchUrl)
         createWebView()
+        if (canPlayOnTv) tv = TvDisplay(this, tvHost, BuildConfig.DEBUG).also { it.start() }
+        tvFront() // the focus can come while the engine is still starting
         insets()
         onBackPressedDispatcher.addCallback(this, back)
         if (started) watchScreenshots(true) // onStart usually ran before the engine finished
@@ -397,7 +403,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         wv.webViewClient = Client()
         wv.webChromeClient = Chrome()
-        Hang.watch(wv, counts = { foreground && shell.phase == Shell.Phase.READY }) { Log.e(TAG, "the page does not answer: starting it again") }
+        watchHang(wv)
         wv.setNetworkAvailable(networkUp)
         wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (racing) gestureExclusion() }
         root.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -406,6 +412,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         bridge.attach()
         wv.requestFocus()
     }
+
+    private fun watchHang(wv: WebView) =
+        Hang.watch(wv, counts = { foreground && shell.phase == Shell.Phase.READY }) { Log.e(TAG, "the page does not answer: starting it again") }
 
     /** Requests from a service worker skip WebViewClient; the bundled host is answered here too, never by the network. */
     private fun serviceWorkerClient() {
@@ -439,6 +448,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             back.isEnabled = false
             keepSplash = false
             committed = true
+            tv?.page(null)
             scanning = false
             denyCamera("new page")
             qr.discard()
@@ -478,9 +488,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             if (launchUrl == null) rooms.room?.let { launchUrl = roomLink(it.code); Log.i(TAG, "link: the next page goes back to the room") }
             if (!started) rooms.pageGone()
             bridge.detach()
-            root.removeView(view)
+            (view.parent as? ViewGroup)?.removeView(view) // it may be on the TV
             view.destroy()
             webView = null
+            tv?.pageEnded()
             // No page is committed now: a link that arrives before the next commit waits as launchUrl, not in a queue
             // the next page's start would clear.
             committed = false
@@ -573,6 +584,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             // Phones only, and never a window beside another app. The game asks the player to turn a tablet.
             if (form == "phone" && !isInMultiWindowMode) caps.put("orientation.lock")
         }
+        if (canPlayOnTv) caps.put("externalDisplay").put("display.controller").put("display.automatic")
         if (canSeeScreenshots()) caps.put("screenshots")
         if (haptics.available) caps.put("haptics")
         // Controllers come and go while a page is open, and caps are read once per page: the page rumbles a pad
@@ -590,6 +602,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     }
 
     private val pickers by lazy { Pickers(this, form) }
+
+    private val canPlayOnTv by lazy { TvDisplay.supported(this, form) }
 
     /** The player cookie an earlier build of the app, which loaded the site, was given. */
     private val oldPlayer: String? by lazy {
@@ -648,6 +662,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                     bridge.event("screen.insets", insetsCss)
                     bridge.event("pads.changed", pads.table())
                     power.tell()
+                    tv?.hello()
                 }
             }
             "app.state" -> {
@@ -659,6 +674,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 // over the network: other players, or phones that steer a race on the TV
                 networkRace = args.opt("mode") == "online" || form == "tv"
                 if (started) race.screen(shell.lastScreen, networkRace)
+                shell.lastScreen?.let { tv?.page(it) }
                 if (shell.lastScreen != null) edition.screen()
                 if (scriptStale && shell.lastScreen != "race") {
                     scriptStale = false
@@ -690,6 +706,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 val slot = (args.opt("slot") as? Number)?.toInt()?.takeIf { it in 0..7 } ?: return true
                 pads.light(slot, (args.opt("player") as? Number)?.toInt()?.takeIf { it in 1..4 }, PadLights.color(args.opt("color")))
             }
+            "display.use" -> tv?.use(args) ?: return false
+            "display.controls" -> tv?.controls(args) ?: return false
+            // Debug builds, never announced: press the controller from a script
+            "debug.tvButton" -> if (BuildConfig.DEBUG) tv?.press(args.optString("name")) else return false
             "screen.chrome" -> chrome(args.opt("racing") as? Boolean ?: return true)
             "screen.keepAwake" -> keepAwake(args.opt("on") as? Boolean ?: return true)
             "share.open", "media.saveImage" -> {
@@ -715,7 +735,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "haptic.play" -> {
                 val fx = args.opt("fx") as? String ?: return true
                 val k = (args.opt("k") as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return true
-                haptics.play(fx, k.coerceIn(0.0, 1.0), args.optBoolean("hard", false), webView)
+                haptics.play(fx, k.coerceIn(0.0, 1.0), args.optBoolean("hard", false), tv?.touched ?: webView)
             }
             "haptic.stop" -> haptics.stop("haptic.stop")
             "pad.rumble" -> {
@@ -1008,7 +1028,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun orientation(lock: String) {
         wantedLock = lock
         if (form != "phone") return
-        val want = if (lock == "landscape" && !isInMultiWindowMode) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val want = if (lock == "landscape" && !isInMultiWindowMode && tv?.away != true) // the controller works either way up
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (requestedOrientation != want) {
             requestedOrientation = want
@@ -1026,7 +1047,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     private fun gestureExclusion() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || form == "tv") return
-        val wv = webView ?: return
+        val wv = tv?.touched ?: webView ?: return
         if (!racing || wv.width == 0) {
             wv.systemGestureExclusionRects = emptyList()
             return
@@ -1038,10 +1059,40 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         wv.systemGestureExclusionRects = listOf(Rect(0, top, strip, wv.height), Rect(maxOf(0, wv.width - strip), top, wv.width, wv.height))
     }
 
-    /** `screen.keepAwake`: the screen stays on while the page asks (a race), on every form. */
+    private var awake = false
+
+    /** `screen.keepAwake`: the screen stays on while the page asks (a race), on every form. With the game on a TV it always does:
+        a phone that goes to sleep ends the cast, and turns the picture on a cable off. */
     private fun keepAwake(on: Boolean) {
-        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        awake = on
+        if (on || tv?.away == true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private val tvHost = object : TvDisplay.Host {
+        override val game get() = webView
+        override val home get() = root
+        override fun intercept(request: WebResourceRequest) = site.intercept(request)
+        override fun event(name: String, data: JSONObject) { if (webView != null) bridge.event(name, data) }
+        override fun pauseRace() {
+            event("app.pause", JSONObject().put("reason", "overlay"))
+            // with the window's focus gone or a call coming in, the end of that brings the sound back
+            if (foreground && pauseWhy.isEmpty()) event("app.resume", JSONObject().put("reason", "overlay"))
+        }
+        override fun laidOut() { if (racing) gestureExclusion() }
+        override fun watch(view: WebView) = watchHang(view)
+        override fun moved() {
+            val wv = webView ?: return
+            offer?.let { // the offer's screen stays on the phone, over the controller, or over the game's place
+                (it.tag as View).bringToFront()
+                wv.visibility = if (tv?.away == true) View.VISIBLE else View.INVISIBLE
+            }
+            orientation(wantedLock)
+            keepAwake(awake)
+            gestureExclusion()
+            sendInsets()
+            race.apply()
+        }
     }
 
     /** A new page starts with the screen as the menus have it: free to turn, may sleep, no gesture exclusion. */
@@ -1154,11 +1205,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         }
         // back from a pause; with the shade or a dialog still over the window, the resume waits for its focus
         if (hasWindowFocus()) resumeInactive(PauseWhy.WINDOW)
+        tvFront()
     }
 
     override fun onPause() {
         foreground = false
         pauseInactive(PauseWhy.WINDOW)
+        tvFront()
         super.onPause()
     }
 
@@ -1172,6 +1225,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (started) problems.state("inactive")
         haptics.stop("pause")
         pads.stopAll("pause")
+        tv?.release()
         bridge.event("app.pause", JSONObject().put("reason", "inactive"))
     }
 
@@ -1189,6 +1243,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         webView?.let {
             bridge.event("app.pause", JSONObject().put("reason", "background"))
             it.onPause() // drives document.hidden; never pauseTimers(), which is process-wide
+            tv?.background() // Android leaves the last picture on the TV; without this window it shows the phone again
             stoppedAt = SystemClock.elapsedRealtime()
             problems.state("background")
             shell.onBackground()
@@ -1215,6 +1270,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (::device.isInitialized) device.close()
         pendingCamera = null
         networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
+        tv?.close()
         webView?.let { bridge.detach(); root.removeView(it); it.destroy() }
         webView = null
         if (::pads.isInitialized) pads.close()
@@ -1250,12 +1306,18 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> super.dispatchKeyEvent(event)
                 else -> true
             }
-            if (button == null) wv.dispatchKeyEvent(event)
+            if (button == null) wv.dispatchKeyEvent(event) // wherever it is
             else if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) button.dispatchKeyEvent(asSelect(event))
             return true
         }
+        // With the game on the TV, the phone's window has the keyboard's and a remote's keys, and only the controller in it.
+        if (reload == null && offer == null && !event.isSystem && tv?.key(event) == true) return true
         return super.dispatchKeyEvent(event)
     }
+
+    /** A controller's sticks, and its D-pad where that is an axis. */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        if (reload == null && offer == null && event.isFromSource(InputDevice.SOURCE_JOYSTICK) && tv?.motion(event) == true) true else super.dispatchGenericMotionEvent(event)
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && ::sound.isInitialized) sound.touched()
@@ -1291,7 +1353,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         } else if (foreground) {
             main.postDelayed(focusGone, FOCUS_GONE_MS)
         }
+        tvFront()
     }
+
+    /** The game may move to a TV by itself only while the player has it in front of them, with none of the app's own screens over it. */
+    private fun tvFront() { tv?.front(foreground && hasWindowFocus() && offer == null && reload == null) }
 
     /** The focus goes for a moment while the screen turns, which must not pause a race: only a loss that lasts counts. */
     private val focusGone = Runnable { if (foreground && !hasWindowFocus()) pauseInactive(PauseWhy.WINDOW) }
@@ -1305,6 +1371,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         }
         immersive()
         refold()
+        tv?.scan() // the window itself may be on another screen now
     }
 
     /**
@@ -1335,22 +1402,25 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, wi ->
             val ime = wi.getInsets(WindowInsetsCompat.Type.ime()).bottom
             if (root.paddingBottom != ime) root.setPadding(0, 0, 0, ime)
-            val css = if (form == "tv") {
-                JSONObject().put("t", 27).put("r", 48).put("b", 27).put("l", 48)
-            } else {
+            deviceInsets = if (form == "tv") TV_INSETS else {
                 val d = resources.displayMetrics.density
                 val i = wi.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
                 fun px(v: Int) = Math.round(v / d * 10) / 10.0
                 JSONObject().put("t", px(i.top)).put("r", px(i.right)).put("b", px(i.bottom)).put("l", px(i.left))
             }
-            if (css.toString() != insetsCss.toString()) {
-                insetsCss = css
-                Log.i(TAG, "insets $css")
-                bridge.event("screen.insets", css)
-                refreshScriptSoon()
-            }
+            tv?.insets(deviceInsets)
+            sendInsets()
             wi
         }
+    }
+
+    private fun sendInsets() {
+        val css = if (tv?.away == true) TV_INSETS else deviceInsets
+        if (css.toString() == insetsCss.toString()) return
+        insetsCss = css
+        Log.i(TAG, "insets $css")
+        bridge.event("screen.insets", css)
+        refreshScriptSoon()
     }
 
     private fun detectForm(): String {
@@ -1406,6 +1476,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             keepSplash = false // the crashes may have come before any page
             reload = messageScreen(R.string.stopped_heading, null, R.string.stopped_button) { shell.restartAfterStop("Reload") }
         } else webView?.requestFocus()
+        tvFront()
     }
 
     private var offer: View? = null
@@ -1413,10 +1484,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** A newer app is there: at the title, never over anything else, with a way to leave it for later. */
     private fun showOffer(line: String, yes: () -> Unit, no: () -> Unit) {
         if (offer != null || reload != null) return
-        fun close() { offer?.let { root.removeView(it.tag as View) }; offer = null; webView?.visibility = View.VISIBLE; webView?.requestFocus() }
+        fun close() { offer?.let { root.removeView(it.tag as View) }; offer = null; webView?.visibility = View.VISIBLE; webView?.requestFocus(); tvFront() }
         val text = TextView(this).apply { this.text = line; setTextColor(0xCCFFFFFF.toInt()); textSize = 17f; gravity = Gravity.CENTER; setPadding(0, dp(12f), 0, 0) }
-        webView?.visibility = View.INVISIBLE
+        if (tv?.away != true) webView?.visibility = View.INVISIBLE // else it covers the controller, and the TV keeps its picture
         offer = messageScreen(R.string.app_new_heading, text, R.string.update_button, R.string.app_new_later to { close(); no() }) { close(); yes() }
+        tvFront()
     }
 
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
@@ -1524,6 +1596,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         private const val ROOM_UNTIL = "bk.roomUntil"
         private const val ENGINE_WAIT_MS = 6_000L
         private const val FOCUS_GONE_MS = 400L
+        /** A TV may cut off 5% at every edge and does not say so: of 960 by 540, as on Android TV. */
+        private val TV_INSETS = JSONObject().put("t", 27).put("r", 48).put("b", 27).put("l", 48)
         private const val WEBVIEW_PACKAGE = "com.google.android.webview"
     }
 }

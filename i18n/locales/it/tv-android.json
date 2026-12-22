@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "Riporta qui il gioco. La TV potrebbe ancora mostrare il tuo schermo.",
+  "Cast": "Trasmetti",
+  "Cast entire screen": "Trasmetti schermo intero",
+  "Cast my screen": "Trasmetti schermo",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "Scegli la TV, poi {entire} se richiesto. La TV potrebbe chiederti di autorizzare la connessione.",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "Se il {device} ti chiede cosa mostrare, scegli {share}.",
+  "Mirror": "Mirroring",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "La TV non compare? Riattivala e verifica il Wi-Fi. Con Google TV o Chromecast apri {home}, tieni premuto il riquadro della TV e scegli {castScreen}.",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "Non trovi {cast}? Sul tuo {device} potrebbe chiamarsi trasmissione, duplicazione o proiezione dello schermo. Cerca la funzione in {settings}.",
+  "Put your {device} and TV on the {wifi}.": "Collega il {device} e la TV alla {wifi}.",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "Torna al gioco. Quando passa alla TV, il tuo {device} diventa il controller. Se i due schermi mostrano la stessa immagine, gioca come al solito.",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "Scorri verso il basso dalla parte superiore dello schermo e tocca {cast}. Su un Samsung Galaxy tocca {smart}.",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "Per scollegarti tocca di nuovo {cast} o {smart} oppure stacca il cavo.",
+  "Wireless": "Senza fili",
+  "Settings on this device": "Impostazioni"
+}

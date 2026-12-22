@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import android.view.View
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 /**
@@ -18,9 +19,11 @@ import kotlin.math.abs
  *   (`screen.frameRate`), because an even 60 looks better than an uneven 80.
  * - Wi-Fi: the radio's low-latency mode while other players, or phones as controllers for a TV, are on the other end.
  * - Heat: the system's sustained mode while the phone is already hot or saves power: steady clocks, no throttling.
+ * - A TV: a WebView draws at the phone's rate wherever it is, so while the game is on a TV, menus too, the phone runs at the
+ *   TV's rate or the nearest above it. Faster is wasted heat, uneven is a stutter, and a phone at rest may drop to a few a second.
  * A pause menu is part of the race: things are put back [REST_MS] after the last race screen, so nothing flickers.
  */
-class RaceMode(private val activity: Activity, private val power: Power, private val view: () -> View?) {
+class RaceMode(private val activity: Activity, private val power: Power, private val tvHz: () -> Float = { 0f }, private val view: () -> View?) {
     private val main = Handler(Looper.getMainLooper())
     private val wifi: WifiManager.WifiLock? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) null else try {
         (activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
@@ -61,9 +64,10 @@ class RaceMode(private val activity: Activity, private val power: Power, private
     }
 
     fun apply() {
-        val display = view()?.display
+        val tv = tvHz()
+        val display = if (tv > 0f) ContextCompat.getDisplayOrDefault(activity) else view()?.display
         val modes = display?.supportedModes?.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }?.map { it.refreshRate } ?: emptyList()
-        val rate = if (racing) rate(modes, power.thrifty || capped) else 0f
+        val rate = if (tv > 0f) forTv(modes, tv) else if (racing) rate(modes, power.thrifty || capped) else 0f
         if (rate != asked) {
             asked = rate
             activity.window.attributes = activity.window.attributes.apply { preferredRefreshRate = rate }
@@ -89,6 +93,12 @@ class RaceMode(private val activity: Activity, private val power: Power, private
     companion object {
         private const val TAG = "BKShell"
         const val REST_MS = 8_000L
+
+        /** The phone's rate for a TV at [tv] pictures a second: a whole number of times as fast if there is one, else the nearest above. */
+        fun forTv(modes: List<Float>, tv: Float): Float {
+            val enough = modes.filter { it >= maxOf(tv, 48f) - 1f }.sorted()
+            return enough.firstOrNull { abs(it / tv - Math.round(it / tv)) < 0.03f } ?: enough.firstOrNull() ?: modes.maxOrNull() ?: 0f
+        }
 
         /** The rate to ask for, of those the screen has at its size; 0 where there is nothing to choose. */
         fun rate(modes: List<Float>, slow: Boolean): Float {

@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "Oyunu geri getir. Ekranın TV’de görünmeye devam edebilir.",
+  "Cast": "Yayınla",
+  "Cast entire screen": "Tüm ekranı yayınla",
+  "Cast my screen": "Ekranımı yayınla",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "TV’ni seç. Sorulursa “{entire}” seçeneğine dokun. TV’de izin vermen istenebilir.",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "Neyin gösterileceği sorulursa {device} ekranında “{share}” seçeneğini seç.",
+  "Mirror": "Ayna",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "TV görünmüyor mu? Uyandırıp Wi-Fi’ı kontrol et. Google TV veya Chromecast için {home} uygulamasını aç, TV’ne basılı tut ve “{castScreen}” seçeneğini seç.",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "“{cast}” düğmesi yok mu? Kullandığın {device} buna ekran yayını, yansıtma veya projeksiyon diyebilir. {settings} bölümünde ara.",
+  "Put your {device} and TV on the {wifi}.": "Kullandığın {device} ile TV’ni {wifi} bağla.",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "Oyuna dön. Oyun TV’ye geçince {device} oyun kumandasına dönüşür. İki ekran da aynıysa her zamanki gibi oyna.",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "Ekranın üstünden aşağı kaydır ve “{cast}” düğmesine dokun. Samsung Galaxy’de “{smart}” düğmesine dokun.",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "Bağlantıyı kesmek için “{cast}” veya “{smart}” düğmesine yeniden dokun ya da kabloyu çıkar.",
+  "Wireless": "Kablosuz",
+  "Settings on this device": "Ayarlar"
+}

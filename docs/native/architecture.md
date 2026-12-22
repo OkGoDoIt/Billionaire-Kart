@@ -501,7 +501,7 @@ platform ids (7.1). `app.state.room.joinable` lets the Steam shell set `connect`
 `<input>` (`ShowFloatingGamepadTextInput`, single line); typing reaches the input as key events. Absent: the plain
 `<input>` (Android TV opens its own IME).
 
-#### 3.6.14 `externalDisplay` — Play on TV (iOS)
+#### 3.6.14 `externalDisplay` — Play on TV (iOS, Android)
 
 | Kind | Name | Args / data |
 |---|---|---|
@@ -510,7 +510,7 @@ platform ids (7.1). `app.state.room.joinable` lets the Steam shell set `connect`
 | cmd N | `display.controls` | With `display.controller` only. `{mode:'menu'\|'race'\|'idle', intro, gasLeft, handling, item, racer, language, p, rank, uses, gold, roll, count, tier, say?, desc?, rolls?}` |
 | ev | `display.input` | With `display.controller` only. `{action}` for menus or `{steer, pastStop, gas, brake, fire, lifted}` for both thumbs together |
 
-The app moves the running game’s WKWebView into the external scene (9.2). With `display.automatic` the app initiates the move as soon as the foreground game and display are ready. The guide does not need to be open. A confirmed TV transfer closes setup. A device request opts out until disconnection or an explicit external request. Older shells retain their manual choices.
+The app moves the running game’s web view onto the other screen (iPhone and iPad 9.2, Android 9.2.1). With `display.automatic` the app initiates the move as soon as the foreground game and display are ready. The guide does not need to be open. A confirmed TV transfer closes setup. A device request opts out until disconnection or an explicit external request. Older shells retain their manual choices. `external` with `using: 'device'` can also mean that the app does not take the screen by itself, as with Google Cast on Android. The page offers it either way.
 
 #### 3.6.15 Reserved names (not in v1 builds; do not reuse for anything else)
 
@@ -1221,6 +1221,19 @@ W = Windows, M = macOS, L = Linux, D = Steam Deck.
   with a pad and a TV or HDMI adapter before release; if input stops, forward pads natively (reserved `padInput`) or
   keep the row hidden.
 - See [display checks](../native-apps.md#play-on-tv) and [player research](../research/play-on-tv.md).
+
+#### 9.2.1 Built now: "Play on TV" in the Android app
+
+The same contract and the same controller page. Why it is built this way, with sources: [play-on-tv-android.md](../research/play-on-tv-android.md).
+
+- **Files.** `TvSwitch.kt` decides, in plain Kotlin with a fake clock in its tests: which screen is a TV, and when the game goes there and back. `TvDisplay.kt` has the Android half: a `Presentation`, the controller's WebView, and the reading of screens. `MainActivity` hands on focus, keys, sticks, and insets.
+- **Which screen.** By how it is connected, from the hidden but open `Display.getType()`, else from the words of `Display.toString()`. A cable and Miracast get the game by themselves. Google Cast (a screen made by `com.google.android.gms`), a screen that stands upright, and one the system will not describe are offered. Built-in panels and every other app's screen are ignored. A simulated screen counts in debug builds only.
+- **The order.** The controller page loads out of sight, then an empty window opens on the TV, and when that is on the screen the game's WebView moves in one step. A failure before the last step leaves the game where it was. A window that Android refuses is asked for again, 12 times in three seconds.
+- **The TV's window never takes the focus.** `document.hasFocus()` stays true, and the activity keeps its own rule that losing the focus pauses a race. It gives the game every key that is not the system's and the sticks through `onGenericMotionEvent`.
+- **Size.** A WebView keeps the phone's density. The view is laid out so that the page has 540 CSS pixels on the short side and is scaled to the window. `screen.insets` are the 5% of an Android TV, and the renderer draws no more pixels than `external` has.
+- **Rate.** While the game is on a TV, `RaceMode` asks the phone's screen for the TV's rate, because a WebView draws at the phone's.
+- **The controller** has no bridge, no storage, and no network. A script gives its page the message handler that the iPhone app has, so [its code](../../src/pad/tv.js) is the same. It shares a process with the game, so a crash ends both: the next page goes to the TV again, and after a second crash the game stays on the phone.
+- **Leaving the app** closes the TV's window, and coming back opens it. **Play here** lasts until the TV is connected again or asked for. A screen that is sent away within 15 seconds twice running is only offered from then on. A TV that keeps dropping out gets more time after each round, and after six the game stays on the phone.
 
 ### 9.3 Built now: the tvOS probe (one sitting)
 

@@ -3,15 +3,18 @@
    would release the next Snap. A deploy asks instead, and keeps
      - what latest/stable serves, whose commit is under the tag of that version;
      - the site that is live now, because its Snap may reach the Store while this deploy is on its way;
-     - what the live site already keeps for Snaps, because computers refresh over hours or days: the RECENT newest,
-       or all of them while the Store or a tag does not answer.
+     - what the live site already keeps for Snaps, because computers refresh over hours or days: the RECENT newest, and
+       up to MOST of those that the site replaced less than a day ago. On a busy day several races go by before one reaches
+       the Store, and the Snap that nearly everyone has is older than all of them. The oldest one also stays for a day
+       after a new Snap came out: it lasted this long because it was public. While the Store or a tag does not answer,
+       every one stays.
    Nothing about a Snap stops a deploy. What could not be found is a warning on the run. */
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://billionaire-kart.okgodoit.com', STORE = 'https://api.snapcraft.io/v2/snaps/info/billionaire-kart?fields=version,channel-map';
-const RECENT = 4;   // race versions, not releases. Each takes a deploy about 20 seconds.
+const RECENT = 4, MOST = 12, DAY = 86400;   // race versions, not releases. Each takes a deploy about 20 seconds.
 const sha = /^[0-9a-f]{40}$/, id = /^[0-9a-f]{14}$/;
 
 export const warn = text => console.warn((process.env.GITHUB_ACTIONS ? '::warning::' : 'keep-versions: ') + text.replace(/\s+/g, ' '));
@@ -47,14 +50,19 @@ export async function snapVersions(listed, own, { get = ask, commitOf = tagged }
     add('live', live.sha, live.race);
     const { kept = [] } = await get(SITE + '/healthz');
     for (const race of kept.filter(race => id.test(race) && !have.has(race))) {
-      try { before.push(await get(`${SITE}/v/${race}/bundle.json`)); } catch (e) { warn(`Race version ${race} is kept today, and this deploy could not read it (${e.message}). A Snap may still have it.`); }
+      try {
+        const b = await get(`${SITE}/v/${race}/bundle.json`);
+        if (b?.race !== race) throw new Error('it answered with another game');
+        before.push(b);
+      } catch (e) { warn(`Race version ${race} is kept today, and this deploy could not read it (${e.message}). A Snap may still have it.`); }
     }
   } catch (e) { warn(`Could not read which Snaps the live site keeps (${e.message}). Older ones may lose online play until they update.`); }
   before.sort((a, b) => b.at - a.at);
 
-  let known = true;
+  let known = true, released;
   try {
-    const versions = new Set((await get(STORE))['channel-map'].filter(c => c.channel.track === 'latest' && c.channel.risk === 'stable').map(c => c.version));
+    const stable = (await get(STORE))['channel-map'].filter(c => c.channel.track === 'latest' && c.channel.risk === 'stable'), versions = new Set(stable.map(c => c.version));
+    released = Math.max(...stable.map(c => Date.parse(c.channel['released-at']) / 1000));
     if (!versions.size) throw new Error('nothing is on latest/stable');
     for (const version of versions) {
       const commit = /^\d+\.\d+\.\d+-\d+$/.test(version) && await commitOf(version);
@@ -64,7 +72,9 @@ export async function snapVersions(listed, own, { get = ask, commitOf = tagged }
   } catch (e) { known = false; warn(`Could not tell which Snap is public (${e.message}). Keeping every one the live site has.`); }
 
   for (const [i, b] of before.entries()) {
-    if (known && i >= RECENT && !have.has(b.race)) { console.log(`keep-versions: letting go of race version ${b.race} (${b.sha?.slice(0, 7)}). ${RECENT} newer ones came from Snaps.`); continue; }
+    const today = time => Date.now() / 1000 - time < DAY, replaced = (before[i - 1] ?? live).at;
+    const fresh = i < RECENT || (i < MOST && today(replaced)) || (i === before.length - 1 && today(released));
+    if (known && !fresh && !have.has(b.race)) { console.log(`keep-versions: letting go of race version ${b.race} (${b.sha?.slice(0, 7)}). The site has had ${i + 1} newer ones.`); continue; }
     try { add('earlier', b.sha, b.race); } catch (e) { warn(e.message); }
   }
   return found;

@@ -143,6 +143,6 @@ A Snap cannot change its game between refreshes, and everyone in an online race 
 
 - the Snap on latest/stable, from the [public Store API](https://api.snapcraft.io/docs/info.html), whose commit is under the Linux release tag `linux-v<version>`
 - the website that is live, because its Snap may be released while the deployment is on its way
-- up to four earlier ones that the live website still keeps for Snaps, because computers refresh at different times
+- earlier ones that the live website still keeps for Snaps, because computers refresh at different times: the four newest, up to twelve in all if the website replaced them less than a day ago, and the one that was public before for a day after the next came out
 
 If the Store or the tag does not answer, the deployment goes on, keeps everything the live website has, and shows a warning on the run. `/healthz` lists the kept versions.

@@ -42,7 +42,6 @@ export const systemPaths = new Map([
   ['Open Settings and search for “Android version”.','Settings → Android version'],
   ['{b1}To stop{end1} · Control Center → Screen Mirroring → Stop Mirroring.','Control Center → Screen Mirroring → Stop Mirroring'],
   ['{b1}To stop{end1} · Control Center → Screen Mirroring → Stop.','Control Center → Screen Mirroring → Stop'],
-  ['{b1}To stop{end1} · Hold the TV tile in Google Home → Stop mirroring.','Google Home → Stop mirroring'],
   ['{b1}To stop{end1} · Cast beside the address bar → Stop casting.','Cast → Stop casting'],
   ['{b1}To stop{end1} · Tap Cast or Smart View again, then disconnect.','Cast or Smart View'],
   ['Example 1 · More info','More info'],

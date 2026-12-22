@@ -1,10 +1,10 @@
 {
-  "commit": "94f8f57eef259ee4fafba55622f1bcad35ffb103",
+  "commit": "a95a4858f140dc769854a09a429d761a3d2a4bbd",
   "inputs": {
     "styles/main.css": "432e438a7a85a227",
-    "styles/menu.css": "a4129ccc52acb693",
+    "styles/menu.css": "bf36acd3f339ebf5",
     "styles/menu-parts.css": "a209646e3a52995a",
-    "styles/portrait.css": "6009ae95490afbb9",
+    "styles/portrait.css": "715c769770480387",
     "assets/fonts/fredoka-latin.woff2": "99d6c78e043710d4",
     "assets/fonts/luckiestguy-latin.woff2": "3877b522181765ad",
     "src/ui/menus.js": "af925efbd4729f6d",
@@ -20,7 +20,7 @@
     "styles/touch.css": "ed3418589bc17b79"
   },
   "images": {
-    "menu": "1002adc2a31321f4",
+    "menu": "493bffe9c397c998",
     "players": "fb362151861fa21a",
     "controller": "af3c850ad0ccca35",
     "touch": "5fa92f842ace65d8"

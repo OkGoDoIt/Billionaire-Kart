@@ -705,6 +705,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         windowInsets()
+        services?.placeAccessPoint()
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {

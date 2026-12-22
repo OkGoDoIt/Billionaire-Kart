@@ -61,8 +61,9 @@ final class ServicesTests: XCTestCase {
         XCTAssertEqual(button?.isHidden, true)
     }
 
-    /// The game's language button has the top right corner, and the top left one in Arabic.
-    @MainActor func testDashboardTakesTheCornerAcrossFromTheLanguageButton() throws {
+    /// The game's language button has the top right corner, and the top left one in Arabic. Its size and margin
+    /// follow the breakpoints of .language-shortcut in styles/main.css.
+    @MainActor func testDashboardSitsBesideTheLanguageButton() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).bundle")
         defer {
             GameLanguage.use(nil)
@@ -73,16 +74,19 @@ final class ServicesTests: XCTestCase {
         let host = ScreenController(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
         let services = Services.attach(to: bridge, host: host, fake: true, rooms: RoomWatch.attach(to: bridge),
                                        invites: Invites.attach(to: bridge), open: { _ in })
-        host.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         GameLanguage.use("es", in: app)
         services.screenChanged("main")
         let button = try XCTUnwrap(host.view.subviews.first { $0.accessibilityIdentifier == "gameCenterDashboard" })
-        for (tag, left) in [("es", true), ("ar", false), ("es", true)] {
-            GameLanguage.use(tag, in: app)
-            services.placeAccessPoint()
-            host.view.layoutIfNeeded()
-            XCTAssertEqual(button.frame.size, CGSize(width: 44, height: 44))
-            XCTAssertEqual(left ? button.frame.minX : host.view.bounds.width - button.frame.maxX, 12, accuracy: 0.5, tag)
+        for (width, height, size, edge) in [(402.0, 874.0, 44.0, 12.0), (874, 402, 44, 12), (1024, 1366, 48, 20)] {
+            host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+            for tag in ["es", "ar", "es"] {
+                GameLanguage.use(tag, in: app)
+                services.placeAccessPoint()
+                host.view.layoutIfNeeded()
+                XCTAssertEqual(button.frame.size, CGSize(width: size, height: size))
+                XCTAssertEqual(button.frame.minY, edge, accuracy: 0.5)
+                XCTAssertEqual(tag == "ar" ? button.frame.minX : width - button.frame.maxX, edge + size + 20, accuracy: 0.5, tag)
+            }
         }
     }
     #endif

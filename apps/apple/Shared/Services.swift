@@ -186,6 +186,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     #if os(iOS)
     private var dashboardButton: UIButton?
     private var dashboardLeft: NSLayoutConstraint?, dashboardRight: NSLayoutConstraint?
+    private var dashboardTop: NSLayoutConstraint?, dashboardSize: NSLayoutConstraint?
     #endif
     private var started = false
     /// Only an explicitly unsatisfied path rules out opening a board. GameKit can still sign in offline.
@@ -418,18 +419,27 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         if #available(iOS 26.0, macOS 26.0, *), signedIn { activity?.load() }
     }
 
-    /// Take the top corner across from the game's language button, which moves to the left in Arabic.
+    /// Stay clear of the game's language button (`.language-shortcut` in styles/main.css), which has the top right corner,
+    /// or the top left one in Arabic. iOS sits beside it. Apple's own badge on the Mac only takes corners: it has the other one.
     func placeAccessPoint() {
-        let right = GameLanguage.isRightToLeft
+        let languageIsLeft = GameLanguage.isRightToLeft
         #if os(macOS)
         #if DEBUG
         if fake { return }
         #endif
         let trailingIsRight = NSApp.userInterfaceLayoutDirection == .leftToRight
-        GKAccessPoint.shared.location = right == trailingIsRight ? .topTrailing : .topLeading
+        GKAccessPoint.shared.location = languageIsLeft == trailingIsRight ? .topTrailing : .topLeading
         #else
-        (right ? dashboardLeft : dashboardRight)?.isActive = false
-        (right ? dashboardRight : dashboardLeft)?.isActive = true
+        guard let dashboardButton, let view = dashboardButton.superview else { return }
+        let small = view.bounds.width <= 620 || view.bounds.height <= 500
+        let size: CGFloat = small ? 44 : 48, edge: CGFloat = small ? 12 : 20
+        dashboardTop?.constant = edge
+        dashboardSize?.constant = size
+        dashboardButton.layer.cornerRadius = size / 2
+        dashboardLeft?.constant = edge + size + 20
+        dashboardRight?.constant = -(edge + size + 20)
+        (languageIsLeft ? dashboardRight : dashboardLeft)?.isActive = false
+        (languageIsLeft ? dashboardLeft : dashboardRight)?.isActive = true
         #endif
     }
 
@@ -461,7 +471,6 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         button.accessibilityIdentifier = "gameCenterDashboard"
         button.backgroundColor = UIColor.black.withAlphaComponent(0.65)
         button.tintColor = .white
-        button.layer.cornerRadius = 22
         button.layer.borderWidth = 2
         button.layer.borderColor = UIColor.white.cgColor
         button.clipsToBounds = true
@@ -472,17 +481,18 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         }, for: .touchUpInside)
         view.addSubview(button)
         button.translatesAutoresizingMaskIntoConstraints = false
-        // Below an iPad window's controls, like the game's own buttons.
-        let area: UILayoutGuide
-        if #available(iOS 26.0, *) { area = view.layoutGuide(for: .safeArea(cornerAdaptation: .vertical)) }
-        else { area = view.safeAreaLayoutGuide }
-        dashboardLeft = button.leftAnchor.constraint(equalTo: area.leftAnchor, constant: 12)
-        dashboardRight = button.rightAnchor.constraint(equalTo: area.rightAnchor, constant: -12)
-        NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 44),
-            button.heightAnchor.constraint(equalTo: button.widthAnchor),
-            button.topAnchor.constraint(equalTo: area.topAnchor, constant: 12)
-        ])
+        let area = view.safeAreaLayoutGuide
+        var below = area.topAnchor
+        // below an iPad window's controls, where the game puts its own buttons (GameViewController.windowInsets)
+        if #available(iOS 26.0, *), view.traitCollection.userInterfaceIdiom == .pad {
+            below = view.layoutGuide(for: .safeArea(cornerAdaptation: .vertical)).topAnchor
+        }
+        let size = button.widthAnchor.constraint(equalToConstant: 44), top = button.topAnchor.constraint(equalTo: below)
+        dashboardLeft = button.leftAnchor.constraint(equalTo: area.leftAnchor)
+        dashboardRight = button.rightAnchor.constraint(equalTo: area.rightAnchor)
+        NSLayoutConstraint.activate([size, button.heightAnchor.constraint(equalTo: button.widthAnchor), top])
+        dashboardSize = size
+        dashboardTop = top
         dashboardButton = button
         #if DEBUG
         if fake { return }

@@ -661,6 +661,9 @@
   "Any 64-bit PC": [
     "download/windows/index.html"
   ],
+  "Apart? Send the {b1}race link{end1} or the four-letter code.": [
+    "download/tv/guide.js"
+  ],
   "App Store": [
     "tracks/apple-park/index.html",
     "src/site/stores.js"
@@ -1328,9 +1331,6 @@
   "Check progress ↻": [
     "tracks/singularity-speedway/index.html"
   ],
-  "Check that everyone’s kart is on the TV.": [
-    "download/tv/guide.js"
-  ],
   "Check the commute": [
     "tracks/mars-colony/index.html",
     "tracks/guides.js"
@@ -1589,6 +1589,9 @@
   ],
   "Connect each gamepad to the {b1}device running the game{end1}.": [
     "download/tv/guide.js"
+  ],
+  "Connect gamepads →": [
+    "home.html"
   ],
   "Connect it to your device, then press a button with the game open. Once the game spots it, {b1}Controller{end1} appears in {a2}Options{end2}. Change buttons there, or pick {b3}Keyboard{end3} to change keys.": [
     "support/index.html"
@@ -2180,9 +2183,6 @@
   "Event flyer": [
     "tracks/wework-memorial/index.html"
   ],
-  "Everyone needs internet.": [
-    "download/tv/guide.js"
-  ],
   "Everyone who called you “fam”": [
     "tracks/crypto-cove/index.html"
   ],
@@ -2469,6 +2469,9 @@
   "Friends and Family": [
     "src/content/valuation.js"
   ],
+  "Friends can open the link, or enter the code in {b1}Join a race{end1}. Up to eight can race. Everyone needs internet.": [
+    "download/tv/guide.js"
+  ],
   "Friends can race on their own screens, share yours, or just watch. Fill the empty seats with computer drivers or keep it between friends.": [
     "home.html"
   ],
@@ -2626,9 +2629,6 @@
   ],
   "Guest founder": [
     "tracks/wework-memorial/index.html"
-  ],
-  "Have each friend scan the code on the TV.": [
-    "download/tv/guide.js"
   ],
   "Have everyone update the app or reload the game in their browser. Still stuck? Try opening the same invite link in your browsers.": [
     "support/index.html"
@@ -2794,6 +2794,9 @@
   ],
   "How many people are coming to help you be alone?": [
     "tracks/burning-circuit/index.html"
+  ],
+  "How to invite friends →": [
+    "home.html"
   ],
   "How to jump three yachts": [
     "tracks/international-waters/index.html"
@@ -3790,6 +3793,9 @@
   "Missed it? Open {b1}Files{end1} and tap {b2}Downloads{end2}. If you see {b3}Documents{end3}, tap the three lines at the top left first.": [
     "download/android/index.html"
   ],
+  "Missing a driver? Choose {b1}Add a player here{end1} and pick their gamepad. Up to four can play.": [
+    "download/tv/guide.js"
+  ],
   "Missing an O": [
     "tracks/wework-memorial/index.html"
   ],
@@ -4720,6 +4726,9 @@
   "Plug directly into your TV": [
     "download/tv/guide.js"
   ],
+  "Plug it in, or put it in pairing mode and choose it in the device’s {b1}Bluetooth{end1} settings.": [
+    "download/tv/guide.js"
+  ],
   "Portal": [
     "tracks/boring-tunnel/index.html"
   ],
@@ -4738,11 +4747,11 @@
   "Prefer a gamepad? {a1}Pair it over Bluetooth{end1} with the device running the game. Press a button in the game, then pick {b2}Use gamepad{end2} if it appears.": [
     "support/index.html"
   ],
-  "Press a button on each gamepad to join.": [
-    "download/tv/guide.js"
-  ],
   "Press drift right as you leave the ramp. Land the trick for a boost!": [
     "support/index.html"
+  ],
+  "Press the {b1}accelerate{end1} button on each extra gamepad.": [
+    "download/tv/guide.js"
   ],
   "Press {b1}Input{end1} or {b2}Source{end2} on the TV remote.": [
     "download/tv/guide.js"
@@ -5738,6 +5747,9 @@
   "Share {track}": [
     "home.html"
   ],
+  "Sharing a TV ↗": [
+    "download/tv/guide.js"
+  ],
   "Shipping container with a deck chair and a luxury condo sign": [
     "tracks/silicon-valley/index.html"
   ],
@@ -6715,6 +6727,9 @@
   "To keep the cars together, we’re attaching the front of each one to the back of the next.": [
     "tracks/boring-tunnel/index.html"
   ],
+  "Together? Have friends scan the {b1}QR code{end1} with their phones.": [
+    "download/tv/guide.js"
+  ],
   "Too Big to Fail": [
     "src/content/valuation.js"
   ],
@@ -6963,11 +6978,11 @@
     "home.html",
     "t/davos/index.html"
   ],
+  "Up to four karts fit on a TV, tablet, or computer. If you play on a phone, everyone races on their own screen.": [
+    "download/tv/guide.js"
+  ],
   "Up to four karts fit on one screen. Got a bigger crew? Bring a second screen for up to eight racers.": [
     "support/index.html"
-  ],
-  "Up to four karts fit on the TV.": [
-    "download/tv/guide.js"
   ],
   "Up to four karts fit on the TV. Mirroring a phone? Friends may start on their own screens. In {b1}Players{end1}, they can pick {b2}Change screen{end2} and choose your phone if there’s room.": [
     "support/index.html"
@@ -7487,7 +7502,7 @@
   "Writing off both thumbs.": [
     "src/pad/page.js"
   ],
-  "Wrong screen? Open {b1}Players → Change screen{end1}. {a2}Sharing a TV ↗{end2}": [
+  "Wrong screen? Open {b1}Players → Change screen{end1}.": [
     "download/tv/guide.js"
   ],
   "Xiaomi’s guide": [

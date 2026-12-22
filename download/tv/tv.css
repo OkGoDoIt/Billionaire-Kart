@@ -85,7 +85,7 @@ li + li, .extra { border-top: 1px solid var(--rim); }
   .actions .btn:hover, #guide .stepLink:hover { transform:translateY(-2px); }
   .actions .btn:active, #guide .stepLink:active { transform:translateY(1px); }
 }
-#guide { color:var(--paper); line-height:1.42; text-align:left; }
+#guide { color:var(--paper); line-height:1.42; text-align:start; }
 #guide a:not(.stepLink) { text-underline-offset:3px; }
 #guide small { display:block; font-size:.91em; color:var(--muted); }
 #guide :focus-visible { outline:3px solid var(--gold); outline-offset:4px; }
@@ -116,9 +116,9 @@ li + li, .extra { border-top: 1px solid var(--rim); }
 .installGroup #primary{gap:4px}
 .installGroup #primary:after{margin-right:3px}
 .installGroup #primary:hover{filter:brightness(1.06)}
-#options{padding:5px 10px;border-radius:19px;border:2px solid var(--rim);color:var(--paper);background:var(--surface);box-shadow:0 8px 0 #05091b88,0 16px 32px #05091b66;scroll-margin:24px;text-align:left}
+#options{padding:5px 10px;border-radius:19px;border:2px solid var(--rim);color:var(--paper);background:var(--surface);box-shadow:0 8px 0 #05091b88,0 16px 32px #05091b66;scroll-margin:24px;text-align:start}
 #options[hidden],#options [hidden],#guide[hidden]{display:none}
-#options .method,.previous,.dismiss{font:600 17px/1.18 var(--body);color:var(--paper);border:0;background:none;cursor:pointer;text-align:left}
+#options .method,.previous,.dismiss{font:600 17px/1.18 var(--body);color:var(--paper);border:0;background:none;cursor:pointer;text-align:start}
 #options .method{display:flex;gap:14px;align-items:center;width:100%;min-height:72px;padding:12px;border-radius:12px;position:relative}
 #options .method+.method:before{content:"";position:absolute;inset:0 8px auto;height:1px;background:#95baff44}
 #options .method:hover,#options .method:focus-visible{background:#7ab1ff21}
@@ -126,14 +126,15 @@ li + li, .extra { border-top: 1px solid var(--rim); }
 #options svg{width:28px;height:28px;flex-shrink:0;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;stroke:currentColor;fill:none}
 #options .method span{font-size:19px}
 #options .method small{display:block;font:500 15px/1.24 var(--body);margin-top:4px;color:var(--muted)}
-#options .method:after{content:"";margin-left:auto;margin-right:5px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg);width:8px;height:8px;flex-shrink:0}
+#options .method:after{content:"";margin-inline:auto 5px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg);width:8px;height:8px;flex-shrink:0}
+[dir="rtl"] #options .method:after{transform:rotate(135deg)}
 #options .method:hover:after{border-color:var(--mint)}
 #options.dropdown{position:absolute;z-index:3;top:calc(100% + 12px);right:0;width:354px;max-width:100%}
 #options.dropdown:before{content:"";position:absolute;top:-8px;right:17%;width:12px;height:12px;transform:rotate(45deg);background:#203463;border-top:2px solid var(--rim);border-left:2px solid var(--rim)}
-#guide.tvSteps{padding:5px 22px 10px;scroll-margin:18px;background:var(--surface);border:2px solid var(--rim);border-radius:18px;margin:20px auto;text-align:left}
+#guide.tvSteps{padding:5px 22px 10px;scroll-margin:18px;background:var(--surface);border:2px solid var(--rim);border-radius:18px;margin:20px auto;text-align:start}
 #guide .previous{color:var(--mint);font-size:16px;padding:0 2px;min-height:44px}
 .tvBar{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.tvBar .dismiss{font:500 28px var(--body);width:44px;height:44px;text-align:center;margin-right:-10px}
+.tvBar .dismiss{font:500 28px var(--body);width:44px;height:44px;text-align:center;margin-inline-end:-10px}
 #guide h2,#options h2{margin:5px 0 0;font:400 25px/1.1 var(--display);color:var(--paper)}
 @media(max-width:1120px){
   .installGroup .actions .btn,.installGroup #play{padding-inline:11px;min-height:54px}

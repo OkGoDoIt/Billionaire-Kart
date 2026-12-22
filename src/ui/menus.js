@@ -74,7 +74,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid));
   return e;
 };
-const canBeController = () => P.display.using !== 'external' && (P.form === 'phone' || P.form === 'tablet');
+export const canBeController = () => P.display.using !== 'external' && (P.form === 'phone' || P.form === 'tablet');
 const count = (count, one, many) => translate(count === 1 ? one : many, { count });
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 
@@ -1234,6 +1234,7 @@ export class Menus {
 
   /* ---------- options ---------- */
   s_tv(params) { return tvGuide(this, params); }
+  s_together(params) { return tvGuide(this, params, true); }
 
   s_language() {
     const rows = languageRows(() => this.back());
@@ -1800,6 +1801,7 @@ export class Menus {
       h('div', { class: 'panel' }, h('h3', {}, 'Go faster'), tipList),
       installPanel()),
       h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true, back: true }), buttons, this.btn('See the items', () => this.open('items', { kind })),
+        this.btn('Play together', () => this.open('together'), { cls: 'together-help' }),
         tvDevice() && this.btn('Play on TV', () => this.open('tv'), { cls: 'tv-help' })));
     draw();
     return { el, onClose: this._onHeld(draw) };

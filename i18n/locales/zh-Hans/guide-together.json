@@ -1,0 +1,13 @@
+{
+  "Connect gamepads →": "连接手柄 →",
+  "How to invite friends →": "如何邀请好友 →",
+  "Together? Have friends scan the {b1}QR code{end1} with their phones.": "在一起玩？让好友用手机扫描{b1}二维码{end1}。",
+  "Up to four karts fit on a TV, tablet, or computer. If you play on a phone, everyone races on their own screen.": "电视、平板或电脑最多显示四辆车。如果你在手机上玩，每个人都在自己的屏幕上比赛。",
+  "Apart? Send the {b1}race link{end1} or the four-letter code.": "不在一起？发送{b1}比赛链接{end1}或四个字母的代码。",
+  "Friends can open the link, or enter the code in {b1}Join a race{end1}. Up to eight can race. Everyone needs internet.": "好友可以打开链接，或在“{b1}加入比赛{end1}”里输入代码。最多八人同场比赛。所有人都需要联网。",
+  "Wrong screen? Open {b1}Players → Change screen{end1}.": "屏幕选错了？打开“{b1}玩家 → 切换屏幕{end1}”。",
+  "Sharing a TV ↗": "共用一台电视 ↗",
+  "Plug it in, or put it in pairing mode and choose it in the device’s {b1}Bluetooth{end1} settings.": "用数据线连接，或让手柄进入配对模式，再到设备的{b1}蓝牙{end1}设置中选择它。",
+  "Press the {b1}accelerate{end1} button on each extra gamepad.": "在每个新增的手柄上按{b1}加速{end1}键。",
+  "Missing a driver? Choose {b1}Add a player here{end1} and pick their gamepad. Up to four can play.": "还差一位车手？选择“{b1}在此添加玩家{end1}”，再选对应的手柄。最多四人一起玩。"
+}

@@ -1,0 +1,13 @@
+{
+  "Connect gamepads →": "게임패드 연결 →",
+  "How to invite friends →": "친구 초대 방법 →",
+  "Together? Have friends scan the {b1}QR code{end1} with their phones.": "함께 있나요? 친구에게 스마트폰으로 {b1}QR 코드{end1}를 스캔해 달라고 하세요.",
+  "Up to four karts fit on a TV, tablet, or computer. If you play on a phone, everyone races on their own screen.": "TV, 태블릿, 컴퓨터에는 카트가 최대 네 대까지 표시됩니다. 스마트폰으로 플레이하면 각자 자기 화면에서 달립니다.",
+  "Apart? Send the {b1}race link{end1} or the four-letter code.": "떨어져 있나요? {b1}레이스 링크{end1}나 영문 네 글자 코드를 보내세요.",
+  "Friends can open the link, or enter the code in {b1}Join a race{end1}. Up to eight can race. Everyone needs internet.": "친구는 링크를 열거나 {b1}레이스 참가{end1}에서 코드를 입력하면 됩니다. 최대 8명이 레이스할 수 있습니다. 모두 인터넷에 연결해야 합니다.",
+  "Wrong screen? Open {b1}Players → Change screen{end1}.": "화면이 다른가요? {b1}플레이어 → 화면 변경{end1}을 여세요.",
+  "Sharing a TV ↗": "TV 함께 쓰기 ↗",
+  "Plug it in, or put it in pairing mode and choose it in the device’s {b1}Bluetooth{end1} settings.": "케이블로 연결하거나, 페어링 모드로 바꾸고 기기의 {b1}Bluetooth{end1} 설정에서 선택하세요.",
+  "Press the {b1}accelerate{end1} button on each extra gamepad.": "추가할 게임패드마다 {b1}가속{end1} 버튼을 누르세요.",
+  "Missing a driver? Choose {b1}Add a player here{end1} and pick their gamepad. Up to four can play.": "빠진 사람이 있나요? {b1}여기에 플레이어 추가{end1}를 선택하고 그 사람의 게임패드를 고르세요. 최대 네 명이 할 수 있습니다."
+}

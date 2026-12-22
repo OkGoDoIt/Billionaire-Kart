@@ -369,7 +369,7 @@ node apps/apple/scripts/testflight-public.mjs --build <number>             # wha
 node apps/apple/scripts/testflight-public.mjs --build <number> --release   # gives it to the public group
 ```
 
-Add `--only ios` or `--only mac` for one platform. The build needs its entry in `apps/store-versions.json` and its notes in `apps/apple/AppStore/TestFlight/<number>.json`, in every language of the game. The first command names everything that is missing. With anything missing, `--release` changes nothing.
+Add `--only ios` or `--only mac` for one platform. The build needs its entry in `apps/store-versions.json` on `main` and its notes in `apps/apple/AppStore/TestFlight/<number>.json`, in every language of the game. The first command names everything that is missing. With anything missing, `--release` changes nothing.
 
 `--release` adds the build to the group, asks for Apple's beta review when Apple wants one, and waits up to 10 minutes until the public has it. Apple approved both platforms of build 3008 within three minutes. A longer review ends with "Run this again later to confirm". Running it again is always safe: it skips what is done. It never sends anything to App Review.
 

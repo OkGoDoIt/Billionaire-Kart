@@ -4,8 +4,8 @@
      node apps/apple/scripts/testflight-public.mjs --build <number> [--only ios|mac]              what Apple has now; changes nothing
      node apps/apple/scripts/testflight-public.mjs --build <number> [--only ios|mac] --release    gives it to them
 
-   Upload the build with testflight.mjs first. The race comes from the build's entry in apps/store-versions.json, and the live server
-   must keep it. The notes must match apps/apple/AppStore/TestFlight/<number>.json in every language of the game. If anything is
+   Upload the build with testflight.mjs first. The race comes from the build's entry in apps/store-versions.json on main, and the
+   live server must keep it. The notes must match apps/apple/AppStore/TestFlight/<number>.json in every language of the game. If anything is
    missing, --release changes nothing. Otherwise it adds the build to the group, asks for the beta review when Apple wants one,
    and waits until testers have it. Each step that is done already is left alone, so it can be run again after any interruption.
    It never sends anything to App Review. */
@@ -96,12 +96,15 @@ async function main() {
     console.error('Usage: node apps/apple/scripts/testflight-public.mjs --build <number> [--only ios|mac] [--release]');
     return 2;
   }
-  const entry = readList(readFileSync(join(ROOT, 'apps/store-versions.json'), 'utf8')).find(e => e.store === 'testflight' && e.version.endsWith(`-${number}`));
-  if (!entry) throw new Error(`apps/store-versions.json has no TestFlight build ${number}`);
+  // Main's list, not this folder's: every later deploy keeps those races. The server also keeps some for a while only, for Snaps.
+  const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
+  git('fetch', '-q', 'origin', 'main');
+  const entry = readList(git('show', 'origin/main:apps/store-versions.json')).find(e => e.store === 'testflight' && e.version.endsWith(`-${number}`));
+  if (!entry) throw new Error(`apps/store-versions.json on main has no TestFlight build ${number}`);
   const notes = testNotes(ROOT, number);
   if (!notes) throw new Error(`apps/apple/AppStore/TestFlight/${number}.json is missing`);
   // The languages of the build are those of its own source, as in testflight.mjs.
-  const languages = ['en', ...execFileSync('git', ['ls-tree', '-d', '--name-only', `${entry.commit}:i18n/locales`], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n')];
+  const languages = ['en', ...git('ls-tree', '-d', '--name-only', `${entry.commit}:i18n/locales`).split('\n')];
   const { apple, appId } = await import('./connect.mjs');
   say(`build ${number} is ${entry.commit.slice(0, 8)}, race ${entry.race}`);
 

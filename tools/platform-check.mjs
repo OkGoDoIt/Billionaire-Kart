@@ -2760,7 +2760,7 @@ try {
       // The poster belongs to one challenge. Each tap carries its own analytics code in the query.
       const challenge = a?.url && new URL(a.url).pathname;
       const links = shares.map(({ args }) => args.url && new URL(args.url));
-      ok(shares.length === 4 && /^\/s\/[A-Za-z0-9]{12}$/.test(challenge) && links.every(u => u?.pathname === challenge && /^\?i=[A-Za-z0-9]{10}$/.test(u.search)) &&
+      ok(shares.length === 4 && /^\/s\/[A-Za-z0-9]{12}$/.test(challenge) && links.every(u => u?.pathname === challenge && /^\?hl=en&i=[A-Za-z0-9]{10}$/.test(u.search)) &&
         new Set(links.map(u => u.search)).size === 4 && shares.every(({ args }) => args.title && !args.image && !args.text && args.anchor?.w > 0),
         `W4b phone app: each tap shares one challenge link, including after cancellation: ${a?.url}, "${a?.title}"`);
       ok(uploads.length === 1 && challenge && uploads[0].includes(challenge.split('/').pop()) && uploads[0].includes(a.title) && uploads[0].includes('name="description"') && uploads[0].includes('image/jpeg') && uploads[0].length > 10000,

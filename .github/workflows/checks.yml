@@ -173,7 +173,8 @@ jobs:
             running=$(curl -fsS https://billionaire-kart.okgodoit.com/healthz | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sha",""))' 2>/dev/null || true)
             if [ -n "$running" ] && git fetch -q --depth=1 origin "$running" 2>/dev/null &&
                git diff --quiet "$running" "$SHA" -- server/src src/content/handles.js src/content/racer-words.js \
-                 src/content/cups.js src/race/items.js ':(glob)t/**/index.html' ':(glob)i18n/locales/*/links.json'; then
+                 src/content/cups.js src/race/items.js ':(glob)t/**/index.html' ':(glob)i18n/locales/*/links.json' \
+                 ':(glob)i18n/locales/*/titles.json' ':(glob)i18n/locales/*/pairs.json'; then
               echo "the live server (${running:0:7}) is built from the same sources; leaving it running"
             else
               echo "the server changed since ${running:0:7}; shipping it with this deploy"

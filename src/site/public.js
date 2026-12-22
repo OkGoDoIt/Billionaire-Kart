@@ -4,6 +4,15 @@ import { startPage, languageButton, languageRows } from '../i18n/dom.js';
 import { t, locale, linkLanguage } from '../i18n/index.js';
 import { textCopy } from './copy.js';
 import { prepareCopy } from './localize.js';
+import { shareLanguage } from '../i18n/share-language.js';
+
+// A copied link can show a Spanish card to a Vietnamese reader. Start with
+// the normal keys, so the reader's choice also wins for titles and re-shares.
+for (const field of document.head.querySelectorAll('[data-share-source]')) {
+  if (field.localName === 'title') field.textContent = field.dataset.shareSource;
+  else field.content = field.dataset.shareSource;
+  delete field.dataset.shareSource;
+}
 
 const picker = document.querySelector('.foot nav') || document.querySelector('body > footer') || document.querySelector('.read > main');
 if (picker) picker.dataset.languagePicker = '';
@@ -16,6 +25,7 @@ await startPage(async () => {
   watchGuide(guide, preview && previewLink);
 });
 finish?.();
+if (document.documentElement.dataset.previews) shareLanguage(locale, preview);
 
 // A preview on the landing page should carry through Play and the guides.
 // Never append it to a share URL, an external site, or a player's saved choice.

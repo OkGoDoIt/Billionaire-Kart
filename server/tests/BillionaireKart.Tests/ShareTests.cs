@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace BillionaireKart.Tests;
@@ -72,6 +73,13 @@ public sealed class ShareTests(TestApp app)
         Assert.Contains("Will ship a fix next week. &lt;b&gt;", html);
         Assert.DoesNotContain("location.replace", html);   // a previewer that runs scripts must still read this page
 
+        // The sender's result is fixed. A link language translates the surrounding page only.
+        var localized = WebUtility.HtmlDecode(await (await Get(http, $"/s/{id}?lang=vi-VN", ApplePreview)).Content.ReadAsStringAsync());
+        Assert.Contains("lang=\"vi\"", localized);
+        Assert.Contains($"href=\"/?c={id}&lang=vi-VN\">Vào đua</a>", localized);
+        Assert.Contains($"content=\"http://localhost/s/{id}.jpg\"", localized);
+        Assert.Contains("Beat my 1:57.650 on Silicon Valley Circuit", localized);
+
         // A person is sent on into the game with the challenge.
         var person = await (await Get(http, $"/s/{id}", Safari)).Content.ReadAsStringAsync();
         Assert.Contains($"location.replace(\"/?c={id}\")", person);
@@ -107,6 +115,31 @@ public sealed class ShareTests(TestApp app)
     }
 
     [Fact]
+    public async Task Room_preview_translates_generated_handles_but_never_a_typed_name()
+    {
+        var cookie = await PlayerCookie();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/handle") { Content = JsonContent.Create(new { title = 1101 }) };
+        request.Headers.Add("Cookie", cookie);
+        using var response = await app.Http().SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var number = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("handle").Int("number");
+        await using var host = await app.NewGamer(cookie);
+        await host.Send(new { t = "create" });
+        var code = (await host.Room(_ => true)).Str("code")!;
+        async Task<string> Preview(string tag) =>
+            WebUtility.HtmlDecode(await (await Get(app.Http(), $"/r/{code}?lang={tag}", ApplePreview)).Content.ReadAsStringAsync());
+
+        Assert.Contains($"Serial Investor #{number} wants to race you", await Preview("en"));
+        Assert.Contains($"Inversor en serie #{number} te reta a una carrera", await Preview("es-MX"));
+        Assert.Contains($"Nhà đầu tư liên hoàn #{number} muốn đua với bạn", await Preview("vi"));
+        Assert.Contains($"連続投資家 #{number}", await Preview("ja"));
+
+        await host.Send(new { t = "name", name = "Thought Leader" });
+        await host.Room(r => r.MemberOf(host.Id).Str("name") == "Thought Leader");
+        Assert.Contains("Thought Leader te reta a una carrera", await Preview("es"));
+    }
+
+    [Fact]
     public async Task A_room_link_is_an_invitation()
     {
         await app.UseSettings();
@@ -138,6 +171,11 @@ public sealed class ShareTests(TestApp app)
         Assert.Contains("lang=\"zh-Hant\"", translated);
         Assert.Contains("hl=zh-Hant", localizedImage);
         Assert.Equal(localizedImage, (await Card("&hl=zh-TW&lang=es")).Image);
+        Assert.Equal(localizedImage, (await Card("&lang=zh-TW")).Image);
+        var (spanish, spanishImage) = await Card("&lang=es-419");
+        Assert.Contains("Sam &lt;b&gt;&amp; te reta a una carrera", spanish);
+        Assert.Contains("hl=es", spanishImage);
+        Assert.Equal(spanishImage, (await Card("&hl=es&lang=vi")).Image);
         Assert.Contains($"href=\"/play?room={code}&amp;i=abcdefgh\"", translated);
         Assert.NotEqual(image, localizedImage);
         var local = await Get(http, localizedImage, ApplePreview);
@@ -182,7 +220,7 @@ public sealed class ShareTests(TestApp app)
             Assert.Equal(localized, (await Card("&hl=zh-Hant-HK&lang=es")).Image);
             Assert.Equal(privateImage, (await Card("&hl=zh-CN")).Image);
             Assert.Equal(privateImage, (await Card("&hl=..%2Fzh-Hant")).Image);
-            Assert.Equal(privateImage, (await Card("&lang=zh-TW")).Image);
+            Assert.Equal(localized, (await Card("&lang=zh-TW")).Image);
         }
         finally { File.Delete(artwork); }
         Assert.Equal(privateImage, (await Card("&hl=zh-TW")).Image);

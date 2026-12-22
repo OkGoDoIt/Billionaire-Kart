@@ -414,7 +414,7 @@ if (site) {
           const receiver=tag==='vi'?'es':'vi';
           await page.evaluate(language=>localStorage.setItem('bk-language',language),receiver);
           await page.goto(origin+new URL(copied).pathname+'?source=shared#guide');
-          await page.waitForURL(origin+new URL(link).pathname+'?source=shared#guide');
+          await page.waitForURL(origin+new URL(link).pathname+'?source=shared&hl='+receiver+'#guide');
           await page.waitForSelector('html[lang="'+receiver+'"] main[translate=no]',{state:'attached'});
           await page.evaluate(()=>localStorage.removeItem('bk-language'));
           console.log('Verified QR and copied preview:',name,tag+' → '+receiver);

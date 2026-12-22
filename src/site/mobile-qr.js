@@ -37,8 +37,8 @@ async function mobileQr() {
   copy.onclick = async () => {
     // A copied guide can have a localized unfurl. Its redirect leaves the
     // receiving phone's language alone. A QR code keeps the direct URL.
-    const shared = url.endsWith('/download/' + platform + '/') && locale !== 'en' &&
-      document.documentElement.dataset.previews?.split(' ').includes(locale) ? url + locale + '.html' : url;
+    const shared = url.endsWith('/download/' + platform + '/') && locale !== 'en'
+      ? url + locale + '.html' : url;
     try {
       await navigator.clipboard.writeText(shared);
       copy.textContent = 'Copied!';

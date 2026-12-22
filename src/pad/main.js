@@ -1,6 +1,7 @@
 /* The page a QR code opens (pad/index.html): this phone is a controller for the screen that showed it. */
 import { startPage } from '../i18n/dom.js';
 import { linkLanguage } from '../i18n/index.js';
+import { playCard } from '../i18n/share-language.js';
 import { showPad } from './page.js';
 import { codeFrom } from './phone.js';
 import P from '../platform/platform.js';
@@ -11,6 +12,7 @@ import { scriptFault } from '../core/fault.js';
    src/core/save.js, which takes the latest of two). The bundled controller waits for Save to reconcile with the app
    before telling the screen a name. A browser needs only the name and keeps this page small. */
 await startPage(undefined, undefined, { pad: P.mode !== 'bundled' });
+playCard(codeFrom(location.hash));
 
 let appSave = null, edited = false;
 const KEY = 'billionaire-kart-v2', saved = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && typeof d === 'object' ? d : {}; } catch { return {}; } };
@@ -34,6 +36,7 @@ const pad = showPad({
     // another one. The shared pairing link carries only the screen's code.
     const lang = linkLanguage();
     history.replaceState(history.state, '', location.pathname + (lang ? '?lang=' + lang : '') + (code ? '#' + code : ''));
+    playCard(codeFrom(location.hash));
   },
   home: () => {
     if (phone.state.link !== 'ended') phone.leave();
@@ -42,7 +45,11 @@ const pad = showPad({
   onEnd: () => { if (P.fullscreen.isOn()) P.fullscreen.set(false); },
 });
 const phone = pad.phone;
-addEventListener('hashchange', () => { const c = codeFrom(location.hash); if (c) pad.join(c); else pad.ended(); });   // another code scanned into the same tab
+addEventListener('hashchange', () => {
+  const c = codeFrom(location.hash);
+  playCard(c);
+  if (c) pad.join(c); else pad.ended();
+});   // another code scanned into the same tab
 
 /* On Android a slide from the side of the screen is Back, and steering starts there. In full screen such a slide goes to the
    game, until the system shows its bars again: then one more ends full screen. So every touch that ends asks for it again

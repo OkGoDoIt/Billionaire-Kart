@@ -227,7 +227,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok((await sent(page))[0]?.name === 'Sam the Great an', 'the suggested name, on one line and at most 16 letters, goes along with create');
     await route(page, {}, [['m1', 'elon', 'Sam the Great an']]); await wait(page, 200);
     const s = (await last(page, 'room.state')).room;
-    ok(JSON.stringify({ ...s, url: 0 }) === JSON.stringify({ code: 'BCDF', url: 0, public: false, host: true, members: 1, capacity: 6, phase: 'lobby', title: 'Room BCDF', joined: null, holdMs: 90000 }) && /BCDF$/.test(s.url), 'room.state in a room of one: ' + JSON.stringify(s));
+    ok(JSON.stringify({ ...s, url: 0 }) === JSON.stringify({ code: 'BCDF', url: 0, public: false, host: true, members: 1, capacity: 6, phase: 'lobby', title: 'Room BCDF', joined: null, holdMs: 90000 }) && /\/r\/BCDF\?hl=en$/.test(s.url), 'room.state in a room of one: ' + JSON.stringify(s));
     ok((await last(page, 'shortcuts.state')).room?.code === 'BCDF', 'shortcuts: back to the room');
     await page.locator('.ol-name-btn').tap(); await wait(page, 150);
     const field = await page.evaluate(() => document.querySelector('input.ol-name-in').value);
@@ -270,6 +270,21 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const [empty, first] = (await posts(page)).filter(m => m.cmd === 'room.state').slice(-2).map(m => m.args.room);
     ok(empty?.displayOnly && empty.members === 0 && !empty.joined && first?.displayOnly && first.members === 1 && first.joined === 'Andy',
       'room.state counts only drivers, including the first driver on an empty display');
+    const previews = await page.evaluate(async () => {
+      const { loadLanguage } = await import('/src/i18n/index.js');
+      const { coded, codeIn } = await import('/src/core/links.js');
+      const { tellRoom } = await import('/src/platform/rooms.js');
+      const { parseGameLink } = await import('/src/platform/links.js');
+      await loadLanguage('zh-Hant', { request: async () => Response.json({ 'Room {code}': '房間 {code}' }) });
+      const url = 'https://billionaire-kart.okgodoit.com/r/BCDF';
+      tellRoom({ you: 'm1', nameOf: () => 'Andy' }, { code: 'BCDF', members: [{ id: 'm1' }, { id: 'm2' }] }, url);
+      const links = [coded(url + '?screen=Blue%20Mac'), coded(url + '?hl=zh-Hant&screen=Blue%20Mac', 'abcdefghij')];
+      await loadLanguage('es', { request: async () => Response.json({ 'Room {code}': 'Sala {code}' }) });
+      return links.map(link => ({ query: new URL(link).searchParams.getAll('hl'), target: parseGameLink(link), code: codeIn(link) }));
+    });
+    ok((await last(page, 'room.state')).room.url.endsWith('/r/BCDF?hl=zh-Hant') && previews.every(p =>
+      p.query.join() === 'zh-Hant' && JSON.stringify(p.target) === JSON.stringify({ room: 'BCDF', screen: 'Blue Mac' })) &&
+      !previews[0].code && previews[1].code === 'abcdefghij', 'room previews with or without attribution keep the screen and leave the receiving language alone');
     await clean(c, 'room.state, invite, and the name');
   }
 
@@ -345,7 +360,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     }
     await page.evaluate(() => { BK.app.goOnline = o => (window.__online = o); BK.app.openPad = c => (window.__pad = c, true); BK.app.continueCup = () => (window.__cup = true); });
     for (const [url, want] of [['SITE/play?go=find', { go: 'find' }], ['SITE/play?go=join', { go: 'join' }], ['SITE/r/bcdf?i=abcdefgh', { room: 'BCDF' }],
-      ['SITE/r/BCDF?screen=Blue%20Mac&i=abcdefgh', { room: 'BCDF', screen: 'Blue Mac' }],
+      ['SITE/r/BCDF?screen=Blue%20Mac&hl=zh-Hant&i=abcdefgh', { room: 'BCDF', screen: 'Blue Mac' }],
       ['bkart://open/play?room=BCDF&screen=Gold+TV', { room: 'BCDF', screen: 'Gold TV' }],
       ['SITE/play?go=join&room=BCDF&screen=Red+iPad', { go: 'join', room: 'BCDF', screen: 'Red iPad' }],
       ['SITE/play?room=BCDF&screen=bad%2Flabel', { room:'BCDF' }], ['SITE/?room=BCDF', { room: 'BCDF' }], ['SITE/?c=000-443', { room: 'BCDF' }], ['SITE/?c=2CF-GHJ', { go: 'create', party: '2CF-GHJ' }], ['SITE/play?a=bk.activity.friends&c=000-443', { room: 'BCDF', how: 'gamecenter' }], ['SITE/play?a=bk.activity.friends&c=2CF-GHJ', { go: 'create', party: '2CF-GHJ', how: 'gamecenter' }]]) {

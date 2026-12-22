@@ -65,6 +65,7 @@
   "TV help": "टीवी सहायता",
   "Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": "“{mirror}” पर टैप करके टीवी चुनें। टीवी पर कोड दिखे तो अपने {device} में डालें।",
   "To disconnect a paired phone, choose {phones}.": "जुड़ा हुआ फ़ोन हटाने के लिए “{phones}” चुनें।",
+  "Skip": "छोड़ें",
   "The game moves to the TV automatically. Your {device} becomes the controller.": "गेम अपने आप टीवी पर दिखने लगेगा। आपका {device} कंट्रोलर बन जाएगा।",
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": "डिस्कनेक्ट करने के लिए {center} → {mirror} → {stop} खोलें या केबल निकालें।",
   "Turn your {device} sideways. Drive as usual or choose a controller.": "अपना {device} आड़ा करें। पहले की तरह चलाएँ या कंट्रोलर चुनें।",

@@ -65,6 +65,7 @@
   "TV help": "วิธีใช้ทีวี",
   "Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": "แตะ “{mirror}” แล้วเลือกทีวี หากทีวีแสดงรหัส ให้ป้อนรหัสบน {device}",
   "To disconnect a paired phone, choose {phones}.": "หากต้องการตัดการเชื่อมต่อมือถือที่จับคู่ไว้ ให้เลือก “{phones}”",
+  "Skip": "ข้าม",
   "The game moves to the TV automatically. Your {device} becomes the controller.": "เกมจะย้ายไปยังทีวีโดยอัตโนมัติ แล้ว {device} จะกลายเป็นจอยควบคุม",
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": "หากต้องการตัดการเชื่อมต่อ ให้เปิด {center} → {mirror} → {stop} หรือถอดสาย",
   "Turn your {device} sideways. Drive as usual or choose a controller.": "หมุน {device} เป็นแนวนอน ขับตามปกติหรือเลือกจอยเกม",

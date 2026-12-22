@@ -3786,6 +3786,9 @@
   "Mines": [
     "tracks/bliss-hills/index.html"
   ],
+  "Mirror": [
+    "src/pad/page.js"
+  ],
   "Missed it? Open {app1} and tap {b2}Downloads{end2}.": [
     "download/android/index.html"
   ],
@@ -5519,6 +5522,9 @@
   "Schematic of the dig, casino, ring, and portal stops. The express skips the dig on the last lap.": [
     "tracks/boring-tunnel/index.html"
   ],
+  "Screen Mirroring": [
+    "src/pad/page.js"
+  ],
   "Scroll down and tap {b1}More security & privacy{end1}.": [
     "download/android/guide.js"
   ],
@@ -5823,6 +5829,9 @@
   ],
   "Ski map": [
     "tracks/davos/index.html"
+  ],
+  "Skip": [
+    "src/pad/page.js"
   ],
   "Skip the dig": [
     "tracks/boring-tunnel/index.html",

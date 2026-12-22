@@ -65,6 +65,7 @@
   "TV help": "مساعدة التلفاز",
   "Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": "اضغط على «{mirror}» واختر التلفاز. إذا ظهر رمز على التلفاز فأدخله على {device}.",
   "To disconnect a paired phone, choose {phones}.": "لفصل هاتف مقترن اختر «{phones}».",
+  "Skip": "تخطٍّ",
   "The game moves to the TV automatically. Your {device} becomes the controller.": "تنتقل اللعبة تلقائيًا إلى التلفزيون. يصبح {device} وحدة التحكم.",
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": "لقطع الاتصال افتح {center} ← {mirror} ← {stop} أو افصل الكابل.",
   "Turn your {device} sideways. Drive as usual or choose a controller.": "أدِر الجهاز ({device}) أفقيًا. قُد كالمعتاد أو اختر يد تحكّم.",

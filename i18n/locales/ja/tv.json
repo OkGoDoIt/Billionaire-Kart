@@ -65,6 +65,7 @@
   "TV help": "テレビのヘルプ",
   "Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": "「{mirror}」をタップしてテレビを選択。テレビにコードが表示されたら、{device}に入力してください。",
   "To disconnect a paired phone, choose {phones}.": "ペアリングしたスマホの接続を切るには「{phones}」を選択。",
+  "Skip": "スキップ",
   "The game moves to the TV automatically. Your {device} becomes the controller.": "ゲームは自動的にテレビに移り、{device} がコントローラになります。",
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": "接続を切るには「{center}」→「{mirror}」→「{stop}」の順に選ぶか、ケーブルを抜いてください。",
   "Turn your {device} sideways. Drive as usual or choose a controller.": "{device}を横向きに。いつも通りに運転するか、コントローラーを選んでください。",

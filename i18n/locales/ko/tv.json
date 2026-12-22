@@ -65,6 +65,7 @@
   "TV help": "TV 도움말",
   "Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": "‘{mirror}’ 항목을 탭한 후 TV를 고르세요. TV에 코드가 뜨면 {device}에 입력하세요.",
   "To disconnect a paired phone, choose {phones}.": "페어링한 스마트폰의 연결을 끊으려면 ‘{phones}’ 항목을 선택하세요.",
+  "Skip": "건너뛰기",
   "The game moves to the TV automatically. Your {device} becomes the controller.": "게임이 자동으로 TV로 이동하고 {device}이 컨트롤러로 바뀝니다.",
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": "연결을 끊으려면 {center} → {mirror} → {stop} 순으로 선택하거나 케이블을 뽑으세요.",
   "Turn your {device} sideways. Drive as usual or choose a controller.": "{device} 화면을 가로로 돌리세요. 평소처럼 운전하거나 컨트롤러를 고르세요.",

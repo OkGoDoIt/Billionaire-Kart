@@ -65,6 +65,7 @@
   "TV help": "TV yardımı",
   "Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": "“{mirror}” seçeneğine dokunup TV’ni seç. TV’de kod çıkarsa kullandığın cihaza ({device}) gir.",
   "To disconnect a paired phone, choose {phones}.": "Eşleşmiş bir telefonu ayırmak için “{phones}” seçeneğini seç.",
+  "Skip": "Atla",
   "The game moves to the TV automatically. Your {device} becomes the controller.": "Oyun otomatik olarak TV’ye geçer. {device} oyun kumandasına dönüşür.",
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": "Bağlantıyı kesmek için {center} → {mirror} → {stop} yolunu izle veya kabloyu çıkar.",
   "Turn your {device} sideways. Drive as usual or choose a controller.": "Cihazını ({device}) yan çevir. Her zamanki gibi sür veya kumanda seç.",

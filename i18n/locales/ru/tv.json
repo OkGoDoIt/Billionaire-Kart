@@ -65,6 +65,7 @@
   "TV help": "Помощь с телевизором",
   "Tap {mirror} and choose your TV. If the TV shows a code, enter it on your {device}.": "Коснитесь «{mirror}» и выберите телевизор. Если на нём появится код, введите его на устройстве ({device}).",
   "To disconnect a paired phone, choose {phones}.": "Чтобы отключить телефон, выберите «{phones}».",
+  "Skip": "Пропустить",
   "The game moves to the TV automatically. Your {device} becomes the controller.": "Игра автоматически перейдёт на телевизор. Ваш {device} станет контроллером.",
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": "Чтобы отключиться, выберите «{center} → {mirror} → {stop}» или отсоедините кабель.",
   "Turn your {device} sideways. Drive as usual or choose a controller.": "Поверните {device} горизонтально. Играйте как обычно или выберите геймпад.",

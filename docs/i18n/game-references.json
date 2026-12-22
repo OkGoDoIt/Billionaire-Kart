@@ -6068,6 +6068,9 @@
   "Speed dating": [
     "src/content/lobby.js"
   ],
+  "Speed unit": [
+    "src/ui/menus.js"
+  ],
   "Spend ten seconds in the air in one race.": [
     "src/content/achievements.js"
   ],
@@ -7933,8 +7936,14 @@
   "is finding himself": [
     "src/ui/connecting.js"
   ],
+  "km/h": [
+    "src/ui/menus.js"
+  ],
   "moved offshore": [
     "src/ui/connecting.js"
+  ],
+  "mph": [
+    "src/ui/menus.js"
   ],
   "no longer exists": [
     "src/ui/connecting.js"

@@ -1,7 +1,7 @@
 // Start once per visitor page. Redirects, the protected privacy policy, and
 // the admin site don't use this entry point.
 import { startPage, languageButton, languageRows } from '../i18n/dom.js';
-import { t, locale } from '../i18n/index.js';
+import { t, locale, linkLanguage } from '../i18n/index.js';
 import { textCopy } from './copy.js';
 import { prepareCopy } from './localize.js';
 
@@ -10,6 +10,18 @@ if (picker) picker.dataset.languagePicker = '';
 let finish;
 await startPage(() => { finish = prepareCopy(); });
 finish?.();
+
+// A preview on the landing page should carry through Play and the guides.
+// Never append it to a share URL, an external site, or a player's saved choice.
+const preview = linkLanguage();
+if (preview) for (const link of document.links) {
+  const raw = link.getAttribute('href');
+  if (!raw || raw.startsWith('#') || link.hasAttribute('download')) continue;
+  const url = new URL(link.href);
+  if (url.origin !== location.origin || !/^\/(?:play|(?:quiz|tracks|support)\/(?:[a-z0-9-]+\/)?)?$/.test(url.pathname)) continue;
+  url.searchParams.set('lang', preview);
+  link.href = url.href;
+}
 
 // Only fetch a plain-text souvenir if requested. Preserve the destination for
 // link copying, alternate clicks, offline failures, and any unlocalized file.

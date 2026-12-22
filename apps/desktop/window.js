@@ -271,6 +271,8 @@ class WindowControl {
 
   /* Rebuild only when the available screens change. Ordinary game and window changes update items
      in place so a menu that is open stays open. */
+  refreshLanguage() { this.menuKey = null; this.setMenu(); }
+
   setMenu() {
     if (!this.Menu) return;
     const mac = this.platform === 'darwin', display = this.displayMenu();

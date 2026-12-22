@@ -1,6 +1,17 @@
 # Native shells, external copy, and speech
 
-All the apps launch the same web game from a private local origin. The HTTP site and a phone controller have separate storage from the installed app. A language override in the game remains local to that web view. Menus, dialogs, and shortcuts outside the game use the system language. The wrappers supply the ordered `BKShell.languages` array at document start. Earlier wrappers have no such field, so the game can use the browser list. A language change during a race takes effect at the next page load. No language goes in a race ID, link, player name, or cloud save.
+The apps launch a shared game from private origins. The web game, installed apps, and standalone controllers each remember their own choice. The wrappers supply the ordered `BKShell.languages` array at document start. Earlier wrappers fall back to the browser list. When the game is ready it sends `app.ready` with the resolved `args.language` so app-owned menus and messages can match even if a pack failed. System permission prompts, launcher entries, and other OS-owned text still follow the operating system.
+
+### Link behavior
+
+- `https://billionaire-kart.okgodoit.com/play?lang=vi` opens the game. `/?lang=vi` opens the marketing site and carries the request into Play.
+- `bkart://open/play?lang=es-MX&go=options` opens the installed game's options. `bkart://open/t/davos/?lang=vi` opens the driver picker for Davos. The same query can accompany an invitation, challenge, or controller code.
+- The first `lang` can specify a supported locale, including script or region, or `auto` for device detection on this launch. Ignore unsupported or malformed hints. Keep the region through [speed-unit selection](units.md) even when the pack name is shorter.
+- A warm link requesting a different language waits for a safe menu. The game revalidates the link and consumes the destination once after the textures and fonts reload. An explicitly requested language leaves both the saved preference and the system language list unchanged. The next normal launch uses the saved choice.
+- The separate `hl` parameter for previews does not choose the recipient's language. Identity, room membership, lap times, and race versions never depend on either parameter.
+
+Run `node tools/i18n/links.mjs` after rebuilding packs. The harness uses a temporary browser profile and an injected native bridge. Also test installed apps and physical link handling at release.
+
 
 | Distribution | Preference source | Controls outside the game |
 | --- | --- | --- |

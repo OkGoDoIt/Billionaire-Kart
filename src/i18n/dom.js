@@ -134,12 +134,12 @@ export function languagePicker() {
 }
 
 let started;
-export function startPage(beforeTraversal) {
+export function startPage(beforeTraversal, preference) {
   if (typeof document === 'undefined') return Promise.resolve();
-  return started ??= start(beforeTraversal);
+  return started ??= start(beforeTraversal, preference);
 }
-async function start(beforeTraversal) {
-  await loadLanguage(undefined, { site: !!beforeTraversal });
+async function start(beforeTraversal, preference) {
+  await loadLanguage(preference, { site: !!beforeTraversal });
   const root = document.documentElement;
   root.lang = locale;
   if (locale === 'ar') root.dir = 'rtl';

@@ -251,7 +251,7 @@ window.BKBoot = (() => {
   return {
     step, progress: news, track: STARTUP.track, more: STARTUP.more,
     done(rest, reveal) {
-      if (over) return; over = true; clearInterval(watch); step(5); lift(rest); tell({ cmd: 'app.ready' });
+      if (over) return; over = true; clearInterval(watch); step(5); lift(rest); tell({ cmd: 'app.ready', args: { language: document.documentElement.lang } });
       setTimeout(() => root.classList.add('go'), 140);
       setTimeout(() => {
         // One reveal, even if the page was busy building the race when the lights turned green.

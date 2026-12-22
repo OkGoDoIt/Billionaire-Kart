@@ -55,7 +55,7 @@ P.on('services', d => {
   P.communicationRestricted = d.communicationRestricted;
   pad.refreshName();
 });
-notify('app.ready');
+notify('app.ready', { language: document.documentElement.lang });
 
 /* ---------- statistics (docs/analytics.md) ---------- */
 /* That this phone was a controller for that screen: two people in one room. Asked for once it has a seat, so joining waits for nothing. */

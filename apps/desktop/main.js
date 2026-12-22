@@ -195,7 +195,9 @@ function start() {
 }
 
 function ready() {
-  require('./locale').start(app.getPreferredSystemLanguages());
+  const system = app.getPreferredSystemLanguages();
+  const tag = launchUrl && new URL(launchUrl).searchParams.get('lang');
+  require('./locale').start(tag && tag !== 'auto' && tag.length <= 100 && /^[A-Za-z0-9_-]+$/.test(tag) ? [tag, ...system] : system);
   if (DEV) log('unpackaged: server', liveOrigin, noUpdates ? '(no updates)' : '', startPath ? 'start path ' + startPath : '');
   // The bkart scheme: registered by the packaged app only. An unpackaged run would claim it for the generic
   // Electron binary on this machine; links are tested there through the command line (second-instance).
@@ -410,7 +412,15 @@ function onMessage(from, raw) {
     case 'app.boot': case 'app.bootFailed': case 'app.ready':
       if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
       // only now has the page taken its launchUrl: a version that does not start leaves the link to the one before it
-      if (m.cmd === 'app.ready') { launchDelivered(); graphics.ready(); }
+      if (m.cmd === 'app.ready') {
+        launchDelivered(); graphics.ready();
+        // Rebuild app-owned menus only after the selected game pack loaded.
+        // Keep the OS preferences intact for the next launch or Automatic.
+        if (typeof args.language === 'string' && /^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(args.language)) {
+          require('./locale').start([args.language]);
+          if (windowCtl && !smoke) windowCtl.refreshLanguage();
+        }
+      }
       if (smoke) { if (m.cmd === 'app.ready') smoke.onReady(); else if (m.cmd === 'app.bootFailed') smoke.onBootFailed(args.reason); }
       if (m.cmd === 'app.bootFailed' && !smoke && !graphics.canDraw) return noPicture();   // no version of the game could start
       return ctl.onMessage(m.cmd, `${args.reason || ''} ${args.detail || ''}`);

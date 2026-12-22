@@ -7,7 +7,7 @@ export const languages = Object.freeze({
   it: 'Italiano', id: 'Bahasa Indonesia', hi: 'हिन्दी', ar: 'العربية',
 });
 const key = 'bk-language';
-export let locale = 'en', choice = 'auto';
+export let locale = 'en', choice = 'auto', requestedLanguage = 'auto';
 let pack = Object.create(null), plurals;
 
 export function matchLanguage(tag) {
@@ -26,11 +26,18 @@ export function languageOrder(preference, device = [], browser = []) {
   return [...new Set([...tags.map(matchLanguage).filter(Boolean), 'en'])];
 }
 
+// Keep a requested region for speed and measurement preferences even when
+// the wording comes from a shared pack, e.g. es-US and es-MX.
+export function languageTag(raw) {
+  if (raw === 'auto') return raw;
+  if (matchLanguage(raw)) return new Intl.Locale(raw.replaceAll('_', '-')).toString();
+}
+export function linkLanguage() {
+  return languageTag(new URLSearchParams(globalThis.location?.search).get('lang'));
+}
 export function readChoice() {
-  const preview = new URLSearchParams(globalThis.location?.search).get('lang');
-  if (preview === 'auto') return preview;
-  const tag = matchLanguage(preview);
-  if (tag) return tag;
+  const preview = linkLanguage();
+  if (preview) return preview;
   try { return matchLanguage(localStorage.getItem(key)) || 'auto'; } catch { return 'auto'; }
 }
 
@@ -135,7 +142,8 @@ export async function loadLanguage(preference = readChoice(), {
   device = globalThis.BKShell?.languages, browser = globalThis.navigator?.languages || [globalThis.navigator?.language],
   request = globalThis.fetch, timeout = 3000, site = false,
 } = {}) {
-  choice = preference;
+  requestedLanguage = languageTag(preference) || 'auto';
+  choice = matchLanguage(requestedLanguage) || 'auto';
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
   try {
     for (const tag of languageOrder(preference, device, browser)) {

@@ -13,6 +13,16 @@ test('bkart://open links become URLs on the live origin', () => {
   assert.equal(fromScheme('bkart://open/?room=BCDF', 'http://localhost:5210'), 'http://localhost:5210/?room=BCDF');
 });
 
+test('language and destination survive native launch, warm open and version handoff', () => {
+  const { fromPage } = require('../links.js');
+  for (const path of ['/play?lang=vi', '/?lang=es-MX&go=howto', '/r/BCDF?lang=es-US', '/pad/?lang=vi#BCDF']) {
+    const scheme = 'bkart://open' + path, web = LIVE + path;
+    for (const url of [fromScheme(scheme, LIVE), fromArgv(['kart',scheme],LIVE), fromArgv(['kart',web],LIVE), fromPage(web,LIVE)]) {
+      assert.equal(url,web);
+    }
+  }
+});
+
 test('who invited (i) survives', () => {
   const { fromPage } = require('../links.js');
   for (const rest of ['/?room=BCDF&i=abcdefghij', '/s/abcdefghij?i=abcdefghij'])

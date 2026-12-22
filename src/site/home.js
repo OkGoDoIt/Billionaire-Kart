@@ -153,10 +153,12 @@ function films() {
    Power Mode) or break it off (a tab opened in the background), so it is asked again whenever that may have changed. */
 function heroFilm() {
   const hero = $('.hero-film'), pause = $('.hero-pause'), still = $('img', hero);
-  bridgeSigns();
-  const signs = el('span','cover bridge-signs');
-  signs.setAttribute('aria-hidden','true');
-  still.after(signs);
+  if (locale !== 'en') {
+    bridgeSigns();
+    const signs = el('span','cover bridge-signs');
+    signs.setAttribute('aria-hidden','true');
+    still.after(signs);
+  }
   let wanted = !calm && !thrifty, near = true, moving = null;
   const on = () => !!moving || (!!$('video', hero) && !$('video', hero).paused);
   const say = () => { const is = on(); pause.hidden = false; pause.setAttribute('aria-label', is ? 'Pause the film' : 'Play the film'); pause.classList.toggle('held', !is); };

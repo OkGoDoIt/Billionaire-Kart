@@ -27,7 +27,7 @@ async function check(browser, engine) {
   for (const [width, height, agent, initial, touch] of [
     [390,844,'iPhone','ios',true], [360,740,'Android','android',true],
     [820,1080,'Macintosh','ios',true], [1366,860,'Macintosh','mac',false],
-    [320,680,'Windows','chrome',true]
+    [768,1024,'Windows','chrome',true], [320,680,'Windows','chrome',true]
   ]) {
     const page = await browser.newPage({viewport:{width,height}, isMobile:touch, hasTouch:touch,
       reducedMotion:'reduce', userAgent:'Mozilla/5.0 ('+agent+')'});
@@ -88,6 +88,18 @@ async function check(browser, engine) {
                 getComputedStyle(crop, '::after').outlineStyle !== 'none';
             });
           }, photos);
+          if (photos === 1 && width >= 768) {
+            assert(await current.locator('ol').evaluate(list => {
+              const image = list.querySelector('.tv-shot').getBoundingClientRect();
+              let bottom = -Infinity;
+              for (const row of list.children) {
+                const step = row.getBoundingClientRect();
+                if (step.top < bottom || step.right > image.left) return false;
+                bottom = step.bottom;
+              }
+              return [...list.querySelectorAll('.tvDesktop')].every(link => link.scrollWidth <= link.clientWidth + 1);
+            }), engine+' '+width+' '+key+': one uninterrupted list beside the screenshot, with room for every computer option');
+          }
         }
         for (const link of await current.locator('.stepLink').evaluateAll(a => a.map(x=>x.href))) {
           assert(link===game || allowed.includes(link), 'Unavailable destination '+link);

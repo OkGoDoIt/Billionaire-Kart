@@ -7,6 +7,7 @@ import { takeSlot } from '../slot.mjs';
 import { chromium } from 'playwright';
 import { serve } from './serve.mjs';
 import { poster } from '../course-posters.mjs';
+import { availableGuides } from '../home-downloads.mjs';
 import { TRACKS } from '../../src/content/tracks.js';
 import { RACERS } from '../../src/content/racers.js';
 import { languages } from '../../src/i18n/index.js';
@@ -20,7 +21,7 @@ const cover = `<!doctype html><link rel="stylesheet" href="/styles/main.css"><li
       linear-gradient(transparent 68%, #0b1026 82%), var(--bridge-signs,none) center top / 100% auto no-repeat,
       #0b1026 url(/assets/bridge-wide.webp) center top / 100% auto no-repeat; }
     .logo { --ls: 14px; margin-top: 22px; }
-    .band { position: absolute; inset: auto 0 45px; white-space: nowrap; font: 48px/1.25 var(--display); color: #fff; text-shadow: 0 4px 3px #101433; }
+    .band { position: absolute; inset: auto 36px 45px; white-space: nowrap; font: 48px/1.25 var(--display); color: #fff; text-shadow: 0 4px 3px #101433; }
     .band b { font-weight: inherit; color: #ffd23c; }
     :is(:lang(ar),:lang(hi),:lang(th),:lang(ru),:lang(uk),:lang(zh),:lang(ja),:lang(ko)) .band { font-weight: 900; }
   </style><div class="logo" dir="ltr"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></div>
@@ -31,6 +32,7 @@ async function typesetCover(tag) {
   const {bridgeSigns}=await import('/src/i18n/bridge.js');
   if (await loadLanguage(tag,{site:true})!==tag) throw Error('Missing cover copy '+tag);
   const root=document.documentElement, band=document.querySelector('.band');
+  band.style.fontSize='';
   root.lang=tag;
   root.dir=tag==='ar'?'rtl':'ltr';
   const text=t('Eight egos. One trophy.');
@@ -48,6 +50,30 @@ async function typesetCover(tag) {
   await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
 }
 
+// The same bridge, local road signs, and platform colors as the English
+// download cards. Use the existing guide heading, preserving word order
+// and inflections even when the product name comes first.
+async function typesetPlatform({id,name,color}) {
+  const {t,locale}=await import('/src/i18n/index.js');
+  const source='Race on '+name.replace(' and ',' & ');
+  const text=t(source);
+  const emphasis={
+    android:/Androidzie|Android|安卓/, mac:/Macu?/, windows:/Windows(?:ie)?/,
+    ios:/iPhon.*iPad(?:zie)?/, linux:/Linuksie|Linux/, steam:/Steam Decku?/,
+    tv:/TV|[Tt]elewizorze|телевизоре|телевізорі|télé|tele|Fernseher|التلفاز|ทีวี|टीवी|テレビ|电视|電視/
+  };
+  const match=text.match(emphasis[id] || /$^/);
+  if (text===source || !match) throw Error('Review '+locale+' '+id+' card: '+text);
+  const band=document.querySelector('.band'), label=document.createElement('b');
+  label.textContent=match[0];
+  if (color) label.style.color=color;
+  band.replaceChildren(text.slice(0,match.index),label,text.slice(match.index+match[0].length));
+  band.style.fontSize='62px';
+  await document.fonts.ready;
+  for (let size=62;band.scrollWidth>band.clientWidth && size>32;) band.style.fontSize=--size+'px';
+  if (band.scrollWidth>band.clientWidth) throw Error('Guide cover too wide for '+locale+' '+id);
+}
+
 const root = resolve(process.argv[2] || '_site');
 if (root === resolve(fileURLToPath(new URL('../../',import.meta.url))) || await stat(join(root,'.git')).catch(()=>false))
   throw Error('Pass the built website folder');
@@ -57,8 +83,9 @@ const read = path=>readFile(join(root,path),'utf8');
 const write = (path,content)=>writeFile(join(root,path),content);
 const courses = new Map(TRACKS.map(track=>['tracks/'+track.id+'/',track]));
 courses.set('tracks/',{id:'index',name:'Track Guides'});
+const platforms=availableGuides(root);
 const paths = ['', 'support/', 'tracks/kartbench/', ...courses.keys(), ...TRACKS.map(t=>'t/'+t.id+'/'),
-  'quiz/', ...RACERS.map(r=>'quiz/'+r.id+'/')];
+  'quiz/', ...RACERS.map(r=>'quiz/'+r.id+'/'), ...platforms.map(g=>'download/'+g.id+'/')];
 // Use English artwork in a developer build until all of a language's pictures
 // are available. A missing optional picture must never leave a broken link.
 const photos = [], controls = [];
@@ -95,6 +122,7 @@ try {
   await page.evaluate(async()=>{
     window.i18n = await import('/src/i18n/index.js');
     const {prepareCopy} = await import('/src/site/localize.js');
+    const {translateGuide} = await import('/src/site/guide-localize.js');
     const {translateTree} = await import('/src/i18n/dom.js');
     window.letter = async ({html,tag,path,course,photos,controls,films})=>{
       history.replaceState(null,'','/'+path);
@@ -114,14 +142,25 @@ try {
       })));
       await document.fonts.ready;
       if (course) return;
-      const finish = prepareCopy();
+      const guide = path.startsWith('download/');
+      let finish;
+      if (guide) translateGuide(root,window.i18n.t,tag);
+      else finish = prepareCopy();
       translateTree(root);
-      finish();
+      finish?.();
+      if (guide) {
+        const id=path.split('/')[1];
+        for (const key of ['meta[property="og:image"]','meta[name="twitter:image"]']) {
+          const image=root.querySelector(key)?.content;
+          if (!image?.endsWith('/og-'+id+'.'+tag+'.jpg')) throw Error('Incorrect social artwork '+image);
+        }
+        if (!root.querySelector('meta[property="og:url"]')?.content.endsWith('/'+tag+'.html')) throw Error('Missing guide share URL');
+      }
       // Allow static readers to follow other translated pages without JS.
       for (const link of document.links) {
         if (!link.hasAttribute('href') || link.getAttribute('href').startsWith('#')) continue;
         const url = new URL(link.href);
-        if (url.origin!==location.origin || !/^\/(?:tracks\/([\w-]+\/)?|quiz\/([\w-]+\/)?|support\/)?$/.test(url.pathname) || url.search) continue;
+        if (url.origin!==location.origin || !/^\/(?:tracks\/([\w-]+\/)?|quiz\/([\w-]+\/)?|support\/|download\/[\w-]+\/)?$/.test(url.pathname) || url.search) continue;
         link.setAttribute('href',url.pathname+tag+'.html'+url.hash);
       }
       if (!path.startsWith('t/')) {
@@ -139,6 +178,10 @@ try {
   for (const tag of tags) {
     await card.evaluate(typesetCover,tag);
     await card.screenshot({path:join(root,'assets/site/og.'+tag+'.jpg'),quality:92});
+    for (const platform of platforms) {
+      await card.evaluate(typesetPlatform,platform);
+      await card.screenshot({path:join(root,'assets/site/og-'+platform.id+'.'+tag+'.jpg'),quality:90});
+    }
     if (await page.evaluate(tag=>window.i18n.loadLanguage(tag,{site:true}),tag)!==tag) throw Error('Missing pack '+tag);
     const pack = JSON.parse(await read('i18n/packs/'+tag+'.site.json'));
     const t = source=>pack[source] ?? source;
@@ -158,9 +201,9 @@ try {
         await page.screenshot({path:join(root,path,'poster.'+tag+'.jpg'),quality:90});
       } catch(error) { throw Error(tag+' /'+path+': '+error.message,{cause:error}); }
     }
-    console.log(tag,files.size,'static pages, 31 posters, home card, 2 souvenirs');
+    console.log(tag,files.size,'static pages, 31 posters, home card,',platforms.length,'platform cards, 2 souvenirs');
   }
-  // Platform guides have their own dynamic content and no static share pages.
+  // Stamp the live guides separately from the translated social previews.
   for (const name of await readdir(join(root,'download'))) {
     const file='download/'+name+'/index.html';
     if (!await allFiles([file])) continue;
@@ -194,6 +237,7 @@ try {
   // Expose only finished targets. Leave the original source and the
   // owner-controlled privacy policy out of this pass.
   for (const [path,html] of files) {
+    if (path.startsWith('download/')) continue;
     const links = tags.map(tag=>'<a href="'+tag+'.html" lang="'+tag+'" dir="auto">'+languages[tag]+'</a>').join(' · ');
     await write(path ? path+'index.html' : 'home.html',path.startsWith('t/') ? html :
       html.replace('</body>','<noscript><nav>'+links+'</nav></noscript>\n</body>'));

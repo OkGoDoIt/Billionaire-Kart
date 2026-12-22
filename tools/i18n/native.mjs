@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve, join, dirname } from 'node:path';
 import assert from 'node:assert/strict';
 import { VOICE } from '../../src/content/audio-manifest.js';
-import { languages, validEntry } from '../../src/i18n/index.js';
+import { languages, matchLanguage, validEntry } from '../../src/i18n/index.js';
 import { aptMessages, linuxInstaller } from './native-installer.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -81,8 +81,9 @@ export const snapFields = {
   description: snap.match(/^description: \|\n((?:  .+\n)+)/m)[1].trim().replace(/\n +/g, ' '),
 };
 export const dragText = 'Drag Billionaire Kart to Applications.';
+const macUsage = [...read('apps/desktop/scripts/package.mjs').matchAll(/(NS\w+UsageDescription): '([^']+)'/g)].map(m => m.slice(1));
 const metadata = [...steam, ...aptMessages, ...Object.values(snapFields), dragText,
-  ...all(read('apps/desktop/scripts/package.mjs'), /UsageDescription: '([^']+)'/g),
+  ...macUsage.map(([, source]) => source),
   ...prompts.map(([, source]) => source),
   ...all(read('apps/desktop/linux/launch.sh'), /say="([^"]+)"/g),
   ...all(read('apps/desktop/scripts/deb.mjs'), /', ' ([A-Z][^']+)'/g)];
@@ -183,11 +184,21 @@ const strings = (file, rows, dict, transform = s => s) => {
 export function appleResources(folder, target, store, catalogs) {
   const app = target === 'ios' || target === 'mac';
   const tracks = store ? storeTracks : directTracks;
-  for (const [tag, dict] of Object.entries({ en: {}, ...catalogs })) {
+  const locales = { en: {}, ...catalogs };
+  // Electron ships regional folders such as es_419 and zh_TW. macOS can pick
+  // those first, where the Direct installer also writes the Finder name.
+  if (target === 'electron' && existsSync(folder)) {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.endsWith('.lproj')) continue;
+      const name = entry.name.slice(0, -'.lproj'.length);
+      const tag = matchLanguage(name);
+      if (tag && locales[tag]) locales[name] = locales[tag];
+    }
+  }
+  for (const [tag, dict] of Object.entries(locales)) {
     const path = join(folder, tag + '.lproj');
     if (target === 'electron') {
-      const usage = [...read('apps/desktop/scripts/package.mjs').matchAll(/(NS\w+UsageDescription): '([^']+)'/g)].map(m => m.slice(1));
-      strings(join(path, 'InfoPlist.strings'), usage, dict);
+      strings(join(path, 'InfoPlist.strings'), macUsage, dict);
       continue;
     }
     const labels = target === 'tv' ? tv : [...apple, ...tracks];

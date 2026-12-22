@@ -65,6 +65,18 @@ try {
   const inventory = JSON.parse(readFileSync(new URL('../../i18n/sources/native.json', import.meta.url)));
   assert.deepEqual(Object.keys(actual), Object.keys(languages).filter(tag => tag !== 'en'));
   appleResources(folder, 'ios', true, actual);
+  const resources = join(folder, 'electron');
+  const aliases = { es_419: 'es', zh_CN: 'zh-Hans', zh_TW: 'zh-Hant', pt_BR: 'pt-BR', pt_PT: 'pt-BR', en_GB: 'en' };
+  for (const tag of [...Object.keys(aliases), 'nl']) mkdirSync(join(resources, tag + '.lproj'), { recursive: true });
+  writeFileSync(join(resources, 'nl.lproj/InfoPlist.strings'), 'original');
+  appleResources(resources, 'electron', false, actual);
+  const permissions = tag => read('electron/' + tag + '.lproj/InfoPlist.strings');
+  for (const [alias, tag] of Object.entries(aliases)) {
+    assert.equal(permissions(alias), permissions(tag), alias + ': wrong macOS permission table');
+    assert.match(permissions(alias), /"NSCameraUsageDescription"/);
+    if (tag !== 'en') assert.notEqual(permissions(alias), permissions('en'));
+  }
+  assert.equal(permissions('nl'), 'original');
   androidResources(folder, actual);
   desktopResources(folder, actual);
   const appWords = JSON.parse(read('native-words.json'));

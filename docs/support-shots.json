@@ -1,8 +1,8 @@
 {
-  "commit": "419a2279b1cf2ad6d36397254a973bdc8aba1dfa",
+  "commit": "94f8f57eef259ee4fafba55622f1bcad35ffb103",
   "inputs": {
     "styles/main.css": "432e438a7a85a227",
-    "styles/menu.css": "c60a4341909ea940",
+    "styles/menu.css": "a4129ccc52acb693",
     "styles/menu-parts.css": "a209646e3a52995a",
     "styles/portrait.css": "6009ae95490afbb9",
     "assets/fonts/fredoka-latin.woff2": "99d6c78e043710d4",
@@ -20,7 +20,7 @@
     "styles/touch.css": "ed3418589bc17b79"
   },
   "images": {
-    "menu": "d70fad1479657629",
+    "menu": "1002adc2a31321f4",
     "players": "fb362151861fa21a",
     "controller": "af3c850ad0ccca35",
     "touch": "5fa92f842ace65d8"

@@ -20,9 +20,14 @@ test -s "$tmp/login"
 SNAPCRAFT_STORE_CREDENTIALS=$(cat "$tmp/login") snapcraft revisions billionaire-kart >/dev/null
 gh secret set SNAPCRAFT_STORE_CREDENTIALS --repo "$repo" --env snap-store < "$tmp/login"
 echo 'Snap uploads authorized. Releases remain manual.'
-# If credentials expired or the first build finished before setup, resume that upload.
+# Finish a build that was ready before setup, or resume after an expired login.
 if gh api "repos/$repo/actions/workflows/snap-store.yml" >/dev/null 2>&1; then
-  retry=$(gh run list --repo "$repo" --workflow snap-store.yml --event workflow_run --branch main \
-    --limit 1 --json databaseId,conclusion --jq '.[0] | select(.conclusion == "failure") | .databaseId')
-  if [[ -n $retry ]]; then gh run rerun "$retry" --repo "$repo" --failed; fi
+  run=$(gh run list --repo "$repo" --workflow snap-store.yml --event workflow_run --branch main \
+    --json databaseId,conclusion --jq '[.[] | select(.conclusion != "skipped")][0] |
+      select(.conclusion == "success" or .conclusion == "failure") | .databaseId')
+  if [[ -n $run ]]; then
+    job=$(gh run view "$run" --repo "$repo" --json jobs --jq '.jobs[] |
+      select(.name == "Upload both revisions for review" and .conclusion != "skipped") | .databaseId')
+    if [[ -n $job ]]; then gh run rerun --job "$job" --repo "$repo"; fi
+  fi
 fi

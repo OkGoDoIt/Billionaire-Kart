@@ -360,6 +360,19 @@ Run `node apps/apple/scripts/testflight.mjs` from the repository root. It uses t
 
 For a manual upload, add any missing entry with `node tools/with-slot.mjs node tools/keep-versions.mjs --add testflight <marketing-version>-<build-number> <archive-commit>`, commit the file, and let it deploy. Run the archive check below before uploading.
 
+### Giving a TestFlight build to the public group
+
+An upload reaches only the team. People who joined with the link on the website are in the public group, Friends, and get a build when this script gives it to them. Upload first, wait until Apple has processed the build, and let the deploy with its race go live.
+
+```sh
+node apps/apple/scripts/testflight-public.mjs --build <number>             # what Apple has now for both platforms; changes nothing
+node apps/apple/scripts/testflight-public.mjs --build <number> --release   # gives it to the public group
+```
+
+Add `--only ios` or `--only mac` for one platform. The build needs its entry in `apps/store-versions.json` and its notes in `apps/apple/AppStore/TestFlight/<number>.json`, in every language of the game. The first command names everything that is missing. With anything missing, `--release` changes nothing.
+
+`--release` adds the build to the group, asks for Apple's beta review when Apple wants one, and waits up to 10 minutes until the public has it. Apple approved both platforms of build 3008 within three minutes. A longer review ends with "Run this again later to confirm". Running it again is always safe: it skips what is done. It never sends anything to App Review.
+
 ### App Store (iPhone and iPad)
 
 Done in code:

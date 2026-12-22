@@ -1,4 +1,4 @@
-/* Shared by the uploader and the read-only feedback report. Credentials never leave this computer. */
+/* Shared by the uploader, the public release, and the read-only reports. Credentials never leave this computer. */
 import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -12,4 +12,12 @@ function token() {
   const key = createPrivateKey(readFileSync(join(HOME, 'private_keys', `AuthKey_${keyId}.p8`)));
   return `${head}.${sign('sha256', Buffer.from(head), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
 }
-export { appId, token };
+async function apple(method, path, data) {
+  for (let left = 8; ; left--) {   // a lost connection, or Apple having a moment, is no reason to give up on a build that is on its way
+    const r = await fetch(`https://api.appstoreconnect.apple.com/v1${path}`, { method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: data && JSON.stringify({ data }) }).catch(e => ({ status: 0, error: e }));
+    if (r.status >= 200 && r.status < 300) return r.json().catch(() => null);
+    if (left && (r.status === 0 || r.status === 429 || r.status >= 500)) { await new Promise(go => setTimeout(go, 15000)); continue; }
+    throw new Error(`${method} ${path}: ${r.status || r.error?.message} ${((await r.json?.().catch(() => null))?.errors || []).map(e => e.detail).join(' ')}`);
+  }
+}
+export { apple, appId, token };

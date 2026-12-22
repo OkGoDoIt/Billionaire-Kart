@@ -35,7 +35,7 @@ async function page() {
   const B = await import('/src/models/build.js');
   const { box, sphere, cyl, torus, cone, tube, paint, plastic, MAT, ModelBuilder } = B;
   const { buildKart } = await import('/src/models/kart.js');
-  const { buildItemBox } = await import('/src/models/items.js');
+  const { buildItemBoxes } = await import('/src/models/items.js');
   await document.fonts.load('100px "Luckiest Guy"');
 
   /* ---- canvases ---- */
@@ -199,7 +199,7 @@ async function page() {
     takeovers_100: ['items', async () => [[await cut('bomb', { holes: 0.29 }), 20, -60, 500, {}], number('100', 390)]],
     lawsuits_100: ['items', async () => [[await cut('green'), 0, -50, 660, { rot: -14 }], number('100', 390)]],
     case_dismissed: ['items', async () => { const [l, r] = broken(await cut('blue')); return [[glint(GOLD), 0, 0, 640, {}], [l, -166, 10, 300, { rot: -16 }], [r, 166, 10, 290, { rot: 16 }]]; }],
-    perfectly_legal: ['items', async () => [[await cut('boo', { holes: 0 }), -50, -30, 560, {}], [shot(buildItemBox(), { yaw: 28, pitch: 18 }), 146, 160, 350, {}]]],
+    perfectly_legal: ['items', async () => [[await cut('boo', { holes: 0 }), -50, -30, 560, {}], [shot(buildItemBoxes(1), { yaw: 28, pitch: 18 }), 146, 160, 350, {}]]],
     too_big_to_fail: ['items', async () => { const k = kart(0x1f8bff); k.root.scale.y = 0.24; return [[shot(k.root, { yaw: -52, pitch: 24 }), 0, 220, 590, {}], [await cut('bailout'), 0, -80, 530, {}]]; }],
     spin_doctor: ['items', async () => { const s = await cut('star'); return [[await cut('horn', { thin: 0 }), 0, 80, 560, {}], [s, -240, -210, 190, { rot: -20 }], [s, 0, -290, 210, {}], [s, 240, -210, 190, { rot: 20 }]]; }],
 

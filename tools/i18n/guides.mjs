@@ -83,6 +83,27 @@ try {
           assert.equal(await repair.evaluate(el=>el.classList.contains('done')),false);
         }
         await open('/quiz/');
+        // Automatic is the stored choice. The closed picker should still
+        // tell a reader which language loaded, including after a reset.
+        const footer = page.locator('footer .footer-language');
+        const select = footer.getByRole('combobox');
+        const language = async (active, preference) => {
+          await page.locator('html[lang="'+active+'"] footer .language-name').waitFor();
+          assert.equal(await footer.locator('.language-name').innerText(), languages[active]);
+          assert.equal(await select.inputValue(), preference);
+          assert.ok((await select.getAttribute('aria-label')).includes(languages[active]));
+          const rect = await select.boundingBox();
+          assert.ok(rect.height >= 44 && rect.x >= -1 && rect.x + rect.width <= width + 1);
+        };
+        await language(tag, 'auto');
+        if (tag === 'vi' || tag === 'es') {
+          const other = tag === 'vi' ? 'es' : 'vi';
+          await select.selectOption(other);
+          await language(other, other);
+          await select.selectOption('auto');
+          await language(tag, 'auto');
+          assert.equal(await page.evaluate(()=>localStorage.getItem('bk-language')),null);
+        }
         await shot('quiz');
         const answer = page.locator('.round:visible .answers a').first();
         for (let i=0;i<4;i++) await click(answer);

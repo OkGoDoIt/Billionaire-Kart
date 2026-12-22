@@ -28,6 +28,8 @@ The initial `tools/i18n/site-*.json` batches preserve page order for authoring. 
 
 ## Installation instructions
 
+Use the [device control references](controls/README.md) for the actual localized names shown by Windows, Android, Apple, Chrome, and Edge. Keep browser and device variants separate when the same English button has different translations.
+
 Run `node tools/i18n/download-guides.mjs` for a list of instructions and their sources. The public inventory includes these messages. The extractor also runs the Android permission menus for each phone family and Android version, both Mac store paths, the TV setup wizard with and without platform installers, and the authored Windows illustrations. A real installer, device, or live store listing is unnecessary.
 
 Keep each step in one sentence with paired links, emphasis, and buttons. Move a pair together, keeping both markers. Keep the two adjacent browser alternatives `{browser1}{browser2}` together. A standalone slot such as `{code1}`, `{device1}`, or `{filename1}` represents an existing element. Never translate a shell command or a file name. Android screenshot matching and the permission routes rely on the original menu values. Match the local OS labels in translated text. Preserve warnings, alternative actions, and the steps for restoring security settings.

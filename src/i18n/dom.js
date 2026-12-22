@@ -56,6 +56,9 @@ export function translateTree(root) {
 
 // A + 文 stays recognizable even if the current language and its fonts are
 // unfamiliar. Draw the two letters so this also works on a TV without CJK fonts.
+export const languageIcon = '<svg aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M3 22 10 5l7 17M6 16h8"/><path d="M24 12v4m-6 0h14m-3 0c-1 7-5 12-12 15m3-11c2 5 6 9 12 11"/></svg>';
+
 export function languageButton(open) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -63,8 +66,7 @@ export function languageButton(open) {
   button.translate = false;
   button.title = t('Language') + ' · ' + languages[locale];
   button.setAttribute('aria-label', button.title);
-  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M3 22 10 5l7 17M6 16h8"/><path d="M24 12v4m-6 0h14m-3 0c-1 7-5 12-12 15m3-11c2 5 6 9 12 11"/></svg>';
+  button.innerHTML = languageIcon;
   // Show what actually loaded even when Automatic is selected or a pack failed.
   button.append(languageBadge(locale));
   button.addEventListener('click', event => { event.stopPropagation(); open(); });

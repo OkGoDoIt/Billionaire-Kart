@@ -65,7 +65,7 @@
   "No button? First-time setup takes {b1}24 hours{end1} and applies to your whole phone.": "버튼이 없나요? 최초 설정은 {b1}24시간{end1} 걸리며 휴대전화 전체에 적용됩니다.",
   "Open {b1}Settings{end1} and search for {b2}Developer options{end2}.": "{b1}설정{end1}을 열고 {b2}개발자 옵션{end2}을 검색하세요.",
   "Can’t find it?": "찾을 수 없나요?",
-  "Tap {b1}Build number{end1} seven times. Go back to {b2}Settings{end2} and search again.": "{b1}빌드번호{end1}를 일곱 번 누르세요. {b2}설정{end2}으로 돌아가 다시 검색하세요.",
+  "Tap {b1}Build number{end1} seven times. Go back to {b2}Settings{end2} and search again.": "{b1}빌드 번호{end1}를 일곱 번 누르세요. {b2}설정{end2}으로 돌아가 다시 검색하세요.",
   "Choose {b1}Allow apps from unverified developers{end1} and follow the prompts.": "{b1}인증되지 않은 개발자의 앱 허용{end1}을 선택하고 안내를 따르세요.",
   "After the wait, choose {b1}7 days{end1}. Open {filename2} in {b3}Downloads{end3} and tap {b4}Install anyway{end4}.": "대기 시간이 끝나면 {b1}7일{end1}을 선택하세요. {filename2} 파일을 {b3}다운로드{end3}에서 열고 {b4}무시하고 설치{end4}를 누르세요.",
   "Google’s step-by-step guide": "Google 단계별 안내",
@@ -82,7 +82,7 @@
   "Tap {b1}Open{end1} to play.": "{b1}열기{end1}를 눌러 플레이하세요.",
   "See {b1}Update needed{end1}? Tap {b2}Update{end2}. Once the update finishes, open the game again.": "{b1}업데이트 필요{end1}가 보이나요? {b2}업데이트{end2}를 누르세요. 업데이트가 끝나면 게임을 다시 여세요.",
   "App not installed?": "앱이 설치되지 않나요?",
-  "Open {b1}Settings{end1} and search for {b2}Storage{end2} to check for space. Then download the game again.": "{b1}설정{end1}을 열고 {b2}저장공간{end2}을 검색해 여유 공간을 확인하세요. 그런 다음 게임을 다시 다운로드하세요.",
+  "Open {b1}Settings{end1} and search for {b2}Storage{end2} to check for space. Then download the game again.": "{b1}설정{end1}을 열고 {b2}저장용량{end2}을 검색해 여유 공간을 확인하세요. 그런 다음 게임을 다시 다운로드하세요.",
   "See a package conflict? {a1}Contact us{end1} before deleting the game.": "패키지 충돌이 표시되나요? 게임을 삭제하기 전에 {a1}문의해 주세요{end1}.",
   "Next · Permission →": "다음 · 권한 →"
 }

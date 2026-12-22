@@ -13,6 +13,7 @@ import { lettering } from './i18n/thumbnails.js';
 import { configureUnits } from './core/units.js';
 import { bridgeSigns } from './i18n/bridge.js';
 import { startPage } from './i18n/dom.js';
+import { playCard } from './i18n/share-language.js';
 import * as THREE from 'three';
 import { App, FEATURED_TRACKS } from './game/app.js';
 import { quickGrid } from './game/guide-race.js';
@@ -228,6 +229,7 @@ async function launch() {
     // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
     history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
     keepAddress(go?.room);
+    playCard();
     app.comeBack(go || race || racer || (P.native && history.state?.bkLanguageLink));
     markAddress();
     startPaste(app);   // a friend's message, pasted, opens their room

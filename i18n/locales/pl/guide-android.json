@@ -63,9 +63,9 @@
   "When you see {b1}Open{end1}, tap it to play.": "Gdy pojawi się przycisk {b1}Otwórz{end1}, kliknij go, aby zagrać.",
   "On the {b1}Unverified developer{end1} screen, tap {b2}Install anyway{end2} if it’s there, then {b3}Open{end3}.": "Na ekranie {b1}Niezweryfikowany deweloper{end1} kliknij {b2}Zainstaluj mimo to{end2}, jeśli ta opcja jest dostępna, a następnie {b3}Otwórz{end3}.",
   "No button? First-time setup takes {b1}24 hours{end1} and applies to your whole phone.": "Brak przycisku? Pierwsza konfiguracja trwa {b1}24 godziny{end1} i dotyczy całego telefonu.",
-  "Open {b1}Settings{end1} and search for {b2}Developer options{end2}.": "Otwórz {b1}Ustawienia{end1} i wyszukaj {b2}Opcje programistyczne{end2}.",
+  "Open {b1}Settings{end1} and search for {b2}Developer options{end2}.": "Otwórz {b1}Ustawienia{end1} i wyszukaj {b2}Opcje programisty{end2}.",
   "Can’t find it?": "Nie widzisz tej opcji?",
-  "Tap {b1}Build number{end1} seven times. Go back to {b2}Settings{end2} and search again.": "Kliknij siedem razy {b1}Numer kompilacji{end1}. Wróć do {b2}Ustawień{end2} i wyszukaj ponownie.",
+  "Tap {b1}Build number{end1} seven times. Go back to {b2}Settings{end2} and search again.": "Kliknij siedem razy {b1}Numer kompilacji{end1}. Ponownie otwórz {b2}Ustawienia{end2} i wyszukaj jeszcze raz.",
   "Choose {b1}Allow apps from unverified developers{end1} and follow the prompts.": "Wybierz {b1}Zezwalaj na aplikacje od niezweryfikowanych deweloperów{end1} i wykonaj polecenia na ekranie.",
   "After the wait, choose {b1}7 days{end1}. Open {filename2} in {b3}Downloads{end3} and tap {b4}Install anyway{end4}.": "Po upływie tego czasu wybierz {b1}7 dni{end1}. Otwórz {filename2} w folderze {b3}Pobrane{end3} i kliknij {b4}Zainstaluj mimo to{end4}.",
   "Google’s step-by-step guide": "Instrukcje Google krok po kroku",
@@ -82,7 +82,7 @@
   "Tap {b1}Open{end1} to play.": "Kliknij {b1}Otwórz{end1}, aby zagrać.",
   "See {b1}Update needed{end1}? Tap {b2}Update{end2}. Once the update finishes, open the game again.": "Widzisz komunikat {b1}Wymagana aktualizacja{end1}? Kliknij {b2}Aktualizuj{end2}. Po aktualizacji ponownie otwórz grę.",
   "App not installed?": "Nie zainstalowano aplikacji?",
-  "Open {b1}Settings{end1} and search for {b2}Storage{end2} to check for space. Then download the game again.": "Otwórz {b1}Ustawienia{end1} i wyszukaj {b2}Pamięć{end2}, aby sprawdzić ilość wolnego miejsca. Następnie ponownie pobierz grę.",
+  "Open {b1}Settings{end1} and search for {b2}Storage{end2} to check for space. Then download the game again.": "Otwórz {b1}Ustawienia{end1} i wyszukaj {b2}Pamięć wewnętrzna{end2}, aby sprawdzić ilość wolnego miejsca. Następnie ponownie pobierz grę.",
   "See a package conflict? {a1}Contact us{end1} before deleting the game.": "Konflikt pakietów? {a1}Skontaktuj się z nami{end1} przed usunięciem gry.",
   "Next · Permission →": "Dalej · Zezwolenie →"
 }

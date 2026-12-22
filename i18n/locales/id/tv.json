@@ -1,5 +1,5 @@
 {
-  "Add a Control": "Tambah Kontrol",
+  "Add a Control": "Tambahkan Kontrol",
   "AirPlay and Apple Home": "AirPlay dan Apple Home",
   "Allow Access": "Izinkan Akses",
   "Back to setup": "Kembali ke pengaturan",
@@ -44,6 +44,7 @@
   "Put your {device} and AirPlay TV on the {wifi}.": "Hubungkan {device} dan TV yang mendukung AirPlay ke {wifi}.",
   "Put your {device} and Apple TV or AirPlay TV on the {wifi}.": "Hubungkan {device} dan Apple TV atau TV yang mendukung AirPlay ke {wifi}.",
   "Return to the game.": "Kembali ke game.",
+  "Screen Mirroring on Mac": "Cerminan Layar",
   "Screen Mirroring": "Pencerminan Layar",
   "See how to play together on one TV.": "Lihat cara main bareng di satu TV.",
   "Seeing a desktop? Move the game window to the TV. Click the game to use the keyboard.": "Desktop terlihat? Pindahkan jendela game ke TV. Klik game untuk memakai papan ketik.",
@@ -58,7 +59,7 @@
   "Source": "Sumber",
   "Start a Quick Race and add players.": "Mulai Balapan cepat dan tambahkan pemain.",
   "Start a Quick Race on TV for up to four players.": "Mulai Balapan cepat di TV untuk maksimal empat pemain.",
-  "Stop": "Stop",
+  "Stop": "Hentikan",
   "Stop Mirroring": "Hentikan Pencerminan",
   "TV a beat behind? Try {gaming} on your TV or connect with HDMI.": "TV terlambat? Coba {gaming} di TV atau hubungkan lewat HDMI.",
   "TV a beat behind? Watch your own screen while mirroring, try {gaming} on the TV, or use HDMI.": "TV terlambat? Lihat layarmu sendiri saat mencerminkan, coba {gaming} di TV, atau pakai HDMI.",

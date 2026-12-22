@@ -238,7 +238,7 @@ function card(p) {
     Call it when the results open, so the tap that shares has everything to hand. */
 export function prepareShare(result, { base = null } = {}) {
   const words = cardWords(result), id = newId();
-  const p = { result, words, id, url: base ? `${base.replace(/\/$/, '')}/s/${id}${locale === 'en' ? '' : '?hl=' + locale}` : null, card: null, ready: null, failed: false, upload: null };
+  const p = { result, words, id, url: base ? `${base.replace(/\/$/, '')}/s/${id}?hl=${locale}` : null, card: null, ready: null, failed: false, upload: null };
   card(p).catch(() => {});
   return p;
 }

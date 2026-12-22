@@ -1,5 +1,5 @@
 {
-  "Add a Control": "Thêm điều khiển",
+  "Add a Control": "Thêm một điều khiển",
   "AirPlay and Apple Home": "AirPlay và Nhà của Apple",
   "Allow Access": "Cho phép truy cập",
   "Back to setup": "Quay lại thiết lập",
@@ -27,7 +27,7 @@
   "Keep playing on TV": "Chơi tiếp trên TV",
   "Mirror your {device}": "Phản chiếu {device}",
   "Missing {mirror}? In Control Center, tap {plus}, then {add}.": "Không thấy {mirror}? Trong Trung tâm điều khiển, chạm {plus} rồi chọn {add}.",
-  "Move to Display": "Di chuyển đến màn hình",
+  "Move to Display": "Chuyển sang màn hình",
   "Moving to TV…": "Đang chuyển sang TV…",
   "Need help?": "Cần trợ giúp?",
   "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open {settings} → {home} and check AirPlay and Allow Access.": "Không thấy TV? Đánh thức TV rồi kiểm tra Wi-Fi. Trên Apple TV, mở {settings} → {home} rồi kiểm tra AirPlay và Cho phép truy cập.",
@@ -44,6 +44,7 @@
   "Put your {device} and AirPlay TV on the {wifi}.": "Kết nối {device} và TV hỗ trợ AirPlay vào {wifi}.",
   "Put your {device} and Apple TV or AirPlay TV on the {wifi}.": "Kết nối {device} và Apple TV hoặc TV hỗ trợ AirPlay vào {wifi}.",
   "Return to the game.": "Quay lại game.",
+  "Screen Mirroring on Mac": "Phản chiếu màn hình",
   "Screen Mirroring": "Phản chiếu màn hình",
   "See how to play together on one TV.": "Xem cách chơi cùng nhau trên một TV.",
   "Seeing a desktop? Move the game window to the TV. Click the game to use the keyboard.": "Thấy màn hình nền? Chuyển cửa sổ game sang TV. Nhấp vào game để dùng bàn phím.",

@@ -60,6 +60,14 @@ translateGuide(preview,null,'vi');
 assert.equal(still,'/films/vi-abcdef0123456789/phone.webp');
 
 const translated = globSync('i18n/locales/*/guide-*.json');
+const installButton = (pack, action) => {
+  const source = action + ' {b1}Install{end1}.';
+  return guideParts(pack[source] || source, groups.get(source)).find(part => part.label).label;
+};
+for (const tag of Object.keys(languages).filter(tag => tag !== 'en')) {
+  const pack = read('i18n/locales/' + tag + '/guide-desktop.json');
+  assert.equal(installButton(pack, 'Select') !== installButton(pack, 'Choose'), ['hi', 'uk'].includes(tag), tag + ' Edge and Chrome installation buttons');
+}
 for (const source of systemPaths.keys()) assert.ok(inventory.has(source),'stale English reference: ' + source);
 // English labels must survive translating and reordering the sentence.
 // Don't give a returning tester contradictory steps or translate an app name.
@@ -247,6 +255,21 @@ if (site) {
           // browser and model. Never substitute an unrelated Android version.
           await page.selectOption('#device','pixel');
           await page.selectOption('#osVersion','16');
+          // Stock Android and Samsung can give the same control different
+          // names. Check both the native picker and the other shared steps.
+          const phoneLabels = async samsung => {
+            const marked = (start,id) => Object.entries(pack).find(([key])=>key.startsWith(start))[1]
+              .split('{b'+id+'}')[1].split('{end'+id+'}')[0];
+            const downloads = marked(samsung ? 'Open {b1}My Files{end1},' : 'Missed it? Open {app1}',2);
+            const settings = marked(samsung ? 'Open {b1}Settings{end1} and tap {b2}Security and privacy' :
+              'Tap {b1}Settings{end1}. Look for',1);
+            assert.equal(await page.textContent('#fileRoute b:not(#filesApp)'),downloads,label);
+            assert.equal(await page.textContent('#transfer b'),downloads,label);
+            assert.equal(await page.textContent('#sourceStep [data-mode=settings] b'),settings,label);
+            assert.equal(await page.getAttribute('#promptChoice option[value=settings]','data-local-label'),settings,label);
+            if (samsung) assert.equal(await page.textContent('#myFiles .tile'),downloads,label);
+          };
+          await phoneLabels(false);
           // A closed select silently shortens its text without overflowing
           // the page. Measure the native field with all choices in this font.
           assert.ok(await page.locator('#device').evaluate(async device => {
@@ -294,6 +317,11 @@ if (site) {
           await check('android16-install');
           await click('#backStep');
           await click('#backStep');
+          await page.selectOption('#device','samsung');
+          await page.selectOption('#osVersion','14');
+          await phoneLabels(true);
+          await page.selectOption('#device','pixel');
+          await phoneLabels(false);
           await page.selectOption('#device','samsung');
           await page.selectOption('#osVersion','14');
           assert.equal(await page.locator('#fileRoute .guide-en > :last-child').textContent(),'My Files → Downloads');
@@ -347,9 +375,14 @@ if (site) {
           }
         }
         if (name === 'windows') {
-          await click('label:has([name="win-browser"][value="edge"])');
-          assert.equal(await page.isVisible('b[data-browser="edge"]'),true);
-          assert.equal(await page.isVisible('b[data-browser="chrome"]'),false);
+          // The browsers share an English button name, but use different
+          // translations in Ukrainian and Hindi. Switch the whole path together.
+          const install = page.locator('#win-guide [data-method=web] li:nth-child(3) b:visible');
+          for (const [key, browserName, action] of [['chrome','Google Chrome','Choose'], ['edge','Microsoft Edge','Select']]) {
+            await click('label:has([name="win-browser"][value="' + key + '"])');
+            assert.deepEqual(await page.locator('#win-guide b[data-browser]:visible').allTextContents(), [browserName], label);
+            assert.deepEqual(await install.allTextContents(), [installButton(pack,action)], label + ' ' + browserName);
+          }
           await page.waitForSelector('.win-shot img[src^="data:image/svg+xml"]', {state:'attached'});
           await click('#primary');
           await page.waitForSelector('.win-shot[href="run-anyway.svg"] img[src^="data:image/svg+xml"]');
@@ -414,7 +447,7 @@ if (site) {
           const receiver=tag==='vi'?'es':'vi';
           await page.evaluate(language=>localStorage.setItem('bk-language',language),receiver);
           await page.goto(origin+new URL(copied).pathname+'?source=shared#guide');
-          await page.waitForURL(origin+new URL(link).pathname+'?source=shared#guide');
+          await page.waitForURL(origin+new URL(link).pathname+'?source=shared&hl='+receiver+'#guide');
           await page.waitForSelector('html[lang="'+receiver+'"] main[translate=no]',{state:'attached'});
           await page.evaluate(()=>localStorage.removeItem('bk-language'));
           console.log('Verified QR and copied preview:',name,tag+' → '+receiver);

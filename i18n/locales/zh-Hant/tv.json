@@ -1,5 +1,5 @@
 {
-  "Add a Control": "加入控制項",
+  "Add a Control": "加入控制項目",
   "AirPlay and Apple Home": "AirPlay 與 Apple 家庭",
   "Allow Access": "允許取用",
   "Back to setup": "返回設定",
@@ -27,7 +27,7 @@
   "Keep playing on TV": "繼續在電視上玩",
   "Mirror your {device}": "鏡像輸出{device}的畫面",
   "Missing {mirror}? In Control Center, tap {plus}, then {add}.": "找不到「{mirror}」？在控制中心輕點「{plus}」，再輕點「{add}」。",
-  "Move to Display": "移至顯示器",
+  "Move to Display": "移到顯示器",
   "Moving to TV…": "正在切換到電視…",
   "Need help?": "需要幫助？",
   "No TV listed? Wake it up and check the Wi-Fi. On Apple TV, open {settings} → {home} and check AirPlay and Allow Access.": "找不到電視？請喚醒電視並檢查 Wi-Fi。在 Apple TV 上開啟「{settings} → {home}」，檢查「AirPlay」和「允許取用」。",
@@ -44,6 +44,7 @@
   "Put your {device} and AirPlay TV on the {wifi}.": "將{device}和支援 AirPlay 的電視連到{wifi}。",
   "Put your {device} and Apple TV or AirPlay TV on the {wifi}.": "將{device}和 Apple TV 或支援 AirPlay 的電視連到{wifi}。",
   "Return to the game.": "返回遊戲。",
+  "Screen Mirroring on Mac": "螢幕鏡像輸出",
   "Screen Mirroring": "螢幕鏡像輸出",
   "See how to play together on one TV.": "瞭解如何在一台電視上一起玩。",
   "Seeing a desktop? Move the game window to the TV. Click the game to use the keyboard.": "看到桌面？請將遊戲視窗移到電視上。按一下遊戲後即可使用鍵盤。",

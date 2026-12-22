@@ -186,7 +186,7 @@ try {
       assert.equal(await page.evaluate(() => released() && state.scanning === false), true);
       if (shots) await page.screenshot({ path: join(shots, form + '-after.png') });
       await press();
-      await page.evaluate(() => feed(location.origin + '/r/BCDF?screen=04AC13BD02&i=abcdefghij'));
+      await page.evaluate(() => feed(location.origin + '/r/BCDF?screen=04AC13BD02&hl=zh-Hant&i=abcdefghij'));
       await page.waitForFunction(() => taken.length > 0);
       assert.equal(await page.evaluate(() => released() && taken.shift()), 'join BCDF 04AC13BD02');
       if (form === 'phone') {

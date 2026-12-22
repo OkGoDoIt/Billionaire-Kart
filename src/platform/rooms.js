@@ -3,6 +3,7 @@
    Loaded with online play (src/ui/online.js). In a browser there is nobody to tell, no such button, and no suggestion. */
 import { shell, has, notify, request, on } from './bridge.js';
 import P from './platform.js';
+import { roomPreview } from '../core/links.js';
 import { privateRoomName } from '../game/local-names.js';
 import { t } from '../i18n/index.js';
 
@@ -17,7 +18,7 @@ function roomState(online, room, url) {
   for (const m of drivers) if (!seen.has(m.id)) { seen.add(m.id); if (m.id !== online.you) joined = m.id; }
   for (const id of seen) if (!drivers.some(m => m.id === id)) seen.delete(id);   // someone who comes back later has come in again
   return {
-    code, url, public: !!room.public, host: room.host === online.you, members: drivers.length, capacity: room.capacity || 8,
+    code, url: roomPreview(url), public: !!room.public, host: room.host === online.you, members: drivers.length, capacity: room.capacity || 8,
     ...(room.members.some(m => m.id === online.you && m.displayOnly) && { displayOnly: true }),
     phase: PHASE[room.phase] || 'lobby', title: roomTitle(online, room), joined: joined && online.nameOf(joined, room), holdMs: room.holdMs || 120000,
   };

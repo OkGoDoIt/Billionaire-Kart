@@ -14,14 +14,17 @@ export function prepareCopy() {
   const previews = media.previews?.split(' ').includes(locale);
   const art = path => previews ? path.replace(/(^|\/)(poster|og)\.jpg$/, '$1$2.' + locale + '.jpg') : path;
   // Only offer localized files when the publisher has actually produced them.
-  if (previews) {
+  if (previews || location.hostname === 'okgodoit.github.io') {
     for (const tag of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))
       tag.content = art(tag.content);
     // Keep /t/id/ intact for installed apps, including versions from before
     // localization. Only the preview has a language, never the recipient.
     for (const tag of document.querySelectorAll('meta[property="og:url"]'))
-      tag.content += new URL(tag.content).pathname.startsWith('/t/') ? '?hl=' + locale : locale + '.html';
-    for (const share of document.querySelectorAll('.track-share[data-url]')) share.dataset.url += locale + '.html';
+      if (tag.content.endsWith('/')) tag.content += new URL(tag.content).pathname.startsWith('/t/') ? '?hl=' + locale : locale + '.html';
+    for (const share of document.querySelectorAll('.track-share[data-url]'))
+      share.dataset.url += new URL(share.dataset.url).pathname.startsWith('/t/') ? '?hl=' + locale : locale + '.html';
+  }
+  if (previews) {
     // Read the attribute, not .href. During publication the latter includes
     // a loopback origin which cannot be part of a downloadable URL.
     for (const file of document.querySelectorAll('a[href="poster.jpg"], img[src="poster.jpg"]')) {

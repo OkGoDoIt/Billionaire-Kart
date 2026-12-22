@@ -21,6 +21,8 @@ async function bytes(path) {
 const text = async path=>(await bytes(path)).toString();
 const json = async path=>JSON.parse(await text(path));
 const pack = name=>'i18n/packs/'+name+'.json';
+const card = html => Object.fromEntries([...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)"/g)]
+  .map(([,key,value])=>[key,value]));
 try {
   const home = await text('/'), manifest = await json('manifest.webmanifest');
   const race = (await text('race.txt')).trim(), bundle = await json('bundle.json');
@@ -45,6 +47,19 @@ try {
     for (const type of ['site','pad']) assert.ok(Object.keys(await json(pack(tag+'.'+type))).length,tag+' missing '+type);
     for (const path of [tag+'.html','support/'+tag+'.html','download/android/'+tag+'.html','t/boring-tunnel/?hl='+tag])
       assert.ok((await text(path)).includes('<html lang="'+tag+'"'),path+' did not deliver a translated preview');
+    // Inspect the original HTTP body. A browser running the page scripts
+    // will mask an English preview returned to a messaging service.
+    const expected = card(await text(tag+'.html'));
+    assert.ok(expected['og:image'].endsWith('/og.'+tag+'.jpg'));
+    assert.ok(expected['og:video'].includes('/films/'+tag+'-'));
+    for (const path of ['/?lang='+tag,'/?hl='+tag,'/play?hl='+tag,'/pad/?hl='+tag]) {
+      const html = await text(path), entry = card(html);
+      for (const key of ['og:title','og:locale','og:image','og:description','twitter:image','twitter:title'])
+        assert.equal(entry[key],expected[key],path+' '+key);
+      if (path.startsWith('/?')) assert.equal(entry['og:video'],expected['og:video'],path);
+      assert.ok(!new URL(entry['og:url']).searchParams.has('lang'),path+' forces reader language');
+      assert.ok(!html.includes('location.replace("./"+location.search'),path+' redirects to itself');
+    }
     const voice=messages['@voice'], store=audioPacks('.',null,tag,true);
     assert.match(voice,/^[0-9a-f]{64}$/);
     assert.equal(digest(await bytes(pack('voices/'+voice))),voice);

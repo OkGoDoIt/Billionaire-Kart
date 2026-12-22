@@ -149,8 +149,23 @@ try {
           const other = tag==='vi'?'es':'vi';
           await page.evaluate(tag=>localStorage.setItem('bk-language',tag),other);
           await page.goto(origin+preview+'?source=shared#result');
-          await page.waitForURL(origin+dir+'?source=shared#result');
+          await page.waitForURL(origin+dir+'?source=shared&hl='+other+'#result');
           await page.locator('html[lang="'+other+'"] .license').waitFor();
+          const address = new URL(page.url());
+          const canonical = new URL(await page.locator('link[rel=canonical]').getAttribute('href'));
+          for (const link of [address,canonical]) {
+            assert.equal(link.searchParams.get('hl'),other);
+            assert.equal(link.searchParams.has('lang'),false);
+          }
+          // Share this page again after opening it in the other language.
+          // Preview readers get the sender's license. The browser uses its own.
+          await page.goto(origin+dir+'?hl='+tag);
+          await page.locator('html[lang="'+other+'"] .pass button').waitFor();
+          await click(page.locator('.pass button'));
+          const again = await page.evaluate(()=>window.shared);
+          assert.ok(again.url.endsWith(dir+other+'.html'));
+          assert.equal(again.title,await page.locator('meta[property="og:title"]').getAttribute('content'));
+          assert.ok((await page.locator('meta[property="og:image"]').getAttribute('content')).endsWith('/poster.'+other+'.jpg'));
           await page.evaluate(()=>localStorage.removeItem('bk-language'));
         }
         await open('/support/?lang='+tag);

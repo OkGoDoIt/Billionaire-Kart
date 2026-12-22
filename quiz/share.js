@@ -1,7 +1,9 @@
 // A driver link always previews its license. A canceled share stays canceled.
 const button = document.querySelector('.pass button');
 const statusLine = document.querySelector('[role=status]');
-button.hidden = false;
+// The deferred script can run while the selected language is still loading.
+// Wait before enabling the button, never inside the share gesture itself.
+import('../src/site/public.js').then(() => { button.hidden = false; });
 if (!navigator.share) button.textContent = 'Copy link';
 button.addEventListener('click', async () => {
   const url = document.querySelector('meta[property="og:url"]').content;

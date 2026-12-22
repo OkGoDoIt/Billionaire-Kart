@@ -1,15 +1,28 @@
 /* Whose link is it: every link the game hands out carries a short code (?i=…), so a visit that comes by it can be traced
    to the person who sent it, and to the one time they sent it (docs/analytics.md, "Who told whom"). A code is made up
    for the purpose and says nothing about anyone; what it belongs to is only in the statistics. While a player has
-   statistics turned off there are no codes, and links are as they were. */
+   statistics turned off there are no codes. */
 import P from '../platform/platform.js';
+import { locale } from '../i18n/index.js';
 import { keptAt, roomOf } from './server.js';
 import { ownCode, newCode, track } from './tally.js';
 
-/** This address with a code in it, or as it is when there is none. */
+/** Room QR codes, invitations, and SharePlay use the sender's preview even without attribution.
+    Unlike lang, hl never chooses the language the recipient plays in. */
+export function roomPreview(url) {
+  const u = new URL(url);
+  u.searchParams.set('hl', locale);
+  return u.href;
+}
+
+/** Add a room's preview language and, when available, this tap's attribution code. */
 export function coded(url, code) {
-  if (!code) return url;
-  try { const u = new URL(url, location.href); u.searchParams.set('i', code); return u.href; } catch { return url; }
+  try {
+    const u = new URL(url, globalThis.location?.href);
+    const invite = u.pathname.startsWith('/r/') && roomOf(u.href);
+    if (code) u.searchParams.set('i', code);
+    return invite ? roomPreview(u) : code ? u.href : url;
+  } catch { return url; }
 }
 /** The code in an address, or undefined. */
 export function codeIn(url) {

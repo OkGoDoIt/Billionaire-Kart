@@ -100,6 +100,13 @@ The [signed APK and update feed](https://github.com/OkGoDoIt/Billionaire-Kart/tr
 - Compared all 713 game files with the local website built from `11cdd0b2`. The only differences were `version.txt` and the analytics build stamp in `src/core/tally.js`. All 18 game language packs matched byte for byte.
 - The website carried the exact signed APK and feed. The four-width download check passed 2,422 combinations, all 18 translated guides showed the right link and digest, and browser downloads in English, Spanish, and Vietnamese matched the APK. Live delivery and physical-device testing remain separate checks.
 
+### Android Direct build 2992, 21 December 2026
+
+The [signed installer and update feed](https://github.com/OkGoDoIt/Billionaire-Kart/tree/f8e9eae78007d1017f9e91b024677efe29da0470/download) from `59cf0794` replace the unpublished build 2985. The language shortcut handles D-pad focus separately from the desktop menu. The only game file changed beyond the two build stamps was `src/ui/menus.js`. The 713 assets passed verification and the Store and web race version remains `1748d7615d4410`. The 30,499,951-byte APK has SHA-256 `0960f7d80b0607478f8f7ddc32a8d7bdd7a0e0fb640a567556ca0a8f5252b846`.
+
+- All 183 Android tests passed. The offline Android 16 upgrade from 2985 retained Vietnamese and opened a Spanish link. The shortcut opened with both touch and D-pad input.
+- The published folder passed 2,422 Android guide combinations and all 18 localized download checks. The English, Spanish, and Vietnamese browser downloads matched the signed file. Retest on the public URL after deployment.
+
 ## Outside the native resource tables
 
 The versioned English sources are `apps/apple/AppStore/listing.md`, both GameKit exports, `docs/native/steam.md`, `apps/desktop/steam/lists.mjs`, `apps/desktop/steam/rich-presence.vdf`, and the TestFlight fallback in `apps/apple/scripts/testflight.mjs`. The extractor records their player-facing text in `i18n/sources/native.json`. Corrections belong in the source documents and versioned `i18n/locales/<tag>/` catalogs. Rerun the editing steps above and regenerate the local files after each correction. The owner's submissions, reviewer notes, privacy declarations, and approved policy are unchanged.

@@ -10,22 +10,30 @@ import { languages } from '../../src/i18n/index.js';
 import { digest, lines, storeLines, recordingFile } from './voices.mjs';
 import { takeSlot } from '../slot.mjs';
 
-const [tag, only] = process.argv.slice(2);
+const [tag, only, take] = process.argv.slice(2);
+if (take && (tag === 'all' || !only || !/^[a-z0-9-]+$/.test(take)))
+  throw Error('For a retake, pass one language, a comma-separated list of IDs, and a take name');
+if (only && only.split(',').some(k=>!Object.hasOwn(lines,k))) throw Error('Unknown cue ID');
 if (tag !== 'all' && (!Object.hasOwn(languages, tag) || tag === 'en')) throw Error('Choose a language or all');
 const key = process.env.ELEVENLABS_API_KEY;
 if (!key) throw Error('Set ELEVENLABS_API_KEY');
 const voice = 'IKne3meq5aSn9XLyUdCD';
 const model = 'eleven_v4';
-const raw = join(tmpdir(), 'bk-announcer', model, voice);
+// Auditions stay outside the checkout. Only a reviewed take should replace a shipped clip.
+const output = take ? join(tmpdir(), 'bk-announcer', 'reviews', take) : '.';
+const raw = join(tmpdir(), 'bk-announcer', model, voice, take || '');
+if (take) console.log('Review recordings in',output);
 mkdirSync(raw, { recursive:true });
 let credits = 0, recorded = 0;
-async function render(text, lang) {
+async function render(text, lang, context) {
   const path = join(raw, lang + '-' + digest(text) + '.mp3');
   if (existsSync(path)) return readFileSync(path);
   for (let i = 0; ; i++) {
     const response = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + voice + '?output_format=mp3_44100_128', {
       method:'POST', headers:{ 'xi-api-key':key, 'content-type':'application/json' },
       body:JSON.stringify({ text:'[excited] ' + text, language_code:lang, model_id:model,
+        ...(take && {previous_text:context}),
+        ...(take?.startsWith('both-') && {next_text:context}),
         voice_settings:{ stability:0.5, similarity_boost:0.8 } }),
       signal:AbortSignal.timeout(60000),
     });
@@ -62,19 +70,20 @@ await takeSlot('announcer');
 const exceptions = [];
 for (const language of tag === 'all' ? Object.keys(languages).filter(k => k !== 'en') : [tag]) {
   const script = JSON.parse(readFileSync('i18n/locales/' + language + '/voice.json'));
+  const context = [lines.final_lap,lines.nice_start,lines.cup_over,lines.champion].map(s=>script[s]).join(' ');
   const queue = new Map();
   for (const [id, source] of [...Object.entries(lines), ...Object.entries(storeLines)]) {
     if (only && !only.split(',').includes(id)) continue;
     const text = script[source];
     if (typeof text !== 'string' || !text.trim()) throw Error('Missing ' + source);
-    const path = recordingFile('.', language, text);
+    const path = recordingFile(output, language, text);
     if (!existsSync(path)) queue.set(path, { text, id });
   }
   const pending = [...queue];
   async function worker() {
     while (pending.length) {
       const [file, { text, id }] = pending.shift();
-      const data = await render(text, language.split('-')[0]);
+      const data = await render(text, language.split('-')[0], context);
       try {
         const audio = finish(data, id);
         mkdirSync(dirname(file), {recursive:true});

@@ -176,6 +176,17 @@ if (site) {
           const text = await page.innerText('main');
           assert.doesNotMatch(text, /\{(?:[a-z]+\d+|caption|model|version)\}/, label);
           assert.doesNotMatch(text, /Race on |Play in browser|Eight egos\./, label);
+          for (const url of await page.locator('main a[href^="https://support."]').evaluateAll(links=>links.map(a=>a.href))) {
+            const article=new URL(url);
+            if (article.hostname==='support.google.com') {
+              assert.equal(article.searchParams.get('hl'),tag,label+' '+url);
+              if (article.pathname==='/chrome/answer/9658361')
+                assert.equal(article.searchParams.get('co'),'GENIE.Platform=Desktop',label);
+            }
+            if (article.hostname==='support.apple.com') {
+              assert.equal(url,guideSupportURL(article.pathname.endsWith('/102661')?mirror:macHelp,tag),label);
+            }
+          }
           if (shots) await page.screenshot({path:join(shots,label+'-'+step+'.png'),animations:'disabled'});
         };
         await check('start');
@@ -319,14 +330,18 @@ if (site) {
           await page.selectOption('#platform','../tv/');
           await page.waitForURL(origin+'/download/tv/?lang='+tag);
         }
-        if (!touch && published && (name==='ios' || name==='android') && await page.locator('.mobile-qr').count()) {
+        if (!touch && published && (name==='ios' || name==='android')) {
           // A camera should open the guide directly. A pasted link gets the
           // sender's artwork but keeps the receiver's own language preference.
           const link=metadata(join(site,path))['og:url'];
-          assert.equal(await page.locator('.mobile-qr .code').innerHTML(),await qrSvg(link),label);
-          await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{
-            value:{writeText:async text=>{window.copied=text;}}
-          }));
+          assert.ok(await page.locator('.mobile-qr .code svg').evaluate((svg,source)=>{
+            const ref=document.createElement('template');
+            ref.innerHTML=source;
+            return svg.isEqualNode(ref.content.firstElementChild);
+          },await qrSvg(link)),label+' should encode the direct URL');
+          await page.evaluate(()=>{
+            Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});
+          });
           await click('.mobile-qr .copy');
           const copied=await page.evaluate(()=>window.copied);
           assert.equal(copied,link+tag+'.html',label);
@@ -336,6 +351,7 @@ if (site) {
           await page.waitForURL(origin+new URL(link).pathname+'?source=shared#guide');
           await page.waitForSelector('html[lang="'+receiver+'"] main[translate=no]',{state:'attached'});
           await page.evaluate(()=>localStorage.removeItem('bk-language'));
+          console.log('Verified QR and copied preview:',name,tag+' → '+receiver);
         }
         if (name==='android' && tag==='vi' && width===390) {
           // One corrupt asset must restore its own original frame and link.

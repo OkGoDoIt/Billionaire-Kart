@@ -42,6 +42,8 @@ Android 16 examples come from the system's own Files, Settings, and package inst
 
 After publishing into the local folder, run `BK_I18N_SHOTS=/tmp/kart-install node tools/i18n/download-guide-check.mjs --published --site <site> --lang es,vi`. This checks actual video playback, poster URLs, image decoding, TV highlights and full-picture links, and the translated support controls. It uses the same external films folder as the website previews.
 
+The desktop check compares both phone QR codes with the direct installer guide URLs. A copied link uses the sender’s localized preview, then opens the guide in the recipient’s language. Keep any query and fragment through that redirect. The check also verifies that Google and Apple support links retain their article, device, and section when switching languages. Keep the original address if the provider lacks that article in a language.
+
 ## Shipping localized previews and downloads
 
 Both deployment paths run `node tools/i18n/publish.mjs <site>` on the built website before uploading it. It uses Playwright Chromium and local fonts for each script. Pass `vi,es` as the last argument for a focused development build. Start with a fresh output folder from `node tools/build-site.mjs <site>`. Keep the site artifacts out of native bundles.

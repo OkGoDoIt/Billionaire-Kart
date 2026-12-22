@@ -152,14 +152,16 @@ async function fillWithLongest(localized) {
   /* a made-up room: the longest player name the game gives out, and typed names of sixteen wide letters */
   const pair = widest(words.first) + ' ' + widest(words.last);
   const numbers = 8888, handle = { title: handleId(widest([...HANDLE_TITLES, pair])), number: numbers };
-  D.racerNames = Object.fromEntries([0, 1, 2, 3].map(i => [i, { title:handleId(pair), number:numbers+i }]));
+  // Two short words can wrap. The longest single word can't, so odd seats use that.
+  const word = { title: handleId(widest(HANDLE_TITLES.filter(t => !/[\s-]/.test(t)))), number: numbers }, handles = [handle, word];
+  D.racerNames = Object.fromEntries([0, 1, 2, 3].map(i => [i, { title:i % 2 ? word.title : handleId(pair), number:numbers+i }]));
   const typed = ['W'.repeat(16), 'WWWW MMMM WWW MM', null];   // one word, several, and none (the handle)
   const O = A.online = new Online(A); await O.css; await O.qr;
   const conn = { you: 'm0', ready: true, opts: {}, now: () => 0, send() {}, close() {}, on() {} };
   const money = 888e9;
   const room = (n, o = {}) => ({ code: 'WMWM', host: 'm0', public: false, phase: 'lobby', until: 888000, rules: { mode: 'single', cup: null, cc: 200, level: 'normal', cpus: true, pick: 'vote' },
-    members: Array.from({ length: n }, (_, i) => ({ id: 'm' + i, handle, name: o.public ? null : typed[i % 3], racer: RACERS[i].id, connected: i !== 2, track: TRACKS[i % 4].id, valuation: money })), ...o });
-  const inRoom = r => { O.conn = conn; O.me = { id: 'm0', handle, rating: { valuation: money, races: 3 } }; O.state = 'ready'; O.notice = null; O.leaving = false; O.room = r; A.save.roomName = typed[0]; O.names.clear(); for (const m of r?.members || []) O.names.set(m.id, { handle, name: m.name }); };
+    members: Array.from({ length: n }, (_, i) => ({ id: 'm' + i, handle: handles[i % 2], name: o.public ? null : typed[i % 3], racer: RACERS[i].id, connected: i !== 2, track: TRACKS[i % 4].id, valuation: money })), ...o });
+  const inRoom = r => { O.conn = conn; O.me = { id: 'm0', handle, rating: { valuation: money, races: 3 } }; O.state = 'ready'; O.notice = null; O.leaving = false; O.room = r; A.save.roomName = typed[0]; O.names.clear(); for (const m of r?.members || []) O.names.set(m.id, { handle: m.handle, name: m.name }); };
   const publicGrid = n => {
     const r = room(n, { public: true, until: 18000 });
     for (const m of r.members) m.connected = true;
@@ -190,7 +192,15 @@ async function fillWithLongest(localized) {
   const screens = window.__screens = {
     title: () => { noRace(); A.challengeAsk = Promise.resolve(challenge); M.reset('title'); },
     main: () => { noRace(); A.onlineState = 'ok'; A.checkOnline = () => Promise.resolve('ok'); M.reset('main'); },
-    players: menu('privateRoom', {}, { privatePlay:true, legacyPhones:true }), setup: menu('setup', {}, {mode:'vs', privatePlay:true}), 'setup-trial': menu('setup', {}, { mode: 'timetrial' }), cups: menu('cups'), tracks: menu('tracks', {}, { mode: 'vs' }),
+    players: menu('privateRoom', {}, { privatePlay:true, legacyPhones:true }),
+    // friends on phones of their own, and eight racers across a shared screen, another one, and two phones
+    ...Object.fromEntries([['players-phones', 5, i => i], ['players-screens', 8, i => i < 4 ? 0 : i < 6 ? 4 : i]].map(([name, n, screen]) => [name, () => {
+      noRace(); A.flow = { mode: 'vs', privatePlay: true, legacyPhones: true, players: 1, racers: [RACERS[0].id], devices: ['any'], cc: 150, level: 'normal' }; M.reset('main');
+      const r = room(n);
+      inRoom({ ...r, unified: true, members: r.members.map((m, i) => ({ ...m, name: i % 4 === 3 ? typed[0] : null, handle: handles[(i + 1) % 2], connected: true, screen: 'm' + screen(i), kind: 'phone' })) });
+      M.open('privateRoom');
+    }])),
+    'players-4': menu('privateRoom', {}, { privatePlay:true, legacyPhones:true, players:4, racers:RACERS.slice(0, 4).map(r => r.id), devices:['kb1', 'pad0', 'pad1', 'kb2'] }), setup: menu('setup', {}, {mode:'vs', privatePlay:true}), 'setup-trial': menu('setup', {}, { mode: 'timetrial' }), cups: menu('cups'), tracks: menu('tracks', {}, { mode: 'vs' }),
     join: () => { A.canPair = () => false; menu('join', { n: 4 })(); for (const d of ['kb1', 'kb2', 'pad0']) M.handle('confirm', d); },
     'join-phones': () => { A.canPair = () => true; A.openPhones = () => new Promise(() => {}); menu('join', { n: 4 })(); M.screen.joinKey('kb1', 'KeyW'); M.screen.joinKey('kb2', 'ArrowUp'); M.handle('confirm', 'pad0'); },
     racers: menu('racers', { player: 0 }), 'racers-p4': menu('racers', { player: 3 }, { players: 4, racers: RACERS.slice(3, 6).map(r => r.id) }),
@@ -282,7 +292,7 @@ async function fillWithLongest(localized) {
   const person = handleName(handle), classes = Object.values(CLASSES).map(c => c.name), levels = ['KartGPT Mini', 'KartGPT Pro', 'KartGPT AGI'], tv = P.form === 'tv', quits = P.has('quit');
   const times = list => [...new Set(list)].map(t => [t, list.filter(x => x === t).length]);
   const racersIn = n => times(RACERS.slice(0, n).map(r => r.name)), tracksIn = list => times(list.map(t => t.name)), cupTracksOf = c => c.tracks.map(id => TRACK_BY_ID[id]);
-  const people = (n, pub) => times(Array.from({ length: n }, (_, i) => (!pub && typed[i % 3]) || person));
+  const people = (n, pub) => times(Array.from({ length: n }, (_, i) => (!pub && typed[i % 3]) || handleName(handles[i % 2])));
   const exits = () => ['Race again', 'Change track', 'Main menu', !tv && '=Share', P.has('saveImage') && 'Save picture'].filter(Boolean);
   const grid = [{ portraits: RACERS.map(r => r.name) }, title, special, 'Choose '], engines = [...classes, '50cc', '100cc', '150cc', '200cc'];
   const roomOf = n => ['WMWM', ...people(n), ...racersIn(n), 'Change racer'];
@@ -292,7 +302,7 @@ async function fillWithLongest(localized) {
   const publicRoom = n => [...people(n, true), ...racersIn(n), 'Change name', 'Change racer', ...(n <= 2 ? ['WMWM', 'Invite a friend', ...(!tv ? ['Share link'] : [])] : [])];
   const wants = {
     title: ['A friend’s challenge', 'Beat 9:48.9', `${def.name} · 200cc`, 'to race'], main: ['Grand Prix', 'Quick Race', 'Time Trial', '=Online', 'How to play', '=Options', 'Records', ...(quits ? ['=Quit'] : [])],
-    players: ['Add players', 'Add a player here'], setup: [...engines, ['=KartGPT', 3], '=Mini', '=Pro', '=AGI', 'Choose a track', 'Add players'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
+    players: ['Add players', 'Add a player here'], 'players-phones': ['=Players', [handleName(handles[1]), 3], handleName(handles[0]), typed[0]], 'players-screens': ['=Players', [handleName(handles[1]), 4], [handleName(handles[0]), 2], [typed[0], 2]], 'players-4': ['=Players', ...[1, 2, 3].map(i => handleName(D.racerNames[i]))], setup: [...engines, ['=KartGPT', 3], '=Mini', '=Pro', '=AGI', 'Choose a track', 'Add players'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
     tracks: [...tracksIn(TRACKS), ['9:48.9', TRACKS.length]], join: ['Keyboard P1', 'Keyboard P2', 'Controller 1', 'Press a button to join'], 'join-phones': ['P1', 'P2', 'P3', 'P4', tv ? '=Open' : 'Press a button to join', '=Start'], racers: [...grid, `Choose ${names[0]}`], 'racers-p4': [...grid, 'Player 4'],
     steering: ['Advanced steering', 'Classic', 'Smooth', 'Linear', 'Fixed', 'Instant', 'No drift', '=Done'],
     gasPedal: ['Gas pedal', '=Left', '=Right', 'Slide left or right', 'Flick up to use an item', 'Pull down to brake', '=Done'],
@@ -525,7 +535,7 @@ async function screens() {
     if (loaded !== lang) throw Error('Expected ' + lang + ' but loaded ' + loaded);
     const known = await page.evaluate(fillWithLongest, lang !== 'en');
     const list = known.screens.filter(n => (only ? only.some(o => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1)))) : true)
-      && !(place.name !== 'touch' && /^(install|gasPedal|steering)/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard/.test(n)));
+      && !(place.name !== 'touch' && /^(install|gasPedal|steering)/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard|players-4/.test(n)));
     for (const { w, h, safe } of sizes) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForFunction(([w, h]) => innerWidth === w && BK.gfx.width === w && BK.gfx.height === h, [w, h], { timeout: 20000 });   // the turn has reached the game before a screen opens

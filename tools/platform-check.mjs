@@ -2647,8 +2647,8 @@ try {
       const h0 = await how(); await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       const h1 = await how(); await page.evaluate(() => [...document.querySelectorAll('.howto-head .chip')].at(-1).click()); await page.evaluate(() => window.__plug(false)); await wait(page, 150);
       const h2 = await how(), keys = await page.evaluate(() => /Accelerate\s*↑\s*W/.test(document.querySelector('.howto .panel').innerText));
-      const tv = mac ? ',Play on TV' : '';
-      ok(h0.chips === '' && h0.buttons === 'Done,See the items' + tv && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons,See the items' + tv && h2.chips === '' && h2.buttons === h0.buttons && keys,
+      const help = ',See the items,Play together' + (mac ? ',Play on TV' : '');
+      ok(h0.chips === '' && h0.buttons === 'Done' + help && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons' + help && h2.chips === '' && h2.buttons === h0.buttons && keys,
         'How to play: the controller\'s tab and button come with it and go with it, back to the keys: ' + JSON.stringify([h0, h1, h2]));
       // Browsers without image clipboard support still share. The couch cases also copy a real PNG where supported.
       await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));

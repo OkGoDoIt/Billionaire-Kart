@@ -10,6 +10,8 @@
 .screen-tv .back { min-width:44px; min-height:44px; }
 .tv-content, .tv-preview, .tv-choices { display:grid; gap:var(--tv-gap); }
 .tv-content { margin-block:auto; font-size:var(--tv-text); flex:none; }
+/* Steps differ in length. Keep the tabs in place under the finger. */
+.tv-content:has(.tv-tabs) { margin-block:0 auto; }
 .tv-tabs { gap: .6em; }
 .tv-tabs .chip, .tv-actions .btn {
   min-width:0; flex:1; min-height:44px; padding:.56em .3em; font-size:1.04em; line-height:1.18;
@@ -31,6 +33,10 @@
 .tv-status:empty { display:none; }
 .tv-status { font-size:1em; font-weight:600; }
 .tv-art { width:78%; max-width:14em; padding-block:.55em 1.4em; }
+.tv-art.tv-pad { padding-block:0; }
+/* A line under the title belongs to it, and the steps keep the height. */
+.together-guide .tv-preview { gap:.5em; }
+.together-guide .tv-status { text-wrap:balance; }
 .tv-picture {
   position:relative; aspect-ratio:16/9; transform:rotate(-3deg);
   background:var(--surface); background-image:var(--start-line-art, none),url(../assets/tracks/silicon-valley.webp);
@@ -55,6 +61,7 @@
   content:var(--go-label,'GO'); font:.62em/1 var(--display); padding-top:.18em; box-sizing:border-box;
   color:var(--ink); background:var(--mint); display:grid; place-items:center;
 }
+html:not(:lang(en)) .tv-handset::after { font-size:.44em; }
 .tv-steps { margin:0; padding:0; display:grid; gap:.82em; list-style:none; font-weight:500; line-height:1.27; }
 .tv-steps li { display:flex; gap:.72em; align-items:start; counter-increment:steps; }
 .tv-steps li::before {
@@ -65,18 +72,20 @@
 .tv-steps strong { color:var(--gold); }
 .tv-steps p { min-width:0; overflow-wrap:anywhere; }
 .tv-os { display:block; font-size:max(13px,.94em); color:var(--muted); margin-block-start:.18em; text-wrap:pretty; text-align:inherit; }
+[dir="rtl"] .tv-os { text-align:right; }
 .tv-os::before { content:'EN'; color:var(--sky); font-weight:800; font-size:.82em; margin-inline-end:.5em; }
 .tv-steps .menu-icon { vertical-align:-.2em; }
 .tv-choice.btn {
   display:grid; grid-template-columns:auto 1fr; align-items:center; justify-items:start;
-  text-align:left; gap:.15em .65em; min-width:0; padding:.8em .88em; font-size:1.28em; line-height:1.1;
+  text-align:start; gap:.15em .65em; min-width:0; padding:.8em .88em; font-size:1.28em; line-height:1.1;
 }
 .tv-choice .btn-ico { display:flex; grid-row:span 2; font-size:1.45em; }
 .tv-choice .btn-ico svg { width:100%; height:100%; margin:0; }
 .tv-choice .btn-sub { font-size:.78em; line-height:1.19; opacity:.9; }
-.screen-howto .foot:has(.tv-help) .btn { min-width:0; padding-inline:.95em; font-size:calc(var(--u) * 2.35); min-height:44px; justify-content:center; }
+.screen-howto .foot:has(.together-help) .btn { min-width:0; padding-inline:.95em; font-size:calc(var(--u) * 2.35); min-height:44px; justify-content:center; }
 /* Full screen and Play on TV can both appear alongside the speed unit. Keep all seven rows in view. */
 @media (orientation:landscape) and (min-height:541px) {
+  .together-guide .tv-art:not(.tv-pad) { width:66%; }
   .menu-layer:not(.tv) .screen-options:has(.opt-display .opt:nth-of-type(4)) {
     padding-block:calc(var(--safe-t) + var(--u) * 2.25) calc(var(--safe-b) + var(--u) * 2.25);
   }
@@ -101,11 +110,14 @@
   .tv-tabs .chip { flex-direction:column; font-size:.94em; gap:.2em; }
   .tv-tabs .menu-icon { width:1.42em; }
   .tv-actions .btn { font-size:1.05em; }
+  .tv-actions:has(:nth-child(3)) { flex-wrap:wrap; }
+  .tv-actions .btn:nth-child(3) { flex-basis:100%; }
   .tv-choice.btn { padding:.88em .74em; gap:.18em .58em; }
   .tv-choice .btn-ico { font-size:1.25em; }
-  .screen-howto .foot:has(.tv-help) .btn { padding:.68em .28em .52em; }
-  .screen-howto .foot:has(.tv-help):not(:has(.btn:nth-child(2):not([hidden]))) .go { grid-column:1 / -1; }
-  .screen-howto .foot:has(.tv-help):has(.btn:nth-child(2):not([hidden])) .go { grid-column:auto; }
+  .screen-howto .foot:has(.together-help) .btn { padding:.68em .28em .52em; }
+  .screen-howto .foot:has(.together-help) .go { grid-column:1 / -1; }
+  .screen-howto .foot:has(.tv-help):has(.btn[hidden]) .go,
+  .screen-howto .foot:not(:has(.tv-help)):not(:has(.btn[hidden])) .go { grid-column:auto; }
 }
 @media (orientation:portrait) and (max-height:760px) {
   .screen-tv { --tv-gap:10px; }
@@ -122,6 +134,7 @@
 @media (orientation:landscape) and (max-height:540px) {
   .screen-tv { --tv-gap:9px; --tv-width:min(100%, var(--u) * 108); --tv-text:clamp(14px, 3.9 * var(--vh), 18px); }
   .screen-tv, .menu-layer.tv .screen-tv { padding-block:calc(var(--safe-t) + 8px) calc(var(--safe-b) + 10px); }
+  .together-guide .tv-art { width:min(72%, 34vh); }
   .tv-instructions, .tv-ready { gap:1.15em; grid-template-columns:minmax(0,.75fr) minmax(0,2fr); }
   .tv-instructions { padding:.87em 1em; }
   .tv-steps { gap:.56em; }
@@ -129,7 +142,7 @@
   .tv-choice.btn { padding:.52em .8em; }
   .tv-steps li::before { font-size:1em; }
   .tv-actions .btn { padding:.46em .18em .32em; }
-  .screen-howto .foot:has(.tv-help) .btn { font-size:max(13px, var(--u) * 2.1); }
+  .screen-howto .foot:has(.together-help) .btn { font-size:max(13px, var(--u) * 2.1); }
 }
 
 @media (orientation:portrait) and (max-height:650px), (orientation:landscape) and (max-height:359px) {

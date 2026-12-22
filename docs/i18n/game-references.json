@@ -1469,6 +1469,7 @@
     "src/ui/play-on-tv.js"
   ],
   "Add a player here": [
+    "src/ui/play-on-tv.js",
     "src/ui/private.js"
   ],
   "Add it to your Home Screen there": [
@@ -1610,6 +1611,12 @@
   ],
   "Anyone seen my black turtleneck?": [
     "src/content/finish-lines.js"
+  ],
+  "Apart? Have them enter the four-letter code in {join}.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Apart? Send the {link}, or have them enter the four-letter code in {join}.": [
+    "src/ui/play-on-tv.js"
   ],
   "Apparently it comes in a bowl.": [
     "src/ui/connecting.js"
@@ -1851,6 +1858,9 @@
   ],
   "Blue sparks": [
     "src/content/lobby.js"
+  ],
+  "Bluetooth": [
+    "src/ui/play-on-tv.js"
   ],
   "Board Meeting": [
     "src/content/achievements.js"
@@ -2201,7 +2211,13 @@
   "Choose when to drift": [
     "src/ui/menus.js"
   ],
+  "Choose {add} here, or in Quick Race or Grand Prix.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Choose {keep} to watch both screens and play as usual.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Choose {pair} here.": [
     "src/ui/play-on-tv.js"
   ],
   "Choose {racer}": [
@@ -2321,6 +2337,9 @@
   "Connect a gamepad for a full TV view.": [
     "src/ui/play-on-tv.js"
   ],
+  "Connect both devices to the internet.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Connect to the internet to see leaderboards.": [
     "src/platform/services.js"
   ],
@@ -2394,8 +2413,7 @@
     "src/ui/system-rows.js"
   ],
   "Controls": [
-    "src/ui/menus.js",
-    "src/ui/play-on-tv.js"
+    "src/ui/menus.js"
   ],
   "Controls only": [
     "src/game/session.js"
@@ -2598,10 +2616,12 @@
     "src/ui/results.js"
   ],
   "Disconnect phone": [
-    "src/ui/menus.js"
+    "src/ui/menus.js",
+    "src/ui/play-on-tv.js"
   ],
   "Disconnect phones": [
-    "src/ui/menus.js"
+    "src/ui/menus.js",
+    "src/ui/play-on-tv.js"
   ],
   "Disconnect your phone controllers first.": [
     "src/ui/online.js"
@@ -2680,9 +2700,6 @@
   ],
   "Drifts": [
     "src/ui/finish-stories.js"
-  ],
-  "Drive on the TV": [
-    "src/ui/play-on-tv.js"
   ],
   "Drive on the other screen.": [
     "src/ui/online.js"
@@ -3055,9 +3072,6 @@
   "For once, we’d love a little competition.": [
     "src/content/lobby.js"
   ],
-  "For one driver, choose {pair} and scan with another phone.": [
-    "src/ui/play-on-tv.js"
-  ],
   "Format": [
     "src/ui/online.js"
   ],
@@ -3093,6 +3107,9 @@
   ],
   "Fresh out of the oven!": [
     "src/content/racer-words.js"
+  ],
+  "Friends": [
+    "src/ui/play-on-tv.js"
   ],
   "Friends and Family": [
     "src/content/valuation.js"
@@ -3150,6 +3167,9 @@
   ],
   "Gamepad {number}": [
     "src/ui/private.js"
+  ],
+  "Gamepads": [
+    "src/ui/play-on-tv.js"
   ],
   "Gas pedal": [
     "src/ui/menus.js"
@@ -3222,6 +3242,9 @@
     "src/ui/hud.js",
     "src/ui/menus.js",
     "src/ui/private.js"
+  ],
+  "Go back to the pause menu and choose {players}.": [
+    "src/ui/play-on-tv.js"
   ],
   "Go faster": [
     "src/ui/menus.js"
@@ -3675,7 +3698,7 @@
   "If you’d like to scan instead, try again and allow camera access.": [
     "src/ui/camera-access.js"
   ],
-  "In Quick Race or Grand Prix, choose {add}. Friends can join with gamepads or scan the code online.": [
+  "In Quick Race or Grand Prix, choose {add}.": [
     "src/ui/play-on-tv.js"
   ],
   "Increase {setting}": [
@@ -3738,6 +3761,7 @@
     "src/ui/online.js"
   ],
   "Invite friends": [
+    "src/ui/play-on-tv.js",
     "apps/apple/Shared/Services.swift"
   ],
   "Invite your boss. Lose strategically.": [
@@ -3891,7 +3915,8 @@
     "src/ui/online.js"
   ],
   "Join a race": [
-    "src/ui/menus.js"
+    "src/ui/menus.js",
+    "src/ui/play-on-tv.js"
   ],
   "Join a room": [
     "src/ui/online.js"
@@ -4307,6 +4332,9 @@
   "Mirror your {device}": [
     "src/ui/play-on-tv.js"
   ],
+  "Missing a driver? Choose {here} and pick their gamepad.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Missing {mirror}? In Control Center, tap {plus}, then {add}.": [
     "src/ui/play-on-tv.js"
   ],
@@ -4717,6 +4745,9 @@
   "On the TV remote, press {input} or {source}. Choose the HDMI port you plugged into.": [
     "src/ui/play-on-tv.js"
   ],
+  "On the screen you’ll watch, go to the main menu and open {options} → {phones}.": [
+    "src/ui/play-on-tv.js"
+  ],
   "On the starting grid": [
     "src/ui/online.js"
   ],
@@ -4819,7 +4850,8 @@
   "Options": [
     "src/core/input.js",
     "src/ui/menus.js",
-    "src/ui/online.js"
+    "src/ui/online.js",
+    "src/ui/play-on-tv.js"
   ],
   "Or “Open in Safari” or “Open in Chrome”.": [
     "src/ui/install.js"
@@ -4900,9 +4932,6 @@
   "Pair": [
     "src/ui/menus.js"
   ],
-  "Pair a gamepad with {host}, then press a button.": [
-    "src/ui/play-on-tv.js"
-  ],
   "Pair a phone": [
     "src/ui/play-on-tv.js"
   ],
@@ -4952,7 +4981,11 @@
     "src/content/racer-words.js"
   ],
   "Phone": [
+    "src/ui/play-on-tv.js",
     "src/ui/private.js"
+  ],
+  "Phone connected": [
+    "src/ui/play-on-tv.js"
   ],
   "Phone controller": [
     "src/ui/join.js"
@@ -5053,6 +5086,10 @@
   "Play stats and crash reports help me fix bugs.": [
     "src/ui/menus.js"
   ],
+  "Play together": [
+    "src/ui/menus.js",
+    "src/ui/play-on-tv.js"
+  ],
   "Player": [
     "src/ui/players.js"
   ],
@@ -5102,6 +5139,9 @@
   "Plenty of shell companies. Nobody at the wheel.": [
     "src/content/lobby.js"
   ],
+  "Plug in each gamepad, or pair it with your {device} over {bluetooth}.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Plugging in a second power grid.": [
     "src/game/app.js"
   ],
@@ -5147,6 +5187,9 @@
   "Press a button for {action}.": [
     "src/ui/menus.js"
   ],
+  "Press a button to connect.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Press a button to join": [
     "src/ui/join.js",
     "src/ui/menus.js"
@@ -5178,11 +5221,17 @@
   "Press drift at takeoff": [
     "src/ui/menus.js"
   ],
+  "Press the accelerate button on each extra gamepad. Up to four can play.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Press the item button": [
     "src/ui/menus.js"
   ],
   "Press {button}": [
     "src/ui/private.js"
+  ],
+  "Press {confirm} on each extra gamepad. Up to four can play.": [
+    "src/ui/play-on-tv.js"
   ],
   "Previous Record Holder: You": [
     "src/content/achievements.js"
@@ -5262,6 +5311,9 @@
   ],
   "Putting bandwidth up for auction.": [
     "src/ui/connecting.js"
+  ],
+  "QR code": [
+    "src/ui/play-on-tv.js"
   ],
   "Quarterly results": [
     "src/content/lobby.js"
@@ -5740,6 +5792,9 @@
   "Scan the code or press a button": [
     "src/ui/join.js"
   ],
+  "Scan the {code} with the phone you’ll steer with.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Scan their code": [
     "src/ui/online.js"
   ],
@@ -5919,6 +5974,9 @@
   ],
   "Shared screen": [
     "src/ui/private-guest.js"
+  ],
+  "Sharing a TV? Start with {tv}, then add players.": [
+    "src/ui/play-on-tv.js"
   ],
   "Show nearby": [
     "src/ui/nearby.js"
@@ -6131,6 +6189,7 @@
     "src/content/lobby.js"
   ],
   "Split screen": [
+    "src/ui/play-on-tv.js",
     "src/ui/private-guest.js"
   ],
   "Split screen here": [
@@ -6197,6 +6256,9 @@
   ],
   "Steer sharply": [
     "src/ui/driving-guide.js"
+  ],
+  "Steer with a phone": [
+    "src/ui/play-on-tv.js"
   ],
   "Steering": [
     "src/ui/menus.js"
@@ -6966,9 +7028,6 @@
   "To Mars!": [
     "src/content/racer-words.js"
   ],
-  "To disconnect a paired phone, choose {phones}.": [
-    "src/ui/play-on-tv.js"
-  ],
   "To disconnect, open {center} → {mirror} → {stop}, or unplug the cable.": [
     "src/ui/play-on-tv.js"
   ],
@@ -7022,6 +7081,15 @@
   ],
   "To shoot backward, brake and tap the steering side.": [
     "src/ui/menus.js"
+  ],
+  "To stop, open {phones} and choose {disconnect}.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Together? Have friends scan the {code} with their phones. Everyone races on their own screen.": [
+    "src/ui/play-on-tv.js"
+  ],
+  "Together? Have friends scan the {code} with their phones. Up to four karts fit on this screen.": [
+    "src/ui/play-on-tv.js"
   ],
   "Tonight’s sponsor": [
     "src/ui/connecting.js"
@@ -7244,6 +7312,9 @@
   "Up the biggest mountain in the game, then off the top of it.": [
     "src/content/tracks.js"
   ],
+  "Up to eight can race. Everyone needs internet.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Update after this race to invite other devices.": [
     "src/game/app.js"
   ],
@@ -7413,9 +7484,6 @@
   "Want the game back on your {device}? Tap {play}. Your TV may still show your screen.": [
     "src/ui/play-on-tv.js"
   ],
-  "Want to use another phone? Connect both devices to the internet for {pair}.": [
-    "src/ui/play-on-tv.js"
-  ],
   "Wants to join": [
     "src/ui/nearby.js"
   ],
@@ -7451,8 +7519,14 @@
     "src/ui/online.js",
     "src/ui/private.js"
   ],
+  "Watch that screen. Steer, accelerate, and use items on the phone.": [
+    "src/ui/play-on-tv.js"
+  ],
   "Watch the race here.": [
     "src/ui/menus.js"
+  ],
+  "Watch the race here. Steer with your phone.": [
+    "src/ui/play-on-tv.js"
   ],
   "Watch the race on TV. Steer and use items here.": [
     "src/ui/play-on-tv.js"
@@ -7465,6 +7539,9 @@
   ],
   "Watch the racer behind": [
     "src/ui/watch.js"
+  ],
+  "Watch this screen. Steer, accelerate, and use items on the phone.": [
+    "src/ui/play-on-tv.js"
   ],
   "Watch {name}": [
     "src/ui/nearby.js"
@@ -7688,7 +7765,7 @@
   "Wrong kind of fiber.": [
     "src/ui/connecting.js"
   ],
-  "Wrong screen? In {players}, pick {change}. Four karts fit on one TV.": [
+  "Wrong screen? Open {players}, then {change}.": [
     "src/ui/play-on-tv.js"
   ],
   "YOU WON’T BELIEVE": [
@@ -8029,6 +8106,9 @@
   "pivoted to podcasts": [
     "src/ui/connecting.js"
   ],
+  "race link": [
+    "src/ui/play-on-tv.js"
+  ],
   "racers · tracks": [
     "src/game/guide-race.js"
   ],
@@ -8053,9 +8133,6 @@
   ],
   "the browser": [
     "src/ui/install.js"
-  ],
-  "the device running the game": [
-    "src/ui/play-on-tv.js"
   ],
   "under 5 sec": [
     "src/ui/online.js"
@@ -8092,6 +8169,12 @@
   ],
   "{count} friends are waiting to race": [
     "src/ui/online.js"
+  ],
+  "{count} gamepad connected": [
+    "src/ui/play-on-tv.js"
+  ],
+  "{count} gamepads connected": [
+    "src/ui/play-on-tv.js"
   ],
   "{count} hostile takeover": [
     "src/ui/menus.js"

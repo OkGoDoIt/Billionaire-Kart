@@ -533,10 +533,16 @@ try {
   /* ---------- from the lineup to a license and back to a race ---------- */
   {
     const { ctx, page, errors } = await open('/', { size: [390, 844], touch: true, ua: IPHONE, calm: true });
-    await page.locator('.learn-play').tap();
-    await page.waitForURL('**/support/#phone-controller');
-    ok(await page.locator('#phone-controller p').first().isVisible(), 'the phone link opens the controller answer');
-    await page.goBack();
+    for (const [hash, tab] of [['phone-controller','pair'], ['gamepads','pads'], ['friends','phones']]) {
+      await page.locator('.together a[href="download/tv/#' + hash + '"]').tap();
+      await page.waitForURL('**/download/tv/#' + hash);
+      const panel = page.locator('#instructions [data-variant="' + tab + '"]');
+      await panel.waitFor();
+      ok(await page.locator('#instructions input:checked').inputValue() === tab &&
+        await page.locator('#how').evaluate(el => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom < innerHeight),
+        'Homepage opens the selected guide in view for ' + hash);
+      await page.goBack();
+    }
     await page.locator('.exam').tap();
     await page.waitForURL('**/quiz/');
     const choices = page.locator('.round:visible .answers a');

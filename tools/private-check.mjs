@@ -600,7 +600,7 @@ async function separatePhones() {
     await second.touchscreen.tap(195, 422);
     if (!link) {
       await second.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.onlineState === 'ok');
-      await button(second.locator('.main-nav'), /Quick Race/i).tap();
+      await button(second.locator('.main-nav'), /Quick Race Any track/i).tap();
       await button(second, /Add players/i).tap();
     }
     await second.waitForFunction(() => BK.app.online?.mine()?.name === 'Maya');
@@ -630,7 +630,7 @@ async function separatePhones() {
 
 async function race() {
   const host = await device('desktop', 1280, 720);
-  await button(host.locator('.main-nav'), /Quick Race/i).click();
+  await button(host.locator('.main-nav'), /Quick Race Any track/i).click();
   await button(host, /Add players/i).click();
   await host.waitForFunction(() => BK.app.online?.room?.unified);
   const code = await host.evaluate(() => BK.app.online.room.code);

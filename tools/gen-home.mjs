@@ -9,6 +9,7 @@ import { glob, readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ORIGIN, availableGuides, withDownloads, withGuideShare, withGuideSitemap } from './home-downloads.mjs';
+import { guideTitle, guideHeadline } from './course-editorial.mjs';
 import { courses } from './course-data.mjs';
 import { driverRaceUrl, results as licenses } from './quiz-copy.mjs';
 import { trackCopy } from './track-copy.mjs';
@@ -98,7 +99,7 @@ const track = t => `
 <div class="film" data-film="assets/site/track-${t.id}.mp4"><img src="assets/site/track-${t.id}.webp" width="960" height="540" alt="Racing on ${esc(t.name)}" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of ${esc(t.name)}"><i></i></button></div>
 <div class="about"><div><h4>${esc(t.name)}</h4><p>${esc(trackCopy(t))}</p><p class="record" hidden></p></div><div class="track-actions"><a class="btn go" data-race="${t.id}" href="play?race=${t.id}&amp;quick=1" aria-label="Race ${esc(t.name)}">Race it</a>
 <a class="btn guide-link" href="tracks/${t.id}/" aria-label="Open the ${esc(t.name)} guide"><span>Track </span>guide</a>
-<span role="status"></span><button class="track-share" type="button" title="Share ${esc(t.name)}" data-url="${ORIGIN}/t/${t.id}/" aria-label="Share ${esc(t.name)}" disabled><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></svg></button></div></div>
+<span role="status"></span><button class="track-share" type="button" title="Share ${esc(t.name)}" data-url="${ORIGIN}/tracks/${t.id}/" data-share-title="${esc(t.id === 'apple-park' ? guideHeadline(t) : guideTitle(t))}" aria-label="Share ${esc(t.name)}" disabled><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></svg></button></div></div>
 </article>`;
 const loose = TRACKS.filter(t => !CUPS.some(c => c.tracks.includes(t.id)));
 const cup = c => `

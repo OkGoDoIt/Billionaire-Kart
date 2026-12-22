@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="../../styles/site.css">
 <link rel="stylesheet" href="../../styles/home.css">
 <link rel="stylesheet" href="android.css">
+<link rel="stylesheet" href="../guide-layout.css">
 <script type="module" src="../../src/site/guide-picker.js"></script>
 <script type="module" src="android.js"></script>
 </head>
@@ -54,20 +55,26 @@
       <p id="compatibility" class="safe" hidden></p>
       <div class="progress" aria-label="Installation steps"><button>1 · Download</button><button>2 · Permission</button><button>3 · Install</button></div>
       <section>
-        <h2>Download the game</h2>
-        <a class="stepLink download" id="apkFile" download><span>Download APK · <span id="mb"></span> MB</span></a>
-        <small>Android 8 or later</small>
-        <p id="transfer" hidden>On a computer? Move the file to <b>Downloads</b> on your phone.</p>
-        <p>If your browser asks, tap <b>Download</b>. When it finishes, tap <b>Open</b>.</p>
-        <p id="fileRoute">Missed it? Open <b id="filesApp">Files</b> and tap <b>Downloads</b>.</p>
-        <p id="fireFiles" hidden>Missed it? Open <b>Files</b> and tap <b>Downloads</b>. If you see <b>Documents</b>, tap the three lines at the top left first.</p>
-        <p id="miFiles" hidden>Missed it? Open <b>File Manager</b>, tap the magnifying glass, then <b>APKs</b>.</p>
-        <figure data-shot="files"></figure>
-        <div id="myFiles" hidden>
-          <div class="fileLayout" aria-hidden="true"><span>Documents</span><span class="tile">Downloads</span><span>Installation files</span></div>
-          <a id="fileExample" target="_blank" rel="noopener">See Samsung’s My Files guide</a>
+        <div class="install-pair">
+          <div>
+            <h2>Download the game</h2>
+            <a class="stepLink download" id="apkFile" download><span>Download APK · <span id="mb"></span> MB</span></a>
+            <small>Android 8 or later</small>
+            <p id="transfer" hidden>On a computer? Move the file to <b>Downloads</b> on your phone.</p>
+            <p>If your browser asks, tap <b>Download</b>. When it finishes, tap <b>Open</b>.</p>
+            <p id="fileRoute">Missed it? Open <b id="filesApp">Files</b> and tap <b>Downloads</b>.</p>
+            <p id="fireFiles" hidden>Missed it? Open <b>Files</b> and tap <b>Downloads</b>. If you see <b>Documents</b>, tap the three lines at the top left first.</p>
+            <p id="miFiles" hidden>Missed it? Open <b>File Manager</b>, tap the magnifying glass, then <b>APKs</b>.</p>
+          </div>
+          <div>
+            <figure data-shot="files"></figure>
+            <div id="myFiles" hidden>
+              <div class="fileLayout" aria-hidden="true"><span>Documents</span><span class="tile">Downloads</span><span>Installation files</span></div>
+              <a id="fileExample" target="_blank" rel="noopener">See Samsung’s My Files guide</a>
+            </div>
+            <p>Tap <b><span data-filename></span></b> to start.</p>
+          </div>
         </div>
-        <p>Tap <b><span data-filename></span></b> to start.</p>
         <details class="extra" id="hashes">
           <summary>File and signing details</summary>
           <small>Version <span id="appVersion"></span> · Build <span id="build"></span></small>
@@ -170,15 +177,21 @@
       </section>
       <section hidden>
         <h2>Install and open</h2>
-        <p>Tap <b>Install</b>. Already have the game? Tap <b>Update</b>.</p>
-        <figure data-shot="install"></figure>
-        <p id="scanLink">Play Protect asking to scan? <button class="jump" data-go="scan">Show me what to tap</button></p>
-        <p id="putBack" hidden>If you switched <b>Auto Blocker</b> off, open <b>Settings</b>, tap <b>Security and privacy</b>, and turn it back on.</p>
-        <p>Tap <b>Open</b> to play.</p>
-        <figure data-shot="installed"></figure>
-        <div id="updateHelp" hidden>
-          <p>See <b>Update needed</b>? Tap <b>Update</b>. Once the update finishes, open the game again.</p>
-          <figure data-shot="webview"></figure>
+        <div class="install-pair">
+          <div>
+            <p>Tap <b>Install</b>. Already have the game? Tap <b>Update</b>.</p>
+            <figure data-shot="install"></figure>
+            <p id="scanLink">Play Protect asking to scan? <button class="jump" data-go="scan">Show me what to tap</button></p>
+            <p id="putBack" hidden>If you switched <b>Auto Blocker</b> off, open <b>Settings</b>, tap <b>Security and privacy</b>, and turn it back on.</p>
+          </div>
+          <div>
+            <p>Tap <b>Open</b> to play.</p>
+            <figure data-shot="installed"></figure>
+            <div id="updateHelp" hidden>
+              <p>See <b>Update needed</b>? Tap <b>Update</b>. Once the update finishes, open the game again.</p>
+              <figure data-shot="webview"></figure>
+            </div>
+          </div>
         </div>
         <details class="extra"><summary>App not installed?</summary><p>Open <b>Settings</b> and search for <b>Storage</b> to check for space. Then download the game again.</p><p>See a package conflict? <a href="https://billionaire-kart.okgodoit.com/support/">Contact us</a> before deleting the game.</p></details>
       </section>

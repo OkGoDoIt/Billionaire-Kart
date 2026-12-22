@@ -240,7 +240,8 @@ with the affected pair and verify both can finish on their bundled files with id
 
 1. **The list.** `apps/store-versions.json` names every store build in use: the store, the app's version, the commit it was
    built from, and the race version that commit has. A deploy builds each one again from its commit, with that commit's own
-   lockfile and builder, and publishes it under `/v/<race version>/`.
+   lockfile and builder, and publishes it under `/v/<race version>/`. Snaps are the exception: every deploy releases one, so
+   a deploy finds their versions itself ([snap.md](snap.md#online-play-for-snap-players)).
 2. **A kept version is the normal website's copy**, with the original names. Only the store app shows altered ones. The
    edition's checks prove that both have the same race version.
 3. **The server follows the site.** It reads the kept versions from the same folder as `race.txt`, every two seconds. A kept
@@ -374,7 +375,9 @@ A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` 
 - The host keeps six releases and uses one again when its commit is deployed again. The installer then replaces that
   release's `v/` with the uploaded one. **The installer on the host has to know this before the first line goes on the
   list:** run `ops/site-deploy/setup.sh` once. The older one drops the uploaded `v/` without a word.
-- With an empty list it does nothing.
+- After the list it does the same for the [Snaps that people have](snap.md#online-play-for-snap-players). One of those that
+  cannot be kept is a warning on the run and does not stop the deploy. A line taken off the list counts as one of them until
+  enough newer Snaps have replaced it.
 
 **The server must go on speaking to every version on the list** (a deploy stops when its protocol number is refused), and the site must go on answering its requests. Until a
 version is off the list, the wire protocol, `/api`, and `/healthz` may only gain things. So may `/ws/pad` and the messages

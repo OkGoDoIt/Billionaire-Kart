@@ -212,7 +212,10 @@ export function workPods(feltColor, occupied = true) {
     block('ink',x,.03,.83,.18,.68,.18);
     block('ink',x,.04,.83,1.12,.10,.18); block('ink',x,.04,.83,.18,.10,1.05);
     block('chair',x,.67,.82,1.26,.21,1.14); block('chair',x,.86,1.32,1.24,1.06,.19);
-    for(const dx of [-.64,.64]) block('ink',x+dx,1.04,.80,.09,.14,.68);
+    for(const dx of [-.64,.64]) {
+      block('ink',x+dx,.78,.80,.09,.3,.1);
+      block('ink',x+dx,1.04,.80,.09,.14,.68);
+    }
     if (i===0 && occupied) {
       // A jointed task lamp, with its shade extending toward the paperwork.
       block('ink',x-1.74,1.33,-1.44,.66,.12,.50);

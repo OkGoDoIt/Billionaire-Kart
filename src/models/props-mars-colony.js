@@ -209,7 +209,11 @@ export function hiringSign(text = 'MARS: NOW HIRING', { w = 30, h = 7, legs = 8,
   for (const sx of [-1, -0.33, 0.33, 1]) strut(b, 'frame', [sx * w * 0.45, 0, -0.4], [sx * w * 0.45, legs + h, -0.4], 0.5);
   for (const sx of [-1, 1]) for (const k of [0, 1, 2]) strut(b, 'frame', [sx * w * 0.45, k * legs / 3, -0.4], [sx * w * 0.15, (k + 1) * legs / 3, -0.4], 0.22);
   b.add('frame', box(w + 1, h + 1, 0.5, 0.15, 2), { p: [0, legs + h / 2, -0.3] });
-  for (let i = 0; i < 6; i++) b.add('lamp', box(0.7, 0.2, 0.6, 0.05, 1), { p: [(i - 2.5) * w * 0.17, legs + h + 0.6, 0.8] });
+  for (let i = 0; i < 6; i++) {
+    const x = (i - 2.5) * w * 0.17;
+    b.add('frame', new THREE.BoxGeometry(0.14, 0.14, 1), { p: [x, legs + h + 0.54, 0.23] });
+    b.add('lamp', box(0.7, 0.2, 0.6, 0.05, 1), { p: [x, legs + h + 0.6, 0.8] });
+  }
   grp.add(b.build({ frame: plastic(0x2a2026, 0.55, 0.3), lamp: glow(0xfff0c8, 1.8) }));
   const tex = canvasTex(1024, Math.round(1024 * h / w), (g, cw, ch) => {
     g.fillStyle = '#f2efe6'; g.fillRect(0, 0, cw, ch);
@@ -397,13 +401,18 @@ export function launchTower({ h = 92 } = {}) {
   const b = new ModelBuilder(), w = 9;
   for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) b.add('steel', box(0.9, h, 0.9, 0.05, 1), { p: [x * w / 2, h / 2, z * w / 2] });
   for (let y = 4; y < h; y += 7) {
+    const rise = Math.min(7, h - y);
     for (const [x0, z0, x1, z1] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]]) {
       b.add('steel', box(Math.abs(x1 - x0) * w / 2 + 0.5 || 0.5, 0.4, Math.abs(z1 - z0) * w / 2 + 0.5 || 0.5, 0.05, 1), { p: [(x0 + x1) * w / 4, y, (z0 + z1) * w / 4] });
     }
-    const d = new THREE.BoxGeometry(0.3, Math.hypot(w, 7), 0.3); d.rotateZ(Math.atan2(w, 7)); b.add('steel', d, { p: [0, y + 3.5, w / 2] }); b.add('steel', d, { p: [0, y + 3.5, -w / 2] });
+    const d = new THREE.BoxGeometry(0.3, Math.hypot(w, rise), 0.3);
+    d.rotateZ(Math.atan2(w, rise));
+    for (const side of [-1, 1]) b.add('steel', d, { p: [0, y + rise / 2, side * w / 2] });
   }
   for (const sx of [-1, 1]) b.add('arm', box(1.4, 2.6, 16, 0.2, 1), { p: [sx * 5.5, h * 0.72, 10], r: [0, sx * -0.18, 0] });
   b.add('arm', box(w + 2, 3, 3, 0.2, 1), { p: [0, h * 0.72, w / 2 + 1] });
+  b.add('steel', box(w + 1, 0.5, w + 1), { p: [0, h, 0] });
+  b.add('steel', cyl(0.25, 0.4, 0.8, 8), { p: [0, h + 0.5, 0] });
   b.add('lamp', sphere(0.6, 10, 8), { p: [0, h + 1.2, 0] });
   b.add('base', box(w + 4, 2, w + 4, 0.2, 1), { p: [0, 1, 0] });
   return b.build({ steel: plastic(0x4a4f5a, 0.5, 0.6), arm: plastic(0x2a2d36, 0.5, 0.5), lamp: glow(0xff2a1a, 3.5), base: PANEL });

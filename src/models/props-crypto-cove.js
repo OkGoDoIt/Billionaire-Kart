@@ -78,9 +78,10 @@ export function superyacht(name = 'LIQUIDITY', { accent = 0x14213d, L = 40, bigN
   b.add('glass', box(4.5, 0.6, 3.6, 0.25, 2), { p: [0, 9.0, -L * 0.03] });
   // radar mast and domes
   b.add('dark', cyl(0.18, 0.28, 3.4, 8), { p: [0, 11, -L * 0.1], r: [-0.25, 0, 0] });
+  b.add('dark', box(3.4, 0.2, 0.6), { p: [0, 9.5, -L * 0.13] });
   b.add('house', sphere(0.75, 14, 10), { p: [1.3, 10.1, -L * 0.13] });
   b.add('house', sphere(0.6, 14, 10), { p: [-1.3, 10.0, -L * 0.13] });
-  b.add('dark', box(3.2, 0.18, 0.4, 0.08, 1), { p: [0, 12.3, -L * 0.13] });
+  b.add('dark', box(3.2, 0.18, 0.4, 0.08, 1), { p: [0, 12.3, -L * 0.1 - 1.3 * Math.tan(0.25)] });
   // helipad on the foredeck
   b.add('pad', cyl(3.3, 3.3, 0.2, 28), { p: [0, 3.82, L * 0.27] });
   b.add('gold', torus(3.0, 0.12, 6, 32), { p: [0, 3.95, L * 0.27], r: [Math.PI / 2, 0, 0] });
@@ -374,9 +375,16 @@ export function lifeguardTower() {
   b.add('roof', box(4.6, 0.25, 4.0, 0.08, 1), { p: [0, D + 2.95, -0.3], r: [0.12, 0, 0] });
   b.add('dark', box(2.0, 1.6, 0.06, 0.03, 1), { p: [0, D + 1.4, 1.22] });           // open door, nobody home
   for (const x of [-2.5, 2.5]) b.add('rail', cyl(0.06, 0.06, 4.4, 6), { p: [x, D + 0.9, 0], r: [Math.PI / 2, 0, 0] });
-  b.add('rail', cyl(0.06, 0.06, 5.0, 6), { p: [0, D + 0.9, 2.2], r: [0, 0, Math.PI / 2] });
+  for (const side of [-1, 1]) {
+    b.add('rail', cyl(0.06, 0.06, 1.8, 6), { p: [side * 1.6, D + 0.9, 2.2], r: [0, 0, Math.PI / 2] });
+    b.add('rail', cyl(0.06, 0.06, 0.9, 6), { p: [side * 0.7, D + 0.45, 2.2] });
+  }
   // ramp down to the beach, and the empty chair on the deck
-  b.add('deck', box(1.2, 0.15, 7.5, 0.04, 1), { p: [0, D * 0.48, 5.4], r: [0.75, 0, 0] });
+  const run = 6;
+  b.add('deck', box(1.2, 0.15, Math.hypot(run, D), 0.04, 1), { p: [0, D / 2, 2.2 + run / 2], r: [Math.atan2(D, run), 0, 0] });
+  for (const x of [-2.5, 2.5]) for (const z of [-2.2, 2.2]) {
+    b.add('rail', cyl(0.06, 0.06, 0.9, 6), { p: [x, D + 0.45, z] });
+  }
   b.add('chair', box(0.8, 0.1, 0.8, 0.03, 1), { p: [1.5, D + 0.85, 1.4] });
   b.add('chair', box(0.8, 0.9, 0.1, 0.03, 1), { p: [1.5, D + 1.3, 1.0], r: [-0.2, 0, 0] });
   for (const [x, z] of [[1.15, 1.75], [1.85, 1.75], [1.15, 1.05], [1.85, 1.05]]) b.add('rail', cyl(0.04, 0.04, 0.7, 5), { p: [x, D + 0.5, z] });

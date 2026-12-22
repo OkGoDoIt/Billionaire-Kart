@@ -1,0 +1,20 @@
+{
+  "build": 2996,
+  "commit": "99cd6d1024df08c6e93553abfd7daf3d3c1e9c5c",
+  "version": "1.0.0",
+  "signature": "unsigned",
+  "files": {
+    "universal": {
+      "size": 252902544,
+      "sha256": "6c98c3f486be4867585bead4a896cd77e1ae869bbb6a6c8a038da802644f8592"
+    },
+    "x64": {
+      "size": 144685541,
+      "sha256": "51c65306e99198d21b77b5121a38b778b4beb35fc707f10d714e1312a0aeb921"
+    },
+    "arm64": {
+      "size": 138378586,
+      "sha256": "fb10e2061d97766c4b9aa32458e8e7a15fb7c784e6fcbd522760c52f140f5f76"
+    }
+  }
+}

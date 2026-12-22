@@ -27,5 +27,46 @@
   },
   "th": {
     "อุโมงค์สุดน่าเบื่อกรังด์ปรีซ์!": "อุโมงค์สุดน่าเบื่อ กรังปรี!"
+  },
+  "tr": {
+    "Silikon Vadisi Pisti!": "Silikon vâdisi pisti!",
+    "WeWork Anıtı!": "Vi Vörk Anıtı!",
+    "WeWere Anıtı!": "Vi Vör Anıtı!"
+  },
+  "ar": {
+    "ثلاثة!": "ثَلَاثَة!",
+    "جائزة النفق المملّ الكبرى!": "جائزة النفق المُمِلِّ الكُبرى!",
+    "نصب WeWork التذكاري!": "نُصْبُ وِي وِرك التذكاري!",
+    "فوز!": "فَوْز!",
+    "نصب WeWere التذكاري!": "نُصْبُ وِي وِر التذكاري!"
+  },
+  "id": {
+    "Juara!": "Juwara!",
+    "Finis!": "Fi-nis!",
+    "Sirkuit Membara!": "Sir-kuit Membara!",
+    "Sirkuit Davos!": "Sir-kuit Davos!",
+    "Sirkuit Silicon Valley!": "Sir-kuit Silikon Veli!",
+    "Monumen WeWork!": "Monumén Wi Werk!",
+    "Monumen WeWere!": "Monumén Wi Wer!"
+  },
+  "hi": {
+    "WeWere स्मारक!": "वी वर स्मारक!"
+  },
+  "fr": {
+    "Circuit de Davos !": "Cir-cuit de Davos !",
+    "Circuit de la Silicon Valley !": "Sir-cui de la Silicon Valley !",
+    "Circuit de Cupertino !": "Cir-cuit de Cupertino !"
+  },
+  "it": {
+    "Gran Premio del tunnel Boring!": "Gran premio del tùnnel Boring!",
+    "Circuito in fiamme!": "Tchirkùito in fiamme!",
+    "Circuito di Davos!": "Tchirkùito di Davos!",
+    "Circuito della Silicon Valley!": "Tchirkùito della Silicon Valley!",
+    "Autodromo della singolarità!": "Aùtodromo della singolarità!",
+    "Hai vinto!": "ài vinto!",
+    "Circuito di Cupertino!": "Tchirkùito di Cupertino!"
+  },
+  "pt-BR": {
+    "Um!": "Uuum!"
   }
 }

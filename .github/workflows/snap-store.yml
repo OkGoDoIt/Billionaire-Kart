@@ -1,0 +1,129 @@
+# Build on both native CPUs. Only completed production deployments can reach the Store.
+name: Snap Store
+on:
+  workflow_call:   # Apps → snap or all, for package tests on any branch
+  workflow_run:
+    workflows: [Checks]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  build:
+    name: Snap (${{ matrix.arch }})
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.repository == 'OkGoDoIt/Billionaire-Kart' &&
+       github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
+       github.event.workflow_run.path == '.github/workflows/checks.yml' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Build the bundled game and Electron app
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse --is-shallow-repository)" = false
+          test "$(node -p process.arch)" = "${{ matrix.arch }}"
+          bash ../../ops/snap/test-upload.sh
+          npm ci --prefix ../.. --ignore-scripts
+          npm ci
+          node build-game.mjs
+          npm test
+          BK_STORE=snap node scripts/package.mjs linux ${{ matrix.arch }} --skip-game
+      - name: Pack on this disposable Ubuntu runner
+        run: |
+          sudo snap wait system seed.loaded
+          sudo snap install snapcraft --classic
+          sudo snap install review-tools
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb xauth desktop-file-utils
+          linux/pack-snap.sh out/snap-${{ matrix.arch }}
+      - name: Review, install under strict confinement, and race
+        run: linux/check-snap.sh out/snap-${{ matrix.arch }}/billionaire-kart_*.snap
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: billionaire-kart-snap-${{ matrix.arch }}
+          path: |
+            apps/desktop/out/snap-${{ matrix.arch }}/billionaire-kart_*.snap
+            apps/desktop/out/smoke-snap.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  upload:
+    name: Upload both revisions for review
+    needs: build
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: billionaire-kart-snap-store
+      cancel-in-progress: false
+    environment: snap-store
+    steps:
+      - name: Skip a deployment already replaced on the live site
+        id: production
+        run: |
+          live=$(curl -fsS --max-time 30 --retry 2 -H 'Cache-Control: no-cache' "https://billionaire-kart.okgodoit.com/version.txt?snap=$SOURCE_SHA")
+          if [ "$live" = "$SOURCE_SHA" ]; then
+            echo live=yes >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer deployment replaced this build. No upload." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.production.outputs.live == 'yes'
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ops/snap
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        if: steps.production.outputs.live == 'yes'
+        with:
+          pattern: billionaire-kart-snap-*
+          path: packages
+      - name: Check both tested packages before opening the Store session
+        if: steps.production.outputs.live == 'yes'
+        id: pair
+        run: |
+          sudo snap wait system seed.loaded
+          sudo snap install snapcraft --classic
+          if ! command -v unsquashfs || ! command -v jq; then
+            sudo apt-get update -q
+            sudo apt-get install -qy squashfs-tools jq
+          fi
+          bash ops/snap/verify.sh packages
+      - name: Send revisions without changing any release channel
+        if: steps.production.outputs.live == 'yes'
+        env:
+          SNAP_VERSION: ${{ steps.pair.outputs.version }}
+          SNAP_RACE: ${{ steps.pair.outputs.race }}
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: bash ops/snap/upload.sh packages

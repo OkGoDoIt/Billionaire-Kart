@@ -840,9 +840,10 @@ function tokenRoad(THREE, view, anim) {
     g.fillStyle = '#ffffff'; g.fillRect(w * 0.04, 0, w * 0.008, h); g.fillRect(w * 0.952, 0, w * 0.008, h);
     for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#35e0ff' : glowCol; g.fillRect(w * 0.06, k * h / 8, w * 0.006, h / 16); g.fillRect(w * 0.934, k * h / 8 + h / 16, w * 0.006, h / 16); }
   };
+  // a road's canvas is laid with its left edge on the road's right, so lettering is drawn mirrored to read true from a kart
   const tokens = (g, w, h, col, a) => {
     g.globalAlpha = a; g.fillStyle = col; g.font = 'bold 30px "Courier New", monospace'; g.textBaseline = 'middle';
-    let n = 0; for (let y = 40; y < h; y += 92) for (const u of [0.1, 0.43, 0.76]) { g.save(); g.translate(w * u, y + (u * 300) % 46); g.rotate(-Math.PI / 2); g.fillText(TOKENS[n++ % TOKENS.length], -60, 0); g.restore(); }
+    let n = 0; for (let y = 40; y < h; y += 92) for (const u of [0.1, 0.43, 0.76]) { g.save(); g.translate(w * u, y + (u * 300) % 46); g.rotate(-Math.PI / 2); g.scale(1, -1); g.fillText(TOKENS[n++ % TOKENS.length], -60, 0); g.restore(); }
     g.globalAlpha = 1;
   };
   const map = tex(512, 1024, (g, w, h) => {
@@ -905,7 +906,9 @@ function boardRoad(THREE, view, anim) {
     if (!emissive) for (const p of parts) {
       g.fillStyle = '#16181f'; g.fillRect(p.x * w, p.y * h, p.w * w, p.h * h);
       g.fillStyle = '#c9ccd6'; for (let k = 0; k < 6; k++) { g.fillRect(p.x * w + (k + 0.5) * p.w * w / 6 - 2, p.y * h - 6, 4, 6); g.fillRect(p.x * w + (k + 0.5) * p.w * w / 6 - 2, (p.y + p.h) * h, 4, 6); }
-      g.fillStyle = 'rgba(255,255,255,0.85)'; g.font = 'bold 22px "Courier New", monospace'; g.textAlign = 'left'; paintLabel(g, p.label, p.x * w, (p.y + p.h) * h + 30, 0.22 * w);
+      // mirrored on the canvas, as on the glass road: it reads true on the board
+      g.save(); g.translate(p.x * w, (p.y + p.h) * h + 30); g.scale(-1, 1);
+      g.fillStyle = 'rgba(255,255,255,0.85)'; g.font = 'bold 22px "Courier New", monospace'; g.textAlign = 'right'; paintLabel(g, p.label, 0, 0, 0.22 * w); g.restore();
     }
     // the edges: gold fingers, like a card in a slot
     for (let k = 0; k < 16; k++) { g.fillStyle = emissive ? 'rgba(255,200,80,0.7)' : '#f2c24a'; g.fillRect(0, k * h / 16 + 4, w * 0.045, h / 16 - 8); g.fillRect(w * 0.955, k * h / 16 + 4, w * 0.045, h / 16 - 8); }

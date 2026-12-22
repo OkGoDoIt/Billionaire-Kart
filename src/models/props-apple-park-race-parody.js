@@ -345,7 +345,10 @@ export function appleParkBarrierNotes({ THREE, track, group }) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeBoundingSphere();
-  const wraps = new Mesh(geo, new MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false }));
+  const mat = new MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false });
+  // the notes face the road; from behind, through the glass, they are plain, never mirrored lettering
+  mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.009, 0.041, 0.069);'); };
+  const wraps = new Mesh(geo, mat);
   wraps.name = 'Apple Park barrier wraps';
   group.add(wraps);
 }

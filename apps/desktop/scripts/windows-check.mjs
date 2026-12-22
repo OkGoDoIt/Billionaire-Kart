@@ -79,8 +79,16 @@ const play = (...args) => {
 const readies = () => (log().match(/load: ready/g) || []).length;
 /** The game as a player starts it, once it is ready. */
 const starts = async () => { const before = readies(), child = play(); return await until(() => readies() > before, 120000) && child; };
-/** Press the button that goes on in Setup's window, if it can be pressed. By a message to the window, never by a key: another window can have the keyboard. */
-const goOn = () => ps(`if (!('BK.Setup' -as [type])) { Add-Type -Namespace BK -Name Setup -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr a, string c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h); [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);' }; $w = [BK.Setup]::FindWindowW('TWizardForm', 'Setup - ${NAME}'); $b = [BK.Setup]::FindWindowExW($w, [IntPtr]::Zero, 'TNewButton', '&Next >'); if ($w -ne [IntPtr]::Zero -and $b -ne [IntPtr]::Zero -and [BK.Setup]::IsWindowVisible($b) -and [BK.Setup]::IsWindowEnabled($b) -and [BK.Setup]::PostMessageW($w, 0x111, [IntPtr]::Zero, $b)) { 'pressed' }`).then(said => said === 'pressed');
+const USER32 = [
+  'IntPtr FindWindowW(string c, string t)', 'IntPtr FindWindowExW(IntPtr p, IntPtr a, string c, string t)', 'int GetWindowTextW(IntPtr h, System.Text.StringBuilder t, int n)',
+  'bool IsWindowVisible(IntPtr h)', 'bool IsWindowEnabled(IntPtr h)', 'bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l)',
+].map(f => `[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern ${f};`).join(' ');
+/** Press Next in Setup's window, once it can be pressed. By a message to the window, never by a key: another one can have the keyboard. */
+const pressNext = async () => await ps(`if (!('BK.Setup' -as [type])) { Add-Type -Namespace BK -Name Setup -MemberDefinition '${USER32}' }; ` +
+  `$w = [BK.Setup]::FindWindowW('TWizardForm', 'Setup - ${NAME}'); $b = [IntPtr]::Zero; ` +
+  `while ($w -ne [IntPtr]::Zero -and ($b = [BK.Setup]::FindWindowExW($w, $b, 'TNewButton', [NullString]::Value)) -ne [IntPtr]::Zero) { ` +
+  `$t = New-Object Text.StringBuilder 100; [void][BK.Setup]::GetWindowTextW($b, $t, 100); ` +
+  `if ($t.ToString() -match '^&?Next' -and [BK.Setup]::IsWindowVisible($b) -and [BK.Setup]::IsWindowEnabled($b)) { if ([BK.Setup]::PostMessageW($w, 0x111, [IntPtr]::Zero, $b)) { 'pressed' }; break } }`) === 'pressed';
 async function installer() {
   await offline();
   const arch = process.argv[3], migrate = process.argv.includes('--from-x64');
@@ -100,11 +108,11 @@ async function installer() {
   const byHand = async (exe, name) => {
     const file = join(OUT, name + '.log'), said = () => readFileSync(file, 'utf8');
     const child = spawn(exe, [`/LOG=${file}`], { stdio: 'ignore' });
-    ok(await until(goOn, 60000), 'Setup opens its window');
+    ok(await until(pressNext, 60000), 'Setup opens its window');
     ok(await until(() => /RestartManager found an application/.test(said()), 60000) && running() && !/Closing the installed game/.test(said()),
       'Setup asks before it closes the game');
     await sleep(1000); await picture(name + '-asks');
-    ok(await until(goOn, 30000), 'the player lets Setup close it');
+    ok(await until(pressNext, 30000), 'the player lets Setup close it');
     await until(() => child.exitCode !== null, 180000);
     if (child.exitCode === null) { await picture(name + '-stuck'); child.kill(); }
     ok(await until(running, 30000), 'Setup starts the new game');

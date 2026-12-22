@@ -119,7 +119,7 @@ export function tvGuide(guides) {
         row('Together? Have friends scan the <b>QR code</b> with their phones.','Up to four karts fit on a TV, tablet, or computer. If you play on a phone, everyone races on their own screen.',cue('qr')),
         row('Apart? Send the <b>race link</b> or the four-letter code.','Friends can open the link, or enter the code in <b>Join a race</b>. Up to eight can race. Everyone needs internet.'),
         row('Wrong screen? Open <b>Players → Change screen</b>.',answer('tv-friends','Sharing a TV ↗')))],
-    ['pads','Gamepads','Local',
+    ['pads','Gamepads','Split screen',
       steps(row('Connect each gamepad to the <b>device running the game</b>.','Plug it in, or put it in pairing mode and choose it in the device’s <b>Bluetooth</b> settings.',cue('pad')),
         launchHost(),addPlayers,row('Press the <b>accelerate</b> button on each extra gamepad.','Missing a driver? Choose <b>Add a player here</b> and pick their gamepad. Up to four can play.'))]
   ];

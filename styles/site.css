@@ -101,3 +101,19 @@ body > footer.links[data-language-picker] { flex-wrap:wrap; row-gap:8px; }
 .foot a { padding: 12px 4px; text-decoration: underline; text-underline-offset: .2em; }
 .foot p { opacity: .8; margin: 4px 0 0; text-wrap: balance; }
 @media (hover: hover) { .foot a:hover { color: var(--gold); } }
+
+/* OS labels stay selectable, even when the illustration isn't available.
+   Keep the reader's sentence together and the English menu order LTR. */
+.guide-en {
+  display: flex; align-items: baseline; gap: .52em; margin-block-start: .25em;
+  color: var(--muted); font: 550 max(15px,.94em)/1.32 var(--body);
+  text-align: start; overflow-wrap: anywhere; text-wrap: pretty; unicode-bidi: isolate;
+}
+.guide-en > :first-child {
+  flex: none; color: var(--sky); font-weight: 700; font-size: .83em;
+  letter-spacing: .03em; white-space: nowrap;
+}
+.guide-en > :last-child { min-width: 0; }
+:root[dir=rtl] .guide-en { justify-content: flex-end; }
+.sheet .guide-en { color: #334776; }
+.sheet .guide-en > :first-child { color: #12518a; }

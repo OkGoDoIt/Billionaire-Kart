@@ -1,6 +1,6 @@
 # Billionaire Kart localization
 
-Working branch `codex/internationalization` starts at `f989ad90` in worktree 9797. Track integration and release in [#668](https://github.com/OkGoDoIt/Billionaire-Kart/issues/668). Roger owns official store submission and the approved privacy policy. No policy edits or translated publication of legal text without his specific review. Admin and analytics stay English.
+Track integration and release in [#668](https://github.com/OkGoDoIt/Billionaire-Kart/issues/668). Roger owns official store submission and the approved privacy policy. No policy edits or translated publication of legal text without his specific review. Admin and analytics stay English.
 
 ## Resume here
 
@@ -13,10 +13,17 @@ Working branch `codex/internationalization` starts at `f989ad90` in worktree 979
 - [x] Author all 18 catalogs and check for omitted messages. Review translations in context, including shared terms, jokes, counts, and button lengths. Automated coverage cannot establish fluency.
 - [x] Test mixed languages and editions online, old builds, controller pairing, offline relaunch, failed and corrupt downloads, language reset, and unit overrides. Run the same races and compare solid scenery without expanding the compatibility exceptions.
 - [x] Integrate the latest guide, controller, footer, track, and distribution changes. Re-extract and verify. Share before and after phone, tablet, and desktop previews.
-- [ ] Complete the release checks, open the PR, and verify the actual deployment. Record live build IDs and links on [#668](https://github.com/OkGoDoIt/Billionaire-Kart/issues/668). Only Roger submits official store releases.
+- [x] Verify the initial localization deployment in [#670](https://github.com/OkGoDoIt/Billionaire-Kart/pull/670) and follow-up in [#671](https://github.com/OkGoDoIt/Billionaire-Kart/pull/671). Record subsequent live build IDs and links on [#668](https://github.com/OkGoDoIt/Billionaire-Kart/issues/668). Only Roger submits official store releases.
 - [ ] Follow up with second readers for all languages, per-device testing, and any remaining footage and dynamic sign checks on hardware. Track wording questions under the relevant locale and key. Never use an English fallback as evidence of translation.
 
-### Release candidate 2992, 21 December 2026
+### Bilingual instructions and build 3008
+
+- [System labels](public.md#when-the-system-language-differs) pair the localized instructions with the English controls for a device running in English. Check installation, camera permissions, casting, and mirroring in both the browser and the app.
+- The Android Direct download and [TestFlight notes](../../apps/apple/AppStore/TestFlight/3008.json) target `e668b693`. The race remains `1748d7615d4410`. The Android upgrade test starts offline with 2992 in Vietnamese, installs 3008, opens a temporary Spanish deep link, then returns to Vietnamese on a normal launch. Existing pinned shortcuts can keep the label stored by the launcher.
+- The first public iOS and macOS TestFlight builds with translations were 2992. Verify the replacement in both the internal group and the existing public group. Upload and public availability are separate checks. See [#668](https://github.com/OkGoDoIt/Billionaire-Kart/issues/668) for the current distribution status.
+- Installed web games from before localization can still have the old service worker. The upgrade in 3003 was tested with a real browser profile from `35e880d0`, then separate offline launches with automatic Vietnamese and a saved Spanish choice.
+
+### Original release candidate 2992, 21 December 2026
 
 - Use commit `59cf0794` for Android Direct and TestFlight build 2992. The web and Store race ID is `1748d7615d4410`. The registration in `apps/store-versions.json` keeps this exact build available for later deploys. Preserve its ancestry when merging. TestFlight requires this to be on main, deployed, and in the server’s kept list. An entry in this file is not an upload. On reviewed main use `node apps/apple/scripts/testflight.mjs --commit 59cf0794` to pick up the matching [localized notes](../../apps/apple/AppStore/TestFlight/2992.json).
 - Build 2992 supersedes the unpublished 2985. The shortcut takes remote focus without exposing a native menu command. Both desktop menu lockouts and remote navigation now pass. The launch preference now travels with the player during a multiplayer version move. The menu change leaves the race revision unchanged. The signed Android installer and feed are in `f8e9eae7`. Rebuilding all 29 archived versions and checking 19,080 files after scratch cleanup passed. Older English-only builds still lack the language feature.

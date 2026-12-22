@@ -4,6 +4,15 @@
 <video:video><video:thumbnail_loc>https://billionaire-kart.okgodoit.com/assets/site/hero.webp</video:thumbnail_loc><video:title>Billionaire Kart gameplay</video:title><video:description>Racing across six of the game’s tracks, captured from the game.</video:description><video:content_loc>https://billionaire-kart.okgodoit.com/assets/site/hero.mp4</video:content_loc><video:duration>16</video:duration></video:video></url>
 <url><loc>https://billionaire-kart.okgodoit.com/support/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/support/touch.jpg</image:loc></image:image><image:image><image:loc>https://billionaire-kart.okgodoit.com/support/menu.jpg</image:loc></image:image><image:image><image:loc>https://billionaire-kart.okgodoit.com/support/players.jpg</image:loc></image:image><image:image><image:loc>https://billionaire-kart.okgodoit.com/support/controller.jpg</image:loc></image:image></url>
 <url><loc>https://billionaire-kart.okgodoit.com/privacy/</loc></url>
+<!-- guides -->
+<url><loc>https://billionaire-kart.okgodoit.com/download/mac/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/assets/site/og-mac.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/download/windows/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/assets/site/og-windows.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/download/ios/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/assets/site/og-ios.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/download/android/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/assets/site/og-android.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/download/linux/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/assets/site/og-linux.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/download/steam/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/assets/site/og-steam.jpg</image:loc></image:image></url>
+<url><loc>https://billionaire-kart.okgodoit.com/download/tv/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/assets/site/og-tv.jpg</image:loc></image:image></url>
+<!-- end guides -->
 <url><loc>https://billionaire-kart.okgodoit.com/tracks/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/tracks/poster.jpg</image:loc></image:image></url>
 <url><loc>https://billionaire-kart.okgodoit.com/tracks/kartbench/</loc></url>
 <url><loc>https://billionaire-kart.okgodoit.com/quiz/</loc><image:image><image:loc>https://billionaire-kart.okgodoit.com/quiz/poster.jpg</image:loc></image:image></url>

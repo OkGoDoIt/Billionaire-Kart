@@ -26,7 +26,7 @@ h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); pa
 .actions .btn { flex-direction: row; white-space: nowrap; padding: 13px 14px 10px; min-height: 61px;
   font-size: clamp(20px, 1.55vw, 24px); cursor: pointer; }
 #guide:not([open]) { display: none; }
-#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; max-width: 675px;
+#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px;
   margin: 24px auto 0; scroll-margin: 16px; padding: 0 20px; line-height: 1.42; }
 summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; gap: 12px;
   min-height: 54px; text-wrap: balance; padding-top: 4px; font: 400 23px/1.15 var(--display); }
@@ -107,20 +107,8 @@ header :focus-visible,.actions .btn:focus-visible,#motion:focus-visible{outline:
 #motion[hidden]{display:none}
 
 /* Offer one download and keep the other files directly accessible. */
-.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:466px;container-type:inline-size;gap:10px}
-.actions [data-open][hidden]{display:none}
-.actions #play:nth-last-child(3),.actions #play:only-child,.actions #play:has(+ [hidden]){grid-column:1/-1}
-.actions .btn{padding-inline:5px;font-size:clamp(13px,4.6cqw,21px)}
-.actions #play:nth-last-child(3){font-size:clamp(18px,5.4cqw,25px)}
 .actions [data-open]:after{content:'';width:9px;height:9px;margin-left:9px;border-right:3px solid;border-bottom:3px solid;transform:rotate(45deg) translateY(-3px);display:inline-block}
 .actions [data-open][aria-expanded=true]:after{transform:rotate(225deg) translate(-1px,-2px)}
-@media(max-width:820px),(max-width:1024px) and (orientation:portrait){.actions{margin-inline:auto}}
-@media(max-width:420px){.actions{column-gap:6px}}
-@container (max-width:375px){
-  .actions .btn:after{width:7px;height:7px;margin-left:6px;border-width:2px}
-  .actions button.btn{padding-inline:2px;letter-spacing:0;font-size:clamp(13px,4.35cqw,16px)}
-}
-@container (max-width:280px){.actions button.btn{grid-column:1/-1;font-size:16px}}
 #win-files{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:10px;margin:4px 0 10px}
 #win-pc .download{margin:0;font-size:clamp(16px,4.5vw,18px);justify-content:space-between;max-width:100%;line-height:1.24;gap:8px;padding:10px 14px}
 #win-pc .download:after{content:"↓";font-size:24px;line-height:1}

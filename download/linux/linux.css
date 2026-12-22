@@ -88,7 +88,7 @@ header{padding:14px 0}.logo{--ls:4.5px}.stage .body{text-align:center}.actions{j
 #motion.held i{width:0;height:0;border:0;border-left:15px solid var(--ink);border-block:9px solid transparent;margin-left:4px}
 @media(prefers-reduced-motion:reduce){.visual video,.visual video.playing.opening{transition:none}}
 details#guide:not([open]){display:none}
-#guide{max-width:650px;scroll-margin:16px;padding:0 20px}
+#guide{scroll-margin:16px;padding:0 20px}
 #guide summary{font-family:var(--display);font-size:23px;font-weight:400;color:var(--paper);padding-top:4px}
 #guide summary:after{font:600 26px var(--body)}
 #guide li{align-items:flex-start;gap:12px;margin:0;padding:14px 0}
@@ -109,7 +109,7 @@ details#guide:not([open]){display:none}
  #guide{padding:0 14px}
 }
 #primary[hidden],#guide[hidden],#deckSteps [hidden],.nav button[hidden]{display:none}
-#guide{max-width:675px;line-height:1.42;text-align:left;color:var(--paper)}
+#guide{line-height:1.42;text-align:left;color:var(--paper)}
 #guide summary{text-wrap:balance;gap:20px;line-height:1.15}
 #guide a:not(.stepLink){color:var(--mint);text-underline-offset:3px}
 #guide li{margin:0;align-items:baseline}
@@ -212,7 +212,6 @@ header a,header a:hover,header a:active,header .logo{text-decoration:none}
 #guide .stepLink[download]:after,#guide .linuxFiles .stepLink:after{content:"↓"}
 .installGroup[hidden],#options .method[hidden],#previous[hidden],#copy[hidden],#platform[hidden]{display:none}
 #copy[hidden]+.installGroup{margin-top:20px}
-#guide.linuxSteps{max-width:675px}
 #guide .cpuHelp p{margin:0 0 10px}
 #guide .cpuHelp a.stepLink{margin:8px 0 14px}
 #guide .cpuHelp code{white-space:normal;overflow-wrap:anywhere}

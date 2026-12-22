@@ -107,6 +107,23 @@ for (const engine of [chromium, webkit]) {
         else await page.mouse.click(4,100);
         assert(!await page.isVisible('#win-example'));
         assert(await page.isVisible('#win-pc'));
+        if (width===390) {
+          // Put a live button directly behind the backdrop. The tap must only dismiss
+          // the dialog, even when WebKit would otherwise activate the guide toggle.
+          await press(page.locator('.win-shot').first());
+          const { x, y } = await direct.evaluate(button => {
+            const dialog = document.querySelector('#win-example');
+            const target = dialog.getBoundingClientRect().top / 2;
+            const before = button.getBoundingClientRect();
+            window.scrollBy(0, before.top + before.height / 2 - target);
+            const box = button.getBoundingClientRect();
+            return { x:box.left + box.width / 2, y:box.top + box.height / 2 };
+          });
+          assert(y>0 && y<(await page.locator('#win-example').boundingBox()).y);
+          await page.touchscreen.tap(x,y);
+          assert(!await page.isVisible('#win-example'));
+          assert(await page.isVisible('#win-pc'), 'dismissing the example activated the button behind it');
+        }
         await press(page.locator('.win-shot').last());
         await page.keyboard.press('Escape');
         assert(!await page.isVisible('#win-example'));

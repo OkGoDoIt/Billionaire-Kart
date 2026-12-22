@@ -3,9 +3,11 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
+export const ORIGIN = 'https://billionaire-kart.okgodoit.com';
+
 const guides = [
   // The Mac feed is on the main domain. Keep that destination on mirrors too.
-  { id: 'mac', name: 'Mac', sub: 'Apple silicon and Intel', url: 'https://billionaire-kart.okgodoit.com/download/mac/' },
+  { id: 'mac', name: 'Mac', sub: 'Apple silicon and Intel', url: ORIGIN + '/download/mac/' },
   { id: 'windows', name: 'Windows', hint: '64-bit PC', color: '#51c5ff', sub: 'EXE or web app' },
   { id: 'ios', name: 'iPhone and iPad', hint: 'TestFlight or Home Screen', sub: 'TestFlight or Home Screen', action: 'Install on' },
   { id: 'android', name: 'Android', hint: 'Phones and tablets', color: '#5af392', sub: 'Installation options' },
@@ -45,6 +47,48 @@ export function withDownloads(html, root) {
 <div class="platform-grid">${live.map(platformButton).join('\n')}</div>
 </div></details>` : '';
   return html.replace(/<!-- downloads -->[\s\S]*?<!-- end downloads -->/g, `<!-- downloads -->${menu}<!-- end downloads -->`);
+}
+
+const guideUrl = g => g.url || `${ORIGIN}/download/${g.id}/`;
+const guideImage = g => `${ORIGIN}/assets/site/og-${g.id}.jpg`;
+
+// Social crawlers read the static head. Keep the copy in the guide itself.
+export function withGuideShare(html, g) {
+  const title = /<title>([^<]+)<\/title>/.exec(html)?.[1];
+  const description = /<meta name="description" content="([^"]+)">/.exec(html)?.[1];
+  const slot = /<!-- share -->[\s\S]*?<!-- end share -->/;
+  if (!title || !description || !slot.test(html)) throw Error('Missing guide preview fields for ' + g.id);
+  const url = guideUrl(g), image = guideImage(g);
+  const alt = `Billionaire Kart on ${g.name} · Four rivals race across the Golden Gate Bridge.`;
+  return html.replace(slot, () => `<!-- share -->
+<link rel="canonical" href="${url}">
+<meta name="robots" content="max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Billionaire Kart">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${image}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${alt}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${alt}">
+<!-- end share -->`);
+}
+
+// Refresh only the guide entries, leaving all other metadata intact.
+export function withGuideSitemap(xml, live) {
+  const entries = live.map(g => {
+    const url = guideUrl(g);
+    return `<url><loc>${url.replaceAll('&', '&amp;')}</loc><image:image><image:loc>${guideImage(g)}</image:loc></image:image></url>`;
+  });
+  return xml.replace(/<!-- guides -->[\s\S]*?<!-- end guides -->/,
+    () => ['<!-- guides -->', ...entries, '<!-- end guides -->'].join('\n'));
 }
 
 // Only guides with a platform select opt in.

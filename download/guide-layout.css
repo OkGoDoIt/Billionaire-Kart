@@ -1,0 +1,135 @@
+/* The header, stage, and open guide share the same edges. */
+main > #guide, main > #linuxGuide { container: guide / inline-size; width: 100%; }
+.stage > * { min-width: 0; }
+main .stage :is(.visual, .body, .intro) { width: 100%; min-width: 0; }
+.stage h1 { text-wrap: balance; }
+.stage:has(#webApp) #title { font-size: clamp(32px, 10.7vw, 52px); }
+
+@media (max-width: 759px) {
+  main .stage { gap: 18px; }
+}
+@media (min-width: 760px), (min-width: 640px) and (max-height: 480px) {
+  body > header { padding-block: 12px; }
+  main .stage {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap: 5%;
+    margin: clamp(30px, 3vh, 36px) auto 26px; text-align: left;
+  }
+  main .stage .body { text-align: left; }
+  main .stage .visual { order: 2; }
+  .stage .visual::before { height: 30px; top: -30px; background-size: 30px 30px; }
+  .stage h1 { font-size: clamp(36px, 5vw, 68px); }
+  .stage:has(#webApp) #title { font-size: clamp(32px, 4.85vw, 58px); }
+  .stage .pitchline { margin-inline: 0; }
+}
+
+/* Play first. When two guides are offered, both buttons sit directly above the panel. */
+main .intro .actions {
+  container-type: inline-size; display: grid; grid-template-columns: minmax(0,1fr);
+  align-items: stretch; width: 100%; max-width: none; gap: 10px 8px;
+}
+main .intro .actions .btn {
+  width: 100%; min-width: 0; min-height: 55px; padding: 10px 9px 7px;
+  white-space: normal; text-wrap: balance; line-height: 1.08; font-size: clamp(16px, 4cqw, 19px);
+}
+main .intro .actions .btn::after { flex-shrink: 0; margin: 0 3px 0 8px; }
+main .intro .actions .go { grid-column: 1 / -1; font-size: clamp(19px, 5cqw, 23px); }
+main .intro .actions .btn[hidden] { display: none; }
+main .intro .actions:has(.btn:not(.go, [hidden]) ~ .btn:not([hidden])) {
+  grid-template-columns: repeat(2, minmax(0,1fr));
+}
+main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
+@container (max-width: 380px) {
+  main .intro .actions .btn { min-height: 52px; padding-inline: 7px; }
+  main .intro .actions .btn::after { width: 7px; height: 7px; border-width: 2px; margin-left: 5px; }
+}
+
+/* On short screens, keep the controls in reach without scaling down the tap targets. */
+@media (min-width: 640px) and (max-height: 480px) {
+  body > header { padding-block: 6px; }
+  main .stage { margin-block: 8px 20px; }
+  .stage .eyebrow { font-size: 16px; margin-bottom: 4px; }
+  .stage .pitchline { margin-block: 6px 12px; font-size: 16px; }
+  .stage .visual::before { display: none; }
+}
+
+/* Reserve room for the QR code only when a desktop browser displays it. */
+@media (min-width: 920px) {
+  main .stage:has(.mobile-qr) {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr) 164px;
+    grid-template-rows: repeat(4,auto); gap: 0 3%;
+  }
+  .stage .intro:has(.mobile-qr) { display: contents; }
+  .stage:has(.mobile-qr) .visual { grid-column: 2; grid-row: 1 / 5; }
+  .stage:has(.mobile-qr) :is(.eyebrow, h1, .pitchline, .actions) { grid-column: 1; }
+  .stage .intro .mobile-qr {
+    grid-column: 3; grid-row: 1 / 5; flex-direction: column;
+    gap: 8px; text-align: center; margin: 0 auto; font-size: 17px;
+  }
+  .stage:has(.mobile-qr) :is(h1, #title) { font-size: clamp(43px, 4.55vw, 56px); }
+  .stage:has(.mobile-qr) .pitchline { font-size: 19px; margin: 12px 0 18px; }
+}
+
+@container guide (max-width: 315px) {
+  #linuxGuide .stepLink { font-size: 16px; padding-inline: 9px; }
+}
+/* Wider guides use the space beside the step, never a second row of columns.
+   Leave alerts, expanded options, and illustrations in reading order on small screens. */
+@container guide (min-width: 640px) {
+  main #guide ol:has(:is(.disk, .ios-picture:not([hidden]), .shot, .menuShot)),
+  #instructions :is([data-variant=phones], [data-variant=pads], [data-variant=pair]) ol:has(.tv-shot) {
+    position: relative; padding-right: 41%; min-height: 270px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  main #guide ol:has(.invitation) { min-height: 320px; }
+  main #guide ol :is(.disk, .ios-picture, .shot, .menuShot),
+  #instructions :is([data-variant=phones], [data-variant=pads], [data-variant=pair]) ol:has(.tv-shot) .tv-shot {
+    position: absolute; right: 19%; top: 50%; transform: translate(50%,-50%); margin: 0; width: 38%;
+  }
+  main #guide ol :is(.shot, .menuShot, .game-install) { max-width: 364px; }
+  #guide #instructions .tv-shot { max-width: 264px; }
+  #guide #instructions ol:has(.tv-shot) { min-height: 300px; }
+  #guide #instructions li { padding: 9px 0; }
+  #guide #instructions li:has(.tvLaunch, .tvPlatforms) { align-items: flex-start; }
+  #guide #instructions .tvLine:has(.tvLaunch, .tvPlatforms) { padding-top: 3px; }
+  /* With a screenshot alongside, wrap the choices inside one step, never the steps. */
+  #instructions ol:has(.tv-shot) .tvLine > div:has(.tvPlatforms) { width: 100%; }
+  @container guide (max-width: 1020px) {
+    #instructions ol:has(.tv-shot) .tvPlatforms {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      & > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    }
+  }
+  #guide #instructions .tvLaunch { display: inline-flex; margin: 0 0 0 12px; vertical-align: middle; }
+  #guide #instructions ol:has(.tv-shot) .tvLaunch { display: flex; margin: 8px 0 4px; }
+  #guide #instructions .tvLine small:has(> a:only-child) { display: inline; margin-left: .5em; }
+
+  #installer .pick { grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
+  #installer .install-pair, #sourceStep:not([hidden]):has(> [data-mode=settings]:not([hidden])) {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 4%;
+  }
+  #installer .install-pair:first-child { align-items: center; }
+  #installer .install-pair:first-child > div + div { width: min(100%,385px); justify-self: center; }
+  #sourceStep > :is(p, button) { grid-column: 1 / -1; justify-self: start; }
+  #win-guide li, #guide #webapp li { padding-block: 10px; }
+  #win-pc li:first-child > div { display: grid; grid-template-columns: auto 1fr; gap: 5%; align-items: center; }
+  #win-pc #win-alternatives { margin: 0; }
+  #win-pc #win-files { display: flex; flex-wrap: wrap; }
+  #win-pc #win-files a { flex: 1 1 235px; }
+  #webapp ol { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3%; }
+  #webapp li + li { border-top: 0; }
+}
+
+/* A short sequence runs horizontally only when every step fits in a single row.
+   Illustrations stay with the list. Longer, branching guides always read top to bottom. */
+@container guide (min-width: 920px) {
+  main :is(#linuxGuide > ol, #guide .macApple, .linuxSteps #instructions > ol:not(:has(.menuShot)),
+      #guide #webAppSteps > ol:not(:has(.game-install:not([hidden]))), #win-guide [data-method=web] > ol):not(:has(> li:nth-child(5))) {
+    display: grid; grid-auto-columns: minmax(0,1fr); grid-auto-flow: column; margin: 12px 0 16px;
+    & > li { display: block; min-width: 0; border-top: 0; line-height: 1.4; padding: 0 18px; }
+    & > li:first-child { padding-left: 0; }
+    & > li:last-child { padding-right: 0; }
+    & > li + li { border-left: 1px solid var(--rim); }
+    & > li::before { display: block; width: 30px; margin-bottom: 6px; }
+    & .stepLink { font-size: 17px; padding-inline: 9px; }
+  }
+}

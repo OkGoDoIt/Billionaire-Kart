@@ -8,7 +8,7 @@ import { siteFooter } from './site-footer.mjs';
 import { glob, readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withDownloads } from './home-downloads.mjs';
+import { ORIGIN, availableGuides, withDownloads, withGuideShare, withGuideSitemap } from './home-downloads.mjs';
 import { courses } from './course-data.mjs';
 import { driverRaceUrl, results as licenses } from './quiz-copy.mjs';
 import { trackCopy } from './track-copy.mjs';
@@ -18,7 +18,7 @@ import { CUPS } from '../src/content/cups.js';
 import { ITEMS } from '../src/race/items.js';
 import { portraitClips } from '../src/ui/portrait-clips.js';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ORIGIN = 'https://billionaire-kart.okgodoit.com';
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 /** A cut-out's size, from its file (they are all the extended kind of WebP, which says so near the start). */
@@ -286,18 +286,19 @@ ${siteFooter}
 
 /* A page for each thing worth finding. The per-track pages (t/) send people on into a race, and shared results come
    and go, so neither belongs here. */
-const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+const sitemap = withGuideSitemap(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
 <url><loc>${ORIGIN}/</loc><image:image><image:loc>${ORIGIN}/assets/site/og.jpg</image:loc></image:image>${['items', 'split', 'phone', ...TRACKS.map(t => 'track-' + t.id)].map(n => `<image:image><image:loc>${ORIGIN}/assets/site/${n}.webp</image:loc></image:image>`).join('')}
 <video:video><video:thumbnail_loc>${ORIGIN}/assets/site/hero.webp</video:thumbnail_loc><video:title>Billionaire Kart gameplay</video:title><video:description>Racing across six of the game’s tracks, captured from the game.</video:description><video:content_loc>${ORIGIN}/assets/site/hero.mp4</video:content_loc><video:duration>16</video:duration></video:video></url>
 <url><loc>${ORIGIN}/support/</loc>${['touch', 'menu', 'players', 'controller'].map(n => `<image:image><image:loc>${ORIGIN}/support/${n}.jpg</image:loc></image:image>`).join('')}</url>
 <url><loc>${ORIGIN}/privacy/</loc></url>
+<!-- guides --><!-- end guides -->
 <url><loc>${ORIGIN}/tracks/</loc><image:image><image:loc>${ORIGIN}/tracks/poster.jpg</image:loc></image:image></url>
 <url><loc>${ORIGIN}/tracks/kartbench/</loc></url>
 <url><loc>${ORIGIN}/quiz/</loc><image:image><image:loc>${ORIGIN}/quiz/poster.jpg</image:loc></image:image></url>
 ${TRACKS.map(t => `<url><loc>${ORIGIN}/tracks/${t.id}/</loc><image:image><image:loc>${ORIGIN}/tracks/${t.id}/poster.jpg</image:loc></image:image></url>`).join('\n')}
 </urlset>
-`;
+`, availableGuides(ROOT));
 
 const guide = `# Billionaire Kart
 
@@ -346,8 +347,14 @@ const pages = [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', sitemap
 if (process.argv.includes('--check') && !(await readFile(join(ROOT, 'privacy/index.html'), 'utf8')).includes(siteFooter)) {
   throw Error('Privacy footer differs. Ask Roger before changing privacy/index.html.');
 }
+const byPath = new Map(availableGuides(ROOT).map(g => [join('download', g.id, 'index.html'), g]));
 for await (const file of glob(['support/index.html', 'tracks/kartbench/index.html', 'download/*/index.html'], { cwd: ROOT })) {
-  const html = await readFile(join(ROOT, file), 'utf8');
+  let html = await readFile(join(ROOT, file), 'utf8');
+  const platform = byPath.get(file);
+  if (platform) {
+    await access(join(ROOT, 'assets/site', `og-${platform.id}.jpg`));
+    html = withGuideShare(html, platform);
+  }
   if (!html.includes('<footer class="foot">')) throw Error('Missing site footer in ' + file);
   pages.push([file, html.replace(/<footer class="foot">[\s\S]*?<\/footer>/, siteFooter)]);
 }

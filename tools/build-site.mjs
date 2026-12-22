@@ -37,7 +37,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, dirname, basename, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { availableGuides, withDownloads, withGuidePicker, withMobileQr } from './home-downloads.mjs';
+import { availableGuides, withDownloads, withGuidePicker, withGuideSitemap, withMobileQr } from './home-downloads.mjs';
 import { raceFingerprint } from '../src/core/version.js';
 
 const { transform } = await import('esbuild').catch(() => { console.error('build-site: esbuild is not installed. Run npm ci first.'); process.exit(1); });
@@ -157,6 +157,8 @@ async function assemble(edition) {
     const home = join(OUT, 'home.html');
     await writeFile(home, withDownloads(await readFile(home, 'utf8'), OUT));
     const live = availableGuides(OUT);
+    const sitemap = join(OUT, 'sitemap.xml');
+    await writeFile(sitemap, withGuideSitemap(await readFile(sitemap, 'utf8'), live));
     for (const { id } of live) {
       const page = join(OUT, 'download', id, 'index.html');
       if (!existsSync(page)) continue;

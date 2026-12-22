@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "गेम यहाँ वापस लाएँ। टीवी अभी भी आपकी स्क्रीन दिखा सकता है।",
+  "Cast": "कास्ट करें",
+  "Cast entire screen": "पूरी स्क्रीन को कास्ट करें",
+  "Cast my screen": "मेरी स्क्रीन कास्ट करें",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "अपना टीवी चुनें। पूछा जाए तो “{entire}” चुनें। टीवी पर अनुमति देनी पड़ सकती है।",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "अगर {device} पूछे कि क्या दिखाना है, तो “{share}” चुनें।",
+  "Mirror": "डिसप्ले मिरर करें",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "टीवी नहीं दिख रहा? उसे चालू करें और वाई-फ़ाई जाँचें। Google TV या Chromecast के लिए {home} खोलें, अपने टीवी को दबाकर रखें और “{castScreen}” चुनें।",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "“{cast}” बटन नहीं दिख रहा? आपके {device} में इसका नाम स्क्रीन कास्टिंग, मिररिंग या प्रोजेक्शन हो सकता है। इसे {settings} में खोजें।",
+  "Put your {device} and TV on the {wifi}.": "अपने {device} और टीवी को {wifi} से जोड़ें।",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "गेम में वापस आएँ। गेम टीवी पर जाते ही आपका {device} कंट्रोलर बन जाएगा। दोनों स्क्रीन पर एक ही तस्वीर दिखे तो पहले की तरह खेलें।",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "स्क्रीन के ऊपर से नीचे स्वाइप करें और “{cast}” पर टैप करें। Samsung Galaxy में “{smart}” पर टैप करें।",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "डिस्कनेक्ट करने के लिए “{cast}” या “{smart}” पर फिर से टैप करें या केबल निकालें।",
+  "Wireless": "वायरलेस",
+  "Settings on Android": "सेटिंग"
+}

@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "Đưa game về máy. TV vẫn có thể hiển thị màn hình của bạn.",
+  "Cast": "Truyền",
+  "Cast entire screen": "Truyền toàn bộ màn hình",
+  "Cast my screen": "Truyền màn hình của tôi",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "Chọn TV, rồi chọn {entire} nếu được hỏi. TV có thể yêu cầu bạn cho phép kết nối.",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "Nếu {device} hỏi muốn hiển thị gì, chọn {share}.",
+  "Mirror": "Phản chiếu",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "Không thấy TV? Đánh thức TV rồi kiểm tra Wi-Fi. Với Google TV hoặc Chromecast, mở {home}, nhấn giữ TV của bạn rồi chọn {castScreen}.",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "Không có nút {cast}? Trên {device} của bạn, nút này có thể mang tên truyền màn hình, phản chiếu hoặc chiếu màn hình. Hãy tìm trong {settings}.",
+  "Put your {device} and TV on the {wifi}.": "Kết nối {device} và TV vào {wifi}.",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "Quay lại game. Khi game chuyển sang TV, {device} của bạn trở thành tay cầm. Nếu hai màn hình giống nhau, cứ chơi như thường.",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "Vuốt xuống từ cạnh trên màn hình rồi chạm {cast}. Trên Samsung Galaxy, chạm {smart}.",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "Để ngắt kết nối, chạm lại vào {cast} hoặc {smart}, hoặc rút cáp.",
+  "Wireless": "Không dây",
+  "Settings on Android": "Cài đặt"
+}

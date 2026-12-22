@@ -5980,6 +5980,9 @@
   "Settings": [
     "src/ui/play-on-tv.js"
   ],
+  "Settings on Android": [
+    "src/ui/play-on-tv.js"
+  ],
   "Seven drifts. Maps said go straight.": [
     "src/content/finish-lines.js"
   ],

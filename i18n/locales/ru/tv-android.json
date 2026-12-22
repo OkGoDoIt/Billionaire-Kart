@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "Верните игру сюда. Телевизор может продолжить показывать ваш экран.",
+  "Cast": "Трансляция",
+  "Cast entire screen": "Весь экран",
+  "Cast my screen": "Транслировать экран",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "Выберите телевизор. Если появится выбор, нажмите «{entire}». Возможно, на телевизоре нужно будет разрешить подключение.",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "Если {device} спросит, что показывать, выберите «{share}».",
+  "Mirror": "Дублировать",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "Нет телевизора в списке? Включите его и проверьте Wi-Fi. Для Google TV или Chromecast откройте {home}, нажмите и удерживайте плитку телевизора, затем выберите «{castScreen}».",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "Нет кнопки «{cast}»? Возможно, ваш {device} называет это трансляцией экрана, дублированием или проекцией. Попробуйте поиск в разделе «{settings}».",
+  "Put your {device} and TV on the {wifi}.": "Подключите {device} и телевизор к {wifi}.",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "Вернитесь в игру. Когда она перейдёт на телевизор, ваш {device} станет контроллером. Если на обоих экранах одно и то же, играйте как обычно.",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "Смахните вниз от верхнего края экрана и нажмите «{cast}». На Samsung Galaxy нажмите «{smart}».",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "Чтобы отключиться, снова нажмите «{cast}» или «{smart}» либо отсоедините кабель.",
+  "Wireless": "Без кабеля",
+  "Settings on Android": "Настройки"
+}

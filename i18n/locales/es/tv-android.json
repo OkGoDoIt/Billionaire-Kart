@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "Vuelve a jugar aquí. Puede que la tele siga mostrando tu pantalla.",
+  "Cast": "Enviar o Transmitir",
+  "Cast entire screen": "toda la pantalla",
+  "Cast my screen": "Enviar o Transmitir mi pantalla",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "Elige tu televisor. Si te pregunta qué mostrar, elige {entire}. Puede que tengas que permitir la conexión en la tele.",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "Si tu {device} te pregunta qué mostrar, elige {share}.",
+  "Mirror": "Duplicar o Proyectar",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "¿No ves tu televisor? Enciéndelo y revisa la wifi. Con Google TV o Chromecast, abre {home}, mantén pulsado el icono de tu televisor y elige {castScreen}.",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "¿No ves {cast}? En tu {device} puede llamarse transmisión, duplicación o proyección de pantalla. Búscalo en {settings}.",
+  "Put your {device} and TV on the {wifi}.": "Conecta tu {device} y el televisor a la {wifi}.",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "Vuelve al juego. Cuando pase a la tele, tu {device} se convertirá en el mando. Si ambas pantallas muestran lo mismo, juega como siempre.",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "Desliza hacia abajo desde la parte superior de la pantalla y toca {cast}. En un Samsung Galaxy, toca {smart}.",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "Para desconectarte, toca otra vez {cast} ({smart} en un Samsung) o desenchufa el cable.",
+  "Wireless": "Sin cables",
+  "Settings on Android": "Ajustes o Configuración"
+}

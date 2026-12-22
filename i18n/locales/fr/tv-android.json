@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "Ramène le jeu ici. La télé peut continuer à afficher ton écran.",
+  "Cast": "Caster",
+  "Cast entire screen": "Caster tout l’écran",
+  "Cast my screen": "Caster mon écran",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "Choisis ta télé, puis {entire} si l’option s’affiche. Il faudra peut-être autoriser la connexion sur la télé.",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "Côté {device}, si on te demande quoi afficher, choisis {share}.",
+  "Mirror": "Dupliquer",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "Ta télé n’apparaît pas ? Réveille-la et vérifie le Wi-Fi. Pour Google TV ou Chromecast, ouvre {home}, maintiens le doigt sur la vignette de ta télé et choisis {castScreen}.",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "Pas de bouton {cast} ? Selon ton modèle de {device}, il peut s’appeler diffusion, duplication ou projection d’écran. Cherche-le dans {settings}.",
+  "Put your {device} and TV on the {wifi}.": "Connecte {device} et télé au {wifi}.",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "Reviens au jeu. Quand il passe sur la télé, ton appareil ({device}) devient la manette. Si les deux écrans affichent la même image, joue comme d’habitude.",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "Balaie vers le bas depuis le haut de l’écran et touche {cast}. Sur un Samsung Galaxy, touche {smart}.",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "Pour déconnecter, touche à nouveau {cast} ou {smart}, ou débranche le câble.",
+  "Wireless": "Sans fil",
+  "Settings on Android": "Paramètres"
+}

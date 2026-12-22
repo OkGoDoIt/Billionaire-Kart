@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "게임을 이 기기로 가져옵니다. TV에는 화면이 계속 보일 수 있어요.",
+  "Cast": "Cast",
+  "Cast entire screen": "전체 화면 전송",
+  "Cast my screen": "화면 전송",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "TV를 고르고, 선택지가 뜨면 ‘{entire}’ 항목을 선택하세요. TV에서 연결을 허용해야 할 수도 있어요.",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "{device}에서 무엇을 표시할지 물으면 ‘{share}’ 항목을 선택하세요.",
+  "Mirror": "미러링",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "TV가 목록에 없나요? TV를 깨우고 Wi-Fi를 확인하세요. Google TV나 Chromecast라면 {home} 앱을 열고 TV를 길게 누른 다음 ‘{castScreen}’ 항목을 선택하세요.",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "‘{cast}’ 버튼이 없나요? {device}에 따라 화면 전송, 미러링, 프로젝션 등으로 표시될 수 있어요. {settings} 메뉴에서 검색해 보세요.",
+  "Put your {device} and TV on the {wifi}.": "{device} 및 TV를 {wifi}에 연결하세요.",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "게임으로 돌아가세요. 게임이 TV로 이동하면 {device} 화면이 컨트롤러로 바뀝니다. 두 화면이 똑같으면 평소처럼 플레이하세요.",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "화면 위에서 아래로 쓸어내려 ‘{cast}’ 항목을 탭하세요. Samsung Galaxy에서는 ‘{smart}’ 항목을 탭하세요.",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "연결을 끊으려면 ‘{cast}’ 또는 ‘{smart}’ 항목을 다시 탭하거나 케이블을 뽑으세요.",
+  "Wireless": "무선",
+  "Settings on Android": "설정"
+}

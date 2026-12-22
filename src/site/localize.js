@@ -21,7 +21,7 @@ export function prepareCopy() {
     // localization. Only the preview has a language, never the recipient.
     for (const tag of document.querySelectorAll('meta[property="og:url"]'))
       tag.content += new URL(tag.content).pathname.startsWith('/t/') ? '?hl=' + locale : locale + '.html';
-    for (const share of document.querySelectorAll('.track-share[data-url]')) share.dataset.url += '?hl=' + locale;
+    for (const share of document.querySelectorAll('.track-share[data-url]')) share.dataset.url += locale + '.html';
     // Read the attribute, not .href. During publication the latter includes
     // a loopback origin which cannot be part of a downloadable URL.
     for (const file of document.querySelectorAll('a[href="poster.jpg"], img[src="poster.jpg"]')) {

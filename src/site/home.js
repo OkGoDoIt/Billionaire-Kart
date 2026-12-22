@@ -264,7 +264,7 @@ async function numbers() {
   }
 }
 
-// Share the public track card, never the visitor’s query string or session.
+// Share the public track guide, never the visitor’s query string or session.
 for (const button of $$('.track-share')) {
   const status = button.previousElementSibling, url = button.dataset.url;
   const record = how => shared(button.closest('.track').querySelector('[data-race]').dataset.race, how);
@@ -272,11 +272,11 @@ for (const button of $$('.track-share')) {
   button.disabled = false;
   button.addEventListener('click', async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: t('Billionaire Kart — {track}', { track: $('h4', button.closest('.track')).textContent }), url }); record('shared'); return; }
+      try { await navigator.share({ title: t(button.dataset.shareTitle), url }); record('shared'); return; }
       catch (error) { if (error.name === 'AbortError') return record('cancelled'); }
     }
     try { await navigator.clipboard.writeText(url); }
-    catch { window.prompt(t('Copy this race link'), url); return record('manual'); }
+    catch { window.prompt(t('Copy this link'), url); return record('manual'); }
     record('copied');
     status.textContent = 'Copied!';
     clearTimeout(timer);

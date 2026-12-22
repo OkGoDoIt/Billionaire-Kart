@@ -306,7 +306,9 @@ export class Kart {
     else this.assistOut = 0;
 
     // ----- steering smoothing
-    const rate = Math.abs(steerIn) > Math.abs(this.steer) && sign(steerIn) === sign(this.steer || steerIn) ? T.steerRise : T.steerFall;
+    const correcting = input.steering === 'classic' && this.steer * steerIn < 0;
+    const rate = correcting ? 2 * T.steerFall :
+      Math.abs(steerIn) > Math.abs(this.steer) && sign(steerIn) === sign(this.steer || steerIn) ? T.steerRise : T.steerFall;
     this.steer = approach(this.steer, steerIn, rate * dt);
 
     // Order matters: turn the kart first, then resolve the (unchanged) world velocity
@@ -334,6 +336,7 @@ export class Kart {
         this.trickArmT = T.trickWindow; this.trickArmDir = null;
       } else {
         this.vy = T.hopV; this.grounded = false; this.airT = 0; this.hopping = true;
+        this.classicHop = input.steering === 'classic';
         this.driftArmed = true; this.emit('hop');
       }
     } else if (driftPressed && !this.hopping && this.offRampT < T.trickWindow + 0.2) {
@@ -374,6 +377,11 @@ export class Kart {
     }
 
     // ----- turning
+    // Classic hops automatically in the middle of a turn. Keep the turn
+    // continuous through that short hop, even if the driver straightens up.
+    // Jumps, clear air beyond an edge, and acceleration keep normal air physics.
+    const airSteering = airborne && !(this.hopping && this.classicHop && this.airT < 0.4 &&
+      this.hit.onRoad && this.hit.surface !== SURFACES.void && !this.hit.ramp);
     let yawRate = 0;
     if (this.drifting) {
       const rel = clamp(this.steer * this.driftDir, -1, 1);
@@ -381,7 +389,7 @@ export class Kart {
     } else {
       const sf = clamp(sp / 7, 0, 1);
       const hs = lerp(1, T.turnHighSpeed, smoothstep(0.45, 1.1, spFrac));
-      yawRate = -this.steer * T.turnRate * this.handling * sf * hs * (vfPrev < -0.5 ? -1 : 1) * (airborne ? 0.3 : 1);
+      yawRate = -this.steer * T.turnRate * this.handling * sf * hs * (vfPrev < -0.5 ? -1 : 1) * (airSteering ? 0.3 : 1);
       if (offroad) yawRate *= 0.9;
     }
     if (stunned) yawRate = 0;
@@ -431,7 +439,7 @@ export class Kart {
     // Off-road surfaces also steal sideways grip, which bleeds speed in every turn; the star
     // gives that back too. Ice keeps its slide: it is a handling hazard, not a slowdown.
     const surfGrip = surf.offroad && this.starT > 0 ? 1 : surf.grip;
-    const grip = stunned ? T.gripSpin : airborne ? T.gripAir : (this.drifting ? T.gripDrift : T.grip) * surfGrip;
+    const grip = stunned ? T.gripSpin : airSteering ? T.gripAir : (this.drifting ? T.gripDrift : T.grip) * surfGrip;
     vl *= Math.exp(-grip * dt);
     this.vx = sy * vf + cy * vl; this.vz = cy * vf - sy * vl;
     // never exceed the allowed speed through the vector sum

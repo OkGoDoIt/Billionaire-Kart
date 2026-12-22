@@ -45,4 +45,26 @@ const elon = RACERS.find(r => r.id === 'elon'), zuck = RACERS.find(r => r.id ===
 assert.ok(timed(2.4, elon).has('rocketStart'));
 assert.ok(!timed(2.4, zuck).has('rocketStart'));
 assert.ok(drive(150, r => ({ throttle: +(r.countdown > 3.2 || r.countdown < 1) })).events.has('rocketStart'), 'release and repress after holding confirm');
+
+// A held Classic turn used to go almost straight through its automatic
+// hop on Singularity Speedway and turn sharply on landing. Measure travel,
+// since the nose keeps turning even while the kart slides.
+for (const cc of [50, 100, 150, 200]) {
+  const race = new Race({ track, cc, entries: [{ racer: zuck, player: 0 }], items: false, coins: false });
+  const k = race.players[0], s = track.sAtCp(1), p = track.pointAt(s, 0, {});
+  k.place(p.x, p.y, p.z, 0, track.indexAtCp(1));
+  k.speed = k.fwd = k.vz = k.baseTop;
+  race.frozen = false;
+  let previous = 0, airborne = 0;
+  for (let n = 0; n < 43; n++) {
+    race.step(dt, [{ steering: 'classic', steer: 1, drift: n >= 17, throttle: 1 }]);
+    const angle = -Math.atan2(k.vx, k.vz);
+    if (!k.grounded) {
+      assert.ok(angle - previous > 0.01, 'steering went dead during a drift hop');
+      airborne++;
+    }
+    previous = angle;
+  }
+  assert.ok(airborne > 6 && k.drifting, 'a sustained turn still hops and catches a drift');
+}
 console.log('pedal-check: ok');

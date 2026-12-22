@@ -25,7 +25,7 @@ const BRAKE_PULL = 26;                  // px the pedal thumb must drop to brake
 const FLICK_UP = 44, FLICK_MS = 260;    // px upward within this long fires the item
 const FLICK_AGAIN = 0.4;                // seconds before the same thumb can flick a second item
 const GAS_GRACE = 0.22;                 // seconds the throttle holds after the thumb lifts, so re-gripping does not stall the kart
-const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
+const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, CLASSIC_HOLD = 0.28, DRIFT_KEEP = 0.12;
 
 /** How far the steering thumb slides to full lock, px. A stylesheet that draws the track (--r) needs the same number. */
 export const thumbTravel = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
@@ -295,31 +295,41 @@ export class TouchControls {
 
     // steering, with the drift folded in: hard over hops into a drift, back to the middle lets it go
     // a steering touch that may still be a tap for the item holds the wheel straight, so the tap does not jerk the kart
-    const w = this.tapWatch, classic = this.handling === 'classic';
+    const w = this.tapWatch;
     const waiting = w && !w.moved && performance.now() - w.at < TAP_MS;
-    const thumb = waiting && this.handling !== 'instant' && (classic || k.item) ? 0 : this.raw;
+    const thumb = waiting && this.handling !== 'instant' && (this.handling === 'classic' || k.item) ? 0 : this.raw;
     const raw = tilt.enabled && Math.abs(tilt.value) > Math.abs(thumb) ? tilt.value : thumb, mag = Math.abs(raw);
     t.steering = raw === thumb ? this.handling : 'tilt';
+    const classic = t.steering === 'classic';
     const manual = t.steering === 'linear';
     const smooth = t.steering === 'smooth' || t.steering === 'fixed';
     if (mag < 0.5) this.needCentre = false;
     if (!this.vd) {
       const hard = manual ? this.pastStop && mag === 1 : mag >= (smooth ? 0.88 : DRIFT_AT);
       const ready = this.handling !== 'grip' && hard && !this.needCentre && t.throttle > 0 && k.grounded && k.hitT <= 0 && !k.finished && race && !race.frozen && k.speed > k.baseTop * 0.52;
-      this.hardT = ready ? this.hardT + dt : 0;
-      if (this.hardT > DRIFT_HOLD) { this.vd = Math.sign(raw); this.vdT = 0; this.lowT = 0; this.hardT = 0; }
+      // A quick correction in the other direction starts a fresh hold.
+      const dir = Math.sign(raw);
+      this.hardT = ready ? (this.hardDir === dir ? this.hardT : 0) + dt : 0;
+      this.hardDir = dir;
+      if (this.hardT > (classic ? CLASSIC_HOLD : DRIFT_HOLD)) { this.vd = dir; this.vdT = this.arcT = this.lowT = 0; this.hardT = 0; }
       t.steer = raw; t.drift = false;
     } else {
       this.vdT += dt;
       const dir = k.drifting ? k.driftDir : this.vd, same = raw * dir;
       this.lowT = same < DRIFT_KEEP ? this.lowT + dt : 0;
       const fizzled = this.vdT > 0.6 && !k.drifting;                 // the sim dropped it (too slow, off the road, hit)
-      if (this.lowT > (smooth || manual ? 0 : 0.07) || this.braking || fizzled) {
+      if (this.lowT > (smooth || manual || classic ? 0 : 0.07) || this.braking || fizzled) {
         this.vd = 0; this.needCentre = fizzled; t.drift = false; t.steer = raw;
       } else {
         t.drift = true;
         // inside a drift the thumb's whole travel on that side runs from a wide arc to a tight one
-        if (smooth) {
+        if (classic && k.drifting) {
+          // Start near the road turn rate. Only a sustained hold tightens
+          // the arc, so correcting just after landing doesn't swing wide.
+          this.arcT += dt;
+          const lock = lerp(0.36, 1, Math.min(1, this.arcT / 0.45));
+          t.steer = dir * lerp(-0.6, lock, clamp((same - DRIFT_KEEP) / (0.92 - DRIFT_KEEP), 0, 1));
+        } else if (smooth) {
           // Full road lock is about 1.3 rad/s. Full drift lock is 2.16.
           // Ease the wheel back during the hop so landing starts at ~1.5,
           // still enough to charge a boost at the full rate (0.4 inward).

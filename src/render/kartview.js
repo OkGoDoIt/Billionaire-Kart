@@ -220,7 +220,20 @@ export class KartView {
     const k = this.kart, rig = this.rig, p = this.prev, fx = this.fx;
     this.t += dt;
     // interpolated transform
-    const x = lerp(p.x, k.x, alpha), y = lerp(p.y, k.y, alpha), z = lerp(p.z, k.z, alpha);
+    let x = lerp(p.x, k.x, alpha), y = lerp(p.y, k.y, alpha), z = lerp(p.z, k.z, alpha);
+    // A missed edge used to reverse straight from free fall to a 9 m/s
+    // lift. Let the visible kart finish dropping as the tow takes up slack.
+    // The race clock, safe position, and time until control returns stay put.
+    if (!k.rescueT) this.falling = !k.grounded && k.hit.surface.id === 'void' && k.vy < 0 && y < k.hit.planeY;
+    if (this.falling) {
+      const lifting = k.rescueT > 0 && k.rescueT < 1.8;
+      y = damp(this.pos.y, y, lifting ? 12 : 5, dt);
+      // Clear the edge before crossing it on the way back.
+      if (lifting) {
+        x = damp(this.pos.x, x, 6, dt);
+        z = damp(this.pos.z, z, 6, dt);
+      }
+    }
     const yaw = p.yaw + wrapAngle(k.yaw - p.yaw) * alpha;
     this.pos.set(x, y, z); this.yaw = yaw;
     rig.root.position.set(x, y, z);

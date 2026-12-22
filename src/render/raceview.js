@@ -422,7 +422,9 @@ export class RaceView {
             }
             break; }
           case 'finalLap': if (cam) this._edge(cam, [1, 0.3, 0.45], 0.55, 1.1); break;
-          case 'rescue': fx.puff(p.x, p.y, p.z, 10, [1, 1, 1], 3, 1.5, 0.8, 0.5); break;
+          case 'rescue':
+            if (!v.falling) fx.puff(p.x, p.y, p.z, 10, [1, 1, 1], 3, 1.5, 0.8, 0.5);
+            break;
           case 'boost': // every boost but a mini-turbo (that one pops on release, above) kicks the camera, harder for stronger boosts
             if (e.data === 'mushroom' || e.data === 'start' || e.data === 'pad') { fx.ring(p.x, p.y + 0.4, p.z, 14, [1, 0.7, 0.2], 10, 0.5, 0.3); cam?.addShake(0.15); }
             if (cam && BOOST_PUNCH[e.data]) cam.punch(BOOST_PUNCH[e.data]);

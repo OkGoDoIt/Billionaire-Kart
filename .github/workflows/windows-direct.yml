@@ -1,0 +1,92 @@
+# The reusable Windows builds workflow stays read-only for Apps and Desktop release.
+name: Windows direct
+on:
+  workflow_run:
+    workflows: [Checks]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full main commit already deployed by ops/deploy.sh
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: ${{ github.event.workflow_run.head_sha || inputs.commit }}
+
+jobs:
+  deployed:
+    name: Confirm the deployed game before publishing
+    if: >-
+      github.repository == 'OkGoDoIt/Billionaire-Kart' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.commit == github.sha) ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.path == '.github/workflows/checks.yml' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event) &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      live: ${{ steps.check.outputs.live }}
+    steps:
+      - id: check
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          live=$(curl --max-time 25 --retry 3 -fsS -H 'Cache-Control: no-cache' "https://billionaire-kart.okgodoit.com/version.txt?windows=$SOURCE_SHA")
+          [[ "$live" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$live" == "$SOURCE_SHA" ]]; then
+            echo "live=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping $SOURCE_SHA because $live is live." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    needs: deployed
+    if: needs.deployed.outputs.live == 'yes'
+    uses: ./.github/workflows/windows-builds.yml
+    with:
+      tag: ''
+      commit: ${{ github.event.workflow_run.head_sha || inputs.commit }}
+
+  publish:
+    name: Publish the three verified Windows downloads
+    needs: [deployed, build]
+    if: needs.deployed.outputs.live == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    concurrency:
+      group: windows-direct-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            src/i18n
+            src/site
+            apps/desktop
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: release-windows-*
+          path: installers
+          merge-multiple: true
+      - name: Check release safeguards
+        run: node --test tools/windows-publish.test.mjs
+      - name: Publish unsigned installers and verify public bytes before offering them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/windows-publish.mjs installers "$SOURCE_SHA" "$GITHUB_RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

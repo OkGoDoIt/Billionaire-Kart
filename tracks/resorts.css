@@ -62,6 +62,13 @@
 .forum-wordmark b { font: 800 clamp(17px,2vw,27px)/.92 var(--swiss); letter-spacing: -.05em; }
 .forum-wordmark span { font-size: 14px; border-left: 1px solid; padding-left: 14px; }
 .forum-opener h1 { font: bold clamp(70px,10.5vw,146px)/.82 var(--swiss); letter-spacing: -.085em; margin-bottom: clamp(60px,9vw,124px); }
+.forum-opener h1:not(:lang(en)) { min-width: 0; text-wrap: balance; line-height: 1; }
+.forum-opener h1:lang(vi) { text-wrap: wrap; }
+.forum-opener h1:lang(ja) { word-break: keep-all; }
+@media (min-width: 681px) {
+  .forum-opener h1:not(:lang(en)) { font-size: min(7.8vw, 105px); }
+  .forum-opener h1:is(:lang(vi), :lang(ja)) { font-size: min(6vw, 80px); }
+}
 .forum-opener h1 span { color: #e53b28; }
 .forum-air { grid-area: 1 / 2 / 3 / 3; }
 .forum-air .flyby { border-radius: 0 0 0 80px; box-shadow: -10px 10px #062452; }

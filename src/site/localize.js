@@ -57,6 +57,17 @@ export function prepareCopy() {
     for (const img of document.querySelectorAll('.sheet details > img[src$=".jpg"]'))
       img.src = '/assets/site/support/' + img.getAttribute('src').replace(/\.jpg$/, '.' + locale + '.jpg');
   }
+  // The English line break and red full stop otherwise split the name
+  // into two translation keys. Let the localized name wrap in its own order.
+  const summit = document.querySelector('.forum-opener h1');
+  if (summit) {
+    const name = t('Davos Circuit'), city = t('Davos');
+    // Give unspaced names a break between words without inserting a space.
+    const parts = !name.includes(' ') && name.startsWith(city)
+      ? [city, document.createElement('wbr'), name.slice(city.length)] : [name];
+    summit.translate = false;
+    summit.replaceChildren(...parts, summit.querySelector('span'));
+  }
   // Charts, maps and the Martian floor plan have fixed SVG coordinates.
   // Retain their English label bounds without shrinking short translations.
   for (const label of document.querySelectorAll('main svg text, main svg tspan')) {

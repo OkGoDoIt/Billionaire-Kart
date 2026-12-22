@@ -91,7 +91,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   if (disconnected) { req.socket.destroy(); return; }
-  if (path === '/neighbor/sw.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end('self.addEventListener("install",e=>e.waitUntil(self.skipWaiting()));'); return; }
+  if (path === '/neighbor/sw.js' || path === '/legacy.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end('self.addEventListener("install",e=>e.waitUntil(self.skipWaiting()));'); return; }
   if (path === '/neighbor/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<title>Sibling app</title>'); return; }
   // The root scope mirrors production, the nested one the previous site.
   const relative = path.startsWith(PREFIX) ? path.slice(PREFIX.length) : path.slice(1);
@@ -312,11 +312,16 @@ try {
   await ctx.close();
 
   disconnected = false;
-  const site = await browser.newContext(), root = await site.newPage();
+  const site = await browser.newContext({ locale: 'vi-VN' }), root = await site.newPage();
   await root.goto(ORIGIN + '/neighbor/');
   await seed(root, ORIGIN + '/');
-  await root.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
-  await root.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + '/sw.js');
+  // A returning player is controlled by an earlier worker that ignores language packs.
+  await root.evaluate(async () => { await navigator.serviceWorker.register('/legacy.js'); await navigator.serviceWorker.ready; });
+  await root.goto(ORIGIN + '/index.html', { waitUntil: 'load' });
+  await root.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + '/sw.js' && navigator.serviceWorker.controller.state === 'activated', null, { timeout: 45000 });
+  check('upgrading a pre-language worker saves the selected pack before closing the game', await root.waitForFunction(
+    async () => !!await caches.match('/i18n/packs/vi.json', { cacheName: 'billionaire-kart:' + location.origin + '/' }),
+    null, { timeout: 8000 }).then(() => true, () => false));
   check('an unstamped site installs without asking for the absent manifest', rootBundleReads === 0);
   await verify(root, ORIGIN + '/');
   disconnected = true; await site.setOffline(true);
@@ -325,6 +330,7 @@ try {
   await root.goto(ORIGIN + '/?app=1', { waitUntil: 'load' });
   check('installed game opens /play offline from the site root and keeps its query', await root.waitForFunction(() =>
     location.pathname === '/play' && location.search === '?app=1' && window.BK?.app?.menus?.screen, null, { timeout: 60000 }).then(() => true, () => false));
+  check('the first offline restart after the worker upgrade keeps Vietnamese', await root.evaluate(() => document.documentElement.lang === 'vi'));
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.close();

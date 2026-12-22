@@ -169,7 +169,10 @@ test('two writers released together cannot both replace the same base', { timeou
     const s = require(d.mod).openWindowsSaves(d.dir, { savedGames: () => d.root, withSaveLock });
     parentPort.postMessage('ready');
     Atomics.wait(d.gate, 0, 0, 10000);
-    parentPort.postMessage(s.set({ key: d.main, value: d.value, base: 10, at: 20 }));
+    const write = () => s.set({ key: d.main, value: d.value, base: 10, at: 20 });
+    const result = write();
+    if (!result.ok && result.error === 'lock') parentPort.once('message', () => parentPort.postMessage(write()));
+    parentPort.postMessage(result);
   `, { eval: true, workerData: { dir, gate, root, main, mod: require.resolve('../windows-save'), value: JSON.stringify(race(8 + i)) } }));
   t.after(() => Promise.all(workers.map(w => w.terminate())));
   await Promise.all(workers.map(w => once(w, 'message')));
@@ -177,8 +180,20 @@ test('two writers released together cannot both replace the same base', { timeou
   Atomics.store(gate, 0, 1);
   Atomics.notify(gate, 0);
   const replies = (await Promise.all(pending)).flat();
-  assert.equal(replies.filter(r => r.ok).length, 1);
-  assert.equal(replies.find(r => !r.ok).conflict.value, open(direct).snapshot()[main].v);
+  assert.equal(replies.filter(r => r.ok).length, 1, JSON.stringify(replies));
+  const i = replies.findIndex(r => !r.ok);
+  let loser = replies[i];
+  // A slow disk can keep the winner inside the lock for the full retry window.
+  // Only a refused lock may retry, once, in that same worker with the old base.
+  if (loser.error === 'lock') {
+    assert.deepEqual(loser, { ok: false, error: 'lock' });
+    const retry = once(workers[i], 'message');
+    workers[i].postMessage('retry');
+    [loser] = await retry;
+  }
+  const winner = JSON.stringify(race(8 + replies.findIndex(r => r.ok)));
+  assert.deepEqual(loser, { ok: false, conflict: { key: main, value: winner, at: 20 } });
+  assert.equal(open(direct).snapshot()[main].v, winner);
   assert.deepEqual(open(direct).snapshot(), open(store).snapshot());
 });
 

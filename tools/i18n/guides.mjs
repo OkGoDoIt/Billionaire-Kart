@@ -48,6 +48,10 @@ try {
           if (process.argv.includes('--quick') && id !== 'wework-memorial') continue;
           await open('/tracks/'+id+'/');
           assert.equal(await page.locator('.mast .btn').getAttribute('data-race'), id);
+          if (id === 'davos' && tag !== 'en') {
+            const name = JSON.parse(await readFile(join(root,'i18n/packs/'+tag+'.site.json')))['Davos Circuit'];
+            assert.equal(await page.locator('.forum-opener h1').textContent(),name+'.',tag+' full track name');
+          }
           if (published) {
             const art=origin+'/tracks/'+id+'/poster.'+tag+'.jpg';
             const thumbnail=page.locator('.poster img');
@@ -109,6 +113,8 @@ try {
           // TV setup button must still lead to readable instructions.
           if (device==='phone') {
             const copy=JSON.parse(await readFile(join(root,'i18n/packs/'+tag+'.site.json'),'utf8'));
+            await reader.goto(origin+'/tracks/davos/'+tag+'.html');
+            assert.equal(await reader.locator('.forum-opener h1').textContent(),copy['Davos Circuit']+'.');
             await reader.goto(origin+'/tracks/singularity-speedway/'+tag+'.html');
             const poster='poster.'+tag+'.jpg';
             assert.equal(await reader.locator('.poster').getAttribute('href'),poster);

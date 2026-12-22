@@ -9,12 +9,13 @@ import { createReadStream } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { architectures, releaseAssets } from '../src/site/windows-downloads.js';
 
-const targets = [
-  ['universal', 'Universal', 'Any 64-bit PC'],
-  ['x64', 'x64', 'Intel or AMD'],
-  ['arm64', 'ARM64', 'Windows on Arm'],
-];
+const labels = {
+  universal: ['Universal', 'Any 64-bit PC'],
+  x64: ['x64', 'Intel or AMD'],
+  arm64: ['ARM64', 'Windows on Arm'],
+};
 
 async function verify(stream, file) {
   const hash = createHash('sha256');
@@ -29,31 +30,33 @@ async function verify(stream, file) {
 
 // These are direct downloads only. Signed updater feeds have separate validation.
 export async function releaseFiles(dir) {
-  const files = [];
-  for (const [arch, label, pc] of targets) {
-    const file = JSON.parse(await readFile(join(dir, 'windows-build-' + arch + '.json'), 'utf8'));
-    const name = 'Billionaire-Kart-Setup' + (arch === 'x64' ? '' : '-' + arch) + '.exe';
-    if (file.arch !== arch || file.name !== name || file.mode !== 'direct' || file.signature !== 'unsigned' ||
-        !Number.isSafeInteger(file.build) || file.build < 1 || !Number.isSafeInteger(file.size) || file.size < 1 ||
-        !/^\d+\.\d+\.\d+$/.test(file.version) || !/^[a-f0-9]{40}$/.test(file.commit) || !/^[a-f0-9]{64}$/.test(file.sha256))
-      throw Error('Unexpected Windows release record for ' + arch);
-    if (files.length && ['version', 'build', 'commit'].some(key => files[0][key] !== file[key])) throw Error('Mixed Windows releases');
-    await verify(createReadStream(join(dir, name)), file);
-    const tag = 'windows-v' + file.version + '-' + file.build + '-' + file.commit.slice(0, 12);
-    const url = 'https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/' + tag + '/' + name;
-    files.push({ ...file, tag, label, pc, url });
+  const records = await Promise.all(architectures.map(async arch =>
+    JSON.parse(await readFile(join(dir, 'windows-build-' + arch + '.json'), 'utf8'))));
+  const { build, version, commit, signature } = records[0];
+  const files = Object.fromEntries(architectures.map((arch, i) => [arch, records[i]]));
+  const assets = releaseAssets({ build, version, commit, signature, files });
+  for (const asset of assets) {
+    const record = files[asset.arch];
+    if (record.mode !== 'direct' || ['version','build','commit','signature','arch','name'].some(key => record[key] !== asset[key]))
+      throw Error('Unexpected Windows release record for ' + asset.arch);
+    await verify(createReadStream(join(dir, asset.name)), asset);
+    [asset.label, asset.pc] = labels[asset.arch];
   }
-  return files;
+  return assets;
 }
 
-export async function linkedPage(source, dir, get = fetch) {
-  const files = await releaseFiles(dir);
+export async function verifyDownloads(files, get = fetch) {
   for (const file of files) {
     const response = await get(file.url, { credentials: 'omit', signal: AbortSignal.timeout(240000) });
     if (response.status !== 200 || !response.body || (response.url && new URL(response.url).protocol !== 'https:'))
       throw Error('Public download unavailable for ' + file.arch);
     await verify(response.body, file);
   }
+}
+
+export async function linkedPage(source, dir, get = fetch) {
+  const files = await releaseFiles(dir);
+  await verifyDownloads(files, get);
   const links = files.map(f =>
     '                <a class="stepLink download" data-arch="' + f.arch + '" href="' + f.url + '" download="' + f.name + '">\n' +
     '                  <span>Download ' + f.label + '<small>' + f.pc + ' <span class="win-size">· ' + Math.ceil(f.size / 1e6) + ' MB</span></small></span>\n' +

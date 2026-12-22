@@ -2105,6 +2105,7 @@
     "src/ui/room-name.js"
   ],
   "Change racer": [
+    "src/pad/screen.js",
     "src/ui/menus.js",
     "src/ui/online.js",
     "src/ui/private-guest.js",
@@ -5055,6 +5056,7 @@
   "Player {number}": [
     "src/game/app.js",
     "src/game/local-names.js",
+    "src/pad/screen.js",
     "src/ui/join.js",
     "src/ui/menus.js"
   ],
@@ -5418,6 +5420,9 @@
   ],
   "Reconnecting": [
     "src/ui/online.js"
+  ],
+  "Reconnecting to {name}’s phone": [
+    "src/pad/screen.js"
   ],
   "Reconnecting…": [
     "src/ui/online.js",

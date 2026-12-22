@@ -94,7 +94,7 @@ function script(code) {
 }
 
 const config = JSON.parse(read('editions/store/edition.json'));
-const files = ['index.html', 'src/main.js', 'src/i18n/dom.js', 'src/i18n/index.js', 'src/i18n/handles.js', ...['ui', 'game', 'content', 'platform', 'race', 'core', 'net', 'tracks'].flatMap(d =>
+const files = ['index.html', 'src/main.js', 'src/pad/screen.js', 'src/i18n/dom.js', 'src/i18n/index.js', 'src/i18n/handles.js', ...['ui', 'game', 'content', 'platform', 'race', 'core', 'net', 'tracks'].flatMap(d =>
   readdirSync('src/' + d).filter(f => f.endsWith('.js') && !/^(?:audio-manifest|faces|bliss-wallpaper|portrait-clips|_)/.test(f)).map(f => 'src/' + d + '/' + f))];
 for (edition of ['regular', 'store']) for (file of files.sort()) {
   if (edition === 'store' && config.remove?.includes(file)) continue;

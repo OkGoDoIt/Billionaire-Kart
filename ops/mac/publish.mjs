@@ -1,9 +1,10 @@
-// Publish only the artifacts and the Mac guide. No repository or Keychain access from the server.
+// Publish the signed archives and feed. The guide ships with the website. No repository or Keychain access from the server.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gameId } from './game.mjs';
 import { checkFeed } from '../../apps/desktop/scripts/check-mac-release.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -13,12 +14,27 @@ const options = ['-oBatchMode=yes', '-oStrictHostKeyChecking=yes', '-oConnectTim
 const remote = (script, ...args) => execFileSync('ssh', [...options, host, 'bash', '-se', '--', ...args],
   { input: 'set -euo pipefail\n' + script, encoding: 'utf8' }).trim();
 const sync = (files, dest) => execFileSync('rsync', ['-rt', '--chmod=D755,F644', '-e', 'ssh ' + options.join(' '), ...files, host + ':' + dest + '/'], { stdio: 'inherit' });
-const get = url => execFileSync('curl', ['-fsS', '--retry', '2', '--max-time', '60', '-H', 'Cache-Control: no-cache', url], {encoding: 'utf8'}).trim();
-export function liveCommit() {
-  const commit = get(site + '/version.txt?mac=' + Date.now());
-  if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('Invalid live revision');
-  return commit;
+const get = url => execFileSync('curl', ['-fsS', '--retry', '2', '--max-time', '60', '-H', 'Cache-Control: no-cache', url], {encoding: 'utf8'});
+export const liveCommit = () => get(site + '/version.txt?mac=' + Date.now()).trim();
+export function liveGame() {
+  const bundle = JSON.parse(get(site + '/bundle.json?mac=' + Date.now()));
+  const tally = get(site + '/src/core/tally.js?mac=' + Date.now());
+  return { source: bundle.sha, game: gameId(bundle, tally) };
 }
+
+export function archiveGame(zip, source) {
+  const read = name => execFileSync('unzip', ['-p', zip, '*/Contents/Resources/game/' + name], { encoding:'utf8' });
+  const bundle = JSON.parse(read('bundle.json'));
+  if (bundle.sha !== source) throw Error('Archive source differs from the release revision');
+  return gameId(bundle, read('src/core/tally.js'));
+}
+
+function matchingRevision(game) {
+  const live = liveGame();
+  if (live.game !== game) throw Error('The deployed game changed during publication');
+  return live.source;
+}
+
 export function releaseBase(build) { return site + '/download/mac-builds/' + build; }
 
 export async function publish(dir, previous, expected) {
@@ -30,13 +46,12 @@ export async function publish(dir, previous, expected) {
   const checked = execFileSync(process.execPath, [join(root, 'tools/with-slot.mjs'), process.execPath,
     join(root, 'apps/desktop/scripts/check-mac-release.mjs'), dir, ...(previous ? [previous] : [])], { encoding: 'utf8' });
   console.log(checked.trim());
-  if (liveCommit() !== expected) throw Error('Website changed before upload');
+  const game = archiveGame(zip, expected);
+  matchingRevision(game);
   const temp = mkdtempSync(join(tmpdir(), 'bk-mac-site-'));
   const stage = server + '/.upload-' + build;
   try {
-    mkdirSync(join(temp, 'download/mac'), {recursive:true});
-    for (const file of ['index.html','mac.css','mac.js','mac-store.js','install.png','testflight-mac.png'])
-      copyFileSync(join(root, 'download/mac', file), join(temp,'download/mac',file));
+    mkdirSync(join(temp, 'download'));
     writeFileSync(join(temp,'source'), expected + '\n');
     writeFileSync(join(temp,'download/mac.json'), JSON.stringify({...data, source:expected},null,2)+'\n');
     const sums = [feed, data.dmg].map(f => f.sha256 + '  ' + basename(f.url)).join('\n') + '\n';
@@ -66,7 +81,7 @@ export async function publish(dir, previous, expected) {
       cd "$1"
       exec 9>.publish.lock
       flock 9
-      test "$(cat ../current/version.txt)" = "$3"
+      test "$(cat ../current/version.txt)" = "$4"
       current=$(readlink live || true)
       if test -n "$current" && test "$(basename "$current")" -gt "$2"; then echo "Refusing a downgrade" >&2; exit 1; fi
       if ! test -d "pages/$2"; then mv -T ".upload-$2/page" "pages/$2"; fi
@@ -74,10 +89,10 @@ export async function publish(dir, previous, expected) {
       ln -sfn "pages/$2" .next
       mv -Tf .next live
       rm -rf -- ".upload-$2"
-    `, server, String(build), expected);
+    `, server, String(build), expected, matchingRevision(game));
     const actual = JSON.parse(get(site + '/download/mac.json?check=' + Date.now()));
-    if (actual.build !== build || actual.sha256 !== feed.sha256 || actual.dmg?.sha256 !== data.dmg.sha256 || actual.source !== expected ||
-        !get(site + '/download/mac/').includes('Drag <b>Billionaire Kart</b>')) throw Error('Public Mac site verification failed');
+    if (actual.build !== build || actual.sha256 !== feed.sha256 || actual.dmg?.sha256 !== data.dmg.sha256 || actual.source !== expected)
+      throw Error('Public Mac feed verification failed');
     console.log('Published and verified', build, data.dmg.url);
     // A pair is about half a gigabyte. Keep at least six builds and a full day for in-flight downloads.
     remote(`

@@ -1,22 +1,32 @@
 #!/bin/bash
-# Only install the Mac download locations. Refuse to overwrite an unrelated change on the shared host.
+# Replace just the Mac locations, keeping other platform routes on the shared host.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 host=root@178.128.11.103
-cfg=nginx/billionaire-kart.conf
-prior=$(sed '/^  # A website deploy can finish/,/^  # A version kept for the store builds/{ /^  # A version kept for the store builds/!d; }' "$cfg" | shasum -a 256 | cut -d' ' -f1)
-next=$(shasum -a 256 "$cfg" | cut -d' ' -f1)
-ssh -oBatchMode=yes -oStrictHostKeyChecking=yes "$host" "cat > /etc/nginx/sites-available/.bk-mac-$next" < "$cfg"
-ssh -oBatchMode=yes -oStrictHostKeyChecking=yes "$host" bash -se -- "$prior" "$next" <<'REMOTE'
+block=$(sed -n '/^  # A website deploy can finish/,/^  # A version kept for the store builds/{ /^  # A version kept for the store builds/!p; }' nginx/billionaire-kart.conf)
+test -n "$block"
+ssh -oBatchMode=yes -oStrictHostKeyChecking=yes "$host" bash -se -- "$(printf '%s\n' "$block" | base64 | tr -d '\n')" <<'REMOTE'
 set -euo pipefail
 exec 9>/run/lock/side-projects-nginx.lock
 flock 9
 cd /etc/nginx/sites-available
 old=billionaire-kart
-new=.bk-mac-$2
-echo "$2  $new" | sha256sum -c -
+new=.bk-mac-next
+# Only move the guide back to the website once it ships in the site build.
+test -s /srv/billionaire-kart/current/download/mac/index.html
+python3 - "$old" "$new" "$1" <<'PY'
+import base64, sys
+from pathlib import Path
+old, new, block = sys.argv[1:]
+s = Path(old).read_text()
+end = s.index('  # A version kept for the store builds')
+start = s.find('  # A website deploy can finish', 0, end)
+if start < 0:
+    if '/download/mac' in s: raise SystemExit('Unrecognized Mac locations')
+    start = end
+Path(new).write_text(s[:start] + base64.b64decode(block).decode() + s[end:])
+PY
 if cmp -s "$old" "$new"; then rm "$new"; echo "Mac locations already configured"; exit 0; fi
-echo "$1  $old" | sha256sum -c -
 cp -p "$old" .bk-mac-before
 chmod 644 "$new"
 mv -f "$new" "$old"

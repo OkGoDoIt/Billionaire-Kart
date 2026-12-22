@@ -3,8 +3,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, writeFileSync, mkdirSync, renameSync, rmSync, readdirSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
-import { liveCommit, site, publish, releaseBase } from './publish.mjs';
+import { gameId, releaseAction } from './game.mjs';
+import { liveCommit, liveGame, archiveGame, publish, releaseBase } from './publish.mjs';
 import { writeMacFeed } from '../../apps/desktop/scripts/sign-mac.mjs';
 
 process.umask(0o077);
@@ -57,31 +57,50 @@ function accepted(file, receipt) {
 
 async function tick() {
   check(existsSync(history) && existsSync(join(base,'python/bin/dmgbuild')), 'Run from the installed publisher');
-  const target = liveCommit();
   const state = join(base,'published.json');
   const previous = json(state);
-  if (target === previous.source) return;
-  console.log(new Date().toISOString(), 'Live main', target.slice(0,12));
+  const revision = liveCommit();
+  if (revision === previous.source || revision === previous.checked) return;
+  const live = liveGame();
+  console.log(new Date().toISOString(), 'Live main', live.source.slice(0,12));
   check(Number.isSafeInteger(previous.build) && previous.build > 1000 && /^[0-9a-f]{40}$/.test(previous.source), 'Invalid local release state');
   const pending = join(base,'pending.json');
-  if (!existsSync(pending) || json(pending).source !== target) {
-    git('fetch','-q','--no-tags','origin','refs/heads/main:refs/remotes/origin/main');
-    git('merge-base','--is-ancestor',target,'refs/remotes/origin/main');
-    git('merge-base','--is-ancestor',previous.source,target);
-    check(git('rev-parse',target+':privacy/index.html') === '3964482cc9d0539e4277b87937fd041a35fab3b9','Review the privacy policy change');
-    const count = Number(git('rev-list','--count',target));
-    check(count > 1000, 'Incomplete Git history');
-    const floor = existsSync(pending) ? Math.max(json(pending).build, previous.build) : previous.build;
-    save(pending, {source:target, build:Math.max(floor+1,count), floor});
+  const candidate = existsSync(pending) ? json(pending) : null;
+  const app = join(desktop, 'out/Billionaire Kart-darwin-universal/Billionaire Kart Direct.app');
+  const game = join(app,'Contents/Resources/game');
+  const packagedId = bundle => gameId(bundle, readFileSync(join(game,'src/core/tally.js'), 'utf8'));
+  // Recover the game identity for releases created before it was recorded.
+  if (!previous.game) {
+    const release = join(builds, String(previous.build), 'release');
+    const zip = basename(json(join(release,'mac.json')).url);
+    previous.game = archiveGame(join(release,zip), previous.source);
   }
-  const {build, floor} = json(pending);
+  if (candidate && !candidate.game && existsSync(join(game, 'bundle.json'))) {
+    const bundle = json(join(game, 'bundle.json'));
+    if (bundle.sha === candidate.source) candidate.game = packagedId(bundle);
+  }
+  const action = releaseAction(live.game, previous, candidate);
+  if (action === 'current') {
+    save(state, { ...previous, checked: live.source });
+    console.log('Website only. Keeping Mac build', previous.build);
+    return;
+  }
+  if (action === 'build') {
+    git('fetch','-q','--no-tags','origin','refs/heads/main:refs/remotes/origin/main');
+    git('merge-base','--is-ancestor',live.source,'refs/remotes/origin/main');
+    git('merge-base','--is-ancestor',previous.source,live.source);
+    check(git('rev-parse',live.source+':privacy/index.html') === '3964482cc9d0539e4277b87937fd041a35fab3b9','Review the privacy policy change');
+    const count = Number(git('rev-list','--count',live.source));
+    check(count > 1000, 'Incomplete Git history');
+    const floor = Math.max(candidate?.build ?? 0, previous.build);
+    save(pending, {...live, build:Math.max(floor+1,count), floor});
+  }
+  const {source:target, build, floor} = json(pending);
   check(Number.isSafeInteger(build) && build > previous.build, 'Expected an increasing build');
   const dir = join(builds,String(build)), release = join(dir,'release');
   mkdirSync(release, {recursive:true});
   const version = json(join(desktop,'package.json')).version;
   const file = 'Billionaire-Kart-' + version + '-' + build;
-  const app = join(desktop, 'out/Billionaire Kart-darwin-universal/Billionaire Kart Direct.app');
-  const game = join(app,'Contents/Resources/game');
   const submission = join(dir,file+'.zip'), zip = join(release,file+'.zip'), dmg = join(release,file+'.dmg');
   const packaged = join(dir,'package.json'), dmgSigned = join(dir,'signed-disk.json');
   if (!existsSync(packaged)) {
@@ -94,9 +113,8 @@ async function tick() {
     delete env.GIT_DIR;
     delete env.BK_MAC_IDENTITY;
     const bundle = json(join(game,'bundle.json'));
-    const live = JSON.parse(run('curl','-fsS','--max-time','90', site+'/bundle.json?mac='+target));
-    check(bundle.sha === target && live.sha === target && bundle.race === live.race &&
-      isDeepStrictEqual(bundle.files,live.files), 'Game does not match the live site');
+    check(bundle.sha === target && packagedId(bundle) === live.game && liveGame().game === live.game,
+      'Game does not match the live site');
     check(run('plutil','-extract','CFBundleVersion','raw',join(app,'Contents/Info.plist')) === String(build),'Unexpected Mac build number');
     // The filename protects an existing TestFlight install. Check what Finder shows too.
     check(run('plutil','-extract','CFBundleDisplayName','raw',join(app,'Contents/Info.plist')) === 'Billionaire Kart Direct' &&
@@ -130,7 +148,7 @@ async function tick() {
     await writeMacFeed({dir:release,version,build,zip,dmg});
   }
   await publish(release,join(builds,String(previous.build),'release'),target);
-  save(state,{build,source:target});
+  save(state,{build,source:target,game:live.game});
   rmSync(pending);
   rmSync(submission,{force:true});
   for (const entry of readdirSync(builds)) {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 export const ORIGIN = 'https://billionaire-kart.okgodoit.com';
 
 const guides = [
-  // nginx serves this guide from the Mac publisher, independently of the site release.
+  // The Mac feed is on the main domain. Keep that destination on mirrors too.
   { id: 'mac', name: 'Mac', sub: 'Apple silicon and Intel', url: ORIGIN + '/download/mac/' },
   { id: 'windows', name: 'Windows', hint: '64-bit PC', color: '#51c5ff', sub: 'EXE or web app' },
   { id: 'ios', name: 'iPhone and iPad', hint: 'TestFlight or Home Screen', sub: 'TestFlight or Home Screen', action: 'Install on' },
@@ -59,7 +59,7 @@ export function withGuideSitemap(xml, live) {
     () => ['<!-- guides -->', ...entries, '<!-- end guides -->'].join('\n'));
 }
 
-// Only guides with a platform select opt in. Keep the independently hosted Mac URL.
+// Only guides with a platform select opt in.
 export function withGuidePicker(html, live, current) {
   const options = live.map(g => `<option value="${g.url || '../' + g.id + '/'}"${g.id === current ? ' selected' : ''}>${g.name}</option>`);
   return html.replace(/(<select\b[^>]*\bid="platform"[^>]*>)[\s\S]*?<\/select>/i, (_, start) =>

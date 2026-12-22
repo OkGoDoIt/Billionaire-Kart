@@ -159,9 +159,9 @@ async function assemble(edition) {
     const live = availableGuides(OUT);
     const sitemap = join(OUT, 'sitemap.xml');
     await writeFile(sitemap, withGuideSitemap(await readFile(sitemap, 'utf8'), live));
-    for (const { id, url } of live) {
-      if (url) continue; // Independent publisher.
+    for (const { id } of live) {
       const page = join(OUT, 'download', id, 'index.html');
+      if (!existsSync(page)) continue;
       const html = withGuidePicker(await readFile(page, 'utf8'), live, id);
       await writeFile(page, id === 'ios' || id === 'android' ? withMobileQr(html) : html);
     }

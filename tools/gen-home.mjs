@@ -7,7 +7,7 @@
 import { readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withDownloads } from './home-downloads.mjs';
+import { ORIGIN, availableGuides, withDownloads, withGuideSitemap } from './home-downloads.mjs';
 import { courses } from './course-data.mjs';
 import { driverRaceUrl, results as licenses } from './quiz-copy.mjs';
 import { trackCopy } from './track-copy.mjs';
@@ -17,7 +17,7 @@ import { CUPS } from '../src/content/cups.js';
 import { ITEMS } from '../src/race/items.js';
 import { portraitClips } from '../src/ui/portrait-clips.js';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ORIGIN = 'https://billionaire-kart.okgodoit.com';
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 /** A cut-out's size, from its file (they are all the extended kind of WebP, which says so near the start). */
@@ -291,6 +291,7 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <video:video><video:thumbnail_loc>${ORIGIN}/assets/site/hero.webp</video:thumbnail_loc><video:title>Billionaire Kart gameplay</video:title><video:description>Racing across six of the game’s tracks, captured from the game.</video:description><video:content_loc>${ORIGIN}/assets/site/hero.mp4</video:content_loc><video:duration>16</video:duration></video:video></url>
 <url><loc>${ORIGIN}/support/</loc>${['touch', 'menu', 'players', 'controller'].map(n => `<image:image><image:loc>${ORIGIN}/support/${n}.jpg</image:loc></image:image>`).join('')}</url>
 <url><loc>${ORIGIN}/privacy/</loc></url>
+<!-- guides --><!-- end guides -->
 <url><loc>${ORIGIN}/tracks/</loc><image:image><image:loc>${ORIGIN}/tracks/poster.jpg</image:loc></image:image></url>
 <url><loc>${ORIGIN}/tracks/kartbench/</loc></url>
 <url><loc>${ORIGIN}/quiz/</loc><image:image><image:loc>${ORIGIN}/quiz/poster.jpg</image:loc></image:image></url>
@@ -340,7 +341,7 @@ Congratulations. You read the entire file. You’re now our most expensive emplo
 `;
 
 let stale = false;
-for (const [file, text] of [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', sitemap], ['llms.txt', guide]]) {
+for (const [file, text] of [['home.html', withDownloads(page, ROOT)], ['sitemap.xml', withGuideSitemap(sitemap, availableGuides(ROOT))], ['llms.txt', guide]]) {
   const path = join(ROOT, file), was = await readFile(path, 'utf8').catch(() => '');
   if (process.argv.includes('--check')) { if (was !== text) { stale = true; console.error(`gen-home: ${file} is out of date. Run node tools/gen-home.mjs and commit it.`); } }
   else { await writeFile(path, text); console.log('wrote', file, Math.round(text.length / 1024) + ' KB'); }

@@ -3,9 +3,11 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
+export const ORIGIN = 'https://billionaire-kart.okgodoit.com';
+
 const guides = [
   // nginx serves this guide from the Mac publisher, independently of the site release.
-  { id: 'mac', name: 'Mac', sub: 'Apple silicon and Intel', url: 'https://billionaire-kart.okgodoit.com/download/mac/' },
+  { id: 'mac', name: 'Mac', sub: 'Apple silicon and Intel', url: ORIGIN + '/download/mac/' },
   { id: 'windows', name: 'Windows', hint: '64-bit PC', color: '#51c5ff', sub: 'EXE or web app' },
   { id: 'ios', name: 'iPhone and iPad', hint: 'TestFlight or Home Screen', sub: 'TestFlight or Home Screen', action: 'Install on' },
   { id: 'android', name: 'Android', hint: 'Phones and tablets', color: '#5af392', sub: 'Installation options' },
@@ -45,6 +47,16 @@ export function withDownloads(html, root) {
 <div class="platform-grid">${live.map(platformButton).join('\n')}</div>
 </div></details>` : '';
   return html.replace(/<!-- downloads -->[\s\S]*?<!-- end downloads -->/g, `<!-- downloads -->${menu}<!-- end downloads -->`);
+}
+
+// Refresh only the guide entries, leaving the page, image, and video metadata intact.
+export function withGuideSitemap(xml, live) {
+  const entries = live.map(g => {
+    const url = g.url || `${ORIGIN}/download/${g.id}/`;
+    return `<url><loc>${url.replaceAll('&', '&amp;')}</loc></url>`;
+  });
+  return xml.replace(/<!-- guides -->[\s\S]*?<!-- end guides -->/,
+    () => ['<!-- guides -->', ...entries, '<!-- end guides -->'].join('\n'));
 }
 
 // Only guides with a platform select opt in. Keep the independently hosted Mac URL.

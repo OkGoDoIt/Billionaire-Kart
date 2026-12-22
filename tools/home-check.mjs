@@ -18,7 +18,7 @@ import { TRACKS } from '../src/content/tracks.js';
 import { results as licenses } from './quiz-copy.mjs';
 import { ITEMS } from '../src/race/items.js';
 import { tmpdir } from 'node:os';
-import { availableGuides, withDownloads, withGuidePicker, withMobileQr } from './home-downloads.mjs';
+import { availableGuides, withDownloads, withGuidePicker, withGuideSitemap, withMobileQr } from './home-downloads.mjs';
 import { device } from '../src/platform/browser.js';
 import { takeSlot } from './slot.mjs';
 
@@ -572,7 +572,9 @@ try {
   const site = await mkdtemp(join(tmpdir(), 'bk-guides-'));
   try {
     const home = await readFile(join(ROOT, 'home.html'), 'utf8');
+    const sitemap = await readFile(join(ROOT, 'sitemap.xml'), 'utf8');
     const onlyMac = withDownloads(home, site);
+    const macMap = withGuideSitemap(sitemap, availableGuides(site));
     const slugs = ['windows', 'android', 'ios', 'linux', 'steam', 'tv'];
     for (const slug of slugs) {
       const dir = join(site, 'download', slug);
@@ -580,7 +582,17 @@ try {
       await writeFile(join(dir, 'index.html'), '<title>Installation guide</title>');
     }
     const all = withDownloads(onlyMac, site);
+    const allMap = withGuideSitemap(macMap, availableGuides(site));
+    const guideUrls = xml => [...xml.matchAll(/<loc>([^<]*\/download\/[^<]*)<\/loc>/g)].map(m => m[1]).sort();
+    const urlFor = id => `https://billionaire-kart.okgodoit.com/download/${id}/`;
+    const expected = ['mac', ...slugs].map(urlFor).sort();
+    ok(guideUrls(sitemap).join() === availableGuides(ROOT).map(g => g.url || urlFor(g.id)).sort().join(),
+      'the sitemap matches the guides available in this release');
+    ok(guideUrls(allMap).join() === expected.join() && withGuideSitemap(allMap, availableGuides(site)) === allMap,
+      'the sitemap contains each published platform guide once across repeated builds');
     await rm(join(site, 'download'), { recursive: true });
+    ok(guideUrls(macMap).join() === urlFor('mac') &&
+      withGuideSitemap(allMap, availableGuides(site)) === macMap, 'withdrawing local guides keeps only the independent Mac guide in the sitemap');
     ok(withDownloads(all, site) === onlyMac, 'withdrawing guides in a later release also removes their links');
     api = EMPTY;
     for (const [ua, width, touch, body, target, installed] of [

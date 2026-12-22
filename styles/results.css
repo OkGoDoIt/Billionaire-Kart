@@ -184,9 +184,9 @@
   .finish-title img { width:calc(var(--u) * 4.65) }
   /* Keep the badge column stable while the winner's name is fitted beside it. */
   .finish .panel.results .finish-heading .badges { flex-shrink:0; flex-direction:column; align-items:center; gap:calc(var(--u) * .3); max-width:45% }
-  /* Mixed Arabic and Latin names need the full line at the top of the podium. */
-  .finish-heading:lang(ar):has(.badges) { flex-direction:column; gap:calc(var(--u) * .45) }
-  .finish .panel.results .finish-heading:lang(ar) .badges { max-width:100% }
+  /* Keep a full line for long names beside Cyrillic or bidirectional labels. */
+  .finish-heading:is(:lang(ar),:lang(ru),:lang(uk)):has(.badges) { flex-direction:column; gap:calc(var(--u) * .45) }
+  .finish .panel.results .finish-heading:is(:lang(ar),:lang(ru),:lang(uk)) .badges { max-width:100% }
   .finish .finish-heading .badge { font-size:calc(var(--u) * 1.92) }
   .finish-karts { max-width:calc(var(--u) * 50) }
   .finish-recap { font-size:calc(var(--u) * 2.1) }

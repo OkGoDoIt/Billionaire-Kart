@@ -259,10 +259,19 @@ export function finishScreen(M, opt) {
     const fit = [...panel.querySelectorAll('.fit-result, .btn-label, .badge, .finish-cols span')];
     panel.classList.add('measuring');
     for (const node of fit) node.style.fontSize = '';
-    const sizes = fit.map(node => node.scrollWidth > node.clientWidth && node.clientWidth ?
-      parseFloat(getComputedStyle(node).fontSize) * (node.clientWidth - 1) / node.scrollWidth * .95 : null);
+    // Optical sizing and flex layout can change advance widths when the
+    // font shrinks. Recheck only the adjusted labels, with reads batched.
+    let candidates = fit;
+    for (let pass = 0; pass < 3 && candidates.length; pass++) {
+      const sizes = candidates.map(node => node.scrollWidth > node.clientWidth && node.clientWidth ?
+        parseFloat(getComputedStyle(node).fontSize) * (node.clientWidth - 1) / node.scrollWidth * .95 : null);
+      candidates = candidates.filter((node,i) => {
+        if (!sizes[i]) return false;
+        node.style.fontSize = sizes[i] + 'px';
+        return true;
+      });
+    }
     panel.classList.remove('measuring');
-    fit.forEach((node, i) => { if (sizes[i]) node.style.fontSize = sizes[i] + 'px'; });
     play?.update();
   }
   const resize = new ResizeObserver(layout);

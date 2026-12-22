@@ -1,6 +1,6 @@
 {
   "Lap {lap}": "Круг {lap}",
-  "less than 1 ms": "меньше 1 мс",
+  "less than 1 ms": "<1 мс",
   "{count} lap": "{count} круг",
   "{count} laps": {
     "one": "{count} круг",

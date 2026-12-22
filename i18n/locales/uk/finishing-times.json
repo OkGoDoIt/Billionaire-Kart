@@ -1,6 +1,6 @@
 {
   "Lap {lap}": "Коло {lap}",
-  "less than 1 ms": "менш як 1 мс",
+  "less than 1 ms": "<1 мс",
   "{count} lap": "{count} коло",
   "{count} laps": {
     "one": "{count} коло",

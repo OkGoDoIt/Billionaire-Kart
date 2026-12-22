@@ -1,10 +1,10 @@
 /* Broad functional checks for the preference chain, malformed downloads, pack
    isolation, substitutions, cross-locale game identity, and spoken cue fallback. */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { compile } from './packs.mjs';
+import { compile, launchCopy } from './packs.mjs';
 import { digest, lines, storeLines, recordingFile, scripts } from './voices.mjs';
 import { browserLanguages, loadLanguage, languages, languageOrder, locale, matchLanguage, screenLabel, t, validEntry } from '../../src/i18n/index.js';
 import { words } from '../../src/content/handles.js';
@@ -87,6 +87,9 @@ try {
   for (const edition of ['', 'store']) {
     const root = join(folder, edition || 'web');
     compile('.', root, edition);
+    for (const file of ['index.html','manifest.webmanifest']) copyFileSync(file,join(root,file));
+    const originalManifest = json('manifest.webmanifest'), manifests = launchCopy(root);
+    assert.ok(!readFileSync(join(root,'index.html'),'utf8').includes('/* launch copy */'));
     const excluded = edition ? 'regularOnly' : 'storeOnly';
     const other = new Set(['game-editions','scenery-editions'].flatMap(name => source(name)[excluded]));
     // Only the regular edition can offer to install the web app.
@@ -96,6 +99,12 @@ try {
       if (tag === 'en') continue;
       const pack = json(join(root,'i18n/packs',tag + '.json'));
       requireKeys(tag, edition || 'web', pack, required);
+      const filename = 'manifest.' + tag + '.webmanifest', manifest = manifests[filename];
+      assert.equal(manifest.lang, tag);
+      assert.equal(manifest.description, pack[originalManifest.description]);
+      for (const key of ['start_url','scope','id','icons']) assert.deepEqual(manifest[key], originalManifest[key]);
+      assert.equal(new URL(manifest.related_applications.find(app => app.platform === 'webapp').url).pathname, '/' + filename);
+      assert.deepEqual(manifest.related_applications.find(app => app.platform === 'play'), originalManifest.related_applications.find(app => app.platform === 'play'));
       // A native build points to the matching remote pack. Check every take
       // against the current script, including the two alternate course names.
       const hash = pack['@voice'];

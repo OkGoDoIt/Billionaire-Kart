@@ -142,6 +142,10 @@ async function start(beforeTraversal, preference, options) {
   await loadLanguage(preference, { site: !!beforeTraversal, ...options });
   const root = document.documentElement;
   root.lang = locale;
+  const manifest = document.querySelector('link[rel=manifest]');
+  if (manifest && root.dataset.previews?.split(' ').includes(locale)) {
+    manifest.href = new URL('manifest.' + locale + '.webmanifest', manifest.href);
+  }
   if (locale === 'ar') root.dir = 'rtl';
   if (locale !== 'en') {
     root.style.setProperty('--you-label', JSON.stringify(t('You')));

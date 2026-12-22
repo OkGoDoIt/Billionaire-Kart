@@ -179,6 +179,37 @@ window.BKBoot = (() => {
   if (window.BKShell) {
     root.querySelector('.boot-fail button').textContent = 'Try again';
   }
+  // A published page can fail before the language module has even loaded.
+  const launch = /* launch copy */ null;
+  let fallback;
+  if (launch) {
+    const [copy, match] = launch;
+    const tags = [];
+    const shell = window.BKShell;
+    if (shell) for (const link of [history.state?.bkLanguageLink, shell.launchUrl]) {
+      if (typeof link !== 'string') continue;
+      try {
+        const url = new URL(link);
+        if (!url.username && !url.password && ((url.protocol === 'bkart:' && url.host === 'open') ||
+            url.origin === shell.liveOrigin || url.origin === 'https://billionaire-kart.okgodoit.com')) {
+          const lang = url.searchParams.get('lang');
+          if (lang === 'auto' || match(lang)) { tags.push(lang); break; }
+        }
+      } catch {}
+    }
+    if (!tags.length) tags.push(new URLSearchParams(location.search).get('lang'));
+    if (tags[0] !== 'auto') try { tags.push(localStorage.getItem('bk-language')); } catch {}
+    if (Array.isArray(shell?.languages)) tags.push(...shell.languages);
+    tags.push(...(navigator.languages || []), navigator.language);
+    try { tags.push(Intl.DateTimeFormat().resolvedOptions().locale); } catch {}
+    const tag = tags.map(match).find(Boolean) || 'en';
+    root.lang = tag;
+    fallback = copy[tag];
+    root.setAttribute('aria-label', fallback[0]);
+    const link = document.querySelector('link[rel=manifest]');
+    if (link && !window.BKShell && tag !== 'en' && !location.pathname.startsWith('/v/'))
+      link.href = 'manifest.' + tag + '.webmanifest';
+  }
   // inside one of the game's apps (src/platform/): the app watches these two to know the page loaded or failed
   const tell = msg => { try { window.BKShell?.post(JSON.stringify(Object.assign({ v: 1, args: {} }, msg))); } catch {} };
   const ready = new Promise(res => { lift = res; });   // the title is up, and the files it did without have come in behind it
@@ -233,6 +264,11 @@ window.BKBoot = (() => {
         ? '3D graphics are unavailable. Try restarting the app.'
         : '3D graphics are unavailable. Try another browser.';
     } else if (!told && !window.BKShell) note(reason);   // (an app notices by itself, and reports it)
+    if (fallback) {
+      root.dir = root.lang === 'ar' ? 'rtl' : 'ltr';
+      root.querySelector('.boot-fail span').textContent = fallback[reason === 'webgl' ? (window.BKShell ? 5 : 4) : 1];
+      root.querySelector('.boot-fail button').textContent = fallback[window.BKShell ? 3 : 2];
+    }
     if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' || reason === 'webgl' ? reason : 'module', detail: /^(?:Type|Range|Reference|Syntax)?Error$/.test(detail) ? detail : '' } }); }
   }
   /* A start that failed is reported from here, because the code that reports everything else (src/core/tally.js) may be what

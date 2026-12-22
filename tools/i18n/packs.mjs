@@ -5,7 +5,36 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { audioPacks } from './voices.mjs';
 import { gzipSync } from 'node:zlib';
-import { languages, validEntry } from '../../src/i18n/index.js';
+import { languages, matchLanguage, validEntry } from '../../src/i18n/index.js';
+
+// The retry button must still make sense if main.js, a dependency, or the
+// translation request itself failed. Only these six labels ship inline.
+const startup = ['Loading Billionaire Kart', "The game didn't load.", 'Reload', 'Try again',
+  '3D graphics are unavailable. Try another browser.', '3D graphics are unavailable. Try restarting the app.'];
+export function launchCopy(out) {
+  const read = p => JSON.parse(readFileSync(join(out,p),'utf8'));
+  const labels = {en:startup}, manifest=read('manifest.webmanifest'), manifests={};
+  for (const tag of Object.keys(languages)) {
+    if (tag==='en') continue;
+    const pack=read('i18n/packs/'+tag+'.json');
+    labels[tag]=startup.map(key=>pack[key]);
+    const description=pack[manifest.description];
+    if (![...labels[tag],description].every(value=>typeof value==='string' && value.length))
+      throw Error('Missing launch or installation copy for '+tag);
+    const url='manifest.'+tag+'.webmanifest';
+    const related=manifest.related_applications.map(item=>item.platform==='webapp'
+      ? {...item,url:new URL(url,item.url).href,id:manifest.id} : item);
+    manifests[url]={...manifest,lang:tag,dir:tag==='ar'?'rtl':'ltr',description,related_applications:related};
+  }
+  const file=join(out,'index.html'), html=readFileSync(file,'utf8');
+  const marker='/* launch copy */ null';
+  if(!html.includes(marker)) throw Error('Missing boot translation marker');
+  // matchLanguage only depends on the available language keys. Reuse the same
+  // matcher before the module graph loads, including both Chinese scripts.
+  const data=JSON.stringify(labels).replaceAll('<','\\u003c');
+  writeFileSync(file,html.replace(marker,()=>`(() => {const languages=${data};return [languages,${matchLanguage}]})()`));
+  return manifests;
+}
 
 export function compile(root, out, edition = '', report = false) {
   const base = join(root, 'i18n'), read = p => JSON.parse(readFileSync(join(base, p), 'utf8'));

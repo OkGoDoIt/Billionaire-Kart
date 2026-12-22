@@ -9,7 +9,7 @@ const inScope = address => address.startsWith(scope);
 const relative = address => address.slice(scope.length).split(/[?#]/)[0];
 // The production scope also covers admin pages, live server state and shared pictures.
 // Cache Storage ignores HTTP cache policy. Keep only the game's public static files.
-const publicFile = path => !path.includes('%') && /^(?:(?:assets|src|styles|vendor|editions|pad|privacy|support|t|download|i18n\/packs)\/|(?:index\.html|home\.html|offline-shell\.js|manifest\.webmanifest)$)/.test(path);
+const publicFile = path => !path.includes('%') && /^(?:(?:assets|src|styles|vendor|editions|pad|privacy|support|t|download|i18n\/packs)\/|(?:index\.html|home\.html|offline-shell\.js|manifest(?:\.[a-z]{2}(?:-[a-zA-Z]{2,4})?)?\.webmanifest)$)/.test(path);
 
 /* This worker's own faults go to the game's server like a page's do (docs/problems.md), three at most. A file that could
    not be fetched is no fault: that is what it is here for. */

@@ -38,7 +38,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, relative, dirname, basename, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableGuides, withDownloads, withGuidePicker, withGuideSitemap, withMobileQr } from './home-downloads.mjs';
-import { compile as languagePacks } from './i18n/packs.mjs';
+import { compile as languagePacks, launchCopy } from './i18n/packs.mjs';
 import { raceFingerprint } from '../src/core/version.js';
 
 const { transform } = await import('esbuild').catch(() => { console.error('build-site: esbuild is not installed. Run npm ci first.'); process.exit(1); });
@@ -148,12 +148,14 @@ const keep = src => {
 const compact = (code, options) => transform(code, { target: 'esnext', minify: true, legalComments: 'inline', ...options });
 
 /** Copy the site's files out of `from` into OUT and make the code and styles compact. An edition gets no source maps. */
+let manifests;
 async function assemble(edition) {
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
   languagePacks(from, OUT, edition ? EDITION : '');
   const wanted = p => !edition || !NOT_IN_APP(p);
   for (const f of FILES.filter(wanted)) await cp(join(from, f), join(OUT, f));
+  manifests = launchCopy(OUT);
   for (const d of DIRS.filter(d => wanted(d + '/'))) await cp(join(from, d), join(OUT, d), { recursive: true, filter: src => keep(src) && wanted(rel(src)) && wanted(rel(src) + '/') });
   if (!edition && !APP && !EDITION) {
     const home = join(OUT, 'home.html');
@@ -255,6 +257,10 @@ try {
     finally { await rm(spare, { recursive: true, force: true }); }
   }
   if (APP) for (const p of await list()) if (NOT_IN_APP(p)) await rm(join(OUT, p));
+  // A translated installation description is only for a web browser. Keep
+  // these siblings out of bundle.json and leave the start URL and ID alone.
+  if (!APP && !EDITION) for (const [file,data] of Object.entries(manifests))
+    await writeFile(join(OUT,file), JSON.stringify(data));
   if (existsSync(join(OUT, 'assets', 'bliss.jpg'))) throw new Error('the private photo was copied');
 } catch (e) {
   console.error('build-site:', e.message);

@@ -87,7 +87,7 @@ li + li, .extra { border-top: 1px solid var(--rim); }
   .actions .btn:hover, #guide .stepLink:hover { transform:translateY(-2px); }
   .actions .btn:active, #guide .stepLink:active { transform:translateY(1px); }
 }
-#guide { max-width:675px; color:var(--paper); line-height:1.42; text-align:left; }
+#guide { color:var(--paper); line-height:1.42; text-align:left; }
 #guide a:not(.stepLink) { text-underline-offset:3px; }
 #guide small { display:block; font-size:.91em; color:var(--muted); }
 #guide :focus-visible { outline:3px solid var(--gold); outline-offset:4px; }

@@ -31,7 +31,7 @@ h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); pa
   transform: rotate(45deg) translateY(-3px); }
 #primary[aria-expanded=true]::after { transform: rotate(225deg) translate(-1px,-2px); }
 #primary[hidden], #guide:not([open]) { display: none; }
-#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; max-width: 675px;
+#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px;
   margin: 24px auto 0; scroll-margin: 16px; padding: 0 20px; line-height: 1.42; }
 summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; gap: 12px;
   min-height: 54px; text-wrap: balance; padding-top: 4px; font: 400 23px/1.15 var(--display); }

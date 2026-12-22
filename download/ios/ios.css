@@ -31,7 +31,7 @@ h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); pa
   transform: rotate(45deg) translateY(-3px); }
 [data-guide][aria-expanded=true]::after { transform: rotate(225deg) translate(-1px,-2px); }
 [data-guide][hidden], #guide:not([open]) { display: none; }
-#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; max-width: 675px;
+#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px;
   margin: 24px auto 0; scroll-margin: 16px; padding: 0 20px; line-height: 1.42; }
 summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; gap: 12px;
   min-height: 54px; text-wrap: balance; padding-top: 4px; font: 400 23px/1.15 var(--display); }
@@ -89,23 +89,17 @@ li + li { border-top: 1px solid var(--rim); }
 #guide [hidden] { display: none; }
 #guide :focus-visible, header :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .device { display: flex; gap: 12px; align-items: center; }
-.device select { min-height: 44px; font: 600 16px var(--body); }
+.device select { min-height: 44px; font: 600 16px var(--body); color: var(--paper); background: var(--ink);
+  border: 2px solid var(--rim); border-radius: 12px; padding: 6px 10px; }
 .ios-link { display: block; width: min(100%, 360px); text-decoration: none; border-radius: 12px; }
 .ios-picture { display: block; overflow: hidden; border-radius: 12px; margin-top: 12px; }
 .ios-picture img { display: block; width: 100%; height: auto; }
-.invitation { max-width: 290px; aspect-ratio: 1.1; }
-.invitation img { width: 305%; max-width: none; transform: translate(-50%, -32%); }
+.invitation { max-width: 272px; aspect-ratio: 502 / 564; }
+/* Show the full second card of the iPad invitation, including its action. */
+.invitation img { width: 262.95%; max-width: none; transform: translate(-50.76%, -12.65%); }
 .game-install { aspect-ratio: 1180 / 820; }
 .actions .btn { white-space: normal; }
 .actions .btn, .ios-link .stepLink { color: var(--ink); }
-@media (min-width: 821px) and (orientation: landscape), (min-width: 1025px) {
-  .actions { display: grid; grid-template-columns: min(100%, 330px); }
-  .actions .btn { width: 100%; }
-}
-@media (max-width: 530px) {
-  .actions { flex-direction: column; }
-  .actions .btn { width: 100%; font-size: 18px; flex: none; }
-}
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .actions .btn, .ios-link .stepLink { transition: transform .16s; }
   .actions .btn:hover, .ios-link:hover .stepLink { transform: translateY(-2px); color: var(--ink); }

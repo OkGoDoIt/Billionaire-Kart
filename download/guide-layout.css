@@ -1,5 +1,5 @@
 /* The header, stage, and open guide share the same edges. */
-main > #guide, main > #guide.linuxSteps, main > #linuxGuide { width: 100%; max-width: none; }
+main > #guide, main > #linuxGuide { container: guide / inline-size; width: 100%; }
 .stage > * { min-width: 0; }
 main .stage :is(.visual, .body, .intro) { width: 100%; min-width: 0; }
 .stage h1 { text-wrap: balance; }
@@ -24,7 +24,7 @@ main .stage :is(.visual, .body, .intro) { width: 100%; min-width: 0; }
 
 /* Play first. When two guides are offered, both buttons sit directly above the panel. */
 main .intro .actions {
-  container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+  container-type: inline-size; display: grid; grid-template-columns: minmax(0,1fr);
   align-items: stretch; width: 100%; max-width: none; gap: 10px 8px;
 }
 main .intro .actions .btn {
@@ -34,8 +34,8 @@ main .intro .actions .btn {
 main .intro .actions .btn::after { flex-shrink: 0; margin: 0 3px 0 8px; }
 main .intro .actions .go { grid-column: 1 / -1; font-size: clamp(19px, 5cqw, 23px); }
 main .intro .actions .btn[hidden] { display: none; }
-main .intro .actions:not(:has(.btn:not([hidden]) ~ .btn:not([hidden]) ~ .btn:not([hidden]))) {
-  grid-template-columns: minmax(0,1fr);
+main .intro .actions:has(.btn:not(.go, [hidden]) ~ .btn:not([hidden])) {
+  grid-template-columns: repeat(2, minmax(0,1fr));
 }
 main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
 @container (max-width: 380px) {
@@ -60,38 +60,50 @@ main .intro .actions [data-guide].btn { font-size: clamp(16px, 3.8cqw, 18px); }
   .stage:has(.mobile-qr) .pitchline { font-size: 19px; margin: 12px 0 18px; }
 }
 
-@media (min-width: 760px) {
-  /* Put a single illustration beside its instructions. Leave it next to its step on phones. */
-  main #guide ol:has(:is(.disk, .ios-picture:not([hidden]), .shot, .menuShot)) {
-    position: relative; padding-right: 41%; min-height: 265px;
+/* Wider guides use the space beside the step, never a second row of columns.
+   Leave alerts, expanded options, and illustrations in reading order on small screens. */
+@container guide (min-width: 640px) {
+  main #guide ol:has(:is(.disk, .ios-picture:not([hidden]), .shot, .menuShot)),
+  #instructions :is([data-variant=phones], [data-variant=pads], [data-variant=pair]) ol:not(:has([data-host=computer]:not([hidden]))) {
+    position: relative; padding-right: 41%; min-height: 270px;
     display: flex; flex-direction: column; justify-content: center;
   }
-  main #guide ol :is(.disk, .ios-picture, .shot, .menuShot) {
-    position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; width: 38%;
+  main #guide ol:has(.invitation) { min-height: 320px; }
+  main #guide ol :is(.disk, .ios-picture, .shot, .menuShot),
+  #instructions :is([data-variant=phones], [data-variant=pads], [data-variant=pair]) ol:not(:has([data-host=computer]:not([hidden]))) .tv-shot {
+    position: absolute; right: 19%; top: 50%; transform: translate(50%,-50%); margin: 0; width: 38%;
   }
-  main #guide .invitation { right: 4%; }
-  main #guide .game-install { max-width: 360px; }
-  main #guide ol :is(.shot, .menuShot) { max-width: 364px; }
+  main #guide ol :is(.shot, .menuShot, .game-install) { max-width: 364px; }
+  #guide #instructions .tv-shot { max-width: 264px; }
+  #guide #instructions ol:has(.tv-shot) { min-height: 300px; }
+  #guide #instructions li { align-items: flex-start; padding: 9px 0; }
+  #guide #instructions .tvLine > div { padding-top: 3px; }
+  #guide #instructions .tvLaunch { display: inline-flex; margin: 0 0 0 12px; vertical-align: middle; }
+  #guide #instructions .tvLine:has(.tv-shot) .tvLaunch { margin-left: 0; }
+  #guide #instructions .tvLine small:has(> a:only-child) { display: inline; margin-left: .6em; }
 
-  /* Longer lists read left to right in pairs. Keep TV platform choices together. */
-  :is(#linuxGuide, #webapp, #win-guide [data-method=web], #guide.tvSteps) ol:not(:has(.tvPlatforms)),
+  #installer .pick { grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
   #installer .install-pair, #sourceStep:not([hidden]):has(> [data-mode=settings]:not([hidden])) {
     display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 4%;
   }
-  :is(#linuxGuide, #webapp, #win-guide [data-method=web], #guide.tvSteps) ol > li:nth-child(-n+2) {
-    min-width: 0; border-top: 0;
-  }
-  #guide.tvSteps li:nth-child(odd):last-child { grid-column: 1 / -1; }
-  #guide #instructions .tvLine:has(.tv-shot) { flex-direction: column; align-items: start; }
   #installer .install-pair:first-child { align-items: center; }
+  #installer .install-pair:first-child > div + div { width: min(100%,385px); justify-self: center; }
   #sourceStep > :is(p, button) { grid-column: 1 / -1; justify-self: start; }
+  #win-guide li, #guide #webapp li { padding-block: 10px; }
+  #win-pc li:first-child > div { display: grid; grid-template-columns: auto 1fr; gap: 5%; align-items: center; }
+  #win-pc #win-alternatives { margin: 0; }
+  #win-pc #win-files { display: flex; flex-wrap: wrap; }
+  #win-pc #win-files a { flex: 1 1 235px; }
+  #webapp ol { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3%; }
+  #webapp li + li { border-top: 0; }
 }
 
-/* Short numbered sequences can fit in one row. */
-@media (min-width: 1120px) {
-  main :is(#linuxGuide > ol, #guide .macApple, .linuxSteps #instructions > ol:not(:has(.menuShot))) {
-    display: grid; grid-template-columns: none; grid-auto-columns: minmax(0,1fr);
-    grid-auto-flow: column; gap: 0; margin: 10px 0 16px;
+/* A short sequence runs horizontally only when every step fits in a single row.
+   Illustrations stay with the list. Longer, branching guides always read top to bottom. */
+@container guide (min-width: 920px) {
+  main :is(#linuxGuide > ol, #guide .macApple, .linuxSteps #instructions > ol:not(:has(.menuShot)),
+      #guide #webAppSteps > ol:not(:has(.game-install:not([hidden]))), #win-guide [data-method=web] > ol):not(:has(> li:nth-child(5))) {
+    display: grid; grid-auto-columns: minmax(0,1fr); grid-auto-flow: column; margin: 12px 0 16px;
     & > li { display: block; min-width: 0; border-top: 0; line-height: 1.4; padding: 0 18px; }
     & > li:first-child { padding-left: 0; }
     & > li:last-child { padding-right: 0; }

@@ -97,6 +97,7 @@
 .r-field > * { grid-area:1 / 1; min-width:0; }
 .r-field > :not(:first-child) { visibility:hidden; }
 .r-head { display:flex; gap:.48em; align-items:center; }
+.r-head:lang(de) { flex-wrap:wrap; row-gap:0; }
 .r-head h2 { font-size:1.53em; line-height:1; padding-top:.17em; }
 .r-head h2.r-long { font-size:1em; letter-spacing:0; white-space:nowrap; }
 .screen-racers:not(:lang(en)) .r-head h2.r-long { white-space:normal; }

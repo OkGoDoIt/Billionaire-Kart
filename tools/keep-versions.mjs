@@ -51,6 +51,18 @@ const equivalent = [
   ['src/ui/online.js', '6a8ad13179d7', '60ada40066b5'],    // share a paused local lineup
   ['src/models/build.js', '5d1d89bceb8a', '49e646f80518'], // copy identical mesh buffers
   ['src/tracks/datacenter-dash.js', '227674e21af8', 'd436abb0bfa0'], // move delivery bay scenery behind the barrier
+  // #667 adjusts scenery meshes only. Keep the 2504 and 2553 race rules for these exact revisions.
+  ['src/models/props-apple-park.js', '5896f83cfb47', '763b526f07c9'],
+  ['src/models/props-bliss-hills.js', '9b25ec66883b', '9a30d50c1344'],
+  ['src/models/props-burning-circuit.js', '090d86b9b3c2', '25d010e191a1'],
+  ['src/models/props-capitol-hill.js', '745ffdc06ebf', '31559276847c'],
+  ['src/models/props-crypto-cove.js', '08f1eaa3ff6f', '29823a01e960'],
+  ['src/models/props-davos.js', '9405785a74ec', '700319da1feb'],
+  ['src/models/props-international-waters.js', 'd25ce972e6e9', '1632b32cbfcb'],
+  ['src/models/props-mars-colony.js', 'd8ab2d1ed565', '25e82653a39c'],
+  ['src/models/props-singularity-speedway.js', 'e3886909496b', '017c00674184'],
+  ['src/models/props-wework-memorial.js', '3e235e9687b1', 'b1f5c765f52f'],
+  ['src/models/props.js', 'f49f99072120', 'f0d7d7ad7f43'],
 ];
 
 export function raceRules(built, race) {

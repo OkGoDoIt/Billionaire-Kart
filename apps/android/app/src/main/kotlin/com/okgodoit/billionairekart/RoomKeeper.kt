@@ -58,13 +58,17 @@ class RoomKeeper(private val context: Context) {
     fun state(now: Room?) {
         val before = room
         room = now?.takeIf { !it.public }
-        if (room == null) { if (away || before != null) quiet(context); return }
+        if (room?.calls != true) { // left, closed, or the last friend has gone: nothing to come back to
+            if (away || before?.calls == true) quiet(context)
+            away = false
+            return
+        }
         if (away) { if (before != null) tell(before, room!!) else save(room!!) }
     }
 
     /** The game left the screen. [origin]: the server. True: the page is kept going for a while. */
     fun leave(origin: String): Boolean {
-        val r = room ?: return false
+        val r = room?.takeIf { it.calls } ?: return false
         away = true
         prefs.edit().putString("origin", origin).putLong("until", System.currentTimeMillis() + r.holdMs).remove("missed").apply()
         save(r)

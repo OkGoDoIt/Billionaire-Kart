@@ -9,9 +9,12 @@ data class Room(
     val joined: String?,
     /** How many have come in so far; only the server counts them, so null from a page. */
     val count: Int?,
-    /** How long the server keeps this player's seat while they are away, ms. */
+    /** How long the server keeps this player's seat while they are away, ms. 0: nobody is there and nobody was invited. */
     val holdMs: Long,
 ) {
+    /** Worth a word outside the game? A room that only the Players screen opened is not: there is nothing to come back to. */
+    val calls get() = !public && holdMs > 0
+
     /** What happened to a room while nobody was looking. */
     sealed class News {
         /** [name]: null when they typed none. */

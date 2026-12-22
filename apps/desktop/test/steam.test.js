@@ -55,6 +55,8 @@ test('Join Game is there while the room can be joined, and no longer', () => {
   kit.page('room.state', { room: { ...ROOM, members: 8 } }); assert.equal(told.presence.connect, undefined);     // full
   kit.page('room.state', { room: { ...ROOM, public: true } });                                                     // strangers: no code, no group
   assert.deepEqual(told.presence, { steam_display: '#Online' });
+  kit.page('room.state', { room: { ...ROOM, members: 1, holdMs: 0 } });                                            // only the Players screen opened it
+  assert.deepEqual(told.presence, { steam_display: '#Menus' });
   kit.page('room.state', { room: ROOM }); kit.page('room.state', { room: null });
   assert.deepEqual(told.presence, { steam_display: '#Menus' });
   const old = up(); old.kit.page('app.state', { screen: 'onlineRoom', mode: 'online', room: { joinable: true, code: 'BCDF' } });   // a game from before room.state
@@ -78,7 +80,7 @@ test('invitations only where Steam can show its list, which may come up late', (
   assert.equal(kit.page('invite.open', { kind: 'steam' }).said.fail, 'unavailable');
   steam.overlayOn = true; waits.shift()();
   assert.deepEqual(kit.sent.at(-1), ['invites.changed', { invites: [{ kind: 'steam', label: 'Invite Steam friends' }] }]);
-  assert.deepEqual(kit.page('invite.open', { kind: 'steam' }).said.ok, { result: 'cancelled' }); assert.deepEqual(told.invited, ['+bkroom BCDF']);
+  assert.deepEqual(kit.page('invite.open', { kind: 'steam' }).said.ok, { result: 'menu' }); assert.deepEqual(told.invited, ['+bkroom BCDF']);
   kit.page('room.state', { room: null }); assert.equal(kit.page('invite.open', { kind: 'steam' }).said.fail, 'unavailable');
   const never = up(); let n = 0; while (never.waits.length) { never.waits.shift()(); n++; } assert.ok(n < 100);   // it gives up
 });

@@ -13,6 +13,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         RoomCall.shared.wake(identifier, completionHandler)
     }
 
+    /// The player swiped the game away: nobody is waiting in a room any more.
+    func applicationWillTerminate(_ application: UIApplication) { RoomCall.quit() }
+
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
         if UIDevice.current.userInterfaceIdiom == .pad { MenuBar.shared.build(builder) }

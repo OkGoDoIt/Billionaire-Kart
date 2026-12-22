@@ -25,7 +25,7 @@ struct RoomNews {
         guard away else { return clear() }
         if phase == "track" || phase == "racing" {
             if case .starting = told { return nil }
-            return before != nil && before?.phase != phase ? tell(.starting(friends)) : nil
+            return before != nil && before?.phase != phase && (isPublic || friends > 0) ? tell(.starting(friends)) : nil   // alone, the player starts it
         }
         var over: Call?
         if case .starting = told { over = clear() }   // that race is over, and nobody came

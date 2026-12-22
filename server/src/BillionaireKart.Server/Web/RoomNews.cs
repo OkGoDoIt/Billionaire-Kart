@@ -22,7 +22,7 @@ public sealed class RoomNews : IHostedService, IDisposable
     /// <summary>How many people have come in so far, and the latest one's typed name (null: none typed, or it is the one who asks).</summary>
     public sealed record Arrival(int N, string? Name);
 
-    sealed class Waiter(Room room, string address, Phase phase, bool onlyStart, TimeSpan longest, Guid? player)
+    sealed class Waiter(Room room, string address, int members, Phase phase, bool onlyStart, TimeSpan longest, Guid? player)
     {
         public readonly Room Room = room;
         public readonly string Address = address;
@@ -30,8 +30,16 @@ public sealed class RoomNews : IHostedService, IDisposable
         public readonly DateTimeOffset Until = DateTimeOffset.UtcNow + longest;
         public readonly TaskCompletionSource<News> Told = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>The asker had company, and the last of it has left: nothing to wait for or to come back to, as if the room had
+        /// closed. Who is only away still has a seat, so they have not left.</summary>
+        bool Deserted()
+        {
+            int here = player is { } me && Room.Find(me) != null ? Room.Members.Count(m => !m.DisplayOnly && m.Device == me) : 1;
+            return members > here && Room.Watchers == 0 && (player == null ? Room.Members.Count <= 1 : Room.Members.All(m => m.Device == player));
+        }
+
         public News? Look() =>
-            Room.Closed ? new(0, "", Gone: true)
+            Room.Closed || Deserted() ? new(0, "", Gone: true)
             : Room.Phase != phase && Room.Phase is Phase.Track or Phase.Race || !onlyStart && Room.Came > _came ? Now()
             : null;
 
@@ -101,7 +109,7 @@ public sealed class RoomNews : IHostedService, IDisposable
         News? news = null;
         await RoomManager.WithRoom(room, r =>
         {
-            waiter = new Waiter(r, address, asked, onlyStart, wait, player);
+            waiter = new Waiter(r, address, members, asked, onlyStart, wait, player);
             news = waiter.Look() ?? (wait == TimeSpan.Zero || !onlyStart && r.DriverCount > members ? waiter.Now() : null);   // somebody came while the phone was on its way out
             if (news != null) return Task.CompletedTask;
             lock (_waiting)

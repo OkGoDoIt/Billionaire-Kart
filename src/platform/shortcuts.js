@@ -2,14 +2,15 @@
    docs/native/amendments-rooms.md): back to the room, the cup that was left half way, and the last Time Trial. Each is
    opened by a link (go.js). Loaded only inside an app that has such a menu (src/main.js). */
 import { notify } from './bridge.js';
-import { roomTitle, onRoom } from './rooms.js';
+import { roomTitle, roomMatters, onRoom } from './rooms.js';
 import { t } from '../i18n/index.js';
 
-/** { room: { code, title } | null, cup: { title, race, races } | null, track: { id, name, best } | null } */
+/** A room that only the Players screen opened is nothing to go back to (rooms.js).
+    { room: { code, title } | null, cup: { title, race, races } | null, track: { id, name, best } | null } */
 export function shortcutState(app) {
   const room = app.online?.room, { cup = null, track = null } = app.shortcuts?.() || {};
   return {
-    room: room && !room.watching && !room.public ? { code: room.code, title: roomTitle(app.online, room) } : null,
+    room: room && !room.watching && !room.public && roomMatters() ? { code: room.code, title: roomTitle(app.online, room) } : null,
     cup: cup && { ...cup, title: t(cup.title) },
     track: track && { ...track, name: t(track.name) },
   };

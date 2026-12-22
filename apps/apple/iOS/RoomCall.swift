@@ -8,6 +8,9 @@ import UIKit
 ///
 /// Nothing is asked of the player: a Live Activity needs no permission, and the system has its own switch for it. With the
 /// switch off, no connection, or an older server, nothing shows or the time just runs down, and the game is as it always was.
+///
+/// A room that merely exists is no reason: one opens with the Players screen. The page says when there is somebody to wait for
+/// or to come back to (`GameRoom.calls`), and without that nothing begins, so the system never asks about it either.
 @MainActor final class RoomCall: NSObject, URLSessionDownloadDelegate {
     static let shared = RoomCall()
     /// A session for each of the two requests: the system wakes an app only once everything in a session is done.
@@ -32,14 +35,21 @@ import UIKit
     func attach(rooms: RoomWatch, server: String, token: @escaping () -> String?) {
         self.server = server
         self.token = token
-        rooms.observe { [weak self] room in MainActor.assumeIsolated { self?.room = room } }
+        rooms.observe { [weak self] room in MainActor.assumeIsolated { self?.heard(room) } }
+    }
+
+    /// The page goes on for a few seconds after the player has left: long enough to hear that the last friend has gone too.
+    /// No room at all says nothing here, because the system may have stopped the page while the seat is kept.
+    private func heard(_ now: GameRoom?) {
+        room = now
+        if let now, !now.calls { endAll() }
     }
 
     // MARK: the player goes and comes back
 
     /// Another app is coming to the front: only now may an activity begin.
     func leaving() {
-        guard let room, !room.isPublic, room.hold > 0, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard let room, room.calls, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let until = Date().addingTimeInterval(room.hold)
         let state = RoomActivity.ContentState(title: room.title, line: RoomCall.line(members: room.members, phase: room.phase, displayOnly: room.displayOnly), members: room.members, until: until)
         if let running = RoomCall.activity(room.code) { return update(running, state) }
@@ -52,7 +62,7 @@ import UIKit
 
     /// The game is off the screen: from here on the system asks.
     func left() {
-        guard let room, !room.isPublic, let activity = RoomCall.activity(room.code), let until = activity.content.state.until else { return }
+        guard let room, room.calls, let activity = RoomCall.activity(room.code), let until = activity.content.state.until else { return }
         backInGame = false
         startAnnounced = nil
         var watch = RoomUpdate.Watch(code: room.code, activityID: activity.id, members: room.members, phase: room.phase, until: until, server: server)
@@ -65,7 +75,21 @@ import UIKit
 
     func back() {
         backInGame = true
+        endAll()
+    }
+
+    private func endAll() {
         for a in Activity<RoomActivity>.activities { over(a) }
+    }
+
+    /// The player closes the game. The system gives the app a few seconds and nothing afterwards, so this waits for the end.
+    nonisolated static func quit() {
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            for a in Activity<RoomActivity>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 2)
     }
 
     // MARK: asking

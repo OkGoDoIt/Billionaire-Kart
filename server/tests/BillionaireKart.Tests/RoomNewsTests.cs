@@ -82,6 +82,35 @@ public sealed class RoomNewsTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_phone_that_is_away_hears_that_its_last_friend_has_left()
+    {
+        await app.UseSettings();
+        var news = app.Factory.Services.GetRequiredService<RoomNews>();
+        var http = app.Http();
+        await using var a = await app.NewGamer();
+        await a.Send(new { t = "create", unified = true, racer = "elon" });
+        var code = (await a.Room(r => r.Str("phase") == "lobby")).Str("code")!;
+        await a.Send(new { t = "local", key = "p2", racer = "sam" });   // two people at this phone are still nobody else
+        await a.Room(r => r.Arr("members").Count() == 2);
+        await using var b = await app.NewGamer();
+        await b.Send(new { t = "join", code, screen = "own", racer = "zuck" });
+        await a.Room(r => r.Arr("members").Count() == 3);
+
+        // before anybody has come, the same room is worth waiting in; with company, one who is only away has not left
+        var early = await Ask(http, code, 2, "lobby", by: a);
+        Assert.Equal(3, (await Read(early)).Int("members"));
+        var waiting = await Ask(http, code, 3, "lobby", by: a);
+        var start = await Ask(http, code, 3, "lobby", by: a, more: "&only=start");
+        Assert.Equal(2, news.Waiting);
+
+        await b.Send(new { t = "leave" });
+        Assert.True((await Read(waiting)).GetProperty("gone").GetBoolean());
+        Assert.True((await Read(start)).GetProperty("gone").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await Ask(http, code, 3, "lobby", by: a, more: "&wait=0")).StatusCode);   // left while the phone was on its way out
+        Assert.Equal(HttpStatusCode.OK, (await Ask(http, code, 2, "lobby", by: a, more: "&wait=0")).StatusCode);           // an invitation nobody has answered yet
+    }
+
+    [Fact]
     public async Task Waiting_keeps_no_room_open_and_a_phone_that_hangs_up_is_forgotten()
     {
         await app.UseSettings(new() { ["SeatHoldSeconds"] = "0.2" });

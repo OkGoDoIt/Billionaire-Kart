@@ -36,3 +36,9 @@ After the checks pass on `main`, CI publishes the same tested commit to GitHub P
 - **The game will check the server itself.** With the online work, the Online button appears only when `/healthz` answers with a protocol version the client supports, so a server that is down or out of date never shows players a broken button. (Requested from the online session for its PR.)
 - **To roll back the website**, run `ops/deploy.sh --site-only <sha>` from an up-to-date checkout. This rebuilds the retained games from the selected commit and current main without restarting rooms. A raw symlink change can strand a newer app.
 - **If the server also needs to roll back**, choose a commit supporting the room rules, routes, message meanings, and controller inputs of every submitted game. Check the [review plan](../../docs/native/offline-updates.md#keeping-an-apple-submission-playable-through-review) first. Run `ops/deploy.sh <sha>` and confirm the selected app and a current browser can host and join each other. Protocol numbers alone cannot prove this.
+
+## Downloadable announcers
+
+A native build knows the exact content hash of its spoken lines. Its first launch in another language can come much later. On activation, `install.py` retains previous voice packs as hard links under `i18n/packs/voices`, including on rollback. Only regular files named by their verified SHA-256 digest qualify. A changed recording has a new name, so both editions can continue to use the one they shipped with. Unchanged files kept in the upload follow normal release retention.
+
+Run `python3 -B ops/site-deploy/test_voices.py` before installing a new host script. The online service reads this directory under `Kart:SiteRoot` and serves the matching `/api/voices/{hash}` to native apps. A retained browser version reads the shared site directory. Never include voice packs in `bundle.json` or the compatibility check.

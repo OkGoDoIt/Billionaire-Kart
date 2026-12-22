@@ -17,8 +17,12 @@ async function parse(response, hash) {
 // edition of a track after the site has changed the spoken name.
 export async function fetchRecordings(hash, { device = P.mode === 'bundled', origin = P.liveOrigin, request = fetch } = {}) {
   if (!hashPattern.test(hash) || !globalThis.crypto?.subtle) return;
+  // A /v/<race>/ archive contains the game bundle only. Its optional voices
+  // live at the shared web root, just like the Store app's remote downloads.
+  const base = new URL('../../', import.meta.url);
+  base.pathname = base.pathname.replace(/\/v\/[0-9a-f]{14}\/$/, '/');
   const url = device ? origin && new URL('/api/voices/' + hash, origin) :
-    new URL('../../i18n/packs/voices/' + hash + '.json', import.meta.url);
+    new URL('i18n/packs/voices/' + hash + '.json', base);
   if (!url) return;
   let cache;
   try {

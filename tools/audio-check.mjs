@@ -14,7 +14,9 @@ const importMap = (await readFile(new URL('index.html',root), 'utf8')).match(/<s
 const server = http.createServer(async (req, res) => {
   try {
     if (req.url === '/') { res.end(importMap + '<button>Start</button>'); return; }
-    const asset = new URL('.' + req.url, root);
+    // Serve the same JS modules under an archived race revision, without
+    // putting any of the web-only voice files into that game bundle.
+    const asset = new URL('.' + req.url.replace(/^\/v\/[0-9a-f]{14}\/(?=src\/)/, '/'), root);
     if (!asset.href.startsWith(root.href)) throw Error('outside root');
     const bytes = await readFile(fileURLToPath(asset));
     res.writeHead(200, { 'Content-Type': asset.pathname.endsWith('.mp3') ? 'audio/mpeg' : 'text/javascript' }); res.end(bytes);
@@ -195,6 +197,12 @@ try {
     for (let i = 0; i < 50 && !(await cache.keys()).length; i++) await new Promise(r => setTimeout(r, 20));
     const offline = await fetchRecordings(hash, { request:async () => { throw Error('offline'); } });
     if (!offline?.go) throw Error('voice pack was not saved for the next launch');
+    const archived = await import('/v/0123456789abcd/src/audio/recordings.js');
+    const kept = await archived.fetchRecordings(hash, {request:async url => {
+      if (url.pathname !== '/i18n/packs/voices/' + hash + '.json') throw Error('wrong voice URL for retained game');
+      return Response.json({go:'invalid'});
+    }});
+    if (kept) throw Error('corrupt historical voice pack was accepted');
     await a.ctx.close();
   },hash);
   assert.equal(downloads, 1);

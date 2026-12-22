@@ -1,13 +1,14 @@
 /* In-race HUD for one player. Lives in the four corners (item top-left, coins and
    lap bottom-left, rank bottom-right, minimap right) and keeps the centre clear.
    Sized in container units so it scales to split-screen panes. */
+import { t as translate, locale } from '../i18n/index.js';
 import { ITEMS } from '../race/items.js';
 import { TUNE } from '../race/kart.js';
 import { CAP_COUNTDOWN } from '../race/race.js';
 import { fmtTime, ordinalSuffix, clamp } from '../core/util.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
 import { whoIs } from '../game/who.js';
-import { SYMBOLS, nameHtml } from './symbols.js';
+import { SYMBOLS, nameHtml, feedLine } from './symbols.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const hex = n => '#' + n.toString(16).padStart(6, '0');
@@ -110,7 +111,7 @@ export class Hud {
       <div class="hud-talk"><img alt=""><div><b></b><span></span></div></div>
       <div class="hud-wrong">WRONG WAY</div>
       <div class="hud-ink"><i>EXCLUSIVE!</i><i>SOURCES SAY</i><i>SHOCKING!</i><i>SCANDAL</i><i>YOU WON’T BELIEVE</i></div>
-      <div class="hud-speed"><b>0</b><span>${SPEED_UNIT}</span></div>
+      <div class="hud-speed"><b>0</b><span></span></div>
       <div class="hud-draft"></div>`;
     parent.appendChild(root);
     const q = s => root.querySelector(s);
@@ -124,7 +125,7 @@ export class Hud {
       this.trialLabel = el('span', 'trial-clock-label', 'Race time');
       this.trialTime = el('b', 'trial-clock-time');
       this.trialMark = el('span', 'trial-clock-mark');
-      this.trialTarget = trialBest == null ? '' : 'Best ' + fmtTime(trialBest);
+      this.trialTarget = trialBest == null ? '' : translate('Best {time}', { time: fmtTime(trialBest) });
       this.trialMark.textContent = this.trialTarget;
       clock.append(this.trialLabel, this.trialTime, this.trialMark); root.append(clock);
     }
@@ -193,7 +194,14 @@ export class Hud {
     // Remember the interrupted callout just as we would if GO had arrived first.
     if (this._bReplay && now - this._bReplay.at < 100 && prio > this._bReplay.prio) this._bNext = this._bReplay;
     this._bReplay = queue ? { text, cls, ms, prio, at: now } : null;
-    const b = this.$.banner; b.className = 'hud-banner ' + cls; b.textContent = text;
+    const b = this.$.banner; b.className = 'hud-banner ' + cls; b.textContent = translate(text);
+    // Longer starts (e.g. XUẤT PHÁT!) must stay on one line between the
+    // two HUD columns. Size relative to the pane so split screens still fit.
+    if (locale !== 'en') {
+      b.style.removeProperty('--start-fit');
+      if (cls === 'go' && b.scrollWidth > b.clientWidth && b.clientWidth)
+        b.style.setProperty('--start-fit', .96 * b.clientWidth / b.scrollWidth);
+    }
     // A shared screen stacks its name or controls above the feed. Keep the whole callout below
     // that stack, including when a long name wraps or a second hit arrives during the callout.
     const heading = this.$.feed.closest('.ol-screen-heading');
@@ -219,9 +227,9 @@ export class Hud {
     return f;
   }
   /** A rival has something to say: their racer's face, their name, and the line in a speech bubble. Returns false if one is already up. */
-  talk(racer, line, ms = 3000, who = { first: racer.name }) {
+  talk(racer, line, ms = 3000, who = { first: translate(racer.name) }) {
     if (!line || this.quiet || this.kart.finished || this.t < (this._talkUntil || 0)) return false;   // nothing talks over the finish
-    const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.innerHTML = nameHtml(who, true); $.talkLine.textContent = line;
+    const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.innerHTML = nameHtml(who, true); $.talkLine.textContent = translate(line);
     $.talk.style.setProperty('--rc', hex(racer.color)); $.talk.classList.remove('show');
     // a name of very wide letters is set a little smaller, so that it keeps to one line
     $.talkName.style.setProperty('--fit', 1);
@@ -251,7 +259,7 @@ export class Hud {
   /** Kart events the HUD reacts to. */
   onKartEvent(e) {
     switch (e.type) {
-      case 'lap': if (e.data > 1 && e.data <= this.race.laps) { if (e.data === this.race.laps) this.banner('FINAL LAP!', 'final', 2200, 3); else this.banner(`LAP ${e.data}`, 'lap', 1300, 2); } break;
+      case 'lap': if (e.data > 1 && e.data <= this.race.laps) { if (e.data === this.race.laps) this.banner('FINAL LAP!', 'final', 2200, 3); else this.banner(translate('LAP {lap}', { lap: e.data }), 'lap', 1300, 2); } break;
       case 'finish': {
         // Online a close finish can still change order until the server sends results.
         const win = !this.race.net && e.data === 1 && this.race.mode !== 'timetrial';
@@ -273,7 +281,7 @@ export class Hud {
       case 'draft': this.banner('SLIPSTREAM!', 'good small', 800); break;
       case 'absorbed': this.banner('COVERED!', 'good small', 1100); break;        // Bill's special took the hit
       case 'sputter': this.banner('POWER LOSS!', 'bad small', 900); break;       // Holmes's special
-      case 'robbed': this.banner(ITEMS.insider.hit, 'bad small', 1300, 2); this.feed(`<b>${nameHtml(this.who(e.data))}</b> stole your item`); break;
+      case 'robbed': this.banner(ITEMS.insider.hit, 'bad small', 1300, 2); this.feed(feedLine('{name} stole your item', this.who(e.data))); break;
       case 'itemUse': { const line = ITEMS[e.data]?.use; if (line) this.banner(line, 'good small', 1000); break; }
       case 'inked': this.banner(ITEMS.smear.hit, 'bad small', 1200, 2); break;
       case 'dodged': if (e.data === 'antitrust') this.banner('CASE DISMISSED!', 'good small', 1200, 2); break;
@@ -322,7 +330,7 @@ export class Hud {
       if (!$.rank.hidden) $.rank.hidden = true;
     } else if (k.rank !== this.lastRank) {
       const up = this.lastRank && k.rank < this.lastRank, down = this.lastRank && k.rank > this.lastRank;
-      this.lastRank = k.rank; $.rankN.textContent = k.rank; $.rankS.textContent = ordinalSuffix(k.rank);
+      this.lastRank = k.rank; $.rankN.textContent = k.rank; $.rankS.textContent = locale === 'en' ? ordinalSuffix(k.rank) : '';
       $.rank.dataset.r = Math.min(k.rank, 4);
       // passing someone bounces the number up with a flash; being passed knocks it down and back
       $.rank.classList.remove('pop', 'up', 'down'); void $.rank.offsetWidth; $.rank.classList.add(up ? 'up' : down ? 'down' : 'pop');
@@ -374,7 +382,7 @@ export class Hud {
       (this.trialTime || $.time).textContent = fmtTime(time);
       if (this.trialMark) {
         const laps = k.lapTimes, split = laps.length && time - k.lapStart < 4;
-        const mark = split ? `Lap ${laps.length} · ${fmtTime(laps[laps.length - 1])}` : this.trialTarget;
+        const mark = split ? translate('Lap {lap} · {time}', { lap: laps.length, time: fmtTime(laps[laps.length - 1]) }) : this.trialTarget;
         if (mark !== this.trialMark.textContent) this.trialMark.textContent = mark;
       }
     }
@@ -383,6 +391,8 @@ export class Hud {
     const capN = race.state === 'racing' && race.capT > 0 && race.capT <= CAP_COUNTDOWN && !k.finished ? Math.ceil(race.capT) : 0;
     if (capN !== this._capN) { this._capN = capN; if (capN) this.banner(String(capN), 'count cap', 900, 3); }   // the start countdown's look, in this pane's own callout slot
     $.ink.classList.toggle('show', k.inkT > 0);
+    // Display settings can change while a race is paused. Refresh every pane on resume.
+    if (this.lastSpeedUnit !== SPEED_UNIT) $.speed.lastElementChild.textContent = this.lastSpeedUnit = SPEED_UNIT;
     $.speedN.textContent = speedShown(k.speed);
     this.mapT -= dt; if (this.mapT <= 0 && !this.root.classList.contains('hud-nomap')) { this.mapT = 0.05; this._drawMap(); }
   }
@@ -444,7 +454,7 @@ export class FieldBoard {
     if (k.isPlayer && !k.human) {
       name.classList.toggle('board-local', driver.first.length > 15);
       const pn = `P${k.playerIndex + 1}`;
-      name.textContent = driver.first === pn ? k.racer.name : driver.first;
+      name.textContent = driver.first === pn ? translate(k.racer.name) : driver.first;
       name.append(el('em', '', (driver.symbol ? `<i class="who-sym">${SYMBOLS[driver.symbol]}</i>` : '') + pn));
     } else {
       name.classList.toggle('board-friend', driver.person);

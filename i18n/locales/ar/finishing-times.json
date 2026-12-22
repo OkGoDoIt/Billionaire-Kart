@@ -1,0 +1,11 @@
+{
+  "Lap {lap}": "اللفة {lap}",
+  "less than 1 ms": "أقل من مللي ثانية",
+  "{count} lap": "{count} لفة",
+  "{count} laps": {
+    "few": "{count} لفات",
+    "other": "{count} لفة"
+  },
+  "{time} ms": "{time} مللي ثانية",
+  "{time} s": "{time} ث"
+}

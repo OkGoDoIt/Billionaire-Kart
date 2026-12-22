@@ -1,3 +1,4 @@
+import { t } from '../src/i18n/index.js';
 import { shared } from '../src/site/visits.js';
 import { aimToPlay, connectRaces, warm } from '../src/site/warm.js';
 
@@ -15,10 +16,10 @@ if (document.visibilityState === 'visible') setTimeout(prepare, 1200);
 else document.addEventListener('visibilitychange', prepare, { once: true });
 
 const send = find('.send');
-const url = find('link[rel="canonical"]').href;
 let timer;
 send.hidden = false;
 send.addEventListener('click', async () => {
+  const url = find('meta[property="og:url"]').content;
   if (navigator.share) {
     try {
       const title = course === 'apple-park' ? find('meta[property="og:title"]').content : document.title;
@@ -30,7 +31,7 @@ send.addEventListener('click', async () => {
     }
   }
   try { await navigator.clipboard.writeText(url); }
-  catch { window.prompt('Copy this link', url); return shared(course, 'manual'); }
+  catch { window.prompt(t('Copy this link'), url); return shared(course, 'manual'); }
   shared(course, 'copied');
   find('.copied').textContent = 'Link copied!';
   clearTimeout(timer);
@@ -113,7 +114,7 @@ if (gag) {
     gag.textContent = label;
     if (type === 'exchange') {
       find('.ticker strong').textContent = ['$1.00', '$0.40', '$0.01'][index];
-      find('.ticker small').textContent = 'Lap ' + (index + 1);
+      find('.ticker small').textContent = t('Lap {number}', { number: index + 1 });
     }
     if (type === 'bill') {
       const level = [100, 51, 2][index];

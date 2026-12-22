@@ -20,6 +20,9 @@ test('Windows: only a value the region would not give', () => {
   assert.equal(windowsUnits(''), null);
 });
 test('Linux: the place LC_MEASUREMENT names', () => {
+  assert.equal(linuxUnits({ LC_ALL: 'en_US.UTF-8' }), null);
+  assert.equal(linuxUnits({ LC_ALL: 'C', LC_MEASUREMENT: 'en_US.UTF-8' }), null);
+  assert.equal(linuxUnits({ LANG: 'en_US.UTF-8', LC_MEASUREMENT: 'fr_CA.UTF-8' }), 'metric');
   assert.equal(linuxUnits({ LANG: 'en_US.UTF-8' }), null);
   assert.equal(linuxUnits({ LC_MEASUREMENT: 'C.UTF-8' }), null);
   assert.equal(linuxUnits({ LC_MEASUREMENT: 'de_DE.UTF-8' }), 'metric');

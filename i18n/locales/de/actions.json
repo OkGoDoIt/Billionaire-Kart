@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "Controller-Belegung",
+  "Enter": "Eingabe",
+  "Loading the track…": "Strecke wird geladen…",
+  "Low controller batteries for players {players}.": "Die Controller von Spieler {players} sind fast leer.",
+  "Player {number}’s controller battery is low.": "Der Controller von Spieler {number} ist fast leer.",
+  "Race with {name}": "Mit {name} fahren",
+  "Space": "Leertaste",
+  "Watch {name}": "{name} zuschauen",
+  "left trigger": "linker Trigger",
+  "right trigger": "rechter Trigger",
+  "{count} player": "{count} Spieler",
+  "{count} players": "{count} Spieler",
+  "{track} leaderboard": "Bestenliste · {track}"
+}

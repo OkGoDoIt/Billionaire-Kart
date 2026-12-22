@@ -1,3 +1,4 @@
+import { trackPhoto } from '../i18n/thumbnails.js';
 /* Online play's screens and the flow between them (docs/online-protocol.md). Loaded with import() the first time
    the player goes online (App.goOnline), so the offline game never fetches it; it in turn loads the connection
    and the race netcode the same way. Every screen is a Menus screen (s_<name>) added to the app's Menus, built
@@ -5,6 +6,7 @@
 
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
+import { locale, t as translate } from '../i18n/index.js';
 import { RACE_TIPS, SOLO_JOKES } from '../content/lobby.js';
 import { finishScreen } from './results.js';
 import { colors as COLORS } from './players.js';
@@ -19,7 +21,7 @@ import { itemIcon } from './hud.js';
 import { fmtTime } from '../core/util.js';
 import { namePicker } from './name-picker.js';
 import { rememberPublic } from '../game/local-names.js';
-import { handleName } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track, onCodesChanged } from '../core/tally.js';
@@ -96,17 +98,17 @@ const clockText = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `$
 function typicalWait(p) {
   if (!p?.online || !Number.isFinite(p.waitSeconds) || !(p.waitSamples >= 3)) return '';
   const s = p.waitSeconds;
-  const time = s < 5 ? 'under 5 sec' : s < 58 ? `about ${Math.round(s / 5) * 5} sec` : `about ${Math.round(s / 60)} min`;
-  return `Typical wait · ${time}`;
+  const time = s < 5 ? translate('under 5 sec') : s < 58 ? translate('about {count} sec', { count: Math.round(s / 5) * 5 }) : translate('about {count} min', { count: Math.round(s / 60) });
+  return translate('Typical wait · {time}', { time });
 }
 
 function activity(p, inLobby = false) {
   if (!p) return '';
   if (!p.online) return 'You’re the only player online.';
-  const counts = [`${p.online + 1} online`];
-  if (p.available) counts.push(`${p.available} at the menu`);
-  if (p.waiting) counts.push(`${p.waiting} in public lobbies`);
-  if (p.racing) counts.push(`${p.racing} racing in public`);
+  const counts = [translate('{count} online', { count: p.online + 1 })];
+  if (p.available) counts.push(translate('{count} at the menu', { count: p.available }));
+  if (p.waiting) counts.push(translate('{count} in public lobbies', { count: p.waiting }));
+  if (p.racing) counts.push(translate('{count} racing in public', { count: p.racing }));
   return (inLobby ? counts.slice(0, 2) : counts).join(' · ');
 }
 
@@ -138,7 +140,7 @@ const levelName = id => (LEVELS.find(l => l[0] === id) || LEVELS[1])[1];
 function rulesLine(rules) {
   const parts = [rules.mode === 'cup' ? (CUP_BY_ID[rules.cup]?.name || 'Cup') : 'Single races', CLASSES[rules.cc]?.label || `${rules.cc}cc`, rules.cpus ? levelName(rules.level) : 'No AI racers'];
   if (rules.mode !== 'cup') parts.push('Everyone votes on the track');
-  return parts.join(' · ');
+  return parts.map(s => translate(s)).join(' · ');
 }
 
 export class Online {
@@ -782,7 +784,11 @@ export class Online {
       track pick and the results in the place those screens keep for it (noteAt); while watching, below the banner.
       The lobby and the racer picker show who is there themselves. */
   tell(id, what) {
-    const words = () => id ? [h('b', {}, this.nameOf(id)), ' ' + what] : [what];
+    const words = () => {
+      if (!id) return [translate(what)];
+      const [start, end] = translate(what).split('{name}');
+      return [start, h('b', { translate: 'no' }, this.nameOf(id)), end];
+    };
     const s = this.app.session, M = this.menus, key = id || 'waiting';
     if ((this.inRace() || this.solo) && s && !s.reported && s.huds.length && s.phase !== 'intro' && !M.visible) {
       for (const hud of s.huds) {
@@ -806,19 +812,19 @@ export class Online {
     if (this.solo) {
       for (const m of room.members) {
         if (!localSeat(this, m) && !prev.members.some(p => p.id === m.id))
-          this.tell(m.id, m.displayOnly ? 'joined the room' : 'is ready to race');
+          this.tell(m.id, m.displayOnly ? '{name} joined the room' : '{name} is ready to race');
       }
     }
     if (room.queuedCount > (prev.queuedCount || 0) && (this.solo || this.inRace()) && !room.watching) {
       const n = room.queuedCount;
-      this.tell(null, n === 1 ? 'A friend is waiting to race' : n + ' friends are waiting to race');
+      this.tell(null, n === 1 ? 'A friend is waiting to race' : translate('{count} friends are waiting to race', { count: n }));
     }
-    for (const { id } of prev.members) if (id !== this.you && !here.has(id)) { clearTimeout(gone.get(id)); gone.set(id, 'left'); this.tell(id, 'left'); }
+    for (const { id } of prev.members) if (id !== this.you && !here.has(id)) { clearTimeout(gone.get(id)); gone.set(id, 'left'); this.tell(id, '{name} left'); }
     for (const { id, connected } of room.members) {
       if (id === this.you) continue;
       const was = gone.get(id);
-      if (!connected) { if (was == null || was === 'left') gone.set(id, setTimeout(() => { gone.set(id, 'dropped'); this.tell(id, 'is reconnecting'); }, BLINK_MS)); }
-      else if (was != null) { gone.delete(id); clearTimeout(was); if (was === 'left' || was === 'dropped') this.tell(id, 'is back'); }
+      if (!connected) { if (was == null || was === 'left') gone.set(id, setTimeout(() => { gone.set(id, 'dropped'); this.tell(id, '{name} is reconnecting'); }, BLINK_MS)); }
+      else if (was != null) { gone.delete(id); clearTimeout(was); if (was === 'left' || was === 'dropped') this.tell(id, '{name} is back'); }
     }
   }
   forgetOthers() { for (const t of this.gone.values()) clearTimeout(t); this.gone.clear(); this.clearNote(); }
@@ -1313,13 +1319,13 @@ export class Online {
       });
       if (!session || !current()) return;
       const def = TRACK_BY_ID[room.race.trackId], cs = room.cupState, cup = room.rules.mode === 'cup' && CUP_BY_ID[room.rules.cup];
-      const cupLine = cup && cs ? `${cup.name} · Race ${cs.index + 1} of ${cs.tracks.length}` : '';
+      const cupLine = cup && cs ? translate(cup.name) + ' · ' + translate('Race {race} of {total}', { race: cs.index + 1, total: cs.tracks.length }) : '';
       const card = A.trackCard = h('div', { class: 'track-card' }, cupLine && h('div', { class: 'cup-line' }, cupLine), h('h1', {}, def.name), h('p', {}, def.tagline || ''));
       A.ui.appendChild(card);
       if (session.phase !== 'intro') setTimeout(() => { if (A.trackCard === card) A.onCountdown(); }, 2600);
       A.audio?.music?.(def.music || def.id);
       A.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
-      if (!session.panes.length) this.setBanner(room.queued ? 'Watching · Racing next if a spot opens' : room.watching ? `Live · ${def.name}` : WATCHING);
+      if (!session.panes.length) this.setBanner(room.queued ? 'Watching · Racing next if a spot opens' : room.watching ? translate('Live · {track}', { track: translate(def.name) }) : WATCHING);
     });
   }
   clearRace() { this.setBanner(null); }
@@ -1389,21 +1395,21 @@ export class Online {
       } else if (this.state === 'store') {
         // TestFlight and the App Store both identify as 'appstore' on fixed builds.
         const from = P.store === 'appstore' && canMove() === 'none' ? null : STORE_NAME[P.store];
-        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Versions on different laps'), h('p', { class: 'ol-line' }, `Try again shortly or check${from ? ` ${from}` : ''} for an update.`), retry()));
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Versions on different laps'), h('p', { class: 'ol-line' }, from ? translate('Try again shortly or check {store} for an update.', { store: translate(from) }) : translate('Try again shortly or check for an update.')), retry()));
       } else if (this.state === 'updating') {
         const { done = 0, total = 0 } = this.progress || {}, mb = n => (n / 1048576).toFixed(1);
         const state = body.querySelector('.ol-update') || h('div', { class: 'ol-state ol-update' }, h('h2', {}, 'Updating the game'), h('span', { class: 'ol-bar', role: 'progressbar', 'aria-label': 'Updating the game' }, h('i', {})), h('p', { class: 'ol-line' }));
         const bar = state.querySelector('.ol-bar'), pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
         bar.hidden = !total; bar.setAttribute('aria-valuenow', pct); bar.firstChild.style.setProperty('--p', pct + '%');
-        state.querySelector('.ol-line').textContent = total && !this.progress.files ? `${mb(done)} of ${mb(total)} MB` : NBSP;
+        state.querySelector('.ol-line').textContent = total && !this.progress.files ? translate('{done} of {total} MB', { done: mb(done), total: mb(total) }) : NBSP;
         if (state.isConnected) return;   // only the numbers moved: focus stays where it is
         body.replaceChildren(state);
       } else {
         const v = this.me.rating?.valuation ?? 0, t = tierOf(v);
         body.replaceChildren(...[
           h('div', { class: 'panel ol-id' },
-            h('div', { class: 'ol-id-text' }, h('div', { class: 'ol-handle' }, handleName(this.me.handle)), h('div', { class: 'ol-tier' }, `${t.name} · ${fmtMoney(v)}`),
-              h('span', { class: 'ol-bar', role: 'img', 'aria-label': t.next ? `Progress to ${t.next.name}` : 'Top tier' }, h('i', { style: `--p:${Math.round(t.progress * 100)}%` }))),
+            h('div', { class: 'ol-id-text' }, h('div', { class: 'ol-handle' }, handleName(this.me.handle)), h('div', { class: 'ol-tier' }, `${translate(t.name)} · ${fmtMoney(v)}`),
+              h('span', { class: 'ol-bar', role: 'img', 'aria-label': t.next ? translate('Progress to {tier}', { tier: translate(t.next.name) }) : 'Top tier' }, h('i', { style: `--p:${Math.round(t.progress * 100)}%` }))),
             M.btn('Change name', () => M.open('onlineName'), { cls: 'small' })),
           this.notice && h('p', { class: 'ol-line ol-notice' }, this.notice),
           (near ||= this.near.list()).el,
@@ -1421,7 +1427,7 @@ export class Online {
       const find = body.querySelector('.ol-modes .c1 .btn-sub');
       if (find) {
         const wait = typicalWait(this.presence);
-        find.textContent = wait ? `Public race for two or more. ${wait}.` : 'Public race. At least two players. Your valuation is on the line.';
+        find.textContent = wait ? translate('Public race for two or more. {wait}.', { wait }) : 'Public race. At least two players. Your valuation is on the line.';
       }
     };
     const el = h('div', {}, head, body);
@@ -1460,9 +1466,9 @@ export class Online {
       } else if (!empty && !card.hidden) {
         clearInterval(timer); card.hidden = true; card.replaceChildren();
       }
-      line.textContent = empty && waiting ? (waiting === 1 ? 'One racer is waiting. Join them on the grid.' : `${waiting} racers are waiting. Join them on the grid.`) :
+      line.textContent = empty && waiting ? (waiting === 1 ? 'One racer is waiting. Join them on the grid.' : translate('{count} racers are waiting. Join them on the grid.', { count: waiting })) :
         live.hidden ? 'Watch a friend’s room or join the queue to race.' :
-        n ? `${n} ${n === 1 ? 'player is' : 'players are'} racing now.` : 'Look for a public race in progress.';
+        n ? translate(n === 1 ? '{count} player is racing now.' : '{count} players are racing now.', { count: n }) : 'Look for a public race in progress.';
       live.toggleAttribute('data-default', !live.hidden);
       friends.toggleAttribute('data-default', live.hidden);
       if (live.hidden && M.focusEl === live) M.focus(friends, false);
@@ -1486,7 +1492,7 @@ export class Online {
     const leave = M.btn('Stop watching', () => M.back(), { cls: 'small' });
     const panel = h('div', { class: 'panel ol-match ol-broadcast' },
       h('div', { role: 'status' }, h('div', { class: 'ol-deadline' }, title), line), join);
-    const head = M.header('Watching', room.public ? 'Public race' : `Room ${room.code}`);
+    const head = M.header('Watching', room.public ? 'Public race' : translate('Room {code}', { code: room.code }));
     const invite = !room.public && P.form !== 'tv' ? this.invitation(room) : null;
     if (invite) { invite.share.classList.add('ol-screen-btn'); head.append(invite.share); }
     const tip = this.raceTip();
@@ -1814,7 +1820,7 @@ export class Online {
           if (!name) { name = roomName(M, { row: row.el, save: this.app.save, read: () => roomNameOf(this.app.save), send: n => { if (!P.communicationRestricted && this.room && !this.room.public) this.conn?.send({ t: 'name', name: n }); } }); row.line.append(name.el); row.acts.prepend(name.btn); }
           name.draw(handleName(m.handle));
         } else row.line.textContent = this.nameOf(m.id, room);
-        const second = card ? (racer ? `${racer.name} · ${racer.title}` : room.public ? 'Random if you don’t pick' : 'No racer yet') : (racer ? racer.name : 'Choosing a racer') + (me ? ' (you)' : '') + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');
+        const second = card ? (racer ? `${translate(racer.name)} · ${translate(racer.title)}` : room.public ? 'Random if you don’t pick' : 'No racer yet') : (me ? translate('{driver} (you)', { driver: translate(racer ? racer.name : 'Choosing a racer') }) : translate(racer ? racer.name : 'Choosing a racer')) + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');
         if (card && room.public) row.btn.toggleAttribute('data-default', !row.btn.disabled);
         row.sub.replaceChildren(second, row.tags);
         row.tags.replaceChildren(...(away ? [h('span', { class: 'ol-tag away' }, 'Reconnecting')] : []));
@@ -1841,7 +1847,7 @@ export class Online {
       button.hidden = r.public || !m || !('screen' in m) || !['lobby', 'results'].includes(r.phase);
       if (button.hidden) return;
       const count = r.members.filter(g => g.screen === m.id).length;
-      const label = !m.screen ? 'Screen · This device' : m.screen === m.id ? 'Split screen · ' + count + '/4' : 'On ' + this.nameOf(m.screen, r) + '’s screen';
+      const label = !m.screen ? 'Screen · This device' : m.screen === m.id ? translate('Split screen · {count}/4', { count }) : translate('On {name}’s screen', { name: this.nameOf(m.screen, r) });
       button.querySelector('.btn-label').textContent = label;
       button.title = label;
     };
@@ -1879,7 +1885,7 @@ export class Online {
       const others = r.members.filter(m => m.id !== this.you && m.connected && m.screen === m.id).map(m => {
         const full = count(m.id) >= 4 && current !== m.id;
         const racer = RACER_BY_ID[m.racer]?.name;
-        return choice(m.id, this.nameOf(m.id, r) + '’s screen', full ? 'Full' : (racer ? racer + ' · ' : '') + 'Use this device as a controller.', full);
+        return choice(m.id, translate('{name}’s screen', { name: this.nameOf(m.id, r) }), full ? 'Full' : (racer ? translate(racer) + ' · ' : '') + translate('Use this device as a controller.'), full);
       });
       choices.replaceChildren(local, ...(innerWidth < 700 ? [...others, offer] : [offer, ...others]));
       if (M.screen?.el === el && focused) M.focus([...choices.children].find(b => b.dataset.screen === focused && !b.disabled) || choices.querySelector('[data-default]'), false);
@@ -1892,11 +1898,11 @@ export class Online {
   invitation(room) {
     const M = this.menus, code = room.code;
     const share = M.btn('Share link', async () => {
-      const i = newCode(), url = coded(roomUrl(code), i);   // each tap's link has a code of its own: who opened which
+      const i = newCode(), url = coded(roomUrl(code) + (locale === 'en' ? '' : '?hl=' + locale), i);   // each tap's link has a code of its own: who opened which
       if (P.has('share')) {   // inside an app: its own share sheet
         // no words beside the link: its card says who invites and the code, and so does the address where no card is shown
-        const r = this.room || room, thumb = room.public || room.watching ? null : await api(`/r/${code}.jpg`, { signal: AbortSignal.timeout(3000) }).then(x => (x.ok ? x.blob() : null)).catch(() => null);
-        const how = await P.share({ title: room.public ? 'Join a public race in Billionaire Kart' : r.unified ? `Join ${roomTitle(this, r)} in Billionaire Kart` : room.watching ? `Join room ${code} in Billionaire Kart` : `${this.nameOf(this.you, r)} wants to race you`, url, thumb, anchor: share });
+        const r = this.room || room, thumb = room.public || room.watching ? null : await api(`/r/${code}.jpg?hl=${locale}`, { signal: AbortSignal.timeout(3000) }).then(x => (x.ok ? x.blob() : null)).catch(() => null);
+        const how = await P.share({ title: room.public ? translate('Join a public race in Billionaire Kart') : r.unified ? translate('Join {room} in Billionaire Kart', { room: roomTitle(this, r) }) : room.watching ? translate('Join room {code} in Billionaire Kart', { code }) : translate('{name} wants to race you', { name: this.nameOf(this.you, r) }), url, thumb, anchor: share });
         track('invite', { room: code, code: i || undefined, how: ['shared', 'copied'].includes(how) ? how : 'cancelled', via: how === 'shared' ? P.sharedWith : undefined, members: room.members.length });
         if (how === 'copied') say('Link copied'); else if (how !== 'shared' && how !== 'cancelled') say('Try again');
         return;
@@ -1963,11 +1969,11 @@ export class Online {
     const results = cupOrder(totals, cs.places || {}).map((id, i) => {
       const racer = RACER_BY_ID[id], who = humans.get(id);
       const tag = room.unified ? driverTag(this, room, room.members.find(m => m.id === who)) : !room.watching && who === this.you ? 'You' : '';
-      return { racer, rank:i + 1, points:totals[id], places:cs.places?.[id], name:who ? this.nameOf(who, room) : racer?.name || id,
-        alias:who && racer?.name, tag, isPlayer:!!tag, color:this.colorOf(who, room) };
+      return { racer, rank:i + 1, points:totals[id], places:cs.places?.[id], name:who ? this.nameOf(who, room) : translate(racer?.name) || id,
+        alias:who && translate(racer?.name), tag, isPlayer:!!tag, color:this.colorOf(who, room) };
     });
     const done = this.menus.btn('Done', () => { this.standingsSeen = key; this.route(this.room); }, { cls:'go', def:true });
-    const ended = cs.ended && ['Everyone else left', `Ended after race ${cs.index + 1} of ${cs.tracks.length}`];
+    const ended = cs.ended && ['Everyone else left', translate('Ended after race {race} of {total}', { race: cs.index + 1, total: cs.tracks.length })];
     const screen = finishScreen(this.menus, { results, final:true, online:true, cup:CUP_BY_ID[room.rules.cup],
       track:TRACK_BY_ID[room.last.trackId], ended, buttons:[done] });
     return { ...screen, onBack:() => { done.click(); return false; } };
@@ -1990,7 +1996,7 @@ export class Online {
     const tv = P.form === 'tv';
     const watch = M.btn('Watch only', () => this.watch(code), { cls: 'small', command: 'watchOnly' });
     const grid = h('div', { class: 'ol-room' },
-      h('div', { class: 'panel ol-code-card' + (tv ? ' tv' : '') }, qr, h('div', { class: 'ol-code-side' }, h('div', { class: 'ol-code', 'aria-label': `Room code ${code.split('').join(' ')}` }, code), !tv && share, ways, watch)),
+      h('div', { class: 'panel ol-code-card' + (tv ? ' tv' : '') }, qr, h('div', { class: 'ol-code-side' }, h('div', { class: 'ol-code', 'aria-label': translate('Room code {code}', { code: code.split('').join(' ') }) }, code), !tv && share, ways, watch)),
       instead, members);
     const rules = h('span', { class: 'ol-line' });
     const display = this.screenButton();
@@ -2065,7 +2071,7 @@ export class Online {
   s_onlinePublic() {
     const M = this.menus, room = this.room;
     if (!room) return this.s_online();
-    const head = M.header('Public race', `${room.rules.cc}cc · AI racers fill open seats · Your valuation is on the line.`);
+    const head = M.header('Public race', translate('{cc}cc · AI racers fill open seats · Your valuation is on the line.', { cc: room.rules.cc }));
     this.placePill(head);
     const list = this.memberList({ valuation: true, changeRacer: true });
     const { share, qr, big, setBig } = this.invitation(room);
@@ -2102,8 +2108,8 @@ export class Online {
       const r = this.room, p = this.presence;
       if (!r) return;
       const here = r.members.filter(m => m.connected).length;
-      const total = p && p.online + 1 >= here ? ` · ${p.online + 1} online` : '';
-      status.textContent = here > 1 ? `${here} of ${r.capacity || 8} here${total}` : activity(p, true) || 'Looking for players…';
+      const total = p && p.online + 1 >= here ? ' · ' + translate('{count} online', { count: p.online + 1 }) : '';
+      status.textContent = here > 1 ? translate('{here} of {capacity} here', { here, capacity: r.capacity || 8 }) + total : activity(p, true) || 'Looking for players…';
       wait.hidden = r.phase !== 'lobby' || r.until != null || !p?.online;
       if (!wait.hidden) waitLabel.textContent = typicalWait(p) || 'No wait estimate yet';
     };
@@ -2125,7 +2131,7 @@ export class Online {
       title.textContent = racing ? 'Race in progress' : full ? 'Grid full' : timed ? 'Track vote in' : 'Waiting for a rival';
       detail.textContent = racing ? 'You’re in the next race.' : full ? 'Track voting opens now.' :
         !timed ? 'The vote countdown starts when a second player joins.' :
-        spaces ? `${spaces} ${spaces === 1 ? 'seat open' : 'seats open'} until the vote.` : 'Holding seats for returning players.';
+        spaces ? translate(spaces === 1 ? '{count} seat open until the vote.' : '{count} seats open until the vote.', { count: spaces }) : 'Holding seats for returning players.';
       onPresence(); tick();
     };
     title.setAttribute('role', 'status');
@@ -2267,7 +2273,7 @@ export class Online {
       const b = h('button', { class: 'card track', 'data-f': true, onclick: () => pick(id) }, h('div', thumb, kids, dots), h('h2', {}, name));
       cards.set(id, { b, dots }); return b;
     };
-    const list = ids.map(id => { const t = TRACK_BY_ID[id]; return card(id, t.name, { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '', kids: !t.thumb && h('span', {}, t.name[0]) }); });
+    const list = ids.map(id => { const t = TRACK_BY_ID[id]; return card(id, t.name, { class: 'track-thumb', style: trackPhoto(t), kids: !t.thumb && h('span', {}, t.name[0]) }); });
     list.push(card('random', 'Random', { class: 'track-thumb ol-random', kids: [h('b', {}, '?'), h('small', {}, 'Let the market decide.')] }));
     const grid = h('div', { class: 'cards tracks ' + (pub ? 'ol-vote' : 'many ol-all') }, list);
     if (room.unified) grid.classList.add('pr-vote');
@@ -2397,7 +2403,7 @@ export class Online {
       const tag = room.unified ? driverTag(this, room, room.members.find(m => m.id === r.member))
         : !room.watching && r.member && r.member === this.you ? 'you' : '';
       const me = !!tag;
-      const name = racer?.name || r.racer, who = r.member ? this.nameOf(r.member, room) : 'AI', [first, second] = r.member && !pub ? [who, name] : [name, who];   // friends by their own name first
+      const name = translate(racer?.name) || r.racer, who = r.member ? this.nameOf(r.member, room) : 'AI', [first, second] = r.member && !pub ? [who, name] : [name, who];   // friends by their own name first
       const delta = pub && r.member && r.before != null && r.after != null ? r.after - r.before : null;
       return { ...r, racer, name:first, alias:second, tag, isPlayer:me, color:this.colorOf(r.member, room),
         estimated:r.estimated || r.time == null, delta, change:delta == null ? '' : fmtMoneyChange(delta) };
@@ -2410,9 +2416,9 @@ export class Online {
         h('span', { class: 'trial-caption' }, 'Your valuation'),
         h('strong', {}, fmtMoney(after)),
         h('span', { class: 'ol-change' + (d > 0 ? ' up' : d < 0 ? ' down' : '') }, fmtMoneyChange(d)),
-        t.index !== was.index && h('span', { class: 'ol-round' + (t.index < was.index ? ' down' : '') }, `${t.index > was.index ? 'New round' : 'Down round'}: ${t.name}`),
+        t.index !== was.index && h('span', { class: 'ol-round' + (t.index < was.index ? ' down' : '') }, translate(t.index > was.index ? 'New round: {tier}' : 'Down round: {tier}', { tier: translate(t.name) })),
         h('span', { class: 'ol-tiername' }, t.name), h('span', { class: 'ol-tierline' }, t.line),
-        h('span', { class: 'ol-bar', role: 'img', 'aria-label': t.next ? `Progress to ${t.next.name}` : 'Top tier' }, h('i', { style: `--p:${Math.round(t.progress * 100)}%` })));
+        h('span', { class: 'ol-bar', role: 'img', 'aria-label': t.next ? translate('Progress to {tier}', { tier: translate(t.next.name) }) : 'Top tier' }, h('i', { style: `--p:${Math.round(t.progress * 100)}%` })));
     }
     const lastOfCup = inCup && cs.index >= cs.tracks.length - 1;
     const next = M.btn(room.watching ? 'Race next' : lastOfCup ? 'See final standings' : 'Next race', () => {

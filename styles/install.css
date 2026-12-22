@@ -54,3 +54,9 @@
 .install-panel h3 { margin: 0; }
 .install-panel-blurb { margin: 0; line-height: 1.4; opacity: 0.92; }
 .install-panel .install-do { align-self: flex-start; min-width: 0; font-size: calc(var(--u) * 2.2); padding: calc(var(--u) * 0.9) calc(var(--u) * 2.2) calc(var(--u) * 0.65); }
+
+.install-overlay.with-language { padding-top: calc(74px + var(--safe-t)); }
+.install-overlay.with-language .language-shortcut { top: calc(12px + var(--safe-t)); }
+@media (max-height:500px) and (orientation:landscape) {
+  .install-overlay.with-language { padding-top: calc(var(--u) * 2 + var(--safe-t)); padding-right: calc(70px + var(--safe-r)); }
+}

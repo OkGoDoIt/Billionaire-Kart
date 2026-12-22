@@ -1,16 +1,18 @@
 /* A local event only becomes a shared room on Add players. The local roster is usable while
    connecting and without a network. Once a room exists its snapshot owns the shared settings. */
+import { t as translate, screenLabel } from '../i18n/index.js';
 import { h, icon, selected, touchDiagram, padGuide, padPicture } from './menus.js';
 import { playersButton, enginePicker, colors, labelColor } from './players.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACK_BY_ID } from '../content/tracks.js';
 import { CUP_BY_ID } from '../content/cups.js';
 import { primaryInput, hasKeyboard, hasTouchScreen, smallScreen } from '../platform/device.js';
-import { keyName } from '../core/keyboard.js';
+import { keyLabel } from '../core/keyboard.js';
 import { hasServer } from '../core/server.js';
 import { lineup, seatName, privateNickname, privateRoomName } from '../game/local-names.js';
 import { roomName } from './room-name.js';
-import { handleName, validHandle } from '../content/handles.js';
+import { validHandle } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import { connectButton } from './phone-rows.js';
 import P from '../platform/platform.js';
 
@@ -44,15 +46,15 @@ export function canChangeScreen(r, me) {
 }
 const firstInput = A => P.display.handset ? 'touch' : primaryInput() === 'pad' && A.input.pads().length ? A.input.pads()[0] :
   hasTouchScreen() && (primaryInput() === 'touch' || !hasKeyboard()) && P.display.touchAvailable ? 'touch' : hasKeyboard() ? 'kb1' : A.input.pads()[0] || 'any';
-const drivingKeys = keys => ['gas', 'left', 'brake', 'right'].map(k => keyName(keys[k]?.[0]));
+const drivingKeys = keys => ['gas', 'left', 'brake', 'right'].map(k => keyLabel(keys[k]?.[0]));
 const keyboardLabel = keys => {
   const directions = drivingKeys(keys);
   if (directions.join('') === '↑←↓→') return 'Arrow keys';
   if (directions.every(key => key?.length === 1)) return directions.join('');
-  return 'Keyboard · ' + (directions[0] || 'Custom');
+  return translate('Keyboard') + ' · ' + translate(directions[0] || 'Custom');
 };
 const binding = (A, d) => d === 'kb1' || d === 'kb2' ? keyboardLabel(A.input.keyBinds[d])
-  : d === 'touch' ? 'Touch' : d?.startsWith('pad') ? 'Gamepad ' + (Number(d.slice(3)) + 1) : d?.startsWith('phone') ? 'Phone' : 'Controller';
+  : d === 'touch' ? 'Touch' : d?.startsWith('pad') ? translate('Gamepad {number}', { number: Number(d.slice(3)) + 1 }) : d?.startsWith('phone') ? 'Phone' : 'Controller';
 // A local controller has a preset of its own even when it does not
 // have a player account. Keep a paired phone's nickname separate.
 export function roomNickname(save, seat = 0) {
@@ -170,7 +172,7 @@ export function settingsScreen(M, edit = false) {
     next.querySelector('.btn-label').textContent = edit ? 'Done' : f.cup ? 'Start cup' : 'Choose a track';
     const hint = !edit && r && people.length > 1 && (f.cup ? 'Anyone can start the cup.' :
       multiScreen(r) ? 'Anyone can start the vote.' : 'Anyone can open the track picker.');
-    head.querySelector('p').textContent = [cupTitle(f), hint].filter(Boolean).join(' · ');
+    head.querySelector('p').textContent = [translate(cupTitle(f)), translate(hint)].filter(Boolean).join(' · ');
     next.disabled = !edit && !people.length;
     const input = { cc: f.cc, level: f.level, cpus: people.length < 2 || f.cpus !== false, humanCount: people.length };
     const key = JSON.stringify(input);
@@ -197,12 +199,12 @@ export function settingsScreen(M, edit = false) {
 export function waitingStatus(O, room) {
   const { owner, trackId, lap, laps, paused, stage } = room.solo;
   const name = O.nameOf(owner, room);
-  if (!room.members.find(m => m.id === owner)?.connected) return `Waiting for ${name} to reconnect…`;
-  if (stage === 'results') return `${name} is checking the results.`;
-  const track = TRACK_BY_ID[trackId]?.name;
-  const progress = lap && laps && `Lap ${lap} of ${laps}`;
-  if (progress || paused) return [name, track, progress, paused && 'Paused'].filter(Boolean).join(' · ');
-  return `${name} is racing${track ? ' on ' + track : ''}.`;
+  if (!room.members.find(m => m.id === owner)?.connected) return translate('Waiting for {name} to reconnect…', { name });
+  if (stage === 'results') return translate('{name} is checking the results.', { name });
+  const track = translate(TRACK_BY_ID[trackId]?.name);
+  const progress = lap && laps && translate('Lap {lap} of {total}', { lap, total: laps });
+  if (progress || paused) return [name, track, progress, paused && translate('Paused')].filter(Boolean).join(' · ');
+  return translate(track ? '{name} is racing on {track}.' : '{name} is racing.', { name, track });
 }
 
 // Room codes use four consonants. Keep local players and their controls in view.
@@ -321,8 +323,8 @@ export function groupScreen(M, { guest = false } = {}) {
     status.textContent = 'Getting a room code…';
     clearTimeout(codeTimer);
     codeTimer = setTimeout(() => {
-      status.textContent = 'Room code pending. ' + lines[0];
-      codeTimer = setTimeout(() => { status.textContent = 'Room code pending. ' + lines[1]; }, 3500);
+      status.textContent = translate('Room code pending.') + ' ' + translate(lines[0]);
+      codeTimer = setTimeout(() => { status.textContent = translate('Room code pending.') + ' ' + translate(lines[1]); }, 3500);
     }, 2800);
     A.goOnline({ addPlayers:el });
   };
@@ -360,7 +362,7 @@ export function groupScreen(M, { guest = false } = {}) {
     const label = mine?.label || 'This device';
     const waiting = guest && !!room?.solo && room.solo.owner !== O.you;
     head.querySelector('h1').textContent = waiting ? 'Next race' : people.length + watchers > 1 ? 'Players' : 'Add players';
-    const mode = mine?.displayOnly ? 'Display only' : target ? 'Controller for ' + target : 'Racing here';
+    const mode = mine?.displayOnly ? 'Display only' : target ? translate('Controller for {screen}', { screen: screenLabel(target) }) : 'Racing here';
     // When everyone drives on their own screen, the roster itself is
     // the screen list. Keep the split grid for displays with shared seats.
     const singles = room && here.length === 1 && (people.length > 1 || mine?.kind === 'phone') &&
@@ -368,14 +370,14 @@ export function groupScreen(M, { guest = false } = {}) {
     const personal = here.length === 1 && !target && !mine?.displayOnly;
     if (!personal && (target || mine?.label)) invitation.style.setProperty('--screen', labelColor(target || label));
     else invitation.style.removeProperty('--screen');
-    const hint = singles && people.length > 1 ? people.length + ' racers on ' + people.length + (people.every(p => p.kind === 'phone') ? ' phones' : ' screens')
-      : room && guest ? room.rules.cc + 'cc · ' + mode : room && (people.length >= 8 ? 'Scan to watch' : 'Scan to join or watch');
+    const hint = singles && people.length > 1 ? translate(people.every(p => p.kind === 'phone') ? '{count} racers on {count} phones' : '{count} racers on {count} screens', { count: people.length })
+      : room && guest ? room.rules.cc + 'cc · ' + translate(mode) : room && (people.length >= 8 ? 'Scan to watch' : 'Scan to join or watch');
     const line = head.querySelector('p');
     if (waiting) {
       line.setAttribute('aria-live', 'polite');
       const message = waitingStatus(O, room);
       if (line.textContent !== message) line.textContent = message;
-    } else line.textContent = [cupTitle(f), guest && room && privateRoomName(O, room), hint, watchers && watchers + ' watching'].filter(Boolean).join(' · ');
+    } else line.textContent = [translate(cupTitle(f)), guest && room && privateRoomName(O, room), translate(hint), watchers && translate('{count} watching', { count: watchers })].filter(Boolean).join(' · ');
     // Watching would disconnect anyone still using this display or its controls.
     const sharing = here.some(p => p.id !== O?.you && !p.reclaimable);
     screen.hidden = !mine || mine.displayOnly || sharing;
@@ -406,12 +408,12 @@ export function groupScreen(M, { guest = false } = {}) {
       if (!singles && single && local) cards.push(list);
       if (!singles && !single) {
         const cap = h('div', { class:room ? 'pr-label named' : 'pr-label' },
-          h('b', {role:'heading', 'aria-level':2}, screenIcon(kind), name), h('span', {}, members.filter(p => !p.reclaimable).length + ' of 4'));
+          h('b', {role:'heading', 'aria-level':2}, screenIcon(kind), screenLabel(name)), h('span', {}, translate('{count} of 4', { count: members.filter(p => !p.reclaimable).length })));
         if (room) {
           cap.style.setProperty('--screen', labelColor(name));
           if (local && !target) {
             cap.classList.add('current');
-            cap.firstChild.setAttribute('aria-label', name + ' (this screen)');
+            cap.firstChild.setAttribute('aria-label', translate('{screen} (this screen)', { screen: screenLabel(name) }));
           }
         }
         if (local) cards.push(cap, list);
@@ -423,24 +425,24 @@ export function groupScreen(M, { guest = false } = {}) {
         const face = RACER_BY_ID[p.racer];
         const primary = own || local ? who : single ? deviceName(kind) : null;
         const what = !p.connected ? 'Reconnecting…' : primary
-          ? [h('i', {}, single && screenIcon(kind), primary), face && h('b', {}, ' · ' + face.name + (scores ? ' · ' + (scores[p.racer] || 0) + ' pts' : ''))] : face?.name;
+          ? [h('i', {}, single && screenIcon(kind), primary), face && h('b', {}, ' · ' + translate(face.name) + (scores ? ' · ' + translate('{count} pts', { count: scores[p.racer] || 0 }) : ''))] : face?.name;
         const tile = h(own ? 'button' : 'div', { class:'pr-pane', 'data-id':p.id, 'data-f':own, style:`--pc:${colors[i]}`,
           onclick: own ? () => M.open('privatePlayer', { id:p.id, locked }) : null },
           face && h('i', {class:'pr-portrait'}, h('img', { src:face.portrait, alt:'', draggable:'false' }),
             p.tag && h('em', {class:'pr-identity'}, p.tag)),
-          h('span', {}, h('strong', {}, p.name), h('small', {}, what)));
+          h('span', {}, h('strong', {translate:'no'}, p.name), h('small', {}, what)));
         if (!local) {
-          tile.title = [p.name, p.connected ? face?.name : 'Reconnecting…'].filter(Boolean).join(' · ');
+          tile.title = [p.name, translate(p.connected ? face?.name : 'Reconnecting…')].filter(Boolean).join(' · ');
           if (!p.connected) tile.classList.add('reconnecting');
-          else if (!single) tile.lastChild.append(h('em', { class:'pr-display', style:'--screen:' + labelColor(name) }, screenIcon(kind), name));
+          else if (!single) tile.lastChild.append(h('em', { class:'pr-display', style:'--screen:' + labelColor(name) }, screenIcon(kind), screenLabel(name)));
         }
         list.append(tile);
       }
       if (local && !singles && !add.hidden) list.append(add);
-      else if (local && !members.length) list.append(h('p', { class:'pr-empty' }, 'Scan to drive on ' + name + '.'));
+      else if (local && !members.length) list.append(h('p', { class:'pr-empty' }, translate('Scan to drive on {screen}.', { screen: screenLabel(name) })));
     };
     if (target) {
-      if (!guest) cards.push(h('p', {class:'pr-controller'}, 'Steer here. Watch your kart on ' + target + '.'));
+      if (!guest) cards.push(h('p', {class:'pr-controller'}, translate('Steer here. Watch your kart on {screen}.', { screen: screenLabel(target) })));
       section(target, away.filter(p => p.screen === mine.screen), true);
     } else section(label, here, true, personal);
     for (const id of new Set(away.map(p => p.screen))) {
@@ -643,7 +645,7 @@ function availableInputs(A) {
 }
 function drivingGuide(A, d, pad) {
   if (d === 'touch') return touchDiagram(A, true);
-  const key = a => keyName(A.input.keyBinds[d][a][0]);
+  const key = a => keyLabel(A.input.keyBinds[d][a][0]);
   const b = pad || { steer:key('left') + ' / ' + key('right'), gas:key('gas'), brake:key('brake'), drift:key('drift'), item:key('item') };
   const rows = [['Steer', b.steer], ['Go', b.gas], ['Brake', b.brake], ['Drift', b.drift], ['Use item', b.item]];
   return h('span', {class:'pr-map'}, rows.map(([label, how]) => h('span', {}, h('kbd', {}, how), label)));
@@ -652,19 +654,19 @@ function drivingGuide(A, d, pad) {
 function controlCard(M, d, { active = false, def, compact, choose }) {
   const A = M.app, phone = d.startsWith('phone'), keyboard = d.startsWith('kb');
   const kind = phone ? 'phone' : keyboard ? 'keyboard' : d === 'touch' ? 'touch' : 'pad';
-  const label = binding(A, d), name = phone && A.input.phones?.nameOf(d);
+  const label = translate(binding(A, d)), name = phone && A.input.phones?.nameOf(d);
   const pad = kind === 'pad' && padGuide(A.input, Number(d.slice(3)));
   const art = pad && padPicture(pad.family, A.input.padBinds.accelerate[0]);
   const card = h('button', {class:'card', 'data-f':true, 'data-device':d, 'data-default':def,
     'aria-label':name ? label + ' ' + name : label, onclick:() => active ? M.back() : choose(d)});
   if (compact) {
-    const detail = pad ? pad.name : keyboard ? 'Keyboard' : phone ? 'Paired phone' : 'On screen';
-    const copy = h('span', {class:'pr-input-copy'}, h('b', {}, name || label), h('span', {}, detail));
+    const detail = translate(pad ? pad.name : keyboard ? 'Keyboard' : phone ? 'Paired phone' : 'On screen');
+    const copy = h('span', {class:'pr-input-copy'}, h('b', {translate:'no'}, name || label), h('span', {}, detail));
     card.append(art || icon(kind), copy);
     if (pad) card.append(h('kbd', {class:'pr-confirm'}, pad.confirm));
-    card.setAttribute('aria-description', pad ? detail + ' · Press ' + pad.confirm : detail);
+    card.setAttribute('aria-description', pad ? detail + ' · ' + translate('Press {button}', { button: translate(pad.confirm) }) : detail);
   } else {
-    const guide = phone ? h('span', {class:'pr-phone-name'}, name || 'Paired phone') : drivingGuide(A, d, pad);
+    const guide = phone ? h('span', {class:'pr-phone-name', translate:'no'}, name || translate('Paired phone')) : drivingGuide(A, d, pad);
     guide.id = 'guide-' + d;
     card.setAttribute('aria-describedby', guide.id);
     card.append(h('span', {class:'pr-input-title'}, icon(kind), label));
@@ -673,7 +675,7 @@ function controlCard(M, d, { active = false, def, compact, choose }) {
   }
   selected(card, active);
   const configure = !phone && h('button', {class:'chip pr-configure', 'data-f':true, 'data-configure':d,
-    'aria-label':'Configure ' + label, onclick:() => {
+    'aria-label':translate('Configure {device}', { device: label }), onclick:() => {
       if (d === 'touch') M.open('gasPedal');
       else if (keyboard) M.open('keyboard', {layout:d});
       else M.open('pad', {device:d});
@@ -748,7 +750,7 @@ export function inputScreen(M, { change } = {}) {
     options.classList.toggle('ol-code-card', !!invite && !free.length && !pair);
     if (invite && !free.length && !pair) {
       card ??= A.online.invitation(invite);
-      const code = h('div', {class:'ol-code', 'aria-label':'Room code ' + invite.code.split('').join(' ')}, invite.code);
+      const code = h('div', {class:'ol-code', 'aria-label':translate('Room code {code}', { code: invite.code.split('').join(' ') })}, invite.code);
       options.replaceChildren(card.qr, h('div', {class:'ol-code-side'}, code, connect || (P.form !== 'tv' && card.share)), card.big);
     } else {
       card = null;
@@ -796,8 +798,8 @@ export function privateNameScreen(M, { seat = 0, key, tag } = {}) {
   } });
   row.append(h('div', {class:'pr-edit-driver'}, racer && h('img', {src:racer.portrait, alt:''}),
     h('span', {}, h('strong', {}, racer?.name || 'Racer'), h('small', {}, 'Name for private races'))), editor.el, editor.btn);
-  const heading = tag && tag !== 'You' ? 'Player ' + tag.slice(1) + '’s name' : 'Your name';
-  const el = h('div', { class:'private-screen' }, M.header(heading, room ? 'Room ' + room.code : cupTitle(A.flow)),
+  const heading = tag && tag !== 'You' ? translate('Player {number}’s name', { number: tag.slice(1) }) : 'Your name';
+  const el = h('div', { class:'private-screen' }, M.header(heading, room ? translate('Room {code}', { code: room.code }) : cupTitle(A.flow)),
     row, M.btn('Back to player', () => M.back(), { cls:'go pr-back-player' }));
   return { el, onOpen() { editor.draw(handleName(lineup(A)[seat])); editor.btn.click(); }, onClose:editor.done };
 }
@@ -820,7 +822,8 @@ export function playerScreen(M, {id,locked}) {
     M.back();
   };
   const seat = r ? Number(local.slice(1)) - 1 : id;
-  const head = M.header(p.name, [p.tag, cupTitle(f)].filter(Boolean).join(' · '));
+  const head = M.header(p.name, [translate(p.tag), translate(cupTitle(f))].filter(Boolean).join(' · '));
+  head.querySelector('h1').setAttribute('translate', 'no');
   const actions = h('div', {class:'pr-actions'});
   const el = h('div', {class:'private-screen'}, head, actions);
   const portrait = h('img', {alt:'', draggable:'false'});
@@ -845,7 +848,7 @@ export function playerScreen(M, {id,locked}) {
     if (!p) { if (el.isConnected) M.back(); return; }
     const face = RACER_BY_ID[p.racer];
     head.querySelector('h1').textContent = p.name;
-    head.querySelector('p').textContent = [p.tag, cupTitle(f)].filter(Boolean).join(' · ');
+    head.querySelector('p').textContent = [translate(p.tag), translate(cupTitle(f))].filter(Boolean).join(' · ');
     portrait.hidden = !face;
     if (face) portrait.src = face.portrait;
     title.textContent = face?.name || 'Racer';
@@ -853,7 +856,7 @@ export function playerScreen(M, {id,locked}) {
     const d = room ? O.localDevices.get(local) : f.devices[seat];
     controls.querySelector('.btn-sub').textContent = binding(A, d === 'any' ? firstInput(A) : d);
     const target = room && p.screen !== id && room.members.find(m => m.id === p.screen);
-    screen.querySelector('.btn-sub').textContent = target ? labelOf(room, p) : 'This device';
+    screen.querySelector('.btn-sub').textContent = target ? screenLabel(labelOf(room, p)) : 'This device';
     screen.querySelector('.btn-ico').replaceChildren(screenIcon(target?.kind || roomKind()));
     const choices = [
       !P.communicationRestricted && !A.input.phones?.nameOf(d) && rename,

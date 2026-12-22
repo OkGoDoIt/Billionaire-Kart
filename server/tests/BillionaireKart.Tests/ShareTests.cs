@@ -75,6 +75,11 @@ public sealed class ShareTests(TestApp app)
         // A person is sent on into the game with the challenge.
         var person = await (await Get(http, $"/s/{id}", Safari)).Content.ReadAsStringAsync();
         Assert.Contains($"location.replace(\"/?c={id}\")", person);
+        var chosen = await (await Get(http, $"/s/{id}?hl=es&lang=vi-u-rg-uszzzz&i=abcdefgh", Safari)).Content.ReadAsStringAsync();
+        Assert.Contains($"location.replace(\"/?c={id}\\u0026i=abcdefgh\\u0026lang=vi-u-rg-uszzzz\")", chosen);
+        Assert.Contains($"href=\"/?c={id}&amp;i=abcdefgh&amp;lang=vi-u-rg-uszzzz\"", chosen);
+        Assert.Contains($"<meta property=\"og:url\" content=\"http://localhost/s/{id}\">", chosen);
+        Assert.Contains("lang=\"es\"", chosen);
 
         var picture = await Get(http, $"/s/{id}.jpg", Safari);
         Assert.Equal("image/jpeg", picture.Content.Headers.ContentType!.MediaType);
@@ -93,6 +98,7 @@ public sealed class ShareTests(TestApp app)
         var nowhere = await Get(http, "/s/not-an-id!", Safari);
         Assert.Equal(HttpStatusCode.Redirect, nowhere.StatusCode);
         Assert.Equal("/", nowhere.Headers.Location!.ToString());
+        Assert.Equal("/?lang=vi", (await Get(http, "/s/foo?lang=vi&hl=es", Safari)).Headers.Location!.ToString());
 
         // The hourly limit is a setting.
         await app.UseSettings(new() { ["SharesPerHour"] = "1" });
@@ -112,7 +118,12 @@ public sealed class ShareTests(TestApp app)
         await host.Room(r => r.MemberOf(host.Id).Str("racer") == "trump");
 
         // an app that makes previews: who invites, the code, and a picture whose address is of what it shows
-        async Task<(string Page, string Image)> Card() { var page = await (await Get(http, $"/r/{code.ToLowerInvariant()}?i=abcdefgh", ApplePreview)).Content.ReadAsStringAsync(); return (page, System.Text.RegularExpressions.Regex.Match(page, "og:image\" content=\"http://[^/]+(/[^\"]+)").Groups[1].Value); }
+        async Task<(string Page, string Image)> Card(string query = "")
+        {
+            var page = await (await Get(http, $"/r/{code.ToLowerInvariant()}?i=abcdefgh{query}", ApplePreview)).Content.ReadAsStringAsync();
+            var path = System.Text.RegularExpressions.Regex.Match(page, "og:image\" content=\"http://[^/]+(/[^\"]+)").Groups[1].Value;
+            return (page, System.Net.WebUtility.HtmlDecode(path));
+        }
         var (page, image) = await Card();
         Assert.Contains("<meta property=\"og:title\" content=\"Sam &lt;b&gt;&amp; wants to race you\">", page);
         Assert.Contains($"<meta property=\"og:description\" content=\"Join room {code} in Billionaire Kart.\">", page);
@@ -120,7 +131,19 @@ public sealed class ShareTests(TestApp app)
         Assert.DoesNotContain("og:url", page);
         var res = await Get(http, image, ApplePreview);
         Assert.Equal("image/jpeg", res.Content.Headers.ContentType!.MediaType);
-        Assert.InRange((await res.Content.ReadAsByteArrayAsync()).Length, 40_000, 300_000);
+        var english = await res.Content.ReadAsByteArrayAsync();
+        Assert.InRange(english.Length, 40_000, 300_000);
+        // A separate crawler fetches the JPEG without the sender's headers.
+        var (translated, localizedImage) = await Card("&hl=zh-TW");
+        Assert.Contains("lang=\"zh-Hant\"", translated);
+        Assert.Contains("hl=zh-Hant", localizedImage);
+        Assert.Equal(localizedImage, (await Card("&hl=zh-TW&lang=es")).Image);
+        Assert.Contains($"href=\"/play?room={code}&amp;i=abcdefgh\"", translated);
+        Assert.NotEqual(image, localizedImage);
+        var local = await Get(http, localizedImage, ApplePreview);
+        Assert.Equal("image/jpeg", local.Content.Headers.ContentType!.MediaType);
+        Assert.NotEqual(english, await local.Content.ReadAsByteArrayAsync());
+        Assert.Equal(english, await (await Get(http, image, ApplePreview)).Content.ReadAsByteArrayAsync());
         // another racer or name is another picture; someone else coming in is not
         await using var guest = await app.NewGamer();
         await guest.Send(new { t = "join", code }); await guest.Room(_ => true);
@@ -131,6 +154,9 @@ public sealed class ShareTests(TestApp app)
 
         // a person goes on into the game, with which sending of the link it was
         Assert.Contains($"location.replace(\"/play?room={code}\\u0026i=abcdefgh\")", await (await Get(http, $"/r/{code}?i=abcdefgh", Safari)).Content.ReadAsStringAsync());
+        var chosen = await (await Get(http, $"/r/{code}?screen=Blue%20TV&lang=es-US-u-ms-metric&hl=vi&i=abcdefgh", Safari)).Content.ReadAsStringAsync();
+        Assert.Contains($"location.replace(\"/play?room={code}\\u0026screen=Blue%20TV\\u0026i=abcdefgh\\u0026lang=es-US-u-ms-metric\")", chosen);
+        Assert.Contains($"href=\"/play?room={code}&amp;screen=Blue%20TV&amp;i=abcdefgh&amp;lang=es-US-u-ms-metric\"", chosen);
 
         // A viewer with no drivers can still invite friends. The preview names no one.
         await guest.Send(new { t = "leave" });
@@ -142,6 +168,24 @@ public sealed class ShareTests(TestApp app)
         Assert.DoesNotContain("wants to race you", privateLink);
         Assert.DoesNotContain("public race", privateLink);
         Assert.Equal("/assets/site/og.jpg", privateImage);
+
+        // The web release can change without restarting a live room. Only
+        // the canonical image for a supported language can replace English.
+        const string localized = "/assets/site/og.zh-Hant.jpg";
+        var folder = TestApp.Site.CreateSubdirectory("assets/site");
+        var artwork = Path.Combine(folder.FullName, "og.zh-Hant.jpg");
+        Assert.Equal(privateImage, (await Card("&hl=zh-TW")).Image);
+        await File.WriteAllBytesAsync(artwork, Jpeg);
+        try
+        {
+            Assert.Equal(localized, (await Card("&hl=zh-TW")).Image);
+            Assert.Equal(localized, (await Card("&hl=zh-Hant-HK&lang=es")).Image);
+            Assert.Equal(privateImage, (await Card("&hl=zh-CN")).Image);
+            Assert.Equal(privateImage, (await Card("&hl=..%2Fzh-Hant")).Image);
+            Assert.Equal(privateImage, (await Card("&lang=zh-TW")).Image);
+        }
+        finally { File.Delete(artwork); }
+        Assert.Equal(privateImage, (await Card("&hl=zh-TW")).Image);
 
         // Anyone can share a public room. It never names a player or draws a personal card.
         await using var stranger = await app.NewGamer();
@@ -158,6 +202,7 @@ public sealed class ShareTests(TestApp app)
         Assert.Contains($"/play?room={gone}", await (await Get(http, $"/r/{gone}", Safari)).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await Get(http, $"/r/{gone}.jpg", ApplePreview)).StatusCode);
         Assert.Equal("/", (await Get(http, "/r/nonsense", Safari)).Headers.Location!.ToString());
+        Assert.Equal("/?lang=es", (await Get(http, "/r/nonsense?hl=vi&lang=es", Safari)).Headers.Location!.ToString());
     }
 
     [Theory]

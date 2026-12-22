@@ -1,5 +1,6 @@
 /* Permission recovery belongs to the keypad. No probes that turn on a camera,
    no saved decisions, and no new capture until the player asks to scan again. */
+import { t } from '../i18n/index.js';
 import P from '../platform/platform.js';
 import { request } from '../platform/bridge.js';
 
@@ -9,7 +10,7 @@ export async function browserCameraPermission() {
   catch { return null; } // Not every browser implements this permission.
 }
 
-const typeHere = 'You can type the code here.';
+const typeHere = detail => t('You can type the code here.') + ' ' + t(detail);
 
 function websiteHelp() {
   const ua = navigator.userAgent;
@@ -35,7 +36,7 @@ function appHelp(state) {
   if (state === 'prompt') return 'If you’d like to scan instead, try again and allow camera access.';
   if (P.platform === 'ios') {
     const apps = /OS 17[_\d]/.test(navigator.userAgent) ? '' : 'Apps › ';
-    return 'To scan, you can turn on Camera in Settings › ' + apps + 'Billionaire Kart.';
+    return [t('To scan, you can turn on Camera in Settings ›'), apps && t('Apps ›'), 'Billionaire Kart.'].filter(Boolean).join(' ');
   }
   if (P.platform === 'android') return 'For QR scanning, you can allow camera access in app settings under Permissions › Camera.';
   if (P.os === 'windows') return 'To scan, check camera access in Windows Settings › Privacy & security › Camera.';
@@ -51,7 +52,7 @@ export function cameraHelp(reason, render) {
     : 'Camera unavailable. Try again or type the code.';
   const policy = document.permissionsPolicy || document.featurePolicy;
   if (!P.native && policy?.allowsFeature?.('camera') === false) {
-    render(typeHere + ' This page blocks the camera. To scan, try opening the game directly in your browser.', { blocked: true });
+    render(typeHere('This page blocks the camera. To scan, try opening the game directly in your browser.'), { blocked: true });
     return () => {};
   }
   const events = new AbortController(), { signal } = events;
@@ -88,8 +89,8 @@ export function cameraHelp(reason, render) {
       if (blocked) return render(P.native && P.os === 'macos' ? 'You can type the code now or reopen the game to scan.'
         : 'Camera access is on. You can scan now.', { restored: true });
       if (!P.native && reason === 'permission')
-        return render(typeHere + ' This site has permission. To scan, check your browser’s camera access in system settings.');
-      if (P.platform === 'android' && reason !== 'missing' && reason !== 'blank') return render(typeHere + ' To scan, check Camera access in Quick Settings.');
+        return render(typeHere('This site has permission. To scan, check your browser’s camera access in system settings.'));
+      if (P.platform === 'android' && reason !== 'missing' && reason !== 'blank') return render(typeHere('To scan, check Camera access in Quick Settings.'));
       return render(unavailable);
     }
     if (state === 'denied' || state === 'restricted') blocked = true;
@@ -97,13 +98,13 @@ export function cameraHelp(reason, render) {
     if (!P.native) {
       // WebKit can still say 'prompt' after a refusal. Only treat it as a
       // reset if we actually saw the site move out of the blocked state.
-      if (state === 'prompt' && blocked) return render(typeHere + ' To scan, try again and allow camera access when asked.');
-      return render(typeHere + ' ' + websiteHelp(), { blocked: state === 'denied' });
+      if (state === 'prompt' && blocked) return render(typeHere('To scan, try again and allow camera access when asked.'));
+      return render(typeHere(websiteHelp()), { blocked: state === 'denied' });
     }
     const canOpen = state === 'denied' && !manual;
     if (P.platform === 'ios' && canOpen && !triedSettings)
       return render('Camera access is off. You can type the code or turn on Camera in Settings to scan it.', { open });
-    render(typeHere + ' ' + appHelp(state), {
+    render(typeHere(appHelp(state)), {
       open: canOpen ? open : null, blocked: state === 'restricted' || state === 'denied',
       system: system && (state === 'denied' || state === 'prompt'),
     });

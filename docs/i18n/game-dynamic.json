@@ -1,0 +1,23 @@
+{
+  "Controller {…}": [
+    "src/core/input.js"
+  ],
+  "The share upload failed ({…})": [
+    "src/ui/share.js"
+  ],
+  "audio: {…} · session {…} · {…} sounds · music {…}": [
+    "src/main.js"
+  ],
+  "motion: {…} · turn {…}/{…} · twist {…}/{…} · jolt {…}/{…} · flicks {…} (last {…})": [
+    "src/main.js"
+  ],
+  "track {…} is not loaded": [
+    "src/content/tracks.js"
+  ],
+  "{…}=; Max-Age=0; Path=/; SameSite=Lax": [
+    "src/ui/install.js"
+  ],
+  "{…}={…}; Max-Age={…}; Path=/; SameSite=Lax{…}": [
+    "src/ui/install.js"
+  ]
+}

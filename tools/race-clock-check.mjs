@@ -7,7 +7,8 @@ import { Race } from '../src/race/race.js';
 import { RACERS, RACER_BY_ID } from '../src/content/racers.js';
 import { NetRace } from '../src/net/netrace.js';
 
-import { fmtTime, fmtGap } from '../src/core/util.js';
+import { fmtTime } from '../src/core/util.js';
+import { fmtGap } from '../src/i18n/index.js';
 
 assert.equal(fmtTime(59.96), '1:00.0');
 assert.equal(fmtTime(588.888), '9:48.9');

@@ -4,6 +4,7 @@
      (or Back) leaves everything as it was.
    - linkUnreachable: a room or challenge link opened on the copy of the game that has no race server.
    Built from the menus' own pieces. Registered only inside an app; a browser takes #moved= in src/moved.js as always. */
+import { t as translate } from '../i18n/index.js';
 import { h } from './menus.js';
 import { importMoved } from '../platform/store.js';
 import P from '../platform/platform.js';
@@ -13,7 +14,7 @@ import { RACERS } from '../content/racers.js';
 /** The ids a #moved= link may name (as src/platform/links.js has them): listed tracks and racers. */
 const KNOWN = { tracks: TRACKS.map(t => t.id), racers: RACERS.map(r => r.id) };
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (count, one, many) => translate(count === 1 ? one : many, { count });
 
 /** Register the bringProgress and linkUnreachable screens with the menus. */
 export function installBring(menus, app) {
@@ -30,7 +31,10 @@ export function installBring(menus, app) {
     // the game's own question card (the flick card's layout: a heading, one line, a yes and a not now)
     const el = h('div', {}, h('div', { class: 'panel narrow' },
       h('h1', {}, 'Bring in your progress?'),
-      h('p', { class: 'turn-sub' }, `${plural(records, 'record', 'records')}, ${plural(trophies, 'trophy', 'trophies')}, and ${plural(races, 'race', 'races')} from your browser.`),
+      h('p', { class: 'turn-sub' }, translate('{records}, {trophies}, and {races} from your browser.', {
+        records: plural(records, '{count} record', '{count} records'), trophies: plural(trophies, '{count} trophy', '{count} trophies'),
+        races: plural(races, '{count} race', '{count} races'),
+      })),
       menus.btn('Bring it in', bring, { def: true, cls: 'go' }),
       menus.btn('Not now', () => menus.back(), { back: true })));
     return { el };

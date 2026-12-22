@@ -4,6 +4,8 @@
    run straight through the domed capitol, and the Filibuster: three linked
    hairpins down the hill. Between the Avenue and the Climb, a giant revolving
    door spins suits between a tower marked REGULATOR and one marked INDUSTRY. */
+import { t as translate } from '../i18n/index.js';
+import { paintLabel } from '../render/sign-text.js';
 import { fbm, smoothstep } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
@@ -877,7 +879,7 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     const menu = lapSigns.add(768, 352, (g, w, h) => {
       g.fillStyle = '#123e39'; g.fillRect(0, 0, w, h);
       fitText(g, 'FED CAFÉ', w / 2, h * .18, w * .9, 64, F, '#f3dd99', { lines: 1 });
-      fitText(g, 'COFFEE  $' + [2, 5, 9][displayLap - 1], w / 2, h * .51, w * .94, 118, F, '#ffffff', { lines: 1 });
+      fitText(g, translate('COFFEE  ${price}', { price: [2, 5, 9][displayLap - 1] }), w / 2, h * .51, w * .94, 118, F, '#ffffff', { lines: 1 });
       fitText(g, '“TRANSITORY”', w / 2, h * .84, w * .92, 70, SANS, '#f3dd99', { lines: 1 });
     });
     lapSigns.place(menu, toWorld(cup, [1.7, 5.3, 3.215]), yaw, 13.25, 5.98);
@@ -927,14 +929,14 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     const z = tickAt.z - Math.sin(tickYaw) * d - Math.cos(tickYaw) * 0.4;
     pole(x, z, track.terrainHeight(x, z) - 0.5, tickY - 4, 0.45);
   }
-  const TAPE = 'BOUGHT DEFENSE STOCK ▲ DAY BEFORE THE VOTE ▲ SOLD EVERYTHING ▲ DAY BEFORE THE CRASH ▲ STOCK ACT? NEVER HEARD OF IT ▲ DISCLOSURE FILED 2 YEARS LATE ▲ ';
+  const TAPE = translate('BOUGHT DEFENSE STOCK ▲ DAY BEFORE THE VOTE ▲ SOLD EVERYTHING ▲ DAY BEFORE THE CRASH ▲ STOCK ACT? NEVER HEARD OF IT ▲ DISCLOSURE FILED 2 YEARS LATE ▲') + ' ';
   let tapeW = 0;
   const drawTicker = time => ticker.draw((g, w, h) => {
     g.fillStyle = '#07090c'; g.fillRect(0, 0, w, h);
-    g.font = `bold 50px ${MONO}`; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffb020'; g.fillText('CONGRESSIONAL PORTFOLIO', 30, 46);
+    g.font = `bold 50px ${MONO}`; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffb020'; paintLabel(g, 'CONGRESSIONAL PORTFOLIO', 30, 46, w - 110);
     g.textAlign = 'right'; g.fillStyle = '#38ff74'; g.fillText('▲', w - 30, 46);
-    g.textAlign = 'center'; g.font = `bold 150px ${MONO}`; g.fillStyle = '#38ff74'; g.fillText('UP 400%', w * 0.5, 148);
-    g.font = `bold 34px ${MONO}`; g.fillStyle = '#ff5a4a'; g.fillText('YOUR 401(K): UP 3%', w * 0.5, 222);
+    g.textAlign = 'center'; g.font = `bold 150px ${MONO}`; g.fillStyle = '#38ff74'; paintLabel(g, 'UP 400%', w * 0.5, 148, w - 60);
+    g.font = `bold 34px ${MONO}`; g.fillStyle = '#ff5a4a'; paintLabel(g, 'YOUR 401(K): UP 3%', w * 0.5, 222, w - 60);
     g.fillStyle = '#12161d'; g.fillRect(0, 248, w, 52);
     g.font = `bold 38px ${MONO}`; g.textAlign = 'left'; g.fillStyle = '#ffd23c'; if (!tapeW) tapeW = g.measureText(TAPE).width;
     const x = -((time * 140) % tapeW); g.fillText(TAPE, x, 275); g.fillText(TAPE, x + tapeW, 275);
@@ -1181,11 +1183,11 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
       filiShown = mins;
       fili.draw((g, w, h) => {
         g.fillStyle = '#07090c'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillStyle = '#ffb020'; g.font = `bold 54px ${MONO}`; g.fillText('FILIBUSTER', w / 2, 60);
-        g.fillStyle = '#ff3b30'; g.font = `bold 40px ${MONO}`; g.fillText('● LIVE', w / 2, 118);
+        g.fillStyle = '#ffb020'; g.font = `bold 54px ${MONO}`; paintLabel(g, 'FILIBUSTER', w / 2, 60, w - 40);
+        g.fillStyle = '#ff3b30'; g.font = `bold 40px ${MONO}`; paintLabel(g, '● LIVE', w / 2, 118, w - 40);
         g.fillStyle = '#38ff74'; g.font = `bold 120px ${MONO}`; g.fillText(`${hr}:${String(mins % 60).padStart(2, '0')}`, w / 2, 236);
-        g.fillStyle = '#ffffff'; g.font = `bold 38px ${MONO}`; g.fillText('HOURS SPOKEN', w / 2, 330);
-        g.fillStyle = '#ffd23c'; g.font = `bold 34px ${MONO}`; g.fillText('NOW READING:', w / 2, 400); g.fillText('THE PHONE BOOK', w / 2, 446);
+        g.fillStyle = '#ffffff'; g.font = `bold 38px ${MONO}`; paintLabel(g, 'HOURS SPOKEN', w / 2, 330, w - 40);
+        g.fillStyle = '#ffd23c'; g.font = `bold 34px ${MONO}`; paintLabel(g, 'NOW READING:', w / 2, 400, w - 40); paintLabel(g, 'THE PHONE BOOK', w / 2, 446, w - 40);
       });
     }
     { const a = time * 0.028 + 1.2; pac.position.set(10 + Math.cos(a) * 190, 78 + Math.sin(time * 0.3) * 2, 120 + Math.sin(a) * 170); pac.rotation.y = -a; }

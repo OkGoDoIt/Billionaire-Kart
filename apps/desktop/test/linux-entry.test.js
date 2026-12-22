@@ -67,5 +67,8 @@ test('what the .deb holds', { skip: process.platform === 'win32' }, async () => 
     for (const f of ['postinst', 'postrm']) assert.ok(realFs.statSync(path.join(root, 'DEBIAN', f)).mode & 0o100);
     assert.match(read('opt/billionaire-kart/resources/apparmor'), /^profile billionaire-kart \/opt\/billionaire-kart\/billionaire-kart\.bin flags=\(unconfined\)/m);   // the path the launcher runs
     assert.match(read('usr/share/applications/billionaire-kart.desktop'), /^Icon=billionaire-kart$/m);
+    const shortcut = read('usr/share/applications/billionaire-kart.desktop');
+    assert.match(shortcut, /^Comment\[zh_TW\]=.+/m);
+    assert.equal(shortcut.match(/^Name\[ar\]=.+/gm).length, ACTIONS.length);
   } finally { realFs.rmSync(dir, { recursive: true, force: true }); }
 });

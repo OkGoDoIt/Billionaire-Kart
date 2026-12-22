@@ -1,0 +1,19 @@
+[
+  "Configure {device}",
+  "Controller for {screen}",
+  "Gamepad {number}",
+  "On {screen}",
+  "Player {number}’s name",
+  "Press {button}",
+  "Scan to drive on {screen}.",
+  "Steer here. Watch your kart on {screen}.",
+  "on {screen}",
+  "{count} of 4",
+  "{count} of {total} picked",
+  "{count} racers on {count} phones",
+  "{count} racers on {count} screens",
+  "{name}’s {device}",
+  "{player} picks",
+  "{player}, pick a track!",
+  "{screen} (this screen)"
+]

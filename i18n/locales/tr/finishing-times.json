@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "{lap}. tur",
+  "less than 1 ms": "1 ms’den az",
+  "{count} lap": "{count} tur",
+  "{count} laps": "{count} tur",
+  "{time} ms": "{time} ms",
+  "{time} s": "{time} sn"
+}

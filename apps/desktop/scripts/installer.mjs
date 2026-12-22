@@ -7,6 +7,7 @@
    of the earlier checkout in windows-previous.sh. Its installer stays out of the release. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { installerResources, readCatalogs } from '../../../tools/i18n/native.mjs';
 import { closeSync, createReadStream, openSync, readSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,9 +25,10 @@ export function installerFiles(arch) {
   return { name: `Billionaire-Kart-Setup${suffix}.exe`, feed: updates.feedName('windows', arch), allowed: arch === 'arm64' ? 'arm64' : 'x64compatible' };
 }
 
-function compile(args) {
+function compile(args, out) {
   const iscc = process.env.ISCC || [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].map(p => p && join(p, 'Inno Setup 6', 'ISCC.exe')).find(p => p && existsSync(p));
   if (!iscc) throw new Error('installer: no Inno Setup 6 here');
+  installerResources(out, dirname(iscc), readCatalogs());
   execFileSync(iscc, args, { stdio: 'inherit' });
 }
 
@@ -98,7 +100,7 @@ export async function makeInstaller({ arch, url, desktop, out, commit, build, fe
     mkdirSync(out, { recursive: true });
     run(['/Qp', `/DVersion=${version}`, `/DBuild=${build}`, `/DSource=${source}`,
       ...(universal ? [`/DArmSource=${folder('arm64')}`] : []),
-      `/DOut=${out}`, `/DAllowed=${allowed}`, `/DOutputName=${name.slice(0, -4)}`, join(HERE, 'installer.iss')]);
+      `/DOut=${out}`, `/DAllowed=${allowed}`, `/DOutputName=${name.slice(0, -4)}`, join(HERE, 'installer.iss')], out);
   }
   const hash = createHash('sha256'), { size } = statSync(file);
   for await (const part of createReadStream(file)) hash.update(part);

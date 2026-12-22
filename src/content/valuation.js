@@ -1,3 +1,5 @@
+import { locale } from '../i18n/index.js';
+
 /* Online rank, shown as your company's valuation. The server sends a dollar figure
    (docs/online-protocol.md, "Rating"); the names and the lines for each range live here.
    `from` is the smallest valuation in the tier, in dollars. Keep them in rising order. */
@@ -29,9 +31,17 @@ export function tierOf(valuation) {
   return { ...tier, index: i, next, progress };
 }
 
-/** "$840K", "$1.2M", "$3.45B", "$1.02T": three significant figures, never a long string of digits. */
+const currencies = new Map();
+/** Keep USD and the server's value, but use the reader's powers of ten.
+    For instance, B in Spanish denotes a trillion and not a billion. */
 export function fmtMoney(dollars) {
   const v = Math.abs(+dollars || 0);
+  if (locale !== 'en') {
+    if (!currencies.has(locale)) currencies.set(locale, new Intl.NumberFormat(locale, {
+      style:'currency', currency:'usd', currencyDisplay:'narrowSymbol', notation:'compact', maximumSignificantDigits:3,
+    }));
+    return currencies.get(locale).format(v);
+  }
   const units = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
   for (const [size, suffix] of units) {
     if (v >= size) { const n = v / size; return `$${n >= 100 ? Math.round(n) : n >= 10 ? n.toFixed(1) : n.toFixed(2)}${suffix}`.replace(/\.0+(?=[KMBT])|(\.\d*[1-9])0+(?=[KMBT])/, '$1'); }
@@ -42,5 +52,5 @@ export function fmtMoney(dollars) {
 /** "+$40M" or "−$12M" for the change after a race; "±$0" when it did not move. */
 export function fmtMoneyChange(delta) {
   const d = Math.round(+delta || 0);
-  return d === 0 ? '±$0' : (d > 0 ? '+' : '−') + fmtMoney(Math.abs(d));
+  return (d === 0 ? '±' : d > 0 ? '+' : '−') + fmtMoney(d);
 }

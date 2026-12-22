@@ -1,5 +1,7 @@
 // The receiving phone needs its own installation instructions. Never transfer
 // the computer's platform overrides, campaign tags, or a versioned APK link.
+import './public.js';
+import { locale, t } from '../i18n/index.js';
 import { device, STORES } from './stores.js';
 import { qrSvg } from '../ui/qr.js';
 
@@ -33,11 +35,15 @@ async function mobileQr() {
     <div>${scan}<br><button type="button" class="copy" aria-live="polite">Copy link</button></div>`;
   const copy = row.querySelector('.copy');
   copy.onclick = async () => {
+    // A copied guide can have a localized unfurl. Its redirect leaves the
+    // receiving phone's language alone. A QR code keeps the direct URL.
+    const shared = url.endsWith('/download/' + platform + '/') && locale !== 'en' &&
+      document.documentElement.dataset.previews?.split(' ').includes(locale) ? url + locale + '.html' : url;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(shared);
       copy.textContent = 'Copied!';
       setTimeout(() => { copy.textContent = 'Copy link'; }, 2000);
-    } catch { window.prompt('Copy link', url); }
+    } catch { window.prompt(t('Copy link'), shared); }
   };
   const code = row.querySelector('.code');
   // Four whole pixels per square keep longer store links scannable in WebKit.

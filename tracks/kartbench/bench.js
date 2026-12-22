@@ -1,3 +1,6 @@
+import '../../src/site/public.js';
+import { t } from '../../src/i18n/index.js';
+
 const $ = selector => document.querySelector(selector);
 const lane = $('#lane'), length = lane.getTotalLength(), run = $('#run');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -69,15 +72,15 @@ run.addEventListener('click', () => {
 });
 $('.controls').hidden = false;
 
-const url = $('link[rel="canonical"]').href;
 $('#share').addEventListener('click', async () => {
+  const url = $('meta[property="og:url"]').content;
   $('.receipt').textContent = '';
   if (navigator.share) {
-    try { await navigator.share({ title: 'Billionaire Kart · KartBench', url }); return; }
+    try { await navigator.share({ title: t('Billionaire Kart · KartBench'), url }); return; }
     catch (error) { if (error.name === 'AbortError') return; }
   }
   try {
     await navigator.clipboard.writeText(url);
     $('.receipt').textContent = 'Test link copied!';
-  } catch { window.prompt('Copy this test link', url); }
+  } catch { window.prompt(t('Copy this test link'), url); }
 });

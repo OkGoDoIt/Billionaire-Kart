@@ -17,7 +17,7 @@ Requests go in arrival order (the receiver's 'arrived' stamp, or the file's mtim
 the newest goes live and the older ones are reported as superseded.
 It takes /run/lock/billionaire-kart.lock, the same lock as ops/deploy.sh.
 Installed as /usr/local/libexec/billionaire-kart-site-install."""
-import fcntl, filecmp, json, os, pathlib, re, shutil, stat, subprocess, time, urllib.request
+import fcntl, filecmp, hashlib, json, os, pathlib, re, shutil, stat, subprocess, time, urllib.request
 
 APP = 'billionaire-kart'
 BASE = pathlib.Path(f'/var/lib/{APP}-deploy')
@@ -94,6 +94,24 @@ def renew_kept(src, dest):
     return True
 
 
+def retain_voices(previous, dest):
+    """An installed app can request its first voice download long after its release.
+    Carry forward just the immutable packs, even when rolling back to an older site.
+    Both arguments are installed, root-owned releases on the same filesystem."""
+    path = pathlib.Path('i18n/packs/voices')
+    source, target = previous / path, dest / path
+    if not source.is_dir() or source.resolve() == target.resolve():
+        return
+    for pack in source.glob('*.json'):
+        if not re.fullmatch('[a-f0-9]{64}', pack.stem) or not stat.S_ISREG(pack.lstat().st_mode):
+            continue
+        new = target / pack.name
+        if new.exists() or pack.stat().st_size > 2000000 or hashlib.sha256(pack.read_bytes()).hexdigest() != pack.stem:
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        os.link(pack, new)
+
+
 def point(link, target):
     tmp = link.with_name(link.name + '.new')
     if tmp.is_symlink() or tmp.exists(): tmp.unlink()
@@ -158,6 +176,7 @@ def install_site(src, sha, log):
     if problem:
         log.append(problem); return False
     dest = copy_release(src, SRV / 'releases', sha)
+    retain_voices(SRV / 'current', dest)
     renewed = renew_kept(src, dest)
     if (SRV / 'current').resolve() == dest.resolve():
         log.append('versions for the store builds renewed' if renewed else 'game files already live'); return True

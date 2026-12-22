@@ -8,6 +8,7 @@
    pub_date }, the form all our downloads share. Both belong in /download/ on the site. An app looks there once a day
    (AppUpdate.kt) and compares only `build`, the number of commits. */
 import { certificate, validRelease } from '../../../download/android/release.js';
+import { languages } from '../../../src/i18n/index.js';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -27,11 +28,27 @@ const signers = [...certs.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([a
 if (signers.length !== 1 || signers[0][1] !== certificate) stop('unexpected Direct release certificate');
 const links = JSON.parse(readFileSync(join(app, 'signing.json'))).direct;
 if (links && links.replaceAll(':', '').toLowerCase() !== certificate) stop('Direct App Links certificate mismatch');
-const badging = execFileSync(join(sdk, 'build-tools/36.0.0/aapt2'), ['dump', 'badging', apk], { encoding: 'utf8', maxBuffer: 1 << 26 });
+const dump = (type, ...args) => execFileSync(join(sdk, 'build-tools/36.0.0/aapt2'), ['dump', type, apk, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 });
+const badging = dump('badging');
 if (!badging.startsWith("package: name='com.okgodoit.billionairekart'") ||
     !badging.includes("uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'")) stop('expected the Direct app');
 const [, build, version] = /versionCode='(\d+)' versionName='([^']+)'/.exec(badging) || stop('the app does not say its version');
 if (/application-debuggable/.test(badging)) stop('this is a debug build');
+
+// Inspect the signed APK itself. R8 shortens resource paths, so follow the
+// manifest's localeConfig reference instead of guessing the XML file name.
+const [, localesId] = /android:localeConfig\(0x\w+\)=@(0x[\da-f]+)/i.exec(dump('xmltree', '--file', 'AndroidManifest.xml')) || stop('no Android locale config');
+const config = dump('resources').match(new RegExp('resource ' + localesId + ' xml/\\w+\\s+\\(\\) \\(file\\) (\\S+)'));
+if (!config) stop('missing compiled locale config');
+const declared = [...dump('xmltree', '--file', config[1]).matchAll(/android:name\(0x\w+\)="([^"]+)"/g)].map(m => m[1]);
+const tags = Object.keys(languages).sort();
+if (declared.sort().join() !== tags.join()) stop('Android language menu does not match the game');
+const prefix = 'assets/site/i18n/packs/';
+const files = execFileSync(process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/jar') : 'jar',
+  ['--list', '--file', apk, prefix], { encoding: 'utf8' }).split(/\r?\n/).filter(f => f && !f.endsWith('/'));
+const expected = tags.filter(tag => tag !== 'en').map(tag => prefix + tag + '.json');
+if (files.sort().join() !== expected.sort().join()) stop('unexpected or missing offline language packs');
+
 const data = readFileSync(apk), name = `BillionaireKart-${version}.apk`;
 const feed = { version, build: +build, url: `/download/${name}`, sha256: createHash('sha256').update(data).digest('hex'), size: data.length, name, pub_date: new Date().toISOString() };
 if (!validRelease(feed)) stop('invalid release metadata');

@@ -11,6 +11,8 @@
 
    A phone that goes silent: after QUIET its kart coasts, after AWAY the game's stand-in drives it (RaceSession), and the
    phone takes over again with its next frame. The race never stops for it: phones lock all the time. */
+import { sourceText } from '../i18n/dom.js';
+import { t } from '../i18n/index.js';
 import { track } from '../core/tally.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
@@ -334,7 +336,10 @@ export class Phones {
       const session = this.app.session;
       const hud = !this.pills.has(p) && session?.huds[session.playerPanes?.[p] ?? p];
       if (!hud) continue;
-      const pill = Object.assign(document.createElement('div'), { className: 'pj-pill', textContent: `Reconnecting to ${this.app.playerName(p) || `Player ${p + 1}`}’s phone` });
+      const name = this.app.playerName(p) || t('Player {number}', { number:p + 1 });
+      const pill = Object.assign(document.createElement('div'), {
+        className: 'pj-pill', textContent: t('Reconnecting to {name}’s phone', { name }), translate: false,
+      });
       hud.root.append(pill); this.pills.set(p, pill);
     }
   }
@@ -348,7 +353,7 @@ export class Phones {
   _acts() {
     const screen = this.app.menus.screen, name = screen?.spec.name;
     if (this.app.menus.cover || !['join', 'results', 'cupResults'].includes(name)) return [];
-    return [...screen.el.querySelectorAll('.foot .btn, .pj-foot .go')].filter(b => !b.disabled && !b.closest('[hidden], [inert]') && !b.matches('.share, .join') && b.textContent !== 'Change racer').slice(0, 2);
+    return [...screen.el.querySelectorAll('.foot .btn, .pj-foot .go')].filter(b => !b.disabled && !b.closest('[hidden], [inert]') && !b.matches('.share, .join') && sourceText(b.querySelector('.btn-label') || b) !== 'Change racer').slice(0, 2);
   }
   /** The phone that leads: Player 1's, or the first one there when Player 1's phone is gone or nobody plays yet. */
   _leads(s) {
@@ -394,7 +399,15 @@ export class Phones {
       if (h) g.handle = { title: h.title, number: h.number };
     }
     g.taken = this.taken(s.device);
-    if (g.lead) { const acts = this._acts(); if (acts.length) g.acts = acts.map(b => b.querySelector('.btn-label').textContent); else g.nav = name ? name !== 'join' : !!(r?.net && k?.finished); }
+    if (g.lead) {
+      const acts = this._acts();
+      if (acts.length) {
+        // A win from a track guide promotes the next course by name. Keep
+        // readable labels for old phones and let current ones inflect it.
+        if (acts[0].dataset.padTrack) g.nextTrack = acts[0].dataset.padTrack;
+        g.acts = acts.map((b, i) => i === 0 && g.nextTrack ? 'Next track' : sourceText(b.querySelector('.btn-label')));
+      } else g.nav = name ? name !== 'join' : !!(r?.net && k?.finished);
+    }
     // A modal on the results screen owns Back and Confirm until it closes.
     if (g.lead && A.menus.cover && g.phase === 'done') { g.phase = 'menu'; g.fixed = true; }
     g.start = name === 'join';

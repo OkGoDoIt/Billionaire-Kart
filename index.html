@@ -86,9 +86,10 @@
   position: absolute; inset: 0; z-index: -1; pointer-events: none;
   --edge: max(0px, 50% - var(--scene) / 2 + 2px);
   background: linear-gradient(#0b1026 var(--edge), transparent calc(var(--edge) + 13%), transparent 64%, #0b1026 calc(100% - var(--edge))),
+              var(--bridge-signs, none) center / auto var(--scene) no-repeat,
               #0b1026 var(--bridge) center / auto var(--scene) no-repeat;
 }
-#stage.in-app :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-size: auto, cover; }
+#stage.in-app :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-size: auto, cover, cover; }
 #boot:not(.failed) .boot-lights { margin-top: auto; }
 #boot:not(.failed) .boot-grid { margin-bottom: 4vh; }
 .screen-title, .screen-title .logo-main span { animation: none; }
@@ -98,9 +99,10 @@
 .screen-title:has(.challenge[hidden]) .logo-tag { paint-order: stroke fill; -webkit-text-stroke: .21em var(--ink); }
 @media (orientation: portrait) {
   :root { --bridge: url("assets/bridge-portrait.webp"); --scene: 100vh; --title-size: min(1.7vw, 1.13vh); }
-  :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-size: auto, cover; }
+  :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-size: auto, cover, cover; }
+  :is(#boot, .screen-title)::before { --bridge-signs: none; }
   /* The browser also has two rows of portraits below the lights. Keep the wheels above them. */
-  #stage:not(.in-app) :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-position: center, center 57%; }
+  #stage:not(.in-app) :is(#boot:not(.failed), .screen-title:has(.challenge[hidden]))::before { background-position: center, center, center 57%; }
   /* Leave room for Game Center above both copies of the logo, including before the game loads. */
   #stage.in-app :is(#boot:not(.failed), .screen-title:has(.challenge[hidden])) {
     padding-top: max(calc(var(--safe-t) + 102px), min(19vh, 170px));
@@ -135,7 +137,7 @@ if (window.BKShell) {
 <canvas id="game"></canvas>
 <div id="ui"></div>
 <div id="boot" role="progressbar" aria-label="Loading Billionaire Kart" aria-valuemin="0" aria-valuemax="5" aria-valuenow="1">
-  <div class="logo" aria-hidden="true"><div class="logo-top">BILLIONAIRE</div><div class="logo-main"><span style="--i:0">K</span><span style="--i:1">A</span><span style="--i:2">R</span><span style="--i:3">T</span></div></div>
+  <div class="logo" dir="ltr" aria-hidden="true"><div class="logo-top">BILLIONAIRE</div><div class="logo-main"><span style="--i:0">K</span><span style="--i:1">A</span><span style="--i:2">R</span><span style="--i:3">T</span></div></div>
   <div class="boot-lights"><i class="on"></i><i></i><i></i><i></i><i></i></div>
   <div class="boot-grid"></div>
   <div class="boot-fail"><span role="alert">The game didn't load.</span><button type="button" onclick="location.reload()">Reload</button></div>
@@ -176,6 +178,37 @@ window.BKBoot = (() => {
   let shown = 0, lit = 1, over = false, told = false, lift = null;
   if (window.BKShell) {
     root.querySelector('.boot-fail button').textContent = 'Try again';
+  }
+  // A published page can fail before the language module has even loaded.
+  const launch = /* launch copy */ null;
+  let fallback;
+  if (launch) {
+    const [copy, match] = launch;
+    const tags = [];
+    const shell = window.BKShell;
+    if (shell) for (const link of [history.state?.bkLanguageLink, shell.launchUrl]) {
+      if (typeof link !== 'string') continue;
+      try {
+        const url = new URL(link);
+        if (!url.username && !url.password && ((url.protocol === 'bkart:' && url.host === 'open') ||
+            url.origin === shell.liveOrigin || url.origin === 'https://billionaire-kart.okgodoit.com')) {
+          const lang = url.searchParams.get('lang');
+          if (lang === 'auto' || match(lang)) { tags.push(lang); break; }
+        }
+      } catch {}
+    }
+    if (!tags.length) tags.push(new URLSearchParams(location.search).get('lang'));
+    if (tags[0] !== 'auto') try { tags.push(localStorage.getItem('bk-language')); } catch {}
+    if (Array.isArray(shell?.languages)) tags.push(...shell.languages);
+    tags.push(...(navigator.languages || []), navigator.language);
+    try { tags.push(Intl.DateTimeFormat().resolvedOptions().locale); } catch {}
+    const tag = tags.map(match).find(Boolean) || 'en';
+    document.documentElement.lang = root.lang = tag;
+    fallback = copy[tag];
+    root.setAttribute('aria-label', fallback[0]);
+    const link = document.querySelector('link[rel=manifest]');
+    if (link && !window.BKShell && tag !== 'en' && !location.pathname.startsWith('/v/'))
+      link.href = 'manifest.' + tag + '.webmanifest';
   }
   // inside one of the game's apps (src/platform/): the app watches these two to know the page loaded or failed
   const tell = msg => { try { window.BKShell?.post(JSON.stringify(Object.assign({ v: 1, args: {} }, msg))); } catch {} };
@@ -231,6 +264,11 @@ window.BKBoot = (() => {
         ? '3D graphics are unavailable. Try restarting the app.'
         : '3D graphics are unavailable. Try another browser.';
     } else if (!told && !window.BKShell) note(reason);   // (an app notices by itself, and reports it)
+    if (fallback) {
+      root.dir = root.lang === 'ar' ? 'rtl' : 'ltr';
+      root.querySelector('.boot-fail span').textContent = fallback[reason === 'webgl' ? (window.BKShell ? 5 : 4) : 1];
+      root.querySelector('.boot-fail button').textContent = fallback[window.BKShell ? 3 : 2];
+    }
     if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' || reason === 'webgl' ? reason : 'module', detail: /^(?:Type|Range|Reference|Syntax)?Error$/.test(detail) ? detail : '' } }); }
   }
   /* A start that failed is reported from here, because the code that reports everything else (src/core/tally.js) may be what
@@ -249,7 +287,7 @@ window.BKBoot = (() => {
   return {
     step, progress: news, track: STARTUP.track, more: STARTUP.more,
     done(rest, reveal) {
-      if (over) return; over = true; clearInterval(watch); step(5); lift(rest); tell({ cmd: 'app.ready' });
+      if (over) return; over = true; clearInterval(watch); step(5); lift(rest); tell({ cmd: 'app.ready', args: { language: document.documentElement.lang } });
       setTimeout(() => root.classList.add('go'), 140);
       setTimeout(() => {
         // One reveal, even if the page was busy building the race when the lights turned green.

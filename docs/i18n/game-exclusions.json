@@ -1,0 +1,128 @@
+{
+  "physicalLegendsAndSymbols": {
+    "src/ui/menus.js": [
+      "A B X Y",
+      "B A Y X",
+      "Esc"
+    ],
+    "src/ui/controller-name.js": [
+      "ASDFGHJKL'",
+      "Aa",
+      "QWERTYUIOP",
+      "ZXCVBNM-."
+    ],
+    "src/core/input.js": [
+      "F11",
+      "LB",
+      "LT",
+      "PS",
+      "RB",
+      "RT",
+      "ZL",
+      "ZR"
+    ],
+    "src/ui/touch.js": [
+      "II"
+    ],
+    "src/core/keyboard.js": [
+      "Intl Ro",
+      "Intl \\"
+    ]
+  },
+  "codeAndDiagnostics": {
+    "src/ui/menus.js": [
+      "Arrow",
+      "en",
+      "right"
+    ],
+    "src/core/keyboard.js": [
+      "Digit",
+      "Key"
+    ],
+    "src/core/fault.js": [
+      "Error"
+    ],
+    "src/ui/online.js": [
+      "INPUT"
+    ],
+    "src/main.js": [
+      "Title race:"
+    ],
+    "src/game/app.js": [
+      "WEBGL_debug_renderer_info"
+    ],
+    "src/ui/system-rows.js": [
+      "WEBGL_debug_renderer_info"
+    ],
+    "src/net/netrace.js": [
+      "by",
+      "s",
+      "v"
+    ],
+    "src/ui/camera-access.js": [
+      "camera.openSettings"
+    ],
+    "src/ui/private-guest.js": [
+      "en-US"
+    ],
+    "src/platform/platform.js": [
+      "external",
+      "externalDisplay",
+      "screen.keepAwake",
+      "ui.textInput",
+      "window.setMode"
+    ],
+    "src/ui/room-name.js": [
+      "identity.firstName"
+    ],
+    "src/content/finish-lines.js": [
+      "satya"
+    ],
+    "src/ui/typing.js": [
+      "screen-privateName"
+    ],
+    "src/platform/power.js": [
+      "screen.frameRate"
+    ],
+    "src/ui/symbols.js": [
+      "stroke-width"
+    ],
+    "src/ui/phone-rows.js": [
+      "system.soundOutput"
+    ],
+    "src/ui/share.js": [
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "src/i18n/handles.js": [
+      "{last}"
+    ]
+  },
+  "brandsAndStandards": {
+    "index.html": [
+      "BILLIONAIRE"
+    ],
+    "src/ui/install.js": [
+      "Chrome",
+      "Edge",
+      "Firefox",
+      "Safari"
+    ],
+    "src/ui/play-on-tv.js": [
+      "HDMI"
+    ],
+    "src/ui/players.js": [
+      "KartGPT"
+    ],
+    "src/ui/menus.js": [
+      "Nintendo",
+      "Xbox"
+    ]
+  },
+  "englishOrdinalPlaceholders": {
+    "src/ui/hud.js": [
+      "nd",
+      "st"
+    ]
+  }
+}

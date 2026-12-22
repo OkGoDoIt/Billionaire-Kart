@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./locale');
 /* Billionaire Kart for Windows, macOS, and Linux: one window holding the web game, always from this computer (served on
    bkapp://game): the copy that came with the app, or a newer one it downloaded (versions.js, load.js, and
    docs/native/offline-updates.md). Only online play uses the network. The page talks to the app
@@ -31,7 +32,10 @@ const FEATURES = ['./mac', './windows', './attention', './name', './pads', './st
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const SNAP = !DEV && pkg.store === 'snap';
 if (SNAP && !require('./snap').confined(pkg)) {
-  console.error('Start Billionaire Kart through snap run billionaire-kart with browser-support connected.');
+  // The Snap check runs before Electron is ready to provide its preferred languages.
+  const { LC_ALL, LC_MESSAGES, LANG } = process.env;
+  require('./locale').start([LC_ALL || LC_MESSAGES || LANG || 'en']);
+  console.error(t('Start Billionaire Kart through snap run billionaire-kart with browser-support connected.'));
   process.exit(1);
 }
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -210,6 +214,9 @@ function start() {
 }
 
 function ready() {
+  const system = app.getPreferredSystemLanguages();
+  const tag = launchUrl && new URL(launchUrl).searchParams.get('lang');
+  require('./locale').start(tag && tag !== 'auto' && tag.length <= 100 && /^[A-Za-z0-9_-]+$/.test(tag) ? [tag, ...system] : system);
   if (DEV) log('unpackaged: server', liveOrigin, noUpdates ? '(no updates)' : '', startPath ? 'start path ' + startPath : '');
   // The bkart scheme: registered by the packaged app only. An unpackaged run would claim it for the generic
   // Electron binary on this machine; links are tested there through the command line (second-instance).
@@ -406,7 +413,7 @@ function pageOrigin() { return win && !win.isDestroyed() ? origin(win.webContent
 function bootData() {
   return {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV || pkg.testCopy ? 'dev' : pkg.store || 'direct',
-    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units,
+    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units, languages: app.getPreferredSystemLanguages(), region: app.getLocaleCountryCode(),
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
     player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), more: kit.fields, problems: problems.pending, trail: problems.lastTrail,
   };
@@ -430,7 +437,15 @@ function onMessage(from, raw) {
     case 'app.boot': case 'app.bootFailed': case 'app.ready':
       if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
       // only now has the page taken its launchUrl: a version that does not start leaves the link to the one before it
-      if (m.cmd === 'app.ready') { launchDelivered(); graphics.ready(); }
+      if (m.cmd === 'app.ready') {
+        launchDelivered(); graphics.ready();
+        // Rebuild app-owned menus only after the selected game pack loaded.
+        // Keep the OS preferences intact for the next launch or Automatic.
+        if (typeof args.language === 'string' && /^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(args.language)) {
+          require('./locale').start([args.language]);
+          if (windowCtl && !smoke) windowCtl.refreshLanguage();
+        }
+      }
       if (smoke) { if (m.cmd === 'app.ready') smoke.onReady(); else if (m.cmd === 'app.bootFailed') smoke.onBootFailed(args.reason); }
       if (m.cmd === 'app.bootFailed' && !smoke && !graphics.canDraw) return noPicture();   // no version of the game could start
       return ctl.onMessage(m.cmd, `${args.reason || ''} ${args.detail || ''}`);
@@ -511,10 +526,10 @@ function onMessage(from, raw) {
 // dialog and the same fixed homepage on all three desktops, even if the game failed to load.
 async function showAbout() {
   const sha = (versions.running.sha || BUNDLED_BUILD).slice(0, 12);
-  const detail = 'Version ' + app.getVersion() + ' (Build ' + (pkg.buildNumber || 1) + ')' + (sha ? '\nGame ' + sha : '');
+  const detail = t('Version {version} (Build {build})', { version: app.getVersion(), build: pkg.buildNumber || 1 }) + (sha ? '\n' + t('Game {revision}', { revision: sha }) : '');
   const { response } = await dialog.showMessageBox(win, {
-    title: 'About Billionaire Kart', message: 'Billionaire Kart', detail, type: 'info',
-    buttons: ['OK', 'Visit Homepage', 'Copy Version'], defaultId: 0, cancelId: 0, noLink: true,
+    title: t('About Billionaire Kart'), message: 'Billionaire Kart', detail, type: 'info',
+    buttons: [t('OK'), t('Visit Homepage'), t('Copy Version')], defaultId: 0, cancelId: 0, noLink: true,
   });
   if (response === 1) openExternal(RELEASE_LIVE + '/', 'About');
   if (response === 2) clipboard.writeText('Billionaire Kart ' + detail);
@@ -553,7 +568,7 @@ function askAfterCrashes() {
   }
   const ask = stoppedAsk = new AbortController();
   log('the game stopped: asking Try again or Quit');
-  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Try again', 'Quit', 'Copy details'],
+  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: t('The game stopped.'), buttons: [t('Try again'), t('Quit'), t('Copy details')],
     defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
     stoppedAsk = null;
     // Quit first, aborted or not: when the dialog closes, Windows and Linux can give the window its focus before this

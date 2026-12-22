@@ -1,6 +1,7 @@
 /* Scenery prop library. Each builder returns a THREE.Group sitting on y = 0,
    facing +Z, made of a few merged meshes. Use scenery.partsOf() to instance
    the small ones. Keep everything chunky, rounded, and readable at speed. */
+import { t as translate } from '../i18n/index.js';
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT } from './build.js';
 import { canvasTex, fitText } from '../render/textures.js';
@@ -223,7 +224,7 @@ export function gantry(span = 20, title = 'BILLIONAIRE KART', { color = 0xe23b3b
     const size = fitText(g, title, cx, h / 2 + 6, 2 * Math.min(cx, w - cx) - 64, h, 99, SIGN_FONT, { fill: accent, stroke: '#101625', lw: 9 });
     // Let the length of the name determine how much chequered silk fits at each end.
     g.font = `${size}px ${SIGN_FONT}`;
-    const halfTitle = g.measureText(title).width / 2;
+    const halfTitle = g.measureText(translate(title)).width / 2;
     for (const side of [0, 1]) {
       const flagW = Math.min(w * 0.22, (side ? w - cx : cx) - halfTitle - 26);
       g.save();

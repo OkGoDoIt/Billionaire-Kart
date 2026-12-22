@@ -1,3 +1,6 @@
+import '../src/site/public.js';
+import { t, locale } from '../src/i18n/index.js';
+
 const $ = selector => document.querySelector(selector);
 function action(selector, handler) {
   const button = $(selector);
@@ -16,7 +19,7 @@ const pitches = [
 action('.pitch-btn', () => {
   const [label, title, explanation] = pitches[turn++ % pitches.length];
   $('#pitch-stage').textContent = label;
-  $('.pivot-box h2').textContent = title;
+  $('.pivot-box h2').textContent = t(title);
   $('.pivot-box p').textContent = explanation;
 });
 for (const b of document.querySelectorAll('[data-offer]')) b.onclick = () => {
@@ -43,7 +46,7 @@ if ($('.cells')) {
     cells.forEach((cell, i) => {
       cell.disabled = false;
       cell.textContent = cell.className = '';
-      cell.setAttribute('aria-label', 'Square ' + (i + 1));
+      cell.setAttribute('aria-label', t('Square {number}', { number: i + 1 }));
     });
   };
   const flip = (i, end = false) => {
@@ -60,14 +63,16 @@ if ($('.cells')) {
       if (!end) {
         $('.counter').textContent = '00' + (3 - ++found);
         if (found === 3) finish('All three coins! You can now afford 12 seconds of dial-up.');
-        else log.textContent = found + ' of 3 coins found.';
+        else log.textContent = t('{count} of 3 coins found.', { count: found });
       }
     } else {
       const count = bombs.filter(b => Math.abs(b % 6 - i % 6) <= 1 && Math.abs(Math.floor(b / 6) - Math.floor(i / 6)) <= 1).length;
       cell.textContent = count;
-      if (!end) log.textContent = count + (count === 1 ? ' mine nearby.' : ' mines nearby.');
+      if (!end) log.textContent = count === 1 ? t('1 mine nearby.') : t('{count} mines nearby.', { count });
     }
-    cell.setAttribute('aria-label', 'Square ' + (i + 1) + ', ' + (cell.className === 'hit' ? 'mine' : cell.className === 'prize' ? 'coin' : cell.textContent + ' adjacent mines'));
+    cell.setAttribute('aria-label', cell.className === 'hit' ? t('Square {number}, mine', { number: i + 1 })
+      : cell.className === 'prize' ? t('Square {number}, coin', { number: i + 1 })
+      : t('Square {number}, {count} adjacent mines', { number: i + 1, count: Number(cell.textContent) }));
   };
   function finish(message) {
     log.textContent = message;
@@ -96,7 +101,7 @@ action('#revolve', () => {
 
 let year = new Date().getFullYear() + 2;
 action('#predict', () => {
-  $('#forecast').textContent = 'By ' + year++;
+  $('#forecast').textContent = t('By {year}', { year: year++ });
   $('#predict').textContent = 'Still two years away ↻';
 });
 action('#optimize', () => {
@@ -110,7 +115,7 @@ action('#optimize', () => {
 if ($('.basket')) $('.basket').onchange = () => {
   const [wheels, stand, cloth, adapter] = Array.from(document.querySelectorAll('.basket input'), el => el.checked);
   const total = Array.from(document.querySelectorAll('.basket input:checked')).reduce((sum, el) => sum + Number(el.value), 0);
-  $('.basket output').textContent = '$' + total.toLocaleString('en-US');
+  $('.basket output').textContent = '$' + total.toLocaleString(locale);
   $('.basket p').textContent = [
     [total === 1767, 'Your accessories are ready. Kart sold separately.'],
     [adapter && !cloth, 'This adapter requires a cloth you don’t own.'],

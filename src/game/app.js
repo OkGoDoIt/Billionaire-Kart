@@ -1,11 +1,13 @@
 /* The app shell: owns the renderer, input, saved data, and menus, and moves
    between the title's attract race, the showroom, races, and results. */
+import { t as translate, locale } from '../i18n/index.js';
 import { seatName, lineup } from './local-names.js';
 import { Gfx, detectQuality, breath } from '../render/gfx.js';
 import { Input } from '../core/input.js';
 import { isTouchDevice, watchFlyoverTaps } from '../ui/touch.js';
 import { keyboardBindings, readLayout } from '../core/keyboard.js';
 import { Save, trialKey } from '../core/save.js';
+import { setSpeedUnit } from '../core/units.js';
 import { Menus } from '../ui/menus.js';
 import { handleInstallAction, takeRoom, announceApp } from '../ui/install.js';
 import { Wipe } from '../ui/wipe.js';
@@ -286,6 +288,7 @@ export class App {
 
   applySettings(initial = false) {
     const S = this.save.settings;
+    setSpeedUnit(S.speedUnit);
     if (S.quality !== 'auto') this.menuQuality = null;
     const want = S.quality === 'auto' ? (this.menuQuality || this.autoQuality || detectQuality()) : S.quality;
     if (!initial && want !== this.gfx.qualityName) this.gfx.applyQuality(want);
@@ -606,10 +609,10 @@ export class App {
     const lost = this.padsLost;
     if (!lost.length || !this.session || this.attract) return null;
     if (this.input.assign.length === 1) return ['Controller disconnected', this.input.remoteAlone() ? 'Reconnect it, or race with the remote.' : 'Reconnect it to keep racing.'];
-    const names = lost.map(p => `Player ${p + 1}`);
-    if (names.length === 1) return [`${names[0]}’s controller disconnected`, 'Reconnect it to keep racing.'];
-    const list = names.length === 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
-    return [`Controllers disconnected for ${list}`, 'Reconnect them to keep racing.'];
+    const names = lost.map(p => translate('Player {number}', { number: p + 1 }));
+    if (names.length === 1) return [translate('{name}’s controller disconnected', { name: names[0] }), 'Reconnect it to keep racing.'];
+    const list = new Intl.ListFormat(locale).format(names);
+    return [translate('Controllers disconnected for {names}', { names: list }), 'Reconnect them to keep racing.'];
   }
 
   /** Keep the screen awake while racing (phones dim otherwise, especially with tilt steering). */
@@ -927,7 +930,7 @@ export class App {
     if (this.online?.solo && this.online.room.solo?.trackId !== g.tracks[g.index])
       this.online.conn.send({ t:'soloTrack', id:g.tracks[g.index] });
     this.online?.publishGrid();
-    this._race({ trackId: g.tracks[g.index], cc: g.cc, level: g.level, players: this._players(), grid: g.grid, order: g.order, mode: 'race' }, `${g.cup.name} · Race ${g.index + 1} of ${g.tracks.length}`);
+    this._race({ trackId: g.tracks[g.index], cc: g.cc, level: g.level, players: this._players(), grid: g.grid, order: g.order, mode: 'race' }, translate(g.cup.name) + ' · ' + translate('Race {race} of {total}', { race: g.index + 1, total: g.tracks.length }));
   }
   /** Go on with the cup that was under way when the game was closed or left (src/game/resume.js): the standings as they
       were, and the race that was interrupted from its grid again. Players who shared the screen take their places first
@@ -975,7 +978,7 @@ export class App {
     this.cancelTrackWait?.();
     const screen = this.menus.screen, close = screen?.onClose, back = screen?.onBack;
     const plain = P.edition === 'store' && id === 'apple-park';
-    const name = plain ? 'the track' : TRACK_BY_ID[id]?.name || 'the track', lines = !plain && TRACK_WAITS[id];
+    const name = !plain && TRACK_BY_ID[id]?.name, lines = !plain && TRACK_WAITS[id];
     return new Promise(resolve => {
       let note = this.note, message, retry, shown = false;
       const done = result => {
@@ -994,7 +997,8 @@ export class App {
       const deadline = setTimeout(() => done(false), 10000);
       const show = i => {
         if (!screen || this.menus.screen !== screen || this.note !== note || (shown && note?.el.textContent !== note?.text)) return;
-        this._note(`Loading ${name}…` + (lines ? ' ' + lines[i] : ''));
+        const loading = name ? translate('Loading {track}…', { track: translate(name) }) : translate('Loading the track…');
+        this._note(loading + (lines ? ' ' + translate(lines[i]) : ''));
         note = this.note; shown = true;
         if (!i && lines) message = setTimeout(() => show(1), 4000);
       };

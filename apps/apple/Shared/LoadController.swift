@@ -47,6 +47,8 @@ final class LoadController {
     var onStopped: ((Bool) -> Void)?
     /// A page is there to be seen.
     var onCommit: (() -> Void)?
+    /// Only after the game actually changes language, including a deferred link or a pack fallback.
+    var onLanguageChange: (() -> Void)?
     /// The page's screen changed (nil when a new document has not said yet); Game Center follows it.
     var onScreen: ((String?) -> Void)?
 
@@ -73,7 +75,11 @@ final class LoadController {
             let reason = a.string("reason", max: 40) ?? ""
             self?.bootFailed("app.bootFailed \(reason) \(a.string("detail", max: 400) ?? "")", broken: reason == "module", told: true)   // the page's word for a script that failed
         }
-        bridge.onNotice("app.ready") { [weak self] _ in self?.pageReady() }
+        bridge.onNotice("app.ready") { [weak self] a in
+            guard let self else { return }
+            if GameLanguage.use(a.string("language", max: 100)) { self.onLanguageChange?() }
+            self.pageReady()
+        }
         bridge.onNotice("app.state") { [weak self] a in
             if let s = a.string("screen", max: 60) {
                 self?.scanning = s == "onlineJoin" && a.bool("scanning") == true

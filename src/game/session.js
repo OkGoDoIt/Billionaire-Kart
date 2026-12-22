@@ -1,5 +1,6 @@
 /* One race from grid to results: owns the sim, the scene, the HUDs, and the
    fixed-step loop that keeps physics independent of frame rate. */
+import { t as translate, screenLabel } from '../i18n/index.js';
 import { Race } from '../race/race.js';
 import { AIDriver } from '../race/ai.js';
 import { RaceView } from '../render/raceview.js';
@@ -8,7 +9,7 @@ import { DrivingGuide } from '../ui/driving-guide.js';
 import { AfterFinish } from './afterfinish.js';
 import { whoIs } from './who.js';
 import { Hud, FieldBoard, itemIcon } from '../ui/hud.js';
-import { nameHtml } from '../ui/symbols.js';
+import { feedLine } from '../ui/symbols.js';
 import { TouchControls, PauseButton, isTouchDevice } from '../ui/touch.js';
 import { ITEMS, HIT_LINES, isFundingBoost } from '../race/items.js';
 import { getTrack, TRACK_BY_ID } from '../content/tracks.js';
@@ -207,7 +208,7 @@ export class RaceSession {
     if (this.net?.room.unified) {
       const local = this.race.players;
       this.seats = new Map(local.map((k, i) => [k, {
-        ...this.who(k), first: local.length === 1 ? 'You' : 'P' + (i + 1), second: k.racer.name,
+        ...this.who(k), first: local.length === 1 ? translate('You') : 'P' + (i + 1), second: translate(k.racer.name),
       }]));
     }
     for (const v of this.view?.karts || []) v.setWho(this.who(v.kart));
@@ -281,7 +282,7 @@ export class RaceSession {
     this.tally?.event(kind, e, kart);
     this.app.input.phones?.event(kind, e);
     this.ach?.event(kind, e, kart);
-    const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)], named = k => `<b>${nameHtml(this.who(k))}</b>`;
+    const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)];
     if (kind === 'kart') {
       const hud = this.hudOf.get(kart);
       if (hud) {
@@ -333,9 +334,9 @@ export class RaceSession {
         const { by, victim, with: w } = e.data, name = ITEMS[w]?.name || (w === 'star' ? 'Hype Cycle' : w === 'squash' ? 'a full-size kart' : w);
         const hv = this.hudOf.get(victim), hb = by && this.hudOf.get(by);
         // the one who got hit sees it shouted across the screen, then hears about it from whoever did it
-        if (hv) { hv.banner(ITEMS[w]?.hit || HIT_LINES[w] || 'HIT!', 'bad small', 1300, 2); if (by && by !== victim) { hv.feed(`${named(by)} got you with ${name}`); if (this._talks(by)) hv.talk(by.racer, pick(by.racer.barks.taunt), 3000, this.who(by)); } }
-        if (hb && by !== victim) { if (by.isPlayer) this._hitStop(0.05); hb.feed(`You got ${named(victim)} with ${name}`); if (this._talks(victim)) this._rivalLine(hb, victim, HIT_REPLY[w]?.[victim.racer.id], victim.racer.barks.hit); }
-      } else if (e.type === 'steal') { const h = this.hudOf.get(e.data.by); if (h) h.feed(`You stole ${ITEMS[e.data.id].name} from ${named(e.data.from)}`); }
+        if (hv) { hv.banner(ITEMS[w]?.hit || HIT_LINES[w] || 'HIT!', 'bad small', 1300, 2); if (by && by !== victim) { hv.feed(feedLine('{name} got you with {item}', this.who(by), name)); if (this._talks(by)) hv.talk(by.racer, pick(by.racer.barks.taunt), 3000, this.who(by)); } }
+        if (hb && by !== victim) { if (by.isPlayer) this._hitStop(0.05); hb.feed(feedLine('You got {name} with {item}', this.who(victim), name)); if (this._talks(victim)) this._rivalLine(hb, victim, HIT_REPLY[w]?.[victim.racer.id], victim.racer.barks.hit); }
+      } else if (e.type === 'steal') { const h = this.hudOf.get(e.data.by); if (h) h.feed(feedLine('You stole {item} from {name}', this.who(e.data.from), ITEMS[e.data.id].name)); }
       // the suit has arrived over the leader: their feed says so, in terms — the hover is the warning window
       else if (e.type === 'blueArrive') {
         const target = e.data.target, h = this.hudOf.get(target);
@@ -465,10 +466,10 @@ export class RaceSession {
   // The guest can always bring their view back. After a drop or pause, stay here until they choose otherwise.
   _targetName() {
     const label = this.net.room.members?.find(m => m.id === this.sharedScreen)?.label;
-    if (label) return (this.net.room.unified ? 'on ' : 'On ') + label;
+    if (label) return translate(this.net.room.unified ? 'on {screen}' : 'On {screen}', { screen: screenLabel(label) });
     const slot = this.net.slots.find(s => s.member === this.sharedScreen);
     const name = this.names?.get(slot?.slot)?.name || this.app.online.nameOf(this.sharedScreen);
-    return 'On ' + name + '’s screen';
+    return translate('On {name}’s screen', { name });
   }
 
   _controlsOnly() {

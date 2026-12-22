@@ -1,0 +1,9 @@
+{
+  "Add key": "إضافة مفتاح",
+  "Add key for {action}": "إضافة مفتاح لإجراء «{action}»",
+  "Change {action}, alternate key {key}": "{action}، تغيير المفتاح البديل {key}",
+  "Change {action}, primary key {key}": "{action}، تغيير المفتاح الأساسي {key}",
+  "Press a key to add it.": "اضغط على المفتاح الذي تريد إضافته.",
+  "Press a new key to replace {key}": "اضغط على مفتاح جديد بدلًا من {key}",
+  "or": "أو"
+}

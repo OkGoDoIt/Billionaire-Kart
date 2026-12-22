@@ -1,9 +1,11 @@
 /* Nearby listings carry a name and mode. The room code requires approval. */
 import { siteOrigin } from '../core/server.js';
+import { t } from '../i18n/index.js';
 import P from '../platform/platform.js';
 import { h, icon } from './menus.js';
 import { namedRoom, privateNickname } from '../game/local-names.js';
-import { handleName, validHandle } from '../content/handles.js';
+import { validHandle } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 
 export function askingAs(A) {
   const handle = A.online?.me?.handle || A.save.data.racerNames?.online;
@@ -26,7 +28,7 @@ export function askButton(r, ask, name) {
     if (performance.now() - at > 600) ask();
   } }, icon('flag'),
   h('span', {}, h('b', {}, r.mode === 'cup' ? 'Grand Prix' : 'Quick Race'), h('small', {}, P.communicationRestricted ? 'Nearby' : namedRoom(r.label))),
-  h('span', { class:'near-action' }, h('strong', {}, 'Ask to join'), name && h('small', {}, 'as ' + name)));
+  h('span', { class:'near-action' }, h('strong', {}, 'Ask to join'), name && h('small', {}, t('as {name}', { name }))));
 }
 
 export function discover(A, node, onNearby) {

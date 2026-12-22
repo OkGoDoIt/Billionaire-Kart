@@ -13,6 +13,30 @@ class LinksTest {
 
     private fun t(raw: String?, live: String = rel) = Links.translate(raw, live)
 
+    @Test fun launchLanguageNeverReplacesTheDestinationOrOtherParameters() {
+        val available = listOf("en", "es", "vi", "zh-Hant", "pt-BR", "ar")
+        for ((rest, early) in listOf(
+            "/play?lang=es" to "es", "/play/?lang=vi&room=BCDF&i=abcdefghij" to "vi",
+            "/?race=davos&quick=1&lang=pt_BR" to "pt-BR", "/r/BCDF?lang=zh%2DHant" to "zh-Hant",
+            "/s/abcdefghij?lang=ES&lang=vi" to "es", "/pad/?lang=auto#BCDF" to null,
+            "/?lang=ar#moved=a%2Bb" to "ar", "/play?lang=es-MX" to null, // regional match belongs to the game
+            "/play?lang=bad%2&lang=es" to null, "/play?lang&lang=vi" to null,
+            "/play#?lang=vi" to null, "/play?lang=..%2Fes" to null, "/play?lang=xx" to null,
+        )) {
+            for (origin in listOf(rel, "bkart://open")) {
+                val link = t(origin + rest, dev)!!
+                assertEquals(dev + rest, link.url)
+                assertEquals(dev + rest, Links.liveLink(link.url, dev))
+                assertEquals(rest, early, Links.installedLanguage(link.entryLanguage(), available))
+                assertFalse(Links.isWebsite(origin + rest))
+            }
+        }
+        assertTrue(Links.isWebsite("$rel/?lang=vi")) // the localized marketing homepage still belongs in the browser
+        assertNull(t("bkart://user@open/play?lang=es"))
+        assertNull(t("bkart://open:80/play?lang=vi"))
+        assertNull(t("https://user@billionaire-kart.okgodoit.com/play?lang=es"))
+    }
+
     @Test fun appLinksKeepPathQueryAndFragment() {
         assertEquals(Links.Link("$rel/?room=BCDF", "applink"), t("$rel/?room=BCDF"))
         assertEquals(Links.Link("$rel/s/abcDEF1234", "applink"), t("$rel/s/abcDEF1234"))

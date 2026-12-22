@@ -1,0 +1,9 @@
+{
+  "Add key": "키 추가",
+  "Add key for {action}": "{action} 키 추가",
+  "Change {action}, alternate key {key}": "{action}, 보조 키 {key} 변경",
+  "Change {action}, primary key {key}": "{action}, 기본 키 {key} 변경",
+  "Press a key to add it.": "추가할 키를 누르세요.",
+  "Press a new key to replace {key}": "{key} 대신 사용할 키를 누르세요.",
+  "or": "또는"
+}

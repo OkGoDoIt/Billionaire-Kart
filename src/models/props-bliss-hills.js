@@ -2,6 +2,7 @@
    1990s computers, a farm, sheep, picket fences, hay bales, and the error-dialog
    obstacle. Each builder returns a THREE.Group on y = 0, facing +Z. Textures are
    only created inside the functions, so this module imports cleanly in Node. */
+import { paintLabel } from '../render/sign-text.js';
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, torus, tube, lathe, plastic, paint, glow, MAT } from './build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -235,12 +236,13 @@ export function errorDialog() {
   const dialogTex = dialogTexs[which] || (dialogTexs[which] = canvasTex(512, 320, (g, w, h) => {
     g.fillStyle = '#ece9d8'; g.fillRect(0, 0, w, h);
     const bar = g.createLinearGradient(0, 0, 0, 56); bar.addColorStop(0, '#3a8cff'); bar.addColorStop(1, '#0a4fd6'); g.fillStyle = bar; g.fillRect(0, 0, w, 56);
-    g.fillStyle = '#ffffff'; g.font = 'bold 34px "Arial Black", Arial, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(D.title, 18, 30);
+    g.fillStyle = '#ffffff'; g.font = 'bold 34px "Arial Black", Arial, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; paintLabel(g, D.title, 18, 30, w - 110);
     g.fillStyle = '#e5352b'; g.fillRect(w - 52, 8, 42, 40); g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.beginPath(); g.moveTo(w - 42, 18); g.lineTo(w - 20, 38); g.moveTo(w - 20, 18); g.lineTo(w - 42, 38); g.stroke();
     g.fillStyle = '#12142b'; g.textAlign = 'center';
-    const n = D.lines.length; D.lines.forEach((l, k) => { let s = 50; g.font = `${s}px "Arial Black", Arial, sans-serif`; while (g.measureText(l).width > w - 40 && s > 16) { s -= 2; g.font = `${s}px "Arial Black", Arial, sans-serif`; } g.fillText(l, w / 2, 140 + (k - (n - 1) / 2) * 56); });
+    g.font = '50px "Arial Black", Arial, sans-serif';
+    D.lines.forEach((l, k) => paintLabel(g, l, w / 2, 140 + (k - (D.lines.length - 1) / 2) * 56, w - 40));
     const bw = 170, gap = 30, x0 = w / 2 - (D.buttons.length * bw + (D.buttons.length - 1) * gap) / 2;
-    D.buttons.forEach((t, k) => { const x = x0 + k * (bw + gap); g.fillStyle = '#ffffff'; g.fillRect(x, 230, bw, 64); g.strokeStyle = '#12142b'; g.lineWidth = 4; g.strokeRect(x, 230, bw, 64); g.fillStyle = '#12142b'; g.font = 'bold 36px "Arial Black", Arial, sans-serif'; g.fillText(t, x + bw / 2, 263); });
+    D.buttons.forEach((t, k) => { const x = x0 + k * (bw + gap); g.fillStyle = '#ffffff'; g.fillRect(x, 230, bw, 64); g.strokeStyle = '#12142b'; g.lineWidth = 4; g.strokeRect(x, 230, bw, 64); g.fillStyle = '#12142b'; g.font = 'bold 36px "Arial Black", Arial, sans-serif'; paintLabel(g, t, x + bw / 2, 263, bw - 18); });
   }, { repeat: false, aniso: 4 }));
   const mat = new THREE.MeshStandardMaterial({ map: dialogTex, emissiveMap: dialogTex, emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.6 });
   grp.add(panels(W - 0.2, H - 0.16, mat, [1, -1].map(s => [s * (T / 2 + 0.005), y0 + H / 2, 0, s * Math.PI / 2])));

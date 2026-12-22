@@ -35,7 +35,7 @@ import java.util.concurrent.Executors
  *   the bytes are written. Below API 29 the capability is not announced.
  * One at a time; the caller already holds side effects to the foreground and one per 2 s (3.4).
  */
-class Share(private val activity: ComponentActivity, private val debug: Boolean) {
+class Share(private val activity: ComponentActivity, private val debug: Boolean, private val copyLabel: () -> String) {
 
     /** [result] 'shared' | 'cancelled' | 'saved', or [code] one of the contract's error codes. [via]: the component that
         was picked ("com.whatsapp/.ContactPicker"), never a person or a conversation; null when Android does not say. */
@@ -145,7 +145,7 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun copyAction(link: String) = ChooserAction.Builder(Icon.createWithResource(activity, R.drawable.ic_link), activity.getString(R.string.share_copy),
+    private fun copyAction(link: String) = ChooserAction.Builder(Icon.createWithResource(activity, R.drawable.ic_link), copyLabel(),
         PendingIntent.getBroadcast(activity, 1, Intent(ACTION_COPY).setPackage(activity.packageName).putExtra(Intent.EXTRA_TEXT, link),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
 

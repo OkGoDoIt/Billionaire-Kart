@@ -169,7 +169,8 @@ export function build(commit, scratch, edition = false) {
   ensureCommit(commit);
   const tree = join(scratch, commit, 'tree'), out = join(scratch, commit, 'site');
   mkdirSync(tree, { recursive: true });
-  git('archive', '--format=tar', '-o', join(scratch, commit, 'tree.tar'), commit);
+  // Recreate the published files even when Git would check out CRLF locally.
+  git('-c', 'core.autocrlf=input', 'archive', '--format=tar', '-o', join(scratch, commit, 'tree.tar'), commit);
   execFileSync('tar', ['-xf', '../tree.tar', '--exclude', 'screenshots', '--exclude', 'docs'], { cwd: tree });
   execFileSync('npm', ['ci', '--ignore-scripts', '--silent', '--no-audit', '--no-fund'], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' });
   execFileSync(process.execPath, ['tools/build-site.mjs', out, '--commit', commit, '--time', git('show', '-s', '--format=%ct', commit), ...(edition ? ['--edition', 'store'] : [])], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -226,6 +227,8 @@ async function main(args) {
       if (race !== e.race) throw new Error(`${name} now builds as race version ${race}, but the app in the store has ${e.race}: nobody could race with it`);
       const done = site && keep(site, built);
       const rules = done?.rules ?? raceRules(built, race);
+      // Each archive includes every screenshot and language pack. Only the files in site/v are needed now.
+      rmSync(join(scratch, e.commit), { recursive: true, force: true });
       console.log(`keep-versions: ${name}, race version ${race}, rules ${rules}${done ? `, at /v/${race}/: ${done.files} files, ${done.linked} of them shared, ${(done.bytes / 1048576).toFixed(1)} MB more` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
     }
   } finally { rmSync(scratch, { recursive: true, force: true }); }

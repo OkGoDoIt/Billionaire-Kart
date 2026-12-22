@@ -42,7 +42,7 @@ instructions.addEventListener('load', event => {
   if (event.target.matches('.tvCrop img')) event.target.parentElement.classList.add('loaded');
 }, true);
 instructions.addEventListener('error', event => {
-  if (event.target.matches('.tvCrop img')) event.target.closest('.tv-shot').remove();
+  if (event.target.matches('.tvCrop img') && !event.target.dataset.fallback) event.target.closest('.tv-shot').remove();
 }, true);
 let desktop = initial === 'mac' ? 'mac' : 'chrome';
 let choseController = false;

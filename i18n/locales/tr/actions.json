@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "Oyun kumandası şeması",
+  "Enter": "Enter",
+  "Loading the track…": "Pist yükleniyor…",
+  "Low controller batteries for players {players}.": "{players} numaralı oyuncuların kumandalarının pili azalıyor.",
+  "Player {number}’s controller battery is low.": "{number} numaralı oyuncunun kumandasının pili azalıyor.",
+  "Race with {name}": "{name} ile yarış",
+  "Space": "Boşluk",
+  "Watch {name}": "{name} adlı oyuncuyu izle",
+  "left trigger": "sol tetik",
+  "right trigger": "sağ tetik",
+  "{count} player": "{count} oyuncu",
+  "{count} players": "{count} oyuncu",
+  "{track} leaderboard": "Liderlik tablosu · {track}"
+}

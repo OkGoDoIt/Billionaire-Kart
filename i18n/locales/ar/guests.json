@@ -1,0 +1,27 @@
+{
+  "Configure {device}": "إعداد {device}",
+  "Controller for {screen}": "وحدة تحكم لشاشة {screen}",
+  "Gamepad {number}": "يد التحكم {number}",
+  "On {screen}": "على {screen}",
+  "Player {number}’s name": "اسم اللاعب {number}",
+  "Press {button}": "اضغط {button}",
+  "Scan to drive on {screen}.": "امسح الرمز للتسابق على {screen}.",
+  "Steer here. Watch your kart on {screen}.": "تحكّم من هنا وتابع عربتك على {screen}.",
+  "on {screen}": "على {screen}",
+  "{count} of 4": "{count} من 4",
+  "{count} of {total} picked": "اختار {count} من {total}",
+  "{count} racers on {count} phones": {
+    "two": "اللاعبون {count} · الهواتف {count}",
+    "few": "{count} متسابقين على {count} هواتف",
+    "other": "{count} متسابقًا على {count} هاتفًا"
+  },
+  "{count} racers on {count} screens": {
+    "two": "اللاعبون {count} · الشاشات {count}",
+    "few": "{count} متسابقين على {count} شاشات",
+    "other": "{count} متسابقًا على {count} شاشة"
+  },
+  "{name}’s {device}": "{device} · {name}",
+  "{player} picks": "الدور على {player}",
+  "{player}, pick a track!": "{player}، اختر حلبة!",
+  "{screen} (this screen)": "{screen} (هذه الشاشة)"
+}

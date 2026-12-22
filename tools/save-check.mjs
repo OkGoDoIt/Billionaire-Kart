@@ -25,6 +25,7 @@ function shapeProblem(d) {
   for (const k of ['music', 'sfx']) if (!(Number.isFinite(S[k]) && S[k] >= 0 && S[k] <= 1)) return 'settings.' + k;
   for (const k of ['shake', 'autoGo', 'gasLeft', 'tilt', 'autoTrick', 'flickTrick', 'motionAsked', 'smartSteer', 'touchSteer', 'hudMap', 'nearby']) if (typeof S[k] !== 'boolean') return 'settings.' + k;
   if (!['auto', 'low', 'medium', 'high', 'ultra'].includes(S.quality)) return 'settings.quality';
+  if (!['auto', 'km/h', 'mph'].includes(S.speedUnit)) return 'settings.speedUnit';
   if (!['both', 'stick', 'dpad'].includes(S.padSteer)) return 'settings.padSteer';
   if (S.padBinds !== null && !isObj(S.padBinds)) return 'settings.padBinds';
   if (!isObj(L) || !Array.isArray(L.racer) || L.racer.length !== 4 || !L.racer.every(r => typeof r === 'string')) return 'last.racer';
@@ -106,7 +107,7 @@ for (const [name, raw] of Object.entries(SHAPES)) {
 
 /* Settings the game has learned since the old copy, with their defaults, in the order cleanSave writes them: a save
    that does not hold one gets its default, which is the only difference from the old copy's result. */
-const ADDED = { rumble: true, gasLeft: false, touchSteer: true, touchHandling: 'classic' };
+const ADDED = { rumble: true, gasLeft: false, touchSteer: true, touchHandling: 'classic', speedUnit: 'auto' };
 const GONE = 'pausePortrait';      // Options: Pause in portrait. A phone held upright races on now; the new setting stands where it stood
 const OLD_NOW = x => {
   const d = OLD(x), at = Object.keys(d.settings).indexOf(GONE), e = Object.entries(d.settings);
@@ -120,6 +121,7 @@ const host = new Save();
 host.set('nearby', false);
 host.set('gasLeft', true);
 host.set('touchHandling', 'smooth');
+host.set('speedUnit', 'mph');
 ok(new Save().settings.touchHandling === 'smooth' && cleanSave({ settings: { touchHandling: 'unknown' } }).settings.touchHandling === 'classic', 'Touch handling persists and unknown choices fall back to Classic');
 ok(host.settings.touchSteer && !host.settings.smartSteer, 'Only touch steering is assisted by default');
 host.set('touchSteer', false);
@@ -128,6 +130,7 @@ writeAll(host);
 ok(!new Save().settings.touchSteer && new Save().settings.smartSteer, 'Touch and controller steering choices survive a reload independently');
 ok(new Save().settings.gasLeft === true, 'Left gas pedal survives a race, a settings change, and a reload');
 ok(new Save().settings.nearby === false, 'Invited only survives a race, a settings change, and a reload');
+ok(new Save().settings.speedUnit === 'mph' && cleanSave({ settings: { speedUnit: 'bogus' } }).settings.speedUnit === 'auto', 'Speed units persist across races and reloads. Unknown units fall back to automatic.');
 store.clear();
 
 /* ---------- old saves load exactly as before ---------- */

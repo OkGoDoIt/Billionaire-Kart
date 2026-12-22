@@ -93,3 +93,7 @@ if (page && document.documentElement.style.visibility !== 'hidden') {
   if (document.prerendering) document.addEventListener('prerenderingchange', start, { once: true });
   else start();
 }
+
+// Begin the visit before fetching a selected language. The homepage and
+// guide share handlers read their titles after the page has been translated.
+if (page && document.documentElement.style.visibility !== 'hidden') await import('./public.js');

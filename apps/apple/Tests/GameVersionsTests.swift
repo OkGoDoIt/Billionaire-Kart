@@ -528,14 +528,14 @@ final class GameVersionsTests: XCTestCase {
             loader.load = { loads.append(String(v.running.sha.prefix(1))); changes.append($1) }
             loader.later = { timers.append(($0, $1)) }
             @MainActor func page(_ cmd: String) { bridge.handle("{\"v\":1,\"cmd\":\"\(cmd)\",\"args\":{}}", origin: ShellConfig.bundledOrigin) { _ in } }
-            loader.launchUrl = "https://site/?room=BCDF"
+            loader.launchUrl = "https://site/?room=BCDF&lang=es"
             loader.start(reason: "test")
             page("app.boot")
             XCTAssertEqual(loads, ["2"]); XCTAssertEqual(timers.filter { !$0.1.isCancelled }.map(\.0), [60])
             timers.last!.1.perform()                             // 60 s without app.ready
             XCTAssertEqual(loads, ["2", "1"])
             XCTAssertEqual(changes, [false, true])               // what WebKit kept of the first one is cleared
-            XCTAssertNotNil(loader.launchUrl)                    // the link is still for the page that starts
+            XCTAssertEqual(loader.launchUrl, "https://site/?room=BCDF&lang=es") // retained until a page starts
             page("app.boot"); page("app.ready")
             XCTAssertNil(loader.launchUrl); XCTAssertEqual(loader.phase, .ready)
             // the shipped copy: crashes reload it three times, once more, and then stop
@@ -554,11 +554,13 @@ final class GameVersionsTests: XCTestCase {
         hello()
         loader.wentToBackground()
         loader.webContentCrashed()
-        bridge.send(event: "link.open", data: ["url": "https://site/?room=BCDF"])
+        let link = "https://site/?room=BCDF&lang=vi"
+        bridge.send(event: "link.open", data: ["url": link])
         bridge.send(event: "app.resume")
         loader.cameToForeground(after: 10)
         bridge.pageChanged()
         XCTAssertEqual(bridge.pending.map(\.ev), ["link.open"])
+        XCTAssertTrue(bridge.pending.first?.text.contains("room=BCDF&lang=vi") == true)
         hello()
         XCTAssertTrue(bridge.pending.isEmpty)
         loader.start(reason: "reload")

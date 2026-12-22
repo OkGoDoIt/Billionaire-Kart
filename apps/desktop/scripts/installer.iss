@@ -28,6 +28,7 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
+ShowLanguageDialog=no
 WizardStyle=modern
 SetupIconFile=..\icons\icon.ico
 UninstallDisplayIcon={app}\{#Exe}
@@ -46,10 +47,14 @@ OutputBaseFilename={#OutputName}
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-ConfirmUninstall=Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.
+en.ConfirmUninstall=Remove %1 from this PC?%n%nYour saved cups and replays will stay on this PC.
+
+[CustomMessages]
+en.DesktopShortcut=Create a desktop shortcut
+#include AddBackslash(Out) + "installer-languages.iss"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
+Name: "desktopicon"; Description: "{cm:DesktopShortcut}"
 
 [InstallDelete]
 ; what an older version had and this one may not

@@ -1,10 +1,12 @@
+import { lettering } from '../i18n/thumbnails.js';
 /* One finish screen for the race, the cup and the time trial. The menu that owns
    the race supplies its own buttons and continues to update them while we wait. */
+import { t, locale, fmtGap } from '../i18n/index.js';
 import { h, hex } from './menus.js';
 import { PLAYER_COLORS } from '../game/who.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
 import { CLASSES } from '../race/kart.js';
-import { fmtTime, fmtGap, ordinal } from '../core/util.js';
+import { fmtTime, ordinal } from '../core/util.js';
 import { speechRotation, highlights, photoFinish, measures } from './finish-stories.js';
 
 function statsCover(M, players, pause) {
@@ -16,7 +18,7 @@ function statsCover(M, players, pause) {
     h('div', { class:'panel' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Race stats'), players.map(r =>
         h('th', { scope:'col', style:'color:' + r.color }, players.length > 1 ? 'P' + (r.playerIndex + 1) : r.tag)))),
-      h('tbody', {}, measures.map(([key,label]) => h('tr', {}, h('th', { scope:'row' }, key === 'topSpeed' ? label + ' (' + SPEED_UNIT + ')' : key === 'airtime' ? 'Air time (s)' : label),
+      h('tbody', {}, measures.map(([key,label]) => h('tr', {}, h('th', { scope:'row' }, key === 'topSpeed' ? t(label) + ' (' + SPEED_UNIT + ')' : key === 'airtime' ? 'Air time (s)' : label),
         players.map(r => h('td', {}, stat(key, r.stats?.[key] || 0))))))), close));
   const cover = M.cover = { close() {
     M.cover = null;
@@ -38,27 +40,28 @@ function outcome(rows, opt) {
   const locals = rows.filter(r => r.isPlayer);
   const solo = locals.length === 1 && !watching, winner = rows[0], hero = solo ? locals[0] : winner;
   const rank = hero.rank, photo = !final && photoFinish(rows);
-  let title = solo ? rank === 1 ? final ? 'Champion!' : 'You win!' : ordinal(rank) + ' place' : hero.name + ' wins!';
+  let title = solo ? rank === 1 ? final ? 'Champion!' : 'You win!' : t('{rank} place', { rank:locale === 'en' ? ordinal(rank) : rank }) : t('{name} wins!', { name:hero.name });
   let recap = null, kicker = null;
   if (trialCc) {
     const diff = trialBest == null ? null : hero.time - trialBest;
     title = fmtTime(hero.time);
     kicker = diff == null ? 'First finish' : diff < 0 ? 'New personal best' : diff === 0 ? 'Matched your best' : 'Finish time';
-    recap = diff ? [fmtGap(Math.abs(diff)), diff < 0 ? 'faster' : 'off your best'] : ['Time Trial', CLASSES[trialCc].label];
+    recap = diff ? [fmtGap(Math.abs(diff)), diff < 0 ? t('faster') : t('off your best')] : ['Time Trial', CLASSES[trialCc].label];
   } else if (hero.estimated) {
     title = 'DNF';
-    recap = [ordinal(rank), 'Didn’t finish'];
+    recap = [locale === 'en' ? ordinal(rank) : rank, 'Didn’t finish'];
   } else if (final) {
-    recap = opt.ended || ['Final standings', hero.points + ' pts'];
+    recap = opt.ended || ['Final standings', t('{count} pts', { count:hero.points })];
   } else if (photo) {
-    const who = r => solo && r.isPlayer ? 'You' : r.name;
-    recap = ['Photo finish', who(photo.ahead) + ' beat ' + (solo && photo.behind.isPlayer ? 'you' : who(photo.behind)) + ' by ' + fmtGap(photo.gap)];
+    const values = { winner:photo.ahead.name, loser:photo.behind.name, gap:fmtGap(photo.gap) };
+    recap = ['Photo finish', solo && photo.ahead.isPlayer ? t('You beat {loser} by {gap}', values) :
+      solo && photo.behind.isPlayer ? t('{winner} beat you by {gap}', values) : t('{winner} beat {loser} by {gap}', values)];
   } else if (gp && opt.cup) {
-    recap = [opt.cup.name, (gp.totals?.[hero.racer?.id] ?? hero.points) + ' pts'];
+    recap = [opt.cup.name, t('{count} pts', { count:gp.totals?.[hero.racer?.id] ?? hero.points })];
   } else if (watching) {
     recap = ['Watching', 'Stay for the next race'];
   } else if (solo && rank > 1) {
-    recap = [winner.name + ' wins!', Number.isFinite(winner.time) && fmtTime(winner.time)];
+    recap = [t('{name} wins!', { name:winner.name }), Number.isFinite(winner.time) && fmtTime(winner.time)];
   } else if (winner && rows[1] && !rows[1].estimated) {
     recap = ['Winning margin', fmtGap(rows[1].time - winner.time)];
   }
@@ -86,8 +89,8 @@ function standings(rows, { online, gp, final, pub, trialCc, trialBest, track, re
   if (trialCc) {
     const laps = rows[0].kart.lapTimes, fastest = track.lapNames ? -1 : laps.indexOf(Math.min(...laps));
     return h('div', { class:'finish-laps' },
-      h('div', {}, 'Time Trial · ' + CLASSES[trialCc].label, trialBest != null && h('b', {}, (rows[0].time < trialBest ? 'Previous best ' : 'Personal best ') + fmtTime(trialBest))),
-      laps.map((lap,i) => h('div', { class:i === fastest ? 'fastest' : '' }, track.lapNames?.[i] || 'Lap ' + (i + 1),
+      h('div', {}, t('Time Trial · {engine}', { engine:CLASSES[trialCc].label }), trialBest != null && h('b', {}, t(rows[0].time < trialBest ? 'Previous best' : 'Personal best') + ' ' + fmtTime(trialBest))),
+      laps.map((lap,i) => h('div', { class:i === fastest ? 'fastest' : '' }, track.lapNames?.[i] || t('Lap {lap}', {lap:i+1}),
         i === fastest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap'), h('b', {}, fmtTime(lap)))));
   }
   const best = !online && !final && !gp;
@@ -97,16 +100,16 @@ function standings(rows, { online, gp, final, pub, trialCc, trialBest, track, re
     h('div', { class:'res-table' + (online ? ' ol-table' : '') + (final ? ' final' : '') + (gp ? ' gp' : '') },
       rows.map(r => {
         const laps = r.kart?.lapTimes?.length;
-        const dnf = r.estimated && laps != null ? (laps ? laps + (laps === 1 ? ' lap' : ' laps') : 'On lap 1') : '';
+        const dnf = r.estimated && laps != null ? (laps ? t(laps === 1 ? '{count} lap' : '{count} laps', { count:laps }) : t('On lap 1')) : '';
         return h('div', { class:'res-row' + (r.isPlayer ? ' me' : '') + (r.estimated ? ' dnf' : ''),
           style:'--rc:' + hex(r.racer?.color ?? 0xffffff) + ';--pc:' + r.color },
           h('b', { class:'res-rank' }, r.rank), r.racer ? h('img', { src:r.racer.portrait, alt:'' }) : h('span'),
-          h('div', { class:'res-name' },
-            h('span', { class:'fit-result' }, r.name), r.alias && h('small', { class:'fit-result' }, r.alias),
+          h('div', { class:'res-name', translate:'no' },
+            h('span', { class:'fit-result', translate:'no' }, r.name), r.alias && h('small', { class:'fit-result', translate:'no' }, r.alias),
             r.tag && h('em', { class:'fit-result' }, r.tag)),
-          !final && h('span', { class:'res-time' }, r.estimated ? 'DNF' : fmtTime(r.time),
-            gp && dnf && h('small', {}, dnf)),
-          best && h('span', { class:'finish-lap' }, r.estimated ? dnf : Number.isFinite(r.bestLap) ? fmtTime(r.bestLap) : '–'),
+          !final && h('span', { class:'res-time' }, r.estimated ? h('span', { class:'fit-result' }, 'DNF') : fmtTime(r.time),
+            gp && dnf && h('small', { class:'fit-result' }, dnf)),
+          best && h('span', { class:'finish-lap' }, r.estimated ? h('span',{ class:'fit-result' },dnf) : Number.isFinite(r.bestLap) ? fmtTime(r.bestLap) : '–'),
           gp && h('span', { class:'res-pts' }, '+' + r.points),
           (gp || final) && h('span', { class:'res-total' }, final ? r.points : gp.totals?.[r.racer?.id] ?? r.points),
           pub && !gp && h('span', { class:'ol-delta fit-result' + (r.delta > 0 ? ' up' : r.delta < 0 ? ' down' : '') }, r.change));
@@ -129,7 +132,7 @@ function stories(board, strip, rows, opt) {
     const seat = seats[rows.indexOf(line.row)];
     // Keep the tail next to the speaker. Long punchlines may borrow the time
     // columns and the space above and below, without reflowing a single row.
-    bubble = h('span', { class:'finish-speech' }, line.text);
+    bubble = h('span', { class:'finish-speech' }, t(line.text));
     seat.append(bubble);
     seat.classList.add('speaking');
     positionBubble();
@@ -139,7 +142,7 @@ function stories(board, strip, rows, opt) {
         clearBubble();
         timer = setTimeout(pop, line.setup ? jitter(510, 1150) : jitter(2100, 5200));
       }, 180);
-    }, jitter(3950, 5750) + line.text.length * 65);
+    }, jitter(3950, 5750) + t(line.text).length * 65);
   }
   function positionBubble() {
     if (!bubble) return;
@@ -154,12 +157,12 @@ function stories(board, strip, rows, opt) {
   }
   function cycle() {
     const line = mode === 'compact' && (quoteNext || !facts.length) && draw();
-    const pair = line ? [line.row.racer.name, '“' + line.text + '”'] : facts.length && facts[index++ % facts.length];
+    const pair = line ? [t(line.row.racer.name), '“' + t(line.text) + '”'] : facts.length && facts[index++ % facts.length];
     if (!pair) return;
     quoteNext = !line || line.setup;
     strip.replaceChildren(h('b', {}, pair[0]), h(line ? 'i' : 'span', {}, pair[1]));
     if (!motion.matches && (mode === 'compact' || facts.length > 1))
-      factTimer = setTimeout(cycle, line ? jitter(4500, 6500) + line.text.length * 32 : 5400);
+      factTimer = setTimeout(cycle, line ? jitter(4500, 6500) + t(line.text).length * 32 : 5400);
   }
   function stop() {
     clearTimeout(timer);
@@ -217,14 +220,16 @@ export function finishScreen(M, opt) {
   const columns = gp ? 'points' : final || (online && !pub) ? 'one' : 'two';
   const small = !trialCc && rows.length < 6;
   const board = h('section', { class:'finish-board ' + columns + (small ? ' small-field' : ''), style:small && '--field:' + rows.length },
-    h('header', {}, h('div', {}, gp && h('small', {}, 'Race ' + (gp.index + 1) + ' of ' + gp.count),
+    h('header', {}, h('div', {}, gp && h('small', {}, t('Race {race} of {total}', { race: gp.index + 1, total: gp.count })),
       h('h2', { class:'fit-result' }, (final ? cup : track)?.name || 'Results')), stats),
     standings(rows, opt), strip);
   const foot = h('div', { class:opt.guide ? 'foot guide-actions' : 'foot' }, buttons);
   const panel = h('div', { class:'panel results finish-grid' + (final ? ' cupres' : '') + (online ? ' ol-res' : '') + (trialCc ? ' trial-results' : '') },
     podium(rows, outcome(rows, opt), opt), board, foot);
-  const scene = track?.backdrop?.img || track?.thumb;
-  const el = h('div', { class:'finish screen-results', style:scene ? `--scene:url("${new URL(scene, document.baseURI).href}")` : '' },
+  // The tunnel's panorama has painted casino names. Outside the race, use
+  // the same translated photograph and overlay as the track chooser.
+  const scene = track?.id === 'boring-tunnel' && locale !== 'en' ? track.thumb : track?.backdrop?.img || track?.thumb;
+  const el = h('div', { class:'finish screen-results', style:scene ? `--scene:url("${new URL(scene, document.baseURI).href}");--scene-text:${scene === track.thumb && lettering(track.id).css || 'none'}` : '' },
     h('div', { class:'finish-paper', 'aria-hidden':true }, Array.from({ length:30 }, () =>
       h('i', { style:`left:${jitter(0,100)}%;top:${jitter(0,100)}%;transform:rotate(${jitter(0,360)}deg)` }))), panel);
 
@@ -248,11 +253,25 @@ export function finishScreen(M, opt) {
       button.style.gridRow = '';
     });
     if (share) { share.style.gridColumn = '5 / 7'; share.style.gridRow = '1'; }
-    const fit = [...panel.querySelectorAll('.fit-result, .btn-label, .badge')];
+    // An end-aligned or centered label can overflow past the origin,
+    // where scrollWidth misses it. Measure from the logical start in
+    // either writing direction, then restore alignment before painting.
+    const fit = [...panel.querySelectorAll('.fit-result, .btn-label, .badge, .finish-cols span')];
+    panel.classList.add('measuring');
     for (const node of fit) node.style.fontSize = '';
-    const sizes = fit.map(node => node.scrollWidth > node.clientWidth + 1 && node.clientWidth ?
-      parseFloat(getComputedStyle(node).fontSize) * node.clientWidth / node.scrollWidth * .98 : null);
-    fit.forEach((node, i) => { if (sizes[i]) node.style.fontSize = sizes[i] + 'px'; });
+    // Optical sizing and flex layout can change advance widths when the
+    // font shrinks. Recheck only the adjusted labels, with reads batched.
+    let candidates = fit;
+    for (let pass = 0; pass < 3 && candidates.length; pass++) {
+      const sizes = candidates.map(node => node.scrollWidth > node.clientWidth && node.clientWidth ?
+        parseFloat(getComputedStyle(node).fontSize) * (node.clientWidth - 1) / node.scrollWidth * .95 : null);
+      candidates = candidates.filter((node,i) => {
+        if (!sizes[i]) return false;
+        node.style.fontSize = sizes[i] + 'px';
+        return true;
+      });
+    }
+    panel.classList.remove('measuring');
     play?.update();
   }
   const resize = new ResizeObserver(layout);

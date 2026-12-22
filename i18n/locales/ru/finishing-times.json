@@ -1,0 +1,13 @@
+{
+  "Lap {lap}": "Круг {lap}",
+  "less than 1 ms": "<1 мс",
+  "{count} lap": "{count} круг",
+  "{count} laps": {
+    "one": "{count} круг",
+    "few": "{count} круга",
+    "many": "{count} кругов",
+    "other": "{count} круга"
+  },
+  "{time} ms": "{time} мс",
+  "{time} s": "{time} с"
+}

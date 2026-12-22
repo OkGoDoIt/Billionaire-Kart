@@ -203,9 +203,36 @@ val buildSite = buildSite("buildSite", "", false)
 val buildStoreSite = buildSite("buildStoreSite", "store", false)
 val buildCheckedStoreSite = buildSite("buildCheckedStoreSite", "store", true)
 
+// String resources for Android-owned controls (including before WebView is available).
+abstract class LocalizeTask : DefaultTask() {
+    @get:Inject abstract val execOps: ExecOperations
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+    @get:Internal abstract val repoRoot: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        execOps.exec {
+            workingDir(repoRoot.get().asFile)
+            environment("PATH", listOfNotNull(System.getenv("PATH"), "/opt/homebrew/bin", "/usr/local/bin").joinToString(":"))
+            commandLine("node", "tools/i18n/native.mjs", "--android", out.path)
+        }
+    }
+}
+
+val localizeShell = tasks.register<LocalizeTask>("localizeShell") {
+    repoRoot.set(repoRootDir)
+    inputs.files(fileTree(repoRootDir) {
+        include("tools/i18n/native.mjs", "src/i18n/index.js", "i18n/locales/*/*.json", "apps/android/app/src/main/res/values/strings.xml")
+    })
+    outputDir.set(layout.buildDirectory.dir("generated/localizeShell"))
+}
+
 androidComponents {
     onVariants { variant ->
         val site = if (variant.flavorName != "play") buildSite else if (variant.buildType == "release") buildCheckedStoreSite else buildStoreSite
         variant.sources.assets?.addGeneratedSourceDirectory(site, BuildSiteTask::outputDir)
+        variant.sources.res?.addGeneratedSourceDirectory(localizeShell, LocalizeTask::outputDir)
     }
 }

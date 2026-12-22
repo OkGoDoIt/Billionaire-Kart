@@ -17,6 +17,7 @@
    chrome-sandbox here is not setuid (it cannot be, from a plain folder), so where unprivileged user namespaces are
    blocked (Ubuntu 24.04 and later, by AppArmor) the launcher says to take the .deb (scripts/deb.mjs), which carries an
    AppArmor profile. BK_STORE=snap makes a separate strict Snapcraft project under out/snap-<arch> instead. */
+import { desktopResources, appleResources, readCatalogs } from '../../../tools/i18n/native.mjs';
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
@@ -122,6 +123,7 @@ const [dir] = await packager({
   tmpdir: join(OUT, '.tmp'),
   asar: true, prune: true, junk: true, ignore,
   afterCopy: [({ buildPath }) => {
+    desktopResources(buildPath, readCatalogs());
     const file = join(buildPath, 'package.json');
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates, testCopy, ...microsoft, ...steam?.fields, ...snapFields }, null, 2));
   }],
@@ -148,6 +150,7 @@ const [dir] = await packager({
   // Windows version resources
   win32metadata: { CompanyName: pkg.author, ProductName: NAME, FileDescription: NAME, InternalName: NAME, OriginalFilename: `${NAME}.exe` },
 });
+if (platform === 'darwin') appleResources(join(dir, NAME + '.app', 'Contents/Resources'), 'electron', false, readCatalogs());
 step('folder', dir, gameUpdates ? '' : '(never updates its game)');
 
 // Windows: the helper through which it hands over the crashes that no handler of the program's own can catch goes by the
@@ -181,7 +184,8 @@ if (identity) {
     const locales = readdirSync(resources).filter(name => name.endsWith('.lproj'));
     if (!locales.includes('en.lproj')) throw Error('Missing the default Mac localization');
     for (const locale of locales) {
-      writeFileSync(join(resources, locale, 'InfoPlist.strings'), `"CFBundleDisplayName" = "${NAME}";\n`, { flag: 'wx' });
+      // Keep the localized camera and other usage strings already written by appleResources.
+      writeFileSync(join(resources, locale, 'InfoPlist.strings'), `"CFBundleDisplayName" = "${NAME}";\n`, { flag: 'a' });
     }
   }
   await signMac({ app, out: OUT, entitlements: join(DESKTOP, 'entitlements.mac.plist'), identity, version: pkg.version, build: +pkg.buildNumber, step,

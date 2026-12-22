@@ -11,16 +11,16 @@ if ! test -d "$base/history.git"; then
   git clone --bare --local --no-tags . "$base/history.git"
   git --git-dir="$base/history.git" remote set-url origin https://github.com/OkGoDoIt/Billionaire-Kart.git
 fi
-cp ops/mac/*.mjs "$root/ops/mac/"
-cp tools/{slot,with-slot,build-site,home-downloads}.mjs "$root/tools/"
-cp src/core/{version,race-files}.js "$root/src/core/"
-cp styles/{site,main}.css "$root/styles/"
-cp assets/fonts/*.woff2 "$root/assets/fonts/"
-cp package*.json "$root/"
-cp apps/desktop/{*.js,*.json,build-game.mjs,entitlements.mac.plist} "$root/apps/desktop/"
-rsync -a apps/desktop/{scripts,icons} "$root/apps/desktop/"
+ops/mac/copy-tools.sh "$root"
 (cd "$root" && npm ci --ignore-scripts --no-audit --no-fund)
 (cd "$root/apps/desktop" && npm ci --ignore-scripts --no-audit --no-fund)
+# Refuse an incomplete signing snapshot while the publisher is stopped.
+(cd "$root" && node --input-type=module -e '
+  import "./tools/i18n/packs.mjs";
+  import { readCatalogs } from "./tools/i18n/native.mjs";
+  import { languages } from "./src/i18n/index.js";
+  if (Object.keys(readCatalogs()).length !== Object.keys(languages).length - 1) throw Error("Incomplete desktop translations");
+')
 python3 -m venv "$base/python"
 "$base/python/bin/pip" install --disable-pip-version-check dmgbuild==1.6.7
 PLAYWRIGHT_SKIP_BROWSER_GC=1 "$root/node_modules/.bin/playwright" install chromium --only-shell

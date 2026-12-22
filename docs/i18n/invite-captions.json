@@ -1,0 +1,110 @@
+[
+  {
+    "tag": "es",
+    "personal": "TE RETA A UNA CARRERA",
+    "generic": "¡VEN A CORRER!",
+    "image": "1c61f52ef3825ac4cbd5afdc09b7deb88e25af9316fc959d518e22fa623ce47b"
+  },
+  {
+    "tag": "zh-Hans",
+    "personal": "向你发起竞速挑战",
+    "generic": "来比赛吧！",
+    "image": "e2c43bdd7f68715d97ed1c1400769dda87cd027ecec04414f4ae4662f0c1f692"
+  },
+  {
+    "tag": "zh-Hant",
+    "personal": "向你下戰帖",
+    "generic": "來比一場吧！",
+    "image": "7da8419d93a6dd2901421a5bf870e56c8c2c93c76e7e30dd0378f035361f2065"
+  },
+  {
+    "tag": "vi",
+    "personal": "MUỐN ĐUA VỚI BẠN",
+    "generic": "VÀO ĐUA NÀO!",
+    "image": "c11a9cbcbb87251ef62e5945f576e4f754069cc8e596622183af7a00da434465"
+  },
+  {
+    "tag": "th",
+    "personal": "ท้าให้คุณแข่งด้วย",
+    "generic": "มาแข่งกันเลย!",
+    "image": "220b1687502db416dc40a4e0e06ed3701dfc1259e6505b7e988b741f91ac42a5"
+  },
+  {
+    "tag": "ru",
+    "personal": "ВЫЗЫВАЕТ ВАС НА ГОНКУ",
+    "generic": "ПОРА НА СТАРТ!",
+    "image": "8e7516857bdfab4a273008b0e5138e587b6f799d6aaee8ddd2bab807513d72ad"
+  },
+  {
+    "tag": "fr",
+    "personal": "TE DÉFIE SUR LA PISTE",
+    "generic": "EN PISTE !",
+    "image": "b4e651c52a7cfba9114cd5f6f688771451a7f5f59e573c308633c5db9159f542"
+  },
+  {
+    "tag": "pt-BR",
+    "personal": "QUER CORRER COM VOCÊ",
+    "generic": "VEM CORRER!",
+    "image": "54816f4446806bd09592952ab67fef110b8d8110b5be77bc2ce3fed6349094f8"
+  },
+  {
+    "tag": "de",
+    "personal": "FORDERT DICH HERAUS",
+    "generic": "FAHR MIT!",
+    "image": "07aa260ef49bf1c8bc79ade2d52d912ca613f69ee0a8fb8f0cd614bc125d3efc"
+  },
+  {
+    "tag": "ja",
+    "personal": "さんからレースの挑戦状！",
+    "generic": "レースに参加しよう！",
+    "image": "a1a6d40c02d8497e0f946d8685a27c41acea1ae86c3af8e5908af7437a1d23bc"
+  },
+  {
+    "tag": "pl",
+    "personal": "CHCE SIĘ Z TOBĄ ŚCIGAĆ",
+    "generic": "CZAS NA WYŚCIG!",
+    "image": "2469dec3ea5ab31ea437210fd5d9bc9d44cd7cfb660c90ad474ece967158a936"
+  },
+  {
+    "tag": "ko",
+    "personal": "님이 레이스에 도전장을 보냈습니다",
+    "generic": "함께 달려요!",
+    "image": "d571afe1d581bee150a112cef6c88606a6b417cf2738790a9b052289ad5e9e87"
+  },
+  {
+    "tag": "tr",
+    "personal": "SENİNLE YARIŞMAK İSTİYOR",
+    "generic": "HADİ YARIŞALIM!",
+    "image": "056dd69c74d1d13c23978e0913a27170014064b2ab97f9e8d3c81a912a18c997"
+  },
+  {
+    "tag": "uk",
+    "personal": "ВИКЛИКАЄ ВАС НА ПЕРЕГОНИ",
+    "generic": "ЧАС НА СТАРТ!",
+    "image": "5aabf0cb009801e0a2a01a4b31817b783c9b5a646d48b607240af284d0e13201"
+  },
+  {
+    "tag": "it",
+    "personal": "TI SFIDA IN PISTA",
+    "generic": "SCENDI IN PISTA!",
+    "image": "843dab172996d437e1a2f829dfdaa71416ee4d995a02f2e223d6cb4e0a77fabb"
+  },
+  {
+    "tag": "id",
+    "personal": "MENANTANGMU BALAPAN",
+    "generic": "AYO BALAPAN!",
+    "image": "64862035c4025595d7ac0d9512d844e0210ca53d1c6c7efe77b11970f443f994"
+  },
+  {
+    "tag": "hi",
+    "personal": "ने आपको रेस की चुनौती दी है",
+    "generic": "आइए, रेस लगाएँ!",
+    "image": "b78e8aa75626e051f7cf0660bfd30ff8d9177e215b95691dfe9a9fe673c6956f"
+  },
+  {
+    "tag": "ar",
+    "personal": "يتحداك في سباق",
+    "generic": "تعال نتسابق!",
+    "image": "452ade3649c76ac1bb934d76ca8fae4a7110e1d27be9172777b664bd1020dad1"
+  }
+]

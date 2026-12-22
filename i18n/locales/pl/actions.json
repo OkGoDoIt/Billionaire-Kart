@@ -1,0 +1,20 @@
+{
+  "Controller diagram": "Schemat kontrolera",
+  "Enter": "Enter",
+  "Loading the track…": "Wczytywanie toru…",
+  "Low controller batteries for players {players}.": "Kontrolery graczy {players} są bliskie rozładowania.",
+  "Player {number}’s controller battery is low.": "Kontroler gracza {number} jest bliski rozładowania.",
+  "Race with {name}": "Ścigaj się z {name}",
+  "Space": "Spacja",
+  "Watch {name}": "Oglądaj wyścig · {name}",
+  "left trigger": "lewy spust",
+  "right trigger": "prawy spust",
+  "{count} player": "{count} gracz",
+  "{count} players": {
+    "one": "{count} gracz",
+    "few": "{count} graczy",
+    "many": "{count} graczy",
+    "other": "{count} gracza"
+  },
+  "{track} leaderboard": "Ranking · {track}"
+}

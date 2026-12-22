@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+/* Set BK_MEDIA_LANGUAGE=vi after i18n:packs to record in that language.
+   Localized clips go to _localized-media/<tag>, separate from English and the app builds.
+   BK_MEDIA_ROOT selects a different output folder. */
 /* Films and photographs the real game for the website's landing page (assets/site/). The autopilot drives; the clock is
    stepped by hand, one video frame at a time, so a clip is smooth however slowly this machine draws.
    Usage:
@@ -29,7 +32,12 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { takeSlot } from './slot.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), OUT = join(ROOT, 'assets/site');
+import { languages } from '../src/i18n/index.js';
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const language = process.env.BK_MEDIA_LANGUAGE || 'en';
+if (!Object.hasOwn(languages,language)) throw Error('Unknown media language');
+const translated = language !== 'en';
+const OUT = translated ? resolve(process.env.BK_MEDIA_ROOT || join(ROOT,'_localized-media'),language) : join(ROOT,'assets/site');
 const FPS = 30;
 /* kind 'clip' (an mp4 and a webp poster) or 'still' (a webp). from: race seconds at the first frame. */
 const track = (id, r, seed, from, poster = 2.5) => ({ kind: 'clip', track: id, r, seed, out: 960, crf: 30, poster, cuts: [{ from, secs: 5.5 }] });
@@ -56,6 +64,8 @@ export const SHOTS = {
 };
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
+if (translated && args.length && args[0] !== 'flyby' && !args.every(a=>Object.hasOwn(SHOTS,a)))
+  throw Error('Choose localized shots or flyby');
 await takeSlot('site-media');   // four heavy jobs at a time on this machine: see slot.mjs
 
 if (args[0] === 'bridge') {
@@ -81,12 +91,13 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 
 /** A race on the autopilot, its clock held. `step(ms)` moves it on; `at()` is the race clock. */
 async function open({ track, r = 'elon', seed = 4, cc = 150, size = [1280, 720], hud = false, query = '', introduction = false, touch = false, scale = 1 }) {
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ ...(translated && {locale: language, timezoneId: 'UTC'}), viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', e => console.error('pageerror:', e.message));
   await page.clock.install();
-  await page.goto(`http://127.0.0.1:${server.address().port}/?track=${track}&r=${r}&cc=${cc}&auto=${touch ? 0 : 1}&intro=${introduction ? 1 : 0}&q=ultra&seed=${seed}&${query}`, { waitUntil: 'load' });
+  await page.goto(`http://127.0.0.1:${server.address().port}/?track=${track}&r=${r}&cc=${cc}&auto=${touch ? 0 : 1}&intro=${introduction ? 1 : 0}&q=ultra&seed=${seed}&${translated ? 'lang='+language+'&' : ''}${query}`, { waitUntil: 'load' });
   await page.waitForFunction('window.BK && BK.race', null, { timeout: 60000 });
+  if (await page.locator('html').getAttribute('lang') !== language) throw Error('Missing game pack: ' + language);
   // auto=1 hides the phone controls and uses a different camera. Start a normal
   // phone race, then hand the wheel to the same driver used by RaceSession.
   if (touch) await page.evaluate(async () => {
@@ -133,7 +144,7 @@ async function karts(only, picker = false) {
       // cut to the kart itself, with a little room: a headlamp's or a flame's glow reaches much further and would make it look small
       const [, kw, kh, kx, ky] = /(\d+)x(\d+)\+(\d+)\+(\d+)/.exec(execFileSync('magick', [solid, '-threshold', '60%', '-format', '%@', 'info:']).toString()).map(Number), m = 14;
       execFileSync('magick', [b, solid, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-crop', `${kw + 2 * m}x${kh + 2 * m}+${kx - m}+${ky - m}`, '+repage', '-resize', picker ? '480x' : '720x', '-quality', '84', join(dest, name + '.webp')]);
-      console.log('made', name);
+      console.log('made', language, name, new Date().toISOString());
     }
   }
   await page.close();
@@ -193,7 +204,7 @@ async function flybys(ids, dir) {
   const { TRACKS } = await import('../src/content/tracks.js');
   for (const id of ids.length ? ids : TRACKS.map(t => t.id)) {
     if (!TRACKS.some(t => t.id === id)) throw Error('Unknown course ' + id);
-    const folder = join(ROOT, 'tracks', id), frames = join(dir, id);
+    const folder = translated ? OUT : join(ROOT, 'tracks', id), frames = join(dir, id);
     await mkdir(folder, { recursive: true });
     await mkdir(frames);
     const g = await open({ track: id, introduction: true });
@@ -223,7 +234,7 @@ async function flybys(ids, dir) {
         await g.page.screenshot({ path: join(frames, String(n).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 94 });
       }
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(frames, '%05d.jpg'), '-vf', 'scale=1024:576:flags=lanczos', '-c:v', 'libx264', '-threads', '3', '-preset', 'slow', '-crf', '28', '-maxrate', '1600k', '-bufsize', '2000k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(frames, 'flyby.mp4')]);
-      await copyFile(join(frames, 'flyby.mp4'), join(folder, 'flyby.mp4'));
+      await copyFile(join(frames, 'flyby.mp4'), join(folder, translated ? 'flyby-'+id+'.mp4' : 'flyby.mp4'));
       console.log('Flyby:', id, shots.join(' + '), 'seconds');
     } finally { await g.ctx.close(); await rm(frames, { recursive: true, force: true }); }
   }
@@ -289,15 +300,15 @@ try {
           for (let i = 0; i < count; i++) { await g.page.screenshot({ path: join(frames, `${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 95 }); await g.step(i % 3 === 2 ? 34 : 33); }
           await g.ctx.close();
         }
-        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(frames, '%05d.jpg'), '-vf', `scale=${s.out || 1280}:-2:flags=lanczos`, '-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(s.crf || 27), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(OUT, name + '.mp4')]);
+        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(frames, '%05d.jpg'), '-vf', `scale=${s.out || 1280}:-2:flags=lanczos`, '-c:v', 'libx264', '-preset', translated ? 'slow' : 'veryslow', '-threads', '3', '-crf', String(s.crf || 27), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(OUT, name + '.mp4')]);
         // the one that plays by itself is sent at half the size to the browsers that can show it
-        if (name === 'hero') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, name + '.mp4'), '-c:v', 'libsvtav1', '-preset', '3', '-crf', '55', '-pix_fmt', 'yuv420p10le', '-movflags', '+faststart', '-an', join(OUT, name + '.av1.mp4')]);
+        if (name === 'hero') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, name + '.mp4'), '-c:v', 'libsvtav1', '-svtav1-params', 'lp=3', '-preset', translated ? '6' : '3', '-crf', '55', '-pix_fmt', 'yuv420p10le', '-movflags', '+faststart', '-an', join(OUT, name + '.av1.mp4')]);
         // and a small one for an iPhone in Low Power Mode, which shows it as a moving picture (src/site/home.js)
-        if (name === 'hero') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, name + '.mp4'), '-vf', 'scale=640:-2,fps=24', '-c:v', 'libx264', '-profile:v', 'main', '-preset', 'veryslow', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(OUT, name + '-small.mp4')]);
+        if (name === 'hero') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, name + '.mp4'), '-vf', 'scale=640:-2,fps=24', '-c:v', 'libx264', '-profile:v', 'main', '-threads', '3', '-preset', translated ? 'slow' : 'veryslow', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(OUT, name + '-small.mp4')]);
         execFileSync('magick', [join(frames, `${String(Math.round((s.poster || 0) * FPS)).padStart(5, '0')}.jpg`), '-resize', `${s.out || 1280}x`, '-quality', '78', join(OUT, name + '.webp')]);
         await rm(frames, { recursive: true });
       }
-      console.log('made', name);
+      console.log('made', language, name, new Date().toISOString());
     }
   }
 } finally { await browser.close(); server.close(); await rm(dir, { recursive: true, force: true }); }

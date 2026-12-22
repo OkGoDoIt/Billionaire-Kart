@@ -4,6 +4,8 @@
    a sea cave, and a fast run back down to the promenade. Over the bay towers
    a price chart the size of a rollercoaster: a rocket rides it up to the
    all-time high and off the cliff into the sea, lap after lap. */
+import { t as translate, locale } from '../i18n/index.js';
+import { paintLabel } from '../render/sign-text.js';
 import { fbm, smoothstep } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
@@ -828,7 +830,14 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
     y.traverse(o => { if (o.isMesh) o.castShadow = false; });
     const car = C.supercar(0xa3e635); car.rotation.set(0.85, Math.atan2(-0.45, -0.9), 0.1, 'YXZ'); car.scale.setScalar(1.5); car.position.set(LAMBO.x, W - 2.6, LAMBO.z); group.add(car); bake.add(car, false); bake.flush();
     const at = { x: LAMBO.x - 6, z: LAMBO.z + 4 }, yaw = yawTo(at, roadPt(7.6));
-    const s = atlas.add(768, 240, (g, w, h) => { g.fillStyle = '#a3e635'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1a1d29'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16); fitText(g, 'FINALLY GOT THE LAMBO', w / 2, h * 0.53, w * 0.86, 110, F, '#1a1d29'); });
+    const s = atlas.add(768, 240, (g, w, h) => {
+      g.fillStyle = '#a3e635'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#1a1d29'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16);
+      // Reserve both borders even when a translated punchline wraps onto two tall lines.
+      const translated = locale !== 'en';
+      fitText(g, 'FINALLY GOT THE LAMBO', w / 2, h * (translated ? 0.5 : 0.53), w * 0.86, 110, F, '#1a1d29',
+        { maxH: translated ? h - 42 : Infinity });
+    });
     // up on a tall pole, so it reads over the pier's candles from the bend
     atlas.place2(s, [at.x, W + 11, at.z], yaw, 16, 5);
     pole(at.x, at.z, W - 2, W + 8.6, 0.3);
@@ -884,21 +893,33 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
     const yaw = -0.39, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const at2 = (f, r) => ({ x: CAVE.x + fx * f + rx * r, z: CAVE.z + fz * f + rz * r });
     const rows = [['HAVE FUN', at2(-9, -5), 21], ['STAYING POOR', at2(-1, -5), 4.5]];
+    // Draw a translated row as one shaped run. Splitting it into Latin-sized
+    // letters would detach vowel marks, break joining scripts, and move poles.
+    const localized = rows.some(([key]) => translate(key) !== key);
     const chars = [...new Set('HAVEFUNSTAYINGPOOR')], CW = 128, CH = 256;
-    const tex = canvasTex(CW * chars.length, CH, (g, w, h) => {
+    const tex = localized ? canvasTex(1536, 512, g => {
+      rows.forEach(([key], i) => fitText(g, key, 768, 128 + 256 * i, 1490, 210, SANS, '#ffffff',
+        { lines: 1, maxH: 248, stroke: '#3b3f47', lw: 14 }));
+    }, { repeat: false, mip: true }) : canvasTex(CW * chars.length, CH, (g, w, h) => {
       g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
       chars.forEach((ch, k) => { g.font = `230px ${SANS}`; g.lineWidth = 14; g.strokeStyle = '#3b3f47'; g.strokeText(ch, k * CW + CW / 2, h / 2 + 10, CW - 6); g.fillStyle = '#ffffff'; g.fillText(ch, k * CW + CW / 2, h / 2 + 10, CW - 14); });
     }, { repeat: false, mip: true });
     const q = new C.Quads(), LW = 5.2, LH = 9, PITCH = 5.7;
-    for (const [word, c, lift] of rows) {
+    for (const [index, [word, c, lift]] of rows.entries()) {
       const n = word.length, spots = [...word].map((ch, k) => { const d = (k - (n - 1) / 2) * PITCH, x = c.x + rx * d, z = c.z + rz * d; return { ch, x, z, g: track.terrainHeight(x, z) }; });   // the terrain, not the tunnel road under it
       const base = Math.max(...spots.map(s2 => s2.g)) + 1.5 + lift;
+      if (localized) {
+        const span = (n - 1) * PITCH + LW, y = base + LH / 2;
+        const uv = [0, (1 - index) / 2, 1, 1 - index / 2];
+        q.panel([c.x, y, c.z], yaw, span, LH, uv);
+        q.panel([c.x - fx * 0.4, y, c.z - fz * 0.4], yaw + Math.PI, span, LH, uv);
+      }
       // front faces spell the words; the backs spell them too, read from behind (mirrored slots, so nothing reads backwards)
       spots.forEach((sp, k) => {
         const back = spots[n - 1 - k].ch, y = Math.max(base, sp.g + 0.5), uv = ch => { const u = chars.indexOf(ch); return [u / chars.length, 0, (u + 1) / chars.length, 1]; };
         if (sp.ch === ' ' && back === ' ') return;
-        if (sp.ch !== ' ') q.panel([sp.x, y + LH / 2, sp.z], yaw, LW, LH, uv(sp.ch));
-        if (back !== ' ') q.panel([sp.x - fx * 0.4, y + LH / 2, sp.z - fz * 0.4], yaw + Math.PI, LW, LH, uv(back));
+        if (!localized && sp.ch !== ' ') q.panel([sp.x, y + LH / 2, sp.z], yaw, LW, LH, uv(sp.ch));
+        if (!localized && back !== ' ') q.panel([sp.x - fx * 0.4, y + LH / 2, sp.z - fz * 0.4], yaw + Math.PI, LW, LH, uv(back));
         for (const o of [-1.5, 1.5]) pole(sp.x + rx * o - fx * 0.2, sp.z + rz * o - fz * 0.2, sp.g - 1, y + LH * 0.8, 0.14);
       });
     }
@@ -951,7 +972,7 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
   const Zf = new THREE.Vector3(0, 0, 1), Qr = new THREE.Quaternion();
   const priceOf = y => 69420 * Math.pow(Math.min(1, Math.max(1e-4, (y + 4) / (peakY + 4))), 2.2);
   const p0 = priceOf(spine.getPointAt(0).y);
-  const fmt = n => n >= 100 ? Math.round(n).toLocaleString('en-US') : n.toFixed(2);
+  const fmt = n => n >= 100 ? Math.round(n).toLocaleString(locale) : n.toFixed(2);
   const drawTicker = (state, price) => tick.draw((g, w, h) => {
     g.fillStyle = '#07090c'; g.fillRect(0, 0, w, h);
     const green = state === 'up' || state === 'ath', col = green ? '#38ff74' : '#ff3b30';
@@ -964,7 +985,8 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
       g.fillStyle = col; g.font = `bold 150px ${'"Courier New", Courier, monospace'}`; g.fillText('$' + fmt(price), w / 2, 178, w - 50);
       const pct = state === 'down' ? -(1 - price / 69420) * 100 : (price / p0 - 1) * 100;
       g.font = `bold 62px ${SANS}`; g.fillStyle = state === 'ath' ? '#ffd23c' : col;
-      g.fillText(state === 'ath' ? 'ALL-TIME HIGH!' : (pct >= 0 ? '+' : '') + (Math.abs(pct) >= 100 ? Math.round(pct).toLocaleString('en-US') : pct.toFixed(1)) + '%', w / 2, 296);
+      if (state === 'ath') paintLabel(g, 'ALL-TIME HIGH!', w / 2, 296, w - 60);
+      else g.fillText((pct >= 0 ? '+' : '') + (Math.abs(pct) >= 100 ? Math.round(pct).toLocaleString(locale) : pct.toFixed(1)) + '%', w / 2, 296);
     }
   });
   const fx = view.fx;

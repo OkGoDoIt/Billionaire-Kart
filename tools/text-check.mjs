@@ -16,6 +16,9 @@
    scroll. An empty screen fails. The name tags over the karts and the shared picture must draw their names unsqueezed.
    No race server is needed: the rooms are made up in the page.
 
+   --lang vi runs the layout checks with the actual roster and courses.
+   English phrases in wants aren't valid assertions about translated copy.
+   Check the loaded language and that each screen has visible text instead.
    Usage: node tools/text-check.mjs [--signs | --screens] [--out dir] [--root dir]      exits 1 if anything is flagged
      signs:   [--track id]
      screens: [--only name,name] [--size 390x844,tv] [--shots]   --shots saves every screen, not only the flagged ones */
@@ -30,6 +33,7 @@ await takeSlot('text-check');   // a few heavy jobs at a time on this machine: s
 
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
+const lang = opt.lang || 'en';
 const root = resolve(opt.root || join(dirname(fileURLToPath(import.meta.url)), '..'));
 const outdir = opt.out || '/tmp/bk-text-check'; await mkdir(outdir, { recursive: true });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
@@ -62,7 +66,7 @@ if (!opt.screens) {
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' }); await ctx.addInitScript(init);
 for (const id of tracks) {
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
-  await page.goto(base + `?track=${id}&r=larrysergey&intro=0&seed=3&q=high`, { waitUntil: 'load' });
+  await page.goto(base + `?track=${id}&r=larrysergey&intro=0&seed=3&q=high&lang=${encodeURIComponent(lang)}`, { waitUntil: 'load' });
   await page.waitForFunction('window.BK && BK.race', null, { timeout: 40000 }); await page.waitForTimeout(2600);
   await page.screenshot({ path: join(outdir, `start-${id}.jpg`), type: 'jpeg', quality: 86 });
   const log = await page.evaluate(() => window.__textLog);
@@ -108,7 +112,7 @@ function fakeShell(cfg) {
 
 /* Runs in the page once: fills every list of names with the longest ones and builds window.__screens, the ways to open
    each screen. A value that only one racer or track has today is given to all, so whoever is in a slot fills it. */
-async function fillWithLongest() {
+async function fillWithLongest(localized) {
   const load = p => import(p), A = BK.app, M = A.menus;
   const [{ RACERS }, { TRACKS, loadTrack, TRACK_BY_ID }, { CUPS }, { HANDLE_TITLES, words, handleId }, { Online }, { RaceSession }, { WatchPanel }, share, { ITEMS }, { handleName }, { PAD_ACTIONS }, { KEY_ACTIONS }, { CLASSES }, { default: P }, { tagArt }, { nameHtml }] = await Promise.all(['/src/content/racers.js', '/src/content/tracks.js', '/src/content/cups.js', '/src/content/handles.js', '/src/ui/online.js', '/src/game/session.js', '/src/ui/watch.js', '/src/ui/share.js', '/src/race/items.js', '/src/content/handles.js', '/src/core/input.js', '/src/core/keyboard.js', '/src/race/kart.js', '/src/platform/platform.js', '/src/render/kartview.js', '/src/ui/symbols.js'].map(load));
   await Promise.all(TRACKS.map(t => loadTrack(t.id)));
@@ -125,8 +129,13 @@ async function fillWithLongest() {
   const title = widest(RACERS.map(r => r.title)), special = widest(RACERS.map(r => r.special.name)), text = widest(RACERS.map(r => r.special.text)), quote = widest(RACERS.map(r => r.quote)), bio = widest(RACERS.map(r => r.bio));
   const win = widest(RACERS.map(r => r.barks.win)), lose = widest(RACERS.map(r => r.barks.lose)), bark = widest(RACERS.flatMap(r => Object.values(r.barks).flat()));
   const note = widest(TRACKS.flatMap(t => t.lapNotes || []).map(n => n.replace(/<[^>]+>/g, '')).concat(''));
-  RACERS.forEach((r, i) => { r.name = names[i % 3]; r.title = title; r.quote = quote; r.bio = bio; r.special = { ...r.special, name: special, text }; r.barks = { ...r.barks, win, lose }; });
-  TRACKS.forEach((t, i) => { t.name = trackNames[i % 3]; t.tagline = tagline; });
+  // The widest English entries are not the widest translations. The racer
+  // picker sizes each row from all 16 profiles, including the hidden ones.
+  // Replacing them hid overlaps in the Spanish and Vietnamese stat panels.
+  if (!localized) {
+    RACERS.forEach((r, i) => { r.name = names[i % 3]; r.title = title; r.quote = quote; r.bio = bio; r.special = { ...r.special, name: special, text }; r.barks = { ...r.barks, win, lose }; });
+    TRACKS.forEach((t, i) => { t.name = trackNames[i % 3]; t.tagline = tagline; });
+  }
   const cup = CUPS.find(c => c.name === widest(CUPS.map(c => c.name)));
   const trackId = TRACKS.find(t => t.name === trackNames[0]).id, def = TRACK_BY_ID[trackId];
   // a save with something in every place: long times, large counts, a trophy with three stars for every cup
@@ -386,7 +395,7 @@ async function fillWithLongest() {
 }
 
 /* Runs in the page: every fault in the text on screen now. */
-function measure(wants) {
+function measure(wants, localized) {
   const faults = [], showing = [], T = 1.5, W = innerWidth, H = innerHeight;
   // Measure the active stats dialog separately from the inert standings underneath.
   const ui = [...document.querySelectorAll('#ui, .install-overlay, .finish-detail[role=dialog]')].at(-1);
@@ -420,7 +429,7 @@ function measure(wants) {
     const size = parseFloat(cs.fontSize), lines = [...r.getClientRects()].filter(q => q.width > 0.5).map(q => { const c = (q.top + q.bottom) / 2, h = Math.min(q.height, size * 0.72) / 2; return { left: q.left, right: q.right - (parseFloat(cs.letterSpacing) || 0), top: c - h, bottom: c + h }; });
     if (!lines.length) continue;
     const say = what => faults.push({ at: where(e), text: text.slice(0, 60), what });
-    if (/…$/.test(text) && !OWN.test(text)) say('ends in an ellipsis');
+    if (/…$/.test(text) && !localized && !OWN.test(text)) say('ends in an ellipsis');
     if (cs.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1) say('cut with an ellipsis');
     const box = { left: Math.min(...lines.map(q => q.left)), right: Math.max(...lines.map(q => q.right)), top: Math.min(...lines.map(q => q.top)), bottom: Math.max(...lines.map(q => q.bottom)) };
     // inside every box around it, as far as the screen; down a list that scrolls, anywhere the scroll can reach
@@ -441,7 +450,8 @@ function measure(wants) {
     }
     if (!cut && (box.left < -T || box.right > W + T || (!tall && (box.top < -T || box.bottom > H + T)))) say('off the screen');
     // a word broken in two (a typed name with nowhere else to break may be)
-    const words = n.textContent.matchAll(/[^\s\-/]+/g);
+    // Chinese, Japanese, Korean, and Thai wrap without Latin word delimiters.
+    const words = localized && /^(zh|ja|ko|th)/.test(document.documentElement.lang) ? [] : n.textContent.matchAll(/[^\s\-/]+/g);
     for (const m of words) { if (m[0].length < 3 || /^[WM]{9,}$/.test(m[0])) continue; r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); const tops = [...r.getClientRects()].filter(q => q.width > 0.5).map(q => Math.round(q.top)); if (Math.max(...tops) - Math.min(...tops) > size * 0.5) { say(`"${m[0]}" broken across lines`); break; } }
     if (!hidden) seen.push({ e, lines, text, box });
     // there to see: at least as clear as a card that is off (0.35), and on the screen or where a scroll brings it, with nothing solid in front
@@ -455,6 +465,7 @@ function measure(wants) {
   const solid = a => { const s = getComputedStyle(a), m = s.backgroundColor.match(/[\d.]+/g) || []; let o = 1; for (let b = a; b; b = b.parentElement) o *= +getComputedStyle(b).opacity; return o > 0.6 && s.visibility !== 'hidden' && ((m.length < 4 ? m.length > 0 : +m[3] > 0.6) || (s.backgroundImage !== 'none' && !/rgba\(|transparent/.test(s.backgroundImage)) || a.tagName === 'IMG' || a.tagName === 'CANVAS'); };
   const behind = ({ e, at }) => { if (!at) return false; for (const a of document.elementsFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2)) { if (a === e || a.contains(e) || e.contains(a)) return false; if (solid(a)) return true; } return false; };
   const visible = showing.filter(t => !behind(t)), plain = visible.map(t => t.text); all.remove();
+  if (localized && !plain.length) faults.push({ at:'the screen', text:'', what:'no visible translated content' });
   if (!wants) faults.push({ at: 'the check', text: '', what: 'has no list of what this screen must show' });
   for (const w of wants || []) {
     if (w.portraits) {
@@ -508,9 +519,11 @@ async function screens() {
     await ctx.addInitScript(init); if (place.shell) await ctx.addInitScript(fakeShell, place.shell);
     await ctx.addInitScript(() => { try { sessionStorage.setItem('bk-sheet-seen', '1'); } catch { /* no storage */ } });
     const page = await ctx.newPage(); page.on('pageerror', e => { bad++; console.log(`FAIL ${place.name}: page error: ${e.message}`); });
-    await page.goto(`http://${LOCAL}/?q=low${place.name === 'touch' ? '&install=ios' : ''}`, { waitUntil: 'load' });   // a phone's browser, which offers the app
+    await page.goto(`http://${LOCAL}/?q=low&lang=${encodeURIComponent(lang)}${place.name === 'touch' ? '&install=ios' : ''}`, { waitUntil: 'load' });   // a phone's browser, which offers the app
     await page.waitForFunction(() => ['title', 'main'].includes(window.BK?.app?.menus?.screen?.spec.name) && !document.getElementById('boot'), null, { timeout: 120000 });
-    const known = await page.evaluate(fillWithLongest);
+    const loaded = await page.locator('html').getAttribute('lang');
+    if (loaded !== lang) throw Error('Expected ' + lang + ' but loaded ' + loaded);
+    const known = await page.evaluate(fillWithLongest, lang !== 'en');
     const list = known.screens.filter(n => (only ? only.some(o => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1)))) : true)
       && !(place.name !== 'touch' && /^(install|gasPedal|steering)/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard/.test(n)));
     for (const { w, h, safe } of sizes) {
@@ -518,12 +531,12 @@ async function screens() {
       await page.waitForFunction(([w, h]) => innerWidth === w && BK.gfx.width === w && BK.gfx.height === h, [w, h], { timeout: 20000 });   // the turn has reached the game before a screen opens
       await page.evaluate(s => { for (const [k, v] of Object.entries({ t: s[0], r: s[1], b: s[2], l: s[3] })) for (const p of ['--safe-', '--inset-']) document.documentElement.style.setProperty(p + k, v + 'px'); }, safe || [0, 0, 0, 0]);
       for (const name of list) {
-        const faults = await page.evaluate(async ([name, code]) => {
+        const faults = await page.evaluate(async ([name, code, localized]) => {
           await window.__screens[name]();
           for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(r));
           await document.fonts.ready;
-          return (0, eval)('(' + code + ')')(window.__wants(name));
-        }, [name, String(measure)]);
+          return (0, eval)('(' + code + ')')(localized ? [] : window.__wants(name), localized);
+        }, [name, String(measure), lang !== 'en']);
         looked++;
         const tag = `${place.name === 'touch' || place.name === 'computer' ? '' : place.name + ' '}${w}x${h}`;
         for (const f of faults) {   // one line for each place and kind of fault, with the texts and sizes that show it

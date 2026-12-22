@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./locale');
 /* Windows and Linux: what calls a player back to their room while another window is in front. The taskbar flashes, and a
    notification says who joined or that the race starts; pressing it brings the game back. What is news is room-news.js's
    matter (the Mac has its Dock: mac.js). Where the system holds notifications back, or the game was unpacked and never
@@ -10,8 +11,8 @@ const GAP_MS = 5000;   // between two "joined" that say so: a room that fills up
 
 /** What a piece of news says: { title, body }, or null for one that needs no words (a friend left). `host`: it is the player's own room. */
 function words({ kind, who, title }, host) {
-  if (kind === 'starting') return { title: 'Your race is starting', body: title || '' };
-  return kind === 'joined' && who ? { title: host || !title ? `${who} joined your room` : `${who} joined ${title}`, body: '' } : null;
+  if (kind === 'starting') return { title: t('Your race is starting'), body: title || '' };
+  return kind === 'joined' && who ? { title: host || !title ? t('{name} joined your room', { name: who }) : t('{name} joined {room}', { name: who, room: title }), body: '' } : null;
 }
 
 class Attention {

@@ -10,14 +10,25 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     private var items: [String: NSMenuItem] = [:]
     private var can: [String: Bool] = [:]
+    private var state: [String: Any]?
+    private let name: String
 
     init(name: String = "Billionaire Kart") {
+        self.name = name
         super.init()
-        let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
-        services.submenu = NSMenu(title: "Services")
+        rebuild()
+    }
+
+    /// AppKit keeps the menu bar installed. Replace its labels without dropping the last
+    /// command availability, selection handler or sound state supplied by the current page.
+    func rebuild() {
+        bar.removeAllItems()
+        items.removeAll()
+        let services = NSMenuItem(title: bkText("Services"), action: nil, keyEquivalent: "")
+        services.submenu = NSMenu(title: bkText("Services"))
         NSApp?.servicesMenu = services.submenu
         func about() -> NSMenuItem {
-            let entry = item("About \(name)", #selector(showAbout(_:)))
+            let entry = item(bkText("About {app}", ["app": name]), #selector(showAbout(_:)))
             entry.target = self
             return entry
         }
@@ -25,11 +36,11 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             about(), .separator(),
             game("settings", "Settings…", ","),
             .separator(), services, .separator(),
-            item("Hide \(name)", #selector(NSApplication.hide(_:)), "h"),
+            item(bkText("Hide {app}", ["app": name]), #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
             .separator(),
-            item("Quit \(name)", #selector(NSApplication.terminate(_:)), "q"),
+            item(bkText("Quit {app}", ["app": name]), #selector(NSApplication.terminate(_:)), "q"),
         ])
         // Game takes the place of File in this single-window game.
         menu("Game", sections(GameCommand.game) + [.separator(), item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
@@ -61,16 +72,17 @@ final class MainMenu: NSObject, NSMenuItemValidation {
                        "shareRoom": "square.and.arrow.up", "qr": "qrcode", "rules": "slider.horizontal.3", "onlineName": "person",
                        "howto": "questionmark.circle", "support": "lifepreserver", "privacy": "hand.raised", "website": "safari"]
         for (id, symbol) in symbols { items[id]?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
-        update(nil)
+        update(state)
     }
 
     /// What the page last said (`menubar.state`); nil: a new page, which has said nothing.
     func update(_ a: [String: Any]?) {
+        state = a
         let now = a?.object("items") ?? [:]
         can = items.keys.reduce(into: [:]) { $0[$1] = now.bool($1) }
         if a != nil { for (id, item) in items { item.isHidden = can[id] == nil } }
         for id in ["pause", "leave", "leaveRoom"] {
-            if let title = GameCommand.title(id, state: a) { items[id]?.title = title }
+            if let title = GameCommand.title(id, state: a) { items[id]?.title = bkText(title) }
         }
         let icon = a?.bool("paused") == true ? "play" : a?.bool("net") == true ? "list.bullet" : "pause"
         items["pause"]?.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
@@ -79,7 +91,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     // AppKit supplies the app icon, marketing version, and build number from the signed bundle.
     @objc private func showAbout(_ sender: NSMenuItem) {
-        let homepage = NSAttributedString(string: "Billionaire Kart Homepage", attributes: [
+        let homepage = NSAttributedString(string: bkText("Billionaire Kart Homepage"), attributes: [
             .link: ShellConfig.releaseLiveOrigin + "/", .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
         ])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: homepage])
@@ -96,7 +108,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     @discardableResult
     private func menu(_ title: String, _ list: [NSMenuItem]) -> NSMenu {
-        let m = NSMenu(title: title), top = NSMenuItem()
+        let m = NSMenu(title: bkText(title)), top = NSMenuItem()
         list.forEach(m.addItem)
         top.submenu = m
         bar.addItem(top)
@@ -121,7 +133,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     }
 
     private func item(_ title: String, _ action: Selector, _ key: String = "", _ with: NSEvent.ModifierFlags = .command) -> NSMenuItem {
-        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        let i = NSMenuItem(title: bkText(title), action: action, keyEquivalent: key)
         if !key.isEmpty { i.keyEquivalentModifierMask = with }
         return i
     }

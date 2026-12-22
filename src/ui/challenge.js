@@ -4,10 +4,10 @@
 import { TRACK_BY_ID } from '../content/tracks.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { CUP_BY_ID, cupTracks } from '../content/cups.js';
-import { fmtTime, fmtGap } from '../core/util.js';
+import { fmtTime } from '../core/util.js';
 import { api } from '../core/server.js';
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+import { t, points, fmtGap } from '../i18n/index.js';
 
 /** Fetch a challenge from the race server. Null when it is gone, unknown, or names something this build lacks.
     A slow or failed answer is asked again a couple of times; the title shows the challenge whenever it arrives. */
@@ -38,9 +38,9 @@ async function readChallenge(res) {
 
 /** What the title screen says: the target, then where. */
 export function challengeLines(c) {
-  if (c.mode === 'cup') return [`Beat ${plural(c.points, 'point', 'points')}`, `${c.cupDef.name} · ${c.cc}cc`];
-  const where = [c.trackDef.name, c.mode === 'trial' && 'Time Trial', `${c.cc}cc`].filter(Boolean).join(' · ');
-  return [c.time != null ? `Beat ${fmtTime(c.time)}` : 'Finish the race', where];
+  if (c.mode === 'cup') return [t('Beat {points}', { points: points(c.points) }), `${t(c.cupDef.name)} · ${c.cc}cc`];
+  const where = [t(c.trackDef.name), c.mode === 'trial' && t('Time Trial'), `${c.cc}cc`].filter(Boolean).join(' · ');
+  return [c.time != null ? t('Beat {time}', { time: fmtTime(c.time) }) : 'Finish the race', where];
 }
 
 /** How a finished run did against the challenge: { beat, text }, or null when it was a different race. */
@@ -49,15 +49,15 @@ export function verdict(c, run) {
   if (c.mode === 'cup') {
     if (run.cupId !== c.cup) return null;
     const d = run.points - c.points;
-    return d > 0 ? { beat: true, text: `Challenge beaten by ${plural(d, 'point', 'points')}` }
+    return d > 0 ? { beat: true, text: t('Challenge beaten by {gap}', { gap: points(d) }) }
       : d === 0 ? { beat: true, text: 'Tied with the challenge' }
-      : { beat: false, text: `${plural(-d, 'point', 'points')} short of the challenge` };
+      : { beat: false, text: t('{gap} short of the challenge', { gap: points(-d) }) };
   }
   if (run.trackId !== c.track || (run.mode === 'trial') !== (c.mode === 'trial')) return null;
   if (run.estimated) return { beat: false, text: 'The challenge still stands' };
   if (c.time == null) return { beat: true, text: 'Challenge beaten' };
   const ms = Math.round(run.time * 1000) - Math.round(c.time * 1000), gap = fmtGap(Math.abs(ms) / 1000);
-  return ms < 0 ? { beat: true, text: `Challenge beaten by ${gap}` }
+  return ms < 0 ? { beat: true, text: t('Challenge beaten by {gap}', { gap }) }
     : ms === 0 ? { beat: true, text: 'Dead heat with the challenge' }
-    : { beat: false, text: `${gap} short of the challenge` };
+    : { beat: false, text: t('{gap} short of the challenge', { gap }) };
 }

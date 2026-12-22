@@ -210,7 +210,7 @@ const page = `<!doctype html>
 // A detached template keeps the browser from starting the download before we know whether to play it.
 {
   const film = document.currentScript.previousElementSibling, connection = navigator.connection;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || connection?.saveData || /2g/.test(connection?.effectiveType)) film.remove();
+  if (document.documentElement.dataset.films || matchMedia('(prefers-reduced-motion: reduce)').matches || connection?.saveData || /2g/.test(connection?.effectiveType)) film.remove();
   else film.replaceWith(film.content);
 }
 </script></div>

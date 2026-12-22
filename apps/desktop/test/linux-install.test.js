@@ -15,6 +15,8 @@ test('Linux install uses only the reviewed source and native package, preserving
     const source = path.join(dir, 'game.sources'), log = path.join(dir, 'calls');
     const preferences = path.join(dir, 'game.pref');
     const script = fs.readFileSync(path.join(__dirname, '../linux/install.sh'), 'utf8');
+    const published = fs.readFileSync(path.join(__dirname, '../../../download/linux/install.sh'), 'utf8');
+    assert.equal(published.replace(/^(source_url|source_sha256)='[^']*'/gm, "$1=''"), script);
     // No key material. The fake package manager stands in for signature verification.
     const fixture = 'URIs: https://apt.example.invalid/game/\nSigned-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----\n dummy\n';
     const digest = createHash('sha256').update(fixture).digest('hex');
@@ -55,6 +57,9 @@ test('Linux install uses only the reviewed source and native package, preserving
     }
     assert.match(run('amd64', { source_url: 'https://example.invalid', source_sha256: digest }, script).message, /not available/);
     assert.match(run('i386').message, /No package/);
+    assert.match(run('i386', { LANG: 'es_MX.UTF-8' }).message, /No hay paquete para i386/);
+    assert.match(run('i386', { LANG: 'es_MX', LC_MESSAGES: 'zh_HK.UTF-8' }).message, /i386 的套件/);
+    assert.match(run('i386', { LANG: 'es_MX', LC_ALL: 'C' }).message, /No package for i386/);
     assert.match(run('amd64', { APT_VERSION: '2.2' }).message, /APT 2.4/);
     assert.match(run('amd64', { DATA: fixture+'changed' }).message, /have changed/);
     fs.writeFileSync(preferences, 'existing');

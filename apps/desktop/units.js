@@ -21,7 +21,10 @@ function windowsUnits(reg) {
 
 /** Linux: LC_MEASUREMENT names a place whose units to use ("en_GB.UTF-8"), where the desktop or the player sets it. */
 function linuxUnits(env) {
-  const region = (/^[a-z]{2,3}_([A-Z]{2})\b/.exec(env.LC_ALL || env.LC_MEASUREMENT || '') || [])[1];
+  // LC_ALL masks individual categories. A blanket locale belongs with the
+  // ordinary OS region hints, not at the level of a units preference.
+  if (env.LC_ALL) return null;
+  const region = (/^[a-z]{2,3}_([A-Z]{2})\b/.exec(env.LC_MEASUREMENT || '') || [])[1];
   return region ? { US: 'ussystem', GB: 'uksystem' }[region] || 'metric' : null;
 }
 

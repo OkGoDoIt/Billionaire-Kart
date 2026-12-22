@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "Vòng {lap}",
+  "less than 1 ms": "chưa đến 1 ms",
+  "{count} lap": "{count} vòng",
+  "{count} laps": "{count} vòng",
+  "{time} ms": "{time} ms",
+  "{time} s": "{time} s"
+}

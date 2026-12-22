@@ -58,7 +58,7 @@ struct RoomActivityWidget: Widget {
     private static func people(_ context: ActivityViewContext<RoomActivity>) -> some View {
         Label("\(context.state.members)", systemImage: "person.2.fill")
             .labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold)).monospacedDigit()
-            .accessibilityLabel("\(context.state.members) in the room")
+            .accessibilityLabel(bkText("{count} in the room", ["count": String(context.state.members)]))
     }
 
     /// The time the seat is still kept, counted down by the system.

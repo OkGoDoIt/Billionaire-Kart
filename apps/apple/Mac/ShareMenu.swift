@@ -21,7 +21,7 @@ final class ShareMenu: NSObject, NSSharingServicePickerDelegate {
     private let picker: NSSharingServicePicker
     private let content: Content
     private let done: (String) -> Void
-    private lazy var copy = NSSharingService(title: "Copy Link", image: NSImage(systemSymbolName: "link", accessibilityDescription: nil) ?? NSImage(), alternateImage: nil) { [content] in
+    private lazy var copy = NSSharingService(title: bkText("Copy Link"), image: NSImage(systemSymbolName: "link", accessibilityDescription: nil) ?? NSImage(), alternateImage: nil) { [content] in
         guard let link = content.link else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([link as NSURL])

@@ -1,4 +1,6 @@
 /* The page a QR code opens (pad/index.html): this phone is a controller for the screen that showed it. */
+import { startPage } from '../i18n/dom.js';
+import { linkLanguage } from '../i18n/index.js';
 import { showPad } from './page.js';
 import { codeFrom } from './phone.js';
 import P from '../platform/platform.js';
@@ -8,6 +10,8 @@ import { scriptFault } from '../core/fault.js';
 /* The name typed here, or in the game on this phone: it is the one friends see in their rooms (Save.roomName in
    src/core/save.js, which takes the latest of two). The bundled controller waits for Save to reconcile with the app
    before telling the screen a name. A browser needs only the name and keeps this page small. */
+await startPage(undefined, undefined, { pad: P.mode !== 'bundled' });
+
 let appSave = null, edited = false;
 const KEY = 'billionaire-kart-v2', saved = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && typeof d === 'object' ? d : {}; } catch { return {}; } };
 const keepName = name => {
@@ -24,7 +28,13 @@ const data = P.mode === 'bundled' ? {} : saved(), called = data.online?.name;
 const pad = showPad({
   gasLeft: data.settings?.gasLeft === true, handling: data.settings?.touchHandling,
   el: document.querySelector('.pad'), code: codeFrom(location.hash), name: typeof called === 'string' ? called.slice(0, 16) : '', onName: keepName,
-  onCode: code => { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + (code ? '#' + code : '')); },
+  onCode: code => {
+    if (codeFrom(location.hash) === code) return;
+    // Keep this phone's one-visit language when it enters a code or tries
+    // another one. The shared pairing link carries only the screen's code.
+    const lang = linkLanguage();
+    history.replaceState(history.state, '', location.pathname + (lang ? '?lang=' + lang : '') + (code ? '#' + code : ''));
+  },
   home: () => {
     if (phone.state.link !== 'ended') phone.leave();
     location.replace(P.mode === 'bundled' ? '/?go=menu' : '/play?go=menu');
@@ -52,7 +62,7 @@ P.on('services', d => {
   P.communicationRestricted = d.communicationRestricted;
   pad.refreshName();
 });
-notify('app.ready');
+notify('app.ready', { language: document.documentElement.lang });
 
 /* ---------- statistics (docs/analytics.md) ---------- */
 /* That this phone was a controller for that screen: two people in one room. Asked for once it has a seat, so joining waits for nothing. */

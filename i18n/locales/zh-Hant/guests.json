@@ -1,0 +1,19 @@
+{
+  "Configure {device}": "設定{device}",
+  "Controller for {screen}": "{screen} 的手把",
+  "Gamepad {number}": "手把 {number}",
+  "On {screen}": "在 {screen} 上",
+  "Player {number}’s name": "玩家 {number} 的名字",
+  "Press {button}": "按 {button}",
+  "Scan to drive on {screen}.": "掃描後在 {screen} 上開車。",
+  "Steer here. Watch your kart on {screen}.": "在這裡操控，在 {screen} 上看你的車。",
+  "on {screen}": "在 {screen} 上",
+  "{count} of 4": "{count}/4",
+  "{count} of {total} picked": "已有 {count}/{total} 人選好",
+  "{count} racers on {count} phones": "{count} 名車手，{count} 支手機",
+  "{count} racers on {count} screens": "{count} 名車手，{count} 個螢幕",
+  "{name}’s {device}": "{name} 的{device}",
+  "{player} picks": "由 {player} 選擇",
+  "{player}, pick a track!": "{player}，選條賽道吧！",
+  "{screen} (this screen)": "{screen}（此螢幕）"
+}

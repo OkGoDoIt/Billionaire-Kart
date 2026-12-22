@@ -1,16 +1,16 @@
 /* A private invitation joins the room directly. The screen picker changes an existing seat. */
+import { locale, t, screenLabel, screenDevice } from '../i18n/index.js';
 import { h, icon, selected } from './menus.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { privateRoomName } from '../game/local-names.js';
 import { labelColor } from './players.js';
 import { offered, onScreen, canChangeScreen, closePicker, drivers, driverTag, roomNickname, roomKind, screenIcon, localSeat, peopleButton, chooseMember, refreshPeople, multiScreen } from './private.js';
 import { hasKeyboard, hasTouchScreen } from '../platform/device.js';
-import { handleName } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import P from '../platform/platform.js';
 
-const displayLabel = m => m.label || 'Shared screen';
+const displayLabel = m => screenLabel(m.label) || 'Shared screen';
 const memberName = m => !P.communicationRestricted && m.name || handleName(m.handle);
-const natural = new Intl.ListFormat('en-US', {type:'conjunction', style:'long'});
 export const noSeat = r => (r.full ?? drivers(r).length >= (r.capacity || 8)) || r.cupState?.available?.length === 0;
 
 // The server resolves a taken racer to a free one, including a continuing kart between cup races.
@@ -37,7 +37,7 @@ export function screenChoices(O) {
   const draw = r => {
     if (!canChangeScreen(r, me)) { if (el.isConnected) closePicker(M); return; }
     const title = privateRoomName(O, r);
-    head.querySelector('p').textContent = (title ? title + ' · ' : 'Room ') + r.code + ' · Keep steering here.';
+    head.querySelector('p').textContent = (title ? title + ' · ' + r.code : t('Room {code}', { code: r.code })) + ' ' + t('· Keep steering here.');
     const focused = box.contains(M.focusEl) && M.focusEl.dataset.screen;
     const mine = r.members.find(m => m.id === me);
     const displays = offered(r, me);
@@ -47,7 +47,7 @@ export function screenChoices(O) {
       const personal = !m.displayOnly && seats.length === 1;
       const duplicate = personal && displays.some(other => other !== m && other.kind === m.kind && memberName(other) === memberName(m));
       const name = duplicate ? RACER_BY_ID[m.racer]?.name || memberName(m) : memberName(m);
-      const label = own ? 'This device' : personal ? name + '’s ' + (m.kind || 'screen') : displayLabel(m);
+      const label = own ? 'This device' : personal ? t('{name}’s {device}', { name, device: screenDevice(m.kind || 'screen') }) : displayLabel(m);
       const desc = current ? 'Your screen' : own ? 'See your kart here' : full ? 'Full' :
         seats.length ? 'Split screen' : 'Show your kart here';
       const labelEl = h('span', {class:'btn-label'}, h('span', {class:'btn-ico'}, screenIcon(own ? roomKind() : m.kind)), label);
@@ -67,7 +67,7 @@ export function screenChoices(O) {
           racer && h('img', {src:racer.portrait, alt:seat === mine ? 'You' : memberName(seat), draggable:'false'})));
       }
       b.prepend(preview);
-      if (!own && !personal) labelEl.append(h('small', {}, ' · ' + seats.length + ' of 4'));
+      if (!own && !personal) labelEl.append(h('small', {}, ' · ' + t('{count} of 4', { count: seats.length })));
       return b;
     });
     box.replaceChildren(...buttons);
@@ -119,7 +119,7 @@ export function voteProgress(O, grid, heading) {
     if (players.length === 1) return;
     for (let n = players.length - 1; n >= 0 && names.scrollWidth > names.clientWidth; n--) {
       names.textContent = n ? players.slice(0,n).join(', ') + ' +' + (players.length - n)
-        : players.length + ' racers';
+        : t('{count} racers', { count: players.length });
     }
   };
   const size = new ResizeObserver(fitNames);
@@ -137,7 +137,7 @@ export function voteProgress(O, grid, heading) {
   const update = (r, turn, left) => {
     const active = drivers(r).filter(m => m.connected);
     const pending = active.filter(m => !m.track);
-    const count = (active.length - pending.length) + ' of ' + active.length + ' picked';
+    const count = t('{count} of {total} picked', { count: active.length - pending.length, total: active.length });
     const beepNow = (r.honks || 0) > heard;
     heard = r.honks || 0;
     if (!pending.length) { show(false); return 'Drawing a track…'; }
@@ -149,9 +149,9 @@ export function voteProgress(O, grid, heading) {
       const beep = performance.now() < beepUntil;
       show(false, beep);
       const tag = driverTag(O, r, turn);
-      const who = tag === 'You' ? 'Your pick' : tag + ' picks';
-      if (beep) return tag === 'You' ? 'Pick a track!' : tag + ', pick a track!';
-      return [who, RACER_BY_ID[turn.racer]?.name, count].filter(Boolean).join(' · ');
+      const who = tag === 'You' ? t('Your pick') : t('{player} picks', { player: tag });
+      if (beep) return tag === 'You' ? t('Pick a track!') : t('{player}, pick a track!', { player: tag });
+      return [who, t(RACER_BY_ID[turn.racer]?.name), count].filter(Boolean).join(' · ');
     }
     show(true);
     if (previous !== r) {
@@ -159,7 +159,7 @@ export function voteProgress(O, grid, heading) {
       players = pending.map(m => O.nameOf(m.id, r));
       faces.replaceChildren(...pending.map((m,i) => h('img', {src:RACER_BY_ID[m.racer]?.portrait,
         alt:players[i], title:players[i], style:'--pc:' + O.colorOf(m.id, r)})));
-      names.title = natural.format(players);
+      names.title = new Intl.ListFormat(locale).format(players);
       names.setAttribute('aria-label', names.title);
       names.classList.toggle('single', players.length === 1);
       fitNames();

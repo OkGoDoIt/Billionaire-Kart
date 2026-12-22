@@ -1,4 +1,7 @@
-/* The editor owns a draft. Only Save writes it. All HTML labels come from the preset banks. */
+/* The editor owns a draft. Only Save writes it. The picker saves canonical IDs even when the columns change order. */
+import { t, canvasFont } from '../i18n/index.js';
+import { displayTitle, handlePart, pairOrder } from '../i18n/handles.js';
+import { esc } from './symbols.js';
 import { words, handleId, handleTitle, validHandle, numberFor } from '../content/handles.js';
 
 // A few deliberate pairings to mix into the deals, alongside free combinations.
@@ -55,15 +58,18 @@ const check = svg('M4 12l5 5L20 6');
 const button = (id, content, cls = 'chip', attrs = '') => `<button data-f data-id="${id}" class="${cls}" ${attrs}>${content}</button>`;
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const titleOf = n => n.title || n.first + ' ' + n.last;
-const full = n => titleOf(n) + ' #' + n.number;
-const parts = n => (n.title ? ['title'] : ['first', 'last']);
+const full = n => displayTitle(titleOf(n)) + ' #' + n.number;
+const parts = n => (n.title ? ['title'] : pairOrder());
 const split = title => {
   const [first, last, more] = title.split(' ');
   return !more && words.first.includes(first) && words.last.includes(last) ? { first, last } : null;
 };
 
 const wheelBuffer = 8; // Enough wraparound options for the tallest wheel.
-const labels = { first: 'First word', last: 'Second word', title: 'Title' };
+const numberLabel = number => t('Roll a different number, currently {number}', { number });
+const wordLabel = part => part === 'title' ? t('Title') : pairOrder()[0] === part ? t('First word') : t('Second word');
+const changeLabel = (part, name) => part === 'title' ? t('Change title, {name}', { name })
+  : pairOrder()[0] === part ? t('Change first word, {name}', { name }) : t('Change second word, {name}', { name });
 
 export function namePicker(M, h, { initial, heading = 'Racer name', taken, save, clock }) {
   const head = M.header(heading),
@@ -99,7 +105,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     const btn = main.querySelector('.number'),
       label = btn.querySelector('span');
     label.textContent = '#' + draft.number;
-    btn.setAttribute('aria-label', 'Roll a different number, currently ' + draft.number);
+    btn.setAttribute('aria-label', numberLabel(draft.number));
     fitLabels([label]);
     status.textContent = full(draft);
   }
@@ -141,7 +147,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     error.hidden = true;
     main.inert = true;
     const btn = main.querySelector('[data-id=save]');
-    btn.textContent = 'Saving…';
+    btn.textContent = t('Saving…');
     try {
       const title = idOf(draft);
       const ok = await save({ title, number: draft.number, avoid });
@@ -153,8 +159,8 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     } catch {
       if (!el.isConnected) return;
       busy = main.inert = false;
-      btn.innerHTML = check + 'Save';
-      error.textContent = 'Couldn’t save. Try again.';
+      btn.innerHTML = check + esc(t('Save'));
+      error.textContent = t('Couldn’t save. Try again.');
       error.hidden = false;
       M.focus(btn, false);
     }
@@ -188,7 +194,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
         : { title: words.title.includes(titleOf(draft)) ? titleOf(draft) : pick(words.title) });
     draft = available(target);
     other = old;
-    active = to === 'pair' ? 'first' : 'title';
+    active = parts(draft)[0];
     draw('wheel', to === 'pair' ? 'split' : 'join');
   }
   function rollNumber() {
@@ -200,9 +206,9 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
   function shifter() {
     const joined = !!draft.title;
     const plate = '<i class="mini"></i>';
-    return `<div class="shifter ${joined ? 'joined' : 'pair'}" role="group" aria-label="Choose how to edit your name">
-      ${button('title', plate + 'Pick a title', 'gear', 'aria-pressed="' + joined + '"')}
-      ${button('pair', '<i class="mini two"></i>Customize', 'gear', 'aria-pressed="' + !joined + '"')}</div>`;
+    return `<div class="shifter ${joined ? 'joined' : 'pair'}" role="group" aria-label="${esc(t('Choose how to edit your name'))}">
+      ${button('title', plate + esc(t('Pick a title')), 'gear', 'aria-pressed="' + joined + '"')}
+      ${button('pair', '<i class="mini two"></i>' + esc(t('Customize')), 'gear', 'aria-pressed="' + !joined + '"')}</div>`;
   }
   function draw(focus, effect = '') {
     clearTimeout(timer);
@@ -213,9 +219,9 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
         ? spool()
         : button(
             'part-' + k,
-            '<span>' + draft[k] + '</span>',
+            '<span translate="no">' + esc(handlePart(k, draft[k])) + '</span>',
             'chip piece ' + k + (!active ? ' sel' : ''),
-            `aria-label="Change ${labels[k].toLowerCase()}, ${draft[k]}" aria-expanded="false"`,
+            `aria-label="${esc(changeLabel(k, handlePart(k, draft[k])))}" aria-expanded="false"`,
           ),
     );
     main.className = 'editor ' + effect;
@@ -223,9 +229,9 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
         <div class="rail">${active ? shifter() : ''}</div>
         <div class="plate ${draft.title ? 'whole' : 'double'}" data-part="${active || ''}">
           ${pieces.join('')}
-          ${button('number', '<span>#' + draft.number + '</span>' + shuffle, 'chip number', 'aria-label="Roll a different number, currently ' + draft.number + '"')}
+          ${button('number', '<span>#' + draft.number + '</span>' + shuffle, 'chip number', 'aria-label="' + esc(numberLabel(draft.number)) + '"')}
         </div>
-        <div class="controls">${button('all', shuffle + 'Shuffle', 'btn c3')}${button('save', check + 'Save', 'btn go')}</div>
+        <div class="controls">${button('all', shuffle + esc(t('Shuffle')), 'btn c3')}${button('save', check + esc(t('Save')), 'btn go')}</div>
   `;
     if (!el.isConnected) return;
     if (fullTitles.has(idOf(draft))) return skipFull(idOf(draft));
@@ -240,9 +246,9 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
   function spool() {
     const bank = bankFor(active);
     const list = Array.from({ length: bank.length + 2 * wheelBuffer }, (_, i) => bank[(((i - wheelBuffer) % bank.length) + bank.length) % bank.length]);
-    return `<div class="window"><div class="strip" data-f tabindex="0" role="listbox" aria-label="${labels[active]}">
-      ${list.map((w, i) => `<div role="option" data-at="${i}" id="opt${i}"><span><b>${w}</b></span></div>`).join('')}</div>
-      <div class="chip sel piece" aria-hidden="true"><span>${draft[active]}</span></div></div>`;
+    return `<div class="window"><div class="strip" data-f tabindex="0" role="listbox" aria-label="${esc(wordLabel(active))}" translate="no">
+      ${list.map((w, i) => `<div role="option" data-at="${i}" id="opt${i}"><span><b>${esc(handlePart(active, w))}</b></span></div>`).join('')}</div>
+      <div class="chip sel piece" aria-hidden="true"><span translate="no">${esc(handlePart(active, draft[active]))}</span></div></div>`;
   }
   function paintWheel(strip) {
     const i = Math.max(0, Math.min(strip.children.length - 1, Math.round(strip.scrollTop / strip.step))),
@@ -267,7 +273,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     strip.step = Math.max(1, Math.round(side / rows));
     strip.style.setProperty('--row', strip.step + 'px');
     const ctx = document.createElement('canvas').getContext('2d');
-    ctx.font = '700 100px Fredoka';
+    ctx.font = canvasFont('700 100px "Fredoka"');
     const width = strip.clientWidth - 13,
       max = Math.min(strip.step * 0.5, width * (active === 'title' ? 0.107 : 0.18));
     for (const option of strip.children) {
@@ -448,7 +454,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
         M.app.audio?.ui('move');
         return true;
       }
-      if (action === 'left' && active !== 'last') {
+      if (action === 'left' && active === parts(draft)[0]) {
         M.focus(main.querySelector('.gear[aria-pressed=true]'));
         return true;
       }

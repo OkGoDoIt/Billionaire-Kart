@@ -4,9 +4,15 @@
      ?fly=1 (with the above) parks the camera on the track; ?fly=top is an aerial view
      ?view=kart&r=elon,sam is a turntable of kart models
      ?debug=audio shows the state of the sound engine in a corner (for checking phones)
+     ?lang=vi or ?lang=es-MX selects this launch without changing the saved choice
      ?go=<place> (src/platform/go.js), ?race=<track>, ?racer=<id>, ?get=app are the links into the game from the website and the apps
      ?race=<track>&quick=1 starts a guided web race at the lights, optionally as &racer=<id>
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
+import { prepareLettering, requestedLanguage } from './i18n/index.js';
+import { lettering } from './i18n/thumbnails.js';
+import { configureUnits } from './core/units.js';
+import { bridgeSigns } from './i18n/bridge.js';
+import { startPage } from './i18n/dom.js';
 import * as THREE from 'three';
 import { App, FEATURED_TRACKS } from './game/app.js';
 import { quickGrid } from './game/guide-race.js';
@@ -82,10 +88,20 @@ const firstTrack = quick ? race.id : q.get('track') || (toTitle && FEATURED_TRAC
 const rng = makeRng(Date.now() & 0xffff);
 const firstGrid = quick ? quickGrid(race.id, rng, racer?.id) : toTitle ? rng.shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
+  (async () => {
+    const language = P.native ? (await import('./platform/links.js')).launchLanguage : undefined;
+    await startPage(undefined, language);
+    configureUnits(requestedLanguage);
+    await prepareLettering();
+  })(),
   fontsReady,
   preloadFaces(firstGrid),
   loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
 ]);
+bridgeSigns();
+// The TV, split-screen and pedal previews share the same start-line photo.
+const startLine = lettering('silicon-valley').css;
+if (startLine) document.documentElement.style.setProperty('--start-line-art', startLine);
 /** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth, but
     not in an app, whose files are on the device: there all of them together take a few frames. */
 async function runTheRest() {
@@ -212,7 +228,7 @@ async function launch() {
     // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
     history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
     keepAddress(go?.room);
-    app.comeBack(go || race || racer);
+    app.comeBack(go || race || racer || (P.native && history.state?.bkLanguageLink));
     markAddress();
     startPaste(app);   // a friend's message, pasted, opens their room
     if (P.has('window')) import('./platform/quiet.js').then(m => { app.quiet = new m.Quiet(app); }).catch(() => {});   // an app on a computer: no drawing behind other windows

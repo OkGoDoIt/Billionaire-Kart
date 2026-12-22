@@ -3,6 +3,8 @@
    modules, flags, the hiring sign, the planet Earth, rovers, and rust dust
    devils. Each builder returns a THREE.Group on y = 0, facing +Z, made of a few
    merged meshes. Nothing here touches the DOM at import time. */
+import { t as translate } from '../i18n/index.js';
+import { paintLabel } from '../render/sign-text.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { partsOf } from '../render/scenery.js';
@@ -342,10 +344,11 @@ export function dustdevil() {
 const STEEL = plastic(0xc9ced6, 0.22, 0.95), STEEL_DARK = plastic(0x8d96a6, 0.3, 0.9), BRONZE = plastic(0x8a6a44, 0.45, 0.7);
 
 /** A roof placard, lettered both sides (canvas made when called). */
-function placard(text, bg, fg, w, h, y) {
+function placard(source, bg, fg, w, h, y) {
   const tex = canvasTex(512, 176, (g, cw, ch) => {
     g.fillStyle = bg; g.fillRect(0, 0, cw, ch); g.strokeStyle = fg; g.lineWidth = 10; g.strokeRect(8, 8, cw - 16, ch - 16);
-    let s = 110; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; while (g.measureText(text).width > cw - 50 && s > 30) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
+    const text = translate(source);
+    let s = 110; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; while (g.measureText(text).width > cw - 50 && s > 4) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(text, cw / 2, ch / 2 + 6);
   }, { repeat: false, aniso: 4 });
   const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.6 });
@@ -365,7 +368,7 @@ export function oxyCrate() {
   b.add('w', box(1.9, 1.9, 1.9, 0.12, 2), { p: [0, 0.95, 0] });
   for (const s of [1, -1]) b.add('t', box(2.0, 0.22, 2.0, 0.05, 1), { p: [0, 0.95 + s * 0.78, 0] });
   const g = b.build({ w: plastic(0xf2efe6, 0.6), t: matteOf(RUST) }); joinSolids(g);
-  const tex = canvasTex(256, 160, (c, w, h) => { c.fillStyle = '#f2efe6'; c.fillRect(0, 0, w, h); c.fillStyle = '#1f6bff'; c.font = '86px "Arial Black", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('O2', w / 2, h * 0.38); c.fillStyle = '#c1440e'; c.font = '32px "Arial Black", sans-serif'; c.fillText('PREMIUM', w / 2, h * 0.8); }, { repeat: false, aniso: 4 });
+  const tex = canvasTex(256, 160, (c, w, h) => { c.fillStyle = '#f2efe6'; c.fillRect(0, 0, w, h); c.fillStyle = '#1f6bff'; c.font = '86px "Arial Black", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('O2', w / 2, h * 0.38); c.fillStyle = '#c1440e'; c.font = '32px "Arial Black", sans-serif'; paintLabel(c, 'PREMIUM', w / 2, h * 0.8, w - 12); }, { repeat: false, aniso: 4 });
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
   g.add(new THREE.Mesh(mergeGeometries([0, 1, 2, 3].map(k => new THREE.PlaneGeometry(1.5, 0.94).translate(0, 0.95, 0.96).rotateY(k * Math.PI / 2))), mat));
   return g;

@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "控制器按鍵配置圖",
+  "Enter": "Enter",
+  "Loading the track…": "正在載入賽道…",
+  "Low controller batteries for players {players}.": "玩家 {players} 的控制器電量不足。",
+  "Player {number}’s controller battery is low.": "玩家 {number} 的控制器電量不足。",
+  "Race with {name}": "和{name}一起比賽",
+  "Space": "空白鍵",
+  "Watch {name}": "觀看{name}的比賽",
+  "left trigger": "左扳機",
+  "right trigger": "右扳機",
+  "{count} player": "{count} 名玩家",
+  "{count} players": "{count} 名玩家",
+  "{track} leaderboard": "{track}排行榜"
+}

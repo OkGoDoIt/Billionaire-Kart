@@ -1,4 +1,7 @@
 /* Procedural canvas textures. Browser only. */
+import { locale, t } from '../i18n/index.js';
+import { translatedSign } from './sign-text.js';
+import { slogans } from './sponsor-copy.js';
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
 import { later, send } from './uploads.js';
@@ -115,6 +118,8 @@ const hex = n => '#' + n.toString(16).padStart(6, '0');
 /** Draw sign text centred at (cx, cy) inside maxW by maxH. Text that is too long gets smaller, or goes onto a second
     line when `lines` allows it and that keeps it bigger; it is never squashed sideways. Returns the size used. */
 export function fitText(g, text, cx, cy, maxW, maxH, size, font, { lines = 1, fill = '#ffffff', stroke = null, lw = 0, gap = 1.05 } = {}) {
+  const localized = translatedSign(g, text, cx, cy, maxW, maxH, size, font, lines, fill, stroke, lw, gap);
+  if (localized !== null) return localized;
   const words = String(text).split(' '), layouts = [[String(text)]];
   if (lines > 1) for (let k = 1; k < words.length; k++) layouts.push([words.slice(0, k).join(' '), words.slice(k).join(' ')]);
   g.font = `${size}px ${font}`;
@@ -290,12 +295,99 @@ export function puffTexture(size = 128, seed = 5) {
   });
 }
 
+// The desert skyline has two complete towns at x = 90..2210. The second
+// mirrors the first around x = 1150. The far end of the image is cropped.
+// Use the intact pair and repaint each set of signs facing the driver.
+export function skylineTexture(tex, url) {
+  if (url !== 'assets/backdrops/boring-tunnel.webp' || locale === 'en') return tex;
+  const img = tex.image;
+  if (img.width !== 4096 || img.height !== 512) return tex;
+  const c = document.createElement('canvas');
+  c.width = 2120; c.height = 512;
+  const g = c.getContext('2d');
+  if (!g) return tex;
+  if (!tex.flipY) { g.translate(0, c.height); g.scale(1, -1); }
+  g.drawImage(img, -90, 0);
+  g.setTransform(1, 0, 0, 1, -90, 0);
+  g.direction = locale === 'ar' ? 'rtl' : 'ltr';
+  function panel(key, x, y, w, h, bg, ink = '#fff4df', lines = 1) {
+    for (const cx of [x, 2300 - x]) {
+      g.fillStyle = bg;
+      g.fillRect(cx - w / 2, y - h / 2, w, h);
+      fitText(g, key, cx, y, w - 3, h - 2, h, '"Luckiest Guy", sans-serif', { lines, fill: ink });
+    }
+  }
+  panel('NEON OASIS', 224, 326, 68, 16, '#ab491b');
+  panel('NEON OASIS', 224, 369, 92, 68, '#d12b73', '#ffdfed', 2);
+  panel('SLOTS • LOUNGE • BAR', 224, 419, 86, 16, '#008181');
+  panel('CONSTRUCT', 360, 444, 34, 10, '#ffcb8d', '#78300d');
+  panel('CONSTRUCT', 322, 482, 32, 10, '#ffcb8d', '#78300d');
+  panel('CONSTRUCT', 367, 485, 34, 10, '#ffcb8d', '#78300d');
+  panel('GOLDEN DUNE', 541, 70, 88, 58, '#d60e49', '#fff6d9', 2);
+  panel('CASINO', 541, 115, 58, 22, '#007e79');
+  panel('PYRAMID HOTEL', 726, 146, 100, 58, '#c5004b', '#ffecf1', 2);
+  panel('CASINO • RESORT • SPA', 724, 422, 152, 20, '#007975');
+  panel('LUCKY CACTUS CASINO', 912, 297, 112, 44, '#cd1b4d', '#fff1cb', 2);
+  panel('DESERT ROSE', 1008, 438, 64, 42, '#d56117', '#fff7b6', 2);
+  tex.image = c; tex.flipY = true; img.close?.();
+  tex.userData.panoramaRepeats = 4;
+  return tex;
+}
+
+// Top and bottom lettering bands in the two 2048 × 1366 poster sheets.
+// Each cell keeps its original UVs and the painted scene between the captions.
+const posters = {
+  'mars-colony': [
+    ['MARS: ONE WAY', 'RETURN TRIP SOLD OUT', 152, 84, '#083e41', '#ffc356'],
+    ['VISIT EARTH', 'WHILE IT LASTS', 214, 103, '#8e2810', '#fff4cb'],
+    ['COLONISTS WANTED', 'BRING YOUR OWN AIR', 233, 77, '#005394', '#fff4cb'],
+    ['TERRAFORMING', '2% COMPLETE', 170, 142, '#452534', '#fff4cb'],
+  ],
+  'burning-circuit': [
+    ['SUNRISE SET', 'DJ SERIES B', 221, 103, '#90004d', '#ffe737'],
+    ['PLAYA PROVIDES', 'FOR A FEE', 508, 175, '#075852', '#ffc832'],
+    ['ART CAR VALET', 'TIPS EXPECTED', 183, 101, '#b3001b', '#fff4cb'],
+    ['LEAVE NO TRACE', 'EXCEPT THE JET', 191, 105, '#003902', '#fff4cb'],
+  ],
+};
+export function posterTexture(id) {
+  const panels = posters[id];
+  const url = `assets/posters/${id}.webp`;
+  if (!panels.some(([a, b]) => t(a) !== a || t(b) !== b)) return loadTexture(url);
+  return loadTexture(url, tex => {
+    const img = tex.image, c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    if (!g) return;
+    // loadTexture's bitmap path already turned the pixels upside down for GL.
+    if (!tex.flipY) { g.translate(0, c.height); g.scale(1, -1); }
+    g.drawImage(img, 0, 0);
+    g.setTransform(c.width / 2048, 0, 0, c.height / 1366, 0, 0);
+    panels.forEach(([headline, caption, top, bottom, ink, gold], i) => {
+      const x = i % 2 * 1024, y = Math.floor(i / 2) * 683;
+      const band = (key, dy, height, bg, fill) => {
+        if (t(key) === key) return;
+        g.fillStyle = bg; g.fillRect(x, y + dy, 1024, height);
+        fitText(g, key, x + 512, y + dy + height / 2, 972, height - 12, height, '"Luckiest Guy", "Arial Black", sans-serif', { lines: height > 160 ? 2 : 1, fill });
+      };
+      band(headline, 0, top, ink, gold);
+      band(caption, 683 - bottom, bottom, gold, ink);
+    });
+    tex.image = c; tex.flipY = true; img.close?.();
+  });
+}
+
 /** Number of illustrated sponsor boards in assets/ads (ad-01.webp ...). */
 export const AD_IMAGES = 24;
 const adImageCache = new Map(), adImageReady = new Map();   // the request for each advert, and the picture once it has arrived (null if it failed)
 const adSrc = (n, set = '') => set ? `assets/ads/${set}/ad-${n}.webp` : `assets/ads/ad-${String(n).padStart(2, '0')}.webp`;
 /** Tracks with their own set of boards in assets/ads/<track id>/ (ad-1.webp ...), and how many each has. */
 export const AD_SETS = { 'silicon-valley': 8, 'bliss-hills': 8, 'crypto-cove': 8, 'datacenter-dash': 8, 'capitol-hill': 8, 'burning-circuit': 8, 'mars-colony': 8, 'singularity-speedway': 8, 'boring-tunnel': 8, 'international-waters': 8, 'wework-memorial': 8, 'davos': 8 };
+export function sponsorKey(set, n) {
+  const key = slogans[set]?.[n - 1];
+  return key && t(key) !== key ? key : null;
+}
+
 function adImage(n, set = '') {
   const src = adSrc(n, set);
   if (!adImageCache.has(src)) adImageCache.set(src, new Promise(res => { const i = new Image(), done = img => { adImageReady.set(src, img); res(img); }; i.onload = () => done(i); i.onerror = () => done(null); i.src = src; }));
@@ -314,6 +406,19 @@ export function bannerTexture(ads, seed = 1, { set = '' } = {}) {
   const setN = AD_SETS[set] || 0;
   const pal = [['#ffd23c', '#1a1d29'], ['#ff4d6d', '#ffffff'], ['#22c1c3', '#0b2239'], ['#ffffff', '#e23b3b'], ['#7b5cff', '#ffffff'], ['#16a34a', '#ffffff'], ['#1a1d29', '#ffd23c'], ['#ff8a00', '#1a1d29'], ['#0ea5e9', '#ffffff'], ['#db2777', '#ffffff']];
   const n = setN || 4, own = ads && ads !== DEFAULT_ADS && ads.length > 0;
+  const rng = makeRng(seed * 31 + 7), slots = setN ? [...Array(n).keys()] : own ? [1, 3] : [0, 1, 2, 3], used = new Set();
+  const order = setN ? rng.shuffle([...Array(n).keys()].map(i => i + 1)) : null;
+  const picks = slots.map(slot => {
+    let pick; if (order) pick = order[slot]; else { do { pick = 1 + Math.floor(rng() * AD_IMAGES); } while (used.has(pick)); used.add(pick); }
+    return [slot, pick];
+  });
+  const adSet = setN ? set : '', translated = new Map();
+  // Keep every slot and seed. A translated board uses the existing painted
+  // variant, without downloading English art which would overwrite its copy.
+  for (const [slot, pick] of picks) {
+    const key = sponsorKey(adSet, pick);
+    if (key) translated.set(slot, key);
+  }
   const tex = canvasTex(512 * n, 256, (g, w, h) => {
     const rng = makeRng(seed), bw = w / n;
     for (let i = 0; i < n; i++) {
@@ -323,33 +428,34 @@ export function bannerTexture(ads, seed = 1, { set = '' } = {}) {
       const sh = g.createLinearGradient(x, 0, x + bw, h); sh.addColorStop(0, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.16)');
       g.fillStyle = sh; g.fillRect(x, 0, bw, h);
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      const text = (ads && ads.length ? ads : DEFAULT_ADS)[Math.floor(rng() * (ads && ads.length ? ads : DEFAULT_ADS).length)];
-      // break long slogans over two lines
-      const words = text.split(' '); let lines = [text];
-      if (text.length > 13 && words.length > 1) { let best = 1, bd = 1e9; for (let k = 1; k < words.length; k++) { const d = Math.abs(words.slice(0, k).join(' ').length - words.slice(k).join(' ').length); if (d < bd) { bd = d; best = k; } } lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')]; }
-      let size = lines.length > 1 ? 96 : 120; const font = () => { g.font = `${size}px "Luckiest Guy", "Arial Black", sans-serif`; };
-      font(); while (Math.max(...lines.map(l => g.measureText(l).width)) > bw - 56 && size > 24) { size -= 4; font(); }
-      lines.forEach((l, k) => { const y = h / 2 + 8 + (k - (lines.length - 1) / 2) * size * 1.02; g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillText(l, x + bw / 2 + 5, y + 6); g.fillStyle = fg; g.fillText(l, x + bw / 2, y); });
+      const fallback = (ads && ads.length ? ads : DEFAULT_ADS)[Math.floor(rng() * (ads && ads.length ? ads : DEFAULT_ADS).length)];
+      const text = translated.get(i) ?? fallback;
+      if (t(text) !== text) {
+        const face = '"Luckiest Guy", "Arial Black", sans-serif';
+        fitText(g, text, x + bw / 2 + 5, h / 2 + 6, bw - 56, h - 44, 120, face, { lines: 2, fill: 'rgba(0,0,0,0.28)' });
+        fitText(g, text, x + bw / 2, h / 2, bw - 56, h - 44, 120, face, { lines: 2, fill: fg });
+      } else {
+        // break long slogans over two lines
+        const words = text.split(' '); let lines = [text];
+        if (text.length > 13 && words.length > 1) { let best = 1, bd = 1e9; for (let k = 1; k < words.length; k++) { const d = Math.abs(words.slice(0, k).join(' ').length - words.slice(k).join(' ').length); if (d < bd) { bd = d; best = k; } } lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')]; }
+        let size = lines.length > 1 ? 96 : 120; const font = () => { g.font = `${size}px "Luckiest Guy", "Arial Black", sans-serif`; };
+        font(); while (Math.max(...lines.map(l => g.measureText(l).width)) > bw - 56 && size > 24) { size -= 4; font(); }
+        lines.forEach((l, k) => { const y = h / 2 + 8 + (k - (lines.length - 1) / 2) * size * 1.02; g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillText(l, x + bw / 2 + 5, y + 6); g.fillStyle = fg; g.fillText(l, x + bw / 2, y); });
+      }
       g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 6; g.strokeRect(x + 7, 7, bw - 14, h - 14);
       g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x + bw - 3, 0, 3, h);
     }
   }, { aniso: 8 });
   tex.userData.boardAspect = 2; tex.userData.boards = n;
   if (typeof Image !== 'undefined') {
-    const rng = makeRng(seed * 31 + 7), slots = setN ? [...Array(n).keys()] : own ? [1, 3] : [0, 1, 2, 3], used = new Set();
-    const order = setN ? rng.shuffle([...Array(n).keys()].map(i => i + 1)) : null;
-    const picks = slots.map(slot => {
-      let pick; if (order) pick = order[slot]; else { do { pick = 1 + Math.floor(rng() * AD_IMAGES); } while (used.has(pick)); used.add(pick); }
-      return [slot, pick];
-    });
+    const images = picks.filter(([slot]) => !translated.has(slot));
     const put = (slot, img) => { if (!img) return; const c = tex.image, g = c.getContext('2d'), bw = c.width / n; g.drawImage(img, slot * bw, 0, bw, c.height); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect((slot + 1) * bw - 3, 0, 3, c.height); };
-    const adSet = setN ? set : '';
     /* Every race after a track's first finds its adverts already loaded: draw them now, before the strip is first
        sent to the graphics card. Waiting on promises that had already settled sent it twice every race, the second
        time a few frames into the flyover. */
-    if (picks.every(([, pick]) => adImageReady.has(adSrc(pick, adSet)))) for (const [slot, pick] of picks) put(slot, adImageReady.get(adSrc(pick, adSet)));
+    if (images.every(([, pick]) => adImageReady.has(adSrc(pick, adSet)))) for (const [slot, pick] of images) put(slot, adImageReady.get(adSrc(pick, adSet)));
     // otherwise draw every board as it arrives, then upload the strip once
-    else Promise.all(picks.map(([slot, pick]) => adImage(pick, adSet).then(img => put(slot, img)))).then(() => { tex.needsUpdate = true; });
+    else Promise.all(images.map(([slot, pick]) => adImage(pick, adSet).then(img => put(slot, img)))).then(() => { tex.needsUpdate = true; });
   }
   return tex;
 }

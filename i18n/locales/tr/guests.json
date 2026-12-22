@@ -1,0 +1,19 @@
+{
+  "Configure {device}": "{device} ayarları",
+  "Controller for {screen}": "{screen} için kumanda",
+  "Gamepad {number}": "Oyun kolu {number}",
+  "On {screen}": "{screen} üzerinde",
+  "Player {number}’s name": "{number}. oyuncunun adı",
+  "Press {button}": "{button} tuşuna bas",
+  "Scan to drive on {screen}.": "{screen} üzerinde yarışmak için tara.",
+  "Steer here. Watch your kart on {screen}.": "Buradan sür. Kartını {screen} üzerinden izle.",
+  "on {screen}": "{screen} üzerinde",
+  "{count} of 4": "{count} / 4",
+  "{count} of {total} picked": "{count} / {total} seçim yaptı",
+  "{count} racers on {count} phones": "{count} telefonda {count} yarışçı",
+  "{count} racers on {count} screens": "{count} ekranda {count} yarışçı",
+  "{name}’s {device}": "{name} · {device}",
+  "{player} picks": "{player} seçiyor",
+  "{player}, pick a track!": "{player}, bir pist seç!",
+  "{screen} (this screen)": "{screen} (bu ekran)"
+}

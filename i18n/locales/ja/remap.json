@@ -1,0 +1,9 @@
+{
+  "Add key": "キーを追加",
+  "Add key for {action}": "「{action}」にキーを追加",
+  "Change {action}, alternate key {key}": "{action}の予備キー {key} を変更",
+  "Change {action}, primary key {key}": "{action}のメインキー {key} を変更",
+  "Press a key to add it.": "追加するキーを押してください。",
+  "Press a new key to replace {key}": "{key} の代わりに使うキーを押してください。",
+  "or": "または"
+}

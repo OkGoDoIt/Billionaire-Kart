@@ -41,6 +41,9 @@ targets:
         script: 'bash "$SRCROOT/../scripts/build-game.sh"'
         basedOnDependencyAnalysis: false
     postBuildScripts:
+      - name: Install tvOS languages
+        script: 'bash "$SRCROOT/../scripts/install-locales.sh" tv'
+        basedOnDependencyAnalysis: false
       - name: Debug local networking
         # Debug builds talk to the local game server (http://localhost:5210); Release never carries this key.
         script: |

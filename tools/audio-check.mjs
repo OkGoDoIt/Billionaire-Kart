@@ -1,6 +1,7 @@
 // Exercise the sound graph using the same Web Audio implementation that runs the game.
 // Covers colliding recording names, pause and mute while ducked, and music handovers.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -9,10 +10,13 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('audio-check');
 const root = new URL('../', import.meta.url);
+const importMap = (await readFile(new URL('index.html',root), 'utf8')).match(/<script type="importmap">[\s\S]*?<\/script>/)[0];
 const server = http.createServer(async (req, res) => {
   try {
-    if (req.url === '/') { res.end('<button>Start</button>'); return; }
-    const asset = new URL('.' + req.url, root);
+    if (req.url === '/') { res.end(importMap + '<button>Start</button>'); return; }
+    // Serve the same JS modules under an archived race revision, without
+    // putting any of the web-only voice files into that game bundle.
+    const asset = new URL('.' + req.url.replace(/^\/v\/[0-9a-f]{14}\/(?=src\/)/, '/'), root);
     if (!asset.href.startsWith(root.href)) throw Error('outside root');
     const bytes = await readFile(fileURLToPath(asset));
     res.writeHead(200, { 'Content-Type': asset.pathname.endsWith('.mp3') ? 'audio/mpeg' : 'text/javascript' }); res.end(bytes);
@@ -158,6 +162,50 @@ try {
     if (playing) throw Error('starting a podcast left the silent loop running');
     await a.ctx.close();
   });
+  // Stand in for a translated recording with a different existing take so
+  // this exercises the real decoder even on a checkout without voice packs.
+  await page.reload();
+  const winner = (await readFile(new URL('assets/audio/voice/winner.mp3',root))).toString('base64');
+  const body = JSON.stringify({ go:winner, title:winner });
+  const hash = createHash('sha256').update(body).digest('hex');
+  let downloads = 0;
+  await page.route('**/i18n/packs/voices/*.json', route => {
+    downloads++;
+    return route.fulfill({ body, contentType:'application/json' });
+  });
+  await page.evaluate(async hash => {
+    const { loadLanguage } = await import('/src/i18n/index.js');
+    const { AudioEngine } = await import('/src/audio/audio.js');
+    const { fetchRecordings } = await import('/src/audio/recordings.js');
+    await loadLanguage('es', { request: async () => Response.json({ '@voice':hash, 'Go!':'¡Ya!' }) });
+    const a = new AudioEngine({ settings: { music: 0, sfx: .9 } });
+    a.unlock();
+    a.say('title', {force:true, delay:.4});
+    await a.load('voice:go');
+    await Promise.all(a.localized.pending.values());
+    await new Promise(r => setTimeout(r, 420));
+    if (!a.voice || a.voice.source.buffer !== a.localized.decoded.get('title')) throw Error('missed the opening cue while decoding');
+    const clip = a.localized.decoded.get('go');
+    if (!clip || clip === a.buffers.get('voice:go')) throw Error('did not decode the separate localized cue');
+    a.say('go', {force:true});
+    if (a.voice?.source.buffer !== clip) throw Error('did not use the cached translation');
+    let url;
+    const invalid = await fetchRecordings(hash, { device:true, origin:'https://example.invalid',
+      request:async (u, init) => { url = u.href; if (init.credentials !== 'omit') throw Error(); return Response.json({ go:'invalid' }); } });
+    if (invalid || url !== 'https://example.invalid/api/voices/' + hash) throw Error('native digest or origin check');
+    const cache = await caches.open('bk-voices-es');
+    for (let i = 0; i < 50 && !(await cache.keys()).length; i++) await new Promise(r => setTimeout(r, 20));
+    const offline = await fetchRecordings(hash, { request:async () => { throw Error('offline'); } });
+    if (!offline?.go) throw Error('voice pack was not saved for the next launch');
+    const archived = await import('/v/0123456789abcd/src/audio/recordings.js');
+    const kept = await archived.fetchRecordings(hash, {request:async url => {
+      if (url.pathname !== '/i18n/packs/voices/' + hash + '.json') throw Error('wrong voice URL for retained game');
+      return Response.json({go:'invalid'});
+    }});
+    if (kept) throw Error('corrupt historical voice pack was accepted');
+    await a.ctx.close();
+  },hash);
+  assert.equal(downloads, 1);
   assert.deepEqual(errors, []);
   console.log('audio-check: ok');
 } finally {

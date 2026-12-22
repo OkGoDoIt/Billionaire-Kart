@@ -581,17 +581,17 @@ final class PlayingOnTVView: UIView {
     private let background = UIImageView()
     private var portraitBackground: Bool?
     private let heading = UILabel()
-    private let pause = GameButton("Pause")
-    private let playHere = GameButton("Play here")
-    private let arrows = ["up", "down", "left", "right"].map { GameButton($0.capitalized, arrow: $0) }
-    private let ok = GameButton("OK", face: .gold)
+    private let pause = GameButton(bkText("Pause"))
+    private let playHere = GameButton(bkText("Play here"))
+    private let arrows = ["up", "down", "left", "right"].map { GameButton(bkText($0.capitalized), arrow: $0) }
+    private let ok = GameButton(bkText("OK"), face: .gold)
     private let portrait = UIImageView()
-    private let item = GameButton("Use", face: .item)
+    private let item = GameButton(bkText("Use"), face: .item)
     private let wheel = TVZone()
     private let pedal = TVZone()
     private let track = UIView()
     private let knob = GameButton("")
-    private let foot = GameButton("GO", face: .go)
+    private let foot = GameButton(bkText("GO"), face: .go)
     private let steerHint = UILabel()
     private let brakeHint = UILabel()
     private var travel: CGFloat = 46
@@ -605,7 +605,7 @@ final class PlayingOnTVView: UIView {
         super.init(frame: .zero)
         backgroundColor = PlayingOnTVView.night
         background.contentMode = .scaleAspectFill
-        heading.text = "Playing on TV"
+        heading.text = bkText("Playing on TV")
         heading.textColor = .white
         heading.textAlignment = .center
         heading.adjustsFontSizeToFitWidth = true
@@ -626,7 +626,7 @@ final class PlayingOnTVView: UIView {
             let action = button.arrow ?? "confirm"
             button.addAction(UIAction { [weak self] _ in self?.onInput?(["action": action]) }, for: .touchUpInside)
         }
-        item.accessibilityLabel = "Use item"
+        item.accessibilityLabel = bkText("Use item")
         item.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             self.send(self.drive.useItem())
@@ -645,12 +645,13 @@ final class PlayingOnTVView: UIView {
         wheel.addSubview(track)
         wheel.addSubview(knob)
         pedal.addSubview(foot)
-        steerHint.text = "Slide to steer"
-        brakeHint.text = "Pull down to brake or reverse"
+        steerHint.text = bkText("Slide to steer")
+        brakeHint.text = bkText("Pull down to brake or reverse")
         for label in [steerHint, brakeHint] {
             label.textColor = .white
             label.textAlignment = .center
             label.numberOfLines = 2
+            label.adjustsFontSizeToFitWidth = true
             label.shadowColor = PlayingOnTVView.ink
             label.shadowOffset = CGSize(width: 0, height: 2)
         }
@@ -669,9 +670,9 @@ final class PlayingOnTVView: UIView {
             self.send(frame)
         }
         wheel.isAccessibilityElement = true
-        wheel.accessibilityLabel = "Steer"
+        wheel.accessibilityLabel = bkText("Steer")
         wheel.accessibilityTraits = .adjustable
-        wheel.accessibilityHint = "Adjust to turn left or right. Double-tap to straighten."
+        wheel.accessibilityHint = bkText("Adjust to turn left or right. Double-tap to straighten.")
         wheel.adjust = { [weak self] amount in
             guard let self else { return }
             self.drive.frame.steer = amount == 0 ? 0 : max(-1, min(1, self.drive.frame.steer + CGFloat(amount) / 2))
@@ -680,16 +681,16 @@ final class PlayingOnTVView: UIView {
             self.send(input)
         }
         pedal.isAccessibilityElement = true
-        pedal.accessibilityLabel = "Accelerate"
+        pedal.accessibilityLabel = bkText("Accelerate")
         pedal.accessibilityTraits = .button
-        pedal.accessibilityHint = "Double-tap to start or stop accelerating."
+        pedal.accessibilityHint = bkText("Double-tap to start or stop accelerating.")
         pedal.adjust = { [weak self] _ in
             guard let self else { return }
             self.drive.frame.gas.toggle()
             self.drive.frame.brake = false
             self.send(self.drive.frame)
         }
-        pedal.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Brake or reverse") { [weak self] _ in
+        pedal.accessibilityCustomActions = [UIAccessibilityCustomAction(name: bkText("Brake or reverse")) { [weak self] _ in
             guard let self else { return false }
             self.drive.frame.brake.toggle()
             self.drive.frame.gas = false
@@ -720,7 +721,7 @@ final class PlayingOnTVView: UIView {
     var backLabel: String? { Self.backLabel(screen: screen, intro: controls?.intro == true) }
 
     private func updateBack() {
-        if let backLabel { pause.title = backLabel }
+        if let backLabel { pause.title = bkText(backLabel) }
         let hide = backLabel == nil
         if pause.isHidden != hide {
             pause.isHidden = hide
@@ -770,13 +771,13 @@ final class PlayingOnTVView: UIView {
         knob.center = CGPoint(x: track.center.x + state.steer * travel, y: track.center.y)
         foot.isHighlighted = state.gas || state.brake
         if (foot.face == .brake) != state.brake {
-            foot.title = state.brake ? "Brake" : "GO"
+            foot.title = state.brake ? bkText("Brake") : bkText("GO")
             foot.face = state.brake ? .brake : .go
         }
         if UIAccessibility.isVoiceOverRunning {
             let amount = Int(abs(state.steer) * 100)
-            wheel.accessibilityValue = amount == 0 ? "Straight" : "\(amount)% \(state.steer < 0 ? "left" : "right")"
-            pedal.accessibilityValue = state.brake ? "Braking" : state.gas ? "On" : "Off"
+            wheel.accessibilityValue = amount == 0 ? bkText("Straight") : bkText(state.steer < 0 ? "{amount}% left" : "{amount}% right", ["amount": String(amount)])
+            pedal.accessibilityValue = state.brake ? bkText("Braking") : state.gas ? bkText("On") : bkText("Off")
         }
     }
 

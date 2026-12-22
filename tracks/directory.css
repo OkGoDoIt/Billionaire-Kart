@@ -10,20 +10,26 @@
 }
 .vacation {
   position: relative; isolation: isolate; display: grid; align-items: center; height: clamp(172px,35cqw,395px);
-  background: linear-gradient(106deg,#004b8c88,transparent 67%), url("/assets/tracks/og/international-waters.jpg") center 51% / cover;
+  background: linear-gradient(106deg,#004b8c88,transparent 67%), var(--vacation-scene,url("/assets/tracks/og/international-waters.jpg")) center 51% / cover;
 }
 .vacation::before {
   content: ""; position: absolute; inset: 0; z-index: -1; opacity: .34;
   background: repeating-conic-gradient(from 9deg at 79% 70%, #fff8ad7d 0 9deg, transparent 9deg 18deg);
 }
 .vacation h1 {
-  justify-self: start; text-align: center; margin: 3% 0 0 6%; color: white; white-space: nowrap;
-  font-size: 7cqw; letter-spacing: .025em; line-height: .97; transform: rotate(-4deg) skewX(-8deg);
+  justify-self: left; text-align: center; margin: 3% 0 0 6%; color: white; white-space: nowrap;
+  --greeting: 7cqw; font-size: min(var(--greeting),var(--line-limit,100cqw));
+  letter-spacing: .025em; line-height: .97; transform: rotate(-4deg) skewX(-8deg);
   text-shadow: 0 .09em 0 var(--ink); -webkit-text-stroke: .12em var(--ink); paint-order: stroke fill;
 }
 .vacation h1 b {
-  display: block; font-size: 2.48em; font-weight: normal; letter-spacing: .01em; color: var(--gold);
+  --line-limit: 100cqw; font-size: min(calc(2.48 * var(--greeting)),var(--line-limit));
+  display: block; width: max-content; margin-inline: auto; font-weight: normal; letter-spacing: .01em; color: var(--gold);
   text-shadow: 0 .049em 0 #ff6028, 0 .078em 0 var(--ink); -webkit-text-stroke-width: .091em;
+}
+/* Leave space above these letters for tall vowel and tone marks. */
+.vacation h1:is(:lang(vi),:lang(th),:lang(hi),:lang(ar)) b {
+  margin-top: .25em; font-size: min(calc(2.05 * var(--greeting)),var(--line-limit));
 }
 .vacation-kart {
   position: absolute; bottom: 1%; right: 7%; width: 36%; height: 108%; object-fit: contain; object-position: bottom;
@@ -54,13 +60,14 @@
 }
 .stamp-copy {
   position: relative; min-height: 144px; display: flex; flex-direction: column; justify-content: center;
-  padding: 12px 34px 12px 15px; border-top: 5px solid var(--accent);
+  padding-block: 12px; padding-inline: 15px 34px; border-top: 5px solid var(--accent);
   background: linear-gradient(120deg, var(--paper) 73%, color-mix(in srgb, var(--paper), var(--accent) 45%));
 }
 .stamp-copy::after {
-  content: ""; position: absolute; right: 15px; top: 50%; transform: translateY(-50%) rotate(45deg);
+  content: ""; position: absolute; inset-inline-end: 15px; top: 50%; transform: translateY(-50%) rotate(45deg);
   width: 9px; height: 9px; border: solid var(--ink); border-width: 4px 4px 0 0;
 }
+[dir=rtl] .stamp-copy::after { transform: translateY(-50%) rotate(-135deg); }
 .tile h3 { font-size: clamp(21px,9cqw,28px); line-height: 1.03; }
 .tile p { margin-top: .22em; text-wrap: balance; font-size: clamp(16px,6.45cqw,19px); line-height: 1.18; }
 .tile:is(:hover,:focus-visible) { border-color: var(--gold); box-shadow: 0 6px 0 var(--ink), 0 0 17px #ffb8336e; }
@@ -91,7 +98,7 @@
 }
 @media (min-width: 1051px) {
   .vacation { height: 28cqw; }
-  .vacation h1 { font-size: 6.35cqw; margin: 2% 0 0 9%; }
+  .vacation h1 { --greeting: 6.35cqw; margin: 2% 0 0 9%; }
   .vacation-kart { right: 10%; }
   .vacation-coin { width: 8%; right: 7%; }
   .collection h2 { font-size: 36px; }
@@ -102,8 +109,8 @@
   .tile { grid-template-columns: 36% minmax(0,1fr); }
   .stamp-pic { aspect-ratio: auto; }
   .stamp-pic b { font-size: 19px; }
-  .stamp-copy { min-height: max(107px,31cqw); border-top: none; border-left: 4px solid var(--accent); padding: 9px 26px 9px 3.6cqw; }
-  .stamp-copy::after { right: 12px; width: 7px; height: 7px; }
+  .stamp-copy { min-height: max(107px,31cqw); border-top: none; border-inline-start: 4px solid var(--accent); padding-block: 9px; padding-inline: 3.6cqw 26px; }
+  .stamp-copy::after { inset-inline-end: 12px; width: 7px; height: 7px; }
   .tile h3 { font-size: clamp(19px,6.25cqw,28px); }
   .tile p { font-size: clamp(15px,4.9cqw,20px); }
 }
@@ -111,7 +118,7 @@
   .collection > div { grid-template-columns: minmax(0,1fr); }
   .expenses { grid-column: span 1; margin-top: 12px; }
   .vacation { height: 47cqw; }
-  .vacation h1 { font-size: 7.6cqw; margin-left: 5%; }
+  .vacation h1 { --greeting: 7.6cqw; margin-left: 5%; }
   .vacation-kart { width: 39%; right: 3%; }
   .vacation-coin { width: 9%; right: .5%; top: 21%; }
   .stamp-copy { min-height: clamp(107px,32cqw,146px); }

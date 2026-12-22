@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "लैप {lap}",
+  "less than 1 ms": "1 मिलीसेकंड से कम",
+  "{count} lap": "{count} लैप",
+  "{count} laps": "{count} लैप",
+  "{time} ms": "{time} मिलीसेकंड",
+  "{time} s": "{time} सेकंड"
+}

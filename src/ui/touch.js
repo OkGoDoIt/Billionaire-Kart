@@ -1,3 +1,4 @@
+import { t as translate } from '../i18n/index.js';
 import { HANDLING } from '../core/steering.js';
 /* Touch controls for phones and tablets, with nothing to aim at: by default
    the left half steers and the right half is the pedal.
@@ -280,7 +281,7 @@ export class TouchControls {
     t.brake = this.braking ? 1 : 0;
     t.throttle = this.braking ? 0 : (this.pedal || this.gasT > 0 || (this.autoGo && race && !race.frozen)) ? 1 : 0;
     if (this.braking) {
-      const label = k.fwd < -0.6 ? 'REVERSE' : 'BRAKE';
+      const label = translate(k.fwd < -0.6 ? 'REVERSE' : 'BRAKE');
       if ($.footLabel.textContent !== label) $.footLabel.textContent = label;
     }
     // item: a short press, so the race sees one clean use per tap

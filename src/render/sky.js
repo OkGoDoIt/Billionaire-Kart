@@ -112,9 +112,10 @@ const skyFrag = /* glsl */`
       float el = asin(clamp(h, -1.0, 1.0));
       float v = (el - uPanoBottom) / (uPanoTop - uPanoBottom);
       if (v > 0.0 && v < 1.0) {
-        // mirror-tile horizontally so the seam never shows: one copy spans half a turn
+        // Mirror landscapes at the seam. Lettered panoramas already tile
+        // seamlessly and must always read left to right in texture space.
         float u = fract(atan(d.x, d.z) / 6.28318530718 + uPanoRot);
-        u = u > 0.5 ? (1.0 - u) * 2.0 : u * 2.0;
+        u = uPanoOn > 1.5 ? fract(-u * uPanoOn) : (u > 0.5 ? (1.0 - u) * 2.0 : u * 2.0);
         vec4 p = texture2D(uPano, vec2(u, v));
         // an optional tint for the painted horizon's greens only (its blue mountains and its roofs keep their color)
         vec3 pt = mix(p.rgb, p.rgb * uPanoTint, clamp((p.g - max(p.r, p.b)) * 4.0, 0.0, 1.0));
@@ -151,7 +152,7 @@ export class Sky {
     (this.horizons ||= []).push(tex);   // freed with the sky, whichever horizon is showing then
     tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
-    this.uniforms.uPano.value = tex; this.uniforms.uPanoOn.value = 1; this.uniforms.uPanoTop.value = top * Math.PI / 180; this.uniforms.uPanoBottom.value = bottom * Math.PI / 180; this.uniforms.uPanoRot.value = rot;
+    this.uniforms.uPano.value = tex; this.uniforms.uPanoOn.value = tex.userData.panoramaRepeats || 1; this.uniforms.uPanoTop.value = top * Math.PI / 180; this.uniforms.uPanoBottom.value = bottom * Math.PI / 180; this.uniforms.uPanoRot.value = rot;
   }
   /** Show a baked sky over the whole dome in place of the gradient and the procedural clouds (see bakeSkyDome in cloudcard.js). */
   setDome(dome) {

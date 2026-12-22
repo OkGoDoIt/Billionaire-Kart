@@ -1,9 +1,11 @@
 /* The website's front page (home.html, styles/home.css): the films, the live numbers, and the right way in for this
    device. The words and pictures are already in the page (tools/gen-home.mjs), so it reads the same without this. */
+import { bridgeSigns } from '../i18n/bridge.js';
+import { t, locale } from '../i18n/index.js';
 import { shared } from './visits.js';
 import { device, installed, markInstalled } from '../platform/browser.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
-import { handleName } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 import { fmtTime } from '../core/util.js';
 import { aimToPlay, connectRaces, warm } from './warm.js';
 import '../render/fonts.js';
@@ -25,7 +27,11 @@ function requestMacDownload(e) {
 function waysIn() {
   connectRaces();
   const here = device(), mobile = here === 'ios' || here === 'android';
-  const action = link => (link.dataset.action || 'Download for') + ' ';
+  const action = (link, device) => {
+    if (link.dataset.action === 'Install on') return t('Install on {device}', { device });
+    if (link.dataset.action === 'Play on') return t('Play on {device}', { device });
+    return t('Download for {device}', { device });
+  };
   for (const box of $$('.ways')) {
     const menu = $('details.downloads', box.parentNode);
     if (!menu) continue;
@@ -36,7 +42,7 @@ function waysIn() {
         if (/iPhone|iPod/i.test(navigator.userAgent)) name = 'iPhone';
         else if (/iPad|Macintosh/i.test(navigator.userAgent) || navigator.platform === 'MacIntel') name = 'iPad';
       }
-      lead.replaceChildren(action(lead) + name, el('small', '', lead.dataset.sub));
+      lead.replaceChildren(action(lead, name), el('small', '', t(lead.dataset.sub)));
       lead.className = 'btn gold store';
       if (here === 'mac') {
         lead.hash = 'dmg';
@@ -48,7 +54,7 @@ function waysIn() {
     if (!others.length) menu.remove();
     else if (others.length === 1) {
       const [link] = others;
-      link.replaceChildren(action(link) + $('b', link).textContent);
+      link.replaceChildren(action(link, $('b', link).textContent));
       link.className = 'downloads';
       menu.replaceWith(link);
     } else {
@@ -108,6 +114,10 @@ function film(frame) {
     v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'auto' });
     v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
     for (const [src, type] of [[frame.dataset.av1, 'video/mp4; codecs="av01.0.08M.10"'], [frame.dataset.film, 'video/mp4']]) if (src) v.append(Object.assign(document.createElement('source'), { src, type }));
+    if (frame.dataset.film.startsWith('/films/')) {
+      const src = '/assets/site/' + frame.dataset.film.split('/').at(-1);
+      v.append(Object.assign(document.createElement('source'), { src, type: 'video/mp4' }));
+    }
     v.addEventListener('playing', () => { if (playing.has(frame)) frame.classList.add('on'); });
     frame.append(v);
   }
@@ -160,6 +170,21 @@ function films() {
    Power Mode) or break it off (a tab opened in the background), so it is asked again whenever that may have changed. */
 function heroFilm() {
   const hero = $('.hero-film'), pause = $('.hero-pause'), still = $('img', hero);
+  if (locale !== 'en') {
+    bridgeSigns();
+    const podium = $('.podium');
+    if (podium) {
+      const show = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        show.disconnect();
+        bridgeSigns(true);
+      }, { rootMargin: '700px' });
+      show.observe(podium);
+    }
+    const signs = el('span','cover bridge-signs');
+    signs.setAttribute('aria-hidden','true');
+    still.after(signs);
+  }
   let wanted = !calm && !thrifty, near = true, moving = null;
   const on = () => !!moving || (!!$('video', hero) && !$('video', hero).paused);
   const say = () => { const is = on(); pause.hidden = false; pause.setAttribute('aria-label', is ? 'Pause the film' : 'Play the film'); pause.classList.toggle('held', !is); };
@@ -178,7 +203,7 @@ function heroFilm() {
     if (tried || !/^Apple/.test(navigator.vendor)) return;
     tried = true;
     const img = new Image(); img.alt = ''; img.className = 'moving';
-    img.onload = () => { if (!wanted || on()) return; moving = img; still.after(img); say(); };
+    img.onload = () => { if (!wanted || on()) return; moving = img; ($('.bridge-signs', hero) || still).after(img); say(); };
     img.src = hero.dataset.small;
   }
   function rest() { moving?.remove(); if (moving) tried = false; moving = null; }
@@ -216,21 +241,26 @@ async function board() {
   const data = await ask('api/leaderboard?board=all&limit=5'), rows = (Array.isArray(data?.rows) ? data.rows : []).filter(r => Number.isFinite(r.valuation));
   const box = $('.rich');
   if (!rows.length) { box.classList.add('empty'); return; }
-  $('.rich-list', box).replaceChildren(...rows.map(r => el('li', '', el('b', '', String(r.rank)), el('span', '', handleName(r.handle), el('small', '', tierOf(r.valuation).name)), el('strong', '', fmtMoney(r.valuation)))));
+  $('.rich-list', box).replaceChildren(...rows.map(r => el('li', '', el('b', '', String(r.rank)), el('span', '', handleName(r.handle), el('small', '', t(tierOf(r.valuation).name))), el('strong', '', fmtMoney(r.valuation)))));
   box.classList.add('some');
+}
+// The highlight can come before or after its label. Insert known nodes
+// directly, never a string of HTML from a translation or a player.
+function highlight(message, values) {
+  return message.split(/(\{\w+\})/).map(part => Object.hasOwn(values, part) ? el('b', '', values[part]) : part);
 }
 async function numbers() {
   const s = await ask('api/stats');
   const facts = [[s.finishes, 'finish line crossed', 'finish lines crossed'], [s.laps, 'lap driven', 'laps driven'], [s.hits, 'rival hit', 'rivals hit']].filter(([v]) => v > 0);
   const box = $('.facts');
-  box.replaceChildren(...facts.map(([v, one, many]) => el('div', '', el('b', '', v.toLocaleString('en-US')), v === 1 ? one : many)));
+  box.replaceChildren(...facts.map(([v, one, many]) => el('div', '', el('b', '', v.toLocaleString(locale)), t(v === 1 ? one : many, { count: v }))));
   box.hidden = !facts.length;
   const name = (kind, id, tag) => (id ? document.getElementById(`${kind}-${id}`)?.querySelector(tag)?.textContent : null);
   const track = name('track', s.track, 'h4'), racer = name('racer', s.racer, 'h3'), likes = $('.likes');
-  if (track && racer) { likes.replaceChildren('Most raced track: ', el('b', '', track), '. Most raced mogul: ', el('b', '', racer), '.'); likes.hidden = false; }
+  if (track && racer) { likes.replaceChildren(...highlight(t('Most raced track: {track}. Most raced mogul: {racer}.'), { '{track}': track, '{racer}': racer })); likes.hidden = false; }
   for (const r of s.records || []) {
     const line = document.getElementById(`track-${r.track}`)?.querySelector('.record');
-    if (line && Number.isFinite(r.seconds)) { line.replaceChildren('Record ', el('b', '', fmtTime(r.seconds)), ` by ${handleName(r.handle)}`); line.hidden = false; }
+    if (line && Number.isFinite(r.seconds)) { line.replaceChildren(...highlight(t('Record {time} by {player}', { player: handleName(r.handle) }), { '{time}': fmtTime(r.seconds) })); line.hidden = false; }
   }
 }
 
@@ -242,11 +272,11 @@ for (const button of $$('.track-share')) {
   button.disabled = false;
   button.addEventListener('click', async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: 'Billionaire Kart — ' + $('h4', button.closest('.track')).textContent, url }); record('shared'); return; }
+      try { await navigator.share({ title: t('Billionaire Kart — {track}', { track: $('h4', button.closest('.track')).textContent }), url }); record('shared'); return; }
       catch (error) { if (error.name === 'AbortError') return record('cancelled'); }
     }
     try { await navigator.clipboard.writeText(url); }
-    catch { window.prompt('Copy this race link', url); return record('manual'); }
+    catch { window.prompt(t('Copy this race link'), url); return record('manual'); }
     record('copied');
     status.textContent = 'Copied!';
     clearTimeout(timer);

@@ -3,9 +3,11 @@ package com.okgodoit.billionairekart
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.LocaleManager
 import android.app.UiModeManager
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -27,6 +29,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.LocaleList
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
@@ -77,7 +80,9 @@ import androidx.webkit.WebViewStartUpResult
 import androidx.webkit.WebViewStartupException
 import org.json.JSONArray
 import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -140,6 +145,44 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** A link that started the app or arrived before a page could take it: the next page's BKShell.launchUrl (5.6).
         Cleared once a page that had it in its snapshot reaches app.ready. */
     private var launchUrl: String? = null
+    // A locale-scoped resource lookup for app-owned dialogs and share actions. The activity,
+    // shortcuts, notifications and BKShell.languages continue to use the real OS preferences.
+    private var gameStrings: Context = this
+    private lateinit var preferences: LocaleHints
+
+    private fun readPreferences(): LocaleHints {
+        fun LocaleList.values() = (0 until size()).map { get(it) }
+        val format = Locale.getDefault(Locale.Category.FORMAT)
+        val app = resources.configuration.locales.values() // includes per-app locales first
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // An app set to e.g. French can mask an explicit system measurement choice.
+            // Read both lists only on launch and on configuration changes, never on each save.
+            try {
+                val manager = getSystemService(LocaleManager::class.java)
+                if (manager != null) return localeHints(manager.applicationLocales.values() + app, manager.systemLocales.values(), format)
+            } catch (_: RuntimeException) { /* Some TV builds lack the system service. */ }
+        }
+        return localeHints(app, app, format)
+    }
+
+    private val installedLanguages by lazy {
+        val names = mutableListOf<String>()
+        resources.getXml(R.xml.bk_locales).use { xml ->
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType == XmlPullParser.START_TAG && xml.name == "locale") {
+                    xml.getAttributeValue("http://schemas.android.com/apk/res/android", "name")?.let(names::add)
+                }
+            }
+        }
+        names
+    }
+
+    private fun useGameLanguage(request: String?) {
+        gameStrings = Links.installedLanguage(request, installedLanguages)?.let { tag ->
+            createConfigurationContext(Configuration().apply { setLocale(Locale.forLanguageTag(tag)) })
+        } ?: this
+    }
+
     /** The current load has committed (onPageStarted) since the shell last started a load. */
     private var committed = false
     /** The web page's camera request, while the system asks the player for the camera (3.6.9). */
@@ -169,6 +212,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         val splash = installSplashScreen()
         splash.setKeepOnScreenCondition { keepSplash }
         super.onCreate(savedInstanceState)
+        preferences = readPreferences()
         cfg = ShellConfig.from(intent)
         // An interrupted permission dialog returns an empty result, distinct from an actual refusal.
         cameraAsk = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -193,6 +237,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         val major = pkg?.versionName?.substringBefore('.')?.toIntOrNull()
         Log.i(TAG, "WebView ${pkg?.packageName} ${pkg?.versionName}; gate ${cfg.minWebViewMajor}; form $form; live ${cfg.liveOrigin}")
         if (pkg == null || (major != null && major < cfg.minWebViewMajor)) {
+            if (intent.action == Intent.ACTION_VIEW && Links.isNewLaunch(savedInstanceState != null, intent.flags)) {
+                Links.translate(intent.dataString, cfg.liveOrigin)?.let { useGameLanguage(it.entryLanguage()) }
+            }
             showUpdateScreen(pkg?.packageName)
             keepSplash = false
             return
@@ -207,7 +254,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         haptics = Haptics(this, BuildConfig.DEBUG)
         pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
         pads.start()
-        share = Share(this, BuildConfig.DEBUG)
+        share = Share(this, BuildConfig.DEBUG) { gameStrings.getString(R.string.share_copy) }
         qr = QrPicker(this) { foreground && !destroyed }
         rooms = RoomKeeper(applicationContext)
         // Capture this before onStart cancels the room notices. A launcher restart after Android reclaimed
@@ -277,7 +324,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             override val metered get() = versions.metered
             override val origin get() = cfg.liveOrigin
             override fun event(name: String, data: JSONObject) { if (webView != null) bridge.event(name, data) }
-            override fun offer(line: String, yes: () -> Unit, no: () -> Unit) = showOffer(line, yes, no)
+            override fun offer(version: String, yes: () -> Unit, no: () -> Unit) =
+                showOffer(gameStrings.getString(R.string.app_new_line, version), yes, no)
             override fun open(link: String) { if (webView == null) launchUrl = link else deliverLink(Links.Link(link, "store")) }
             override fun post(fn: () -> Unit) { main.post { if (!destroyed) fn() } }
         })
@@ -556,7 +604,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("shellVersion", BuildConfig.VERSION_NAME)
         .put("shellBuild", BuildConfig.VERSION_CODE.toString())
         .put("caps", caps())
-        .put("units", chosenUnits() ?: JSONObject.NULL)
+        .put("units", preferences.units ?: JSONObject.NULL)
+        .put("region", preferences.region ?: JSONObject.NULL)
+        .put("regionOverride", preferences.regionOverride ?: JSONObject.NULL)
+        .put("languages", JSONArray(preferences.languages))
         .put("liveOrigin", cfg.liveOrigin)
         .put("player", oldPlayer ?: JSONObject.NULL)
         .put("bundledBuild", bundledBuild)
@@ -584,6 +635,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                         bridge.event("app.pause", JSONObject().put("reason", "inactive"))
                     }
                 }
+                // A warm link can be deferred until a race ends. Follow the page that actually started.
+                if (cmd == "app.ready") useGameLanguage(args.opt("language") as? String)
                 if (cmd == "app.ready" && shell.onMenu) edition.screen()
                 if (cmd == "app.ready" && launchUrl != null) {
                     Log.i(TAG, "link: launchUrl delivered")
@@ -822,6 +875,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         Log.i(TAG, "link: received (${link.source}, ${if (warm) "warm" else "cold"})")
         if (!warm || webView == null) {
             launchUrl = link.url
+            useGameLanguage(link.entryLanguage())
             return
         }
         deliverLink(link)
@@ -1244,6 +1298,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val next = readPreferences()
+        if (!::preferences.isInitialized || next != preferences) {
+            preferences = next
+            if (webView != null) refreshScriptSoon()
+        }
         immersive()
         refold()
     }
@@ -1315,9 +1374,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         val id = provider ?: WEBVIEW_PACKAGE
         val name = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(id, 0)).toString()
-        } catch (e: Exception) { getString(R.string.update_provider_fallback) }
+        } catch (e: Exception) { gameStrings.getString(R.string.update_provider_fallback) }
         val line = TextView(this).apply {
-            text = getString(R.string.update_line, name)
+            text = gameStrings.getString(R.string.update_line, name)
             setTextColor(0xCCFFFFFF.toInt())
             textSize = 17f
             gravity = Gravity.CENTER
@@ -1327,7 +1386,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             if (!openStoreListing(id)) {
                 // no store and no browser on this device: say where to update instead of a button that does nothing
                 button.visibility = View.GONE
-                line.text = getString(R.string.update_no_store, name)
+                line.text = gameStrings.getString(R.string.update_no_store, name)
             }
         }
     }
@@ -1365,12 +1424,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** One of the app's own screens over the night background: a heading, at most one line, and one button (returned). */
     private fun messageScreen(heading: Int, line: TextView?, label: Int, other: Pair<Int, () -> Unit>? = null, press: (View) -> Unit): View {
         val col = LinearLayout(this).apply {
+            layoutDirection = gameStrings.resources.configuration.layoutDirection
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(32f), dp(32f), dp(32f), dp(32f))
         }
         col.addView(TextView(this).apply {
-            setText(heading)
+            text = gameStrings.getText(heading)
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 28f
             typeface = Typeface.DEFAULT_BOLD
@@ -1379,7 +1439,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         })
         line?.let { col.addView(it) }
         fun button(label: Int, press: (View) -> Unit) = Button(this).apply {
-            setText(label)
+            text = gameStrings.getText(label)
             isAllCaps = false
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD

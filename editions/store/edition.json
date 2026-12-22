@@ -147,6 +147,9 @@
       ["'OUTSIDE CHECKOUT'", "'VISITORS'"],
       ["'27% EXIT TOLL'", "'BADGE DECLINED'"]
     ],
+    "src/i18n/thumbnails.js": [
+      ["'- LARRY & SERGEY'", "'- LORRY & SURGE'"]
+    ],
     "src/tracks/burning-circuit.js": [
       ["'THE ORGY DOME'", "'THE NAP DOME'"],
       ["'CONSENT IS SEXY'", "'NAPPING IS NETWORKING'"],
@@ -190,7 +193,8 @@
       ["'Share your Mac'", "'Share your computer'"],
       [" and Apple TV or AirPlay TV on the ", " and AirPlay TV on the "],
       ["On Apple TV, open ", "On the TV, open "],
-      ["' → ', bold('AirPlay and Apple Home'), ' and check AirPlay and Allow Access.'", "' and check ', bold('AirPlay'), ' and ', bold('Allow Access'), '.'"]
+      ["{settings} → {home} and check AirPlay and Allow Access.", "{settings} and check {airplay} and {access}."],
+      ["home: bold('AirPlay and Apple Home')", "airplay: bold('AirPlay'), access: bold('Allow Access')"]
     ],
     "src/ui/private.js": [
       ["(/iPad|Macintosh/.test(navigator.userAgent) ? 'iPad' : 'tablet')", "'tablet'"],
@@ -225,6 +229,8 @@
     "android", "google play", "playstation", "xbox", "nintendo", "mario"
   ],
   "allowed": [
+    {"file": "i18n/packs/id.json", "text": "ROMBAK TIM DESAIN", "why": "Indonesian for reorganize the design team"},
+    {"file": "i18n/packs/id.json", "text": "PESAN TIM HUKUM CUMA DIBACA", "why": "Indonesian for the legal team’s message was left on read"},
     {"file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress"}
   ]
 }

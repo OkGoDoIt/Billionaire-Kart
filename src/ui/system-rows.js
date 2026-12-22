@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 /* Rows of the Options screen that are about this computer, and show only where they can do something:
    - "Sound output": with more than one way out for the sound, and their names to choose from (src/audio/output.js);
    - "Details for support", inside an app that keeps a log (capability 'details'): what the game runs on and what happened
@@ -31,7 +32,8 @@ async function details(app) {
   if (!r.ok) throw new Error(r.error.code);
   const gl = app.gfx.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
   const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean).map(p => p.id);
-  const more = [`Graphics: ${gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}, ${app.gfx.qualityName}`, `Controllers: ${pads.join('; ') || 'none'}`];
+  const more = [t('Graphics: {renderer}, {quality}', { renderer: gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER), quality: t(app.gfx.qualityName) }),
+    t('Controllers: {names}', { names: pads.join('; ') || t('none') })];
   const [head, ...rest] = String(r.value.text || '').split('\n\n');
   return [[head, ...more].join('\n'), ...rest].join('\n\n');
 }

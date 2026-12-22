@@ -2,6 +2,8 @@
    tents, trailers, neon art, string lights, art cars, and dust devils.
    Each builder returns a THREE.Group on y = 0, facing +Z, made of a few merged
    meshes. Nothing here touches the DOM at import time. */
+import { t as translate } from '../i18n/index.js';
+import { translatedSign } from '../render/sign-text.js';
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT, isShared } from './build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -295,7 +297,8 @@ const LETTERS = {
 /** A giant lit-up word on a scaffold (letters from LETTERS). */
 export function neonWord(word = 'DUSTY', { h = 4.5, colors = [0xff4fa8, 0x46d6ff, 0xffd23c, 0x7dff6a, 0xff7a1e] } = {}) {
   const b = new ModelBuilder(), s = h / 3, adv = 2.7 * s, W = word.length * adv - 0.7 * s, x0 = -W / 2, lift = 2.2;
-  [...word].forEach((ch, i) => {
+  const localized = translate(word) !== word;
+  if (!localized) [...word].forEach((ch, i) => {
     for (const stroke of LETTERS[ch] || []) {
       const pts = stroke.map(([x, y]) => [x0 + i * adv + x * s, lift + y * s, 0]);
       if (pts.length === 2) strut(b, 'c' + (i % colors.length), pts[0], pts[1], 0.42 * s / 1.5, 0.42 * s / 1.5);
@@ -306,7 +309,21 @@ export function neonWord(word = 'DUSTY', { h = 4.5, colors = [0xff4fa8, 0x46d6ff
   for (const x of [-W / 2 - 0.4, -W / 6, W / 6, W / 2 + 0.4]) b.add('frame', box(0.3, lift + h + 0.4, 0.3, 0.05, 1), { p: [x, (lift + h + 0.4) / 2, -0.8] });
   for (const y of [lift - 0.2, lift + h + 0.3]) b.add('frame', box(W + 1.4, 0.25, 0.25, 0.05, 1), { p: [0, y, -0.8] });
   b.add('frame', box(W + 2, 0.4, 2.4, 0.1, 1), { p: [0, 0.2, -0.6] });
-  const mats = { frame: MAT.dark }; colors.forEach((c, i) => { mats['c' + i] = glow(c, 3.4); });
+  const mats = { frame: MAT.dark };
+  if (!localized) colors.forEach((c, i) => { mats['c' + i] = glow(c, 3.4); });
+  else {
+    // The tubes only spell DUSTY. Shape the entire translation in one pass so
+    // accents and joined scripts stay together, on the same two-sided scaffold.
+    const map = canvasTex(1024, 240, (g, w, height) => {
+      const ink = g.createLinearGradient(0, 0, w, 0);
+      colors.forEach((c, i) => ink.addColorStop(i / Math.max(1, colors.length - 1), '#' + c.toString(16).padStart(6, '0')));
+      translatedSign(g, word, w / 2, height / 2, w - 20, height - 8, 228, SANS, 1, ink, ink, 6);
+    }, { repeat: false, aniso: 4 });
+    const q = new Quads();
+    for (const side of [1, -1]) q.panel([0, lift + h / 2, side * 0.06], side > 0 ? 0 : Math.PI, W, h, [0, 0, 1, 1]);
+    b.add('neon', q.geometry());
+    mats.neon = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 2.4 });
+  }
   return b.build(mats);
 }
 
@@ -358,11 +375,12 @@ export function stringLights(points, { sag = 1.1, every = 1.6, colors = [0xffd28
 
 /* ---------- obstacle models ---------- */
 /** A roof placard for an art car: one word or two on a lit board, both faces. */
-function roofSign(text, bg, fg, w = 2.6, h = 0.9, y = 3.9) {
+function roofSign(source, bg, fg, w = 2.6, h = 0.9, y = 3.9) {
   const tex = canvasTex(512, 176, (g, cw, ch) => {
     g.fillStyle = bg; g.fillRect(0, 0, cw, ch); g.strokeStyle = fg; g.lineWidth = 10; g.strokeRect(8, 8, cw - 16, ch - 16);
     g.font = '108px "Luckiest Guy", "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
-    let s = 108; while (g.measureText(text).width > cw - 50 && s > 30) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
+    const text = translate(source);
+    let s = 108; while (g.measureText(text).width > cw - 50 && s > 4) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
     g.fillText(text, cw / 2, ch / 2 + 6);
   }, { repeat: false, aniso: 4 });
   const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.6 });
@@ -444,6 +462,8 @@ export const FONT = '"Luckiest Guy", "Arial Black", sans-serif', SANS = '"Arial 
 
 /** Fit text to a width in up to `lines` lines; draws centred at (cx, cy). */
 export function fitText(g, text, cx, cy, maxW, size, font, fill, { lines = 2, stroke = null, lw = 0, maxH = 1e9 } = {}) {
+  const localized = translatedSign(g, text, cx, cy, maxW, maxH, size, font, lines, fill, stroke, lw);
+  if (localized !== null) return localized;
   const words = text.split(' '); let ls = [text];
   g.font = `${size}px ${font}`;
   if (lines > 1 && g.measureText(text).width > maxW && words.length > 1) {

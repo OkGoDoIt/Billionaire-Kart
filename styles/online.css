@@ -59,7 +59,7 @@
 .ol-meme {
   border: var(--ring) solid var(--ink); border-radius: 1.14em; box-shadow: var(--lift);
   padding: .9em .4em .6em; height: 13.8em; display: flex; flex-direction: column; justify-content: space-between;
-  background: linear-gradient(#08112a99, transparent 42% 56%, #08112abd), var(--photo) center/cover, var(--surface);
+  background: linear-gradient(#08112a99, transparent 42% 56%, #08112abd), var(--photo-text,none) center/cover, var(--photo) center/cover, var(--surface);
 }
 .ol-meme h3 { font-size: 1.43em; line-height: 1.04; text-shadow: 0 .09em var(--ink); text-wrap: balance; }
 .ol-meme h3:last-child { color: var(--gold); }

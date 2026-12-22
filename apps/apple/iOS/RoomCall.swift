@@ -83,9 +83,9 @@ import UIKit
 
     static func line(members: Int, phase: String, displayOnly: Bool = false) -> String {
         switch phase {
-        case "track": return "The race is starting"
-        case "racing": return "The race is on"
-        default: return members > (displayOnly ? 0 : 1) ? "Ready to race" : "Waiting for friends"
+        case "track": return bkText("The race is starting")
+        case "racing": return bkText("The race is on")
+        default: return members > (displayOnly ? 0 : 1) ? bkText("Ready to race") : bkText("Waiting for friends")
         }
     }
 
@@ -109,7 +109,7 @@ import UIKit
         if news.again != true { (next.members, state.members) = (news.members, news.members) }
         switch RoomUpdate.meaning(news, of: w) {
         case .joined(let name):
-            state.line = "\(name ?? "A friend") joined"
+            state.line = name.map { bkText("{name} joined", ["name": $0]) } ?? bkText("A friend joined")
             update(a, state, alert: state.line)
         case .starting:
             state.line = RoomCall.line(members: news.members, phase: "track")

@@ -1,0 +1,9 @@
+{
+  "Add key": "Добавить клавишу",
+  "Add key for {action}": "Добавить клавишу для действия «{action}»",
+  "Change {action}, alternate key {key}": "{action}, заменить дополнительную клавишу {key}",
+  "Change {action}, primary key {key}": "{action}, заменить основную клавишу {key}",
+  "Press a key to add it.": "Нажмите клавишу, которую хотите добавить.",
+  "Press a new key to replace {key}": "Нажмите новую клавишу вместо {key}",
+  "or": "или"
+}

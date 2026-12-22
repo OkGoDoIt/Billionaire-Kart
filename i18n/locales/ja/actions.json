@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "コントローラーのボタン配置",
+  "Enter": "Enter",
+  "Loading the track…": "コースを読み込み中…",
+  "Low controller batteries for players {players}.": "プレイヤー{players}のコントローラーの電池残量が少なくなっています。",
+  "Player {number}’s controller battery is low.": "プレイヤー{number}のコントローラーの電池残量が少なくなっています。",
+  "Race with {name}": "{name}と対戦",
+  "Space": "スペース",
+  "Watch {name}": "{name}のレースを観戦",
+  "left trigger": "左トリガー",
+  "right trigger": "右トリガー",
+  "{count} player": "{count}人",
+  "{count} players": "{count}人",
+  "{track} leaderboard": "{track}のランキング"
+}

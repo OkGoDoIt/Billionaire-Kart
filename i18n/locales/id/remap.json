@@ -1,0 +1,9 @@
+{
+  "Add key": "Tambah tombol",
+  "Add key for {action}": "Tambah tombol untuk {action}",
+  "Change {action}, alternate key {key}": "{action}, ganti tombol alternatif {key}",
+  "Change {action}, primary key {key}": "{action}, ganti tombol utama {key}",
+  "Press a key to add it.": "Tekan tombol yang ingin kamu tambahkan.",
+  "Press a new key to replace {key}": "Tekan tombol baru untuk menggantikan {key}",
+  "or": "atau"
+}

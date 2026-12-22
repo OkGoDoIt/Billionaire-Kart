@@ -1,4 +1,6 @@
 // Each gag resets on reload. No account, order, or badge data leaves the page.
+import '../src/site/public.js';
+
 const district = document.querySelector('.district');
 if (district) {
   district.querySelector('.gag').addEventListener('click', () => {

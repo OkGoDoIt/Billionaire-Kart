@@ -14,6 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { appId, token } from './connect.mjs';
 import { checkArchive } from './check-archive.mjs';
+import { testNotes, addNotes } from './testflight-notes.mjs';
 import { readList } from '../../../tools/keep-versions.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,6 +51,7 @@ const project = git('show', `${commit}:apps/apple/project.yml`);
 const marketing = project.match(/^\s*MARKETING_VERSION:\s*["']?(\d+(?:\.\d+){0,2})["']?\s*$/m)?.[1];
 if (!marketing) throw new Error('Cannot read the app version from project.yml');
 const version = `${marketing}-${number}`;
+const localized = !words && testNotes(ROOT, number);
 const registry = 'apps/store-versions.json';
 const matches = e => e.store === 'testflight' && e.version === version;
 const local = () => readList(readFileSync(join(ROOT, registry), 'utf8')).find(matches);
@@ -107,10 +109,7 @@ try {
     const since = before.length ? git('rev-list', '--first-parent', '-80', commit).split('\n').find(c => +git('rev-list', '--count', c) <= Math.max(...before)) : null;
     const merged = git('log', '--first-parent', '--merges', '--format=%b', since ? `${since}..${commit}` : '-12', ...(since ? [] : [commit])).split('\n').filter(Boolean);
     const whatsNew = (words || merged.map(t => `• ${t}`).join('\n') || 'Small fixes.').slice(0, 3900);
-    const have = (await apple('GET', `/builds/${build.id}/betaBuildLocalizations`)).data.find(l => l.attributes.locale === 'en-US');
-    if (there.includes(app) && have?.attributes.whatsNew && !words) continue;
-    await (have ? apple('PATCH', `/betaBuildLocalizations/${have.id}`, { type: 'betaBuildLocalizations', id: have.id, attributes: { whatsNew } })
-      : apple('POST', '/betaBuildLocalizations', { type: 'betaBuildLocalizations', attributes: { locale: 'en-US', whatsNew }, relationships: { build: { data: { type: 'builds', id: build.id } } } }));
+    await addNotes(apple, build.id, localized || { 'en-US': whatsNew }, !!words);
     say(`${app}: build ${number} is on TestFlight`);
   }
 } catch (e) {

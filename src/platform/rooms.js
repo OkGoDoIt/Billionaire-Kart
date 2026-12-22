@@ -4,6 +4,7 @@
 import { shell, has, notify, request, on } from './bridge.js';
 import P from './platform.js';
 import { privateRoomName } from '../game/local-names.js';
+import { t } from '../i18n/index.js';
 
 /* ---------- what the app is told ---------- */
 const PHASE = { lobby: 'lobby', track: 'track', race: 'racing', results: 'results' };
@@ -23,8 +24,8 @@ function roomState(online, room, url) {
 }
 /** A room's name is friendly context, independent of who controls a race. */
 export function roomTitle(online, room) {
-  if (room.public) return 'Public race';
-  return (room.unified && privateRoomName(online, room)) || 'Room ' + room.code;
+  if (room.public) return t('Public race');
+  return (room.unified && privateRoomName(online, room)) || t('Room {code}', { code: room.code });
 }
 const onChange = new Set();
 /** Run fn at every change of the room, and when the player leaves it. */
@@ -44,8 +45,9 @@ const clean = list => (Array.isArray(list) ? list : []).filter(i => i && typeof 
 let ways = has('invite') ? clean(shell?.invites) : [];
 const onWays = new Set();
 if (has('invite')) on('invites.changed', d => { ways = clean(d.invites); for (const fn of [...onWays]) fn(); });
-/** [{ kind, label }]: one button each, beside Share link. */
-export const invites = () => ways;
+/** Translate the labels when drawing, including offers received before the language loaded.
+    Keep provider kinds unchanged for the native bridge. */
+export const invites = () => ways.map(({ kind, label }) => ({ kind, label: t(label) }));
 /** Run fn when the list changes. Returns what stops it. */
 export function onInvites(fn) { onWays.add(fn); return () => onWays.delete(fn); }
 /** Open one, at the button that was pressed. 'sent', 'cancelled', 'menu' (the system's own screen was shown, and nobody can know

@@ -1,0 +1,19 @@
+{
+  "Configure {device}": "ตั้งค่า {device}",
+  "Controller for {screen}": "จอยเกมสำหรับ {screen}",
+  "Gamepad {number}": "จอยเกม {number}",
+  "On {screen}": "บน {screen}",
+  "Player {number}’s name": "ชื่อผู้เล่น {number}",
+  "Press {button}": "กด {button}",
+  "Scan to drive on {screen}.": "สแกนเพื่อขับบน {screen}",
+  "Steer here. Watch your kart on {screen}.": "บังคับที่นี่ ดูรถของคุณบน {screen}",
+  "on {screen}": "บน {screen}",
+  "{count} of 4": "{count} จาก 4",
+  "{count} of {total} picked": "เลือกแล้ว {count} จาก {total} คน",
+  "{count} racers on {count} phones": "นักแข่ง {count} คนบนมือถือ {count} เครื่อง",
+  "{count} racers on {count} screens": "นักแข่ง {count} คนบน {count} จอ",
+  "{name}’s {device}": "{device} ของ {name}",
+  "{player} picks": "{player} เป็นคนเลือก",
+  "{player}, pick a track!": "{player} เลือกสนามเลย!",
+  "{screen} (this screen)": "{screen} (จอนี้)"
+}

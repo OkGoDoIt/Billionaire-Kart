@@ -492,7 +492,14 @@ try {
     await resize({ width: 390, height: 844 }); await page.waitForTimeout(800);
     const flow = "BK.app.flow = { mode: 'vs', privatePlay: true, players: 1, devices: ['any'], racers: ['zuck'], cc: 100, level: 'normal' };";
     for (const [name, open] of [['main', "BK.app.menus.reset('main')"], ['privateRoom', "BK.app.menus.open('privateRoom')"], ['racers', "BK.app.menus.open('racers', { player: 0 })"], ['setup', "BK.app.menus.open('setup')"], ['cups', "BK.app.menus.open('cups')"], ['tracks', "BK.app.menus.open('tracks')"], ['options', "BK.app.menus.open('options')"], ['howto', "BK.app.menus.open('howto')"], ['items', "BK.app.menus.open('items')"], ['records', "BK.app.menus.open('records')"]]) {
-      await page.evaluate(`${flow} BK.app.menus.reset('main'); ${open}`); await page.waitForTimeout(600);
+      await page.evaluate(`${flow} BK.app.menus.reset('main'); ${open}`);
+      // Remounting the current menu skips the wipe, but its fade and staggered logo still play.
+      await page.waitForFunction(expected => {
+        const menu = BK.app.menus.screen;
+        return menu?.spec.name === expected && !BK.app.wipe.active &&
+          !menu.el.getAnimations({ subtree: true }).some(a => a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime));
+      }, name);
+      await page.evaluate(() => document.fonts.ready.then(() => true));
       const bad = await page.evaluate(() => { const e = document.querySelector('.menu-screen'), w = innerWidth; if (!e) return 'no screen'; const wide = [...e.querySelectorAll('*')].filter(n => n.offsetParent && (n.getBoundingClientRect().right > w + 2 || n.getBoundingClientRect().left < -2)).length; return (/\[object |undefined|NaN/.test(e.textContent) ? 'unrendered value in the text; ' : '') + (wide ? `${wide} elements reach past the sides; ` : '') + (e.scrollWidth > e.clientWidth + 2 ? 'scrolls sideways' : ''); });
       if (bad) fails.push(`upright phone, screen "${name}": ${bad}`);
       const split = await brokenWords(); if (split.length) fails.push(`upright phone, screen "${name}": words broken across lines: ${split.join(', ')}`);
@@ -536,6 +543,7 @@ try {
     expectPad('RT', 'RT — Drift & hop', 'Drift & hop');
     if (document.querySelector('.pad-row.hit .pad-label').textContent === 'Accelerate') throw new Error('Reassigned pedal still shows gas');
   });
+  await page.waitForFunction(() => !BK.app.wipe.active);
   await shot('40-controller-trigger');
 } catch (e) { fails.push('aborted: ' + e.message); await shot('99-failure').catch(() => {}); }
 await browser.close(); server.close();

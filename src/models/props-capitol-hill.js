@@ -5,6 +5,7 @@
    tape. Each builder returns a THREE.Group on y = 0, facing +Z. Textures and
    canvases are only created inside the functions, so this module imports
    cleanly in Node. */
+import { t as translate } from '../i18n/index.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, lathe, tube, plastic, paint, glow, isShared, MAT } from './build.js';
@@ -496,6 +497,10 @@ function signAtlas() {
       g.fillStyle = bg[k]; g.fillRect(x, y, 512, 256);
       g.strokeStyle = ink[k]; g.lineWidth = 10; g.strokeRect(x + 14, y + 14, 484, 228);
       g.fillStyle = ink[k]; g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (translate(SIGNS[k]) !== SIGNS[k]) {
+        textFit(g, SIGNS[k], x + 256, y + 128, 460, 204, 92, '"Luckiest Guy", "Arial Black", sans-serif', { lines: 2, fill: ink[k] });
+        continue;
+      }
       const words = SIGNS[k].split(' '), lines = words.length > 2 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : words.length === 2 && SIGNS[k].length > 11 ? words : [SIGNS[k]];
       g.font = `${lines.length > 1 ? 84 : 92}px "Luckiest Guy", "Arial Black", sans-serif`;
       lines.forEach((ln, i) => g.fillText(ln, x + 256, y + 128 + (i - (lines.length - 1) / 2) * 92 + 6, 460));
@@ -592,11 +597,11 @@ export function redTape() {
 
 /** A double-sided label (two panels back to back so neither reads mirrored), facing ±Z. Materials cached by text. */
 const labelCache = new Map();
-function labelBoard(text, w, h, p, { bg = '#ffd23c', fg = '#12142b' } = {}) {
-  const key = text + bg + fg;
+function labelBoard(source, w, h, p, { bg = '#ffd23c', fg = '#12142b' } = {}) {
+  const text = translate(source), key = text + bg + fg;
   if (!labelCache.has(key)) labelCache.set(key, new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(512, Math.round(512 * h / w), (g, W, H) => {
     g.fillStyle = bg; g.fillRect(0, 0, W, H); let s = 96; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`;
-    while (g.measureText(text).width > W - 30 && s > 16) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
+    while (g.measureText(text).width > W - 30 && s > 4) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(text, W / 2, H / 2 + 4);
   }, { repeat: false }) }));
   const m = labelCache.get(key), grp = new THREE.Group();
@@ -1032,7 +1037,23 @@ export function ballroomRoofLetters() {
   for (const x of [2.3, 13.0]) b.add('gold', cyl(0.09, 0.09, 0.95, 6), { p: [x, BASE + 9.15, z] });
   b.add('gold', box(11.5, 0.17, 0.17, 0.04, 1), { p: [7.65, railY, z] });                       // the rail
   const word = 'BALLROOM', pitch = 1.42, cx0 = 2.67;
-  [...word].forEach((ch, i) => {
+  if (translate(word) !== word) {
+    // A single shaped inscription keeps Arabic joining and combining marks.
+    // Let its right end sag over the same rail as the falling English blocks.
+    const map = canvasTex(1024, 192, (g, w, h) => {
+      textFit(g, word, w / 2, h / 2, w - 14, h - 6, 182, '"Arial Black", Arial, sans-serif', { fill: '#ffe083', stroke: '#b88523', lw: 8 });
+    }, { repeat: false, aniso: 4 });
+    const geo = new THREE.PlaneGeometry(11.4, 2.14, 24), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const sag = Math.max(0, (p.getX(i) - 1.7) / 4) ** 2;
+      p.setY(i, p.getY(i) - 1.05 * sag);
+      p.setZ(i, 0.45 * sag);
+    }
+    geo.computeVertexNormals();
+    const sign = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, roughness: 0.3, metalness: 0.45 }));
+    sign.position.set(7.65, y0 + 0.92, z + 0.12);
+    grp.add(sign);
+  } else [...word].forEach((ch, i) => {
     const cx = cx0 + i * pitch;
     if (i <= 4) stampLetter(b, LETTER_GRIDS[ch], u, cx, y0, z, [0, 0, 0], [0, 0, 0]);           // B A L L R: still proud
     else if (i === 5) stampLetter(b, LETTER_GRIDS[ch], u, cx, y0, z, [0.12, -0.3, 0], [0, 0, -0.42]);   // first O: slumped

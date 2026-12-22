@@ -16,29 +16,44 @@ public static class InviteApi
     const int MissesAllowed = 60;
     static readonly TallyLimit Misses = new();
 
-    public static void Map(WebApplication app) => app.MapGet("/r/{key}", Page);
+    public static void Map(WebApplication app)
+    {
+        var root = app.Configuration["Kart:SiteRoot"] is { Length: > 0 } dir ? dir : app.Configuration["Kart:StaticRoot"];
+        var art = string.IsNullOrWhiteSpace(root) ? null : Path.Combine(Path.GetFullPath(root, app.Environment.ContentRootPath), "assets", "site");
+        app.MapGet("/r/{key}", (string key, HttpContext ctx, RoomManager rooms, ILogger<RoomManager> log) =>
+            Page(key, ctx, rooms, log, art));
+    }
 
-    /// <summary>The picture of every other link to the site.</summary>
-    const string PlainPicture = "/assets/site/og.jpg";
+    // The tag comes from a supported embedded catalog, never directly from
+    // the query or headers. A site-only update or rollback can change the files.
+    static string PlainPicture(LinkLanguage language, string? art)
+    {
+        var file = $"og.{language.Tag}.jpg";
+        return language.Tag != "en" && art != null && File.Exists(Path.Combine(art, file))
+            ? "/assets/site/" + file : "/assets/site/og.jpg";
+    }
 
     sealed record Invite(bool Public, string? Name = null, string? Racer = null);
 
-    static async Task<IResult> Page(string key, HttpContext ctx, RoomManager rooms, ILogger<RoomManager> log)
+    static async Task<IResult> Page(string key, HttpContext ctx, RoomManager rooms, ILogger<RoomManager> log, string? art)
     {
         bool picture = key.EndsWith(".jpg", StringComparison.Ordinal);
-        if (RoomHandoff.NormalizeCode(picture ? key[..^4] : key) is not { } code) return picture ? Results.NotFound() : Results.Redirect("/");
+        if (RoomHandoff.NormalizeCode(picture ? key[..^4] : key) is not { } code)
+            return picture ? Results.NotFound() : Results.Redirect(LinkLanguage.ForwardChoice(ctx.Request, "/"));
         var invite = await FindAsync(rooms, code, RoomHandoff.Network(ctx.Connection.RemoteIpAddress));
+        var language = LinkLanguage.For(ctx.Request);
+        ctx.Response.Headers.Vary = "Accept-Language";
         if (picture)
         {
             if (invite?.Name == null) return Results.NotFound();
-            if (await InviteCard.JpegAsync(code, invite.Name, invite.Racer, log) is not { } jpeg) return Results.Redirect(PlainPicture);
+            if (await InviteCard.JpegAsync(code, invite.Name, invite.Racer, language, log) is not { } jpeg) return Results.Redirect(PlainPicture(language, art));
             ctx.Response.Headers.CacheControl = "public, max-age=86400";   // its address changes with what it shows
             return Results.File(jpeg, "image/jpeg");
         }
 
         bool previewer = LinkPage.IsPreviewer(ctx.Request);
         // drawn before its address is given out, so that a page never names a picture that is not there
-        bool drawn = invite?.Name != null && previewer && await InviteCard.JpegAsync(code, invite.Name, invite.Racer, log) != null;
+        bool drawn = invite?.Name != null && previewer && await InviteCard.JpegAsync(code, invite.Name, invite.Racer, language, log) != null;
 
         var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
         var sent = LinkPage.SentCode(ctx.Request);
@@ -49,17 +64,18 @@ public static class InviteApi
         ctx.Response.Headers.CacheControl = "no-cache";
         return Results.Content(new LinkPage
         {
+            Language = language.Tag,
             Title = invite switch
             {
-                null => "That room has closed",
-                { Public: true } => "Join a public race in Billionaire Kart",
-                { Name: null } => "Race with friends in Billionaire Kart",
-                _ => $"{invite.Name} wants to race you",
+                null => language.Text("That room has closed"),
+                { Public: true } => language.Text("Join a public race in Billionaire Kart"),
+                { Name: null } => language.Text("Race with friends in Billionaire Kart"),
+                _ => language.Text("{name} wants to race you", "name", invite.Name),
             },
-            Description = invite == null ? "Open one of your own in Billionaire Kart." : invite.Public ? $"Race in room {code}. Anyone can join." : $"Join room {code} in Billionaire Kart.",
-            Image = origin + (drawn ? $"/r/{code}.jpg?v={InviteCard.Version(code, invite!.Name!, invite.Racer)}" : PlainPicture),
-            Game = $"/play?room={code}{hint}{(sent != null ? "&i=" + sent : "")}",
-            Button = invite != null ? "Join the race" : "Play now",
+            Description = invite == null ? language.Text("Open one of your own in Billionaire Kart.") : invite.Public ? language.Text("Race in room {code}. Anyone can join.", "code", code) : language.Text("Join room {code} in Billionaire Kart.", "code", code),
+            Image = origin + (drawn ? $"/r/{code}.jpg?v={InviteCard.Version(code, invite!.Name!, invite.Racer, language)}&hl={language.Tag}" : PlainPicture(language, art)),
+            Game = LinkLanguage.ForwardChoice(ctx.Request, $"/play?room={code}{hint}{(sent != null ? "&i=" + sent : "")}"),
+            Button = invite != null ? language.Text("Join the race") : language.Text("Play now"),
             Redirect = !previewer,
         }.Html(), "text/html; charset=utf-8");
     }

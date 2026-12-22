@@ -74,6 +74,9 @@ targets:
       - name: Install iOS settings
         script: 'bash "$SRCROOT/scripts/install-settings.sh"'
         basedOnDependencyAnalysis: false
+      - name: Install iOS languages
+        script: 'bash "$SRCROOT/scripts/install-locales.sh" ios'
+        basedOnDependencyAnalysis: false
       - &localNetworking
         name: Debug local networking
         # Debug builds talk to the local game server (http://localhost:5210); Release never carries this key.
@@ -108,9 +111,14 @@ targets:
       - path: Shared/WaysIn.swift
       - path: Shared/Intents.swift
       - path: Shared/TrackChoice.swift
+    postBuildScripts:
+      - name: Install widget languages
+        script: 'bash "$SRCROOT/scripts/install-locales.sh" widgets'
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_NAME: BillionaireKartWidgets
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: com.okgodoit.billionairekart.widgets
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_FILE: Widgets/Info.plist
@@ -132,7 +140,11 @@ targets:
         excludes: [AudioWatch.swift, ExternalDisplay.swift, Haptics.swift, Pads.swift]   # WebKit itself rumbles a controller on a Mac, and a Mac mixes every app's sound
       - *game
     preBuildScripts: *assemble
-    postBuildScripts: [*localNetworking]
+    postBuildScripts:
+      - *localNetworking
+      - name: Install Mac languages
+        script: 'bash "$SRCROOT/scripts/install-locales.sh" mac'
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_NAME: Billionaire Kart

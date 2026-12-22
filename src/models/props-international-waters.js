@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, capsule, plastic, glow, paint, MAT } from './build.js';
-import { Sheet, canvasTex, fitText, loadTexture, whenFontsArrive } from '../render/textures.js';
+import { Sheet, canvasTex, fitText, loadTexture, sponsorKey, whenFontsArrive } from '../render/textures.js';
 import { joinSolids, matte } from '../render/solids.js';
 
 const FONT = '"Luckiest Guy", "Arial Black", sans-serif';
@@ -198,11 +198,12 @@ export function adBoard(n) {
   b.add('pontoon', box(13, 1.1, 4.2, 0.25, 2), { p: [0, -0.4, 0] });
   for (const sx of [1, -1]) b.add('post', box(0.35, 4.6, 0.35, 0.1, 1), { p: [sx * 4.2, 1.8, -0.2] });
   grp.add(b.build({ pontoon: plastic(0x37424e, 0.7, 0.3), post: MAT.steel }));
+  const key = sponsorKey('international-waters', n);
   const tex = canvasTex(1024, 512, (g, W, H) => {
     g.fillStyle = '#12293a'; g.fillRect(0, 0, W, H);
-    fitText(g, 'OFFSHORE MEDIA', W / 2, H / 2, W - 80, H * 0.4, 110, FONT, { fill: '#9fd4e8' });
+    fitText(g, key || 'OFFSHORE MEDIA', W / 2, H / 2, W - 80, H * 0.8, key ? 160 : 110, FONT, { fill: '#9fd4e8', lines: 2 });
   }, { repeat: false, aniso: 8 });
-  if (typeof Image !== 'undefined') {
+  if (!key && typeof Image !== 'undefined') {
     const img = new Image();
     img.onload = () => { const c = tex.image, g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height); tex.needsUpdate = true; };
     img.src = `assets/ads/international-waters/ad-${n}.webp`;

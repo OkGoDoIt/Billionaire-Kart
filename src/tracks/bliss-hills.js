@@ -2,6 +2,8 @@
    famous default wallpaper as a real place: a roller-coaster of green hills,
    three air-time crests on the way down, a banked bowl, and a meadow you can
    cut with a boost. */
+import { t as translate } from '../i18n/index.js';
+import { paintLabel } from '../render/sign-text.js';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { fbm, smoothstep, clamp } from '../core/util.js';
 
@@ -538,7 +540,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
     const tb = Math.round(h * 0.16);
     g.fillStyle = '#ece9d8'; g.fillRect(0, 0, w, h);
     const bar = g.createLinearGradient(0, 0, 0, tb); bar.addColorStop(0, '#3a8cff'); bar.addColorStop(0.5, '#0a5ee8'); bar.addColorStop(1, '#0a4fd6'); g.fillStyle = bar; g.fillRect(0, 0, w, tb);
-    g.fillStyle = '#ffffff'; g.font = `bold ${Math.round(tb * 0.6)}px ${XP}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(title, tb * 0.4, tb * 0.52);
+    g.fillStyle = '#ffffff'; g.font = `bold ${Math.round(tb * 0.6)}px ${XP}`; g.textAlign = 'left'; g.textBaseline = 'middle'; paintLabel(g, title, tb * 0.4, tb * 0.52, w - tb * 1.5);
     g.fillStyle = '#e5352b'; g.fillRect(w - tb * 0.95, tb * 0.12, tb * 0.8, tb * 0.76); g.strokeStyle = '#ffffff'; g.lineWidth = tb * 0.1; g.beginPath(); g.moveTo(w - tb * 0.75, tb * 0.3); g.lineTo(w - tb * 0.35, tb * 0.7); g.moveTo(w - tb * 0.35, tb * 0.3); g.lineTo(w - tb * 0.75, tb * 0.7); g.stroke();
     g.strokeStyle = '#0a4fd6'; g.lineWidth = Math.max(6, h * 0.02); g.strokeRect(0, 0, w, h);
     body(g, 0, tb, w, h - tb);
@@ -567,7 +569,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
       gloss(0, 220, '#b3f983', '#328522', '#104813'); g.restore();
       fitText(g, 'start', 108, 49, 168, 78, XP, '#ffffff', { lines: 1 });
       gloss(505, 263, '#8cedff', '#167cb9', '#0b4e83');
-      fitText(g, `LAP ${lap}/${view.race.laps}`, 634, 49, 236, 62, XP, '#ffffff', { lines: 1 });
+      fitText(g, translate('LAP {lap}/{total}', { lap, total: view.race.laps }), 634, 49, 236, 62, XP, '#ffffff', { lines: 1 });
     });
     const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
     group.add(B.panels(W, H, mat, [1, -1].map(side => [...local(p, 0, 0.1 * side, y), p.yaw + (side < 0 ? Math.PI : 0)])));
@@ -634,7 +636,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
       g.fillStyle = '#0a5fd6'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
       g.font = `200px ${XP}`; g.fillText(':(', 60, 210);
-      const t = (s, y, size) => { g.font = `bold ${size}px ${XP}`; let k = size; while (g.measureText(s).width > w - 120 && k > 12) { k -= 2; g.font = `bold ${k}px ${XP}`; } g.fillText(s, 60, y); };
+      const t = (s, y, size) => { g.font = `bold ${size}px ${XP}`; paintLabel(g, s, 60, y, w - 120); };
       t('YOUR KART RAN INTO A PROBLEM', 300, 64); t('AND NEEDS TO RESTART.', 370, 64);
       t('0% COMPLETE', 450, 46);
       t('STOP CODE: SKILL_ISSUE', 520, 40);
@@ -849,11 +851,11 @@ function giantZune({ THREE, track, sc, bake, anim }) {
     glow.addColorStop(0, 'rgba(242,106,33,0.22)'); glow.addColorStop(1, 'rgba(242,106,33,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
     g.strokeStyle = '#b8b8b8'; g.lineWidth = 4; g.strokeRect(W - 80, 22, 50, 24); g.fillStyle = '#b8b8b8'; g.fillRect(W - 30, 29, 6, 10);
     g.fillStyle = '#e5352b'; g.fillRect(W - 76, 26, 9, 16);   // one bar of battery left
-    g.fillStyle = '#8c8c8c'; g.font = `76px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText('social', 22, 112);
+    g.fillStyle = '#8c8c8c'; g.font = `76px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; paintLabel(g, 'social', 22, 112, W - 44);
     S.fitText(g, '0', W / 2, 232, W * 0.9, 230, S.SANS, '#f26a21', { lines: 1 });
     S.fitText(g, 'ZUNES', W / 2, 376, W * 0.9, 112, S.SANS, '#ffffff', { lines: 1 });
     S.fitText(g, 'NEARBY', W / 2, 468, W * 0.9, 112, S.SANS, '#ffffff', { lines: 1 });
-    g.fillStyle = '#f26a21'; g.font = `bold 34px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText('SEARCHING', BAR[0], 550);
+    g.fillStyle = '#f26a21'; g.font = `bold 34px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; paintLabel(g, 'SEARCHING', BAR[0], 550, BAR[2] - BAR[0]);
     g.fillStyle = '#2b2b30'; g.fillRect(BAR[0], BAR[1], BAR[2] - BAR[0], BAR[3] - BAR[1]);
   };
   draw();

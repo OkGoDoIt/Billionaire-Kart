@@ -38,6 +38,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, relative, dirname, basename, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableGuides, withDownloads, withGuidePicker, withGuideSitemap, withMobileQr } from './home-downloads.mjs';
+import { compile as languagePacks, launchCopy } from './i18n/packs.mjs';
 import { raceFingerprint } from '../src/core/version.js';
 
 const { transform } = await import('esbuild').catch(() => { console.error('build-site: esbuild is not installed. Run npm ci first.'); process.exit(1); });
@@ -85,7 +86,7 @@ const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/
 /* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the service
    worker, the association file, alternate portraits, and source maps. Both halves of phone pairing ship in the app. */
 const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'tracks/', 'quiz/', 'privacy/', 'support/', 'download/', 'src/site/', 'assets/site/', 'assets/tracks/og/', '.well-known/', 'editions/'];
-const NOT_IN_APP = p => p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
+const NOT_IN_APP = p => p.startsWith('i18n/packs/voices/') || p.endsWith('.site.json') || p.endsWith('.pad.json') || p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -121,7 +122,7 @@ async function raceFiles() {
 }
 
 /** Read for an edition and never copied to the site. */
-const SOURCES = [...FILES, ...DIRS, ...(EDITION || STAMP && !APP ? ['editions'] : [])];
+const SOURCES = [...FILES, ...DIRS, 'i18n/sources', 'i18n/locales', 'i18n/recordings', ...(EDITION || STAMP && !APP ? ['editions'] : [])];
 let from = ROOT, scratch = null;
 if (STAMP || EDITION) {
   scratch = await mkdtemp(join(tmpdir(), 'bk-stamp-'));
@@ -131,7 +132,9 @@ if (STAMP || EDITION) {
 if (STAMP) {
   sha = git('rev-parse', 'HEAD');
   at = Number(git('show', '-s', '--format=%ct', 'HEAD'));
-  git('archive', '--format=tar', '-o', join(scratch, 'head.tar'), sha, '--', ...SOURCES);
+  // Git for Windows can convert text inside archives to CRLF. Use the same
+  // bytes as the release server for multiline edition swaps and file hashes.
+  git('-c', 'core.autocrlf=input', 'archive', '--format=tar', '-o', join(scratch, 'head.tar'), sha, '--', ...SOURCES);
   // Relative names, run from the scratch folder: GNU tar (Git for Windows) reads "C:\..." as host:file.
   execFileSync('tar', ['-xf', 'head.tar', '-C', 'tree'], { cwd: scratch, stdio: 'inherit' });
 } else if (EDITION) for (const p of SOURCES) await cp(join(ROOT, p), join(from, p), { recursive: true });   // a copy to change
@@ -147,11 +150,14 @@ const keep = src => {
 const compact = (code, options) => transform(code, { target: 'esnext', minify: true, legalComments: 'inline', ...options });
 
 /** Copy the site's files out of `from` into OUT and make the code and styles compact. An edition gets no source maps. */
+let manifests;
 async function assemble(edition) {
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
+  languagePacks(from, OUT, edition ? EDITION : '');
   const wanted = p => !edition || !NOT_IN_APP(p);
   for (const f of FILES.filter(wanted)) await cp(join(from, f), join(OUT, f));
+  manifests = launchCopy(OUT);
   for (const d of DIRS.filter(d => wanted(d + '/'))) await cp(join(from, d), join(OUT, d), { recursive: true, filter: src => keep(src) && wanted(rel(src)) && wanted(rel(src) + '/') });
   if (!edition && !APP && !EDITION) {
     const home = join(OUT, 'home.html');
@@ -207,7 +213,8 @@ async function applyEdition() {
   }
   for (const [p, pairs] of Object.entries(swaps)) {
     if (!existsSync(join(from, p))) { wrong.push(`swaps: the game has no ${p}`); continue; }
-    let text = await readFile(join(from, p), 'utf8');
+    // An unstamped local edition can come directly from a Windows checkout.
+    let text = (await readFile(join(from, p), 'utf8')).replaceAll('\r\n', '\n');
     for (const [original, replacement] of pairs) {
       if (!original || !text.includes(original)) wrong.push(`swaps: ${p} no longer holds ${JSON.stringify(original)}`);
       else text = text.replaceAll(original, () => replacement);
@@ -253,6 +260,10 @@ try {
     finally { await rm(spare, { recursive: true, force: true }); }
   }
   if (APP) for (const p of await list()) if (NOT_IN_APP(p)) await rm(join(OUT, p));
+  // A translated installation description is only for a web browser. Keep
+  // these siblings out of bundle.json and leave the start URL and ID alone.
+  if (!APP && !EDITION) for (const [file,data] of Object.entries(manifests))
+    await writeFile(join(OUT,file), JSON.stringify(data));
   if (existsSync(join(OUT, 'assets', 'bliss.jpg'))) throw new Error('the private photo was copied');
 } catch (e) {
   console.error('build-site:', e.message);

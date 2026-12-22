@@ -7,7 +7,7 @@ import { reconcile, mirrorSet } from '../platform/store.js';
 
 const KEY = 'billionaire-kart-v2';
 const DEFAULTS = {
-  settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, nearby: true, padBinds: null, padSteer: 'both', rumble: true, gasLeft: false, touchSteer: true, touchHandling: 'classic' },   // nearby = Rules: friends' rooms show to people on the same network; rumble = Options: Vibration (controllers and the phone); padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered (an app answers it for the player)
+  settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, nearby: true, padBinds: null, padSteer: 'both', rumble: true, gasLeft: false, touchSteer: true, touchHandling: 'classic', speedUnit: 'auto' },   // nearby = Rules: friends' rooms show to people on the same network; rumble = Options: Vibration (controllers and the phone); padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered (an app answers it for the player)
   last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 100, trialCc: 100, level: 'normal', cup: 'seed', track: 'silicon-valley' },
   trophies: {},      // `${cupId}:${cc}` -> { rank, points, stars }
   best: {},          // `${trackId}:${cc}` -> { race, lap, racer }
@@ -88,6 +88,7 @@ function cleanSettings(raw) {
   for (const k of Object.keys(d)) if (typeof d[k] === 'boolean' && typeof r[k] === 'boolean') out[k] = r[k];
   for (const k of ['music', 'sfx']) if (Number.isFinite(r[k])) out[k] = Math.min(1, Math.max(0, r[k]));
   out.quality = oneOf(QUALITIES, r.quality, d.quality);
+  out.speedUnit = oneOf(['auto', 'km/h', 'mph'], r.speedUnit, d.speedUnit);
   out.touchHandling = oneOf(HANDLING, r.touchHandling, d.touchHandling);
   out.padSteer = oneOf(PAD_STEERS, r.padSteer, d.padSteer);
   if (isObj(r.padBinds)) out.padBinds = r.padBinds;

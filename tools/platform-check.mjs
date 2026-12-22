@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|motion|menubar|away|title|rooms|nearby|words|navigation|w4b|tv|ghosts] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|motion|menubar|away|title|rooms|nearby|words|navigation|w4b|tv|remote|ghosts] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -1704,6 +1704,7 @@ const cloud = async () => (await import('./platform-cases/apple-system.mjs')).ap
 const couch = async () => (await import('./platform-cases/couch.mjs')).couchCases(TOOLS);
 const android = async () => (await import('./platform-cases/android.mjs')).androidCases(TOOLS);
 try {
+  if (ONLY === 'remote') { await remoteCases(); throw SKIP; }
   if (ONLY === 'motion') { await motionCases(); throw SKIP; }
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
@@ -2057,13 +2058,14 @@ try {
   }
 
   // 13. a TV remote (Android TV WebView: D-pad and Center arrive with key set and code empty)
-  {
+  await remoteCases();
+  async function remoteCases() {
     const c = await open({ shell: { form: 'tv', platform: 'android', os: 'android', caps: ['store', 'live', 'insets'] } });
     const { page } = c;
     const cdp = await c.ctx.newCDPSession(page);
     const KC = { Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, MediaPlayPause: 179 };
     const trace = [];
-    const where = () => page.evaluate(() => ({ screen: BK.app.menus.visible ? BK.app.menus.screen?.spec.name : (BK.app.session && !BK.app.attract ? 'race' : BK.app.menus.screen?.spec.name), focus: (BK.app.menus.focusEl?.innerText || BK.app.menus.focusEl?.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 30) }));
+    const where = () => page.evaluate(() => ({ screen: BK.app.menus.visible ? BK.app.menus.screen?.spec.name : (BK.app.session && !BK.app.attract ? 'race' : BK.app.menus.screen?.spec.name), language: BK.app.menus.focusEl?.classList.contains('language-shortcut'), focus: (BK.app.menus.focusEl?.innerText || BK.app.menus.focusEl?.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 30) }));
     const remote = async (key, label) => {
       const ev = { key, code: '', windowsVirtualKeyCode: KC[key], nativeVirtualKeyCode: KC[key] };
       await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
@@ -2091,10 +2093,25 @@ try {
     for (let i = 0; i < 20 && w.focus !== 'Back'; i++) w = await remote('ArrowUp');
     w = await remote('Enter', 'Center');
     ok(w.screen === 'main', 'TV: the Back button (Up to it, Center) leaves Options');
-    // start a race: Up to the first mode, then Center through the screens with their defaults
-    for (let i = 0; i < 8; i++) w = await remote('ArrowUp');
+    // The language shortcut sits above the modes. Exercise it with the
+    // same D-pad, then explicitly return to a race mode before pressing Center.
+    for (let i = 0; i < 8 && !w.language; i++) w = await remote('ArrowUp');
+    if (!w.language) throw Error('TV: cannot reach the language shortcut\n' + trace.join('\n'));
+    w = await remote('Enter', 'Center');
+    ok(w.screen === 'language', 'TV: the corner shortcut opens language selection');
+    for (let i = 0; i < 12 && w.focus !== 'Back'; i++) w = await remote('ArrowUp');
+    w = await remote('Enter', 'Center');
+    ok(w.screen === 'main', 'TV: the language picker returns to the main menu');
+    if (w.language) w = await remote('ArrowDown');
+    if (/^Time Trial/.test(w.focus)) w = await remote('ArrowLeft');
+    if (!/^(Grand Prix|Quick Race)/.test(w.focus)) throw Error('TV: cannot return to a race mode\n' + trace.join('\n'));
     for (let i = 0; i < 12 && w.screen !== 'race'; i++) w = await remote('Enter', 'Center');
     ok(w.screen === 'race', 'TV: Center through the menus starts a race');
+    if (w.screen !== 'race') {
+      console.error(trace.join('\n'));
+      await clean(c, 'TV remote');
+      return;
+    }
     ok(await page.evaluate(() => !BK.app.session?.touch), 'TV: no touch controls in the race');
     await page.waitForFunction(() => BK.app.session?.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
     // the remote alone drives: the gas is on from the start signal unless Down brakes, and Left steers without letting go

@@ -106,6 +106,19 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(items["pause"]!.title, "Pause")
     }
 
+    func testRebuildingMenuForLanguagePreservesTheActivePageState() {
+        let m = MainMenu()
+        m.update(["items": ["pause": true, "gp": false], "paused": true, "sound": false])
+        m.rebuild()
+        let items = gameItems(m)
+        XCTAssertTrue(m.validateMenuItem(items["pause"]!))
+        XCTAssertFalse(m.validateMenuItem(items["gp"]!))
+        XCTAssertFalse(items["gp"]!.isHidden)
+        XCTAssertTrue(items["website"]!.isHidden)
+        XCTAssertEqual(items["pause"]!.title, bkText("Resume"))
+        XCTAssertEqual(items["sound"]!.state, .off)
+    }
+
     func testAChosenItemSaysItsId() {
         let m = MainMenu()
         var said: [String] = []

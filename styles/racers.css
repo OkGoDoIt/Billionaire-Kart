@@ -97,8 +97,10 @@
 .r-field > * { grid-area:1 / 1; min-width:0; }
 .r-field > :not(:first-child) { visibility:hidden; }
 .r-head { display:flex; gap:.48em; align-items:center; }
+.r-head:lang(de) { flex-wrap:wrap; row-gap:0; }
 .r-head h2 { font-size:1.53em; line-height:1; padding-top:.17em; }
 .r-head h2.r-long { font-size:1em; letter-spacing:0; white-space:nowrap; }
+.screen-racers:not(:lang(en)) .r-head h2.r-long { white-space:normal; }
 .r-title { font-size:.84em; line-height:1.12; font-weight:650; color:var(--gold); }
 .r-stats { display:flex; flex-direction:column; justify-content:space-evenly; }
 .stat { display:grid; grid-template-columns:44fr 56fr; gap:.24em; align-items:center; }
@@ -200,6 +202,16 @@
   .stat span { font-size:.81em; }
   .r-story,.r-power { padding:.38em .72em; }
   .r-quote { font-size:.81em; } .r-bio,.r-special { font-size:.76em; }
+}
+/* Every profile shares the tallest translated bio and special. Preserve a
+   full row for all four stats above them on wide screens. */
+@media (min-aspect-ratio:5/4) and (min-height:540px) {
+  .screen-racers:not(:lang(en)) .r-spec { padding-block:.48em; }
+  .screen-racers:not(:lang(en)) .r-head h2:not(.r-long) { font-size:1.72em; }
+  .screen-racers:not(:lang(en)) .r-title { font-size:.86em; }
+  .screen-racers:not(:lang(en)) :is(.r-story,.r-power) { padding:.48em .8em; }
+  .screen-racers:not(:lang(en)) .r-quote { font-size:.84em; }
+  .screen-racers:not(:lang(en)) :is(.r-bio,.r-special) { font-size:.79em; }
 }
 @media (min-aspect-ratio: 3/2) and (max-height:539px) {
   .menu-screen.screen-racers:where([data-iphone]) {

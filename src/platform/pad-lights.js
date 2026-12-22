@@ -4,6 +4,7 @@
 import { on, notify, has } from './bridge.js';
 import { nativePadFor, appPads, gamepads } from './haptics.js';
 import { PLAYER_COLORS } from '../game/who.js';
+import { locale, t } from '../i18n/index.js';
 
 const EVERY = 250;   // ms: players join, change controllers, and leave on half a dozen screens, and no light is in a hurry
 
@@ -30,8 +31,8 @@ export function startPadLights(app) {
       note.setAttribute('role', 'status');
       note.className = 'noted pad-battery';
     }
-    const text = low.length > 1 ? 'Low controller batteries for players ' + low.slice(0, -1).join(', ') + (low.length > 2 ? ',' : '') + ' and ' + low.at(-1) + '.'
-      : app.flow.players > 1 ? 'Player ' + low[0] + '’s controller battery is low.' : 'Controller battery is low.';
+    const text = low.length > 1 ? t('Low controller batteries for players {players}.', { players: new Intl.ListFormat(locale).format(low.map(String)) })
+      : app.flow.players > 1 ? t('Player {number}’s controller battery is low.', { number: low[0] }) : t('Controller battery is low.');
     if (note.textContent !== text) note.textContent = text;
     if (note.parentNode !== head) head.appendChild(note);
   };

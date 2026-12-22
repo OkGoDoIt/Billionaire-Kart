@@ -3,6 +3,7 @@
    kit (a canvas atlas, a static-geometry baker, and text fitting) the joke signs
    are made with. Builders return a THREE.Group on y = 0, facing +Z. Canvas work
    happens only when a function is called, so the module imports cleanly in Node. */
+import { translatedSign } from '../render/sign-text.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Sheet, loadTexture, whenFontsArrive } from '../render/textures.js';
@@ -16,6 +17,8 @@ export const SANS = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 /* ---------- sign kit ---------- */
 /** Fit text to a width, in up to `lines` lines; draws centred at (cx, cy). Returns the size used. */
 export function fitText(g, text, cx, cy, maxW, size, font, fill, { lines = 2, stroke = null, lw = 0, maxH = 0 } = {}) {
+  const localized = translatedSign(g, text, cx, cy, maxW, maxH, size, font, lines, fill, stroke, lw);
+  if (localized !== null) return localized;
   const words = text.split(' '); let ls = [text];
   g.font = `${size}px ${font}`;
   if (lines > 1 && g.measureText(text).width > maxW && words.length > 1) {

@@ -1,5 +1,6 @@
 /* Fetches the game's startup files while someone is still on the front page, so Play now opens sooner. Only fetched, never
    run: they wait in the browser's cache. The list is the game's own (offline-shell.js, the one index.html starts from). */
+import { languageTag } from '../i18n/index.js';
 import { FACES } from '../content/faces.js';
 
 const slow = () => { const c = navigator.connection; return !!c && (c.saveData || /2g/.test(c.effectiveType || '')); };
@@ -82,10 +83,12 @@ export async function connectRaces() {
         const { searchParams } = new URL(link.href);
         const course = searchParams.get('race'), racer = searchParams.get('racer');
         if (!course || !/^[a-z0-9-]+$/.test(course) || (racer !== null && !/^[a-z0-9-]+$/.test(racer))) return;
+        const lang = languageTag(searchParams.get('lang'));
+        const language = lang ? '&lang=' + encodeURIComponent(lang) : '';
         const pick = racer ? '&racer=' + racer : '';
         event.preventDefault();
         const fallback = encodeURIComponent(link.href);
-        location.href = `intent://${location.host}/play?race=${course}${pick}#Intent;scheme=https;package=${id};S.browser_fallback_url=${fallback};end`;
+        location.href = `intent://${location.host}/play?race=${course}${pick}${language}#Intent;scheme=https;package=${id};S.browser_fallback_url=${fallback};end`;
       });
     }
   } catch { /* Browsers can withhold the list. The HTTPS links still work. */ }

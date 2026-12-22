@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "Esquema del mando",
+  "Enter": "Intro",
+  "Loading the track…": "Cargando el circuito…",
+  "Low controller batteries for players {players}.": "Queda poca batería en los mandos de los jugadores {players}.",
+  "Player {number}’s controller battery is low.": "Queda poca batería en el mando del jugador {number}.",
+  "Race with {name}": "Correr con {name}",
+  "Space": "Espacio",
+  "Watch {name}": "Ver la carrera de {name}",
+  "left trigger": "gatillo izquierdo",
+  "right trigger": "gatillo derecho",
+  "{count} player": "{count} jugador",
+  "{count} players": "{count} jugadores",
+  "{track} leaderboard": "Clasificación · {track}"
+}

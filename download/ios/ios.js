@@ -62,7 +62,7 @@ function apply() {
     film.pause();
     return paint();
   }
-  if (!film.src) film.src = '../../assets/site/hero.mp4';
+  if (!film.src) film.src = film.dataset.localFilm || '../../assets/site/hero.mp4';
   film.play().catch(() => {
     if (current !== attempt) return;
     wanted = false;

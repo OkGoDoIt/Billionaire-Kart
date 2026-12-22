@@ -14,8 +14,8 @@ interface DistributionHost {
     /** The game's site. */
     val origin: String
     fun event(name: String, data: JSONObject)
-    /** A heading, [line], and two buttons. */
-    fun offer(line: String, yes: () -> Unit, no: () -> Unit)
+    /** The shell formats the [version] in the game's language. */
+    fun offer(version: String, yes: () -> Unit, no: () -> Unit)
     /** A link into the game, as if it had been tapped. */
     fun open(link: String)
     /** On the main thread, unless the app has closed. */

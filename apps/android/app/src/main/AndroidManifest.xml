@@ -39,7 +39,8 @@
         android:usesCleartextTraffic="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:supportsRtl="false">
+        android:localeConfig="@xml/bk_locales"
+        android:supportsRtl="true">
 
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />

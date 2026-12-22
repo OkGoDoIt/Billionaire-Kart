@@ -31,6 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../../i18n/locales/**/links.json" LogicalName="i18n/%(RecursiveDir)links.json" WithCulture="false" />
     <!-- the handle titles are game content; the admin shows players by the same words -->
     <EmbeddedResource Include="../../../src/content/handles.js" LogicalName="handles.js" />
     <!-- so are racer, cup, and track names: the roster, the cups, and each track's share page (t/<id>/index.html) -->

@@ -8,7 +8,7 @@
   align-items:center; justify-content:center; overflow:hidden;
   background:linear-gradient(180deg,#0b194989,transparent 32%,#0a164349 52%,#091335 64%,#080e29 92%),
     linear-gradient(90deg,#0b266f22,#0c217055 42%,#0c1941 80%),
-    var(--scene,none) left 22% / max(98vw,162vh) 56% no-repeat,
+    var(--scene-text,none) left 22% / max(98vw,162vh) 56% no-repeat, var(--scene,none) left 22% / max(98vw,162vh) 56% no-repeat,
     url(../assets/sky-valley.webp) left top / max(100vw,126vh) 64% no-repeat, #0e1d4a;
 }
 .finish .finish-paper { position:absolute; width:auto; max-width:none; margin:0; height:auto; align-self:stretch; inset:10% 55% 44% 1%; pointer-events:none }
@@ -28,6 +28,8 @@
 .finish-title img { width:calc(var(--u) * 5.8); transform:rotate(-10deg); filter:drop-shadow(0 calc(var(--u) * .4) calc(var(--u) * .2) #11132a99) }
 .finish .finish-stage h1 { margin:.15em 0 0; padding:0; font:normal calc(var(--u) * 5.6)/1 var(--display); color:var(--gold); -webkit-text-stroke:.12em var(--ink); paint-order:stroke fill; text-shadow:0 .1em var(--ink) }
 .finish .fit-result { min-width:0; max-width:100%; white-space:nowrap }
+.finish .finish-grid.measuring :is(.fit-result,.btn-label,.badge,.finish-cols span) { text-align:start }
+.finish-title:lang(ar) { transform:none }
 .finish .panel.results .badges { position:static; min-width:0; margin:0; flex-flow:row; gap:calc(var(--u) * .6); justify-content:center; max-width:100% }
 .finish .finish-heading .badge { position:static; background:var(--gold); color:var(--ink); border:0; transform:none; border-radius:2em; padding:.13em .8em .2em; font:700 calc(var(--u) * 1.72)/1.15 var(--body); white-space:nowrap; text-shadow:none; box-shadow:0 .16em #08113199 }
 .finish .finish-heading .star-row img { width:calc(var(--u) * 3.6); height:calc(var(--u) * 3.6) }
@@ -61,7 +63,10 @@
   display:grid; grid-template-columns:var(--cols); gap:calc(var(--u) * .64); padding:0 calc(var(--u) * .96); align-items:center;
 }
 .finish-cols { font:650 calc(var(--u) * 1.47)/1.2 var(--body); text-align:right; color:var(--muted); padding-bottom:calc(var(--u) * .62) }
-.finish-cols span:first-child { grid-column:3; text-align:left }
+.finish-cols span:first-child { grid-column:3; text-align:start }
+.finish-cols span { min-width:0; text-align:end }
+.finish:lang(ar) :is(.res-time,.finish-lap,.ol-delta,.res-pts,.res-total) { text-align:end; unicode-bidi:isolate }
+.finish:lang(ar) :is(.res-pts,.res-total,.ol-delta) { direction:ltr; text-align:left }
 .finish .finish-grid .res-table .res-row {
   position:relative; flex:1 1 0; min-height:0; max-height:calc(var(--u) * 10); border-radius:calc(var(--u) * 1.12); animation:none;
   color:white; background:#ffffff0b; box-shadow:0 calc(var(--u) * .14) calc(var(--u) * .15) #060e2866; font:650 calc(var(--u) * 1.98)/1.05 var(--body);
@@ -84,6 +89,8 @@
 .finish .res-row .ol-delta { font:700 .88em/1 var(--body) }
 .finish .res-row .finish-lap { font-size:.84em; color:var(--muted) }
 .finish .res-row.dnf .res-time { color:var(--muted); font-size:.87em }
+.finish .res-row.dnf :is(.res-time,.finish-lap) { min-width:0 }
+.finish .res-row.dnf :is(.res-time,.finish-lap) .fit-result { display:block; width:max-content; margin-inline-start:auto; text-align:start }
 .finish .res-row.dnf .finish-lap, .finish .res-row .res-time small { font-size:calc(var(--u) * 1.42) }
 .finish .res-row .res-pts { color:var(--mint); font:700 calc(var(--u) * 1.85) var(--body) }
 .finish .res-row .res-total { font:normal calc(var(--u) * 2.25)/1 var(--display); padding-top:.15em }
@@ -166,7 +173,7 @@
   .menu-layer .menu-screen.finish {
     --u:min(var(--fw) / 59,var(--fh) / 105);
     background:linear-gradient(180deg,#0d1b56a8,transparent 15%,#0c1e54 28%,#080e2c 95%),
-      var(--scene,none) center 2% / 100% 25% no-repeat,url(../assets/sky-valley.webp) left top / 100% 30% no-repeat,#0e1d4a;
+      var(--scene-text,none) center 2% / 100% 25% no-repeat, var(--scene,none) center 2% / 100% 25% no-repeat,url(../assets/sky-valley.webp) left top / 100% 30% no-repeat,#0e1d4a;
   }
   .finish .panel.results.finish-grid { width:min(94%,calc(var(--u) * 69)); height:min(95%,calc(var(--u) * 128)); grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,34fr) minmax(0,66fr) auto }
   .finish .finish-paper { inset:6% 4% auto; height:17% }
@@ -177,6 +184,9 @@
   .finish-title img { width:calc(var(--u) * 4.65) }
   /* Keep the badge column stable while the winner's name is fitted beside it. */
   .finish .panel.results .finish-heading .badges { flex-shrink:0; flex-direction:column; align-items:center; gap:calc(var(--u) * .3); max-width:45% }
+  /* Keep a full line for long names beside Cyrillic or bidirectional labels. */
+  .finish-heading:is(:lang(ar),:lang(ru),:lang(uk)):has(.badges) { flex-direction:column; gap:calc(var(--u) * .45) }
+  .finish .panel.results .finish-heading:is(:lang(ar),:lang(ru),:lang(uk)) .badges { max-width:100% }
   .finish .finish-heading .badge { font-size:calc(var(--u) * 1.92) }
   .finish-karts { max-width:calc(var(--u) * 50) }
   .finish-recap { font-size:calc(var(--u) * 2.1) }

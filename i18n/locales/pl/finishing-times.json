@@ -1,0 +1,13 @@
+{
+  "Lap {lap}": "Okrążenie {lap}",
+  "less than 1 ms": "poniżej 1 ms",
+  "{count} lap": "{count} okrążenie",
+  "{count} laps": {
+    "one": "{count} okrążenie",
+    "few": "{count} okrążenia",
+    "many": "{count} okrążeń",
+    "other": "{count} okrążenia"
+  },
+  "{time} ms": "{time} ms",
+  "{time} s": "{time} s"
+}

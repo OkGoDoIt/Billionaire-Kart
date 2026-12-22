@@ -1,7 +1,9 @@
 /* Seat defaults live in the normal device save. A lineup owns a copy, so a cup
    keeps its players even if this device changes its public name between races. */
+import { t } from '../i18n/index.js';
 import P from '../platform/platform.js';
-import { HANDLE_TITLES, handleName, validHandle, numberFor } from '../content/handles.js';
+import { HANDLE_TITLES, validHandle, numberFor } from '../content/handles.js';
+import { handleName } from '../i18n/handles.js';
 
 const same = (a, b) => a?.title === b?.title && a?.number === b?.number;
 const clean = h => ({ title: h.title, number: h.number });
@@ -36,7 +38,7 @@ export function lineup(app) {
   return seats;
 }
 
-export const namedRoom = name => name + '’s room';
+export const namedRoom = name => t('{name}’s room', { name });
 
 // Room ownership is descriptive. It does not grant any extra controls.
 export function privateRoomName(online, room) {
@@ -73,7 +75,7 @@ export function localChoice(app, seat) {
   const taken = title => seats.filter((h, i) => i !== seat && h.title === title).map(h => h.number);
   return {
     initial: seats[seat],
-    heading: 'Player ' + (seat + 1),
+    heading: t('Player {number}', { number: seat + 1 }),
     taken,
     save({ title, number }) {
       const h = { title, number: numberFor(number, new Set(taken(title))) };

@@ -1,0 +1,9 @@
+{
+  "Add key": "Ajouter une touche",
+  "Add key for {action}": "Ajouter une touche pour « {action} »",
+  "Change {action}, alternate key {key}": "{action}, modifier la touche secondaire {key}",
+  "Change {action}, primary key {key}": "{action}, modifier la touche principale {key}",
+  "Press a key to add it.": "Appuie sur la touche à ajouter.",
+  "Press a new key to replace {key}": "Appuie sur une autre touche pour remplacer {key}",
+  "or": "ou"
+}

@@ -166,7 +166,11 @@ export function billboard(map, { w = 14, h = 7, legs = 7, frame = 0x23252c, foot
   }
   b.add('f', box(w + 0.6, h + 0.6, 0.4, 0.1, 2), { p: [0, legs + h / 2, -0.22] });
   b.add('f', box(w * 0.8, 0.2, 1.0, 0.05, 1), { p: [0, legs - 0.3, 0.2] });
-  for (let i = 0; i < 4; i++) b.add('lamp', box(0.5, 0.16, 0.5, 0.04, 1), { p: [(i - 1.5) * w * 0.24, legs + h + 0.5, 0.75] });
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * w * 0.24;
+    b.add('f', new THREE.BoxGeometry(0.14, 0.32, 1), { p: [x, legs + h + 0.37, 0.23] });
+    b.add('lamp', box(0.5, 0.16, 0.5, 0.04, 1), { p: [x, legs + h + 0.5, 0.75] });
+  }
   grp.add(b.build({ f: plastic(frame, 0.6, 0.3), lamp: glow(0xfff0c8, 1.2) }));
   if (!map) return grp;   // track atlases supply their own panels
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.55, metalness: 0, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.12 }));
@@ -184,25 +188,26 @@ export function roadsideFrame(sc, p, yaw, { frame, scale = 1, cast = true } = {}
 /** Start/finish gantry spanning `span` metres, with a sign and start lights. */
 export function gantry(span = 20, title = 'BILLIONAIRE KART', { color = 0xe23b3b, color2 = 0xffd23c, gridOffset = 0 } = {}) {
   const grp = new THREE.Group(), b = new ModelBuilder(), H = 9.2;
+  // Seat the posts and light housing in the lower rail, clear of both sign faces.
+  const lowerRail = H - 2, postHeight = lowerRail - 0.05;
   for (const sx of [1, -1]) {
     const x = sx * (span / 2 + 1.4);
     // Paired uprights and diagonal cross-braces leave the track behind them visible.
     for (const edge of [-1, 1]) {
-      b.add('tower', box(0.51, H, 1.38, 0.11, 1), { p: [x + edge * 0.68, H / 2, 0] });
+      b.add('tower', box(0.51, postHeight, 1.38, 0.11, 1), { p: [x + edge * 0.68, postHeight / 2, 0] });
     }
     for (let i = 0; i < 3; i++) {
-      b.add('tower', box(0.31, 2.64, 0.7, 0.07, 1), { p: [x, 2.45 + i * 2.13, 0], r: [0, 0, (i % 2 ? 1 : -1) * 0.55] });
+      b.add('tower', box(0.31, 2.44, 0.7, 0.07, 1), { p: [x, 1.9 + i * 2, 0], r: [0, 0, (i % 2 ? 1 : -1) * 0.60] });
     }
     b.add('trim', box(2.3, 0.7, 2.3, 0.2, 2), { p: [x, 0.35, 0] });
-    b.add('cap', box(1.94, 0.26, 1.66, 0.08, 1), { p: [x, 1.0, 0] });
-    b.add('tower', box(1.94, 0.65, 1.59, 0.12, 1), { p: [x, H + 0.55, 0] });
-    b.add('cap', box(2.23, 0.29, 1.78, 0.1, 1), { p: [x, H + 0.96, 0] });
+    b.add('cap', box(1.94, 0.26, 1.66, 0.08, 1), { p: [x, 0.77, 0] });
+    b.add('cap', box(2.23, 0.29, 1.78, 0.1, 1), { p: [x, lowerRail - 0.23, 0] });
   }
   b.add('beam', box(span + 5.6, 2.6, 1.3, 0.3, 3), { p: [0, H - 0.6, 0] });
-  b.add('trim', box(span + 6, 0.35, 1.6, 0.1, 2), { p: [0, H - 2.0, 0] });
+  b.add('trim', box(span + 6, 0.35, 1.6, 0.1, 2), { p: [0, lowerRail, 0] });
   b.add('trim', box(span + 6, 0.35, 1.6, 0.1, 2), { p: [0, H + 0.8, 0] });
   // start light pod
-  b.add('dark', box(5.2, 1.0, 0.7, 0.2, 2), { p: [gridOffset, H - 2.9, 0.1] });
+  b.add('dark', box(5.2, 1.35, 0.7, 0.2, 2), { p: [gridOffset, lowerRail - 0.725, 0.1] });
   grp.add(b.build({ tower: paint(color, { rough: 0.45, clear: 0.3 }), trim: plastic(0xf4f4f0, 0.5), cap: paint(color2, { rough: 0.3, clear: 0.5 }), beam: plastic(0x1d2030, 0.5), dark: MAT.dark }));
   // The sign fills the gap between the towers and no more: any wider and its ends are buried in them, which cut the
   // first and last letters off a long name. The canvas has the sign's own shape, so the letters are not stretched.

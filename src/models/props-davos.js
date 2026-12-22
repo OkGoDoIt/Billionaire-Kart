@@ -228,7 +228,7 @@ export function watchtower({ h = 13 } = {}) {
   for (const k of [0.33, 0.66]) for (const sx of [-1, 1]) strut(b, 'leg', [sx * (2.3 - 0.9 * k), h * k - 0.8, -2.3 + 0.9 * k], [sx * (2.3 - 0.9 * k), h * k - 0.8, 2.3 - 0.9 * k], 0.14);
   b.add('cab', box(4.6, 2.6, 4.6, 0.15, 2), { p: [0, h - 1.1, 0] });
   b.add('glass', box(4.8, 1.2, 4.8, 0.1, 1), { p: [0, h - 0.7, 0] });
-  b.add('roof', cone(3.9, 1.6, 4), { p: [0, h + 1.1, 0], r: [0, Math.PI / 4, 0] });
+  b.add('roof', cone(3.9, 1.6, 4), { p: [0, h + 0.96, 0], r: [0, Math.PI / 4, 0] });
   grp.add(b.build({ leg: STEEL, cab: NAVY, glass: GLASS, roof: RED }));
   // searchlight: a pivot at the cab's front lip; decorate sweeps it
   const pivot = new THREE.Group(); pivot.position.set(0, h - 1.6, 2.2);

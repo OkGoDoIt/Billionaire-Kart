@@ -17,6 +17,8 @@ steam=; gaming=
 [ -z "${SteamAppId-}${SteamGameId-}" ] || steam=1
 case ":${XDG_CURRENT_DESKTOP-}:" in *:gamescope:*) gaming=1 ;; esac
 [ "${SteamGamepadUI-}" != 1 ] || gaming=1
+# Match form.js when there is no named desktop. A Deck running KDE stays windowed.
+case "${XDG_CURRENT_DESKTOP-}" in *[!:]*) ;; *) [ "${SteamDeck-}" != 1 ] || gaming=1 ;; esac
 
 if [ -n "$steam$gaming" ] && [ -n "${LD_PRELOAD-}" ]; then
   kept=

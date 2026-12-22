@@ -67,9 +67,11 @@ If Steam is not running, the game plays on without all of it. Not built: friends
 
 8. **Installation, General:** two launch options. Windows: `Billionaire Kart.exe`. Linux: `billionaire-kart`. No arguments.
    **Installation, Linux Runtime:** Steam Linux Runtime 3.0 (sniper). That is the one our checks run in.
-9. **Stats & Achievements:** `node apps/desktop/steam/lists.mjs` prints what to type: API name, name, and description. Each needs a square picture, 256 pixels. The
+9. **Stats & Achievements:** `node apps/desktop/steam/lists.mjs store` prints what to type for the altered names, and `original` in place of `store` for the original
+   ones: API name, name, and description. Run it from the commit that the game is built from. Each needs a square picture, 256 pixels. The
    ones made for Game Center can be used (`apps/apple/AppStore/achievements` shows them), and Steam makes the gray ones itself.
-10. **Leaderboards:** the same command prints them. Ascending, milliseconds.
+10. **Leaderboards:** the same command prints them. Ascending, milliseconds. Both editions send to the same boards, and only the names that players see differ: with the
+    altered names, look for Cupertino Circuit and WeWere Memorial.
 11. **Community, Rich Presence Localization:** upload `apps/desktop/steam/rich-presence.vdf`.
 12. **Cloud** needs 30 MB and 300 files for each player. Add exactly these two patterns for Steam Auto-Cloud.
 
@@ -82,6 +84,15 @@ If Steam is not running, the game plays on without all of it. Not built: friends
     Only trophies, best times, counters, and ghosts travel. A wildcard for all JSON would include the online player token, preferences, and name. Keep these local.
 13. **Publish** these settings. Until then, nothing of it works.
 
+### Try Steam Cloud on two computers
+
+It needs the App ID, a test save, and one Steam account on both. Valve describes its own [tests for Auto-Cloud and Dynamic Cloud Sync](https://partner.steamgames.com/doc/features/cloud#dynamic_cloud_sync).
+
+1. Set a record on the Deck and put it to sleep. On the second computer, improve another record, beat a ghost on the same track and engine class, and quit. Wait for Steam to finish.
+2. Wake the Deck. Both records and the faster ghost should be there at once, and again after a restart. Then do the same with a slower ghost: the faster one stays.
+3. The room name, the cup in progress, the volume, and the display settings stay what they were on each computer.
+4. Change to a second Steam account. Nothing of the first player's is there.
+
 ### D. Build and upload
 
 14. ```sh
@@ -92,6 +103,7 @@ If Steam is not running, the game plays on without all of it. Not built: friends
     node ../../tools/with-slot.mjs node scripts/package.mjs linux x64 --skip-game
     ```
 
+    Make the Windows package on Windows: only there does it get the native helper (Sticky Keys, Share, and Energy Saver).
     With the altered names, also `node tools/keep-versions.mjs --add steam <version>`, commit, and deploy the site before the release.
 15. Upload both folders in `apps/desktop/out/` with Valve's `steamcmd`, each as its own depot, and sign in there yourself.
 16. Install it from Steam on Windows and on a Deck, and go through [the afternoon with a Deck](linux.md#an-afternoon-with-a-deck) once more. This time number 8 brings up
@@ -191,7 +203,7 @@ Screenshots of the right edition: `BK_EDITION=store npm run game`, then start th
 through steamworks-ffi-node 0.12.0 (MIT, one main author, young). `test/steam-standin.js` has the same functions without Steam: the tests use it, and `BK_STEAM=standin npm start`
 shows the game with it. If the library ever has to go, only `steam-client.js` is written again.
 
-**`steam-client.js` has never run.** It was written from Valve's public pages and the library's source. The two most likely places for trouble are the two notices that the
-library has no function for: the friend who joins (337), and the closed keyboard (738). Step A shows the first one.
+**`steam-client.js` has never run.** It was written from Valve's public pages and the library's source. The most likely places for trouble are the three notices that the
+library has no function for: the friend who joins (337), the closed keyboard (738), and the files that Steam Cloud changed (1333). Step A shows the first one.
 
 `BK_STORE=steam` puts `"store": "steam"` and the App ID into the package, and the libraries into `resources/steam/` (`scripts/steam.mjs`). No other package contains any of it.

@@ -2,7 +2,8 @@
 /* What only a real Windows can show, for the Apps workflow (GitHub's runners have Windows Server 2025 and Windows 11, no
    graphics card, and nobody at the keyboard). Run on Windows, in apps/desktop:
      node scripts/windows-check.mjs helper      the native helper: the keyboard shortcuts, the full name, the Share window
-     node scripts/windows-check.mjs installer <arch> [--from-x64|--universal]   install, play, upgrade, and uninstall
+     node scripts/windows-check.mjs installer <arch> [--from-x64|--universal] [--by-hand]   install, play, upgrade, and
+                                                uninstall. By hand: the upgrade goes through Setup's window, as a player does it
      node scripts/windows-check.mjs store       the Microsoft Store's package: install, play, invitation, remove (after msix.mjs --test)
      node scripts/windows-check.mjs app         the unpackaged app over the debugging port: every feature of windows.js,
                                                 attention.js, and shortcuts.js, with pictures of the screen
@@ -76,6 +77,18 @@ const play = (...args) => {
   return child;
 };
 const readies = () => (log().match(/load: ready/g) || []).length;
+/** The game as a player starts it, once it is ready. */
+const starts = async () => { const before = readies(), child = play(); return await until(() => readies() > before, 120000) && child; };
+const USER32 = [
+  'IntPtr FindWindowW(string c, string t)', 'IntPtr FindWindowExW(IntPtr p, IntPtr a, string c, string t)', 'int GetWindowTextW(IntPtr h, System.Text.StringBuilder t, int n)',
+  'bool IsWindowVisible(IntPtr h)', 'bool IsWindowEnabled(IntPtr h)', 'bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l)',
+].map(f => `[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern ${f};`).join(' ');
+/** Press Next in Setup's window, once it can be pressed. By a message to the window, never by a key: another one can have the keyboard. */
+const pressNext = async () => await ps(`if (!('BK.Setup' -as [type])) { Add-Type -Namespace BK -Name Setup -MemberDefinition '${USER32}' }; ` +
+  `$w = [BK.Setup]::FindWindowW('TWizardForm', 'Setup - ${NAME}'); $b = [IntPtr]::Zero; ` +
+  `while ($w -ne [IntPtr]::Zero -and ($b = [BK.Setup]::FindWindowExW($w, $b, 'TNewButton', [NullString]::Value)) -ne [IntPtr]::Zero) { ` +
+  `$t = New-Object Text.StringBuilder 100; [void][BK.Setup]::GetWindowTextW($b, $t, 100); ` +
+  `if ($t.ToString() -match '^&?Next' -and [BK.Setup]::IsWindowVisible($b) -and [BK.Setup]::IsWindowEnabled($b)) { if ([BK.Setup]::PostMessageW($w, 0x111, [IntPtr]::Zero, $b)) { 'pressed' }; break } }`) === 'pressed';
 async function installer() {
   await offline();
   const arch = process.argv[3], migrate = process.argv.includes('--from-x64');
@@ -90,6 +103,23 @@ async function installer() {
     note(exe, r.status, `${Math.round((Date.now() - t) / 100) / 10} s`);
     if (r.error) throw r.error;
     return r.status;
+  };
+  // Setup's window: on with the shortcut's page, then on again where Setup asks whether to close the game.
+  const byHand = async (exe, name) => {
+    const file = join(OUT, name + '.log'), said = () => readFileSync(file, 'utf8');
+    const child = spawn(exe, [`/LOG=${file}`], { stdio: 'ignore' });
+    ok(await until(pressNext, 60000), 'Setup opens its window');
+    ok(await until(() => /RestartManager found an application/.test(said()), 60000) && running() && !/Closing the installed game/.test(said()),
+      'Setup asks before it closes the game');
+    await sleep(1000); await picture(name + '-asks');
+    ok(await until(pressNext, 30000), 'the player lets Setup close it');
+    const asked = Date.now();
+    if (await until(() => !running(), 60000, 250)) note('the game was gone after', `${Math.round((Date.now() - asked) / 100) / 10} s`);
+    await until(() => child.exitCode !== null, 180000);
+    if (child.exitCode === null) { await picture(name + '-stuck'); child.kill(); }
+    ok(await until(running, 30000), 'Setup starts the new game');
+    await until(() => { spawnSync('taskkill', ['/im', `${NAME}.exe`]); return !running(); }, 30000, 1000);
+    return child.exitCode;
   };
   const smoke = (name, target, rev) => {
     const file = join(OUT, name + '.json');
@@ -122,14 +152,15 @@ async function installer() {
   ok((reg('query', UNINSTALL) || '').includes('OkGoDoIt'), 'Installed apps lists it, with its publisher');
 
   smoke('before', previous, migrate || universal ? 'HEAD' : 'HEAD^1');
-  play();
-  ok(await until(() => readies() === 1, 120000), 'it starts as a player starts it');
-  // Use the same arguments as the on-quit updater, with the game still running. A leftover from
+  ok(await starts(), 'it starts as a player starts it');
+  // Use the same arguments as the on-quit updater, or Setup's window, with the game still running. A leftover from
   // the previous install distinguishes a real replacement from finding the original executable.
   const old = join(APP, 'resources', 'previous-build.txt');
   writeFileSync(old, 'old');
   ok(running(), 'the game is running before the upgrade');
-  const status = run(setup, require('../win-update.js').QUIET, 'setup');
+  const status = process.argv.includes('--by-hand') ? await byHand(setup, 'setup') : run(setup, require('../win-update.js').QUIET, 'setup');
+  // Closed before Setup looks (RestartManager found no applications), or once the player has let it.
+  note(readFileSync(join(OUT, 'setup.log'), 'utf8').split(/\r?\n/).filter(l => /installed game|RestartManager found|hutting down|shut down/.test(l)).join('\n       '));
   ok(status === 0 && existsSync(EXE) && !existsSync(old), 'the installer replaced the game and removed old resources');
   ok(await until(() => !running(), 20000), 'the old copy exited');
   ok(kept(), 'the upgrade kept the save, cup and replay');
@@ -140,16 +171,15 @@ async function installer() {
     note('verified installed direct app, native helper, release settings and game stamp');
   }
   smoke('installed', arch, 'HEAD');
-  const upgraded = play();
-  ok(await until(() => readies() === 2, 120000), 'the upgraded app starts');
+  const upgraded = await starts();
+  ok(upgraded, 'the upgraded app starts');
   spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
   ok(await until(() => /link scheme \(to the page\) room/.test(log()), 30000), 'an invitation goes to the window that is open');
   ok(!/BCDF/.test(log()), 'and its code is not in the log');
   await sleep(3000); await picture('installed-invitation');
-  spawnSync('taskkill', ['/pid', String(upgraded.pid)]);
+  spawnSync('taskkill', ['/pid', String(upgraded?.pid)]);
   ok(await until(() => !running(), 20000), 'it closes when asked');
-  play();
-  ok(await until(() => readies() === 3, 120000), 'it starts again');
+  ok(await starts(), 'it starts again');
   ok(!/on the site/.test(log()), 'nothing came from the real server');
   ok(/save folder.*\([1-9]\d* keys\)/.test(log().split('start: app').pop()) && kept(), 'with the player’s progress');
   note(log().split('\n').filter(l => /save folder|load:|no Windows helper|broken|page error/.test(l)).join('\n       '));

@@ -15,7 +15,10 @@ const hex = n => n.toString(16).padStart(4, '0');
 
 /** A small text file, or ''. */
 function read(file) {
-  try { return fs.statSync(file).size <= MAX_FILE ? fs.readFileSync(file, 'utf8') : ''; } catch { return ''; }
+  try {
+    const stat = fs.statSync(file);
+    return stat.isFile() && stat.size <= MAX_FILE ? fs.readFileSync(file, 'utf8') : '';
+  } catch { return ''; }
 }
 
 /** The controllers in a list such as "0x054c/0x0ce6,0x28de/0x1205", or in the file that "@/path" names. */
@@ -26,9 +29,9 @@ function list(value, load = read) {
 
 /** What not to count. Where Steam does not offer its virtual one to this game (it runs beside Steam), that one; else the real
     ones that Steam names. (SDL's other form, "all but these", names nothing to hide and is left alone.) */
+const virtualAllowed = env => !/^(0.*|false)?$/i.test(env.SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD || '');
 function hidden(env, load = read) {
-  const virtual = !/^(0.*|false)?$/i.test(env.SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD || '');
-  if (!virtual) return [VIRTUAL];
+  if (!virtualAllowed(env)) return [VIRTUAL];
   return list(env.SDL_GAMECONTROLLER_IGNORE_DEVICES, load).filter(id => id !== VIRTUAL);
 }
 
@@ -51,16 +54,23 @@ function behind(text) {
 }
 
 function attach(kit, { env = process.env, load = read, every = setInterval } = {}) {
-  const file = env.SteamVirtualGamepadInfo, hide = hidden(env, load);
+  const file = env.SteamVirtualGamepadInfo;
+  // The slots and SDL's @file are independent. A controller can change while the Deck is asleep.
+  const changingList = virtualAllowed(env) && env.SDL_GAMECONTROLLER_IGNORE_DEVICES?.startsWith('@');
+  const fixed = changingList ? null : hidden(env, load);
   let told = null;
   const tell = again => {
-    const now = { pads: file ? behind(load(file)) : [], hide }, text = JSON.stringify(now);
+    const now = { pads: file ? behind(load(file)) : [], hide: fixed ?? hidden(env, load) }, text = JSON.stringify(now);
     if (text === told && !again) return;
     told = text;
     kit.send('pads.changed', now);
   };
   kit.on('app.hello', () => tell(true));
-  if (file) every(() => { if (told !== null) tell(false); }, LOOK_MS).unref?.();
+  if (file || changingList) {
+    const refresh = () => { if (told !== null) tell(false); };
+    kit.powerMonitor?.on('resume', refresh);
+    every(refresh, LOOK_MS).unref?.();
+  }
 }
 
 module.exports = { attach, list, hidden, behind };

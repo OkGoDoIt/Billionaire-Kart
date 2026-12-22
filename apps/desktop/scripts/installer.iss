@@ -89,8 +89,11 @@ Filename: "{app}\{#Exe}"; Flags: nowait skipifsilent
 Type: filesandordirs; Name: "{app}"
 
 [Code]
-procedure CloseTheGame;
-var Code: Integer; PowerShell: String;
+{ Close the installed game as its own X does, which keeps the save whole, and wait until every part of it has ended.
+  Left to itself, Windows can meet those parts while they are ending, and then gives up on the whole update ("Some
+  applications could not be shut down"). Force ends what is still there after twenty seconds. }
+procedure CloseTheGame(Force: Boolean);
+var Code: Integer; PowerShell, Rest: String;
 begin
   { Store and Steam can have the same image name. Resolve only our own file
     using the working directory, without putting a user path in a command. }
@@ -98,14 +101,36 @@ begin
   { Inno Setup 6 uses a 32-bit uninstaller. Use native PowerShell to read 64-bit process paths. }
   PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
   if not FileExists(PowerShell) then PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if Force then Rest := 'foreach ($p in $apps) { if (!$p.HasExited) { $p.Kill(); [void]$p.WaitForExit(5000) } }; ';
+  Log('Closing the installed game');
   if not Exec(PowerShell,
     '-NoProfile -NonInteractive -Command "' +
     '$exe = [IO.Path]::Combine([Environment]::CurrentDirectory, ''{#Exe}''); ' +
     '$apps = @(Get-Process -Name ''{#Name}'' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }); ' +
     'foreach ($p in $apps) { if ($p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() } }; ' +
-    'foreach ($p in $apps) { if (!$p.HasExited -and !$p.WaitForExit(5000)) { $p.Kill() } }"',
+    '$end = [DateTime]::UtcNow.AddSeconds(20); ' +
+    'foreach ($p in $apps) { [void]$p.WaitForExit([Math]::Max(0, [int]($end - [DateTime]::UtcNow).TotalMilliseconds)) }; ' + Rest +
+    'exit @($apps | Where-Object { !$_.HasExited }).Count"',
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    Log('Could not close the installed game automatically');
+    Log(Format('Could not close the installed game (%d)', [Code]))
+  else Log('The installed game is closed');
+end;
+
+{ An update without a window: nobody is asked, and the game is gone before Setup looks for programs in its way.
+  Whatever could not be closed here is left to Setup, as before. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if WizardSilent then CloseTheGame(False);
+end;
+
+{ By hand: Setup found the game open, asked on its own page, and the player chose to have it closed. }
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if (Step <> ssInstall) or WizardSilent then Exit;
+  if not (WizardForm.PreparingYesRadio.Visible and WizardForm.PreparingYesRadio.Checked) then Exit;
+  WizardForm.StatusLabel.Caption := SetupMessage(msgStatusClosingApplications);
+  CloseTheGame(False);
 end;
 
 { Keep saves across uninstall and leave the Store cache alone. }
@@ -128,7 +153,7 @@ end;
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var Folder: String;
 begin
-  if Step = usUninstall then CloseTheGame;
+  if Step = usUninstall then CloseTheGame(True);
   if Step = usPostUninstall then
   begin
     { where Electron named its crash helper }

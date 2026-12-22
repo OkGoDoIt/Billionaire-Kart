@@ -47,10 +47,13 @@ test('started by Steam: X11, and no overlay, but a desktop keeps its input metho
   assert.equal(start({ DISPLAY: ':0', SteamGameId: '17293822569102704640', BK_PRELOAD: OVERLAY }).preload, 'unset');   // a game added by hand
 });
 
-test('gaming mode: the same, and no input method', { skip }, () => {
-  for (const env of [{ SteamGamepadUI: '1' }, { XDG_CURRENT_DESKTOP: 'gamescope' }]) {
+test('the launcher uses the same gaming mode as the game and keeps the desktop input method at a desk', { skip }, () => {
+  const { formOf } = require('../form.js');
+  for (const env of [{ SteamGamepadUI: '1' }, { XDG_CURRENT_DESKTOP: 'gamescope' }, { SteamDeck: '1' },
+    { SteamDeck: '1', XDG_CURRENT_DESKTOP: 'KDE' }, { XDG_CURRENT_DESKTOP: 'KDE:gamescope' }]) {
     const r = start({ DISPLAY: ':1', BK_PRELOAD: OVERLAY, GTK_IM_MODULE: 'ibus', ...env });
-    assert.deepEqual([r.args, r.im, r.preload], [['--ozone-platform=x11'], 'None', 'unset'], JSON.stringify(env));
+    const expected = formOf(env, 'linux') === 'handheld' ? [['--ozone-platform=x11'], 'None', 'unset'] : [[], 'ibus', OVERLAY];
+    assert.deepEqual([r.args, r.im, r.preload], expected, JSON.stringify(env));
   }
 });
 

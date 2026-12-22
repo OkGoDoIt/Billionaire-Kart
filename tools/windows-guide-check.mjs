@@ -156,7 +156,8 @@ for (const engine of [chromium, webkit]) {
       assert.equal(await page.locator('#guide .stepLink:visible').getAttribute('href'),game);
       for (const key of ['edge','chrome']) {
         await press(page.locator('input[value='+key+']'));
-        assert(await page.locator('span[data-browser='+key+']').isVisible());
+        const steps = await page.locator('span[data-browser='+key+']').evaluateAll(list=>list.map(el=>el.checkVisibility()));
+        assert(steps.length && steps.every(Boolean));   // every step that differs by browser
       }
       await page.keyboard.press('Escape');
       assert(!await page.isVisible('#guide'));

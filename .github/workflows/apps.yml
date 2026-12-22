@@ -248,12 +248,13 @@ jobs:
         id: installer
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: node scripts/installer.mjs ${{ matrix.arch }}
-      - name: Install the previous build, upgrade, play, and uninstall
+      # through Setup's window, as a player upgrades. windows-builds.yml upgrades without one, as the game's own updates do.
+      - name: Install the previous build, upgrade by hand, play, and uninstall
         if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
         timeout-minutes: 25
         run: |
           bash scripts/windows-previous.sh ${{ matrix.arch }}
-          node scripts/windows-check.mjs installer ${{ matrix.arch }}
+          node scripts/windows-check.mjs installer ${{ matrix.arch }} --by-hand
       # Build the x64 installer on the ARM runner so no binary has to leave the machine.
       - name: Switch from x64 emulation to native ARM64 with the same progress
         if: ${{ success() && matrix.arch == 'arm64' }}

@@ -7,6 +7,7 @@ import { languages, validEntry } from '../../src/i18n/index.js';
 import { qrSvg } from '../../src/ui/qr.js';
 import { guideMessages, guideParts, guideText } from '../../src/site/guide-copy.js';
 import { guideSupportURL, translateGuide } from '../../src/site/guide-localize.js';
+import { manifestURL } from '../../src/site/windows-downloads.js';
 import { filmPath } from '../../src/site/films.js';
 import { downloadGuides } from './download-guides.mjs';
 
@@ -128,6 +129,7 @@ if (site) {
       page.on('console', msg => { if (msg.type()==='error') errors.push([page.url(),msg.text(),msg.location().url]); });
       await page.route('**/*', route => {
         const url = new URL(route.request().url());
+        if (url.href === manifestURL) return route.fulfill({json:{},headers:{'Access-Control-Allow-Origin':'*'}});
         if (url.pathname === '/download/android.json') return route.fulfill({ json:{
           version:'1.2.3', build:123, name:'BillionaireKart-1.2.3.apk', url:'/download/BillionaireKart-1.2.3.apk', sha256:'a'.repeat(64), size:10000000
         } });

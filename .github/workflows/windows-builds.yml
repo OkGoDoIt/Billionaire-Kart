@@ -1,15 +1,14 @@
-# Build on the actual release SHA, independently of the web deploy queue. No signing or publication.
+# Read-only builds for diagnostics, releases, and the Windows direct workflow.
 name: Windows builds
 
 on:
-  workflow_run:
-    workflows: [Checks]
-    branches: [main]
-    types: [completed]
   release:
     types: [published]
   workflow_call:
     inputs:
+      commit:
+        type: string
+        required: false
       tag:
         type: string
         required: true

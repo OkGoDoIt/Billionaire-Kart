@@ -1,3 +1,5 @@
+import { refreshWindowsDownloads } from '../../src/site/windows-downloads.js';
+
 const by = id => document.getElementById(id);
 (() => {
   const root = by('win-guide');
@@ -5,7 +7,7 @@ const by = id => document.getElementById(id);
   const title = by('how');
   const actions = document.querySelector('.actions');
   const buttons = [...actions.querySelectorAll('[data-open]')];
-  let current = null;
+  let current = null, refreshed = false;
   const show = (attr, key) => root.querySelectorAll('[data-' + attr + ']').forEach(node => {
     node.hidden = node.dataset[attr] !== key;
   });
@@ -102,6 +104,10 @@ const by = id => document.getElementById(id);
   function openGuide(button) {
     if (panel.open && current === button) return closeGuide();
     current = button;
+    if (!refreshed && button.dataset.open === 'direct') {
+      refreshed = true;
+      refreshWindowsDownloads(downloads);
+    }
     for (const other of buttons) other.setAttribute('aria-expanded', String(other === button));
     title.textContent = button.dataset.title;
     show('method', button.dataset.open);

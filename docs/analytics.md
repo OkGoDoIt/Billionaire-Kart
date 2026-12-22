@@ -116,6 +116,8 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `cup_start`, `cup_end` | A cup begins; its last race ends | `cup`, `cc`, `level`, `players`; at the end `rank`, `points`, `stars` |
 | `track_share` | Used Share on the front page or guide | `on`, `track`, `how` (shared, copied, manual, or cancelled) |
 | `store_open` | Opened the guide for their device from the results, the Get the app sheet, or How to Play | `on`, `store` |
+| `app_offer` | A place offers the app or installing, once per place and visit. `kind` is its first choice | `on` (`results`, `sheet`, `menu`, `howto`, `options`), `kind` (`download`, `testflight`, `homescreen`, `install`), `to` (`windows`, `mac`, `linux`, `ios`, `android`) |
+| `app_offer_open` | One of those choices is pressed. `kind` is the one pressed. On a phone, the button on the results or in the menu opens the sheet, whose own press is counted as `sheet` | `on`, `kind`, `to` |
 | `share` | The Share button is tapped | `how` (`shared`, `copied`, `saved`, `failed`, `preparing`, `again`, `picture`: copied as a picture, `qr`: shown as a QR code on a TV or a Steam Deck), `id` (the shared link's id; a visit it brings carries the same id as its `share`), `code` (this sending's own), `via` (the app it was sent with, where an app can tell), `mode` (`track` for a track page's link), `track`, `cup`, `cc`, `rank`, `racer` |
 | `challenge_open` | A shared result's challenge shows on the title | `id`, `mode`, `track`, `cup`, `cc` |
 | `challenge_result` | The race taken on is over | `id`, `beat` |

@@ -493,6 +493,31 @@ try {
     await ctx.close();
   }
 
+  /* ---------- whether the offers are seen and used ---------- */
+  {
+    // the game sends its statistics only to a server it knows: the live one, or a development port
+    let counting, port = 5330;
+    while (!counting) counting = await new Promise(done => { const s = http.createServer(server.listeners('request')[0]).once('error', () => { port++; done(null); }); s.listen(port, '127.0.0.1', () => done(s)); });
+    api = { ...EMPTY, '/api/tally': {} };
+    const { page, ctx, errors } = await open('/support/', { size: [390, 760], touch: true, ua: IPHONE });
+    const sent = [], events = name => sent.filter(e => e.n === name).map(e => `${e.p.on} ${e.p.kind} ${e.p.to}`);
+    page.on('request', r => { if (r.url().endsWith('/api/tally')) for (const e of JSON.parse(r.postData()).e) if (!sent.some(x => x.s === e.s)) sent.push(e); });
+    await ctx.route('**/download/*/', r => r.abort());
+    await page.goto(`http://127.0.0.1:${port}/play`);
+    await page.locator('.install-have').click();          // Add to Home Screen, and back to the choice
+    await page.locator('.install-back').click();
+    await page.locator('.install-do').click();            // the real app
+    await page.locator('.install-play').click();
+    for (let i = 0; i < 2; i++) await page.evaluate(() => { const m = BK.app.menus; m.reset('main'); m.open('options'); m.reset('main'); m.open('howto'); m.reset('main'); });
+    await page.locator('.screen-main .row .btn').last().click();
+    await page.locator('.install-overlay').waitFor();
+    for (let i = 0; i < 150 && events('app_offer_open').length < 3; i++) await page.waitForTimeout(100);
+    const shown = events('app_offer').sort(), pressed = events('app_offer_open');
+    ok(shown.join() === ['howto', 'menu', 'options', 'sheet'].map(on => on + ' testflight ios').join(), `each place counts its offer once a visit, however often it is drawn: ${shown}`);
+    ok(pressed.join() === 'sheet homescreen ios,sheet testflight ios,menu testflight ios' && !errors.length, `and each press says which choice it was: ${pressed}`);
+    await ctx.close(); counting.close();
+  }
+
   /* ---------- the film behind the title, and the game behind Play ---------- */
   {
     const film = page => page.evaluate(() => { const f = document.querySelector('.hero-film'), v = f.querySelector('video'); return { on: !!v && !v.paused && +getComputedStyle(v).opacity > 0.9, says: document.querySelector('.hero-pause').getAttribute('aria-label') }; });

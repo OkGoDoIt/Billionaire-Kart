@@ -198,6 +198,22 @@ function openGuide(app, on) {
   // A controller's press does not count as a click in Safari, which then blocks a new tab without a word.
   if (navigator.userActivation?.isActive === false) location.assign(url); else P.openExternal(url);
 }
+/* How often each place's offer is seen and pressed (docs/analytics.md): seen once per place and visit, by its first choice,
+   so it counts people and not redraws. A press says which choice it was. */
+const OFFERED_KEY = 'bk-offered', offered = new Set();
+try { for (const on of (sessionStorage.getItem(OFFERED_KEY) || '').split(' ')) offered.add(on); } catch { /* private mode */ }
+const offerIs = (on, kind) => ({ on, kind, to: installContext().forced ? installContext().platform : device() });
+const appKind = app => app.id === 'ios' ? 'testflight' : 'download';
+const webKind = () => installOffer() === 'prompt' ? 'install' : 'homescreen';
+function sawOffer(on, kind) {
+  if (offered.has(on)) return;
+  offered.add(on);
+  try { sessionStorage.setItem(OFFERED_KEY, [...offered].join(' ').trim()); } catch { /* private mode */ }
+  track('app_offer', offerIs(on, kind));
+}
+const pressedOffer = (on, kind) => track('app_offer_open', offerIs(on, kind));
+/** A button for the menus, which say when it is on screen (seen) and pressed (act). */
+const offerButton = (on, kind, spec) => ({ ...spec, seen: () => sawOffer(on, kind), act: trigger => { pressedOffer(on, kind); return spec.act(trigger); } });
 const homeLabel = () => installContext().platform === 'desktop' ? 'Install web app' : 'Add to Home Screen';
 
 /* ---------- what to say ---------- */
@@ -296,10 +312,11 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
         : room ? 'Get the app first. It plays full screen, with no browser bars, and opens straight into this room.'
         : blurb()),
     ];
-    if (app) kids.push(el('button', { class: 'btn go install-do', onclick: () => openGuide(app, results ? 'results' : 'sheet') }, app.label),
-      el('button', { class: 'btn install-have', onclick: e => { if (deferredPrompt) promptInstall(); else if (kind === 'prompt') e.currentTarget.remove(); else main(true); } }, homeLabel()));
-    else if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', onclick: () => promptInstall(room) }, 'Install Billionaire Kart'));
+    if (app) kids.push(el('button', { class: 'btn go install-do', onclick: () => { pressedOffer('sheet', appKind(app)); openGuide(app, results ? 'results' : 'sheet'); } }, app.label),
+      el('button', { class: 'btn install-have', onclick: e => { pressedOffer('sheet', webKind()); if (deferredPrompt) promptInstall(); else if (kind === 'prompt') e.currentTarget.remove(); else main(true); } }, homeLabel()));
+    else if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', onclick: () => { pressedOffer('sheet', 'install'); promptInstall(room); } }, 'Install Billionaire Kart'));
     else kids.push(stepList(kind, room));
+    sawOffer('sheet', app ? appKind(app) : webKind());
     kids.push(el('div', { class: 'install-row' }, room && kind !== 'inapp' && el('button', { class: 'btn install-have', onclick: () => waiting() }, 'I already have the app'),
       steps && !home && el('button', { class: 'btn install-back', onclick: () => main(false) }, 'Back'), play));
     sheet.replaceChildren(...kids.filter(Boolean));
@@ -364,12 +381,12 @@ async function promptInstall(room) {
 
 /* ---------- pieces the menus place ---------- */
 /** A persistent menu button (label + action) for the main menu row / Options. Null when there's nothing to offer. */
-export function installButton({ results = false } = {}) {
+export function installButton({ results = false, on = 'menu' } = {}) {
   if (results) return finishInstall();
   const kind = installOffer();
   if (!kind) return null;
   const app = realApp();
-  return { label: kind === 'prompt' && !app ? 'Install app' : 'Get the app', steps: kind !== 'prompt' && !app, act: trigger => likelyHasApp().then(hasApp => openInstall(trigger, { hasApp })) };
+  return offerButton(on, app ? appKind(app) : webKind(), { label: kind === 'prompt' && !app ? 'Install app' : 'Get the app', steps: kind !== 'prompt' && !app, act: trigger => likelyHasApp().then(hasApp => openInstall(trigger, { hasApp })) });
 }
 
 // After a race from the website only: one button for the device in hand.
@@ -386,11 +403,11 @@ function finishInstall() {
   }
   const app = realApp();
   if (app && followedGuide()) return null;
-  if (app && c.platform === 'desktop') return { label: app.label, sub: app.label, act: () => openGuide(app, 'results') };
+  if (app && c.platform === 'desktop') return offerButton('results', 'download', { label: app.label, sub: app.label, act: () => openGuide(app, 'results') });
   const kind = installOffer();
   if (!kind) return null;
-  if (kind === 'prompt' && !app) return { label: 'Install app', sub: 'Play full screen', act: () => promptInstall() };
-  return { label: app ? 'Get the app' : kind === 'inapp' ? 'How to install' : 'Add to Home Screen', sub: 'Play full screen', act: trigger => openInstall(trigger, { results: true }) };
+  if (kind === 'prompt' && !app) return offerButton('results', 'install', { label: 'Install app', sub: 'Play full screen', act: () => promptInstall() });
+  return offerButton('results', app ? appKind(app) : webKind(), { label: app ? 'Get the app' : kind === 'inapp' ? 'How to install' : 'Add to Home Screen', sub: 'Play full screen', act: trigger => openInstall(trigger, { results: true }) });
 }
 
 /** The How to Play panel. Null when there's nothing to offer. */
@@ -398,10 +415,11 @@ export function installPanel() {
   const kind = installOffer();
   if (!kind) return null;
   const app = realApp();
+  sawOffer('howto', app ? appKind(app) : webKind());
   const kids = [el('h3', {}, app ? 'Get the app' : 'Play it like an app'), el('p', { class: 'install-panel-blurb' }, blurb())];
-  if (app) kids.push(el('div', { class: 'install-row' }, el('button', { class: 'btn go install-do', 'data-f': true, onclick: () => openGuide(app, 'howto') }, app.label),
-    el('button', { class: 'btn install-do install-have', 'data-f': true, onclick: e => deferredPrompt ? promptInstall() : openInstall(e.currentTarget, { home: true }) }, homeLabel())));
-  else if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', 'data-f': true, onclick: () => promptInstall() }, 'Install Billionaire Kart'));
+  if (app) kids.push(el('div', { class: 'install-row' }, el('button', { class: 'btn go install-do', 'data-f': true, onclick: () => { pressedOffer('howto', appKind(app)); openGuide(app, 'howto'); } }, app.label),
+    el('button', { class: 'btn install-do install-have', 'data-f': true, onclick: e => { pressedOffer('howto', webKind()); if (deferredPrompt) promptInstall(); else openInstall(e.currentTarget, { home: true }); } }, homeLabel())));
+  else if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', 'data-f': true, onclick: () => { pressedOffer('howto', 'install'); promptInstall(); } }, 'Install Billionaire Kart'));
   else kids.push(stepList(kind, null, 'compact'));
   return el('div', { class: 'panel install-panel' }, kids);
 }

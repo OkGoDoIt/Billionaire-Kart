@@ -685,7 +685,7 @@ export class Menus {
     const shortLandscape = matchMedia('(max-height: 500px) and (orientation: landscape)');
     const drawInstall = () => {
       const spec = shortLandscape.matches ? null : installButton();
-      if (spec && !installBtnEl) { installBtnEl = this.btn(spec.label, () => spec.act(installBtnEl), { cls: 'small' }); row.appendChild(installBtnEl); row.classList.add('has-install'); }
+      if (spec && !installBtnEl) { installBtnEl = this.btn(spec.label, () => spec.act(installBtnEl), { cls: 'small' }); row.appendChild(installBtnEl); row.classList.add('has-install'); spec.seen(); }
       if (!spec && installBtnEl) { installBtnEl.remove(); installBtnEl = null; row.classList.remove('has-install'); }
     };
     // In a browser Online shows only when the race server answers and speaks this build's protocol (App#checkOnline): some
@@ -1172,6 +1172,7 @@ export class Menus {
           if (offer) {
             install.querySelector('.btn-label').textContent = offer.label;
             install.title = offer.sub;
+            offer.seen();
           }
         };
         refresh();
@@ -1329,7 +1330,8 @@ export class Menus {
     live();
     // installing is a row too, wherever the browser allows it; the label says what tapping does here
     const installRow = () => {
-      const spec = installButton(); if (!spec) return null;
+      const spec = installButton({ on: 'options' }); if (!spec) return null;
+      spec.seen();
       const row = h('button', { class: 'opt', 'data-f': true, onclick: () => { spec.act(row); A.audio?.ui('move'); } }, h('span', {}, 'Install app'), h('div', { class: 'opt-ctl' }, h('b', {}, spec.steps ? 'Guide' : 'Install')));
       return row;
     };

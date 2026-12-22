@@ -2,10 +2,12 @@
 // Measure source artwork first, then finish after the DOM translation.
 import { filmPath, applyFilms } from './films.js';
 import { t, locale } from '../i18n/index.js';
+import { englishLine, supportLabels } from './system-labels.js';
 import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, homeLabel } from './copy.js';
 
 export function prepareCopy() {
   let answers;
+  const references = [];
   const drawingLabels = [];
   if (locale === 'en') return;
   const media = document.documentElement.dataset;
@@ -100,13 +102,18 @@ export function prepareCopy() {
     const translated = t(source);
     if (translated === source) continue;
     const parts = inlineParts(translated, paragraph.children);
+    const labels = answers && parts && supportLabels(source);
+    if (labels) references.push([paragraph,labels]);
     if (parts) paragraph.replaceChildren(...parts.map(part => {
       if (typeof part === 'string') return part;
       if (part.label != null) part.el.textContent = part.label;
       return part.el;
     }));
   }
-  return () => finishCopy(drawingLabels, answers, path => films ? films(art(path)) : art(path));
+  return () => {
+    finishCopy(drawingLabels, answers, path => films ? films(art(path)) : art(path));
+    for (const [paragraph,labels] of references) paragraph.append(englishLine(labels));
+  };
 }
 
 function finishCopy(drawingLabels, answers, mediaURL) {

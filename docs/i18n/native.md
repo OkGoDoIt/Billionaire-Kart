@@ -24,6 +24,16 @@ Run `node tools/pad-check.mjs --only languages` to pair a Spanish screen with Vi
 
 ## Editing
 
+### Verify Apple language delivery
+
+The game, Apple menus, TestFlight invitation, and build notes use different resources. Verify all four. The 2992 upload had translated game packs and beta notes, but App Store Connect only reported English for both native app bundles. We reproduced this in Xcode under `/var/folders` and `/tmp`. Node resolved the module's real path while the command line still contained a symlink, so the compiler returned successfully without writing any files.
+
+The native CLI test now exercises a linked path. The uploader builds in a private directory under the user's Library and checks the archived language packs against the manifest. It also checks each supported language in the app, shortcuts, iOS permission prompts, Settings, and widget. After processing, check the main app's `buildBundles` locales in App Store Connect against the supported languages at the source commit. Test notes alone cannot confirm this. See [Apple’s language selection guidance](https://developer.apple.com/library/archive/qa/qa1828/_index.html).
+
+Run `node --test apps/apple/scripts/*.test.mjs` for archive, notes, and tester-count coverage. Before a manual upload use `node apps/apple/scripts/check-archive.mjs ios /path/to/build.xcarchive` or substitute `mac`. An older build with missing native resources requires a new binary.
+
+### Update the catalogs
+
 1. Run `node tools/i18n/native.mjs --write` to refresh `i18n/sources/native.json`, `voice.json`, and the shell authoring list in `tools/i18n/shell.json`. Run without arguments to check for drift. Add new dynamic labels to the extractor when changing how they are constructed. The source lists are sorted and deduplicated. The shell generator reuses matching game and metadata translations, then applies `i18n/locales/<tag>/native.json`. Store and voice text are separate from the executable's menu resources.
 2. Keep named fields intact. Android's `{count} players here` maps to the original one/other quantity resource. Supply a plural object with all natural forms for the locale. The exporter restores indexed Android formatting arguments. For [Siri](https://developer.apple.com/videos/play/wwdc2025/244/) retain the app name token and the track parameter exactly once where present.
 3. Run `node tools/i18n/native-check.mjs` to exercise edition-specific tables, non-Latin scripts, plurals, positional format arguments, shortcuts, Electron menus, and name substitution. Native builds compile tables from the current catalogs. Xcode installs localized strings before signing, Gradle adds generated Android resources, and Electron packages a small dictionary in app.asar. Build from a clean tree because the web game in each app comes from committed HEAD.

@@ -1,6 +1,6 @@
 /* Permission recovery belongs to the keypad. No probes that turn on a camera,
    no saved decisions, and no new capture until the player asks to scan again. */
-import { t } from '../i18n/index.js';
+import { locale, t } from '../i18n/index.js';
 import P from '../platform/platform.js';
 import { request } from '../platform/bridge.js';
 
@@ -10,7 +10,26 @@ export async function browserCameraPermission() {
   catch { return null; } // Not every browser implements this permission.
 }
 
-const typeHere = detail => t('You can type the code here.') + ' ' + t(detail);
+// The device can still be in English. Quote just the controls named by this
+// instruction, in tap order. The keypad's status accepts plain text only.
+function withControls(source, translated = t(source)) {
+  if (locale === 'en' || source === translated) return translated;
+  const path = source.match(/\b(?:Page Menu|(?:System |Windows )?Settings|Permissions)(?: › [^,.]+)+/)?.[0];
+  const action = source.match(/\b(Camera(?: access)?) in ((?:Quick )?Settings)\b/);
+  const labels = path ? path.split(' › ') : [];
+  if (action) {
+    if (!path) labels.push(action[2]);
+    labels.push(action[1]);
+  } else {
+    const single = source.match(/\b(?:Screen Time|Camera(?= beside| permission))\b/);
+    if (single) labels.push(single[0]);
+  }
+  if (!labels.length || labels.every(label => translated.includes(label))) return translated;
+  // Isolate the entire path in RTL text. The browser is chosen by the user.
+  const controls = labels.map(label => label === 'your browser' ? '…' : label);
+  return translated + '\n\u2066' + controls.join(' → ') + '\u2069';
+}
+const typeHere = detail => t('You can type the code here.') + ' ' + withControls(detail);
 
 function websiteHelp() {
   const ua = navigator.userAgent;
@@ -30,14 +49,20 @@ function websiteHelp() {
   return 'To scan, check Camera beside the address bar and browser access in system settings.';
 }
 
+// The button jumps straight to this app's settings. Include the full route
+// for people navigating there by hand, including the older iOS 17 location.
+function iosHelp(initial) {
+  const parts = ['To scan, you can turn on Camera in Settings ›',
+    /OS 17[_\d]/.test(navigator.userAgent) ? '' : 'Apps ›', 'Billionaire Kart.'].filter(Boolean);
+  const text = initial ? t(initial) : parts.map(part => t(part)).join(' ');
+  return text === initial ? text : withControls(parts.join(' '), text);
+}
+
 function appHelp(state) {
   if (state === 'restricted') return P.platform === 'ios' ? 'Screen Time or device management restricts camera access.'
     : 'Your device restricts camera access.';
   if (state === 'prompt') return 'If you’d like to scan instead, try again and allow camera access.';
-  if (P.platform === 'ios') {
-    const apps = /OS 17[_\d]/.test(navigator.userAgent) ? '' : 'Apps › ';
-    return [t('To scan, you can turn on Camera in Settings ›'), apps && t('Apps ›'), 'Billionaire Kart.'].filter(Boolean).join(' ');
-  }
+  if (P.platform === 'ios') return iosHelp();
   if (P.platform === 'android') return 'For QR scanning, you can allow camera access in app settings under Permissions › Camera.';
   if (P.os === 'windows') return 'To scan, check camera access in Windows Settings › Privacy & security › Camera.';
   if (P.os === 'macos') return 'To scan, allow the game in System Settings › Privacy & Security › Camera, then quit and reopen it.';
@@ -47,7 +72,7 @@ function appHelp(state) {
 export function cameraHelp(reason, render) {
   const unavailable = reason === 'missing' ? 'No camera found. You can type the code.'
     : reason === 'blank' ? (P.os === 'android'
-      ? 'Camera preview is black. You can type the code or check Camera access in Quick Settings.'
+      ? withControls('Camera preview is black. You can type the code or check Camera access in Quick Settings.')
       : 'Camera preview is black. You can try again or type the code.')
     : 'Camera unavailable. Try again or type the code.';
   const policy = document.permissionsPolicy || document.featurePolicy;
@@ -103,7 +128,7 @@ export function cameraHelp(reason, render) {
     }
     const canOpen = state === 'denied' && !manual;
     if (P.platform === 'ios' && canOpen && !triedSettings)
-      return render('Camera access is off. You can type the code or turn on Camera in Settings to scan it.', { open });
+      return render(iosHelp('Camera access is off. You can type the code or turn on Camera in Settings to scan it.'), { open });
     render(typeHere(appHelp(state)), {
       open: canOpen ? open : null, blocked: state === 'restricted' || state === 'denied',
       system: system && (state === 'denied' || state === 'prompt'),

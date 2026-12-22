@@ -28,10 +28,18 @@
 .install-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 1.4); }
 .install-steps li { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(var(--u) * 0.8); background: rgba(255,255,255,0.07); border-radius: calc(var(--u) * 2); padding: calc(var(--u) * 1.6) calc(var(--u) * 1.4); }
 .install-steps li > i { font-style: normal; flex: none; width: calc(var(--u) * 4.2); height: calc(var(--u) * 4.2); border-radius: 50%; background: var(--gold); color: var(--ink); display: grid; place-items: center; font-family: var(--display); font-size: calc(var(--u) * 2.6); padding-top: 0.12em; }
-.install-steps li > div { display: flex; flex-direction: column; gap: calc(var(--u) * 0.5); }
+.install-steps li > div { display: flex; flex-direction: column; gap: calc(var(--u) * 0.5); min-width: 0; }
 .install-steps li b { font-weight: 700; font-size: calc(var(--u) * 2.5); line-height: 1.25; }
 .install-steps li span { font-size: calc(var(--u) * 2.1); line-height: 1.35; opacity: 0.88; }
+.install-steps li b:has(+ .install-os), .install-os { text-wrap: balance; }
+.install-os { color: var(--muted); font-size: max(11px, calc(var(--u) * 1.95)); font-weight: 500; line-height: 1.25; }
+.install-os::before { content: 'EN'; color: var(--sky); font-size: .8em; font-weight: 800; letter-spacing: .05em; margin-inline-end: .5em; }
 .install-steps svg { width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
+@media (orientation: landscape) {
+  /* Leave room for the browser's alternate labels above the play button. */
+  .install-sheet:has(.install-os) { --u: min(1vw, calc(var(--vh) * 1.4)); width: calc(var(--u) * 120); }
+  .install-sheet:has(.install-os) .btn:only-child { margin-inline: 1.5%; } /* focus ring */
+}
 @media (max-height: 500px) and (orientation: landscape) {
   .install-sheet { gap: calc(var(--u) * 1.1); padding: calc(var(--u) * 1.8) calc(var(--u) * 2.6) calc(var(--u) * 2); }
   .install-sheet h2 { font-size: calc(var(--u) * 4.6); }
@@ -43,8 +51,12 @@
   .install-row { flex-direction: column; }
   .install-row .btn { flex: none; }
   .install-sheet { padding: calc(var(--u) * 3) calc(var(--u) * 2.6); gap: calc(var(--u) * 2); }
+  .install-sheet:has(.install-os) { --u: min(1.7vw, calc(var(--vh) * .88)); width: calc(var(--u) * 108); padding-block: calc(var(--u) * 2); gap: calc(var(--u) * 1.1); }
+  .install-sheet:has(.install-os) .install-blurb { max-width: none; }
+  .install-sheet:has(.install-os) .install-steps li { padding-block: var(--u); }
   .install-steps { grid-template-columns: minmax(0, 1fr); }
-  .install-steps li { flex-direction: row; align-items: flex-start; text-align: left; gap: calc(var(--u) * 1.6); }
+  .install-steps li { flex-direction: row; align-items: flex-start; text-align: start; gap: calc(var(--u) * 1.6); }
+  .install-os { align-self: flex-start; }
 }
 .install-sheet button.focus { outline: calc(var(--u) * 0.55) solid var(--gold); outline-offset: calc(var(--u) * 0.35); }
 

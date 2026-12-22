@@ -1,7 +1,8 @@
 /* Round-trip resources through the same generators the native packages use. */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { appleResources, androidResources, desktopResources, installerResources, readCatalogs, kits, storeDraft } from './native.mjs';
 import { proposals } from './native-proposals.mjs';
@@ -65,6 +66,20 @@ try {
   const inventory = JSON.parse(readFileSync(new URL('../../i18n/sources/native.json', import.meta.url)));
   assert.deepEqual(Object.keys(actual), Object.keys(languages).filter(tag => tag !== 'en'));
   appleResources(folder, 'ios', true, actual);
+
+  // Xcode can pass an absolute script path through a symlink. A successful
+  // exit alone doesn't prove anything was installed in the app.
+  const checkout = join(folder, 'linked checkout');
+  symlinkSync(resolve(import.meta.dirname, '../..'), checkout, 'junction');
+  const app = join(folder, 'Billionaire Kart.app');
+  execFileSync(process.execPath, [join(checkout, 'tools/i18n/native.mjs'), '--apple', app, 'ios', 'store']);
+  assert.deepEqual(readdirSync(app).filter(name => name.endsWith('.lproj')).sort(),
+    Object.keys(languages).map(tag => tag + '.lproj').sort());
+  for (const file of ['vi.lproj/Localizable.strings', 'vi.lproj/InfoPlist.strings',
+    'vi.lproj/AppShortcuts.strings', 'Settings.bundle/vi.lproj/Root.strings']) {
+    assert.equal(readFileSync(join(app, file), 'utf8'), read(file), file);
+  }
+
   const resources = join(folder, 'electron');
   const aliases = { es_419: 'es', zh_CN: 'zh-Hans', zh_TW: 'zh-Hant', pt_BR: 'pt-BR', pt_PT: 'pt-BR', en_GB: 'en' };
   for (const tag of [...Object.keys(aliases), 'nl']) mkdirSync(join(resources, tag + '.lproj'), { recursive: true });
@@ -77,7 +92,9 @@ try {
     if (tag !== 'en') assert.notEqual(permissions(alias), permissions('en'));
   }
   assert.equal(permissions('nl'), 'original');
-  androidResources(folder, actual);
+  // Gradle invokes the same generator relative to the checkout.
+  execFileSync(process.execPath, ['tools/i18n/native.mjs', '--android', folder], { cwd: checkout });
+  assert.ok(read('values-vi/strings.xml').includes(actual.vi['Quick Race']));
   desktopResources(folder, actual);
   const appWords = JSON.parse(read('native-words.json'));
   proposals(folder, actual);

@@ -2,6 +2,7 @@
    anywhere else, so a menu may name it without asking. */
 import P from '../platform/platform.js';
 import { request } from '../platform/bridge.js';
+import { t } from '../i18n/index.js';
 import { h } from './menus.js';
 
 /** Options: where the sound goes (headphones, a speaker, the phone itself). */
@@ -15,4 +16,4 @@ export const connectButton = menus => P.has('system.bluetooth') && menus.btn('Co
 
 // A tap on a track normally starts the race. Reuse the picker so touch players can choose any track to pin.
 export const homeScreenButton = menus => P.has('shortcuts.pin') && menus.btn('Add to Home Screen', () => menus.open('tracks', { pin: true }), { cls: 'small' });
-export const pinTrack = async ({ id, name }) => (await request('shortcut.pin', { track: id, name })).ok;
+export const pinTrack = async ({ id, name }) => (await request('shortcut.pin', { track: id, name: t(name) })).ok;

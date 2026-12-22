@@ -7,6 +7,7 @@ import { languages, validEntry } from '../../src/i18n/index.js';
 import { qrSvg } from '../../src/ui/qr.js';
 import { guideMessages, guideParts, guideText } from '../../src/site/guide-copy.js';
 import { guideSupportURL, translateGuide } from '../../src/site/guide-localize.js';
+import { systemLabels, systemPaths } from '../../src/site/system-labels.js';
 import { manifestURL } from '../../src/site/windows-downloads.js';
 import { filmPath } from '../../src/site/films.js';
 import { downloadGuides } from './download-guides.mjs';
@@ -59,10 +60,25 @@ translateGuide(preview,null,'vi');
 assert.equal(still,'/films/vi-abcdef0123456789/phone.webp');
 
 const translated = globSync('i18n/locales/*/guide-*.json');
+for (const source of systemPaths.keys()) assert.ok(inventory.has(source),'stale English reference: ' + source);
+// English labels must survive translating and reordering the sentence.
+// Don't give a returning tester contradictory steps or translate an app name.
+const signatures = new Map([
+  ['{b1}“Windows protected your PC”?{end1} Select {b2}More info{end2}.', 'Windows protected your PC · More info'],
+  ['For the {b1}Billionaire Kart{end1} installer, choose {b2}Run anyway{end2} if it’s offered.', 'Run anyway'],
+  ['Tap {b1}Accept{end1}, then {b2}Install{end2}. Returning tester? Tap {b3}Update{end3} if shown. Tap {b4}Open{end4} to play.', 'Accept → Install or Update → Open'],
+  ['Use the arrows and {b1}OK{end1} to choose a race.', undefined],
+  ['Open {b1}Options → Phone controllers{end1}.', undefined]
+]);
+for (const source of signatures.keys()) {
+  assert.ok(inventory.has(source));
+  assert.equal(systemLabels(source,source),undefined);
+}
 for (const path of translated) {
   for (const [key, value] of Object.entries(read(path))) {
     assert.ok(validEntry(key, value), path + ' fields: ' + key);
     if (groups.has(key)) assert.ok(guideParts(value, groups.get(key)), path + ' structure: ' + key);
+    if (signatures.has(key)) assert.equal(systemLabels(key,value),signatures.get(key),path+' menu path');
   }
 }
 // The live Android guide positions the control within a cropped full-size
@@ -231,6 +247,18 @@ if (site) {
           // browser and model. Never substitute an unrelated Android version.
           await page.selectOption('#device','pixel');
           await page.selectOption('#osVersion','16');
+          // A closed select silently shortens its text without overflowing
+          // the page. Measure the native field with all choices in this font.
+          assert.ok(await page.locator('#device').evaluate(async device => {
+            await document.fonts.ready;
+            const natural = device.cloneNode(true);
+            natural.removeAttribute('id');
+            natural.style.cssText = 'position:fixed;visibility:hidden;width:max-content;max-width:none';
+            device.after(natural);
+            const fits = natural.offsetWidth <= device.offsetWidth + 1;
+            natural.remove();
+            return fits;
+          }),label+' truncated device choice');
           const shot = async (role,file=role)=>{
             const url='steps/16/'+tag+'/'+file+'.png';
             const figure=page.locator('figure[data-shot="'+role+'"]');
@@ -253,10 +281,13 @@ if (site) {
           await shot('settings');
           await check('android16-permission');
           await page.selectOption('#promptChoice','manual');
+          assert.equal(await page.locator('#promptChoice').inputValue(),'manual');
+          assert.equal(await page.locator('#whichPrompt .guide-choice > div').textContent(),pack["I can’t find the switch"]);
           for (const role of ['menuApps','menuSpecial','menuInstall','menuSource']) await shot(role);
           await shot('settings','menuSettings');
           await check('android16-manual');
           await page.selectOption('#promptChoice','settings');
+          assert.equal(await page.locator('#whichPrompt .guide-en > :last-child').textContent(),'Settings');
           await click('#nextStep');
           await shot('install');
           await shot('installed');
@@ -265,11 +296,20 @@ if (site) {
           await click('#backStep');
           await page.selectOption('#device','samsung');
           await page.selectOption('#osVersion','14');
+          assert.equal(await page.locator('#fileRoute .guide-en > :last-child').textContent(),'My Files → Downloads');
           assert.equal(await page.getAttribute('#apkFile','download'), 'BillionaireKart-1.2.3.apk');
           assert.equal(await page.textContent('#apkHash'),'a'.repeat(64));
           await click('#nextStep');
           await page.selectOption('#promptChoice','manual');
-          assert.doesNotMatch(await page.innerText('#menuText'), /Open Settings|Install unknown apps/);
+          const menuLabels = page.locator('#menuText .guide-en');
+          assert.ok((await menuLabels.count()) > 1);
+          assert.match((await menuLabels.allTextContents()).join(' '), /Install unknown apps/);
+          const localized = await page.locator('#menuText').evaluate(el => {
+            const copy = el.cloneNode(true);
+            for (const line of copy.querySelectorAll('.guide-en')) line.remove();
+            return copy.textContent;
+          });
+          assert.doesNotMatch(localized, /Open Settings|Install unknown apps/);
           await check('permission');
           await click('#skip');
           assert.doesNotMatch(await page.innerText('#nextStep'), /Done/);
@@ -313,6 +353,8 @@ if (site) {
           await page.waitForSelector('.win-shot img[src^="data:image/svg+xml"]', {state:'attached'});
           await click('#primary');
           await page.waitForSelector('.win-shot[href="run-anyway.svg"] img[src^="data:image/svg+xml"]');
+          const hints=page.locator('.win-prompt .guide-en[lang=en][dir=ltr][translate=no] > :last-child');
+          assert.deepEqual(await hints.allTextContents(), ['Windows protected your PC · More info','Run anyway']);
           assert.ok(await page.locator('.win-shot[href="run-anyway.svg"] img').evaluate(async img=>{
             await img.decode();
             const svg = new DOMParser().parseFromString(decodeURIComponent(img.src.split(',')[1]),'image/svg+xml');
@@ -322,9 +364,31 @@ if (site) {
           }), label+' clipped example');
           await click('.win-shot');
           await check('example1');
+          // Rotating the phone with the example open must leave both actions
+          // visible. A tap helper could otherwise scroll a clipped button in.
+          const example = page.locator('#win-example[open]');
+          async function visibleExample(action) {
+            await page.waitForFunction(text => document.querySelector('#win-caption .guide-en > :last-child')?.textContent === text,action);
+            assert.ok(await example.evaluate(async dialog => {
+              await document.fonts.ready;
+              await dialog.querySelector('img').decode();
+              const frame = dialog.getBoundingClientRect();
+              return dialog.scrollWidth <= dialog.clientWidth + 1 && dialog.scrollHeight <= dialog.clientHeight + 1 &&
+                [...dialog.querySelectorAll('button')].every(button => {
+                  const box = button.getBoundingClientRect();
+                  return box.height >= 44 && box.top >= frame.top && box.bottom <= frame.bottom &&
+                    box.top >= 0 && box.bottom <= innerHeight;
+                });
+            }),label+' hidden example controls for '+action);
+          }
+          if (width === 390) await page.setViewportSize({width:568,height:320});
+          await visibleExample('More info');
           await click('#win-other');
+          await visibleExample('Run anyway');
+          if (width === 390) await page.setViewportSize({width,height:844});
           await check('example2');
           await page.keyboard.press('Escape');
+          await example.waitFor({state:'hidden'});
         }
         await page.waitForSelector('#guide');
         if (name !== 'tv') await check('steps');

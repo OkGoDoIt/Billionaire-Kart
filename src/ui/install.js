@@ -24,7 +24,7 @@
    and never blocks play: "Play in Safari" is always one tap. Installed players never see any of it, and neither
    does anyone playing in one of the game's own apps (src/platform/): the app is the installed game. */
 
-import { t } from '../i18n/index.js';
+import { locale, t } from '../i18n/index.js';
 import { languageButton } from '../i18n/dom.js';
 import { track } from '../core/tally.js';
 import { api, roomIn, screenIn } from '../core/server.js';
@@ -197,8 +197,20 @@ const stepsWithIcons = source => t(source).split(/\{(share|menu|dots)\}/).map((p
   const icon = { share:SHARE_SVG, menu:VDOTS, dots:DOTS }[part];
   return el('span', { html:icon }).firstElementChild;
 });
+// The browser may still be in English. These steps quote its commands except
+// for Share, which has an icon. Ignore that icon's {share} when comparing text.
+function englishControls(source) {
+  const translated = t(source);
+  if (locale === 'en' || translated === source) return;
+  const shown = ' ' + translated.replace(/\{\w+\}/g, '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ';
+  const labels = [...source.matchAll(/“([^”]+)”|\bShare\b/g)]
+    .map(match => match[1] || match[0])
+    .filter(label => !shown.includes(' ' + label.toLowerCase() + ' '));
+  if (labels.length) return el('small', { class: 'install-os', lang: 'en', dir: 'ltr', translate: 'no' }, labels.join(' or '));
+}
 const stepList = (kind, room, cls = '') => el('ol', { class: 'install-steps ' + cls }, stepsFor(kind, room).map(([head, body], i) =>
-  el('li', {}, el('i', {}, String(i + 1)), el('div', {}, el('b', {}, stepsWithIcons(head)), el('span', {}, body)))));
+  el('li', {}, el('i', {}, String(i + 1)), el('div', {},
+    el('b', {}, stepsWithIcons(head)), englishControls(head), el('span', {}, body), englishControls(body)))));
 
 /* ---------- the sheet ---------- */
 let overlay = null, opener = null, ringed = null, onDone = null;

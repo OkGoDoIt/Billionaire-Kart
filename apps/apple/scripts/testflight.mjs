@@ -13,11 +13,11 @@
    ~/.appstoreconnect/private_keys/AuthKey_<keyId>.p8. Nothing here prints the key or a token.  --dry stops before the upload. */
 import { execFileSync } from 'node:child_process';
 import { appId, token } from './connect.mjs';
-import { checkArchive } from './check-archive.mjs';
+import { checkArchive, checkUploadedLanguages } from './check-archive.mjs';
 import { testNotes, addNotes } from './testflight-notes.mjs';
 import { readList } from '../../../tools/keep-versions.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,6 +48,9 @@ git('fetch', '-q', 'origin', 'main');
 const commit = git('rev-parse', '--verify', `${asked || (await (await fetch(`${SITE}/version.txt`, { cache: 'no-store' })).text()).trim()}^{commit}`), number = git('rev-list', '--count', commit);
 try { git('merge-base', '--is-ancestor', commit, 'origin/main'); } catch { throw new Error(`${commit.slice(0, 8)} is not on main`); }
 const project = git('show', `${commit}:apps/apple/project.yml`);
+// Retrying a frozen build must use the languages supported by its own source.
+const expectedLanguages = project.includes('install-locales.sh')
+  ? ['en', ...git('ls-tree', '-d', '--name-only', commit + ':i18n/locales').split('\n')] : undefined;
 const marketing = project.match(/^\s*MARKETING_VERSION:\s*["']?(\d+(?:\.\d+){0,2})["']?\s*$/m)?.[1];
 if (!marketing) throw new Error('Cannot read the app version from project.yml');
 const version = `${marketing}-${number}`;
@@ -58,7 +61,9 @@ const local = () => readList(readFileSync(join(ROOT, registry), 'utf8')).find(ma
 const published = readList(git('show', `origin/main:${registry}`)).find(matches);
 let kept = local() || published;
 for (const e of [kept, published]) if (e && e.commit !== commit) throw new Error(`TestFlight ${version} already points to ${e.commit}, not ${commit}`);
-const scratch = mkdtempSync(join(tmpdir(), 'bk-testflight-')), tree = join(scratch, 'tree');
+// Xcode can shorten /private/var or /private/tmp to a symlink. Earlier
+// locale compilers silently skipped a CLI invocation under that alias.
+const scratch = mkdtempSync(join(homedir(), 'Library/Caches/bk-testflight-')), tree = join(scratch, 'tree');
 try {
   const todo = [], there = [];
   for (const app of only ? [only] : Object.keys(APPS)) {
@@ -90,7 +95,7 @@ try {
         '-archivePath', archive, '-derivedDataPath', join(scratch, 'derived'), '-allowProvisioningUpdates', `CURRENT_PROJECT_VERSION=${number}`], dir);
       if (!dry) {
         const race = await checkArchive(app, archive, SITE + '/healthz', {
-          entry: kept, waitMs: 30 * 60000,
+          entry: kept, expectedLanguages, waitMs: 30 * 60000,
           onWait: race => say(`waiting up to 30 minutes for race ${race}. Commit and deploy ${registry} if pending. Upload will resume automatically.`),
         });
         say(`${app}: production keeps race ${race}`);
@@ -110,6 +115,10 @@ try {
     const merged = git('log', '--first-parent', '--merges', '--format=%b', since ? `${since}..${commit}` : '-12', ...(since ? [] : [commit])).split('\n').filter(Boolean);
     const whatsNew = (words || merged.map(t => `• ${t}`).join('\n') || 'Small fixes.').slice(0, 3900);
     await addNotes(apple, build.id, localized || { 'en-US': whatsNew }, !!words);
+    if (expectedLanguages) {
+      const langs = await checkUploadedLanguages(apple, build.id, expectedLanguages);
+      say(`${app}: Apple reports ${langs.join(', ')}`);
+    }
     say(`${app}: build ${number} is on TestFlight`);
   }
 } catch (e) {

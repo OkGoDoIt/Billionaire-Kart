@@ -250,7 +250,7 @@
 .public-comment button[data-action] { color: var(--water); }
 .public-comment [role="status"] { color: #043c55; font-weight: 600; }
 .repair { grid-column: 1/-1; margin: 22px -20px -20px; background: #301935; color: #fff4fd; border-radius: 0 0 14px 14px; padding: 18px; }
-.repair svg { max-width: 410px; margin: auto; filter: drop-shadow(0 0 4px #ff66bb7d); }
+.repair svg { direction: ltr; max-width: 410px; margin: auto; filter: drop-shadow(0 0 4px #ff66bb7d); }
 .repair small { color: #ffa3da; }
 .repair h2 { margin-top: 10px; }
 .repair .loose { transform: translate(-42px, 76px) rotate(-72deg); transform-origin: 372px 45px; }

@@ -90,10 +90,11 @@ function finishCopy(drawingLabels, answers, films) {
   // Share the 385 units of lettering proportionally and move the socket,
   // bulb and its local animation together, leaving a 32-unit gap.
   const sign = document.querySelector('.repair svg');
-  const [before, after] = sign?.querySelectorAll('text') || [];
-  if (before && after) {
-    const [left, right] = locale === 'ar' ? [after, before] : [before, after];
-    before.removeAttribute('textLength');
+  const [left, right] = sign?.querySelectorAll('text') || [];
+  if (left && right) {
+    // Even in Arabic the missing letter belongs to a Latin word (L + O + VE).
+    // Keep the two fragments in word order. The Arabic phrase shapes inside the first.
+    left.removeAttribute('textLength');
     const a = left.getComputedTextLength(), b = right.getComputedTextLength();
     if (a + b) {
       const cut = Math.max(36, Math.min(358, 385 * a / (a + b)));

@@ -55,7 +55,7 @@ try {
           await repair.locator('[role=status]').waitFor();
           await shot('neon',repair);
           const fit = await repair.evaluate(el=>{
-            const [l,r] = [...el.querySelectorAll('text')].map(e=>e.getBBox()).sort((a,b)=>a.x-b.x);
+            const [l,r] = [...el.querySelectorAll('text')].map(e=>e.getBBox());
             const o = el.querySelector('.loose').getBoundingClientRect(), socket = el.querySelector('ellipse').getBoundingClientRect();
             return l.x>=0 && r.x+r.width<=455 && r.x-(l.x+l.width)>=29 && Math.abs(o.x-socket.x)<3;
           });

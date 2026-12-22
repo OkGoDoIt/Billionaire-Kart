@@ -130,6 +130,7 @@ try {
         await page.close(); continue;
       }
       await settings.waitFor({ timeout: 5000 });
+      assert.ok(!(await page.locator('.ol-err').textContent()).includes('\n'), 'English permission help needs no second path');
       assert.equal(await page.getByRole('button', { name: 'Scan a QR code' }).count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Open Settings' }).count(), 1);
       assert.equal(await page.evaluate(() => !scanning() && released() && !opens && !pending.length), true);
@@ -204,6 +205,7 @@ try {
           await page.setViewportSize({ width, height });
         }
         await page.evaluate(systemScanner);
+        await checkArabicRecovery(page);
       }
       else {
         await press();
@@ -216,6 +218,46 @@ try {
   }
   assert.deepEqual(problems, []);
 } finally { await browser?.close(); server.close(); }
+
+async function checkArabicRecovery(page) {
+  // The app can be in Arabic while the device's Settings app is in English.
+  await page.route('**/i18n/packs/ar.json', r => r.fulfill({ path: resolve('i18n/locales/ar/rooms.json') }));
+  await page.evaluate(() => localStorage.setItem('bk-language', 'ar'));
+  await page.reload();
+  await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main' && !document.getElementById('boot'));
+  await page.evaluate(install);
+  await page.evaluate(async () => {
+    await mount({}); press();
+    pending.shift().reject(new DOMException('blocked', 'NotAllowedError'));
+  });
+  await page.locator('.ol-camera-settings').waitFor();
+  const [local, path] = (await page.locator('.ol-err').textContent()).split('\n');
+  assert.match(local, /\p{Script=Arabic}/u);
+  assert.match(path, /^\u2066Permissions\s*→\s*Camera\u2069$/);
+  for (const [width, height] of [[320, 568], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => !BK.app.wipe.active);
+    await page.waitForTimeout(300);
+    assert.ok(await page.locator('.ol-err, .ol-key, .ol-qr-actions .btn').evaluateAll(nodes =>
+      nodes.every(el => {
+        const b = el.getBoundingClientRect();
+        return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && el.scrollWidth <= el.clientWidth + 1;
+      })), 'manual recovery fits at ' + width);
+    for (const letter of width === 320 ? 'BC' : 'DF') await page.getByRole('button', { name: letter, exact: true }).tap();
+    if (width === 320) {
+      const shown = await page.locator('.ol-box').evaluateAll(boxes => boxes.sort((a, b) => a.offsetLeft - b.offsetLeft).map(b => b.textContent));
+      assert.deepEqual(shown, ['B', 'C', '', '']);
+    }
+  }
+  assert.equal(await page.evaluate(() => released() && !pending.length && taken.shift()), 'join BCDF');
+  await page.evaluate(async () => {
+    window.access = 'prompt';
+    await mount({}); press();
+    pending.shift().reject(new DOMException('blocked', 'NotAllowedError'));
+  });
+  await page.waitForFunction(() => !scanning() && !document.querySelector('.ol-scan-btn').disabled);
+  assert.ok(!(await page.locator('.ol-err').textContent()).includes('\n'), 'retry instruction has no Settings controls');
+}
 
 async function checkInvitation(page, touch) {
   await page.evaluate(() => {

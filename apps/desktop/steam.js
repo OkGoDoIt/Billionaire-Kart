@@ -8,12 +8,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { fromConnect, connectText } = require('./links');
-const { MAX_KEYS, BUSY, retry } = require('./store');
+const { MAX_KEYS, BUSY, retry, GHOST, ghostTime, MAX_GHOST_BYTES } = require('./store');
 
 const TICK_MS = 100;            // how often Steam may speak
 const OVERLAY_LOOKS = 60;       // Steam's overlay comes up some seconds after the game; a minute of looking is enough
 const ID = /^7656\d{13}$/;      // a person's SteamID64
-const GHOST = /^billionaire-kart-v2~ghost~[a-z0-9-]{1,60}~(50|100|150|200)\.json$/;
 const COMMUNITY = 'steam://openurl/https://steamcommunity.com/';
 
 /* What friends see under the player's name. The tokens are in steam/rich-presence.vdf, which is uploaded in Steamworks. No room code
@@ -122,16 +121,38 @@ function cloud(kit, steam) {
     const text = records(value);
     // A pending page write can arrive before the Steam callback. Recheck before replacing the file.
     if (!text || !refresh() || base !== revision || text === seen) return;
+    let saved = false;
     try {
       fs.mkdirSync(kit.saveDir, { recursive: true });
       fs.writeFileSync(file + '.tmp', text, { flush: true });
-      retry(() => fs.renameSync(file + '.tmp', file), code => BUSY.has(code));
-      seen = text;
+      retry(() => {
+        // Another machine's records may have arrived while the temporary file
+        // was flushing or while waiting for a Windows lock to clear.
+        if (!refresh() || base !== revision) return;
+        fs.renameSync(file + '.tmp', file);
+        seen = text;
+        saved = true;
+      }, code => BUSY.has(code));
     } catch (e) { kit.log('steam: records not saved', e.code); }
+    finally {
+      if (!saved) try { fs.rmSync(file + '.tmp', { force: true }); } catch { /* retry on the next write */ }
+    }
   });
-  const wake = () => {
+  if (kit.saveStore) kit.saveStore.cloudGhosts = true;
+  // Steam can report many files immediately after a wake. Run one scan at a time,
+  // with another pass if something changed while it was reading.
+  let scanning = false, again = false;
+  const wake = async () => {
     refresh();
-    if (kit.saveStore) refreshGhosts(kit).catch(e => kit.log('steam: ghosts unavailable', e.code));
+    if (!kit.saveStore) return;
+    if (scanning) { again = true; return; }
+    scanning = true;
+    try {
+      do {
+        again = false;
+        try { await refreshGhosts(kit); } catch (e) { kit.log('steam: ghosts unavailable', e.code); }
+      } while (again);
+    } finally { scanning = false; }
   };
   steam.on('files', wake);
   kit.powerMonitor?.on('resume', wake);
@@ -139,30 +160,29 @@ function cloud(kit, steam) {
 
 // A ghost is a separate time-trial replay. Keep the faster run, even if a slower one was
 // recorded more recently. Read them off the window thread, one file at a time.
-function ghostTime(v) {
-  try {
-    const { time, d } = JSON.parse(v);
-    if (Number.isFinite(time) && time > 0 && Array.isArray(d) && d.length >= 8 && d.length <= 16000 && d.length % 4 === 0 && d.every(Number.isFinite)) return time;
-  } catch { /* unusable replay */ }
-  return Infinity;
-}
 async function refreshGhosts({ saveDir, saveStore, send }) {
   const files = (await fs.promises.readdir(saveDir)).filter(f => GHOST.test(f)).slice(0, MAX_KEYS);
   for (const name of files) {
     const key = name.slice(0, -5).replace(/~/g, ':'), file = path.join(saveDir, name);
     const before = saveStore.get(key);
-    let entry;
+    let entry, text;
     try {
-      if ((await fs.promises.stat(file)).size > 2500000) continue;
-      entry = JSON.parse(await fs.promises.readFile(file, 'utf8'));
+      if ((await fs.promises.stat(file)).size > MAX_GHOST_BYTES) continue;
+      text = await fs.promises.readFile(file, 'utf8');
+      entry = JSON.parse(text);
     } catch { continue; }
     const here = saveStore.get(key);
     if (here?.v !== before?.v || here?.at !== before?.at || !Number.isFinite(entry?.at) || typeof entry.v !== 'string' || here?.v === entry.v) continue;
     const time = ghostTime(entry.v);
     if (!Number.isFinite(time)) continue;
-    const keep = here && ghostTime(here.v) <= time ? here : entry;
-    const at = Math.max(keep.at, (here?.at || 0) + 1), value = keep.v;
-    if (saveStore.set({ key, value, at, base: here?.at || 0 }).ok) send('store.changed', { key, value, at, source: 'cloud' });
+    if (!here || time < ghostTime(here.v)) {
+      const change = saveStore.adoptGhost(key, { v: entry.v, at: entry.at, size: Buffer.byteLength(text) });
+      if (change) send('store.changed', { ...change, source: 'cloud' });
+    } else {
+      const change = { key, value: here.v, at: here.at + 1 };
+      const result = saveStore.set({ ...change, base: here.at });
+      if (result.ok || result.conflict) send('store.changed', { ...(result.conflict || change), source: 'cloud' });
+    }
   }
 }
 

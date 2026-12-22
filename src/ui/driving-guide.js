@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import { describePadBind, padFamily, gamepads } from '../core/input.js';
-import { keyName } from '../core/keyboard.js';
+import { keyLabel, keyName } from '../core/keyboard.js';
 import { loopDelta } from '../core/util.js';
 import { handheldWord } from './touch.js';
 import { hasKeyboard, smallScreen } from '../platform/device.js';
@@ -62,7 +62,7 @@ export class DrivingGuide {
     }
     const keys = i.keyBinds[device] || i.keyBinds.kb;
     const name = k => keyName(keys[k][0]);
-    return { profile: device, gas: name('gas'), brake: name('brake'), steer: name('left') + ' ' + name('right'), item: name('item'), drift: name('drift') };
+    return { profile: device, keys, gas: name('gas'), brake: name('brake'), steer: name('left') + ' ' + name('right'), item: name('item'), drift: name('drift') };
   }
 
   lesson(skill, c) {
@@ -214,7 +214,10 @@ export class DrivingGuide {
           turn: tablet ? 'Turn your tablet sideways' : 'Turn your phone sideways' };
         this.card.replaceChildren(...t(source).split(/\{(\w+)\}/).map((part, index) => {
           if (!(index % 2)) return part;
-          const key = document.createElement('kbd'); key.textContent = t(keys[part]); return key;
+          const key = document.createElement('kbd');
+          key.textContent = c.keys && part === 'steer' ? keyLabel(c.keys.left[0]) + ' ' + keyLabel(c.keys.right[0])
+            : c.keys?.[part] ? keyLabel(c.keys[part][0]) : t(keys[part]);
+          return key;
         }).filter(Boolean));
       }
     }

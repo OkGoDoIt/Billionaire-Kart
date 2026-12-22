@@ -1,6 +1,6 @@
 /* Physical keys for solo and for the two halves of a shared keyboard. A key
    can appear in solo and shared play, but only once within either game. */
-import { t as translate } from '../i18n/index.js';
+import { locale, t as translate } from '../i18n/index.js';
 import { on } from '../platform/bridge.js';
 
 export const KEY_LAYOUTS = { kb: 'Solo', kb1: 'Player 1', kb2: 'Player 2' };
@@ -38,6 +38,17 @@ export function keyName(code) {
   if (/^Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter|Equal|Comma)$/.test(code)) return 'Num ' + code.slice(6);
   return null;
 }
+// keyName is also part of the saved driving lesson. Translate only for display.
+const keypad = { Add: '+', Subtract: '−', Multiply: '×', Divide: '÷', Decimal: '.', Equal: '=', Comma: ',' };
+export function keyLabel(code) {
+  const raw = keyName(code);
+  if (!raw || locale === 'en' || Object.hasOwn(printed, code)) return raw;
+  if (code === 'Space') return translate('Space');
+  if (code === 'Enter') return translate('Enter');
+  if (!code.startsWith('Numpad')) return translate(raw);
+  const key = code.slice(6);
+  return translate('Num') + ' ' + (keypad[key] ?? translate(key));
+}
 // Escape, P, R, and M retain their pause, rescue, and mute shortcuts.
 const allowed = code => !!keyName(code) && !['KeyP', 'KeyR', 'KeyM'].includes(code);
 const peers = layout => layout === 'kb' ? ['kb'] : ['kb1', 'kb2'];
@@ -52,17 +63,17 @@ const name = (id, action) => translate(KEY_LAYOUTS[id]) + ' · ' + translate(KEY
 export function bindKey(bindings, layout, action, slot, code) {
   if (!allowed(code)) return { ok: false, message: 'That key is reserved. Press another key.' };
   const keys = bindings[layout][action], old = keys[slot], used = owner(bindings, layout, code);
-  if (old === code) return { ok: true, message: translate('{action} uses {key}.', { action: name(layout, action), key: translate(keyName(code)) }) };
+  if (old === code) return { ok: true, message: translate('{action} uses {key}.', { action: name(layout, action), key: keyLabel(code) }) };
   let message = '';
   if (used) {
     const other = bindings[used.id][used.action];
-    if (old) { other[used.slot] = old; message = ' ' + translate('{action} now uses {key}.', { action: name(used.id, used.action), key: translate(keyName(old)) }); }
+    if (old) { other[used.slot] = old; message = ' ' + translate('{action} now uses {key}.', { action: name(used.id, used.action), key: keyLabel(old) }); }
     else if (used.id === layout && used.action === action) return { ok: false, message: 'This action already uses that key.' };
     else if (other.length > 1) { other.splice(used.slot, 1); message = ' ' + translate('Moved from {action}.', { action: name(used.id, used.action) }); }
     else return { ok: false, message: translate('{action} needs this key. Replace an existing key to swap.', { action: name(used.id, used.action) }) };
   }
   keys[slot] = code;
-  return { ok: true, message: translate('{action} uses {key}.', { action: name(layout, action), key: translate(keyName(code)) }) + message };
+  return { ok: true, message: translate('{action} uses {key}.', { action: name(layout, action), key: keyLabel(code) }) + message };
 }
 export function keyboardBindings(raw) {
   const result = structuredClone(defaults);
@@ -97,5 +108,5 @@ export function resetKeys(bindings, layout) {
     const free = pool.find(code => allowed(code) && !owner(bindings, peer, code));
     bindings[peer][action].push(free);
   }
-  return changes.map(a => translate('{action} now uses {key}.', { action: name(peer, a), key: bindings[peer][a].map(k => translate(keyName(k))).join(' / ') })).join(' ');
+  return changes.map(a => translate('{action} now uses {key}.', { action: name(peer, a), key: bindings[peer][a].map(keyLabel).join(' / ') })).join(' ');
 }

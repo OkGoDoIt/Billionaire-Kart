@@ -40,13 +40,14 @@ function record(value, queue = sources) {
 }
 
 function markup(tree) {
-  if (['style', 'svg', 'script'].includes(tree.tagName)) return;
+  if (['style', 'script'].includes(tree.tagName)) return;
   if (tree.nodeName === '#text') record(tree.value);
   for (const { name, value } of tree.attrs || []) {
     if (/^(alt|title|aria-label|aria-description|placeholder)$/.test(name)) record(value);
     if (name === 'content' && tree.attrs.some(a => /^(?:description|og:(title|description|image:alt))$/.test(a.value))) record(value);
   }
-  for (const child of tree.childNodes || []) markup(child);
+  // Read a diagram's accessibility labels, leave the physical button glyphs alone.
+  if (tree.tagName !== 'svg') for (const child of tree.childNodes || []) markup(child);
 }
 
 const ignore = /^(?:BILLIONAIRE|KART|Billionaire Kart|HTML|SVG|click|Key[A-Z]|Arrow\w+|Digit\d|Numpad\w*|Space|Enter|Escape|Tab|ShiftLeft|ShiftRight|AltLeft|AltRight|MetaLeft|MetaRight|ControlLeft|ControlRight|AbortError|TypeError|[A-Z]|[A-Z]?[a-z]+[A-Z]\w+|[\w-]+\.(?:js|css)|[A-Za-z0-9-]+:[a-z-]+)$/;
@@ -94,7 +95,7 @@ function script(code) {
       const raw = node.quasis.map(q => q.value.cooked).join('{…}');
       if (!node.expressions.length) visible(raw, explicit);
       else if (/<[a-z]/i.test(raw)) markup(parseFragment(raw.replaceAll('{…}', '')));
-      else if (/[A-Z][a-z]|[A-Z]{2}| [a-z]+ /.test(raw) && !/^(?:[.#/]|https?:|data:|\w+\/)/.test(raw)) record(raw, review);
+      else if ((explicit || /[A-Z][a-z]|[A-Z]{2}| [a-z]+ /.test(raw)) && !/^(?:[.#/]|https?:|data:|\w+\/)/.test(raw)) record(raw, review);
     }
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) for (const item of value) visit(item, node, field, padAction);

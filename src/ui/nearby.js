@@ -6,6 +6,7 @@ import { h, hex, icon } from './menus.js';
 import P from '../platform/platform.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { handleName } from '../i18n/handles.js';
+import { t } from '../i18n/index.js';
 
 import { onMobile, privateRaces, askButton, askingAs } from './discover.js';
 import { namedRoom } from '../game/local-names.js';
@@ -139,8 +140,9 @@ export class Nearby {
         const racer = RACER_BY_ID[r.racer], name = (!P.communicationRestricted && r.name) || handleName(r.handle);
         const face = racer ? h('img', { class: 'ol-face', src: racer.portrait, alt: '', style: `--rc:${hex(racer.color)}` }) : h('span', { class: 'ol-face empty' });
         row.face.replaceWith(face); row.face = face;
-        row.line.textContent = `${watch ? 'Watch' : 'Race with'} ${name}`;
-        row.sub.textContent = [racer?.name, `${r.members} ${r.members === 1 ? 'player' : 'players'}`, PHASE[r.phase]].filter(Boolean).join(' · ');
+        row.line.textContent = t(watch ? 'Watch {name}' : 'Race with {name}', { name });
+        const players = t(r.members === 1 ? '{count} player' : '{count} players', { count: r.members });
+        row.sub.textContent = [t(racer?.name), players, t(PHASE[r.phase])].filter(Boolean).join(' · ');
         row.el.setAttribute('aria-label', `${row.line.textContent}, ${row.sub.textContent}`);
       }
       const want = this.rooms.map(r => rows.get(r.code).el), lost = M.focusEl && box.contains(M.focusEl) && !want.includes(M.focusEl);

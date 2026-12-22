@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "Schema del controller",
+  "Enter": "Invio",
+  "Loading the track…": "Caricamento pista…",
+  "Low controller batteries for players {players}.": "I controller dei giocatori {players} sono quasi scarichi.",
+  "Player {number}’s controller battery is low.": "Il controller del giocatore {number} è quasi scarico.",
+  "Race with {name}": "Gareggia con {name}",
+  "Space": "Spazio",
+  "Watch {name}": "Guarda la gara di {name}",
+  "left trigger": "grilletto sinistro",
+  "right trigger": "grilletto destro",
+  "{count} player": "{count} giocatore",
+  "{count} players": "{count} giocatori",
+  "{track} leaderboard": "Classifica · {track}"
+}

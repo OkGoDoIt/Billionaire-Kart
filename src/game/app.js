@@ -978,7 +978,7 @@ export class App {
     this.cancelTrackWait?.();
     const screen = this.menus.screen, close = screen?.onClose, back = screen?.onBack;
     const plain = P.edition === 'store' && id === 'apple-park';
-    const name = plain ? 'the track' : TRACK_BY_ID[id]?.name || 'the track', lines = !plain && TRACK_WAITS[id];
+    const name = !plain && TRACK_BY_ID[id]?.name, lines = !plain && TRACK_WAITS[id];
     return new Promise(resolve => {
       let note = this.note, message, retry, shown = false;
       const done = result => {
@@ -997,7 +997,8 @@ export class App {
       const deadline = setTimeout(() => done(false), 10000);
       const show = i => {
         if (!screen || this.menus.screen !== screen || this.note !== note || (shown && note?.el.textContent !== note?.text)) return;
-        this._note(translate('Loading {track}…', { track: translate(name) }) + (lines ? ' ' + translate(lines[i]) : ''));
+        const loading = name ? translate('Loading {track}…', { track: translate(name) }) : translate('Loading the track…');
+        this._note(loading + (lines ? ' ' + translate(lines[i]) : ''));
         note = this.note; shown = true;
         if (!i && lines) message = setTimeout(() => show(1), 4000);
       };

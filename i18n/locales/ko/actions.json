@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "컨트롤러 버튼 배치",
+  "Enter": "Enter",
+  "Loading the track…": "트랙 불러오는 중…",
+  "Low controller batteries for players {players}.": "플레이어 {players}의 컨트롤러 배터리가 부족합니다.",
+  "Player {number}’s controller battery is low.": "플레이어 {number}의 컨트롤러 배터리가 부족합니다.",
+  "Race with {name}": "{name} 님과 경주",
+  "Space": "스페이스바",
+  "Watch {name}": "{name} 님의 경주 관전",
+  "left trigger": "왼쪽 트리거",
+  "right trigger": "오른쪽 트리거",
+  "{count} player": "플레이어 {count}명",
+  "{count} players": "플레이어 {count}명",
+  "{track} leaderboard": "{track} 순위표"
+}

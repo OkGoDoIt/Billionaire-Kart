@@ -26,7 +26,7 @@ export function playersButton(M, people, watchCount, onOpen, code = '') {
   }
 
   const screens = new Map(), away = people.filter(p => p.connected === false);
-  const names = people.map(p => p.name || RACER_BY_ID[p.racer]?.name || 'Player');
+  const names = people.map(p => p.name || translate(RACER_BY_ID[p.racer]?.name || 'Player'));
   people.forEach((p, i) => {
     if (!screens.has(p.screen)) screens.set(p.screen, []);
     const racer = RACER_BY_ID[p.racer];

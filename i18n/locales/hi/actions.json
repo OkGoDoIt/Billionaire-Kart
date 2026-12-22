@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "कंट्रोलर के बटन",
+  "Enter": "एंटर",
+  "Loading the track…": "ट्रैक लोड हो रहा है…",
+  "Low controller batteries for players {players}.": "खिलाड़ी {players} के कंट्रोलरों की बैटरी कम है।",
+  "Player {number}’s controller battery is low.": "खिलाड़ी {number} के कंट्रोलर की बैटरी कम है।",
+  "Race with {name}": "{name} के साथ रेस करें",
+  "Space": "स्पेस",
+  "Watch {name}": "{name} की रेस देखें",
+  "left trigger": "बायाँ ट्रिगर",
+  "right trigger": "दायाँ ट्रिगर",
+  "{count} player": "{count} खिलाड़ी",
+  "{count} players": "{count} खिलाड़ी",
+  "{track} leaderboard": "लीडरबोर्ड · {track}"
+}

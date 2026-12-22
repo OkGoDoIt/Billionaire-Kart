@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "Esquema do controle",
+  "Enter": "Enter",
+  "Loading the track…": "Carregando a pista…",
+  "Low controller batteries for players {players}.": "Bateria fraca nos controles dos jogadores {players}.",
+  "Player {number}’s controller battery is low.": "Bateria fraca no controle do jogador {number}.",
+  "Race with {name}": "Correr com {name}",
+  "Space": "Espaço",
+  "Watch {name}": "Assistir à corrida de {name}",
+  "left trigger": "gatilho esquerdo",
+  "right trigger": "gatilho direito",
+  "{count} player": "{count} jogador",
+  "{count} players": "{count} jogadores",
+  "{track} leaderboard": "Classificação · {track}"
+}

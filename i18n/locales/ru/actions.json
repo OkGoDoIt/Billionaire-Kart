@@ -1,0 +1,20 @@
+{
+  "Controller diagram": "Схема геймпада",
+  "Enter": "Ввод",
+  "Loading the track…": "Загрузка трассы…",
+  "Low controller batteries for players {players}.": "У игроков {players} разряжаются геймпады.",
+  "Player {number}’s controller battery is low.": "У игрока {number} разряжается геймпад.",
+  "Race with {name}": "В гонку с {name}",
+  "Space": "Пробел",
+  "Watch {name}": "Смотреть заезд {name}",
+  "left trigger": "левый курок",
+  "right trigger": "правый курок",
+  "{count} player": "{count} игрок",
+  "{count} players": {
+    "one": "{count} игрок",
+    "few": "{count} игрока",
+    "many": "{count} игроков",
+    "other": "{count} игрока"
+  },
+  "{track} leaderboard": "Таблица лидеров · {track}"
+}

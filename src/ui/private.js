@@ -7,7 +7,7 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACK_BY_ID } from '../content/tracks.js';
 import { CUP_BY_ID } from '../content/cups.js';
 import { primaryInput, hasKeyboard, hasTouchScreen, smallScreen } from '../platform/device.js';
-import { keyName } from '../core/keyboard.js';
+import { keyLabel } from '../core/keyboard.js';
 import { hasServer } from '../core/server.js';
 import { lineup, seatName, privateNickname, privateRoomName } from '../game/local-names.js';
 import { roomName } from './room-name.js';
@@ -46,7 +46,7 @@ export function canChangeScreen(r, me) {
 }
 const firstInput = A => P.display.handset ? 'touch' : primaryInput() === 'pad' && A.input.pads().length ? A.input.pads()[0] :
   hasTouchScreen() && (primaryInput() === 'touch' || !hasKeyboard()) && P.display.touchAvailable ? 'touch' : hasKeyboard() ? 'kb1' : A.input.pads()[0] || 'any';
-const drivingKeys = keys => ['gas', 'left', 'brake', 'right'].map(k => keyName(keys[k]?.[0]));
+const drivingKeys = keys => ['gas', 'left', 'brake', 'right'].map(k => keyLabel(keys[k]?.[0]));
 const keyboardLabel = keys => {
   const directions = drivingKeys(keys);
   if (directions.join('') === '↑←↓→') return 'Arrow keys';
@@ -645,7 +645,7 @@ function availableInputs(A) {
 }
 function drivingGuide(A, d, pad) {
   if (d === 'touch') return touchDiagram(A, true);
-  const key = a => keyName(A.input.keyBinds[d][a][0]);
+  const key = a => keyLabel(A.input.keyBinds[d][a][0]);
   const b = pad || { steer:key('left') + ' / ' + key('right'), gas:key('gas'), brake:key('brake'), drift:key('drift'), item:key('item') };
   const rows = [['Steer', b.steer], ['Go', b.gas], ['Brake', b.brake], ['Drift', b.drift], ['Use item', b.item]];
   return h('span', {class:'pr-map'}, rows.map(([label, how]) => h('span', {}, h('kbd', {}, how), label)));
@@ -660,13 +660,13 @@ function controlCard(M, d, { active = false, def, compact, choose }) {
   const card = h('button', {class:'card', 'data-f':true, 'data-device':d, 'data-default':def,
     'aria-label':name ? label + ' ' + name : label, onclick:() => active ? M.back() : choose(d)});
   if (compact) {
-    const detail = pad ? pad.name : keyboard ? 'Keyboard' : phone ? 'Paired phone' : 'On screen';
-    const copy = h('span', {class:'pr-input-copy'}, h('b', {}, name || label), h('span', {}, detail));
+    const detail = translate(pad ? pad.name : keyboard ? 'Keyboard' : phone ? 'Paired phone' : 'On screen');
+    const copy = h('span', {class:'pr-input-copy'}, h('b', {translate:'no'}, name || label), h('span', {}, detail));
     card.append(art || icon(kind), copy);
     if (pad) card.append(h('kbd', {class:'pr-confirm'}, pad.confirm));
-    card.setAttribute('aria-description', pad ? detail + ' · ' + translate('Press {button}', { button: pad.confirm }) : detail);
+    card.setAttribute('aria-description', pad ? detail + ' · ' + translate('Press {button}', { button: translate(pad.confirm) }) : detail);
   } else {
-    const guide = phone ? h('span', {class:'pr-phone-name'}, name || 'Paired phone') : drivingGuide(A, d, pad);
+    const guide = phone ? h('span', {class:'pr-phone-name', translate:'no'}, name || translate('Paired phone')) : drivingGuide(A, d, pad);
     guide.id = 'guide-' + d;
     card.setAttribute('aria-describedby', guide.id);
     card.append(h('span', {class:'pr-input-title'}, icon(kind), label));
@@ -823,6 +823,7 @@ export function playerScreen(M, {id,locked}) {
   };
   const seat = r ? Number(local.slice(1)) - 1 : id;
   const head = M.header(p.name, [translate(p.tag), translate(cupTitle(f))].filter(Boolean).join(' · '));
+  head.querySelector('h1').setAttribute('translate', 'no');
   const actions = h('div', {class:'pr-actions'});
   const el = h('div', {class:'private-screen'}, head, actions);
   const portrait = h('img', {alt:'', draggable:'false'});

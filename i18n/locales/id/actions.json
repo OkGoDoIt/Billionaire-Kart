@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "Diagram kontroler",
+  "Enter": "Enter",
+  "Loading the track…": "Memuat lintasan…",
+  "Low controller batteries for players {players}.": "Baterai kontroler pemain {players} hampir habis.",
+  "Player {number}’s controller battery is low.": "Baterai kontroler pemain {number} hampir habis.",
+  "Race with {name}": "Balapan dengan {name}",
+  "Space": "Spasi",
+  "Watch {name}": "Tonton {name} balapan",
+  "left trigger": "pelatuk kiri",
+  "right trigger": "pelatuk kanan",
+  "{count} player": "{count} pemain",
+  "{count} players": "{count} pemain",
+  "{track} leaderboard": "Papan peringkat · {track}"
+}

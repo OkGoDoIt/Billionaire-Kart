@@ -15,7 +15,7 @@ import { handheldWord, TouchControls } from './touch.js';
 import { ITEMS } from '../race/items.js';
 import { itemIcon } from './hud.js';
 import { installButton, installPanel, onInstallChange, autoInstall, ROOM_RE } from './install.js';
-import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/keyboard.js';
+import { KEY_LAYOUTS, KEY_ACTIONS, keyLabel, bindKey, resetKeys } from '../core/keyboard.js';
 import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { finishScreen } from './results.js';
@@ -180,14 +180,14 @@ export function padGuide(input, index) {
   const family = padFamily(gp?.id, gp?.index), B = input.padBinds;
   const button = a => describePadBind(B, a, family);
   const pedal = (a, idx, trigger) => input.pedals[a].includes(idx) && !B[a].includes(idx)
-    ? translate('{key} or {other}', { key: translate(button(a)), other: translate(index == null ? trigger : buttonName(idx, family)) }) : button(a);
+    ? translate('{key} or {other}', { key: translate(button(a)), other: index == null ? trigger : translate(buttonName(idx, family)) }) : button(a);
   return {
     family, confirm: button('accelerate'),
     // The fallback uses Xbox button names even on an unidentified pad.
     name: { ps: 'PlayStation', nin: 'Nintendo', deck: 'Steam Deck' }[family] ||
       (/xbox|xinput|045e:/i.test(gp?.id) ? 'Xbox' : 'Controller'),
     steer: input.padSteer === 'dpad' ? 'D-pad' : input.padSteer === 'stick' ? 'Left stick' : 'Left stick or D-pad',
-    gas: pedal('accelerate', 7, 'right trigger'), brake: pedal('brake', 6, 'left trigger'),
+    gas: pedal('accelerate', 7, translate('right trigger')), brake: pedal('brake', 6, translate('left trigger')),
     drift: button('drift'), item: button('item'), rear: button('rear'), rescue: button('rescue'), pause: button('pause'),
   };
 }
@@ -797,7 +797,7 @@ export class Menus {
     const draw = () => {
       const keys = d => {
         const k = A.input.keyBinds[d];
-        if (k) return translate('{left} / {right} steer · {go} go · {drift} drift · {item} item', { left: translate(keyName(k.left[0])), right: translate(keyName(k.right[0])), go: translate(keyName(k.gas[0])), drift: translate(keyName(k.drift[0])), item: translate(keyName(k.item[0])) });
+        if (k) return translate('{left} / {right} steer · {go} go · {drift} drift · {item} item', { left: keyLabel(k.left[0]), right: keyLabel(k.right[0]), go: keyLabel(k.gas[0]), drift: keyLabel(k.drift[0]), item: keyLabel(k.item[0]) });
         const family = padFamily(gamepads()[Number(d.slice(3))]?.id, Number(d.slice(3))), key = a => describePadBind(A.input.padBinds, a, family);
         return translate('{go} go · {drift} drift · {item} item', { go: translate(key('accelerate')), drift: translate(key('drift')), item: translate(key('item')) });
       };
@@ -805,7 +805,7 @@ export class Menus {
     };
     draw();
     // with no keyboard (a TV, or a phone or tablet in the app before any key was pressed) only controllers join
-    const how = () => hasKeyboard() ? translate('Each player presses a driving key or their controller’s confirm button. Shared keyboard: {first} for Player 1, {second} for Player 2.', { first: translate(keyName(A.input.keyBinds.kb1.gas[0])), second: translate(keyName(A.input.keyBinds.kb2.gas[0])) }) : 'Each player presses their controller’s confirm button.';
+    const how = () => hasKeyboard() ? translate('Each player presses a driving key or their controller’s confirm button. Shared keyboard: {first} for Player 1, {second} for Player 2.', { first: keyLabel(A.input.keyBinds.kb1.gas[0]), second: keyLabel(A.input.keyBinds.kb2.gas[0]) }) : 'Each player presses their controller’s confirm button.';
     const head = this.header(cup ? 'Continue cup' : 'Join the race', how()), connect = connectButton(this), el = h('div', {}, head, list, connect && h('div', { class: 'foot' }, connect));
     // the keyboard sentence appears with the first key press, as on the players screen
     return {
@@ -872,7 +872,7 @@ export class Menus {
       else if (flow.challenge) A.startChallenge(); else if (flow.track) A.startSingle(flow.track); else this.open('setup');
     };
     // Looking and choosing are separate: a tile shows the racer, the button under the card picks them.
-    const goLabel = field(r => h('span', { class: r.name.length > 9 ? 'r-long' : '' }, translate('Choose {racer}', { racer: r.name })), 'span');
+    const goLabel = field(r => h('span', { class: translate(r.name).length > 9 ? 'r-long' : '' }, translate('Choose {racer}', { racer: translate(r.name) })), 'span');
     const go = this.btn(goLabel.el, () => choose(current), { cls: 'go r-go' });
     const show = r => {
       current = r; kart.src = `assets/ui/kart-${r.id}.webp`;
@@ -897,7 +897,7 @@ export class Menus {
     }));
     const head = heading || n < 2 ? this.header(heading || 'Pick your racer', identity || undefined) : this.header(translate('Player {number}', { number: player + 1 }), 'Pick your racer');
     if (!heading && n > 1 && !privateRoom(A) && !A.input.phones?.nameOf(flow.devices?.[player])) {
-      head.append(h('button', { class: 'chip seat-edit', 'data-command': 'localName', 'data-f': true, onclick: () => {
+      head.append(h('button', { class: 'chip seat-edit', translate: 'no', 'data-command': 'localName', 'data-f': true, onclick: () => {
         this.screen.spec.params.current = current.id;
         this.open(flow.privatePlay && !P.communicationRestricted ? 'privateName' : 'localName', { seat:player, tag:'P' + (player + 1) });
       } }, seatName(A, player), icon('edit')));
@@ -1422,7 +1422,7 @@ export class Menus {
       if (!key) instruction.textContent = translate('Press a key to add it.');
       else {
         const [before, after] = translate('Press a new key to replace {key}').split(/\{key\}/);
-        instruction.replaceChildren(before, h('kbd', { class: 'key-bind' }, translate(keyName(key))), after);
+        instruction.replaceChildren(before, h('kbd', { class: 'key-bind' }, keyLabel(key)), after);
       }
       remove.hidden = !key || slot === 0;
       error.textContent = '';
@@ -1439,7 +1439,7 @@ export class Menus {
       for (const [action, row] of rows) {
         const name = KEY_ACTIONS[action], keys = bindings[layout][action];
         const values = keys.map((code, i) => {
-          const key = translate(keyName(code));
+          const key = keyLabel(code);
           const button = h('button', { class: 'key-bind', 'data-f': true, onclick: () => capture(action, i),
             'aria-label': translate(i === 0 ? 'Change {action}, primary key {key}' : 'Change {action}, alternate key {key}',
               { action: locale === 'en' ? name.toLowerCase() : translate(name), key }) }, key);
@@ -1734,7 +1734,7 @@ export class Menus {
       ['Pause', P.os === 'tvos' ? 'Menu or Back' : 'Back']];   // Apple's older remote says Menu, its newer one has an arrow
     const keyboardHelp = layout => {
       const keys = input.keyBinds[layout], rescue = rescueKey(layout, input.keyBinds);
-      return [...Object.entries(KEY_ACTIONS).map(([action, label]) => [label, key(...keys[action].map(keyName))]), rescue && ['Rescue', key(keyName(rescue))], ['Pause', key('Esc')]].filter(Boolean);
+      return [...Object.entries(KEY_ACTIONS).map(([action, label]) => [label, key(...keys[action].map(keyLabel))]), rescue && ['Rescue', key(keyLabel(rescue))], ['Pause', key('Esc')]].filter(Boolean);
     };
     const tips = () => {
       const coins = ['Collect coins', 'Each coin raises your top speed, up to ten.'];

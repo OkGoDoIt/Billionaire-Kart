@@ -6,7 +6,7 @@ import { t as translate, locale } from '../i18n/index.js';
    (src/pad/screen.js). Phones pick their racer on the phone; everyone else picks here, after Start. */
 import { seatName } from '../game/local-names.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
-import { keyName } from '../core/keyboard.js';
+import { keyLabel } from '../core/keyboard.js';
 import { hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import P from '../platform/platform.js';
 import { connectButton } from './phone-rows.js';
@@ -147,7 +147,7 @@ export function joinScreen(M, h, colors, { cup = null, icon } = {}) {
     const n = count(), full = n === places, url = t.code(phones(), !full), open = next();
     phones()?.limit(places - f.devices.filter(d => d && !d.startsWith('phone')).length);
     foot.classList.toggle('mid', full || !url);
-    const K = A.input.keyBinds, keys = hasKeyboard() ? { first: translate(keyName(K.kb1.gas[0])), second: translate(keyName(K.kb2.gas[0])) } : '';
+    const K = A.input.keyBinds, keys = hasKeyboard() ? { first: keyLabel(K.kb1.gas[0]), second: keyLabel(K.kb2.gas[0]) } : '';
     say.textContent = url ? (keys ? translate('Scan to drive here, or press {first} or {second}.', keys) : translate('Scan to drive here.')) : keys ? translate('On a keyboard, press {first} or {second}.', keys) : ' '; say.hidden = full;
     const how = !url ? 'Press a button to join' : remote() ? 'Scan the code' : 'Scan the code or press a button';
     t.seats(Array.from({ length: places }, (_, i) => (f.devices[i] ? { racer: f.racers[i], device: f.devices[i], name: seatName(A, i),

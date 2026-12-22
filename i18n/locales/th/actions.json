@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "ผังปุ่มคอนโทรลเลอร์",
+  "Enter": "Enter",
+  "Loading the track…": "กำลังโหลดสนาม…",
+  "Low controller batteries for players {players}.": "แบตเตอรี่คอนโทรลเลอร์ของผู้เล่น {players} ใกล้หมดแล้ว",
+  "Player {number}’s controller battery is low.": "แบตเตอรี่คอนโทรลเลอร์ของผู้เล่น {number} ใกล้หมดแล้ว",
+  "Race with {name}": "แข่งกับ {name}",
+  "Space": "เว้นวรรค",
+  "Watch {name}": "ดู {name} แข่ง",
+  "left trigger": "ไกซ้าย",
+  "right trigger": "ไกขวา",
+  "{count} player": "ผู้เล่น {count} คน",
+  "{count} players": "ผู้เล่น {count} คน",
+  "{track} leaderboard": "อันดับสนาม {track}"
+}

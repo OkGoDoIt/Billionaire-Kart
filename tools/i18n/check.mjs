@@ -16,6 +16,7 @@ import { VOICE } from '../../src/content/audio-manifest.js';
 import { TRACKS } from '../../src/content/tracks.js';
 import { ITEMS } from '../../src/race/items.js';
 import { RACERS } from '../../src/content/racers.js';
+import { keyLabel, keyName } from '../../src/core/keyboard.js';
 
 assert.deepEqual(browserLanguages({language:'vi-VN',languages:[]}), ['vi-VN']);
 assert.deepEqual(browserLanguages({language:'en-US',languages:['es-MX','vi','en-US']}), ['es-MX','vi','en-US']);
@@ -109,6 +110,12 @@ try {
       }
       if (edition) assert.equal(existsSync(join(root,'i18n/packs/voices')),false);
       assert.equal(await loadLanguage(tag,{request:async () => res(pack)}), tag);
+      // A translated keycap must not invalidate a learned driving hint or
+      // send the English name of the keypad operation into an instruction.
+      assert.equal(keyLabel('Space'), pack.Space);
+      assert.equal(keyLabel('NumpadEnter'), pack.Num + ' ' + pack.Enter);
+      assert.equal(keyLabel('NumpadMultiply'), pack.Num + ' ×');
+      assert.equal(keyName('NumpadMultiply'), 'Num Multiply');
       for (const key of ['Language','Options','Quick Race','Tap to start','WRONG WAY']) assert.ok(pack[key], tag + ': ' + key);
       if (tag === 'es') {
         assert.equal(screenLabel('Blue phone'), 'teléfono · Azul');

@@ -1,0 +1,15 @@
+{
+  "Controller diagram": "Sơ đồ tay cầm",
+  "Enter": "Enter",
+  "Loading the track…": "Đang tải đường đua…",
+  "Low controller batteries for players {players}.": "Tay cầm của người chơi {players} sắp hết pin.",
+  "Player {number}’s controller battery is low.": "Tay cầm của người chơi {number} sắp hết pin.",
+  "Race with {name}": "Đua cùng {name}",
+  "Space": "Dấu cách",
+  "Watch {name}": "Xem {name} đua",
+  "left trigger": "cò trái",
+  "right trigger": "cò phải",
+  "{count} player": "{count} người chơi",
+  "{count} players": "{count} người chơi",
+  "{track} leaderboard": "Bảng xếp hạng · {track}"
+}

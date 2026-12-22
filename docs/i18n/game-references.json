@@ -2363,6 +2363,9 @@
   "Controller code": [
     "src/ui/online.js"
   ],
+  "Controller diagram": [
+    "src/ui/menus.js"
+  ],
   "Controller disconnected": [
     "src/game/app.js"
   ],
@@ -2767,6 +2770,9 @@
     "src/ui/online.js",
     "src/ui/players.js",
     "src/ui/private.js"
+  ],
+  "Enter": [
+    "src/core/keyboard.js"
   ],
   "Enter a room code": [
     "src/ui/online.js"
@@ -4164,6 +4170,9 @@
   "Loading all-time rankings…": [
     "src/ui/online.js"
   ],
+  "Loading the track…": [
+    "src/game/app.js"
+  ],
   "Loading this week’s gains…": [
     "src/ui/online.js"
   ],
@@ -4214,7 +4223,7 @@
   "Low": [
     "src/ui/menus.js"
   ],
-  "Low controller batteries for players": [
+  "Low controller batteries for players {players}.": [
     "src/platform/pad-lights.js"
   ],
   "MARKET CRASH! −40%": [
@@ -5042,7 +5051,6 @@
     "src/ui/menus.js"
   ],
   "Player": [
-    "src/platform/pad-lights.js",
     "src/ui/players.js"
   ],
   "Player 1": [
@@ -5060,6 +5068,9 @@
     "src/pad/screen.js",
     "src/ui/join.js",
     "src/ui/menus.js"
+  ],
+  "Player {number}’s controller battery is low.": [
+    "src/platform/pad-lights.js"
   ],
   "Player {number}’s name": [
     "src/ui/private.js"
@@ -5326,11 +5337,11 @@
   "Race together": [
     "src/ui/menus.js"
   ],
-  "Race with": [
-    "src/ui/nearby.js"
-  ],
   "Race with Friends": [
     "src/ui/online.js"
+  ],
+  "Race with {name}": [
+    "src/ui/nearby.js"
   ],
   "Race {race} of {total}": [
     "src/game/app.js",
@@ -6073,6 +6084,9 @@
   ],
   "Sources say {name} \"was never really trying\" at {track}": [
     "src/content/snark.js"
+  ],
+  "Space": [
+    "src/core/keyboard.js"
   ],
   "Space out boosts. Their speeds don’t add up.": [
     "src/content/lobby.js"
@@ -7443,6 +7457,9 @@
   "Watch the racer behind": [
     "src/ui/watch.js"
   ],
+  "Watch {name}": [
+    "src/ui/nearby.js"
+  ],
   "Watching": [
     "src/ui/online.js",
     "src/ui/results.js",
@@ -7957,6 +7974,9 @@
   "km/h": [
     "src/ui/menus.js"
   ],
+  "left trigger": [
+    "src/ui/menus.js"
+  ],
   "less than 1 ms": [
     "src/i18n/index.js"
   ],
@@ -8002,6 +8022,9 @@
   ],
   "racers · tracks": [
     "src/game/guide-race.js"
+  ],
+  "right trigger": [
+    "src/ui/menus.js"
   ],
   "same Wi-Fi": [
     "src/ui/play-on-tv.js"
@@ -8095,8 +8118,14 @@
   "{count} phone controllers connected": [
     "src/ui/menus.js"
   ],
+  "{count} player": [
+    "src/ui/nearby.js"
+  ],
   "{count} player is racing now.": [
     "src/ui/online.js"
+  ],
+  "{count} players": [
+    "src/ui/nearby.js"
   ],
   "{count} players are racing now.": [
     "src/ui/online.js"
@@ -8553,6 +8582,9 @@
   "{time} s": [
     "src/i18n/index.js",
     "src/ui/finish-stories.js"
+  ],
+  "{track} leaderboard": [
+    "src/ui/boards.js"
   ],
   "{trick} at takeoff to trick": [
     "src/ui/driving-guide.js"

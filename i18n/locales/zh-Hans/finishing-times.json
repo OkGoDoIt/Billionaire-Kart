@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "第 {lap} 圈",
+  "less than 1 ms": "不到 1 毫秒",
+  "{count} lap": "{count} 圈",
+  "{count} laps": "{count} 圈",
+  "{time} ms": "{time} 毫秒",
+  "{time} s": "{time} 秒"
+}

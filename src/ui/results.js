@@ -1,12 +1,12 @@
 import { lettering } from '../i18n/thumbnails.js';
 /* One finish screen for the race, the cup and the time trial. The menu that owns
    the race supplies its own buttons and continues to update them while we wait. */
-import { t, locale } from '../i18n/index.js';
+import { t, locale, fmtGap } from '../i18n/index.js';
 import { h, hex } from './menus.js';
 import { PLAYER_COLORS } from '../game/who.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
 import { CLASSES } from '../race/kart.js';
-import { fmtTime, fmtGap, ordinal } from '../core/util.js';
+import { fmtTime, ordinal } from '../core/util.js';
 import { speechRotation, highlights, photoFinish, measures } from './finish-stories.js';
 
 function statsCover(M, players, pause) {
@@ -90,7 +90,7 @@ function standings(rows, { online, gp, final, pub, trialCc, trialBest, track, re
     const laps = rows[0].kart.lapTimes, fastest = track.lapNames ? -1 : laps.indexOf(Math.min(...laps));
     return h('div', { class:'finish-laps' },
       h('div', {}, t('Time Trial · {engine}', { engine:CLASSES[trialCc].label }), trialBest != null && h('b', {}, t(rows[0].time < trialBest ? 'Previous best' : 'Personal best') + ' ' + fmtTime(trialBest))),
-      laps.map((lap,i) => h('div', { class:i === fastest ? 'fastest' : '' }, track.lapNames?.[i] || t('Lap') + ' ' + (i + 1),
+      laps.map((lap,i) => h('div', { class:i === fastest ? 'fastest' : '' }, track.lapNames?.[i] || t('Lap {lap}', {lap:i+1}),
         i === fastest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap'), h('b', {}, fmtTime(lap)))));
   }
   const best = !online && !final && !gp;
@@ -100,16 +100,16 @@ function standings(rows, { online, gp, final, pub, trialCc, trialBest, track, re
     h('div', { class:'res-table' + (online ? ' ol-table' : '') + (final ? ' final' : '') + (gp ? ' gp' : '') },
       rows.map(r => {
         const laps = r.kart?.lapTimes?.length;
-        const dnf = r.estimated && laps != null ? (laps ? laps + (laps === 1 ? ' lap' : ' laps') : 'On lap 1') : '';
+        const dnf = r.estimated && laps != null ? (laps ? t(laps === 1 ? '{count} lap' : '{count} laps', { count:laps }) : t('On lap 1')) : '';
         return h('div', { class:'res-row' + (r.isPlayer ? ' me' : '') + (r.estimated ? ' dnf' : ''),
           style:'--rc:' + hex(r.racer?.color ?? 0xffffff) + ';--pc:' + r.color },
           h('b', { class:'res-rank' }, r.rank), r.racer ? h('img', { src:r.racer.portrait, alt:'' }) : h('span'),
           h('div', { class:'res-name', translate:'no' },
             h('span', { class:'fit-result', translate:'no' }, r.name), r.alias && h('small', { class:'fit-result', translate:'no' }, r.alias),
             r.tag && h('em', { class:'fit-result' }, r.tag)),
-          !final && h('span', { class:'res-time' }, r.estimated ? 'DNF' : fmtTime(r.time),
-            gp && dnf && h('small', {}, dnf)),
-          best && h('span', { class:'finish-lap' }, r.estimated ? dnf : Number.isFinite(r.bestLap) ? fmtTime(r.bestLap) : '–'),
+          !final && h('span', { class:'res-time' }, r.estimated ? h('span', { class:'fit-result' }, 'DNF') : fmtTime(r.time),
+            gp && dnf && h('small', { class:'fit-result' }, dnf)),
+          best && h('span', { class:'finish-lap' }, r.estimated ? h('span',{ class:'fit-result' },dnf) : Number.isFinite(r.bestLap) ? fmtTime(r.bestLap) : '–'),
           gp && h('span', { class:'res-pts' }, '+' + r.points),
           (gp || final) && h('span', { class:'res-total' }, final ? r.points : gp.totals?.[r.racer?.id] ?? r.points),
           pub && !gp && h('span', { class:'ol-delta fit-result' + (r.delta > 0 ? ' up' : r.delta < 0 ? ' down' : '') }, r.change));

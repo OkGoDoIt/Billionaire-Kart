@@ -1,6 +1,6 @@
-import { t, locale } from '../i18n/index.js';
+import { t, locale, fmtGap } from '../i18n/index.js';
 import { extraLines, encore, asides, callbacks, rivalLines } from '../content/finish-lines.js';
-import { fmtGap, fmtTime } from '../core/util.js';
+import { fmtTime } from '../core/util.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
 
 export const measures = [
@@ -9,7 +9,7 @@ export const measures = [
   ['airtime', 'Air time'], ['items', 'Items used'],
 ];
 const valueOfStat = (key, n) => key === 'topSpeed' ? `${speedShown(n)} ${SPEED_UNIT}` :
-  key === 'airtime' ? n.toFixed(1) + ' s' : String(n);
+  key === 'airtime' ? t('{time} s', { time:n.toFixed(1) }) : String(n);
 
 export function photoFinish(rows) {
   const timed = rows.filter(r => !r.estimated && Number.isFinite(r.time));

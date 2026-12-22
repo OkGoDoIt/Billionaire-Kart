@@ -1,0 +1,13 @@
+{
+  "Lap {lap}": "Коло {lap}",
+  "less than 1 ms": "менш як 1 мс",
+  "{count} lap": "{count} коло",
+  "{count} laps": {
+    "one": "{count} коло",
+    "few": "{count} кола",
+    "many": "{count} кіл",
+    "other": "{count} кола"
+  },
+  "{time} ms": "{time} мс",
+  "{time} s": "{time} с"
+}

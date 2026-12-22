@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "{lap}바퀴째",
+  "less than 1 ms": "1밀리초 미만",
+  "{count} lap": "{count}바퀴",
+  "{count} laps": "{count}바퀴",
+  "{time} ms": "{time}밀리초",
+  "{time} s": "{time}초"
+}

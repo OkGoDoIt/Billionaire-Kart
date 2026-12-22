@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "Giro {lap}",
+  "less than 1 ms": "meno di 1 ms",
+  "{count} lap": "{count} giro",
+  "{count} laps": "{count} giri",
+  "{time} ms": "{time} ms",
+  "{time} s": "{time} s"
+}

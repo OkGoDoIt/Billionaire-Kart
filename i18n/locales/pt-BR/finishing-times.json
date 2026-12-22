@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "Volta {lap}",
+  "less than 1 ms": "menos de 1 ms",
+  "{count} lap": "{count} volta",
+  "{count} laps": "{count} voltas",
+  "{time} ms": "{time} ms",
+  "{time} s": "{time} s"
+}

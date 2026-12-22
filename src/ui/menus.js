@@ -1,5 +1,5 @@
 import { trackPhoto } from '../i18n/thumbnails.js';
-import { locale, languages, points, trackInSentence, t as translate } from '../i18n/index.js';
+import { locale, languages, points, trackInSentence, t as translate, fmtGap } from '../i18n/index.js';
 import { languageButton, languageRows, translateTree } from '../i18n/dom.js';
 import { automaticSpeedUnit } from '../core/units.js';
 import { HANDLING } from '../core/steering.js';
@@ -17,7 +17,7 @@ import { itemIcon } from './hud.js';
 import { installButton, installPanel, onInstallChange, autoInstall, ROOM_RE } from './install.js';
 import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/keyboard.js';
 import { trialKey } from '../core/save.js';
-import { fmtTime, fmtGap, ordinalSuffix } from '../core/util.js';
+import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { finishScreen } from './results.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track, sharing } from '../core/tally.js';

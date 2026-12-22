@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "{lap}周目",
+  "less than 1 ms": "1ミリ秒未満",
+  "{count} lap": "{count}周",
+  "{count} laps": "{count}周",
+  "{time} ms": "{time}ミリ秒",
+  "{time} s": "{time}秒"
+}

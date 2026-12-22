@@ -1,0 +1,8 @@
+{
+  "Lap {lap}": "รอบที่ {lap}",
+  "less than 1 ms": "ไม่ถึง 1 มิลลิวินาที",
+  "{count} lap": "{count} รอบ",
+  "{count} laps": "{count} รอบ",
+  "{time} ms": "{time} มิลลิวินาที",
+  "{time} s": "{time} วิ"
+}

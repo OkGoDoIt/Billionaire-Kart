@@ -28,6 +28,9 @@
 .finish-title img { width:calc(var(--u) * 5.8); transform:rotate(-10deg); filter:drop-shadow(0 calc(var(--u) * .4) calc(var(--u) * .2) #11132a99) }
 .finish .finish-stage h1 { margin:.15em 0 0; padding:0; font:normal calc(var(--u) * 5.6)/1 var(--display); color:var(--gold); -webkit-text-stroke:.12em var(--ink); paint-order:stroke fill; text-shadow:0 .1em var(--ink) }
 .finish .fit-result { min-width:0; max-width:100%; white-space:nowrap }
+/* The flex row centers the title. Centering the text inside that row too
+   hides half the overflow from scrollWidth when we fit a long winner. */
+.finish .finish-title h1, .finish .finish-recap { text-align:start }
 .finish .panel.results .badges { position:static; min-width:0; margin:0; flex-flow:row; gap:calc(var(--u) * .6); justify-content:center; max-width:100% }
 .finish .finish-heading .badge { position:static; background:var(--gold); color:var(--ink); border:0; transform:none; border-radius:2em; padding:.13em .8em .2em; font:700 calc(var(--u) * 1.72)/1.15 var(--body); white-space:nowrap; text-shadow:none; box-shadow:0 .16em #08113199 }
 .finish .finish-heading .star-row img { width:calc(var(--u) * 3.6); height:calc(var(--u) * 3.6) }
@@ -84,6 +87,8 @@
 .finish .res-row .ol-delta { font:700 .88em/1 var(--body) }
 .finish .res-row .finish-lap { font-size:.84em; color:var(--muted) }
 .finish .res-row.dnf .res-time { color:var(--muted); font-size:.87em }
+.finish .res-row.dnf :is(.res-time,.finish-lap) { min-width:0 }
+.finish .res-row.dnf :is(.res-time,.finish-lap) .fit-result { display:block; width:max-content; margin-inline-start:auto; text-align:start }
 .finish .res-row.dnf .finish-lap, .finish .res-row .res-time small { font-size:calc(var(--u) * 1.42) }
 .finish .res-row .res-pts { color:var(--mint); font:700 calc(var(--u) * 1.85) var(--body) }
 .finish .res-row .res-total { font:normal calc(var(--u) * 2.25)/1 var(--display); padding-top:.15em }

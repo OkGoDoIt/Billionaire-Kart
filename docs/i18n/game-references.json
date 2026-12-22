@@ -3983,14 +3983,14 @@
     "src/i18n/dom.js",
     "src/ui/menus.js"
   ],
-  "Lap": [
-    "src/ui/results.js"
-  ],
   "Lap 2.": [
     "src/tracks/bliss-hills.js",
     "src/tracks/boring-tunnel.js",
     "src/tracks/silicon-valley.js",
     "src/tracks/wework-memorial.js"
+  ],
+  "Lap {lap}": [
+    "src/ui/results.js"
   ],
   "Lap {lap} of {total}": [
     "src/ui/private.js"
@@ -7957,6 +7957,9 @@
   "km/h": [
     "src/ui/menus.js"
   ],
+  "less than 1 ms": [
+    "src/i18n/index.js"
+  ],
   "moved offshore": [
     "src/ui/connecting.js"
   ],
@@ -8066,6 +8069,12 @@
   ],
   "{count} in public lobbies": [
     "src/ui/online.js"
+  ],
+  "{count} lap": [
+    "src/ui/results.js"
+  ],
+  "{count} laps": [
+    "src/ui/results.js"
   ],
   "{count} of 3 stars": [
     "src/ui/menus.js"
@@ -8537,6 +8546,13 @@
   ],
   "{straighten} to boost": [
     "src/ui/driving-guide.js"
+  ],
+  "{time} ms": [
+    "src/i18n/index.js"
+  ],
+  "{time} s": [
+    "src/i18n/index.js",
+    "src/ui/finish-stories.js"
   ],
   "{trick} at takeoff to trick": [
     "src/ui/driving-guide.js"

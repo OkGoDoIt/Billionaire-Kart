@@ -4,10 +4,10 @@
 import { TRACK_BY_ID } from '../content/tracks.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { CUP_BY_ID, cupTracks } from '../content/cups.js';
-import { fmtTime, fmtGap } from '../core/util.js';
+import { fmtTime } from '../core/util.js';
 import { api } from '../core/server.js';
 
-import { t, points } from '../i18n/index.js';
+import { t, points, fmtGap } from '../i18n/index.js';
 
 /** Fetch a challenge from the race server. Null when it is gone, unknown, or names something this build lacks.
     A slow or failed answer is asked again a couple of times; the title shows the challenge whenever it arrives. */

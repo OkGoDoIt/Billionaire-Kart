@@ -183,4 +183,9 @@ export async function loadLanguage(preference = readChoice(), {
   } finally { clearTimeout(timer); }
 }
 
+// A photo finish can separate two identical clock readings. Format the
+// entire gap before embedding it in a verdict, story, or challenge.
+export const fmtGap = seconds => seconds < .001 ? t('less than 1 ms')
+  : seconds < 1 ? t('{time} ms', { time: Math.round(seconds * 1000) })
+    : t('{time} s', { time: seconds.toFixed(1) });
 export const points = count => t(count === 1 ? '{count} point' : '{count} points', { count });

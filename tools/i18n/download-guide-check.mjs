@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { globSync, readFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { parse, parseFragment } from 'parse5';
-import { validEntry } from '../../src/i18n/index.js';
+import { languages, validEntry } from '../../src/i18n/index.js';
+import { qrSvg } from '../../src/ui/qr.js';
 import { guideMessages, guideParts, guideText } from '../../src/site/guide-copy.js';
 import { filmPath } from '../../src/site/films.js';
 import { downloadGuides } from './download-guides.mjs';
@@ -44,6 +45,21 @@ for (const path of translated) {
   for (const [key, value] of Object.entries(read(path))) {
     assert.ok(validEntry(key, value), path + ' fields: ' + key);
     if (groups.has(key)) assert.ok(guideParts(value, groups.get(key)), path + ' structure: ' + key);
+  }
+}
+// The live Android guide positions the control within a cropped full-size
+// picture. A misplaced frame can point at the opposite installer action.
+for (const tag of Object.keys(languages).filter(tag=>tag!=='en')) {
+  const dir='download/android/steps/16/'+tag;
+  const layout=read(join(dir,'layout.json'));
+  for (const role of ['files','prompt','settings','install','installed']) assert.ok(layout[role],dir+' misses '+role);
+  for (const [role,rect] of Object.entries(layout)) {
+    const file=join(dir,(role==='menuSearch'?'menuApps':role)+'.png');
+    const img=readFileSync(file);
+    assert.equal(img.readUInt32BE(16),1080,file);
+    assert.equal(img.readUInt32BE(20),2400,file);
+    const [top,bottom,x,y,w,h]=rect;
+    assert.ok(top>=0 && bottom<=2400 && x>=0 && y>=top && w>0 && h>0 && x+w<=1080 && y+h<=bottom,file);
   }
 }
 console.log('Download guides:', pages.length, 'pages,', inventory.size, 'messages,', translated.length, 'translated batches checked.');
@@ -173,6 +189,37 @@ if (site) {
         }
         await click(({ios:'#webApp',mac:'#web',windows:'#win-web'})[name] || '#primary');
         if (name === 'android') {
+          // The language can come from this link, independently of the
+          // browser and model. Never substitute an unrelated Android version.
+          await page.selectOption('#device','pixel');
+          await page.selectOption('#osVersion','16');
+          const shot = async role=>{
+            const url='steps/16/'+tag+'/'+role+'.png';
+            const figure=page.locator('figure[data-shot="'+role+'"]');
+            await figure.locator('img[src="'+url+'"]').waitFor();
+            await figure.scrollIntoViewIfNeeded();
+            const frame=await figure.evaluate(async el=>{
+              const img=el.querySelector('img');
+              await img.decode();
+              const a=el.querySelector('a'),mark=el.querySelector('i').getBoundingClientRect();
+              const box=a.getBoundingClientRect();
+              return img.src===a.href && img.naturalWidth===1080 && img.naturalHeight===2400 &&
+                mark.width>1 && mark.height>1 && mark.left>=box.left-1 && mark.top>=box.top-1 &&
+                mark.right<=box.right+1 && mark.bottom<=box.bottom+1;
+            });
+            assert.ok(frame,label+' '+role+' has missing or clipped artwork');
+          };
+          await shot('files');
+          await click('#nextStep');
+          await shot('prompt');
+          await shot('settings');
+          await check('android16-permission');
+          await click('#nextStep');
+          await shot('install');
+          await shot('installed');
+          await check('android16-install');
+          await click('#backStep');
+          await click('#backStep');
           await page.selectOption('#device','samsung');
           await page.selectOption('#osVersion','14');
           assert.equal(await page.getAttribute('#apkFile','download'), 'BillionaireKart-1.2.3.apk');
@@ -186,6 +233,7 @@ if (site) {
           const installed = page.locator('figure[data-shot=install]');
           await installed.scrollIntoViewIfNeeded();
           await installed.locator('img').first().evaluate(img=>img.decode());
+          assert.equal(await installed.locator('a').getAttribute('href'),'steps/android-14-install.png');
           assert.doesNotMatch(await installed.locator('a').getAttribute('aria-label'),/Open full screenshot/);
         }
         if (name === 'ios') {
@@ -240,6 +288,24 @@ if (site) {
         if (name==='mac' && published) {
           await page.selectOption('#platform','../tv/');
           await page.waitForURL(origin+'/download/tv/?lang='+tag);
+        }
+        if (!touch && published && (name==='ios' || name==='android') && await page.locator('.mobile-qr').count()) {
+          // A camera should open the guide directly. A pasted link gets the
+          // sender's artwork but keeps the receiver's own language preference.
+          const link=metadata(join(site,path))['og:url'];
+          assert.equal(await page.locator('.mobile-qr .code').innerHTML(),await qrSvg(link),label);
+          await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{
+            value:{writeText:async text=>{window.copied=text;}}
+          }));
+          await click('.mobile-qr .copy');
+          const copied=await page.evaluate(()=>window.copied);
+          assert.equal(copied,link+tag+'.html',label);
+          const receiver=tag==='vi'?'es':'vi';
+          await page.evaluate(language=>localStorage.setItem('bk-language',language),receiver);
+          await page.goto(origin+new URL(copied).pathname+'?source=shared#guide');
+          await page.waitForURL(origin+new URL(link).pathname+'?source=shared#guide');
+          await page.waitForSelector('html[lang="'+receiver+'"] main[translate=no]',{state:'attached'});
+          await page.evaluate(()=>localStorage.removeItem('bk-language'));
         }
       }
       if (published) {

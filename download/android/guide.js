@@ -1,5 +1,6 @@
 import { catalog } from './models.js';
 import { shots, examples } from './screens.js';
+import { browserLanguages, languageOrder, readChoice } from '../../src/i18n/index.js';
 
 export function setupGuide(by, guide, primary) {
  const box=by('installer'), device=by('device'), os=by('osVersion'), variant=by('variant');
@@ -43,6 +44,11 @@ export function setupGuide(by, guide, primary) {
  const shotNames={webview:'Update needed on first launch with an older WebView',consent:'Continue on Android’s one-time installation prompt',files:'The downloaded game in Downloads',prompt:'Settings in the permission prompt',
     settings:'The switch for the app that opened the file',install:'Install Billionaire Kart',installed:'Open Billionaire Kart'};
  let chosenPrompt='',restoreBlocker=false;
+ // A frame belongs to one exact screenshot. Use localized Android 16
+ // examples only where the guide already offers this version of Android.
+ const tag=languageOrder(readChoice(),[],browserLanguages())[0];
+ const folder='steps/16/'+tag+'/';
+ let frames={};
  // Pick each step independently. A Files prompt and a browser prompt can be
  // different on the very same OS. Only use a brand image for its documented UI.
  const release=v=>v==='12L'?12.1:Number(v);
@@ -133,9 +139,12 @@ export function setupGuide(by, guide, primary) {
      if(role==='settings'&&!grant.hidden){fig.hidden=true;continue}
      if(!photo&&role.startsWith('menu')){fig.hidden=true;continue}
      const actual=photo?photo.os:nearest(version,role);
-     const pic=photo||shots[actual]?.[role];
+     let pic=photo||shots[actual]?.[role];
      fig.hidden=!pic;
      if(!pic)continue;
+     const local=photo&&role==='settings'?'menuSettings':role;
+     const frame=(photo?photo.file.startsWith('steps/android16-'):actual==='16')&&frames[local];
+     if(frame)pic={file:folder+(role==='menuSearch'?'menuApps':local)+'.png',rect:frame,w:1080,h:2400};
      const state=pic.file+'|'+splitSource+'|'+version+'|'+key+'|'+mode;
      if(fig.dataset.state===state){
        if(fig.closest('#menuText'))lastCaption=fig.dataset.caption||'';
@@ -147,9 +156,10 @@ export function setupGuide(by, guide, primary) {
      // A phone-specific example can name a different app from the emulator.
      // Frame only the stock action in that case, keeping the original a tap away.
      const [start,bottom,x,y,width,height]=pic.rect;
-     const trim=!photo&&(pic.trim||(splitSource||key!=='any'&&key!=='pixel')&&({
+     const actionOnly=frame?{prompt:y-50,settings:y-32}:({
        '16':{prompt:1140,settings:947},'15':{prompt:1102,settings:947},'14':{prompt:1107,settings:947}
-     })[actual]?.[role]);
+     })[actual];
+     const trim=!photo&&(pic.trim||(splitSource||key!=='any'&&key!=='pixel')&&actionOnly?.[role]);
      // Older full-screen installers put the question and buttons far apart.
      // Show two parts of the same original in order, leaving out only the blank middle.
      const heading=!photo&&['8.0','8.1','9'].includes(actual)&&pic.h===1920?({install:[63,419],installed:[775,1140]})[role]:null;
@@ -161,6 +171,10 @@ export function setupGuide(by, guide, primary) {
      a.style.aspectRatio=wide+'/'+size;
      im.width=pic.w;im.height=pic.h;im.alt=photo?.caption||shotNames[role];im.loading='lazy';
      im.style.cssText='width:'+100*pic.w/wide+'%;left:'+(-100*left/wide)+'%;top:'+(100*(prefix-top)/size)+'%';
+     if(frame)im.addEventListener('error',()=>{
+       delete frames[local];
+       if(im.isConnected)showPictures(os.value);
+     },{once:true});
      im.src=pic.file;
      a.setAttribute('aria-label',im.alt+'. Open full screenshot');a.append(im);
      if(heading){
@@ -397,6 +411,11 @@ export function setupGuide(by, guide, primary) {
  };
  variant.onchange=()=>{locked.add(device);locked.add(os);renderPath();showPictures(os.value)};
  applyDevice();
+ if(tag!=='en')fetch(folder+'layout.json').then(res=>res.ok?res.json():null).then(layout=>{
+   if(!layout||!Object.values(layout).every(a=>Array.isArray(a)&&a.length===6&&a.every(Number.isFinite)))return;
+   frames=layout;
+   showPictures(os.value);
+ }).catch(()=>{}); // Keep the same-version original offline.
  const pages=[...box.querySelectorAll(':scope>section')],tabs=[...box.querySelectorAll('.progress button')];
  let current=0;
  function showStep(n,focus=true){

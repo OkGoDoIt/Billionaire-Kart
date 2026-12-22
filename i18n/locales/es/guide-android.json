@@ -43,7 +43,7 @@
   "App blocked": "Aplicación bloqueada",
   "Blocked by administrator": "Bloqueado por el administrador",
   "Tap {b1}Continue{end1} to allow this install.": "Toca {b1}Continuar{end1} para permitir esta instalación.",
-  "Tap {b1}Settings{end1}. Look for the app named in the message.": "Toca {b1}Ajustes{end1}. Busca la aplicación que aparece en el mensaje.",
+  "Tap {b1}Settings{end1}. Look for the app named in the message.": "Toca {b1}Configuración{end1} o Ajustes. Busca la aplicación que aparece en el mensaje.",
   "Which menu do you see in Settings?": "¿Qué menú ves en Ajustes?",
   "Still in Settings? Tap {b1}Back{end1}. If the installer closed, open the game file again in {b2}Downloads{end2}.": "¿Sigues en Ajustes? Toca {b1}Atrás{end1}. Si el instalador se cerró, vuelve a abrir el archivo del juego en {b2}Descargas{end2}.",
   "Can’t move the switch? {button1}Check Auto Blocker{end1}": "¿El interruptor no responde? {button1}Revisar el Bloqueador automático{end1}",

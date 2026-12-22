@@ -1,6 +1,7 @@
 import { trackPhoto } from '../i18n/thumbnails.js';
 import { locale, languages, points, trackInSentence, t as translate } from '../i18n/index.js';
 import { languageButton, languageRows, translateTree } from '../i18n/dom.js';
+import { automaticSpeedUnit } from '../core/units.js';
 import { HANDLING } from '../core/steering.js';
 /* Menus: every screen outside the race. DOM over the 3D canvas, fully usable
    with keyboard, controller, mouse, or touch through one spatial focus system. */
@@ -1335,7 +1336,7 @@ export class Menus {
         group('sound', 'Audio', stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct), soundOutputRow(A) ?? outputRow(A, offs)),
         group('display', 'Display',
           cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
-          cycle('Speed unit', 'speedUnit', [['auto', 'Automatic'], ['km/h', translate('km/h')], ['mph', translate('mph')]]),
+          cycle('Speed unit', 'speedUnit', [['auto', translate('Automatic') + ' (' + automaticSpeedUnit() + ')'], ['km/h', translate('km/h')], ['mph', translate('mph')]]),
           tvRow, P.fullscreen.supported && fullScreenRow(), cycle('Camera shake', 'shake', onoff))),
       h('div', { class: 'opt-column' },
         group('wheel', 'Driving', keyRow, padRow,

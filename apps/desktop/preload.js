@@ -28,7 +28,7 @@ const { contextBridge, ipcRenderer } = require('electron');
   contextBridge.exposeInMainWorld('BKShell', {
     ...boot.more,   // what the feature modules add (main.js)
     v: 1, platform: boot.platform, os: boot.os, form: boot.form, store: boot.store,
-    shellVersion: boot.shellVersion, shellBuild: boot.shellBuild, caps: boot.caps, languages: boot.languages, units: boot.units || null,
+    shellVersion: boot.shellVersion, shellBuild: boot.shellBuild, caps: boot.caps, languages: boot.languages, region: boot.region, units: boot.units || null,
     mode: 'bundled', liveOrigin: boot.liveOrigin, player: boot.player || null,
     bundledBuild: boot.bundledBuild, kept: boot.kept === true, launchUrl: boot.launchUrl || null, save: boot.save || {}, problems: boot.problems || [], trail: boot.trail || null,
     post(msg) { ipcRenderer.send('bk:msg', String(msg)); },

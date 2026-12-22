@@ -388,7 +388,7 @@ function pageOrigin() { return win && !win.isDestroyed() ? origin(win.webContent
 function bootData() {
   return {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV || pkg.testCopy ? 'dev' : pkg.store || 'direct',
-    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units, languages: app.getPreferredSystemLanguages(),
+    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units, languages: app.getPreferredSystemLanguages(), region: app.getLocaleCountryCode(),
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
     player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), more: kit.fields, problems: problems.pending, trail: problems.lastTrail,
   };

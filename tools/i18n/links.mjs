@@ -27,7 +27,7 @@ try {
     let send;
     window.openLink=url=>send(JSON.stringify({v:1,ev:'link.open',data:{url}}));
     window.BKShell={
-      v:1,platform:'ios',os:'ios',form:'desktop',store:'dev',mode:'bundled',caps:['links'],languages:['en-US'],
+      v:1,platform:'ios',os:'ios',form:'desktop',store:'dev',mode:'bundled',caps:['links'],languages:['en-US'],region:'US',units:sessionStorage.units,
       liveOrigin:location.origin,bundledBuild:'0'.repeat(40),launchUrl,
       listen(fn){send=fn;},
       post(text){
@@ -58,10 +58,10 @@ try {
   play.searchParams.set('go','menu');
   await page.goto(play.href);
   await check('vi','main');
-  await speed(true);
+  await speed(false);
   await page.goto(origin+'/play?go=options&lang=es_MX&lang=vi');
   await check('es','options');
-  await speed(true);
+  await speed(false);
   await page.goto(origin+'/play?lang=es-US&go=options');
   await check('es','options');
   await speed(false);
@@ -76,10 +76,10 @@ try {
   await check('vi','options');
   await speed(false);
   await (await speedRow()).click(); // mph -> automatic
-  await speed(true);
+  await speed(false);
   await page.goto(origin+'/play?lang=bogus&go=menu');
   await check('fr','main');
-  await page.evaluate(()=>{sessionStorage.native='1';sessionStorage.cold='bkart://open/play?lang=vi';});
+  await page.evaluate(()=>{sessionStorage.native='1';sessionStorage.units='metric';sessionStorage.cold='bkart://open/play?lang=vi-u-ms-ussystem';});
   await page.goto(origin+'/play');
   await check('vi','main',true);
   await speed(true);
@@ -88,6 +88,8 @@ try {
   await check('es','options',true);
   assert.equal(await page.evaluate(()=>history.state?.bkLanguageLink),undefined);
   await speed(true);
+  // Release the system preference. The US time zone now decides for both languages.
+  await page.evaluate(()=>sessionStorage.removeItem('units'));
   await deliver('bkart://open/play?lang=es-US&go=howto');
   await check('es','howto',true);
   await speed(false);
@@ -98,7 +100,7 @@ try {
   await deliver('bkart://open/t/davos/?lang=vi');
   await check('vi','racers',true);
   assert.equal(await page.evaluate(()=>BK.app.save.data.last.track),'davos');
-  for (const [language,unit,next] of [['vi','km/h','es-US'],['es','mi/h','vi']]) {
+  for (const [language,unit,next] of [['vi','mph','es-US'],['es','mi/h','vi']]) {
     await page.evaluate(()=>{
       const app=BK.app;
       app.motionNeedsTap=false;
@@ -124,5 +126,36 @@ try {
   await check('en','main',true);
   await page.goto(origin+'/play?go=menu');
   await check('fr','main',true);
+  // Choosing the current preview explicitly must make it stick on the next launch.
+  await page.evaluate(()=>sessionStorage.removeItem('native'));
+  await page.goto(origin+'/?lang=vi');
+  await page.locator('html[lang=vi] .hero .language-shortcut').click();
+  await page.locator('.site-languages button[lang=vi][aria-pressed=true]').click();
+  await page.waitForURL(origin+'/');
+  await page.locator('html[lang=vi] .hero .language-shortcut').waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('bk-language')),'vi');
+
+  // A default en-US browser in a Canadian time zone keeps English and gets kilometres.
+  // Both translated options screens should say what Automatic is actually showing.
+  for (const [lang,width,height] of [['en',1280,720],['vi',390,844],['es',1024,768]]) {
+    const local=await browser.newPage({locale:'en-US', timezoneId:'America/Toronto', viewport:{width,height},
+      hasTouch:lang!=='en',isMobile:lang!=='en',serviceWorkers:'block'});
+    local.on('pageerror',e=>errors.push(e.message));
+    local.on('console',m=>{if(m.type()==='error')errors.push(m.text()+' '+m.location().url);});
+    await local.route('**/healthz',r=>r.fulfill({json:{ok:true}}));
+    await local.route('**/api/**',r=>r.fulfill({json:{}}));
+    const code=lang==='en'?'auto':lang==='vi'?'vi':'es-US';
+    await local.goto(origin+'/play?go=options&lang='+code);
+    await local.waitForFunction(tag=>document.documentElement.lang===tag && !document.getElementById('boot') && document.querySelector('.screen-options') &&
+      !window.BK?.app?.wipe.active,lang,{timeout:18000});
+    const auto=local.locator('.screen-options button.opt').filter({hasText:'(km/h)'});
+    await auto.waitFor();
+    assert.ok(await auto.evaluate(b=>b.scrollWidth<=b.clientWidth && b.querySelector('span').getBoundingClientRect().width>40));
+    if(out)await local.screenshot({path:join(out,lang+'-canada.png'),animations:'disabled'});
+    if(lang==='en')await auto.click();else await auto.tap();
+    assert.equal(await local.evaluate(()=>BK.app.save.data.settings.speedUnit),'km/h');
+    await local.close();
+    console.log(lang,'Toronto, Automatic → km/h');
+  }
   assert.deepEqual([...new Set(errors)],[]);
 } finally {await browser.close(); server.close();}

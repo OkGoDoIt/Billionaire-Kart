@@ -20,6 +20,17 @@ export function matchLanguage(tag) {
   } catch { /* Bad preference. Continue to the next language. */ }
 }
 
+// Prefer the ordered language list. Some web views only supply the singular
+// property. The formatting locale is a last resort, never a vote against a
+// preferred language. A place alone cannot tell us what someone can read.
+export function browserLanguages(browser = globalThis.navigator) {
+  const tags = [...(Array.isArray(browser?.languages) ? browser.languages : []), browser?.language];
+  if (!tags.some(matchLanguage)) {
+    try { tags.push(Intl.DateTimeFormat().resolvedOptions().locale); } catch { /* English fallback */ }
+  }
+  return [...new Set(tags.filter(Boolean))];
+}
+
 export function languageOrder(preference, device = [], browser = []) {
   const tags = preference && preference !== 'auto' ? [preference] :
     [device, browser].flatMap(list => Array.isArray(list) ? list : []);
@@ -35,9 +46,8 @@ export function languageTag(raw) {
 export function linkLanguage() {
   return languageTag(new URLSearchParams(globalThis.location?.search).get('lang'));
 }
-export function readChoice() {
-  const preview = linkLanguage();
-  if (preview) return preview;
+export const readChoice = () => linkLanguage() || storedChoice();
+export function storedChoice() {
   try { return matchLanguage(localStorage.getItem(key)) || 'auto'; } catch { return 'auto'; }
 }
 
@@ -139,7 +149,7 @@ async function rememberFirstPack(url, res, messages) {
 }
 
 export async function loadLanguage(preference = readChoice(), {
-  device = globalThis.BKShell?.languages, browser = globalThis.navigator?.languages || [globalThis.navigator?.language],
+  device = globalThis.BKShell?.languages, browser = browserLanguages(),
   request = globalThis.fetch, timeout = 3000, site = false,
 } = {}) {
   requestedLanguage = languageTag(preference) || 'auto';

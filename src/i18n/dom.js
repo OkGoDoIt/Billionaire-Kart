@@ -1,4 +1,4 @@
-import { choice, chooseLanguage, languages, locale, loadLanguage, t } from './index.js';
+import { choice, storedChoice, chooseLanguage, languages, locale, loadLanguage, t } from './index.js';
 
 // Keep the original for callers that send menu labels to a paired controller.
 // Translation is text-only. It cannot add markup, touch URLs, or edit input values.
@@ -113,7 +113,7 @@ export function languageRows(close) {
       label.append(current);
     }
     row.append(label);
-    row.onclick = () => tag === choice && (tag === 'auto' || tag === locale) ? close() : chooseLanguage(tag);
+    row.onclick = () => tag === choice && tag === storedChoice() && (tag === 'auto' || tag === locale) ? close() : chooseLanguage(tag);
     return row;
   });
 }

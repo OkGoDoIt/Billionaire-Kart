@@ -266,7 +266,10 @@ offline-updates.md):
 Added on 16 December 2026, for km/h and mph (`src/core/units.js`):
 
 - **Bridge.** The optional field `BKShell.units`: the measurement system the player chose in the system's settings (`metric`,
-  `ussystem`, or `uksystem`), or null when it only follows their region. The page then goes by the time zone.
+  `ussystem`, or `uksystem`), or null when it only follows their region. The page then checks a regional override and the time zone.
+- **Language and region, 21 December 2026.** Optional `BKShell.languages` lists preferred language tags in order.
+  `BKShell.regionOverride` carries an explicit Unicode region override. `BKShell.region` is a weaker formatting hint when a
+  time zone supplies no location. Both regions are two-letter codes. Older apps can omit these fields. See [Automatic](../i18n/units.md).
 
 ---------------------------------------------------------------------------------------------------------------------
 

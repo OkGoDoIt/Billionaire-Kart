@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Generate the readable course guides. /t/ remains the fast way into a race.
 // Run with --check to check the published HTML against the tracks and copy.
+import { siteFooter } from './site-footer.mjs';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -92,7 +93,8 @@ ${play(t)}</nav>
 </header>
 <main>${body}</main>
 <div class="end-links">${t ? play(t, 'Race now') : ''}<button class="send" aria-label="Share" hidden><svg width="18" height="20" viewBox="0 0 24 26" aria-hidden="true"><path d="M12 17V3M5 10l7-7 7 7M6 14H3v10h18V14h-3" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg><span>Share ${t ? 'track' : 'guides'}</span></button><span class="copied" role="status"></span></div>
-<footer class="fine"><a href="/">Billionaire Kart</a><a href="/support/">How to play</a><a href="/privacy/">Privacy</a><a href="/tracks/pit-wall.txt">ASCII edition</a></footer>
+<p class="edition-link"><a href="/tracks/pit-wall.txt">ASCII edition</a></p>
+${siteFooter}
 </body>
 </html>
 `;

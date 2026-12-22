@@ -180,7 +180,7 @@
 .guides.is-keynote { background:#fff; color:#111114; }
 .is-keynote .mast .logo { background:#0b1026; border-radius:12px; padding:8px 5px; --ls:3.6px; }
 .is-keynote .mast a { text-decoration-color:currentColor; }
-.is-keynote .fine { color:#45454d; }
+.is-keynote .foot a:hover { color:#0066cc; }
 .park { font: 500 19px/1.38 -apple-system, BlinkMacSystemFont, Arial, sans-serif; letter-spacing:-.02em; }
 .park h1,.park h2,.park h3 { font-family:inherit; font-weight:650; letter-spacing:-.048em; }
 .shop-nav { position:sticky; top:0; z-index:3; border-block:1px solid #cfcfd5; background:#fff; display:flex; justify-content:flex-end; gap:26px; align-items:center; padding:9px 0; }

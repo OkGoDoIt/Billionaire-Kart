@@ -175,7 +175,8 @@ async function open({ shell = null, local = {}, query = '', phone = false, viewp
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   // (this test server has no race server, so a page that looks for one, as the copy on a device does, gets 404s)
-  page.on('console', m => { if (m.type() === 'error' && !quiet && !/favicon\.ico$|\/version\.txt$|\/healthz$|\/api\/(session|nearby|shares|app|handoff\/claim|tally)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
+  // this server has no relay for phone controllers: the pairing screen asks for it if a case stays there long enough
+  page.on('console', m => { if (m.type() === 'error' && !quiet && !/\/ws\/pad' failed/.test(m.text()) && !/favicon\.ico$|\/version\.txt$|\/healthz$|\/api\/(session|nearby|shares|app|handoff\/claim|tally)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
   await page.goto(base + '__blank.html');
   await page.evaluate(l => { localStorage.clear(); for (const [k, v] of Object.entries(l)) localStorage.setItem(k, v); }, local);
   // fill this origin's storage to the last few bytes (the quota of a real browser: nothing more fits)

@@ -28,6 +28,8 @@ Everything here is new, and a page or an app without it does what it did before.
 10. **Controller lights.** Capability `padLights` (Android 12), notice `pad.light {slot, player, color}`.
 11. **Links.** `/r/<CODE>` and `/pad/#<CODE>` open the app too, the latter with its fragment, as `link.open` or `launchUrl`.
 12. **`BKShell.store`** is `direct` for the website's download, `play` for Google Play, and `dev` for a debug build.
+13. **Play on TV.** Capabilities `externalDisplay`, `display.controller`, and `display.automatic` on phones and tablets, with the messages of 3.6.14. Built as
+    [9.2.1](architecture.md) describes. `external` can be set while `using` stays `'device'` for good: over Google Cast the app waits for `display.use`.
 
 ## Two ways to a player
 

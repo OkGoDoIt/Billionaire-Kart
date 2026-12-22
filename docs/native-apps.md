@@ -108,6 +108,16 @@ xcrun simctl io "BK Native iPhone" screenConfig --display=external power on     
 
 Debug scripts can post `debug.tvButton` with `{name}` for `up`, `down`, `left`, `right`, `confirm`, `gas`, `steerLeft`, `steerRight`, `brake`, `item`, `release`, `pause`, and `here`. Capture either screen with `xcrun simctl io "BK Native iPhone" screenshot --display=external tv.png` or `--display=internal`. These scripts exercise the bridge and game. These debug presses operate the actual controller page. The platform tests check both touch zones together, and the Swift tests cover the display report and controller data. Use physical devices for the checks below.
 
+**Android.** An emulator can simulate the TV, and a debug build treats it as one. The size and density are up to you, and `none` unplugs it.
+
+```sh
+"$ADB" shell settings put global overlay_display_devices 1920x1080/320
+"$ADB" shell settings put global overlay_display_devices none
+"$ADB" logcat -s BKShell | grep tv:        # which screens it found, what it took them for, and every step of a move
+```
+
+Go through the same four steps, then leave the app and come back, lock and unlock the phone, turn it, and fold it. The simulated TV also draws a small preview on the phone, which is not part of the app. `debug.tvButton` works here, too. `TvSwitchTest.kt` covers what an emulator cannot show: other kinds of screens, a window that is refused, and pages that crash.
+
 Build output is in `apps/apple/build/`: the stamped game in `Game/`, Xcode's output in `DerivedData/`.
 
 ### Mac App Store
@@ -547,6 +557,14 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 - Physical handset steering, drift, tilt, and item timing, then a Bluetooth gamepad paired to the phone while WebKit is on the TV
 - Whether the TV mirrors the phone before Play on TV and after Play here, above all on iOS 26 and earlier
 - Delay, frame rate, heat, and the TV's real resolution
+
+**Play on TV from Android**: nothing about it has been tried on a real phone or TV.
+
+- A cable on a Pixel and on a Galaxy, with DeX or the desktop on the TV and without
+- Smart View, and Google Cast twice in a row
+- Where the sound comes from, the delay, and a TV that comes up at 4K and 30 pictures a second
+- A controller on the phone while the game is on the TV
+- A folding phone, opened and closed while connected, and that its own second screen never gets the game
 
 **Controllers**
 

@@ -1,0 +1,19 @@
+{
+  "Bring the game back. The TV may still show your screen.": "将游戏切回本机。电视可能仍会显示你的屏幕。",
+  "Cast": "投放",
+  "Cast entire screen": "投放整个屏幕",
+  "Cast my screen": "投放我的屏幕",
+  "Choose your TV, then {entire} if asked. Your TV may ask you to allow it.": "选择电视。如有提示，再选择“{entire}”。电视可能会要求你允许连接。",
+  "Google Home": "Google Home",
+  "If your {device} asks what to show, choose {share}.": "如果{device}询问要显示什么，请选择“{share}”。",
+  "Mirror": "镜像",
+  "No TV listed? Wake it up and check the Wi-Fi. For Google TV or Chromecast, open {home}, hold your TV, and choose {castScreen}.": "找不到电视？请唤醒电视并检查 Wi-Fi。如果用的是 Google TV 或 Chromecast，请打开“{home}”，长按你的电视，再选择“{castScreen}”。",
+  "No {cast} button? Your {device} may call it screen casting, mirroring, or projection. Search for it in {settings}.": "没有“{cast}”按钮？在你的{device}上，它可能叫投屏、屏幕镜像或投影。请在“{settings}”中搜索。",
+  "Put your {device} and TV on the {wifi}.": "将{device}和电视连到{wifi}。",
+  "Return to the game. When it moves to the TV, your {device} becomes the controller. If both screens match, play as usual.": "返回游戏。游戏切换到电视后，你的{device}会变成游戏手柄。如果两个屏幕画面相同，照常玩即可。",
+  "Smart View": "Smart View",
+  "Swipe down from the top of the screen and tap {cast}. On a Samsung Galaxy, tap {smart}.": "从屏幕顶部向下滑动，点按“{cast}”。如果是 Samsung Galaxy，请点按“{smart}”。",
+  "To disconnect, tap {cast} or {smart} again, or unplug the cable.": "要断开连接，请再次点按“{cast}”或“{smart}”，也可以拔掉线缆。",
+  "Wireless": "无线",
+  "Settings on this device": "设置"
+}

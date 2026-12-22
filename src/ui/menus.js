@@ -128,6 +128,7 @@ const CC_LIST = [50, 100, 150, 200];
 // One set of line icons for mode buttons and section headings. All labels remain text.
 const icons = {
   mirror: 'M6 16H4q-2 0-2-2V5q0-2 2-2h12q2 0 2 2v1M9 9h11q2 0 2 2v8q0 2-2 2H9q-2 0-2-2v-8q0-2 2-2Z',
+  cast: 'M2 9V5q0-2 2-2h16q2 0 2 2v13q0 2-2 2h-6M2 12a9 9 0 0 1 9 9M2 16a5 5 0 0 1 5 5M2 20h.1',
   cable: 'M5 3h14v7l-4 4H9l-4-4ZM9 7h6M10 14v4h4v-4m-2 4v4',
   controlCenter: 'M5 3h14a3.5 3.5 0 0 1 0 7H5a3.5 3.5 0 0 1 0-7Zm0 11h14a3.5 3.5 0 0 1 0 7H5a3.5 3.5 0 0 1 0-7ZM6 6.5h.1m11.8 11h.1',
   trophy: 'M6 3h12v5c0 5-3 7-6 7S6 13 6 8ZM6 5H2c0 5 2 7 5 7m11-7h4c0 5-2 7-5 7m-5 3v5m-5 1h10',
@@ -659,7 +660,7 @@ export class Menus {
     const row = h('div', { class: 'row' }, this.btn('How to play', () => this.open('howto'), { cls: 'small' }), this.btn('Options', () => this.open('options'), { cls: 'small' }), this.btn('Records', () => this.open('records'), { cls: 'small' }));
     // a desktop app (Windows, macOS, Linux, Steam Deck) can be left from here, after asking; a browser tab and a phone
     // have their own way out. Four small buttons go two by two on an upright window (styles/portrait.css).
-    // A cable or AirPlay display just became available. No interruption and no extra row on a phone.
+    // A cable, AirPlay, or casting display just became available. No interruption and no extra row on a phone.
     const tv = P.has('externalDisplay') && this.btn('Play on TV', () => this.open('tv'), { cls: 'small share' });
     const showTV = () => {
       if (!tv) return;

@@ -1,6 +1,6 @@
 # Play on TV
 
-Updated December 22, 2026. In the iPhone and iPad app, connect through Screen Mirroring in Control Center or use a video cable. A compatible display automatically gets the game. The phone shows the same controller used for QR pairing. **Play here** returns to ordinary mirroring for this connection.
+Updated December 22, 2026. Android is in [its own document](play-on-tv-android.md). In the iPhone and iPad app, connect through Screen Mirroring in Control Center or use a video cable. A compatible display automatically gets the game. The phone shows the same controller used for QR pairing. **Play here** returns to ordinary mirroring for this connection.
 
 ## What can stay on each screen
 

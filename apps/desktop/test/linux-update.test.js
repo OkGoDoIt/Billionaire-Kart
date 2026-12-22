@@ -13,6 +13,13 @@ test('an enrolled Debian installation leaves application upgrades to APT', () =>
   assert.equal(installers.linux, undefined);
 });
 
+test('a Snap never advertises a separate Linux download', () => {
+  const kit = testKit({ pkg: { store: 'snap' } }), installers = {};
+  attach(kit, { installers, managed: () => false });
+  assert.deepEqual(kit.caps, []);
+  assert.equal(installers.linux, undefined);
+});
+
 test('a newer release is told once, a later page finds it in its fields, and only on Linux', async () => {
   let changed;
   const kit = testKit(), installers = {}; attach(kit, { installers, onUpdate: fn => { changed = fn; } });

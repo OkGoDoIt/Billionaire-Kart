@@ -1,0 +1,36 @@
+name: billionaire-kart
+title: Billionaire Kart
+version: '@VERSION@'
+summary: A parody party kart racer
+description: |
+  Race rocket karts through Silicon Valley and beyond. Play a Grand Prix
+  offline, race on a split screen, or join friends online.
+base: core24
+platforms:
+  @ARCH@:
+grade: stable
+confinement: strict
+license: Proprietary
+contact: mailto:BillionaireKart@betechie.com
+website: https://billionaire-kart.okgodoit.com
+issues: https://github.com/OkGoDoIt/Billionaire-Kart/issues
+source-code: https://github.com/OkGoDoIt/Billionaire-Kart
+
+apps:
+  billionaire-kart:
+    command: app/billionaire-kart --no-sandbox
+    extensions: [gnome]
+    plugs: [browser-support, network, audio-playback, joystick, camera, screen-inhibit-control, shmem]
+
+plugs:
+  shmem:
+    interface: shared-memory
+    private: true
+
+parts:
+  game:
+    plugin: dump
+    source: payload
+    # pack-snap.sh links ANGLE to the GNOME extension's graphics provider after cleanup.
+    prime:
+      - -app/libvulkan.so.1

@@ -164,6 +164,18 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await route(p, { unified:true, host:'m2' }, [['m2','sam'], ['m1','elon']]);
     ok(await p.locator('.near-switch').getAttribute('aria-checked') === 'false' && !(await sent(p)).some(m => m.t === 'near' && m.show),
       'returning from Watch does not automatically reopen a former invitation');
+    // A launch link can arrive just after the server restores a seat in an unfinished race.
+    const starts = await p.evaluate(() => {
+      const O = BK.app.online, old = O.room, next = { ...old, code: 'JKLM' }, seen = [];
+      O.startRace = () => seen.push(O.room.code);
+      const racing = room => ({ ...room, phase: 'race', race: { n: 1, slots: [{ member: 'm1', slot: 0 }] } });
+      O.route(racing(old));
+      O.route(next);
+      O.route(racing(next));
+      O.route(racing(next));
+      return seen;
+    });
+    ok(starts.join() === 'BCDF,JKLM', 'a new invitation starts race one even after resuming race one elsewhere, exactly once per room');
     await clean(c, 'private nearby host');
     const again = await host({ [KEY]: save(saved) });
     ok(await again.page.locator('.near-switch').getAttribute('aria-checked') === 'false' && !(await sent(again.page)).some(m => m.t === 'near' && m.show), 'a new launch honors the saved preference');

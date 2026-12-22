@@ -29,6 +29,11 @@ const { loadHelper } = require('./winhelp');
 const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './power', './shortcuts', './details', './edit-menu', './linux-update', './app-update'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
+const SNAP = !DEV && pkg.store === 'snap';
+if (SNAP && !require('./snap').confined(pkg)) {
+  console.error('Start Billionaire Kart through snap run billionaire-kart with browser-support connected.');
+  process.exit(1);
+}
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
 const BUNDLED = 'bkapp://game';
 const DEBUG_LIVE_RE = /^http:\/\/localhost:\d{2,5}$/;
@@ -62,7 +67,7 @@ const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.
 const BAD_SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk',
   'ignore-certificate-errors', 'ignore-certificate-errors-spki-list', 'allow-insecure-localhost',
   'unsafely-treat-insecure-origin-as-secure', 'host-resolver-rules', 'host-rules', 'proxy-server', 'proxy-pac-url',
-  'disable-web-security', 'no-sandbox', 'user-data-dir', 'js-flags'];
+  'disable-web-security', ...(SNAP ? [] : ['no-sandbox']), 'user-data-dir', 'js-flags'];
 if (!DEV) {
   const bad = BAD_SWITCHES;
   if (bad.some(s => app.commandLine.hasSwitch(s)) || process.argv.some(a => bad.some(s => a === '--' + s || a.startsWith('--' + s + '=')))) process.exit(1);
@@ -71,6 +76,12 @@ if (!DEV) {
 /* Smoke mode (smoke.js): honoured in packaged builds too, but it can only force the bundled copy, on a throwaway
    profile. */
 const SMOKE = smokeOptions(process.argv, process.env);
+// Without a GPU Chromium blocks WebGL on llvmpipe by default. Allow Mesa software GL in
+// that case only, and in the Snap's software test. Keep the normal driver checks on hardware.
+if (SNAP && (SMOKE?.softwareGl || (!fs.existsSync('/dev/dri') && !fs.existsSync('/dev/nvidiactl')))) {
+  process.env.LIBGL_ALWAYS_SOFTWARE = '1';
+  app.commandLine.appendSwitch('ignore-gpu-blocklist');
+}
 const directMac = process.platform === 'darwin' && !SMOKE && require('./mac-profile').prepareMacProfile(app, pkg);
 if (SMOKE) {
   // a smoke run always ends with its line, even if the app breaks before the run's own timeout starts (CI must never
@@ -79,7 +90,7 @@ if (SMOKE) {
   process.on('uncaughtException', e => bail('uncaught: ' + (e && e.stack || e)));
   process.on('unhandledRejection', e => bail('unhandled rejection: ' + (e && e.stack || e)));
   setTimeout(() => bail(`timeout: the app did not finish within ${Math.round(SMOKE.timeoutMs / 1000) + 10} s`), SMOKE.timeoutMs + 10000);
-  if (SMOKE.softwareGl) for (const [k, v] of SOFTWARE_GL) app.commandLine.appendSwitch(k, v);
+  if (SMOKE.softwareGl && !SNAP) for (const [k, v] of SOFTWARE_GL) app.commandLine.appendSwitch(k, v);
   // never touch the login keychain: on a Mac it can put up a dialog nobody answers (a new ad-hoc signature does)
   if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'bkart-smoke-')));
@@ -204,7 +215,7 @@ function ready() {
   // Electron binary on this machine; links are tested there through the command line (second-instance).
   // On Linux the system finds the handler through a desktop entry, which a plain folder does not install: the app
   // writes its own (linux-entry.js). A copy from Steam is in the menus through Steam, so its entry is only for links.
-  if (!DEV && !SMOKE) {
+  if (!DEV && !SMOKE && !SNAP) {   // snapd installs the desktop entry and bkart: handler
     if (process.platform === 'linux') {
       const r = require('./linux-entry').installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON, hidden: pkg.store === 'steam' });
       if (r !== true) log('desktop entry not written:', r);
@@ -214,7 +225,7 @@ function ready() {
   }
   app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 
-  const saves = saveDir({
+  const saves = SNAP && !SMOKE ? path.join(process.env.SNAP_USER_COMMON, 'save') : saveDir({
     platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'),
     userDataOverride: SMOKE || (DEV && app.commandLine.hasSwitch('user-data-dir')) ? app.getPath('userData') : null,
   });
@@ -261,7 +272,7 @@ function ready() {
       : { ok: false, why: 'not from the game window' };
     if (!r.ok) { item.cancel(); return logOnce('download refused:', r.why); }
     lastPicture = Date.now();
-    const dir = app.getPath('downloads');
+    const dir = SNAP ? path.join(process.env.SNAP_USER_COMMON, 'Downloads') : app.getPath('downloads');
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
     const file = downloadPath(dir, r.name, f => saving.has(f));
     saving.add(file);
@@ -666,6 +677,7 @@ function serveGame(req) {
   try { st = fs.statSync(file); } catch { return status(404, p); }
   if (!st.isFile()) return status(404, p);
   const headers = { 'Content-Type': MIME[path.extname(p).slice(1).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes' };
+  if (SNAP && p.endsWith('.html')) headers['Content-Security-Policy'] = pkg.gameCsp;
   let start = 0, end = st.size - 1, code = 200;
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
   if (range && (range[1] || range[2])) {

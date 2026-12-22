@@ -101,15 +101,15 @@ begin
   { Inno Setup 6 uses a 32-bit uninstaller. Use native PowerShell to read 64-bit process paths. }
   PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
   if not FileExists(PowerShell) then PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
-  if Force then Rest := '$apps | Where-Object { !$_.HasExited } | Stop-Process -Force -ErrorAction SilentlyContinue; ' +
-    'if ($apps) { Wait-Process -InputObject $apps -Timeout 5 -ErrorAction SilentlyContinue }; ';
+  if Force then Rest := 'foreach ($p in $apps) { if (!$p.HasExited) { $p.Kill(); [void]$p.WaitForExit(5000) } }; ';
   Log('Closing the installed game');
   if not Exec(PowerShell,
     '-NoProfile -NonInteractive -Command "' +
     '$exe = [IO.Path]::Combine([Environment]::CurrentDirectory, ''{#Exe}''); ' +
     '$apps = @(Get-Process -Name ''{#Name}'' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }); ' +
     'foreach ($p in $apps) { if ($p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() } }; ' +
-    'if ($apps) { Wait-Process -InputObject $apps -Timeout 20 -ErrorAction SilentlyContinue }; ' + Rest +
+    '$end = [DateTime]::UtcNow.AddSeconds(20); ' +
+    'foreach ($p in $apps) { [void]$p.WaitForExit([Math]::Max(0, [int]($end - [DateTime]::UtcNow).TotalMilliseconds)) }; ' + Rest +
     'exit @($apps | Where-Object { !$_.HasExited }).Count"',
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     Log(Format('Could not close the installed game (%d)', [Code]))

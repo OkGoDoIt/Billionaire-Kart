@@ -113,6 +113,8 @@ async function installer() {
       'Setup asks before it closes the game');
     await sleep(1000); await picture(name + '-asks');
     ok(await until(pressNext, 30000), 'the player lets Setup close it');
+    const asked = Date.now();
+    if (await until(() => !running(), 60000, 250)) note('the game was gone after', `${Math.round((Date.now() - asked) / 100) / 10} s`);
     await until(() => child.exitCode !== null, 180000);
     if (child.exitCode === null) { await picture(name + '-stuck'); child.kill(); }
     ok(await until(running, 30000), 'Setup starts the new game');

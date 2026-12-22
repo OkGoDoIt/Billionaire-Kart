@@ -7,7 +7,15 @@ import { readCatalogs } from './native.mjs';
 import { recordingFile } from './voices.mjs';
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const native = readCatalogs();
-const [tag, group] = process.argv.slice(2);
+const strict = process.argv.includes('--strict');
+const [tag, group] = process.argv.slice(2).filter(arg => arg !== '--strict');
+function requireEntries(language, name, missing) {
+  if (!strict || !missing.length) return;
+  const hint = name === 'recordings' ? 'see i18n/recordings/README.md' : 'node tools/i18n/status.mjs ' + language + ' ' + name;
+  console.error(language + ' lacks ' + missing.length + ' ' + name + ' entries, including ' +
+    JSON.stringify(missing[0]) + '. For the full list, ' + hint);
+  process.exitCode = 1;
+}
 const groups = ['game','public','scenery','voice','native','links'];
 const inventory = Object.fromEntries(groups.map(name => [name, json('i18n/sources/' + name + '.json')]));
 const all = new Set(Object.values(inventory).flat());
@@ -34,13 +42,15 @@ for (const language of tag ? [tag] : Object.keys(languages).filter(t => t !== 'e
     catalog[key] ??= value;
   }
   const missing = groups.map(name => {
-    const pack = name === 'links' ? json(root + '/links.json') : name === 'native' ? native[language] || {} : catalog;
+    const pack = name === 'links' ? links : name === 'native' ? native[language] || {} : catalog;
     const todo = inventory[name].filter(key => !Object.hasOwn(pack,key));
+    requireEntries(language, name, todo);
     if (group === name) console.log(JSON.stringify(todo, null, 2));
     return inventory[name].length - todo.length;
   });
   const stale = Object.keys(catalog).filter(key => !all.has(key));
   const recorded = inventory.voice.filter(k => catalog[k] && existsSync(recordingFile('.', language, catalog[k])));
+  requireEntries(language, 'recordings', inventory.voice.filter(k => !recorded.includes(k)));
   if (!group) console.log([language, ...missing, recorded.length, stale.length].join('\t'));
   if (tag && stale.length) console.error('Review obsolete keys: ' + stale.join(' | '));
 }

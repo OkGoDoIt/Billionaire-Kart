@@ -14,7 +14,7 @@
     "pretest": "npm run i18n:check",
     "prestart": "npm run i18n:packs",
     "i18n:extract": "node tools/i18n/game.mjs && node tools/i18n/public.mjs --write && node tools/i18n/scenery.mjs --write && node tools/i18n/native.mjs --write",
-    "i18n:check": "node tools/i18n/game.mjs --check && node tools/i18n/scenery.mjs && node tools/i18n/native.mjs && node tools/i18n/packs.mjs && node tools/i18n/public.mjs && node tools/i18n/check.mjs && node tools/i18n/native-check.mjs && node tools/i18n/scenery-check.mjs && node tools/i18n/cards.mjs && node tools/i18n/status.mjs",
+    "i18n:check": "node tools/i18n/game.mjs --check && node tools/i18n/scenery.mjs && node tools/i18n/native.mjs && node tools/i18n/packs.mjs && node tools/i18n/public.mjs && node tools/i18n/status.mjs --strict && node tools/i18n/download-guide-check.mjs && node tools/i18n/check.mjs && node tools/i18n/native-check.mjs && node tools/i18n/scenery-check.mjs && node tools/i18n/cards.mjs",
     "i18n:status": "node tools/i18n/status.mjs"
   },
   "devDependencies": {

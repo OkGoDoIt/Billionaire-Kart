@@ -65,15 +65,28 @@ const titles = new Set([...words.title, ...words.first.flatMap(f => words.last.m
 const folder = mkdtempSync(join(tmpdir(), 'bk-i18n-'));
 const json = p => JSON.parse(readFileSync(p));
 assert.deepEqual(new Set(json('i18n/sources/voice.json')), scripts);
+const source = name => json('i18n/sources/' + name + '.json');
+const gameKeys = new Set(['game','scenery','pad'].flatMap(source));
+const siteKeys = source('public');
+function requireKeys(tag, surface, pack, keys) {
+  const missing = keys.filter(key => !Object.hasOwn(pack, key));
+  assert.equal(missing.length, 0, tag + ' ' + surface + ' omits ' + missing.length + ' messages, starting with ' + missing[0]);
+}
 try {
   const state = () => JSON.stringify([RACERS,TRACKS,ITEMS]);
   const original = state();
   for (const edition of ['', 'store']) {
     const root = join(folder, edition || 'web');
     compile('.', root, edition);
+    const excluded = edition ? 'regularOnly' : 'storeOnly';
+    const other = new Set(['game-editions','scenery-editions'].flatMap(name => source(name)[excluded]));
+    // Only the regular edition can offer to install the web app.
+    if (edition) for (const key of json('tools/i18n/install.json')) other.add(key);
+    const required = [...gameKeys].filter(key => !other.has(key));
     for (const tag of Object.keys(languages)) {
       if (tag === 'en') continue;
       const pack = json(join(root,'i18n/packs',tag + '.json'));
+      requireKeys(tag, edition || 'web', pack, required);
       // A native build points to the matching remote pack. Check every take
       // against the current script, including the two alternate course names.
       const hash = pack['@voice'];
@@ -106,6 +119,7 @@ try {
       // words are context-specific, and must not erase those distinctions.
       if (!edition) {
         const site = json(join(root, 'i18n/packs',tag + '.site.json'));
+        requireKeys(tag, 'website', site, siteKeys);
         assert.equal(site['@voice'],undefined);
         assert.equal(site.Language,pack.Language);
         assert.equal(site.Automatic,pack.Automatic);

@@ -3721,8 +3721,14 @@
   "Invincible and faster for a few seconds. Bump rivals to spin them out. Do not ask about revenue.": [
     "src/race/items.js"
   ],
+  "Invite Steam friends": [
+    "apps/desktop/steam.js"
+  ],
   "Invite a friend": [
     "src/ui/online.js"
+  ],
+  "Invite friends": [
+    "apps/apple/Shared/Services.swift"
   ],
   "Invite your boss. Lose strategically.": [
     "src/content/lobby.js"
@@ -5590,7 +5596,6 @@
     "src/content/lobby.js"
   ],
   "Room": [
-    "src/platform/rooms.js",
     "src/ui/players.js"
   ],
   "Room code": [
@@ -5607,6 +5612,7 @@
     "src/ui/install.js"
   ],
   "Room {code}": [
+    "src/platform/rooms.js",
     "src/ui/online.js",
     "src/ui/players.js",
     "src/ui/private-guest.js",

@@ -117,6 +117,17 @@ for (edition of ['regular', 'store']) for (file of files.sort()) {
 }
 file = 'manifest.webmanifest';
 for (edition of ['regular','store']) record(JSON.parse(read(file)).description);
+// The game draws native offers beside the room's Share button. The same
+// labels can arrive from an older wrapper before the game has chosen a locale.
+for (const [path, pattern] of [
+  ['apps/apple/Shared/Services.swift', /inviteLabel = "([^"]+)"/],
+  ['apps/desktop/steam.js', /kind: 'steam', label: '([^']+)'/],
+]) {
+  file = path;
+  const label = read(path).match(pattern)?.[1];
+  if (!label) throw new Error('Check the native invitation label in ' + path);
+  for (edition of ['regular', 'store']) record(label);
+}
 const refs = map => Object.fromEntries([...map.keys()].sort().map(key => [key, [...map.get(key)]]));
 write('i18n/sources/game.json', [...sources.keys()].sort());
 write('docs/i18n/game-references.json', refs(sources));

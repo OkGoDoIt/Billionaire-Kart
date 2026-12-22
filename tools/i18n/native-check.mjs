@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { appleResources, androidResources, desktopResources, installerResources, readCatalogs, kits } from './native.mjs';
 import { proposals } from './native-proposals.mjs';
-import { languages } from '../../src/i18n/index.js';
+import { languages, loadLanguage } from '../../src/i18n/index.js';
 import locale from '../../apps/desktop/locale.js';
 import menus from '../../apps/desktop/window.js';
 import attention from '../../apps/desktop/attention.js';
@@ -44,6 +44,20 @@ try {
   const template = menus.menuTemplate('Billionaire Kart', false, {}, () => {}, false);
   assert.equal(template.find(i => i.id === 'view-menu').label, 'Affichage');
   assert.equal(attention.words({ kind: 'joined', who: '{room}', title: 'Sam' }, false).title, 'Sam accueille {room}');
+
+  // Native providers can offer their buttons before the game's language is known.
+  const offers = [{ kind:'gamecenter', label:'Invite friends' }, { kind:'steam', label:'Invite Steam friends' },
+    { kind:'shareplay', label:'SharePlay' }];
+  globalThis.window = { BKShell:{ v:1, post() {}, listen() {}, caps:['invite'], invites:offers } };
+  const { roomTitle, invites } = await import('../../src/platform/rooms.js');
+  delete globalThis.window;
+  assert.deepEqual(invites(), offers);
+  await loadLanguage('fr', { request: async () => Response.json({ 'Invite friends':'Inviter des amis',
+    'Invite Steam friends':'Inviter des amis Steam', 'Room {code}':'Salle {code}', 'Public race':'Course publique' }) });
+  assert.deepEqual(invites().map(x => x.kind), offers.map(x => x.kind));
+  assert.deepEqual(invites().map(x => x.label), ['Inviter des amis', 'Inviter des amis Steam', 'SharePlay']);
+  assert.equal(roomTitle({}, { code:'BCDF' }), 'Salle BCDF');
+  assert.equal(roomTitle({}, { public:true }), 'Course publique');
 
   const actual = readCatalogs();
   const inventory = JSON.parse(readFileSync(new URL('../../i18n/sources/native.json', import.meta.url)));

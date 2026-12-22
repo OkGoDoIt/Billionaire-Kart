@@ -169,6 +169,24 @@ public sealed class ShareTests(TestApp app)
         Assert.DoesNotContain("public race", privateLink);
         Assert.Equal("/assets/site/og.jpg", privateImage);
 
+        // The web release can change without restarting a live room. Only
+        // the canonical image for a supported language can replace English.
+        const string localized = "/assets/site/og.zh-Hant.jpg";
+        var folder = TestApp.Site.CreateSubdirectory("assets/site");
+        var artwork = Path.Combine(folder.FullName, "og.zh-Hant.jpg");
+        Assert.Equal(privateImage, (await Card("&hl=zh-TW")).Image);
+        await File.WriteAllBytesAsync(artwork, Jpeg);
+        try
+        {
+            Assert.Equal(localized, (await Card("&hl=zh-TW")).Image);
+            Assert.Equal(localized, (await Card("&hl=zh-Hant-HK&lang=es")).Image);
+            Assert.Equal(privateImage, (await Card("&hl=zh-CN")).Image);
+            Assert.Equal(privateImage, (await Card("&hl=..%2Fzh-Hant")).Image);
+            Assert.Equal(privateImage, (await Card("&lang=zh-TW")).Image);
+        }
+        finally { File.Delete(artwork); }
+        Assert.Equal(privateImage, (await Card("&hl=zh-TW")).Image);
+
         // Anyone can share a public room. It never names a player or draws a personal card.
         await using var stranger = await app.NewGamer();
         await stranger.Send(new { t = "find" });

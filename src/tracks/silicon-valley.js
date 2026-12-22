@@ -1162,7 +1162,8 @@ function sandHill({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, take
   {
     const p = at(1.78, -(track.hwR[track.indexAtCp(1.78)] + 7)), sp = { x: p.x, z: p.z, y: track.terrainHeight(p.x, p.z), yaw: p.back };
     legs(sp, 14, 7.5, 0x2b2f36);
-    atlas.place(board('SAND HILL RD', { bg: '#0f6b3a', fg: '#ffffff', kicker: 'VENTURE CAPITAL · NEXT 2 MI', kfg: '#ffffff', border: '#ffffff', size: 124 }, 768, 260), local(sp, 0, 0, sp.y + 8.4), sp.yaw, 15, 5.1);
+    // lettered on both sides, its posts in between: the title's cameras and the rear view look at the back of it
+    atlas.place2(board('SAND HILL RD', { bg: '#0f6b3a', fg: '#ffffff', kicker: 'VENTURE CAPITAL · NEXT 2 MI', kfg: '#ffffff', border: '#ffffff', size: 124 }, 768, 260), local(sp, 0, -0.4, sp.y + 8.4), sp.yaw, 15, 5.1, 0.4);
     taken.push([sp.x, sp.z, 10]);
     // a size up from the roadside boards: a firm's name and its line share the panel, and at 15 x 5 the line's
     // lettering came into reading size too late for a full read on the climb (#397)

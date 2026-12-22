@@ -52,8 +52,16 @@ export function strike(g, x0, x1, y, h, color = '#e0202a') {
   g.restore();
 }
 
+/** From behind, a panel is a plain painted board (the gray of Datacenter Dash's sign backs), never mirrored lettering. */
+const plainBack = sh => {
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <map_fragment>', '#include <map_fragment>\n  const vec3 BACK = vec3(0.105, 0.125, 0.159);\n  if (!gl_FrontFacing) diffuseColor.rgb = BACK;')
+    .replace('#include <emissivemap_fragment>', 'vec3 glow = totalEmissiveRadiance;\n#include <emissivemap_fragment>\n  if (!gl_FrontFacing) totalEmissiveRadiance = glow * BACK;');
+};
+
 /** Text panels packed into big canvases, one mesh per canvas. Redraws once the web fonts arrive.
     place() bakes a panel into the page's static mesh; mesh() returns a standalone panel for things that move.
+    A panel is lettered on its front only: place2() letters both sides.
     cutout: for panels that do not fill their rectangle; on the others' pages what is left out would be black. They show from
     the front only, so that a second one behind, for the other side, does not peep out past the edge. */
 export function makeAtlas(group, { S = 2048, emissive = 0.3, cutout = false } = {}) {
@@ -61,6 +69,7 @@ export function makeAtlas(group, { S = 2048, emissive = 0.3, cutout = false } = 
   const newPage = () => {
     const sheet = new Sheet(S), tex = sheet.tex;
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: emissive, roughness: 0.6, side: cutout ? THREE.FrontSide : THREE.DoubleSide, alphaTest: cutout ? 0.5 : 0 });
+    if (!cutout) mat.onBeforeCompile = plainBack;
     const p = { sheet, mat, pos: [], nrm: [], uv: [], x: 0, y: 0, row: 0, get items() { return sheet.items; }, set items(list) { sheet.items = list; } }; pages.push(p); return p;
   };
   newPage();
@@ -82,6 +91,11 @@ export function makeAtlas(group, { S = 2048, emissive = 0.3, cutout = false } = 
       const P = (sx, sy) => [c[0] + rx * w / 2 * sx + ux * h / 2 * sy, c[1] + uy * h / 2 * sy, c[2] + rz * w / 2 * sx + uz * h / 2 * sy];
       const q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], t = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
       for (const k of [0, 1, 2, 0, 2, 3]) { p.pos.push(...q[k]); p.nrm.push(nx, ny, nz); p.uv.push(...t[k]); }
+    },
+    /** Two faces back to back, so the sign reads the right way round from both sides. With posts at c, the gap clears them. */
+    place2(r, c, yaw, w, h, gap = 0.06) {
+      const fx = Math.sin(yaw) * gap, fz = Math.cos(yaw) * gap;
+      api.place(r, [c[0] + fx, c[1], c[2] + fz], yaw, w, h); api.place(r, [c[0] - fx, c[1], c[2] - fz], yaw + Math.PI, w, h);
     },
     /** A standalone panel (w by h, facing +Z, centred) sharing the page material. */
     mesh(r, w, h, mat = null) {

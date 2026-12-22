@@ -1,24 +1,68 @@
 #!/usr/bin/env node
 /* Test the actual archive against production before TestFlight can distribute it.
    Also runs on its own for manual uploads, without App Store Connect credentials. */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { checkProtocols } from '../../../tools/keep-versions.mjs';
+import { languages } from '../../../src/i18n/index.js';
 
 const games = { ios: 'BillionaireKart.app/Game', mac: 'Billionaire Kart.app/Contents/Resources/Game' };
 const health = 'https://billionaire-kart.okgodoit.com/healthz';
 
-export async function checkArchive(app, archive, url = health, { entry, waitMs = 0, onWait } = {}) {
+// Check the signed product itself. A working game language picker does not
+// guarantee that the shell, settings, and extensions have their own resources.
+export function checkLanguages(app, game, files, expected) {
+  const tags = [];
+  for (const [path, [hash]] of Object.entries(files)) {
+    const match = /^i18n\/packs\/([a-z]{2}(?:-[A-Za-z]{2,4})?)\.json$/.exec(path);
+    if (!match) continue;
+    if (createHash('sha256').update(readFileSync(join(game,path))).digest('hex') !== hash)
+      throw Error(`${app}: damaged archived language pack ${path}`);
+    tags.push(match[1]);
+  }
+  if (!tags.length && !expected && !files['src/i18n/index.js']) return; // Frozen releases predating language packs.
+  const missing = (expected || Object.keys(languages)).filter(tag => tag !== 'en' && !tags.includes(tag));
+  if (missing.length) throw Error(`${app}: missing archived language packs for ${missing.join(', ')}`);
+  const resources = dirname(game);
+  const tables = [['', 'Localizable'], ['', 'AppShortcuts']];
+  if (app === 'ios') tables.push(['', 'InfoPlist'], ['Settings.bundle', 'Root'],
+    ['PlugIns/BillionaireKartWidgets.appex', 'Localizable']);
+  for (const [folder, table] of tables) {
+    const path = tag => join(resources,folder,tag+'.lproj',table+'.strings');
+    const english = readFileSync(path('en'));
+    for (const tag of tags) {
+      const words = readFileSync(path(tag));
+      if (!english.length || !words.length || words.equals(english))
+        throw Error(`${app}: missing translation in ${path(tag)}`);
+    }
+  }
+  console.log(`${app}: verified ${tags.length} archived game packs and ${tables.length} native tables in ${tags.length+1} languages`);
+}
+
+// Build notes and invitations can be translated even for an English-only
+// binary. Verify Apple's processed app bundle independently of those fields.
+export async function checkUploadedLanguages(apple, id, expected) {
+  const response = await apple('GET', `/builds/${id}?include=buildBundles&fields[buildBundles]=bundleType,locales`);
+  const app = response.included?.find(b => b.type === 'buildBundles' && b.attributes.bundleType === 'APP');
+  const locales = (app?.attributes.locales || []).map(tag => tag.replaceAll('_','-'));
+  const missing = expected.filter(tag => !locales.includes(tag));
+  if (missing.length) throw Error(`TestFlight app bundle missing languages: ${missing.join(', ')}`);
+  return locales;
+}
+
+export async function checkArchive(app, archive, url = health, { entry, waitMs = 0, onWait, expectedLanguages } = {}) {
   if (!Object.hasOwn(games, app) || !archive) throw new Error('Usage: node scripts/check-archive.mjs ios|mac <path.xcarchive>');
   const game = join(archive, 'Products/Applications', games[app]);
   const race = readFileSync(join(game, 'race.txt'), 'utf8').trim();
-  const { sha, race: bundled } = JSON.parse(readFileSync(join(game, 'bundle.json'), 'utf8'));
+  const { sha, race: bundled, files } = JSON.parse(readFileSync(join(game, 'bundle.json'), 'utf8'));
   if (!/^[0-9a-f]{14}$/.test(race) || race !== bundled || !/^[0-9a-f]{40}$/.test(sha)) throw new Error(`Invalid game version in ${game}`);
 
   if (entry && (entry.commit !== sha || entry.race !== race))
     throw new Error(`${app}: archived game ${sha} (race ${race}) does not match ${entry.store} ${entry.version} in apps/store-versions.json`);
+  checkLanguages(app, game, files, expectedLanguages);
 
   // The server polls for new race versions every two seconds and may itself be restarting.
   const until = Date.now() + waitMs;
@@ -52,7 +96,7 @@ export async function checkArchive(app, archive, url = health, { entry, waitMs =
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)) {
   try { console.log(`Production keeps race ${await checkArchive(process.argv[2], process.argv[3])}.`); }
   catch (e) { console.error(e.message); process.exitCode = 1; }
 }

@@ -1,7 +1,7 @@
 /* Native, store and announcer vocabulary. node tools/i18n/native.mjs --write refreshes
    the two source inventories. The native builds also call this to compile their own tiny
    dictionaries. Keep store copy out of menu resources, and never translate wire ids. */
-import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, join, dirname } from 'node:path';
 import assert from 'node:assert/strict';
@@ -277,7 +277,10 @@ export function installerResources(folder, compiler, catalogs) {
   write(join(folder, 'installer-languages.iss'), '\ufeff' + [...names, ...options, ...system, ...messages].join('\r\n') + '\r\n');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node resolves symlinks in the module URL but can leave them in argv[1].
+// Older Node 22 and 24 releases don't expose import.meta.main.
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url)))) {
   const [mode, folder, target, edition] = process.argv.slice(2);
   const catalogs = readCatalogs();
   if (mode === '--android') androidResources(folder, catalogs);

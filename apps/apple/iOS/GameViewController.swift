@@ -174,10 +174,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         problems.wait()
         diagnostics = Diagnostics(log: problems)
         loader.onCommit = { [weak self] in self?.showSplash(false) }
-        loader.onLanguageChange = { [weak self] in
-            UIMenuSystem.main.setNeedsRebuild()
-            self?.services.placeAccessPoint()
-        }
+        loader.onLanguageChange = { UIMenuSystem.main.setNeedsRebuild() }
         registerCommands()
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
         display?.onChange = { [weak self] in self?.displayMoved() }
@@ -705,7 +702,6 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         windowInsets()
-        services?.placeAccessPoint()
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {

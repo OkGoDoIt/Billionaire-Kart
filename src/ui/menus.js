@@ -552,6 +552,12 @@ export class Menus {
   }
 
   /* ---------- title ---------- */
+  /* The way into Game Center, where the app leaves it to the page. It has a corner that the logo never reaches, and
+     shows while a player is signed in (styles/main.css, src/platform/services.js). */
+  _gameCenter() {
+    if (!P.has('services.dashboard')) return null;
+    return h('button', { type: 'button', class: 'game-center', translate: 'no', 'aria-label': 'Game Center', onclick: e => { e.stopPropagation(); this.app.services.show(); } }, icon('pad'));
+  }
   s_title() {
     // a shared room link (?room=CODE) goes straight on into that room after this first tap
     // a friend's challenge (?c=ID, from a shared result's link) shows under the logo, and the tap goes to race it
@@ -588,8 +594,8 @@ export class Menus {
       card.hidden = false; label();
     });
     const openLanguage = () => this.open('language');
-    const language = languageButton(openLanguage);
-    const el = h('div', { onclick: go }, language,
+    const language = languageButton(openLanguage), gameCenter = this._gameCenter();
+    const el = h('div', { onclick: go }, language, gameCenter,
       h('div', { class: 'logo' }, h('div', { class: 'logo-top' }, 'BILLIONAIRE'), h('div', { class: 'logo-main' }, ...'KART'.split('').map((c, i) => h('span', { style: `--i:${i}` }, c))), h('div', { class: 'logo-tag' }, 'Eight egos. One trophy.')),
       card, press,
       h('div', { class: 'fine' }, 'A parody. Not affiliated with, or endorsed by, anyone in it.'));
@@ -597,7 +603,7 @@ export class Menus {
     // in a phone browser the get-the-app sheet comes first; its "Play in Safari" is this same first tap
     return {
       onClose: autoInstall({ room: roomNow() || null, onPlay: go, openLanguage }),
-      el, onAction: a => { if (a === 'confirm' && this.focusEl === language) openLanguage(); else if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); },
+      el, onAction: a => { if (a === 'confirm' && this.focusEl && (this.focusEl === language || this.focusEl === gameCenter)) this.focusEl.click(); else if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); },
       pass: on => {
         if (on && !roomNow() && !cid) this._enterMain(document.getElementById('boot'));
         else label();
@@ -723,6 +729,8 @@ export class Menus {
       });
       language.dataset.f = '';
       el.append(language);
+      const gameCenter = this._gameCenter();
+      if (gameCenter) { gameCenter.dataset.f = ''; el.append(gameCenter); }
     }
     for (const [i, id] of ['trophy', 'flag', 'clock', 'globe'].entries()) el.querySelector('.c' + (i + 1)).append(icon(id));
     drawOnline(A.onlineState);

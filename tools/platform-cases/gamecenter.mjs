@@ -194,4 +194,66 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     ok(r === 0, 'a browser: Records has no board buttons');
     await clean(c, 'boards in a browser');
   }
+
+  // The button that opens Game Center has a place of its own on every screen: clear of the logo, the language button, and
+  // the menu, also when a cup to go on with and races nearby fill an upright one. [width, height, insets: t r b l]
+  const SIZES = [[320, 568, [20, 0, 0, 0]], [375, 667, [20, 0, 0, 0]], [402, 874, [62, 0, 34, 0]], [440, 956, [62, 0, 34, 0]], [568, 320, [0, 0, 0, 0]], [667, 375, [0, 0, 0, 0]], [874, 402, [0, 62, 21, 62]],
+    [956, 440, [0, 62, 21, 62]], [744, 1133, [24, 0, 20, 0]], [1133, 744, [24, 0, 20, 0]], [1032, 1376, [24, 0, 20, 0]], [375, 1024, [24, 0, 20, 0]], [678, 768, [24, 0, 20, 0]], [640, 400, [0, 0, 0, 0]], [640, 900, [0, 0, 0, 0]], [1280, 800, [0, 0, 0, 0]], [2560, 1415, [0, 0, 0, 0]]];
+  const DASH = [...CAPS, 'services.dashboard'];
+  for (const lang of ['en', 'ar']) {
+    const c = await open({ query: '?lang=' + lang, quiet: lang !== 'en', shell: { mode: 'bundled', caps: DASH, replies: IN } }), { page } = c, close = [];
+    await page.addStyleTag({ content: '*, *::before { animation: none !important; transition: none !important; }' });
+    for (const screen of ['title', 'main', 'full']) {
+      if (screen === 'main') await page.evaluate(() => BK.app.menus.reset('main'));
+      if (screen === 'full') await page.evaluate(async () => {
+        const { askButton } = await import('/src/ui/discover.js'), nav = document.querySelector('.main-nav'), cup = nav.querySelector('.c1').cloneNode(true), near = nav.querySelector('.pr-discovery');
+        cup.className = 'btn big cup-on'; nav.classList.add('has-cup'); nav.prepend(cup);
+        near.hidden = false; near.classList.add('near-races'); near.replaceChildren(...['cup', 'race'].map((mode, i) => askButton({ id: String(i), mode, label: 'Admiral 42' }, () => {}, 'Baron 7')));
+      });
+      for (const [width, height, inset] of SIZES) {
+        await page.setViewportSize({ width, height });
+        const gaps = await page.evaluate(async inset => {
+          ['t', 'r', 'b', 'l'].forEach((k, i) => document.documentElement.style.setProperty('--safe-' + k, inset[i] + 'px'));
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          // the letters of the logo's first line, not the box, which is as wide as the menu
+          const box = e => { let of = e; if (e.matches('.logo-top')) { of = document.createRange(); of.selectNodeContents(e); } return of.getBoundingClientRect(); };
+          const a = box(document.querySelector('.game-center')), out = { edge: Math.min(a.left - inset[3], a.top - inset[0], innerWidth - inset[1] - a.right), size: a.width };
+          for (const [name, what] of [['logo', '.logo-top, .logo-main span'], ['language', '.language-shortcut, .language-badge'], ['menu', '.main-nav .btn, .near-race, .press']]) for (const e of document.querySelectorAll('.menu-screen :is(' + what + ')')) {
+            const b = box(e);
+            if (b.width) out[name] = Math.min(out[name] ?? Infinity, Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom));
+          }
+          return out;
+        }, inset);
+        if (!(gaps.size >= 44 && gaps.edge >= 11.5 && gaps.logo >= 12 && gaps.language >= 8 && gaps.menu >= 0)) close.push(`${screen} ${width}x${height} ${JSON.stringify(gaps)}`);
+      }
+    }
+    ok(!close.length, `Game Center button (${lang}): clear of the logo, the language button, and the menu on ${SIZES.length} screens, upright and sideways${close.length ? ': ' + close.join(' | ') : ''}`);
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      const reached = await page.evaluate(() => {   // every button that a D-pad comes to from the first one
+        const m = BK.app.menus, seen = new Set([m.screen.first]);
+        for (const from of seen) for (const dir of ['up', 'down', 'left', 'right']) { m.lastMove = null; m.focus(from, false); m._move(dir); seen.add(m.focusEl); }
+        return [...seen].some(e => e.matches('.game-center')) && [...seen].some(e => e.matches('.language-shortcut'));
+      });
+      ok(reached, `Game Center button (${lang}): a D-pad reaches it and the language button at ${width}x${height}`);
+    }
+    const shown = () => page.locator('.game-center').isVisible(), asked = async () => (await posts(page)).filter(m => m.cmd === 'services.show').map(m => m.args.view).join();
+    await page.locator('.game-center').click();
+    await page.evaluate(() => { const m = BK.app.menus; m.focus(document.querySelector('.game-center')); m.handle('confirm', 'pad0'); });
+    ok(await asked() === 'dashboard,dashboard' && await page.evaluate(() => BK.app.menus.screen.spec.name) === 'main', `Game Center button (${lang}): a tap and a controller both open the dashboard: ` + await asked());
+    await page.evaluate(() => document.querySelector('.menu-layer').classList.add('tv'));
+    ok(!await shown(), `Game Center button (${lang}): not on a TV, where nobody can reach the dashboard`);
+    await page.evaluate(() => { document.querySelector('.menu-layer').classList.remove('tv'); BK.app.menus.reset('title'); });
+    await page.locator('.game-center').click();
+    ok(await asked() === 'dashboard,dashboard,dashboard' && await page.evaluate(() => BK.app.menus.screen.spec.name) === 'title', `Game Center button (${lang}): on the title it opens the dashboard and does not start the game`);
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: false } })); await wait(page, 100);
+    ok(!await shown(), `Game Center button (${lang}): gone when the player signs out`);
+    await clean(c, 'Game Center button');
+  }
+  {
+    const c = await open({ shell: { mode: 'bundled', caps: CAPS, replies: IN } });
+    await toMain(c.page);
+    ok(!await c.page.locator('.game-center').count(), 'an app that draws its own Game Center badge gets no second one');
+    await clean(c, 'older app');
+  }
 }

@@ -37,59 +37,24 @@ final class ServicesTests: XCTestCase {
     }
 
     #if DEBUG
-    #if os(iOS)
-    @MainActor func testDashboardStaysInTheGameWindowAndOffTheCamera() {
+    /// The page has the button that opens Game Center. Something of ours over the menus covered the logo, and Apple's own
+    /// badge can stay in front of the camera after it is gone (#539).
+    @MainActor func testTheAppLaysNothingOverTheMenusAndLeavesTheButtonToThePage() {
         let host = ScreenController(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        #if os(macOS)
+        host.view = NSView()
+        #endif
         let services = Services.attach(to: bridge, host: host, fake: true, rooms: RoomWatch.attach(to: bridge),
                                        invites: Invites.attach(to: bridge), open: { _ in })
-        services.screenChanged("title")
-        let button = host.view.subviews.first { $0.accessibilityIdentifier == "gameCenterDashboard" } as? UIButton
-        XCTAssertEqual(button?.isHidden, false)
-        XCTAssertTrue(button?.allControlEvents.contains(.touchUpInside) == true)
-        services.screenChanged("onlineJoin")
-        XCTAssertEqual(button?.isHidden, true)
         XCTAssertTrue(services.signedIn)
-        services.screenChanged("main")
-        XCTAssertEqual(button?.isHidden, false)
-        services.overlaysAllowed = { false }
-        services.refresh()
-        XCTAssertEqual(button?.isHidden, true)
-        services.overlaysAllowed = { true }
-        services.refresh()
-        XCTAssertEqual(button?.isHidden, false)
-        services.screenChanged(nil)
-        XCTAssertEqual(button?.isHidden, true)
-    }
-
-    /// The game's language button has the top right corner, and the top left one in Arabic. Its size and margin
-    /// follow the breakpoints of .language-shortcut in styles/main.css.
-    @MainActor func testDashboardSitsBesideTheLanguageButton() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).bundle")
-        defer {
-            GameLanguage.use(nil)
-            try? FileManager.default.removeItem(at: folder)
-        }
-        for tag in ["ar", "es"] { try FileManager.default.createDirectory(at: folder.appendingPathComponent(tag + ".lproj"), withIntermediateDirectories: true) }
-        let app = try XCTUnwrap(Bundle(url: folder))
-        let host = ScreenController(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
-        let services = Services.attach(to: bridge, host: host, fake: true, rooms: RoomWatch.attach(to: bridge),
-                                       invites: Invites.attach(to: bridge), open: { _ in })
-        GameLanguage.use("es", in: app)
-        services.screenChanged("main")
-        let button = try XCTUnwrap(host.view.subviews.first { $0.accessibilityIdentifier == "gameCenterDashboard" })
-        for (width, height, size, edge) in [(402.0, 874.0, 44.0, 12.0), (874, 402, 44, 12), (1024, 1366, 48, 20)] {
-            host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
-            for tag in ["es", "ar", "es"] {
-                GameLanguage.use(tag, in: app)
-                services.placeAccessPoint()
-                host.view.layoutIfNeeded()
-                XCTAssertEqual(button.frame.size, CGSize(width: size, height: size))
-                XCTAssertEqual(button.frame.minY, edge, accuracy: 0.5)
-                XCTAssertEqual(tag == "ar" ? button.frame.minX : width - button.frame.maxX, edge + size + 20, accuracy: 0.5, tag)
-            }
+        XCTAssertTrue(bridge.script().contains("services.dashboard"))
+        for screen in ["title", "main"] {
+            services.screenChanged(screen)
+            services.refresh()
+            XCTAssertTrue(host.view.subviews.isEmpty, screen)
+            XCTAssertFalse(GKAccessPoint.shared.isActive, screen)
         }
     }
-    #endif
 
     @MainActor func testScreenTimeChangesWhileAwayReachTheCurrentPageAndTheNextOne() {
         let bridge = BridgeHost(isAllowedOrigin: { _ in true })

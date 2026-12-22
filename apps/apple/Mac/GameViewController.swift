@@ -109,10 +109,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
                 modifiedSince: .distantPast, completionHandler: go)
         }
         loader.onStart = { [weak self] in self?.cover(true) }
-        loader.onLanguageChange = { [weak self] in
-            self?.menus.rebuild()
-            self?.services.placeAccessPoint()
-        }
+        loader.onLanguageChange = { [weak self] in self?.menus.rebuild() }
         loader.onCommit = { [weak self] in
             self?.cover(false)
             if let self, let asked = self.asking { self.view.window?.endSheet(asked, returnCode: .abort) }   // the page is here after all

@@ -3142,6 +3142,9 @@
   "Game": [
     "src/ui/menus.js"
   ],
+  "Game Center": [
+    "src/ui/menus.js"
+  ],
   "Game Mode": [
     "src/ui/play-on-tv.js"
   ],

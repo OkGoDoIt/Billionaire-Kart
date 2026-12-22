@@ -13,6 +13,7 @@ is in `src/platform/services.js` and `src/ui/boards.js`, with cases in `tools/pl
 6. **One listener each** (Apple apps): `RoomWatch` takes `room.state` and tells everyone who asks, and `Invites` holds the ways to invite and the suggested name.
 
 7. **`services.forget`** is a notice sent after a successful online deletion when the app advertises that capability. It removes any leftover retry file from earlier versions. Results already on Apple’s boards remain with Game Center.
+8. **Capability `services.dashboard`**: the page shows a button on the title and main menu that sends `services.show {view: 'dashboard'}`. The app draws no badge of its own. Apps without the capability still draw theirs, so the page leaves the button out there.
 
 ## A room as a Game Center activity
 

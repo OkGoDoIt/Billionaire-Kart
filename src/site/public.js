@@ -23,7 +23,7 @@ function previewLink(link) {
   const raw = link.getAttribute('href');
   if (!raw || raw.startsWith('#') || link.hasAttribute('download')) return;
   const url = new URL(link.href);
-  if (url.origin !== location.origin || !/^\/(?:play|(?:quiz|tracks|support|download)\/(?:[a-z0-9-]+\/)?)?$/.test(url.pathname)) return;
+  if (url.origin !== location.origin || !/^\/(?:play|pad\/|(?:quiz|tracks|support|download)\/(?:[a-z0-9-]+\/)?)?$/.test(url.pathname)) return;
   url.searchParams.set('lang', preview);
   link.setAttribute('href', raw.split(/[?#]/, 1)[0] + url.search + url.hash);
 }

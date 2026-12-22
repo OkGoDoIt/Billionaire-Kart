@@ -80,13 +80,15 @@ export function supportAnswers(root) {
   return answers;
 }
 
-// Keep schema.org types, URLs, enumerations, dates, and identifiers unchanged.
-export function schemaCopy(value, lookup, locale, key) {
-  if (Array.isArray(value)) return value.map(v => schemaCopy(v, lookup, locale, key));
+// Image and screenshot lists use the same assets as a standalone image.
+// Keep page URLs, types, dates, and identifiers unchanged.
+export function schemaCopy(value, lookup, locale, mediaURL, key) {
+  if (Array.isArray(value)) return value.map(v => schemaCopy(v, lookup, locale, mediaURL, key));
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, schemaCopy(v, lookup, locale, k)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, schemaCopy(v, lookup, locale, mediaURL, k)]));
   }
   if (key === 'inLanguage') return locale;
+  if (mediaURL && typeof value === 'string' && /^(contentUrl|thumbnailUrl|image|screenshot)$/.test(key)) return mediaURL(value);
   return words.has(key) && typeof value === 'string' ? lookup(value) : value;
 }
 

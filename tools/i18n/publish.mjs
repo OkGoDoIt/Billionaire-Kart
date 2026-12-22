@@ -143,6 +143,7 @@ try {
       })));
       await document.fonts.ready;
       if (course) return;
+      root.querySelector('link[rel=manifest]')?.setAttribute('href', '/manifest.' + tag + '.webmanifest');
       const guide = path.startsWith('download/');
       let finish;
       if (guide) translateGuide(root,window.i18n.t,tag);
@@ -191,6 +192,7 @@ try {
     for (const [path,html] of files) {
       try {
         const result = await page.evaluate(opts=>window.letter(opts),{html:staticBody(html),tag,path,films,photos:photos.includes(tag),controls:controls.includes(tag)});
+        if (result.includes(origin)) throw Error('Static page includes a local publisher URL');
         await write(path+tag+'.html',result);
         const track = courses.get(path);
         if (!track && !path.startsWith('quiz/')) continue;

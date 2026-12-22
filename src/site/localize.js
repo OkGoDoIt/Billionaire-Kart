@@ -8,20 +8,27 @@ export function prepareCopy() {
   let answers;
   const drawingLabels = [];
   if (locale === 'en') return;
+  const media = document.documentElement.dataset;
+  const previews = media.previews?.split(' ').includes(locale);
+  const art = path => previews ? path.replace(/(^|\/)(poster|og)\.jpg$/, '$1$2.' + locale + '.jpg') : path;
   // Only offer localized files when the publisher has actually produced them.
-  if (document.documentElement.dataset.previews?.split(' ').includes(locale)) {
+  if (previews) {
     for (const tag of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))
-      tag.content = tag.content.replace(/\/(poster|og)\.jpg$/, '/$1.' + locale + '.jpg');
+      tag.content = art(tag.content);
     // Keep /t/id/ intact for installed apps, including versions from before
     // localization. Only the preview has a language, never the recipient.
     for (const tag of document.querySelectorAll('meta[property="og:url"]'))
       tag.content += new URL(tag.content).pathname.startsWith('/t/') ? '?hl=' + locale : locale + '.html';
     for (const share of document.querySelectorAll('.track-share[data-url]')) share.dataset.url += '?hl=' + locale;
-    for (const file of document.querySelectorAll('.pass a[download]')) file.href = 'poster.' + locale + '.jpg';
+    // Read the attribute, not .href. During publication the latter includes
+    // a loopback origin which cannot be part of a downloadable URL.
+    for (const file of document.querySelectorAll('a[href="poster.jpg"], img[src="poster.jpg"]')) {
+      const attr = file.localName === 'img' ? 'src' : 'href';
+      file.setAttribute(attr, art(file.getAttribute(attr)));
+    }
     for (const file of document.querySelectorAll('a[href$="pit-wall.txt"],a[href$="model-card.txt"]'))
-      file.href = file.href.replace(/\.txt$/, '.' + locale + '.txt');
+      file.setAttribute('href', file.getAttribute('href').replace(/\.txt$/, '.' + locale + '.txt'));
   }
-  const media = document.documentElement.dataset;
   const films = filmPath(locale,media.films);
   applyFilms(films);
   if (media.photos?.split(' ').includes(locale)) {
@@ -88,10 +95,10 @@ export function prepareCopy() {
       return part.el;
     }));
   }
-  return () => finishCopy(drawingLabels, answers, films);
+  return () => finishCopy(drawingLabels, answers, path => films ? films(art(path)) : art(path));
 }
 
-function finishCopy(drawingLabels, answers, films) {
+function finishCopy(drawingLabels, answers, mediaURL) {
   // Both lines of the directory greeting share the left half of the
   // postcard. A long first line needn't shrink a one-word punchline too.
   const greeting = document.querySelector('.vacation h1');
@@ -144,8 +151,7 @@ function finishCopy(drawingLabels, answers, films) {
   const metadata = source => answers?.get(source)?.() ?? t(source);
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
     try {
-      script.textContent = JSON.stringify(schemaCopy(JSON.parse(script.textContent), metadata, locale),
-        films ? (key,value)=>typeof value==='string' && /^(contentUrl|thumbnailUrl|image|screenshot)$/.test(key) ? films(value) : value : undefined).replaceAll('<', '\\u003c');
+      script.textContent = JSON.stringify(schemaCopy(JSON.parse(script.textContent), metadata, locale, mediaURL)).replaceAll('<', '\\u003c');
     } catch { /* Invalid structured data mustn't prevent the page opening. */ }
   }
 }

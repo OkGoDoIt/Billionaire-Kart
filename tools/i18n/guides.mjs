@@ -48,6 +48,13 @@ try {
           if (process.argv.includes('--quick') && id !== 'wework-memorial') continue;
           await open('/tracks/'+id+'/');
           assert.equal(await page.locator('.mast .btn').getAttribute('data-race'), id);
+          if (published) {
+            const art=origin+'/tracks/'+id+'/poster.'+tag+'.jpg';
+            const thumbnail=page.locator('.poster img');
+            assert.equal(await thumbnail.evaluate(img=>img.src),art);
+            const downloads=await page.locator('main a[download]').evaluateAll(links=>links.map(a=>a.href));
+            assert.ok(downloads.includes(art) && downloads.every(url=>url===art),id+' poster downloads');
+          }
           await shot(id);
           if (id !== 'wework-memorial') continue;
           const repair = page.locator('.repair'), button = repair.locator('[data-action=repair]');
@@ -102,6 +109,25 @@ try {
           // TV setup button must still lead to readable instructions.
           if (device==='phone') {
             const copy=JSON.parse(await readFile(join(root,'i18n/packs/'+tag+'.site.json'),'utf8'));
+            await reader.goto(origin+'/tracks/singularity-speedway/'+tag+'.html');
+            const poster='poster.'+tag+'.jpg';
+            assert.equal(await reader.locator('.poster').getAttribute('href'),poster);
+            assert.equal(await reader.locator('.poster img').getAttribute('src'),poster);
+            assert.ok((await reader.locator('script[type="application/ld+json"]').textContent()).includes('/'+poster));
+            for (const stem of ['pit-wall','singularity-speedway/model-card']) {
+              const name=stem.split('/').at(-1);
+              const href=await reader.locator('a[href*="'+name+'."]').getAttribute('href');
+              const url=new URL(href,reader.url());
+              assert.equal(url.href,origin+'/tracks/'+stem+'.'+tag+'.txt');
+              assert.equal((await context.request.get(url.href)).status(),200);
+            }
+            await reader.goto(origin+'/'+tag+'.html');
+            assert.equal(await reader.locator('link[rel=manifest]').getAttribute('href'),'/manifest.'+tag+'.webmanifest');
+            const data=await reader.locator('script[type="application/ld+json"]').textContent();
+            assert.ok(data.includes('/og.'+tag+'.jpg'));
+            const films=await reader.locator('html').getAttribute('data-films');
+            if (films?.split(' ').some(id=>id.startsWith(tag+'-')))
+              assert.doesNotMatch(data,/\/assets\/site\/(items|split|phone)\.webp/);
             await reader.goto(origin+'/tracks/kartbench/'+tag+'.html');
             assert.ok((await reader.locator('main').textContent()).includes(copy['Turn on JavaScript to run the test.']));
             await reader.goto(origin+'/download/tv/'+tag+'.html');
@@ -121,11 +147,20 @@ try {
           await page.locator('html[lang="'+other+'"] .license').waitFor();
           await page.evaluate(()=>localStorage.removeItem('bk-language'));
         }
-        await open('/support/');
+        await open('/support/?lang='+tag);
         const help = page.locator('#starting-grid');
         await click(help.locator('summary').first());
         await help.locator('p:visible').first().waitFor();
         await shot('support');
+        const controller=await page.locator('a[href*="/pad/"]').evaluate(a=>a.href);
+        assert.equal(controller,origin+'/pad/?lang='+tag);
+        if (device==='phone') {
+          const saved=tag==='vi'?'es':'vi';
+          await page.evaluate(other=>localStorage.setItem('bk-language',other),saved);
+          await page.goto(controller);
+          await page.locator('html[lang="'+tag+'"] .pad-language select').waitFor({state:'attached'});
+          assert.equal(await page.evaluate(()=>localStorage.getItem('bk-language')),saved);
+        }
         console.log('checked',tag,device);
       } finally { await context.close(); }
     }

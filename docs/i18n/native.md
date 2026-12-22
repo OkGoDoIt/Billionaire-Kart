@@ -12,6 +12,8 @@ The apps launch a shared game from private origins. The web game, installed apps
 
 Run `node tools/i18n/links.mjs` after rebuilding packs. The harness uses a temporary browser profile and an injected native bridge. Also test installed apps and physical link handling at release.
 
+Run `node tools/pad-check.mjs --only languages` to pair a Spanish screen with Vietnamese and Spanish phones on a local relay. This builds the committed site, creates a temporary database, checks the small controller downloads, and saves screenshots. Pass `--site <build directory>` to reuse an existing build. The check covers typed codes, translated public handles, private names, steering and item IDs, disconnects, rejoining the same seat, and rematch choices.
+
 
 | Distribution | Preference source | Controls outside the game |
 | --- | --- | --- |

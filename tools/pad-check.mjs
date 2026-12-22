@@ -19,11 +19,12 @@
      - the delay from thumb to kart: here, with 13 ms each way, and with 2% loss and up to 10 ms of jitter as well
    Builds and starts the server itself, with a free port from 5235 for the screen and a database of its own, and removes both.
    Usage: node tools/pad-check.mjs [--out dir] [--quick] [--samples 150] [--only looks] [--shots]
+          node tools/pad-check.mjs --only languages [--site _site]  (build HEAD, or use a specific site)
      --quick: no delay measurements; --no-looks: not every screen either; --shots: pictures of every screen, in --out */
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, openSync, rmSync } from 'node:fs';
 import { createServer, connect } from 'node:net';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +39,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), args = proc
 const arg = (name, fallback) => { const i = args.indexOf('--' + name); return i < 0 ? fallback : args[i + 1]; };
 // Another run must not erase this server's pairing keys between shutdown and restart.
 const out = resolve(arg('out', join(tmpdir(), 'bk-pad-check-' + process.pid))), QUICK = args.includes('--quick'), SAMPLES = +arg('samples', 150), LOOKS = arg('only') === 'looks';
+const LANGUAGES = arg('only') === 'languages', buildSite = LANGUAGES && !arg('site');
+const site = buildSite ? join(out, 'site') : resolve(arg('site', ROOT));
+if (!buildSite && (site === out || site.startsWith(out + sep))) throw Error('Choose a separate folder for the screenshots.');
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 /* The game asks for a server only at the addresses it knows (src/core/server.js), and the screen reaches it through a proxy:
    so the proxy has the known port, and the server any free one. */
@@ -163,33 +167,40 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
 async function startServer() {
   const log = openSync(join(out, 'server.log'), 'a');
   server = spawn('dotnet', [join(PROJECT, 'bin/Debug/net10.0/BillionaireKart.Server.dll'), '--urls', `http://127.0.0.1:${PORT}`], { cwd: PROJECT, stdio: ['ignore', log, log],
-    env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__Kart: `Host=localhost;Database=${DB}`, Kart__StaticRoot: ROOT, Kart__SiteRoot: '', Kart__KeyDirectory: join(out, 'keys') } });
+    env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__Kart: `Host=localhost;Database=${DB}`, Kart__StaticRoot: site, Kart__SiteRoot: '', Kart__KeyDirectory: join(out, 'keys') } });
   for (let n = 0; !(await fetch(`http://127.0.0.1:${PORT}/healthz`).then(r => r.ok, () => false)); n++) { if (n > 240 || server.exitCode != null) throw new Error(`the server did not start; see ${join(out, 'server.log')}`); await sleep(250); }
 }
 
-try {
+async function run() {
+  if (buildSite) execFileSync(process.execPath, [join(ROOT, 'tools/build-site.mjs'), site, '--stamp'], { stdio:'inherit' });
   execFileSync('dotnet', ['build', PROJECT, '-v', 'q', '-nologo'], { stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('createdb', [DB]);
   await startServer();
   // The quick checks read controller layouts and input. On software GL, drawing the TV's 3D
   // scene can take longer than a button press. Keep drawing for pictures and latency measurements.
   browser = await launchBrowser({ draw: !QUICK || args.includes('--shots') });
-  if (!LOOKS) await pairing(browser, `http://localhost:${PORT}/`);
-  if (!args.includes('--no-looks')) await looks(browser, `http://localhost:${PORT}/`, { out: join(out, 'looks'), ok, shots: args.includes('--shots') });
-  safari = await webkit.launch().catch(() => null);
-  if (safari && !args.includes('--no-looks')) await looks(safari, `http://localhost:${PORT}/`, { out: join(out, 'looks-safari'), ok, only: 'phone', shots: args.includes('--shots'), engine: 'Safari’s engine, ' });
-  if (LOOKS) process.exit(fails ? 1 : 0);
-  if (!safari) console.log('note: no WebKit here, so every phone runs in Chromium');
+  if (!LANGUAGES) {
+    if (!LOOKS) await pairing(browser, `http://localhost:${PORT}/`);
+    if (!args.includes('--no-looks')) await looks(browser, `http://localhost:${PORT}/`, { out: join(out, 'looks'), ok, shots: args.includes('--shots') });
+    safari = await webkit.launch().catch(() => null);
+    if (safari && !args.includes('--no-looks')) await looks(safari, `http://localhost:${PORT}/`, { out: join(out, 'looks-safari'), ok, only: 'phone', shots: args.includes('--shots'), engine: 'Safari’s engine, ' });
+    if (LOOKS) return;
+    if (!safari) console.log('note: no WebKit here, so every phone runs in Chromium');
+  }
 
   const until = (page, fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout }).then(() => true, () => false);
-  const watch = (page, name) => { page.on('pageerror', e => ok(false, `${name}: page error ${e.message}`)); return page; };
+  const watch = (page, name) => {
+    page.on('pageerror', e => ok(false, `${name}: page error ${e.message}`));
+    if (LANGUAGES) page.on('console', m => { if (m.type() === 'error') ok(false, `${name}: ${m.text()}`); });
+    return page;
+  };
 
   /* ---------- the screen ---------- */
   const tvNet = await network(SCREEN_PORT), tvCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
   await tvCtx.addInitScript(() => { window.__pads = []; Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads }); });
   const tv = watch(await tvCtx.newPage(), 'screen');
   const title = async (q = '') => { await tv.goto(tvNet.url + 'play' + q); await until(tv, () => window.BK?.app?.menus?.screen?.spec.name === 'title', null, 120000); };
-  await title();
+  await title(LANGUAGES ? '?lang=es-MX' : '');
   ok(await tv.evaluate(() => !BK.app.input.phones && !performance.getEntriesByType('resource').some(e => /\/src\/pad\//.test(e.name))), 'a game nobody pairs a phone with loads nothing for phones');
   const screen = () => tv.evaluate(() => BK.app.menus.screen?.spec.name || null), on = (name, ms) => until(tv, n => BK.app.menus.screen?.spec.name === n, name, ms);
   // The legacy controller link is also used to reclaim local seats when resuming a cup.
@@ -215,8 +226,8 @@ try {
   /* ---------- phones ---------- */
   /** An app around the page, as far as a phone needs one: it plays haptics, keeps the screen on, and names the site. */
   const app = site => { window.__posts = []; window.BKShell = { v: 1, platform: 'ios', os: 'ios', form: 'phone', caps: ['haptics', 'keepAwake'], mode: 'bundled', liveOrigin: site, save: {}, post: m => window.__posts.push(JSON.parse(m)), listen() {} }; };
-  const phone = async (name, kind = browser, inApp = false) => {
-    const net = await network(), ctx = await (kind || browser).newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const phone = async (name, kind = browser, inApp = false, locale) => {
+    const net = await network(), ctx = await (kind || browser).newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, locale });
     await ctx.addInitScript(() => {
       window.__felt = []; window.__awake = 0;
       if (navigator.vibrate) Object.defineProperty(navigator, 'vibrate', { configurable: true, value: ms => { window.__felt.push(ms); return true; } });
@@ -236,6 +247,25 @@ try {
       up: y => put('r', 640, y), go: c => page.goto(`${net.url}pad/#${c}`), view: () => page.evaluate(() => document.querySelector('.pad').className + ' ' + document.querySelector('.pad').innerText.replace(/\s+/g, ' ')), sees: (re, ms) => until(page, r => new RegExp(r).test(document.querySelector('.pad').innerText.replace(/\s+/g, ' ')), re.source, ms),
       press: label => page.evaluate(l => { const b = [...document.querySelectorAll('.pad button')].find(b => b.innerText.trim() === l || b.getAttribute('aria-label') === l); b?.click(); return !!b; }, label), state: () => page.evaluate(() => BKPad.state), link: (v, ms) => until(page, w => window.BKPad?.state.link === w, v, ms), ended: w => until(page, v => window.BKPad?.state.link === 'ended' && BKPad.state.why === v, w) });
   };
+  const race = (n, laps = 30) => tv.evaluate(async ([n, laps]) => {
+    const A = BK.app; A.gp = null;
+    await A._race({ trackId: 'silicon-valley', cc: 100, level: 'easy', players: A._players(), mode: 'race', laps, intro: false });
+    const s = A.session, step = s.race.step.bind(s.race); window.__in = [];
+    s.race.step = (dt, inp) => { window.__in = inp.map(i => i && { steer: i.steer, throttle: i.throttle, brake: i.brake, away: !!i.away }); window.__step?.(inp); return step(dt, inp); };
+  }, [n, laps]);
+  const racing = () => until(tv, () => BK.app.session?.phase === 'racing' && !BK.app.session.paused, null, 60000);
+  const input = p => tv.evaluate(i => window.__in[i], p);
+  const inputIs = (p, test, ms = 4000) => until(tv, ([i, src]) => { const v = window.__in?.[i]; return v && new Function('v', 'return ' + src)(v); }, [p, test], ms);
+  const finish = () => tv.evaluate(async () => {
+    const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js'), r = BK.race, ai = r.players.map((k, i) => new AIDriver(k, 'hard', makeRng(i + 1)));
+    for (let i = 0; i < 60 * 600 && r.state !== 'done'; i++) { r.step(1 / 60, ai.map(a => (a.kart.finished ? undefined : a.think(1 / 60)))); for (const k of r.karts) k.events.length = 0; r.events.length = 0; }
+    return r.state;
+  });
+  if (LANGUAGES) {
+    const { mixedLanguages } = await import('./pad-languages.mjs');
+    return mixedLanguages({ tv, site, out, code, phone, race, racing, inputIs, finish, on, ok });
+  }
+
   const A = await phone('A'), B = await phone('B'), C = await phone('C', safari), D = await phone('D', safari), E = await phone('E', browser, true);
 
   /* what the phone's page weighs */
@@ -279,15 +309,6 @@ try {
   await byPlayer[0].press('OK');
   ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.app.session.race.players.length === 4) && await byPlayer[3].evaluate(() => new Promise(r => { const t = setInterval(() => { if (document.querySelector('.pad.road .tc-foot')) { clearInterval(t); r(true); } }, 50); setTimeout(() => r(false), 8000); })), 'the race is on, and the controls are on the phones');
 
-  const race = (n, laps = 30) => tv.evaluate(async ([n, laps]) => {
-    const A = BK.app; A.gp = null;
-    await A._race({ trackId: 'silicon-valley', cc: 100, level: 'easy', players: A._players(), mode: 'race', laps, intro: false });
-    const s = A.session, step = s.race.step.bind(s.race); window.__in = [];
-    s.race.step = (dt, inp) => { window.__in = inp.map(i => i && { steer: i.steer, throttle: i.throttle, brake: i.brake, away: !!i.away }); window.__step?.(inp); return step(dt, inp); };
-  }, [n, laps]);
-  const racing = () => until(tv, () => BK.app.session?.phase === 'racing' && !BK.app.session.paused, null, 60000);
-  const input = p => tv.evaluate(i => window.__in[i], p);
-  const inputIs = (p, test, ms = 4000) => until(tv, ([i, src]) => { const v = window.__in?.[i]; return v && new Function('v', 'return ' + src)(v); }, [p, test], ms);
   await race(4); await racing();
   for (let i = 0; i < 4; i++) {
     const others = await tv.evaluate(() => window.__in.map(v => v.throttle));
@@ -388,11 +409,6 @@ try {
     const results = phone._picture(testSeat);
     return [atLine, results].every(g => g.phase === 'menu' && !g.rank && g.nav && g.fixed);
   }), 'an online photo finish leaves the phone in control without announcing an unconfirmed winner');
-  const finish = () => tv.evaluate(async () => {
-    const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js'), r = BK.race, ai = r.players.map((k, i) => new AIDriver(k, 'hard', makeRng(i + 1)));
-    for (let i = 0; i < 60 * 600 && r.state !== 'done'; i++) { r.step(1 / 60, ai.map(a => (a.kart.finished ? undefined : a.think(1 / 60)))); for (const k of r.karts) k.events.length = 0; r.events.length = 0; }
-    return r.state;
-  });
   await race(4, 1); await racing(); await finish();
   ok(await on('results', 15000) && await byPlayer[0].sees(/Race again Change track/i) && await byPlayer[1].sees(/(1ST|2ND|3RD|\dTH).*Player 1 is choosing the next race.*Change racer/i), 'the race ends: every phone shows its place, Player 1 has Race again and Change track, and the others can change racer');
   // The server can send the places to the phones while the TV is still under the checkered wipe.
@@ -594,7 +610,8 @@ try {
     await img.decode();
     return img.src.endsWith('/assets/items/boost.webp') && !document.querySelector('.pad').innerText.includes('Website only');
   }), 'a newer website can still be driven with the app’s own names and art, including a new racer and item');
-} catch (e) { ok(false, e.stack || String(e)); }
+}
+try { await run(); } catch (e) { ok(false, e.stack || String(e)); }
 finally { await browser?.close().catch(() => {}); await safari?.close().catch(() => {}); for (const n of nets) n.close(); }
 console.log(fails ? `\npad-check: ${fails} failed (see ${out})` : `\npad-check: all good (pictures in ${out})`);
 process.exit(fails ? 1 : 0);

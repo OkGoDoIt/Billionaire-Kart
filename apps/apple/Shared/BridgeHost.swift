@@ -95,6 +95,13 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     func install(in controller: WKUserContentController) {
         userContent = controller
         controller.addScriptMessageHandler(self, contentWorld: .page, name: BridgeHost.messageName)
+        NotificationCenter.default.addObserver(self, selector: #selector(localeChanged),
+                                               name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+    }
+
+    /// Refresh the next document's preferences without reloading an active game.
+    @objc private func localeChanged() {
+        DispatchQueue.main.async { [weak self] in self?.scheduleRebuild() }
     }
 
     // MARK: the BKShell script
@@ -141,7 +148,9 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
         var fields = shellFields()
         fields["v"] = 1
         fields["caps"] = caps
-        fields["languages"] = Locale.preferredLanguages
+        fields["languages"] = Units.languages
+        fields["region"] = Units.region ?? NSNull()
+        fields["regionOverride"] = Units.regionOverride ?? NSNull()
         return fields
     }
 

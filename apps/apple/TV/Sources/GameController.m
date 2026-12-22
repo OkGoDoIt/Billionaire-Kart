@@ -206,6 +206,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         GCController *c = n.object;
         BKSay(@"controller: %@ (%@) connected%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
     }];
+    [NSNotificationCenter.defaultCenter addObserverForName:NSCurrentLocaleDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+        [weakSelf rebuildScript];
+    }];
     [self startReason:@"launch" shippedOnly:NO];
     // read beside the page's start, which takes longer; only an install that is older than the updates has one
     [[[cfg websiteDataStore] httpCookieStore] getAllCookies:^(NSArray<NSHTTPCookie *> *cookies) {
@@ -267,7 +270,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 - (NSString *)script {
     NSDictionary *f = @{ @"v": @1, @"platform": @"tvos", @"os": @"tvos", @"form": @"tv", @"store": _debug ? @"dev" : @"direct",
-                         @"shellVersion": _shellVersion, @"shellBuild": _shellBuild, @"caps": _caps, @"languages": NSLocale.preferredLanguages, @"units": BKUnits.chosen ?: (id)NSNull.null,
+                         @"shellVersion": _shellVersion, @"shellBuild": _shellBuild, @"caps": _caps, @"languages": BKUnits.languages, @"units": BKUnits.chosen ?: (id)NSNull.null,
+                         @"region": BKUnits.region ?: (id)NSNull.null, @"regionOverride": BKUnits.regionOverride ?: (id)NSNull.null,
                          @"liveOrigin": _liveOrigin, @"player": _player ?: (id)NSNull.null, @"bundledBuild": _bundledBuild,
                          @"kept": @(_versions.onKept), @"launchUrl": _launchUrl ?: (id)NSNull.null, @"save": [_store snapshot],
                          // tvOS's safe area, in points, which are CSS px here: content stays inside it, the picture fills the screen
@@ -290,6 +294,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         "  var shell = {\n"
         "    v: f.v, platform: f.platform, os: f.os, form: f.form, store: f.store,\n"
         "    shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(), languages: f.languages, units: f.units || null,\n"
+        "    region: f.region || null, regionOverride: f.regionOverride || null,\n"
         "    mode: 'bundled', liveOrigin: f.liveOrigin, player: f.player || null,\n"
         "    bundledBuild: f.bundledBuild, kept: f.kept === true, launchUrl: f.launchUrl || null, save: f.save || {}, insets: f.insets,\n"
         "    post: function (msg) { h.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg)); },\n"

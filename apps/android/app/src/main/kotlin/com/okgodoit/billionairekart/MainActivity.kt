@@ -3,6 +3,7 @@ package com.okgodoit.billionairekart
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.LocaleManager
 import android.app.UiModeManager
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
@@ -28,6 +29,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.LocaleList
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
@@ -146,6 +148,23 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     // A locale-scoped resource lookup for app-owned dialogs and share actions. The activity,
     // shortcuts, notifications and BKShell.languages continue to use the real OS preferences.
     private var gameStrings: Context = this
+    private lateinit var preferences: LocaleHints
+
+    private fun readPreferences(): LocaleHints {
+        fun LocaleList.values() = (0 until size()).map { get(it) }
+        val format = Locale.getDefault(Locale.Category.FORMAT)
+        val app = resources.configuration.locales.values() // includes per-app locales first
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // An app set to e.g. French can mask an explicit system measurement choice.
+            // Read both lists only on launch and on configuration changes, never on each save.
+            try {
+                val manager = getSystemService(LocaleManager::class.java)
+                if (manager != null) return localeHints(manager.applicationLocales.values() + app, manager.systemLocales.values(), format)
+            } catch (_: RuntimeException) { /* Some TV builds lack the system service. */ }
+        }
+        return localeHints(app, app, format)
+    }
+
     private val installedLanguages by lazy {
         val names = mutableListOf<String>()
         resources.getXml(R.xml.bk_locales).use { xml ->
@@ -193,6 +212,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         val splash = installSplashScreen()
         splash.setKeepOnScreenCondition { keepSplash }
         super.onCreate(savedInstanceState)
+        preferences = readPreferences()
         cfg = ShellConfig.from(intent)
         // An interrupted permission dialog returns an empty result, distinct from an actual refusal.
         cameraAsk = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -584,8 +604,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("shellVersion", BuildConfig.VERSION_NAME)
         .put("shellBuild", BuildConfig.VERSION_CODE.toString())
         .put("caps", caps())
-        .put("units", chosenUnits() ?: JSONObject.NULL)
-        .put("languages", JSONArray(resources.configuration.locales.toLanguageTags().split(',')))
+        .put("units", preferences.units ?: JSONObject.NULL)
+        .put("region", preferences.region ?: JSONObject.NULL)
+        .put("regionOverride", preferences.regionOverride ?: JSONObject.NULL)
+        .put("languages", JSONArray(preferences.languages))
         .put("liveOrigin", cfg.liveOrigin)
         .put("player", oldPlayer ?: JSONObject.NULL)
         .put("bundledBuild", bundledBuild)
@@ -1276,6 +1298,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val next = readPreferences()
+        if (!::preferences.isInitialized || next != preferences) {
+            preferences = next
+            if (webView != null) refreshScriptSoon()
+        }
         immersive()
         refold()
     }

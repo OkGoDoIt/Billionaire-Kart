@@ -207,6 +207,7 @@ class Bridge(
   window.BKShell = {
     v: 1, platform: s.platform, os: s.os, form: s.form, store: s.store,
     shellVersion: s.shellVersion, shellBuild: s.shellBuild, caps: s.caps, languages: s.languages, units: s.units || null,
+    region: s.region || null, regionOverride: s.regionOverride || null,
     mode: 'bundled', liveOrigin: s.liveOrigin, player: s.player || null,
     bundledBuild: s.bundledBuild, kept: s.kept === true, launchUrl: s.launchUrl, save: $save, insets: s.insets,
     problems: s.problems || [], trail: s.trail || null,

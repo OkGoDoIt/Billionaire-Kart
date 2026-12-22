@@ -1,0 +1,9 @@
+{
+  "Add key": "新增按鍵",
+  "Add key for {action}": "為「{action}」新增按鍵",
+  "Change {action}, alternate key {key}": "{action}，變更備用鍵 {key}",
+  "Change {action}, primary key {key}": "{action}，變更主要按鍵 {key}",
+  "Press a key to add it.": "按下要新增的按鍵。",
+  "Press a new key to replace {key}": "按下新按鍵來取代 {key}",
+  "or": "或"
+}

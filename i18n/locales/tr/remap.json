@@ -1,0 +1,9 @@
+{
+  "Add key": "Tuş ekle",
+  "Add key for {action}": "{action} için tuş ekle",
+  "Change {action}, alternate key {key}": "{action}, alternatif tuşu değiştir ({key})",
+  "Change {action}, primary key {key}": "{action}, ana tuşu değiştir ({key})",
+  "Press a key to add it.": "Eklemek istediğin tuşa bas.",
+  "Press a new key to replace {key}": "{key} yerine kullanacağın yeni tuşa bas.",
+  "or": "veya"
+}

@@ -1,0 +1,9 @@
+{
+  "Add key": "Thêm phím",
+  "Add key for {action}": "Thêm phím cho thao tác {action}",
+  "Change {action}, alternate key {key}": "{action}, đổi phím phụ {key}",
+  "Change {action}, primary key {key}": "{action}, đổi phím chính {key}",
+  "Press a key to add it.": "Nhấn phím bạn muốn thêm.",
+  "Press a new key to replace {key}": "Nhấn phím mới để thay cho {key}",
+  "or": "hoặc"
+}

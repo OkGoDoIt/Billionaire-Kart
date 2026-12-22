@@ -1,0 +1,9 @@
+{
+  "Add key": "Додати клавішу",
+  "Add key for {action}": "Додати клавішу для дії «{action}»",
+  "Change {action}, alternate key {key}": "{action}, змінити додаткову клавішу {key}",
+  "Change {action}, primary key {key}": "{action}, змінити основну клавішу {key}",
+  "Press a key to add it.": "Натисніть клавішу, яку хочете додати.",
+  "Press a new key to replace {key}": "Натисніть нову клавішу замість {key}",
+  "or": "або"
+}

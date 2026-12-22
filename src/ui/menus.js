@@ -1420,7 +1420,7 @@ export class Menus {
       title.textContent = KEY_ACTIONS[action];
       if (!key) instruction.textContent = translate('Press a key to add it.');
       else {
-        const [before, after] = translate('Press a new key to replace {key}').split('{key}');
+        const [before, after] = translate('Press a new key to replace {key}').split(/\{key\}/);
         instruction.replaceChildren(before, h('kbd', { class: 'key-bind' }, translate(keyName(key))), after);
       }
       remove.hidden = !key || slot === 0;

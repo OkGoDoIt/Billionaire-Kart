@@ -1468,14 +1468,17 @@
   "Add a Control": [
     "src/ui/play-on-tv.js"
   ],
-  "Add a key for {action}": [
-    "src/ui/menus.js"
-  ],
   "Add a player here": [
     "src/ui/private.js"
   ],
   "Add it to your Home Screen there": [
     "src/ui/install.js"
+  ],
+  "Add key": [
+    "src/ui/menus.js"
+  ],
+  "Add key for {action}": [
+    "src/ui/menus.js"
   ],
   "Add players": [
     "src/ui/menus.js",
@@ -2121,6 +2124,12 @@
     "src/ui/name-picker.js"
   ],
   "Change track": [
+    "src/ui/menus.js"
+  ],
+  "Change {action}, alternate key {key}": [
+    "src/ui/menus.js"
+  ],
+  "Change {action}, primary key {key}": [
     "src/ui/menus.js"
   ],
   "Charges drift boosts faster. Safety first, speed second.": [
@@ -3935,9 +3944,6 @@
   "Keep playing on TV": [
     "src/ui/play-on-tv.js"
   ],
-  "Key unchanged.": [
-    "src/ui/menus.js"
-  ],
   "Keyboard": [
     "src/core/input.js",
     "src/ui/menus.js",
@@ -5131,10 +5137,10 @@
   "Press a gamepad button to join.": [
     "src/ui/private.js"
   ],
-  "Press a key, Delete to remove it, or Esc to cancel.": [
+  "Press a key to add it.": [
     "src/ui/menus.js"
   ],
-  "Press a key, or Esc to cancel.": [
+  "Press a new key to replace {key}": [
     "src/ui/menus.js"
   ],
   "Press any button": [
@@ -7963,6 +7969,9 @@
   "on {screen}": [
     "src/game/session.js"
   ],
+  "or": [
+    "src/ui/menus.js"
+  ],
   "or flick up with your left thumb": [
     "src/ui/driving-guide.js"
   ],
@@ -8018,12 +8027,6 @@
   ],
   "{action} uses {key}.": [
     "src/core/keyboard.js"
-  ],
-  "{action}, alternate key {key}": [
-    "src/ui/menus.js"
-  ],
-  "{action}, primary key {key}": [
-    "src/ui/menus.js"
   ],
   "{brake} Hold to reverse": [
     "src/ui/driving-guide.js"

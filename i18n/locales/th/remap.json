@@ -1,0 +1,9 @@
+{
+  "Add key": "เพิ่มปุ่ม",
+  "Add key for {action}": "เพิ่มปุ่มสำหรับ{action}",
+  "Change {action}, alternate key {key}": "{action} เปลี่ยนปุ่มสำรอง {key}",
+  "Change {action}, primary key {key}": "{action} เปลี่ยนปุ่มหลัก {key}",
+  "Press a key to add it.": "กดปุ่มที่ต้องการเพิ่ม",
+  "Press a new key to replace {key}": "กดปุ่มใหม่เพื่อใช้แทน {key}",
+  "or": "หรือ"
+}

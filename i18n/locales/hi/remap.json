@@ -1,0 +1,9 @@
+{
+  "Add key": "कुंजी जोड़ें",
+  "Add key for {action}": "{action} के लिए कुंजी जोड़ें",
+  "Change {action}, alternate key {key}": "{action} की वैकल्पिक कुंजी {key} बदलें",
+  "Change {action}, primary key {key}": "{action} की मुख्य कुंजी {key} बदलें",
+  "Press a key to add it.": "जो कुंजी जोड़नी है, उसे दबाएँ।",
+  "Press a new key to replace {key}": "{key} की जगह इस्तेमाल करने के लिए नई कुंजी दबाएँ।",
+  "or": "या"
+}

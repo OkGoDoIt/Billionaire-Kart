@@ -2903,6 +2903,9 @@
   "MODEL CARD     /     DRIVE-2     /     FINAL (2) (final).txt": [
     "tracks/singularity-speedway/model-card.txt"
   ],
+  "MOVE FAST. BREAK LAWS.": [
+    "src/i18n/bridge.js"
+  ],
   "Mac": [
     "home.html",
     "src/site/stores.js",
@@ -4823,6 +4826,9 @@
   ],
   "T": [
     "tracks/boring-tunnel/index.html"
+  ],
+  "THOUGHT FOR 47 SECONDS. STILL WRONG.": [
+    "src/i18n/bridge.js"
   ],
   "TRAINING DATA": [
     "tracks/singularity-speedway/model-card.txt"

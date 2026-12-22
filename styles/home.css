@@ -290,7 +290,8 @@ a.downloads::before, button.downloads::before, .downloads summary::before { cont
 
 /* ---------- the end ---------- */
 .end { text-align: center; padding-top: clamp(56px, 7vw, 100px); background: radial-gradient(ellipse at 50% 60%, #1d2a6b, #0b1026 70%); overflow: hidden; } .end h2 { font-size: clamp(38px, 6vw, 76px); margin-bottom: 28px; }
-.podium { margin: 10px calc(50% - 50vw) 0; border-bottom: 16px solid; border-image: repeating-linear-gradient(90deg,#fffdf5 0 16px,#12142b 16px 32px) 16; }
+.podium { position: relative; margin: 10px calc(50% - 50vw) 0; border-bottom: 16px solid; border-image: repeating-linear-gradient(90deg,#fffdf5 0 16px,#12142b 16px 32px) 16; }
+.podium::after { content: ""; position: absolute; inset: 0; background: var(--podium-signs, none) center / cover no-repeat; pointer-events: none; mask-image: linear-gradient(transparent,black 30%); }
 .podium img { display: block; width: 100%; height: clamp(220px,43vw,770px); object-fit: cover; mask-image: linear-gradient(transparent,black 30%); }
 .foot { text-align: center; font-size: 16px; padding: 30px 20px calc(34px + var(--safe-b)); } .foot nav { display: flex; justify-content: center; gap: 28px; } .foot a { padding: 12px 4px; } .foot p { opacity: 0.8; margin-top: 4px; }
 

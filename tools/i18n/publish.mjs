@@ -12,6 +12,41 @@ import { RACERS } from '../../src/content/racers.js';
 import { languages } from '../../src/i18n/index.js';
 import { textCopy } from '../../src/site/copy.js';
 
+// Use the same composition as site-media.mjs og. This card has a separate
+// document so its canvas and styles cannot leak into a static page.
+const cover = `<!doctype html><link rel="stylesheet" href="/styles/main.css"><link rel="stylesheet" href="/styles/site.css"><style>
+    body { width: 1200px; height: 630px; text-align: center; background:
+      linear-gradient(transparent 68%, #0b1026 82%), var(--bridge-signs,none) center top / 100% auto no-repeat,
+      #0b1026 url(/assets/bridge-wide.webp) center top / 100% auto no-repeat; }
+    .logo { --ls: 14px; margin-top: 22px; }
+    .band { position: absolute; inset: auto 0 45px; white-space: nowrap; font: 48px/1.25 var(--display); color: #fff; text-shadow: 0 4px 3px #101433; }
+    .band b { font-weight: inherit; color: #ffd23c; }
+    :is(:lang(ar),:lang(hi),:lang(th),:lang(ru),:lang(uk),:lang(zh),:lang(ja),:lang(ko)) .band { font-weight: 900; }
+  </style><div class="logo" dir="ltr"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></div>
+  <div class="band"></div>`;
+
+async function typesetCover(tag) {
+  const {loadLanguage,t,prepareLettering}=await import('/src/i18n/index.js');
+  const {bridgeSigns}=await import('/src/i18n/bridge.js');
+  if (await loadLanguage(tag,{site:true})!==tag) throw Error('Missing cover copy '+tag);
+  const root=document.documentElement, band=document.querySelector('.band');
+  root.lang=tag;
+  root.dir=tag==='ar'?'rtl':'ltr';
+  const text=t('Eight egos. One trophy.');
+  const split=text.search(tag==='th'?/\s/:/[.।。，,]/);
+  if (split<0) throw Error('Review tagline emphasis for '+tag);
+  const gold=document.createElement('b');
+  gold.textContent=text.slice(split+1);
+  band.replaceChildren(text.slice(0,split+1),gold);
+  await prepareLettering();
+  await document.fonts.ready;
+  for (let size=48;band.scrollWidth>band.clientWidth && size>30;) band.style.fontSize=--size+'px';
+  if (band.scrollWidth>band.clientWidth) throw Error('Cover too wide for '+tag);
+  root.style.removeProperty('--bridge-signs');
+  bridgeSigns();
+  await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
+}
+
 const root = resolve(process.argv[2] || '_site');
 if (root === resolve(fileURLToPath(new URL('../../',import.meta.url))) || await stat(join(root,'.git')).catch(()=>false))
   throw Error('Pass the built website folder');
@@ -95,7 +130,12 @@ try {
       return '<!doctype html>\n'+root.outerHTML;
     };
   });
+  const card = await browser.newPage({viewport:{width:1200,height:630},deviceScaleFactor:1,serviceWorkers:'block'});
+  await card.route(origin+'/social-cover',r=>r.fulfill({contentType:'text/html',body:cover}));
+  await card.goto(origin+'/social-cover');
   for (const tag of tags) {
+    await card.evaluate(typesetCover,tag);
+    await card.screenshot({path:join(root,'assets/site/og.'+tag+'.jpg'),quality:92});
     if (await page.evaluate(tag=>window.i18n.loadLanguage(tag,{site:true}),tag)!==tag) throw Error('Missing pack '+tag);
     const pack = JSON.parse(await read('i18n/packs/'+tag+'.site.json'));
     const t = source=>pack[source] ?? source;
@@ -115,7 +155,7 @@ try {
         await page.screenshot({path:join(root,path,'poster.'+tag+'.jpg'),quality:90});
       } catch(error) { throw Error(tag+' /'+path+': '+error.message,{cause:error}); }
     }
-    console.log(tag,files.size,'static pages, 31 posters, 2 souvenirs');
+    console.log(tag,files.size,'static pages, 31 posters, home card, 2 souvenirs');
   }
   // Expose only finished targets. Leave the original source and the
   // owner-controlled privacy policy out of this pass.

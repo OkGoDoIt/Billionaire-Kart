@@ -155,6 +155,15 @@ function heroFilm() {
   const hero = $('.hero-film'), pause = $('.hero-pause'), still = $('img', hero);
   if (locale !== 'en') {
     bridgeSigns();
+    const podium = $('.podium');
+    if (podium) {
+      const show = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        show.disconnect();
+        bridgeSigns(true);
+      }, { rootMargin: '700px' });
+      show.observe(podium);
+    }
     const signs = el('span','cover bridge-signs');
     signs.setAttribute('aria-hidden','true');
     still.after(signs);

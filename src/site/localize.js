@@ -10,7 +10,7 @@ export function prepareCopy() {
   // Only offer localized files when the publisher has actually produced them.
   if (document.documentElement.dataset.previews?.split(' ').includes(locale)) {
     for (const tag of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))
-      tag.content = tag.content.replace(/\/poster\.jpg$/, '/poster.' + locale + '.jpg');
+      tag.content = tag.content.replace(/\/(poster|og)\.jpg$/, '/$1.' + locale + '.jpg');
     // Keep /t/id/ intact for installed apps, including versions from before
     // localization. Only the preview has a language, never the recipient.
     for (const tag of document.querySelectorAll('meta[property="og:url"]'))

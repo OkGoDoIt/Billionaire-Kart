@@ -51,6 +51,7 @@ export function tvGuide(guides) {
   const apple = 'your <b>Apple TV</b> or <b>TV with AirPlay</b>';
   const google = 'your <b>Chromecast</b> or <b>TV with Google Cast</b>';
   const chooseTV = device => row('Choose your TV from the list.', 'If the TV shows a code, enter it on your '+device+'.');
+  const automatic = 'Return to the app. The game moves to your TV automatically, and your device becomes the controller.';
   const mirror = '<b>Screen Mirroring</b>';
   const wireless = [
     ['ios','iPhone or iPad','AirPlay',
@@ -58,7 +59,7 @@ export function tvGuide(guides) {
         row('Swipe down from the top right to open <b>Control Center</b>.','<span data-home>iPhone with a Home button? Swipe up from the bottom.</span>'),
         row('Tap '+mirror+'.',link('https://support.apple.com/en-us/102661#mirroriOS','Find it in Control Center ↗'),cue('mirror')),
         chooseTV(mobile),
-        launch('ios')) +
+        launch('ios',automatic)) +
       stop('Control Center → Screen Mirroring → Stop Mirroring')],
     ['android','Android','Google Cast',
       steps(wifi('Android device',google),
@@ -91,18 +92,19 @@ export function tvGuide(guides) {
   const wired = [
     ['ios','iPhone or iPad','',cable('ios',mobile,
       'Use a compatible video adapter. '+(answer('tv-cable','Check your adapter ↗')),
-      'Use your usual controls.<span data-ipad> If you see an iPad desktop, choose <b>Move to Display</b> in the window menu to play with a gamepad.</span>')],
+      automatic+'<span data-ipad> If you see an iPad desktop, choose <b>Move to Display</b> in the window menu to play with a gamepad.</span>')],
     ['android','Android','',cable('android','phone or tablet','Your device and adapter must support video output.','Steer on the touchscreen.')],
     ['computer','Computer','',cable('computer','computer','Use a video adapter if needed.','If you see a second desktop, drag the game window onto the TV.')]
   ];
   const controllers = [
     ['app','iPhone or iPad','In the app',
       steps(row('Connect your TV with AirPlay or HDMI.','',cue('tv')),
-        row(start('ios','Use the <b>iPhone or iPad app</b> for separate controls.')),
-        row('In <b>Options</b>, tap <b>Play on TV</b> under <b>Display</b>.','',photo('options','Play on TV between Graphics and Camera shake','See all options')),
-        row('Under <b>TV connected</b>, choose your device as the controller.',answer('tv-controls','Missing this choice? ↗'),photo('connected','Use phone as controller below Keep mirroring')),
-        row('Use the arrows and <b>OK</b> to choose a race.','Watch the TV and steer on your device.')) +
-      stop('Tap Play here to bring the race back. Stop mirroring or unplug the cable to disconnect')],
+        row(start('ios','Use the <b>iPhone or iPad app</b> for separate controls.'),automatic),
+        row('Use the arrows and <b>OK</b> to choose a race.','Watch the TV and steer on your device.'),
+        row('If both screens still match, open <b>Options</b> → <b>Play on TV</b>.','',photo('options','Play on TV between Graphics and Camera shake','See all options')),
+        row('Under <b>TV connected</b>, choose your device as the controller.',answer('tv-controls','Missing this choice? ↗'),photo('connected','Use phone as controller below Keep mirroring'))) +
+      '<p class="tvStop">Tap <b>Mirror</b> to show the same picture on both screens until you disconnect.</p>' +
+      stop('Stop mirroring or unplug the cable')],
     ['pair','Another phone','Browser or app',
       steps(launchHost(),
         row('Open <b>Options → Phone controllers</b>.'),

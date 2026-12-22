@@ -507,10 +507,10 @@ platform ids (7.1). `app.state.room.joinable` lets the Steam shell set `connect`
 |---|---|---|
 | ev | `display.changed` | `{external:{w, h, hz}\|null, using:'device'\|'external', failed?:true}` |
 | cmd N | `display.use` | `{target:'external'\|'device'}` |
-| cmd N | `display.controls` | With `display.controller` only. `{mode:'menu'\|'race'\|'idle', intro, gasLeft, handling, item, racer}` |
+| cmd N | `display.controls` | With `display.controller` only. `{mode:'menu'\|'race'\|'idle', intro, gasLeft, handling, item, racer, language, p, rank, uses, gold, roll, count, tier, say?, desc?, rolls?}` |
 | ev | `display.input` | With `display.controller` only. `{action}` for menus or `{steer, pastStop, gas, brake, fire, lifted}` for both thumbs together |
 
-The app moves the single `WKWebView` to the external scene (9.2). Availability and use are separate. A failed attempt can be retried. No capability is needed to read the guide or use ordinary system mirroring. A page that never sends `display.controls` gets the original two-button remote. A page with only `externalDisplay` available still requires a gamepad for the move.
+The app moves the running game’s WKWebView into the external scene (9.2). With `display.automatic` the app initiates the move as soon as the foreground game and display are ready. The guide does not need to be open. A confirmed TV transfer closes setup. A device request opts out until disconnection or an explicit external request. Older shells retain their manual choices.
 
 #### 3.6.15 Reserved names (not in v1 builds; do not reuse for anything else)
 
@@ -1209,14 +1209,9 @@ W = Windows, M = macOS, L = Linux, D = Steam Deck.
   the `UISceneAccessoryRegistration`; iOS 17-26: handle the `windowExternalDisplayNonInteractive` role in
   `application(_:configurationForConnecting:options:)`. `TVSceneDelegate` only forwards the scene's connect, change, and
   disconnect; `ExternalDisplay` (`Shared/ExternalDisplay.swift`) creates, holds, and releases the external window (A4).
-  Before iOS 27 the scene connects on every attach and gets no window until Play on TV (Apple: before 27 an app opts out
-  "by declining to provide content"), so the system should keep mirroring; check on a real iPhone on iOS 26 or earlier
-  before a store build, and if the TV goes black, offer Play on TV only on iOS 27 (drop the Info.plist role and the
-  AppDelegate branch, announce the cap only under `#available(iOS 27)`).
-- Options and How to play open the [guide](../../src/ui/play-on-tv.js) on Apple devices. Main gets a shortcut while a compatible display is available. The app leaves the original picture alone until the driver chooses a transfer. Mac and browser players use the system for sharing.
-- `display.use {target:'external'}` moves the one running game into the TV window. Accept the change only after `display.changed` reports `using:'external'`. Choosing With friends starts Add players after this acknowledgment so guest phones see a TV host. A timeout, cancellation, or loss of the selected pad during transfer leaves the game on the device.
-- [The handset bridge](../../src/platform/tv-controller.js) sends only changes of controls, including menu actions while Main loads its backdrop. `app.back` handles Skip, Back, Pause, and Resume. The phone sends steering, pedal, and item gestures to the existing touch driver. The same seat, settings, and assists survive the move. The TV hides the touch targets. Guest TVs keep rendering even if the kart also appears on a friend's screen.
-- Play here brings the game back and may leave system mirroring active. Unplugging restores touch controls and pauses local racing. Online racing continues under the menu. A browser cannot confirm connection or move the game to a noninteractive scene.
+- On iOS 27 observe accessory availability and enable the registration when the game is ready. On earlier systems add a window to the connected scene. Wait through transient display geometry changes and Control Center. On failure stay on the phone and allow a retry. No controller appears until the external scene connects.
+- The game keeps its session, camera, input assignment, and save. Its WebView fills the external window. The renderer still controls the internal resolution. The phone hosts a second, nonpersistent WebView serving only the bundled controller page with a local input handler. It runs [the same controller](../../src/pad/page.js) as a paired phone, with no room or network connection. [The game](../../src/platform/tv-controller.js) sends changes to the racer, item, count, and control state. Menu actions and raw touch changes travel back through the bridge.
+- **Mirror** releases the external window and disables the accessory. It leaves AirPlay connected. A local race pauses when control returns to the device. An online race continues. On iOS 27, losing the accessory scene alone does not mean the display detached. Keep the opt-out until the display goes away or the player requests another transfer through **Play on TV**. Mac and browser players use system sharing.
 - Pads paired to the phone drive the race through the Gamepad API (open question: does WebKit deliver pad input when
   the web view is not in the key window? Probe first in Simulator with I/O → External Displays and a Mac-connected pad).
   Status (A4, 15 Dec 2026): **not answered.** In the Simulator the web view is first responder in the TV window on both

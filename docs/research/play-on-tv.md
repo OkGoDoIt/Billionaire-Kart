@@ -1,6 +1,6 @@
 # Play on TV
 
-Reviewed December 21, 2026. The first question for a driver is **where will I see my kart, and what will I hold?** A friend who just wants to watch should be able to see the race on the TV while the driver keeps playing on the phone. A family sharing a large screen needs to know which view belongs to each person.
+Updated December 22, 2026. In the iPhone and iPad app, connect through Screen Mirroring in Control Center or use a video cable. A compatible display automatically gets the game. The phone shows the same controller used for QR pairing. **Mirror** returns to ordinary mirroring for this connection.
 
 ## What can stay on each screen
 
@@ -9,7 +9,7 @@ Reviewed December 21, 2026. The first question for a driver is **where will I se
 | What the player wants | How to do it | What stays on the device |
 | --- | --- | --- |
 | Friends watch while I race | On [iPhone or iPad](https://support.apple.com/en-us/102661), use Control Center → Screen Mirroring. Choose the TV by name and enter any code on the device. A browser works here too. | The same game, including the usual controls. Keep the game open. Others can see what is mirrored. |
-| My phone or tablet is the controller | In the iPhone or iPad app, select the device as controller after a compatible second screen appears. The same running game fills the TV. | Arrows and OK for menus, then steering, pedal, held item, and Pause. No second phone, code, or room required. Play here returns the game. Stop Mirroring ends sharing. |
+| My phone or tablet is the controller | Connect a compatible second screen from the iPhone or iPad app. The same running game fills the TV. | Arrows and OK for menus, then steering, pedal, held item, and Pause. No second phone, code, or room required. Play here returns the game. Stop Mirroring ends sharing. |
 | I want physical buttons | [Pair a gamepad](https://support.apple.com/en-us/111099) with the phone, tablet, or computer running the game. Press a button so the game sees it. Choose Use gamepad when available. | On separate screens the phone can still pause and bring the game back. A controller paired only to the TV is not input for a game on the phone. |
 | We all want to drive | With friends moves the game to the TV before opening Quick Race. Guests scan the room code. Up to four karts share a screen. Add players also works in Grand Prix. | The host can drive, too. Additional phones need internet. Local gamepads can play offline. If a mirrored phone hosts, guests may need Players → Change screen. |
 | I want my desktop free | [On a Mac](https://support.apple.com/guide/mac-help/mchld7e543a0/27/mac/27), share the game window, mirror, or extend and move the window to the TV. [On a supported iPad with a wired display](https://support.apple.com/guide/ipad/ipad8baf19a7/27/ipados/27), Window → Move to Display can put the full app on a second desktop. | A separate desktop can hold other windows. Keep the game active for keyboard input. The Mac app pauses local play on losing focus. Moving a window does not turn the built-in screen into a controller. |
@@ -51,7 +51,7 @@ These individual experiences on different hardware suggest what to test. They te
 
 ## Design implications for Billionaire Kart
 
-1. **One driver, one device.** Lead with ordinary mirroring. No one needs to scan their own screen. Explain how to stop mirroring even if the game offers a separate way to bring the picture back to the device. Show a connected state only when the game can verify it.
+1. **One driver, one device.** Switch automatically when UIKit offers a compatible display. Ordinary mirroring is available from the phone and needs no pairing. Explain how to stop mirroring even if the game offers a separate way to bring the picture back to the device. Show a connected state only when the game can verify it.
 2. **One driver with a separate controller.** Say which device runs the game and pair the controller there. A Mac can run the race with its keyboard while the TV shows it. For a second phone, point to [phone pairing](../../src/ui/join.js) and let the player enlarge the QR code. Label the four-letter fallback as a game code so it cannot be mistaken for the TV passcode.
 3. **Friends sharing a screen.** Use [Add players](../private-play.md#bring-friends-in) for the room invitation. A mirrored phone still behaves like a phone. Scanning its room invite can put a friend’s kart on their own device. Explain **Change screen** and show the name to pick. Keep a separate path for people who choose **Watch only**.
 4. **Driving and recovery.** Our [private-race controller](../../screenshots/private-play/phone-race.png) already shows the driver, named screen, lap, place, and **Show race here**. Keep the familiar steering and gas sides and a way back to the race. After losing the screen or opening Control Center, check for stuck gas, steering, or item inputs. Test solo and online separately because other drivers can keep racing.
@@ -65,6 +65,10 @@ These individual experiences on different hardware suggest what to test. They te
 - The store edition uses generic device names in [setup](../../screenshots/play-on-tv/store-setup.jpg) and [connected choices](../../screenshots/play-on-tv/store-ready.jpg). The regular guide uses the platform names. Both use the same symbols and layouts.
 
 ### Verification
+
+The automatic handoff was exercised on iOS 27.0 and iPadOS 26.5 simulators. Time Trial transferred from the guide, and the same paused session resumed from the controller. A 3840×2160 external scene rendered a 3840×2160 game canvas. The phone showed the shared [menu](../../screenshots/airplay/menus.jpg) and [driving controls](../../screenshots/airplay/controller.jpg). Connecting before launch and during a race, tapping Mirror, resuming locally, reconnecting, and unplugging with both thumbs held were checked separately.
+
+Earlier manual-transfer tests follow.
 
 On iPhone simulators running 26.5 and 27.2 and an iPad simulator running 27.2, moved the live game to a second display, drove, fired an item, paused, resumed, and unplugged with GO down. Verified the same paused session, local controls after resuming, and no stuck throttle. The Store Debug build on 27.2 also returned via Play here and moved back to the TV in the same race. On a cold start, menu controls initially waited on the background track. Sending the controller state immediately on transfer fixed the missing first press.
 

@@ -176,7 +176,7 @@ async function fillWithLongest(localized) {
   const cupRules = { mode: 'cup', cup: cup.id, cc: 200, level: 'normal', cpus: true, pick: 'vote' };
   const lastRace = (people, gap = 0) => ({ trackId, results: RACERS.slice(0, 8).map((r, i) => ({ racer: r.id, rank: i + 1, member: i < people ? 'm' + i : null, time: time + i * gap, estimated: i === 5, points: 15, before: money / 2, after: money })) });
 
-  const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.clearNote?.(); document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
+  const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.forgetOthers?.(); /* and its timers: a line from the last room would land on this screen */ document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
   // the controller's rows, tab, and button are there while one is connected
   const held = on => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => (on ? [pad] : []) });
   const withPad = open => () => { held(true); open(); held(false); };

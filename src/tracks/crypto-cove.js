@@ -830,7 +830,14 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
     y.traverse(o => { if (o.isMesh) o.castShadow = false; });
     const car = C.supercar(0xa3e635); car.rotation.set(0.85, Math.atan2(-0.45, -0.9), 0.1, 'YXZ'); car.scale.setScalar(1.5); car.position.set(LAMBO.x, W - 2.6, LAMBO.z); group.add(car); bake.add(car, false); bake.flush();
     const at = { x: LAMBO.x - 6, z: LAMBO.z + 4 }, yaw = yawTo(at, roadPt(7.6));
-    const s = atlas.add(768, 240, (g, w, h) => { g.fillStyle = '#a3e635'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1a1d29'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16); fitText(g, 'FINALLY GOT THE LAMBO', w / 2, h * 0.53, w * 0.86, 110, F, '#1a1d29'); });
+    const s = atlas.add(768, 240, (g, w, h) => {
+      g.fillStyle = '#a3e635'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#1a1d29'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16);
+      // Reserve both borders even when a translated punchline wraps onto two tall lines.
+      const translated = locale !== 'en';
+      fitText(g, 'FINALLY GOT THE LAMBO', w / 2, h * (translated ? 0.5 : 0.53), w * 0.86, 110, F, '#1a1d29',
+        { maxH: translated ? h - 42 : Infinity });
+    });
     // up on a tall pole, so it reads over the pier's candles from the bend
     atlas.place2(s, [at.x, W + 11, at.z], yaw, 16, 5);
     pole(at.x, at.z, W - 2, W + 8.6, 0.3);

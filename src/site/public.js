@@ -7,9 +7,17 @@ import { inlineSelector, inlineSource, inlineParts, schemaCopy, supportAnswers, 
 const picker = document.querySelector('.foot nav') || document.querySelector('body > footer') || document.querySelector('.read > main');
 if (picker) picker.dataset.languagePicker = '';
 let answers;
+const drawingLabels = [];
 
 await startPage(() => {
   if (locale === 'en') return;
+  // Charts, maps and the Martian floor plan have fixed SVG coordinates.
+  // Retain their English label bounds without shrinking short translations.
+  for (const label of document.querySelectorAll('main svg text, main svg tspan')) {
+    if (label.childElementCount || label.closest('.repair') || !/[a-z]/i.test(label.textContent)) continue;
+    const width = label.getComputedTextLength();
+    if (width) drawingLabels.push({ label, width });
+  }
   if (document.querySelector('main.sheet > details')) answers = supportAnswers(document.querySelector('main.sheet'));
   if (document.body.classList.contains('home')) {
     for (const node of document.querySelectorAll('.track [aria-label], .track [title], .track [alt], .racer, .racer [alt]')) {
@@ -44,6 +52,39 @@ await startPage(() => {
 });
 
 if (locale !== 'en') {
+  for (const { label, width } of drawingLabels) {
+    if (locale === 'ar') {
+      const anchor = getComputedStyle(label).textAnchor;
+      if (anchor !== 'middle') label.setAttribute('text-anchor', anchor === 'end' ? 'start' : 'end');
+    }
+    if (label.getComputedTextLength() > width) {
+      label.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+      label.setAttribute('textLength', width);
+    }
+  }
+  // The broken neon O falls out of a different word in each translation.
+  // Share the 385 units of lettering proportionally and move the socket,
+  // bulb and its local animation together, leaving a 32-unit gap.
+  const sign = document.querySelector('.repair svg');
+  const [before, after] = sign?.querySelectorAll('text') || [];
+  if (before && after) {
+    const [left, right] = locale === 'ar' ? [after, before] : [before, after];
+    before.removeAttribute('textLength');
+    const a = left.getComputedTextLength(), b = right.getComputedTextLength();
+    if (a + b) {
+      const cut = Math.max(36, Math.min(358, 385 * a / (a + b)));
+      for (const [part, x, width] of [[left, 19, cut], [right, 51 + cut, 385 - cut]]) {
+        part.setAttribute('x', x + width / 2);
+        part.setAttribute('text-anchor', 'middle');
+        part.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+        part.setAttribute('textLength', width);
+      }
+      const bulb = document.createElementNS(sign.namespaceURI, 'g');
+      bulb.setAttribute('transform', 'translate(' + (cut - 337) + ')');
+      bulb.append(...sign.querySelectorAll('path, ellipse'));
+      sign.append(bulb);
+    }
+  }
   const metadata = source => answers?.get(source)?.() ?? t(source);
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
     try {

@@ -52,7 +52,7 @@ export function applyGuideMessage(entry, lookup) {
   if (!tokens.length) {
     if (parent.tagName === 'OPTION' && !parent.hasAttribute('value')) parent.value = parent.text;
     nodes[0].data = leading + output + trailing;
-    if (parent.matches('#promptChoice option:not([value=manual]), #variant option') && key !== 'Search Settings') {
+    if (parent.matches('#promptChoice option:not([value=manual]), #variant option')) {
       parent.dataset.systemLabel = key;
       parent.dataset.localLabel = output;
       // The platform's native picker only accepts text. Isolate the two
@@ -70,7 +70,13 @@ export function applyGuideMessage(entry, lookup) {
   for (const part of parts) {
     if (typeof part === 'string') fragment.append(part);
     else {
-      if (part.label != null) part.node.textContent = part.label;
+      if (part.label != null) {
+        // Keep the original control identity even if the translation reorders it.
+        const name = part.node.textContent;
+        if ((name === 'Settings' || name === 'Downloads') && parent.closest('main')?.querySelector('#promptChoice'))
+          part.node.dataset.androidLabel = name;
+        part.node.textContent = part.label;
+      }
       fragment.append(part.node);
     }
   }
@@ -88,11 +94,39 @@ export function applyGuideMessage(entry, lookup) {
   parent.insertBefore(fragment, next);
 }
 
+// Samsung's My Files and Settings can use different names from stock
+// Android. Reuse the labels in the two actual sets of instructions, even
+// when the player changes phones after the first translation.
+function androidLabels(main) {
+  const device = main.querySelector('#device');
+  const option = main.querySelector('#promptChoice option[value=settings]');
+  if (!device || !option) return;
+  const label = (area, name) => main.querySelector(area + ' [data-android-label="' + name + '"]')?.textContent;
+  const stock = { Settings: label('[data-mode=settings]', 'Settings'), Downloads: label('#fileRoute', 'Downloads') };
+  const galaxy = { Settings: label('#blockedStep', 'Settings'), Downloads: label('#blockedStep', 'Downloads') };
+  const tile = main.querySelector('#myFiles .tile');
+  if (tile && galaxy.Downloads) tile.textContent = galaxy.Downloads;
+  return () => {
+    const names = device.value === 'samsung' ? galaxy : stock;
+    for (const control of main.querySelectorAll('[data-android-label]')) {
+      if (control.closest('#blockedStep, #fireFiles')) continue;
+      const name = names[control.dataset.androidLabel];
+      if (name && control.textContent !== name) control.textContent = name;
+    }
+    if (names.Settings && option.dataset.localLabel !== names.Settings) {
+      option.dataset.localLabel = names.Settings;
+      option.textContent = names.Settings + ' · \u2066Settings\u2069';
+    }
+  };
+}
+
 // A closed native select truncates long bilingual labels. Let its selected
 // value wrap in the same layout as a guide step, with the real select on
 // top for touch, keyboard, assistive technology and the native menu.
 function androidChoices(main) {
   const update = [];
+  const labels = androidLabels(main);
+  if (labels) { labels(); update.push(labels); }
   for (const select of main.querySelectorAll('#promptChoice, #variant')) {
     const wrapper = document.createElement('div'), caption = document.createElement('div');
     wrapper.className = 'guide-choice';
@@ -103,8 +137,8 @@ function androidChoices(main) {
     let previous;
     const sync = () => {
       const option = select.selectedOptions[0];
-      if (option === previous) return;
-      previous = option;
+      if (option?.text === previous) return;
+      previous = option?.text;
       const { systemLabel, localLabel } = option?.dataset || {};
       caption.replaceChildren(localLabel || option?.text || '');
       if (systemLabel) caption.append(englishLine(systemLabel));

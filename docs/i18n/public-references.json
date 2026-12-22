@@ -5612,6 +5612,9 @@
   "Select {b1}Install{end1} in the address bar. If it’s missing, choose {b2}⋮ → Cast, save, and share → Install page as app…{end2}.": [
     "download/steam/index.html"
   ],
+  "Select {b1}Install{end1}.": [
+    "download/windows/index.html"
+  ],
   "Sell before the drop": [
     "tracks/crypto-cove/index.html",
     "tracks/pit-wall.txt"

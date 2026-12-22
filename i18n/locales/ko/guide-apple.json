@@ -26,7 +26,7 @@
   "Chrome": "Chrome",
   "Open the game in {browser1}.": "{browser1}에서 게임을 여세요.",
   "Choose {b1}File → Add to Dock{end1}, then click {b2}Add{end2}. Open the game from your Dock.": "{b1}파일 → Dock에 추가{end1}를 선택한 후 {b2}추가{end2}를 클릭하세요. Dock에서 게임을 여세요.",
-  "Choose {b1}More (⋮) → Cast, save, and share → Install page as app…{end1} then click {b2}Install{end2} to open the game.": "{b1}더보기(⋮) → 전송, 저장, 공유 → 페이지를 앱으로 설치…{end1}를 선택한 뒤 {b2}설치{end2}를 클릭해 게임을 여세요.",
+  "Choose {b1}More (⋮) → Cast, save, and share → Install page as app…{end1} then click {b2}Install{end2} to open the game.": "{b1}더보기(⋮) → 캐스팅, 저장, 공유 → 페이지를 앱으로 설치…{end1}를 선택한 뒤 {b2}설치{end2}를 클릭해 게임을 여세요.",
   "Each app saves separately. To continue a cup, reopen the app or browser where you started it.": "앱마다 진행 상황을 따로 저장합니다. 컵을 이어서 플레이하려면 시작할 때 사용한 앱이나 브라우저를 다시 여세요.",
   "Tap {b1}Share{end1}, then {b2}View More{end2} if needed.": "{b1}공유{end1}를 누르고 필요한 경우 {b2}더 보기{end2}를 누르세요.",
   "Open the page menu, tap {b1}Share{end1}, and scroll down.": "페이지 메뉴를 열고 {b1}공유{end1}를 누른 뒤 아래로 스크롤하세요.",

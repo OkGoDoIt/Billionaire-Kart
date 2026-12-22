@@ -1,9 +1,9 @@
 {
-  "Already have TestFlight? Skip to step 2. Otherwise, open Apple’s {b1}TestFlight{end1} in the Mac App Store. Click {b2}Get{end2}, then {b3}Install{end3}.": "Уже маєте TestFlight? Перейдіть до кроку 2. Інакше відкрийте {b1}TestFlight{end1} від Apple у Mac App Store. Натисніть «{b2}Отримати{end2}», тоді «{b3}Установити{end3}».",
+  "Already have TestFlight? Skip to step 2. Otherwise, open Apple’s {b1}TestFlight{end1} in the Mac App Store. Click {b2}Get{end2}, then {b3}Install{end3}.": "Уже маєте TestFlight? Перейдіть до кроку 2. Інакше відкрийте {b1}TestFlight{end1} від Apple у Mac App Store. Натисніть «{b2}Отримати{end2}», тоді «{b3}Інсталювати{end3}».",
   "Already playing the native Mac app?": "Уже граєте в застосунку для Mac?",
   "Billionaire Kart for Mac": "Billionaire Kart для Mac",
   "Choose {b1}Billionaire Kart → Check for Updates…{end1} from the menu bar. Finish your race before restarting.": "У смузі меню виберіть «{b1}Billionaire Kart → Перевірити наявність оновлень…{end1}». Закінчіть перегони до перезапуску.",
-  "Click {b1}Get{end1}, then {b2}Install{end2}. Confirm the download in the App Store if asked. Click {b3}Open{end3} to race.": "Натисніть «{b1}Отримати{end1}», тоді «{b2}Установити{end2}». За потреби підтвердьте завантаження в App Store. Натисніть «{b3}Відкрити{end3}», щоб почати перегони.",
+  "Click {b1}Get{end1}, then {b2}Install{end2}. Confirm the download in the App Store if asked. Click {b3}Open{end3} to race.": "Натисніть «{b1}Отримати{end1}», тоді «{b2}Інсталювати{end2}». За потреби підтвердьте завантаження в App Store. Натисніть «{b3}Відкрити{end3}», щоб почати перегони.",
   "Close installation instructions": "Закрити інструкції зі встановлення",
   "Download DMG": "Завантажити DMG",
   "Download for Mac": "Завантажити для Mac",
@@ -14,9 +14,9 @@
   "If macOS asks whether to open an app downloaded from the internet, check the name and download site above, then click {b1}Open{end1}.": "Якщо macOS запитає, чи відкрити застосунок з інтернету, звірте назву й сайт завантаження із зазначеними вище, тоді натисніть «{b1}Відкрити{end1}».",
   "If macOS can’t verify the developer, reports damage or malware, or the file or publisher looks wrong, leave the app closed and {a1}contact support{end1}.": "Якщо macOS не може перевірити розробника, повідомляє про пошкодження чи шкідливе ПЗ або файл чи видавець викликають сумніви, не відкривайте застосунок і {a1}зверніться до підтримки{end1}.",
   "If your organization restricts installs, ask your administrator. Keep your security settings on. {a1}See Apple’s guide to alerts{end1}.": "Якщо ваша організація обмежує встановлення, зверніться до адміністратора. Лишіть захист увімкненим. {a1}Довідка Apple про попередження{end1}.",
-  "In TestFlight, select {b1}Billionaire Kart{end1}. Click {b2}Accept{end2} if shown, then {b3}Install{end3}. Returning testers can click {b4}Update{end4}. Click {b5}Open{end5} to race.": "У TestFlight виберіть {b1}Billionaire Kart{end1}. Натисніть «{b2}Прийняти{end2}», якщо є така кнопка, тоді «{b3}Установити{end3}». Якщо ви вже тестуєте гру, натисніть «{b4}Оновити{end4}». Для перегонів натисніть «{b5}Відкрити{end5}».",
+  "In TestFlight, select {b1}Billionaire Kart{end1}. Click {b2}Accept{end2} if shown, then {b3}Install{end3}. Returning testers can click {b4}Update{end4}. Click {b5}Open{end5} to race.": "У TestFlight виберіть {b1}Billionaire Kart{end1}. Натисніть «{b2}Прийняти{end2}», якщо є така кнопка, тоді «{b3}Інсталювати{end3}». Якщо ви вже тестуєте гру, натисніть «{b4}Оновити{end4}». Для перегонів натисніть «{b5}Відкрити{end5}».",
   "In the game tab, follow the steps for your browser.": "На вкладці гри дотримуйтеся вказівок для свого браузера.",
-  "In {b1}Finder → Downloads{end1}, double-click {filename}. Drag {b2}Billionaire Kart Direct{end2} onto {b3}Applications{end3}.": "У «{b1}Finder → Викачані{end1}» двічі клацніть {filename}. Перетягніть {b2}Billionaire Kart Direct{end2} у «{b3}Програми{end3}».",
+  "In {b1}Finder → Downloads{end1}, double-click {filename}. Drag {b2}Billionaire Kart Direct{end2} onto {b3}Applications{end3}.": "У «{b1}Finder → Викачане{end1}» двічі клацніть {filename}. Перетягніть {b2}Billionaire Kart Direct{end2} у «{b3}Програми{end3}».",
   "Install on macOS {version} or later": "Установити на macOS {version} чи новішу",
   "Install on your Mac": "Установити на Mac",
   "Join TestFlight": "Долучитися до тестування в TestFlight",
@@ -43,5 +43,5 @@
   "Will my progress carry over?": "Чи перенесеться мій прогрес?",
   "You can keep both apps. The direct download saves progress separately. Open {b1}Billionaire Kart{end1} to return to your original game.": "Можна залишити обидва застосунки. Версія із сайту зберігає прогрес окремо. Щоб повернутися до попередньої гри, відкрийте {b1}Billionaire Kart{end1}.",
   "{b1}Chrome{end1}{br2}Open {b3}More (⋮) → Cast, save, and share → Install page as app…{end3}, then click {b4}Install{end4}.": "{b1}Chrome{end1}{br2}Відкрийте «{b3}Більше (⋮) → Транслювати, зберегти й поділитися → Установити сторінку як додаток…{end3}», тоді натисніть «{b4}Установити{end4}».",
-  "{b1}Safari · macOS 14 or later{end1}{br2}Choose {b3}File → Add to Dock{end3}, then click {b4}Add{end4}. Open the game from your Dock. {a5}See Apple’s screenshots{end5}.": "{b1}Safari · macOS 14 чи новіша{end1}{br2}Виберіть «{b3}Файл → Додати на панель Dock{end3}», тоді натисніть «{b4}Додати{end4}». Відкрийте гру з панелі Dock. {a5}Перегляньте знімки екрана від Apple{end5}."
+  "{b1}Safari · macOS 14 or later{end1}{br2}Choose {b3}File → Add to Dock{end3}, then click {b4}Add{end4}. Open the game from your Dock. {a5}See Apple’s screenshots{end5}.": "{b1}Safari · macOS 14 чи новіша{end1}{br2}Виберіть «{b3}Файл → Додати в Dock{end3}», тоді натисніть «{b4}Додати{end4}». Відкрийте гру з панелі Dock. {a5}Перегляньте знімки екрана від Apple{end5}."
 }

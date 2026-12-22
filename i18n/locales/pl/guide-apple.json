@@ -8,13 +8,13 @@
   "Open the invitation on this device. Tap {b1}View in TestFlight{end1}, then {b2}Open{end2} if asked.": "Otwórz zaproszenie na tym urządzeniu. Stuknij {b1}Wyświetl w TestFlight{end1}, a jeśli pojawi się pytanie, stuknij {b2}Otwórz{end2}.",
   "Join Billionaire Kart": "Dołącz do testów Billionaire Kart",
   "View in TestFlight below the kart icon on iPad.": "„Wyświetl w TestFlight” pod ikoną gokarta na iPadzie.",
-  "Tap {b1}Accept{end1}, then {b2}Install{end2}. Returning tester? Tap {b3}Update{end3} if shown. Tap {b4}Open{end4} to play.": "Stuknij {b1}Akceptuj{end1}, a następnie {b2}Instaluj{end2}. Wracasz do testów? Jeśli widzisz przycisk {b3}Uaktualnij{end3}, stuknij go. Aby zagrać, stuknij {b4}Otwórz{end4}.",
+  "Tap {b1}Accept{end1}, then {b2}Install{end2}. Returning tester? Tap {b3}Update{end3} if shown. Tap {b4}Open{end4} to play.": "Stuknij {b1}Przyjmij{end1}, a następnie {b2}Zainstaluj{end2}. Wracasz do testów? Jeśli widzisz przycisk {b3}Uaktualnij{end3}, stuknij go. Aby zagrać, stuknij {b4}Otwórz{end4}.",
   "Device": "Urządzenie",
   "Open the game in {b1}Safari{end1}.": "Otwórz grę w {b1}Safari{end1}.",
   "Open the game": "Otwórz grę",
   "The game’s Home Screen instructions on iPad.": "Instrukcja dodawania gry do ekranu początkowego na iPadzie.",
-  "Choose {b1}Add to Home Screen{end1}.": "Wybierz {b1}Do ekranu początkowego{end1}.",
-  "Turn on {b1}Open as Web App{end1} if shown. Tap {b2}Add{end2}, then tap the kart icon on your Home Screen.": "Włącz {b1}Otwórz jako aplikację internetową{end1}, jeśli widzisz taką opcję. Stuknij {b2}Dodaj{end2}, a następnie ikonę gokarta na ekranie początkowym.",
+  "Choose {b1}Add to Home Screen{end1}.": "Wybierz {b1}Do ekranu głównego{end1}.",
+  "Turn on {b1}Open as Web App{end1} if shown. Tap {b2}Add{end2}, then tap the kart icon on your Home Screen.": "Włącz {b1}Otwórz jako aplikację www{end1}, jeśli widzisz taką opcję. Stuknij {b2}Dodaj{end2}, a następnie ikonę gokarta na ekranie początkowym.",
   "Coming soon to the {strong1}Mac App Store{end1}.": "Wkrótce w {strong1}Mac App Store{end1}.",
   "macOS 13 or later · Apple silicon and Intel": "macOS 13 lub nowszy · Układ Apple lub procesor Intel",
   "Download the game.": "Pobierz grę.",
@@ -26,7 +26,7 @@
   "Chrome": "Chrome",
   "Open the game in {browser1}.": "Otwórz grę w przeglądarce {browser1}.",
   "Choose {b1}File → Add to Dock{end1}, then click {b2}Add{end2}. Open the game from your Dock.": "Wybierz {b1}Plik → Dodaj do Docka{end1}, a następnie kliknij {b2}Dodaj{end2}. Otwórz grę z Docka.",
-  "Choose {b1}More (⋮) → Cast, save, and share → Install page as app…{end1} then click {b2}Install{end2} to open the game.": "Wybierz {b1}Więcej (⋮) → Przesyłaj, zapisz i udostępnij → Zainstaluj stronę jako aplikację…{end1}, a następnie kliknij {b2}Zainstaluj{end2}, aby otworzyć grę.",
+  "Choose {b1}More (⋮) → Cast, save, and share → Install page as app…{end1} then click {b2}Install{end2} to open the game.": "Wybierz {b1}Więcej (⋮) → Przesyłaj, zapisuj i udostępniaj → Zainstaluj stronę jako aplikację…{end1}, a następnie kliknij {b2}Zainstaluj{end2}, aby otworzyć grę.",
   "Each app saves separately. To continue a cup, reopen the app or browser where you started it.": "Każda aplikacja zapisuje postępy osobno. Aby kontynuować puchar, otwórz tę samą aplikację lub przeglądarkę co na początku rozgrywki.",
   "Tap {b1}Share{end1}, then {b2}View More{end2} if needed.": "Stuknij {b1}Udostępnij{end1}, a w razie potrzeby {b2}Pokaż więcej{end2}.",
   "Open the page menu, tap {b1}Share{end1}, and scroll down.": "Otwórz menu strony, stuknij {b1}Udostępnij{end1} i przewiń w dół.",
@@ -37,5 +37,5 @@
   "Open beta invitation": "Otwórz zaproszenie do testów beta",
   "Still in your browser?": "Nadal widzisz stronę w przeglądarce?",
   "On Apple’s page, click {b1}View in TestFlight{end1} under {b2}View Billionaire Kart Beta{end2}.": "Na stronie Apple pod nagłówkiem {b2}Wyświetl wersję beta Billionaire Kart{end2} kliknij {b1}Wyświetl w TestFlight{end1}.",
-  "In TestFlight, click {b1}Accept{end1} if asked. Click {b2}Install{end2} or {b3}Update{end3} next to {b4}Billionaire Kart{end4}, then {b5}Open{end5} to play.": "Jeśli TestFlight poprosi o zgodę, kliknij {b1}Akceptuj{end1}. Obok {b4}Billionaire Kart{end4} kliknij {b2}Instaluj{end2} lub {b3}Uaktualnij{end3}. Aby zagrać, kliknij {b5}Otwórz{end5}."
+  "In TestFlight, click {b1}Accept{end1} if asked. Click {b2}Install{end2} or {b3}Update{end3} next to {b4}Billionaire Kart{end4}, then {b5}Open{end5} to play.": "Jeśli TestFlight poprosi o zgodę, kliknij {b1}Przyjmij{end1}. Obok {b4}Billionaire Kart{end4} kliknij {b2}Zainstaluj{end2} lub {b3}Uaktualnij{end3}. Aby zagrać, kliknij {b5}Otwórz{end5}."
 }

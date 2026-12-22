@@ -47,7 +47,7 @@
   "Launch the game on your computer.": "컴퓨터에서 게임을 실행하세요.",
   "In Chrome, click {b1}More{end1} at the top right.": "Chrome 오른쪽 위의 {b1}더보기{end1}를 클릭하세요.",
   "Playing in Chrome? Start from the game tab.": "Chrome에서 플레이한다면 게임 탭에서 시작하세요.",
-  "Choose {b1}Cast, save, and share → Cast…{end1}": "{b1}전송, 저장, 공유 → 전송…{end1}을 선택하세요.",
+  "Choose {b1}Cast, save, and share → Cast…{end1}": "{b1}캐스팅, 저장, 공유 → 전송…{end1}을 선택하세요.",
   "Allow Chrome to find devices if asked.": "메시지가 표시되면 Chrome의 기기 검색을 허용하세요.",
   "Choose what to share.": "공유할 항목을 선택하세요.",
   "For an installed app on Mac or Windows, choose {b1}Sources → Cast screen{end1}. For a game in Chrome, use {b2}Cast tab{end2}.": "Mac이나 Windows에 설치한 앱은 {b1}소스 → 화면 전송{end1}을 선택하세요. Chrome에서 플레이한다면 {b2}탭 전송{end2}을 사용하세요.",

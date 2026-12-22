@@ -7,14 +7,14 @@
   "Close installation instructions": "إغلاق إرشادات التثبيت",
   "Download DMG": "تنزيل DMG",
   "Download for Mac": "تنزيل لأجهزة Mac",
-  "Download the disk image. If Safari asks to allow downloads from {b1}billionaire-kart.okgodoit.com{end1}, click {b2}Allow{end2}.": "نزّل صورة القرص. إذا طلب Safari السماح بالتنزيل من {b1}billionaire-kart.okgodoit.com{end1} فانقر على «{b2}سماح{end2}».",
+  "Download the disk image. If Safari asks to allow downloads from {b1}billionaire-kart.okgodoit.com{end1}, click {b2}Allow{end2}.": "نزّل صورة القرص. إذا طلب Safari السماح بالتنزيل من {b1}billionaire-kart.okgodoit.com{end1} فانقر على «{b2}السماح{end2}».",
   "Explore the tracks": "استكشف الحلبات",
   "Get TestFlight": "تنزيل TestFlight",
   "How do I update?": "كيف أحدّث اللعبة؟",
   "If macOS asks whether to open an app downloaded from the internet, check the name and download site above, then click {b1}Open{end1}.": "إذا سألك macOS إن كنت تريد فتح تطبيق مُنزّل من الإنترنت، فطابق الاسم وموقع التنزيل مع المذكورين أعلاه ثم انقر على «{b1}فتح{end1}».",
   "If macOS can’t verify the developer, reports damage or malware, or the file or publisher looks wrong, leave the app closed and {a1}contact support{end1}.": "إذا تعذّر على macOS التحقّق من المطوّر أو أبلغ عن تلف أو برامج ضارّة أو بدا الملف أو الناشر مريبًا، فلا تفتح التطبيق و{a1}تواصل مع الدعم{end1}.",
   "If your organization restricts installs, ask your administrator. Keep your security settings on. {a1}See Apple’s guide to alerts{end1}.": "إذا كانت مؤسّستك تقيّد التثبيت فاسأل المسؤول. أبقِ إعدادات الأمان مفعّلة. {a1}راجع دليل Apple للتنبيهات{end1}.",
-  "In TestFlight, select {b1}Billionaire Kart{end1}. Click {b2}Accept{end2} if shown, then {b3}Install{end3}. Returning testers can click {b4}Update{end4}. Click {b5}Open{end5} to race.": "في TestFlight اختر {b1}Billionaire Kart{end1}. انقر على «{b2}قبول{end2}» إن ظهر ثم «{b3}تثبيت{end3}». إذا سبق أن اختبرت اللعبة فيمكنك النقر على «{b4}تحديث{end4}». انقر على «{b5}فتح{end5}» للتسابق.",
+  "In TestFlight, select {b1}Billionaire Kart{end1}. Click {b2}Accept{end2} if shown, then {b3}Install{end3}. Returning testers can click {b4}Update{end4}. Click {b5}Open{end5} to race.": "في TestFlight اختر {b1}Billionaire Kart{end1}. انقر على «{b2}موافقة{end2}» إن ظهر ثم «{b3}تثبيت{end3}». إذا سبق أن اختبرت اللعبة فيمكنك النقر على «{b4}تحديث{end4}». انقر على «{b5}فتح{end5}» للتسابق.",
   "In the game tab, follow the steps for your browser.": "في علامة تبويب اللعبة اتبع الخطوات الخاصّة بمتصفّحك.",
   "In {b1}Finder → Downloads{end1}, double-click {filename}. Drag {b2}Billionaire Kart Direct{end2} onto {b3}Applications{end3}.": "في «{b1}Finder ← التنزيلات{end1}» انقر مرّتين على {filename}. اسحب {b2}Billionaire Kart Direct{end2} إلى «{b3}التطبيقات{end3}».",
   "Install on macOS {version} or later": "تثبيت على macOS {version} أو أحدث",
@@ -43,5 +43,5 @@
   "Will my progress carry over?": "هل سينتقل تقدّمي؟",
   "You can keep both apps. The direct download saves progress separately. Open {b1}Billionaire Kart{end1} to return to your original game.": "يمكنك الاحتفاظ بالتطبيقين. يحفظ التنزيل المباشر تقدّمك على حدة. افتح {b1}Billionaire Kart{end1} للعودة إلى لعبتك الأصلية.",
   "{b1}Chrome{end1}{br2}Open {b3}More (⋮) → Cast, save, and share → Install page as app…{end3}, then click {b4}Install{end4}.": "{b1}Chrome{end1}{br2}افتح «{b3}المزيد (⋮) ← البث والحفظ والمشاركة ← تثبيت الصفحة كتطبيق…{end3}» ثم انقر على «{b4}تثبيت{end4}».",
-  "{b1}Safari · macOS 14 or later{end1}{br2}Choose {b3}File → Add to Dock{end3}, then click {b4}Add{end4}. Open the game from your Dock. {a5}See Apple’s screenshots{end5}.": "{b1}Safari · ‏macOS 14 أو أحدث{end1}{br2}اختر «{b3}ملف ← إضافة إلى شريط الأيقونات{end3}» ثم انقر على «{b4}إضافة{end4}». افتح اللعبة من شريط الأيقونات. {a5}اطّلع على لقطات الشاشة من Apple{end5}."
+  "{b1}Safari · macOS 14 or later{end1}{br2}Choose {b3}File → Add to Dock{end3}, then click {b4}Add{end4}. Open the game from your Dock. {a5}See Apple’s screenshots{end5}.": "{b1}Safari · ‏macOS 14 أو أحدث{end1}{br2}اختر «{b3}ملف ← الإضافة إلى شريط الأيقونات{end3}» ثم انقر على «{b4}إضافة{end4}». افتح اللعبة من شريط الأيقونات. {a5}اطّلع على لقطات الشاشة من Apple{end5}."
 }

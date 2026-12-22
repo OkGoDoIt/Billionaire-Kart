@@ -8,13 +8,13 @@
   "Open the invitation on this device. Tap {b1}View in TestFlight{end1}, then {b2}Open{end2} if asked.": "เปิดคำเชิญบนอุปกรณ์นี้ แตะ {b1}ดูใน TestFlight{end1} แล้วแตะ {b2}เปิด{end2} หากระบบถาม",
   "Join Billionaire Kart": "เข้าร่วม Billionaire Kart",
   "View in TestFlight below the kart icon on iPad.": "ปุ่มดูใน TestFlight ใต้ไอคอนรถคาร์ตบน iPad",
-  "Tap {b1}Accept{end1}, then {b2}Install{end2}. Returning tester? Tap {b3}Update{end3} if shown. Tap {b4}Open{end4} to play.": "แตะ {b1}ยอมรับ{end1} แล้วแตะ {b2}ติดตั้ง{end2} เคยร่วมทดสอบแล้วใช่ไหม แตะ {b3}อัปเดต{end3} หากมี แล้วแตะ {b4}เปิด{end4} เพื่อเล่น",
+  "Tap {b1}Accept{end1}, then {b2}Install{end2}. Returning tester? Tap {b3}Update{end3} if shown. Tap {b4}Open{end4} to play.": "แตะ {b1}ตอบรับ{end1} แล้วแตะ {b2}ติดตั้ง{end2} เคยร่วมทดสอบแล้วใช่ไหม แตะ {b3}อัปเดต{end3} หากมี แล้วแตะ {b4}เปิด{end4} เพื่อเล่น",
   "Device": "อุปกรณ์",
   "Open the game in {b1}Safari{end1}.": "เปิดเกมใน {b1}Safari{end1}",
   "Open the game": "เปิดเกม",
   "The game’s Home Screen instructions on iPad.": "วิธีเพิ่มเกมไปยังหน้าจอโฮมบน iPad",
   "Choose {b1}Add to Home Screen{end1}.": "เลือก {b1}เพิ่มไปยังหน้าจอโฮม{end1}",
-  "Turn on {b1}Open as Web App{end1} if shown. Tap {b2}Add{end2}, then tap the kart icon on your Home Screen.": "เปิด {b1}เปิดเป็นเว็บแอป{end1} หากมี แตะ {b2}เพิ่ม{end2} แล้วแตะไอคอนรถคาร์ตบนหน้าจอโฮม",
+  "Turn on {b1}Open as Web App{end1} if shown. Tap {b2}Add{end2}, then tap the kart icon on your Home Screen.": "เปิด {b1}เปิดเป็นแอปหน้าเว็บ{end1} หากมี แตะ {b2}เพิ่ม{end2} แล้วแตะไอคอนรถคาร์ตบนหน้าจอโฮม",
   "Coming soon to the {strong1}Mac App Store{end1}.": "เร็ว ๆ นี้บน {strong1}Mac App Store{end1}",
   "macOS 13 or later · Apple silicon and Intel": "macOS 13 ขึ้นไป · Apple Silicon และ Intel",
   "Download the game.": "ดาวน์โหลดเกม",
@@ -37,5 +37,5 @@
   "Open beta invitation": "เปิดคำเชิญทดสอบเบต้า",
   "Still in your browser?": "ยังอยู่ในเบราว์เซอร์ใช่ไหม",
   "On Apple’s page, click {b1}View in TestFlight{end1} under {b2}View Billionaire Kart Beta{end2}.": "ในหน้าของ Apple ให้คลิก {b1}ดูใน TestFlight{end1} ใต้ {b2}ดู Billionaire Kart รุ่นเบต้า{end2}",
-  "In TestFlight, click {b1}Accept{end1} if asked. Click {b2}Install{end2} or {b3}Update{end3} next to {b4}Billionaire Kart{end4}, then {b5}Open{end5} to play.": "ใน TestFlight คลิก {b1}ยอมรับ{end1} หากระบบถาม คลิก {b2}ติดตั้ง{end2} หรือ {b3}อัปเดต{end3} ข้าง {b4}Billionaire Kart{end4} แล้วคลิก {b5}เปิด{end5} เพื่อเล่น"
+  "In TestFlight, click {b1}Accept{end1} if asked. Click {b2}Install{end2} or {b3}Update{end3} next to {b4}Billionaire Kart{end4}, then {b5}Open{end5} to play.": "ใน TestFlight คลิก {b1}ตอบรับ{end1} หากระบบถาม คลิก {b2}ติดตั้ง{end2} หรือ {b3}อัปเดต{end3} ข้าง {b4}Billionaire Kart{end4} แล้วคลิก {b5}เปิด{end5} เพื่อเล่น"
 }

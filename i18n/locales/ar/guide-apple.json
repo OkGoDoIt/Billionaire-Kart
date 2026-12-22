@@ -8,12 +8,12 @@
   "Open the invitation on this device. Tap {b1}View in TestFlight{end1}, then {b2}Open{end2} if asked.": "افتح الدعوة على هذا الجهاز. اضغط على {b1}عرض في TestFlight{end1}، ثم على {b2}فتح{end2} إذا طُلب منك ذلك.",
   "Join Billionaire Kart": "الانضمام إلى تجربة Billionaire Kart",
   "View in TestFlight below the kart icon on iPad.": "خيار «عرض في TestFlight» أسفل أيقونة سيارة السباق على iPad.",
-  "Tap {b1}Accept{end1}, then {b2}Install{end2}. Returning tester? Tap {b3}Update{end3} if shown. Tap {b4}Open{end4} to play.": "اضغط على {b1}قبول{end1}، ثم على {b2}تثبيت{end2}. إذا سبق لك اختبار اللعبة، فاضغط على {b3}تحديث{end3} إن ظهر. اضغط على {b4}فتح{end4} للعب.",
+  "Tap {b1}Accept{end1}, then {b2}Install{end2}. Returning tester? Tap {b3}Update{end3} if shown. Tap {b4}Open{end4} to play.": "اضغط على {b1}موافقة{end1}، ثم على {b2}تثبيت{end2}. إذا سبق لك اختبار اللعبة، فاضغط على {b3}تحديث{end3} إن ظهر. اضغط على {b4}فتح{end4} للعب.",
   "Device": "الجهاز",
   "Open the game in {b1}Safari{end1}.": "افتح اللعبة في {b1}سفاري{end1}.",
   "Open the game": "فتح اللعبة",
   "The game’s Home Screen instructions on iPad.": "تعليمات إضافة اللعبة إلى الشاشة الرئيسية على iPad.",
-  "Choose {b1}Add to Home Screen{end1}.": "اختر {b1}إضافة إلى الشاشة الرئيسية{end1}.",
+  "Choose {b1}Add to Home Screen{end1}.": "اختر {b1}إضافة إلى الصفحة الرئيسية{end1}.",
   "Turn on {b1}Open as Web App{end1} if shown. Tap {b2}Add{end2}, then tap the kart icon on your Home Screen.": "فعّل {b1}فتح كتطبيق ويب{end1} إن ظهر. اضغط على {b2}إضافة{end2}، ثم على أيقونة سيارة السباق في الشاشة الرئيسية.",
   "Coming soon to the {strong1}Mac App Store{end1}.": "قريبًا على {strong1}Mac App Store{end1}.",
   "macOS 13 or later · Apple silicon and Intel": "‏macOS 13 أو أحدث · شرائح Apple ومعالجات Intel",
@@ -25,8 +25,8 @@
   "Safari · macOS 14 or later": "سفاري · macOS 14 أو أحدث",
   "Chrome": "Chrome",
   "Open the game in {browser1}.": "افتح اللعبة في {browser1}.",
-  "Choose {b1}File → Add to Dock{end1}, then click {b2}Add{end2}. Open the game from your Dock.": "اختر {b1}ملف ← إضافة إلى شريط الأيقونات{end1}، ثم انقر على {b2}إضافة{end2}. افتح اللعبة من شريط الأيقونات.",
-  "Choose {b1}More (⋮) → Cast, save, and share → Install page as app…{end1} then click {b2}Install{end2} to open the game.": "اختر {b1}المزيد (⋮) ← البث والحفظ والمشاركة ← تثبيت الصفحة كتطبيق…{end1}، ثم انقر على {b2}تثبيت{end2} لفتح اللعبة.",
+  "Choose {b1}File → Add to Dock{end1}, then click {b2}Add{end2}. Open the game from your Dock.": "اختر {b1}ملف ← الإضافة إلى شريط الأيقونات{end1}، ثم انقر على {b2}إضافة{end2}. افتح اللعبة من شريط الأيقونات.",
+  "Choose {b1}More (⋮) → Cast, save, and share → Install page as app…{end1} then click {b2}Install{end2} to open the game.": "اختر {b1}المزيد (⋮) ← البثّ والحفظ والمشاركة ← تثبيت الصفحة كتطبيق…{end1}، ثم انقر على {b2}تثبيت{end2} لفتح اللعبة.",
   "Each app saves separately. To continue a cup, reopen the app or browser where you started it.": "يحفظ كل تطبيق تقدّمك على حدة. لمواصلة بطولة الكأس، افتح التطبيق أو المتصفح الذي بدأت فيه البطولة.",
   "Tap {b1}Share{end1}, then {b2}View More{end2} if needed.": "اضغط على {b1}مشاركة{end1}، ثم على {b2}عرض المزيد{end2} عند الحاجة.",
   "Open the page menu, tap {b1}Share{end1}, and scroll down.": "افتح قائمة الصفحة واضغط على {b1}مشاركة{end1}، ثم مرّر لأسفل.",
@@ -37,5 +37,5 @@
   "Open beta invitation": "فتح دعوة الإصدار التجريبي",
   "Still in your browser?": "هل ما زلت في المتصفح؟",
   "On Apple’s page, click {b1}View in TestFlight{end1} under {b2}View Billionaire Kart Beta{end2}.": "في صفحة Apple، انقر على {b1}عرض في TestFlight{end1} أسفل {b2}عرض الإصدار التجريبي من Billionaire Kart{end2}.",
-  "In TestFlight, click {b1}Accept{end1} if asked. Click {b2}Install{end2} or {b3}Update{end3} next to {b4}Billionaire Kart{end4}, then {b5}Open{end5} to play.": "في TestFlight، انقر على {b1}قبول{end1} إذا طُلب منك ذلك. انقر على {b2}تثبيت{end2} أو {b3}تحديث{end3} بجوار {b4}Billionaire Kart{end4}، ثم على {b5}فتح{end5} للعب."
+  "In TestFlight, click {b1}Accept{end1} if asked. Click {b2}Install{end2} or {b3}Update{end3} next to {b4}Billionaire Kart{end4}, then {b5}Open{end5} to play.": "في TestFlight، انقر على {b1}موافقة{end1} إذا طُلب منك ذلك. انقر على {b2}تثبيت{end2} أو {b3}تحديث{end3} بجوار {b4}Billionaire Kart{end4}، ثم على {b5}فتح{end5} للعب."
 }

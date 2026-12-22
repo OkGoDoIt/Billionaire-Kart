@@ -150,7 +150,7 @@ export function tvGuide(M, params) {
     const choices = h('div', { class: 'tv-choices' },
       away() ? choice('tv', 'Keep playing on TV', 'Return to the game.', done, 'go', true)
         : choice('mirror', 'Keep mirroring', 'Play on both screens with your usual controls.', here, 'c1', !handset && !pad),
-      away() ? choice(device === 'iPad' ? 'tablet' : 'phone', P.has('display.automatic') ? 'Mirror' : 'Play here', 'Play on both screens with your usual controls.', here, 'c1') : drive,
+      away() ? choice(device === 'iPad' ? 'tablet' : 'phone', P.has('display.automatic') ? 'Mirror' : 'Play here', 'Bring the game back. AirPlay may still mirror your screen.', here, 'c1') : drive,
       !away() && handset && pad ? choice('pad', 'Use gamepad', 'Drive with your connected gamepad.', () => use(true), 'c3') : friends);
     return [h('div', { class:'tv-ready' }, h('div', { class:'tv-preview' }, art,
       h('h2', {}, away() ? 'Playing on TV' : 'TV connected'), tip), choices),

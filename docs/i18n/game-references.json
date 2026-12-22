@@ -4301,6 +4301,9 @@
   "Minus": [
     "src/core/input.js"
   ],
+  "Mirror": [
+    "src/ui/play-on-tv.js"
+  ],
   "Mirror your {device}": [
     "src/ui/play-on-tv.js"
   ],
@@ -6674,6 +6677,9 @@
   ],
   "The game didn't load.": [
     "index.html"
+  ],
+  "The game moves to the TV automatically. Your {device} becomes the controller.": [
+    "src/ui/play-on-tv.js"
   ],
   "The lab lost my lap.": [
     "src/content/finish-lines.js"

@@ -83,6 +83,6 @@
   "{straighten} to boost": "{straighten} para ganar impulso",
   "{trick} at takeoff to trick": "{trick} al despegar para hacer una acrobacia",
   "{turn} to see more of the road": "{turn} para ver más pista",
-  "{winner} beat you by {gap}": "{winner} te superó por {gap}",
-  "{winner} beat {loser} by {gap}": "{winner} superó a {loser} por {gap}"
+  "{winner} beat you by {gap}": "Quedaste a {gap} de {winner}",
+  "{winner} beat {loser} by {gap}": "{winner}, {gap} por delante de {loser}"
 }

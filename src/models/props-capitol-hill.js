@@ -558,7 +558,7 @@ export function motorcade() {
     b.add('chrome', cyl(0.025, 0.025, 0.7, 5), { p: [s * 0.95, 1.85, L / 2 - 0.35] });
   }
   // tiny fender flags (plain stripes)
-  for (const s of [1, -1]) b.add(s > 0 ? 'flagR' : 'flagB', new THREE.BoxGeometry(0.5, 0.32, 0.01), { p: [s * 0.95 + s * 0.26, 2.05, L / 2 - 0.35], r: [0, Math.PI / 2, 0] });
+  for (const s of [1, -1]) b.add(s > 0 ? 'flagR' : 'flagB', new THREE.BoxGeometry(0.5, 0.32, 0.01), { p: [s * 0.95, 2.04, L / 2 - 0.59], r: [0, Math.PI / 2, 0] });
   b.add('dark', box(1.7, 0.16, 0.34, 0.06, 1), { p: [0, 2.48, 0.4] });
   grp.add(b.build({ body: paint(0x0d0e12, { rough: 0.22, clear: 1 }), glass: plastic(0x1b2533, 0.1, 0.5), chrome: MAT.chrome, head: glow(0xfff4d0, 2), tail: glow(0xff2a2a, 1.6), tyre: MAT.rubber,
     flagR: plastic(0xb3122a, 0.7), flagB: plastic(0x1f3f8a, 0.7), dark: MAT.dark }));

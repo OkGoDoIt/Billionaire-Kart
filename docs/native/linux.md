@@ -18,7 +18,7 @@ ARM64 uses `billionaire-kart-linux-arm64.deb` and `billionaire-kart-linux-arm64.
 
 ## Snap Store
 
-The [strict Snap](snap.md) packages a separate, fixed copy of the game on amd64 and arm64. The **snap** choice in the Apps workflow builds, reviews, and runs both architectures. Snapd owns the desktop launcher and all updates for this package.
+The [strict Snap](snap.md) packages a separate, fixed copy of the game on amd64 and arm64. After a successful main deployment, the Snap Store workflow builds, checks, and uploads both architectures for review. The publisher controls releases. The **snap** choice in Apps runs only the builds and tests. Snapd owns the desktop launcher and all updates for this package.
 
 ## How the .deb and folder start
 

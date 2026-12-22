@@ -871,6 +871,7 @@ function addStudioRooms(ctx) {
     studio.add('dark', box(0.16, 1.22, 1.88, 0.07, 1), { p: [x, 0.81, -0.23] });
     studio.add('stone', box(1.26, 0.06, 0.84, 0.026, 1), { p: [x, 1.57, 0.22], r: [0, 0.22, 0] });
     studio.add('dark', box(0.88, 0.65, 0.15, 0.07, 1), { p: [x, 1.04, 1.56] });
+    studio.add('dark', cyl(0.09, 0.18, 0.3, 8), { p: [x, 0.44, 1.22] });
     studio.add('dark', box(0.9, 0.18, 0.86, 0.06, 1), { p: [x, 0.63, 1.22] });
     studio.add('stone', box(2.1, 1.64, 0.12, 0.11, 1), { p: [x, 3.8, -3.43] });
     for (let strip = 0; strip < 3; strip++) {
@@ -882,7 +883,7 @@ function addStudioRooms(ctx) {
   const workshop = new ModelBuilder();
   workshop.add('dark', box(14.05, 0.34, 6.6, 0.12, 1), { p: [0, 0.17, -0.69] });
   workshop.add('metal', box(13.48, 0.30, 5.85, 0.12, 1), { p: [0, 5.27, -0.64] });
-  workshop.add('dark', box(12.88, 3.82, 0.32, 0.11, 1), { p: [0, 2.73, -3.34] });
+  workshop.add('dark', box(12.88, 4.9, 0.32, 0.11, 1), { p: [0, 2.73, -3.34] });
   workshop.add('light', box(12.9, 0.11, 0.20, 0.04, 1), { p: [0, 5.04, 2.02] });
   for (const side of [-1, 1]) {
     const x = side * 5.94;
@@ -1171,7 +1172,7 @@ function addRainbow(sc) {
     const points = [];
     for (let j = 0; j <= 24; j++) {
       const angle = Math.PI * j / 24;
-      points.push([15 * Math.cos(angle), 0.52 + 13.3 * Math.sin(angle), depth]);
+      points.push([15 * Math.cos(angle), 0.28 + 13.3 * Math.sin(angle), depth]);
     }
     stage.add(String(index), tube(points, 0.78, 24, 10));
   }

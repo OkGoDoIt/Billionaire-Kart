@@ -720,8 +720,8 @@ export function junkStand() {
   const b = new ModelBuilder();
   for (let r = 0; r < 4; r++) b.add(r % 2 ? 'a' : 'b', box(8, 0.6, 1.3, 0.05, 1), { p: [0, 0.4 + r * 0.6, -r * 1.2] });
   b.add('wall', box(8.2, 3.6, 0.3, 0.05, 1), { p: [0, 1.8, -4.4] });
-  b.add('roof', box(8.6, 0.25, 5.4, 0.05, 1), { p: [0, 4.1, -2.0], r: [0.12, 0, 0] });
-  for (let k = 0; k < 18; k++) b.add('fan', new THREE.BoxGeometry(0.4, 0.4, 0.4), { p: [-3.6 + (k % 6) * 1.4, 1.05 + Math.floor(k / 6) * 0.6, -Math.floor(k / 6) * 1.2] });
+  b.add('roof', box(8.6, 0.25, 5.4, 0.05, 1), { p: [0, 3.93, -2.0], r: [-0.12, 0, 0] });
+  for (let k = 0; k < 18; k++) b.add('fan', new THREE.BoxGeometry(0.4, 0.4, 0.4), { p: [-3.6 + (k % 6) * 1.4, 0.9 + Math.floor(k / 6) * 0.6, -Math.floor(k / 6) * 1.2] });
   return b.build({ a: plastic(0xd9dde6, 0.8), b: plastic(0xc6ccd8, 0.8), wall: plastic(0x3472ff, 0.6), roof: plastic(0xf4f4f0, 0.5), fan: glow(0xffd23c, 0.9) }, { cast: false });
 }
 

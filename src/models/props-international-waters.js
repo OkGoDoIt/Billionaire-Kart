@@ -163,9 +163,9 @@ export function mailboxWall() {
 export function flagShop() {
   const grp = new THREE.Group(), b = new ModelBuilder();
   b.add('pontoon', box(19, 1.1, 12, 0.25, 2), { p: [0, -0.4, 0] });
-  b.add('hut', box(7.5, 3.1, 5, 0.15, 2), { p: [-4.2, 2.05, -1.5] });
+  b.add('hut', box(7.5, 3.6, 5, 0.15, 2), { p: [-4.2, 1.87, -1.5] });
   b.add('roof', box(8.6, 0.3, 6.1, 0.1, 2), { p: [-4.2, 3.8, -1.5], r: [0.06, 0, 0.03] });
-  b.add('counter', box(6.4, 1.05, 1.1, 0.1, 2), { p: [1.8, 1.05, 2.2] });
+  b.add('counter', box(6.4, 1.5, 1.1, 0.1, 2), { p: [1.8, 0.82, 2.2] });
   b.add('awning', box(7.2, 0.16, 2.6, 0.05, 1), { p: [1.8, 2.45, 2.6], r: [0.35, 0, 0] });
   for (const sx of [1, -1]) b.add('post', cyl(0.09, 0.11, 4.6, 8), { p: [sx * 5.5, 2.3, 3.1] });
   grp.add(b.build({
@@ -178,7 +178,8 @@ export function flagShop() {
   cols.forEach((c, i) => {
     const x = -8 + i * 3.3, z = i % 2 ? 2.85 : 2.55, top = 9.6 + (i % 2) * 0.5;
     fb.add('pole', cyl(0.07, 0.09, top + 0.5, 6), { p: [x, (top + 0.5) / 2, z] });
-    fb.add('f' + i, box(2.3, 1.35, 0.06, 0.05, 1), { p: [x + 1.2, top - 0.5, z], r: [0, (i % 3 - 1) * 0.16, 0] });
+    const yaw = (i % 3 - 1) * 0.16;
+    fb.add('f' + i, box(2.3, 1.35, 0.06, 0.05, 1), { p: [x + 1.14 * Math.cos(yaw), top - 0.5, z - 1.14 * Math.sin(yaw)], r: [0, yaw, 0] });
   });
   const mats = { pole: MAT.steel };
   cols.forEach((c, i) => mats['f' + i] = paint(c, { rough: 0.7 }));
@@ -568,6 +569,7 @@ export function hopYacht({ L = 74, B = 12, D = 10.5, name = 'YACHT', boot = 0xc8
   if (mast && emblem !== 'shark') {
     const zc = (uppers[uppers.length - 1][0] + uppers[uppers.length - 1][1]) / 2;
     b.add('house', loft([{ z: -2.0, w: 0.7, h: 0.3, y: y + 0.2 }, { z: -0.8, w: 0.55, h: 2.4, y: y + 2.4 }, { z: 0.5, w: 0.35, h: 3.8, y: y + 3.8 }], 12, 3), { p: [0, 0, zc] });
+    b.add('house', box(4.2, 0.3, 0.8), { p: [0, y + 4.2, zc - 0.4] });
     b.add('house', sphere(0.95, 14, 10), { p: [1.9, y + 5.2, zc - 0.4] });
     b.add('house', sphere(0.8, 14, 10), { p: [-1.6, y + 5.0, zc - 0.4] });
   }
@@ -692,6 +694,7 @@ export function marinaYacht(b, { L = 92, B = 9.5, D = 7.6, x = 0, z = 0, yaw = 0
   if (tiers > 1) tier(s, { x: 0, z0: -L * 0.3, z1: L * 0.07, y0: D + 3.0, y1: D + 5.8, w: sw - 0.8, nose: 0.28 });
   if (tiers > 2) tier(s, { x: 0, z0: -L * 0.2, z1: L * 0.01, y0: D + 5.8, y1: D + 8.1, w: sw - 1.7, nose: 0.3, glassH: 0.6 });
   const mastY = D + (tiers > 2 ? 8.1 : 5.8);
+  s.add('house', box(3.4, 0.3, 0.6), { p: [0, mastY + 0.45, -L * 0.1] });
   s.add('house', sphere(1.0, 14, 10), { p: [1.4, mastY + 1.4, -L * 0.1] });
   s.add('house', sphere(0.8, 14, 10), { p: [-1.4, mastY + 1.3, -L * 0.1] });
   s.add('house', cyl(0.25, 0.4, 2.2, 8), { p: [0, mastY + 1.0, -L * 0.1] });
@@ -742,6 +745,7 @@ export function jetSki(color = 0xe2603d) {
   const b = new ModelBuilder();
   b.add('body', loft([{ z: -1.6, w: 0.55, h: 0.3, y: 0.35, n: 3 }, { z: -0.4, w: 0.62, h: 0.42, y: 0.4, n: 3 }, { z: 0.9, w: 0.5, h: 0.36, y: 0.45, n: 2.6 }, { z: 1.6, w: 0.1, h: 0.2, y: 0.6, n: 2.2 }], 12, 3));
   b.add('seat', box(0.5, 0.25, 1.1, 0.12, 2), { p: [0, 0.85, -0.6] });
+  b.add('dark', cyl(0.07, 0.1, 0.5, 8), { p: [0, 0.92, 0.45] });
   b.add('dark', box(0.9, 0.12, 0.12, 0.05, 1), { p: [0, 1.15, 0.45] });
   b.add('rider', capsule(0.26, 0.55, 4, 8), { p: [0, 1.4, -0.35], r: [0.35, 0, 0] });
   b.add('skin', sphere(0.2, 10, 8), { p: [0, 1.92, -0.15] });

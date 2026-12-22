@@ -50,18 +50,17 @@ const by = id => document.getElementById(id);
       example.showModal();
     });
     example.querySelector('button').onclick = () => example.close();
-    // Older browsers retarget clicks on the backdrop to the dialog itself.
-    if (!('closedBy' in example)) {
-      const outside = event => {
-        if (event.target !== example) return false;
-        const box = example.getBoundingClientRect();
-        return event.clientX < box.left || event.clientX >= box.right ||
-          event.clientY < box.top || event.clientY >= box.bottom;
-      };
-      let startedOutside = false;
-      example.onpointerdown = event => { startedOutside = outside(event); };
-      example.onclick = event => { if (startedOutside && outside(event)) example.close(); };
-    }
+    // Keep the backdrop through the click. With closedby="any", WebKit can dismiss
+    // on pointerup and send the same tap's click to a button underneath.
+    const outside = event => {
+      if (event.target !== example) return false;
+      const box = example.getBoundingClientRect();
+      return event.clientX < box.left || event.clientX >= box.right ||
+        event.clientY < box.top || event.clientY >= box.bottom;
+    };
+    let startedOutside = false;
+    example.onpointerdown = event => { startedOutside = outside(event); };
+    example.onclick = event => { if (startedOutside && outside(event)) example.close(); };
   }
   function hideInstaller() {
     const direct = buttons.find(b => b.dataset.open === 'direct');

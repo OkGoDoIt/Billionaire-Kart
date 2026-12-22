@@ -26,14 +26,12 @@ h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1; color: var(--gold); pa
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .actions .btn { flex-direction: row; white-space: nowrap; padding: 13px 14px 10px; min-height: 61px;
   font-size: clamp(20px, 1.55vw, 24px); cursor: pointer; }
-.actions:has(#linuxSetup:not([hidden])) #play { flex-basis: 100%; }
-.actions:has(#linuxSetup:not([hidden])) button { flex: 1 1 auto; }
 .actions button::after { content: ""; width: 9px; height: 9px; margin-left: 9px; border-right: 3px solid; border-bottom: 3px solid;
   transform: rotate(45deg) translateY(-3px); }
 .actions button[aria-expanded=true]::after { transform: rotate(225deg) translate(-1px,-2px); }
 .actions .btn[hidden], .guide:not([open]) { display: none; }
 #appNote:not(:empty) { margin-top: 14px; font-size: 17px; color: var(--mint); }
-.guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; max-width: 675px;
+.guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px;
   margin: 24px auto 0; scroll-margin: 16px; padding: 0 20px; line-height: 1.42; }
 summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; gap: 12px;
   min-height: 54px; text-wrap: balance; padding-top: 4px; font: 400 23px/1.15 var(--display); }
@@ -88,9 +86,6 @@ figcaption { margin-top: 5px; text-align: center; font-size: 14px; color: var(--
   .actions .btn { flex: 1 1 auto; font-size: clamp(14px, 4.25vw, 19px); padding-inline: 4px; min-height: 51px; }
   .actions button::after { width: 7px; height: 7px; margin-left: 6px; border-width: 2px; }
   .guide { padding: 0 14px; }
-}
-@media (max-width: 460px) {
-  .actions:has(#linuxSetup:not([hidden])) button { flex-basis: 100%; font-size: 18px; }
 }
 @media (max-width: 360px) {
   .actions .btn { flex-basis: 100%; }

@@ -252,7 +252,7 @@ export function trailer() {
   b.add('lit', box(0.08, 1.3, 0.75, 0.04, 1), { p: [1.2, 1.4, -1.2] });
   for (const sx of [-1, 1]) b.add('tyre', cyl(0.42, 0.42, 0.3, 12), { p: [sx * 1.15, 0.42, 0.2], r: [0, 0, Math.PI / 2] });
   b.add('dark', box(0.2, 0.2, 1.8, 0.05, 1), { p: [0, 0.5, 4.4] });
-  b.add('awn', box(0.9, 0.06, 3.6, 0.02, 1), { p: [1.75, 2.45, -0.6], r: [0, 0, -0.2] });
+  b.add('awn', box(0.9, 0.06, 3.6, 0.02, 1), { p: [1.46, 2.45, -0.6], r: [0, 0, -0.2] });
   return b.build({ shell: plastic(0xdfe4ec, 0.18, 0.95), glass: plastic(0x2a3440, 0.2, 0.3), lit: glow(0xffc070, 1.4), tyre: MAT.rubber, dark: MAT.dark, awn: tintable(0xff8a3c, 0.8) });
 }
 
@@ -350,7 +350,7 @@ export function lightTower({ h = 14 } = {}) {
   const b = new ModelBuilder();
   for (const [x, z] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) strut(b, 'mast', [x * 2.2, 0, z * 2.2], [x * 0.5, h, z * 0.5], 0.16);
   for (let k = 1; k < 5; k++) { const y = (k / 5) * h, w = 2.2 - (k / 5) * 1.7; b.add('mast', box(w, 0.12, w, 0.02, 1), { p: [0, y, 0] }); }
-  b.add('mast', box(2.4, 0.3, 0.8, 0.05, 1), { p: [0, h + 0.2, 0] });
+  b.add('mast', box(2.4, 0.5, 0.8, 0.05, 1), { p: [0, h + 0.21, 0] });
   for (let k = 0; k < 4; k++) b.add('lamp', box(0.5, 0.45, 0.3, 0.06, 1), { p: [(k - 1.5) * 0.58, h + 0.65, 0.15] });
   return b.build({ mast: plastic(0x6a6070, 0.6, 0.4), lamp: glow(0xfff0c8, 3.2) });
 }
@@ -724,7 +724,8 @@ export function canopyTent({ w = 11, d = 8, h = 3.6, color = 0xf2e6cc } = {}) {
   b.add('table', box(5.2, 0.12, 1.6, 0.04, 1), { p: [0, 0.95, 0] });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add('pole', cyl(0.05, 0.05, 0.9, 5), { p: [sx * 2.4, 0.45, sz * 0.65] });
   b.add('rug', box(w - 1, 0.04, d - 1, 0.02, 1), { p: [0, 0.02, 0] });
-  for (const sx of [-1.6, 0, 1.6]) b.add('lamp', sphere(0.22, 8, 6), { p: [sx, h - 0.3, 0] });
+  b.add('pole', new THREE.BoxGeometry(w, 0.1, 0.1), { p: [0, h + 0.05, 0] });
+  for (const sx of [-1.6, 0, 1.6]) b.add('lamp', sphere(0.22, 8, 6), { p: [sx, h - 0.13, 0] });
   const rm = new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide });
   return b.build({ pole: WOOD_DARK, roof: rm, table: WOOD_PALE, rug: plastic(0xb5452c, 0.95), lamp: glow(0xffc46a, 2.4) });
 }

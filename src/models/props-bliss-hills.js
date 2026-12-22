@@ -324,7 +324,7 @@ export function mine() {
   }
   b.add('shine', box(0.36, 0.36, 0.1, 0.04, 1), { p: [-0.32, y + 0.36, R * 0.82], r: [-0.4, -0.3, 0] });
   b.add('flagpole', cyl(0.05, 0.05, 2.4, 6), { p: [0.2, y + 1.6, -0.2] });
-  b.add('flag', prism(0.9, 0.7, 0.06), { p: [0.55, y + 2.4, -0.2], r: [0, 0, -Math.PI / 2] });
+  b.add('flag', prism(0.9, 0.7, 0.06), { p: [0.2, y + 2.35, -0.2], r: [0, 0, -Math.PI / 2] });
   return b.build({ mine: plastic(0x16171c, 0.45, 0.3), shine: plastic(0xffffff, 0.4), flagpole: MAT.dark, flag: plastic(0xe5352b, 0.4) });
 }
 

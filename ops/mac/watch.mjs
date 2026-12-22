@@ -89,7 +89,6 @@ async function tick() {
     git('fetch','-q','--no-tags','origin','refs/heads/main:refs/remotes/origin/main');
     git('merge-base','--is-ancestor',live.source,'refs/remotes/origin/main');
     git('merge-base','--is-ancestor',previous.source,live.source);
-    check(git('rev-parse',live.source+':privacy/index.html') === '3964482cc9d0539e4277b87937fd041a35fab3b9','Review the privacy policy change');
     const count = Number(git('rev-list','--count',live.source));
     check(count > 1000, 'Incomplete Git history');
     const floor = Math.max(candidate?.build ?? 0, previous.build);
@@ -112,6 +111,8 @@ async function tick() {
     heavy(process.execPath, join(desktop,'scripts/package.mjs'), 'mac','universal','--sign-only');
     delete env.GIT_DIR;
     delete env.BK_MAC_IDENTITY;
+    // The site owns the privacy page. The app builder excludes it from the game.
+    check(!existsSync(join(game,'privacy/index.html')), 'Unexpected website privacy page in the packaged game');
     const bundle = json(join(game,'bundle.json'));
     check(bundle.sha === target && packagedId(bundle) === live.game && liveGame().game === live.game,
       'Game does not match the live site');

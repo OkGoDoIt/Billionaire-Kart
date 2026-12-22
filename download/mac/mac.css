@@ -56,7 +56,7 @@ select { display: block; appearance: none; min-height: 44px; max-width: 100%; pa
 .disk .kart, .disk .folder { width: 17%; height: auto; position: absolute; top: 54%; transform: translate(-50%, -50%); }
 .disk .kart { left: 25%; border-radius: 22%; }
 .disk .folder { left: 75%; }
-#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; max-width: 675px; line-height: 1.42;
+#guide { background: var(--surface); border: 2px solid var(--rim); border-radius: 18px; line-height: 1.42;
   margin: 24px auto 0; padding: 6px 20px; scroll-margin: 16px; }
 .heading { display: flex; align-items: center; justify-content: space-between; }
 #close { flex: none; width: 44px; height: 44px; color: var(--mint); font: 600 28px var(--body); background: none; border: none; }

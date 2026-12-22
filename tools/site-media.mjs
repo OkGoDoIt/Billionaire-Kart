@@ -17,6 +17,8 @@
        the silent pre-race tours on the track guides
      node tools/site-media.mjs og
        the picture link previews show (1200 by 630)
+     node tools/site-media.mjs guide-cards
+       render a platform label on each guide’s link preview, leaving the homepage picture alone
      node tools/site-media.mjs bridge
        responsive encodings of the two approved bridge illustrations, for the website only
      node tools/site-media.mjs [name...]
@@ -168,20 +170,31 @@ async function karts(only, picker = false) {
    vivid blue sky and orange sparks. Wide diffuse white glow around and beneath the kart. No driver, title, or logo. Opaque full bleed. Pull back for circular masks. */
 
 /** The four racers under the same wordmark as the title screen. Keep the logo above their heads. */
-async function og() {
+async function og(guides) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
   await page.route('**/og.html', r => r.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/styles/main.css"><link rel="stylesheet" href="/styles/site.css"><style>
     body { width: 1200px; height: 630px; background: linear-gradient(transparent 68%, #0b1026 82%), #0b1026 url(/assets/bridge-wide.webp) center top / 100% auto no-repeat; text-align: center; }
     .logo { --ls: 14px; margin-top: 22px; }
     .band { position: absolute; inset: auto 0 51px; font: 48px/1 "Luckiest Guy"; color: #fff; text-shadow: 0 4px 3px #101433; } .band b { font-weight: normal; color: #ffd23c; }
+    .band.race { font-size: 62px; bottom: 46px; }
   </style><div class="logo"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></div>
   <div class="band">Eight egos. <b>One trophy.</b></div>` }));
   await page.goto(`http://127.0.0.1:${server.address().port}/og.html`);
   await page.evaluate(() => document.fonts.ready);
-  const big = join(dir, 'og.png'), out = join(OUT, 'og.jpg');
-  await page.screenshot({ path: big });
-  execFileSync('magick', [big, '-resize', '1200x630', '-quality', '88', '-interlace', 'JPEG', out]);
-  console.log('og:', out);
+  const big = join(dir, 'og.png');
+  for (const guide of guides) {
+    if (guide) await page.locator('.band').evaluate((band, { name, color }) => {
+      const label = document.createElement('b');
+      label.textContent = name.replace(' and ', ' & ');
+      if (color) label.style.color = color;
+      band.classList.add('race');
+      band.replaceChildren('Race on ', label);
+    }, guide);
+    const out = join(OUT, guide ? `og-${guide.id}.jpg` : 'og.jpg');
+    await page.screenshot({ path: big });
+    execFileSync('magick', [big, '-resize', '1200x630', '-quality', '88', '-interlace', 'JPEG', out]);
+    console.log('og:', out);
+  }
   await page.close();
 }
 
@@ -264,8 +277,11 @@ try {
     }
   } else if (args[0] === 'karts' || args[0] === 'picker') {
     await karts(args.slice(1), args[0] === 'picker');
+  } else if (args[0] === 'guide-cards') {
+    const { availableGuides } = await import('./home-downloads.mjs');
+    await og(availableGuides(ROOT));
   } else if (args[0] === 'og') {
-    await og();
+    await og([null]);
   } else {
     await mkdir(OUT, { recursive: true });
     const only = args.filter(a => SHOTS[a]);

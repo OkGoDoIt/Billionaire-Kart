@@ -68,6 +68,9 @@ fi
 # The publisher needs local Playwright Chromium and system fonts for the supported scripts.
 if [[ -f $WORK/tree/tools/i18n/publish.mjs ]]; then
   node "$WORK/tree/tools/i18n/publish.mjs" "$WORK/up/site"
+  if [[ -f $WORK/tree/tools/i18n/published-check.mjs ]]; then
+    ( cd "$WORK/tree" && node tools/i18n/published-check.mjs "$WORK/up/site" )
+  fi
 fi
 # The versions that store builds carry, under /v/: the ones on this commit's list and on main's, so that deploying an older
 # commit forgets none of them. With an empty list this does nothing.

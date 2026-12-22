@@ -162,6 +162,7 @@ jobs:
           # --stamp: the checked-out commit, with version.txt, and race.txt and bundle.json for the online server and the apps
           node tools/build-site.mjs _upload/site --stamp && [ "$(cat _upload/site/version.txt)" = "$SHA" ]
           node tools/i18n/publish.mjs _upload/site
+          node tools/i18n/published-check.mjs _upload/site
           # the versions that store builds carry, under /v/ (apps/store-versions.json); with an empty list this does nothing
           node tools/keep-versions.mjs _upload/site
           links=""; if [ -d _upload/site/v ]; then links="-H"; fi   # files they share with the site go up once

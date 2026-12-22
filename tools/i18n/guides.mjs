@@ -62,6 +62,9 @@ try {
           if (!fit) report('neon letters or bulb out of position');
           await click(button);
           if (published) {
+            const preview = await context.request.get(origin + '/t/'+id+'/?hl='+tag);
+            const html = await preview.text();
+            assert.ok(html.includes('<html lang="'+tag+'"') && html.includes('/t/'+id+'/?hl='+tag+'"'));
             await click(page.locator('.send'));
             const data = await page.evaluate(()=>window.shared);
             assert.ok(data.url.endsWith('/tracks/'+id+'/'+tag+'.html'));

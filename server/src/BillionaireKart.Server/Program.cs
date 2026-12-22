@@ -168,6 +168,13 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
             keptPath.Count(c => c == '/') == 2 && keptPath.EndsWith('/') && !files.GetFileInfo(ctx.Request.Path + "index.html").Exists)
         { ctx.Response.Redirect("/play" + ctx.Request.QueryString); return Task.CompletedTask; }
         if (ctx.Request.Path == "/play") ctx.Request.Path = "/index.html";
+        else if (ctx.Request.Path.StartsWithSegments("/t", out var trackLink) && trackLink.Value is { } trackPath &&
+            trackPath.Count(c => c == '/') == 2 && trackPath.EndsWith('/') && ctx.Request.Query.ContainsKey("hl"))
+        {
+            var tag = LinkLanguage.For(ctx.Request).Tag;
+            if (tag == ctx.Request.Query["hl"].ToString() && files.GetFileInfo(ctx.Request.Path + tag + ".html").Exists)
+                ctx.Request.Path = ctx.Request.Path + tag + ".html";
+        }
         else if (ctx.Request.Path == "/" && !gameLinks.Any(ctx.Request.Query.ContainsKey) && files.GetFileInfo("home.html").Exists) ctx.Request.Path = "/home.html";
         return next(ctx);
     });

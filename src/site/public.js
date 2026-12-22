@@ -20,7 +20,7 @@ if (preview) for (const link of document.links) {
   const url = new URL(link.href);
   if (url.origin !== location.origin || !/^\/(?:play|(?:quiz|tracks|support)\/(?:[a-z0-9-]+\/)?)?$/.test(url.pathname)) continue;
   url.searchParams.set('lang', preview);
-  link.href = url.href;
+  link.setAttribute('href', raw.split(/[?#]/, 1)[0] + url.search + url.hash);
 }
 
 // Only fetch a plain-text souvenir if requested. Preserve the destination for

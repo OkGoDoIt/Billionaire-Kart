@@ -6,7 +6,13 @@ import { readFile } from 'node:fs/promises';
 export async function serve(root) {
   const mime = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.css':'text/css', '.webp':'image/webp', '.woff2':'font/woff2', '.png':'image/png', '.mp3':'audio/mpeg', '.mp4':'video/mp4', '.svg':'image/svg+xml', '.jpg':'image/jpeg', '.txt':'text/plain', '.webmanifest':'application/manifest+json' };
   const server = createServer(async (req, res) => {
-    let path = new URL(req.url, 'http://localhost').pathname;
+    const url = new URL(req.url, 'http://localhost');
+    let path = url.pathname;
+    const preview = url.searchParams.get('hl');
+    if (/^\/t\/[a-z0-9-]+\/$/.test(path) && /^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(preview || '')) {
+      const result = await readFile(join(root,path,preview+'.html')).catch(()=>null);
+      if (result) { res.writeHead(200,{'Content-Type':'text/html'}); res.end(result); return; }
+    }
     if (path === '/') path = '/home.html';
     if (path.endsWith('/')) path += 'index.html';
     if (path === '/play') path = '/index.html';

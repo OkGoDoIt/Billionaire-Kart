@@ -11,14 +11,19 @@ export function prepareCopy() {
   if (document.documentElement.dataset.previews?.split(' ').includes(locale)) {
     for (const tag of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))
       tag.content = tag.content.replace(/\/poster\.jpg$/, '/poster.' + locale + '.jpg');
-    for (const tag of document.querySelectorAll('meta[property="og:url"]')) tag.content += locale + '.html';
-    for (const share of document.querySelectorAll('.track-share[data-url]')) share.dataset.url += locale + '.html';
+    // Keep /t/id/ intact for installed apps, including versions from before
+    // localization. Only the preview has a language, never the recipient.
+    for (const tag of document.querySelectorAll('meta[property="og:url"]'))
+      tag.content += new URL(tag.content).pathname.startsWith('/t/') ? '?hl=' + locale : locale + '.html';
+    for (const share of document.querySelectorAll('.track-share[data-url]')) share.dataset.url += '?hl=' + locale;
     for (const file of document.querySelectorAll('.pass a[download]')) file.href = 'poster.' + locale + '.jpg';
     for (const file of document.querySelectorAll('a[href$="pit-wall.txt"],a[href$="model-card.txt"]'))
       file.href = file.href.replace(/\.txt$/, '.' + locale + '.txt');
   }
   const media = document.documentElement.dataset;
   if (media.photos?.split(' ').includes(locale)) {
+    for (const img of document.querySelectorAll('img.vista[src^="/assets/tracks/og/"]'))
+      img.src = img.src.replace('/assets/tracks/og/', '/assets/tracks/og/' + locale + '/');
     for (const tag of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))
       tag.content = tag.content.replace('/assets/tracks/og/', '/assets/tracks/og/' + locale + '/');
   }

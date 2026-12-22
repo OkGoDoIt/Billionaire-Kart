@@ -595,6 +595,8 @@ try {
       const page = await ctx.newPage();
       await page.route(base + '/', r => r.fulfill({ contentType: 'text/html', body }));
       await page.goto(base + '/');
+      // Page load can precede language negotiation and the platform-specific buttons.
+      await page.locator('.hero details.downloads').waitFor({ state: 'detached' });
       const menu = page.locator('.hero button.downloads');
       if (body === all) {
         if (touch) await menu.tap(); else await menu.press('Enter');

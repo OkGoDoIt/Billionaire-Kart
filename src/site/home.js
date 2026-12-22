@@ -177,7 +177,7 @@ function heroFilm() {
     if (tried || !/^Apple/.test(navigator.vendor)) return;
     tried = true;
     const img = new Image(); img.alt = ''; img.className = 'moving';
-    img.onload = () => { if (!wanted || on()) return; moving = img; signs.after(img); say(); };
+    img.onload = () => { if (!wanted || on()) return; moving = img; ($('.bridge-signs', hero) || still).after(img); say(); };
     img.src = hero.dataset.small;
   }
   function rest() { moving?.remove(); if (moving) tried = false; moving = null; }

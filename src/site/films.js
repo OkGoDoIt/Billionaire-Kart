@@ -4,7 +4,7 @@ export function filmPath(lang, versions) {
   const folder = versions?.split(' ').find(v=>v.startsWith(lang+'-') && /^[0-9a-f]{16}$/.test(v.slice(lang.length+1)));
   if (!folder) return;
   const prefix = '/films/'+folder+'/';
-  return path=>path
+  return path=>path.replace(/^(?:\.\.\/)+(?=assets\/site\/(?:hero|phone)\.)/, '/')
     .replace(/(?:^|\/)assets\/site\/((?:hero(?:-small|\.av1)?|items|phone|split|track-[a-z0-9-]+)\.(?:webp|mp4))$/, prefix+'$1')
     .replace(/\/tracks\/([a-z0-9-]+)\/flyby\.mp4$/, prefix+'flyby-$1.mp4');
 }

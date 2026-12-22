@@ -1,6 +1,6 @@
 // Make localized share previews, printable pages, and Save picture downloads
 // from the final site. Run after the web build, never for native bundles.
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, writeFile, stat, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { takeSlot } from '../slot.mjs';
@@ -159,6 +159,14 @@ try {
       } catch(error) { throw Error(tag+' /'+path+': '+error.message,{cause:error}); }
     }
     console.log(tag,files.size,'static pages, 31 posters, home card, 2 souvenirs');
+  }
+  // Platform guides have their own dynamic content and no static share pages.
+  if (films) for (const name of await readdir(join(root,'download'))) {
+    const file='download/'+name+'/index.html';
+    if (!await allFiles([file])) continue;
+    const source=await read(file);
+    if (!source.includes('<html lang="en">')) throw Error('Check media stamp in '+file);
+    await write(file,source.replace('<html lang="en">','<html lang="en" data-films="'+films+'">'));
   }
   // Expose only finished targets. Leave the original source and the
   // owner-controlled privacy policy out of this pass.

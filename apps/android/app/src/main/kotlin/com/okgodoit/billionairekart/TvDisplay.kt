@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
@@ -69,6 +70,7 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
 
     private val main = Handler(Looper.getMainLooper())
     private val displays = activity.getSystemService(DisplayManager::class.java)
+    private val power = activity.getSystemService(PowerManager::class.java)
     private val prefs by lazy { activity.getSharedPreferences("tv", Context.MODE_PRIVATE) }
     private var window: TvWindow? = null
     private var controller: Controller? = null
@@ -89,6 +91,7 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
         override fun report(data: JSONObject) = host.event("display.changed", data)
         override fun pauseRace() = host.pauseRace()
         override fun now() = SystemClock.elapsedRealtime()
+        override fun locked() = power?.isInteractive == false
         override fun log(message: String) { Log.i(TAG, message) }
     }
 
@@ -114,8 +117,8 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
 
     private val listener = object : DisplayManager.DisplayListener {
         // A TV that went and came back in one go can keep its id, and then nothing about it looks new.
-        override fun onDisplayAdded(id: Int) { if (away && switch.screen?.id == id) switch.windowGone("connected anew"); scan() }
-        override fun onDisplayRemoved(id: Int) { if (away && switch.screen?.id == id) switch.windowGone("the screen is gone"); scan() }
+        override fun onDisplayAdded(id: Int) { if (away && switch.screen?.id == id) switch.windowGone("connected anew", tvGone = true); scan() }
+        override fun onDisplayRemoved(id: Int) { if (away && switch.screen?.id == id) switch.windowGone("the screen is gone", tvGone = true); scan() }
         override fun onDisplayChanged(id: Int) = scan()
     }
 
@@ -259,7 +262,7 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
 
         // Android closes this window by itself when the screen goes, and before Android 12 also when its size changes,
         // with onDisplayRemoved, or with only cancel. The game has to be out of it before it closes.
-        override fun onDisplayRemoved() { gone("the screen is gone"); super.onDisplayRemoved() }
+        override fun onDisplayRemoved() { gone("the screen is gone", tvGone = true); super.onDisplayRemoved() }
         override fun cancel() { gone("cancelled"); super.cancel() }
         override fun dismiss() { gone("dismissed"); super.dismiss() }
         // the one thing Android 17 promises when it closes the window for reasons of its own
@@ -282,11 +285,11 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
             })
         }
 
-        private fun gone(why: String) {
+        private fun gone(why: String, tvGone: Boolean = false) {
             if (this@TvDisplay.window !== this) return
-            if (Looper.myLooper() != Looper.getMainLooper()) { main.post { gone(why) }; return }
+            if (Looper.myLooper() != Looper.getMainLooper()) { main.post { gone(why, tvGone) }; return }
             // the switch brings the game home, which closes this window; it is still up until then
-            switch.windowGone(why)
+            switch.windowGone(why, tvGone || displays?.getDisplay(display.displayId) == null)
             if (this@TvDisplay.window === this) this@TvDisplay.window = null
         }
 
@@ -462,7 +465,7 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
                     switch.controllerReady()
                 }
                 "failed" -> switch.controllerFailed("the page could not show it")
-                "mirror" -> if (away) switch.use(false)
+                "mirror" -> if (away) switch.use(false, here = true)
                 else -> if (away) TvControls.input(m)?.let { host.event("display.input", it) }
             }
         }

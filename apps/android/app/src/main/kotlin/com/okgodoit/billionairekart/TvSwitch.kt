@@ -1,5 +1,6 @@
 package com.okgodoit.billionairekart
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /*
@@ -83,6 +84,15 @@ data class SecondScreen(
         else -> Verdict.NO
     }
 
+    /** `link` of `display.changed`; null when Android will not say. */
+    val link: String? get() = when (kind) {
+        Kind.CABLE -> "cable"
+        Kind.WIRELESS -> "miracast"
+        Kind.CAST -> "cast"
+        Kind.BUILT_IN, Kind.SIMULATED, Kind.APP -> "other"
+        Kind.UNKNOWN -> null
+    }
+
     /** `external` of `display.changed`. */
     fun toJson(): JSONObject = JSONObject().put("w", maxOf(w, h)).put("h", minOf(w, h)).put("hz", Math.round(hz))
 
@@ -141,6 +151,9 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         /** A race in progress waits for Resume, with its sound. */
         fun pauseRace()
         fun now(): Long
+        /** The phone is locked, or about to be: that turns a TV off, too, and can end a connection through the air. */
+        fun locked(): Boolean
+        /** For this device only: it names the TV. */
         fun log(message: String)
     }
 
@@ -186,6 +199,15 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
     private var again: (() -> Unit)? = null
     private var sent: String? = null
 
+    // What the page hears of an attempt, for the numbers and the problem reports. Nothing here decides anything.
+    /** Who began the last attempt, and when. */
+    private var by = "auto"
+    private var startedAt = 0L
+    /** The steps since the last one that went wrong, as the codes of `display.changed`: never a screen's name. */
+    private val trail = ArrayDeque<Pair<Long, String>>()
+    /** What the trail said last of the TV: it is there. */
+    private var there = false
+
     /** Every screen there is now. [own]: the screen the game's own window is on; anything but the phone's own (0) means
         that the app runs on the TV already (a desktop mode), and then it is a game in a window like any other. */
     fun screens(all: List<SecondScreen>, own: Int) {
@@ -196,30 +218,44 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         }
         val before = screen
         if (all.none { it.id == asleep }) asleep = null
-        if (next == before) return
+        if (next == before) { if (next != null) found(); return }
         screen = next
+        var why: String? = null
+        var failed = false
         if (before != null && next?.id != before.id) {
             fx.log("tv: ${before.name} is gone")
+            // with the app itself on the TV now, nothing went away
+            if (own == 0) { gone(); why = cause(tvGone = true, listed = all.any { it.id == before.id }) }
             asleep = if (stay && all.any { it.id == before.id }) before.id else null
             stay = false
             gaveUp = 0
             pageEnds = 0
-            if (away) { lost(); comeHome(pause = true) } else if (moving) stop()
-        } else if (next != null && away) fx.resized(next)
+            if (away) { lost(); comeHome(pause = true) } else {
+                // a page that asked waits on while there is another TV to go to
+                failed = moving && why == "lost" && !(asked && next != null)
+                why = if (failed) "gone" else null
+                if (moving) stop()
+            }
+        } else if (next != null && before != null) {
+            if (next.w != before.w || next.h != before.h) step("resized")
+            if (away) fx.resized(next)
+        }
         if (next != null && next.id != before?.id) {
             // a loose cable stays one while it goes on and off; after a quiet minute it is a new try
             if (fx.now() - lostAt > CALM_MS) losses = 0
             stay = losses >= LOSSES || next.id == asleep
             asleep = null
+            found()
             fx.log("tv: ${next.name} (${next.kind}, ${next.w}x${next.h} at ${next.hz} Hz), ${next.verdict(debug)}")
         }
-        report()
+        report(failed, why = why)
         automatic()
     }
 
     /** `app.state`: the page can take input. Null: another page is on its way. */
     fun page(name: String?) {
         val first = page == null
+        if (name == null && !first) step("page_ended")
         page = name
         if (name == null) {
             sent = null
@@ -233,25 +269,29 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
     fun front(on: Boolean) {
         if (on == front) return
         front = on
+        step(if (on) "front" else "behind")
         if (on) automatic()
         else if (moving && !asked) stop()
     }
 
     /** The app left the screen: the TV shows the phone again, and gets the game back when the player returns. */
     fun background() {
+        val was = away
+        if (front) step("behind")
         front = false
-        if (away) comeHome(pause = false) else if (moving) stop()
-        report()
+        if (was) comeHome(pause = false) else if (moving) stop()
+        report(why = if (was) "background" else null)
     }
 
-    /** `display.use`. */
-    fun use(external: Boolean) {
+    /** `display.use`. [here]: not from the page, but the player's Play here on the phone. */
+    fun use(external: Boolean, here: Boolean = false) {
         if (external) {
+            step("asked")
             if (away || moving) { asked = true; return }
             stay = false
             gaveUp = 0
             losses = 0
-            if (screen == null || page == null) return report(failed = true)
+            if (screen == null || page == null) { attempt("player"); return report(failed = true, why = "not_ready") }
             memory.asks -= screen!!.name
             begin(byHand = true)
         } else {
@@ -259,7 +299,7 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
             if (screen != null) stay = true
             if (was) rejected()
             if (was) comeHome(pause = true) else if (moving) stop()
-            report()
+            report(why = if (!was) null else if (here) "play_here" else "game")
         }
     }
 
@@ -297,36 +337,46 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         movedByItself = !byHand
         tries = 0
         state = State.CONTROLLER
+        attempt(if (byHand) "player" else "auto")
+        if (!byHand) step("auto")
         fx.log("tv: getting ready (${if (byHand) "asked for" else "by itself"})")
-        deadline = fx.after(if (byHand) ASKED_MS else READY_MS) { fail("not ready in time") }
+        deadline = fx.after(if (byHand) ASKED_MS else READY_MS) {
+            step("timeout")
+            fail("not ready in time", if (state == State.CONTROLLER) "controller" else if (again != null) "no_window" else "no_scene")
+        }
         fx.prepare()
     }
 
     fun controllerReady() {
         if (state != State.CONTROLLER) return
         state = State.WINDOW
+        step("ready")
+        step("opening")
         open()
     }
 
     private fun open() {
         again = null
-        val s = screen ?: return fail("no screen")
+        val s = screen ?: return fail("no screen", "gone")
         if (fx.open(s)) return
-        if (++tries >= TRIES) return fail("Android refused the window $tries times")
+        step("refused")
+        if (++tries >= TRIES) return fail("Android refused the window $tries times", "no_window")
         again = fx.after(TRY_MS) { if (state == State.WINDOW) open() }
     }
 
     fun windowUp() {
         if (state != State.WINDOW) return
-        val s = screen ?: return fail("no screen")
-        if (!fx.move(s)) return fail("the game could not move")
+        val s = screen ?: return fail("no screen", "gone")
+        step("open")
+        if (!fx.move(s)) return fail("the game could not move", "no_move")
+        step("moved")
         deadline?.invoke()
         state = State.THERE
         movedAt = fx.now()
         memory.used = s.name
         controlled = false
         fx.log("tv: the game is on ${s.name}")
-        report()
+        report(arrived = true)
         awaitControls()
     }
 
@@ -334,7 +384,10 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         says nothing either, which takes a slow phone many seconds. */
     private fun awaitControls() {
         deadline?.invoke()
-        deadline = if (controlled) null else fx.after(CONTROLS_MS) { deadline = null; if (away && !controlled) controllerFailed("no controls from the page") }
+        deadline = if (controlled) null else fx.after(CONTROLS_MS) {
+            deadline = null
+            if (away && !controlled) { step("timeout"); controllerFailed("no controls from the page") }
+        }
     }
 
     /** The page said what the controller shows. */
@@ -342,45 +395,52 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
 
     fun controllerFailed(why: String) {
         if (state == State.HERE) return
-        if (!away) return fail(why)
+        step("controller")
+        if (!away) return fail(why, "controller")
         fx.log("tv: controller: $why")
         stay = true
         comeHome(pause = true)
-        report(failed = true)
+        report(failed = true, why = "controller")
     }
 
-    /** The system took the TV's window away, or the window died, and the screen may still be there. */
-    fun windowGone(why: String) {
+    /** The system took the TV's window away, or the window died, and the screen may still be there. [tvGone]: it is not, or
+        it went and has come back since. */
+    fun windowGone(why: String, tvGone: Boolean = false) {
         if (away) {
             fx.log("tv: the window is gone ($why)")
+            val cause = cause(tvGone, listed = !tvGone)
+            if (tvGone) gone() else if (cause == null) step("refused")
             lost()
             comeHome(pause = true)
-            report()
+            report(why = cause)
             automatic(RETURN_MS)
         } else if (state == State.WINDOW) {
             // while it was still coming up: one more of the tries
-            if (++tries >= TRIES) fail("the window closed ($why)")
+            if (tvGone) gone() else step("refused")
+            if (++tries >= TRIES) fail("the window closed ($why)", if (tvGone) "gone" else "no_window")
             else { again?.invoke(); again = fx.after(TRY_MS) { if (state == State.WINDOW) open() } }
         }
     }
 
     /** The page's process ended, and the controller's with it. A second time with the same TV, the game stays here. */
     fun pageEnded() {
+        step("page_ended")
         page = null
         sent = null
         if (state == State.HERE) return
         if (++pageEnds >= PAGE_ENDS) stay = true
-        if (away) comeHome(pause = false) else stop()
-        report()
+        val was = away
+        if (was) comeHome(pause = false) else stop()
+        report(why = if (was) "page_ended" else null)
     }
 
-    private fun fail(why: String) {
-        fx.log("tv: staying on the phone: $why")
-        val tell = asked
+    /** The page hears of a move nobody asked for, too: that one is for the numbers, and it shows nothing for it. */
+    private fun fail(message: String, why: String) {
+        fx.log("tv: staying on the phone: $message")
         gaveUp++
-        if (tell) stay = true
+        if (asked) stay = true
         stop()
-        report(failed = tell)
+        report(failed = true, why = why)
     }
 
     /** Still on the phone: forget the move. */
@@ -394,6 +454,7 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         clear()
         state = State.HERE
         fx.home()
+        step("home")
         fx.log("tv: the game is back on the phone")
         if (pause && page == "race") fx.pauseRace()
     }
@@ -404,15 +465,47 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         asked = false
     }
 
-    fun data(): JSONObject = JSONObject().put("external", screen?.toJson() ?: JSONObject.NULL).put("using", if (away) "external" else "device")
+    // ---- what the page hears of it ----
 
-    /** `display.changed`, when it says something new. A page that has just said hello gets it whatever was said before. */
-    fun report(failed: Boolean = false, hello: Boolean = false) {
+    private fun attempt(who: String) {
+        by = who
+        startedAt = fx.now()
+    }
+
+    /** The same thing again is one step. */
+    private fun step(code: String) {
+        if (trail.lastOrNull()?.second == code) return
+        trail.addLast(fx.now() to code)
+        if (trail.size > STEPS) trail.removeFirst()
+    }
+
+    /** The TV's window and the list of screens both see a TV go and come, in either order: one step. */
+    private fun found() { if (!there) step("found"); there = true }
+    private fun gone() { if (there) step("gone"); there = false }
+
+    /** How long ago each was, the oldest first. Told once. */
+    private fun steps() = JSONArray(trail.map { (at, code) -> JSONArray(listOf(fx.now() - at, code)) }).also { trail.clear() }
+
+    /** Why the game is home when the TV or its window went by itself. A TV that is off because the phone is locked was not
+        lost, nor was one whose window closed before Android said that the player has left. Null: the TV is there, the player
+        is, too, and the system does not say why it closed the window. [listed]: Android still has the screen. */
+    private fun cause(tvGone: Boolean, listed: Boolean): String? =
+        if (fx.locked() || listed && !front) "background" else if (tvGone) "lost" else null
+
+    fun data(): JSONObject = JSONObject().put("external", screen?.toJson() ?: JSONObject.NULL).put("using", if (away) "external" else "device").put("link", screen?.link)
+
+    /** `display.changed`, when it says something new. A page that has just said hello gets it whatever was said before.
+        [why]: the attempt failed, or the game is back. [arrived]: it has just come to the TV. */
+    fun report(failed: Boolean = false, hello: Boolean = false, why: String? = null, arrived: Boolean = false) {
         val data = data()
         val text = data.toString()
         if (!failed && !hello && text == sent) return
         sent = text
-        if (failed) data.put("failed", true) // this attempt only
+        // all of this belongs to one message: never again with a later one, or to the next page
+        if (failed) data.put("failed", true)
+        if (why != null) data.put("why", why)
+        if (failed || arrived) data.put("by", by).put("ms", fx.now() - startedAt)
+        if (failed || why == "lost") data.put("steps", steps())
         fx.report(data)
     }
 
@@ -431,6 +524,7 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         const val LOSSES = 6
         const val GIVE_UPS = 3
         const val PAGE_ENDS = 2
+        const val STEPS = 20
     }
 }
 

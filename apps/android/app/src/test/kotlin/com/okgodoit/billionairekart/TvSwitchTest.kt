@@ -31,6 +31,8 @@ class TvSwitchTest {
         override var used: String? = null
         override var asks = emptySet<String>()
         override var quick: String? = null
+        var locked = false
+        private val names = mutableSetOf<String>()
         val switch = TvSwitch(this, this, debug)
 
         override fun after(ms: Long, fn: () -> Unit): () -> Unit {
@@ -42,9 +44,10 @@ class TvSwitchTest {
         override fun move(screen: SecondScreen): Boolean { if (moves) onTv = true; did += "move"; return moves }
         override fun home() { onTv = false; did += "home" }
         override fun resized(screen: SecondScreen) { did += "resized" }
-        override fun report(data: JSONObject) { reports += data }
+        override fun report(data: JSONObject) { check(data); reports += data }
         override fun pauseRace() { did += "pause" }
         override fun now() = clock
+        override fun locked() = locked
         override fun log(message: String) {}
 
         fun pass(ms: Long) {
@@ -57,13 +60,47 @@ class TvSwitchTest {
             }
             clock = end
         }
-        fun screens(vararg s: SecondScreen, own: Int = 0) = switch.screens(s.toList(), own)
+        fun screens(vararg s: SecondScreen, own: Int = 0) { names += s.map { it.name }; switch.screens(s.toList(), own) }
         fun ready(page: String = "main") { switch.page(page); switch.front(true) }
         /** The controller and the window answer as they should. */
         fun arrive() { pass(TvSwitch.SETTLE_MS); switch.controllerReady(); switch.windowUp(); switch.controls() }
         val using get() = reports.last().getString("using")
         val failed get() = reports.last().optBoolean("failed")
         val external get() = reports.lastOrNull()?.optJSONObject("external")
+        val why get() = reports.last().opt("why")
+        val by get() = reports.last().opt("by")
+        val ms get() = (reports.last().opt("ms") as? Number)?.toLong()
+        /** The trail of the last message, and how long ago each step was. */
+        val steps get() = trail(reports.last())?.map { it.second }
+        val ago get() = trail(reports.last())?.map { it.first }
+        val failures get() = reports.filter { it.optBoolean("failed") }
+
+        /** Every message of every test: only what the page and the server know, each part only where it belongs, and never what the TV is called. */
+        private fun check(data: JSONObject) {
+            for (name in names) assertFalse("$name in $data", name in data.toString())
+            assertTrue("$data", setOf("external", "using", "link", "failed", "why", "by", "ms", "steps").containsAll(data.keys().asSequence().toSet()))
+            val failed = data.has("failed"); val away = data.getString("using") == "external"
+            if (data.has("link")) { assertFalse("$data", data.isNull("external")); assertTrue("$data", data.getString("link") in LINKS) }
+            if (data.has("why")) { assertFalse("$data", away); assertTrue("$data", data.getString("why") in if (failed) FAILED else BACK) }
+            if (failed) assertTrue("$data", data.has("why") && data.has("by") && !away)
+            assertEquals("$data", data.has("by"), data.has("ms"))
+            if (data.has("by")) { assertTrue("$data", failed || away); assertTrue("$data", data.getString("by") in setOf("auto", "player") && data.getLong("ms") >= 0) }
+            assertEquals("$data", failed || data.opt("why") == "lost", data.has("steps"))
+            val steps = trail(data) ?: return
+            assertTrue("$data", steps.size in 1..20 && steps.all { it.second in STEPS })
+            val ago = steps.map { it.first }
+            assertTrue("the oldest first: $data", ago.last() >= 0 && ago == ago.sortedDescending())
+        }
+    }
+
+    private companion object {
+        fun trail(data: JSONObject): List<Pair<Long, String>>? = data.optJSONArray("steps")?.let { all ->
+            (0 until all.length()).map { i -> all.getJSONArray(i).let { assertEquals(2, it.length()); it.getLong(0) to it.getString(1) } }
+        }
+        val LINKS = setOf("cable", "miracast", "cast", "other") // and airplay, which is Apple's
+        val FAILED = setOf("no_scene", "no_window", "no_move", "controller", "gone", "not_ready")
+        val BACK = setOf("play_here", "game", "lost", "controller", "background", "page_ended")
+        val STEPS = setOf("found", "gone", "resized", "asked", "auto", "ready", "opening", "open", "moved", "home", "front", "behind", "timeout", "refused", "controller", "page_ended")
     }
 
     // ---- which screen is a TV ----
@@ -223,7 +260,7 @@ class TvSwitchTest {
     @Test fun androidRefusesForGood() {
         val p = Phone(); p.refuses = 1000; p.ready("race"); p.screens(cable)
         repeat(20) { p.pass(TvSwitch.SETTLE_MS); p.switch.controllerReady(); p.pass(60000); p.switch.front(false); p.switch.front(true) }
-        assertFalse(p.onTv); assertFalse("a move nobody asked for fails quietly", p.reports.any { it.optBoolean("failed") })
+        assertFalse(p.onTv); assertTrue("the page can tell a move nobody asked for", p.failures.isNotEmpty() && p.failures.all { it.getString("by") == "auto" })
         assertFalse("and never touches the race", "pause" in p.did)
         assertTrue("it gives up", p.did.count { it == "prepare" } <= TvSwitch.GIVE_UPS)
         p.switch.use(true); p.switch.controllerReady(); p.pass(TvSwitch.ASKED_MS)
@@ -323,6 +360,117 @@ class TvSwitchTest {
     @Test fun thePlayerCancelsAMove() {
         val p = Phone(); p.ready(); p.screens(cable.copy(kind = Kind.CAST)); p.switch.use(true); p.switch.controllerReady(); p.switch.use(false)
         p.switch.windowUp(); p.pass(60000); assertFalse(p.onTv); assertFalse(p.failed)
+    }
+
+    // ---- what the page hears, for the numbers and the problem reports ----
+
+    @Test fun howATvIsConnected() {
+        val links = Kind.entries.associateWith { cable.copy(kind = it).link }
+        assertEquals("cable", links[Kind.CABLE]); assertEquals("miracast", links[Kind.WIRELESS]); assertEquals("cast", links[Kind.CAST]); assertEquals("other", links[Kind.SIMULATED])
+        assertNull("not known: left out", links[Kind.UNKNOWN])
+        for ((kind, link) in links) if (kind != Kind.BUILT_IN && kind != Kind.APP) {
+            val p = Phone(debug = true); p.ready(); p.screens(cable.copy(kind = kind))
+            assertEquals("$kind", link, p.reports.last().opt("link"))
+            p.switch.use(true); p.arrive(); assertEquals("and on the TV", link, p.reports.last().opt("link"))
+            p.screens(); assertFalse(p.reports.last().has("link"))
+        }
+    }
+
+    @Test fun whoMovedTheGameAndHowLongItTook() {
+        val p = Phone(); p.ready("race"); p.screens(cable); assertNull(p.by)
+        p.pass(TvSwitch.SETTLE_MS); p.pass(900); p.switch.controllerReady(); p.pass(300); p.switch.windowUp()
+        assertEquals("auto", p.by); assertEquals(1200L, p.ms); assertNull(p.why); assertFalse(p.failed)
+        p.switch.report(hello = true); assertNull("the next page hears where the game is, and no more", p.by); assertNull(p.ms)
+        p.switch.controls(); p.pass(60000); p.switch.use(false); p.pass(5000); p.switch.use(true); p.pass(700); p.switch.controllerReady(); p.switch.windowUp()
+        assertEquals("player", p.by); assertEquals(700L, p.ms)
+        val q = Phone(); q.ready(); q.screens(cable); q.pass(TvSwitch.SETTLE_MS + 400); q.switch.use(true); q.pass(100); q.switch.controllerReady(); q.switch.windowUp()
+        assertEquals("asked for on the way: it had begun by itself", "auto", q.by); assertEquals(500L, q.ms)
+    }
+
+    @Test fun whyTheGameDidNotMove() {
+        fun move(byHand: Boolean) = Phone().also { if (byHand) { it.ready(); it.screens(cable.copy(kind = Kind.CAST)); it.switch.use(true) } else { it.ready(); it.screens(cable); it.pass(TvSwitch.SETTLE_MS) } }
+        for ((byHand, by) in listOf(false to "auto", true to "player")) {
+            fun failed(what: String, why: String, ms: Long, last: String, go: (Phone) -> Unit) {
+                val p = move(byHand); go(p)
+                assertEquals("$what: once", 1, p.failures.size); val f = p.failures.single()
+                assertEquals(what, why, f.getString("why")); assertEquals(what, by, f.getString("by")); assertEquals(what, ms, f.getLong("ms"))
+                assertEquals(what, last, trail(f)!!.last().second)
+                p.switch.report(hello = true); assertFalse("$what: not for the next page", p.failed || p.reports.last().has("why") || p.reports.last().has("steps"))
+            }
+            val limit = if (byHand) TvSwitch.ASKED_MS else TvSwitch.READY_MS
+            failed("the controller page never came", "controller", limit, "timeout") { it.pass(60000) }
+            failed("the controller broke", "controller", 200, "controller") { it.pass(200); it.switch.controllerFailed("crash") }
+            failed("the window never showed", "no_scene", limit, "timeout") { it.switch.controllerReady(); it.pass(60000) }
+            failed("Android refused it", "no_window", (TvSwitch.TRIES - 1) * TvSwitch.TRY_MS, "refused") { it.refuses = 1000; it.switch.controllerReady(); it.pass(60000) }
+            failed("Android closed it each time", "no_window", (TvSwitch.TRIES - 1) * TvSwitch.TRY_MS, "refused") {
+                it.switch.controllerReady(); repeat(TvSwitch.TRIES) { _ -> it.switch.windowGone("cancelled"); it.pass(TvSwitch.TRY_MS) }
+            }
+            failed("the game stayed where it was", "no_move", 0, "open") { it.moves = false; it.switch.controllerReady(); it.switch.windowUp() }
+            failed("unplugged on the way", "gone", 50, "gone") { it.pass(50); it.screens() }
+            failed("and its window heard first", "gone", 50, "gone") { it.pass(50); it.switch.controllerReady(); it.switch.windowGone("the screen is gone", tvGone = true); it.screens() }
+        }
+        // refused until the player's time is up
+        val late = move(true); late.refuses = 1000; late.pass(4000); late.switch.controllerReady(); late.pass(60000); assertEquals("no_window", late.why); assertEquals(TvSwitch.ASKED_MS, late.ms)
+        // nothing to move to, and a page that is not up
+        val none = Phone(); none.ready(); none.switch.use(true); assertEquals("not_ready", none.why); assertEquals("player", none.by); assertEquals(0L, none.ms); assertEquals(listOf("front", "asked"), none.steps)
+        val early = Phone(); early.screens(cable); early.switch.use(true); assertEquals("not_ready", early.why); assertEquals("cable", early.reports.last().getString("link"))
+    }
+
+    /** Somebody changed their mind, or the page went: nothing went wrong. */
+    @Test fun aMoveThatWasCalledOffIsNotAFailure() {
+        for ((what, go) in mapOf<String, (Phone) -> Unit>(
+            "cancelled" to { it.switch.use(false) }, "something covers the phone" to { it.switch.front(false) }, "left" to { it.switch.background() },
+            "locked, and the TV went off first" to { it.locked = true; it.screens(cable.copy(on = false)) }, "another page" to { it.switch.page(null) },
+            "a crash" to { it.switch.pageEnded() }, "the app itself is on the TV now" to { it.screens(own = 2) })) {
+            val p = Phone(); p.ready(); p.screens(cable); p.pass(TvSwitch.SETTLE_MS); p.switch.controllerReady(); go(p); p.pass(1)
+            assertFalse(what, p.onTv); assertTrue("$what: ${p.failures}", p.failures.isEmpty() && p.reports.none { it.has("why") })
+        }
+        // the page that asked goes on waiting: the other TV gets the game
+        val p = Phone(); p.ready(); p.screens(air); p.pass(TvSwitch.SETTLE_MS); p.switch.use(true); p.screens(cable); assertTrue(p.failures.isEmpty()); p.arrive(); assertTrue(p.onTv)
+        val q = Phone(); q.ready(); q.screens(air); q.pass(TvSwitch.SETTLE_MS); q.screens(cable); assertEquals("no one waits for this one", "gone", q.why); q.arrive(); assertTrue(q.onTv)
+    }
+
+    @Test fun whyTheGameCameBack() {
+        fun back(what: String, why: String?, go: (Phone) -> Unit) {
+            val p = Phone(); p.ready("race"); p.screens(cable); p.arrive(); p.pass(60000); val n = p.reports.size; go(p)
+            val home = p.reports[n]
+            assertFalse(what, p.onTv); assertEquals(what, "device", home.getString("using")); assertEquals(what, why, home.opt("why"))
+            assertTrue("$what: once", p.reports.drop(n + 1).none { it.has("why") || it.has("steps") })
+            if (why != "controller") { assertFalse(what, home.has("failed")); assertFalse(what, home.has("by")) }
+        }
+        back("the button on the phone", "play_here") { it.switch.use(false, here = true) }
+        back("the page asked", "game") { it.switch.use(false) }
+        back("unplugged", "lost") { it.screens() }
+        back("its window heard first", "lost") { it.switch.windowGone("the screen is gone", tvGone = true); it.screens() }
+        back("unplugged with the shade down", "lost") { it.switch.front(false); it.screens() }
+        back("back again with the same id", "lost") { it.switch.windowGone("connected anew", tvGone = true); it.screens(cable) }
+        back("another TV in its place", "lost") { it.screens(air) }
+        back("switched off, and still in the list", "lost") { it.screens(cable.copy(on = false)) }
+        back("left", "background") { it.switch.front(false); it.switch.background(); it.screens() }
+        back("left, and the window went before the app heard", "background") { it.switch.front(false); it.switch.windowGone("stopped"); it.switch.background() }
+        back("locked, and the TV went off first", "background") { it.locked = true; it.screens(cable.copy(on = false)); it.switch.background() }
+        back("locked, which ended the connection", "background") { it.locked = true; it.switch.windowGone("the screen is gone", tvGone = true); it.screens(); it.switch.background() }
+        back("the system closed the window, with the TV and the player still there: it does not say why", null) { it.switch.windowGone("cancelled") }
+        back("the app itself is on the TV now", null) { it.screens(own = 2) }
+        back("the controller broke", "controller") { it.switch.controllerFailed("crash") }
+        back("the page crashed", "page_ended") { it.switch.pageEnded() }
+        val old = Phone(); old.ready(); old.screens(cable); old.pass(TvSwitch.SETTLE_MS); old.switch.controllerReady(); old.switch.windowUp(); old.pass(60000)
+        assertEquals("a page without controls", "controller", old.why); assertTrue(old.failed); assertEquals(listOf("open", "moved", "timeout", "controller", "home"), old.steps!!.takeLast(5))
+    }
+
+    @Test fun theTrailOfALostTv() {
+        val p = Phone(); p.ready("race"); p.screens(cable); p.pass(TvSwitch.SETTLE_MS); p.refuses = 3; p.switch.controllerReady(); p.pass(3 * TvSwitch.TRY_MS); p.switch.windowUp(); p.switch.controls()
+        p.pass(1000); p.screens(cable.copy(w = 1280, h = 720)); p.pass(1000); p.switch.front(false); p.pass(1000); p.switch.windowGone("the screen is gone", tvGone = true)
+        assertEquals(listOf("front", "found", "auto", "ready", "opening", "refused", "open", "moved", "resized", "behind", "gone", "home"), p.steps)
+        assertEquals("before now", listOf(4000L, 4000L, 3750L, 3750L, 3750L, 3750L, 3000L, 3000L, 2000L, 1000L, 0L, 0L), p.ago)
+        // the list of screens says it again: no second step, and nothing that has been told
+        p.screens(); p.screens(cable.copy(id = 7)); p.switch.use(true); p.switch.controllerReady(); p.switch.windowUp(); p.switch.controls(); p.switch.page(null); p.switch.page("race"); p.pass(1000); p.screens()
+        assertEquals(listOf("found", "asked", "ready", "opening", "open", "moved", "page_ended", "gone", "home"), p.steps)
+        repeat(30) { p.switch.front(true); p.switch.front(false) }
+        p.switch.use(true); assertEquals("the last 20", 20, p.steps!!.size); assertEquals(listOf("behind", "asked"), p.steps!!.takeLast(2))
+        val same = Phone(); same.ready(); same.screens(cable); same.arrive()
+        same.switch.windowGone("connected anew", tvGone = true); same.screens(cable); same.pass(TvSwitch.RETURN_MS); same.switch.controllerReady(); same.switch.windowUp(); same.switch.controls(); same.screens()
+        assertEquals("the same id", listOf("found", "auto", "ready", "opening", "open", "moved", "gone", "home"), same.steps)
     }
 
     // ---- what goes over to the controller, and back ----

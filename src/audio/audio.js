@@ -11,16 +11,17 @@ import { RecordedVoice } from './recordings.js';
 import { Announcer, scriptFor } from './announcer.js';
 import { follow } from './output.js';
 
-// A display-only screen has no inputs, but its assigned cameras still need sound.
+// The sound follows the picture: a screen plays for everyone who watches their kart on it, whether they drive with its
+// own controls or with a phone, and with or without a driver of its own.
 // Each shared set lasts for one race. Keep it out of the next race's mix.
 const displayMix = new WeakMap();
 function audioDrivers(race) {
   const shared = race.net?.shared;
-  if (race.players.length || !shared?.size) return race.players;
-  if (!displayMix.has(shared)) displayMix.set(shared, [...shared]);
+  if (!shared?.size) return race.players;
+  if (!displayMix.has(shared)) displayMix.set(shared, [...race.players, ...shared]);
   return displayMix.get(shared);
 }
-const onDisplay = k => k?.race?.net?.shared?.has(k) && !k.race.players.length;
+const onDisplay = k => !!k?.race?.net?.shared?.has(k);
 const driver = k => k?.isPlayer || onDisplay(k);
 
 /* The game's files are on the device (an app's copy): no music is slow to come, and no sound costs data. */
@@ -96,6 +97,7 @@ export class AudioEngine {
     this.playingId = null; this.musicGen = 0;
     this.baseMusicId = null; this.starOn = false;   // the track's own music, and whether the star theme has taken it over
     this.scoreChapter = 0; this.parkedSequence = null;
+    this.hushed = false;        // another screen has the sound: see hush()
     this.asleep = false;        // put to sleep by suspend(): new music does not wake it, only a return or a press does
     this.others = P.otherAudio; // the player's own music or podcast is playing (an app says so): it goes on, and the game's music stays out of it
     P.on('otherAudio', d => { this.others = d.on === true; if (this.ctx) this._playbackSession(); this.setVolumes(this.vol.music, this.vol.sfx); });
@@ -114,7 +116,7 @@ export class AudioEngine {
   /** Create or resume the context. Browsers only allow this after a user gesture, and iPhones only
       count the end of a touch (touchend, pointerup, click), so this is called from all of them. */
   unlock() {
-    if (P.audioHeld) { this.asleep = true; return; }
+    if (P.audioHeld || this.hushed) { this.asleep = true; return; }
     this.asleep = false;
     this._playbackSession();
     if (this.ctx) {
@@ -175,9 +177,17 @@ export class AudioEngine {
   _kick() {
     try { const s = this.ctx.createBufferSource(); s.buffer = this.ctx.createBuffer(1, 1, 22050); s.connect(this.ctx.destination); s.start(0); this.kicked = this.ctx.state === 'running'; } catch { /* nothing to do */ }
   }
+  /** This phone only steers: the screen that shows its kart plays the music and the sounds, in step with the picture. Two
+      devices a moment apart in one room are an echo. Nothing is made here meanwhile, so nothing is waiting to be heard
+      when the race comes back to this phone. */
+  hush(on) {
+    if (on === this.hushed) return;
+    this.hushed = on;
+    if (on) { this.stopLoops(); this.suspend(); } else this.resumeIfAllowed();
+  }
   /** Coming back to the tab: pick the sound back up if the browser lets us without a new gesture. */
   resumeIfAllowed() {
-    if (P.audioHeld) return;
+    if (P.audioHeld || this.hushed) return;
     if (!this.ctx && P.platform === 'android') return this.unlock();
     this.asleep = false;
     if (this.ctx) this._playbackSession();
@@ -206,7 +216,7 @@ export class AudioEngine {
   toggleMute() { this.muted = !this.muted; this.setVolumes(this.vol.music, this.vol.sfx); }
   /** Music makes space for the announcer and for local impacts without changing the slider. */
   duck(sec = .45, depth = .55, delay = 0) {
-    if (!this.ctx || this.muted || !this.vol.sfx || this.pausedLoops) return;
+    if (!this.ctx || this.muted || this.hushed || !this.vol.sfx || this.pausedLoops) return;
     const g = this.musicDuck.gain, t = this.t + delay;
     if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);
     else { const held = g.value; g.cancelScheduledValues(t); g.setValueAtTime(held, t); }
@@ -275,7 +285,7 @@ export class AudioEngine {
 
   /** Play a named effect: the generated sample if there is one, otherwise the synthesized version. */
   play(name, o = {}) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || this.hushed) return;
     // per-sound cooldown so eight karts cannot stack the same effect in one frame
     const now = this.t, last = this.cool.get(name) ?? -Infinity, gap = o.gap ?? 0.04;
     if (now - last < gap) return; this.cool.set(name, now);
@@ -287,7 +297,7 @@ export class AudioEngine {
 
   /* ---------- announcer ---------- */
   say(line, { delay = 0, force = false } = {}) {
-    if (!this.ctx || this.muted || !this.vol.sfx || (!VOICE[line] && !scriptFor(line))) return;
+    if (!this.ctx || this.muted || this.hushed || !this.vol.sfx || (!VOICE[line] && !scriptFor(line))) return;
     if (!force && this.t - this.lastVoiceT < 1.2) return;
     const when = this.t + delay, request = ++this.voiceRequest, key = 'voice:' + line;
     this.lastVoiceT = when;
@@ -366,7 +376,7 @@ export class AudioEngine {
       const score = this.parkedSequence || this.seq;
       if (score?.chapters) score.requestedChapter = this.scoreChapter;
     }
-    if (!this.ctx) return;
+    if (!this.ctx || this.hushed) return;
     const quiet = race.state === 'done' || this.pausedLoops;
     while (this.loops.length < players.length) this.loops.push(this._makeLoop());
     if (this.loops.length > players.length) this._killLoops(players.length);

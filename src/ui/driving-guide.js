@@ -9,12 +9,80 @@ import P from '../platform/platform.js';
 // Each pane learns its own controls. Successful uses retire a lesson sooner;
 // the exposure limit also gives players who choose not to drift some peace.
 const USES_TO_LEARN = 3, MAX_SHOWS = 5, REST = 6;
+export const HINTS = new Set(['start', 'reverse', 'turn', 'item', 'drift', 'release', 'trick']);
+
+/** What the touch controls are called, from the settings of the person holding them. `words` is what another screen needs to
+    say the same (RaceSession._hintThere). */
+export function touchWords({ gasLeft = false, handling, tilt = false, tablet = false }) {
+  const steer = gasLeft ? 'right' : 'left', gas = gasLeft ? 'left' : 'right';
+  return { profile: 'touch', touch: true, gas: gasLeft ? 'Hold left' : 'Hold right',
+    steer: tilt ? 'Tilt' : gasLeft ? 'Slide right thumb' : 'Slide left thumb', tapSide: steer, flickSide: gas,
+    item: gasLeft ? 'Tap right or flick up left' : 'Tap left or flick up right',
+    drift: handling === 'grip' ? null : handling === 'linear' ? 'Slide past the end' : 'Steer sharply', trick: tablet ? 'Flick your tablet' : 'Flick your phone',
+    words: { gasLeft: !!gasLeft, handling, tilt, tablet } };
+}
+
+/** The card at the bottom of a driver's pane, and how each lesson reads on it. */
+export class HintCard {
+  constructor(hud) {
+    this.root = document.createElement('div'); this.root.className = 'hint-card'; this.root.hidden = true;
+    hud.root.append(this.root);
+  }
+  hide() { this.root.hidden = true; }
+  draw(skill, c, { autoGo = false, tablet = false } = {}) {
+    const itemTip = skill === 'item' && c.touch;
+    this.root.classList.toggle('item-tip', itemTip);
+    // The lesson binding above is saved across launches. Localize only at
+    // display time. Markers in the translation can move a key before or after
+    // its verb, and cannot create markup.
+    const id = [skill, c.gas, c.steer, c.item, c.drift, c.trick, c.brake, c.auto, autoGo, tablet].join('|');
+    if (id !== this.text) {
+      this.text = id;
+      if (itemTip) {
+        const tapLeft = c.tapSide === 'left';
+        const lines = ['Use item', tapLeft ? 'Tap anywhere with your left thumb' : 'Tap anywhere with your right thumb',
+          tapLeft ? t('or flick up with your right thumb') : t('or flick up with your left thumb')];
+        this.root.replaceChildren(...lines.map((part, index) => {
+          const line = document.createElement(index ? 'span' : 'b'); line.textContent = t(part); return line;
+        }));
+      } else {
+        let source;
+        switch (skill) {
+          case 'start':
+            source = c.auto ? '{steer} Steer' : !c.touch ? '{gas} Go  ·  {steer} Steer' :
+              autoGo ? '{steer} to steer' : '{gas} to go  ·  {steer} to steer';
+            break;
+          case 'reverse':
+            source = c.touch ? '{pull} and hold to reverse' : c.auto ? '{brake} Hold to reverse' :
+              '{gas} Release  ·  {brake} Hold to reverse';
+            break;
+          case 'turn': source = '{turn} to see more of the road'; break;
+          case 'item': source = '{item} Use item'; break;
+          case 'drift': source = c.touch ? '{drift} to drift' : '{drift} Hold while turning to drift'; break;
+          case 'release': source = c.touch ? '{straighten} to boost' : '{drift} Release to boost'; break;
+          case 'trick': source = c.touch ? '{trick} at takeoff to trick' : '{drift} Tap at takeoff to trick'; break;
+        }
+        const keys = { ...c, pull: 'Pull GO down', straighten: 'Straighten up',
+          turn: tablet ? 'Turn your tablet sideways' : 'Turn your phone sideways' };
+        this.root.replaceChildren(...t(source).split(/\{(\w+)\}/).map((part, index) => {
+          if (!(index % 2)) return part;
+          const key = document.createElement('kbd');
+          key.textContent = c.keys && part === 'steer' ? keyLabel(c.keys.left[0]) + ' ' + keyLabel(c.keys.right[0])
+            : c.keys?.[part] ? keyLabel(c.keys[part][0]) : t(keys[part]);
+          return key;
+        }).filter(Boolean));
+      }
+    }
+    this.root.hidden = false;
+  }
+}
 
 export class DrivingGuide {
   constructor(hud, input, save, touch) {
     this.hud = hud; this.kart = hud.kart; this.input = input; this.save = save; this.touch = touch;
-    this.card = document.createElement('div'); this.card.className = 'hint-card'; this.card.hidden = true;
-    hud.root.append(this.card);
+    this.hint = new HintCard(hud); this.card = this.hint.root;
+    // For a driver who watches another screen: (skill, controls) => true when the lesson was shown there. '' takes it away.
+    this.elsewhere = null;
     this.shown = new Set(); this.active = ''; this.clock = 0; this.next = 0; this.restUntil = 0;
   }
 
@@ -49,12 +117,8 @@ export class DrivingGuide {
     }
     if (phone || device === 'touch') {
       const gasLeft = phone ? i.phones?.gasLeft(device) : this.save.settings.gasLeft;
-      const steer = gasLeft ? 'right' : 'left', gas = gasLeft ? 'left' : 'right';
       const handling = phone ? i.phones?.handling?.(device) : this.touch?.handling;
-      return { profile: 'touch', touch: true, gas: gasLeft ? 'Hold left' : 'Hold right',
-        steer: !phone && i.tilt.enabled ? 'Tilt' : gasLeft ? 'Slide right thumb' : 'Slide left thumb', tapSide: steer, flickSide: gas,
-        item: gasLeft ? 'Tap right or flick up left' : 'Tap left or flick up right',
-        drift: handling === 'grip' ? null : handling === 'linear' ? 'Slide past the end' : 'Steer sharply', trick: phone || handheldWord() === 'phone' ? 'Flick your phone' : 'Flick your tablet' };
+      return touchWords({ gasLeft, handling, tilt: !phone && i.tilt.enabled, tablet: !phone && handheldWord() !== 'phone' });
     }
     if (family) {
       const name = action => describePadBind(i.padBinds, action, family);
@@ -86,7 +150,7 @@ export class DrivingGuide {
 
   hide() {
     if (!this.active) return;
-    this.active = ''; this.card.hidden = true; this.restUntil = this.clock + REST;
+    this.active = ''; this.card.hidden = true; this.elsewhere?.(''); this.restUntil = this.clock + REST;
   }
 
   update(dt, drive) {
@@ -177,50 +241,7 @@ export class DrivingGuide {
   }
 
   draw(skill, c) {
-    const itemTip = skill === 'item' && c.touch;
-    this.card.classList.toggle('item-tip', itemTip);
-    // The lesson binding above is saved across launches. Localize only at
-    // display time. Markers in the translation can move a key before or after
-    // its verb, and cannot create markup.
-    const autoGo = !!this.touch?.autoGo, tablet = skill === 'turn' && handheldWord() === 'tablet';
-    const id = [skill, c.gas, c.steer, c.item, c.drift, c.trick, c.brake, c.auto, autoGo, tablet].join('|');
-    if (id !== this.text) {
-      this.text = id;
-      if (itemTip) {
-        const tapLeft = c.tapSide === 'left';
-        const lines = ['Use item', tapLeft ? 'Tap anywhere with your left thumb' : 'Tap anywhere with your right thumb',
-          tapLeft ? t('or flick up with your right thumb') : t('or flick up with your left thumb')];
-        this.card.replaceChildren(...lines.map((part, index) => {
-          const line = document.createElement(index ? 'span' : 'b'); line.textContent = t(part); return line;
-        }));
-      } else {
-        let source;
-        switch (skill) {
-          case 'start':
-            source = c.auto ? '{steer} Steer' : !c.touch ? '{gas} Go  ·  {steer} Steer' :
-              autoGo ? '{steer} to steer' : '{gas} to go  ·  {steer} to steer';
-            break;
-          case 'reverse':
-            source = c.touch ? '{pull} and hold to reverse' : c.auto ? '{brake} Hold to reverse' :
-              '{gas} Release  ·  {brake} Hold to reverse';
-            break;
-          case 'turn': source = '{turn} to see more of the road'; break;
-          case 'item': source = '{item} Use item'; break;
-          case 'drift': source = c.touch ? '{drift} to drift' : '{drift} Hold while turning to drift'; break;
-          case 'release': source = c.touch ? '{straighten} to boost' : '{drift} Release to boost'; break;
-          case 'trick': source = c.touch ? '{trick} at takeoff to trick' : '{drift} Tap at takeoff to trick'; break;
-        }
-        const keys = { ...c, pull: 'Pull GO down', straighten: 'Straighten up',
-          turn: tablet ? 'Turn your tablet sideways' : 'Turn your phone sideways' };
-        this.card.replaceChildren(...t(source).split(/\{(\w+)\}/).map((part, index) => {
-          if (!(index % 2)) return part;
-          const key = document.createElement('kbd');
-          key.textContent = c.keys && part === 'steer' ? keyLabel(c.keys.left[0]) + ' ' + keyLabel(c.keys.right[0])
-            : c.keys?.[part] ? keyLabel(c.keys[part][0]) : t(keys[part]);
-          return key;
-        }).filter(Boolean));
-      }
-    }
-    this.card.hidden = false;
+    if (this.elsewhere?.(skill, c)) { this.card.hidden = true; return; }
+    this.hint.draw(skill, c, { autoGo: !!this.touch?.autoGo, tablet: skill === 'turn' && handheldWord() === 'tablet' });
   }
 }

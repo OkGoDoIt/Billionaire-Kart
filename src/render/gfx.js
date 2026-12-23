@@ -20,6 +20,9 @@ export const QUALITY = {
   ultra:  { label: 'Ultra',  maxPixelRatio: 3,   pixels: 5e6,   msaa: 4, bloom: true,  shadow: 4096, shadowRange: 75, particles: 1,   aniso: 16, scenery: 1 },
 };
 
+/** On a TV: the game on a second screen (Play on TV), or an app on the TV itself. */
+const onTV = () => P.display.using === 'external' || P.form === 'tv';
+
 const STEP_BYTES = 4 * 1024 * 1024, STEP_MESHES = 48;   // warmScene(): one large mesh can exceed the byte budget
 const FEW_SHADERS = 4;   // warmScene() behind a menu: this many of the demo's may be unfinished at a time
 const STEP_PIXELS = 1024 * 1024;   // sendTextures(): how much goes to the graphics card between two pauses
@@ -325,7 +328,11 @@ export class Gfx {
     const w = Math.max(2, this.stage.clientWidth), h = Math.max(2, this.stage.clientHeight);
     // on a TV, an Android WebView still says the phone's ratio: more than the TV has is work nobody sees
     const real = P.display.using === 'external' && P.display.external?.w > 0 ? Math.max(1, P.display.external.w / w) : Infinity;
-    const fit = q => Math.min(window.devicePixelRatio || 1, real, q.maxPixelRatio, Math.max(1, Math.sqrt(q.pixels / (w * h))));
+    /* A page on a desk is never drawn at less than its own size. A 4K TV can give the page 3840 by 2160 of its own pixels:
+       at that size a phone drew ten times what its tier allows, and a lower tier took none of it off. So on a TV the
+       budget counts, whatever the size of the page: the same work as on the device's own screen. */
+    const least = onTV() ? 0 : 1;
+    const fit = q => Math.min(window.devicePixelRatio || 1, real, q.maxPixelRatio, Math.max(least, Math.sqrt(q.pixels / (w * h))));
     // the canvas is sized for the tier it was last set up for; a tier lowered live since then only shrinks what is drawn into it
     const pr = fit(this.built), shrink = Math.min(1, fit(this.q) / pr) * (this.thrifty ? 0.77 : 1);
     const windowChanged = w !== this.width || h !== this.height || pr !== this.pixelRatio;
@@ -679,7 +686,8 @@ export class Gfx {
        the quality down to Low. Frames that keep coming much sooner than the beat we believed in show the screen can
        do better (the mode was switched off, or the measurement was wrong): then the usual lines apply again. */
     if (this._beat) { if (ms < this._beat * 0.75) { if (++this._early >= 8) { this._beat = 0; this._scaleCooldown = 2; } } else this._early = Math.max(0, this._early - 0.25); }   // the pause lets the average frame time catch up with the faster frames before it is judged
-    const slow = Math.max(21, this._beat * 1.26), struggling = Math.max(24, this._beat * 1.44);
+    // On a TV, uneven frames show more than a softer picture does: there the picture gives way below 55 frames a second, not 47.
+    const slow = Math.max(onTV() ? 18.2 : 21, this._beat * 1.26), struggling = Math.max(onTV() ? 20 : 24, this._beat * 1.44);
     this._scaleCooldown -= dt;
     if (this._scaleCooldown > 0) return;
     /* Whose time is it? When the page's own work (the simulation, and handing the frame's draw calls to the

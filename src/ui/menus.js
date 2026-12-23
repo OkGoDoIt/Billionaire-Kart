@@ -1,4 +1,4 @@
-import { trackPhoto } from '../i18n/thumbnails.js';
+import { trackPicture } from '../i18n/thumbnails.js';
 import { locale, languages, points, trackInSentence, t as translate, fmtGap } from '../i18n/index.js';
 import { languageButton, languageRows, translateTree } from '../i18n/dom.js';
 import { automaticSpeedUnit } from '../core/units.js';
@@ -336,7 +336,7 @@ export class Menus {
     def.first = first === was ? null : first;
     if (first) this.focus(first, false);
     def.onOpen?.(); def.onLayout?.();
-    if (spec.name === 'title' || spec.name === 'main') this.app.raceBehind();
+    if ((spec.name === 'title' || spec.name === 'main') && !spec.params?.still) this.app.raceBehind();
     this.app.showroom?.setShown(!!def.stage);   // the turntable karts appear only on screens that place them
     if (def.onLayout) requestAnimationFrame(() => { if (this.screen === def) def.onLayout(); });   // again once fonts and images have settled the layout
   }
@@ -573,7 +573,8 @@ export class Menus {
       if (coarse && P.fullscreen.supported) A.fullscreen(true);
       A.audio?.unlock?.(); A.audio?.ui('start');
       const room = roomNow();
-      if (room || challenge) this.reset('main');
+      if (room) this.reset('main', { still: true });   // only on the way through: no race is built for it
+      else if (challenge) this.reset('main');
       else this._enterMain(el);
       if (room) return A.goOnline({ room });
       if (challenge) { A.challengeAsk = Promise.resolve(null); const q = new URLSearchParams(location.search); q.delete('c'); history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '')); this.raceChallenge(challenge); }
@@ -1041,7 +1042,7 @@ export class Menus {
     const cards = TRACKS.map(t => {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
       const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => choose(t) },
-        h('div', { class: 'track-thumb', style: trackPhoto(t) }, !t.thumb && h('span', {}, t.name[0])),
+        h('div', { class: 'track-thumb' }, trackPicture(t), !t.thumb && h('span', {}, t.name[0])),
         h('div', { class: 'track-caption' }, h('h2', {}, t.name), best?.race && h('em', { class: 'track-best' }, translate('Best {time}', { time: fmtTime(best.race) }))));
       card.addEventListener('menufocus', () => { sub.textContent = t.tagline || '\u00a0'; });
       return card;

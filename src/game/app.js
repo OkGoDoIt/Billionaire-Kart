@@ -27,7 +27,7 @@ import { hasServer, api, CONNECT_MS, goQuery, freshFiles, lastMove, keptAt, room
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { smallScreen, hasKeyboard } from '../platform/device.js';
-import { tvController } from '../platform/tv-controller.js';
+import { tvController, markTV } from '../platform/tv-controller.js';
 import { Haptics } from '../platform/haptics.js';
 import { Services } from '../platform/services.js';
 import { installBring } from '../ui/bring.js';
@@ -95,6 +95,7 @@ export class App {
     this.wipe = new Wipe(canvas.parentElement);
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
+    markTV();
     this.updateHandset = tvController(this);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
     // One local race clock, even with paired phones. Nearby rooms still use the online clock.
@@ -239,7 +240,8 @@ export class App {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
         if (this.blurred && !this.session?.net) this._pauseRacing();
-      } else if (this.menus.screen?.stillBackdrop) this.gfx.still();
+      } else if (this.gfx.cover && !this.showroom) { if (this.gfx.fitStage()) this.gfx.resize(); }   // a picture stands in for the scene (toRoom)
+      else if (this.menus.screen?.stillBackdrop) this.gfx.still();
       else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       this.updateHandset?.();
@@ -657,6 +659,9 @@ export class App {
       // Restore under the wipe, before either a local or an online race
       // builds its scenery and warms its shaders. A new demo stays cheap.
       if (!demo && this.menuQuality) {
+        // Too much for the menu's demo on a TV is too much for a race there: starting over at the higher tier only made
+        // the first race choppy until it had found out again.
+        if (P.display.using === 'external') this.autoQuality = this.menuQuality;
         this.menuQuality = null;
         if (this.save.settings.quality === 'auto') this.gfx.startRaceQuality(this.autoQuality || detectQuality());
       }
@@ -683,6 +688,18 @@ export class App {
     const up = this._attract(grid, track, prepare);
     this.menus.reset('title'); this.audio?.music?.('menu');
     return up;
+  }
+  /** A picture behind the menus in place of a race: for a phone that only steers, which has nothing to draw. */
+  stillScene() { this._clearScene(); this.gfx.preview('assets/bridge-wide.webp', 'assets/bridge-portrait.webp'); }
+  /** A room's link, with no race behind the menus (src/main.js). `screen`: the scanned display, which leads straight in. */
+  async toRoom(room, screen) {
+    this.audio?.music?.('menu');
+    if (!screen) { this.menus.reset('title', { still: true }); return; }
+    this.titled = true;
+    this.menus.reset('main', { still: true });
+    // full screen may only start from a touch: the first one does it, as the title's would have
+    if (P.fullscreen.supported) addEventListener('pointerup', () => this.fullscreen(true), { once: true, capture: true });
+    this.goOnline({ room, screen });
   }
   /** The first title will go on by itself: in an app nothing waits for a tap, sound included. Not where a controller or a
       remote drives, whose press says which one it is (a TV, a Steam Deck, a controller that is connected), and not for a
@@ -718,6 +735,8 @@ export class App {
       open a picker before the wipe reaches its midpoint. Check again there. */
   raceBehind() {
     if (this.session || this.staging) return;
+    // a room's link did without a race behind the title, and its tracks may still be on their way
+    if (!FEATURED_TRACKS.some(t => trackReady(t.id))) { loadTrack(FEATURED_TRACKS[0].id).then(() => { if (['title', 'main'].includes(this.menus.screen?.spec.name)) this.raceBehind(); }, () => {}); return; }
     this.wipe.through(() => {
       const s = this.menus.screen;
       if (!this.session && !this.staging && s && !s.stage && !s.stillBackdrop) return this._attract();

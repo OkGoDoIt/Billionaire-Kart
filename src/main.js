@@ -28,15 +28,18 @@ import { track, askApp } from './core/tally.js';
 import { markAddress } from './core/links.js';
 import P from './platform/platform.js';
 import { notify } from './platform/bridge.js';
-import { goLink, roomIn, hasServer, keptAt, keepAddress } from './core/server.js';
+import { goLink, roomIn, screenIn, hasServer, keptAt, keepAddress } from './core/server.js';
 import { goTo } from './platform/go.js';
 import { startPaste } from './platform/paste.js';
+import { watchEdges } from './platform/edges.js';
 
 // A solid, fixed edge tells iOS Home Screen apps where the status bar ends.
 // Keep it outside #stage, whose layout containment would anchor it to the game.
 if (navigator.standalone && !P.native) {
   document.body.appendChild(document.createElement('div')).id = 'status-edge';
 }
+
+watchEdges();
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -75,6 +78,13 @@ const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
 const race = TRACKS.find(t => t.id === q.get('race')), racer = RACERS.find(r => r.id === q.get('racer'));
 const otherDestination = go || ['room', 'c', 'get', 'app'].some(k => q.has(k)) || location.hash.startsWith('#moved=');
 const quick = P.mode === 'web' && toTitle && !keptAt && !otherDestination && !!race && (!q.has('racer') || !!racer) && q.get('quick') === '1';
+/* A link into a room. The race that plays behind the title is for somebody deciding what to do: this player has decided, and
+   building it held a phone up for twelve of the thirteen seconds that the first scan of a TV's code took. So it is left
+   out, a picture stands in its place, and the main menu makes one if the player ever gets there.
+   A phone that scanned a screen's own code is about to steer on that screen, with everybody waiting: it goes straight in,
+   past the title's tap and the offer of the app, which the menus still have. */
+const intoRoom = P.mode === 'web' && toTitle && !go && !keptAt ? roomIn(q) : null;
+const scanned = intoRoom && screenIn(q) && P.form === 'phone' ? screenIn(q) : null;
 // Record reaching the game even if loading fails or the player leaves before the grid.
 if (P.mode === 'web') {
   if (document.prerendering) await new Promise(resolve => document.addEventListener('prerenderingchange', resolve, { once: true }));
@@ -96,8 +106,8 @@ await Promise.all([
     await prepareLettering();
   })(),
   fontsReady,
-  preloadFaces(firstGrid),
-  loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
+  !intoRoom && preloadFaces(firstGrid),
+  !intoRoom && loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
 ]);
 bridgeSigns();
 // The TV, split-screen and pedal previews share the same start-line photo.
@@ -200,8 +210,8 @@ async function launch() {
     boot.done();
   } else {
     // Keep the opening art behind the menu on a cold GPU. No intervening still of a different track.
-    const preview = P.native && ['phone', 'tablet'].includes(P.form) && gfx.preview('assets/bridge-wide.webp', 'assets/bridge-portrait.webp');
-    const up = quick ? app.startQuick(firstTrack, firstGrid, racer?.id) : app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
+    const preview = (intoRoom || (P.native && ['phone', 'tablet'].includes(P.form))) && gfx.preview('assets/bridge-wide.webp', 'assets/bridge-portrait.webp');
+    const up = intoRoom ? app.toRoom(intoRoom, scanned) : quick ? app.startQuick(firstTrack, firstGrid, racer?.id) : app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
     const title = app.menus.screen;
     if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
     if (preview) {
@@ -249,7 +259,7 @@ async function launch() {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       boot.done(theRest(), P.native ? () => app.titleUp(title) : null);
       if (P.native) forApp();
-      track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() });
+      track('boot', { ms: Math.round(performance.now()), scanned: !!scanned || undefined, quality: gfx.qualityName, ...loadTimes() });
       askApp();
     }));
   }

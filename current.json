@@ -1,20 +1,20 @@
 {
-  "build": 3103,
-  "commit": "eb243dfd48dab2b852ba31deceebc8033c787def",
+  "build": 3109,
+  "commit": "748d0b9fa8effd8e05d6ff6a1bc7fa54d1fa0ca5",
   "version": "1.0.0",
   "signature": "unsigned",
   "files": {
     "universal": {
-      "size": 252924364,
-      "sha256": "92e2c075d07ca4381b23d59787f03190891787518b6821e971d7eba5bedbb6ec"
+      "size": 252928595,
+      "sha256": "61a9d7156c1c07ed5a10d99361050002992492cff9ca76f374b060c835ce2f50"
     },
     "x64": {
-      "size": 144703329,
-      "sha256": "c038f3ca4d0c82a040602fcf34b8a03b05df449cdd3dd06047a8076502836391"
+      "size": 144712047,
+      "sha256": "c95fb5d758c58bead8ed8023b6e830351466f9d2fc8da62889220d89cde20d94"
     },
     "arm64": {
-      "size": 138401713,
-      "sha256": "38fe64d7ffe3aa07aea83ff1d37d31338524a24799bdc042ca1b4361c10deded"
+      "size": 138398965,
+      "sha256": "866099de39eb0aafe218dafebe86953067564f36e163b660b8e6797ee823190c"
     }
   }
 }

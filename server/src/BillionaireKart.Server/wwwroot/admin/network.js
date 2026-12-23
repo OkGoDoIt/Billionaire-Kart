@@ -17,8 +17,8 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 const COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)'];   // the six biggest groups; everyone else is gray
 const colorOf = p => (p.group >= 0 && p.group < COLORS.length ? COLORS[p.group] : 'var(--other)');
-const DAY = 86400000;
-const dateOf = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const DAY = 86400000, ZONE = document.documentElement.dataset.zone;   // the owner's clock, as in every date the server writes
+const dateOf = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: ZONE });
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pen = document.createElement('canvas').getContext('2d');
 const widthOf = (text, px) => { pen.font = `600 ${px}px ${getComputedStyle(document.body).fontFamily}`; return pen.measureText(text).width; };
@@ -184,7 +184,7 @@ class Chains extends HTMLElement {
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'group', 'aria-label': 'Who told whom, from left to right' });
     for (let i = 0; i < marks; i++) {
       const t = from + span * i / (marks - 1);
-      svg.append(el('line', { x1: x(t), x2: x(t), y1: 24, y2: H, class: 'grid' }), el('text', { x: x(t), y: 14, class: 'tick', 'text-anchor': i === 0 ? 'start' : i === marks - 1 ? 'end' : 'middle' }, new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })));
+      svg.append(el('line', { x1: x(t), x2: x(t), y1: 24, y2: H, class: 'grid' }), el('text', { x: x(t), y: 14, class: 'tick', 'text-anchor': i === 0 ? 'start' : i === marks - 1 ? 'end' : 'middle' }, new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: ZONE })));
     }
     const paths = el('g'), dots = el('g');
     for (const p of rows) {

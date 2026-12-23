@@ -1,5 +1,6 @@
 using System.Globalization;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Settings;
 using BillionaireKart.Server.Pages.Admin;
 using Microsoft.EntityFrameworkCore;
 
@@ -210,7 +211,7 @@ public sealed class Network
                  r AS (SELECT v.person_id AS person, count(*) AS n FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id WHERE {slice.RaceWhere} GROUP BY 1)
             SELECT v.person AS "Person", (array_agg(v.visitor_id ORDER BY v.started_at DESC))[1] AS "Visitor", array_agg(DISTINCT v.visitor_id) AS "Visitors", (array_agg(v.player_id ORDER BY v.started_at DESC) FILTER (WHERE v.player_id IS NOT NULL))[1] AS "PlayerId",
                    coalesce(array_agg(DISTINCT v.player_id) FILTER (WHERE v.player_id IS NOT NULL), array[]::uuid[]) AS "Players",
-                   min(v.started_at) AS "First", least(max(v.last_seen_at), @to) AS "Last", count(*)::int AS "Visits", count(DISTINCT date_bin(interval '24 hours', v.started_at, @from)) FILTER (WHERE v.opened)::int AS "Days",
+                   min(v.started_at) AS "First", least(max(v.last_seen_at), @to) AS "Last", count(*)::int AS "Visits", count(DISTINCT (v.started_at AT TIME ZONE @zone)::date) FILTER (WHERE v.opened)::int AS "Days",
                    coalesce(max(r.n), 0)::int AS "Races", bool_or(v.opened) AS "Opened",
                    bool_or(v.opened AND NOT v.back) AS "New",
                    (array_agg(v.city ORDER BY v.city IS NULL, coalesce(v.connection, '') LIKE 'cellular%', v.started_at DESC) FILTER (WHERE v.city IS NOT NULL OR v.country IS NOT NULL))[1] AS "City",
@@ -255,7 +256,7 @@ public sealed class Network
             var rooms = two.Where(p => !p.Public).ToList(); int met = two.Where(p => p.Public).Sum(p => p.Races);
             if (rooms.Count == 0 && met == 0) continue;
             var t = TieOf(a, b);
-            t.PublicRaces += met; t.Rooms += rooms.Select(p => p.Room).Distinct().Count(); t.Days += rooms.Select(p => p.First.UtcDateTime.Date).Distinct().Count();
+            t.PublicRaces += met; t.Rooms += rooms.Select(p => p.Room).Distinct().Count(); t.Days += rooms.Select(p => OwnerTime.Of(p.First).Date).Distinct().Count();
             t.Minutes += rooms.Sum(p => p.Minutes); t.Races += rooms.Sum(p => p.Races);
             foreach (var p in two) { t.Saw(p.First); t.Saw(p.Last); if (!p.Public && WeekOf(p.First) is >= 0 and var week) t.Weeks[week] += p.Minutes; }
         }

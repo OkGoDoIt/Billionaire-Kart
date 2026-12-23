@@ -30,8 +30,14 @@ public sealed class SettingsService(IServiceScopeFactory scopes, ILogger<Setting
             if (err != null) { log.LogWarning("Ignoring stored setting {Key}={Value}: {Error}", r.Key, r.Value, err); continue; }
             stored[r.Key] = v!;
         }
+        Use(stored);
+    }
+
+    void Use(Dictionary<string, string> stored)
+    {
         _stored = stored;
         _current = SettingDef.Build(stored);
+        OwnerTime.Zone = _current.AdminTimeZone;
     }
 
     /// <summary>Validates and saves several settings at once. Returns errors by key; nothing is saved when there are any.</summary>
@@ -73,8 +79,7 @@ public sealed class SettingsService(IServiceScopeFactory scopes, ILogger<Setting
                 }
             }
             await db.SaveChangesAsync(ct);
-            _stored = stored;
-            _current = SettingDef.Build(stored);
+            Use(stored);
             log.LogInformation("Settings saved: {Keys}", string.Join(", ", keys));
         }
         finally { _gate.Release(); }

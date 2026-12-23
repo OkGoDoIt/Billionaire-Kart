@@ -55,12 +55,67 @@ public sealed class ProblemTests(TestApp app)
         var row = Assert.Single(overview.Problems, p => p.Id == problem);
         Assert.NotNull(row.ReopenedAt);
         Assert.Equal((1, 3), (row.People, row.Times));
-        Assert.Contains(overview.Why, s => s.EndsWith("problem " + problem));
+        Assert.True(overview.State == ProblemState.Crashing || overview.Why.Any(s => s.EndsWith("problem " + problem)));   // other tests' crashes can make it one of several
         await Visit(Guid.NewGuid(), "333cccc", test: true);
         Assert.Null(await book.OneAsync(problem, span));
         Assert.Equal(4, (await book.OneAsync(problem, new(7, true)))!.Reports.Count);
         Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/player/delete", new { visitor = owner })).StatusCode);
         Assert.False(await db.ProblemReports.AnyAsync(r => r.ProblemId == problem));
+    }
+
+    [Fact]
+    public async Task One_crash_is_a_new_problem_and_only_several_by_several_people_are_the_game_crashing()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var book = scope.ServiceProvider.GetRequiredService<ProblemBook>();
+        // the shared database with nothing in it but this test's visits: none of this is ever committed
+        await using var alone = await db.Database.BeginTransactionAsync();
+        async Task<(ProblemState State, string[] Why, int Judged)> After(params (int Visits, double DaysAgo, int Crashed, int People)[] lots)
+        {
+            await db.AnalyticsVisits.ExecuteDeleteAsync();
+            await db.Problems.ExecuteDeleteAsync();
+            var problem = new Problem { Signature = "alarm", Kind = ProblemKind.Crash, Title = "The game crashed", CreatedAt = DateTimeOffset.UtcNow };
+            db.Problems.Add(problem);
+            await db.SaveChangesAsync();
+            foreach (var lot in lots)
+            {
+                var at = DateTimeOffset.UtcNow.AddDays(-lot.DaysAgo);
+                var who = Enumerable.Range(0, lot.People).Select(_ => Guid.NewGuid()).ToArray();
+                for (int i = 0; i < lot.Visits; i++)
+                {
+                    var person = i < lot.Crashed ? who[i % lot.People] : Guid.NewGuid();
+                    var visit = new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = person, PersonId = person, StartedAt = at, LastSeenAt = at, Opened = true };
+                    db.AnalyticsVisits.Add(visit);
+                    if (i < lot.Crashed) db.ProblemReports.Add(new ProblemReport { ProblemId = problem.Id, VisitId = visit.Id, Seq = 1, At = at, ReceivedAt = at, Sure = "certain" });
+                }
+            }
+            await db.SaveChangesAsync();
+            var (state, why, judged) = await book.StateAsync();
+            db.ChangeTracker.Clear();
+            return (state, [.. why.Select(w => w.ToString())], judged);
+        }
+
+        var one = await After((20, 0.5, 1, 1));
+        Assert.Equal((ProblemState.New, 1), (one.State, one.Judged));
+        Assert.Matches(@"^New: The game crashed, 1 person, problem \d+$", Assert.Single(one.Why));   // said once, with no empty brackets where a place is not known
+        Assert.Equal(ProblemState.New, (await After((40, 0.5, 3, 1))).State);   // one person's three
+        var many = await After((40, 0.5, 3, 2));
+        Assert.Equal(ProblemState.Crashing, many.State);
+        Assert.StartsWith("3 of 40 visits in the last 24 hours crashed, for 2 people.", Assert.Single(many.Why));   // and no second alarm for the same crashes
+        Assert.Equal(ProblemState.New, (await After((600, 0.5, 5, 5))).State);   // within the limit
+        // a day with too few visits is judged by its week, and a week with too few not at all
+        var quiet = await After((5, 0.5, 0, 0), (30, 3, 3, 2));
+        Assert.Equal((ProblemState.Crashing, 7), (quiet.State, quiet.Judged));
+        Assert.Contains("in the last 7 days", Assert.Single(quiet.Why));
+        Assert.Equal(ProblemState.Ok, (await After((10, 3, 3, 2))).State);
+        try
+        {
+            await app.UseSettings(new() { ["ProblemMinHitVisits"] = "1", ["ProblemMinHitPeople"] = "1" });
+            Assert.Equal(ProblemState.Crashing, (await After((20, 0.5, 1, 1))).State);
+        }
+        finally { await app.UseSettings(); }
     }
 
     [Fact]

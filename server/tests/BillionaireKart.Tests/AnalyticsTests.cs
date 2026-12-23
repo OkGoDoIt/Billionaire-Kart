@@ -4,6 +4,7 @@ using System.Text.Json;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Pages.Admin;
+using BillionaireKart.Server.Settings;
 using BillionaireKart.Server.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,7 +55,7 @@ public sealed class AnalyticsTests(TestApp app)
             var page = await admin.GetStringAsync(url);
             Assert.Contains("[9500,null,9998]", page);
             Assert.Contains("[7000,null,8000]", page);
-            Assert.DoesNotContain("device=phone", page);
+            Assert.Contains("view=people&amp;device=phone", page);   // Apple's counts know no filters, but the way on to the other sections keeps them
             Assert.Contains("Beta full", await admin.GetStringAsync("/admin/analytics"));
             Assert.Equal(0, latest.Remaining);
             latest.Pending = 0;
@@ -331,9 +332,12 @@ public sealed class AnalyticsTests(TestApp app)
             var current = await slice.Totals(db);
             Assert.Equal((6, 4, 5, 2), (current.Visits, current.People, current.Races, current.PeopleRacing));
             var hours = await slice.Series(db, TimeSpan.FromHours(1));
-            Assert.Equal(24, hours.Count);
-            Assert.Equal((0, 1), (hours[0].Visits, hours[0].PeopleRacing));
-            Assert.Equal((6, 2), (hours[^1].Visits, hours[^1].PeopleRacing));
+            // hours by the clock: the first column is what is left of the hour in which the span begins
+            Assert.Equal(slice.From.ToUnixTimeMilliseconds(), hours[0].At.ToUnixTimeMilliseconds());
+            Assert.All(hours.Skip(1), h => Assert.Equal((0, 0), (h.At.Minute, h.At.Second)));
+            Assert.InRange(hours.Count, 24, 25);
+            Assert.Equal((6, 5), (hours.Sum(h => h.Visits), hours.Sum(h => h.Races)));
+            Assert.Equal((0, 1), (hours[0].Visits + hours[1].Visits, hours[0].PeopleRacing + hours[1].PeopleRacing));
             Assert.Equal(2, Assert.Single(await slice.By(db, Dimension.ByKey["device"])).PeopleRacing);
             var tracks = await slice.By(db, Dimension.ByKey["track"]);
             Assert.Equal(2, tracks.Single(t => t.Value == "davos").PeopleRacing);
@@ -351,7 +355,7 @@ public sealed class AnalyticsTests(TestApp app)
             Assert.Equal(1, current.Returning);
             var growth = await slice.Growth(db, TimeSpan.FromHours(1));
             Assert.Equal(hours.Select(h => h.At), growth.Select(g => g.T!.Value));
-            Assert.Equal(4, growth.Sum(g => g.Count));
+            Assert.InRange(growth.Sum(g => g.Count), 4, 5);   // Ann's three visits can lie in two hours
             Assert.Equal(4, (await slice.Hours(db)).Sum(h => h.Count));
             Assert.Equal(2, (await slice.Gaps(db)).Sum(g => g.Count));
             Assert.Equal(4, (await slice.OnlineAndReturning(db)).Sum(g => g.Count));
@@ -611,7 +615,7 @@ public sealed class AnalyticsTests(TestApp app)
         foreach (var (view, _) in BillionaireKart.Server.Pages.Admin.AnalyticsModel.Views)
         {
             var report = await admin.GetStringAsync(url + $"&view={view}&rows=firstvia&cols=track&measure=finish&compare=firstvia");
-            if (view == "testflight") Assert.DoesNotContain("device=phone", report);
+            if (view == "testflight") Assert.Contains("device=phone", report);
             else Assert.Contains("firstvia=browser", report);
         }
     }
@@ -776,6 +780,161 @@ public sealed class AnalyticsTests(TestApp app)
         foreach (var query in new[] { "?view=people", "?view=people&order=wins&p=9", "?view=people&order=%27&stopped=99&step=arrived", "?view=journeys&step=nonsense&step=%27%3B--&per=person", "?days=365&view=journeys&step=returned&step=arrived&step=returned&compare=country",
             "?view=journeys&start=screen:main&path=screen:main&path=race", "?view=journeys&start=%27%20OR%201=1&path=%27", "?days=30&view=journeys&track=davos&compare=track", "?view=devices&model=Samsung%20Galaxy%20S25%20Ultra", "?days=1&by=provider&connection=wifi", "?by=os" }) await Page(query);
         Assert.Equal(HttpStatusCode.Redirect, (await app.Http().GetAsync($"/admin/analytics/person?id={ann}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_funnel_follows_thousands_of_people_in_one_pass()
+    {
+        await app.UseSettings();
+        string campaign = "many" + Guid.NewGuid().ToString("N");
+        const int people = 3000;
+        // Everybody loads the game. Every second one races, every fourth finishes, and every eighth finishes again two days later.
+        // One person came 200 times and never raced.
+        await Db(db => db.Database.ExecuteSqlAsync($$"""
+            WITH who AS (SELECT n, gen_random_uuid() AS id FROM generate_series(1, {{people}}) n),
+                 v AS (INSERT INTO analytics_visits (id, visitor_id, person_id, started_at, last_seen_at, active_seconds, events, automated, standalone, opened, back, context, utm_campaign)
+                       SELECT gen_random_uuid(), id, id, now() - interval '5 days' + k * interval '2 days' + n * interval '1 second', now() - interval '1 day', 60, 0, false, false, true, k > 0, '{}'::jsonb, {{campaign}}
+                       FROM who CROSS JOIN generate_series(0, 1) k WHERE k = 0 OR n % 8 = 0
+                       UNION ALL SELECT gen_random_uuid(), id, id, now() - interval '3 days' + k * interval '5 minutes', now() - interval '1 day', 60, 0, false, false, true, true, '{}'::jsonb, {{campaign}} FROM who CROSS JOIN generate_series(1, 199) k WHERE n = 1
+                       RETURNING id, visitor_id, started_at, back)
+            INSERT INTO analytics_events (visit_id, visitor_id, seq, at, name, props)
+            SELECT v.id, v.visitor_id, e.seq, v.started_at + e.seq * interval '10 seconds', e.name, e.props::jsonb
+            FROM v JOIN who ON who.id = v.visitor_id
+            JOIN (VALUES (1, 'boot', '{}', 1), (2, 'screen', '{"name":"main"}', 1), (3, 'race_start', '{"race":1,"track":"davos"}', 2), (4, 'lap', '{"race":1}', 2), (5, 'race_end', '{"race":1,"outcome":"finished","rank":2}', 4)) AS e(seq, name, props, every)
+              ON who.n % e.every = 0
+            """));
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var slice = new Slice(now.AddDays(-7), now, new Dictionary<string, string> { ["campaign"] = campaign });
+            // It took a tenth of a second when this was written, and minutes while each step looked through all visits for every person.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var all = await Db(db => slice.Funnel(db));
+            Assert.InRange(watch.Elapsed.TotalSeconds, 0, 15);
+            Assert.Equal(new Funnel(people, people, people, people / 2, people / 4, people / 8), all);
+            async Task<IEnumerable<int>> Steps(string keys, bool byPerson) => (await Db(db => slice.FunnelSteps(db, [.. keys.Split(',').Select(k => Moment.ByKey[k])], byPerson))).OrderBy(r => r.K).Select(r => r.Count);
+            Assert.Equal(new[] { people, people / 2, people / 4, people / 8, people / 8 }, await Steps("arrived,started,finished,returned,finished", true));
+            const int visits = people + people / 8 + 199;
+            Assert.Equal(new[] { visits, visits, people / 2 + people / 8, people / 4 + people / 8 }, await Steps("arrived,loaded,started,finished", false));   // each on its own, and none finished twice in one
+            var steps = new[] { Moment.ByKey["arrived"], Moment.ByKey["started"], Moment.ByKey["finished"] };
+            Assert.Equal(people / 4, (await Db(db => slice.People(db, "last", 0, 1, (steps, true, 1)))).Single().Total);   // who raced and never finished
+        }
+        finally { await Db(db => db.AnalyticsVisits.Where(v => v.UtmCampaign == campaign).ExecuteDeleteAsync()); }
+    }
+
+    [Fact]
+    public async Task A_day_is_the_owners_own_from_midnight_to_midnight_also_when_the_clocks_change()
+    {
+        await app.UseSettings();
+        static DateTimeOffset Utc(int month, int day, int hour, int minute = 0) => new(2026, month, day, hour, minute, 0, TimeSpan.Zero);
+        // Los Angeles: summer time began on 8 March 2026 and ended on 1 November 2026
+        var spring = OwnerTime.Steps(Utc(3, 7, 8), Utc(3, 10, 7), TimeSpan.FromDays(1));
+        Assert.Equal([Utc(3, 7, 8), Utc(3, 8, 8), Utc(3, 9, 7)], spring);   // the 8th has 23 hours
+        var autumn = OwnerTime.Steps(Utc(10, 31, 7), Utc(11, 3, 8), TimeSpan.FromDays(1));
+        Assert.Equal([Utc(10, 31, 7), Utc(11, 1, 7), Utc(11, 2, 8)], autumn);   // the 1st has 25
+        Assert.Equal([Utc(11, 1, 7, 30), Utc(11, 1, 8), Utc(11, 1, 9), Utc(11, 1, 10)], OwnerTime.Steps(Utc(11, 1, 7, 30), Utc(11, 1, 10, 5), TimeSpan.FromHours(1)));   // 1 AM comes twice
+        Assert.Equal((Utc(11, 2, 8), Utc(10, 26, 7)), (OwnerTime.Midnight(Utc(11, 2, 20)), OwnerTime.Midnight(Utc(11, 2, 20), 7)));
+        Assert.Equal(Utc(10, 26, 19), OwnerTime.Before(Utc(11, 2, 20), 7));   // noon a week earlier
+
+        string campaign = "days" + Guid.NewGuid().ToString("N");
+        Guid ann = Guid.NewGuid(), bob = Guid.NewGuid();
+        // Ann: late on Halloween, a few minutes later on the next day, and at the very end of that long day. Bob: twice on
+        // the 2nd, before and after midnight in UTC.
+        var times = new (Guid Who, DateTimeOffset At)[] { (ann, Utc(11, 1, 6, 50)), (ann, Utc(11, 1, 7, 10)), (ann, Utc(11, 2, 7, 50)), (bob, Utc(11, 2, 23, 50)), (bob, Utc(11, 3, 0, 10)) };
+        await Db(db =>
+        {
+            db.AnalyticsVisits.AddRange(times.Select((t, i) => new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = t.Who, PersonId = t.Who, StartedAt = t.At, LastSeenAt = t.At.AddMinutes(1), Opened = true, UtmCampaign = campaign, Back = i is not (0 or 3) }));
+            return db.SaveChangesAsync();
+        });
+        try
+        {
+            var slice = new Slice(Utc(10, 31, 7), Utc(11, 3, 8), new Dictionary<string, string> { ["campaign"] = campaign });
+            var days = await Db(db => slice.Series(db, TimeSpan.FromDays(1)));
+            Assert.Equal([(Utc(10, 31, 7), 1), (Utc(11, 1, 7), 2), (Utc(11, 2, 8), 2)], days.Select(d => (d.At, d.Visits)));
+            Assert.Equal([1d, 1d, 1d], (await Db(db => slice.Growth(db, TimeSpan.FromDays(1)))).Select(g => g.N));
+            Assert.Equal([(Utc(11, 2, 8), 1), (Utc(10, 31, 7), 1)], (await Db(db => slice.Cohorts(db, TimeSpan.FromDays(1)))).Where(c => c.K == "1").Select(c => (c.T!.Value, c.Count)));
+            Assert.Equal([(ann, 2), (bob, 1)], (await Db(db => slice.People(db, "days", 0, 10))).Select(p => (p.VisitorId, p.Days)));
+            Assert.Equal([("1", 1), ("2", 1)], (await Db(db => slice.DaysPlayed(db))).Select(d => (d.K, d.Count)));
+
+            // every date follows the one setting
+            Assert.Equal("Nov 1", OwnerTime.Of(times[2].At).ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture));
+            await app.UseSettings(new() { ["AdminTimeZone"] = "Asia/Tokyo" });
+            Assert.StartsWith("Nov 2", Fmt.Exact(times[2].At));
+            Assert.Equal([2, 1, 2], (await Db(db => slice.Series(db, TimeSpan.FromDays(1)))).Select(d => d.Visits).Where(n => n > 0));
+        }
+        finally
+        {
+            await app.UseSettings();
+            await Db(db => db.AnalyticsVisits.Where(v => v.UtmCampaign == campaign).ExecuteDeleteAsync());
+        }
+        var now = DateTimeOffset.UtcNow;
+        Assert.Equal(("just now", "12 min ago"), (Fmt.When(now), Fmt.When(now.AddMinutes(-12.5))));
+        Assert.StartsWith("yesterday, ", Fmt.When(OwnerTime.Midnight(now).AddHours(-2)));
+        Assert.DoesNotContain("UTC", await (await app.Admin).GetStringAsync("/admin/analytics?view=returning&days=30"));
+    }
+
+    [Fact]
+    public async Task A_figure_counts_what_it_says_and_no_more()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds();
+        string campaign = "count" + Guid.NewGuid().ToString("N")[..20], room = "BCDF";
+        async Task Visit(int minutesAgo, object[] e, bool site = false, string? source = null, string? landing = null)
+        {
+            long began = sent - minutesAgo * 60_000L;
+            var v = new { visitor = Guid.NewGuid(), visit = Guid.NewGuid(), started = began, site, landing, utm_campaign = campaign, utm_source = source, device = "phone", build = "abcdef1" };
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, e }))).StatusCode);
+        }
+        object Ev(int minutesAgo, int s, string n, object p) => new { n, s, t = sent - minutesAgo * 60_000L + s * 100, p };
+        object Start(int race, string track, bool online = false) => new { race, track, mode = "race", level = "hard", cc = 200, players = 1, field = 8, humans = online ? 4 : 1, online, room = online ? room : null, racers = new[] { "sam" } };
+
+        // three people follow a tagged link, read the website, and leave; a fourth opens the game, wins one race, and gives up two
+        for (int i = 0; i < 3; i++) await Visit(50, [Ev(50, 1, "page", new { name = "front" })], site: true, source: "reddit");
+        await Visit(50, [Ev(50, 1, "boot", new { ms = 900 }), Ev(49, 2, "race_start", Start(1, "davos")), Ev(47, 3, "race_end", new { race = 1, outcome = "finished", rank = 1 }),
+            Ev(46, 4, "race_start", Start(2, "davos")), Ev(45, 5, "race_end", new { race = 2, outcome = "quit" }), Ev(44, 6, "race_start", Start(3, "datacenter-dash")), Ev(43, 7, "error", new { message = "TypeError", track = "datacenter-dash" }), Ev(43, 8, "gl_lost", new { track = "datacenter-dash" }), Ev(42, 9, "race_end", new { race = 3, outcome = "quit" })], source: "reddit");
+        // one online race of four people, told by four devices; half an hour before it, two of them raced in the same room
+        for (int i = 0; i < 4; i++) await Visit(40, [Ev(40, 1, "boot", new { }), .. i < 2 ? new[] { Ev(35, 2, "race_start", Start(1, "davos", true)), Ev(33, 3, "race_end", new { race = 1, outcome = "finished", rank = 3 }) } : [], Ev(5, 4, "race_start", Start(2, "davos", true)), Ev(3, 5, "race_end", new { race = 2, outcome = "finished", rank = 2 })]);
+        // a game that was still open from the day before, and somebody who is racing now
+        await Visit(20, [Ev(20, 1, "screen", new { name = "options" })], landing: "resume");
+        await Visit(1, [Ev(1, 1, "boot", new { ms = 900 }), Ev(1, 2, "race_start", Start(1, "bliss-hills"))]);
+
+        Slice Of(params (string, string)[] more) => new(now.AddHours(-1), DateTimeOffset.UtcNow.AddSeconds(1), more.Append(("campaign", campaign)).ToDictionary(x => x.Item1, x => x.Item2));
+        var all = Of();
+        var reddit = (await Db(db => all.Arrivals(db, Slice.Arrival.Source, Slice.Arrival.Channel, everyone: true))).Single(s => s.K == "Reddit");   // the tag says "reddit": the same place as a visit from there without one
+        Assert.Equal((4, 1d, .25), (reddit.Count, reddit.H, reddit.C));   // who came, who opened the game, and the share of all of them that raced
+        var online = await Db(db => all.OnlineTotals(db));
+        Assert.Equal((2d, 4d), (online.D, online.E));   // races, and people
+        Assert.Equal([("4", 2)], (await Db(db => all.HumansPerRace(db))).Select(h => (h.K, h.Count)));
+        var hard = Assert.Single(await Db(db => all.Difficulty(db)));
+        Assert.Equal((3, 1d, 2d), (hard.Count, hard.E, hard.F));   // started and over, won, quit
+        Assert.Equal(1d / 3, hard.A!.Value, 4);
+        var fun = await Db(db => all.FunTotals(db));
+        Assert.Equal((9d, 0d), (fun.E, fun.H));   // the race going on now is neither over nor lost
+        Assert.Equal([("0", 4), ("1", 2)], (await Db(db => all.LoadTimes(db))).Select(l => (l.K, l.Count)));   // a game still open loads nothing
+        Assert.Equal(7, (await Db(db => all.Funnel(db))).Loaded);
+        Assert.Equal((1, 1), await Db(async db => ((await all.Errors(db)).Sum(e => e.Times), (int)(await all.HealthTotals(db)).C!)));
+        foreach (var (track, faults) in new[] { ("davos", 0), ("datacenter-dash", 1) })
+        {
+            var one = Of(("track", track));
+            var health = await Db(db => one.HealthTotals(db));
+            Assert.Equal((faults, faults), ((int)health.B!, (int)health.C!));
+            Assert.Equal(faults, (await Db(db => one.Errors(db))).Sum(e => e.Times));
+        }
+        // a rise from nothing says so, and a page with nothing earlier on record promises no comparison
+        Assert.Equal(("New", "up"), Fmt.Delta(14, 0));
+        Assert.Null(Fmt.Delta(0, 0));
+        var admin = await app.Admin;
+        var arriving = await admin.GetStringAsync($"/admin/analytics?view=arriving&days=7&campaign={campaign}");
+        Assert.DoesNotContain("beside the 7 days before", arriving);
+        Assert.Contains("1 opened the game", arriving);
+        // sorted by races, also where visits come first by themselves
+        Assert.Contains("sort=races#breakdown", await admin.GetStringAsync($"/admin/analytics?days=7&campaign={campaign}&by=device"));
+        // from a funnel's list, a button comes back to the same list
+        var list = await admin.GetStringAsync($"/admin/analytics?view=people&days=7&campaign={campaign}&step=arrived&step=opened&step=started&per=person&stopped=1");
+        Assert.Matches("step=arrived(,|%2C)opened(,|%2C)started", list);
+        Assert.Contains("stopped after “Opened the game”", WebUtility.HtmlDecode(await admin.GetStringAsync($"/admin/analytics?view=people&days=7&campaign={campaign}&step=arrived%2Copened%2Cstarted&per=person&stopped=1")));
     }
 
     [Fact]

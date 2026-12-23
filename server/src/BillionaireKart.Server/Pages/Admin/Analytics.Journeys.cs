@@ -39,7 +39,7 @@ public sealed partial class AnalyticsModel
     /// <summary>The same view again, without the handler's name.</summary>
     string Back => Request.Path + QueryString.Create(Here.Select(q => KeyValuePair.Create(q.Key, (string?)q.Value)));
     /// <summary>The address's own values, so that a button comes back to the same view.</summary>
-    public Dictionary<string, string> Here => Request.Query.Where(q => q.Key != "handler" && q.Value.Count > 0).ToDictionary(q => q.Key, q => q.Value[0] ?? "");
+    public Dictionary<string, string> Here => Request.Query.Where(q => q.Key != "handler" && q.Value.Count > 0).ToDictionary(q => q.Key, q => q.Key is "step" or "path" ? string.Join(',', q.Value.ToArray()) : q.Value[0] ?? "");
 
     public sealed record LeftOut(Guid Visitor, string What, string? City, DateTimeOffset Last);
     /// <summary>What was taken for testing and is not plainly a driven browser: here to check that nobody real is among it.</summary>

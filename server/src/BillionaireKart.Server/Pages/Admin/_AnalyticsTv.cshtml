@@ -10,11 +10,11 @@
   var app = Dimension.ByKey["app"]; var f = Model.TvFunnel;
   bool seen = f.N > 0 || signs.Count > 0 || Model.TvTroubles.Count > 0;
   string Times(int n) => n == 1 ? "once" : $"{Fmt.Count(n)} times";
-  // a move that worked beside all that were tried: the count says more than the rate while there are few
+  // a move that worked beside all that were tried: the count says more than the rate while there are few, and is no warning yet
   void Worked(double? ok, double? bad)
   {
     int a = (int)(ok ?? 0), n = a + (int)(bad ?? 0);
-    <td class="num @(n > 0 && a <= 0.8 * n ? "watch" : "")">@if (n == 0) { <text>—</text> } else { @Fmt.Count(a)<text> of </text>@Fmt.Count(n) }</td>
+    <td class="num @(n >= AnalyticsModel.EnoughToWarn && a <= 0.8 * n ? "watch" : "")">@if (n == 0) { <text>—</text> } else { @Fmt.Count(a)<text> of </text>@Fmt.Count(n) }</td>
   }
   // the latest visits behind a count
   void Visits(Guid[] visits, DateTimeOffset[] ats, long? problem = null)
@@ -32,7 +32,7 @@
           <tbody>
           @foreach (var w in Model.TvWhere[key].Take(8))
           {
-            <tr><td class="name @(w.K2.Length == 0 ? "quiet" : "")">@if (dim != null) { <a href="@Model.Link(add: (dim, w.K2))">@name(w)</a> } else { @name(w) }</td>@{ Worked(w.A, w.B); }<td class="num">@AnalyticsModel.Num(w.N)</td><td class="num">@AnalyticsModel.Num(w.C)</td><td class="num @(w.D < 40 ? "watch" : "")">@(w.D is double fps ? fps.ToString("0") : "—")</td></tr>
+            <tr><td class="name @(w.K2.Length == 0 ? "quiet" : "")">@if (dim != null) { <a href="@Model.Link(add: (dim, w.K2))">@name(w)</a> } else { @name(w) }</td>@{ Worked(w.A, w.B); }<td class="num">@AnalyticsModel.Num(w.N)</td><td class="num">@AnalyticsModel.Num(w.C)</td><td class="num @(w.D < 40 && w.C >= AnalyticsModel.EnoughToWarn ? "watch" : "")">@(w.D is double fps ? fps.ToString("0") : "—")</td></tr>
           }
           </tbody>
         </table>
@@ -68,7 +68,7 @@
 else
 {
   bool wrong = failed + thrown + drops + others > 0;
-  <div class="card state @(wrong ? "watch" : "ok")">
+  <div class="card state @(!wrong ? "ok" : tries >= AnalyticsModel.EnoughToWarn ? "watch" : "")" style="@(wrong && tries < AnalyticsModel.EnoughToWarn ? "border-left-color:var(--other)" : null)">
     <p class="hero-line">@(wrong ? string.Join(" ", new[]
       {
         failed > 0 ? $"{Fmt.Count(failed)} of {Fmt.Count(tries)} moves to a TV failed." : null, thrown > 0 ? $"The game was thrown off the TV {Times(thrown)}." : null,
@@ -78,7 +78,8 @@ else
     <ul class="findings">
       @if (all != null)
       {
-        <li class="watch"><span class="ico" aria-hidden="true">!</span><span>@Fmt.People(all.People) showed <a href="#confusion">signs of confusion</a>. The most common: @(AnalyticsModel.SignName(signs[0]).Name) (@Fmt.People(signs[0].People)).</span></li>
+        bool many = all.People >= AnalyticsModel.EnoughToWarn;
+        <li class="@(many ? "watch" : "")"><span class="ico" aria-hidden="true">@(many ? "!" : "·")</span><span>@Fmt.People(all.People) showed <a href="#confusion">signs of confusion</a>. The most common: @(AnalyticsModel.SignName(signs[0]).Name) (@Fmt.People(signs[0].People)).</span></li>
       }
       else { <li><span class="ico" aria-hidden="true">✓</span><span>No signs of confusion.</span></li> }
       @if (t.N > 0) { <li><span class="ico" aria-hidden="true">✓</span><span>@Fmt.People(t.Count) played on a TV, in @Fmt.Races((int)(t.F ?? 0)).</span></li> }
@@ -87,10 +88,10 @@ else
 
   <div class="stats section">
     <partial name="_Stat" model='Model.Tile("People who played on a TV", AnalyticsModel.Num(t.N), t.N, b.N, spark: Model.SparkOf(Model.TvSeries.Select(s => s.N)), note: string.Join(". ", new[] { t.D > 0 ? $"{AnalyticsModel.Num(t.E)} of the {AnalyticsModel.Num(t.D)} who raced in the phone and tablet apps ({Fmt.Rate(Of(t.E, t.D))})" : null, t.N > 0 ? $"{(t.H > 0 ? AnalyticsModel.Num(t.H) : "Nobody")} came back to it after 12 hours or more" : null }.Where(x => x != null)))' />
-    <partial name="_Stat" model='Model.Tile("Times moved to a TV", AnalyticsModel.Num(t.A), t.A, b.A, spark: Model.SparkOf(Model.TvSeries.Select(s => s.A ?? 0)))' />
-    <partial name="_Stat" model='Model.Tile("Moves that worked", Fmt.Rate(Of(worked, tries)), Of(worked, tries), Of(b.A, b.A + b.B), points: true, note: tries > 0 ? $"{Fmt.Count(worked)} of {Fmt.Count(tries)}" : null)' />
+    <partial name="_Stat" model='Model.Tile("Times moved to a TV", AnalyticsModel.Num(t.A), t.A, b.A, spark: Model.SparkOf(Model.TvSeries.Select(s => s.A ?? 0)), of: (t.N, b.N))' />
+    <partial name="_Stat" model='Model.Tile("Moves that worked", Fmt.Rate(Of(worked, tries)), Of(worked, tries), Of(b.A, b.A + b.B), points: true, note: tries > 0 ? $"{Fmt.Count(worked)} of {Fmt.Count(tries)}" : null, of: (tries, b.A + b.B))' />
     <partial name="_Stat" model='Model.Tile("Races on a TV", AnalyticsModel.Num(t.F), t.F, b.F, spark: Model.SparkOf(Model.TvSeries.Select(s => s.B ?? 0)))' />
-    <partial name="_Stat" model='Model.Tile("Typical time on a TV", t.C is double typical ? Fmt.Duration(typical) : "—", t.C, b.C)' />
+    <partial name="_Stat" model='Model.Tile("Typical time on a TV", t.C is double typical ? Fmt.Duration(typical) : "—", t.C, b.C, of: (t.N, b.N))' />
   </div>
 
   <div class="card section" id="wrong">
@@ -151,7 +152,7 @@ else
       <div class="steps">
         @for (int i = 0; i < steps.Length; i++)
         {
-          if (i > 0) { int gone = (int)(steps[i - 1].N - steps[i].N); <div class="step-loss @(i == worst && Gone(i) >= 0.15 ? "worst" : "")"><span></span><span>@(gone > 0 ? $"{Fmt.Count(gone)} went no further ({Fmt.Rate(Gone(i))})" : "Nobody stopped here")</span></div> }
+          if (i > 0) { int gone = (int)(steps[i - 1].N - steps[i].N); <div class="step-loss @(i == worst && Gone(i) >= 0.15 && steps[i - 1].N >= AnalyticsModel.EnoughToWarn ? "worst" : "")"><span></span><span>@(gone > 0 ? $"{Fmt.Count(gone)} went no further ({Fmt.Rate(Gone(i))})" : "Nobody stopped here")</span></div> }
           <div class="step"><span>@steps[i].Label</span><span><span class="fill" style="width:@Fmt.Width(steps[i].N, steps[0].N)"></span></span><span class="figure">@AnalyticsModel.Num(steps[i].N)</span></div>
         }
       </div>

@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Text.Json;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Pages.Admin;
@@ -25,22 +25,20 @@ public sealed partial class AnalyticsModel
         if (Beta == null || Beta.CheckedAt < Slice.From) return null;
         var rows = await db.TestFlightSnapshots.AsNoTracking().Where(s => s.CheckedAt >= Slice.From && s.CheckedAt <= Beta.CheckedAt)
             .OrderBy(s => s.CheckedAt).ToListAsync();
-        // A snapshot is a population, not a number of events. Take the last observation in each UTC
-        // interval. Leave gaps for missed checks and don't draw zeros before collection began.
-        var step = (Beta.CheckedAt - rows.First().CheckedAt).TotalDays < 1 ? TimeSpan.FromHours(1) : Step;
-        var buckets = rows.GroupBy(s => s.CheckedAt.UtcTicks / step.Ticks).ToDictionary(g => g.Key, g => g.Last());
-        var first = buckets.Keys.Min();
-        var points = Enumerable.Range(0, (int)(buckets.Keys.Max() - first + 1)).Select(i => first + i).ToArray();
-        string label = step.TotalHours != 1 ? "MMM d" : points.Length == 1 ? "MMM d, HH:mm" : "HH:mm";
+        // A snapshot is a population, not a number of events. Take the last observation in each hour or
+        // day. Leave gaps for missed checks and don't draw zeros before collection began.
+        var step = (Beta.CheckedAt - rows[0].CheckedAt).TotalDays < 1 ? TimeSpan.FromHours(1) : Step;
+        var starts = OwnerTime.Steps(rows[0].CheckedAt, Beta.CheckedAt.AddTicks(1), step);
+        var points = starts.Select((from, i) => (From: from, Last: rows.LastOrDefault(s => s.CheckedAt >= from && (i + 1 == starts.Length || s.CheckedAt < starts[i + 1])))).ToArray();
+        string Label(DateTimeOffset t) => step.TotalHours != 1 ? Fmt.Date(t) : points.Length == 1 ? $"{Fmt.Date(t)}, {Fmt.Hour(t)}" : Fmt.Hour(t);
         return JsonSerializer.Serialize(new
         {
             title = "External TestFlight testers",
-            labels = points.Select(p => new DateTime(p * step.Ticks, DateTimeKind.Utc)
-                .ToString(label, CultureInfo.InvariantCulture)),
+            labels = points.Select(p => Label(p.From)),
             series = new[]
             {
-                new { name = "Signed up", values = points.Select(p => buckets.GetValueOrDefault(p)?.SignedUp) },
-                new { name = "Installed", values = points.Select(p => buckets.GetValueOrDefault(p)?.Installed) },
+                new { name = "Signed up", values = points.Select(p => p.Last?.SignedUp) },
+                new { name = "Installed", values = points.Select(p => p.Last?.Installed) },
             }
         });
     }

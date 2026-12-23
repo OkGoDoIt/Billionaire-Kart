@@ -35,12 +35,12 @@ public static class Viz
     public static IHtmlContent Share(double part, double whole, string text, string said) =>
         new HtmlString($"<span class=\"share-of\" data-tip=\"{E(said)}\"><span class=\"meter\"><i style=\"width:{Fmt.Width(part, whole)}\"></i></span><span>{E(text)}</span></span>");
 
-    /// <summary>How races ended, as one bar: finished, started over, quit, and (what is left) the game closed. Shares from 0 to 1.</summary>
+    /// <summary>How races ended, as one bar: finished, started over, quit, and (what is left) those whose result never came. Shares from 0 to 1.</summary>
     public static IHtmlContent Ends(double finished, double restarted, double quit)
     {
-        double closed = Math.Max(0, 1 - finished - restarted - quit);
-        var said = $"{Fmt.Rate(finished)} finished|{Fmt.Rate(restarted)} started over|{Fmt.Rate(quit)} quit|{Fmt.Rate(closed)} closed the game";
-        return new HtmlString($"<span class=\"race-ends\" role=\"img\" aria-label=\"{E(said.Replace("|", ", "))}\" data-tip=\"{E(said)}\"><i class=\"done\" style=\"flex:{N3(finished)}\"></i><i class=\"again\" style=\"flex:{N3(restarted)}\"></i><i class=\"quit\" style=\"flex:{N3(quit)}\"></i><i class=\"shut\" style=\"flex:{N3(closed)}\"></i></span>");
+        double unknown = Math.Max(0, 1 - finished - restarted - quit);
+        var said = $"{Fmt.Rate(finished)} finished|{Fmt.Rate(restarted)} started over|{Fmt.Rate(quit)} quit|{Fmt.Rate(unknown)} no result received";
+        return new HtmlString($"<span class=\"race-ends\" role=\"img\" aria-label=\"{E(said.Replace("|", ", "))}\" data-tip=\"{E(said)}\"><i class=\"done\" style=\"flex:{N3(finished)}\"></i><i class=\"again\" style=\"flex:{N3(restarted)}\"></i><i class=\"quit\" style=\"flex:{N3(quit)}\"></i><i class=\"shut\" style=\"flex:{N3(unknown)}\"></i></span>");
     }
     static string N3(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -64,7 +64,7 @@ public static class Viz
         var s = new StringBuilder("<div class=\"timeline\"><div class=\"line\">");
         foreach (var m in moments.OrderByDescending(m => m.Minutes)) s.Append($"<i class=\"{(m.Quiet ? "quiet" : "")}\" style=\"left:{N(100 * Math.Clamp((m.At - from).TotalSeconds / span, 0, 1))}%;--d:{N(10 + 20 * Math.Min(1, Math.Sqrt(m.Minutes / 60)))}px\" data-tip=\"{E(m.Tip)}\"></i>");
         s.Append("</div><div class=\"ends\">");
-        for (int i = 0; i < 4; i++) s.Append($"<span>{(i == 3 ? "Today" : (from + (to - from) * (i / 3.0)).UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture))}</span>");
+        for (int i = 0; i < 4; i++) s.Append($"<span>{(i == 3 ? "Today" : Fmt.Date(from + (to - from) * (i / 3.0)))}</span>");
         return new HtmlString(s.Append("</div></div>").ToString());
     }
 }

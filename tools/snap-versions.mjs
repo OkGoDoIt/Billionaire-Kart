@@ -1,6 +1,6 @@
 /* The games that Snap players have (docs/native/offline-updates.md, "The list and the deploy"). Every website deploy
-   releases its own Snap, so apps/store-versions.json cannot name them: each new line would need a deploy, and that deploy
-   would release the next Snap. A deploy asks instead, and keeps
+   releases its own Snap, so nobody writes them on the list of store builds (tools/store-list.mjs): nobody could say when one
+   is out of use. A deploy asks instead, and keeps
      - what latest/stable serves, whose commit is under the tag of that version;
      - the site that is live now, because its Snap may reach the Store while this deploy is on its way;
      - what the live site already keeps for Snaps, because computers refresh over hours or days: the RECENT newest, and

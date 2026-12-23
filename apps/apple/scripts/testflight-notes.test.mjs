@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addNotes, testNotes } from './testflight-notes.mjs';
+import { languages, matchLanguage } from '../../../src/i18n/index.js';
 import { fileURLToPath } from 'node:url';
 
 test('TestFlight notes stay with their build, preserve edits, and resume a partial upload', async () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
-  const notes = testNotes(root, '2992');
+  const notes = await testNotes(root, '2992');
   assert.ok(notes['en-US'] && notes['es-MX'] && notes.vi && notes['zh-Hant']);
-  assert.equal(testNotes(root, 'never-published'), undefined);
+  assert.equal(await testNotes(root, 'never-published'), undefined);
+  // a build that nobody wrote anything about can still go to everybody, with one line in each language of the game
+  const general = await testNotes(root, 'never-published', true);
+  assert.deepEqual(Object.keys(languages).filter(tag => !Object.keys(general).some(l => matchLanguage(l) === tag)), []);
+  assert.ok(Object.values(general).every(line => typeof line === 'string' && line.length > 5) && new Set(Object.values(general)).size === 19);
   const data = [{ id:'first', attributes:{ locale:'en-US', whatsNew:'Owner edit' } },
     { id:'second', attributes:{ locale:'vi', whatsNew:'' } }];
   let writes = 0, offline = true;

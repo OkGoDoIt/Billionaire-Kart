@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /* Puts the release that is live on TestFlight: the App Store edition for iPhone and iPad, and for the Mac.
 
-     node apps/apple/scripts/testflight.mjs ["What to test"] [--only ios|mac] [--commit <commit>] [--dry]
+     node apps/apple/scripts/testflight.mjs ["What to test"] [--only ios|mac] [--commit <commit>] [--general] [--dry]
 
    It builds the commit that the live site serves, in a scratch copy of its own, signs it with the Apple account in Xcode,
-   waits for the live server to keep the archived game, uploads it, waits for Apple, and adds the words for the testers
-   (by default, the titles merged since the last build). The internal group gets every build by itself. A commit that is there already is left
-   alone, so it can be run after every deploy. It never submits anything for review: testflight-public.mjs
-   gives a build to the public group. Commit the apps/store-versions.json entry it prepares before building. If this is a new race, the upload waits for that deploy.
+   uploads it, waits for Apple, and adds the words for the testers: those in AppStore/TestFlight/<build>.json, or else the
+   titles merged since the last build, or with --general one general line in every language. The version is the next one that
+   Apple takes (next-version.mjs). Before the upload the build goes on the list of store builds, so that every later deploy
+   keeps its race, and the live server has to have that race now. The internal group gets every build by itself. A commit that
+   is there already is left alone, so it can be run after every deploy. It never submits anything for review:
+   testflight-public.mjs gives a build to the public group. ops/stores runs both by itself once a version is on sale.
 
    The App Store Connect API key stays outside the repository: ~/.appstoreconnect/config.json { keyId, issuerId, appId } and
    ~/.appstoreconnect/private_keys/AuthKey_<keyId>.p8. Nothing here prints the key or a token.  --dry stops before the upload. */
@@ -15,7 +17,9 @@ import { execFileSync } from 'node:child_process';
 import { apple, appId } from './connect.mjs';
 import { checkArchive, checkUploadedLanguages } from './check-archive.mjs';
 import { testNotes, addNotes } from './testflight-notes.mjs';
-import { readList } from '../../../tools/keep-versions.mjs';
+import { pages } from './pages.mjs';
+import { nextVersion } from './next-version.mjs';
+import { registered, buildNumber } from '../../../tools/store-list.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -27,7 +31,7 @@ const APPS = {
   mac: { platform: 'MAC_OS', scheme: 'Billionaire Kart (Mac App Store)', destination: 'generic/platform=macOS' },
 };
 const args = process.argv.slice(2), opt = name => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };
-const only = opt('--only'), asked = opt('--commit'), dry = args.includes('--dry'), words = args.find(a => !a.startsWith('--'));
+const only = opt('--only'), asked = opt('--commit'), dry = args.includes('--dry'), general = args.includes('--general'), words = args.find(a => !a.startsWith('--'));
 const say = text => console.log(`testflight: ${text}`);
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
 const run = (cmd, a, cwd, env = process.env) => execFileSync(cmd, a, { cwd, env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -43,16 +47,16 @@ const project = git('show', `${commit}:apps/apple/project.yml`);
 // Retrying a frozen build must use the languages supported by its own source.
 const expectedLanguages = project.includes('install-locales.sh')
   ? ['en', ...git('ls-tree', '-d', '--name-only', commit + ':i18n/locales').split('\n')] : undefined;
-const marketing = project.match(/^\s*MARKETING_VERSION:\s*["']?(\d+(?:\.\d+){0,2})["']?\s*$/m)?.[1];
-if (!marketing) throw new Error('Cannot read the app version from project.yml');
-const version = `${marketing}-${number}`;
-const localized = !words && testNotes(ROOT, number);
-const registry = 'apps/store-versions.json';
-const matches = e => e.store === 'testflight' && e.version === version;
-const local = () => readList(readFileSync(join(ROOT, registry), 'utf8')).find(matches);
-const published = readList(git('show', `origin/main:${registry}`)).find(matches);
-let kept = local() || published;
-for (const e of [kept, published]) if (e && e.commit !== commit) throw new Error(`TestFlight ${version} already points to ${e.commit}, not ${commit}`);
+const inProject = project.match(/^\s*MARKETING_VERSION:\s*["']?(\d+(?:\.\d+){0,2})["']?\s*$/m)?.[1];
+if (!inProject) throw new Error('Cannot read the app version from project.yml');
+const marketing = nextVersion((await pages(apple, `/apps/${appId}/appStoreVersions?limit=200`)).data.map(v => ({ version: v.attributes.versionString, state: v.attributes.appVersionState })), inProject), version = `${marketing}-${number}`;
+const localized = !words && await testNotes(ROOT, number, general);
+const listed = () => {
+  const lines = registered().filter(e => e.store === 'testflight' && buildNumber(e) === +number);
+  for (const e of lines) if (e.commit !== commit) throw new Error(`TestFlight ${e.version} already points to ${e.commit}, not ${commit}`);
+  return { line: lines.find(e => e.version === version), lines };
+};
+let kept = listed().line;
 // Xcode can shorten /private/var or /private/tmp to a symlink. Earlier
 // locale compilers silently skipped a CLI invocation under that alias.
 const scratch = mkdtempSync(join(homedir(), 'Library/Caches/bk-testflight-')), tree = join(scratch, 'tree');
@@ -64,15 +68,14 @@ try {
     else if (await uploaded(app, number) || await underWay(app, number)) { say(`${app}: build ${number} is there already`); there.push(app); }
     else todo.push(app);
   }
-  // Prepare one record for both platforms before Apple can distribute either.
-  // Also repair a previous upload that stopped before recording its version.
-  if (!dry && !kept && (todo.length || there.length)) {
+  // One line for both platforms, before Apple can give the build to anybody. Also when an earlier upload stopped before that.
+  if (!dry && !kept && (todo.length || there.length && !listed().lines.length)) {
     run(process.execPath, [join(ROOT, 'tools/with-slot.mjs'), process.execPath, join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', version, commit], ROOT);
-    kept = local();
-    say(`added TestFlight ${version} (race ${kept.race}). Commit ${registry} and let it deploy.`);
+    kept = listed().line;
+    say(`${version} is on the list of store builds (race ${kept.race})`);
   }
   if (todo.length) {
-    say(`building ${number} from ${commit.slice(0, 8)} for ${todo.join(' and ')}`);
+    say(`building ${marketing} (${number}) from ${commit.slice(0, 8)} for ${todo.join(' and ')}`);
     // A private shell umask makes bundled resources root-only after a Mac App Store install. The scratch folder itself is private.
     process.umask(0o022);
     git('worktree', 'add', '-q', '--detach', tree, commit);   // the build reads its commit from git
@@ -84,13 +87,13 @@ try {
     for (const app of todo) {
       const { scheme, destination } = APPS[app], archive = join(scratch, `${app}.xcarchive`);
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', 'archive', '-project', 'BillionaireKart.xcodeproj', '-scheme', scheme, '-destination', destination,
-        '-archivePath', archive, '-derivedDataPath', join(scratch, 'derived'), '-allowProvisioningUpdates', `CURRENT_PROJECT_VERSION=${number}`], dir);
+        '-archivePath', archive, '-derivedDataPath', join(scratch, 'derived'), '-allowProvisioningUpdates', `MARKETING_VERSION=${marketing}`, `CURRENT_PROJECT_VERSION=${number}`], dir);
       if (!dry) {
         const race = await checkArchive(app, archive, SITE + '/healthz', {
           entry: kept, expectedLanguages, waitMs: 30 * 60000,
-          onWait: race => say(`waiting up to 30 minutes for race ${race}. Commit and deploy ${registry} if pending. Upload will resume automatically.`),
+          onWait: race => say(`waiting up to 30 minutes for a deploy that keeps race ${race}. The upload goes on by itself.`),
         });
-        say(`${app}: production keeps race ${race}`);
+        say(`${app}: the live server has race ${race}`);
       }
       // Apple's own rsync, not Homebrew's, or the export stops with "Copy failed"
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', '-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });

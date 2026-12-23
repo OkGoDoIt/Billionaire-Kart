@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { compile, launchCopy } from './packs.mjs';
 import { digest, lines, storeLines, recordingFile, scripts } from './voices.mjs';
-import { browserLanguages, loadLanguage, languages, languageOrder, locale, matchLanguage, screenLabel, t, validEntry } from '../../src/i18n/index.js';
+import { browserLanguages, loadLanguage, languages, languageOrder, locale, matchLanguage, screenLabel, t, translating, validEntry } from '../../src/i18n/index.js';
 import { words } from '../../src/content/handles.js';
 import { handleName, displayTitle, handlePart } from '../../src/i18n/handles.js';
 import { challengeLines, verdict } from '../../src/ui/challenge.js';
@@ -68,6 +68,36 @@ await loadLanguage('auto', { device:['vi-VN', 'es'], pad:true, request:async url
 } });
 assert.deepEqual(retained, ['vi.pad.json','vi.json']);
 assert.equal(t('Start'), 'Bắt đầu');
+
+// Lines put right in an app from a store lie over what it shipped with, English included. A bad line, or a bad file, changes
+// nothing, and a browser never asks for them.
+const shipped = { 'Quick Race':'Carrera rápida', 'Join {room}':'Entrar en {room}', Options:'Opciones', Start:'Empezar' };
+const fixed = {
+  es: { 'Quick Race':'Carrera exprés', 'Join {room}':'Entrar en {name}', Options:'<img src=x>Opciones', Start:' ', 'A new line':'Una línea nueva' },
+  en: { 'Quick Race':'Fast Race', 'Join {room}':'Join', Options:'Options</b>', Start:{ other:'Go' } },
+};
+async function correct(tag, live) {
+  const asked = [];
+  await loadLanguage(tag, { request:async url => {
+    asked.push(url.pathname.split('/').at(-1));
+    return asked.at(-1) !== 'live.json' ? res(shipped) : live ? { ok:true, json:async () => JSON.parse(live) } : { ok:false, json:async () => { throw Error('404'); } };
+  } });
+  return [asked, ['Quick Race','Join {room}','Options','Start','A new line'].map(line => t(line))];
+}
+const spanish = [...Object.values(shipped), 'A new line'], english = [...Object.keys(shipped), 'A new line'];
+globalThis.BKShell = { mode:'bundled' };
+try {
+  assert.deepEqual(await correct('es', JSON.stringify(fixed)), [['es.json','live.json'], ['Carrera exprés', ...spanish.slice(1)]]);
+  assert.deepEqual(await correct('en', JSON.stringify(fixed)), [['live.json'], ['Fast Race', ...english.slice(1)]]);
+  assert.ok(translating());   // or nothing on the page would change
+  for (const live of ['{}', '{"en":{', 'null', '[]', '{"es":7,"en":null}', undefined]) {
+    assert.deepEqual((await correct('es', live))[1], spanish, 'es: ' + live);
+    assert.deepEqual((await correct('en', live))[1], english, 'en: ' + live);
+    assert.ok(!translating());
+  }
+} finally { delete globalThis.BKShell; }
+assert.deepEqual(await correct('es', JSON.stringify(fixed)), [['es.json'], spanish]);
+assert.deepEqual(await correct('en', JSON.stringify(fixed)), [[], english]);
 
 const titles = new Set([...words.title, ...words.first.flatMap(f => words.last.map(l => f + ' ' + l))]);
 const folder = mkdtempSync(join(tmpdir(), 'bk-i18n-'));

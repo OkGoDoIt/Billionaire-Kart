@@ -25,14 +25,11 @@ December 19. That build has the old rules, so the old descriptions are right for
 | Going Public | Finish an online race | win one |
 
 TestFlight builds from 3140 on have the new rules, and their notes say that Game Center is behind. The full configuration from
-before is kept outside the repository. Once the review of 1.0.0 is over:
+before is kept outside the repository.
 
-1. Run `node apps/apple/scripts/achievement-texts.mjs`. It lists every difference and changes nothing.
-2. Give each achievement on that list a new version in App Store Connect. An approved one cannot be edited in place.
-3. Run it with `--write`. It refuses, before it changes anything, unless every one of them has a version that is still being
-   prepared. This step has not been tried against Apple yet: check the result by running it once more without `--write`.
-4. Submit the new achievement versions together with the first App Store version that has the new rules (3140 or later), never
-   with one that has the old ones.
+The [store job](../../../ops/stores/README.md) gives each of the ten a new version with the game's words, and sends them with the
+first App Store version that has the new rules. `node apps/apple/scripts/achievement-texts.mjs` shows what differs. The points of
+the 14 stay as they are: Apple lets nobody change them once players have the achievement.
 
 ## Mac App Review flagged com.apple.security.network.server
 

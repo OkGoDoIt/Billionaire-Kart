@@ -61,7 +61,7 @@ export async function checkArchive(app, archive, url = health, { entry, waitMs =
   if (!/^[0-9a-f]{14}$/.test(race) || race !== bundled || !/^[0-9a-f]{40}$/.test(sha)) throw new Error(`Invalid game version in ${game}`);
 
   if (entry && (entry.commit !== sha || entry.race !== race))
-    throw new Error(`${app}: archived game ${sha} (race ${race}) does not match ${entry.store} ${entry.version} in apps/store-versions.json`);
+    throw new Error(`${app}: archived game ${sha} (race ${race}) does not match ${entry.store} ${entry.version} on the list of store builds`);
   checkLanguages(app, game, files, expectedLanguages);
 
   // The server polls for new race versions every two seconds and may itself be restarting.
@@ -74,8 +74,8 @@ export async function checkArchive(app, archive, url = health, { entry, waitMs =
       if (response.headers.get('access-control-allow-origin') !== 'bkapp://game') throw new Error('The Apple app cannot read /healthz');
       const h = await response.json();
       if (h?.ok !== true) throw new Error('The online server is unavailable');
-      // A current race disappears on the next game deploy unless it is also kept.
-      if (!Array.isArray(h.kept) || !h.kept.includes(race)) {
+      // The race that the site has now is gone after the next deploy, unless the build is on the list by then.
+      if (!Array.isArray(h.kept) || !h.kept.includes(race) && !(entry && h.race === race)) {
         if (Date.now() < until) {
           if (!waiting) onWait?.(race);
           waiting = true;
@@ -84,8 +84,8 @@ export async function checkArchive(app, archive, url = health, { entry, waitMs =
           continue;
         }
         const next = entry ? `Retry with --commit ${sha} after the deploy.`
-          : `To add a missing entry, use your marketing version and build number in node tools/with-slot.mjs node tools/keep-versions.mjs --add testflight VERSION-BUILD ${sha}.`;
-        throw new Error(`${app}: production is not keeping race ${race}. Commit and deploy apps/store-versions.json before uploading. ${next}`);
+          : `Put it on the list first, with your marketing version and build number: node tools/with-slot.mjs node tools/keep-versions.mjs --add testflight VERSION-BUILD ${sha}`;
+        throw new Error(`${app}: the live server does not keep race ${race}. ${next}`);
       }
       checkProtocols([], h, sha);
       return race;

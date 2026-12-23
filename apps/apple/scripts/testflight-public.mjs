@@ -4,9 +4,10 @@
      node apps/apple/scripts/testflight-public.mjs --build <number> [--only ios|mac]              what Apple has now; changes nothing
      node apps/apple/scripts/testflight-public.mjs --build <number> [--only ios|mac] --release    gives it to them
 
-   Upload the build with testflight.mjs first. The race comes from the build's entry in apps/store-versions.json on main, and the
-   live server must keep it. The notes must match apps/apple/AppStore/TestFlight/<number>.json in every language of the game. If anything is
-   missing, --release changes nothing. Otherwise it adds the build to the group, asks for the beta review when Apple wants one,
+   Upload the build with testflight.mjs first. The race comes from the build's line on the list of store builds, and the live
+   server must have it. The notes must match apps/apple/AppStore/TestFlight/<number>.json in every language of the game, or
+   with --general the general line that testflight.mjs --general gave it. If anything is missing, --release changes nothing.
+   Otherwise it adds the build to the group, asks for the beta review when Apple wants one,
    and waits until testers have it. Each step that is done already is left alone, so it can be run again after any interruption.
    It never sends anything to App Review. */
 import { execFileSync } from 'node:child_process';
@@ -17,7 +18,9 @@ import { fileURLToPath } from 'node:url';
 import { checkUploadedLanguages } from './check-archive.mjs';
 import { publicGroup } from './testflight-counts.mjs';
 import { testNotes } from './testflight-notes.mjs';
-import { readList } from '../../../tools/keep-versions.mjs';
+import { disclosed } from './appstore.mjs';
+import { updatesOf } from '../../../tools/live.mjs';
+import { registered, buildNumber } from '../../../tools/store-list.mjs';
 import { matchLanguage } from '../../../src/i18n/index.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url)), SITE = 'https://billionaire-kart.okgodoit.com';
@@ -43,7 +46,7 @@ export async function look(apple, appId, app, number, group = publicGroup) {
 }
 
 /** Why this build cannot go to the public. Empty when it can. */
-export async function problems(apple, { build, out }, { number, marketing, notes, languages }) {
+export async function problems(apple, { build, out }, { number, marketing, notes, languages, updates, appId }) {
   if (!build) return [`Apple has no build ${number}`];
   const list = [], want = (ok, why) => { if (!ok) list.push(why); };
   want(build.processingState === 'VALID', `Apple says ${build.processingState}`);
@@ -57,6 +60,8 @@ export async function problems(apple, { build, out }, { number, marketing, notes
   const untold = languages.filter(tag => !locales.some(l => matchLanguage(l) === tag)), differ = locales.filter(l => data.find(n => n.attributes.locale === l)?.attributes.whatsNew !== notes[l]);
   want(!untold.length, `no notes in ${untold.join(', ')}`);
   want(!differ.length, `the notes at Apple are missing or different in ${differ.join(', ')}`);
+  // App Review looks at the build too, with notes of its own, and has to know what the app takes from our server
+  if (updates) try { disclosed((await apple('GET', `/apps/${appId}/betaAppReviewDetail`)).data.attributes.notes, updates, 'TestFlight, under Test Information'); } catch (e) { list.push(`${e.message} ${e.nextStep || ''}`); }
   try { await checkUploadedLanguages(apple, build.id, languages); } catch (e) { list.push(e.message); }
   return list;
 }
@@ -91,25 +96,26 @@ export async function release(apple, again, { group = publicGroup, wait = delay,
 async function main() {
   const args = process.argv.slice(2), opt = name => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };
   const flag = name => { const i = args.indexOf(name); return i >= 0 && !!args.splice(i, 1); };
-  const number = opt('--build'), only = opt('--only'), go = flag('--release');
+  const number = opt('--build'), only = opt('--only'), go = flag('--release'), general = flag('--general');
   if (!/^\d+$/.test(number || '') || only !== null && !Object.hasOwn(PLATFORMS, only) || args.length) {
-    console.error('Usage: node apps/apple/scripts/testflight-public.mjs --build <number> [--only ios|mac] [--release]');
+    console.error('Usage: node apps/apple/scripts/testflight-public.mjs --build <number> [--only ios|mac] [--general] [--release]');
     return 2;
   }
-  // Main's list, not this folder's: every later deploy keeps those races. The server also keeps some for a while only, for Snaps.
+  // Every later deploy keeps the races on the list. The server also keeps some for a while only, for Snaps.
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
   git('fetch', '-q', 'origin', 'main');
-  const entry = readList(git('show', 'origin/main:apps/store-versions.json')).find(e => e.store === 'testflight' && e.version.endsWith(`-${number}`));
-  if (!entry) throw new Error(`apps/store-versions.json on main has no TestFlight build ${number}`);
-  const notes = testNotes(ROOT, number);
+  const entry = registered(['origin/main']).findLast(e => e.store === 'testflight' && buildNumber(e) === +number);
+  if (!entry) throw new Error(`the list of store builds has no TestFlight build ${number}`);
+  const notes = await testNotes(ROOT, number, general);
   if (!notes) throw new Error(`apps/apple/AppStore/TestFlight/${number}.json is missing`);
   // The languages of the build are those of its own source, as in testflight.mjs.
   const languages = ['en', ...git('ls-tree', '-d', '--name-only', `${entry.commit}:i18n/locales`).split('\n')];
+  const project = git('show', `${entry.commit}:apps/apple/project.yml`);
   const { apple, appId } = await import('./connect.mjs');
   say(`build ${number} is ${entry.commit.slice(0, 8)}, race ${entry.race}`);
 
   const shared = [], health = await fetch(`${SITE}/healthz`, { cache: 'no-store', signal: AbortSignal.timeout(20000) }).then(r => r.json()).catch(() => null);
-  if (health?.ok !== true || !health.kept?.includes(entry.race)) shared.push(`the live server does not keep race ${entry.race}`);
+  if (health?.ok !== true || ![health.race, ...health.kept || []].includes(entry.race)) shared.push(`the live server does not have race ${entry.race}`);
   // The group must be the one that the website invites people to.
   const { attributes: friends } = (await apple('GET', `/betaGroups/${publicGroup}`)).data;
   if (friends.isInternalGroup || !friends.publicLinkEnabled || !readFileSync(join(ROOT, 'download/ios/index.html'), 'utf8').includes(`"${friends.publicLink}"`))
@@ -119,7 +125,7 @@ async function main() {
   const apps = only ? [only] : Object.keys(PLATFORMS);
   let ready = !shared.length;
   for (const app of apps) {
-    const now = await look(apple, appId, app, number), { build, out } = now, why = await problems(apple, now, { number, marketing: entry.version.slice(0, -number.length - 1), notes, languages });
+    const now = await look(apple, appId, app, number), { build, out } = now, why = await problems(apple, now, { number, marketing: entry.version.slice(0, -number.length - 1), notes, languages, appId, updates: updatesOf(project, PLATFORMS[app]) });
     say(`${app}: the public has ${out ? `${out.marketing} (${out.version})` : 'no build'}`);
     if (build) say(`${app}: build ${number} is ${build.given ? '' : 'not '}in the public group. Apple says ${build.external}, beta review ${build.review || 'not asked for'}`);
     for (const w of why) say(`${app}: not ready: ${w}`);

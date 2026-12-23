@@ -14,7 +14,7 @@ The game exists in two editions with the same races: the original, as on the web
 | If somebody complains | Nothing to point at | The game can be taken down, and it is the account that is marked |
 | Players | See other names than on the website, and can still race with everybody | See what the website shows |
 | Work | None: `BK_EDITION=store` | None |
-| Updates | Every update is an upload to Steam. An older copy can go on playing online through the list in `apps/store-versions.json` | The same: a package for Steam never updates its own game, because Valve wants Steam to do that |
+| Updates | Every update is an upload to Steam. An older copy can go on playing online through the [list of store builds](../../tools/store-list.mjs) | The same: a package for Steam never updates its own game, because Valve wants Steam to do that |
 
 **Recommended: altered names,** as in the App Store. It can be changed later in one direction only: a page that was approved with the plain edition can ask for
 more, and a game that was taken down cannot easily come back. Every picture and text on the page has to show the same edition as the game.

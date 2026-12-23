@@ -1,8 +1,15 @@
 #!/usr/bin/env node
-/* Which Snaps a deploy keeps online play for (tools/snap-versions.mjs), with the Store, GitHub, and the live site played by
-   this file. A Snap cannot change its game, so one that is forgotten here locks its players out of Online. */
+/* Which games a deploy keeps online play for: the Snaps (tools/snap-versions.mjs), with the Store, GitHub, and the live site
+   played by this file, and the list of store builds (tools/store-list.mjs), with a GitHub in a folder. Neither can change its
+   game, so one that is forgotten here locks its players out of Online. */
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { snapVersions } from './snap-versions.mjs';
+import { above, add, counting, registered } from './store-list.mjs';
 
 const commit = n => String(n).padStart(40, '0'), race = n => String(n).padStart(14, '0');
 const site = 'https://billionaire-kart.okgodoit.com';
@@ -64,4 +71,54 @@ assert.equal(said.length, 1);
 // With nothing to go by, the deploy goes on.
 assert.deepEqual(await keeps({ down: ['http'] }), []);
 assert.equal(said.length, 2);
-process.stdout.write('keep-versions: Snap checks passed\n');
+
+// ---------- the list of store builds ----------
+const dir = mkdtempSync(join(tmpdir(), 'bk-list-')), hub = join(dir, 'hub.git'), cwd = join(dir, 'clone'), other = join(dir, 'other');
+process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+for (const who of ['AUTHOR', 'COMMITTER']) Object.assign(process.env, { [`GIT_${who}_NAME`]: 't', [`GIT_${who}_EMAIL`]: 't@example.com' });
+const git = (where, ...args) => execFileSync('git', args, { cwd: where, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const e = (store, version, n, more) => ({ store, version, commit: commit(n), race: race(n), ...more }), names = list => list.map(e => `${e.store} ${e.version}`);
+mkdirSync(join(cwd, 'apps'), { recursive: true }); git(cwd, 'init', '-qb', 'main'); git(cwd, 'config', 'commit.gpgsign', 'false');
+writeFileSync(join(cwd, 'apps/store-versions.json'), JSON.stringify([e('testflight', '1.0.0-1', 1), e('appstore', '1.0.0', 1)]));
+git(cwd, 'add', '-A'); git(cwd, 'commit', '-qm', 'one'); git(dir, 'init', '-q', '--bare', hub); git(cwd, 'remote', 'add', 'origin', hub); git(cwd, 'push', '-q', 'origin', 'main'); git(cwd, 'fetch', '-q'); git(dir, 'clone', '-q', '-b', 'main', hub, other);
+
+// Before the first line there is no branch. That is nothing only for as long as the code says that it was never made.
+const all = (options = {}) => registered(['HEAD'], { cwd, wait: 0, exists: true, ...options }), old = ['testflight 1.0.0-1', 'appstore 1.0.0'];
+assert.deepEqual(names(all({ exists: false })), old);
+assert.throws(() => all(), /the branch store-builds is gone/);
+// Two machines add a line each, and the list on main stays.
+add(e('testflight', '1.0.1-2', 2), { cwd, exists: false }); add(e('testflight', '1.0.1-3', 3), { cwd: other });
+assert.deepEqual(names(all()), [...old, 'testflight 1.0.1-2', 'testflight 1.0.1-3']);
+// A line gains the day of its sale where it is, and the same thing said twice is no new commit.
+add(e('appstore', '1.0.0', 1, { sale: 5 }), { cwd }); const tip = git(hub, 'rev-parse', 'store-builds'); add(e('appstore', '1.0.0', 1, { sale: 5 }), { cwd });
+assert.equal(git(hub, 'rev-parse', 'store-builds'), tip);
+assert.ok(names(all()).join() === [...old, 'testflight 1.0.1-2', 'testflight 1.0.1-3'].join() && all()[1].sale === 5 && all()[2].at > 1.7e9);
+assert.equal(git(hub, 'rev-parse', 'main'), git(cwd, 'rev-parse', 'main'), 'main is left alone, so no deploy starts');
+assert.throws(() => add(e('appstore', '1.0.1; x', 2), { cwd }), /each entry needs/);
+assert.throws(() => add(e('testflight', '1.0.1', 2), { cwd }), /ends in its build number/, 'or nobody could tell which is the newest');
+// A commit that only this machine has: no deploy could build it, so it never gets onto the list.
+const here = fileURLToPath(new URL('..', import.meta.url)), lone = git(here, 'commit-tree', 'HEAD^{tree}', '-m', 'nowhere');
+assert.match(spawnSync(process.execPath, ['tools/keep-versions.mjs', '--add', 'appstore', '9.9.9', lone], { cwd: here, encoding: 'utf8', env: { ...process.env, GIT_ALLOW_PROTOCOL: 'none' } }).stderr, /on no remote branch/);
+// A checkout of one commit, as a deploy has it.
+git(dir, 'clone', '-q', '--depth=1', '-b', 'main', 'file://' + hub, 'shallow');
+assert.equal(registered(['HEAD'], { cwd: join(dir, 'shallow'), exists: true }).length, 4);
+assert.equal(git(cwd, 'rev-parse', '--is-shallow-repository'), 'false');
+// GitHub does not answer, or the list is damaged: the deploy stops, whatever the code says about the branch.
+renameSync(hub, hub + '.off');
+for (const exists of [true, false]) assert.throws(() => all({ exists }), /cannot read the branch store-builds/);
+renameSync(hub + '.off', hub);
+const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd, input: '[{"store":"appstore"}]', encoding: 'utf8' }).trim(), tree = execFileSync('git', ['mktree'], { cwd, input: `100644 blob ${blob}\tstore-versions.json\n`, encoding: 'utf8' }).trim();
+git(cwd, 'push', '-qf', 'origin', `${git(cwd, 'commit-tree', tree, '-m', 'x')}:refs/heads/store-builds`);
+assert.throws(() => all({ exists: false }), /cannot read the branch.*each entry needs/s);
+
+// How long a line counts. The ones on main have no day: they are from before 23 December 2026.
+const day = 86400, today = Date.parse('2027-03-01') / 1000, keepsStore = (list, time = today) => names(counting(list, time));
+assert.deepEqual(keepsStore([e('testflight', '1.0.0-1', 1), e('testflight', '1.0.0-2', 2, { at: today - 15 * day }), e('testflight', '1.0.1-3', 3, { at: today - 13 * day }), e('testflight', '1.0.1-4', 4, { at: today })]), ['testflight 1.0.1-3', 'testflight 1.0.1-4']);
+assert.deepEqual(keepsStore([e('testflight', '1.0.0-1', 1), e('testflight', '1.0.0-2', 2)], Date.parse('2027-01-02') / 1000), ['testflight 1.0.0-1', 'testflight 1.0.0-2']);
+assert.deepEqual(keepsStore([e('testflight', '1.0.0-9', 9), e('testflight', '1.0.0-10', 10)]), ['testflight 1.0.0-10'], 'the newest build stays, however old it is');
+const sold = ago => [e('appstore', '1.0.0', 1), e('macappstore', '1.0.0', 1), e('appstore', '1.0.1', 2, { sale: today - ago * day })];
+assert.deepEqual(keepsStore(sold(180)), ['appstore 1.0.0', 'macappstore 1.0.0', 'appstore 1.0.1']);
+assert.deepEqual(keepsStore(sold(190)), ['macappstore 1.0.0', 'appstore 1.0.1'], 'each store by itself');
+assert.deepEqual(keepsStore([e('appstore', '1.0.0', 1), e('appstore', '1.0.1', 2, { at: 5 })]), ['appstore 1.0.0', 'appstore 1.0.1'], 'sent is not on sale');
+assert.ok(above('1.0.10', '1.0.9') && above('1.1', '1.0.9') && !above('1.0', '1.0.0'));
+process.stdout.write('keep-versions: Snap and store list checks passed\n');

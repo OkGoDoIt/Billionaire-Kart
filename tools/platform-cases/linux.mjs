@@ -27,6 +27,18 @@ export async function linuxCases({ open, ok, posts, wait, toMain, clean }) {
   ok(at?.shown && !at.button && /okgodoit/.test(at.text), 'New version in gaming mode: the address to open elsewhere: ' + at?.text);
   await clean(deck, 'New version in gaming mode');
 
+  // The Windows download: a copy from before it could update itself has only this row, a later one has none
+  for (const [caps, store, shown] of [[[], 'direct', true], [['appUpdates'], 'direct', false], [[], 'steam', false], [[], 'microsoft', false]]) {
+    const w = await open({ shell: { platform: 'desktop', os: 'windows', form: 'desktop', mode: 'bundled', store, caps: ['store', 'openExternal', ...caps], replies: { 'app.openExternal': { ok: true, value: {} } } } });
+    await toMain(w.page); await options(w.page); await wait(w.page, 200);
+    const got = await row(w.page);
+    ok(shown ? got?.shown && got.button : got === null, `New version on Windows, ${store} ${caps}: ${shown ? 'a row' : 'none'}`);
+    if (shown) {
+      await w.page.locator('.opt', { hasText: 'New version' }).click(); await wait(w.page, 100);
+      ok(/\/download\/windows\/$/.test((await posts(w.page)).filter(m => m.cmd === 'app.openExternal').at(-1)?.args.url || ''), 'and it opens the Windows guide');
+    }
+    await clean(w, 'New version on Windows');
+  }
   const other = await open({ shell: { platform: 'desktop', os: 'windows', form: 'desktop', mode: 'bundled', caps: ['store'], more: { newVersion: '1.0.2' } } });
   await toMain(other.page); await options(other.page); await wait(other.page, 200);
   ok(await row(other.page) === null, 'New version: no such row in any other app');

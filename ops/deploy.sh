@@ -72,8 +72,8 @@ if [[ -f $WORK/tree/tools/i18n/publish.mjs ]]; then
     ( cd "$WORK/tree" && node tools/i18n/published-check.mjs "$WORK/up/site" )
   fi
 fi
-# The versions that store builds carry, under /v/: the ones on this commit's list and on main's, so that deploying an older
-# commit forgets none of them, and the Snaps that are out.
+# The versions that store builds carry, under /v/, from the whole list on GitHub (tools/store-list.mjs), so that deploying an
+# older commit forgets none of them, and the Snaps that are out. This stops when the list cannot be read.
 if [[ $MODE == site ]]; then
   node tools/keep-versions.mjs "$WORK/up/site" "$SHA" --live-server
 else

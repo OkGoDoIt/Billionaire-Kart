@@ -122,6 +122,9 @@ if (DEV && !SMOKE && app.commandLine.hasSwitch('user-data-dir')) {
   if (path.isAbsolute(dir)) app.setPath('userData', dir);
 }
 
+/* A player who starts the game again before its update is in: this start goes, and the installer starts the new one. */
+if (process.platform === 'win32' && !DEV && !SMOKE && pkg.appUpdates === true && require('./win-update').underWay(path.join(app.getPath('userData'), 'update'))) process.exit(0);
+
 /* A second launch only hands its link to the window that is open: it writes no log and no note of its own. A smoke run is
    beside a player's running game. */
 const FIRST = !!SMOKE || app.requestSingleInstanceLock();

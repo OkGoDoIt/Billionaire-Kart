@@ -1,5 +1,5 @@
-// Only the download guide reads this file. The desktop updater has separate,
-// signature-checked native feeds. No URL or filename comes from the manifest.
+// The guide and the installed apps read this record (apps/desktop/win-update.js has the
+// same two names). No URL or filename comes from it.
 export const channel = 'codex/windows-downloads';
 export const repository = 'OkGoDoIt/Billionaire-Kart';
 export const manifestURL = 'https://raw.githubusercontent.com/' + repository + '/refs/heads/' + channel + '/current.json';

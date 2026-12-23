@@ -1,5 +1,6 @@
 #!/bin/bash
-# Replace just the Mac locations, keeping other platform routes on the shared host.
+# Replace just the locations that the signing Mac fills, keeping everything else on the shared host: the Mac download and the
+# live updates for the App Store's app (docs/native/live-updates.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 host=root@178.128.11.103
@@ -7,6 +8,7 @@ block=$(sed -n '/^  # A website deploy can finish/,/^  # A version kept for the 
 test -n "$block"
 ssh -oBatchMode=yes -oStrictHostKeyChecking=yes "$host" bash -se -- "$(printf '%s\n' "$block" | base64 | tr -d '\n')" <<'REMOTE'
 set -euo pipefail
+install -d -m 755 /srv/billionaire-kart/live /srv/billionaire-kart/live/store /srv/billionaire-kart/live/store/f
 exec 9>/run/lock/side-projects-nginx.lock
 flock 9
 cd /etc/nginx/sites-available
@@ -26,7 +28,7 @@ if start < 0:
     start = end
 Path(new).write_text(s[:start] + base64.b64decode(block).decode() + s[end:])
 PY
-if cmp -s "$old" "$new"; then rm "$new"; echo "Mac locations already configured"; exit 0; fi
+if cmp -s "$old" "$new"; then rm "$new"; echo "The Mac's locations are configured already"; exit 0; fi
 cp -p "$old" .bk-mac-before
 chmod 644 "$new"
 mv -f "$new" "$old"
@@ -35,5 +37,5 @@ if ! nginx -t || ! systemctl reload nginx; then
   nginx -t && systemctl reload nginx
   exit 1
 fi
-echo 'Updated the Mac download locations'
+echo 'Updated the locations of the Mac download and the live updates'
 REMOTE

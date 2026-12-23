@@ -18,6 +18,7 @@ function connect({ answers = ['WAITING_FOR_BETA_REVIEW', 'IN_BETA_TESTING'], ...
       } else assert.fail(path);
       return null;
     }
+    if (path === '/apps/app/betaAppReviewDetail') return { data: { attributes: { notes: 'It does not download code. Our server can send corrected wording.' } } };
     if (path.includes('/betaBuildLocalizations')) return { data: Object.entries(now.notes).map(([locale, whatsNew]) => ({ attributes: { locale, whatsNew } })) };
     if (path.includes('buildBundles')) return { included: [{ type: 'buildBundles', attributes: { bundleType: 'APP', locales: ['en', 'vi'] } }] };
     assert.match(path, /^\/builds\?filter\[app\]=app&filter\[preReleaseVersion\.platform\]=IOS&/);
@@ -56,7 +57,7 @@ test('one run takes a build to the public, and every later run changes nothing',
 });
 
 test('a build goes out only when it is processed, current, and described in every language of the game', async () => {
-  const expected = { number: '3040', marketing: '1.0.0', notes: { 'en-US': 'New', vi: 'Mới' }, languages: ['en', 'vi'] };
+  const expected = { number: '3040', marketing: '1.0.0', notes: { 'en-US': 'New', vi: 'Mới' }, languages: ['en', 'vi'], appId: 'app' };
   const why = async (change, want = {}) => { const c = connect(change), list = await problems(c.apple, await c.again(), { ...expected, ...want }); assert.deepEqual(c.writes, []); return list.join('; '); };
   assert.equal(await why(), '');
   assert.match(await why({ processingState: 'PROCESSING' }), /PROCESSING/);
@@ -66,6 +67,8 @@ test('a build goes out only when it is processed, current, and described in ever
   assert.match(await why({}, { marketing: '1.1.0' }), /1\.0\.0, not 1\.1\.0/);
   assert.match(await why({}, { number: '2992' }), /newer one, 3008/);
   assert.match(await why({}, { languages: ['en', 'vi', 'th'] }), /missing languages: th/);
+  assert.equal(await why({}, { updates: 'content' }), '');
+  assert.match(await why({}, { updates: 'fixes' }), /review notes do not say so/);
   const none = connect();
   assert.deepEqual(await problems(none.apple, { out: undefined }, expected), ['Apple has no build 3040']);
 });

@@ -1,10 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// A note belongs to one build. Never carry a previous build's translations forward.
-export function testNotes(root, number) {
+// Apple's names for the languages, where they are not the game's own.
+const LOCALES = { es: 'es-ES', fr: 'fr-FR', de: 'de-DE', ar: 'ar-SA' };
+
+/** The words for a build's testers. They belong to that build: a previous build's are never carried forward. One without
+    any gets the general line in every language, if that is asked for. */
+export async function testNotes(root, number, general = false) {
   const file = join(root, 'apps/apple/AppStore/TestFlight', number + '.json');
-  if (!existsSync(file)) return;
+  if (!existsSync(file)) {
+    if (!general) return;
+    const { betaFallback, readCatalogs } = await import('../../../tools/i18n/native.mjs');
+    return { 'en-US': betaFallback, ...Object.fromEntries(Object.entries(readCatalogs()).map(([tag, words]) => [LOCALES[tag] || tag, words[betaFallback]])) };
+  }
   const notes = JSON.parse(readFileSync(file, 'utf8'));
   if (!notes?.['en-US']) throw Error(`Missing en-US in ${file}`);
   for (const [locale, text] of Object.entries(notes)) {

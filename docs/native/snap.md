@@ -139,7 +139,7 @@ After a change to the package itself, check both architectures, a hardware GPU, 
 
 ## Online play for Snap players
 
-A Snap cannot change its game between refreshes, and everyone in an online race needs [the same race version](offline-updates.md). No Snap goes into `apps/store-versions.json`: adding one would need a deployment, which would release the next Snap. Each deployment finds them by itself with [snap-versions.mjs](../../tools/snap-versions.mjs) and keeps the race version of
+A Snap cannot change its game between refreshes, and everyone in an online race needs [the same race version](offline-updates.md). No Snap goes on the [list of store builds](../../tools/store-list.mjs), because nobody could say when one is out of use. Each deployment finds them by itself with [snap-versions.mjs](../../tools/snap-versions.mjs) and keeps the race version of
 
 - the Snap on latest/stable, from the [public Store API](https://api.snapcraft.io/docs/info.html), whose commit is under the Linux release tag `linux-v<version>`
 - the website that is live, because its Snap may be released while the deployment is on its way

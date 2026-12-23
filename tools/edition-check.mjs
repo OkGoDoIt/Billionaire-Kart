@@ -9,6 +9,7 @@
      - carries a picture or a spoken line that nobody has looked at for it: one that is neither the edition's own nor
        listed, with its hash, in seen.json. A check cannot read a picture, so a new or changed one stops here once;
      - carries a file it should have left out, or lacks a racer, a track, a sound, or a file;
+     - corrects itself: i18n/live.json is for the copies that are out already, and so is each line in reworded.json;
      - would race differently: its race version and hashes must be the normal copy's, every race file must hold the same
        code with other strings (or be listed under `draws`, a file whose changes only draw), every track must have the same
        numbers, the simulated races must end the same, and the scenery must put the same solid things beside the road.
@@ -18,13 +19,13 @@
             --built   check this built copy of the committed HEAD, such as apps/apple/build/Game, instead of building one
           node tools/edition-check.mjs [edition] --seen <picture or folder> …      you looked at these: list them */
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, cpSync, statSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, posix } from 'node:path';
 import http from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { languages } from '../src/i18n/index.js';
+import { read, texts, wordCheck, rewordings, needsLook, hash } from './edition-words.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -40,17 +41,14 @@ for (let i = 0; i < args.length; i++) {
 const HOME = join(ROOT, 'editions', NAME), CONFIG = join(HOME, 'edition.json');
 if (!existsSync(CONFIG)) { console.error(`edition-check: there is no editions/${NAME}/edition.json`); process.exit(2); }
 const edition = JSON.parse(readFileSync(CONFIG, 'utf8'));
-const { banned = [], allowed = [], remove = [], draws = [] } = edition;
+const { banned = [], remove = [], draws = [] } = edition;
 const SEEN_FILE = join(HOME, 'seen.json'), seen = existsSync(SEEN_FILE) ? JSON.parse(readFileSync(SEEN_FILE, 'utf8')) : {};   // picture -> hash
 
-const hash = data => createHash('sha256').update(data).digest('hex').slice(0, 12);
 const files = root => readdirSync(root, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => posix.join(...[join(e.parentPath, e.name).slice(root.length + 1)].join('/').split('\\'))).sort();
-/** A picture, or a sound with words in it: something to look at or listen to, which no check can do. */
-const isMedia = p => /\.(webp|png|jpe?g|gif|svg|avif)$/.test(p) || p.startsWith('assets/audio/voice/');
 const isOwn = p => existsSync(join(HOME, 'files', p));
 
 if (SEEN) {
-  const all = files(join(ROOT, 'assets')).map(p => 'assets/' + p).filter(isMedia);
+  const all = files(join(ROOT, 'assets')).map(p => 'assets/' + p).filter(needsLook);
   const marked = all.filter(p => SEEN.some(s => p === s || p.startsWith(s.replace(/\/*$/, '/'))));
   if (!marked.length) { console.error('edition-check: no picture or voice line there'); process.exit(2); }
   for (const p of marked) seen[p] = hash(readFileSync(join(ROOT, p)));
@@ -66,40 +64,6 @@ const ok = msg => console.log('ok   ' + msg);
 const clean = (msg, ...headings) => { if (!headings.some(h => problems.has(h))) ok(msg); };
 
 /* ---------- reading code ---------- */
-/** A script's strings (each piece of a template literal is one), and its code with every string emptied. */
-function read(code) {
-  const strings = [], n = code.length, open = [];   // open: how deep each `${` was opened
-  let rest = '', i = 0, last = '', word = '', depth = 0, comments = 0;
-  const plain = s => s.replace(/\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r?\n)|([\s\S]))/g, (_, a, b, c, line, d) => a || b || c ? String.fromCodePoint(parseInt(a || b || c, 16)) : line ? '' : ({ n: '\n', t: '\t', r: '\r', 0: '\0' })[d] ?? d);
-  /** From just after a quote to just after its end, or to a `${`: true for the latter. */
-  const string = q => {
-    const from = i;
-    while (i < n && code[i] !== q && !(q === '`' && code[i] === '$' && code[i + 1] === '{')) i += code[i] === '\\' ? 2 : 1;
-    strings.push(plain(code.slice(from, i)));
-    if (code[i] === q) { i++; return false; }
-    i += 2; open.push(depth); return true;
-  };
-  const took = (text, end) => { rest += text; last = end; word = ''; };
-  while (i < n) {
-    const c = code[i];
-    if (c === '"' || c === "'") { i++; string(c); took('""', '"'); continue; }
-    if (c === '`') { i++; string('`') ? took('`${', '{') : took('""', '"'); continue; }
-    if (c === '}' && open.length && open.at(-1) === depth) { open.pop(); i++; string('`') ? took('}${', '{') : took('}`', '"'); continue; }
-    if (c === '/' && code[i + 1] === '/') { comments++; while (i < n && code[i] !== '\n') i++; continue; }
-    if (c === '/' && code[i + 1] === '*') { comments++; i = code.indexOf('*/', i) + 2; continue; }
-    if (c === '/' && (!last || '(,=:[!&|?{;+-*%~^<>'.includes(last) || /^(return|typeof|case|in|of|delete|void|throw|new|else|do|await|yield)$/.test(word))) {
-      const from = i++;
-      for (let set = false; code[i] !== '/' || set; i++) { if (code[i] === '\\') i++; else if (code[i] === '[') set = true; else if (code[i] === ']') set = false; }
-      while (/[a-z]/.test(code[++i])) { /* its flags */ }
-      took(code.slice(from, i), ')'); continue;
-    }
-    if (c === '{') depth++; else if (c === '}') depth--;
-    if (/[\w$]/.test(c)) word = /[\w$]/.test(code[i - 1] || '') ? word + c : c; else if (!/\s/.test(c)) word = '';
-    if (!/\s/.test(c)) last = c;
-    rest += c; i++;
-  }
-  return { strings, rest, comments };
-}
 /** The same code, whatever the short names its local variables were given? They depend on how often each letter occurs
     in the file, strings included, so other words give other names: each must stand for one name of the other file. */
 function sameCode(a, b) {
@@ -114,28 +78,9 @@ function sameCode(a, b) {
   }
   return true;
 }
-/** What a person would see of a piece of markup: its text, and the attributes that are shown or read aloud. */
-const visible = text => text.replace(/<[a-z!/][^>]*>/gi, tag => ' ' + [...tag.matchAll(/\b(?:alt|title|aria-label|placeholder|label)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map(m => m[1] ?? m[2]).join(' ') + ' ');
-/** An id, a path, or a key, not a word: no spaces and no capitals. The save and the wire use them, so they stay. */
-const isId = text => /^[a-z0-9_$./:#?=&*{}~,()[\]-]+$/.test(text.trim());
-
-/* A banned entry with a capital is a name that is also an ordinary word ("Bill", "Mac"): it counts as written or all
-   in capitals. An entry in lower case counts however it is written. A plural or a possessive counts too. */
-const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]").replace(/\s+/g, '[\\s-]+');
-const words = banned.map(w => ({ word: w, re: new RegExp(`(?<![\\p{L}\\p{N}])(?:${w === w.toLowerCase() ? escape(w) : `${escape(w)}|${escape(w.toUpperCase())}`})(?:['’]?s)?(?![\\p{L}\\p{N}])`, w === w.toLowerCase() ? 'iu' : 'u') }));
 const WORDS = 'Words still to replace';
 const EMOJI = 'Characters that an iPhone draws as Apple’s own emoji, which an app may not carry in its art (5.2.5)';
-const used = new Set();
-function checkText(file, text) {
-  if (isId(text)) return;
-  const emoji = text.match(/(?![\0-\xff™])\p{Emoji}(?!\ufe0e)/u);
-  if (emoji) bad(EMOJI, `${file}: ${emoji[0]} (write it as ${emoji[0]}\\ufe0e)`);
-  const shown = visible(text).replace(/\s+/g, ' ').trim(), hits = words.filter(w => w.re.test(shown)).map(w => w.word);
-  if (!hits.length) return;
-  const exception = allowed.find(a => a.file === file && (a.text === shown || a.text === text));
-  if (exception) { used.add(exception); return; }
-  bad(WORDS, `${file}: ${shown.length > 160 ? shown.slice(0, 157) + '…' : shown}   [${hits.join(', ')}]`);
-}
+const check = wordCheck(edition);
 
 const scratch = mkdtempSync(join(tmpdir(), 'bk-edition-'));
 process.on('exit', () => rmSync(scratch, { recursive: true, force: true }));
@@ -201,23 +146,21 @@ for (const k of ['SAMPLES', 'VOICE', 'MUSIC']) for (const [name, p] of Object.en
 clean(`${r1.RACERS.length} racers, ${t1.TRACKS.length} tracks, every sound, and every other file`, FILES, MISSING);
 
 /* ---------- words ---------- */
-for (const [p, { strings }] of code) if (!p.startsWith('vendor/')) for (const s of new Set(strings)) checkText(p, s);   // three.js shows nobody any text
-for (const p of inCopy) {
-  if (p.endsWith('.html')) {
-    const page = text(copy, p);
-    for (const [, script] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) for (const s of new Set(read(script).strings)) checkText(p, s);
-    for (const line of page.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '').split('\n')) {
-      checkText(p, line);
-      for (const [, shown] of line.matchAll(/<meta\b[^>]*\b(?:name|property)="[^"]*(?:title|description)"[^>]*\bcontent="([^"]*)"/g)) checkText(p, shown);
-    }
-  } else if (p.endsWith('.css')) for (const [, a, b] of text(copy, p).matchAll(/\bcontent:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g)) checkText(p, a ?? b);
-  else if (/\.(json|webmanifest)$/.test(p) && p !== 'bundle.json') JSON.parse(text(copy, p), (_, v) => { if (typeof v === 'string' && !/^https?:/.test(v)) checkText(p, v); return v; });
+for (const p of inCopy) for (const t of code.has(p) ? p.startsWith('vendor/') ? [] : new Set(code.get(p).strings) : texts(p, text(copy, p))) {   // three.js shows nobody any text
+  const { emoji, word } = check.text(p, t);
+  if (emoji) bad(EMOJI, emoji);
+  if (word) bad(WORDS, word);
 }
 clean(`no banned word in anything to read (${banned.length} words and names)`, WORDS);
+/* What a live update puts right in a version that is out already (docs/native/live-updates.md). */
+const LIVE = 'Live corrections', REWORDED = join(HOME, 'reworded.json'), known = JSON.parse(text(copy, 'i18n/packs/es.json'));
+if (!has.has('i18n/live.json') || text(copy, 'i18n/live.json').trim() !== '{}') bad(LIVE, 'i18n/live.json has to be {}: a new copy of the game has nothing to correct');
+if (existsSync(REWORDED)) for (const why of rewordings(JSON.parse(readFileSync(REWORDED, 'utf8')), line => Object.hasOwn(known, line)).wrong) bad(LIVE, `reworded.json: ${why}`);
+clean('nothing to correct in a new copy, and every line in reworded.json is one the game says now', LIVE);
 
 /* ---------- pictures and spoken lines ---------- */
 const LOOK = 'Pictures and spoken lines nobody has looked at for this edition (replace it in files/, or list it: --seen <path>)';
-for (const p of inCopy.filter(isMedia)) if (!isOwn(p) && seen[p] !== hash(readFileSync(join(copy, p)))) bad(LOOK, p + (seen[p] ? ' (changed since)' : ''));
+for (const p of inCopy.filter(needsLook)) if (!isOwn(p) && seen[p] !== hash(readFileSync(join(copy, p)))) bad(LOOK, p + (seen[p] ? ' (changed since)' : ''));
 clean('every picture and spoken line is the edition’s own or was looked at', LOOK);
 
 /* ---------- nothing that decides a race ---------- */
@@ -327,7 +270,7 @@ if (!QUICK) {
 }
 
 /* ---------- the report ---------- */
-for (const a of allowed) if (!used.has(a)) console.log(`note the allowance for "${a.text}" in ${a.file} is not needed any more`);
+for (const a of check.unused()) console.log(`note the allowance for "${a.text}" in ${a.file} is not needed any more`);
 for (const [heading, lines] of problems) {
   console.error(`\n${heading}: ${lines.length}`);
   for (const l of lines) console.error('  ' + l);

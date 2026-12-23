@@ -3,11 +3,10 @@
    that keep-versions and version-check --apple protect. Run in a full checkout.
    Use --latest when both drafts should include the newest TestFlight upload. */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { appId, token } from './connect.mjs';
-import { readList } from '../../../tools/keep-versions.mjs';
+import { registered } from '../../../tools/store-list.mjs';
 
-const list = readList(readFileSync(new URL('../../store-versions.json', import.meta.url), 'utf8'));
+const list = registered();
 const git = (...args) => execFileSync('git', args, { cwd: new URL('../../../', import.meta.url), encoding: 'utf8' }).trim();
 if (git('rev-parse', '--is-shallow-repository') === 'true') throw new Error('Use full Git history to identify the Apple builds');
 async function read(path) {
@@ -18,7 +17,6 @@ async function read(path) {
   return response.json();
 }
 
-const selected = [];
 for (const [store, platform] of [['appstore', 'IOS'], ['macappstore', 'MAC_OS']]) {
   const entry = list.findLast(e => e.store === store);
   if (!entry) throw new Error('No registered ' + store + ' version');
@@ -39,10 +37,5 @@ for (const [store, platform] of [['appstore', 'IOS'], ['macappstore', 'MAC_OS']]
       process.exitCode = 1;
     }
   }
-  selected.push(entry);
 }
-if (selected[0].commit !== selected[1].commit || selected[0].race !== selected[1].race) {
-  console.error('The registered iOS and Mac games differ. Build both from one commit.');
-  process.exitCode = 1;
-}
-if (process.exitCode) console.error('Reconcile the selection with apps/store-versions.json before review.');
+if (process.exitCode) console.error('What App Store Connect has selected and the list of store builds (tools/store-list.mjs) have to agree before the review.');

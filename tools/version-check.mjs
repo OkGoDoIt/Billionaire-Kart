@@ -39,7 +39,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
 import { takeSlot } from './slot.mjs';
 import { siteMaker } from './site-variants.mjs';
-import { build, keep, readList } from './keep-versions.mjs';
+import { build, keep } from './keep-versions.mjs';
+import { registered } from './store-list.mjs';
 import { checkArchive } from '../apps/apple/scripts/check-archive.mjs';
 
 // Outside the local server range (src/core/server.js) the game runs
@@ -279,9 +280,8 @@ try {
   let keptStats;
   const deployKept = () => { keptStats = keep(N.dir, K.dir); deploy(N); };
   if (apple) {
-    const list = readList(readFileSync(join(ROOT, 'apps/store-versions.json'), 'utf8'));
-    const ios = list.findLast(e => e.store === 'appstore'), mac = list.findLast(e => e.store === 'macappstore');
-    if (!ios || !mac || ios.commit !== mac.commit || ios.race !== mac.race) throw new Error('Expected one Apple release commit across iPhone, iPad, and Mac');
+    const list = registered(), ios = list.findLast(e => e.store === 'appstore'), mac = list.findLast(e => e.store === 'macappstore');
+    if (!ios || !mac) throw new Error('Expected a release for iPhone and iPad and one for the Mac on the list');
     const frozen = store => {
       const dir = build(ios.commit, join(scratch, store ? 'apple' : 'web'), store);
       const manifest = JSON.parse(readFileSync(join(dir, 'bundle.json'), 'utf8'));

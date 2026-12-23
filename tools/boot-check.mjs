@@ -3,7 +3,10 @@
    a race renders and follows viewport changes, split screen leaves nothing between its panes, and nothing errors or 404s on the way. CI runs it on every pull request and
    again on the exact folder it is about to publish, so a broken import or a file left out of the deploy can't go
    live. The full menus-to-results bot stays the local gate.
-   Usage: node tools/boot-check.mjs [--root dir] */
+   With --app, only what matters for a copy that is in people's phones already, as an app from a store runs it: every line in
+   its i18n/live.json is shown, the title comes up, a race starts on each track named and goes to its results on the last one,
+   and Online opens. tools/live.mjs asks that of each live update before it signs it (docs/native/live-updates.md).
+   Usage: node tools/boot-check.mjs [--root dir] [--app [track,…]] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -35,7 +38,65 @@ catch { browser = await chromium.launch(swiftshader); }
 
 const errors = [];
 let failed = false;
-try {
+
+/** Inside a stand-in for the app, with one for the server behind Online. */
+async function inApp() {
+  const SITE = 'http://localhost:59999', ME = '00000000-0000-0000-0000-000000000001';   // nothing listens there
+  const lines = JSON.parse(await readFile(join(ROOT, 'i18n/live.json'), 'utf8').catch(() => '{}')), other = Object.keys(lines).find(tag => tag !== 'en');
+  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  await ctx.addInitScript(([site, me]) => {
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] });
+    window.BKShell = { v: 1, platform: 'ios', os: 'ios', form: 'phone', store: 'appstore', shellVersion: '1.0.0', shellBuild: '1', caps: ['store'], mode: 'bundled', liveOrigin: site, languages: ['en'], save: {}, listen() {}, post() {} };
+    window.WebSocket = class {
+      constructor() { this.readyState = 0; setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 20); }
+      send(d) { if (JSON.parse(d).t === 'hello') setTimeout(() => this.onmessage?.({ data: JSON.stringify({ t: 'welcome', you: me, now: 0 }) }), 20); }
+      close() { this.readyState = 3; }
+    };
+  }, [SITE, ME]);
+  await ctx.route(SITE + '/**', r => {
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    const json = { '/healthz': { ok: true, protocol: 1, minProtocol: 1 }, '/api/nearby': { rooms: [] }, '/api/session': { id: ME, token: 't', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } }[new URL(r.request().url()).pathname];
+    return r.fulfill(json && r.request().method() !== 'OPTIONS' ? { headers, json } : { status: 204, headers });
+  });
+  const page = await ctx.newPage(), screen = (name, what, timeout = 120000) => page.waitForFunction(n => window.BK?.app?.menus?.screen?.spec.name === n, name, { timeout }).catch(() => { throw new Error(what); });
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await page.goto(base + (other ? '?lang=' + other : ''), { timeout: 120000 });
+  await screen('main', 'the title and the main menu did not come up');   // in an app the title goes on by itself
+  console.log('boot-check: title and main menu' + (other ? `, in ${other}` : ''));
+  const named = args[args.indexOf('--app') + 1];
+  for (const track of !named || named.startsWith('--') ? ['silicon-valley'] : named.split(',')) {
+    await page.evaluate(id => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.motionNeedsTap = false; A.startSingle(id); }, track);
+    await page.waitForFunction(id => BK.app.session?.config.trackId === id && !BK.app.attract && BK.app.session.phase === 'racing' && BK.app.session.race.time > BK.app.session.race.countdown + 3, track, { timeout: 180000 }).catch(() => { throw new Error('the race never started on ' + track); });
+    console.log('boot-check: racing on ' + track);
+  }
+  await page.evaluate(async () => {
+    const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js'), s = BK.app.session;
+    s.race.laps = 1; s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5)));
+  });
+  await screen('results', 'the race did not come to its results', 240000);
+  console.log('boot-check: and to its results');
+  await page.evaluate(() => BK.app.quitToMenu());
+  await screen('main', 'the results did not lead back to the menu', 60000);
+  await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 30000 }).catch(() => { throw new Error('Online did not find the server'); });
+  await page.evaluate(() => { BK.app.goOnline(); });
+  await page.waitForFunction(() => BK.app.online?.state === 'ready' && BK.app.menus.screen?.spec.name === 'online', null, { timeout: 30000 }).catch(() => { throw new Error('Online did not open'); });
+  console.log('boot-check: Online');
+  // last, because it changes the language under the page
+  const lost = Object.keys(lines).length ? await page.evaluate(async all => {
+    const { loadLanguage, t } = await import('/src/i18n/index.js'), lost = [];
+    for (const [tag, lines] of Object.entries(all)) {
+      await loadLanguage(tag);
+      for (const [line, now] of Object.entries(lines)) if (t(line) !== (now.other ?? now)) lost.push(`${tag}: ${line}`);
+    }
+    return lost;
+  }, lines) : [];
+  if (lost.length) throw new Error('corrected lines that this copy does not show: ' + lost.join(' | '));
+  console.log(`boot-check: ${Object.values(lines).flatMap(Object.keys).length} corrected lines`);
+}
+
+check: try {
+  if (args.includes('--app')) { await inApp(); break check; }
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
   await ctx.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
   const page = await ctx.newPage();

@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appleResources, readCatalogs } from '../../../tools/i18n/native.mjs';
-import { checkLanguages, checkUploadedLanguages } from './check-archive.mjs';
+import { checkArchive, checkLanguages, checkUploadedLanguages } from './check-archive.mjs';
 
 test('TestFlight compares the app itself with the languages of that release', async () => {
   const app = {type:'buildBundles', attributes:{bundleType:'APP', locales:['en']}};
@@ -44,4 +45,15 @@ test('TestFlight checks the game and the native language tables in the archived 
   assert.throws(() => checkLanguages('ios',game,files), /missing translation.*vi.lproj/);
   writeFileSync(join(game,'i18n/packs/es.json'), '{}');
   assert.throws(() => checkLanguages('mac',game,files), /damaged archived language pack/);
+});
+
+test('a build on the list may go out with the race that the site has now', async t => {   // version-check --apple has the refusals
+  const root = mkdtempSync(join(tmpdir(), 'bk-archive-')), race = '0123456789abcd', sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), entry = { store: 'testflight', version: '1.0.1-9', commit: sha, race };
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const game = join(root, 'Products/Applications/BillionaireKart.app/Game');
+  mkdirSync(game, { recursive: true });
+  writeFileSync(join(game, 'race.txt'), race); writeFileSync(join(game, 'bundle.json'), JSON.stringify({ sha, race, files: {} }));
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ ok: true, race, kept: [], minProtocol: 1, protocol: 1 }), { headers: { 'access-control-allow-origin': 'bkapp://game' } }));
+  assert.equal(await checkArchive('ios', root, 'https://site/healthz', { entry }), race);
+  await assert.rejects(checkArchive('ios', root, 'https://site/healthz', { entry: { ...entry, commit: 'a'.repeat(40) } }), /does not match testflight 1.0.1-9/);
 });

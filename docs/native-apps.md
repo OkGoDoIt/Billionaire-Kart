@@ -329,7 +329,7 @@ Then record the addition in the amendments.
 
 Other changes that reach the apps:
 
-- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and, for a track, `node apps/apple/scripts/tracks.mjs` (the names that Siri knows), and commit what they write. Every iOS build and CI fail until the files match. `node tools/achievement-check.mjs` holds each rule to its words. Once the build with a changed achievement is on TestFlight, `node apps/apple/scripts/achievement-texts.mjs` shows which descriptions and points differ in App Store Connect, and `--write` changes exactly those. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
+- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and, for a track, `node apps/apple/scripts/tracks.mjs` (the names that Siri knows), and commit what they write. Every iOS build and CI fail until the files match. `node tools/achievement-check.mjs` holds each rule to its words. `node apps/apple/scripts/achievement-texts.mjs` shows which descriptions differ in App Store Connect. The [store job](../ops/stores/README.md) gives those a new version and sends them with the first App Store version that has the new rule. Points cannot change any more once players have the achievement. A new achievement is made in App Store Connect by hand first, or the job sends no version. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
 - **The number of tracks:** each app keeps at most 256 save keys, and a ghost takes one per track and engine class, which is enough for 63 tracks. The limit is in all four save stores: `SaveStore.swift`, `SaveStore.kt`, `store.js`, and the Apple TV app's `SaveStore.m`.
 - **New data in the save:** follow "Rules for data in the save" in the [amendments](native/amendments.md), so that an older bundled copy cannot lose it.
 
@@ -365,24 +365,34 @@ To do:
 - [x] A privacy policy page, a support page, and a way to delete a player's online data.
 - [ ] Optional: a 1024-pixel icon master. Every app icon is enlarged from `assets/icons/icon-512.png`.
 
+### After the first version: by itself
+
+Once Apple has put a version of a platform on sale, the [store job](../ops/stores/README.md) on the signing Mac does the rest for that platform: a TestFlight build a day, for everybody, and an App Store version every three days. The first update is sent by a command. For you this leaves:
+
+- A pull request with new texts adds an entry to `apps/apple/AppStore/next.json`: what players read, and what App Review has to know.
+- `Store: now` as a line of a commit message, for a repair that cannot wait.
+- `MARKETING_VERSION` in `apps/apple/project.yml`, only for a new track or something as big: raise it to 1.1.0. Otherwise every build gets the number after the one on sale ([next-version.mjs](../apps/apple/scripts/next-version.mjs)), the same on the iPhone and the Mac. A platform that waits for its first approval gets that number too, so change the number of its version in App Store Connect before you pick a newer build there.
+
+The steps below are the same ones by hand.
+
 ### Before sending a build to TestFlight
 
-Internal testers can receive the app as soon as Apple finishes processing it. The server must accept the archive's online protocol and include its race in `/healthz` under `kept`. A race that only matches the current website can disappear during the next deploy.
+Internal testers can receive the app as soon as Apple finishes processing it. The server must accept the archive's online protocol, and its race has to stay online after later deploys, so every build goes on the list of store builds first ([tools/store-list.mjs](../tools/store-list.mjs)).
 
-Run `node apps/apple/scripts/testflight.mjs` from the repository root. It uses the live commit unless you pass `--commit <commit>`, prepares one TestFlight entry in `apps/store-versions.json` for both platforms, and checks each archive against that entry before uploading. Commit the entry and let it deploy as usual. If production already keeps this race, uploading can proceed immediately. For a new race, the uploader waits up to 30 minutes for that deploy and resumes automatically. If interrupted, run the same command with `--commit <original-commit>` to resume the same build. It reuses existing entries and skips uploads Apple already has.
+Run `node apps/apple/scripts/testflight.mjs` from the repository root. It uses the live commit unless you pass `--commit <commit>`, puts one line for both platforms on the list, and checks each archive against that line before uploading. The list is on GitHub, on the branch `store-builds`, so there is nothing to commit and no deploy to wait for: the live commit's race is online already, and every later deploy keeps it. For an older commit whose race is no longer online, the uploader waits up to 30 minutes for a deploy. If interrupted, run the same command with `--commit <original-commit>` to resume the same build. It skips uploads Apple already has.
 
-For a manual upload, add any missing entry with `node tools/with-slot.mjs node tools/keep-versions.mjs --add testflight <marketing-version>-<build-number> <archive-commit>`, commit the file, and let it deploy. Run the archive check below before uploading.
+For a manual upload, put the build on the list with `node tools/with-slot.mjs node tools/keep-versions.mjs --add testflight <marketing-version>-<build-number> <archive-commit>`. Run the archive check below before uploading.
 
 ### Giving a TestFlight build to the public group
 
-An upload reaches only the team. People who joined with the link on the website are in the public group, Friends, and get a build when this script gives it to them. Upload first, wait until Apple has processed the build, and let the deploy with its race go live.
+An upload reaches only the team. People who joined with the link on the website are in the public group, Friends, and get a build when this script gives it to them. Upload first, and wait until Apple has processed the build.
 
 ```sh
 node apps/apple/scripts/testflight-public.mjs --build <number>             # what Apple has now for both platforms; changes nothing
 node apps/apple/scripts/testflight-public.mjs --build <number> --release   # gives it to the public group
 ```
 
-Add `--only ios` or `--only mac` for one platform. The build needs its entry in `apps/store-versions.json` on `main` and its notes in `apps/apple/AppStore/TestFlight/<number>.json`, in every language of the game. The first command names everything that is missing. With anything missing, `--release` changes nothing.
+Add `--only ios` or `--only mac` for one platform. The build needs its line on the list and its notes in `apps/apple/AppStore/TestFlight/<number>.json`, in every language of the game. For a build that was uploaded with `--general`, add `--general` here too: its notes are the general line. The first command names everything that is missing. With anything missing, `--release` changes nothing.
 
 `--release` adds the build to the group, asks for Apple's beta review when Apple wants one, and waits up to 10 minutes until the public has it. Apple approved both platforms of build 3008 within three minutes. A longer review ends with "Run this again later to confirm". Running it again is always safe: it skips what is done. It never sends anything to App Review.
 
@@ -404,9 +414,9 @@ To do:
 - [ ] The two Game Center activities and 13 challenges (iOS and macOS 26): [apps/apple/AppStore/game-center.md](../apps/apple/AppStore/game-center.md), with the test for two accounts.
 - [x] Owner: apply the nginx step for the app link file after the merge: `ops/deploy.sh --setup` (see [ops/README.md](../ops/README.md)). Until then, links to the site open the browser.
 - [x] Owner, once, before the first build goes on that list: run `ops/site-deploy/setup.sh` (see [site-deploy/README.md](../ops/site-deploy/README.md)). The installer on the host loses the kept versions at a rollback until then.
-- [ ] With every build that goes to review: `node tools/keep-versions.mjs --add appstore <version> <commit>`, commit `apps/store-versions.json`, and let it deploy before the app is released. Without it, the app's players can go online only until the next change to race code. See "The list and the deploy" in [offline-updates.md](native/offline-updates.md).
+- [ ] With every build that goes to review by hand: `node tools/keep-versions.mjs --add appstore <version> <commit>`. If the live server does not have its race yet (`/healthz`), let a deploy go live before the app is released. Without it, the app's players can go online only until the next change to race code. See "The list and the deploy" in [offline-updates.md](native/offline-updates.md).
 - [ ] For each upload, from `apps/apple`. Xcode signs in with the account in its settings. The build number is the number of commits, and
-  Apple refuses the same one twice. The short `PATH` matters: with Homebrew's `rsync` in front, the export stops with "Copy failed".
+  Apple refuses the same one twice. Once a version is on sale, add `MARKETING_VERSION=<the next one>` as well: Apple takes no more builds with a number that it has approved. The short `PATH` matters: with Homebrew's `rsync` in front, the export stops with "Copy failed".
 
 ```sh
 xcodegen generate --spec project.yml
@@ -424,7 +434,7 @@ The same App Store Connect record as the iPhone app, with its own build, screens
 
 - [x] Sandbox, hardened runtime, privacy manifest, icon, and the store's edition of the game
 - [ ] Owner: screenshots for the Mac, 2880 by 1800. See "Pictures for the store" below.
-- [ ] With every build that goes to review: add it to `apps/store-versions.json`, as for the iPhone.
+- [ ] With every build that goes to review by hand: put it on the list, as for the iPhone (`macappstore`).
 - [ ] For each upload, from `apps/apple`. The first two commands need a person signed in to the team in Xcode's settings.
 
 ```sh
@@ -463,7 +473,7 @@ To do:
 - [ ] Build with `./gradlew :app:bundlePlayRelease`. The file is `apps/android/app/build/outputs/bundle/playRelease/app-play-release.aab`.
 - [x] The website's bare address goes on to the browser, although the link filter has to claim it (a room link has the same path). `MainActivity.toWebsite`
 - [ ] Once a release key exists, put its SHA-256 fingerprint in `apps/android/signing.json` (`play`: the key Play signs with, from Play Console, App integrity), run `node apps/android/scripts/assetlinks.mjs`, and commit `.well-known/assetlinks.json`. Never a debug key's fingerprint. Until then, links to the site do not open the app by themselves.
-- [ ] With every build that goes to review: add it to `apps/store-versions.json`, as for the iPhone, because this flavor does not update its game.
+- [ ] With every build that goes to review: put it on the list, as for the iPhone (`googleplay`), because this flavor does not update its game.
 
 - [ ] After that, for achievements and leaderboards: turn on Play Games Services in the console, run `node apps/android/scripts/playgames.mjs`, and import
   the zip it writes (Achievements, Import achievements). Add the 13 leaderboards by hand from its list: a time, Smaller is better. Every achievement

@@ -52,6 +52,8 @@ export function watchFlyoverTaps(canvas, ready, skip) {
       skip();
     } else first = e;
   });
+  // Safari takes two taps for a zoom as well (src/platform/zoom.js). Nothing on the picture waits for a click.
+  canvas.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   document.addEventListener('visibilitychange', reset);
   return reset;
 }

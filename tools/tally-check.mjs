@@ -124,6 +124,11 @@ let visitor;
   await page.pass(15);
   const four = page.sent.flatMap(b => b.e), boom = four.find(e => e.n === 'error');
   ok(four.some(e => e.n === 'load_fail' && e.p.tag === 'img') && boom?.p.where === '/src/x.js:3:9' && boom.p.message === 'Error' && boom.p.doing === 'menu' && boom.p.steps.at(-1)[1] === 'load_fail', 'a file that would not load and a script error are told apart, each with what the game was doing');
+  page.listeners.error({ target: { tagName: 'LINK', rel: 'prefetch', href: 'http://localhost:5210/src/ahead.js' } });
+  page.listeners.error({ target: { tagName: 'LINK', rel: 'stylesheet', href: 'http://localhost:5210/styles/main.css' } });
+  await page.pass(15);
+  const links = page.sent.flatMap(b => b.e).filter(e => e.n === 'load_fail' && e.p.tag === 'link').map(e => e.p.src);
+  ok(links.join() === '/styles/main.css', 'a style sheet that would not load counts, and a file only fetched ahead does not: ' + links.join(', '));
   // WebKit fails a film that is still arriving as the page is left, a moment before it says the page is going
   const film = file => page.listeners.error({ target: { tagName: 'SOURCE', src: 'http://localhost:5210/assets/site/' + file } });
   film('gone.mp4');

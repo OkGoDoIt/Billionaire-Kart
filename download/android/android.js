@@ -49,6 +49,7 @@ async function prepareDownload() {
   primary.onclick = () => showGuide(!guide.open);
   primary.hidden = false;
   webAction.classList.replace('gold', 'sky');
+  if (location.hash === '#install') showGuide(true);   // from the game's own Download for Android
 }
 prepareDownload().catch(() => { /* Offline or incomplete release. Keep web play available. */ });
 

@@ -516,7 +516,7 @@ cd apps/desktop
 BK_MAC_IDENTITY="Developer ID Application: <name> (R73F7TNT65)" node ../../tools/with-slot.mjs node scripts/package.mjs mac universal
 ```
 
-It signs, has Apple check the app and the disk image (a few minutes each), and leaves a `.dmg` for players, a `.zip` for updates, and `mac.json` in `out/release/`. The last line says what to do with them: upload the two files as a GitHub release, try the disk image on another Mac, and only then put `mac.json` in `download/` and deploy the site. From that moment every copy out there updates itself when its player quits. The website's Mac button gets its address in `src/site/stores.js`.
+It signs, has Apple check the app and the disk image (a few minutes each), and leaves a `.dmg` for players, a `.zip` for updates, and `mac.json` in `out/release/`. The last line says what to do with them: upload the two files as a GitHub release, try the disk image on another Mac, and only then put `mac.json` in `download/` and deploy the site. From that moment every copy out there updates itself when its player quits. The website's Mac button opens the guide in `download/mac/` (`tools/home-downloads.mjs`), and so does the one on the results screen.
 
 To try an update on one Mac without any of this, use an Apple Development identity. Make two packages with a commit between them, both with `BK_APP_FEED=http://localhost:<port>/mac.json` and `BK_RELEASE_URL=http://localhost:<port>`. Serve the second one's `out/release/` there, and start the first.
 

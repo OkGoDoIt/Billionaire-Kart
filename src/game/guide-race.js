@@ -2,6 +2,7 @@
    Keep its local controls out of the shared multiplayer session. */
 import { track } from '../core/tally.js';
 import { handheldWord, PauseButton } from '../ui/touch.js';
+import { installButton } from '../ui/install.js';
 import { RaceSession } from './session.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS } from '../content/tracks.js';
@@ -50,6 +51,7 @@ export class GuideRace extends RaceSession {
       app.quitToMenu();
     };
     app.ui.append(leave);
+    installButton({ results: true });  // find out now whether the game is installed, so the finish never changes under a finger
   }
 
   applyDrivingSettings() {

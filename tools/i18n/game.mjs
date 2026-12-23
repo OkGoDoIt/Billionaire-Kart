@@ -112,7 +112,7 @@ for (edition of ['regular', 'store']) for (file of files.sort()) {
   if (edition === 'store' && config.remove?.includes(file)) continue;
   let code = read(file);
   if (edition === 'store') {
-    if (file === 'src/content/racer-words.js') code = read('editions/store/files/' + file);
+    if (['src/content/racer-words.js', 'src/ui/install.js'].includes(file)) code = read('editions/store/files/' + file);
     for (const [before, after] of config.swaps[file] || []) code = code.replaceAll(before, () => after);
   }
   if (file === 'index.html') {

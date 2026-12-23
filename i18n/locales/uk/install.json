@@ -38,5 +38,6 @@
   "Then open Billionaire Kart from your Home Screen. It goes straight to room {room}.": "Потім відкрийте Billionaire Kart з початкового екрана. Ви одразу потрапите в кімнату {room}.",
   "This in-app browser can’t install games. Open the page in your browser first.": "Цей вбудований браузер не дозволяє встановлювати ігри. Спершу відкрийте сторінку у своєму браузері.",
   "You have Billionaire Kart on your Home Screen. Open it there to play full screen.": "Billionaire Kart уже на початковому екрані. Відкрийте гру звідти, щоб грати на весь екран.",
-  "the browser": "браузері"
+  "the browser": "браузері",
+  "Billionaire Kart plays full screen, with no browser bars in the way.": "Billionaire Kart відкривається на весь екран без панелей браузера."
 }

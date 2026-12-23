@@ -494,6 +494,37 @@ try {
     await ctx.close();
   }
 
+  /* ---------- Back in a browser, during a race ---------- */
+  {
+    const { page, ctx, errors } = await open('/', { size: [390, 844], touch: true, ua: 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36' });
+    const back = () => page.evaluate(() => history.back()), paused = on => page.waitForFunction(on => BK.app.session?.paused === on, on, { timeout: 15000 });
+    await page.locator('#racer-demis').tap();
+    await page.waitForFunction(() => window.BK?.app?.session?.config.quick && !BK.app.staging, null, { timeout: 90000 });
+    await page.waitForFunction(() => BK.race.time > .5);
+    await page.touchscreen.tap(300, 600);
+    await back(); await paused(true);
+    const at = await page.evaluate(() => ({ screen: BK.app.menus.screen.spec.name, time: BK.race.time, path: location.pathname }));
+    ok(at.screen === 'pause' && at.time > .5 && at.path !== '/', 'Back in a race pauses it, and the race is still there');
+    await page.getByRole('button', { name: 'Resume' }).tap(); await paused(false);
+    await page.waitForFunction(t => BK.race.time > t + .5, at.time);
+    await back(); await paused(true);
+    ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'pause'), 'and again after Resume');
+    await page.getByRole('button', { name: 'Options' }).tap();
+    await page.waitForFunction(() => BK.app.menus.screen.spec.name === 'options');
+    await back(); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'pause');
+    ok(await page.evaluate(() => BK.app.session.paused), 'from a screen over the pause menu it goes back to the menu');
+    await back(); await page.waitForURL(u => u.pathname === '/', { timeout: 30000 });
+    ok(!errors.length, 'and from the pause menu Back leaves, as it always has');
+    await page.locator('#racer-demis').tap();
+    await page.waitForFunction(() => window.BK?.app?.session?.config.quick && !BK.app.staging, null, { timeout: 90000 });
+    await page.touchscreen.tap(300, 600);
+    await page.evaluate(() => { BK.app.pause(); BK.app.quitToMenu(); });
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main');
+    await back(); await page.waitForURL(u => u.pathname === '/', { timeout: 30000 });
+    ok(!errors.length, 'after a race, one Back leaves the menus');
+    await ctx.close();
+  }
+
   /* ---------- whether the offers are seen and used ---------- */
   {
     // the game sends its statistics only to a server it knows: the live one, or a development port

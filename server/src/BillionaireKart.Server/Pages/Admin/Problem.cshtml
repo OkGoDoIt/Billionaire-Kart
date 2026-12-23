@@ -8,9 +8,9 @@
   var p = Model.Row; var r = Model.Shown; var kind = ProblemBook.Kind(p);
   bool isOpen = p.Status == nameof(ProblemStatus.Open);
   BarList Bars(Func<ReportRow, string?> of, Func<string, string>? name = null) => new(Model.Reports.Select(of).Where(v => !string.IsNullOrEmpty(v)).GroupBy(v => v!).OrderByDescending(g => g.Count()).Take(6).Select(g => new BarRow(name?.Invoke(g.Key) ?? g.Key, g.Count(), Fmt.Count(g.Count()))).ToList(), "Not known.");
-  string tests = Model.Tests ? "&tests=true" : "";
+  void Mark() { <input type="hidden" name="id" value="@p.Id"><input type="hidden" name="tests" value="@(Model.Tests ? "true" : "false")"><input type="hidden" name="days" value="@Model.Days"><input type="hidden" name="all" value="@(Model.All ? "true" : "false")"> }
 }
-<p><a href="/admin/problems@(Model.Tests ? "?tests=true" : "")">All problems</a></p>
+<p><a href="/admin/problems?@Model.View">All problems</a></p>
 <div class="page-head">
   <div>
     <h1 class="problem-title">@p.Title</h1>
@@ -19,15 +19,15 @@
   <div class="actions">
     @if (isOpen)
     {
-      <form method="post" class="mark"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="tests" value="@(Model.Tests ? "true" : "false")"><input type="hidden" name="status" value="Fixed">
+      <form method="post" class="mark">@{ Mark(); }<input type="hidden" name="status" value="Fixed">
         <select name="fixedIn" aria-label="Fixed in">
           <option value="">In the next version</option>
           @foreach (var v in Model.Releases) { <option value="@v.Sha">In @v.Sha[..Math.Min(7, v.Sha.Length)], live @Fmt.When(v.SeenAt)</option> }
         </select>
         <button type="submit">Mark as fixed</button></form>
-      <form method="post"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="tests" value="@(Model.Tests ? "true" : "false")"><button type="submit" class="quiet" name="status" value="Ignored">Put aside</button></form>
+      <form method="post">@{ Mark(); }<button type="submit" class="quiet" name="status" value="Ignored">Put aside</button></form>
     }
-    else { <form method="post"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="tests" value="@(Model.Tests ? "true" : "false")"><button type="submit" class="quiet" name="status" value="Open">Open again</button></form> }
+    else { <form method="post">@{ Mark(); }<button type="submit" class="quiet" name="status" value="Open">Open again</button></form> }
   </div>
 </div>
 
@@ -119,7 +119,7 @@
       <tbody>
       @foreach (var x in Model.Reports)
       {
-        <tr><td class="nowrap"><a href="/admin/problem?id=@p.Id&report=@x.Id@(tests)#report">@Fmt.When(x.At)</a></td><td>@if (x.Person is Guid w) { <a href="@Who.Link(w)">@Model.Who(x)</a> } else { <span class="sub">Not known</span> }</td><td>@string.Join(" · ", new[] { x.On, x.Model }.Where(y => !string.IsNullOrEmpty(y)))@if (Trail.OnTv(x.Props) != null) { <span class="tag">On a TV</span> }</td><td class="mono">@(x.Build is { Length: >= 7 } c ? c[..7] : "")</td><td>@(x.Track != null ? Names.Track(x.Track) : "")</td><td>@x.Sure</td></tr>
+        <tr><td class="nowrap"><a href="/admin/problem?id=@p.Id&report=@x.Id&@Model.View#report">@Fmt.When(x.At)</a></td><td>@if (x.Person is Guid w) { <a href="@Who.Link(w)">@Model.Who(x)</a> } else { <span class="sub">Not known</span> }</td><td>@string.Join(" · ", new[] { x.On, x.Model }.Where(y => !string.IsNullOrEmpty(y)))@if (Trail.OnTv(x.Props) != null) { <span class="tag">On a TV</span> }</td><td class="mono">@(x.Build is { Length: >= 7 } c ? c[..7] : "")</td><td>@(x.Track != null ? Names.Track(x.Track) : "")</td><td>@x.Sure</td></tr>
       }
       </tbody>
     </table>

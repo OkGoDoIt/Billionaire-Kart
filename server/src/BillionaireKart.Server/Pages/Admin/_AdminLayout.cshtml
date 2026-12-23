@@ -14,7 +14,7 @@
   @if (User.Identity?.IsAuthenticated == true)
   {
     var page = ViewContext.RouteData.Values["page"] as string;
-    bool alert = ViewData.Model is ProblemsModel list
+    bool alert = ViewData.Model is ProblemsModel { Tests: false } list
         ? list.Seen.State != BillionaireKart.Server.Problems.ProblemState.Ok
         : await Trouble.GetAsync() is { } state and not "ok";
     string Cur(string p) => page == p ? "current" : "";

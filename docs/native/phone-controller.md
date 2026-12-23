@@ -21,7 +21,9 @@ For Quick Race, everyone sharing one screen picks a track together. With several
 
 **Show race here** brings the camera back to the controller. **Controls only** hides the view again. If the shared screen goes away, pauses, or has yet to show the race, the controller keeps the kart visible. A lost screen returning never hides the driver's view without a tap.
 
-A device in a private room runs the game even when showing controls only. It owns the input for each racer who joined there. The shared display renders the camera for each assigned kart, in the order people joined. A new starting grid never changes whose controls or camera go with which kart. Reloading the same tab restores the local assignments while the room still holds the seats.
+A device in a private room runs the race even when it only steers. It makes no picture and no sound then: a phone that scanned a screen’s code goes straight into the room, builds no scene, and leaves the music, the sounds, and its driver’s hints to that screen ([protocol](../online-protocol.md)). It makes the picture for **Show race here**, or when the screen has gone. It owns the input for each racer who joined there. The shared display renders the camera for each assigned kart, in the order people joined. A new starting grid never changes whose controls or camera go with which kart. Reloading the same tab restores the local assignments while the room still holds the seats.
+
+`node tools/screen-check.mjs` follows one phone from the scan to the race in half a minute: how long the room takes, what each screen shows and plays, and a notch beside the page as Chrome on an iPhone has it. `--webkit` runs the phone in the engine of every iPhone browser.
 
 The browser check is `node tools/private-check.mjs`. It starts a local server with a temporary database and drives independent pages for a shared keyboard and gamepad, a phone, a tablet, and a spectator. It decodes the invitation QR, checks each input and camera, casts five votes, and tests recovery after a display reload. Built-in drivers then complete a lap so the test can compare results on all devices and replay with the four remaining racers.
 

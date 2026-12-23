@@ -922,10 +922,10 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     }
 
     /// <summary>A device has loaded the race. One that comes in late gets every kart as it was last seen, so it can carry on from there.</summary>
-    public void SendKarts(Guid id, bool showing = false)
+    public void SendKarts(Guid id, bool showing = false, bool hints = false)
     {
         if (Phase != Phase.Race || Race == null || Find(id)?.Conn is not { } conn) return;
-        if (showing && Find(id) is { Showing: false } m && m.Screen == id) { m.Showing = true; Broadcast(); }
+        if (showing && Find(id) is { Showing: false } m && m.Screen == id) { m.Showing = true; m.Hints = hints; Broadcast(); }
         SendKarts(conn);
     }
 

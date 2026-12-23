@@ -7,6 +7,12 @@ import { noteHandset } from './device.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
 
+/** Sizes that have to be read from a sofa (.on-tv in the styles). */
+export function markTV() {
+  const mark = () => document.documentElement.classList.toggle('on-tv', P.display.using === 'external' || P.form === 'tv');
+  P.on('display', mark); mark();
+}
+
 export function tvController(app) {
   if (!P.has('display.controller')) return null;
   let last = null;

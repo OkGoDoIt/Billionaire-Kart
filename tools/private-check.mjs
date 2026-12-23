@@ -71,7 +71,10 @@ async function device(name, width, height, touch = false, link = '', interrupt =
     if (typeof payload === 'string' && payload.includes('"t":"err"')) errors.push(name + ' ' + payload);
   }));
   await p.goto(link || url + '/play');
-  await p.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 60000 });
+  // A phone that scanned a screen's own code is in the room without a tap (src/main.js). Everybody else starts at the title.
+  const scanned = !!link && touch && Math.min(width, height) < 600 && new URL(link).searchParams.has('screen');
+  await p.waitForFunction(scanned => !document.getElementById('boot') && (scanned ? !!window.BK?.app?.online?.room : window.BK?.app?.menus?.screen?.spec.name === 'title'), scanned, { timeout: 60000 });
+  if (scanned) return p;
   if (touch) await p.touchscreen.tap(width / 2, height / 2);
   else await p.keyboard.press('Enter');
   if (!link) await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.onlineState === 'ok');
@@ -596,8 +599,8 @@ async function separatePhones() {
     await second.evaluate(() => BK.app.online.leaveRoom());
     await host.waitForFunction(() => !BK.app.online.room.members.some(m => m.name === 'Maya'));
     await second.goto(link || url + '/play');
-    await second.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 60000 });
-    await second.touchscreen.tap(195, 422);
+    await second.waitForFunction(() => !document.getElementById('boot') && (window.BK?.app?.online?.room || window.BK?.app?.menus?.screen?.spec.name === 'title'), null, { timeout: 60000 });
+    if (!await second.evaluate(() => !!BK.app.online?.room)) await second.touchscreen.tap(195, 422);   // a scanned screen's code needs none
     if (!link) {
       await second.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.onlineState === 'ok');
       await button(second.locator('.main-nav'), /Quick Race Any track/i).tap();

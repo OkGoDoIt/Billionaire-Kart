@@ -357,7 +357,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 case "start": r.Start(id, now, Flag(msg, "solo") == true); break;
                 case "track": if (driver.HasValue) await r.PickTrackAsync(driver.Value, Str(msg, "id"), now, Str(msg, "pick"), Flag(msg, "solo") == true); break;
                 case "ready": await r.ReadyAsync(id, now, Flag(msg, "replay") == true, Flag(msg, "solo") == true); break;
-                case "loaded": r.SendKarts(id, msg.TryGetProperty("showing", out var live) && live.ValueKind == JsonValueKind.True); break;
+                case "loaded": r.SendKarts(id, True(msg, "showing"), True(msg, "hints")); break;
                 case "away":
                     if (msg.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False) r.SetAway(id, on.GetBoolean());
                     else conn.SendText("""{"t":"err","code":"bad"}""");
@@ -378,6 +378,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
 
     internal static bool? Flag(JsonElement msg, string name) =>
         msg.ValueKind == JsonValueKind.Object && msg.TryGetProperty(name, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False ? p.GetBoolean() : null;
+
+    static bool True(JsonElement msg, string name) => msg.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.True;
 
     internal static string? Str(JsonElement msg, string name) =>
         msg.ValueKind == JsonValueKind.Object && msg.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;

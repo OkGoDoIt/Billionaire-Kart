@@ -964,8 +964,9 @@ public sealed class PrivatePlayTests(TestApp app)
         var again = await relaunch.Room(_ => true);
         Assert.False(again.MemberOf(tv.Id).GetProperty("showing").GetBoolean());
         Assert.Equal(tv.Id.ToString(), again.MemberOf(a.Id).Str("screen"));
-        await relaunch.Send(new { t = "loaded", showing = true });
-        await a.Room(r => r.MemberOf(tv.Id).GetProperty("showing").GetBoolean());
+        Assert.False(again.MemberOf(tv.Id).GetProperty("hints").GetBoolean(), "an older screen never said that it shows hints");
+        await relaunch.Send(new { t = "loaded", showing = true, hints = true });
+        await a.Room(r => r.MemberOf(tv.Id) is var m && m.GetProperty("showing").GetBoolean() && m.GetProperty("hints").GetBoolean());
         // After an explicit leave the former driver can come back as a spectator.
         await b.Send(new { t = "leave" });
         await b.Send(new { t = "watch", code });

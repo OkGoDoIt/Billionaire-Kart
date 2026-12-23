@@ -58,7 +58,10 @@
    screen; they do not borrow this one, and neither does a timer. hud-check guards this: it fails if any rule
    hides .hud-item-info span again. */
 /* Control reminders belong to each racer's bottom lane. The item warning takes precedence. */
-.hint-card { position: absolute; bottom: calc(var(--edge) + var(--safe-b)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(60%, calc(100% - 2 * (max(var(--hub-bl), var(--hub-br)) + var(--u) * 36))); box-sizing: border-box; padding: 0.3em 0.7em; border-radius: 1em; border: 0.1em solid rgba(255,255,255,0.72); background: rgba(18,20,43,0.88); font: 600 clamp(11px, calc(var(--u) * 2.9), 23px)/1.45 var(--body); text-align: center; text-wrap: balance; }
+.hint-card { position: absolute; bottom: calc(var(--edge) + var(--safe-b)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(60%, calc(100% - 2 * (max(var(--hub-bl), var(--hub-br)) + var(--u) * 36))); box-sizing: border-box; padding: 0.3em 0.7em; border-radius: 1em; border: 0.1em solid rgba(255,255,255,0.72); background: rgba(18,20,43,0.88); font: 600 clamp(11px, calc(var(--u) * 2.9), max(23px, calc(var(--u) * 2.13)))/1.45 var(--body); text-align: center; text-wrap: balance; }
+/* Across a room, on a TV, the same words have to be a good deal bigger. In a small pane they keep a size of the whole
+   screen's, not the pane's. */
+.on-tv .hint-card { font-size: max(calc(var(--u) * 4), calc(var(--vh) * 2.8)); line-height: 1.3; max-width: min(76%, calc(100% - 2 * (max(var(--hub-bl), var(--hub-br)) + var(--u) * 33))); }
 .hint-card.item-tip { display: grid; grid-template-columns: auto 1fr; column-gap: .65em; align-items: center; line-height: 1.25; text-align: left; text-wrap: pretty; }
 .hint-card.item-tip b { grid-row: span 2; color: var(--gold); font-family: var(--display); text-align: center; }
 @container (width < 700px) {

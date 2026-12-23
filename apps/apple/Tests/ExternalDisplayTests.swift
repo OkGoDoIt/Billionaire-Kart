@@ -127,13 +127,13 @@ final class ExternalDisplayTests: XCTestCase {
         }
     }
 
-    /// iOS 27 takes the scene on the TV from an app that leaves the screen, and then says that the TV is gone, too.
+    /// iOS 27 takes the scene on the TV from an app that leaves the screen, and then says that the TV is gone, too. Before it,
+    /// the scene ends when the phone is locked. Nobody lost a TV in either case.
     func testLeavingTheAppIsNotALostTV() {
-        XCTAssertEqual(DisplayStory.sceneEnded(phone: .foregroundActive, takes: true), .lost)
-        XCTAssertEqual(DisplayStory.sceneEnded(phone: .foregroundInactive, takes: true), .lost, "AirPlay is stopped in Control Center, over the game")
-        XCTAssertEqual(DisplayStory.sceneEnded(phone: .background, takes: true), .background)
-        XCTAssertEqual(DisplayStory.sceneEnded(phone: nil, takes: true), .background)
-        XCTAssertEqual(DisplayStory.sceneEnded(phone: .background, takes: false), .lost, "before iOS 27 the game stays on the TV until it goes")
+        XCTAssertEqual(DisplayStory.sceneEnded(phone: .foregroundActive), .lost)
+        XCTAssertEqual(DisplayStory.sceneEnded(phone: .foregroundInactive), .lost, "AirPlay is stopped in Control Center, over the game")
+        XCTAssertEqual(DisplayStory.sceneEnded(phone: .background), .background)
+        XCTAssertEqual(DisplayStory.sceneEnded(phone: nil), .background)
 
         let t = Teller()
         t.story.front(true)

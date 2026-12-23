@@ -85,7 +85,7 @@ class TvSwitchTest {
             if (failed) assertTrue("$data", data.has("why") && data.has("by") && !away)
             assertEquals("$data", data.has("by"), data.has("ms"))
             if (data.has("by")) { assertTrue("$data", failed || away); assertTrue("$data", data.getString("by") in setOf("auto", "player") && data.getLong("ms") >= 0) }
-            assertEquals("$data", failed || data.opt("why") == "lost", data.has("steps"))
+            assertEquals("$data", failed || data.opt("why") in setOf("lost", "closed"), data.has("steps"))
             val steps = trail(data) ?: return
             assertTrue("$data", steps.size in 1..20 && steps.all { it.second in STEPS })
             val ago = steps.map { it.first }
@@ -99,7 +99,7 @@ class TvSwitchTest {
         }
         val LINKS = setOf("cable", "miracast", "cast", "other") // and airplay, which is Apple's
         val FAILED = setOf("no_scene", "no_window", "no_move", "controller", "gone", "not_ready")
-        val BACK = setOf("play_here", "game", "lost", "controller", "background", "page_ended")
+        val BACK = setOf("play_here", "game", "lost", "closed", "controller", "background", "page_ended")
         val STEPS = setOf("found", "gone", "resized", "asked", "auto", "ready", "opening", "open", "moved", "home", "front", "behind", "timeout", "refused", "controller", "page_ended")
     }
 
@@ -450,7 +450,7 @@ class TvSwitchTest {
         back("left, and the window went before the app heard", "background") { it.switch.front(false); it.switch.windowGone("stopped"); it.switch.background() }
         back("locked, and the TV went off first", "background") { it.locked = true; it.screens(cable.copy(on = false)); it.switch.background() }
         back("locked, which ended the connection", "background") { it.locked = true; it.switch.windowGone("the screen is gone", tvGone = true); it.screens(); it.switch.background() }
-        back("the system closed the window, with the TV and the player still there: it does not say why", null) { it.switch.windowGone("cancelled") }
+        back("the system closed the window, with the TV and the player still there: it does not say why", "closed") { it.switch.windowGone("cancelled") }
         back("the app itself is on the TV now", null) { it.screens(own = 2) }
         back("the controller broke", "controller") { it.switch.controllerFailed("crash") }
         back("the page crashed", "page_ended") { it.switch.pageEnded() }

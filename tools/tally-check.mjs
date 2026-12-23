@@ -859,6 +859,30 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(said('tv_found').length === 3 && said('tv_found')[2].p.link === undefined, 'TV: so is one that was pulled out while the app was away, and it is not known by the old cable');
   g.page.listeners.pagehide(); await settle(); store.clear(); tab.clear();
 
+  // the picture on the TV can end before the app hears that the phone is being locked: that is no lost TV, however often. One that
+  // goes under Control Center is, and so is one that goes in front of the player
+  const k = await app(), gone = (more = {}) => { k.say({ ...here, link: 'cable', why: 'lost', steps, ...more }); k.say(none); };
+  const go = async () => { k.say({ ...there, link: 'cable', by: 'auto', ms: 700 }); await k.tick(5); };
+  for (let i = 0; i < 4; i++) {
+    await go(); hear('pause', { reason: 'inactive' }); gone(); ok(said('tv_off').length === i, 'TV: a loss under something of the system’s waits');
+    clock += 400; hear('pause', { reason: 'background' });
+    clock += 60000; hear('resume', { reason: 'background' }); hear('resume', { reason: 'inactive' }); k.say({ ...here, link: 'cable' });
+  }
+  ok(said('tv_off').map(e => e.p.why + e.p.seconds + !!e.p.steps).join() === Array(4).fill('background5false').join() && !said('tv_drops').length && said('tv_found').length === 1, 'TV: four locks are four locks: ' + said('tv_off').map(e => e.p.why));
+  await go(); hear('pause', { reason: 'inactive' }); const at = clock; gone(); clock += 2000; hear('resume', { reason: 'inactive' });
+  ok(said('tv_off').at(-1).p.why === 'lost' && said('tv_off').at(-1).p.steps.length === 3 && said('tv_off').at(-1).t === at, 'TV: AirPlay stopped in Control Center is a loss, of that moment');
+  k.say({ ...here, link: 'cable' }); await go(); hear('pause', { reason: 'inactive' }); gone(); clock += 2000; await k.page.due(); const waiting = said('tv_off').length; clock += 1000; await k.page.due();
+  ok(waiting === 5 && said('tv_off').length === 6 && said('tv_off').at(-1).p.why === 'lost' && said('tv_drops').length === 0, 'TV: and after three seconds with nothing else it is a loss: ' + said('tv_off').map(e => e.p.why));
+  hear('resume', { reason: 'inactive' }); k.say({ ...here, link: 'cable' }); await go(); hear('pause', { reason: 'inactive' }); gone(); k.say({ ...here, link: 'cable' });
+  ok(said().slice(-3).map(e => e.n).join() === 'tv_on,tv_off,tv_drops', 'TV: back before that was clear, it was a loss, the third: ' + said().slice(-3).map(e => e.n));
+  hear('resume', { reason: 'inactive' }); await go(); hear('pause', { reason: 'inactive' }); gone(); k.page.listeners.pagehide(); await settle();
+  ok(said('tv_off').length === 8 && said('tv_off').at(-1).p.why === 'lost' && said('tv_drops').length === 1 && !jobs().some(j => j.e.some(e => e.s === 999999)), 'TV: a page that ends meanwhile says it, once: ' + said('tv_off').map(e => e.p.why));
+  store.clear(); tab.clear();
+  const shut = await app();
+  shut.say({ ...there, link: 'cable', by: 'auto', ms: 700 }); await shut.tick(5); shut.say({ ...here, link: 'cable', why: 'closed', steps });
+  ok(said('tv_off')[0].p.why === 'closed' && said('tv_off')[0].p.steps.length === 3 && !said('tv_drops').length, 'TV: a window that the system closed is no lost TV, and says what came before');
+  shut.page.listeners.pagehide(); await settle(); store.clear(); tab.clear();
+
   // the player leaves for half an hour and the game stays on the TV, as before iOS 27: the first visit ends there, and the next goes on
   const h = await app();
   h.say({ ...there, link: 'cable', by: 'player', ms: 700 }); await h.tick(20);

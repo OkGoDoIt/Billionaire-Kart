@@ -521,7 +521,7 @@ The app moves the running game’s web view onto the other screen (iPhone and iP
 | `ms` | The same | Whole milliseconds since the attempt began |
 | `why` | An attempt failed (`failed`) | See below |
 | `why` | The game has just come back to the device | See below |
-| `steps` | With `failed`, and with `why: 'lost'` | Up to 20 of `[milliseconds before now, code]`, the oldest first, since the last message that had any |
+| `steps` | With `failed`, and with `why: 'lost'` or `'closed'` | Up to 20 of `[milliseconds before now, code]`, the oldest first, since the last message that had any |
 
 All but `link` belong to one message. They are not repeated with a later one, and a new page, which hears the state after its `app.hello`, does not get them.
 
@@ -536,7 +536,8 @@ All but `link` belong to one message. They are not repeated with a later one, an
 | `play_here` | | **Play here** on the controller | The same |
 | `game` | | `display.use {target:'device'}` | The same |
 | `lost` | | The TV's scene ended while the app was on the screen, Control Center over it or not | The TV went away |
-| `background` | | The TV's scene ended because the app left the screen (iOS 27; before it, the game stays on the TV) | The app left the screen, or the phone was locked |
+| `closed` | | – | The system closed the TV's window while the TV was connected and the app in front, as after a change of size before Android 12 |
+| `background` | | The TV's scene ended while the app was off the screen (iOS 27 ends it then; before, the game stays on the TV until the phone is locked, for example) | The app left the screen, or the phone was locked |
 | `page_ended` | | – (the page is loaded again on the TV) | The page's process ended |
 
 The game can come back without a `why`: then the app does not know.

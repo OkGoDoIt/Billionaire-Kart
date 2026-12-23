@@ -409,7 +409,7 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         if (away) {
             fx.log("tv: the window is gone ($why)")
             val cause = cause(tvGone, listed = !tvGone)
-            if (tvGone) gone() else if (cause == null) step("refused")
+            if (tvGone) gone() else if (cause == "closed") step("refused")
             lost()
             comeHome(pause = true)
             report(why = cause)
@@ -487,10 +487,10 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
     private fun steps() = JSONArray(trail.map { (at, code) -> JSONArray(listOf(fx.now() - at, code)) }).also { trail.clear() }
 
     /** Why the game is home when the TV or its window went by itself. A TV that is off because the phone is locked was not
-        lost, nor was one whose window closed before Android said that the player has left. Null: the TV is there, the player
+        lost, nor was one whose window closed before Android said that the player has left. `closed`: the TV is there, the player
         is, too, and the system does not say why it closed the window. [listed]: Android still has the screen. */
-    private fun cause(tvGone: Boolean, listed: Boolean): String? =
-        if (fx.locked() || listed && !front) "background" else if (tvGone) "lost" else null
+    private fun cause(tvGone: Boolean, listed: Boolean): String =
+        if (fx.locked() || listed && !front) "background" else if (tvGone) "lost" else "closed"
 
     fun data(): JSONObject = JSONObject().put("external", screen?.toJson() ?: JSONObject.NULL).put("using", if (away) "external" else "device").put("link", screen?.link)
 
@@ -505,7 +505,7 @@ class TvSwitch(private val fx: Effects, private val memory: Memory, private val 
         if (failed) data.put("failed", true)
         if (why != null) data.put("why", why)
         if (failed || arrived) data.put("by", by).put("ms", fx.now() - startedAt)
-        if (failed || why == "lost") data.put("steps", steps())
+        if (failed || why == "lost" || why == "closed") data.put("steps", steps())
         fx.report(data)
     }
 

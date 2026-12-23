@@ -92,7 +92,7 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 
 ### Play on TV
 
-Open **How to play → Play on TV** or launch with `-BKStartPath '/index.html?go=tv'`. AirPlay and HDMI are system connections. Connecting a compatible display moves the game automatically. The iPhone or iPad runs the [shared phone controller](../src/pad/page.js) locally. Tap **Play here** for ordinary mirroring until the display disconnects, or pick **Play on TV** to switch back sooner. Mac and web players can use the setup guide and the existing controllers. See [player scenarios and screenshots](research/play-on-tv.md) and the [bridge contract](native/architecture.md#3614-externaldisplay--play-on-tv-ios).
+Open **How to play → Play on TV** or launch with `-BKStartPath '/index.html?go=tv'`. AirPlay and HDMI are system connections. Connecting a compatible display moves the game automatically. The iPhone or iPad runs the [shared phone controller](../src/pad/page.js) locally. Tap **Play here** for ordinary mirroring until the display disconnects, or pick **Play on TV** to switch back sooner. Mac and web players can use the setup guide and the existing controllers. See [player scenarios and screenshots](research/play-on-tv.md) and the [bridge contract](native/architecture.md#3614-externaldisplay--play-on-tv-ios-android).
 
 Run `node tools/platform-check.mjs --only tv` from the repository root for web setup, transfer, cancellation, failure, retry, split input, gamepad loss, and older app behavior. Give a booted iPhone or iPad Simulator an external display for the native checks.
 

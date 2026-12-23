@@ -129,13 +129,13 @@ struct DisplayStory {
     }
 
     /// Why the game came back when its scene on the TV ended, from where the phone's own scene is. iOS 27 takes the TV's scene
-    /// from an app that leaves the screen (`takes`); before it, the game stays on the TV. Whether the display is still
-    /// "available" does not tell the two apart: at that moment it is, unplugged or not. Under Control Center, where AirPlay is
-    /// stopped, the app has not left.
-    static func sceneEnded(phone: UIScene.ActivationState?, takes: Bool = DisplayStory.takes) -> Why {
-        !takes || phone == .foregroundActive || phone == .foregroundInactive ? .lost : .background
+    /// from an app that leaves the screen; before it, the game stays on the TV, until the phone is locked for example, and
+    /// nobody is playing then. Whether the display is still "available" does not tell a lost TV apart: at that moment it is,
+    /// unplugged or not. Under Control Center, where AirPlay is stopped, the app has not left. (A phone that is being locked
+    /// looks the same for a moment: the page waits for what follows, src/game/tv-tally.js.)
+    static func sceneEnded(phone: UIScene.ActivationState?) -> Why {
+        phone == .foregroundActive || phone == .foregroundInactive ? .lost : .background
     }
-    private static var takes: Bool { if #available(iOS 27.0, *) { true } else { false } }
 
     /// The game is on the phone again. A controller that does not work is a failure, too.
     mutating func back(_ why: Why) {

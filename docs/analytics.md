@@ -327,7 +327,7 @@ What can be a shape is one (`Pages/Admin/Viz.cs`, `_Twins.cshtml`): twelve weeks
 
 ### Funnels
 
-The steps are in `Moment.All` (`Analytics/Journeys.cs`): a label and the SQL that recognizes the event. To add one, add a line. Steps are taken in order and other things may happen between them. By visit, every step has to happen in the same visit; by person, after the preceding step and before the window ends, counted from their first visit in the span. "Came back another day" follows people by its nature.
+The steps are in `Moment.All` (`Analytics/Journeys.cs`): a label and the SQL that recognizes the event. To add one, add a line. Steps are taken in order and other things may happen between them. The period's events are read once and put in order for each person or visit, so a funnel's time grows with the events. Keep it that way: a step that looks up a person's visits again makes it grow with their square, which took Overview past the 30 second limit at a few thousand visits. By visit, every step has to happen in the same visit; by person, after the preceding step and before the window ends, counted from their first visit in the span. "Came back another day" follows people by its nature.
 
 In **Journeys**, choose **From the front page** or **Race progress** and compare by **First Play link**, **Starting track**, or **Racer card**. The visit keeps the first choice in `context.entry` across pages in the same tab. Each later click has its own `press`. No selection is inferred for old visits. A quick race skips the menu and can start before `boot`, so the overview accepts a race start at both steps.
 

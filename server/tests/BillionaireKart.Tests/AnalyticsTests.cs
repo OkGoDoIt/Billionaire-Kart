@@ -779,6 +779,46 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task The_funnel_follows_thousands_of_people_in_one_pass()
+    {
+        await app.UseSettings();
+        string campaign = "many" + Guid.NewGuid().ToString("N");
+        const int people = 3000;
+        // Everybody loads the game. Every second one races, every fourth finishes, and every eighth finishes again two days later.
+        // One person came 200 times and never raced.
+        await Db(db => db.Database.ExecuteSqlAsync($$"""
+            WITH who AS (SELECT n, gen_random_uuid() AS id FROM generate_series(1, {{people}}) n),
+                 v AS (INSERT INTO analytics_visits (id, visitor_id, person_id, started_at, last_seen_at, active_seconds, events, automated, standalone, opened, back, context, utm_campaign)
+                       SELECT gen_random_uuid(), id, id, now() - interval '5 days' + k * interval '2 days' + n * interval '1 second', now() - interval '1 day', 60, 0, false, false, true, k > 0, '{}'::jsonb, {{campaign}}
+                       FROM who CROSS JOIN generate_series(0, 1) k WHERE k = 0 OR n % 8 = 0
+                       UNION ALL SELECT gen_random_uuid(), id, id, now() - interval '3 days' + k * interval '5 minutes', now() - interval '1 day', 60, 0, false, false, true, true, '{}'::jsonb, {{campaign}} FROM who CROSS JOIN generate_series(1, 199) k WHERE n = 1
+                       RETURNING id, visitor_id, started_at, back)
+            INSERT INTO analytics_events (visit_id, visitor_id, seq, at, name, props)
+            SELECT v.id, v.visitor_id, e.seq, v.started_at + e.seq * interval '10 seconds', e.name, e.props::jsonb
+            FROM v JOIN who ON who.id = v.visitor_id
+            JOIN (VALUES (1, 'boot', '{}', 1), (2, 'screen', '{"name":"main"}', 1), (3, 'race_start', '{"race":1,"track":"davos"}', 2), (4, 'lap', '{"race":1}', 2), (5, 'race_end', '{"race":1,"outcome":"finished","rank":2}', 4)) AS e(seq, name, props, every)
+              ON who.n % e.every = 0
+            """));
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var slice = new Slice(now.AddDays(-7), now, new Dictionary<string, string> { ["campaign"] = campaign });
+            // It took a tenth of a second when this was written, and minutes while each step looked through all visits for every person.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var all = await Db(db => slice.Funnel(db));
+            Assert.InRange(watch.Elapsed.TotalSeconds, 0, 15);
+            Assert.Equal(new Funnel(people, people, people, people / 2, people / 4, people / 8), all);
+            async Task<IEnumerable<int>> Steps(string keys, bool byPerson) => (await Db(db => slice.FunnelSteps(db, [.. keys.Split(',').Select(k => Moment.ByKey[k])], byPerson))).OrderBy(r => r.K).Select(r => r.Count);
+            Assert.Equal(new[] { people, people / 2, people / 4, people / 8, people / 8 }, await Steps("arrived,started,finished,returned,finished", true));
+            const int visits = people + people / 8 + 199;
+            Assert.Equal(new[] { visits, visits, people / 2 + people / 8, people / 4 + people / 8 }, await Steps("arrived,loaded,started,finished", false));   // each on its own, and none finished twice in one
+            var steps = new[] { Moment.ByKey["arrived"], Moment.ByKey["started"], Moment.ByKey["finished"] };
+            Assert.Equal(people / 4, (await Db(db => slice.People(db, "last", 0, 1, (steps, true, 1)))).Single().Total);   // who raced and never finished
+        }
+        finally { await Db(db => db.AnalyticsVisits.Where(v => v.UtmCampaign == campaign).ExecuteDeleteAsync()); }
+    }
+
+    [Fact]
     public async Task Overlapping_batches_share_one_visit_and_only_new_events_take_space()
     {
         await app.UseSettings(new() { ["AnalyticsEventsPerVisit"] = "100" });

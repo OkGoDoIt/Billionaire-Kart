@@ -15,7 +15,7 @@ public static class TvWords
     public static readonly HashSet<string> Choices = Codes("handset pad friends here keep help controllers");
     public static readonly HashSet<string> Steps = Codes("found gone resized asked auto ready opening open moved home front behind timeout refused controller page_ended");
 
-    public static string Link(string? v) => v switch { "cable" => "Cable", "airplay" => "AirPlay", "miracast" => "Miracast", "cast" => "Google Cast", "other" => "Another way", _ => Unknown };
+    public static string Link(string? v) => v switch { "cable" => "Cable", "airplay" => "AirPlay", "miracast" => "Miracast", "cast" => "Google Cast", "other" => "Other connection", _ => Unknown };
 
     /// <summary>The apps wait at most this long for the phone's controller (Android: 12 seconds to get ready, 20 for its first buttons).
     /// One that fails later had worked: the move was fine, and the game was thrown off the TV.</summary>

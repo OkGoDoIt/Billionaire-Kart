@@ -265,7 +265,7 @@ A visit that may still be going on (heard of in the last five minutes) is left o
 
 **App offers** has a row for each place and kind of device: the visits that saw the offer, how many of those pressed it, and the share. A press on a phone opens Get the App, which counts what is pressed there, so the rows are no sum. The line above them counts people, each once.
 
-**Guides on the website** says how many people opened each guide and how many of those opened nothing in it.
+**Guides on the website** says how many people opened each guide, and how many of those only read it and opened none of its choices.
 
 **On a TV** is also a dimension of races, for **Break it down**, **Compare by**, and **Add filter**.
 

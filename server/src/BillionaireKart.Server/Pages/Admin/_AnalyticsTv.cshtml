@@ -17,10 +17,10 @@
     <td class="num @(n > 0 && a <= 0.8 * n ? "watch" : "")">@if (n == 0) { <text>—</text> } else { @Fmt.Count(a)<text> of </text>@Fmt.Count(n) }</td>
   }
   // the latest visits behind a count
-  void Visits(Guid[] visits, DateTimeOffset[] ats)
+  void Visits(Guid[] visits, DateTimeOffset[] ats, long? problem = null)
   {
     var latest = AnalyticsModel.LatestOf(visits, ats).ToList();
-    <small class="sub">@(latest.Count == 1 ? "Visit:" : "Latest visits:") @for (int i = 0; i < latest.Count; i++) { <a class="nowrap" href="/admin/analytics/visit?id=@latest[i].Visit">@Fmt.When(latest[i].At)</a>@(i < latest.Count - 1 ? " · " : "") }</small>
+    <small class="sub">@if (problem is long report) { <a href="/admin/problem?id=@report">Problem report</a><text> · </text> }@(latest.Count == 1 ? "Visit:" : "Latest visits:") @for (int i = 0; i < latest.Count; i++) { <a class="nowrap" href="/admin/analytics/visit?id=@latest[i].Visit">@Fmt.When(latest[i].At)</a>@(i < latest.Count - 1 ? " · " : "") }</small>
   }
   void Where(string key, string head, Func<Cut, string> name, string? dim = null)
   {
@@ -105,7 +105,7 @@ else
           @foreach (var x in Model.TvTroubles)
           {
             <tr>
-              <td class="name">@if (x.ProblemId is long id) { <a href="/admin/problem?id=@id">@AnalyticsModel.TroubleName(x)</a> } else { @AnalyticsModel.TroubleName(x) }@if (x.Status == "Fixed") { <span class="tag">Fixed</span> }<small class="sub">@app.NameOf(x.App) · @AnalyticsModel.LinksOf(x)@AnalyticsModel.TroubleNote(x)</small>@{ Visits(x.Visits, x.Ats); }</td>
+              <td class="name">@if (x.ProblemId is long id) { <a href="/admin/problem?id=@id">@AnalyticsModel.TroubleName(x)</a> } else { @AnalyticsModel.TroubleName(x) }@if (x.Status == "Fixed") { <span class="tag">Fixed</span> }<small class="sub">@app.NameOf(x.App) · @AnalyticsModel.LinksOf(x)@AnalyticsModel.TroubleNote(x)</small>@{ Visits(x.Visits, x.Ats, x.ProblemId); }</td>
               <td class="num">@Fmt.Count(x.Times)</td><td class="num">@Fmt.Count(x.People)</td>
             </tr>
           }
@@ -214,11 +214,11 @@ else
       <span class="sub">@Fmt.People(offered.Count) saw the app offered, and @(offered.B > 0 ? AnalyticsModel.Num(offered.B) : "nobody") pressed it (@Fmt.Rate(Of(offered.B, offered.N))). Below, a visit counts at each place that it saw.</span>
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Where</th><th class="num">Seen</th><th class="num">Pressed</th><th class="num">Share</th></tr></thead>
+          <thead><tr><th>Where</th><th class="num">Seen</th><th class="num">Pressed</th></tr></thead>
           <tbody>
           @foreach (var o in Model.AppOffers.Where(o => o.K != ""))
           {
-            <tr><td class="name">@GuideWords.Offer(o.K)<small class="sub">@(o.K2.Length == 0 ? TvWords.Unknown : GuideWords.Page(o.K2))@(o.B > 0 && AnalyticsModel.PressedIn(o) is { Length: > 0 } what ? " · " + what : "")</small></td><td class="num">@AnalyticsModel.Num(o.N)</td><td class="num">@AnalyticsModel.Num(o.B)</td><td class="num">@Fmt.Rate(Of(o.B, o.N))</td></tr>
+            <tr><td class="name">@GuideWords.Offer(o.K)<small class="sub">@(o.K2.Length == 0 ? TvWords.Unknown : GuideWords.Page(o.K2))@(o.B > 0 && AnalyticsModel.PressedIn(o) is { Length: > 0 } what ? " · " + what : "")</small></td><td class="num">@AnalyticsModel.Num(o.N)</td><td class="num">@AnalyticsModel.Num(o.B)@(o.B > 0 ? $" ({Fmt.Rate(Of(o.B, o.N))})" : "")</td></tr>
           }
           </tbody>
         </table>
@@ -231,13 +231,14 @@ else
   @if (Model.GuideReaders.Count == 0) { <p class="empty">Nobody opened one in the last @range.</p> }
   else
   {
+    <span class="sub">Only read: opened the guide, and none of its choices.</span>
     <div class="scroll plain">
       <table class="pivot">
-        <thead><tr><th>Guide</th><th class="num">People</th><th class="num">Opened a choice</th><th class="num">Opened nothing</th></tr></thead>
+        <thead><tr><th>Guide</th><th class="num">People</th><th class="num">Only read</th></tr></thead>
         <tbody>
         @foreach (var g in Model.GuideReaders)
         {
-          <tr><td class="name">@GuideWords.Page(g.K)</td><td class="num">@AnalyticsModel.Num(g.N)</td><td class="num">@AnalyticsModel.Num(g.A)</td><td class="num">@AnalyticsModel.Num(g.N - g.A)@(g.N > g.A ? $" ({Fmt.Rate(Of(g.N - g.A, g.N))})" : "")</td></tr>
+          <tr><td class="name">@GuideWords.Page(g.K)</td><td class="num">@AnalyticsModel.Num(g.N)</td><td class="num">@AnalyticsModel.Num(g.N - g.A)@(g.N > g.A ? $" ({Fmt.Rate(Of(g.N - g.A, g.N))})" : "")</td></tr>
         }
         </tbody>
       </table>

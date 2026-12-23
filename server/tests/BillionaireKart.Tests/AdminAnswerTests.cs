@@ -17,6 +17,42 @@ public sealed class AdminAnswerTests(TestApp app)
     }
 
     [Fact]
+    public async Task Voiding_a_race_gives_the_rating_back_past_a_later_race_that_was_not_rated()
+    {
+        await app.UseSettings();
+        await using var gamer = await app.NewGamer();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var now = DateTimeOffset.UtcNow;
+        Race Raced(double before, double after, bool tooFast) => new()
+        {
+            RoomCode = "BCDF", TrackId = "datacenter-dash", Cc = 150, StartedAt = now.AddMinutes(-5), EndedAt = now,
+            Results = [new() { Racer = "zuck", PlayerId = gamer.Id, Rank = 1, MuBefore = before, SigmaBefore = before / 3, MuAfter = after, SigmaAfter = after / 3, Voided = tooFast }],
+        };
+        Race rated = Raced(24, 27, false), tooFast = Raced(27, 27, true);
+        db.Races.Add(rated);
+        await db.SaveChangesAsync();
+        db.Races.Add(tooFast);
+        await db.SaveChangesAsync();
+        await db.Players.Where(p => p.Id == gamer.Id).ExecuteUpdateAsync(u => u.SetProperty(p => p.Mu, 27).SetProperty(p => p.Sigma, 9).SetProperty(p => p.Races, 1));
+        Task<(double, double, int)> Rating() => db.Players.AsNoTracking().Where(p => p.Id == gamer.Id).Select(p => new ValueTuple<double, double, int>(p.Mu, p.Sigma, p.Races)).SingleAsync();
+
+        var admin = await app.Admin;
+        // the race they were too fast in changed nothing, so voiding it gives nothing back
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(admin, "/admin/races", "?handler=Void", ("id", tooFast.Id.ToString()))).StatusCode);
+        Assert.Equal((27, 9, 1), await Rating());
+        db.Races.Add(Raced(27, 27, true));
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(admin, "/admin/races", "?handler=Void", ("id", rated.Id.ToString()))).StatusCode);
+        Assert.Equal((24, 8, 0), await Rating());
+        var page = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/races"));
+        Assert.Matches($"id=\"race-{rated.Id}\"[\\s\\S]*?Voided the race and restored 1 rating\\.[\\s\\S]*?</section>", page);
+        Assert.Contains("Datacenter Dash", page);
+        Assert.DoesNotContain("datacenter-dash", page);
+        await db.Races.Where(r => r.RoomCode == "BCDF" && r.Results.Any(x => x.PlayerId == gamer.Id)).ExecuteDeleteAsync();
+    }
+
+    [Fact]
     public async Task A_setting_is_answered_beside_itself_and_a_refused_one_keeps_what_was_typed()
     {
         await app.UseSettings();

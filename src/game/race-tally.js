@@ -148,7 +148,7 @@ export class RaceTally {
         rescues: total(players, 'rescues'), walls: total(players, 'walls'), hits_taken: total(players, 'hits_taken'), hits_given: total(players, 'hits_given'),
         fps: this.clock > 1 ? Math.round(this.frames / this.clock) : undefined, slow_frames: this.frames ? r3(this.slow / this.frames) : undefined,
         pauses: this.pauses, quality: s.app.gfx.qualityName, tv: onTV(), p: players,
-        ...(s.view.blank ? { steers_only: true } : { drawn: [s.app.gfx.renderWidth, s.app.gfx.renderHeight] }),
+        ...(s.view?.blank ? { steers_only: true } : s.app.gfx.renderWidth ? { drawn: [s.app.gfx.renderWidth, s.app.gfx.renderHeight] } : null),
       });
       raceEnded(outcome);
     } catch { /* never the race's problem */ }

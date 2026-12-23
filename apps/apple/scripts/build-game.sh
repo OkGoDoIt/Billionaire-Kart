@@ -25,9 +25,14 @@ node "$APPLE/scripts/gamekit.mjs" --check
 node "$APPLE/scripts/tracks.mjs" --check   # and the names that Siri and Spotlight know
 
 if [ -n "${BK_EDITION:-}" ]; then
-  # an update would bring the website's copy into the edition
-  if [ "${BK_GAME_UPDATES:-}" != NO ]; then echo "error: the $BK_EDITION edition needs BK_GAME_UPDATES=NO"; exit 1; fi
-  node "$BUILD_SITE" "$OUT" --stamp --edition "$BK_EDITION"
+  # what the app may take from a signed list, for whoever makes the list; an update from the site would bring the website's copy
+  case "${BK_GAME_UPDATES:-}" in
+    NO) UPDATES="" ;;
+    CONTENT) UPDATES=content ;;
+    FIXES) UPDATES=fixes ;;
+    *) echo "error: the $BK_EDITION edition needs BK_GAME_UPDATES=NO, CONTENT, or FIXES"; exit 1 ;;
+  esac
+  node "$BUILD_SITE" "$OUT" --stamp --edition "$BK_EDITION" ${UPDATES:+--updates "$UPDATES"}
   # An archive is what gets uploaded: never one with a word or a picture the edition must not carry. CI runs the whole check.
   if [ "${ACTION:-}" = install ]; then node "$REPO/tools/edition-check.mjs" "$BK_EDITION" --quick --built "$OUT" 2>&1; fi
 else

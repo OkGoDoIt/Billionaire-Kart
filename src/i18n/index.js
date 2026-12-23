@@ -76,6 +76,9 @@ export function validEntry(source, target) {
     Object.entries(target).every(([k, v]) => /^(zero|one|two|few|many|other)$/.test(k) && ok(v));
 }
 
+/** Is there anything to show in place of the English in the code? */
+export const translating = () => locale !== 'en' || Object.keys(pack).length > 0;
+
 export function t(source, args) {
   if (typeof source !== 'string') return source;
   let line = pack[source] ?? source;
@@ -149,6 +152,17 @@ async function rememberFirstPack(url, res, messages) {
   }
 }
 
+// Lines put right since this copy of the game was made: { "<language>": { "<line in the code>": "<line>" } }. Only an app from
+// a store ever gets some (docs/native/live-updates.md). The file is there and empty otherwise. English has no pack of its
+// own, so its corrections are all there is.
+async function corrections(tag, request, signal) {
+  if (globalThis.BKShell?.mode !== 'bundled') return [];
+  try {
+    const res = await request(new URL('../../i18n/live.json', import.meta.url), { signal, cache: 'no-cache' });
+    return Object.entries((await res.json())[tag]).filter(([source, target]) => validEntry(source, target) && !/<[a-z/!]/i.test(JSON.stringify(target)));
+  } catch { return []; }   // none for this language, or a broken file: the game's own lines
+}
+
 export async function loadLanguage(preference = linkLanguage(), {
   device = globalThis.BKShell?.languages, browser = browserLanguages(),
   request = globalThis.fetch, timeout = 3000, site = false, pad = false,
@@ -174,6 +188,7 @@ export async function loadLanguage(preference = linkLanguage(), {
           const messages = Object.create(null);
           for (const [source, target] of Object.entries(data)) if (validEntry(source, target)) messages[source] = target;
           if (!Object.keys(messages).length) continue;
+          for (const [source, target] of await corrections(tag, request, controller.signal)) if (source in messages) messages[source] = target;
           plurals = new Intl.PluralRules(tag);
           pack = messages;
           if (!site) rememberFirstPack(url, res, messages).catch(() => {});
@@ -181,7 +196,9 @@ export async function loadLanguage(preference = linkLanguage(), {
         } catch { /* Offline, malformed, or missing. Try the next preference within the same deadline. */ }
       }
     }
-    pack = Object.create(null);
+    const lines = Object.create(null);
+    for (const [source, line] of await corrections('en', request, controller.signal)) if (typeof line === 'string') lines[source] = line;
+    pack = lines;
     return locale = 'en';
   } finally { clearTimeout(timer); }
 }

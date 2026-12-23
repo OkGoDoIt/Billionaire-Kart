@@ -4,7 +4,7 @@
    and the PR screenshots (hundreds of megabytes) stay in the repository and off the site.
    assets/bliss.jpg (a private reference photo, gitignored but present in working trees) is never copied.
 
-   Usage: node tools/build-site.mjs [out] [--stamp [--app] | --commit <sha> --time <unix seconds>] [--edition <name>]
+   Usage: node tools/build-site.mjs [out] [--stamp [--app] | --commit <sha> --time <unix seconds>] [--edition <name> [--updates content|fixes]]
    (default out: _site)
 
    A copy that names its commit also gets what the apps and the online server go by (docs/native/offline-updates.md):
@@ -28,6 +28,8 @@
    --edition <name> builds one of the editions in editions/ (docs/native/app-store-edition.md): the same game with other
    words and pictures, for an app that may not carry the originals. The race version and its hashes are the normal
    copy's, so the two race together. An edition holds only what an app runs, with no comments and no source maps.
+   --updates says in bundle.json what the app around it takes from a signed list (docs/native/live-updates.md). Without it
+   the app takes nothing.
 
    The site (a copy that names its commit and is not for an app) also gets maps/store/: the source maps of the store's
    edition of the same commit, without the sources. The server keeps them with the others, to read a stack from any version
@@ -46,8 +48,8 @@ import { raceFingerprint } from '../src/core/version.js';
 const { transform } = await import('esbuild').catch(() => { console.error('build-site: esbuild is not installed. Run npm ci first.'); process.exit(1); });
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const usage = why => { console.error(`build-site: ${why} (usage: node tools/build-site.mjs [out] [--stamp [--app] | --commit <sha> --time <unix seconds>] [--edition <name>])`); process.exit(2); };
-let STAMP = false, APP = false, EDITION = null, MAPS = null, sha = null, at = 0, out = null;
+const usage = why => { console.error(`build-site: ${why} (usage: node tools/build-site.mjs [out] [--stamp [--app] | --commit <sha> --time <unix seconds>] [--edition <name> [--updates content|fixes]])`); process.exit(2); };
+let STAMP = false, APP = false, EDITION = null, UPDATES = null, MAPS = null, sha = null, at = 0, out = null;
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (a === '--stamp') STAMP = true;
@@ -55,6 +57,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (a === '--commit') sha = process.argv[++i];
   else if (a === '--time') at = Number(process.argv[++i]);
   else if (a === '--edition') EDITION = process.argv[++i];
+  else if (a === '--updates') UPDATES = process.argv[++i];
   else if (a === '--maps') MAPS = resolve(process.argv[++i] || '');
   else if (a.startsWith('-')) usage(`unknown option ${a}`);
   else out = a;
@@ -64,8 +67,9 @@ if (STAMP && sha) usage('--stamp names the commit itself');
 if (sha && (!/^[0-9a-f]{40}$/.test(sha) || !(at > 1e9))) usage('--commit needs a full commit and --time its time');
 if (MAPS && !EDITION) usage('--maps goes with --edition');
 if (EDITION !== null && !/^[a-z]+$/.test(EDITION || '')) usage('--edition needs a name');
+if (UPDATES !== null && !(EDITION && ['content', 'fixes'].includes(UPDATES))) usage('--updates goes with --edition, and is content or fixes');
 const OUT = resolve(out || join(ROOT, '_site'));
-const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
+const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'i18n/live.json', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
 const DIRS = ['src', 'styles', 'assets', 't', 'tracks', 'quiz', 'pad', 'privacy', 'support', 'download', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known',
   'editions/store/files/assets/portraits'];   // for a phone that steers a game from the App Store (src/pad/page.js)
 /** The oldest engines the apps support: iOS 17 and macOS 14, and Android's MIN_WEBVIEW_MAJOR (Config.kt). A newer piece of
@@ -263,7 +267,7 @@ try {
     if (Object.keys(files).length > APP_FILES || Object.values(files).reduce((n, [, size]) => n + size, 0) > APP_BYTES) throw new Error('more than the apps accept (MAX in apps/desktop/versions.js and its twins)');
     await writeFile(join(OUT, 'race.txt'), race + '\n');
     // Older kept pages know only driver links. Advertise spectator links on web builds independently of the race fingerprint.
-    await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ v: 1, sha, at, contract: CONTRACT, race, ...(!APP && !EDITION && { watchLinks: true }), ...(EDITION && { edition: EDITION }), files }) + '\n');
+    await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ v: 1, sha, at, contract: CONTRACT, race, ...(!APP && !EDITION && { watchLinks: true }), ...(EDITION && { edition: EDITION }), ...(UPDATES && { updates: UPDATES }), files }) + '\n');
   }
   if (sha && !APP && !EDITION && existsSync(join(from, 'editions/store/edition.json'))) {
     const spare = await mkdtemp(join(tmpdir(), 'bk-store-'));

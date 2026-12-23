@@ -10,7 +10,7 @@ options:
   createIntermediateGroups: true
   developmentLanguage: en
 # Store is what goes to the App Store, and Store Debug the same thing with the debug switches: the edition of the game in
-# editions/store (docs/native/app-store-edition.md), and an app without the updater.
+# editions/store (docs/native/app-store-edition.md), and an app that keeps the game it came with.
 configs:
   Debug: debug
   Release: release
@@ -28,10 +28,15 @@ settings:
     #     -destination "generic/platform=iOS" -archivePath build/BillionaireKart.xcarchive \
     #     CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)
     CURRENT_PROJECT_VERSION: "1"
-    # Whether the app may update its own copy of the game (docs/native/offline-updates.md). NO leaves the updater out of
-    # the app altogether: xcodebuild … BK_GAME_UPDATES=NO
+    # Whether the app may update its own copy of the game (docs/native/offline-updates.md): xcodebuild … BK_GAME_UPDATES=NO
+    #   NO       the updater is not in the app at all
+    #   CONTENT  for a store: other words, pictures, and sounds for the very copy it shipped with, from a signed list
+    #   FIXES    CONTENT, and corrected copies of scripts and style sheets it has already
+    #   YES      whatever the site serves (never in a store)
     BK_GAME_UPDATES: "YES"
     BK_GAME_UPDATES_YES: GAME_UPDATES
+    BK_GAME_UPDATES_CONTENT: GAME_UPDATES LIVE_ONLY
+    BK_GAME_UPDATES_FIXES: GAME_UPDATES LIVE_ONLY LIVE_FIXES
     # The edition of the game scripts/build-game.sh builds: empty for the game itself.
     BK_EDITION: ""
     BK_EDITION_store: STORE_EDITION
@@ -207,6 +212,8 @@ targets:
       - path: iOS/DiagnosticSettings.swift
       - path: iOS/FrameHistory.swift
       - path: Shared/GameVersions.swift
+      - path: Shared/LiveKey.swift
+      - path: Shared/LiveLimit.swift
       - path: Shared/DeviceInfo.swift
       - path: Shared/PlayPower.swift
       - path: Shared/ProblemLog.swift

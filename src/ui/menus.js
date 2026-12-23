@@ -314,6 +314,7 @@ export class Menus {
     if (A.wipe && this.screen && this.screen.spec.name !== spec.name && (!A.session || A.attract) && !document.querySelector('#boot:not(.out)')) A.wipe.through(null, { cover: 200, reveal: 240 });
     const meter = A.meter, began = meter && performance.now();
     this._doMount(spec);
+    A.holdBack?.();   // a screen over the pause menu: a browser's Back closes it (src/platform/browser-back.js)
     if (meter) meter.menu = Math.max(meter.menu, performance.now() - began);
   }
   _doMount(spec) {

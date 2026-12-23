@@ -429,6 +429,15 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath build/DerivedData \
             -resultBundlePath build/UnitTests.xcresult CODE_SIGNING_ALLOWED=NO
 
+      # an app from the App Store takes only corrections (docs/native/live-updates.md), and those are two builds of their own
+      - name: Unit tests of the store app's live updates
+        run: |
+          for updates in CONTENT FIXES; do
+            xcodebuild test -project BillionaireKart.xcodeproj -scheme BillionaireKart-iOS BK_GAME_UPDATES=$updates \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath build/DerivedData \
+              -only-testing:BillionaireKartTests/LiveUpdateTests CODE_SIGNING_ALLOWED=NO
+          done
+
       # the Mac App Store's app: same project, same shared code
       - name: Mac app, build and unit tests
         run: |

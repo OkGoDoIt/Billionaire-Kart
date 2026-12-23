@@ -4,17 +4,19 @@
 
      node tools/keep-versions.mjs <site folder> [<git ref> …] [--live-server]
 
-   It takes the list, apps/store-versions.json, from each ref named (default: HEAD) and from origin/main when there is one,
-   builds every commit on it with that commit's own lockfile and builder, and puts the files that an app of that version
-   runs into <site folder>/v/<race version>/. A file that the site, or another kept version, has already is a hard link.
+   It takes the list of store builds (tools/store-list.mjs: the branch store-builds, and apps/store-versions.json at each ref
+   named, by default HEAD, and on origin/main), builds every commit that counts with that commit's own lockfile and builder,
+   and puts the files that an app of that version runs into <site folder>/v/<race version>/. A file that the site, or another
+   kept version, has already is a hard link.
    With --live-server the site will change without the service. Compare clients to the running server instead.
 
    A build that does not come out with the race version the list names would be of no use to the store build, so it stops the
-   deploy. Snaps are not on the list: every deploy releases one, and tools/snap-versions.mjs finds the ones that people have.
-   One that cannot be kept is a warning, because its next version comes out of this very deploy. Other uses:
+   deploy, and so does a list that cannot be read. Snaps are not on the list: every deploy releases one, and
+   tools/snap-versions.mjs finds the ones that people have. One that cannot be kept is a warning, because its next version
+   comes out of this very deploy. Other uses:
 
-     node tools/keep-versions.mjs --add <store> <app version> [<commit>]     puts a store build on the list: do this when it
-                                                                             goes to review, and deploy before it is released
+     node tools/keep-versions.mjs --add <store> <app version> [<commit>]     puts a store build on the list, on GitHub: do this
+                                                                             before it goes to the store. The next deploy keeps it
      node tools/keep-versions.mjs --check                                    builds everything on the list, and keeps nothing
 
    Each app in a store has a name of its own on the list, also when two have the same version: appstore (iPhone and iPad),
@@ -25,24 +27,14 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { raceFingerprint } from '../src/core/version.js';
 import { snapVersions, warn } from './snap-versions.mjs';
+import { registered, counting, add } from './store-list.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), LIST = 'apps/store-versions.json';
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const sha256 = path => createHash('sha256').update(readFileSync(path)).digest('hex');
-
-/** The entries of one list, checked. */
-export function readList(text, from = LIST) {
-  const list = JSON.parse(text);
-  if (!Array.isArray(list)) throw new Error(`${from} is not a list`);
-  for (const e of list) {
-    if (!/^[a-z]+$/.test(e?.store || '') || !/^[\w.-]+$/.test(e.version || '') || !/^[0-9a-f]{40}$/.test(e.commit || '') || !/^[0-9a-f]{14}$/.test(e.race || ''))
-      throw new Error(`${from}: each entry needs "store", "version", "commit" (40 digits), and "race" (14 digits), and this one does not: ${JSON.stringify(e)}`);
-  }
-  return list;
-}
 
 // The client fingerprint still identifies the exact files it ran. Only matchmaking
 // treats these reviewed revisions as equivalent. Each row is independent, even for
@@ -179,31 +171,25 @@ export function build(commit, scratch, edition = false) {
   return out;
 }
 
-const listAt = ref => { try { return readList(git('show', `${ref}:${LIST}`), `${LIST} at ${ref}`); } catch (e) { if (/does not exist|exists on disk|invalid object|unknown revision|bad revision/.test(String(e.stderr || ''))) return []; throw e; } };
-
-export const registered = ref => [ref, 'origin/main'].flatMap(listAt)
-  .filter((e, i, all) => all.findIndex(t => t.store === e.store && t.version === e.version && t.commit === e.commit) === i);
-
 async function main(args) {
   const scratch = mkdtempSync(join(tmpdir(), 'bk-keep-'));
   try {
     if (args[0] === '--add') {
       const [, store, version, ref = 'HEAD'] = args;
       if (!store || !version) throw new Error('usage: node tools/keep-versions.mjs --add <store> <app version> [<commit>]');
-      const commit = git('rev-parse', '--verify', `${ref}^{commit}`), file = join(ROOT, LIST);
-      if (!git('branch', '-r', '--contains', commit) && !git('tag', '--contains', commit)) console.error(`keep-versions: ${commit.slice(0, 7)} is on no remote branch and under no tag yet. Push it, or a deploy cannot build it.`);
-      const built = build(commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim();
-      const list = [...readList(readFileSync(file, 'utf8')).filter(e => !(e.store === store && e.version === version)), { store, version, commit, race }];
-      readList(JSON.stringify(list));
+      const commit = git('rev-parse', '--verify', `${ref}^{commit}`);
+      // the line is on GitHub at once, and every deploy from then on has to build this commit
+      if (!git('branch', '-r', '--contains', commit) && !git('tag', '--contains', commit)) throw new Error(`${commit.slice(0, 7)} is on no remote branch and under no tag yet. Push it first, or no deploy could build it.`);
+      const list = counting(registered()), built = build(commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim();
       // Include the previous build of this store as well as the other platforms.
       const rules = raceRules(built, race), checked = new Map([[race, rules]]);
-      for (const e of new Map(list.slice(0, -1).map(e => [e.store, e])).values()) {
+      for (const e of new Map(list.map(e => [e.store, e])).values()) {
         if (!checked.has(e.race)) checked.set(e.race, raceRules(build(e.commit, scratch), e.race));
         if (checked.get(e.race) !== rules)
           console.warn(`keep-versions: different race rules from ${e.store} ${e.version}. Review the race-files.js differences before release.`);
       }
-      writeFileSync(file, `[\n${list.map(e => '  ' + JSON.stringify(e)).join(',\n')}\n]\n`);
-      console.log(`keep-versions: ${store} ${version} is ${commit.slice(0, 7)}, race version ${race}. Commit ${LIST}, and deploy before the app is released.`);
+      add({ store, version, commit, race });
+      console.log(`keep-versions: ${store} ${version} is ${commit.slice(0, 7)}, race version ${race}. It is on the list, and every deploy from now on keeps it.`);
       return;
     }
     const live = args.at(-1) === '--live-server';
@@ -213,7 +199,7 @@ async function main(args) {
     // the list is about the apps in people's hands, not about the commit being deployed: an older commit, deployed to take
     // a bad one back, must not forget the apps released since. One build does for every entry with the same race version.
     const refs = check || args.length < 2 ? ['HEAD'] : args.slice(1);
-    const entries = [...registered(refs[0]), ...refs.slice(1).flatMap(listAt)];
+    const entries = counting(registered(refs));
     let server;
     if (live) {
       const res = await fetch('https://billionaire-kart.okgodoit.com/healthz', { cache: 'no-store', signal: AbortSignal.timeout(12000) });

@@ -167,7 +167,7 @@ jobs:
           node tools/build-site.mjs _upload/site --stamp && [ "$(cat _upload/site/version.txt)" = "$SHA" ]
           node tools/i18n/publish.mjs _upload/site
           node tools/i18n/published-check.mjs _upload/site
-          # the versions that store builds carry, under /v/ (apps/store-versions.json, and the Snaps that are out)
+          # the versions that store builds carry, under /v/ (tools/store-list.mjs, and the Snaps that are out)
           node tools/keep-versions.mjs _upload/site
           links=""; if [ -d _upload/site/v ]; then links="-H"; fi   # files they share with the site go up once
           # The server ships only when what it is built from changed since the commit it reports, because a restart

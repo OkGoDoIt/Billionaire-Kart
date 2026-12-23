@@ -1,5 +1,9 @@
 {
  "same": {
+  "src/i18n/index.js": [
+   "a0cc51a9cfb1",
+   "f911af41e641"
+  ],
   "src/models/props-apple-park-race-parody.js": [
    "00f6659ea23e",
    "a129ac0b2d3b"

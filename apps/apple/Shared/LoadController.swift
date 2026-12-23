@@ -8,7 +8,7 @@ import WebKit
 /// takes back is loaded again on return. The copy the app shipped with has nothing left to fall back to, unless it runs as a
 /// version kept for store builds: then the usual one is. If it does not even say `app.boot` in 30 s, or cannot be loaded, the
 /// player is told, with Try again (from `app.boot` on, the page says so itself). A page that arrives after that is welcome.
-/// It also decides when to look for a newer version, never during a race.
+/// It also decides when to look for a newer version: never during a race, and at once when nothing on the device starts.
 final class LoadController {
     enum Phase: String { case idle, loading, booting, ready, stopped }
 
@@ -63,6 +63,8 @@ final class LoadController {
     private var startedAt = Date()
     /// The only copy did not load, and the player has been told.
     private var gaveUp = false
+    /// The only copy does not start, or keeps crashing: only a newer version can help.
+    private var stuck = false
     /// Amendment 4: reloads after crashes, the shipped copy once, then a stop until the app is back in the foreground.
     private var crashLimit = CrashLimit()
 
@@ -87,13 +89,14 @@ final class LoadController {
             }
         }
         bridge.onNotice("app.setBackHandling") { _ in }   // Android only; accepted and ignored here
-        #if GAME_UPDATES
+        #if GAME_UPDATES && !LIVE_ONLY   // a store app says nothing of it to the page: in Online it keeps the race version it shipped with
         registerUpdates()
         #endif
     }
 
     private func problem(_ kind: String, _ message: String) {
-        onProblem?(kind, ["message": message, "copy": versions.onKept ? "kept" : versions.running.downloaded ? "downloaded" : "shipped", "ran": String(versions.running.sha.prefix(40)), "ms": Int(Date().timeIntervalSince(startedAt) * 1000)])
+        // `build` is the commit, for the server's source maps, and `ran` the version by its own name, which a live update has too
+        onProblem?(kind, ["message": message, "copy": versions.onKept ? "kept" : versions.running.downloaded ? "downloaded" : "shipped", "build": versions.commit, "ran": String(versions.running.sha.prefix(40)), "ms": Int(Date().timeIntervalSince(startedAt) * 1000)])
     }
 
     private var elapsed: String { "\(Int(Date().timeIntervalSince(startedAt) * 1000)) ms" }
@@ -110,6 +113,7 @@ final class LoadController {
         if away { versions.left() }
         endedWhileAway = false
         gaveUp = false
+        stuck = false
         phase = .loading
         startedAt = Date()
         onStart?()
@@ -144,6 +148,7 @@ final class LoadController {
         BKLog.say("load: did not start (\(why)) at \(elapsed)")
         problem("start_failed", why)
         guard hasOther else {
+            if seekHelp() { return }
             guard !told else { return }
             gaveUp = true
             problem("stopped", why)
@@ -182,6 +187,7 @@ final class LoadController {
         guard phase == .loading else { return }
         if gaveUp { onCommit?() }
         gaveUp = false
+        stuck = false
         phase = .booting
         expect()
     }
@@ -197,6 +203,7 @@ final class LoadController {
         bridge.send(event: "motion.ask")
         guard phase != .ready else { return }   // the page reloaded itself
         watch?.cancel()
+        stuck = false
         phase = .ready
         versions.booted(versions.running)
         checkLater(LoadController.settle)
@@ -225,6 +232,7 @@ final class LoadController {
             watch?.cancel()
             phase = .stopped
             problem("stopped", "the page kept ending")
+            if seekHelp() { return }
             onStart?()   // the splash covers the dead page
             onStopped?(true)
             BKLog.say("load: stopped after crashes; next start on Reload or when the app comes back to the foreground")
@@ -286,6 +294,7 @@ final class LoadController {
     #if !GAME_UPDATES
     private func check() {}
     private func checkLater(_ seconds: TimeInterval) {}
+    private func seekHelp() -> Bool { false }
     #else
     // MARK: newer versions
 
@@ -293,6 +302,7 @@ final class LoadController {
     private var offline = false
     private var nextCheck: DispatchWorkItem?
 
+    #if !LIVE_ONLY
     private func registerUpdates() {
         bridge.addCaps(["updates", "updates.kept"])
         bridge.onRequest("update.get", cap: "updates") { [weak self] a, reply in
@@ -321,14 +331,34 @@ final class LoadController {
             self.start(reason: "asked for", wanted: v)
         }
     }
+    #endif
+
+    private func startNewer() -> Bool {
+        guard versions.pick().sha != versions.running.sha else { return false }
+        crashLimit.reset()
+        start(reason: "a newer version, as this one does not start")
+        return true
+    }
+
+    /// Nothing on the device starts. A newer version loads if it has come meanwhile (true), and else as soon as it is here: it
+    /// is looked for at once, whatever the connection costs.
+    private func seekHelp() -> Bool {
+        if startNewer() { return true }
+        stuck = true
+        versions.metered = false
+        checkAt = .distantPast
+        check()
+        return false
+    }
 
     /// Look for a newer version, quietly, if it is time and nobody is racing.
     private func check() {
         let t = now()
-        guard phase == .ready, config.startPath == nil, config.updates, lastScreen != "race", !offline, !versions.isUpdating, t >= checkAt else { return }
+        guard phase == .ready || stuck, config.startPath == nil, config.updates, lastScreen != "race", !offline, !versions.isUpdating, t >= checkAt else { return }
         checkAt = t.addingTimeInterval(LoadController.checkEvery)
         versions.update(online: false, progress: { _, _ in }) { [weak self] result in
             guard let self else { return }
+            if self.stuck, self.startNewer() { return }
             if result == "failed", self.checkAt != .distantPast { self.checkAt = self.now().addingTimeInterval(LoadController.retryAfter) }
             self.checkLater(max(1, self.checkAt.timeIntervalSince(self.now())))
         }

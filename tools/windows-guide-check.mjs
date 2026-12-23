@@ -17,7 +17,7 @@ const html = withGuidePicker(source, availableGuides(root), 'windows');
 const release = 'https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/';
 const game = 'https://billionaire-kart.okgodoit.com/play';
 const fallback = /releases\/download\/(windows-v[^/]+)/.exec(html)[1];
-const upcoming = {version:'1.0.1',build:98765,signature:'unsigned',commit:'f'.repeat(40),
+const upcoming = {version:'1.0.1',build:98765,shell:98700,signature:'unsigned',commit:'f'.repeat(40),
   files:Object.fromEntries(['x64','arm64','universal'].map((arch,i)=>[arch,{size:(123+i)*1e6,sha256:'1'.repeat(64)}]))};
 const cases = [
   [1366,900,'x64'], [820,1080,'arm64'], [390,844,'universal'],

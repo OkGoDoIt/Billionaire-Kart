@@ -5,13 +5,16 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { checkProtocols, readList, registered } from './keep-versions.mjs';
+import { checkProtocols } from './keep-versions.mjs';
+import { counting, registered } from './store-list.mjs';
 
 const site = process.argv[2], root = 'https://billionaire-kart.okgodoit.com';
-const entries = site ? registered(readFileSync(join(site, 'version.txt'), 'utf8').trim())
-  : readList(readFileSync(new URL('../apps/store-versions.json', import.meta.url), 'utf8'));
+// After a deploy, what it took along: a build that came onto the list while it ran is for the next one.
+const kept = site && existsSync(join(site, 'v')) ? readdirSync(join(site, 'v')) : [];
+const entries = site ? kept.map(race => ({ store: 'kept', version: race, commit: JSON.parse(readFileSync(join(site, 'v', race, 'bundle.json'), 'utf8')).sha, race }))
+  : counting(registered());
+if (!entries.length) throw new Error('This deploy kept no game at all, and the apps in the stores need theirs');
 const races = new Set(entries.map(e => e.race));
-if (site && existsSync(join(site, 'v'))) for (const v of readdirSync(join(site, 'v'))) races.add(v);
 const get = async path => {
   const r = await fetch(root + path, { redirect: 'error', headers: { 'Cache-Control': 'no-cache', Origin: 'bkapp://game' }, signal: AbortSignal.timeout(12000) });
   if (!r.ok) throw new Error(path + ' returned ' + r.status);
@@ -44,7 +47,7 @@ async function verify() {
       if (hash !== expected.files[path]?.[0] || hash !== bundle.files[path]?.[0]) throw new Error('Wrong or missing ' + folder + path);
     }));
   }
-  console.log(`Live race ${current}, protocol ${h.minProtocol}–${h.protocol}. Verified ${races.size} kept games, including ${entries.length} registered releases.`);
+  console.log(`Live race ${current}, protocol ${h.minProtocol}–${h.protocol}. Verified ${races.size} kept games${site ? '' : ` for ${entries.length} registered releases`}.`);
 }
 
 // The server reads a new release on its next poll.

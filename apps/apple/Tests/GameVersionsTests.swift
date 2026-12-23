@@ -28,7 +28,7 @@ final class GameVersionsTests: XCTestCase {
 
     private let home = FileManager.default.temporaryDirectory.appendingPathComponent("versions-\(UUID().uuidString)")
     private var root: URL!
-    #if GAME_UPDATES
+    #if GAME_UPDATES && !LIVE_ONLY   // (the two for a store: LiveUpdateTests.swift)
     private var site: Build?
     /// Versions kept for store builds, by race version.
     private var keeps: [String: Build] = [:]
@@ -219,7 +219,7 @@ final class GameVersionsTests: XCTestCase {
 
 // The update API, page messages, and simulated timers all run on the main actor.
 @MainActor extension GameVersionsTests {
-    #if GAME_UPDATES
+    #if GAME_UPDATES && !LIVE_ONLY
     private func update(_ v: GameVersions, online: Bool = false, kept: String? = nil) async -> String {
         await withCheckedContinuation { c in
             v.update(online: online, kept: kept, progress: { _, _ in }, done: { c.resume(returning: $0) })
@@ -753,7 +753,7 @@ final class GameVersionsTests: XCTestCase {
             XCTAssertEqual(launch().pick().sha, v.shipped.sha)       // both tries were still there
         }
     }
-    #else
+    #elseif !GAME_UPDATES
     @MainActor func testStoreBuildNeverLoadsDownloadedGameFilesOrOffersUpdates() throws {
         let store = Build("1", at: 100), cache = home.appendingPathComponent("game")
         defer { try? FileManager.default.removeItem(at: home) }

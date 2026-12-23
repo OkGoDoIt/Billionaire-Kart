@@ -26,6 +26,7 @@ import { tvTally } from './tv-tally.js';
 import { hasServer, api, CONNECT_MS, goQuery, freshFiles, lastMove, keptAt, roomOf, screenIn } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
+import { guardBack } from '../platform/browser-back.js';
 import { smallScreen, hasKeyboard } from '../platform/device.js';
 import { tvController } from '../platform/tv-controller.js';
 import { Haptics } from '../platform/haptics.js';
@@ -134,6 +135,7 @@ export class App {
     });
     P.on('resume', d => { if (d.reason === 'blur') this.blurred = false; if (!this.pad && !this.blurred) this.audio?.resumeIfAllowed?.(); });
     P.on('back', () => (this.pad ? this.pad.back() : this.onMenu('back', 'kb')));
+    this.holdBack = guardBack({ racing: () => this._backPauses(), pause: () => this.onMenu('back', 'kb') });   // and a browser's Back
     if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
     this.applySettings(true);
     if (!quick) this._motionStart();
@@ -673,6 +675,7 @@ export class App {
       await session.view.warm();
       if (this.staging !== turn) return null;
       if (session.touch) this.haptics.prepare();
+      if (!demo) this.holdBack?.();
       return session;
     } finally { if (this.staging === turn) this.staging = null; }
   }
@@ -1121,6 +1124,12 @@ export class App {
   /* ---------- pause ---------- */
   /** Nobody is at the game any more: a race that is being driven stops here. */
   _pauseRacing() { const s = this.session; if (s && !this.attract && s.phase === 'racing' && !s.paused && !this.menus.visible) this.pause(); }
+  /** A browser's Back belongs to the race while one is on, and to the page again once the pause menu is up. */
+  _backPauses() {
+    const s = this.session, M = this.menus;
+    if (!s || this.attract || this.pad || s.race.state === 'done') return false;
+    return !(M.visible && !M.stack.length && ['pause', 'onlinePause'].includes(M.screen?.spec.name));
+  }
   pause() {
     if (!this.session || this.attract || this.session.paused || this.session.menuOpen) return;
     this.session.setPaused(true); this.session.touch?.setVisible(false);
@@ -1129,6 +1138,7 @@ export class App {
   resume() {
     this.savePlayers();
     this.menus.close(); this._syncMotion(); this.session?.setPaused(false); this.session?.touch?.setVisible(this.session.phase !== 'intro');
+    this.holdBack?.();
   }
 
   /* ---------- results ---------- */

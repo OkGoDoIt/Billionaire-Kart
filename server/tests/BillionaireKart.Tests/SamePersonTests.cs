@@ -230,6 +230,85 @@ public sealed class SamePersonTests(TestApp app)
         Assert.False(await Left(real)); Assert.NotNull((await Net()).Of(real));
     }
 
+    /// <summary>Presses one of the admin's buttons, on the page it is on.</summary>
+    async Task Press(string page, string handler, params (string, string)[] fields)
+    {
+        var admin = await app.Admin; string path = page.Split('?')[0];
+        var token = Regex.Match(await admin.GetStringAsync(page), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+        var res = await admin.PostAsync($"{path}?handler={handler}", new FormUrlEncodedContent(fields.Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))));
+        Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
+    }
+    static string Person(Guid visitor) => $"/admin/analytics/person?id={visitor}";
+    async Task<string> Read(string page) => WebUtility.HtmlDecode(await (await app.Admin).GetStringAsync(page));
+
+    [Fact]
+    public async Task Left_out_and_counted_are_said_of_the_person_and_last()
+    {
+        await app.UseSettings();
+        await using var gamer = await app.NewGamer();
+        Guid mac = Guid.NewGuid(), cleared = Guid.NewGuid(), phone = Guid.NewGuid(), stranger = Guid.NewGuid();
+        Task<bool> Left(Guid who) => Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == who).AllAsync(v => v.Automated));
+        var cookies = await Visit(mac, 500, cookies: gamer.Cookie); await Visit(stranger, 490);
+        await Press(Person(mac), "Name", ("id", mac.ToString()), ("name", "Test Pilot"));
+        await Press(Person(mac), "Testing", ("id", mac.ToString()), ("on", "true"));
+        // the same browser after its storage was cleared, and a new phone with the same online name
+        await Visit(cleared, 400, new { nth = 1 }, cookies!.Split("; ").Single(c => c.StartsWith("bk_browser="))); await Visit(phone, 300, cookies: gamer.Cookie);
+        Assert.True(await Same(mac, cleared, phone));
+        foreach (var who in new[] { mac, cleared, phone }) Assert.True(await Left(who));
+        Assert.False(await Left(stranger)); Assert.Null((await Net()).Of(phone));
+        // Somebody else's after all: counted, on its own, and the name stays where it was, though it was given to the one that leaves
+        await Press(Person(phone), "Separate", ("id", phone.ToString()), ("other", mac.ToString()));
+        Assert.False(await Left(mac)); Assert.True(await Left(cleared)); Assert.True(await Left(phone));
+        Assert.Contains("★ Test Pilot", await Read(Person(phone))); Assert.DoesNotContain("★ Test Pilot", await Read(Person(mac)));
+        await Press(Person(mac), "Name", ("id", mac.ToString()), ("name", "Somebody Else"));   // who has played as the same player
+        Assert.Contains("★ Test Pilot", await Read(Person(phone)));
+        await Press(Person(phone), "Testing", ("id", phone.ToString()), ("on", "false"));
+        Assert.False(await Left(cleared)); Assert.False(await Left(phone));
+
+        // Counted against a rule, for good. A visit that says itself that it is driven stays out, and takes no other with it.
+        var pane = Guid.NewGuid(); string claude = Safari + " Claude/19.28495.1";
+        await Visit(pane, 200, agent: claude); await Visit(pane, 190, new { webdriver = true }, agent: claude);
+        Assert.True(await Left(pane));
+        await Press(Person(pane), "Testing", ("id", pane.ToString()), ("on", "false"));
+        await Visit(pane, 100, agent: claude); await Visit(pane, 90, new { webdriver = true }); await Visit(pane, 80);
+        await Do(SamePerson.RefreshAsync);
+        Assert.Equal([false, true, false, true, false], await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == pane).OrderBy(v => v.StartedAt).Select(v => v.Automated).ToListAsync()));
+        using var plain = JsonDocument.Parse("{}");
+        Assert.False(Testing.Is(plain.RootElement, "Mozilla/5.0 (Linux; Android 11; CUBOT X50) AppleWebKit/537.36 Chrome/142.0.0.0 Mobile Safari/537.36", null));   // a phone, and no crawler
+    }
+
+    [Fact]
+    public async Task A_ban_is_the_persons_and_follows_them_to_a_new_record_and_to_nobody_else()
+    {
+        await app.UseSettings();
+        await using var one = await app.NewGamer(); await using var two = await app.NewGamer(); await using var bystander = await app.NewGamer(); await using var older = await app.NewGamer();
+        async Task<bool> Banned(Gamer g) { var req = new HttpRequestMessage(HttpMethod.Post, "/api/session"); req.Headers.Add("Cookie", g.Cookie); return (await app.Http().SendAsync(req)).StatusCode == HttpStatusCode.Forbidden; }
+        Guid phone = Guid.NewGuid(), laptop = Guid.NewGuid(), theirs = Guid.NewGuid(), install = Guid.NewGuid(), back = Guid.NewGuid(), mine = Guid.NewGuid();
+        var cookies = await Visit(phone, 500, cookies: one.Cookie); await Visit(laptop, 400, cookies: two.Cookie); await Visit(theirs, 390, cookies: bystander.Cookie);
+        // a driven browser that has carried both of their records joins nobody
+        await Visit(install, 380, new { webdriver = true }, one.Cookie); await Visit(install, 370, new { webdriver = true }, bystander.Cookie);
+        await Do(db => SamePerson.CombineAsync(db, [phone, laptop]));
+        Assert.Contains("under both online names", await Read($"/admin/players?playerId={one.Id}"));
+        await Press($"/admin/players?playerId={one.Id}", "Ban", ("id", one.Id.ToString()));
+        Assert.True(await Banned(one)); Assert.True(await Banned(two)); Assert.False(await Banned(bystander));
+        Assert.Contains("Banned</span>", await Read(Person(phone))); Assert.Contains("Banned</span>", await Read(Person(laptop)));
+
+        // back in the same browser, on a record made since; one from before the ban is for the admin to decide
+        await using var fresh = await app.NewGamer();
+        string browser = cookies!.Split("; ").Single(c => c.StartsWith("bk_browser="));
+        await Visit(back, 60, cookies: browser + "; " + fresh.Cookie); await Visit(back, 50, cookies: browser + "; " + older.Cookie);
+        await Do(SamePerson.RefreshAsync);
+        Assert.True(await Banned(fresh)); Assert.False(await Banned(older)); Assert.False(await Banned(bystander));
+        // somebody the admin told apart from them has played on one of their records: their own next one is left alone
+        await using var next = await app.NewGamer();
+        await Visit(mine, 40, cookies: next.Cookie); await Do(db => SamePerson.ApartAsync(db, mine, laptop)); await Visit(mine, 30, cookies: two.Cookie);
+        await Do(SamePerson.RefreshAsync);
+        Assert.False(await Same(mine, laptop)); Assert.False(await Banned(next));
+        await Press($"/admin/players?playerId={two.Id}", "Unban", ("id", one.Id.ToString()));
+        await Do(SamePerson.RefreshAsync);
+        foreach (var g in new[] { one, two, fresh }) Assert.False(await Banned(g));
+    }
+
     [Fact]
     public async Task A_traveler_is_suggested_and_two_strangers_are_not()
     {
@@ -252,5 +331,29 @@ public sealed class SamePersonTests(TestApp app)
         Assert.Contains("Last seen in different time zones", Pair(safari, copy)!.Reasons);
         foreach (var (x, y) in new[] { (safari, abroad), (safari, atOnce), (carrier1, carrier2) }) Assert.Null(Pair(x, y));
         Assert.False(await Same(safari, copy));   // suggested is not joined
+    }
+
+    [Fact]
+    public async Task The_page_of_a_person_counts_the_whole_record()
+    {
+        await app.UseSettings();
+        Guid who = Guid.NewGuid(), driven = Guid.NewGuid(); var now = DateTimeOffset.UtcNow; var first = now.AddDays(-300);
+        await Do(async db =>
+        {
+            for (int i = 0; i <= 1200; i++)
+            {
+                var at = i == 0 ? first : now.AddHours(-6 * i / 10.0 - 2);
+                db.AnalyticsVisits.Add(new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = who, PersonId = who, StartedAt = at, LastSeenAt = at.AddMinutes(1), ActiveSeconds = 60, Opened = true, Context = """{"tzo":60}""", Country = i == 0 ? "PT" : i == 1 ? "KR" : "JP", City = i == 0 ? "Lisbon" : i == 1 ? null : "Osaka" });
+            }
+            db.AnalyticsVisits.Add(new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = driven, PersonId = driven, StartedAt = now.AddHours(-1), LastSeenAt = now.AddHours(-1), Automated = true, Opened = true, Context = """{"webdriver":true}""" });
+            await db.SaveChangesAsync();
+        });
+        await Do(db => SamePerson.CombineAsync(db, [who, driven]));
+        var page = await Read(Person(who));
+        Assert.Contains("First came " + first.AddHours(1).ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture), page);
+        Assert.Contains("1,201", page); Assert.Contains("From</dt><dd>Lisbon, Portugal", page);
+        Assert.Contains("🇯🇵 Osaka, Japan", page);   // the flag of the place beside it
+        Assert.DoesNotContain("browsers and apps", page);   // the driven one is in neither count
+        await Do(db => db.AnalyticsVisits.Where(v => v.PersonId == who).ExecuteDeleteAsync());
     }
 }

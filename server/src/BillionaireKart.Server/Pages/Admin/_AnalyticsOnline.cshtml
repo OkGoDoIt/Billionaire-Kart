@@ -63,7 +63,7 @@
   <div class="card">
     <h2>Who visited more than once?</h2>
     <span class="sub">People with two or more visits in the last @range.</span>
-    <partial name="_Bars" model='new BarList(new[] { ("Raced online", raced), ("Didn’t race online", never) }.Where(x => x.Item2 != null).Select(x => new BarRow(x.Item1, x.Item2!.A ?? 0, Fmt.Rate(x.Item2.A), "of " + AnalyticsModel.Num(x.Item2.N), Quiet: x.Item1 != "Raced online")).ToList(), "Nobody in the last " + range + " first came over a day ago.", Top: 1)' />
+    <partial name="_Bars" model='new BarList(new[] { ("Raced online", raced), ("Didn’t race online", never) }.Where(x => x.Item2 != null).Select(x => new BarRow(x.Item1, x.Item2!.A ?? 0, Fmt.Rate(x.Item2.A), "of " + AnalyticsModel.Num(x.Item2.N), Quiet: x.Item1 != "Raced online")).ToList(), "Nobody played in the last " + range + ".", Top: 1)' />
   </div>
   <div class="card">
     <h2>Connection failures</h2>

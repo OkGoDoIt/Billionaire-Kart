@@ -16,6 +16,9 @@ public static class Who
     /// <summary>Tells two people in one city apart: the first letters of the random id their browser keeps.</summary>
     public static string Code(Guid visitor) => visitor.ToString("N")[..5].ToUpperInvariant();
     public static string Link(Guid visitor) => "/admin/analytics/person?id=" + visitor;
+
+    /// <summary>"a", "a and b", "a, b, and c".</summary>
+    public static string List(IEnumerable<string> items) => items.ToList() switch { [] => "", [var a] => a, [var a, var b] => $"{a} and {b}", [.. var most, var last] => $"{string.Join(", ", most)}, and {last}" };
 }
 
 /// <summary>The Analytics page's People, Journeys, and Devices sections.</summary>
@@ -165,11 +168,10 @@ public sealed partial class AnalyticsModel
 }
 
 /// <summary>Everything one person has done: how they first arrived, every visit since, and how their racing goes. A person
-/// is one browser, or every browser that carries the same online player.</summary>
-public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService settings, Networks networks, Rooms.RoomManager rooms) : PageModel
+/// is every browser and app known to be the same one's (SamePerson.cs).</summary>
+public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService settings, Networks networks, Rooms.RoomManager rooms, Web.PlayerEraser eraser) : PageModel
 {
     public const int VisitsPerPage = 25;
-    const int MostRaces = 2000;
 
     public sealed class RaceRow
     {
@@ -193,10 +195,14 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     public sealed record Form(string Label, int Races, double? Finished, double? Won, double? Place);
 
     public Guid Visitor { get; private set; }
-    public int Browsers { get; private set; }
     public Player? Player { get; private set; }
     /// <summary>Names their other devices got when they went online on their own.</summary>
     public List<Player> OtherPlayers { get; private set; } = [];
+    /// <summary>A ban is the person's, whichever record it was made on.</summary>
+    public bool Banned => Player?.BannedAt != null || OtherPlayers.Any(p => p.BannedAt != null);
+    public bool OnRichList => OtherPlayers.Prepend(Player).Any(p => p is { Races: > 0, BannedAt: null });
+    /// <summary>What "Delete data" would take.</summary>
+    public Web.PlayerEraser.Everything? All { get; private set; }
     public sealed record Place(Guid Visitor, AnalyticsVisit Latest, int Visits, int Races, string Why);
     /// <summary>Each browser and app they play in, and why it is taken for theirs.</summary>
     public List<Place> Places { get; private set; } = [];
@@ -244,38 +250,37 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     public List<(DateTime Day, int Minutes, int Visits)> Calendar(int days)
     {
         var by = Visits.Where(v => v.Opened).GroupBy(v => Local(v, v.StartedAt).Date).ToDictionary(g => g.Key, g => (Minutes: (int)Math.Ceiling(g.Sum(v => v.ActiveSeconds) / 60.0), Visits: g.Count()));
-        var today = DateTime.UtcNow.Date;
+        // their today: east of UTC it can be tomorrow already
+        var today = Local(Latest, DateTimeOffset.UtcNow).Date;
         return Enumerable.Range(0, days).Select(i => today.AddDays(i - days + 1)).Select(d => (d, by.GetValueOrDefault(d).Minutes, by.GetValueOrDefault(d).Visits)).ToList();
     }
 
-    /// <summary>Every browser and app of the person behind this one (or this online player), and the player they were last.</summary>
-    async Task<(Guid? Player, List<Guid> Visitors)> WhoIs(Guid? id, Guid? player)
+    /// <summary>The person behind this browser or app (or this online player), and the player they were last.</summary>
+    async Task<(Guid? Person, Guid? Player)> WhoIs(Guid? id, Guid? player)
     {
         await SamePerson.RefreshAsync(db);
-        var person = await db.AnalyticsVisits.Where(x => id != null ? x.VisitorId == id : x.PlayerId == player && player != null).OrderByDescending(x => x.StartedAt).Select(x => (Guid?)x.PersonId).FirstOrDefaultAsync();
-        if (person == null) return (player, []);
-        var pid = await db.AnalyticsVisits.Where(x => x.PersonId == person && x.PlayerId != null).OrderByDescending(x => x.StartedAt).Select(x => x.PlayerId).FirstOrDefaultAsync();
-        // The profile and its actions must cover the same devices, including the one just selected.
-        var visitors = await db.AnalyticsVisits.Where(x => x.PersonId == person).GroupBy(x => x.VisitorId)
-            .OrderByDescending(g => g.Key == id).ThenByDescending(g => g.Max(v => v.LastSeenAt)).ThenBy(g => g.Key)
-            .Select(g => g.Key).Take(200).ToListAsync();
-        return (pid, visitors);
+        if (await Whole.PersonAsync(db, id, player) is not { } person) return (null, player);
+        return (person, await db.AnalyticsVisits.Where(x => x.PersonId == person && x.PlayerId != null).OrderByDescending(x => x.StartedAt).Select(x => x.PlayerId).FirstOrDefaultAsync());
     }
 
     /// <summary>The admin's own name for this person; an empty one takes it away.</summary>
     public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostNameAsync(Guid id, string? name)
     {
-        if (!await db.AnalyticsVisits.AnyAsync(v => v.VisitorId == id)) return NotFound();
-        var (pid, visitors) = await WhoIs(id, null);
-        await NameBook.Set(db, id, pid, visitors, name);
+        var (person, pid) = await WhoIs(id, null);
+        if (person == null) return NotFound();
+        await NameBook.Set(db, id, pid, await db.AnalyticsVisits.Where(v => v.PersonId == person).Select(v => v.VisitorId).Distinct().ToListAsync(), name);
         networks.Forget();
         return Redirect(Who.Link(id));
     }
 
     public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnGetAsync(Guid? id, Guid? player, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "p")] int pageNumber = 1)
     {
-        var (pid, visitors) = await WhoIs(id, player);
-        Visits = await db.AnalyticsVisits.AsNoTracking().Where(x => visitors.Contains(x.VisitorId)).OrderByDescending(x => x.StartedAt).Take(1000).ToListAsync();
+        var (person, pid) = await WhoIs(id, player);
+        // The whole record, however long it is: every total here counts it. Of what each visit said of itself, only what this page reads.
+        Visits = person == null ? [] : await db.AnalyticsVisits.FromSql($"""
+            SELECT x.* FROM analytics_visits v CROSS JOIN LATERAL jsonb_populate_record(v, jsonb_build_object('context', jsonb_build_object('tzo', v.context->'tzo', 'webdriver', v.context->'webdriver',
+              'app_store', v.context->'app_store', 'hw', jsonb_build_object('account', v.context->'hw'->'account', 'emulator', v.context->'hw'->'emulator')))) x WHERE v.person_id = {person}
+            """).AsNoTracking().OrderByDescending(x => x.StartedAt).ToListAsync();
         if (Visits.Count == 0)
         {
             // A new player or one with diagnostics off can have an online record but no visits.
@@ -286,7 +291,7 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
         // A test-only profile remains accessible for review and undo.
         if (Visits.Any(v => !v.Automated)) Visits.RemoveAll(v => v.Automated);
         Visitor = id ?? Visits[0].VisitorId;
-        Browsers = visitors.Count;
+        All = await eraser.CountAsync((await Whole.OfAsync(db, Visitor))!);
         if (pid is Guid online) Player = await db.Players.AsNoTracking().FirstOrDefaultAsync(x => x.Id == online);
         var played = Visits.Select(v => v.PlayerId).OfType<Guid>().Distinct().ToList();
         OtherPlayers = await db.Players.AsNoTracking().Where(x => played.Contains(x.Id) && x.Id != pid).OrderByDescending(x => x.LastSeenAt).ToListAsync();
@@ -296,9 +301,8 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
             SELECT r.visit_id AS "VisitId", r.at AS "At", r.track AS "Track", r.mode AS "Mode", r.online AS "Online", r.cc AS "Cc",
                    CASE WHEN r.mode <> 'timetrial' AND coalesce(r.field > r.humans, true) THEN r.level END AS "Level", r.racer AS "Racer", r.controls AS "Controls",
                    r.outcome AS "Outcome", r.place AS "Place", r.seconds AS "Seconds", r.fps AS "Fps"
-            FROM analytics_races r WHERE r.visit_id = ANY({ids}) ORDER BY r.at DESC LIMIT {MostRaces}
+            FROM analytics_races r WHERE r.visit_id = ANY({ids}) ORDER BY r.at
             """).ToListAsync();
-        Races.Reverse();   // oldest first
         Tracks = Races.Where(r => !string.IsNullOrEmpty(r.Track)).GroupBy(r => r.Track!).Select(g => new TrackRow(g.Key, g.Count(), g.Count(r => r.Outcome == "finished"), g.Count(r => r.Placed && r.Place == 1),
             g.Where(r => r.Placed).Average(r => r.Place), g.Where(r => r.Outcome == "finished").Min(r => r.Seconds), g.Count(r => r.Outcome == "quit"), g.Max(r => r.At))).OrderByDescending(t => t.Races).ThenByDescending(t => t.Last).ToList();
         // are they getting better: the first stretch of races beside the latest, once there are enough to say
@@ -345,14 +349,25 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
         }).OrderByDescending(p => p.Latest.LastSeenAt).ToList();
     }
 
-    /// <summary>All of it is testing: in no figure and no list, until it is counted again.</summary>
+    /// <summary>All of it is testing: in no figure, until it is counted again.</summary>
     public bool Testing => Visits.All(v => v.Automated);
+    /// <summary>There is something among it that the admin's word can count: a driven browser, a simulator, and a development build stay out.</summary>
+    public bool Countable => Visits.Any(v => { using var said = System.Text.Json.JsonDocument.Parse(v.Context); return !Analytics.Testing.Surely(said.RootElement, v.UserAgent ?? ""); });
     public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostTestingAsync(Guid id, bool on)
     {
-        var (_, visitors) = await WhoIs(id, null);
-        await db.AnalyticsVisits.Where(v => visitors.Contains(v.VisitorId)).ExecuteUpdateAsync(u => u.SetProperty(v => v.Automated, on));
+        await SamePerson.LeaveOutAsync(db, id, on);
         networks.Forget();
         return Redirect(Who.Link(id));
+    }
+
+    /// <summary>For someone who asks to have their data deleted, on whatever and under whatever names they played.</summary>
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostDeleteAsync(Guid id)
+    {
+        var (_, pid) = await WhoIs(id, null);
+        var name = (await NameBook.Load(db)).Of(pid is Guid p ? await db.Players.AsNoTracking().FirstOrDefaultAsync(x => x.Id == p) : null, id).Text;
+        if (await eraser.ErasePersonAsync(id, null) is not { } gone) return NotFound();
+        TempData["Notice"] = name == "Someone" ? $"Deleted {gone}." : $"Deleted {name}: {gone}.";
+        return Redirect("/admin/analytics?view=people");
     }
 
     /// <summary>The admin says who is whom. Each can be taken back: combining by separating, and the other way round.</summary>

@@ -23,7 +23,7 @@
 <div class="page-head">
   <div>
     <h1>@Model.Name</h1>
-    <p>@(f.Country is { Length: 2 } cc ? Countries.Flag(cc) + " " : "")@(Model.Placed is { } at ? Where(at) + " · " : "")Last seen @Fmt.When(last.LastSeenAt)@if (Model.Shown.Also != null) { <text> · @Model.Shown.Also</text> }@if (Model.Player == null) { <text> · <span class="mono">@Who.Code(Model.Visitor)</span></text> }@if (Model.Browsers > 1) { <text> · <a href="#same">@Model.Browsers browsers and apps</a></text> }</p>
+    <p>@(Model.Placed?.Country is { Length: 2 } cc ? Countries.Flag(cc) + " " : "")@(Model.Placed is { } at ? Where(at) + " · " : "")Last seen @Fmt.When(last.LastSeenAt)@if (Model.Shown.Also != null) { <text> · @Model.Shown.Also</text> }@if (Model.Player == null) { <text> · <span class="mono">@Who.Code(Model.Visitor)</span></text> }@if (Model.Places.Count > 1) { <text> · <a href="#same">@Model.Places.Count browsers and apps</a></text> }</p>
     @if (Model.Now is { } now) { <p class="here"><span class="dot"></span>In @(now.Public ? "a public room" : "a friends’ room") now@(now.Typed != null ? $", as “{now.Typed}”" : "")</p> }
   </div>
   <details class="rename">
@@ -40,7 +40,8 @@
 
 @if (Model.Testing)
 {
-  <div class="card left-out"><p><b>Left out as testing.</b> They are in no figure and no list.</p><form method="post" asp-page-handler="Testing" class="plain-form"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="on" value="false"><button type="submit" class="quiet">Count them</button></form></div>
+  <div class="card left-out"><p><b>Left out as testing.</b> No figure in Analytics counts them.@(Model.Player != null ? $" {Who.List(["Players", "Races", "Shares", "the dashboard", .. Model.OnRichList ? ["the Rich List"] : Array.Empty<string>()])} still show what they do online." : "")@(Model.Countable ? "" : " This was a driven browser, a simulator, or a development build.")</p>
+    @if (Model.Countable) { <form method="post" asp-page-handler="Testing" class="plain-form"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="on" value="false"><button type="submit" class="quiet">Count them</button></form> }</div>
 }
 
 <div class="stats">
@@ -60,7 +61,7 @@
       <dt>When</dt><dd>@At(f), their time</dd>
       <dt>Arrived by</dt><dd>@Through(f)@if (f.UtmCampaign != null) { <text>, campaign “@f.UtmCampaign”</text> }</dd>
       @if (f.Referrer != null && f.ReferrerHost != null) { <dt>Linked from</dt><dd class="wrap">@f.Referrer</dd> }
-      @if (Model.Node?.By is { } by) { <dt>@(Model.Node.How == Told.Maybe ? "Maybe told by" : "Brought by")</dt><dd><a href="@by.Url">@by.Name</a>@(Model.Node.How switch { Told.Link => ", whose address they opened", Told.Shared => ", who shared a result", Told.Room => ", whose room they joined", Told.Couch => ", on whose screen their phone was a controller", _ => ", who plays from the same city and provider" })</dd> }
+      @if (Model.Node?.By is { } by) { <dt>@(Model.Node.How == Told.Maybe ? "Maybe told by" : "Brought by")</dt><dd><a href="@by.Url">@by.Name</a>@(Model.Node.How switch { Told.Link => ", whose address they opened", Told.Shared => ", who shared a result", Told.Room => ", whose room they joined", Told.Couch => ", on whose screen their phone was a controller", _ => ", who had played from the same city and provider in the two days before" })</dd> }
       @if (Where(f).Length > 0) { <dt>From</dt><dd>@Where(f)</dd> }
       <dt>On</dt><dd>@On(f)@(f.System != null ? ", " + f.System : "")@(f.Browser != null ? ", " + Dimension.ByKey["browser"].NameOf(f.Browser) : "")</dd>
       <dt>Got as far as</dt><dd>@(Model.Stories.FirstOrDefault(s => s.Visit.Id == f.Id) is { } s0 ? (s0.Races > 0 ? Fmt.Races(s0.Races) + (s0.Wins > 0 ? $", {s0.Wins} won" : "") : s0.Lines.Count > 0 ? s0.Lines[^1].Text : "The page opened") : Model.Races.Count(r => r.VisitId == f.Id) is var n and > 0 ? Fmt.Races(n) : f.Opened ? "The game, without racing" : "The front page")</dd>
@@ -85,11 +86,11 @@
           <dt>Calls themselves</dt>
           <dd><ul class="typed">@foreach (var name in Model.Typed.Take(12)) { <li><b>@name.Name</b> <span class="sub">@(name.Rooms == 1 ? "1 room" : Fmt.Count(name.Rooms) + " rooms"), @(name.Rooms == 1 ? "" : "last ")@Fmt.When(name.Last)@(Model.Typed.Count > 1 && name.Last == Model.Typed.Max(x => x.Last) ? ", their latest" : "")</span></li> }</ul></dd>
         }
-        <dt>Public name</dt><dd><b>@Fmt.Handle(p.HandleTitle, p.HandleNumber)</b>@if (p.BannedAt != null) { <span class="tag bad">Banned</span> }</dd>
+        <dt>Public name</dt><dd><b>@Fmt.Handle(p.HandleTitle, p.HandleNumber)</b>@if (Model.Banned) { <span class="tag bad">Banned</span> }</dd>
         @if (Model.OtherPlayers.Count > 0) { <dt>Also plays as</dt><dd>@string.Join(", ", Model.OtherPlayers.Select(x => Fmt.Handle(x.HandleTitle, x.HandleNumber)))</dd> }
         <dt>Valuation</dt><dd>@Fmt.Money(Model.Valuation) from @p.Races rated @(p.Races == 1 ? "race" : "races")</dd>
         <dt>Joined</dt><dd>@p.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", us)</dd>
-        <dt>Manage</dt><dd><a href="/admin/players?playerId=@p.Id">Reset, ban, or delete this player</a></dd>
+        <dt>Manage</dt><dd><a href="/admin/players?playerId=@p.Id">Reset, ban, or delete them</a></dd>
       </dl>
       <h3 class="in-card">Results they shared</h3>
       @if (Model.Shares.Count == 0) { <p class="empty">None in the last 60 days.</p> }
@@ -191,6 +192,7 @@
   {
     <form method="post" asp-page-handler="Testing" class="pick"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="on" value="true"><span>Not a player?</span><button type="submit" class="quiet">Leave out as testing</button></form>
   }
+  <form method="post" asp-page-handler="Delete" class="pick" data-ask="Delete everything of @Model.Name (@Model.All), which cannot be undone?" onsubmit="return confirm(this.dataset.ask)"><input type="hidden" name="id" value="@Model.Visitor"><span>Did they ask to be deleted?</span><button type="submit" class="danger">Delete data</button></form>
 </div>
 
 <h2 class="section-title" id="visits">Every visit, latest first</h2>

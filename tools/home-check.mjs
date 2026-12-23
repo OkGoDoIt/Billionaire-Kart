@@ -450,13 +450,14 @@ try {
       ['mac', 'Download for Mac', null, MAC, false], ['linux', 'Download for Linux', null, LINUX, false], ['ios', 'Get the app', 'Install with TestFlight', MAC, true, 5],
       ['ios', 'Get the app', 'Install with TestFlight', IPHONE, true, 5], ['android', 'Get the app', 'Download for Android', PIXEL, true, 5]]) {
       const shown = await as(...what), opens = ctx.waitForEvent('request', { predicate: r => r.url().includes('/download/'), timeout: 10000 });
-      const beside = await page.evaluate(() => { const [a, b] = ['[data-command=again]', '.finish-install'].map(q => { const e = document.querySelector('.finish ' + q); return { top: Math.round(e.getBoundingClientRect().top), paint: getComputedStyle(e).backgroundImage }; }); return a.top === b.top && a.paint === b.paint; });
+      const beside = await page.evaluate(() => { const [a, b] = [':is([data-command=again], [data-command=next]):not(.go)', '.finish-install'].map(q => { const e = document.querySelector('.finish ' + q);   // after a win the white one is Race again, after a loss Next track
+        return { top: Math.round(e.getBoundingClientRect().top), paint: getComputedStyle(e).backgroundImage }; }); return a.top === b.top && a.paint === b.paint; });
       await offer.click();
       const choices = asks && await page.locator('.install-sheet .btn').allTextContents();
       if (asks) await page.locator('.install-sheet .btn').first().click();
       const went = (await opens).url();
       ok(shown === label && beside && went === `https://billionaire-kart.okgodoit.com/download/${id}/` && (!asks || choices.join() === [asks, 'Add to Home Screen', 'Back to results'].join()),
-        `a finish on ${id} offers "${shown}" beside Race again, in the same white${asks ? `, then ${choices.join(', ')}` : ''}, and opens ${went}`);
+        `a finish on ${id} offers "${shown}" beside the other way to race on, in the same white${asks ? `, then ${choices.join(', ')}` : ''}, and opens ${went}`);
       if (asks) await page.locator('.install-play').click();
       ok(await as(...what) === null, 'and rests once it has been followed');
       await page.evaluate(() => localStorage.removeItem('bk-guide-seen'));

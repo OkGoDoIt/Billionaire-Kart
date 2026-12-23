@@ -329,7 +329,7 @@ Then record the addition in the amendments.
 
 Other changes that reach the apps:
 
-- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and, for a track, `node apps/apple/scripts/tracks.mjs` (the names that Siri knows), and commit what they write. Every iOS build and CI fail until the files match. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
+- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and, for a track, `node apps/apple/scripts/tracks.mjs` (the names that Siri knows), and commit what they write. Every iOS build and CI fail until the files match. `node tools/achievement-check.mjs` holds each rule to its words. Once the build with a changed achievement is on TestFlight, `node apps/apple/scripts/achievement-texts.mjs` shows which descriptions and points differ in App Store Connect, and `--write` changes exactly those. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
 - **The number of tracks:** each app keeps at most 256 save keys, and a ghost takes one per track and engine class, which is enough for 63 tracks. The limit is in all four save stores: `SaveStore.swift`, `SaveStore.kt`, `store.js`, and the Apple TV app's `SaveStore.m`.
 - **New data in the save:** follow "Rules for data in the save" in the [amendments](native/amendments.md), so that an older bundled copy cannot lose it.
 

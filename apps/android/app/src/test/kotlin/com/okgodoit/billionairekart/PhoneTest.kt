@@ -90,6 +90,14 @@ class PhoneTest {
     private fun state(members: Int, phase: String = "lobby", joined: String? = null, public: Boolean = false, code: String = "BCDF") =
         Room.of(JSONObject().put("code", code).put("members", members).put("phase", phase).put("joined", joined ?: JSONObject.NULL).put("public", public).put("holdMs", 1_200_000))
 
+    /** The page says holdMs 0 for a room that only the Players screen opened (src/platform/rooms.js). */
+    @Test fun aRoomThatNobodyAskedForIsKeptQuiet() {
+        val room = JSONObject().put("code", "BCDF").put("members", 1).put("phase", "lobby")
+        assertFalse(Room.of(room.put("holdMs", 0))!!.calls)
+        assertTrue("somebody was invited", Room.of(room.put("holdMs", 1_200_000))!!.calls)
+        assertFalse("strangers", Room.of(room.put("public", true))!!.calls)
+    }
+
     @Test fun whatIsNewsAboutARoom() {
         val alone = state(1)!!
         assertEquals(Room.News.Joined("Sam"), state(2, joined = "Sam")!!.newsSince(alone))

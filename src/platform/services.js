@@ -2,7 +2,8 @@
    Only inside an app (P.native) is anything checked or recorded, whether or not the app offers a game service yet,
    so what a player earns in any app is kept for the day its service arrives. There an achievement is recorded in
    the save as a numeric stats key, 'ach:<id>' = when it was earned, and each racer finished with as 'racer:<id>' = how many
-   races; numeric stats survive every copy of the game and every merge (architecture D2g). The app hears of each
+   races, and each track where the player beat their own ghost as 'ghost:<id>' = how often; numeric stats survive every
+   copy of the game and every merge (architecture D2g). The app hears of each
    recorded achievement once per page load, only when it offers a game service ('services' and its sub-capability) that
    says the player is signed in; it keeps its own list, so hearing again does no harm. It hears of every finished Time
    Trial at 150cc, signed in or not: a friend's challenge counts each try, the board keeps the best of them, and the app
@@ -10,11 +11,11 @@
    A leaderboard only ever hears of a race finished in this page load, never of a time already in the save.
    In a browser every method here does nothing: the save gains no keys and nothing is sent. */
 import { shell, has, request, notify, on } from './bridge.js';
-import { CHECKS, PROGRESS, Counters } from './achievements.js';
+import { CHECKS, PROGRESS, Counters, beatGhost } from './achievements.js';
 import { ACHIEVEMENTS, ACHIEVEMENT_BY_ID, LEADERBOARD_CC, boardId, TRIAL_FLOOR_MS } from '../content/achievements.js';
 import P from './platform.js';
 
-const ACH = 'ach:', RACER = 'racer:';
+const ACH = 'ach:', RACER = 'racer:', GHOST = 'ghost:';
 const SAVE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'save').map(a => a.id);
 /* the race rows checked from one race's counters; challenge_beaten has no check here: the results screen's verdict
    records it (challengeBeaten below, from src/ui/menus.js) */
@@ -170,6 +171,8 @@ export class Services {
     const cfg = session.config, d = this._data, counters = session.ach;
     if (!counters || !d) return;   // not checked: the attract race, an autopilot
     for (const r of results) if (r.isPlayer && !r.estimated) d.stats[RACER + r.racer.id] = (d.stats[RACER + r.racer.id] || 0) + 1;
+    if (cfg.mode === 'timetrial' && !counters.ended) for (const kart of counters.session.race.players)
+      if (beatGhost(counters.run(kart, results.find(r => r.kart === kart) || null))) d.stats[GHOST + cfg.trackId] = (d.stats[GHOST + cfg.trackId] || 0) + 1;
     this._record(this._raceRows(counters, results));
     this._saveRows();
     // the leaderboard: a Time Trial at its class, finished just now on this screen, and not faster than anyone could drive
@@ -196,7 +199,7 @@ export class Services {
     for (const line of lines) {
       const k = session.race.karts[line.slot], own = k && session.race.players.includes(k) ? k : null;
       if (own) rows.push({ kart: own, rank: line.rank, time: line.time, estimated: !!line.estimated });
-      const run = { online: true, public: !!room?.public, finished: !line.estimated && Number.isFinite(line.time), after: line.after };
+      const run = { online: true, public: !!room?.public, finished: !line.estimated && Number.isFinite(line.time), rank: line.rank, after: line.after };
       for (const id of ONLINE_ROWS) { try { if (CHECKS[id](d, run)) ids.push(id); } catch { /* a check's own problem */ } }
       // a racer finished with online counts as one finished with offline (Diversified Portfolio)
       if (run.finished && own) d.stats[RACER + own.racer.id] = (d.stats[RACER + own.racer.id] || 0) + 1;

@@ -12,8 +12,11 @@ struct GameRoom: Equatable {
     let title: String
     /// The last player who came in.
     let joined: String?
-    /// How long the server keeps this player's seat while they are away.
+    /// How long the server keeps this player's seat while they are away. 0: nobody is there and nobody was invited, as in a
+    /// room that only the Players screen opened, so there is nothing to come back to.
     let hold: TimeInterval
+    /// Is the room worth a word outside the game?
+    var calls: Bool { !isPublic && hold > 0 }
 
     init?(_ a: [String: Any]?, allowNames: Bool = true) {
         guard let a, let code = a.string("code", max: 4),

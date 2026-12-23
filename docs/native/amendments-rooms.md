@@ -16,7 +16,13 @@ Written on 16 December 2026. The page's side is in `src/platform/rooms.js`, `go.
    | `phase` | `lobby`, `track`, `racing`, or `results` |
    | `title` | “Sam’s room” for the first connected participant in a unified room, “Room BCDF” in a legacy room, or “Public race” |
    | `joined` | The name of the last player who came in since this player did, or null. It stays until somebody else comes in, so somebody has just come in when `members` grew. |
-   | `holdMs` | How long the server keeps this player's seat while the app is away |
+   | `holdMs` | How long the server keeps this player's seat while the app is away. **0: nobody else is in the room and this player has invited nobody**, so it is no reason for a notice, a Live Activity, or a way back |
+
+   A room opens with the Players screen, which shows its code, and stays open while the player races alone. So a room by itself means nothing. It
+   matters once somebody else is there, driving or watching, on another device, or once this player has shared the link, shown the code big, or invited
+   someone through the app. It stops mattering when the last of the others leaves. Somebody who is only away still has a seat, so they have not left. The page
+   says so before a share sheet or an invite screen opens, because that can lead out of the game, and takes it back if nothing was sent (`src/platform/rooms.js`).
+   The server follows the same rule for a phone that is away: `GET /api/rooms/news` answers 404 when the last friend has gone.
 
 2. **Capability `invite`**: `BKShell.invites` is a list of `{kind, label}`, four at most. The room shows a button with each `label` beside Share
    link. A press sends the request `invite.open {kind, anchor: {x, y, w, h}}`; the answer is `{result: 'sent' | 'cancelled'}` within a minute. An
@@ -34,7 +40,7 @@ Written on 16 December 2026. The page's side is in `src/platform/rooms.js`, `go.
 5. **A room in a link** is `/r/BCDF`, `?room=BCDF`, or `?c=000-443`: the code as a number in base 20 (`src/core/party-code.js`). Any other `c` with a dash
    is a party from Apple's Games app, and opens or joins that party's room.
 6. **Capability `shortcuts`**, notice `shortcuts.state {room, cup, track}`: `{code, title}`, `{title, race, races}`, and `{id, name, best}` (seconds or null), or null for each. Sent
-   after `app.ready` and at every change. A public room is not in it.
+   after `app.ready` and at every change. A public room is not in it, and neither is one with `holdMs: 0`.
 7. **`share.open`** may also answer `{result: 'menu'}`, when a menu was shown and nobody can know what was picked (the page says nothing), and
    `{result: 'copied'}` (the button says "Link copied").
 8. **The player's token** is in the app's store too: key `billionaire-kart-v2:player`, value `{"token":"…"}`, or `{"token":""}` after "Delete my data" until

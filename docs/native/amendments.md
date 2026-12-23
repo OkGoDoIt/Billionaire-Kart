@@ -96,7 +96,7 @@ Xcode is signed in to the owner's team, so signed device builds work for the lea
     page decides from the connected pads. iOS and Android do this.
 14. **`display.changed` carries `using`** (`'device'` or `'external'`), and the page keeps it as `P.display.using`.
     "Play on TV" is offered only while `using` is `'device'`.
-15. **Achievements and boards (7.1, 7.2).** The table has 32 rows (990 points). Every app records unlocks and racer
+15. **Achievements and boards (7.1, 7.2).** The table has 32 rows (1,000 points). Every app records unlocks and racer
     counts in the save (`stats['ach:<id>']`, `stats['racer:<id>']`); only sending needs `services`, its sub-capability,
     and a signed-in player. When the app reports a sign-out the page forgets what it has sent, so the next player gets
     everything the save holds. The page sends Time Trial times in milliseconds; the iOS app converts to hundredths.

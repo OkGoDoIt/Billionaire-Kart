@@ -26,7 +26,7 @@ class RoomNews {
     if (!now || !this.away()) return this.clear();
     const friends = friendCount(now), came = !!was && friends > friendCount(was);
     const say = (kind, who = null) => { this.told = { kind, count: friends, who, title: typeof now.title === 'string' ? now.title : '' }; this.tell(this.told); };
-    if (CALLS.has(now.phase)) { if (was && this.told?.kind !== 'starting' && was.phase !== now.phase) say('starting'); return; }
+    if (CALLS.has(now.phase)) { if (was && this.told?.kind !== 'starting' && was.phase !== now.phase && (now.public || friends)) say('starting'); return; }   // alone, the player starts it
     if (this.told?.kind === 'starting') this.clear();            // that race is over, and nobody came
     if (came) say('joined', typeof now.joined === 'string' ? now.joined : '');
     else if (this.told && friends !== this.told.count) { if (friends) say('joined'); else this.clear(); }

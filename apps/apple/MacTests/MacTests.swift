@@ -140,6 +140,7 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(play([("lobby", 2, true), ("track", 2, true), ("racing", 2, true), ("results", 2, true), ("track", 2, true), ("gone", 0, true)]),
                        [.starting(1), .clear, .starting(1), .clear])
         XCTAssertEqual(play([("lobby", 1, true), ("lobby", 5, true), ("racing", 5, true)], isPublic: true), [.starting(0)], "strangers are no news, the race is")
+        XCTAssertEqual(play([("lobby", 1, true), ("track", 1, true)]), [], "nobody else is there: the player started it")
         var n = RoomNews()
         _ = n.room(code: "BCDF", phase: "lobby", isPublic: false, members: 1, away: true)
         XCTAssertNil(n.room(code: "GHJK", phase: "racing", isPublic: false, members: 4, away: true), "another room")

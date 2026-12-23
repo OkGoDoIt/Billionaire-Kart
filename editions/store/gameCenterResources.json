@@ -78,8 +78,8 @@
       ],
       "bk.ach.cup_unicorn": [
         {
-          "afterEarnedDescription": "Win the Unicorn Cup. Nobody can explain why.",
-          "beforeEarnedDescription": "Win the Unicorn Cup. Nobody can explain why.",
+          "afterEarnedDescription": "Win the Unicorn Cup at 100cc or faster. Nobody can explain why.",
+          "beforeEarnedDescription": "Win the Unicorn Cup at 100cc or faster. Nobody can explain why.",
           "localID": "bk.ach.cup_unicorn-en-US",
           "locale": "en-US",
           "name": "Valued at a Billion"
@@ -87,8 +87,8 @@
       ],
       "bk.ach.cup_offshore": [
         {
-          "afterEarnedDescription": "Win the Offshore Cup. Your accountant would rather not discuss it.",
-          "beforeEarnedDescription": "Win the Offshore Cup. Your accountant would rather not discuss it.",
+          "afterEarnedDescription": "Win the Offshore Cup at 150cc or faster. Your accountant would rather not discuss it.",
+          "beforeEarnedDescription": "Win the Offshore Cup at 150cc or faster. Your accountant would rather not discuss it.",
           "localID": "bk.ach.cup_offshore-en-US",
           "locale": "en-US",
           "name": "Offshore Account"
@@ -96,8 +96,8 @@
       ],
       "bk.ach.three_stars": [
         {
-          "afterEarnedDescription": "Win every race of a cup.",
-          "beforeEarnedDescription": "Win every race of a cup.",
+          "afterEarnedDescription": "Win every race of a cup at 150cc or faster.",
+          "beforeEarnedDescription": "Win every race of a cup at 150cc or faster.",
           "localID": "bk.ach.three_stars-en-US",
           "locale": "en-US",
           "name": "Flawless Quarter"
@@ -123,8 +123,8 @@
       ],
       "bk.ach.beat_ghost": [
         {
-          "afterEarnedDescription": "Beat your own ghost in Time Trial.",
-          "beforeEarnedDescription": "Beat your own ghost in Time Trial.",
+          "afterEarnedDescription": "Beat your own Time Trial ghost on five tracks.",
+          "beforeEarnedDescription": "Beat your own Time Trial ghost on five tracks.",
           "localID": "bk.ach.beat_ghost-en-US",
           "locale": "en-US",
           "name": "Previous Record Holder: You"
@@ -132,8 +132,8 @@
       ],
       "bk.ach.rocket_start": [
         {
-          "afterEarnedDescription": "Nail a perfect rocket start.",
-          "beforeEarnedDescription": "Nail a perfect rocket start.",
+          "afterEarnedDescription": "Nail a perfect rocket start and win the race.",
+          "beforeEarnedDescription": "Nail a perfect rocket start and win the race.",
           "localID": "bk.ach.rocket_start-en-US",
           "locale": "en-US",
           "name": "Liftoff"
@@ -150,8 +150,8 @@
       ],
       "bk.ach.purple_sparks": [
         {
-          "afterEarnedDescription": "Hold a drift until the sparks turn purple.",
-          "beforeEarnedDescription": "Hold a drift until the sparks turn purple.",
+          "afterEarnedDescription": "Turn your drift sparks purple three times in one race.",
+          "beforeEarnedDescription": "Turn your drift sparks purple three times in one race.",
           "localID": "bk.ach.purple_sparks-en-US",
           "locale": "en-US",
           "name": "Hockey Stick"
@@ -195,8 +195,8 @@
       ],
       "bk.ach.too_big_to_fail": [
         {
-          "afterEarnedDescription": "Flatten a rival with a Government Bailout.",
-          "beforeEarnedDescription": "Flatten a rival with a Government Bailout.",
+          "afterEarnedDescription": "Flatten three rivals with one Government Bailout.",
+          "beforeEarnedDescription": "Flatten three rivals with one Government Bailout.",
           "localID": "bk.ach.too_big_to_fail-en-US",
           "locale": "en-US",
           "name": "Too Big to Fail"
@@ -213,8 +213,8 @@
       ],
       "bk.ach.hypergrowth": [
         {
-          "afterEarnedDescription": "Make seven overtakes in one race.",
-          "beforeEarnedDescription": "Make seven overtakes in one race.",
+          "afterEarnedDescription": "Make twenty overtakes in one race and win it.",
+          "beforeEarnedDescription": "Make twenty overtakes in one race and win it.",
           "localID": "bk.ach.hypergrowth-en-US",
           "locale": "en-US",
           "name": "Hypergrowth"
@@ -222,8 +222,8 @@
       ],
       "bk.ach.cloud_native": [
         {
-          "afterEarnedDescription": "Spend ten seconds in the air in one race.",
-          "beforeEarnedDescription": "Spend ten seconds in the air in one race.",
+          "afterEarnedDescription": "Spend thirty seconds in the air in one race.",
+          "beforeEarnedDescription": "Spend thirty seconds in the air in one race.",
           "localID": "bk.ach.cloud_native-en-US",
           "locale": "en-US",
           "name": "Cloud Native"
@@ -267,8 +267,8 @@
       ],
       "bk.ach.going_public": [
         {
-          "afterEarnedDescription": "Finish an online race.",
-          "beforeEarnedDescription": "Finish an online race.",
+          "afterEarnedDescription": "Win an online race.",
+          "beforeEarnedDescription": "Win an online race.",
           "localID": "bk.ach.going_public-en-US",
           "locale": "en-US",
           "name": "Going Public"
@@ -306,7 +306,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 10,
+        "points": 5,
         "referenceName": "Product-Market Fit",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -351,7 +351,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 20,
+        "points": 15,
         "referenceName": "Lawyered Up",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -360,7 +360,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 30,
+        "points": 20,
         "referenceName": "Seed Round Closed",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -405,7 +405,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 60,
+        "points": 50,
         "referenceName": "Ghost Writer",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -414,7 +414,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 20,
+        "points": 30,
         "referenceName": "Previous Record Holder: You",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -423,7 +423,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 15,
+        "points": 20,
         "referenceName": "Liftoff",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -441,7 +441,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 15,
+        "points": 25,
         "referenceName": "Hockey Stick",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -468,7 +468,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 25,
+        "points": 20,
         "referenceName": "Case Dismissed",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -477,7 +477,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 15,
+        "points": 10,
         "referenceName": "Perfectly Legal",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -486,7 +486,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 20,
+        "points": 30,
         "referenceName": "Too Big to Fail",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -504,7 +504,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 30,
+        "points": 40,
         "referenceName": "Hypergrowth",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -513,7 +513,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 25,
+        "points": 30,
         "referenceName": "Cloud Native",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -549,7 +549,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 20,
+        "points": 10,
         "referenceName": "Board Meeting",
         "repeatable": false,
         "showBeforeEarned": true,
@@ -558,7 +558,7 @@
       {
         "activityProperties": {},
         "archived": false,
-        "points": 20,
+        "points": 30,
         "referenceName": "Going Public",
         "repeatable": false,
         "showBeforeEarned": true,

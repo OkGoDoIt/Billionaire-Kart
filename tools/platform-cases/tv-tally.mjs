@@ -42,6 +42,8 @@ export async function tvTallyCases({ open, ok, clean, pads }) {
     await start(page);
     await page.waitForFunction(() => BK.app.session.tally.checkpoint > 0);
     await display(page, { ...none, why: 'lost', steps });
+    ok(!(await said(/^tv_off/)).length, 'TV tally: a loss waits until it is clear that the phone was not locked');
+    await page.waitForTimeout(5200);
     const [off] = await said(/^tv_off/), races = await said(/^race_(start|progress)/);
     ok(off.p.why === 'lost' && off.p.racing && off.p.races === 1 && off.p.finished === 0 && off.p.first_input > 0 && off.p.seconds >= off.p.first_input - 1 && off.p.link === 'airplay' && off.p.steps.length === 4 && races.length >= 2 && races.every(e => e.p.tv === true), 'TV tally: lost in the middle of a race that was on the TV: ' + JSON.stringify(off.p));
     for (let i = 0; i < 3; i++) { await display(page, { ...on, link: 'airplay', by: 'auto', ms: 700 }); await display(page, { ...none, why: 'lost', steps }); }

@@ -12,7 +12,7 @@ import P from '../platform/platform.js';
 const LAUNCH_MS = 5000;      // a TV that is there this soon after the start was connected before it
 const FLICKER_MS = 2000;     // gone and back within this is the same connection: a screen does that while it settles
 const LATE_MS = 3000;        // the app's word on a move that the page has given up on by itself
-const LOCK_MS = 3000;        // a phone that is being locked looks like a lost TV at first, for a moment
+const LOCK_MS = 5000;        // a phone that is being locked looks like a lost TV at first
 const RETURN_MS = 10000;     // the player is back in the app: a TV that went with it is there again by now
 const IDLE_MS = 45000, TICK_MS = 1000, SLEPT_MS = 10000;
 const DROPS = 3;             // the TV lost this often in one visit is a problem of its own
@@ -26,7 +26,7 @@ const now = () => Date.now(), whole = v => (Number.isFinite(v) && v > 0 ? Math.r
 
 let app = null;
 let there = false, told = false, goneAt = -Infinity, tv = {}, link;   // the TV that is connected, or was last
-let covered = false, held = null;   // something of the system's is over the game, or the player is leaving it; and a loss that waits for which (home)
+let held = null;             // a TV that was lost, until it is clear that the phone was not just locked (home)
 let behind = false, put = false, cameBack = 0;   // the app has left the screen; and it took the TV along, which an iPhone does: that one was never unplugged
 let heard = false;           // a message has come at all
 let asked = null;            // the player chose the TV in the guide: { at }, and `over` once the page stopped waiting for it
@@ -89,13 +89,15 @@ function ending(why, steps) {
   return { why, seconds: Math.round(stay.seconds), races: stay.races, finished: stay.finished, first_input: stay.first, racing: racing(), link: stay.tv.link, steps };
 }
 
-/** The game is on the phone again. Locking a phone ends the picture on the TV as well, on some before the app hears that it is
-    off the screen. So a loss under anything of the system's waits a moment for what comes next. */
+/** The game is on the phone again. Locking a phone turns a TV off as well, up to two seconds before the app hears that it is off
+    the screen, and an iPhone brings the app to the front once more in between. So every loss waits for what comes next, and one
+    that ends with the phone locked or the app left was none. */
 function home(d) {
   const why = homeOf(d.why), said = ending(why, why === 'lost' || why === 'closed' ? stepsOf(d.steps) : undefined), { mute } = stay;
   close();
   held = { said, mute, at: now() };
-  if (why !== 'lost' || !covered || behind) return settle(why);
+  if (why !== 'lost') return settle(why);
+  if (behind) return settle('background');
   held.timer = setTimeout(() => settle('lost'), LOCK_MS);
   whenEnding(over => { const last = ['tv_off', held.said]; if (over) drop(); return last; });
 }
@@ -109,7 +111,7 @@ function settle(why) {
   if (!mute) track('tv_off', why === said.why ? said : { ...said, why, steps: undefined }, at);
   if (why !== 'lost') return;
   if (!lost++) lostAt = at;
-  if (lost === DROPS) track('tv_drops', { times: lost, seconds: secs(lostAt), link: said.link, steps: said.steps });
+  if (lost === DROPS) track('tv_drops', { times: lost, seconds: Math.round((at - lostAt) / 1000), link: said.link, steps: said.steps });
 }
 
 /** A move that did not work. `was`: the game had been on the TV, and came back because the controller on the phone failed. */
@@ -165,15 +167,11 @@ export function guideTally(guide, from) {
 // Listening begins with the module: the app says where the game is as soon as the page says hello, before there is an App.
 P.on('display', d => { try { changed(d); } catch { /* never the game's problem */ } });
 P.on('pause', d => {
-  if (d.reason === 'inactive') covered = true;
   if (d.reason !== 'background') return;
   behind = true; settle('background');
   if (!there && now() - goneAt < FLICKER_MS) put = true;
 });
-P.on('resume', d => {
-  if (d.reason === 'background') { behind = false; cameBack = now(); }
-  if (d.reason === 'inactive') { covered = false; settle('lost'); }
-});
+P.on('resume', d => { if (d.reason === 'background') { behind = false; cameBack = now(); } });
 P.on('displayInput', d => { if (d.action ? d.action !== 'mirror' : d.steer || d.gas || d.brake || d.fire) pressed(); });
 onVisit(same => {
   if (same) settle('lost'); else drop();

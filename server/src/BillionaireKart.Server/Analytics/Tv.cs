@@ -35,7 +35,7 @@ public static class TvWords
             "no_move" => "the game could not be put there",
             "controller" => $"the {device}’s controller did not work",
             "gone" => "the TV went away",
-            "not_ready" => "the game was not ready",
+            "not_ready" => "no TV was ready, or the game was still loading",
             _ => "the app gave no reason",
         };
     }

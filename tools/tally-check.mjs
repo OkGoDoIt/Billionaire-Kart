@@ -785,13 +785,13 @@ const before = new Map(store);   // the checks after these two go on with the br
   one.frame(0.016); one.event('kart', { type: 'lap', data: 2 }, kart); one.end('finished'); begin();
   ok(['race_start', 'race_progress', 'lap', 'race_end'].every(name => said(name)[0]?.p.tv === true), 'TV: a race there says so from start to finish');
   a.say({ ...none, why: 'lost', steps });
-  const off = said('tv_off');
-  ok(off.length === 1 && off[0].p.why === 'lost' && off[0].p.seconds === 10 && off[0].p.races === 2 && off[0].p.finished === 1 && off[0].p.first_input === 9 && off[0].p.racing === true && off[0].p.link === 'airplay' && off[0].p.steps.length === 3, 'TV: lost in the second race: ' + JSON.stringify(off[0]?.p));
   begin();
   ok(said('race_start').at(-1).p.tv === undefined && a.flight.now().tv === undefined, 'TV: and a race on the phone does not say so');
 
   // a screen that flickers is one connection; three losses are a problem, once
   clock += 500; a.say(here);
+  const off = said('tv_off');
+  ok(off.length === 1 && off[0].p.why === 'lost' && off[0].p.seconds === 10 && off[0].p.races === 2 && off[0].p.finished === 1 && off[0].p.first_input === 9 && off[0].p.racing === true && off[0].p.link === 'airplay' && off[0].p.steps.length === 3, 'TV: lost in the second race: ' + JSON.stringify(off[0]?.p));
   ok(said('tv_found').length === 1, 'TV: gone for half a second is the same connection');
   for (let i = 0; i < 4; i++) { a.say({ ...there, by: 'auto', ms: 700 }); await a.tick(5); a.say({ ...none, why: 'lost', steps }); clock += 5000; a.say({ ...here, link: 'airplay' }); }
   const drops = said('tv_drops');
@@ -859,23 +859,23 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(said('tv_found').length === 3 && said('tv_found')[2].p.link === undefined, 'TV: so is one that was pulled out while the app was away, and it is not known by the old cable');
   g.page.listeners.pagehide(); await settle(); store.clear(); tab.clear();
 
-  // the picture on the TV can end before the app hears that the phone is being locked: that is no lost TV, however often. One that
-  // goes under Control Center is, and so is one that goes in front of the player
-  const k = await app(), gone = (more = {}) => { k.say({ ...here, link: 'cable', why: 'lost', steps, ...more }); k.say(none); };
+  // a phone that is being locked turns the TV off first, and an iPhone brings the app to the front once more before it is put away:
+  // that is no lost TV, however often. One that goes while the player stays is
+  const k = await app(), gone = () => { k.say({ ...here, link: 'cable', why: 'lost', steps }); k.say(none); };
   const go = async () => { k.say({ ...there, link: 'cable', by: 'auto', ms: 700 }); await k.tick(5); };
   for (let i = 0; i < 4; i++) {
-    await go(); hear('pause', { reason: 'inactive' }); gone(); ok(said('tv_off').length === i, 'TV: a loss under something of the system’s waits');
-    clock += 400; hear('pause', { reason: 'background' });
+    await go(); if (i % 2) hear('pause', { reason: 'inactive' }); gone(); ok(said('tv_off').length === i, 'TV: a loss waits until it is clear');
+    clock += 1100; hear('resume', { reason: 'inactive' }); hear('pause', { reason: 'inactive' }); hear('pause', { reason: 'background' });
     clock += 60000; hear('resume', { reason: 'background' }); hear('resume', { reason: 'inactive' }); k.say({ ...here, link: 'cable' });
   }
   ok(said('tv_off').map(e => e.p.why + e.p.seconds + !!e.p.steps).join() === Array(4).fill('background5false').join() && !said('tv_drops').length && said('tv_found').length === 1, 'TV: four locks are four locks: ' + said('tv_off').map(e => e.p.why));
-  await go(); hear('pause', { reason: 'inactive' }); const at = clock; gone(); clock += 2000; hear('resume', { reason: 'inactive' });
-  ok(said('tv_off').at(-1).p.why === 'lost' && said('tv_off').at(-1).p.steps.length === 3 && said('tv_off').at(-1).t === at, 'TV: AirPlay stopped in Control Center is a loss, of that moment');
-  k.say({ ...here, link: 'cable' }); await go(); hear('pause', { reason: 'inactive' }); gone(); clock += 2000; await k.page.due(); const waiting = said('tv_off').length; clock += 1000; await k.page.due();
-  ok(waiting === 5 && said('tv_off').length === 6 && said('tv_off').at(-1).p.why === 'lost' && said('tv_drops').length === 0, 'TV: and after three seconds with nothing else it is a loss: ' + said('tv_off').map(e => e.p.why));
-  hear('resume', { reason: 'inactive' }); k.say({ ...here, link: 'cable' }); await go(); hear('pause', { reason: 'inactive' }); gone(); k.say({ ...here, link: 'cable' });
+  await go(); const at = clock; gone(); clock += 4900; await k.page.due(); const waiting = said('tv_off').length; clock += 100; await k.page.due();
+  ok(waiting === 4 && said('tv_off').at(-1).p.why === 'lost' && said('tv_off').at(-1).p.steps.length === 3 && said('tv_off').at(-1).t === at, 'TV: with the player still there it is a loss, of the moment it went');
+  k.say({ ...here, link: 'cable' }); await go(); hear('pause', { reason: 'inactive' }); gone(); hear('resume', { reason: 'inactive' }); clock += 5000; await k.page.due();
+  ok(said('tv_off').length === 6 && said('tv_off').at(-1).p.why === 'lost' && !said('tv_drops').length, 'TV: AirPlay stopped in Control Center is one, too');
+  k.say({ ...here, link: 'cable' }); await go(); gone(); k.say({ ...here, link: 'cable' });
   ok(said().slice(-3).map(e => e.n).join() === 'tv_on,tv_off,tv_drops', 'TV: back before that was clear, it was a loss, the third: ' + said().slice(-3).map(e => e.n));
-  hear('resume', { reason: 'inactive' }); await go(); hear('pause', { reason: 'inactive' }); gone(); k.page.listeners.pagehide(); await settle();
+  await go(); gone(); k.page.listeners.pagehide(); await settle();
   ok(said('tv_off').length === 8 && said('tv_off').at(-1).p.why === 'lost' && said('tv_drops').length === 1 && !jobs().some(j => j.e.some(e => e.s === 999999)), 'TV: a page that ends meanwhile says it, once: ' + said('tv_off').map(e => e.p.why));
   store.clear(); tab.clear();
   const shut = await app();

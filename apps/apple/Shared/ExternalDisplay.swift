@@ -132,7 +132,7 @@ struct DisplayStory {
     /// from an app that leaves the screen; before it, the game stays on the TV, until the phone is locked for example, and
     /// nobody is playing then. Whether the display is still "available" does not tell a lost TV apart: at that moment it is,
     /// unplugged or not. Under Control Center, where AirPlay is stopped, the app has not left. (A phone that is being locked
-    /// looks the same for a moment: the page waits for what follows, src/game/tv-tally.js.)
+    /// turns the TV off a second before the app is off the screen: the page waits for that, src/game/tv-tally.js.)
     static func sceneEnded(phone: UIScene.ActivationState?) -> Why {
         phone == .foregroundActive || phone == .foregroundInactive ? .lost : .background
     }

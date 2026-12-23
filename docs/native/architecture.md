@@ -1099,7 +1099,7 @@ its rule changes. `tools/achievement-check.mjs` holds each changed rule to its l
 | strategic_review | race | tally `rescues ≥ 3` for one kart | 10 | Strategic Review | Get fished out three times in one race. | 2 to 4 weeks, or at once on purpose |
 | long_term_thinking | race | own finish rank = field (≥ 4), offline | 5 | Long-Term Thinking | Finish dead last. Call it a long-term bet. | Day 1 or 2 |
 | challenge_beaten | race | `verdict(...).beat` on the results screen | 30 | Called Their Bluff | Beat a friend’s challenge. | With the first challenge from a friend |
-| board_meeting | race | finished race with ≥ 2 local players | 10 | Board Meeting | Finish a split-screen race with friends. | With the first friend on the sofa |
+| board_meeting | race | finished race with ≥ 2 local players | 10 | Board Meeting | Finish a split-screen race with friends. | With the first friend on the couch |
 | going_public | online | own results row with rank 1 in an online race | 30 | Going Public | Win an online race. | 1 to 3 weeks of online races |
 | unicorn_status | online | own `after ≥ 1 000 000 000` in a public race | 80 | Unicorn Status | Reach a billion-dollar valuation online. | Very good or very dedicated players |
 | diversified | save | `stats['racer:<id>'] ≥ 1` for all 16 racers in `RACERS` | 50 | Diversified Portfolio | Finish a race with every racer. | 2 to 5 weeks |

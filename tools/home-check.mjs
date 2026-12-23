@@ -729,10 +729,11 @@ try {
       ['Android TV', 960, false, all, 'tv'], ['Windows NT 10.0', 1024, false, all, 'windows'],
     ]) {
       const ctx = await browser.newContext({ viewport: { width, height: 800 }, userAgent: ua, hasTouch: touch, isMobile: touch, serviceWorkers: 'block', reducedMotion: 'reduce' });
-      await ctx.addInitScript(({ touch, installed }) => {
+      await ctx.addInitScript(({ touch, installed, pad }) => {
         Object.defineProperty(navigator, 'maxTouchPoints', { value: touch ? 5 : 0 });
+        if (pad) Object.defineProperty(navigator, 'userAgentData', { value: undefined });   // no browser on an iPad has it, and this one would say macOS
         if (installed) localStorage.setItem('bk-install', '{"installed":true}');
-      }, { touch, installed });
+      }, { touch, installed, pad: ua === mac && touch });
       const page = await ctx.newPage();
       // The Mac publisher shares the homepage origin in production. Stand in for
       // its guide without fetching a real installer or leaving the test server.

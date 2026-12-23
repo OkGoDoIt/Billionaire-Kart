@@ -24,6 +24,18 @@ A page can become visible before the browser delivers its resume event. The free
 
 The first boot event and reports go out after a quarter second, ahead of the usual ten-second batch. The server uses the old visit and a reserved event number for a recovered trail. The next launch sends its own batch as well. A failed start may also reach the separate problem endpoint directly. No game action waits for a report.
 
+## On a TV
+
+A move to a TV that fails (`tv_fail`) and a TV lost for the third time in one visit (`tv_drops`) are problems of the kind **TV**. Each reason in each app is one problem: the system gave no second screen in time, it refused the window, the game could not be put there, the controller did not work, the TV went away, or the game was not ready. An app from before there were reasons gives none, and its problem says so. A controller that fails long after the move is a problem of its own, because the game was on the TV by then. The game goes on in the player’s hands, so a TV problem is no crash: it does not count toward the crash-free rate or the **crashing** state. A new one is flagged like any other new problem.
+
+The detail page shows the app’s own steps in words, beside the trail of what the player was doing. The report has the TV’s size, how it was connected, whether the player or the app started the move, how long it took, and which try it was. **The whole visit** tells everything before and after it in words, too.
+
+Any other report from a game that was on a TV at that moment says **On a TV**, with the size and connection. The list says how many of a problem’s reports came from one, which tells a problem of the game from a problem of playing on a TV.
+
+The server keeps sizes, numbers, and known codes only. The name of a TV is never sent, and would be dropped here if it were.
+
+[Analytics → On a TV](https://billionaire-kart.okgodoit.com/admin/analytics?view=tv) puts these beside how often it works, and links back here.
+
 ## From the apps
 
 When an app reloads the game, the visit marks the reload separately from startup and hangs. On Apple devices, `page_age_ms` measures how long the previous page had been open, including time away. The next boot records the new load time. A reload alone does not count as a problem.

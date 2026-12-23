@@ -83,6 +83,19 @@ public static class Story
                 case "install_prompt" when Str(p, "outcome") == "accepted": Add(at, "Accepted the install prompt"); break;
                 case "installed": Add(at, "Installed the game", "good"); break;
                 case "quality_drop": Add(at, $"The picture stepped down to {Str(p, "to")}", "bad"); break;
+                case "tv_found": Add(at, "A TV was connected", detail: TvWords.Screen(Num(p, "w"), Num(p, "h"), Num(p, "hz"), Str(p, "link")) is { Length: > 0 } screenOf ? screenOf : null); break;
+                case "tv_on": Add(at, Flag(p, "again") ? "The game was still on the TV" : "The game moved to the TV", "good", Str(p, "by") switch { "player" => "Asked for by the player", "auto" => "By itself", _ => null }); break;
+                case "tv_fail" when TvWords.Broke(Str(p, "why"), Num(p, "ms")): break;   // its tv_off has said so
+                case "tv_fail": Add(at, "The game did not move to the TV", "bad", First(TvWords.Failure(Str(p, "why")))); break;
+                case "tv_off": Add(at, $"The game left the TV{(Num(p, "seconds") is double there and >= 0 and < 1e9 ? $" after {Pages.Admin.Fmt.Duration(there)}" : "")}", Str(p, "why") == "controller" || Str(p, "why") == "lost" && Flag(p, "racing") ? "bad" : "", TvWords.Ending(Str(p, "why")) + (Str(p, "why") == "lost" && Flag(p, "racing") ? " in the middle of a race" : "")); break;
+                case "tv_idle": Add(at, "Nothing was pressed for 45 seconds, on the TV", "", Str(p, "screen") is { } waiting ? "On " + ScreenName(waiting) : null); break;
+                case "tv_drops": Add(at, "The TV was disconnected for the third time", "bad"); break;
+                case "tv_choice": Add(at, "Chose in the TV’s panel", "", TvWords.Choice(Str(p, "to") ?? "")); break;
+                case "guide_close": Add(at, $"Read the {(Str(p, "guide") == "together" ? "Play together" : "Play on TV")} guide{(Num(p, "seconds") is double read and >= 0 and < 1e9 ? $" for {Pages.Admin.Fmt.Duration(read)}" : "")}", "", List([.. Texts(p, "tabs").Select(TvWords.Tab).Distinct(), TvWords.Did(Str(p, "did") ?? "")], " · ")); break;
+                case "gamecenter_open": Add(at, Flag(p, "ok") ? "Opened Game Center" : "Game Center did not open", Flag(p, "ok") ? "" : "bad"); break;
+                case "guide_choice": Add(at, $"Opened {GuideWords.Choice(Str(p, "page") ?? "", Str(p, "choice") ?? "")} in the {GuideOf(p)}", "", Str(p, "step") is { } step ? GuideWords.Step(step) : null); break;
+                case "command_copy": Add(at, $"Copied a command from the {GuideOf(p)}", "", GuideWords.Choice(Str(p, "page") ?? "", Str(p, "choice") ?? "")); break;
+                case "app_offer_open": Add(at, "Pressed an offer of the app", "", $"{GuideWords.Offered(Str(p, "kind"))}, {GuideWords.Offer(Str(p, "on") ?? "").ToLowerInvariant()}"); break;
                 case "gl_lost": Add(at, "The device took the picture away", "bad", "Short of memory"); break;
                 case "error": Add(at, "Something broke", "bad", $"{Str(p, "message")} ({Str(p, "where")})"); break;
                 case "load_fail": Add(at, "A file did not load", "bad", Str(p, "src")); break;
@@ -126,7 +139,7 @@ public static class Story
         "onlineRacers" => "the online racer selection", "onlineTrack" => "the online track selection", "onlineRules" => "the room rules",
         "onlineBoard" => "the online leaderboard", "onlineJoin" => "the room code screen", "onlineName" => "the online name picker", "localName" => "the local name picker",
         "onlinePause" => "the online pause menu", "onlinePublic" => "the public lobby", "onlineResults" => "the online results", "pause" => "the pause menu",
-        "results" => "the results", "cupResults" => "the cup’s results", _ => string.Concat(name.SelectMany((c, i) => char.IsUpper(c) && i > 0 ? new[] { ' ', char.ToLowerInvariant(c) } : [c])),
+        "results" => "the results", "cupResults" => "the cup’s results", "tv" => "the Play on TV guide", "together" => "the Play together guide", _ => string.Concat(name.SelectMany((c, i) => char.IsUpper(c) && i > 0 ? new[] { ' ', char.ToLowerInvariant(c) } : [c])),
     };
 
     // The visit summary names this explicitly. A step in the problem trail has the shell's original ms field.
@@ -144,6 +157,8 @@ public static class Story
         _ => Flag(p, "lowPower") ? "Low Power Mode came on" : Str(p, "thermal") is "serious" or "critical" ? "The device got hot" : null,
     };
 
+    static string GuideOf(JsonElement p) => Str(p, "page") is "tv" or null ? "TV guide" : GuideWords.Page(Str(p, "page")!) + " download guide";
+    static string First(string text) => char.ToUpperInvariant(text[0]) + text[1..];
     static string? CupDetail(JsonElement p) => Num(p, "cc") is double cc ? $"{cc:0}cc" : null;
     public static string Clock(double seconds) => TimeSpan.FromSeconds(Math.Clamp(seconds, 0, 86399)).ToString(@"m\:ss\.ff", CultureInfo.InvariantCulture);
     static string Minutes(double seconds) => seconds < 90 ? "a minute" : $"{Math.Round(seconds / 60):0} minutes";
@@ -155,6 +170,7 @@ public static class Story
     static JsonElement Props(AnalyticsEvent e) { using var doc = JsonDocument.Parse(e.Props); return doc.RootElement.Clone(); }
     static string Raw(JsonElement p, string name) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) ? v.GetRawText() : "";
     static string? Str(JsonElement p, string name) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    static IEnumerable<string> Texts(JsonElement p, string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!) : [];
     static double? Num(JsonElement p, string name) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? d : null;
     static bool Flag(JsonElement p, string name) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 }

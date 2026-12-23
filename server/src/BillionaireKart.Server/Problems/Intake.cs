@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -61,7 +62,7 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
     public Task<bool> TakeAsync(KartDb db, Origin from, string? uid, DateTimeOffset at, string name, string props, CancellationToken ct) =>
         Reported.Contains(name) ? StoreAsync(db, from, null, null, uid, at, name, props, ct) : Task.FromResult(false);
 
-    internal static readonly HashSet<string> Reported = ["crash", "vanished", "error", "load_fail", "boot_fail", "gl_lost", "gl_gone", "shader_fail", "race_late", "freeze", "online_lost", "online_refused", "app_problem"];
+    internal static readonly HashSet<string> Reported = ["crash", "vanished", "error", "load_fail", "boot_fail", "gl_lost", "gl_gone", "shader_fail", "race_late", "freeze", "online_lost", "online_refused", "app_problem", "tv_fail", "tv_drops"];
 
     async Task<bool> StoreAsync(KartDb db, Origin from, Guid? visit, int? seq, string? uid, DateTimeOffset at, string name, string raw, CancellationToken ct)
     {
@@ -170,6 +171,12 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
                 // A phone that was just put away lost its connection there, as every phone does.
                 return !Flag(p, "racing") || p.TryGetProperty("back", out _) ? null : Make(ProblemKind.Online, "The connection broke in an online race", from.Family, from.Family);
             case "online_refused": return Make(ProblemKind.Refused, $"The server turned an online player away: {message}", null, Plain(message));
+            case "tv_fail":
+                var reason = Text(p, "why") ?? "unknown";
+                // a controller that fails long after the move: the game was on the TV, and the player lost it there
+                if (TvWords.Broke(reason, p.TryGetProperty("ms", out var ms) && ms.ValueKind == JsonValueKind.Number ? ms.GetDouble() : null)) return Make(ProblemKind.Tv, $"The {TvWords.Device(from.App)}’s controller stopped working while the game was on the TV", from.Family, $"broke|{from.Family}");
+                return Make(ProblemKind.Tv, $"The game did not move to the TV: {TvWords.Failure(reason, from.App)}", from.Family, $"move|{reason}|{from.Family}");
+            case "tv_drops": return Make(ProblemKind.Tv, "The TV was disconnected three times in one visit", from.Family, $"drops|{from.Family}");
             case "app_problem": return App(p, from, message, Make);
             default: return null;
         }

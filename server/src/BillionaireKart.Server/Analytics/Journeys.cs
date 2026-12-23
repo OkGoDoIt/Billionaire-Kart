@@ -54,6 +54,11 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new("online", "Opened online play", "Online", "e.name = 'screen' AND e.props->>'name' LIKE 'online%'"),
         new("room", "Got into a room", "Online", "e.name = 'room_enter'"),
         new("raced", "Raced online", "Online", "e.name = 'race_start' AND e.props->>'online' = 'true'"),
+        new("tvguide", "Read the Play on TV guide", "On a TV", "e.name = 'guide_close' AND e.props->>'guide' = 'tv'"),
+        new("tvfound", "Connected a TV", "On a TV", "e.name = 'tv_found'"),
+        new("tvon", "Moved the game to the TV", "On a TV", "e.name = 'tv_on'"),
+        new("tvrace", "Started a race on the TV", "On a TV", "e.name = 'race_start' AND e.props->>'tv' = 'true'"),
+        new("tvdone", "Finished a race on the TV", "On a TV", "e.name = 'race_end' AND e.props->>'tv' = 'true' AND e.props->>'outcome' = 'finished'"),
         new("shared", "Shared a result", "Sharing", "e.name = 'share' AND e.props->>'how' IN ('shared', 'copied')"),
         new("saved", "Saved a result picture", "Sharing", "e.name = 'share' AND e.props->>'how' = 'saved'"),
         new("trackshare", "Shared a track link", "Sharing", "e.name = 'track_share' AND e.props->>'how' IN ('shared', 'copied')"),
@@ -66,6 +71,8 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new(Returned, "Came back another day", "Coming back", ""),
     ];
     public static readonly IReadOnlyDictionary<string, Moment> ByKey = All.ToDictionary(m => m.Key);
+
+    public const string TvSteps = "tvfound,tvon,tvrace,tvdone";
 
     /// <summary>Ready-made funnels, for the questions asked most. The last says whether it follows people over time or one visit.</summary>
     public static readonly (string Label, string Steps, bool People)[] Ready =
@@ -81,6 +88,7 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         ("From the grid to the menu", "quick,gridmenu,menu,started", false),
         ("Coming back", "arrived,started,finished,returned,returned", true),
         ("Going online", "arrived,menu,online,room,raced", true),
+        ("Onto a TV", TvSteps, true),
         ("Sharing", "finished,shared,returned", true),
         ("Cups", "menu,cup,finished,cupdone", true),
     ];

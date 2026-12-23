@@ -431,7 +431,55 @@ try {
     const finish = page.locator('.finish');
     ok(await finish.locator('[data-command=shareResult]').isVisible() && await finish.locator('[data-command=again]').isVisible(),
       'a guide finish keeps replay and the shareable results poster');
-    await finish.locator('.finish-install').tap();
+    // The offer follows the device in hand. One finish can stand in for all of them: only what the browser says changes.
+    const offer = finish.locator('.finish-install');
+    const as = (userAgent, coarse, points = 0) => page.evaluate(([userAgent, coarse, points]) => {
+      const real = window.realMedia ||= window.matchMedia.bind(window);
+      window.matchMedia = q => q === '(pointer: coarse)' ? { matches: coarse } : real(q);
+      for (const [k, value] of Object.entries({ userAgent, maxTouchPoints: points, userAgentData: undefined })) Object.defineProperty(navigator, k, { configurable: true, value });
+      dispatchEvent(new Event('online'));
+      const b = document.querySelector('.finish-install');
+      return b.hidden ? null : b.querySelector('.btn-label').textContent;
+    }, [userAgent, coarse, points]);
+    const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15';
+    const LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
+    const PIXEL = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Mobile Safari/537.36';
+    await ctx.route('**/download/*/', r => r.abort());
+    // A computer goes straight to its guide. A phone or tablet has two good choices, so it is asked first, with the real app on top.
+    for (const [id, label, asks, ...what] of [['windows', 'Download for Windows', null, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0', false],
+      ['mac', 'Download for Mac', null, MAC, false], ['linux', 'Download for Linux', null, LINUX, false], ['ios', 'Get the app', 'Install with TestFlight', MAC, true, 5],
+      ['ios', 'Get the app', 'Install with TestFlight', IPHONE, true, 5], ['android', 'Get the app', 'Download for Android', PIXEL, true, 5]]) {
+      const shown = await as(...what), opens = ctx.waitForEvent('request', { predicate: r => r.url().includes('/download/'), timeout: 10000 });
+      const beside = await page.evaluate(() => { const [a, b] = [':is([data-command=again], [data-command=next]):not(.go)', '.finish-install'].map(q => { const e = document.querySelector('.finish ' + q);   // after a win the white one is Race again, after a loss Next track
+        return { top: Math.round(e.getBoundingClientRect().top), paint: getComputedStyle(e).backgroundImage }; }); return a.top === b.top && a.paint === b.paint; });
+      await offer.click();
+      const choices = asks && await page.locator('.install-sheet .btn').allTextContents();
+      if (asks) await page.locator('.install-sheet .btn').first().click();
+      const went = (await opens).url();
+      ok(shown === label && beside && went === `https://billionaire-kart.okgodoit.com/download/${id}/` && (!asks || choices.join() === [asks, 'Add to Home Screen', 'Back to results'].join()),
+        `a finish on ${id} offers "${shown}" beside the other way to race on, in the same white${asks ? `, then ${choices.join(', ')}` : ''}, and opens ${went}`);
+      if (asks) await page.locator('.install-play').click();
+      ok(await as(...what) === null, 'and rests once it has been followed');
+      await page.evaluate(() => localStorage.removeItem('bk-guide-seen'));
+    }
+    // Add to Home Screen is still there in full, one press further, and Back returns to the choice
+    await as(IPHONE, true, 5); await offer.click();
+    await page.locator('.install-have').click();
+    const steps = await page.locator('.install-steps li').count(), title = await page.locator('.install-sheet h2').textContent();
+    await page.locator('.install-back').click();
+    ok(steps === 3 && title === 'Add to Home Screen' && await page.locator('.install-sheet h2').textContent() === 'Get the app', 'Add to Home Screen shows its three steps, and Back returns to both choices');
+    await page.locator('.install-play').click();
+    for (const p of ctx.pages()) if (p !== page) await p.close();
+    ok(await as(LINUX, true, 10) === null, 'an Android tablet that asks for desktop pages is not offered Linux');
+    await as(MAC, false);
+    await ctx.setOffline(true); await page.waitForFunction(() => document.querySelector('.finish-install').hidden);
+    await ctx.setOffline(false); await page.waitForFunction(() => !document.querySelector('.finish-install').hidden);
+    ok(await finish.locator('[data-command=again]').isVisible() && await finish.locator('[data-command=next]').isVisible(), 'the offer leaves without a connection and comes back with it, and racing on stays');
+    await page.evaluate(() => localStorage.setItem('bk-install', '{"installed":true}'));
+    ok(await as(MAC, false) === null, 'someone who installed the web app is offered nothing');
+    await page.evaluate(() => localStorage.removeItem('bk-install'));
+    ok(await as(IPHONE + ' Instagram 412.0', true, 5) === 'How to install' && await as(IPHONE + ' BytedanceWebview/d8a21c6', true, 5) === 'How to install', 'an in-app browser gets the way out of it first');
+    await offer.tap();
     await page.locator('.install-play').tap();
     await finish.locator('[data-command=next]').tap();
     await page.waitForFunction(() => BK.app.session?.config.trackId === 'crypto-cove' && !BK.app.staging, null, { timeout: 60000 });
@@ -444,6 +492,31 @@ try {
     ok(await page.evaluate(() => !BK.app.flow.quick && !BK.app.flow.pickedRacer) && !errors.length,
       'Space activates the focused shortcut and clears the lineup pick');
     await ctx.close();
+  }
+
+  /* ---------- whether the offers are seen and used ---------- */
+  {
+    // the game sends its statistics only to a server it knows: the live one, or a development port
+    let counting, port = 5330;
+    while (!counting) counting = await new Promise(done => { const s = http.createServer(server.listeners('request')[0]).once('error', () => { port++; done(null); }); s.listen(port, '127.0.0.1', () => done(s)); });
+    api = { ...EMPTY, '/api/tally': {} };
+    const { page, ctx, errors } = await open('/support/', { size: [390, 760], touch: true, ua: IPHONE });
+    const sent = [], events = name => sent.filter(e => e.n === name).map(e => `${e.p.on} ${e.p.kind} ${e.p.to}`);
+    page.on('request', r => { if (r.url().endsWith('/api/tally')) for (const e of JSON.parse(r.postData()).e) if (!sent.some(x => x.s === e.s)) sent.push(e); });
+    await ctx.route('**/download/*/', r => r.abort());
+    await page.goto(`http://127.0.0.1:${port}/play`);
+    await page.locator('.install-have').click();          // Add to Home Screen, and back to the choice
+    await page.locator('.install-back').click();
+    await page.locator('.install-do').click();            // the real app
+    await page.locator('.install-play').click();
+    for (let i = 0; i < 2; i++) await page.evaluate(() => { const m = BK.app.menus; m.reset('main'); m.open('options'); m.reset('main'); m.open('howto'); m.reset('main'); });
+    await page.locator('.screen-main .row .btn').last().click();
+    await page.locator('.install-overlay').waitFor();
+    for (let i = 0; i < 150 && events('app_offer_open').length < 3; i++) await page.waitForTimeout(100);
+    const shown = events('app_offer').sort(), pressed = events('app_offer_open');
+    ok(shown.join() === ['howto', 'menu', 'options', 'sheet'].map(on => on + ' testflight ios').join(), `each place counts its offer once a visit, however often it is drawn: ${shown}`);
+    ok(pressed.join() === 'sheet homescreen ios,sheet testflight ios,menu testflight ios' && !errors.length, `and each press says which choice it was: ${pressed}`);
+    await ctx.close(); counting.close();
   }
 
   /* ---------- the film behind the title, and the game behind Play ---------- */
@@ -578,6 +651,15 @@ try {
     ['', 0, 'macOS', 'mac'], ['', 0, '', 'other'],
   ]) ok(device({ userAgent: ua, maxTouchPoints: touches, userAgentData: { platform: hint } }) === want,
     `platform from ${ua || 'no UA'}, ${touches} touches and ${hint || 'no hint'}: ${want}`);
+
+  // The game's own buttons open a guide at its app steps. Nothing downloads until someone asks for it there.
+  for (const [id, hash, steps, ua] of [['ios', 'install', '#primarySteps', IPHONE], ['android', 'install', '#apkFile', android], ['windows', 'install', '#win-pc', 'Windows NT 10.0; Win64; x64'], ['linux', 'install', '#options', 'X11; Linux x86_64']]) {
+    const { page, ctx, errors } = await open(`/download/${id}/#${hash}`, { ua, touch: /ios|android/.test(id), size: /ios|android/.test(id) ? [390, 760] : [1280, 760] });
+    let downloads = 0; page.on('download', () => downloads++);
+    const seen = await page.waitForFunction(q => { const e = document.querySelector(q), r = e?.getBoundingClientRect(); return e?.checkVisibility() && r.top >= 0 && r.top < innerHeight; }, steps, { timeout: 15000 }).then(() => true, () => false);
+    ok(seen && !downloads && !errors.length, `the ${id} guide opens at its app steps when the game sends someone there${errors.length ? ': ' + errors[0] : ''}`);
+    await ctx.close();
+  }
 
   // Start with the actual homepage and vary only the guides in the release.
   const site = await mkdtemp(join(tmpdir(), 'bk-guides-'));

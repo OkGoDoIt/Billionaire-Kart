@@ -23,6 +23,7 @@ for (const button of actions) {
     guide.scrollIntoView({ block: 'start' });
   };
 }
+if (location.hash === '#install') by('primary').click();   // from the game's own Install with TestFlight
 by('how').onclick = event => {
   event.preventDefault();
   closeGuide();

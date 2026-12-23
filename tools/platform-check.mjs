@@ -1830,7 +1830,7 @@ try {
     const ctxOut = await page.evaluate(async () => (await import('/src/platform/platform.js')).default.context());
     ok(ctxOut.standalone === true && ctxOut.browser === 'app' && ctxOut.app === 'ios' && ctxOut.app_form === 'phone' && ctxOut.app_store === 'dev' && ctxOut.app_version === '1.0.0' && ctxOut.bundled === false,
       'app: the analytics context names the app: ' + JSON.stringify(ctxOut));
-    ok(await page.evaluate(async () => { const i = await import('/src/ui/install.js'); const c = i.installContext(); return c.standalone === true && c.app === 'ios' && i.installOffer() === null && i.installButton() === null && i.installPanel() === null; }),
+    ok(await page.evaluate(async () => { const i = await import('/src/ui/install.js'); const c = i.installContext(); return c.standalone === true && c.app === 'ios' && i.installOffer() === null && i.installButton() === null && i.installButton({ results: true }) === null && i.installPanel() === null; }),
       'app: install.js says installed (standalone, app: os) and offers nothing');
     await clean(c, 'app');
   }

@@ -134,11 +134,13 @@ function metadata(file) {
 if (site) {
   const { takeSlot } = await import('../slot.mjs');
   const { serve } = await import('./serve.mjs');
+  const { tallyServer } = await import('../tally-server.mjs');
   const { chromium } = await import('playwright');
   const published = process.argv.includes('--published');
   await takeSlot('localized download guides');
   const browser = await chromium.launch(published && process.platform === 'darwin' ? {channel:'chrome'} : {});
-  const { origin, server } = await serve(resolve(site));
+  const { server } = await serve(resolve(site));
+  const { origin, events } = await tallyServer((req, res) => server.emit('request', req, res));
   const shots = process.env.BK_I18N_SHOTS;
   const errors = [];
   try {
@@ -159,10 +161,12 @@ if (site) {
         } });
         if (url.pathname.endsWith('.apk') && route.request().method() === 'HEAD')
           return route.fulfill({ status:200, headers:{'Content-Length':'10000000'} });
+        if (url.pathname === '/api/tally') return route.continue();
         if (url.pathname.startsWith('/api/') || /^\/download\/\w+\.json$/.test(url.pathname)) return route.fulfill({json:{}});
         return url.origin === origin ? route.continue() : route.abort();
       });
       const click = selector => touch ? page.tap(selector) : page.click(selector);
+      events.length = 0;
       for (const path of pages) {
         const name = path.split('/')[1], label = tag + '-' + width + '-' + name;
         await page.goto(origin + '/download/' + name + '/?lang=' + tag);
@@ -260,6 +264,7 @@ if (site) {
           // A strict Snap reads gamepads only after the second command.
           assert.deepEqual(await page.locator('#instructions code').allInnerTexts(),
             ['sudo snap install billionaire-kart', 'sudo snap connect billionaire-kart:joystick']);
+          if (touch) await page.locator('#instructions code').first().selectText(); else await click('#instructions code');
           await check('snap');
           await click('#previous');
           await click('[data-route="web"]');
@@ -439,6 +444,8 @@ if (site) {
         }
         await page.waitForSelector('#guide');
         if (name !== 'tv') await check('steps');
+        // No reader leaves a page this soon after a choice. Let its tracker start.
+        if (name !== 'steam') await page.evaluate(() => import('/src/core/tally.js').then(() => {}));
         if (name==='mac' && published) {
           await page.selectOption('#platform','../tv/');
           await page.waitForURL(origin+'/download/tv/?lang='+tag);
@@ -479,6 +486,16 @@ if (site) {
           await page.locator('[data-shot="prompt"] img').evaluate(img=>img.decode());
         }
       }
+      // Which steps the TV guide opens first depends on the computer that runs this.
+      const recorded = () => [...new Set(events.filter(e=>e.p?.choice).map(({n,p}) =>
+        [n==='command_copy' ? 'copied' : 'chose', p.page, p.choice, p.page==='tv' ? '' : p.step].filter(Boolean).join(' ')))].sort();
+      const expected = ['chose android primary', 'chose android primary install', 'chose android primary manual',
+        'chose android primary permission', 'chose android primary settings', 'chose ios primary', 'chose ios webApp',
+        'chose linux snap', 'chose linux web', 'chose mac webapp', 'chose tv app-controller', 'chose tv cable', 'chose tv friends',
+        'chose tv phone-controller', 'chose tv wireless', 'chose windows direct', 'chose windows web', 'copied linux snap'];
+      // Each page was open for a moment only. The last one sends what the others could not.
+      for (let i=0; i<75 && recorded().length<expected.length; i++) await page.waitForTimeout(200);
+      assert.deepEqual(recorded(), expected, tag+' '+width);
       if (published) {
         await page.goto(origin+'/support/?lang='+tag);
         await page.waitForSelector('html[lang="'+tag+'"] footer select',{state:'attached'});

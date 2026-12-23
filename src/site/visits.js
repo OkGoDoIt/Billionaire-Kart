@@ -13,6 +13,26 @@ let tally, ready;
 const record = (event, props) => tally ? tally.track(event, props) : ready?.then(t => t?.track(event, props));
 export const shared = (track, how) => record('track_share', { on: name, track, how });
 
+/* The TV and download guides record the choices opened in them and nothing else. Without a page event, the first pages
+   and the paths through the site stay as they are. The tracker starts with the first choice: reading alone is no visit. */
+const guide = /^\/download\/(tv|linux|windows|android|ios|mac)\//.exec(location.pathname)?.[1], said = new Set();
+function say(event, choice, step) {
+  const key = [event, choice, step].join();
+  if (!guide || said.has(key)) return;
+  said.add(key);
+  // A link can open a choice while the browser is still loading the page ahead of time.
+  const seen = document.prerendering && new Promise(done => document.addEventListener('prerenderingchange', done, { once: true }));
+  ready ||= Promise.resolve(seen).then(() => {
+    globalThis.BKTallyPage = 'site';
+    return import('../core/tally.js');
+  }).then(t => tally = t).catch(() => null);
+  record(event, { page: guide, choice, step });
+}
+/** A choice is open, by its own id. `step`: which of its instructions, how far into them, or the file taken. Once each. */
+export const chose = (choice, step) => say('guide_choice', choice, step);
+/** A choice's terminal command was selected, which is also the way to copy it. */
+export const commandTaken = choice => say('command_copy', choice);
+
 function start() {
   globalThis.BKTallyPage = 'site';
   // Retain only the incoming attribution when a cold click outruns the import.

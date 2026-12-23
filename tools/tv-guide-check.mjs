@@ -6,14 +6,17 @@ import { join, resolve } from 'node:path';
 import { webkit } from 'playwright';
 import { takeSlot } from './slot.mjs';
 import { launchBrowser } from './browser.mjs';
+import { tallyServer } from './tally-server.mjs';
 import { availableGuides, withGuidePicker } from './home-downloads.mjs';
 
 const root = resolve(process.argv[2] || '.'), shots = process.argv[3];
-const origin = 'https://guide.test', path = '/download/tv/', game = 'https://billionaire-kart.okgodoit.com/play';
+const {origin, events} = await tallyServer(), path = '/download/tv/', game = 'https://billionaire-kart.okgodoit.com/play';
 const source = await readFile(join(root, path, 'index.html'), 'utf8');
 const live = availableGuides(root);
 const all = ['mac','ios','android','windows','linux','steam','tv'].map(id => ({id, name:id}));
 const variants = {wireless:['ios','android','mac','chrome'], cable:['ios','android','computer'], controller:['app','pair'], friends:['phones','pads']};
+const recorded = [...variants.wireless.map(key => 'wireless '+key), ...variants.cable.map(key => 'cable '+key),
+  'app-controller', 'phone-controller', 'friends', 'gamepads'].sort();
 if (shots) await mkdir(shots, {recursive:true});
 await takeSlot('TV setup guide');
 // WebKit can skip a lazy image clipped by its parent even when Chrome loads it.
@@ -45,9 +48,16 @@ async function check(browser, engine) {
     // long button labels before every other guide has gone live.
     const fixture = width === 320;
     const html = fixture ? withGuidePicker(source, all, 'tv') : process.argv[2] ? source : withGuidePicker(source, live, 'tv');
+    events.length = 0;
+    const choices = () => events.filter(e => e.n==='guide_choice' && e.p.page==='tv').map(e => e.p.choice+(e.p.step ? ' '+e.p.step : '')).sort();
+    const arrived = async (expected, message) => {
+      for (let i = 0; i < 60 && choices().length < expected.length; i++) await page.waitForTimeout(200);
+      assert.deepEqual(choices(), expected, message);
+    };
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
+      if (url.pathname === '/api/tally') return route.continue();
       if (url.pathname === path) return route.fulfill({body:html, contentType:'text/html'});
       return route.fulfill({path:join(root,url.pathname)});
     });
@@ -69,7 +79,7 @@ async function check(browser, engine) {
     if (width===390) await shot('menu');
     for (const [task, keys] of Object.entries(variants)) {
       const entry = '[data-route="'+task+'"]';
-      await use(entry);
+      if (touch) await use(entry); else await page.press(entry, 'Enter');
       if (task==='wireless') assert.equal(await page.locator('#instructions :checked').inputValue(),initial);
       for (const key of keys) {
         await use('#instructions input[value="'+key+'"]');
@@ -150,6 +160,11 @@ async function check(browser, engine) {
     await page.evaluate(() => document.fonts.ready);
     const heading = await page.locator('#how').boundingBox();
     assert(heading.y >= 0 && heading.y < height / 2, 'The selected guide opens in view');
+    await arrived(recorded, 'Each choice is recorded once, and sent as the page is left');
+    if (width===390) {
+      await arrived([...recorded, 'gamepads'].sort(), 'A link that opens a choice records it');
+      assert(!events.some(e => e.n==='page' || e.n==='press'));
+    }
     await use('#previous');
     assert.equal(new URL(page.url()).hash,'');
     await page.keyboard.press('Escape');

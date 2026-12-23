@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Point
 import android.hardware.display.DeviceProductInfo
 import android.hardware.display.DisplayManager
@@ -212,7 +214,21 @@ class TvDisplay(private val activity: Activity, private val host: Host, private 
 
     // ---- the TV's window ---------------------------------------------------------------------------------------------
 
-    private inner class TvWindow(display: Display) : Presentation(activity, display, R.style.Theme_BK_Tv) {
+    private var windows = 0
+
+    /**
+     * Android 11 remembers the size of a screen for as long as the app runs, and closes a window at once that starts with an
+     * old one. After a TV had changed its size, the game could not go back to it. It remembers one size for each
+     * configuration, so every window gets one of its own: a network code that no carrier has, which changes nothing else.
+     * It comes from the application, because the activity's would have the phone's own size mixed in. Android 8 did not need
+     * this in a test and works with it. 9 and 10 close the window in the same way and were not tried.
+     */
+    private fun fresh(): Context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) activity else object : ContextWrapper(activity) {
+        override fun createDisplayContext(display: Display): Context = activity.applicationContext.createDisplayContext(display)
+            .createConfigurationContext(Configuration().apply { mnc = 1000 + ++windows % 1000 })
+    }
+
+    private inner class TvWindow(display: Display) : Presentation(fresh(), display, R.style.Theme_BK_Tv) {
         val frame = FrameLayout(activity)
 
         override fun onCreate(savedInstanceState: Bundle?) {

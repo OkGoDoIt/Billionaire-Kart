@@ -1,4 +1,5 @@
 using System.Globalization;
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Settings;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,6 +10,8 @@ public sealed class SettingsModel(SettingsService settings) : PageModel
 {
     public Dictionary<string, string> Errors { get; } = [];
     public string? Attempt { get; private set; }
+    /// <summary>The setting that was just saved: the answer stands beside it.</summary>
+    [TempData] public string? Saved { get; set; }
     public IReadOnlyList<string> Tracks => settings.Current.Tracks;
 
     public string Current(string key) => settings.ValueOf(key);
@@ -17,6 +20,7 @@ public sealed class SettingsModel(SettingsService settings) : PageModel
     {
         SettingKind.Integer or SettingKind.Number => d.Unit == "" ? d.Default : $"{d.Default} {d.Unit}",
         SettingKind.Choice => ChoiceText(d, d.Default),
+        SettingKind.TimeZone => PlaceName(d.Default),
         SettingKind.List => d.Default,
         SettingKind.Map => "the three standard cups",
         SettingKind.TrackSeconds => "no checks",
@@ -25,6 +29,14 @@ public sealed class SettingsModel(SettingsService settings) : PageModel
 
     public string ChoiceText(SettingDef d, string choice) =>
         d.Unit != "" ? $"{choice} {d.Unit}" : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(choice);
+
+    /// <summary>"America/Los_Angeles" as "Los Angeles".</summary>
+    public static string PlaceName(string zone) => zone[(zone.IndexOf('/') + 1)..].Replace("/", ", ").Replace('_', ' ');
+
+    /// <summary>What a track's field shows: after an error, what was typed.</summary>
+    public string Seconds(string key, string track) =>
+        Errors.ContainsKey(key) && Request.HasFormContentType ? Request.Form["track:" + track].ToString()
+        : TrackSeconds(Current(key)).TryGetValue(track, out var s) ? s.ToString(CultureInfo.InvariantCulture) : "";
 
     public Dictionary<string, double> TrackSeconds(string stored) =>
         SettingDef.ParseMap(stored, out _).ToDictionary(kv => kv.Key, kv => double.Parse(kv.Value[0], CultureInfo.InvariantCulture));
@@ -45,7 +57,7 @@ public sealed class SettingsModel(SettingsService settings) : PageModel
                 var text = field.Value.ToString().Trim();
                 if (text == "") map.Remove(track);
                 else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var s)) map[track] = s;
-                else { Errors[key!] = $"Enter seconds for {track}, or leave it empty."; return Page(); }
+                else { Errors[key!] = $"Enter seconds for {Names.Track(track)}, or leave it empty."; return Page(); }
             }
             value = string.Join("\n", map.Select(kv => $"{kv.Key}: {kv.Value.ToString("R", CultureInfo.InvariantCulture)}"));
         }
@@ -58,7 +70,7 @@ public sealed class SettingsModel(SettingsService settings) : PageModel
             Attempt = value;
             return Page();
         }
-        TempData["Notice"] = $"Saved {def.Label.ToLowerInvariant()}.";
+        Saved = key;
         return Redirect($"/admin/settings#{key}");
     }
 }

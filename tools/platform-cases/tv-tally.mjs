@@ -48,7 +48,7 @@ export async function tvTallyCases({ open, ok, clean, pads }) {
     ok(off.p.why === 'lost' && off.p.racing && off.p.races === 1 && off.p.finished === 0 && off.p.first_input > 0 && off.p.seconds >= off.p.first_input - 1 && off.p.link === 'airplay' && off.p.steps.length === 4 && races.length >= 2 && races.every(e => e.p.tv === true), 'TV tally: lost in the middle of a race that was on the TV: ' + JSON.stringify(off.p));
     for (let i = 0; i < 3; i++) { await display(page, { ...on, link: 'airplay', by: 'auto', ms: 700 }); await display(page, { ...none, why: 'lost', steps }); }
     const drops = await said(/^tv_drops/), found2 = await said(/^tv_found/);
-    ok(drops.length === 1 && drops[0].p.times === 3 && drops[0].p.steps.length === 4 && drops[0].p.trail.length && found2.length === 1, 'TV tally: the third loss is a problem, once: ' + JSON.stringify(drops.map(e => e.p.times)));
+    ok(drops.length === 1 && drops[0].p.times === 3 && drops[0].p.steps.length === 4 && drops[0].p.trail.length && found2.length === 2, 'TV tally: the third loss is a problem, once: ' + JSON.stringify(drops.map(e => e.p.times)) + ' of ' + found2.length + ' connections');
     await page.waitForTimeout(700);
     ok(c.tally.got.at(-1).v.tv === true, 'TV tally: the visit says it was on a TV');
     // Play here on the phone, then nobody presses anything

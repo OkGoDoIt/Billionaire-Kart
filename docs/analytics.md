@@ -109,7 +109,11 @@ An app with the `deviceInfo` capability also says what no page can see. The game
 
 ### Deleting a visitor
 
-"Delete my online data" in Options (`src/core/erase.js`, `POST /api/player/delete`) removes every visit, event, and room stay of that device, and of any other device that carried the same player's cookie. The player's id also comes out of the `with` list in other people's `race_start` events. The device then forgets its visitor id, records nothing more that visit, and is a new visitor the next time. Nightly database dumps keep a copy for 14 days, and the host's weekly snapshots for about four weeks.
+"Delete my online data" in Options (`src/core/erase.js`, `POST /api/player/delete`) removes every visit, event, and room stay of that device, and of any other device that carried the same player's cookie. The player's id also comes out of the `with` list in other people's `race_start` events. The device then forgets its visitor id, records nothing more that visit, and is a new visitor the next time. This button can only prove one device and one player, so it leaves the person's other devices alone.
+
+**Delete data** in the admin (on somebody's page, or on **Players**) is for someone who writes in. It deletes the whole person (see **Who is one person**): every device with its visits and events, every online player with what hangs on it, the name you gave them, and your answers about them. It works for somebody who never went online, too. It asks first, with the number of devices, online names, and visits. A player that somebody else has used since is theirs, and stays. So does a race that others were in, without saying who this was.
+
+Nightly database dumps keep a copy for 14 days, and the host's weekly snapshots for about four weeks.
 
 ## Events
 
@@ -273,7 +277,7 @@ A visit that may still be going on (heard of in the last five minutes) is left o
 
 `/admin/analytics/person?id=<visitor>` (or `?player=<player id>`) is everything one person has done: how they first came and who brought them, the days they played, every race in order with how they are getting on, what they play on, whom they brought, and each visit told in words (`Analytics/Story.cs`). A **person** is every browser and app known to be the same one's; see **Who is one person**.
 
-There is no public profile page in the game. What a player has in public is their name and valuation (on the Rich List) and the results they shared, and those are what the page shows and links to. Deleting a player's data (`/admin/players`, or the player in Options) removes everything on this page.
+There is no public profile page in the game. What a player has in public is their name and valuation (on the Rich List) and the results they shared, and those are what the page shows and links to. **Delete data**, here or in `/admin/players`, removes everything on this page. A ban is the person's as well: it covers every online player of theirs, and one they make later, as soon as it is known to be theirs and a page of the admin that works that out has been opened (Analytics or Players). A player that two people have used, by your word, hands a ban on to neither of them.
 
 ### Who is one person
 
@@ -286,19 +290,25 @@ A **visitor** is one browser or one app. Figures about people count `person_id` 
 | The same iCloud account | `context.hw.account`, a random id of our own that the Apple apps may keep in the player's iCloud and send: the same on one person's iPhone, iPad, and Mac. It is never a Game Center id, hashed or not: App Review Guideline 4.5.3 forbids relating people by those. |
 | The admin says so | Ticked in the People list, or on a person's page. Kept in `person_links`. |
 
-Everything else is a suggestion (`Analytics/Likeness.cs`), shown in the People section and on the person's page with its reasons, and joins nothing until the admin says so. It needs a device that looks the same (screen, system, model, chip), and then counts the same provider or city, one ending where the other begins, and the same link opened. Two people who were in a room together, or played at the same moment, or are in different time zones, are never suggested. Two different devices in one home are not either: they are as likely two people as one.
+Everything else is a suggestion (`Analytics/Likeness.cs`), shown in the People section and on the person's page with its reasons, and joins nothing until the admin says so. It needs a device that looks the same (screen, system, model, chip), and then counts the same provider or city, one ending where the other begins, and the same link opened. Two people who were in a room together, or played at the same moment, are never suggested. Neither are two that were in two places, or on the clocks of two time zones, within less time than the journey takes. Nor are two different devices in one home: they are as likely two people as one.
 
-The admin's word outranks the rest, both ways. **Not the same** is remembered, and nothing joins those two again by itself; **Not them** takes one browser or app out of a person, and the others stay together. Deleting a player's data deletes these answers too.
+People travel. Another time zone or city rules a match out only when the two devices have nothing else in common: once they have shared a provider in one city, a carrier, or a link, it only counts against them. Half a country shares a carrier, so that alone is never enough across time zones.
+
+The admin's word outranks the rest, both ways. **Not the same** is remembered, and nothing joins those two again by itself; **Not them** takes one browser or app out of a person, and the others stay together and keep the name. Deleting a person's data deletes these answers too.
 
 A phone carrier's addresses can be placed cities away (a phone in one state can show as a town in the next), so on mobile data a different city says nothing against two being one person, the same carrier says a little for it, and a person is shown where their other connections are. Nor does a shared carrier make a word-of-mouth guess.
 
 What cannot be known: a browser and an app on one iPhone share nothing until the player goes online as the same player in both or the admin combines them, and neither do two browsers on one computer. When the games are in the stores, Google Play can pass a code from the website to the app (its install referrer); Apple has nothing like it.
 
-New queries about people count `v.person_id`, never `visitor_id`. Every Analytics tab and CSV download refreshes the links. Automatic matches keep test installations separate from real ones. A visitor that turns out to be a simulator or a test browser is left out from its first visit on.
+New queries about people count `v.person_id`, never `visitor_id`. Every Analytics tab, CSV download, and the Players page refreshes the links. Automatic matches keep test installations that a rule recognized separate from real people. A visitor that turns out to be a simulator or a test browser is left out from its first visit on.
 
 ### Testing is left out
 
-`automated` marks visits that are our own testing. They are stored for review and excluded from reports and CSV downloads. `Analytics/Testing.cs` decides: a driven or headless browser, a crawler or page fetcher that names itself, a simulator, a development build of an app, the browser pane in the Claude desktop app, an app on GitHub's machines, and the Internet Archive renderer with SwiftShader and an unknown time zone. Once one visit of a browser or app is marked, all of its visits are, earlier and later. The admin can mark anyone else (**Leave out as testing**, on their page), and take it back. The foot of the People section lists what was left out, so that nobody real is among it. The dashboard's newest players and the Players page leave out players that only tests made.
+`automated` marks visits that are our own testing. They are stored for review and excluded from reports and CSV downloads. `Analytics/Testing.cs` decides: a driven or headless browser, a crawler or page fetcher that names itself, a simulator, a development build of an app, the browser pane in the Claude desktop app, an app on GitHub's machines, and the Internet Archive renderer with SwiftShader and an unknown time zone. Once one visit of a browser or app is marked, all of its visits are, earlier and later. The admin can mark anyone else (**Leave out as testing**, on their page), and take it back (**Count them**).
+
+That word is about the person, and outranks the rules. It is kept in `person_links`, with a fixed id (`Testing.Word`) in place of a second visitor. A new browser, app, or online player that turns out to be theirs is left out as well. Somebody who is counted stays counted, whatever a rule guesses from their network or browser. Only a visit that says itself that nobody was playing (a driven browser, a simulator, or a development build) stays out even then, and takes no other visit with it. What someone who is left out does online still shows in Players, Races, Shares, the dashboard, and the Rich List.
+
+The foot of the People section lists what was left out, so that nobody real is among it. The dashboard's newest players and the Players page leave out players that only tests made.
 
 A real browser that an agent drives on somebody's computer says nothing about it, and neither does a finished app run by hand on a test machine: mark those on their page.
 
@@ -309,7 +319,7 @@ Every link the game hands out carries a short code, `?i=` and ten letters and di
 - **One for each sending**: a tap on Share or on a room's Share link makes a new code, and `share` and `invite` say which. So each message somebody sent can be followed to everyone who opened it.
 - **One for each device**: from the first press on, the address bar (and the address a phone's own Share menu takes) carries the device's standing code, so a copied address can be traced too. It is not the visitor id, which is never shown to anyone, because that id is the proof for deleting someone's data.
 
-`Analytics/Network.cs` builds a fresh graph for the selected range and filters. Individual history pages cache the full graph for up to a minute. Somebody was **brought** by the owner of the code in the link they came by on their first day; failing that, by whoever shared the result, whoever ran the room they joined, or whoever's screen their phone was a controller for. **Word of mouth, probably** is a guess and is marked as one everywhere: someone who came with no link, from the same city and provider as one of at most three others who play there, within two days of that person's visit.
+`Analytics/Network.cs` builds a fresh graph for the selected range and filters. Individual history pages cache the full graph for up to a minute. Somebody was **brought** by the owner of the code in the link they came by on their first day; failing that, by whoever shared the result, whoever ran the room they joined, or whoever's screen their phone was a controller for. **Word of mouth, probably** is a guess and is marked as one everywhere: someone who came with no link, and first played from a city and provider where one of at most three others had played in the two days before. Where that friend is now, or has played since, makes no difference.
 
 **Closeness** goes from 0 to 100 and adds up days together, races, time in friends' rooms, playing on one screen, and links opened (`Tie.Parts` has what each counts for); it fades by half for every 90 days without anything new. People who only met in a public room have no tie, as the game put them there. **Friend groups** are found by the Louvain method, so two groups with one friend in common stay two. **Pull** orders the people who spread the game most.
 
@@ -317,7 +327,7 @@ Every link the game hands out carries a short code, `?i=` and ten letters and di
 
 ### Names
 
-The admin can give anyone a name of its own (**Name this person**, on their page), for friends it wants to recognize. It shows with a star on every admin page in place of the player name, and the People section lists named people seen in the selected range. It is kept in `known_people`, and nothing the game or the website reads has it. It belongs to the person, so it follows them to another browser with the same player, and it goes when their data is deleted.
+The admin can give anyone a name of its own (**Name this person**, on their page), for friends it wants to recognize. It shows with a star on every admin page in place of the player name, and the People section lists named people seen in the selected range. It is kept in `known_people`, and nothing the game or the website reads has it. It belongs to the person, so it follows them to another browser with the same player, stays with them when you take a device out (**Not them**), and goes when their data is deleted.
 
 A name someone types in a friends' room is kept with that stay (`room_stays.name`, the last one when they change it). The one they use most stands in for their player name across the admin, in quotes, and their page lists them all with how often and when. The order is: the admin's own name, the typed one, the player name. Only the admin's pages read these; they go when the player's data is deleted.
 

@@ -1,5 +1,9 @@
 // Use only signals the browser already supplies. The result selects a guide,
 // never a particular installer, processor, OS version, or store.
+/** An iPad says it is a Mac, and touch gave it away until Macs had touchscreens too (November 2026). A browser on a real Mac
+    names macOS when asked; no browser on an iPad has anything to ask. Safari on a Mac reports no touch. */
+export const padAsMac = ({ userAgentData, maxTouchPoints = 0, platform = '' } = navigator) => platform === 'MacIntel' && maxTouchPoints > 1 && !/^macOS$/i.test(userAgentData?.platform || '');
+
 export function device({ userAgent: ua = '', userAgentData, maxTouchPoints = 0, platform = '' } = navigator) {
   const hint = userAgentData?.platform || '';
   // These can advertise the underlying OS (even Android AND iPhone on a Windows Phone).
@@ -9,7 +13,7 @@ export function device({ userAgent: ua = '', userAgentData, maxTouchPoints = 0, 
   if (/iPhone|iPad|iPod/i.test(ua) || /^i(Pad)?OS$/i.test(hint)) return 'ios';
   // Desktop-mode Android tablets can present a Linux UA. iPadOS Safari can look like macOS.
   if (/Android/i.test(ua) || /^Android$/i.test(hint)) return 'android';
-  if (/Macintosh/i.test(ua) && (maxTouchPoints > 1 || /Mobile\//i.test(ua))) return 'ios';
+  if (/Macintosh/i.test(ua) && !/^macOS$/i.test(hint) && (maxTouchPoints > 1 || /Mobile\//i.test(ua))) return 'ios';
   if (/^macOS$/i.test(hint)) return 'mac';
   if (/^Windows$/i.test(hint)) return 'windows';
   if (/^Linux$/i.test(hint)) return 'linux';

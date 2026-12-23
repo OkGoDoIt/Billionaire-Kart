@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BillionaireKart.Server.Data.Migrations
 {
     [DbContext(typeof(KartDb))]
-    [Migration("20261223061916_FinishAtTheLine")]
-    partial class FinishAtTheLine
+    [Migration("20261223071243_RealPlayers")]
+    partial class RealPlayers
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -164,6 +164,11 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.Property<double?>("Latitude")
                         .HasColumnType("double precision")
                         .HasColumnName("latitude");
+
+                    b.Property<string>("LeftOut")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("left_out");
 
                     b.Property<double?>("Longitude")
                         .HasColumnType("double precision")

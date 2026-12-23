@@ -42,8 +42,27 @@ public sealed partial class AnalyticsModel
     public Dictionary<string, string> Here => Request.Query.Where(q => q.Key != "handler" && q.Value.Count > 0).ToDictionary(q => q.Key, q => q.Key is "step" or "path" ? string.Join(',', q.Value.ToArray()) : q.Value[0] ?? "");
 
     public sealed record LeftOut(Guid Visitor, string What, string? City, DateTimeOffset Last);
-    /// <summary>What was taken for testing and is not plainly a driven browser: here to check that nobody real is among it.</summary>
-    public List<LeftOut> Tests { get; private set; } = [];
+    /// <summary>Everybody left out for one reason, with the latest of them: here to see what they are, and that nobody real is among them.</summary>
+    public sealed record LeftGroup(string Name, string Known, int People, int Visits, int Raced, IReadOnlyList<LeftOut> Latest);
+    public List<LeftGroup> Tests { get; private set; } = [];
+    sealed record LeftRow(string Why, int People, int Visits, int Raced, Guid Visitor, string? Model, string? Device, string? Browser, string? City, DateTimeOffset Last);
+    async Task<List<LeftGroup>> LoadLeftOut() => (await db.Database.SqlQuery<LeftRow>($"""
+        WITH p AS (
+          SELECT person_id, count(*) AS visits, (array_agg(id ORDER BY last_seen_at DESC))[1] AS latest,
+                 CASE WHEN EXISTS (SELECT 1 FROM person_links l WHERE l.a = ANY(array_agg(v.visitor_id)) AND l.b = {Testing.Word} AND l.same) THEN {Testing.You} ELSE coalesce(max(left_out), '') END AS why,
+                 bool_or(EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_start')) AS raced
+          FROM analytics_visits v WHERE automated AND started_at >= {Slice.From} AND started_at < {Slice.To} GROUP BY person_id),
+        r AS (SELECT p.*, v.visitor_id, v.model, v.device, v.browser, v.city, v.last_seen_at, row_number() OVER (PARTITION BY why ORDER BY v.last_seen_at DESC) AS n,
+                     count(*) OVER w AS people, sum(p.visits) OVER w AS all_visits, count(*) FILTER (WHERE p.raced) OVER w AS all_raced
+              FROM p JOIN analytics_visits v ON v.id = p.latest WINDOW w AS (PARTITION BY why))
+        SELECT why AS "Why", people::int AS "People", all_visits::int AS "Visits", all_raced::int AS "Raced", visitor_id AS "Visitor", model AS "Model", device AS "Device", browser AS "Browser", city AS "City", last_seen_at AS "Last"
+        FROM r WHERE n <= 20 ORDER BY people DESC, why, n
+        """).ToListAsync()).GroupBy(r => r.Why).Select(g =>
+        {
+            var (name, known) = Testing.Reasons.GetValueOrDefault(g.Key, Testing.Reasons[""]);
+            var first = g.First();
+            return new LeftGroup(name, known, first.People, first.Visits, first.Raced, g.Select(r => new LeftOut(r.Visitor, $"{r.Model ?? Dimension.ByKey["device"].NameOf(r.Device ?? "")}, {Dimension.ByKey["browser"].NameOf(r.Browser ?? "")}", r.City, r.Last)).ToList());
+        }).ToList();
 
     /// <summary>Named people seen in this slice.</summary>
     public List<Node> Known { get; private set; } = [];
@@ -66,8 +85,7 @@ public sealed partial class AnalyticsModel
         Book = await NameBook.Load(db);
         if (Stopped == null && PageNumber == 1) Alike = await Likeness.Best(db, Net, 6);
         if (Stopped == null && PageNumber == 1 && Filters.Count == 0)
-            Tests = (await db.AnalyticsVisits.FromSqlInterpolated($"SELECT DISTINCT ON (person_id) * FROM analytics_visits WHERE automated AND started_at >= {Slice.From} AND started_at < {Slice.To} AND context->>'webdriver' IS NULL AND user_agent !~* 'headless|bot|crawl|spider|playwright' ORDER BY person_id, last_seen_at DESC").AsNoTracking().ToListAsync())
-                .OrderByDescending(v => v.LastSeenAt).Take(40).Select(v => new LeftOut(v.VisitorId, $"{v.Model ?? Dimension.ByKey["device"].NameOf(v.Device ?? "")}, {(v.UserAgent?.Contains("Claude/") == true ? "the browser in Claude" : Dimension.ByKey["browser"].NameOf(v.Browser ?? ""))}", v.City, v.LastSeenAt)).ToList();
+            Tests = await LoadLeftOut();
         Known = Net.People.Where(p => p.Shown.Mine).OrderByDescending(p => p.Last).ToList();
     }
 

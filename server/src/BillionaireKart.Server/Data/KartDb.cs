@@ -106,6 +106,8 @@ public sealed class AnalyticsVisit
     public int Events { get; set; }
     /// <summary>A test browser or a crawler; left out of the admin's figures.</summary>
     public bool Automated { get; set; }
+    /// <summary>Why, when a rule says so (Analytics/Testing.cs).</summary>
+    public string? LeftOut { get; set; }
     /// <summary>The installed (Home Screen) game.</summary>
     public bool Standalone { get; set; }
     public string? Build { get; set; }
@@ -301,6 +303,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.Property(x => x.Source).HasMaxLength(80);
             e.Property(x => x.Channel).HasMaxLength(16);
             e.Property(x => x.Provider).HasMaxLength(80);
+            e.Property(x => x.LeftOut).HasMaxLength(16);
             e.Property(x => x.Model).HasMaxLength(100);
             e.Property(x => x.System).HasMaxLength(100);
             e.Property(x => x.Connection).HasMaxLength(12);

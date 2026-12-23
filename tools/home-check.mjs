@@ -674,7 +674,7 @@ try {
   const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15';
   const android = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36';
   for (const [ua, touches, hint, want] of [
-    [mac, 0, '', 'mac'], [mac, 5, '', 'ios'], [IPHONE, 5, '', 'ios'], [android, 5, '', 'android'],
+    [mac, 0, '', 'mac'], [mac, 5, '', 'ios'], [mac.replace('Version/18.1', 'Chrome/158.0.0.0'), 16, 'macOS', 'mac'], [IPHONE, 5, '', 'ios'], [android, 5, '', 'android'],
     ['Linux x86_64', 5, 'Android', 'android'], ['X11; CrOS x86_64', 0, '', 'other'],
     ['X11; Linux x86_64', 0, 'Chrome OS', 'other'], ['Windows Phone; Android', 1, '', 'other'],
     ['Android TV; Linux', 0, 'Android', 'tv'], ['Linux; Steam Deck', 10, 'Linux', 'steam'],

@@ -235,11 +235,13 @@ public sealed class SamePersonTests(TestApp app)
             (true, Tab(Rented, 0), Linux, "Leaseweb USA, Inc."), (false, Tab(Rented, 87), Linux, "Leaseweb USA, Inc."),
             (false, Tab(Rented, 0), Linux, "Amazon.com, Inc."), (false, Tab("ANGLE (NVIDIA, NVIDIA Tesla T4 Direct3D11)", 0), Windows, "Leaseweb USA, Inc."),
             (false, Tab("ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060/PCI/SSE2, OpenGL 4.5.0)", 0), Linux, "Leaseweb USA, Inc."), (false, Tab("ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060/PCI/SSE2, OpenGL 4.5.0)", 0), Linux, null),
-            // what only says it is an iPhone, or a tablet
-            (true, """{"cores":8}""", iPhone, null), (true, """{"cores":4,"mem":32}""", iPhone, "Facebook, Inc."),
-            (true, """{"platform":"ios","cores":18}""", Chrome, null), (false, """{"platform":"desktop","cores":18,"mem":32}""", Chrome, null), (false, """{"platform":"ios","cores":4}""", Chrome.Replace("Chrome/", "CriOS/"), null),
-            // Facebook's look at a link, and somebody who works there
-            (true, """{"ua":{"platform":"Linux"}}""", Windows, "Facebook, Inc."), (false, """{"ua":{"platform":"Windows"}}""", Windows, "Facebook, Inc."), (false, """{"ua":{"platform":"Linux"}}""", Linux, "Facebook, Inc."),
+            // Safari in a simulator, and iPhones: as they are, one with 8 cores some day, and in Brave, which makes the number up
+            (true, """{"cores":8,"prefs":{"p3":true}}""", iPhone, null), (false, """{"cores":4,"prefs":{"p3":true}}""", iPhone, null), (false, """{"cores":8,"prefs":{"p3":true,"hdr":true}}""", iPhone, null),
+            (false, """{"cores":8,"prefs":{"p3":true}}""", iPhone + " Brave/1", null), (false, """{"cores":18,"mem":32,"prefs":{}}""", iPhone, null),   // and somebody trying out Chrome's phone view
+            // a MacBook with a touchscreen, which older games took for an iPad, and Chrome on an iPad
+            (false, """{"platform":"ios","cores":18,"mem":32,"ua":{"platform":"macOS"}}""", Chrome, null), (false, """{"platform":"ios","cores":4}""", Chrome.Replace("Chrome/", "CriOS/"), null),
+            // Facebook's looks at a link, and people who work there
+            (true, """{"cores":4,"mem":32}""", iPhone, "Facebook, Inc."), (true, """{"ua":{"platform":"Linux"}}""", Windows, "Facebook, Inc."), (false, """{"ua":{"platform":"Windows"}}""", Windows, "Facebook, Inc."), (false, """{"ua":{"platform":"Linux"}}""", Linux, "Facebook, Inc."),
             (false, """{"app":"linux","app_store":"snap","gpu":"ANGLE (Mesa, llvmpipe (LLVM 20.1.2 128 bits))"}""", Linux, null),   // a computer without a graphics driver
         })
         {
@@ -256,16 +258,19 @@ public sealed class SamePersonTests(TestApp app)
         await Mark(real, true); await Visit(real, 10, desk(), agent: Chrome);   // and whatever it does from now on
         Assert.True(await Left(real)); Assert.Null((await Net()).Of(real));
         Assert.Contains("Left out as testing", await admin.GetStringAsync($"/admin/analytics/person?id={real}"));
-        Assert.Contains("the browser in Claude", await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
+        Assert.Contains("The browser in Claude", await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
         await Mark(real, false);
         Assert.False(await Left(real)); Assert.NotNull((await Net()).Of(real));
 
         // A wrong guess can be seen and undone: it has a page, and once counted it stays counted, whatever the rule says of its next visit.
         var guessed = Guid.NewGuid();
-        await Visit(guessed, 50, new { cores = 8 });
+        await Visit(guessed, 50, new { cores = 8, prefs = new { p3 = true } });
         Assert.True(await Left(guessed)); Assert.Null((await Net()).Of(guessed));
-        Assert.Contains($"person?id={guessed}", await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
-        await Mark(guessed, false); await Visit(guessed, 10, new { cores = 8 });
+        var left = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
+        Assert.Contains($"person?id={guessed}", left);
+        foreach (string group in new[] { "Not players:", "Simulators", "Automated browsers", "Development builds" }) Assert.Contains(group, left);   // each with its reason
+        Assert.Equal(["simulator"], await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == guessed).Select(v => v.LeftOut!).ToListAsync()));
+        await Mark(guessed, false); await Visit(guessed, 10, new { cores = 8, prefs = new { p3 = true } });
         Assert.False(await Left(guessed)); Assert.NotNull((await Net()).Of(guessed));
     }
 

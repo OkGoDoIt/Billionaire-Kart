@@ -5,20 +5,19 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const path = require('node:path');
 
-async function signatures(app, setup, helper) {
+async function signatures(app, setup) {
   if (process.platform !== 'win32') throw new Error('Windows is required to verify Authenticode');
   const powershell = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const check = `
     $ErrorActionPreference = 'Stop'
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $files = @($env:BK_VERIFY_APP, $env:BK_VERIFY_SETUP)
-    if ($env:BK_VERIFY_HELPER) { $files += $env:BK_VERIFY_HELPER }
-    $results = foreach ($file in $files) {
+    $results = foreach ($file in @($env:BK_VERIFY_APP, $env:BK_VERIFY_SETUP)) {
       $sig = Get-AuthenticodeSignature -LiteralPath $file
       $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($file)
       [PSCustomObject]@{
         version = (@($v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart) -join '.')
         name = $v.OriginalFilename
+        unsigned = ($sig.Status -eq 'NotSigned')
         valid = ($sig.Status -eq 'Valid' -and $sig.SignatureType -eq 'Authenticode')
         timestamped = ($null -ne $sig.TimeStamperCertificate)
         publisher = $sig.SignerCertificate.Subject
@@ -27,22 +26,24 @@ async function signatures(app, setup, helper) {
     ConvertTo-Json -InputObject $results -Compress
   `;
   const { stdout } = await promisify(execFile)(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', check], {
-    windowsHide: true, timeout: 60000, env: { ...process.env, BK_VERIFY_APP: app, BK_VERIFY_SETUP: setup, BK_VERIFY_HELPER: helper || '' },
+    windowsHide: true, timeout: 300000,   // starting it can take a minute on a PC that is busy drawing
+    env: { ...process.env, BK_VERIFY_APP: app, BK_VERIFY_SETUP: setup },
   });
   return JSON.parse(stdout);
 }
 
+/* May this installer replace this app? A signed app takes only a signed, timestamped installer from its own publisher. An
+   unsigned one has no publisher to go by: there the size and the sha256 of the build that GitHub Actions tested have decided
+   already (win-update.js), so an unsigned installer will do, and so will the first signed one. A broken signature never does. */
 async function verifyUpdate(app, setup, expected, read = signatures) {
-  const [installed, update, helper] = await read(app, setup, expected.helper);
-  for (const sig of expected.helper ? [installed, update, helper] : [installed, update]) {
-    if (sig?.valid !== true || sig.timestamped !== true || !sig.publisher)
-      throw new Error('Expected valid, timestamped Windows signatures on every checked binary');
-    if (sig.publisher !== installed.publisher) throw new Error('The publisher differs from the installed app');
-  }
-  // Check the signed resource, even when the bytes were downloaded under a different filename.
+  const [installed, update] = await read(app, setup), whole = sig => sig?.valid === true && sig.timestamped === true && !!sig.publisher;
+  const signed = whole(installed);
+  if (!signed && installed?.unsigned !== true) throw new Error('The installed app has a broken signature');
+  if (!whole(update) && (signed || update?.unsigned !== true)) throw new Error('Expected an installer with a valid, timestamped Windows signature');
+  if (signed && update.publisher !== installed.publisher) throw new Error('The publisher differs from the installed app');
+  // Check the file's own resource, even when the bytes were downloaded under a different filename.
   if (update.version !== expected.version || update.name !== expected.name)
-    throw new Error('Signed installer does not match the release version or architecture');
-  return { publisher: installed.publisher, app: installed, setup: update };
+    throw new Error('The installer does not match the release version or architecture');
 }
 
 module.exports = { verifyUpdate };

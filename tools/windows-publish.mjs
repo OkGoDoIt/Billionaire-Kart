@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Publish only the three production EXEs checked on both Windows runners.
-// This only changes the versioned release and the guide's data branch.
+// This only changes the versioned release and the data branch. The guide on the website reads it, and so does every
+// installed copy, which updates itself from it (apps/desktop/win-update.js): keep the names of its fields.
+//   node tools/windows-publish.mjs --due <commit>                  are new installers due? Writes build=yes for the workflow
+//   node tools/windows-publish.mjs <installers> <commit> <run id>
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { appendFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -17,9 +20,27 @@ const gh = (args, input) => execFileSync('gh', args, {encoding:'utf8', input, st
 const api = (path, data, method = 'POST') => JSON.parse(gh(['api', 'repos/' + repository + '/' + path,
   ...(data ? ['--method', method, '--input', '-'] : [])], data ? JSON.stringify(data) : undefined));
 
-export function manifest(files) {
+// What the Windows app around the game is made of. The game inside brings itself up to date.
+const app = ['apps/desktop', 'tools/i18n/native.mjs', 'i18n/locales/*/native.json', '.github/workflows/windows-*',
+  ...['README.md', 'test', 'linux*', 'snap.js', 'mac*', 'steam*'].map(name => ':!apps/desktop/' + name)];
+
+// The build number of the last change to that. An installed copy from before it updates itself, a later one has no need to.
+export function shellBuild(sha, run = git) {
+  return Number(run('rev-list', '--count', run('log', '-1', '--first-parent', '--format=%H', sha, '--', ...app)));
+}
+
+// Why new installers are due, or ''. This goes by what is really on offer, never by the last deploy: a build that failed
+// is due again at every deploy, and the run is red each time, until one passes. After thirty days a new player
+// would have too much of the game to catch up with.
+export function due(offered, shell, days) {
+  if (shell > offered) return 'The app changed in build ' + shell + ', and build ' + offered + ' is on offer.';
+  return days >= 30 ? 'Build ' + offered + ' is ' + Math.floor(days) + ' days old.' : '';
+}
+
+export function manifest(files, shell) {
   const {build, commit, version, signature} = files[0];
-  const record = {build, commit, version, signature,
+  assert(Number.isSafeInteger(shell) && shell > 0 && shell <= build, 'Invalid build of the last app change');
+  const record = {build, shell, commit, version, signature,
     files: Object.fromEntries(files.map(f=>[f.arch, {size:f.size, sha256:f.sha256}]))};
   const assets = releaseAssets(record);
   for (const asset of assets) {
@@ -134,8 +155,8 @@ export function verifyRelease(release, files, partialDraft = false) {
   }
 }
 
-export async function publishSet(files, operations) {
-  const record = manifest(files);
+export async function publishSet(files, shell, operations) {
+  const record = manifest(files, shell);
   const last = operations.current();
   if (last.build>=record.build) {
     if (last.build===record.build) assert.equal(last.commit,record.commit);
@@ -153,7 +174,15 @@ export async function publishSet(files, operations) {
   return 'Verified all three public downloads and advanced to build ' + record.build;
 }
 
-if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href && process.argv[2]==='--due') {
+  assert.equal(git('rev-parse','--is-shallow-repository'),'false');
+  const offered = current(), shell = shellBuild(process.argv[3]);
+  const days = offered.commit ? (Date.now()/1000 - git('log','-1','--format=%ct',offered.commit)) / 86400 : 0;
+  const why = due(offered.build, shell, days);
+  if (why && process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, 'build=yes\n');
+  console.log(why ? why + ' Building new installers.'
+    : 'No new installers: build ' + offered.build + ' has the last change to the app (' + shell + '), and the game updates itself.');
+} else if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const [dir, sha, run] = process.argv.slice(2);
   assert.match(sha,/^[a-f0-9]{40}$/);
   assert.match(run,/^\d+$/);
@@ -164,5 +193,5 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   assert.equal(files[0].commit,sha);
   assert.equal(files[0].build,Number(git('rev-list','--count',sha)));
   assert.equal(files[0].version,version);
-  console.log(await publishSet(files,releaseCommands(dir,files,run)));
+  console.log(await publishSet(files,shellBuild(sha),releaseCommands(dir,files,run)));
 }

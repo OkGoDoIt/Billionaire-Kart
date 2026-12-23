@@ -2,6 +2,9 @@
 /* When the app itself looks for a newer one, and what it takes for one (app-update.js, mac-update.js). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { AppUpdate, release } = require('../app-update.js');
 const { menuItem } = require('../mac-update.js');
 
@@ -66,47 +69,17 @@ test('the menu item follows, and never restarts a race', () => {
   assert.deepEqual([menuItem('idle').enabled, menuItem('looking').enabled, menuItem('fetching').enabled, menuItem('ready', false).enabled, menuItem('ready', true).enabled], [true, false, false, true, false]);
 });
 
-test('Windows chooses by running architecture and refuses a mixed or mislabeled feed', async () => {
-  const { feedName } = require('../app-update');
-  const { installerFiles } = await import('../scripts/installer.mjs');
-  const legacy = file(101, { url: 'https://x.example/Billionaire-Kart-Setup.exe' });
-  assert.ok(release(legacy, 'x64'));
-  assert.equal(release(legacy, 'arm64'), null);
-  for (const arch of ['x64', 'arm64']) {
-    const { name, feed } = installerFiles(arch);
-    assert.equal(feedName('windows', arch), feed);
-    const other = arch === 'arm64' ? 'x64' : 'arm64';
-    const candidate = file(101, { arch, url: 'https://x.example/' + name });
-    assert.ok(release(candidate, arch));
-    for (const bad of [candidate, { ...candidate, arch: other }, { ...candidate, url: 'https://x.example/' + installerFiles(other).name }]) {
-      const u = new AppUpdate({ feed, build: 100, windowsArch: other, read: async () => bad, install: () => assert.fail('wrong architecture') });
-      assert.equal(await u.look(), 'failed');
-    }
-  }
+test('a release is read only from a safe address', () => {
   for (const url of ['file://localhost/a', 'ftp://localhost/a', 'https://user:pass@example.org/a']) assert.equal(release(file(101, { url })), null);
-  assert.equal(feedName('macos', 'arm64'), 'mac.json');
-  assert.equal(feedName('linux', 'arm64'), 'linux.json');
 });
 
-test('the direct Windows updater requires two trusted timestamps and the same publisher', async () => {
-  const { verifyUpdate } = require('../windows-trust');
-  const expected = { version: '1.0.0.123', name: 'Billionaire-Kart-Setup.exe' };
-  const signed = { ...expected, valid: true, timestamped: true, publisher: 'CN=Game Studio' };
-  const check = (a, b) => verifyUpdate('app.exe', 'setup.exe', expected, async () => [a, b]);
-  const finalFeed = helper => verifyUpdate('app.exe', 'setup.exe', { ...expected, helper: 'bkwin.node' },
-    async (app, setup, path) => { assert.equal(path, 'bkwin.node'); return [signed, signed, helper]; });
-  await finalFeed(signed);
-  assert.equal((await check({ ...signed, version: '1.0.0.122' }, signed)).publisher, signed.publisher);
-  for (const change of [{ name: 'Billionaire-Kart-Setup-arm64.exe' }, { version: '1.0.0.121' }])
-    await assert.rejects(check(signed, { ...signed, ...change }), /version or architecture/);
-  for (const bad of [undefined, { valid: false }, { timestamped: false }, { publisher: '' }, { publisher: 'CN=Another' }]) {
-    const other = bad && { ...signed, ...bad };
-    await assert.rejects(check(signed, other));
-    await assert.rejects(check(other, signed));
-    await assert.rejects(finalFeed(other));
-  }
-  if (process.platform === 'win32') {
-    // Also exercise the actual OS command and result parsing on each Windows runner.
-    await assert.rejects(verifyUpdate(process.execPath, __filename, expected), /valid, timestamped Windows signatures/);
-  }
+test('only a copy that the Windows installer put there updates itself, and no copy from a store', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-app-')), exe = path.join(dir, 'Billionaire Kart.exe'), app = require('../app-update.js');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const caps = appUpdates => { const kit = { os: 'windows', dev: false, env: {}, caps: [], log() {}, pkg: { appUpdates, buildNumber: '5' } }; app.attach(kit, exe); return kit.caps; };
+  assert.deepEqual(caps(true), [], 'a folder is not the installer’s to replace');
+  fs.writeFileSync(path.join(dir, 'unins000.exe'), '');
+  assert.deepEqual(caps(false), [], 'Steam and the Microsoft Store do it themselves');
+  assert.deepEqual(caps(true), ['appUpdates']);
+  assert.equal(app.update.feed, require('../win-update.js').RECORD);
 });

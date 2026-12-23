@@ -229,4 +229,28 @@ public sealed class SamePersonTests(TestApp app)
         await Mark(real, false);
         Assert.False(await Left(real)); Assert.NotNull((await Net()).Of(real));
     }
+
+    [Fact]
+    public async Task A_traveler_is_suggested_and_two_strangers_are_not()
+    {
+        await app.UseSettings();
+        // One iPhone: Safari at home, and the Home Screen copy at home and then abroad. Somebody with the same phone, who only ever played abroad.
+        Guid safari = Guid.NewGuid(), copy = Guid.NewGuid(), abroad = Guid.NewGuid(), atOnce = Guid.NewGuid(), carrier1 = Guid.NewGuid(), carrier2 = Guid.NewGuid();
+        await Visit(safari, 60 * 80); await Visit(copy, 60 * 72, new { standalone = true }); await Visit(copy, 60 * 24, new { standalone = true, tz = "Europe/Lisbon" });
+        await Visit(abroad, 60 * 20, new { tz = "Europe/Lisbon" });
+        await Visit(atOnce, 60 * 78); await Visit(atOnce, 60 * 80 - 30, new { tz = "Europe/Lisbon" });   // half an hour after the first, and half a world away
+        await Visit(carrier1, 60 * 60, new { screen = new[] { 440, 956 } }); await Visit(carrier2, 60 * 30, new { screen = new[] { 440, 956 }, tz = "Australia/Perth" });
+        async Task Place(Guid who, string? zone, string city, string provider, string connection, double lat, double lon) => await Do(db => db.AnalyticsVisits.Where(v => v.VisitorId == who && (zone == null || EF.Functions.JsonContains(v.Context, $$"""{"tz":"{{zone}}"}""")))
+            .ExecuteUpdateAsync(u => u.SetProperty(v => v.City, city).SetProperty(v => v.Provider, provider).SetProperty(v => v.Connection, connection).SetProperty(v => v.Latitude, lat).SetProperty(v => v.Longitude, lon)));
+        foreach (var who in new[] { safari, copy, atOnce }) await Place(who, "Australia/Sydney", "Traveler Bay", "Home Cable", "wifi", -33.9, 151.2);
+        await Place(copy, "Europe/Lisbon", "Hotel Hill", "Hotel Fiber", "wifi", 38.7, -9.1); await Place(abroad, null, "Other Hill", "Other Fiber", "wifi", 38.7, -9.1); await Place(atOnce, "Europe/Lisbon", "Hotel Hill", "Third Fiber", "wifi", 38.7, -9.1);
+        // the same model on one carrier, a continent apart: that is half the country
+        await Place(carrier1, null, "Bay Town", "Phone Company", "cellular", -33.9, 151.2); await Place(carrier2, null, "Desert Town", "Phone Company", "cellular", -31.9, 115.9);
+        var net = await Net(); var found = await Db(db => Likeness.Best(db, net, 200));
+        Likeness? Pair(Guid x, Guid y) => found.SingleOrDefault(l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([x, y]));
+        Assert.Contains("The same internet provider in Traveler Bay", Pair(safari, copy)!.Reasons);
+        Assert.Contains("Last seen in different time zones", Pair(safari, copy)!.Reasons);
+        foreach (var (x, y) in new[] { (safari, abroad), (safari, atOnce), (carrier1, carrier2) }) Assert.Null(Pair(x, y));
+        Assert.False(await Same(safari, copy));   // suggested is not joined
+    }
 }

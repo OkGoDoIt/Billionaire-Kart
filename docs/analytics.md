@@ -170,6 +170,8 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `quality_drop` | Automatic quality steps down | `from`, `to`, `track`, `attract` |
 | `error` | A script error or unhandled rejection (10 a visit at most) | `message`, `where`, `stack` |
 
+**The finish** is the end of the last lap (`Moment.AtTheLine`). `race_end` comes with the results, up to six seconds later, and whoever leaves in between has finished all the same: `analytics_races` and every figure count the race, with the place and time at the line. What only the results tell (frame rate, hits, items) is empty then. With several players on one screen the results decide. `closed` means only that no end arrived: the player left, the game crashed, or the race is still waiting in an open tab.
+
 **Touch steering.** Each driver’s result records the setting that actually steered the kart over the race and separately for each completed lap. Values are `classic`, `smooth`, `linear`, `fixed`, `instant`, and `grip` (No drift). Other sources use `tilt` or `other`. Changing sources or settings while driving gives `mixed` for that interval. No turn leaves the field empty. No thumb positions are sent to analytics.
 
 In Fun and balance, Touch steering counts races with a result, one local driver, and one observed touch setting. Quits and restarts count toward usage and the finish rate. Place excludes time trials. Performance figures use completed races. Filter by track and engine class to compare lap times. Last pick counts each person who drove at least two settings in that selection once, under the last one driven. This is a preference estimate. Paired phones count under the host’s identity.
@@ -307,7 +309,21 @@ New queries about people count `v.person_id`, never `visitor_id`. Every Analytic
 
 ### Testing is left out
 
-`automated` marks visits that are our own testing. They are stored for review and excluded from reports and CSV downloads. `Analytics/Testing.cs` decides: a driven or headless browser, a crawler or page fetcher that names itself, a simulator, a development build of an app, the browser pane in the Claude desktop app, an app on GitHub's machines, and the Internet Archive renderer with SwiftShader and an unknown time zone. Once one visit of a browser or app is marked, all of its visits are, earlier and later. The admin can mark anyone else (**Leave out as testing**, on their page), and take it back (**Count them**).
+`automated` marks visits by machines and our own testing. They are stored for review and excluded from reports and CSV downloads. `Analytics/Testing.cs` decides: a driven or headless browser, a crawler or page fetcher that names itself, a simulator, a development build of an app, the browser pane in the Claude desktop app, an app on GitHub's machines, the Internet Archive renderer with SwiftShader and an unknown time zone, and these, which say nothing of themselves:
+
+| Who | Known by |
+|---|---|
+| Apple's App Review | Our iPhone or iPad app on Apple's own network, on a cable (`hw.network` is `wired`), and not from TestFlight |
+| A service that opens the game in a rented browser each day | Linux on Leaseweb's network, with a slice of an NVIDIA L40S card (`gpu`), and a page as large as the screen |
+| An iPhone simulator, or another browser that says it is an iPhone | An iPhone with 8 or more `cores` (a real one says 4 at most), or with any `mem` (a real one says nothing) |
+| Chrome on a Mac dressed as a phone or tablet | Chrome's Mac name with `platform` `ios` |
+| Facebook's look at a posted link | On Facebook's network, Windows by name and Linux in `ua` |
+
+A rule needs something that a person's own device never says. A network, a VPN, Private Relay, or a rented computer is not enough: people play from all of these.
+
+A new rule needs a migration that marks the visits already stored (`RealPlayers` is one).
+
+Once one visit of a browser or app is marked, all of its visits are, earlier and later. The admin can mark anyone else (**Leave out as testing**, on their page), and take it back (**Count them**).
 
 That word is about the person, and outranks the rules. It is kept in `person_links`, with a fixed id (`Testing.Word`) in place of a second visitor. A new browser, app, or online player that turns out to be theirs is left out as well. Somebody who is counted stays counted, whatever a rule guesses from their network or browser. Only a visit that says itself that nobody was playing (a driven browser, a simulator, or a development build) stays out even then, and takes no other visit with it. What someone who is left out does online still shows in Players, Races, Shares, the dashboard, and the Rich List.
 

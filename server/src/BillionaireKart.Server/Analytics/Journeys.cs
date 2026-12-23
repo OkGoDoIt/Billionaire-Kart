@@ -11,6 +11,11 @@ public sealed record Moment(string Key, string Label, string Group, string Match
     /// <summary>Every funnel begins with arriving: opening the front page or the game.</summary>
     public const string Arrived = "arrived", Returned = "returned";
 
+    /// <summary>The end of a race's last lap: the finish, recorded at the line. The results (race_end) follow up to six seconds later, and
+    /// whoever leaves meanwhile has finished all the same. With several players on one screen the results decide: each has laps of their own.</summary>
+    public const string AtTheLine = "e.name = 'lap' AND e.props->'lap' = e.props->'laps' AND e.props->>'players' = '1'";
+    public const string Finish = $"(e.name = 'race_end' AND e.props->>'outcome' = 'finished' OR {AtTheLine})";
+
     public static readonly IReadOnlyList<Moment> All =
     [
         new(Arrived, "Arrived", "Arriving", ""),
@@ -49,8 +54,8 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new("half", "Drove 50%", "Racing", "e.name = 'race_progress' AND e.props->>'percent' = '50'"),
         new("threequarters", "Drove 75%", "Racing", "e.name = 'race_progress' AND e.props->>'percent' = '75'"),
         new("lap", "Finished a lap", "Racing", "e.name = 'lap'"),
-        new("finished", "Finished a race", "Racing", "e.name = 'race_end' AND e.props->>'outcome' = 'finished'"),
-        new("won", "Won a race", "Racing", "e.name = 'race_end' AND e.props->>'outcome' = 'finished' AND e.props->>'rank' = '1' AND e.props->>'mode' <> 'timetrial'"),
+        new("finished", "Finished a race", "Racing", Finish),
+        new("won", "Won a race", "Racing", $"{Finish} AND e.props->>'rank' = '1' AND e.props->>'mode' <> 'timetrial'"),
         new("quit", "Quit a race", "Racing", "e.name = 'race_end' AND e.props->>'outcome' = 'quit'"),
         new("cup", "Started a cup", "Racing", "e.name = 'cup_start'"),
         new("cupdone", "Finished a cup", "Racing", "e.name = 'cup_end'"),
@@ -62,7 +67,7 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new("tvfound", "Connected a TV", "On a TV", "e.name = 'tv_found'"),
         new("tvon", "Moved the game to the TV", "On a TV", "e.name = 'tv_on'"),
         new("tvrace", "Started a race on the TV", "On a TV", "e.name = 'race_start' AND e.props->>'tv' = 'true'"),
-        new("tvdone", "Finished a race on the TV", "On a TV", "e.name = 'race_end' AND e.props->>'tv' = 'true' AND e.props->>'outcome' = 'finished'"),
+        new("tvdone", "Finished a race on the TV", "On a TV", $"{Finish} AND e.props->>'tv' = 'true'"),
         new("shared", "Shared a result", "Sharing", "e.name = 'share' AND e.props->>'how' IN ('shared', 'copied')"),
         new("saved", "Saved a result picture", "Sharing", "e.name = 'share' AND e.props->>'how' = 'saved'"),
         new("trackshare", "Shared a track link", "Sharing", "e.name = 'track_share' AND e.props->>'how' IN ('shared', 'copied')"),

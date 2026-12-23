@@ -13,7 +13,7 @@ public sealed partial class Slice
 #pragma warning disable EF1002
 
     const string Raced = "EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.at >= @from AND e.at < @to AND e.name = 'race_start')";
-    const string FinishedOne = "EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.at >= @from AND e.at < @to AND e.name = 'race_end' AND e.props->>'outcome' = 'finished')";
+    const string FinishedOne = $"EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.at >= @from AND e.at < @to AND {Moment.Finish})";
     /// <summary>Came again a day or more after this visit began. Only a visit that began over a day ago can be asked.</summary>
     const string CameBack = "EXISTS (SELECT 1 FROM analytics_visits w WHERE w.person_id = v.person_id AND w.opened AND NOT w.automated AND w.started_at < @to AND w.started_at >= v.started_at + interval '1 day')";
     const string HadADay = "v.started_at < @to - interval '1 day'";
@@ -169,17 +169,17 @@ public sealed partial class Slice
     string WithEvents => $"""
         WITH vs AS (SELECT v.id, v.person_id, v.channel, v.back, v.standalone, v.browser, v.started_at FROM analytics_visits v WHERE {VisitWhere}),
              ev AS (SELECT v.person_id, e.visit_id, e.at, e.name, e.props FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id
-                    WHERE {EventWhere} AND e.name IN ('share', 'invite', 'race_end', 'race_start', 'room_enter', 'install_open', 'install_prompt', 'installed'))
+                    WHERE {EventWhere} AND e.name IN ('share', 'invite', 'race_end', 'lap', 'race_start', 'room_enter', 'install_open', 'install_prompt', 'installed'))
         """;
     const string Shared = "name = 'share' AND props->>'how' IN ('shared', 'copied', 'saved')";
     /// <summary>What each person did, in one pass over the events. Asked for one person at a time, the time grows with the square of the visits.
     /// A new person who came by a link has done something since when their last time is not before their first such visit.</summary>
     const string Did = $"""
-        did AS (SELECT person_id, bool_or(name = 'race_end' AND props->>'outcome' = 'finished') AS finished, bool_or(name = 'share') AS tapped, bool_or({Shared}) AS sent,
+        did AS (SELECT person_id, bool_or({Moment.Finish}) AS finished, bool_or(name = 'share') AS tapped, bool_or({Shared}) AS sent,
                        max(at) FILTER (WHERE name = 'race_start') AS raced, max(at) FILTER (WHERE name = 'room_enter') AS entered,
                        min(at) FILTER (WHERE came = 'share') AS by_share, min(at) FILTER (WHERE came = 'invite') AS by_invite
                 FROM (SELECT person_id, at, name, props, NULL AS came FROM ev
-                      UNION ALL SELECT person_id, started_at, NULL, NULL, channel FROM vs WHERE channel IN ('share', 'invite') AND NOT back) x GROUP BY 1)
+                      UNION ALL SELECT person_id, started_at, NULL, NULL, channel FROM vs WHERE channel IN ('share', 'invite') AND NOT back) e GROUP BY 1)
         """;
 
     /// <summary>A shared result's way to a new player. n people who finished a race, a those of them who tapped Share, b those who
@@ -355,7 +355,7 @@ public sealed partial class Slice
     /// 'screen:' and the menu screen's name; n visits.</summary>
     public Task<List<Cut>> LastThing(KartDb db) => Cuts(db, $"""
         SELECT coalesce(k, 'none') AS k, count(*) AS n FROM (
-          SELECT (SELECT CASE WHEN e.name = 'screen' THEN 'screen:' || coalesce(e.props->>'name', '') WHEN e.name IN ('race_start', 'lap') THEN 'racing'
+          SELECT (SELECT CASE WHEN e.name = 'screen' THEN 'screen:' || coalesce(e.props->>'name', '') WHEN {Moment.AtTheLine} THEN 'results' WHEN e.name IN ('race_start', 'lap') THEN 'racing'
                               WHEN e.name = 'race_end' THEN 'results' ELSE 'loaded' END
                   FROM analytics_events e WHERE e.visit_id = v.id AND e.at >= @from AND e.at < @to AND e.name IN ('boot', 'screen', 'race_start', 'lap', 'race_end') ORDER BY e.seq DESC LIMIT 1) AS k
           FROM analytics_visits v WHERE {VisitWhere} AND v.last_seen_at < @to - interval '5 minutes') x

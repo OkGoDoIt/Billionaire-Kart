@@ -198,7 +198,7 @@ public sealed class SamePersonTests(TestApp app)
         Guid claude = Guid.NewGuid(), dev = Guid.NewGuid(), runner = Guid.NewGuid(), early = Guid.NewGuid(), driven = Guid.NewGuid(), real = Guid.NewGuid(), desktop = Guid.NewGuid(), atWork = Guid.NewGuid();
         object desk(string? store = null) => new { device = "desktop", platform = "desktop", browser = store == null ? "chrome" : "app", app = store == null ? null : "windows", app_store = store, screen = new[] { 1024, 768 } };
         await Visit(claude, 50, desk(), agent: Chrome.Replace("Chrome/", "Claude/19.28495.1 Chrome/")); await Visit(dev, 50, desk("dev"), origin: "bkapp://game", agent: Chrome + " Electron/45.7.0 BillionaireKart/1.0.0");
-        await Visit(early, 50, desk(), agent: Chrome + " Electron/45.7.0"); await Visit(driven, 50, new { webdriver = true }); await Visit(real, 50, agent: Chrome); await Visit(desktop, 50, desk("direct"), origin: "bkapp://game", agent: Chrome + " Electron/45.7.0 BillionaireKart/1.0.0");
+        await Visit(early, 50, desk(), agent: Chrome + " Electron/45.7.0"); await Visit(driven, 50, new { webdriver = true }); await Visit(real, 50, desk(), agent: Chrome); await Visit(desktop, 50, desk("direct"), origin: "bkapp://game", agent: Chrome + " Electron/45.7.0 BillionaireKart/1.0.0");
         Task<bool> Left(Guid who) => Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == who).AllAsync(v => v.Automated));
         foreach (var who in new[] { claude, dev, early, driven }) Assert.True(await Left(who));
         foreach (var who in new[] { real, desktop }) Assert.False(await Left(who));   // someone in Chrome, and someone with the desktop app
@@ -216,18 +216,57 @@ public sealed class SamePersonTests(TestApp app)
         Assert.False(Testing.Is(ordinary.RootElement, Chrome, "Internet Archive"));
         Assert.True(Testing.Is(ordinary.RootElement, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; Shap-User/0.1.0", null));   // a page fetcher that names itself, and has no graphics to play on
 
+        // Machines that say nothing of themselves, each beside the players it must not be taken for.
+        const string iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1", Linux = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36", Windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+        const string Rented = "ANGLE (NVIDIA Corporation, NVIDIA L40S-3Q/PCI/SSE2, OpenGL 4.5.0)";
+        static string Tab(string gpu, int bars) => JsonSerializer.Serialize(new { gpu, screen = new[] { 1280, 800 }, view = new[] { 1280, 800 - bars } });
+        foreach (var (test, said, agent, network) in new (bool, string, string, string?)[]
+        {
+            // App Review, and people at Apple: with TestFlight, with the store's app on the office Wi-Fi, before the app has answered, and in Safari
+            (true, """{"app":"ios","app_store":"appstore","hw":{"network":"wired"}}""", iPhone, "Apple Inc."),
+            (true, """{"app":"ipados","app_store":"appstore","hw":{"network":"wired"}}""", iPhone, "Apple Inc."),
+            (false, """{"app":"ios","app_store":"appstore","hw":{"network":"wired","installer":"testflight"}}""", iPhone, "Apple Inc."),
+            (false, """{"app":"ios","app_store":"appstore","hw":{"network":"wifi"}}""", iPhone, "Apple Inc."),
+            (false, """{"app":"ios","app_store":"appstore"}""", iPhone, "Apple Inc."), (false, """{"cores":4}""", iPhone, "Apple Inc."),
+            // an iPhone on a cable somewhere else, through Private Relay, and at a company
+            (false, """{"app":"ios","app_store":"appstore","hw":{"network":"wired"}}""", iPhone, "Comcast Cable Communications, LLC"),
+            (false, """{"cores":4}""", iPhone, "Cloudflare, Inc."), (false, """{"cores":4}""", iPhone, "Akamai Technologies, Inc."), (false, """{"cores":4}""", iPhone, "Microsoft Corporation"), (false, """{"cores":4}""", iPhone, "Facebook, Inc."),
+            // the rented browser, and people: with its bars, on another service with the same card, on a cloud computer, on a VPN there, and at home
+            (true, Tab(Rented, 0), Linux, "Leaseweb USA, Inc."), (false, Tab(Rented, 87), Linux, "Leaseweb USA, Inc."),
+            (false, Tab(Rented, 0), Linux, "Amazon.com, Inc."), (false, Tab("ANGLE (NVIDIA, NVIDIA Tesla T4 Direct3D11)", 0), Windows, "Leaseweb USA, Inc."),
+            (false, Tab("ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060/PCI/SSE2, OpenGL 4.5.0)", 0), Linux, "Leaseweb USA, Inc."), (false, Tab("ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060/PCI/SSE2, OpenGL 4.5.0)", 0), Linux, null),
+            // what only says it is an iPhone, or a tablet
+            (true, """{"cores":8}""", iPhone, null), (true, """{"cores":4,"mem":32}""", iPhone, "Facebook, Inc."),
+            (true, """{"platform":"ios","cores":18}""", Chrome, null), (false, """{"platform":"desktop","cores":18,"mem":32}""", Chrome, null), (false, """{"platform":"ios","cores":4}""", Chrome.Replace("Chrome/", "CriOS/"), null),
+            // Facebook's look at a link, and somebody who works there
+            (true, """{"ua":{"platform":"Linux"}}""", Windows, "Facebook, Inc."), (false, """{"ua":{"platform":"Windows"}}""", Windows, "Facebook, Inc."), (false, """{"ua":{"platform":"Linux"}}""", Linux, "Facebook, Inc."),
+            (false, """{"app":"linux","app_store":"snap","gpu":"ANGLE (Mesa, llvmpipe (LLVM 20.1.2 128 bits))"}""", Linux, null),   // a computer without a graphics driver
+        })
+        {
+            using var visit = JsonDocument.Parse(said);
+            Assert.True(test == Testing.Is(visit.RootElement, agent, network), $"{said} from {network}, {agent}");
+        }
+
         var admin = await app.Admin;
         async Task Mark(Guid who, bool on)
         {
             var token = Regex.Match(await admin.GetStringAsync($"/admin/analytics/person?id={who}"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
             Assert.Equal(HttpStatusCode.Redirect, (await admin.PostAsync("/admin/analytics/person?handler=Testing", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = who.ToString(), ["on"] = on ? "true" : "false", ["__RequestVerificationToken"] = token }))).StatusCode);
         }
-        await Mark(real, true); await Visit(real, 10, agent: Chrome);   // and whatever it does from now on
+        await Mark(real, true); await Visit(real, 10, desk(), agent: Chrome);   // and whatever it does from now on
         Assert.True(await Left(real)); Assert.Null((await Net()).Of(real));
         Assert.Contains("Left out as testing", await admin.GetStringAsync($"/admin/analytics/person?id={real}"));
         Assert.Contains("the browser in Claude", await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
         await Mark(real, false);
         Assert.False(await Left(real)); Assert.NotNull((await Net()).Of(real));
+
+        // A wrong guess can be seen and undone: it has a page, and once counted it stays counted, whatever the rule says of its next visit.
+        var guessed = Guid.NewGuid();
+        await Visit(guessed, 50, new { cores = 8 });
+        Assert.True(await Left(guessed)); Assert.Null((await Net()).Of(guessed));
+        Assert.Contains($"person?id={guessed}", await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
+        await Mark(guessed, false); await Visit(guessed, 10, new { cores = 8 });
+        Assert.False(await Left(guessed)); Assert.NotNull((await Net()).Of(guessed));
     }
 
     /// <summary>Presses one of the admin's buttons, on the page it is on.</summary>

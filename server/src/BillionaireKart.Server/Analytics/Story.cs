@@ -17,6 +17,13 @@ public static class Story
         var screens = new List<string>(); double screensAt = 0;
         var ends = new Dictionary<string, JsonElement>();
         foreach (var e in events.Where(e => e.Name == "race_end")) { var p = Props(e); ends.TryAdd(Raw(p, "race"), p); }
+        // Whoever left between the line and the results has finished (Moment.AtTheLine).
+        foreach (var e in events.Where(e => e.Name == "lap"))
+        {
+            var p = Props(e);
+            if (Num(p, "lap") is double lap && lap == Num(p, "laps") && Num(p, "players") == 1)
+                ends.TryAdd(Raw(p, "race"), JsonSerializer.SerializeToElement(new { outcome = "finished", rank = Num(p, "rank"), time = Num(p, "at") }));
+        }
 
         // Include the last known distance when there is no result (for example, the tab closed).
         var progress = new Dictionary<string, double>();

@@ -15,6 +15,7 @@ namespace BillionaireKart.Tests;
 public sealed class AnalyticsTests(TestApp app)
 {
     const string Chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+    const string iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
 
     static HttpRequestMessage Batch(object body, string userAgent = Chrome, string? cookie = null, string? from = null)
     {
@@ -150,6 +151,46 @@ public sealed class AnalyticsTests(TestApp app)
         var page = await (await app.Admin).GetStringAsync($"/admin/analytics?days=1&view=racing&campaign={campaign}");
         Assert.Contains("Touch steering", page);
     }
+
+    [Fact]
+    public async Task A_race_is_finished_at_the_line_though_the_player_leaves_before_the_results()
+    {
+        await app.UseSettings();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds(), started = sent - 600_000;
+        string campaign = Guid.NewGuid().ToString("N");
+        // each race on a visit of its own: two laps, driven as far as `laps`, with nothing after them
+        async Task<Guid> Race(int laps, int players = 1, object? end = null)
+        {
+            var visit = Guid.NewGuid();
+            var e = new List<object> { new { n = "boot", s = 1, t = started, p = new { ms = 900 } }, new { n = "race_start", s = 2, t = started + 1000, p = new { race = 1, track = "davos", mode = "race", laps = 2, players } } };
+            for (int lap = 1; lap <= laps; lap++) e.Add(new { n = "lap", s = 2 + lap, t = started + lap * 40_000, p = new { race = 1, track = "davos", mode = "race", laps = 2, players, lap, rank = 5, at = lap * 40.5 } });
+            if (end != null) e.Add(new { n = "race_end", s = 9, t = started + 85_000, p = end });
+            var v = new { visitor = Guid.NewGuid(), visit, started, utm_campaign = campaign, landing = "home", device = "desktop" };
+            Assert.Equal(HttpStatusCode.NoContent, (await app.Http().SendAsync(Batch(new { v, sent, e }))).StatusCode);
+            return visit;
+        }
+        var crossed = await Race(2); var left = await Race(1); var shared = await Race(2, players: 2);
+        var full = await Race(2, end: new { race = 1, mode = "race", outcome = "finished", rank = 4, time = 80.123, progress = 1, fps = 60 });
+        var quit = await Race(2, end: new { race = 1, mode = "race", outcome = "quit", rank = 5, progress = 1 });   // to the menu while the others came in
+        async Task<(string, double?, double?, double?)> How(Guid visit) => await Db(async db =>
+        {
+            var r = await db.Database.SqlQuery<Ended>($"SELECT outcome AS \"Outcome\", place AS \"Place\", seconds AS \"Seconds\", progress AS \"Progress\" FROM analytics_races WHERE visit_id = {visit}").SingleAsync();
+            return (r.Outcome, r.Place, r.Seconds, r.Progress);
+        });
+        Assert.Equal(("finished", 5d, 81d, 1d), await How(crossed)); Assert.Equal(("finished", 4d, 80.123, 1d), await How(full)); Assert.Equal(("finished", 5d, 81d, 1d), await How(quit));
+        Assert.Equal(("closed", null, null, null), await How(left)); Assert.Equal(("closed", null, null, null), await How(shared));   // two on one screen: the results say who finished
+
+        var slice = new Slice(now.AddHours(-1), now.AddHours(1), new Dictionary<string, string> { ["campaign"] = campaign });
+        Assert.Equal((5, 3), (await Db(db => slice.Entrances(db))) is [var row] ? (row.Started, row.Finished) : default);
+        var steps = new[] { "started", "finished" }.Select(k => Moment.ByKey[k]).ToList();
+        var admin = await app.Admin;
+        Assert.Contains("id=\"funnel\"", await admin.GetStringAsync($"/admin/analytics?days=1&view=journeys&campaign={campaign}&step=started&step=finished"));
+        Assert.Equal(steps.Count, (await Db(db => slice.FunnelSteps(db, steps, people: true))).Count);
+        Assert.Contains("Finished 5th", WebUtility.HtmlDecode(await admin.GetStringAsync($"/admin/analytics/visit?id={crossed}")));
+        foreach (string view in new[] { "overview", "racing", "sharing", "arriving", "tv" }) (await admin.GetAsync($"/admin/analytics?days=1&view={view}&campaign={campaign}")).EnsureSuccessStatusCode();
+    }
+    sealed record Ended(string Outcome, double? Place, double? Seconds, double? Progress);
 
     [Fact]
     public async Task Website_bounces_and_direct_links_have_separate_denominators()
@@ -409,11 +450,11 @@ public sealed class AnalyticsTests(TestApp app)
                 new { n = "screen", t = sent, p = new { name = "lost" } },
             },
         };
-        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(batch, cookie: gamer.Cookie))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(batch, iPhone, cookie: gamer.Cookie))).StatusCode);
         // the same batch again (the game could not tell that the first one arrived), with one more event
         var again = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(JsonSerializer.Serialize(batch))!;
         var more = again["e"].EnumerateArray().Select(x => (object)x).Append(new { n = "share", t = sent, s = 6, p = new { how = "copied" } }).ToArray();
-        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v = again["v"], sent, active = 120, live = true, e = more }, cookie: gamer.Cookie))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v = again["v"], sent, active = 120, live = true, e = more }, iPhone, cookie: gamer.Cookie))).StatusCode);
 
         var stored = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.Id == visit));
         Assert.Equal(visitor, stored.VisitorId);
@@ -460,7 +501,7 @@ public sealed class AnalyticsTests(TestApp app)
                 new { n = "away", t = sent - 7_000, s = 15, p = new { screen = "results" } },
             },
         };
-        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(later, cookie: gamer.Cookie))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(later, iPhone, cookie: gamer.Cookie))).StatusCode);
         var back = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.Id == second));
         // Chrome's name for India's zone is one a Linux Postgres does not know; the country does not depend on that
         Assert.Equal(("IN", "Google", "share", true), (back.Country, back.Source, back.Channel, back.Back));

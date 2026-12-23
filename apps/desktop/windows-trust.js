@@ -44,7 +44,7 @@ async function verifyUpdate(app, setup, expected, read = signatures) {
   // Check the file's own resource, even when the bytes were downloaded under a different filename. Inno Setup fills its texts up
   // with spaces to a fixed length.
   if (update.version !== expected.version || update.name?.trimEnd() !== expected.name)
-    throw new Error('The installer does not match the release version or architecture');
+    throw new Error(`The installer does not match the release version or architecture: ${update.name?.trimEnd()} ${update.version}`);
 }
 
 module.exports = { verifyUpdate };

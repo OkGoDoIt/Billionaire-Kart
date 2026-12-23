@@ -138,7 +138,7 @@ test('an unsigned app takes the tested build, and a signed one only its own publ
   if (process.platform === 'win32') {
     const helper = path.join(__dirname, '../native/win/build/Release/bkwin.node');
     await assert.rejects(verifyUpdate(process.execPath, __filename, expected), /valid, timestamped Windows signature$/);
-    if (fs.existsSync(helper)) await assert.rejects(verifyUpdate(helper, helper, expected), /does not match the release version or architecture$/);
+    if (fs.existsSync(helper)) await assert.rejects(verifyUpdate(helper, helper, expected), /does not match the release version or architecture: /);
   }
 });
 

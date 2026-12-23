@@ -981,3 +981,4 @@ html:lang(ar) .screen-cups .cup ol { padding-left:0; padding-right:1.3em; }
 html:is(:lang(vi),:lang(es),:lang(fr),:lang(pt)) .main-nav > .btn.big .btn-label { position:relative; top:.085em; }
 html:not(:lang(en)) .pj-options .btn-label { font-size:.92em; line-height:1.2; text-wrap:balance; }
 html:lang(vi) .pj-options .btn-label { line-height:1.36; }
+html:lang(vi) .menu-head h1 { padding-top:.16em; } html:lang(vi) .screen-pad .menu-head h1 { padding-top:.4em; }   /* its accents stand on top of the capitals */

@@ -2454,7 +2454,7 @@ export class Online {
     const finish = room.unified && !room.watching ? privateFinish(this,panel,leave,next) : null;
     const refresh = r => { if (finish) finish(r); else update(r); };
     refresh(room); this.placeNote(panel);
-    return { ...screen, noteAt: panel, onRoom: refresh, onError: msg => { nextLabel.textContent = msg; }, onClose: () => { clearInterval(timer); screen.onClose(); }, onBack: () => false };
+    return { ...screen, noteAt: panel.querySelector('.finish-board') || panel, onRoom: refresh, onError: msg => { nextLabel.textContent = msg; }, onClose: () => { clearInterval(timer); screen.onClose(); }, onBack: () => false };
   }
 
   /** Rich List: everyone who has raced in public, by valuation, or by this week's gain. */

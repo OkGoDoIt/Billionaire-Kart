@@ -246,3 +246,5 @@
   .finish .panel.results .guide-actions .btn.finish-install { font-size:calc(var(--u) * 1.75); padding-inline:.15em }
 }
 @media (prefers-reduced-motion:reduce) { .menu-layer .menu-screen.finish { animation:none } }
+/* Vietnamese stacks its accents above the capitals: room for them under the top of the screen */
+:root:lang(vi) .finish .finish-stage h1 { margin-top:.5em }

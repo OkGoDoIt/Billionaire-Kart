@@ -116,3 +116,4 @@ for (const type of ['click', 'focusin']) document.addEventListener(type, e => {
   if (!options.hidden && !group.contains(e.target) && !guide.contains(e.target)) closeInstall(false);
 });
 window.addEventListener('resize', fit);
+if (location.hash === '#install') openInstall(false);   // from the game's own Download for Linux

@@ -176,7 +176,7 @@ async function fillWithLongest(localized) {
   const cupRules = { mode: 'cup', cup: cup.id, cc: 200, level: 'normal', cpus: true, pick: 'vote' };
   const lastRace = (people, gap = 0) => ({ trackId, results: RACERS.slice(0, 8).map((r, i) => ({ racer: r.id, rank: i + 1, member: i < people ? 'm' + i : null, time: time + i * gap, estimated: i === 5, points: 15, before: money / 2, after: money })) });
 
-  const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.forgetOthers?.(); /* and its timers: a line from the last room would land on this screen */ document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
+  const noRace = () => { delete navigator.userAgent; delete navigator.userAgentData; M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.forgetOthers?.(); /* and its timers: a line from the last room would land on this screen */ document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
   // the controller's rows, tab, and button are there while one is connected
   const held = on => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => (on ? [pad] : []) });
   const withPad = open => () => { held(true); open(); held(false); };
@@ -213,6 +213,15 @@ async function fillWithLongest(localized) {
     pause: () => { noRace(); const can = A.canRescue; A.canRescue = () => true; M.reset('pause'); A.canRescue = can; },
     'pause-pads': () => { noRace(); const was = A.padNotice; A.padNotice = () => ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', 'Reconnect them to keep racing.']; M.reset('pause'); A.padNotice = was; },
     results: menu('results', { results: result(1), gp: null, track: def, records: records(1), best: 1 }, { challenge }),
+    // a race from the website on a Windows computer, whose offer has the longest label. An app offers nothing
+    ...(P.native ? {} : { 'results-guide': () => {
+      noRace();
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0' });
+      Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: undefined });
+      A.onlineState = 'ok';
+      A.flow = { quick: true, mode: 'vs', players: 1, racers: [RACERS[0].id], devices: ['any'], track: trackId, cc: 150, level: 'easy' };
+      M.reset('main'); M.open('results', { results: result(1), gp: null, track: def, records: records(1) });
+    } }),
     'results-last': menu('results', { results: result(0).map((r, i) => ({ ...r, time: time + i, estimated: false, isPlayer: i === 7, playerIndex: 0 })), track: def }, { racers: [RACERS[7].id] }),
     'results-4': menu('results', { results: result(4), track: def, records: records(4) }, seats(4)),
     // The short P1/P2 badges put the winner's headline right at the tablet width limit.
@@ -284,6 +293,7 @@ async function fillWithLongest(localized) {
     },
     pill: () => { online('onlineRoom', () => room(8))(); O.setPill('The race server is updating. Back in a moment.', true); },
     install: () => { screens.main(); BKInstall.open(null, { room: 'WMWM' }); },
+    'install-app': () => { screens.main(); BKInstall.open(null); },
     'install-have': () => { screens.main(); BKInstall.open(null, { room: 'WMWM', hasApp: true }); },
   };
 
@@ -312,6 +322,7 @@ async function fillWithLongest(localized) {
     bring: ['Bring in your progress?', '88 records, 12 trophies, and 8888 races from your browser.', 'Bring it in', 'Not now'], unreachable: ['Can’t reach the online server', '=Back'],
     quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'],
     'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()],
+    'results-guide': [...racersIn(8), def.name, 'Race again', new URLSearchParams(location.search).has('install') ? 'Get the app' : 'Download for Windows', 'Main menu'],
     'results-last': [...racersIn(8), def.name, '=8th place', winner, '=You', ...exits()],
     'results-4': [...sharedFinish, 'New best time', 'New best lap'],
     'results-4-numbered': [...sharedFinish, '=New best time by P1', '=New best lap by P2'],
@@ -342,7 +353,7 @@ async function fillWithLongest(localized) {
     'online-results': [...racersIn(8), ...people(8), def.name, 'Next race', '=Leave'], 'online-results-cup': [...racersIn(8), ...people(8), def.name, cup.name, 'Race 3 of 4', '60 pts', ['=+15', 8], ['=60', 8], 'Next race', '=Leave'], 'results-note': [...racersIn(8), ...people(8), 'is reconnecting', 'Next race', '=Leave'],
     'online-results-public': [...racersIn(8), ...people(8, true), def.name, 'Your valuation', 'Waiting for the others', '=Leave'], 'rich-list': [[person, 21], '=8888', 'All time', 'This week'], 'online-pause': [def.name, '=Resume', 'Rescue kart', '=Options', 'Leave race'],
     'watch-pause': [def.name, 'Resume watching', '=Options', 'Stop watching'],
-    pill: ['The race server is updating. Back in a moment.', ...people(8)], install: ['Join room WMWM', 'I already have the app', 'Play in Safari', 'Add to Home Screen'], 'install-have': ['Open the app', 'WMWM', 'I don’t have the app', 'Play in Safari'],
+    pill: ['The race server is updating. Back in a moment.', ...people(8)], 'install-app': ['Get the app', 'Install with TestFlight', 'Add to Home Screen', 'Play in Safari'], install: ['Join room WMWM', 'I already have the app', 'Play in Safari', 'Add to Home Screen'], 'install-have': ['Open the app', 'WMWM', 'I don’t have the app', 'Play in Safari'],
     'race-card': [def.name, `${cup.name} · Race 4 of 4`, tagline], 'race-banner': ['You’re racing next', 'Reconnecting…', ...(O.tell ? [typed[0], 'is reconnecting'] : [])],
   };
   window.__wants = name => wants[name] || null;

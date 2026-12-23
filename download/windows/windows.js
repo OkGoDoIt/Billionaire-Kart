@@ -130,6 +130,7 @@ const by = id => document.getElementById(id);
     suggestFile('universal');
     suggest();
   } else if (pc) hideInstaller();
+  if (location.hash === '#install') buttons[0].click();   // from the game's own Download for Windows
   panel.ontoggle = () => { if (!panel.open) closeGuide(); };
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !example?.open && panel.open) closeGuide();

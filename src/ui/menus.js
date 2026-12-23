@@ -685,7 +685,7 @@ export class Menus {
     const shortLandscape = matchMedia('(max-height: 500px) and (orientation: landscape)');
     const drawInstall = () => {
       const spec = shortLandscape.matches ? null : installButton();
-      if (spec && !installBtnEl) { installBtnEl = this.btn(spec.label, () => spec.act(installBtnEl), { cls: 'small' }); row.appendChild(installBtnEl); row.classList.add('has-install'); }
+      if (spec && !installBtnEl) { installBtnEl = this.btn(spec.label, () => spec.act(installBtnEl), { cls: 'small' }); row.appendChild(installBtnEl); row.classList.add('has-install'); spec.seen(); }
       if (!spec && installBtnEl) { installBtnEl.remove(); installBtnEl = null; row.classList.remove('has-install'); }
     };
     // In a browser Online shows only when the race server answers and speaks this build's protocol (App#checkOnline): some
@@ -1172,6 +1172,7 @@ export class Menus {
           if (offer) {
             install.querySelector('.btn-label').textContent = offer.label;
             install.title = offer.sub;
+            offer.seen();
           }
         };
         refresh();
@@ -1185,12 +1186,12 @@ export class Menus {
           removeEventListener('offline', refresh);
           removeEventListener('online', refresh);
         };
-        buttons.push(won ? next : again, sharing[0], won ? again : next, ...sharing.slice(1), install, leave);
+        buttons.push(won ? next : again, sharing[0], won ? again : next, install, ...sharing.slice(1), leave);
       } else buttons.splice(1, 0, ...sharing);
     }
     const privateResult = !gp && !trialCc && !A.flow.challenge && !guide && A.flow.privatePlay;
     const players = !privateResult && !gp?.last && !trialCc && A.canManagePlayers() && this.racePlayersButton();
-    if (players) buttons.splice(buttons.length - (leave ? 1 : 0), 0, players);
+    if (players) buttons.splice(leave ? buttons.indexOf(leave) : buttons.length, 0, players);
     if (privateResult) {
       const next = this.btn('Next race', () => {
         if (privateRoom(A)) A.online.startPrivate({ t:'start' }); else A.backToTracks();
@@ -1329,8 +1330,9 @@ export class Menus {
     live();
     // installing is a row too, wherever the browser allows it; the label says what tapping does here
     const installRow = () => {
-      const spec = installButton(); if (!spec) return null;
-      const row = h('button', { class: 'opt', 'data-f': true, onclick: () => { spec.act(row); A.audio?.ui('move'); } }, h('span', {}, 'Install app'), h('div', { class: 'opt-ctl' }, h('b', {}, spec.label === 'Install app' ? 'Install' : 'Guide')));
+      const spec = installButton({ on: 'options' }); if (!spec) return null;
+      spec.seen();
+      const row = h('button', { class: 'opt', 'data-f': true, onclick: () => { spec.act(row); A.audio?.ui('move'); } }, h('span', {}, 'Install app'), h('div', { class: 'opt-ctl' }, h('b', {}, spec.steps ? 'Guide' : 'Install')));
       return row;
     };
     /* the App Store's edition: the switch for play statistics, which starts on */

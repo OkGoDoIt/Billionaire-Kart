@@ -27,7 +27,7 @@
 import { locale, t } from '../i18n/index.js';
 import { languageButton } from '../i18n/dom.js';
 import { track } from '../core/tally.js';
-import { api, roomIn, screenIn } from '../core/server.js';
+import { api, roomIn, screenIn, SITE } from '../core/server.js';
 import P from '../platform/platform.js';
 import { device, installed, markInstalled } from '../platform/browser.js';
 
@@ -144,7 +144,7 @@ export function installContext() {
   const ua = navigator.userAgent || '';
   const standalone = launchedStandalone;
   const here = device();
-  const inApp = /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|Snapchat|TikTok|Line\//.test(ua);
+  const inApp = /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\//.test(ua);
   const browser = inApp ? 'inapp'
     : /EdgiOS|EdgA|Edg\//.test(ua) ? 'edge'
     : /FxiOS|Firefox\//.test(ua) ? 'firefox'
@@ -173,7 +173,52 @@ export function installOffer() {
   return null;
 }
 
+/* ---------- the real app ---------- */
+/* Where there is one for this device, it comes first and Add to Home Screen right after it. It opens our own guide at its
+   steps: the guide knows the downloads, stores, and betas there are today, so nothing here goes out of date. */
+const GUIDE_KEY = 'bk-guide-seen';
+function realApp() {
+  const c = installContext(), here = c.forced ? c.platform : device();
+  // An in-app browser may not open another tab, so it keeps the steps that lead out of it.
+  if (P.native || P.edition || c.standalone || c.inApp || !navigator.onLine) return null;
+  // A large Android tablet asks for desktop pages, and then calls itself a Linux computer.
+  if (here === 'linux' && c.coarse) return null;
+  const label = { ios: 'Install with TestFlight', android: t('Download for {device}', { device: 'Android' }),
+    windows: 'Download for Windows', mac: 'Download for Mac', linux: 'Download for Linux' }[here];
+  return label ? { id: here, label } : null;
+}
+/** Followed in the last month: they have it, or have decided. No browser can tell us which (these apps leave no trace here). */
+function followedGuide() {
+  try { return Date.now() - +localStorage.getItem(GUIDE_KEY) < APP_MS; } catch { return false; }
+}
+function openGuide(app, on) {
+  track('store_open', { on, store: app.id });
+  try { localStorage.setItem(GUIDE_KEY, String(Date.now())); } catch { /* private mode */ }
+  const url = `https://${SITE}/download/${app.id}/#${app.id === 'mac' ? 'dmg' : 'install'}`;
+  // A controller's press does not count as a click in Safari, which then blocks a new tab without a word.
+  if (navigator.userActivation?.isActive === false) location.assign(url); else P.openExternal(url);
+}
+/* How often each place's offer is seen and pressed (docs/analytics.md): seen once per place and visit, by its first choice,
+   so it counts people and not redraws. A press says which choice it was. */
+const OFFERED_KEY = 'bk-offered', offered = new Set();
+try { for (const on of (sessionStorage.getItem(OFFERED_KEY) || '').split(' ')) offered.add(on); } catch { /* private mode */ }
+const offerIs = (on, kind) => ({ on, kind, to: installContext().forced ? installContext().platform : device() });
+const appKind = app => app.id === 'ios' ? 'testflight' : 'download';
+const webKind = () => installOffer() === 'prompt' ? 'install' : 'homescreen';
+function sawOffer(on, kind) {
+  if (offered.has(on)) return;
+  offered.add(on);
+  try { sessionStorage.setItem(OFFERED_KEY, [...offered].join(' ').trim()); } catch { /* private mode */ }
+  track('app_offer', offerIs(on, kind));
+}
+const pressedOffer = (on, kind) => track('app_offer_open', offerIs(on, kind));
+/** A button for the menus, which say when it is on screen (seen) and pressed (act). */
+const offerButton = (on, kind, spec) => ({ ...spec, seen: () => sawOffer(on, kind), act: trigger => { pressedOffer(on, kind); return spec.act(trigger); } });
+const homeLabel = () => installContext().platform === 'desktop' ? 'Install web app' : 'Add to Home Screen';
+
 /* ---------- what to say ---------- */
+const blurb = () => installContext().platform === 'desktop' ? 'Billionaire Kart plays full screen, with no browser bars in the way.'
+  : 'Billionaire Kart plays full screen from your Home Screen, with no browser bars in the way.';
 const SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M8 6l4-4 4 4M5 11v9h14v-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const DOTS = '<b class="install-glyph">\u2022\u2022\u2022</b>', VDOTS = '<b class="install-glyph">\u22ee</b>';
 /** Where this browser keeps Share (iOS): Safari 26 tucked it into the ••• menu. */
@@ -247,8 +292,9 @@ function onSheetKey(e) {
 }
 
 /** The get-the-app sheet. room: a room link's code (the sheet is then that room's landing); onPlay: what
-    "Play in Safari" (or closing) does. From a menu button, closing just returns to the menu. */
-export function openInstall(trigger = document.activeElement, { room = null, onPlay = null, openLanguage, hasApp = false, results = false } = {}) {
+    "Play in Safari" (or closing) does. From a menu button, closing just returns to the menu. home: straight to Add to
+    Home Screen. A room's sheet offers only that: friends are waiting, and it carries the room into the game. */
+export function openInstall(trigger = document.activeElement, { room = null, onPlay = null, openLanguage, hasApp = false, results = false, home = false } = {}) {
   const kind = installOffer();
   if (!kind) { onPlay?.(); return false; }
   track('install_open', { kind, room: !!room, has_app: !!hasApp });
@@ -258,16 +304,21 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
   onDone = onPlay;
   const sheet = el('div', { class: 'install-sheet' });
   const play = el('button', { class: 'btn install-play', onclick: () => { if (room) forgetRoom(); closeSheet(true); } }, results ? 'Back to results' : t('Play in {browser}', { browser:browserName() }));
-  const main = () => {
+  const main = (steps = home) => {
+    const app = !room && !steps && realApp();
     const kids = [
-      el('h2', {}, room ? t('Join room {room}', { room }) : results && kind !== 'inapp' ? 'Add to Home Screen' : 'Get the app'),
+      el('h2', {}, room ? t('Join room {room}', { room }) : (steps || results && !app) && kind !== 'inapp' ? 'Add to Home Screen' : 'Get the app'),
       el('p', { class: 'install-blurb' }, kind === 'inapp' ? 'This in-app browser can\u2019t install games. Open the page in your browser first.'
         : room ? 'Get the app first. It plays full screen, with no browser bars, and opens straight into this room.'
-        : 'Billionaire Kart plays full screen from your Home Screen, with no browser bars in the way.'),
+        : blurb()),
     ];
-    if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', onclick: () => promptInstall(room) }, 'Install Billionaire Kart'));
+    if (app) kids.push(el('button', { class: 'btn go install-do', onclick: () => { pressedOffer('sheet', appKind(app)); openGuide(app, results ? 'results' : 'sheet'); } }, app.label),
+      el('button', { class: 'btn install-have', onclick: e => { pressedOffer('sheet', webKind()); if (deferredPrompt) promptInstall(); else if (kind === 'prompt') e.currentTarget.remove(); else main(true); } }, homeLabel()));
+    else if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', onclick: () => { pressedOffer('sheet', 'install'); promptInstall(room); } }, 'Install Billionaire Kart'));
     else kids.push(stepList(kind, room));
-    kids.push(el('div', { class: 'install-row' }, room && kind !== 'inapp' && el('button', { class: 'btn install-have', onclick: () => waiting() }, 'I already have the app'), play));
+    sawOffer('sheet', app ? appKind(app) : webKind());
+    kids.push(el('div', { class: 'install-row' }, room && kind !== 'inapp' && el('button', { class: 'btn install-have', onclick: () => waiting() }, 'I already have the app'),
+      steps && !home && el('button', { class: 'btn install-back', onclick: () => main(false) }, 'Back'), play));
     sheet.replaceChildren(...kids.filter(Boolean));
     focusFirst();
   };
@@ -306,14 +357,14 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
     leave the title either before or after the installation check finishes. Cancel only this title's sheet. */
 export function autoInstall({ room = null, onPlay, openLanguage }) {
   const c = installContext(), kind = installOffer();
-  const asked = new URLSearchParams(location.search).get('get') === 'app';   // the website's "Get the app" link
+  const asked = new URLSearchParams(location.search).get('get') === 'app';   // the website's Add to Home Screen link
   if (!kind || !(asked || c.coarse || c.forced)) return;
   let seen = false; try { seen = sessionStorage.getItem(SEEN_KEY) === '1'; sessionStorage.setItem(SEEN_KEY, '1'); } catch { /* private mode */ }
-  if (seen && !room && !asked) return;
+  if ((seen || followedGuide()) && !room && !asked) return;
   // a link: give this browser its player now, so a game installed from here (which copies its cookies) is the same player
   if (room) server('POST', '/api/session').catch(() => {});
   let closed = false;
-  likelyHasApp().then(hasApp => { if (!closed && !overlay) openInstall(null, { room, onPlay, hasApp, openLanguage }); });
+  likelyHasApp().then(hasApp => { if (!closed && !overlay) openInstall(null, { room, onPlay, hasApp, openLanguage, home: asked }); });
   return () => { closed = true; if (onDone === onPlay) closeSheet(); };
 }
 async function promptInstall(room) {
@@ -330,49 +381,45 @@ async function promptInstall(room) {
 
 /* ---------- pieces the menus place ---------- */
 /** A persistent menu button (label + action) for the main menu row / Options. Null when there's nothing to offer. */
-export function installButton({ results = false } = {}) {
+export function installButton({ results = false, on = 'menu' } = {}) {
   if (results) return finishInstall();
   const kind = installOffer();
   if (!kind) return null;
-  return { label: kind === 'prompt' ? 'Install app' : 'Get the app', act: trigger => likelyHasApp().then(hasApp => openInstall(trigger, { hasApp })) };
+  const app = realApp();
+  return offerButton(on, app ? appKind(app) : webKind(), { label: kind === 'prompt' && !app ? 'Install app' : 'Get the app', steps: kind !== 'prompt' && !app, act: trigger => likelyHasApp().then(hasApp => openInstall(trigger, { hasApp })) });
 }
 
-// A guide race only. The live store list belongs to the website and isn't in the
-// native bundle. Don't require the network to use the Home Screen instructions.
-let checkedStores = false, storeForDevice, checkedApps = false, installedHere = false;
+// After a race from the website only: one button for the device in hand.
+let checkedApps = false, installedHere = false;
 function finishInstall() {
-  if (P.native || P.edition || installContext().standalone || installed() || installedHere || seenInstalledHere()) return null;
+  const c = installContext();
+  if (P.native || P.edition || !navigator.onLine || c.standalone || installed() || installedHere) return null;
   if (!checkedApps) {
     checkedApps = true;
     // Only a positive signal hides an offer. Never gate the next race on it.
-    navigator.getInstalledRelatedApps?.().then(apps => {
-      if (apps.some(a => a.platform === 'webapp' || a.platform === 'play' && a.id === 'com.okgodoit.billionairekart')) {
-        installedHere = true;
-        notify();
-      }
-    }).catch(() => {});
+    const found = has => { if (has) { installedHere = true; notify(); } };
+    likelyHasApp().then(found);
+    navigator.getInstalledRelatedApps?.().then(apps => found(apps.some(a => a.platform === 'play' && a.id === 'com.okgodoit.billionairekart'))).catch(() => {});
   }
-  if (!checkedStores && navigator.onLine) {
-    checkedStores = true;
-    import('../site/stores.js').then(({ STORES }) => {
-      const here = device();
-      storeForDevice = STORES.find(s => s.url && s.leads.includes(here));
-      if (storeForDevice) notify();
-    }).catch(() => { /* an offline race can still finish */ });
-  }
-  if (storeForDevice && navigator.onLine) return { label: storeForDevice.name, sub: storeForDevice.button, act: () => { track('store_open', { on: 'results', store: storeForDevice.id }); P.openExternal(storeForDevice.url); } };
+  const app = realApp();
+  if (app && followedGuide()) return null;
+  if (app && c.platform === 'desktop') return offerButton('results', 'download', { label: app.label, sub: app.label, act: () => openGuide(app, 'results') });
   const kind = installOffer();
   if (!kind) return null;
-  if (kind === 'prompt') return { label: 'Install app', sub: 'Play full screen', act: () => promptInstall() };
-  return { label: kind === 'inapp' ? 'How to install' : 'Add to Home Screen', sub: 'Play full screen', act: trigger => openInstall(trigger, { results: true }) };
+  if (kind === 'prompt' && !app) return offerButton('results', 'install', { label: 'Install app', sub: 'Play full screen', act: () => promptInstall() });
+  return offerButton('results', app ? appKind(app) : webKind(), { label: app ? 'Get the app' : kind === 'inapp' ? 'How to install' : 'Add to Home Screen', sub: 'Play full screen', act: trigger => openInstall(trigger, { results: true }) });
 }
 
 /** The How to Play panel. Null when there's nothing to offer. */
 export function installPanel() {
   const kind = installOffer();
   if (!kind) return null;
-  const kids = [el('h3', {}, 'Play it like an app'), el('p', { class: 'install-panel-blurb' }, 'Billionaire Kart plays full screen from your Home Screen, with no browser bars in the way.')];
-  if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', onclick: () => promptInstall() }, 'Install Billionaire Kart'));
+  const app = realApp();
+  sawOffer('howto', app ? appKind(app) : webKind());
+  const kids = [el('h3', {}, app ? 'Get the app' : 'Play it like an app'), el('p', { class: 'install-panel-blurb' }, blurb())];
+  if (app) kids.push(el('div', { class: 'install-row' }, el('button', { class: 'btn go install-do', 'data-f': true, onclick: () => { pressedOffer('howto', appKind(app)); openGuide(app, 'howto'); } }, app.label),
+    el('button', { class: 'btn install-do install-have', 'data-f': true, onclick: e => { pressedOffer('howto', webKind()); if (deferredPrompt) promptInstall(); else openInstall(e.currentTarget, { home: true }); } }, homeLabel())));
+  else if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', 'data-f': true, onclick: () => { pressedOffer('howto', 'install'); promptInstall(); } }, 'Install Billionaire Kart'));
   else kids.push(stepList(kind, null, 'compact'));
   return el('div', { class: 'panel install-panel' }, kids);
 }

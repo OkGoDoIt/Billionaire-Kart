@@ -14,6 +14,7 @@ import { shell, has, request, notify, on } from './bridge.js';
 import { CHECKS, PROGRESS, Counters, beatGhost } from './achievements.js';
 import { ACHIEVEMENTS, ACHIEVEMENT_BY_ID, LEADERBOARD_CC, boardId, TRIAL_FLOOR_MS } from '../content/achievements.js';
 import P from './platform.js';
+import { track } from '../core/tally.js';
 
 const ACH = 'ach:', RACER = 'racer:', GHOST = 'ghost:';
 const SAVE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'save').map(a => a.id);
@@ -67,15 +68,16 @@ export class Services {
   async show(view = 'dashboard', board) {
     if (!this.native || !has('services')) return false;
     const friends = view === 'playTogether' || view === 'addFriends';
-    if (friends && (P.multiplayerRestricted || !this._can('services.friends'))) return false;
-    const args = { view: friends || ['dashboard', 'achievements', 'leaderboard'].includes(view) ? view : 'dashboard' };
-    if (args.view !== 'leaderboard') return (await request('services.show', args)).ok;
+    const args = { view: friends || ['dashboard', 'achievements', 'leaderboard'].includes(view) ? view : 'dashboard' }, tell = this._asked(args.view);
+    if (friends && P.multiplayerRestricted) return tell(null, 'restricted');
+    if (friends && !this._can('services.friends')) return tell(null, 'unavailable');
+    if (args.view !== 'leaderboard') return tell(await request('services.show', args));
     if (board) args.board = String(board);
     // The system dashboard takes over the screen. Keep the local times usable when we know it can't open.
     const app = this.app, screen = app.menus.screen;
     this.clearBoardNote?.();
     const result = navigator.onLine === false ? null : await request('services.show', args);
-    if (result?.ok) return true;
+    if (tell(result, 'offline')) return true;
     if (screen && screen === app.menus.screen) {
       const offline = !result || result.error?.message === 'offline';
       this.clearBoardNote = app.menuNotice(offline ? 'Connect to the internet to see leaderboards.' : 'Leaderboard unavailable. Try again.');
@@ -87,7 +89,21 @@ export class Services {
   /** Can friends be challenged to beat a time on a board? */
   canChallenge(board) { return this.challenges && this._can('services.challenges') && (!this.challengeBoards || this.challengeBoards.has(board)); }
   /** Open the service's own screen to challenge friends on a board. True if it opened. */
-  async challenge(board) { return this.canChallenge(board) && (await request('services.challenge', { board: String(board) })).ok; }
+  async challenge(board) {
+    if (!this.canChallenge(board)) return false;
+    const tell = this._asked('challenge');
+    return tell(await request('services.challenge', { board: String(board) }));
+  }
+  /** One of the service's own screens is asked for: the returned function tells the tally how that went (`r`, the app's
+      answer, or null and why it was not asked), and whether it opened. */
+  _asked(view) {
+    const from = this.app.menus?.screen?.spec.name;
+    return (r, why) => {
+      const ok = r?.ok === true, { code, message } = r?.error || {};
+      track('gamecenter_open', { view, from, ok, why: ok ? undefined : r ? (message === 'offline' || message === 'timeout' ? message : code) : why });
+      return ok;
+    };
+  }
 
   /* ---------- the save ---------- */
 

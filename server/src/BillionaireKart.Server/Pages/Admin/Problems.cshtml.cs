@@ -25,7 +25,7 @@ public sealed class ProblemsModel(ProblemBook book) : PageModel
     public static string Word(ProblemKind k) => k switch
     {
         ProblemKind.Crash => "Crash", ProblemKind.Vanished => "Gone", ProblemKind.Start => "No start", ProblemKind.Late => "Slow race", ProblemKind.Error => "Error", ProblemKind.Picture => "Picture lost",
-        ProblemKind.Shader => "Shader", ProblemKind.File => "File", ProblemKind.Freeze => "Freeze", ProblemKind.Online => "Connection", ProblemKind.Refused => "Refused", ProblemKind.App => "App",
+        ProblemKind.Shader => "Shader", ProblemKind.File => "File", ProblemKind.Freeze => "Freeze", ProblemKind.Online => "Connection", ProblemKind.Refused => "Refused", ProblemKind.App => "App", ProblemKind.Tv => "TV",
         _ => throw new ArgumentOutOfRangeException(nameof(k)),
     };
 }

@@ -1,5 +1,7 @@
 /* platform-check's cases for a game service's boards and challenges (src/ui/boards.js, src/platform/services.js):
    which finished runs reach the app, and where the two buttons stand. `t` is the check's own tools. */
+import { listener, SITE } from './said.mjs';
+
 export default async function gamecenterCases({ open, ok, posts, wait, toMain, clean, phones = [true, false] }) {
   const CAPS = ['store', 'links', 'services', 'services.achievements', 'services.leaderboards', 'services.challenges'];
   const status = value => ({ 'services.status': { ok: true, value: { kind: 'gamecenter', ...value } }, 'services.show': { ok: true, value: {} }, 'services.challenge': { ok: true, value: {} } });
@@ -61,6 +63,27 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     await tap(); await wait(c.page, 100);
     ok(await shows() === before + 2 && await c.page.evaluate(() => !BK.app.note), 'reconnected: the same trophy opens without a stale warning');
     await clean(c, 'boards');
+  }
+  // what the tally hears of the service's own screens: which was asked for, from where, and whether it opened
+  {
+    const tally = listener(), c = await open({ phone: true, shell: { mode: 'bundled', site: SITE, caps: [...CAPS, 'services.dashboard'], replies: IN }, route: tally.route });
+    await toMain(c.page);
+    await c.page.evaluate(async () => {
+      const A = BK.app, S = A.services, refuse = (code, message) => { window.__replies = { 'services.show': { ok: false, error: { code, message } } }; };
+      await S.show(); A.menus.open('records');
+      await S.show('leaderboard', 'tt150_davos'); await S.challenge('tt150_davos');
+      refuse('unavailable', 'offline'); await S.show('leaderboard', 'tt150_davos');
+      refuse('failed', 'Ada is not signed in'); await S.show('achievements');
+      delete window.__replies;
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }); await S.show('leaderboard', 'tt150_davos'); delete navigator.onLine;
+      await S.show('addFriends');
+      window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: true, multiplayerRestricted: true } }); await new Promise(r => setTimeout(r, 50));
+      await S.show('playTogether');
+    });
+    const told = (await tally.said(c.page, /^gamecenter_open/)).map(e => [e.p.view, e.p.from, e.p.ok, e.p.why].filter(v => v !== undefined).join(' ')).join(', ');
+    ok(told === 'dashboard main true, leaderboard records true, challenge records true, leaderboard records false offline, achievements records false failed, leaderboard records false offline, addFriends records false unavailable, playTogether records false restricted',
+      'Game Center: each screen asked for, and why one did not open, in fixed words: ' + told);
+    await clean(c, 'Game Center tally');
   }
   // signed out: the time still goes to the app, which keeps it; there is nothing to open
   {

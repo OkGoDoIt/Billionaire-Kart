@@ -25,6 +25,8 @@ public sealed class ProblemRow
     public int People { get; set; }
     public int Visits { get; set; }
     public int InRace { get; set; }
+    /// <summary>How often the game was on a TV when it happened.</summary>
+    public int OnTv { get; set; }
     /// <summary>Since it was first seen at all, and not only in the span.</summary>
     public DateTimeOffset First { get; set; }
     public DateTimeOffset Last { get; set; }
@@ -106,7 +108,7 @@ public sealed class ProblemBook(KartDb db, SettingsService settings, ReleaseWatc
         // Only the next matching event can close a gap. Another loss starts a new one.
         var kind = Kind(row);
         var reports = await db.Database.SqlQuery<ReportRow>($"""
-            SELECT f.id AS "Id", f.visit_id AS "VisitId", f.person AS "Person", f.player_id AS "PlayerId", f.at AS "At", f.received_at AS "ReceivedAt", f.build AS "Build", f.app_version AS "AppVersion", f.edition AS "Edition",
+            SELECT f.id AS "Id", f.visit_id AS "VisitId", f.person AS "Person", f.player_id AS "PlayerId", f.at AS "At", f.received_at AS "ReceivedAt", f.build AS "Build", f.app_version || coalesce(' (' || (SELECT v.context->>'app_build' FROM analytics_visits v WHERE v.id = f.visit_id) || ')', '') AS "AppVersion", f.edition AS "Edition",
                    f.on_what AS "On", f.device AS "Device", f.model AS "Model", f.system AS "System", f.city AS "City", f.country AS "Country", f.sure AS "Sure", f.track AS "Track", f.online AS "Online", f.in_race AS "InRace", f.message AS "Message", f.stack AS "Stack", f.props::text AS "Props",
                    (SELECT e.name = 'gl_back' FROM analytics_events e
                     WHERE {kind == ProblemKind.Picture} AND e.visit_id = f.visit_id AND e.seq > f.seq
@@ -126,12 +128,12 @@ public sealed class ProblemBook(KartDb db, SettingsService settings, ReleaseWatc
         double stretch = span.Days * 86400.0 / 12;
         var rows = await db.Database.SqlQuery<ProblemRow>($"""
             SELECT p.id AS "Id", p.kind AS "Kind", p.title AS "Title", p.place AS "Place", p.status AS "Status", p.fixed_from AS "FixedFrom", p.fixed_at AS "FixedAt", p.reopened_at AS "ReopenedAt",
-              x.times AS "Times", x.people AS "People", x.visits AS "Visits", x.in_race AS "InRace", a.first AS "First", x.last AS "Last", a.arrived AS "Arrived",
+              x.times AS "Times", x.people AS "People", x.visits AS "Visits", x.in_race AS "InRace", x.on_tv AS "OnTv", a.first AS "First", x.last AS "Last", a.arrived AS "Arrived",
               x.builds AS "Builds", x.devices AS "Devices", x.systems AS "Systems", x.on_what AS "On", x.tracks AS "Tracks", x.editions AS "Editions",
               ARRAY(SELECT count(f.id)::int FROM generate_series(0, 11) AS g(n) LEFT JOIN problem_facts f ON f.problem_id = p.id AND f.automated = {span.Tests} AND f.at >= {since} AND least(11, floor(extract(epoch FROM f.at - {since}) / {stretch}))::int = g.n GROUP BY g.n ORDER BY g.n) AS "Trend"
             FROM problems p
             JOIN LATERAL (
-              SELECT count(*)::int AS times, count(DISTINCT coalesce(f.person::text, 'r' || f.id))::int AS people, count(DISTINCT f.visit_id)::int AS visits, count(*) FILTER (WHERE f.in_race)::int AS in_race, max(f.at) AS last,
+              SELECT count(*)::int AS times, count(DISTINCT coalesce(f.person::text, 'r' || f.id))::int AS people, count(DISTINCT f.visit_id)::int AS visits, count(*) FILTER (WHERE f.in_race)::int AS in_race, count(*) FILTER (WHERE coalesce(f.props->>'tv', 'false') <> 'false')::int AS on_tv, max(f.at) AS last,
                 problem_most(array_agg(left(f.build, 7)), 6) AS builds, problem_most(array_agg(f.model), 6) AS devices, problem_most(array_agg(f.system), 6) AS systems, problem_most(array_agg(f.on_what), 6) AS on_what,
                 problem_most(array_agg(f.track), 6) AS tracks, problem_most(array_agg(f.edition), 3) AS editions
               FROM problem_facts f WHERE f.problem_id = p.id AND f.automated = {span.Tests} AND f.at >= {since}
@@ -149,7 +151,7 @@ public sealed class ProblemBook(KartDb db, SettingsService settings, ReleaseWatc
     {
         ProblemKind.Crash or ProblemKind.Start => 0,
         ProblemKind.Late or ProblemKind.Error or ProblemKind.Shader or ProblemKind.Picture => 1,
-        ProblemKind.File or ProblemKind.Online or ProblemKind.Refused or ProblemKind.Freeze or ProblemKind.App => 2,
+        ProblemKind.File or ProblemKind.Online or ProblemKind.Refused or ProblemKind.Freeze or ProblemKind.App or ProblemKind.Tv => 2,
         ProblemKind.Vanished => 3,
         _ => throw new ArgumentOutOfRangeException(nameof(k)),
     };

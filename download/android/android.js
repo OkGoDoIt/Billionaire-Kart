@@ -1,4 +1,5 @@
 import { certificate, validRelease } from './release.js';
+import { chose } from '../../src/site/visits.js';
 
 const by = id => document.getElementById(id);
 const primary = by('primary'), guide = by('guide');
@@ -13,6 +14,7 @@ function showGuide(open) {
   guide.open = open;
   primary.setAttribute('aria-expanded', String(open));
   if (open) {
+    chose(primary.id);
     guide.querySelector('summary').focus({ preventScroll: true });
     guide.scrollIntoView({ block: 'start' });
   } else primary.focus();
@@ -39,13 +41,14 @@ async function prepareDownload() {
   const link = by('apkFile');
   link.href = '../' + release.name;
   link.download = release.name;
+  link.onclick = () => chose(primary.id, link.id);
   for (const label of guide.querySelectorAll('[data-filename]')) label.textContent = release.name;
   by('mb').textContent = (release.size / 1e6).toFixed(1);
   by('appVersion').textContent = release.version;
   by('build').textContent = release.build;
   by('apkHash').textContent = release.sha256;
   by('certificateHash').textContent = certificate;
-  setupGuide(by, guide, primary);
+  setupGuide(by, guide, primary, step => chose(primary.id, step));
   primary.onclick = () => showGuide(!guide.open);
   primary.hidden = false;
   webAction.classList.replace('gold', 'sky');

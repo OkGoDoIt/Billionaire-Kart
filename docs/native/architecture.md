@@ -505,12 +505,49 @@ platform ids (7.1). `app.state.room.joinable` lets the Steam shell set `connect`
 
 | Kind | Name | Args / data |
 |---|---|---|
-| ev | `display.changed` | `{external:{w, h, hz}\|null, using:'device'\|'external', failed?:true}` |
+| ev | `display.changed` | `{external:{w, h, hz}\|null, using:'device'\|'external', failed?:true, link?, by?, ms?, why?, steps?}` |
 | cmd N | `display.use` | `{target:'external'\|'device'}` |
 | cmd N | `display.controls` | With `display.controller` only. `{mode:'menu'\|'race'\|'idle', intro, gasLeft, handling, item, racer, language, p, rank, uses, gold, roll, count, tier, say?, desc?, rolls?}` |
 | ev | `display.input` | With `display.controller` only. `{action}` for menus or `{steer, pastStop, gas, brake, fire, lifted}` for both thumbs together |
 
 The app moves the running game’s web view onto the other screen (iPhone and iPad 9.2, Android 9.2.1). With `display.automatic` the app initiates the move as soon as the foreground game and display are ready. The guide does not need to be open. A confirmed TV transfer closes setup. A device request opts out until disconnection or an explicit external request. Older shells retain their manual choices. `external` with `using: 'device'` can also mean that the app does not take the screen by itself, as with Google Cast on Android. The page offers it either way.
+
+**How it went (`link`, `by`, `ms`, `why`, `steps`).** For the statistics and the problem reports ([analytics.md](../analytics.md)), and never for what the page does. All are optional: an app from before them (iOS build 3090, Android 3100) leaves them out, and so does an app that cannot tell. They hold codes and numbers only. The name of a TV, a Wi-Fi network, or an adapter never leaves the app: a person gave it.
+
+| Field | In which message | Values |
+|---|---|---|
+| `link` | Any, while a TV is there | `cable`, `airplay` (iOS), `miracast`, `cast` (Android), `other` |
+| `by` | The game has just arrived on the TV, or an attempt failed | `auto`, `player`: who began the attempt |
+| `ms` | The same | Whole milliseconds since the attempt began |
+| `why` | An attempt failed (`failed`) | See below |
+| `why` | The game has just come back to the device | See below |
+| `steps` | With `failed`, and with `why: 'lost'` or `'closed'` | Up to 20 of `[milliseconds before now, code]`, the oldest first, since the last message that had any |
+
+All but `link` belong to one message. They are not repeated with a later one, and a new page, which hears the state after its `app.hello`, does not get them.
+
+| `why` | With `failed` | iOS | Android |
+|---|---|---|---|
+| `no_scene` | yes | No scene for the TV 5 s after the app asked for one | The window did not come up in time |
+| `no_window` | yes | – | The system refused the window |
+| `no_move` | yes | The game could not be put there | The same |
+| `gone` | yes | The TV went away meanwhile | The same |
+| `not_ready` | yes | There was no TV to move to, or the player asked for it and left the app before it was there. An attempt that began by itself is then called off without a word, as on Android | There was no TV, or the page was not up |
+| `controller` | yes | The controller page on the phone failed, so the game came back | The same, or it never came up and the game had not left yet |
+| `play_here` | | **Play here** on the controller | The same |
+| `game` | | `display.use {target:'device'}` | The same |
+| `lost` | | The TV's scene ended while the app was on the screen, Control Center over it or not | The TV went away |
+| `closed` | | – | The system closed the TV's window while the TV was connected and the app in front, as after a change of size before Android 12 |
+| `background` | | The TV's scene ended while the app was off the screen (iOS 27 ends it then; before, the game stays on the TV until the phone is locked, for example) | The app left the screen, or the phone was locked |
+| `page_ended` | | – (the page is loaded again on the TV) | The page's process ended |
+
+The game can come back without a `why`: then the app does not know.
+
+`steps` are `found`, `gone`, and `resized` (the TV), `asked` and `auto` (an attempt begins), `ready` (the controller page is up), `opening` and `open` (the scene or window on the TV), `moved` and `home` (the game), `front` and `behind` (the app), `timeout`, `refused` (Android), `controller` (it failed), and `page_ended`. The same step twice in a row is one.
+
+Two things about iOS:
+
+- **`link` is read off the sound.** No public API says how a display is connected. `AVAudioSession.currentRoute` needs no permission, and only the type of its outputs is looked at: AirPlay is `airplay`, HDMI and DisplayPort are `cable`, and a media device extension (iOS 27) is `other`. Headphones, the phone's own speaker, a USB dock, and a monitor without speakers say nothing about the TV, and `link` is left out. The sound can follow the picture late, so a later message may have a `link` that the first one had not.
+- **On iOS 27 an app that leaves the screen loses the TV's scene, and then hears that there is no display.** `external` is `null` until it is back, with the TV connected all along. At the moment the scene ends, `isAvailable` is still true, unplugged or not, so the app goes by where the phone's own scene is. A TV that the system takes for something else while the game is in front counts as `lost`.
 
 #### 3.6.15 Reserved names (not in v1 builds; do not reuse for anything else)
 

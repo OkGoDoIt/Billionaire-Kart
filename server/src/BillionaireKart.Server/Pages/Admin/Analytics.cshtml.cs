@@ -19,7 +19,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
 {
     /// <summary>The page's sections. Each looks at the same slice; the address's <c>view</c> says which is open.</summary>
     public static readonly (string Key, string Label)[] Views =
-        [("", "Overview"), ("testflight", "TestFlight"), ("people", "People"), ("journeys", "Journeys"), ("network", "Network"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("devices", "Devices"), ("health", "Health")];
+        [("", "Overview"), ("testflight", "TestFlight"), ("people", "People"), ("journeys", "Journeys"), ("network", "Network"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("tv", "On a TV"), ("devices", "Devices"), ("health", "Health")];
     public string View { get; private set; } = "";
 
     public static readonly (int Days, string Label)[] Ranges = [(1, "24 hours"), (7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "1 year")];
@@ -57,7 +57,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     public List<ErrorRow> Errors { get; private set; } = [];
     public List<VisitRow> Latest { get; private set; } = [];
     public List<Entrance> Entrances { get; private set; } = [];
-    public bool Empty => Entrances.Count == 0 && Now.Visits == 0 && Now.Races == 0 && Tests.Count == 0 && Next.Count == 0 && NetPeople.Count == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
+    public bool Empty => View != "tv" && Entrances.Count == 0 && Now.Visits == 0 && Now.Races == 0 && Tests.Count == 0 && Next.Count == 0 && NetPeople.Count == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
 
     /// <summary>The dimensions not already narrowed to one value: the ways the slice can still be cut.</summary>
     public IEnumerable<Dimension> Open => Dimension.All.Where(d => !Filters.ContainsKey(d.Key));
@@ -94,6 +94,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
         var lately = DateTimeOffset.UtcNow.AddSeconds(-150);   // the game says it is still open once a minute while it is on screen
         PlayingNow = await Slice.MatchingVisits(db).Where(v => v.Opened && v.StartedAt >= Slice.From && v.LastSeenAt > lately && v.LastSeenAt < Slice.To)
             .Select(v => v.PersonId).Distinct().CountAsync();
+        if (View == "tv") { await LoadTv(); return; }   // it has figures of its own, and says itself when there are none
         Now = await Slice.Totals(db);
         Before = await before.Totals(db);
         Series = await Slice.Series(db, Step);

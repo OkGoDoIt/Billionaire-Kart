@@ -1,3 +1,5 @@
+import { chose, commandTaken } from '../../src/site/visits.js';
+
 const by = id => document.getElementById(id);
 const primary = by('primary'), options = by('options'), guide = by('guide');
 const stage = document.querySelector('.stage'), group = primary.closest('.installGroup');
@@ -61,6 +63,7 @@ function choose(btn) {
       const arch = item.dataset.cpu;
       const a = item.querySelector('a');
       a.href = base + (route === 'folder' ? arch + '.tar.gz' : (arch === 'x64' ? 'amd64' : arch) + '.deb');
+      a.onclick = () => chose(route, arch);
       if (cpu === arch) {
         item.parentElement.prepend(item);
         a.append(' · This device');
@@ -69,6 +72,7 @@ function choose(btn) {
     content.querySelector('.choose').append(files);
   }
   current = btn;
+  chose(route);
   options.hidden = true;
   guide.hidden = false;
   by('how').textContent = template.dataset.title;
@@ -91,6 +95,12 @@ function openInstall(keyboard) {
 primary.onclick = e => options.hidden && guide.hidden ? openInstall(e.detail === 0) : closeInstall();
 primary.onkeydown = e => { if (e.key === 'ArrowDown') { e.preventDefault(); openInstall(true); } };
 methods.forEach(b => b.onclick = () => choose(b));
+// A tap selects a whole command, and there is no Copy button. Selecting the page is not taking one.
+document.addEventListener('selectionchange', () => {
+  const chosen = getSelection().toString().trim();
+  if (current && chosen && [...by('instructions').querySelectorAll('code')].some(code =>
+    getSelection().containsNode(code, true) && code.textContent.includes(chosen))) commandTaken(current.dataset.route);
+});
 by('previous').onclick = () => openInstall(true);
 guide.querySelector('.dismiss').onclick = () => closeInstall();
 options.onkeydown = e => {

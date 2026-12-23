@@ -1,6 +1,9 @@
 /* Play on TV through the bridge of the iPhone, iPad, and Android apps. The simulated display reports attachment and transfer separately,
    as a real AirPlay receiver or HDMI screen can appear before the player switches to it. */
+import { tvTallyCases } from './tv-tally.mjs';
+
 export async function tvCases({ open, ok, wait, posts, clean, pads }) {
+  await tvTallyCases({ open, ok, clean, pads });
   const screen = { w: 1920, h: 1080, hz: 60 };
   const caps = ['store', 'live', 'links', 'externalDisplay'];
   const send = (page, ev, data = {}) => page.evaluate(async msg => {

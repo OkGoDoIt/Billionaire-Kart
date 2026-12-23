@@ -1,4 +1,5 @@
 import '../../src/site/guide-picker.js';
+import { chose } from '../../src/site/visits.js';
 import { macStoreGuide } from './mac-store.js';
 
 const by = id => document.getElementById(id);
@@ -101,6 +102,7 @@ function toggle(button, section, title) {
   if (selected === button) return closeGuide();
   selected?.setAttribute('aria-expanded', 'false');
   selected = button;
+  chose(section);
   for (const id of ['direct', 'webapp', 'apple']) by(id).hidden = section !== id;
   by('install').textContent = title;
   guide.hidden = false;
@@ -110,6 +112,7 @@ function toggle(button, section, title) {
   else guide.scrollIntoView({ block: guide.clientHeight >= innerHeight ? 'start' : 'nearest' });
 }
 by('close').onclick = closeGuide;
+by('download').onclick = () => chose('direct', 'download');
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && selected) closeGuide();
 });

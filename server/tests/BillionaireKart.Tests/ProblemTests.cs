@@ -268,6 +268,68 @@ public sealed class ProblemTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_move_to_a_TV_that_failed_is_a_problem_by_reason_and_app_and_no_crash_and_never_names_the_TV()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var book = scope.ServiceProvider.GetRequiredService<ProblemBook>();
+        var http = app.Http();
+        http.DefaultRequestHeaders.Add("User-Agent", "Test device");
+        var build = Guid.NewGuid().ToString("N");
+        object[] way = [new object[] { 6120, "found" }, new object[] { 6010, "opening" }, new object[] { 0, "timeout" }];
+        object[] trail = [new object[] { -9.8, "screen", new { name = "tv" } }, new object[] { -6.2, "tv_found", new { link = "airplay", name = "Private Room TV" } }];
+        async Task<List<(Problem Problem, ProblemReport Report)>> Send(string os, params (string Name, object Details)[] events)
+        {
+            var visit = Guid.NewGuid();
+            var batch = new { v = new { visit, visitor = Guid.NewGuid(), app = os, browser = "app", build }, e = events.Select((e, i) => new { s = i + 1, n = e.Name, p = e.Details }).ToArray() };
+            Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+            var rows = await (from r in db.ProblemReports.AsNoTracking() join p in db.Problems.AsNoTracking() on r.ProblemId equals p.Id where r.VisitId == visit orderby r.Seq select new { p, r }).ToListAsync();
+            foreach (var stored in await db.AnalyticsEvents.Where(e => e.VisitId == visit).Select(e => e.Props).ToListAsync()) Assert.DoesNotContain("Private", stored);
+            return [.. rows.Select(x => (x.p, x.r))];
+        }
+        var fail = new { why = "no_scene", by = "auto", ms = 6120, w = 1920, h = 1080, link = "airplay", nth = 1, steps = way, trail, name = "Private Room TV", tv_name = "Private Room TV" };
+        var phone = await Send("ios", ("tv_fail", fail), ("tv_fail", fail with { why = "gone", link = "Private Room TV" }), ("tv_fail", new { ms = 5000 }), ("tv_drops", new { times = 3, seconds = 240, link = "airplay", steps = way }),
+            ("error", new { message = "TypeError: x", where = "src/ui/on-a-tv.js:1:1", doing = "racing", tv = new { w = 3840, h = 2160, hz = 60, link = "cable", name = "Private Room TV" } }),
+            ("error", new { message = "TypeError: x", where = "src/ui/not-on-a-tv.js:1:1", steps = new object[] { new object[] { -1, "build", new { at = "karts", tv = true } } } }));
+        var tablet = await Send("ipados", ("tv_fail", fail));
+        Assert.Equal(6, phone.Count);
+        Assert.All(phone, x => Assert.DoesNotContain("Private", x.Report.Props));
+        Assert.All(phone.Take(4).Concat(tablet), x => Assert.Equal((ProblemKind.Tv, false), (x.Problem.Kind, x.Report.InRace)));
+        Assert.Equal(5, phone.Take(4).Concat(tablet).Select(x => x.Problem.Id).Distinct().Count());   // one for each reason and app
+        Assert.Equal("The game did not move to the TV: the phone offered no second screen in time", phone[0].Problem.Title);
+        Assert.Equal("The game did not move to the TV: the app gave no reason", phone[2].Problem.Title);
+        Assert.Contains("the iPad offered", tablet[0].Problem.Title);
+
+        var facts = Trail.Facts(new ReportRow { Props = phone[0].Report.Props });
+        Assert.Contains(("The TV", "1920 × 1080 · AirPlay"), facts);
+        Assert.Contains(("The try took", "6.1 s"), facts);
+        Assert.Equal(["A TV was there", "Asked the system for the TV’s screen", "The time to wait was over"], Trail.Tv(phone[0].Report.Props).Select(s => s.Text));
+        Assert.Equal(6.12, Trail.Tv(phone[0].Report.Props)[0].Before);
+        Assert.Equal(["Opened the Play on TV guide", "A TV was connected"], Trail.Read(phone[0].Report.Props).Select(s => s.Text));
+        // an older app: what it did not say reads as that
+        var older = Trail.Facts(new ReportRow { Props = phone[2].Report.Props });
+        Assert.Contains(("The TV", "connection not reported"), older);
+        Assert.Contains(("Started by", "Not reported"), older);
+        Assert.Contains(("Lost", "3 times in 4 min"), Trail.Facts(new ReportRow { Props = phone[3].Report.Props }));
+        // a controller that dies long after the move is not a move that failed
+        var late = Assert.Single(await Send("ios", ("tv_fail", fail with { why = "controller", ms = 1_800_000 })));
+        Assert.Equal("The phone’s controller stopped working while the game was on the TV", late.Problem.Title);
+        Assert.Contains(("It failed after", "30 min"), Trail.Facts(new ReportRow { Props = late.Report.Props }));
+        // everything else that goes wrong on a TV says so, and the race built behind the title is no TV
+        Assert.Contains(("On a TV", "3840 × 2160 · 60 Hz · Cable"), Trail.Facts(new ReportRow { Props = phone[4].Report.Props }));
+        Assert.Null(Trail.OnTv(phone[5].Report.Props));
+
+        var overview = await book.OverviewAsync(new(7));
+        Assert.Equal((1, 1), overview.Problems.Where(p => p.Id == phone[4].Problem.Id).Select(p => (p.Times, p.OnTv)).Single());
+        Assert.Equal((3, 0), overview.Versions.Where(v => v.Build == build).Select(v => (v.Visits, v.CrashedVisits)).Single());
+        Assert.Contains(overview.Why, w => w.EndsWith("problem " + phone[0].Problem.Id));
+        var admin = await app.Admin;
+        Assert.Contains("What the app did with the TV", await admin.GetStringAsync("/admin/problem?id=" + phone[0].Problem.Id));
+        Assert.Contains("on a TV", await admin.GetStringAsync("/admin/problems?days=1"));
+    }
+
+    [Fact]
     public void Socket_close_details_survive_in_the_loss_report_and_in_a_later_trail()
     {
         const string lost = """{"code_no":1006,"clean":false,"timeout":false,"reason":"private text"}""";

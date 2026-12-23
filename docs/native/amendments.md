@@ -95,7 +95,9 @@ Xcode is signed in to the owner's team, so signed device builds work for the lea
 13. **`padRumble` is announced whenever the shell can drive a pad's motors,** whether or not a pad is connected. The
     page decides from the connected pads. iOS and Android do this.
 14. **`display.changed` carries `using`** (`'device'` or `'external'`), and the page keeps it as `P.display.using`.
-    "Play on TV" is offered only while `using` is `'device'`.
+    "Play on TV" is offered only while `using` is `'device'`. Since 22 December 2026 it also says how the TV is connected, how a
+    move went, and why the game came back (`link`, `by`, `ms`, `why`, `steps`), on iOS and Android
+    ([3.6.14](architecture.md#3614-externaldisplay--play-on-tv-ios-android)). Fixed codes and numbers for the statistics, never a name.
 15. **Achievements and boards (7.1, 7.2).** The table has 32 rows (1,000 points). Every app records unlocks and racer
     counts in the save (`stats['ach:<id>']`, `stats['racer:<id>']`); only sending needs `services`, its sub-capability,
     and a signed-in player. When the app reports a sign-out the page forgets what it has sent, so the next player gets
@@ -107,7 +109,7 @@ Xcode is signed in to the owner's team, so signed device builds work for the lea
 17. **Play on TV on iOS (9.2).** On iOS 27 the scene accessory stays off until the player requests a transfer, so
     mirroring keeps working. Unplugging sends `app.pause {reason:'overlay'}`, then `app.resume` only when the phone's
     scene is in the foreground. The additive `display.controller` capability enables separate handset controls.
-    [Section 3.6.14](architecture.md#3614-externaldisplay--play-on-tv-ios) describes the events and notices.
+    [Section 3.6.14](architecture.md#3614-externaldisplay--play-on-tv-ios-android) describes the events and notices.
 18. **Desktop.** `window.changed` follows every `app.hello`. The smoke test is a command-line switch with a JSON
     result.
 

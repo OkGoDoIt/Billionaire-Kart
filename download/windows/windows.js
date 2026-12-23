@@ -1,4 +1,5 @@
 import { refreshWindowsDownloads } from '../../src/site/windows-downloads.js';
+import { chose } from '../../src/site/visits.js';
 
 const by = id => document.getElementById(id);
 (() => {
@@ -25,6 +26,7 @@ const by = id => document.getElementById(id);
   const primaryFile = by('win-recommended');
   const files = by('win-files');
   const downloads = [...root.querySelectorAll('a[data-arch]')];
+  for (const link of downloads) link.addEventListener('click', () => chose('direct', link.dataset.arch));
   const pc = by('win-pc');
   const suggestFile = arch => {
     const choice = downloads.find(a => a.dataset.arch === arch);
@@ -104,6 +106,7 @@ const by = id => document.getElementById(id);
   function openGuide(button) {
     if (panel.open && current === button) return closeGuide();
     current = button;
+    chose(button.dataset.open);
     if (!refreshed && button.dataset.open === 'direct') {
       refreshed = true;
       refreshWindowsDownloads(downloads);

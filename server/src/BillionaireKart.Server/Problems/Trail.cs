@@ -25,6 +25,29 @@ public static class Trail
         return told;
     }
 
+    /// <summary>The app's own steps on the way to a TV (docs/problems.md), oldest first.</summary>
+    public static List<TrailStep> Tv(string props)
+    {
+        using var doc = JsonDocument.Parse(props);
+        if (!doc.RootElement.TryGetProperty("tv_steps", out var steps) || steps.ValueKind != JsonValueKind.Array) return [];
+        return steps.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.Array && s.GetArrayLength() == 2 && s[0].ValueKind == JsonValueKind.Number && s[1].ValueKind == JsonValueKind.String)
+            .Select(s => new TrailStep(s[0].GetDouble() / 1000, TvWords.Step(s[1].GetString()!), null, s[1].GetString() is "gone" or "timeout" or "refused" or "controller")).ToList();
+    }
+
+    /// <summary>The TV the game was on when it happened, as far as it is known. Null when it was on none.</summary>
+    public static string? OnTv(string props)
+    {
+        using var doc = JsonDocument.Parse(props);
+        if (!doc.RootElement.TryGetProperty("tv", out var tv) || tv.ValueKind is not (JsonValueKind.Object or JsonValueKind.True)) return null;
+        return tv.ValueKind == JsonValueKind.Object ? Screen(tv) : "Size not reported";
+    }
+    static string Screen(JsonElement o)
+    {
+        double? N(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+        string? link = o.TryGetProperty("link", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
+        return string.Join(" · ", new[] { TvWords.Screen(N("w"), N("h"), N("hz"), link), link == null ? "connection not reported" : null }.Where(x => !string.IsNullOrEmpty(x)));
+    }
+
     // A loss is on its own report and may appear as an earlier step in a later report.
     static string? SocketClose(JsonElement? props)
     {
@@ -59,7 +82,7 @@ public static class Trail
             "race" => (B("online") ? "Started loading an online race" : "Started loading a race", Some(track, T("cc") is { } cc ? cc + "cc" : null, T("humans") switch { "1" => "1 person", { } h => h + " people", _ => null })),
             "build" => ((B("tv") ? "Building the race behind the title: " : "Building the race: ") + (T("at") switch { "track" => "the track", "scenery" => "the scenery", "karts" => "the pickups and karts", "shaders" => "drawing everything once", var x => x }), Some(track)),
             "built" => (B("tv") ? "The race behind the title was ready" : "The race was built", Some(track)),
-            "race_start" => ("The race was set up", Some(track, T("racers"), T("quality"))),
+            "race_start" => ("The race was set up", Some(track, T("racers"), T("quality"), B("tv") ? "on a TV" : null)),
             "racing" => ("Racing", Some(track)),
             "lap" => ($"Lap {T("lap")} done", null),
             "race_end" => ($"The race ended: {T("outcome")}", Some(track)),
@@ -73,6 +96,17 @@ public static class Trail
             "device" => ("The device changed", Some(T("network"), T("thermal") is { } t ? "heat " + t : null, B("lowPower") ? "Low Power Mode" : null)),
             "gl_lost" => ("The device took the picture away", null),
             "gl_back" => ("The picture came back", null),
+            "tv_found" => ("A TV was connected", Some(p is { } found ? Screen(found) : null)),
+            "tv_on" => ("The game moved to the TV", T("by") switch { "player" => "asked for by the player", "auto" => "by itself", _ => null }),
+            "tv_fail" => ("The game did not move to the TV", T("why") is { } reason ? TvWords.Failure(reason) : null),
+            "tv_off" => ("The game left the TV", T("why") is { } ending ? TvWords.Ending(ending) : null),
+            "tv_idle" => ("Nothing was pressed for 45 seconds, on the TV", null),
+            "tv_drops" => ("The TV was disconnected for the third time", null),
+            "tv_choice" => ("Chose in the TV’s panel", T("to") is { } to ? TvWords.Choice(to) : null),
+            "guide_close" => (T("guide") == "together" ? "Closed the Play together guide" : T("guide") == "tv" ? "Closed the Play on TV guide" : "Closed a guide", null),
+            "gamecenter_open" => ("Asked for Game Center", null),
+            "app_offer" => ("Was offered the app", null),
+            "app_offer_open" => ("Pressed the offer of the app", null),
             _ => (name.Replace('_', ' '), p?.GetRawText()),
         };
     }
@@ -122,6 +156,18 @@ public static class Trail
             "likely" => "Likely: it ended while it was in use, without a word",
             _ => "Possible: a crash, a browser that was forced to quit, or an empty battery",
         }));
+        if (OnTv(r.Props) is { } tv) f.Add(("On a TV", tv));
+        if (T(p, "why") is { } why)
+        {
+            f.Add(("The TV", Screen(p)));
+            f.Add(("Started by", T(p, "by") switch { "player" => "The player", "auto" => "The app, by itself", _ => TvWords.Unknown }));
+            if (T(p, "nth") is { } nth) f.Add(("Try", $"Number {nth} in this visit"));
+        }
+        if (T(p, "times") is { } times)
+        {
+            if (T(p, "link") != null) f.Add(("The TV", Screen(p)));
+            f.Add(("Lost", $"{times} times" + (double.TryParse(T(p, "seconds"), CultureInfo.InvariantCulture, out var within) && within is >= 0 and < 1e9 ? $" in {Pages.Admin.Fmt.Duration(within)}" : "")));
+        }
         var app = Device(p);
         if (p.TryGetProperty("app", out _) || T(app, "by") == "web_process")
             f.Add(("The app says", string.Join(", ", new[] { T(app, "by") switch { "web_process" => "the page’s process ended", "render_process" => "the page’s process ended", "app" => "the whole app ended", var x => x }, T(app, "reason"), T(app, "code") is { } c ? "code " + c : null,
@@ -174,7 +220,9 @@ public static class Trail
         if (SocketClose(p) is { } close) f.Add(("WebSocket", close));
         if (double.TryParse(r.ReconnectedAfter, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 0 and < 1e9)
             f.Add(("Connected again", seconds == 0 ? "Under a second" : seconds.ToString("0.###", CultureInfo.InvariantCulture) + " s later"));
-        if (T(p, "ms") is { } ms) f.Add((T(p, "kind") switch
+        if (T(p, "why") is { } reason && double.TryParse(T(p, "ms"), CultureInfo.InvariantCulture, out var took) && took is >= 0 and < 1e12)
+            f.Add((TvWords.Broke(reason, took) ? "It failed after" : "The try took", took < 90_000 ? (took / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " s" : Pages.Admin.Fmt.Duration(took / 1000)));
+        else if (T(p, "ms") is { } ms) f.Add((T(p, "kind") switch
         {
             "start_failed" or "stopped" => "Startup attempt lasted",
             "reloaded" => "Previous page age",

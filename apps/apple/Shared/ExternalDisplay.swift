@@ -1,3 +1,4 @@
+import AVFAudio
 import UIKit
 import WebKit
 import CoreText
@@ -34,6 +35,134 @@ struct DisplayReport: Equatable {
         guard let t = args["target"] as? String, t == "external" || t == "device" else { return nil }
         return t
     }
+
+    /// How the TV is connected. (`miracast` and `cast` are Android's.)
+    enum Link: String { case cable, airplay, other }
+
+    /// Read off where the sound goes: nothing else says it without asking the player for a permission. Only the kind of an
+    /// output is looked at, never its name, which can be "Ada's Bedroom TV". Nil when it says nothing about the TV: the
+    /// phone's own speaker, headphones, and USB or Thunderbolt, which are a dock or a headset as often as a screen.
+    static func link(_ outputs: [AVAudioSession.Port]) -> Link? {
+        let links = Set(outputs.compactMap { port -> Link? in
+            switch port {
+            case .airPlay: return .airplay
+            case .HDMI, .displayPort: return .cable   // an adapter, or a monitor with a USB-C cable
+            default:
+                if #available(iOS 27.0, *), port == .mediaDeviceExtension { return .other }
+                return nil
+            }
+        })
+        return links.count == 1 ? links.first : nil
+    }
+}
+
+/// What led up to a `display.changed`: how the attempt to reach the TV went, and the last steps before a failure. Codes and
+/// times only, never the name of a TV. Pure, on the clock it is given.
+struct DisplayStory {
+    enum By: String { case auto, player }
+    /// The attempt failed, or the game came back. (`no_window` and `page_ended` are Android's: iOS refuses no window, and a
+    /// page that ends is loaded again on the TV.)
+    enum Why: String, CaseIterable {
+        case noScene = "no_scene", noMove = "no_move", gone, notReady = "not_ready"
+        case playHere = "play_here", game, lost, background
+        case controller   // both at once
+    }
+    /// (`refused` is Android's.)
+    enum Step: String, CaseIterable {
+        case found, gone, resized, asked, auto, opening, open, moved, ready, home, front, behind, timeout, controller
+        case pageEnded = "page_ended"
+    }
+
+    static let most = 20
+    private let now: () -> ContinuousClock.Instant
+    private var steps: [(at: ContinuousClock.Instant, step: Step)] = []
+    private var attempt: (by: By, at: ContinuousClock.Instant)?
+    /// For the next message. Without a reason: the game is on the TV.
+    private var news: (why: Why?, failed: Bool)?
+    private var there = false, inFront = false
+
+    init(now: @escaping () -> ContinuousClock.Instant = { .now }) { self.now = now }
+
+    /// The same thing again is one step: a TV says its size several times while it settles.
+    mutating func note(_ step: Step) {
+        guard step != steps.last?.step else { return }
+        steps.append((now(), step))
+        if steps.count > DisplayStory.most { steps.removeFirst() }
+    }
+
+    /// A TV is connected, or no longer. More than one place notices. `away`: iOS 27 says that it is gone to any app that is
+    /// off the screen, so that is no step.
+    mutating func tv(_ on: Bool, away: Bool = false) {
+        guard on != there else { return }
+        there = on
+        if on { note(.found) } else if !away { note(.gone) }
+    }
+
+    /// The app is in front, with nothing over it, or no longer.
+    mutating func front(_ on: Bool) {
+        guard on != inFront else { return }
+        inFront = on
+        note(on ? .front : .behind)
+    }
+
+    mutating func begin(_ by: By) {
+        attempt = (by, now())
+        note(by == .auto ? .auto : .asked)
+    }
+
+    /// The game is on the TV.
+    mutating func arrived() {
+        note(.moved)
+        news = (nil, false)
+    }
+
+    /// The game stays on the phone.
+    mutating func failed(_ why: Why) { news = (why, true) }
+
+    /// Nobody waits for the attempt any more.
+    mutating func calledOff() { attempt = nil }
+
+    /// The TV is gone in the middle of an attempt. `away`: only because the player left the app (iOS 27). That is no failure
+    /// of an attempt that nobody asked for, and the game goes to the TV when they are back.
+    mutating func interrupted(away: Bool) {
+        if away, attempt?.by == .auto { calledOff() } else { failed(away ? .notReady : .gone) }
+    }
+
+    /// Why the game came back when its scene on the TV ended, from where the phone's own scene is. iOS 27 takes the TV's scene
+    /// from an app that leaves the screen; before it, the game stays on the TV, until the phone is locked for example, and
+    /// nobody is playing then. Whether the display is still "available" does not tell a lost TV apart: at that moment it is,
+    /// unplugged or not. Under Control Center, where AirPlay is stopped, the app has not left. (A phone that is being locked
+    /// turns the TV off a second before the app is off the screen: the page waits for that, src/game/tv-tally.js.)
+    static func sceneEnded(phone: UIScene.ActivationState?) -> Why {
+        phone == .foregroundActive || phone == .foregroundInactive ? .lost : .background
+    }
+
+    /// The game is on the phone again. A controller that does not work is a failure, too.
+    mutating func back(_ why: Why) {
+        note(.home)
+        news = (why, why == .controller)
+    }
+
+    /// What belongs to the next message and to no other: each thing is told once.
+    mutating func tell() -> [String: Any] {
+        guard let (why, failed) = news else { return [:] }
+        news = nil
+        let time = now()
+        func ms(_ since: ContinuousClock.Instant) -> Int { max(0, Int((time - since) / .milliseconds(1))) }
+        var data: [String: Any] = [:]
+        if failed { data["failed"] = true }
+        if let why { data["why"] = why.rawValue }
+        if failed || why == nil, let attempt {
+            data["by"] = attempt.by.rawValue
+            data["ms"] = ms(attempt.at)
+        }
+        if why != nil { attempt = nil }
+        if failed || why == .lost {
+            data["steps"] = steps.map { [ms($0.at), $0.step.rawValue] as [Any] }
+            steps = []
+        }
+        return data
+    }
 }
 
 final class ExternalDisplay {
@@ -52,6 +181,7 @@ final class ExternalDisplay {
     private var tvWindow: UIWindow?
     private var report = DisplayReport()
     private var lastSent: DisplayReport?
+    private var story = DisplayStory()
     /// The iOS 27 accessory is switching on; the move happens when the scene connects.
     private var wantsExternal = false
     private var automatic: DispatchWorkItem?
@@ -154,13 +284,14 @@ final class ExternalDisplay {
         lastAvailable = available
         BKLog.say("display: an external display is \(available ? "available" : "gone")")
         if available {
+            story.tv(true)
             if scene == nil { report.external = ExternalDisplay.screenBeforeConnecting() }
         } else if scene == nil {
             detached()
-            let failed = wantsExternal
+            if wantsExternal { story.interrupted(away: off) }
             wantsExternal = false
             switchAccessoryOff()
-            return sendReport(failed: failed)
+            return sendReport()
         }
         sendReport()
         scheduleAutomatic()
@@ -171,19 +302,26 @@ final class ExternalDisplay {
         automatic = nil
         mirror = false
         report.external = nil
+        story.tv(false, away: off)
     }
 
     // Control Center can cover an already running game. Re-check after it closes, even when
     // the accessory became available while covered or the screen was connected before launch.
     func becameActive() {
+        story.front(true)
         if #available(iOS 27.0, *) { readAvailability() }
         scheduleAutomatic()
     }
 
     private var canSwitch: Bool {
         report.external != nil && !report.usingExternal && !wantsExternal && !mirror &&
-            screen != nil && screen != "pad" && host?.view.window?.windowScene?.activationState == .foregroundActive
+            screen != nil && screen != "pad" && phone == .foregroundActive
     }
+
+    /// Where the phone's own scene is. (With a scene on the TV, `applicationState` can say "background" for a game in front.)
+    private var phone: UIScene.ActivationState? { host?.view.window?.windowScene?.activationState }
+    /// The app has left the screen, and with that the TV.
+    private var off: Bool { DisplayStory.sceneEnded(phone: phone) == .background }
 
     private func scheduleAutomatic() {
         guard canSwitch, automatic == nil else { return }
@@ -191,7 +329,7 @@ final class ExternalDisplay {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.automatic = nil
-            if self.canSwitch { self.use(external: true) }
+            if self.canSwitch { self.use(external: true, by: .auto) }
         }
         automatic = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
@@ -214,13 +352,17 @@ final class ExternalDisplay {
                                                hz: s.screen.maximumFramesPerSecond)
         let e = report.external!
         BKLog.say("display: external scene connected, \(e.w)x\(e.h) at \(e.hz) Hz")
+        story.tv(true)
+        story.note(.open)
         if wantsExternal { moveToTV() } else { sendReport(); scheduleAutomatic() }
     }
 
     func sceneChanged(_ s: UIWindowScene) {
         guard scene === s else { return }
+        let was = report.external
         report.external = DisplayReport.screen(points: s.screen.bounds.size, scale: s.screen.scale,
                                                hz: s.screen.maximumFramesPerSecond)
+        if report.external?.w != was?.w || report.external?.h != was?.h { story.note(.resized) }
         tvWindow?.frame = s.coordinateSpace.bounds
         sendReport()
     }
@@ -232,8 +374,10 @@ final class ExternalDisplay {
         let wasOnTV = report.usingExternal
         scene = nil
         if wasOnTV {
-            BKLog.say("display: the TV went away while the game was on it")
-            moveToPhone()
+            let why = DisplayStory.sceneEnded(phone: phone)
+            BKLog.say("display: the TV's scene ended while the game was on it (\(why.rawValue))")
+            if why == .lost { story.tv(false) }
+            moveToPhone(why)
             pauseRace()
         }
         releaseTVWindow()
@@ -261,7 +405,7 @@ final class ExternalDisplay {
     private func pauseRace() {
         guard screen == "race" else { return }
         bridge?.send(event: "app.pause", data: ["reason": "overlay"])
-        let phone = host?.view.window?.windowScene?.activationState
+        let phone = self.phone
         BKLog.say("display: the phone's scene is \(phone.map { "\($0.rawValue)" } ?? "gone") (0 = active), app \(UIApplication.shared.applicationState.rawValue)")
         if phone == .foregroundActive {
             bridge?.send(event: "app.resume", data: ["reason": "overlay"])
@@ -270,13 +414,15 @@ final class ExternalDisplay {
 
     // MARK: moving the game
 
-    private func use(external: Bool, failed: Bool = false) {
+    private func use(external: Bool, by: DisplayStory.By = .player, why: DisplayStory.Why = .game) {
         automatic?.cancel()
         automatic = nil
         mirror = !external && report.external != nil
         if external {
-            guard report.external != nil else { return sendReport(failed: true) }
+            if wantsExternal { story.note(.asked) }   // and the attempt goes on
             guard !report.usingExternal, !wantsExternal else { return }
+            story.begin(by)
+            guard report.external != nil else { return fail(.notReady) }
             if scene != nil {
                 if #available(iOS 27.0, *), let reg = registration as? UISceneAccessoryRegistration { reg.isEnabled = true }
                 return moveToTV()
@@ -285,26 +431,27 @@ final class ExternalDisplay {
                 wantsExternal = true
                 reg.isEnabled = true
                 BKLog.say("display: switching the scene accessory on")
+                story.note(.opening)
                 // If the system never connects the scene, the tap must not move the game later, unasked.
                 cancelSwitchOnTimeout()
                 let timeout = DispatchWorkItem { [weak self] in self?.switchOnTimedOut() }
                 switchOnTimeout = timeout
                 DispatchQueue.main.asyncAfter(deadline: .now() + ExternalDisplay.switchOnSeconds, execute: timeout)
-            } else { sendReport(failed: true) }
+            } else { fail(.notReady) }
         } else {
             guard report.usingExternal || wantsExternal else { return }
             let wasOnTV = report.usingExternal
-            moveToPhone()
+            moveToPhone(why)
             if wasOnTV { pauseRace() }
             switchAccessoryOff()
-            sendReport(failed: failed)
+            sendReport()
         }
     }
 
     private func moveToTV() {
         wantsExternal = false
         cancelSwitchOnTimeout()
-        guard let s = scene, let webView, let host else { return }
+        guard let s = scene, let webView, let host else { return fail(.noMove) }
         let window = tvWindow ?? UIWindow(windowScene: s)
         window.backgroundColor = PlayingOnTVView.night
         let vc = TVViewController()
@@ -315,6 +462,7 @@ final class ExternalDisplay {
         webView.frame = vc.view.bounds
         vc.view.addSubview(webView)
         report.usingExternal = true
+        story.arrived()
         let first = webView.becomeFirstResponder()
         showRemote(true, in: host)
         BKLog.say("display: the game is on the TV (\(Int(vc.view.bounds.width))x\(Int(vc.view.bounds.height)) points; web view first responder \(first))")
@@ -322,9 +470,14 @@ final class ExternalDisplay {
         sendReport()
     }
 
-    private func moveToPhone() {
+    private func fail(_ why: DisplayStory.Why) {
+        story.failed(why)
+        sendReport()
+    }
+
+    private func moveToPhone(_ why: DisplayStory.Why) {
         guard let webView, let host else { return }
-        cancelInput()
+        remote?.cancelInput()
         if webView.superview !== host.view {
             webView.removeFromSuperview()
             webView.frame = host.view.bounds
@@ -335,6 +488,7 @@ final class ExternalDisplay {
         releaseTVWindow()
         let wasOnTV = report.usingExternal
         report.usingExternal = false
+        if wasOnTV { story.back(why) } else { story.calledOff() }
         wantsExternal = false
         showRemote(false, in: host)
         if wasOnTV { BKLog.say("display: the game is back on the phone (first responder \(webView.becomeFirstResponder()))") }
@@ -363,7 +517,8 @@ final class ExternalDisplay {
         wantsExternal = false
         mirror = true
         switchAccessoryOff()
-        sendReport(failed: true)
+        story.note(.timeout)
+        fail(.noScene)
     }
 
     private func switchAccessoryOff() {
@@ -375,22 +530,32 @@ final class ExternalDisplay {
     }
 
     /// `display.changed`, now and to every new page (queued by the bridge until it says app.hello).
-    private func sendReport(failed: Bool = false) {
-        guard failed || report != lastSent else { return }   // the scene reports its geometry several times while it settles
+    private func sendReport() {
+        let news = story.tell()   // just this once, never replayed with the next page's state
+        guard news["failed"] != nil || report != lastSent else { return }   // the scene reports its geometry several times while it settles
+        send(news)
+    }
+
+    private func send(_ news: [String: Any]) {
         lastSent = report
         var data = report.data
-        if failed { data["failed"] = true } // just this attempt, never replayed with the next page's state
+        // read each time: the sound can follow the picture to the TV late
+        if report.external != nil { data["link"] = DisplayReport.link(AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType))?.rawValue }
+        data.merge(news) { $1 }
         bridge?.send(event: "display.changed", data: data)
-        let e = report.external.map { "\($0.w)x\($0.h)@\($0.hz)" } ?? "none"
-        BKLog.say("display: display.changed external \(e), using \(report.usingExternal ? "external" : "device")")
+        BKLog.say("display: display.changed \(BridgeHost.json(data) ?? "")")
     }
 
     /// A new page: it learns the display state once it says hello.
     func pageChanged() {
-        screen = nil
+        pageLeft()
         remote?.cancelInput()
-        lastSent = report
-        bridge?.send(event: "display.changed", data: report.data)
+        send([:])
+    }
+
+    private func pageLeft() {
+        if screen != nil { story.note(.pageEnded) }
+        screen = nil
     }
 
     // MARK: the phone screen
@@ -401,11 +566,16 @@ final class ExternalDisplay {
             v.onFailure = { [weak self, weak v] in
                 guard let self, self.remote === v, self.isUsingExternal else { return }
                 BKLog.say("display: controller failed, returning to phone")
-                self.use(external: false, failed: true)
+                self.story.note(.controller)
+                self.use(external: false, why: .controller)
+            }
+            v.onStep = { [weak self, weak v] step in
+                guard let self, self.remote === v else { return }
+                self.story.note(step)
             }
             v.onInput = { [weak self, weak v] input in
                 guard let self, self.remote === v, self.isUsingExternal else { return }
-                if input["action"] as? String == "mirror" { return self.use(external: false) }
+                if input["action"] as? String == "mirror" { return self.use(external: false, why: .playHere) }
                 self.bridge?.send(event: "display.input", data: input)
             }
             v.frame = host.view.bounds
@@ -420,12 +590,16 @@ final class ExternalDisplay {
 
     /// The page's screen changed (from LoadController's app.state).
     func screenChanged(_ s: String?) {
+        if s == nil { pageLeft() }
         screen = s
         scheduleAutomatic()
     }
 
-    /// A thumb can go up while the phone is locked or covered by Control Center.
-    func cancelInput() { remote?.cancelInput() }
+    /// The app leaves the front. A thumb can go up while the phone is locked or covered by Control Center.
+    func cancelInput() {
+        story.front(false)
+        remote?.cancelInput()
+    }
 
     #if DEBUG
     /// `-BKShowTVScreen YES`: the phone screen over the game with no display attached, to look at it.
@@ -494,6 +668,7 @@ final class PlayingOnTVView: WKWebView, WKNavigationDelegate {
     static let ink = UIColor(red: 0x12 / 255.0, green: 0x14 / 255.0, blue: 0x2b / 255.0, alpha: 1)
     private static let controller = URL(string: ShellConfig.bundledOrigin + "/pad/")!
     var onInput: (([String: Any]) -> Void)?
+    var onStep: ((DisplayStory.Step) -> Void)?
     var onFailure: (() -> Void)?
     private var latest: TVControls?
     private var ready = false
@@ -507,6 +682,7 @@ final class PlayingOnTVView: WKWebView, WKNavigationDelegate {
                   let input = message.body as? [String: Any] else { return }
             if input["action"] as? String == "ready" {
                 pad.ready = true
+                pad.onStep?(.ready)
                 if let latest = pad.latest { pad.configure(latest) }
             } else if pad.ready {
                 pad.onInput?(input)
@@ -531,6 +707,7 @@ final class PlayingOnTVView: WKWebView, WKNavigationDelegate {
             // A retained game page may predate display.controls. Do not strand the player
             // on the Connecting screen if either side never becomes ready.
             guard let self, !self.ready || self.latest == nil else { return }
+            self.onStep?(.timeout)
             self.onFailure?()
         }
     }

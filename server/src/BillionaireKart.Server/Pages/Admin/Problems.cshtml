@@ -20,7 +20,7 @@
       <span class="what">
         <span class="chip @(kind is ProblemKind.Crash or ProblemKind.Start ? "watch" : "")">@ProblemsModel.Word(kind)</span>
         <b>@p.Title</b>
-        <span class="sub">@places@(p.Tracks.Length > 0 ? " · " + string.Join(", ", p.Tracks.Take(3).Select(Names.Track)) : "")@(p.ReopenedAt != null ? " · back after it was fixed" : p.Status == nameof(ProblemStatus.Fixed) ? " · fixed" : p.Status == nameof(ProblemStatus.Ignored) ? " · put aside" : "")</span>
+        <span class="sub">@places@(p.Tracks.Length > 0 ? " · " + string.Join(", ", p.Tracks.Take(3).Select(Names.Track)) : "")@(p.OnTv > 0 ? p.OnTv == p.Times ? " · on a TV" : $" · {Fmt.Count(p.OnTv)} of {Fmt.Count(p.Times)} on a TV" : "")@(p.ReopenedAt != null ? " · back after it was fixed" : p.Status == nameof(ProblemStatus.Fixed) ? " · fixed" : p.Status == nameof(ProblemStatus.Ignored) ? " · put aside" : "")</span>
       </span>
       <span class="weeks" role="img" aria-label="@Fmt.Count(p.Times) times in the last @range">@foreach (var n in p.Trend) { <i class="@(n > 0 ? "on" : "")" style="@(n > 0 ? $"height:{Math.Max(22, 100 * n / most)}%" : null)"></i> }</span>
       <span class="count"><b>@Fmt.Count(p.People)</b><small>@(p.People == 1 ? "person" : "people")</small></span>

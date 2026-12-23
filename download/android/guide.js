@@ -2,7 +2,7 @@ import { catalog } from './models.js';
 import { shots, examples } from './screens.js';
 import { browserLanguages, languageOrder, readChoice } from '../../src/i18n/index.js';
 
-export function setupGuide(by, guide, primary) {
+export function setupGuide(by, guide, primary, reached) {
  const box=by('installer'), device=by('device'), os=by('osVersion'), variant=by('variant');
  // Worldwide Android usage, with secondary estimates for smaller brands.
  const names={
@@ -399,6 +399,7 @@ export function setupGuide(by, guide, primary) {
  });
  function pickMode(mode){
    locked.add(device);locked.add(os);chosenPrompt=mode;
+   reached(mode);
    if(mode==='blocked')restoreBlocker=true;
    showPictures(os.value);
  }
@@ -420,6 +421,7 @@ export function setupGuide(by, guide, primary) {
  let current=0;
  function showStep(n,focus=true){
    current=n;
+   if(n)reached(['','permission','install'][n]);
    pages.forEach((p,i)=>{p.hidden=i!==n;if(i===n)tabs[i].setAttribute('aria-current','step');else tabs[i].removeAttribute('aria-current')});
    by('backStep').hidden=n===0;
    by('nextStep').hidden=n===1&&!by('fallback').hidden;

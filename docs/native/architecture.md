@@ -1064,10 +1064,10 @@ any text. `connect` = `+bkroom <code>` only while `room.joinable`.
 
 ### 7.4 The achievements (Roger approved the names; 1000 points in all)
 
-Made harder on 22 December 2026, after a TestFlight tester earned 11 on the first day. "How soon" is an estimate for an ordinary new player,
-who finishes one to five races on a day they play. It comes from the races that the statistics had by then (36 finished races against rivals, median: 16
-overtakes, 3 hits given, 4 taken, 16 coins, 17 s in the air; 7 of them won) and from simulated races. Whoever has an achievement keeps it when
-its rule changes. `tools/achievement-check.mjs` holds each changed rule to its line.
+Made harder on 22 December 2026, after a TestFlight tester earned a third of them on the first day. "How soon" is an estimate for an ordinary
+new player, who finishes one to five races on a day they play. It comes from the game's statistics (median of a finished race against rivals: 16
+overtakes, 3 hits given, 4 taken, 16 coins, 17 s in the air) and from simulated races. Whoever has an achievement keeps it when its rule changes.
+`tools/achievement-check.mjs` holds each changed rule to its line.
 
 | id | src | Trigger | Points | Name | Line | How soon |
 |---|---|---|---|---|---|---|

@@ -196,7 +196,7 @@ try {
       if (!caption.checkVisibility({ opacityProperty: true }) || box.bottom > innerHeight || box.right > innerWidth)
         errors.push('touch: reverse control is hidden before touching the pedal');
       const test = Object.create(guide);
-      test.card = guide.card.cloneNode(); test.shown = new Set(); test.practice = {};
+      test.card = guide.card.cloneNode(); test.hint = Object.assign(Object.create(guide.hint), { root: test.card, text: '' }); test.shown = new Set(); test.practice = {};
       test.kart = Object.create(guide.kart);
       Object.assign(test.kart, { speed: 0, grounded: true, race: { frozen: true, obstacles: [], track: guide.kart.race.track } });
       const wait = (drive, ticks = 12) => { for (let n = 0; n < ticks; n++) test.update(0.16, drive); };

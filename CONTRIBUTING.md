@@ -72,6 +72,12 @@ node tools/hud-check.mjs        # the HUD at fourteen screen shapes with the lon
 node tools/text-check.mjs       # sign text on every track, and the longest names on every screen: nothing squashed, shortened, or cut off
 ```
 
+Look for anything cut off, too: an outline, an accent, a ring, or a corner. Safari trims outlined text that moves, or lies over the race, to the bare box of its text, and Chrome never shows it. The list of outlined texts in `styles/main.css` prevents that; a new outlined text goes in it, and `text-check` fails without. To search every screen a tool visits:
+
+```bash
+node --import ./tools/crop-audit.mjs tools/bot.mjs   # any tool that opens a browser; writes /tmp/bk-crop/<tool>.json, with pictures
+```
+
 If you placed signs, boards, posters, or anything near them (trees, stands, walls), also run:
 
 ```bash

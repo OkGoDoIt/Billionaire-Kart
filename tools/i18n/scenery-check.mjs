@@ -13,7 +13,7 @@ import { ballroomRoofLetters, fewDraws } from '../../src/models/props-capitol-hi
 
 const ink = [], requests = [];
 const ctx = {
-  direction: 'ltr',
+  direction: 'ltr', canvas: { width: 2048, height: 512 }, getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
   measureText(text) { return { width: [...text].length * parseFloat(this.font) }; },
   fillText(text) { ink.push({ text, width: this.measureText(text).width, direction: this.direction, align: this.textAlign }); },
   fillRect() {}, strokeRect() {}, strokeText() {}, createLinearGradient() { return { addColorStop() {} }; },

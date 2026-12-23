@@ -93,7 +93,8 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .menu-head .ol-note { position: static; transform: none; width: max-content; max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; font-size: calc(var(--u) * 1.7); line-height: 1.2; border-width: calc(var(--u) * 0.25); box-shadow: none; padding: 0.2em 1em 0.15em; margin: calc(var(--u) * 0.2) 0 calc(var(--u) * -0.4); }
 .menu-head p:has(+ :is(.ol-note, .ol-pill)), .menu-head .ol-pill ~ .ol-note { display: none; }
 .menu-head .ol-pill { position: static; transform: none; animation: none; max-width: 100%; color: var(--gold); font-weight: 700; white-space: normal; padding: 0; border: none; background: none; box-shadow: none; }
-.ol-res > .ol-note { position: absolute; left: auto; right: calc(var(--u) * 2.2); top: calc(var(--u) * -2.6); transform: none; }
+.ol-res .finish-board { position: relative; }
+.ol-res .ol-note { position: absolute; left: auto; right: calc(var(--u) * 1.6); top: calc(var(--u) * -1.2); transform: none; }
 .ol-banner ~ .ol-note, .ol-pill ~ .ol-banner { top: calc(var(--u) * 6.4 + var(--safe-t)); }
 .ol-pill ~ .ol-banner ~ .ol-note { top: calc(var(--u) * 11.4 + var(--safe-t)); }   /* all three at once: one under the other */
 @media (orientation: portrait) {

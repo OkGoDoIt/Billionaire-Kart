@@ -124,8 +124,9 @@ export function trackInSentence(source) {
 // Canvas uses a CSS font string, but cannot resolve the page's custom
 // properties. Use the same extended alphabet as the menus and load both
 // subsets before measuring text that will become a permanent texture.
+/* (always in quotes: a bare name that ends in a digit is no font at all, and the canvas would keep the last sign's) */
 export function canvasFont(font) {
-  return locale === 'vi' ? font.replaceAll('Luckiest Guy', 'Bangers').replace(/\bFredoka\b/g, 'Baloo 2') : font;
+  return locale === 'vi' ? font.replaceAll('Luckiest Guy', 'Bangers').replace(/(["']?)\bFredoka\b\1/g, '"Baloo 2"') : font;
 }
 export function prepareLettering() {
   if (locale !== 'vi' || !globalThis.document?.fonts) return;

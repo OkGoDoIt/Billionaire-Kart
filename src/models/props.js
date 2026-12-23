@@ -221,7 +221,7 @@ export function gantry(span = 20, title = 'BILLIONAIRE KART', { color = 0xe23b3b
     // The approach face looks toward -Z. Keep the name and signal over the
     // starting grid even when an extra lane widens one end of the structure.
     const cx = w * (0.5 - gridOffset / signW);
-    const size = fitText(g, title, cx, h / 2 + 6, 2 * Math.min(cx, w - cx) - 64, h, 99, SIGN_FONT, { fill: accent, stroke: '#101625', lw: 9 });
+    const size = fitText(g, title, cx, h / 2 + 6, 2 * Math.min(cx, w - cx) - 64, h - 12, 99, SIGN_FONT, { fill: accent, stroke: '#101625', lw: 9 });
     // Let the length of the name determine how much chequered silk fits at each end.
     g.font = `${size}px ${SIGN_FONT}`;
     const halfTitle = g.measureText(translate(title)).width / 2;

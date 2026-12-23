@@ -600,9 +600,8 @@ const labelCache = new Map();
 function labelBoard(source, w, h, p, { bg = '#ffd23c', fg = '#12142b' } = {}) {
   const text = translate(source), key = text + bg + fg;
   if (!labelCache.has(key)) labelCache.set(key, new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(512, Math.round(512 * h / w), (g, W, H) => {
-    g.fillStyle = bg; g.fillRect(0, 0, W, H); let s = 96; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`;
-    while (g.measureText(text).width > W - 30 && s > 4) { s -= 4; g.font = `${s}px "Luckiest Guy", "Arial Black", sans-serif`; }
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(text, W / 2, H / 2 + 4);
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    textFit(g, source, W / 2, H / 2 + 4, W - 30, H, 96, '"Luckiest Guy", "Arial Black", sans-serif', { fill: fg });
   }, { repeat: false }) }));
   const m = labelCache.get(key), grp = new THREE.Group();
   for (const s of [1, -1]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); q.position.z = s * 0.03; q.rotation.y = s > 0 ? 0 : Math.PI; grp.add(q); }

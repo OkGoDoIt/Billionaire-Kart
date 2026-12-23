@@ -41,7 +41,15 @@ export function translatedSign(g, source, cx, cy, maxW, maxH, size, font, lines,
     const scale = Math.min(1, maxW / (width + lw), (maxH || Infinity) / (pitch * rows.length + lw));
     if (!best || scale > best.scale) best = { rows, scale, pitch };
   }
-  const { rows, scale, pitch } = best;
+  const { rows, pitch } = best;
+  // Stacked accents stand taller than the English capitals a sign was laid out for: keep every line on its board.
+  const at = g.getTransform(), upright = Math.abs(at.b) < 1e-6 && at.d > 0, edge = 3 / (at.d || 1);
+  const top = -at.f / at.d + edge, bottom = (g.canvas.height - at.f) / at.d - edge, tall = pitch * rows.length + lw;
+  const scale = upright && bottom > top ? Math.min(best.scale, (bottom - top) / tall) : best.scale;
+  if (upright && cy > top && cy < bottom) {
+    const half = tall * scale / 2;
+    cy = Math.min(Math.max(cy, top + half), bottom - half);
+  }
   const px = Math.max(1, Math.floor(size * scale));
   g.font = `${px}px ${font}`;
   rows.forEach((row, i) => {

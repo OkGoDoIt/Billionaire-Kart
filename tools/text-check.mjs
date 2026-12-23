@@ -516,6 +516,14 @@ function measure(wants, localized) {
     const over = g.measureText(text).width - (e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
     if (over > 0.5) faults.push({ at: where(e), text, what: `${Math.ceil(over)} px wider than its field` });
   }
+  // Safari cuts the outline off moving text that does not say how far it reaches: the list in styles/main.css
+  const room = e => getComputedStyle(e).boxShadow !== 'none', inked = e => { const c = getComputedStyle(e); return parseFloat(c.webkitTextStrokeWidth) > 0 && !/, 0\)$/.test(c.webkitTextStrokeColor); };
+  for (const e of ui.querySelectorAll('*')) {
+    if (e.closest('svg') || !inked(e) || !e.getClientRects().length || ![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())) continue;
+    let a = e; while (!room(a) && a.parentElement && inked(a.parentElement)) a = a.parentElement;
+    if (!room(a)) faults.push({ at: where(e), text: e.textContent.trim().slice(0, 60), what: 'is outlined, and missing from the list in main.css that keeps Safari from cutting outlines' });
+    for (a = e; a && a !== ui; a = a.parentElement) if (getComputedStyle(a).filter !== 'none') { if (!room(a)) faults.push({ at: where(a), text: e.textContent.trim().slice(0, 60), what: 'has a filter, and needs a clear ring like the logo has, or Safari cuts the outlines inside it' }); break; }
+  }
   // two texts on top of each other
   for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) {
     const a = seen[i], b = seen[j]; if (a.box.right < b.box.left || b.box.right < a.box.left || a.box.bottom < b.box.top || b.box.bottom < a.box.top) continue;
@@ -572,7 +580,7 @@ async function screens() {
       const drawn = (await page.evaluate(() => window.__canvases())).filter(r => r.squash < 0.995 || r.off > 0 || r.offY > 0);
       for (const where of new Set(drawn.map(r => r.where))) {
         const list = drawn.filter(r => r.where === where).sort((a, b) => a.squash - b.squash || b.off + b.offY - a.off - a.offY), r = list[0]; bad++;
-        console.log(`FAIL ${where}: ${new Set(list.map(r => r.text)).size} texts, the worst "${r.text}" ${r.squash < 0.995 ? `squeezed to ${Math.round(r.squash * 100)}%` : `${Math.max(r.off, r.offY)} px off its picture`}`);
+        console.log(`FAIL ${where}: ${new Set(list.map(r => r.text)).size} texts, the worst "${r.text}" ${r.squash < 0.995 ? `squeezed to ${Math.round(r.squash * 100)}%` : `${Math.max(r.off, r.offY)} px off its picture`}, ${r.cw}x${r.ch}, ${r.font.slice(0, 30)}`);
       }
     }
     await ctx.close();

@@ -5,20 +5,32 @@
    "e3aa5eeb2763"
   ],
   "src/i18n/index.js": [
-   "a0cc51a9cfb1",
+   "b1fff1f912ce",
    "f911af41e641"
   ],
   "src/models/props-apple-park-race-parody.js": [
    "00f6659ea23e",
    "a129ac0b2d3b"
   ],
+  "src/models/props-capitol-hill.js": [
+   "06a1d23f32bf",
+   "244e35107f4e"
+  ],
   "src/models/props-silicon-valley.js": [
    "16cf353eeb15",
    "4200830d3a9c"
   ],
+  "src/models/props.js": [
+   "5d6dd7837106",
+   "01272875cf70"
+  ],
   "src/net/netrace.js": [
    "987752805976",
    "9d36273613f6"
+  ],
+  "src/render/sign-text.js": [
+   "992220ebf9b7",
+   "0651a324fb91"
   ],
   "src/tracks/bliss-hills.js": [
    "542e30dd4d5e",
@@ -41,7 +53,7 @@
    "488603b09ae1"
   ],
   "src/ui/online.js": [
-   "9586d0e9b5cd",
+   "e543696a0813",
    "acc0cbafc904"
   ]
  }

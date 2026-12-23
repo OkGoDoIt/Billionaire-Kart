@@ -43,7 +43,7 @@
 .hud-item-coin { display: none; width: 62%; height: 62%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff2a8, #ffc928 55%, #d98a00); box-shadow: inset 0 0 0 calc(var(--u) * 0.6) #b36f00; font-size: calc(var(--u) * 8); line-height: calc(var(--u) * 10.5); text-align: center; color: #8a5300; }
 .hud-item.has .hud-item-coin { display: block; }
 .hud-item-count { position: absolute; right: calc(var(--u) * -1); bottom: calc(var(--u) * -0.6); font-size: calc(var(--u) * 6.2); color: var(--gold); }
-.hud-item.pop { animation: hud-pop 0.32s cubic-bezier(.2,1.6,.4,1); }
+.hud-item.pop { animation: hud-pop 0.32s cubic-bezier(.2,1.6,.4,1); transform-origin: 20% 20%; }   /* it grows away from the corner, not off the screen */
 .hud-item-info { position: absolute; left: calc(var(--edge) + var(--safe-l) + var(--hub-tl) + calc(var(--u) * 19.5)); top: calc(var(--edge) + var(--safe-t) + calc(var(--u) * 1.5)); max-width: max(calc(var(--u) * 24), calc(var(--card-r) - var(--edge) - var(--safe-l) - var(--u) * 19.5)); font-family: var(--body); background: rgba(11,13,32,0.78); padding: calc(var(--u) * 0.9) calc(var(--u) * 2) calc(var(--u) * 1.1); border-radius: calc(var(--u) * 2.4); opacity: 0; transform: translateX(calc(var(--u) * -1.5)); transition: opacity 0.2s, transform 0.2s; }
 .hud-item-info.show { opacity: 1; transform: none; }
 .hud-item-info b { display: block; font-weight: 700; font-size: calc(var(--u) * 3.5); line-height: 1.15; color: var(--gold); max-width: calc(var(--u) * 26); }
@@ -194,8 +194,8 @@
 .ico-flag { width: calc(var(--u) * 5.4); height: calc(var(--u) * 4.4); border-radius: calc(var(--u) * 0.5); margin-bottom: calc(var(--u) * 0.4); box-shadow: 0 0 0 calc(var(--u) * 0.35) var(--ink); background: conic-gradient(#fff 25%, #12142b 0 50%, #fff 0 75%, #12142b 0) 0 0 / calc(var(--u) * 2.7) calc(var(--u) * 2.2); }
 
 /* rank, bottom-right */
-.hud-rank { position: absolute; right: calc(var(--edge) + var(--safe-r) + var(--hub-br) + calc(var(--u) * 1)); bottom: calc(var(--edge) + var(--safe-b) - calc(var(--u) * 1.5)); font-size: calc(var(--u) * 19); line-height: 1; color: #fff; transform-origin: 80% 90%; filter: drop-shadow(0 calc(var(--u) * 0.8) 0 rgba(0,0,0,0.35)); }
-.hud-rank span { font-size: calc(var(--u) * 7.5); margin-left: calc(var(--u) * 0.3); }
+.hud-rank { position: absolute; right: calc(var(--edge) + var(--safe-r) + var(--hub-br) + calc(var(--u) * 1)); bottom: calc(var(--edge) + var(--safe-b) - calc(var(--u) * 1.5)); font-size: calc(var(--u) * 19); line-height: 1; color: #fff; transform-origin: 100% 90%; filter: drop-shadow(0 calc(var(--u) * 0.8) 0 rgba(0,0,0,0.35)); }
+.hud-rank span { font-size: calc(var(--u) * 7.5); margin-left: calc(var(--u) * 1.4); }   /* half the outline's width: any closer and it covers the number's edge */
 .hud-rank[data-r="1"] { color: var(--gold); }
 .hud-rank[data-r="2"] { color: #dfe7f2; }
 .hud-rank[data-r="3"] { color: #f0a25a; }
@@ -411,7 +411,7 @@
 /* one segment per lap, so where someone is reads at a glance */
 .wa-bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--laps, 3) - var(--u) * 0.35), rgba(11,13,32,0.85) calc(100% / var(--laps, 3) - var(--u) * 0.35) calc(100% / var(--laps, 3))); }
 .wa-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--wc, #fff); transition: width 0.2s linear; }
-.wa-bar em { position: absolute; z-index: 1; right: calc(var(--u) * 0.8); top: 50%; transform: translateY(-50%); font: normal calc(var(--u) * 2)/1 var(--display); color: #fff; paint-order: stroke fill; -webkit-text-stroke: 0.2em var(--ink); }
+.wa-bar em { position: absolute; z-index: 1; right: calc(var(--u) * 0.8); top: 50%; transform: translateY(-50%); padding-top: 0.14em; font: normal calc(var(--u) * 2)/1 var(--display); color: #fff; paint-order: stroke fill; -webkit-text-stroke: 0.2em var(--ink); }
 .wa-time { font-size: calc(var(--u) * 3.15); text-align: right; color: #fff; font-variant-numeric: tabular-nums; paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); }
 .wa-row.done .wa-time::before { content: ""; display: block; margin: 0 0 0.15em auto; width: 1.05em; height: 0.85em; border-radius: 0.1em; box-shadow: 0 0 0 0.07em var(--ink); background: conic-gradient(#fff 25%, #12142b 0 50%, #fff 0 75%, #12142b 0) 0 0 / 0.52em 0.42em; }
 .wa-until { margin: calc(var(--u) * 1.2) 0 0 calc(var(--u) * 1); font: 700 max(11px, calc(var(--u) * 2.7))/1.2 var(--body); color: #fff; text-shadow: 0 1px 3px var(--ink); }

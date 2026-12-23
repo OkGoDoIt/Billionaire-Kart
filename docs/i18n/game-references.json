@@ -4239,7 +4239,8 @@
     "src/ui/online.js"
   ],
   "Loading the track…": [
-    "src/game/app.js"
+    "src/game/app.js",
+    "src/game/session.js"
   ],
   "Loading this week’s gains…": [
     "src/ui/online.js"

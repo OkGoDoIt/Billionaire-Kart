@@ -599,8 +599,8 @@ async function separatePhones() {
     await second.evaluate(() => BK.app.online.leaveRoom());
     await host.waitForFunction(() => !BK.app.online.room.members.some(m => m.name === 'Maya'));
     await second.goto(link || url + '/play');
-    await second.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 60000 });
-    await second.touchscreen.tap(195, 422);
+    await second.waitForFunction(() => !document.getElementById('boot') && (window.BK?.app?.online?.room || window.BK?.app?.menus?.screen?.spec.name === 'title'), null, { timeout: 60000 });
+    if (!await second.evaluate(() => !!BK.app.online?.room)) await second.touchscreen.tap(195, 422);   // a scanned screen's code needs none
     if (!link) {
       await second.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.onlineState === 'ok');
       await button(second.locator('.main-nav'), /Quick Race Any track/i).tap();

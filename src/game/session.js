@@ -434,7 +434,7 @@ export class RaceSession {
     // Turning a controller still changes the viewport. Do the resize work normally run by render.
     const fit = () => { if (app.gfx.fitStage()) app.gfx.resize(); };
     if (view.blank) {
-      if (!this._controlsOnly() && this.showHere && !this.menuOpen && !this.reported && this.net.phase === 'race') this._bringView();
+      if (!this._controlsOnly() && this._wantsView() && !this.menuOpen) this._bringView();
       return fit();
     }
     // The opaque results menu needs no live 3D scene. Keep network and audio updates running.
@@ -506,6 +506,9 @@ export class RaceSession {
     return this.view.blank && !this.wasShown && race.time < SCREEN_LATE;
   }
 
+  /** Asked for here, or this phone has a TV of its own now. Not once the race is over. */
+  _wantsView() { return (this.showHere || P.display.using === 'external') && !this.reported && this.net.phase === 'race'; }
+
   /** This phone was a controller only, and now has to show the race: it was asked to, or the other screen has gone.
       Making the picture holds the page up for a second or more, so the word for it is on the screen first. */
   _bringView() {
@@ -516,7 +519,7 @@ export class RaceSession {
     this.backdrop.append(note);
     requestAnimationFrame(() => setTimeout(() => {
       this.bringing = false; note.remove();
-      if (this.disposed || !this.showHere || this.reported) return;
+      if (this.disposed || !this._wantsView()) return;
       const was = this.view.cams, view = this.view = this._makeView(false);
       view.cams.forEach((c, i) => { c.pullBack = was[i].pullBack; c.shakeScale = was[i].shakeScale; });
       view.onLayout = this._lay; this._lay(view);

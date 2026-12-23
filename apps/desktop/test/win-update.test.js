@@ -118,7 +118,7 @@ test('an unsigned app takes the tested build, and a signed one only its own publ
   const expected = { version: '1.0.0.123', name: 'Billionaire-Kart-Setup.exe' };
   const unsigned = { ...expected, unsigned: true, valid: false, timestamped: false, publisher: null };
   const signed = { ...expected, unsigned: false, valid: true, timestamped: true, publisher: 'CN=Game Studio' };
-  const check = (app, setup) => verifyUpdate('app.exe', 'setup.exe', expected, async () => [app, setup]);
+  const check = (app, setup) => verifyUpdate('app.exe', 'setup.exe', expected, async () => [app, setup && { ...setup, name: setup.name.padEnd(60) }]);   // as Inno Setup writes it
   const old = { version: '1.0.0.122', name: 'Billionaire Kart.exe' };
   await check({ ...unsigned, ...old }, unsigned);
   await check({ ...unsigned, ...old }, signed);

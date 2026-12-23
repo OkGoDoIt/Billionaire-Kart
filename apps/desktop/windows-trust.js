@@ -41,8 +41,9 @@ async function verifyUpdate(app, setup, expected, read = signatures) {
   if (!signed && installed?.unsigned !== true) throw new Error('The installed app has a broken signature');
   if (!whole(update) && (signed || update?.unsigned !== true)) throw new Error('Expected an installer with a valid, timestamped Windows signature');
   if (signed && update.publisher !== installed.publisher) throw new Error('The publisher differs from the installed app');
-  // Check the file's own resource, even when the bytes were downloaded under a different filename.
-  if (update.version !== expected.version || update.name !== expected.name)
+  // Check the file's own resource, even when the bytes were downloaded under a different filename. Inno Setup fills its texts up
+  // with spaces to a fixed length.
+  if (update.version !== expected.version || update.name?.trimEnd() !== expected.name)
     throw new Error('The installer does not match the release version or architecture');
 }
 

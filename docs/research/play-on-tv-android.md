@@ -1,6 +1,6 @@
 # Play on TV from Android
 
-Researched December 22, 2026, from Android's source, Google's and the makers' pages, and public issue trackers. **None of it was tried on a real phone or TV**: nobody here has one. "Reported" is one or a few people on a named device. The [iPhone research](play-on-tv.md) covers what players expect from the feature itself.
+Researched December 22, 2026, from Android's source, Google's and the makers' pages, and public issue trackers. **None of it was tried on a real phone or TV**: nobody here has one. It ran on emulators with Android 8, 11, 14, 16, and 17 ([results](#on-emulators)). "Reported" is one or a few people on a named device. The [iPhone research](play-on-tv.md) covers what players expect from the feature itself.
 
 ## What the app does, and why
 
@@ -32,11 +32,13 @@ The window is a [`Presentation`](https://developer.android.com/reference/android
 
 - **It can be refused although the TV is fine.** Android 17 allows one such window for each screen, never on the screen the app is on. In Android 17 QPR2, a TV that shows a desktop also needs the app to be the one in front ([source](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-qpr2-release/services/core/java/com/android/server/wm/PresentationController.java)). Another app was refused four or five times in a row and then allowed. So the app asks up to 12 times over three seconds, and the game stays on the phone meanwhile. Some phones throw a plain `RuntimeException`.
 - **Up to Android 11 it closes when the TV changes its size**, without saying that the TV is gone. From Android 12 on it stays.
+- **On Android 11 the next window needs a context of its own.** Android remembers a screen's size for as long as the app runs, and closes a window at once that starts with an old one. Android 8 did not do this in a test; 9 and 10 were not tried and get the same treatment. Android remembers one size for each configuration, so the app gives every window a new one (`TvDisplay.fresh`). Without it, the game could not go back to a TV that had changed its size until the TV was connected anew.
 - **It survives the app leaving the screen.** Android leaves the last picture on the TV, so the app closes it in `onStop`.
 - **Never `hide()` it.** Android 17 destroys it.
 - **It must not take the focus.** Otherwise controllers and keys go to it, and Back closes it.
 - **A phone that is locked, or too hot, turns the TV off.** The app keeps the phone awake. Heat looks like an unplugged cable: the race waits on the phone.
 - **A plugged-in TV is invisible to apps** until the player has answered Android's "Connect to external display".
+- **Desktop, the other answer to that question, puts Android's own home screen on the TV and in front.** The app is refused a window until it is in front again. The game stays on the phone, whole and playable, with **Play on TV** lit, and the first touch moves it. Taking the front by force was left out: the player has just asked for a desktop. The guide says to choose **Mirror**, which moves the game at once.
 
 ## Moving the game's page
 
@@ -66,6 +68,20 @@ Phones and TVs need the same wireless system, and there are two that do not talk
 - Android 14 and later ask what to cast and start on **one app**. The steps say **Cast entire screen**.
 - Many phones send no picture over USB-C: every Galaxy A but one, Pixels before the 8, and most cheap phones.
 - Sources, and the words in 18 languages: [Android controls](../i18n/controls/android.md#casting-to-a-tv).
+
+## On emulators
+
+December 22, 2026, with a simulated TV. Android 17 ran the public download and a debug build, 11, 14, and 16 a debug build, and 8 the app's own TV code around a small test page, because its web engine is too old for the game.
+
+| Android | Moves by itself, keys, Home and back, unplugged again and again | Also |
+| --- | --- | --- |
+| 8.0 | Works | Lock, rotation, **Play here**, and a TV that changes its size |
+| 11 | Works, with a current web engine | A race that goes on while it moves, and a TV that changes its size. A simulated controller needs Android 12 |
+| 14 | Works | A controller, its loss, and volume |
+| 16 | Works | A controller; phone, fold, and tablet; right to left; and an update in place |
+| 17 | Works after **Mirror**; after **Desktop**, with the next touch | A controller. **Cancel** and a built-in second panel leave the game on the phone |
+
+On a phone's first start, Android's own "Viewing full screen" note is in front. The game moves once it is closed.
 
 ## Not known
 

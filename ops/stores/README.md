@@ -83,6 +83,6 @@ All in `~/Library/Application Support/Billionaire Kart Store Publisher/`:
 | `needs-owner.json` | See above |
 | `publish.log` | Every wake, with the reason for each answer, and what Apple said when it refused something |
 
-The builds go on [the list of store builds](../../tools/store-list.mjs), a branch named `store-builds`. After its first line, set `STORE_BRANCH_EXISTS` there to `true`: from then on a deploy stops when the branch is gone.
+The builds go on [the list of store builds](../../tools/store-list.mjs), a branch named `store-builds`. A deploy stops when that branch is gone.
 
 `node --test ops/stores/stores.test.mjs` plays App Store Connect, with every state, a lost answer at every step, and the clock.

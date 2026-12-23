@@ -1,3 +1,5 @@
+import { chose } from '../../src/site/visits.js';
+
 const by = id => document.getElementById(id);
 const guide = by('guide');
 const actions = document.querySelectorAll('[data-guide]');
@@ -15,6 +17,7 @@ for (const button of actions) {
     if (guide.open && selected === button) return closeGuide();
     selected?.setAttribute('aria-expanded', 'false');
     selected = button;
+    chose(button.id);
     button.setAttribute('aria-expanded', 'true');
     by('how').textContent = button.textContent;
     for (const section of guide.querySelectorAll('section')) section.hidden = section.id !== button.dataset.guide;

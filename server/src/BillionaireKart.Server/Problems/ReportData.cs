@@ -48,8 +48,8 @@ public static partial class ReportData
         return null;
     }
 
-    static readonly HashSet<string> Screens = Words("front pad title main players localName racers setup cups tracks options howto items records pause results cupResults race online onlineRoom onlineRacers onlineTrack onlineRules onlineBoard onlineJoin onlineName onlinePause onlinePublic onlineResults install credits challenge");
-    static readonly HashSet<string> Steps = Words("app_problem away back boot boot_fail build built challenge_open challenge_result crash cup_end cup_start device error freeze gl_back gl_gone gl_lost install_open install_prompt installed invite lap link_open load_fail online_back online_connect online_lost online_refused online_update pad_join page page_ended press qr quality_drop race race_end race_late race_start racing restart room_enter screen screenshot shader_fail share vanished");
+    static readonly HashSet<string> Screens = Words("front pad title main players localName racers setup cups tracks options howto items records pause results cupResults race online onlineRoom onlineRacers onlineTrack onlineRules onlineBoard onlineJoin onlineName onlinePause onlinePublic onlineResults install credits challenge tv together pair phoneOptions");
+    static readonly HashSet<string> Steps = Words("app_problem away back boot boot_fail build built challenge_open challenge_result crash cup_end cup_start device error freeze gl_back gl_gone gl_lost install_open install_prompt installed invite lap link_open load_fail online_back online_connect online_lost online_refused online_update pad_join page page_ended press qr quality_drop race race_end race_late race_start racing restart room_enter screen screenshot shader_fail share vanished tv_found tv_on tv_fail tv_off tv_idle tv_drops tv_choice guide_close gamecenter_open app_offer app_offer_open");
     static readonly HashSet<string> Counts = Words("geometries textures shaders heap normal memory access abnormal instruction watchdog pressure cpu");
     static HashSet<string> Words(string words) => new(words.Split(' '), StringComparer.Ordinal);
     static bool Quality(string s) => s is "low" or "medium" or "high" or "ultra" or "auto";
@@ -98,6 +98,7 @@ public static partial class ReportData
             {
                 if (k is "ms" or "cc" or "lap" or "field" or "players" or "humans" or "after" or "back" or "again" or "lived" or "silent" or "gap"
                     or "code" or "left_mb" or "warned" or "app_mb" or "since" or "peak_mb" or "step" or "cut" or "stack_count" or "branch_points") result[k] = n;
+                if (k is "w" or "h" or "hz" or "nth" or "times" or "seconds" && n is >= 0 and <= 100_000) result[k] = n;
                 if (k == "code_no" && field.Value.TryGetInt32(out var code) && code is >= 1000 and < 5000) result[k] = code;
                 continue;
             }
@@ -113,12 +114,16 @@ public static partial class ReportData
                 "racers" => s.Split(',') is { Length: <= 4 } racers && racers.All(Names.IsRacer),
                 "screen" or "name" => Screens.Contains(s),
                 "from" => Screens.Contains(s) || Quality(s),
-                "quality" or "to" => Quality(s),
+                "quality" => Quality(s),
+                "to" => Quality(s) || TvWords.Choices.Contains(s),
                 "doing" => s is "starting" or "title" or "menu" or "online" or "building" or "grid" or "racing" or "results",
                 "at" or "step" => s is "track" or "scenery" or "karts" or "shaders",
                 "phase" when s is "booting" or "stopped" => true,
                 "state" or "was" or "phase" => s is "lobby" or "race" or "results" or "ready" or "connecting" or "connected" or "track" or "idle" or "loading",
-                "by" => s is "app" or "web_process" or "render_process" or "page" or "tab",
+                "by" => s is "app" or "web_process" or "render_process" or "page" or "tab" or "auto" or "player",
+                "why" => TvWords.Reasons.Contains(s),
+                "link" => TvWords.Links.Contains(s),
+                "guide" => s is "tv" or "together",
                 "sure" => s is "certain" or "likely" or "possible",
                 "mode" => s is "timetrial" or "race" or "cup" or "vs" or "gp",
                 "outcome" => s is "finished" or "restart" or "quit",
@@ -150,6 +155,18 @@ public static partial class ReportData
         }
     }
 
+    // An app's own steps on the way to a TV, [milliseconds before, code]. The trail above has seconds and other words.
+    static List<object[]> TvSteps(JsonElement steps)
+    {
+        if (steps.ValueKind != JsonValueKind.Array) return [];
+        var rows = steps.EnumerateArray().Where(row => row.ValueKind == JsonValueKind.Array && row.GetArrayLength() >= 2
+            && row[0].ValueKind == JsonValueKind.Number && row[0].TryGetDouble(out double ms) && Math.Abs(ms) <= 100_000_000 && row[1].ValueKind == JsonValueKind.String).ToList();
+        return rows.All(row => TvWords.Steps.Contains(row[1].GetString()!)) ? rows.TakeLast(20).Select(row => new object[] { Math.Abs(row[0].GetDouble()), row[1].GetString()! }).ToList() : [];
+    }
+
+    // The TV the game was on at the time: how big and how connected. A name an app might add is dropped.
+    static Dictionary<string, object> OnTv(JsonElement tv) => Facts(tv).Where(f => f.Key is "w" or "h" or "hz" or "link").ToDictionary();
+
     public static string Clean(string name, string raw)
     {
         using var doc = JsonDocument.Parse(raw);
@@ -171,7 +188,17 @@ public static partial class ReportData
             if (name == "crash") FrameHistory(app, shell);
             report["app"] = shell;
         }
+        if (p.TryGetProperty("tv", out var tv) && tv.ValueKind == JsonValueKind.Object) report["tv"] = OnTv(tv);
         if (p.TryGetProperty("steps", out var steps)) report["steps"] = Trail(steps);
+        if (name is "tv_fail" or "tv_drops")
+        {
+            if (name == "tv_fail") report.TryAdd("why", "unknown");   // an app from before there were reasons
+            var way = TvSteps(steps);
+            if (way.Count > 0) report.Remove("steps");
+            else if (p.TryGetProperty("tv_steps", out var own)) way = TvSteps(own);
+            if (way.Count > 0) report["tv_steps"] = way;
+            if (p.TryGetProperty("trail", out var trail)) report["steps"] = Trail(trail);
+        }
         foreach (string group in new[] { "foreground", "background", "mem", "most" })
         {
             if (!p.TryGetProperty(group, out var counts) || counts.ValueKind != JsonValueKind.Object) continue;
@@ -205,8 +232,10 @@ public static partial class ReportData
     /// <summary>The stack and trail live only in problem_reports, subject to its shorter retention period.</summary>
     public static string Summary(string name, string raw)
     {
-        if (name is not ("error" or "load_fail" or "app_problem")) return "{}";
+        if (name is not ("error" or "load_fail" or "app_problem" or "tv_fail" or "tv_drops")) return "{}";
         using var doc = JsonDocument.Parse(raw);
+        if (name is "tv_fail" or "tv_drops")
+            return JsonSerializer.Serialize(doc.RootElement.EnumerateObject().Where(p => p.Name is "why" or "by" or "ms" or "w" or "h" or "hz" or "link" or "nth" or "times" or "seconds").ToDictionary(p => p.Name, p => p.Value));
         var kind = name == "app_problem" && doc.RootElement.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
         if (kind == "exits")
             return JsonSerializer.Serialize(doc.RootElement.EnumerateObject().Where(p => p.Name is "kind" or "foreground" or "background" or "peak_mb" or "since" or "app_build").ToDictionary(p => p.Name, p => p.Value));

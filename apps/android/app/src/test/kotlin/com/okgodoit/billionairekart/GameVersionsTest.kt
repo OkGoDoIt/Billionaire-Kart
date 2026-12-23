@@ -21,10 +21,10 @@ import java.util.concurrent.TimeUnit
  * from two.
  */
 class GameVersionsTest {
-    private class Build(c: Char, at: Int, changed: Map<String, String> = emptyMap(), contract: Int = 1, race: String = "aaaaaaaa") {
+    private class Build(c: Char, at: Int, changed: Map<String, String> = emptyMap(), contract: Int = 1, race: String = "aaaaaaaa", edition: String? = null) {
         val sha = c.toString().repeat(40)
         val files = mapOf("index.html" to "<html>", "src/main.js" to "one", "assets/a.webp" to "pic") + changed
-        val bundle: String = JSONObject().put("v", 1).put("sha", sha).put("at", at).put("contract", contract).put("race", race)
+        val bundle: String = JSONObject().put("v", 1).put("sha", sha).put("at", at).put("contract", contract).put("race", race).put("edition", edition)
             .put("files", JSONObject(files.mapValues { JSONArray(listOf(GameVersions.sha256(it.value.toByteArray()), it.value.length)) })).toString()
     }
 
@@ -183,6 +183,64 @@ class GameVersionsTest {
         app = Build('8', 260, mapOf("src/main.js" to "app 1.3")); assertEquals("app 1.3", read(boot()))
         site = Build('9', 900, mapOf("src/main.js" to "nine")); boot().go(); assertEquals("nine", read(boot()))
         site = Build('a', 800, mapOf("src/main.js" to "eight")); assertEquals("ready", boot().go()); assertEquals("eight", read(boot()))
+    }
+
+    @Test fun aVersionTheSiteHasTakenBackIsDroppedBeforeALaunchCanStartIt() {
+        val three = Build('3', 300, mapOf("src/main.js" to "three")); val four = Build('4', 400, mapOf("src/main.js" to "four"))
+        // back to the copy the app came with, to one from before it, and to a download that is running
+        site = two; var v = boot(); assertEquals("ready", v.go())
+        site = app; asked.clear(); assertEquals("current", v.go()); assertEquals(listOf("version.txt"), asked.toList()); assertEquals("one", read(boot()))
+        site = two; v.go(); site = Build('9', 50, mapOf("src/main.js" to "old")); assertEquals("current", v.go()); assertEquals("one", read(boot()))
+        site = two; v.go(); v = boot(); site = three; assertEquals("ready", v.go())
+        site = two; assertEquals("current", v.go(online = true)); assertEquals("two", read(boot()))
+        // back to one in between, which cannot be fetched just now: the one that was taken back does not start meanwhile
+        game.deleteRecursively(); site = four; v = boot(); v.go()
+        site = three; alter = { p, b -> if (p == "src/main.js") null else b }; assertEquals("failed", v.go()); assertEquals("one", read(boot()))
+        // back to one that does not work here
+        alter = null; v.go(); v = start("three"); v.failed(v.running, "test", broken = true); v.loading(v.pick()); v.booted(v.running)
+        site = four; assertEquals("ready", v.go()); site = three; assertEquals("failed", v.go()); assertEquals("one", read(boot()))
+        // and while a kept version runs: the way back leads to what the site serves
+        game.deleteRecursively(); v = current(); v.goKept(); v.use()
+        site = three; assertEquals("ready", v.go()); site = two; assertEquals("current", v.go()); assertEquals(two.sha, v.pick().sha); v.use(); assertEquals("two", read(v))
+    }
+
+    @Test fun aStepOnTheWayToTheNewestStillStarts() {
+        site = two; val v = boot(); v.go()
+        site = Build('3', 300, mapOf("src/main.js" to "three")); alter = { p, b -> if (p == "src/main.js") null else b }
+        assertEquals("failed", v.go()); assertEquals("two", read(boot()))
+    }
+
+    @Test fun oneThatStartsAndThenKeepsCrashingIsPutAside() {
+        site = two; boot().go()
+        fun crash() = boot().also { assertEquals("two", read(it)); it.keptCrashing(it.running); it.loading(it.shipped); it.booted(it.running) }
+        var v = crash(); assertEquals("current", v.go()) // the site still serves it
+        assertEquals("one", read(boot())); assertEquals("current", boot().go())
+        assertEquals("ready", v.go(online = true)); v = crash() // a player who asks gets it at once
+        time += 25 * 3_600_000L; assertEquals("ready", boot().go()); v = crash()
+        site = Build('3', 300, mapOf("src/main.js" to "three")); assertEquals("ready", v.go()); assertEquals("three", read(boot())) // a newer one at once
+        // the copy the app came with is never put aside; a damaged file is fetched again and nothing is held against the version
+        game.deleteRecursively(); site = two; v = boot(); v.keptCrashing(v.running); assertEquals("ready", v.go())
+        v = boot(); File(game, "f/" + GameVersions.sha256("two".toByteArray())).writeText("tw0"); v.keptCrashing(v.running); v.loading(v.shipped); v.booted(v.running)
+        assertEquals("ready", v.go()); assertEquals("two", read(boot()))
+    }
+
+    @Test fun aDeployBetweenTheTwoAnswersBringsInNothing() {
+        site = two; alter = { p, b -> if (p == "version.txt") "4".repeat(40) + "\n" else b }
+        assertEquals("failed", boot().go(online = true)); assertEquals(listOf("version.txt", "bundle.json"), asked.toList()); assertEquals("one", read(boot()))
+    }
+
+    @Test fun anAppNeverTakesAnotherEdition() {
+        val changed = mapOf("src/main.js" to "two")
+        for ((own, other) in listOf("store" to null, null to "store")) {
+            game.deleteRecursively(); app = Build('1', 100, edition = own)
+            site = Build('2', 200, changed, edition = other); keeps["cccccccc"] = Build('5', 150, changed, race = "cccccccc", edition = other)
+            asked.clear()
+            for (answer in listOf(boot().go(), boot().go(online = true), boot().goKept())) assertEquals("failed", answer)
+            assertEquals("one", read(boot())); assertFalse(asked.any { it.endsWith("main.js") })
+            site = Build('3', 300, changed, edition = own); assertEquals("ready", boot().go()); assertEquals("two", read(boot()))
+            app = Build('1', 100, edition = other); assertEquals("one", read(boot())) // the app was replaced by the other one, over the same folder
+        }
+        assertNull(GameManifest.read(JSONObject(two.bundle).put("edition", 7).toString()))
     }
 
     @Test fun aChangedPictureMayFollowLater() {

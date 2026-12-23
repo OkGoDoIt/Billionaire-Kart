@@ -8,19 +8,50 @@ import { privateRoomName } from '../game/local-names.js';
 import { t } from '../i18n/index.js';
 
 /* ---------- what the app is told ---------- */
+/* A room opens as soon as the Players screen does, because that screen shows its code, and it stays open while the player
+   races alone. Nobody asked for that one, so there is nothing to wait for and nothing to come back to: an app hears
+   holdMs: 0, and shows nothing outside the game (no Live Activity, no notification, no "Back to the Room"). That changes when
+   somebody else is there, or once the player has invited someone (inviting below), until the last of the others has gone. */
 const PHASE = { lobby: 'lobby', track: 'track', race: 'racing', results: 'results' };
-let told = null, code = null, seen = new Set(), joined = null;
+const INVITED = 'bk-room-invited';   // the room with an invitation out, for a page that starts again in it
+let told = null, code = null, seen = new Set(), joined = null, invited = false, company = false, latest = null;
+
+/** The room this page's player has invited someone into, kept so that a page that starts again in it knows. */
+const kept = {
+  get() { try { return localStorage.getItem(INVITED); } catch { return null; } },
+  set(room) { if (shell) try { if (room) localStorage.setItem(INVITED, room); else localStorage.removeItem(INVITED); } catch { /* no storage: only this page knows */ } },
+};
+/** Anybody but the people at this device. Who is away for a while still has a seat, so they are in the room. */
+const othersIn = (online, room) => room.watchers > 0 || room.members.some(m => m.id !== online.you && !(m.local && m.device === online.you));
+/** Follow who comes and goes, whether or not an app hears of it. */
+function follow(online, room) {
+  if (!room) { if (code) kept.set(null); code = null; invited = company = false; return; }
+  const drivers = room.members.filter(m => !m.displayOnly), others = othersIn(online, room);
+  if (room.code !== code) {
+    code = room.code; joined = null; seen = new Set(drivers.map(m => m.id));
+    invited = !!online.party || kept.get() === code;   // a party from Apple's Games app was an invitation to begin with
+  } else if (company && !others) { invited = false; kept.set(null); }   // the last of them has left
+  company = others;
+  for (const m of drivers) if (!seen.has(m.id)) { seen.add(m.id); if (m.id !== online.you) joined = m.id; }
+  for (const id of seen) if (!drivers.some(m => m.id === id)) seen.delete(id);   // someone who comes back later has come in again
+}
+/** Is there anybody in the player's room to wait for or to come back to? */
+export const roomMatters = () => !!code && (company || invited);
+/** The player invites somebody into the room. Say so before the way to do it opens: it can lead straight out of the game.
+    Returns what takes it back, for an invitation that was not sent after all. */
+export function inviting() {
+  if (!code || invited) return () => {};
+  const room = code, set = on => { if (code !== room) return; invited = on; kept.set(on ? room : null); tellRoom(...latest); };
+  set(true);
+  return () => set(false);
+}
 
 /** What an app hears of the room: { code, url, public, host, members, capacity, displayOnly?, phase, title, joined, holdMs }, or null. */
 function roomState(online, room, url) {
-  const drivers = room.members.filter(m => !m.displayOnly);
-  if (room.code !== code) { code = room.code; joined = null; seen = new Set(drivers.map(m => m.id)); }
-  for (const m of drivers) if (!seen.has(m.id)) { seen.add(m.id); if (m.id !== online.you) joined = m.id; }
-  for (const id of seen) if (!drivers.some(m => m.id === id)) seen.delete(id);   // someone who comes back later has come in again
   return {
-    code, url: roomPreview(url), public: !!room.public, host: room.host === online.you, members: drivers.length, capacity: room.capacity || 8,
+    code, url: roomPreview(url), public: !!room.public, host: room.host === online.you, members: room.members.filter(m => !m.displayOnly).length, capacity: room.capacity || 8,
     ...(room.members.some(m => m.id === online.you && m.displayOnly) && { displayOnly: true }),
-    phase: PHASE[room.phase] || 'lobby', title: roomTitle(online, room), joined: joined && online.nameOf(joined, room), holdMs: room.holdMs || 120000,
+    phase: PHASE[room.phase] || 'lobby', title: roomTitle(online, room), joined: joined && online.nameOf(joined, room), holdMs: roomMatters() ? room.holdMs || 120000 : 0,
   };
 }
 /** A room's name is friendly context, independent of who controls a race. */
@@ -33,10 +64,11 @@ const onChange = new Set();
 export function onRoom(fn) { onChange.add(fn); return () => onChange.delete(fn); }
 /** The room changed, or the player left it (room: null). The app hears only what is new. */
 export function tellRoom(online, room, url) {
+  latest = room && [online, room, url];
+  follow(online, room);
   for (const fn of [...onChange]) fn();
   if (!has('rooms')) return;
   const state = room ? roomState(online, room, url) : null, text = JSON.stringify(state);
-  if (!room) code = null;
   if (text === told) return;
   told = text; notify('room.state', { room: state });
 }

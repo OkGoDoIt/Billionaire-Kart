@@ -22,9 +22,13 @@ object PlayerName {
     fun device(context: Context): String? =
         Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it != Build.MODEL }
 
+    /** The page's screens with a name to type (`app.state`): its own, and until 18 December 2026 the player's row in the room,
+        which older copies of the game still have. */
+    val SCREENS = setOf("privateName", "onlineRoom")
+
     /** An unavailable name is a successful empty answer. An ineligible request never reads the setting. */
     fun offer(form: String, screen: String?, active: Boolean, read: () -> String?): JSONObject? {
-        if (!active || form == "tv" || screen != "onlineRoom") return null
+        if (!active || form == "tv" || screen !in SCREENS) return null
         val name = try { from(read()) } catch (e: Exception) { null }
         return JSONObject().put("name", name ?: JSONObject.NULL)
     }

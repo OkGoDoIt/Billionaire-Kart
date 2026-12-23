@@ -9,7 +9,7 @@ const LIVE = 'http://localhost:5210', B = 'bkapp://game';
 
 /** A controller over pretend versions: `have` in the order they would be picked; the shipped copy is always last. */
 function rig(have = []) {
-  const timers = [], loads = [], blamed = [], updates = [], tries = [];
+  const timers = [], loads = [], blamed = [], updates = [], tries = [], aside = [];
   let t = 0, stopped = 0;
   const timersApi = { setTimeout: (fn, ms) => { const h = { fn, at: t + ms, live: true }; timers.push(h); return h; }, clearTimeout: h => { if (h) h.live = false; } };
   const advance = async ms => {
@@ -25,11 +25,12 @@ function rig(have = []) {
   const list = have.map(sha => ({ sha, downloaded: true }));
   const versions = { enabled: true, shipped, running: shipped, job: null, answer: 'current',
     coming: null, pick: () => list[0] || shipped, wanted() { return this.coming || this.pick(); }, loading(v) { this.visiting = v === this.coming ? v : null; this.running = v; tries.push(1); }, left() { tries.pop(); }, booted() {}, stop: () => false,
+    keptCrashing(v) { aside.push(v.sha); if (list.includes(v)) list.splice(list.indexOf(v), 1); },
     visiting: null, failed(v, why, broken) { this.visiting = null; blamed.push(`${v.sha}: ${why}${broken ? ' (its code)' : ''}`); if (list.includes(v)) list.splice(list.indexOf(v), 1); },
     update(o = {}) { updates.push(o.kept || (o.online ? 'online' : 'quiet')); return Promise.resolve(this.answer); } };
   const c = new LoadController({ versions, origin: B, timers: timersApi, now: () => t, load: () => loads.push(versions.running.sha), onStopped: () => { stopped++; } });
   const boot = () => { c.onMessage('app.boot'); c.onMessage('app.ready'); };
-  return { c, versions, list, loads, blamed, updates, tries, advance, boot, stops: () => stopped };
+  return { c, versions, list, loads, blamed, updates, tries, aside, advance, boot, stops: () => stopped };
 }
 
 test('a version that starts is left alone, however long it then runs', async () => {
@@ -77,24 +78,29 @@ test('while the window cannot be seen the clock waits, and leaving then is not a
   boot(); tries.length = 0; c.onHidden(true); c.onHidden(false); assert.equal(tries.length, 0);
 });
 
-test('crashes: three reloads a minute, then the shipped copy once, then a stop until the app is back in front', () => {
-  const { c, loads, boot, stops } = rig(['new']);
+test('crashes: three reloads a minute, then the shipped copy once, then a stop until the app is back in front; the version is put aside', () => {
+  const { c, loads, aside, boot, stops } = rig(['new']);
   c.start(); boot();
   for (let i = 0; i < 3; i++) { c.onCrash('crashed'); boot(); }
-  assert.deepEqual(loads, ['new', 'new', 'new', 'new']);
+  assert.deepEqual([loads, aside], [['new', 'new', 'new', 'new'], []]);
   c.onCrash('crashed'); boot();
-  assert.equal(loads.at(-1), 'shipped');
+  assert.deepEqual([loads.at(-1), aside], ['shipped', ['new']]);
   c.onCrash('crashed');
-  assert.deepEqual([loads.length, c.state, stops()], [5, 'stopped', 1]);
-  c.reload(); assert.equal(loads.at(-1), 'new');
+  assert.deepEqual([loads.length, c.state, stops(), aside.length], [5, 'stopped', 1, 1]);
+  c.reload(); assert.equal(loads.at(-1), 'shipped');
+  // in a window nobody can see, the system may be taking the process back: that says nothing about the version
+  const h = rig(['new']); h.c.start(); h.boot(); h.c.onHidden(true);
+  for (let i = 0; i < 4; i++) { h.c.onCrash('killed'); h.boot(); }
+  assert.deepEqual([h.loads.at(-1), h.aside], ['shipped', []]);
 });
 
 test('crashes of long ago are forgotten: back in front, or when the page asks for a version', () => {
   for (const back of [c => c.onForeground(1000), () => {}]) {
-    const { c, loads, boot } = rig(['new']);
+    const { c, list, loads, boot } = rig(['new']);
     c.start(); boot();
     for (let i = 0; i < 4; i++) { c.onCrash('crashed'); boot(); }
     assert.equal(loads.at(-1), 'shipped');
+    list.push({ sha: 'new', downloaded: true });             // update.get brought it again: a player who goes online has it at once
     back(c); assert.equal(c.use(), true); boot(); assert.equal(loads.at(-1), 'new');
     c.onCrash('crashed'); assert.equal(loads.at(-1), 'new');
   }

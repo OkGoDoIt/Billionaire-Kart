@@ -143,7 +143,7 @@ public sealed partial class AnalyticsModel
     {
         "" => "No further step recorded", "front" => "The front page", "guide" => "A track guide", "game" => "Opened the game", "play" => "Pressed Play", "preview" => "Watched a track preview",
         "part:racers" => "Racer cards", "part:tracks" => "Track cards", "part:chaos" => "Items", "part:together" => "Multiplayer", "part:rich" => "Rich List", "part:end" => "Bottom of the front page",
-        "directory" or "quiz" or "license" or "support" or "bench" or "pad" => Entrance.Name(key), "race" => "A race", "end:quit" => "Quit the race", "end:restart" => "Restarted the race", "room" => "Got into a room", "share" => "Tapped Share",
+        "directory" or "quiz" or "license" or "support" or "bench" or "tvguide" or "download" or "pad" => Entrance.Name(key), "race" => "A race", "end:quit" => "Quit the race", "end:restart" => "Restarted the race", "room" => "Got into a room", "share" => "Tapped Share",
         "invite" => "Sent a room link", "installed" => "Installed the game", _ when key.StartsWith("screen:", StringComparison.Ordinal) => Capital(Story.ScreenName(key[7..])), _ => Title(key),
     };
     static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Pages.Admin;
 using BillionaireKart.Server.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -525,7 +526,7 @@ public sealed class AnalyticsTests(TestApp app)
         var phones = await admin.GetStringAsync("/admin/analytics?days=1&track=davos&device=phone");
         Assert.Contains("Where races were given up", phones);
         Assert.Contains("Stop filtering by Device", phones);
-        Assert.Contains("Nothing matches", await admin.GetStringAsync("/admin/analytics?days=1&device=tablet"));
+        Assert.Contains("Nothing matches", await admin.GetStringAsync("/admin/analytics?days=1&device=handheld"));
         // one row per race: the first finished in first place; the odd one has a start and nothing usable after it
         var race = await Db(db => db.Database.SqlQuery<string>($"SELECT track || ' ' || outcome || ' ' || place::text || ' ' || racer || ' ' || controls AS \"Value\" FROM analytics_races WHERE visit_id = {visit} AND track = 'davos'").SingleAsync());
         Assert.Equal("davos finished 1 elon touch", race);
@@ -626,7 +627,7 @@ public sealed class AnalyticsTests(TestApp app)
         long sent = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var batch = new
         {
-            v = new { visitor, visit, started = sent - 60_000, landing = "home", device = "tv", platform = "android", browser = "app", standalone = true, app = "android", app_form = "tv", app_store = "play", app_version = "1.0.0", bundled = false },
+            v = new { visitor, visit, started = sent - 60_000, landing = "home", device = "tv", platform = "android", browser = "app", standalone = true, app = "android", app_form = "tv", app_store = "play", app_version = "1.0.0", app_build = "3100", bundled = false },
             sent, active = 50, live = true,
             e = new object[] { new { n = "screen", t = sent - 50_000, s = 1, p = new { name = "main" } } },
         };
@@ -636,7 +637,7 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal("app", stored.Browser);
 
         var admin = await app.Admin;
-        foreach (var (by, label) in new[] { ("app", "Android"), ("store", "Google Play"), ("browser", "The app"), ("installed", "The app"), ("device", "TV") })
+        foreach (var (by, label) in new[] { ("app", "Android"), ("store", "Google Play"), ("browser", "The app"), ("installed", "The app"), ("device", "TV"), ("appversion", "1.0.0 (3100)") })
         {
             var html = await admin.GetStringAsync($"/admin/analytics?days=1&by={by}");
             Assert.Contains($">{label}<", html);
@@ -644,6 +645,7 @@ public sealed class AnalyticsTests(TestApp app)
         var narrowed = await admin.GetStringAsync("/admin/analytics?days=1&app=android&store=play&device=tv");
         Assert.Contains("Stop filtering by App from", narrowed);
         Assert.DoesNotContain("Nothing matches", narrowed);
+        Assert.Contains(">1.0.0 (3100)<", await admin.GetStringAsync("/admin/analytics?days=1&view=devices&appversion=1.0.0%20(3100)"));   // the table of the apps, and the way in from it
     }
 
     [Fact]
@@ -813,6 +815,206 @@ public sealed class AnalyticsTests(TestApp app)
             Assert.Equal(100, await Db(db => db.AnalyticsEvents.CountAsync(e => e.VisitId == visit)));
         }
         finally { await app.UseSettings(); }
+    }
+
+    [Fact]
+    public async Task A_time_on_a_TV_is_counted_once_and_what_an_app_did_not_say_is_not_guessed()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds();
+        string campaign = "tv" + Guid.NewGuid().ToString("N"), quiet = "none" + Guid.NewGuid().ToString("N");
+        // one visit of a person of its own, half an hour ago: its events, each so many seconds after it began
+        async Task<Guid> Visit(string os, (int At, string Name, object Details)[] events, bool live = false, string? of = null, bool site = false)
+        {
+            var id = Guid.NewGuid();
+            long began = live ? sent - (events[^1].At + 5) * 1000L : sent - 1800_000;
+            object v = site ? new { visitor = Guid.NewGuid(), visit = id, started = began, utm_campaign = of ?? campaign, site = true, browser = "chrome", device = "desktop" }
+                : new { visitor = Guid.NewGuid(), visit = id, started = began, utm_campaign = of ?? campaign, tv = events.Any(e => e.Name == "tv_on") ? true : (bool?)null, browser = os == "" ? "safari" : "app", app = os, app_store = "appstore", device = "phone", platform = os == "ios" ? "ios" : "android" };
+            var batch = new { v, sent, live, e = events.Select((e, i) => new { s = i + 1, n = e.Name, t = began + e.At * 1000L, p = e.Details }).ToArray() };
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(batch))).StatusCode);
+            return id;
+        }
+        object Race(int race, bool tv, string? outcome = null) => tv ? new { race, track = "davos", mode = "race", players = 1, outcome, fps = outcome == null ? (int?)null : 50, tv }
+            : new { race, track = "davos", mode = "race", players = 1, outcome, fps = outcome == null ? (int?)null : 60 };
+        object Read(bool tv, string did, params string[] tabs) => new { guide = "tv", from = "main", tabs, seconds = 20, tv, did };
+        var found = new { w = 1920, h = 1080, hz = 60, link = "airplay", screen = "main", launch = false };
+        object On(int nth, string by = "auto") => new { by, ms = 900, w = 1920, h = 1080, hz = 60, link = "airplay", controls = "handset", nth };
+        object Off(string? why, double seconds, double? first = null, int races = 0, bool racing = false) => new { why, seconds, races, finished = races, first_input = first, racing, link = "airplay" };
+        object Fail(string why, int nth) => new { why, by = "auto", ms = 6000, w = 1920, h = 1080, link = "airplay", nth, steps = new object[] { new object[] { 6000, "found" }, new object[] { 0, "timeout" } } };
+
+        // It reads the guide, connects, drives a race that began on the phone, and one more: the guide led to a TV and is no sign.
+        var worked = await Visit("ios", [(1, "guide_close", Read(false, "none", "airplay")), (5, "race_start", Race(1, false)), (30, "tv_found", found), (32, "tv_on", On(1)), (90, "race_end", Race(1, true, "finished")),
+            (100, "race_start", Race(2, true)), (200, "race_end", Race(2, true, "finished")), (332, "tv_off", Off("play_here", 300, 3.1, 1))]);
+        // an older app: no connection, no reason, and its last batch never came
+        var older = await Visit("android", [(1, "tv_found", new { w = 1280, h = 720 }), (3, "tv_fail", new { w = 1280, h = 720, nth = 1 }), (40, "tv_on", new { by = "auto", w = 1280, h = 720, nth = 2 }), (50, "race_start", Race(1, true)), (100, "screen", new { name = "pause" })]);
+        await Visit("ios", [(1, "guide_close", Read(false, "none", "airplay", "help")), (20, "screen", new { name = "main" })]);
+        await Visit("", [(1, "guide_close", Read(false, "none", "airplay")), (20, "screen", new { name = "main" })]);   // a browser cannot tell of a TV
+        await Visit("ios", [(1, "guide_close", Read(false, "controllers", "airplay")), (20, "race_start", Race(1, false)), (90, "race_end", Race(1, false, "quit"))]);
+        await Visit("android", [(1, "tv_found", found), (60, "screen", new { name = "main" })]);
+        await Visit("android", [(1, "tv_found", found), (5, "tv_choice", new { to = "keep" })]);
+        await Visit("ios", [(1, "tv_found", found), (7, "tv_fail", Fail("no_scene", 1)), (20, "tv_fail", Fail("no_scene", 2)), (40, "tv_fail", Fail("no_scene", 3))]);
+        // the controller fails once the game is there: one try, which did not work, and one thing that went wrong
+        await Visit("ios", [(1, "tv_on", On(1)), (4, "tv_off", Off("controller", 3)), (4, "tv_fail", Fail("controller", 1))]);
+        await Visit("ios", [(1, "tv_on", On(1, "player")), (47, "tv_idle", new { screen = "main", controls = "handset" }), (48, "tv_off", Off("play_here", 12))]);
+        // a page that loads while the game is on the TV: a time there, and no move
+        await Visit("ios", [(1, "tv_on", new { again = true, w = 1920, h = 1080, link = "airplay" }), (51, "tv_off", Off("page_ended", 50))]);
+        await Visit("ios", [(1, "tv_on", On(1)), (41, "tv_off", Off("lost", 40, racing: true))]);
+        var here = await Visit("ios", [(1, "tv_on", On(1))], live: true);
+        var linux = await Visit("", [(0, "page", new { name = "download", guide = "linux" }), (1, "guide_choice", new { page = "linux", choice = "snap" }), (2, "guide_choice", new { page = "linux", choice = "snap", step = "arm64" }), (3, "command_copy", new { page = "linux", choice = "snap" })], site: true);
+        await Visit("", [(0, "page", new { name = "download", guide = "linux" })], site: true);   // read it, and left
+        await Visit("", [(0, "page", new { name = "tvguide" })], site: true);
+        // The app offered on a phone: the button after a race opens Get the App, whose own press counts there. Two places, one person.
+        await Visit("", [(1, "app_offer", new { on = "results", kind = "testflight", to = "ios" }), (2, "app_offer_open", new { on = "results", kind = "testflight", to = "ios" }), (3, "app_offer", new { on = "sheet", kind = "testflight", to = "ios" }), (4, "app_offer_open", new { on = "sheet", kind = "testflight", to = "ios" }), (5, "app_offer_open", new { on = "sheet", kind = "homescreen", to = "ios" })]);
+        await Visit("", [(1, "app_offer", new { on = "results", kind = "testflight", to = "ios" }), (2, "app_offer", new { on = "menu", kind = "testflight", to = "ios" })]);
+        await Visit("", [(1, "app_offer", new { on = "results", kind = "download", to = "windows" })]);
+        await Visit("ios", [(1, "race_start", Race(1, false))], of: quiet);
+
+        var slice = new Slice(now.AddHours(-1), DateTimeOffset.UtcNow.AddSeconds(1), new Dictionary<string, string> { ["campaign"] = campaign });
+        var all = await Db(db => slice.TvTotals(db));
+        Assert.Equal((7, 5d, 5d), (all.Count, all.A, all.B));           // people, moves that worked, moves that failed
+        Assert.Equal((3d, 2d, 3d, 1d, 0d), (all.D, all.E, all.F, all.G, all.H));   // raced in the apps, of those on a TV, races there, thrown off it, back on another day
+        var steps = await Db(db => slice.TvFunnel(db));
+        Assert.Equal((10, 7d, 2d, 2d, 1d), (steps.Count, steps.A, steps.B, steps.C, steps.D));   // a race takes a press, even where no tv_off told of one
+
+        var signs = (await Db(db => slice.TvSigns(db))).ToDictionary(s => s.Key);
+        Assert.Equal(["back", "guide", "help", "idle", "never", "tries"], signs.Keys.Where(k => k != "").Order());
+        Assert.All(signs.Values.Where(s => s.Key != ""), s => Assert.Equal((1, 1), (s.Times, s.People)));
+        Assert.Equal((3, 7, 4), (signs["guide"].Of, signs["back"].Of, signs[""].People));
+        Assert.Equal(("main", "airplay"), (signs["idle"].Mostly, signs["never"].Mostly));
+
+        var latest = await Db(db => slice.TvLatest(db));
+        Assert.Equal(7, latest.Count);
+        var first = latest.Single(s => s.VisitId == worked);
+        Assert.Equal((300d, 2, "play_here", true), (first.Seconds, first.Races, first.Why, first.Ended));   // a race that began on the phone was there, too
+        var unknown = latest.Single(s => s.VisitId == older);
+        Assert.Equal((null, null, false, false, 1), (unknown.Link, unknown.Why, unknown.Ended, unknown.Live, unknown.Races));
+        Assert.InRange(unknown.Seconds, 59, 61);   // from the arrival to the last sign of the visit
+        Assert.True(latest.Single(s => s.VisitId == here).Live);
+        var where = await Db(db => slice.TvWhere(db));
+        var silent = where.Single(w => w.K == "link" && w.K2 == "");
+        Assert.Equal((1, 1d, 1d, 1d), (silent.Count, silent.A, silent.B, silent.C));
+        Assert.Equal((4d, 4d, 2d), where.Where(w => w.K == "app" && w.K2 == "ios").Select(w => (w.A!.Value, w.B!.Value, w.C!.Value)).Single());
+
+        var troubles = await Db(db => slice.TvTroubles(db));
+        Assert.Equal(["controller", "lost", "no_scene", "unknown"], troubles.Select(t => t.Why).Order());
+        Assert.All(troubles.Where(t => t.Kind == "fail"), t => Assert.NotNull(t.ProblemId));
+        Assert.Equal(3, troubles.Single(t => t.Why == "no_scene").Times);
+        var cut = await Db(db => slice.By(db, Dimension.ByKey["ontv"]));
+        Assert.Equal([("no", 1), ("yes", 3)], cut.Where(c => c.Races > 0).Select(c => (c.Value, c.Races)).Order());
+        var site = await Db(db => slice.GuideChoices(db));
+        Assert.Equal(("snap", 1, 1d), site.Where(g => g.K3 == "").Select(g => (g.K2, g.Count, g.B ?? 0)).Single());
+        Assert.Equal([("linux", 2, 1d), ("tv", 1, 0d)], (await Db(db => slice.GuideReaders(db))).Select(g => (g.K, g.Count, g.A ?? 0)));   // who opened a guide, and who opened a choice in it
+        var offers = await Db(db => slice.AppOffers(db));
+        Assert.Equal([("", "", 3, 1d), ("menu", "ios", 1, 0d), ("results", "ios", 2, 1d), ("results", "windows", 1, 0d), ("sheet", "ios", 1, 1d)], offers.Select(o => (o.K, o.K2, o.Count, o.B ?? 0)).Order());
+        Assert.Equal("Add to Home Screen, TestFlight", string.Join(", ", AnalyticsModel.PressedIn(offers.Single(o => o.K == "sheet")).Split(", ").Order()));
+
+        // an hour in which nothing happened, and a page for each: with a TV, with none, and with nobody
+        var nothing = slice.Over(now.AddHours(-3), now.AddHours(-2));
+        Assert.Equal((0, 0d, 0d, null), await Db(async db => { var t = await nothing.TvTotals(db); return (t.Count, t.A, t.B, t.C); }));
+        Assert.Empty(await Db(db => nothing.TvSigns(db)));
+        Assert.Empty(await Db(db => nothing.TvLatest(db)));
+        var admin = await app.Admin;
+        var page = WebUtility.HtmlDecode(await admin.GetStringAsync($"/admin/analytics?view=tv&days=1&campaign={campaign}"));
+        foreach (var text in new[] { "5 of 10 moves to a TV failed", "The game did not move: the phone offered no second screen in time", $"/admin/problem?id={troubles.Single(t => t.Why == "no_scene").ProblemId}", "Not recorded", "connection not reported", "On the TV now", "Left the guide without connecting", "3 people saw the app offered, and 1 pressed it (33%)", "1 (50%)" })
+            Assert.Contains(text, page);
+        foreach (var (text, address) in new[] { ("Opened the Linux download guide", "/admin/analytics/visit?id=" + linux), ("Download guide", $"/admin/analytics?view=arriving&days=1&campaign={campaign}"), ("TV guide", $"/admin/analytics?view=journeys&days=1&campaign={campaign}") })
+            Assert.Contains(text, WebUtility.HtmlDecode(await admin.GetStringAsync(address)));
+        Assert.Contains("No TV yet", await admin.GetStringAsync($"/admin/analytics?view=tv&days=1&campaign={quiet}"));
+        foreach (var query in new[] { "view=tv&days=365&ontv=yes&device=phone", "view=tv&days=7&ontv=no&track=davos", "by=ontv&days=1", "rows=ontv&cols=app&measure=finish&days=7", "view=tv&days=1&campaign=nobody", $"view=network&days=7&ontv=yes&campaign={campaign}" })
+            Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/admin/analytics?" + query)).StatusCode);
+        var story = Story.Tell(await Db(db => db.AnalyticsEvents.Where(e => e.VisitId == worked).OrderBy(e => e.Seq).ToListAsync()), now);
+        Assert.Contains(story, l => l.Text == "The game left the TV after 5 min" && l.Detail == "Brought back with Play here");
+    }
+
+    [Fact]
+    public async Task The_awkward_times_on_a_TV_count_as_what_they_were()
+    {
+        await app.UseSettings();
+        using var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        long sent = now.ToUnixTimeMilliseconds();
+        string campaign = "tv" + Guid.NewGuid().ToString("N");
+        // a visit: each event so many minutes before now
+        async Task<Guid> Visit(Guid who, string os, (double Ago, string Name, object Details)[] events, string tz = "America/New_York", string? build = null, bool test = false)
+        {
+            var id = Guid.NewGuid();
+            var v = new { visitor = who, visit = id, started = sent - (long)(events[0].Ago * 60_000), utm_campaign = campaign, tv = events.Any(e => e.Name is "tv_on" or "tv_off") ? true : (bool?)null, webdriver = test, tz,
+                browser = "app", app = os, app_version = "1.0.0", app_build = build, device = os == "ipados" ? "tablet" : "phone" };
+            var e = events.Select((e, i) => new { s = i + 1, n = e.Name, t = sent - (long)(e.Ago * 60_000), p = e.Details }).ToArray();
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, live = false, e }))).StatusCode);
+            return id;
+        }
+        object Race(bool? tv, string? outcome = null) => new { race = 1, track = "davos", mode = "race", players = 1, outcome, tv };
+        object Tv(string? link, int w = 1920, int h = 1080) => new { w, h, link };
+        object On(int nth, string? link, string by = "auto", int w = 1920, int h = 1080) => new { by, ms = 900, w, h, link, controls = "handset", nth };
+        object Off(string? why, double seconds, string? link = null, bool racing = false, double? first = null) => new { why, seconds, races = 0, finished = 0, first_input = first, racing, link };
+        Guid ada = Guid.NewGuid(), ben = Guid.NewGuid(), eve = Guid.NewGuid();
+
+        // An older app: no reason, no connection. The guide's Play here, a moment before, says who brought the game back.
+        var older = await Visit(ada, "ios", [(50, "tv_found", Tv(null)), (49.9, "tv_on", On(1, null)), (49.8, "race_start", Race(true)), (49.7, "race_end", Race(true, "finished")), (49.55, "tv_choice", new { to = "here" }), (49.5, "tv_off", Off(null, 20))], "Europe/Berlin");
+        // The same person, two TVs in one visit. The first was disconnected from a menu, which is how people stop, and its connection
+        // was only known at the end. The second went in the middle of a race.
+        var two = await Visit(ada, "ios", [(40, "tv_found", Tv(null, 3840, 2160)), (39.9, "tv_on", On(1, null, w: 3840, h: 2160)), (38, "tv_off", Off("lost", 100, "cable")),
+            (35, "tv_found", Tv("airplay")), (34.9, "tv_on", On(2, "airplay")), (34, "race_start", Race(true)), (31, "tv_off", Off("lost", 200, "airplay", true))], "Europe/Berlin", "3100");
+        // never a tv_off, in a race that began on the phone
+        var silent = await Visit(ben, "android", [(31, "race_start", Race(null)), (30, "tv_on", On(1, "miracast")), (29, "lap", Race(true)), (20, "screen", new { name = "pause" })]);
+        await Visit(ben, "android", [(1300, "tv_on", On(1, "miracast")), (1290, "tv_off", Off("play_here", 600, "miracast"))]);   // the day before
+        // across the edge of the hour: it got there before, raced in it, and came back in it
+        await Visit(eve, "ios", [(65, "tv_on", On(1, "cable")), (55, "race_start", Race(true)), (53, "race_end", Race(true, "finished")), (50, "tv_off", Off("game", 900, "cable"))]);
+        // the controller fails after ten minutes: the move had worked
+        await Visit(Guid.NewGuid(), "ipados", [(45, "tv_on", On(1, "airplay")), (35, "tv_off", Off("controller", 600, "airplay", true)), (35, "tv_fail", new { why = "controller", by = "auto", ms = 601_000, nth = 1, link = "airplay" })]);
+        // a game left open on the TV over a long break: a new visit, with no arrival of its own
+        await Visit(Guid.NewGuid(), "ios", [(40, "tv_found", Tv("airplay")), (30, "tv_off", Off("background", 2000, "airplay"))]);
+        // the third try, by hand, works, and the player takes the game back from the guide
+        await Visit(Guid.NewGuid(), "ios", [(20, "tv_fail", new { why = "no_scene", by = "auto", ms = 6000, w = 1920, h = 1080, link = "airplay", nth = 1 }), (19, "tv_fail", new { why = "no_scene", by = "auto", ms = 6000, w = 1920, h = 1080, link = "airplay", nth = 2 }),
+            (18, "tv_on", On(3, "airplay", "player")), (17.8, "tv_choice", new { to = "here" }), (17.8, "tv_off", Off("game", 10, "airplay", first: 4))]);
+        await Visit(Guid.NewGuid(), "android", [(30, "tv_found", Tv("cast")), (10, "screen", new { name = "main" })]);
+        // the system closed the TV's window, with the TV still there: nobody chose that
+        await Visit(Guid.NewGuid(), "android", [(10, "tv_on", On(1, "cable")), (8, "tv_off", Off("closed", 120, "cable"))]);
+        await Visit(Guid.NewGuid(), "android", [(30, "race_start", Race(null)), (28, "race_end", Race(null, "finished"))]);
+        await Visit(Guid.NewGuid(), "ios", [(30, "tv_found", Tv("cable")), (29, "tv_fail", new { why = "gone", by = "auto", ms = 10, nth = 1 }), (28, "tv_on", On(2, "cable")), (27, "race_start", Race(true)), (26, "tv_off", Off("lost", 100, "cable", true))], test: true);
+
+        Slice Of(double from, double to, params (string, string)[] more) => new(now.AddMinutes(-from), now.AddMinutes(-to), more.Append(("campaign", campaign)).ToDictionary(x => x.Item1, x => x.Item2));
+        async Task<(int, double?, double?, double?, double?, double?, double?, double?, double?)> Totals(Slice slice) { var t = await Db(db => slice.TvTotals(db)); return (t.Count, t.A, t.B, t.C is double c ? Math.Round(c) : null, t.D, t.E, t.F, t.G, t.H); }
+        var hour = Of(60, 0);
+        Assert.Equal((7, 7d, 2d, 120d, 4d, 3d, 4d, 3d, 0d), await Totals(hour));   // stays of 10, 20, 100, 120, 200, 600, and 600 seconds
+        Assert.Equal((1, 3d, 0d, 100d, 1d, 1d, 2d, 1d, 0d), await Totals(Of(60, 0, ("country", "DE"))));
+        Assert.Equal((1, 1d, 0d, 600d, 0d, 0d, 0d, 1d, 0d), await Totals(Of(60, 0, ("device", "tablet"))));
+        Assert.Equal((3, 4d, 0d, 150d, 3d, 3d, 4d, 1d, 0d), await Totals(Of(60, 0, ("ontv", "yes"))));
+        Assert.Equal(1d, (await Totals(Of(1440, 0))).Item9);   // one person was there on both days
+        Assert.Equal((1, 1d, 0d, 300d, 0d, 0d, 0d, 0d, 0d), await Totals(Of(120, 60)));   // the hour before: five minutes of it, and no race yet
+        var steps = await Db(db => hour.TvFunnel(db));
+        Assert.Equal((8, 7d, 4d, 3d, 2d), (steps.Count, steps.A, steps.B, steps.C, steps.D));
+        Assert.Equal(((double?)900, (double?)4), (steps.E, steps.F));
+
+        var signs = (await Db(db => hour.TvSigns(db))).ToDictionary(s => s.Key, s => (s.Times, s.Of, s.People, s.Mostly));
+        Assert.Equal(["", "back", "never", "tries"], signs.Keys.Order());
+        Assert.Equal(((2, 7, 2, null), (1, 4, 1, "cast"), (1, 6, 1, null)), (signs["back"], signs["never"], signs["tries"]));
+        var troubles = (await Db(db => hour.TvTroubles(db))).ToDictionary(t => t.Why);
+        Assert.Equal(["closed", "controller", "lost", "no_scene"], troubles.Keys.Order());
+        Assert.Equal("The system took the game off the TV", AnalyticsModel.TroubleName(troubles["closed"]));
+        Assert.Equal(("off", 1, two), (troubles["lost"].Kind, troubles["lost"].Times, Assert.Single(troubles["lost"].Visits)));
+        Assert.Equal(("off", 1), (troubles["controller"].Kind, troubles["controller"].Times));
+        Assert.Equal("The iPad’s controller stopped working while the game was on the TV", await Db(db => db.Problems.Where(p => p.Id == troubles["controller"].ProblemId).Select(p => p.Title).SingleAsync()));
+
+        var latest = await Db(db => hour.TvLatest(db));
+        Assert.Equal(7, latest.Count);
+        Assert.Equal([("airplay", 1, "lost", true), ("cable", 0, "lost", false)], latest.Where(s => s.VisitId == two).Select(s => (s.Link, s.Races, s.Why, s.Racing)));
+        Assert.Equal((null, 1, "play_here"), latest.Where(s => s.VisitId == older).Select(s => (s.Link, s.Races, s.Why)).Single());
+        Assert.Equal((1, false, false), latest.Where(s => s.VisitId == silent).Select(s => (s.Races, s.Ended, s.Live)).Single());
+        var ends = await Db(db => hour.TvEndings(db));
+        Assert.Equal([("closed", 1), ("controller", 1), ("lost", 2), ("none", 1), ("play_here", 2)], ends.Where(e => e.K == "end").Select(e => (e.K2, e.Count)).Order());
+        Assert.Equal(("handset", 7), ends.Where(e => e.K == "with").Select(e => (e.K2, e.Count)).Single());
+        var where = (await Db(db => hour.TvWhere(db))).ToDictionary(w => (w.K, w.K2, w.K3), w => (w.Count, w.A, w.B, w.C));
+        Assert.Equal(((3, 4d, 2d, 3d), (2, 2d, 0d, 0d), (3, 3d, 2d, 1d), (2, 1d, 0d, 2d)), (where[("app", "ios", "")], where[("link", "cable", "")], where[("link", "airplay", "")], where[("link", "", "")]));
+        Assert.Equal(((1, 1d, 0d, 0d), (1, 2d, 0d, 1d)), (where[("size", "4K", "")], where[("version", "1.0.0 (3100)", "ios")]));
+        Assert.Equal(await Totals(hour).ContinueWith(t => (t.Result.Item2, t.Result.Item3, t.Result.Item7)), (where.Where(w => w.Key.K == "app").Sum(w => w.Value.A), where.Where(w => w.Key.K == "app").Sum(w => w.Value.B), where.Where(w => w.Key.K == "app").Sum(w => w.Value.C)));
+
+        var admin = await app.Admin;
+        var visit = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/analytics/visit?id=" + two));
+        foreach (var text in new[] { "What happened", "The TV was disconnected in the middle of a race", "3840 × 2160" }) Assert.Contains(text, visit);
     }
 
     [Fact]

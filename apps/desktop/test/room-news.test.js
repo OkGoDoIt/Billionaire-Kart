@@ -30,6 +30,7 @@ test('the race that starts without the player calls once, and stops calling when
   assert.deepEqual(play([room('track', 2), 'away', room('racing', 2)]), ['starting 1'], 'left while the track was picked');
   assert.deepEqual(play([room('racing', 2), 'away', room('racing', 3, { joined: 'Ann' })]), [], 'already racing');
   assert.deepEqual(play(['away', room('lobby', 2), room('lobby', 3, { joined: 'Ann' }), room('racing', 3)]), ['joined 2 Ann', 'starting 2']);
+  assert.deepEqual(play(['away', room('lobby', 1), room('track', 1)]), [], 'nobody else is there: the player started it');
 });
 
 test('strangers in a public room are no news, its race is; another room starts over; junk does nothing', () => {

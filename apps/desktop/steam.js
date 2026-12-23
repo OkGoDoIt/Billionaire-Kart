@@ -24,9 +24,10 @@ function words(state, room) {
   return { grandprix: 'GrandPrix', quick: 'QuickRace', timetrial: 'TimeTrial', online: 'Online' }[state.mode] || 'Menus';
 }
 
-/* The player's room, from room.state, or from app.state for a game from before it: { code, public, members, open } or null. */
+/* The player's room, from room.state, or from app.state for a game from before it: { code, public, members, open, quiet } or null.
+   quiet: nobody is there and nobody was invited, as in a room that only the Players screen opened. Friends see nothing of it. */
 function roomNow(told, state) {
-  if (told !== undefined) return told && { code: told.code, public: !!told.public, members: told.members | 0, open: !told.public && (told.members | 0) < (told.capacity || 8) };
+  if (told !== undefined) return told && { code: told.code, public: !!told.public, members: told.members | 0, open: !told.public && (told.members | 0) < (told.capacity || 8), quiet: !told.public && told.holdMs === 0 };
   const r = state?.room;
   return r ? { code: r.code, public: !r.joinable, members: 0, open: !!r.joinable } : null;
 }
@@ -217,7 +218,7 @@ function attach(kit, { steam = client, open = url => require('electron').shell.o
   const said = new Map();
   const presence = (key, value) => { if (said.get(key) !== value) { said.set(key, value); steam.presence(key, value); } };
   const show = () => {
-    const room = roomNow(told, state);
+    const now = roomNow(told, state), room = now?.quiet ? null : now;
     presence('connect', room?.open && connectText(room.code) || '');   // a friend's Join Game appears with it, and goes with it
     presence('steam_player_group', room && !room.public ? room.code || '' : '');
     presence('steam_player_group_size', room && !room.public && room.members ? String(room.members) : '');
@@ -234,7 +235,7 @@ function attach(kit, { steam = client, open = url => require('electron').shell.o
     const room = roomNow(told, state), to = a.kind === 'steam' && room?.open && connectText(room.code);
     if (!to || !steam.overlay()) return answer?.fail('unavailable', 'no room to invite to');
     steam.invite(to);
-    answer?.ok({ result: 'cancelled' });   // Steam's list is up, and never says whom the player picked: the page says nothing either
+    answer?.ok({ result: 'menu' });   // Steam's list is up, and never says whom the player picked: the page says nothing either
   });
 
   /* ---- Steam's overlay: the game waits under it, and only with it can Steam show whom to invite ---- */

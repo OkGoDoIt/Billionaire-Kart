@@ -1,6 +1,8 @@
 /* Playing together, from the page's side (docs/native/amendments-rooms.md): what an app hears of the room, its own invite
    buttons, the name it suggests, the links that start something (?go=, /r/CODE, party codes), and what its menus can offer.
    Run by tools/platform-check.mjs (--only rooms), which hands over its tools. */
+import { readFileSync } from 'node:fs';
+
 export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored, save, KEY, racing }, nearbyOnly = false) {
   /* the game's own online screens over a connection that only notes what is sent */
   const online = page => page.evaluate(async () => {
@@ -227,8 +229,8 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok((await sent(page))[0]?.name === 'Sam the Great an', 'the suggested name, on one line and at most 16 letters, goes along with create');
     await route(page, {}, [['m1', 'elon', 'Sam the Great an']]); await wait(page, 200);
     const s = (await last(page, 'room.state')).room;
-    ok(JSON.stringify({ ...s, url: 0 }) === JSON.stringify({ code: 'BCDF', url: 0, public: false, host: true, members: 1, capacity: 6, phase: 'lobby', title: 'Room BCDF', joined: null, holdMs: 90000 }) && /\/r\/BCDF\?hl=en$/.test(s.url), 'room.state in a room of one: ' + JSON.stringify(s));
-    ok((await last(page, 'shortcuts.state')).room?.code === 'BCDF', 'shortcuts: back to the room');
+    ok(JSON.stringify({ ...s, url: 0 }) === JSON.stringify({ code: 'BCDF', url: 0, public: false, host: true, members: 1, capacity: 6, phase: 'lobby', title: 'Room BCDF', joined: null, holdMs: 0 }) && /\/r\/BCDF\?hl=en$/.test(s.url), 'room.state in a room of one that nobody was invited to: ' + JSON.stringify(s));
+    ok((await last(page, 'shortcuts.state')).room === null, 'shortcuts: no way back to a room that has nobody in it');
     await page.locator('.ol-name-btn').tap(); await wait(page, 150);
     const field = await page.evaluate(() => document.querySelector('input.ol-name-in').value);
     await page.keyboard.press('Enter'); await wait(page, 100);
@@ -236,7 +238,8 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await deliver(page, 'identity.changed', { suggestedName: 'Sammy' }); await wait(page, 200);
     ok((await sent(page)).some(m => m.t === 'name' && m.name === 'Sammy') && await page.evaluate(() => document.querySelector('.ol-name').textContent) === 'Sammy', 'identity.changed: the room hears the new name, and the row shows it');
     await route(page, {}, [['m1', 'elon', 'Sammy'], ['m2', null, 'Andy']]); await wait(page, 100);
-    ok((r => r.joined === 'Andy' && r.members === 2)((await last(page, 'room.state')).room), 'someone came in: joined is their name');
+    ok((r => r.joined === 'Andy' && r.members === 2 && r.holdMs === 90000)((await last(page, 'room.state')).room), 'someone came in: joined is their name, and there is a seat to come back to');
+    ok((await last(page, 'shortcuts.state')).room?.code === 'BCDF', 'shortcuts: back to the room');
     const n = (await posts(page)).filter(m => m.cmd === 'room.state').length;
     await route(page, {}, [['m1', 'elon', 'Sammy'], ['m2', null, 'Andy']]);
     ok((await posts(page)).filter(m => m.cmd === 'room.state').length === n, 'the same room again says nothing');
@@ -286,6 +289,58 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
       p.query.join() === 'zh-Hant' && JSON.stringify(p.target) === JSON.stringify({ room: 'BCDF', screen: 'Blue Mac' })) &&
       !previews[0].code && previews[1].code === 'abcdefghij', 'room previews with or without attribution keep the screen and leave the receiving language alone');
     await clean(c, 'room.state, invite, and the name');
+  }
+
+  // The Players screen opens a room to show its code. Until somebody comes or is invited, an app says nothing of it outside
+  // the game: no Live Activity, notice, or way back (a TestFlight tester met one for a room they never made).
+  {
+    const c = await open({ phone: true, route: async ctx => {
+      await ctx.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1 } }));
+      await ctx.route('**/api/nearby', r => r.fulfill({ json: { rooms: [] } }));
+      await ctx.route('**/r/BCDF.jpg*', r => r.fulfill({ contentType: 'image/jpeg', body: '' }));
+    }, shell: { mode: 'bundled', player: 'known-player', caps: ['store', 'links', 'rooms', 'invite', 'shortcuts', 'share'], more: { invites: [{ kind: 'gamecenter', label: 'Invite friends' }] },
+      replies: { 'share.open': { ok: true, value: { result: 'cancelled' } }, 'invite.open': { ok: true, value: { result: 'cancelled' } } } } }), { page } = c;
+    await toMain(page); await online(page);
+    const unified = { unified: true, watchers: 0, rules: { mode: 'single', cc: 100, cpus: true, level: 'normal', pick: 'vote' } };
+    const me = { id: 'm1', device: 'm1', screen: 'm1', kind: 'phone', racer: 'elon', connected: true };
+    const crew = (page, others = [], over = {}) => page.evaluate(([room, members]) => BK.app.online.route({ code: 'BCDF', public: false, host: 'm1', phase: 'lobby', capacity: 8, holdMs: 90000, ...room, members: members.map((m, i) => ({ handle: { title: 148, number: 7135 + i }, ...m })) }), [{ ...unified, ...over }, [me, ...others]]);
+    const outside = async () => { await wait(page, 120); const r = (await last(page, 'room.state')).room, back = (await last(page, 'shortcuts.state')).room; return r && `${r.code} ${r.holdMs} ${back ? 'back' : 'no way back'}`; };
+    const tap = async name => { await page.locator('.pr-invite .btn', { hasText: name }).tap(); await wait(page, 150); };
+    const QUIET = 'BCDF 0 no way back', WAITING = 'BCDF 90000 back';
+    await page.evaluate(() => { BK.app.menus.beginEvent('vs'); BK.app.menus.open('privateRoom'); });
+    await page.waitForFunction(() => __sent.some(m => m.t === 'create' && m.unified));
+    await crew(page); await page.locator('.pr-invite .ol-qr').waitFor();
+    ok(await outside() === QUIET, 'the Players screen opens a room, and the app keeps it to itself: ' + await outside());
+    await crew(page, [{ id: 'l2', device: 'm1', screen: 'm1', local: 'p2', racer: 'sam', connected: true }]);
+    ok(await outside() === QUIET, 'a second player at the same device is nobody to wait for');
+    await crew(page);
+    await tap('Share link');
+    ok(await outside() === QUIET && (await posts(page)).filter(m => m.cmd === 'room.state').some(m => m.args.room?.holdMs === 90000), 'the share sheet can lead out of the game, so the app hears of the invitation before it opens, and that it was called off');
+    await tap('Invite friends');
+    ok(await outside() === QUIET, 'an invitation in Game Center that was called off');
+    await page.evaluate(() => { window.__replies = { 'share.open': { ok: true, value: { result: 'shared' } } }; });
+    await tap('Share link');
+    ok(await outside() === WAITING, 'a link that was sent: there is somebody to wait for');
+    await crew(page, [{ id: 'm2', device: 'm2', screen: 'm2', kind: 'phone', racer: 'sam', name: 'Andy', connected: true }]);
+    await crew(page, [{ id: 'm2', device: 'm2', screen: 'm2', kind: 'phone', racer: 'sam', name: 'Andy', connected: false, reclaimable: true }]);
+    ok(await outside() === WAITING, 'a friend who is only away is still there');
+    await crew(page);
+    ok(await outside() === QUIET, 'the last friend has left, so the room is quiet again');
+    await crew(page, [], { watchers: 1 });
+    ok(await outside() === WAITING, 'somebody who watches is there too');
+    await crew(page);
+    await page.locator('.pr-invite .ol-qr').tap(); await wait(page, 100);
+    ok(await outside() === WAITING, 'showing the code big is an invitation');
+    // the page starts again in the same room, for a new version of the game: the invitation still counts
+    const again = () => page.evaluate(async () => {
+      const { tellRoom, roomMatters } = await import('/src/platform/rooms.js?again=' + Math.random());
+      tellRoom({ you: 'm1', nameOf: () => '' }, { code: 'BCDF', unified: true, members: [{ id: 'm1' }] }, location.origin + '/r/BCDF');
+      return roomMatters();
+    });
+    ok(await again(), 'a page that starts again in the room knows of the invitation');
+    await page.evaluate(() => BK.app.online.leaveRoom());
+    ok(await outside() === null && !(await again()), 'and leaving the room forgets it');
+    await clean(c, 'a room that nobody asked for');
   }
 
   // a game service that signs in before the player goes online, and whose own screen says nothing of what was done there
@@ -341,6 +396,19 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await edit.click(); await box.fill(''); await box.press('Enter'); await edit.click();
     ok(!await box.evaluate(f => f.list) && await box.inputValue() === '', 'after clearing it the name stays cleared');
     await clean(c, platform + ' first name');
+  }
+  // An Android app answers only on the screens it knows for that (PlayerName.kt), so the editor has to be on one of them.
+  {
+    const c = await open({ shell: { platform: 'android', os: 'android', caps: ['store', 'firstName'], replies: { 'identity.firstName': { ok: true, value: { name: 'Zoë' } } } } });
+    const { page } = c, kt = readFileSync(new URL('../../apps/android/app/src/main/kotlin/com/okgodoit/billionairekart/PlayerName.kt', import.meta.url), 'utf8');
+    const screens = [.../SCREENS = setOf\(([^)]*)\)/.exec(kt)?.[1].matchAll(/"(\w+)"/g) || []].map(m => m[1]);
+    await toMain(page); await online(page);
+    await route(page, { unified: true }); await page.evaluate(() => BK.app.menus.open('privatePlayer', { id: 'm1' }));
+    await page.getByRole('button', { name: 'Change name' }).click();
+    await page.waitForFunction(() => document.querySelector('input.ol-name-in')?.list?.options[0]?.value === 'Zoë');
+    const list = await posts(page), at = list.findLastIndex(m => m.cmd === 'identity.firstName'), on = list.slice(0, at).findLast(m => m.cmd === 'app.state')?.args.screen;
+    ok(at > 0 && screens.includes(on), `Android offers the first name on the screen that asks for it (${on}; it knows ${screens.join(', ')})`);
+    await clean(c, 'the first name on its own screen');
   }
 
   // ?go= in an app, warm and cold

@@ -40,9 +40,21 @@
 
 @if (r != null)
 {
-  var steps = Trail.Read(r.Props); var facts = Trail.Facts(r); var frames = Trail.Frames(r.Props);
+  var steps = Trail.Read(r.Props); var facts = Trail.Facts(r); var frames = Trail.Frames(r.Props); var tv = Trail.Tv(r.Props);
   <div class="grid cols-2 section">
     <div class="stack">
+    @if (tv.Count > 0)
+    {
+      <div class="card">
+        <div class="card-head"><h2>What the app did with the TV</h2></div>
+        <ol class="story trail">
+          @foreach (var s in tv)
+          {
+            <li class="@(s.Last ? "bad" : "")"><span class="t">@(s.Before < 0.05 ? "the end" : s.Before < 90 ? s.Before.ToString("0.0") + " s before" : Fmt.Duration(s.Before) + " before")</span><span>@s.Text</span></li>
+          }
+        </ol>
+      </div>
+    }
     <div class="card" id="report">
       <div class="card-head"><h2>What the player was doing</h2>@if (r.VisitId is Guid v) { <a href="/admin/analytics/visit?id=@v">The whole visit</a> }</div>
       @if (steps.Count == 0) { <p class="empty">This report came without a trail.</p> }
@@ -95,6 +107,7 @@
   <div class="card"><h2>Models</h2><partial name="_Bars" model="Bars(x => x.Model)" /></div>
   <div class="card"><h2>Systems</h2><partial name="_Bars" model="Bars(x => x.System)" /></div>
   <div class="card"><h2>Versions</h2><partial name="_Bars" model="Bars(x => x.Build is { Length: >= 7 } b ? b[..7] : null)" /></div>
+  @if (Model.Reports.Any(x => x.AppVersion != null)) { <div class="card"><h2>App versions</h2><partial name="_Bars" model="Bars(x => x.AppVersion)" /></div> }
   <div class="card"><h2>Tracks</h2><partial name="_Bars" model="Bars(x => x.Track, Names.Track)" /></div>
 </div>
 
@@ -106,7 +119,7 @@
       <tbody>
       @foreach (var x in Model.Reports)
       {
-        <tr><td class="nowrap"><a href="/admin/problem?id=@p.Id&report=@x.Id@(tests)#report">@Fmt.When(x.At)</a></td><td>@if (x.Person is Guid w) { <a href="@Who.Link(w)">@Model.Who(x)</a> } else { <span class="sub">Not known</span> }</td><td>@string.Join(" · ", new[] { x.On, x.Model }.Where(y => !string.IsNullOrEmpty(y)))</td><td class="mono">@(x.Build is { Length: >= 7 } c ? c[..7] : "")</td><td>@(x.Track != null ? Names.Track(x.Track) : "")</td><td>@x.Sure</td></tr>
+        <tr><td class="nowrap"><a href="/admin/problem?id=@p.Id&report=@x.Id@(tests)#report">@Fmt.When(x.At)</a></td><td>@if (x.Person is Guid w) { <a href="@Who.Link(w)">@Model.Who(x)</a> } else { <span class="sub">Not known</span> }</td><td>@string.Join(" · ", new[] { x.On, x.Model }.Where(y => !string.IsNullOrEmpty(y)))@if (Trail.OnTv(x.Props) != null) { <span class="tag">On a TV</span> }</td><td class="mono">@(x.Build is { Length: >= 7 } c ? c[..7] : "")</td><td>@(x.Track != null ? Names.Track(x.Track) : "")</td><td>@x.Sure</td></tr>
       }
       </tbody>
     </table>

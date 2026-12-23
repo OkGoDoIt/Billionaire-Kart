@@ -35,11 +35,12 @@ const APP_SPACE = 1000000;   // serialized characters across pending chunks, lea
 const MAX_PROPS = 3500;      // characters of one event's details
 const MAX_PROBLEM = 9000;    // the same for a problem, which brings its trail along
 const CRASH_SEQ = 1000000;   // the number a crash has in the visit it ended: after everything that visit can have said
+const LAST_SEQ = CRASH_SEQ - 1, LAST_MS = 30000;   // and what the page would have said at its end (whenEnding), written down this often
 const FREEZE_MS = 5000;      // the page stood still this long beyond its timer
 const ASLEEP_MS = 120000;    // and this long is a device that slept
 /* What is wrong, and how often one visit may say so: the server reads these as problems (Problems/Intake.cs). */
-const PROBLEMS = { crash: 5, vanished: 5, error: 10, load_fail: 10, boot_fail: 3, gl_lost: 4, gl_gone: 2, shader_fail: 4, race_late: 3, freeze: 5, online_lost: 6, online_refused: 4, app_problem: 12 };
-const WITH_TRAIL = new Set(['error', 'load_fail', 'gl_lost', 'gl_gone', 'shader_fail', 'race_late', 'freeze', 'online_lost', 'online_refused']);
+const PROBLEMS = { crash: 5, vanished: 5, error: 10, load_fail: 10, boot_fail: 3, gl_lost: 4, gl_gone: 2, shader_fail: 4, race_late: 3, freeze: 5, online_lost: 6, online_refused: 4, app_problem: 12, tv_fail: 4, tv_drops: 1 };
+const WITH_TRAIL = new Set(['error', 'load_fail', 'gl_lost', 'gl_gone', 'shader_fail', 'race_late', 'freeze', 'online_lost', 'online_refused', 'tv_fail', 'tv_drops']);
 const BOOT = KEY + ':boot';  // index.html leaves a start that failed here
 const MAX_REFUSALS = 3;      // browser only: give up on a batch after this many server failures
 const AWAY_MS = 30 * 60000;  // back after this long off screen is a new visit (the usual rule for a session)
@@ -65,6 +66,14 @@ let hiddenAt = 0, hurry = false, hurryTimer = 0, told = {}, seen = new Map(), le
 let aside = PAD;             // this device is another screen's controller: that screen's race is counted there, and no time is counted here
 const pauses = new Set();   // a native overlay, lost focus and backgrounding can overlap
 const hidden = () => document.hidden || pauses.size > 0;
+/** The game is on the screen, and nothing of the system's covers it. */
+export const inFront = () => !hidden() && !hiddenAt;
+/** Something is being recorded. */
+export const recording = () => on;
+// What counts by visit starts over: fn(true) for the same player's next visit, fn(false) when recording begins or stops.
+const visitListeners = new Set();
+export function onVisit(fn) { visitListeners.add(fn); }
+function visitChanged(same) { for (const fn of visitListeners) { try { fn(same); } catch { /* goes without */ } } }
 
 const now = () => Date.now();
 const short = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
@@ -157,9 +166,11 @@ function askBrowser() {
 }
 /** What no page can see, from an app (P.deviceInfo). Called once the game is up, because an app is not to be asked while
     it starts; and again when a player turns statistics back on. Nothing is asked while they are off. */
-let up = false;
+let up = 0;
+/** How long the game has been up, in ms: 0 until it is. */
+export const upFor = () => (up ? now() - up : 0);
 export function askApp() {
-  up = true;
+  up ||= now();
   if (on) P.deviceInfo().then(hw => { if (hw) context({ hw }); }).catch(() => {});
 }
 /** Wi-Fi to mobile data, Low Power Mode, a phone running hot: kept with the visit, and recorded when it happened. */
@@ -200,6 +211,7 @@ function forget() {
   try { sessionStorage.removeItem(HAND); sessionStorage.removeItem('bk-tab'); sessionStorage.removeItem('bk-early-play'); } catch { /* no storage */ }
   clearTimeout(saveTimer); saveTimer = 0;
   try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key === KEY || key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
+  visitChanged(false);
 }
 
 function start() {
@@ -252,6 +264,7 @@ function start() {
   if (up) askApp();
   flight.hidden(hidden());   // also when statistics are re-enabled behind a native overlay
   frames?.(!hidden() && !hiddenAt && !aside);
+  visitChanged(false);
   if (listening) return;   // turned off and on again: the page is already watched
   listening = true;
   setInterval(tick, TICK_MS);
@@ -269,7 +282,7 @@ function start() {
     hiddenAt = 0; lastTick = hiddenLast = now();
     frames?.(on && !aside);
     // Race events are joined by visit and race number. Keep a paused race together even after a long break.
-    if (gone >= AWAY_MS && !racing) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
+    if (gone >= AWAY_MS && !racing) renew(now() - gone); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
     reconnect();
   };
   document.addEventListener('visibilitychange', () => {
@@ -279,7 +292,7 @@ function start() {
     leave();
   });
   addEventListener('online', reconnect);
-  addEventListener('pagehide', () => { pagesLeft++; frames?.(false); leave(); flight.end(); });
+  addEventListener('pagehide', () => { pagesLeft++; frames?.(false); lastWord(); leave(); flight.end(); });
   // an app says when it is being put away or covered, which comes before the page is hidden, or instead of it
   P.on('pause', d => {
     if (d.reason === 'headphones') return;   // audio interruption, no matching resume
@@ -350,15 +363,17 @@ function takeHand(visitor) {
 
 /** Back on screen after a long time away: the earlier visit is closed (what it still has to send goes out as an
     earlier visit's) and a new one begins, so a game left open for days counts as a visit each time it is played. */
-function renew() {
+function renew(since) {
   if (!on) return;
+  lastWord(since);
   archive();
   part = '';
   const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + (SITE ? 0 : 1);
   store(KEY, { visitor: ctx.visitor, first: ctx.first, visits, code: ctx.code });
-  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', first_page: 'resume', launch_code: undefined, entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
+  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', first_page: 'resume', launch_code: undefined, entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined, tv: undefined };
   seq = 0; active = 0; told = {}; seen = new Map();
   flight.open(() => ctx);
+  visitChanged(true);
 }
 
 /** A picture, sound, or script the page asked for and did not get. WebKit says so too of a film still arriving as the
@@ -431,6 +446,7 @@ function tick() {
     stood();
     clock(); flight.beat();
     const t = now();
+    if (ending && t - saved >= LAST_MS && !hidden()) save();
     if (t < waitUntil) return;
     if (older.length || (queue.length && t - lastSend >= SEND_MS) || (!hidden() && t - lastSend >= BEAT_MS)) flush();
   } catch { /* never the game's problem */ }
@@ -447,10 +463,11 @@ function stood() {
 }
 let hiddenLast = 0;
 
-function writeJob(job) {
+/** `last`: an event for the copy on the device alone, which the next page finds there if this one never says it. */
+function writeJob(job, last) {
   const { v, e, a, key } = job;
-  if (!e.length) return store(key, null);
-  const text = JSON.stringify({ v, e, a });
+  if (!e.length && !last) return store(key, null);
+  const text = JSON.stringify({ v, e: last ? [...e, last] : e, a });
   job.size = text.length;
   if (P.native && e === queue) {
     let size = older.reduce((n, o) => n + o.size, job.size);
@@ -463,16 +480,33 @@ function writeJob(job) {
   try { localStorage.setItem(key, text); } catch { /* keep sending from memory */ }
 }
 
-function save() {
+let saved = 0;
+function save(full = false) {
   clearTimeout(saveTimer); saveTimer = 0;
   if (!ctx) return;
+  saved = now();
   const job = { v: ctx, e: queue, a: SITE ? 0 : Math.round(active), key: `${KEY}:${ctx.visit}${part}` };
-  writeJob(job);
+  let last;
+  if (on && ending && !full) try { const [n, p] = ending(false); last = { n, t: saved, s: LAST_SEQ, p: fit(p, MAX_PROPS) }; } catch { /* goes without */ }
+  writeJob(job, last);
   return job;
 }
 
+/* Something that is still going on and has to be told of when it ends (the game is on a TV): a page can end first, in an
+   orderly way or not. fn(true) gives the event, [name, details], as the page is leaving, and it is recorded there and then.
+   A page that just dies cannot: so the event as it would be now, fn(false), lies with the unsent ones on the device, and
+   the next page sends it for the visit it belongs to. Either way it is said once. A visit can end before its page does, too
+   (renew): fn(true, true), said of the moment the player left. */
+let ending = null;
+export function whenEnding(fn) { ending = fn; if (on) save(); }
+function lastWord(left) {
+  let said; try { said = ending?.(true, !!left); } catch { /* goes without */ }
+  ending = null;
+  if (said) track(...said, left);
+}
+
 function archive() {
-  const job = save();
+  const job = save(true);
   if (queue.length) older.push(job);
   queue = [];
 }
@@ -555,7 +589,7 @@ function soon() {
 /** Details as they may be sent, within `max` characters: the trail goes first, then the stack. */
 function fit(props, max) {
   let text = JSON.stringify(props);
-  if (text.length > max && props.steps) text = JSON.stringify({ ...props, steps: props.steps.slice(-6) });
+  if (text.length > max && (props.trail || props.steps)) text = JSON.stringify({ ...props, [props.trail ? 'trail' : 'steps']: (props.trail || props.steps).slice(-6) });
   if (text.length > max && typeof props.stack === 'string') text = JSON.stringify({ ...props, steps: undefined, stack: props.stack.slice(0, 1200) });
   return text.length > max ? { cut: text.length } : JSON.parse(text);
 }
@@ -568,7 +602,11 @@ export function track(name, props, at = now()) {
     const most = PROBLEMS[name];
     if (most) {
       if ((told[name] = (told[name] || 0) + 1) > most) return;
-      if (WITH_TRAIL.has(name)) props = { ...flight.now(), ...props };
+      if (WITH_TRAIL.has(name)) {
+        // `steps` of a move to a TV are the app's own: there the trail is `trail`
+        const { steps, ...doing } = flight.now();
+        props = { ...doing, [/^tv_/.test(name) ? 'trail' : 'steps']: steps, ...props };
+      }
     }
     // Freeze the original destination separately from the link used to start playing.
     if (name === 'link_open' && props?.launch && !ctx.first_page) {

@@ -26,6 +26,8 @@ public enum ProblemKind
     Refused,
     /// <summary>A part of an app around the game failed.</summary>
     App,
+    /// <summary>The game did not get onto the TV, or the TV kept going away. The game itself goes on, on the phone.</summary>
+    Tv,
 }
 
 public enum ProblemStatus { Open, Fixed, Ignored }

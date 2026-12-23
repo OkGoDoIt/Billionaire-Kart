@@ -33,7 +33,7 @@ The design record is in [docs/native/](native/). When its files disagree, this o
 
 - Run `npm ci` at the repository root. The iOS build reads the game's tracks, and they need the `three` package. In a worktree, linking the main checkout's `node_modules` also works.
 - **Commit before you build an app.** The bundled copy comes from the committed `HEAD` (`tools/build-site.mjs --stamp`), never from the working tree. An uncommitted web change is not in the app.
-- At most four heavy jobs may run on this Mac at once, counting every session. Put `node tools/with-slot.mjs` in front of every build, as below. The repository's own tools (`tools/*-check.mjs`, `npm test`) take a slot themselves. While a simulator, emulator, or app window is running the game, hold a slot for it: `node tools/with-slot.mjs sleep 1500` in another shell, and stop it when you are done.
+- At most four heavy jobs may run on this Mac at once, counting every session. Put `node tools/with-slot.mjs` in front of every build, as below. The repository's own tools (`tools/*-check.mjs`, `npm test`) take a slot themselves. While a simulator, emulator, or app window is running the game, hold a slot for it: `node tools/with-slot.mjs sleep 1500` in another shell, and stop it when you are done. Stopping it stops the command and all that it started, and only then is the slot free.
 
 Debug switches work only in development builds: an Xcode Debug build, an Android debug APK, or an unpackaged desktop run. Release builds ignore them. A local server's address must look like `http://localhost:5210`. The server it points at is described under "Testing a web change inside the apps".
 
@@ -92,7 +92,7 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 
 ### Play on TV
 
-Open **How to play → Play on TV** or launch with `-BKStartPath '/index.html?go=tv'`. AirPlay and HDMI are system connections. Connecting a compatible display moves the game automatically. The iPhone or iPad runs the [shared phone controller](../src/pad/page.js) locally. Tap **Play here** for ordinary mirroring until the display disconnects, or pick **Play on TV** to switch back sooner. Mac and web players can use the setup guide and the existing controllers. See [player scenarios and screenshots](research/play-on-tv.md) and the [bridge contract](native/architecture.md#3614-externaldisplay--play-on-tv-ios).
+Open **How to play → Play on TV** or launch with `-BKStartPath '/index.html?go=tv'`. AirPlay and HDMI are system connections. Connecting a compatible display moves the game automatically. The iPhone or iPad runs the [shared phone controller](../src/pad/page.js) locally. Tap **Play here** for ordinary mirroring until the display disconnects, or pick **Play on TV** to switch back sooner. Mac and web players can use the setup guide and the existing controllers. See [player scenarios and screenshots](research/play-on-tv.md) and the [bridge contract](native/architecture.md#3614-externaldisplay--play-on-tv-ios-android).
 
 Run `node tools/platform-check.mjs --only tv` from the repository root for web setup, transfer, cancellation, failure, retry, split input, gamepad loss, and older app behavior. Give a booted iPhone or iPad Simulator an external display for the native checks.
 
@@ -299,6 +299,9 @@ The rules:
 - **An old app with a new page:** the capability is missing, so the page must do what it did before, or hide the control.
 - **A new app with an old page:** rare now that a page comes from the app's own copy or a newer one. The page may never send the new command and ignores events it does not know. The app must work without an answer.
 - **Unknown commands:** the app answers a request with `unsupported` and drops a notice. A request over its size limit is answered `invalid`.
+- **The page's screens are part of the contract.** The apps go by their names in `app.state` (the camera only on `onlineJoin`, a first
+  name only on `privateName`, nothing interrupts `race`). `node tools/apps-agree-check.mjs`, in `npm test` and on GitHub, reads those names from
+  the apps' code and fails when the page has no such screen any more. Moving a function to another screen needs a look too.
 - **Check everything in the app:** allowed origin, main frame only, types, ranges, and sizes.
 - **Deploy the server and the site first.** No app may reach players before the live server accepts its requests.
 - **A page that needs a newer app** than the ones in use raises `CONTRACT` in `tools/build-site.mjs`. Older apps then leave that version alone and say "Update needed" when the player goes online. Avoid it: a capability is almost always enough.
@@ -326,7 +329,7 @@ Then record the addition in the amendments.
 
 Other changes that reach the apps:
 
-- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and, for a track, `node apps/apple/scripts/tracks.mjs` (the names that Siri knows), and commit what they write. Every iOS build and CI fail until the files match. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
+- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and, for a track, `node apps/apple/scripts/tracks.mjs` (the names that Siri knows), and commit what they write. Every iOS build and CI fail until the files match. `node tools/achievement-check.mjs` holds each rule to its words. Once the build with a changed achievement is on TestFlight, `node apps/apple/scripts/achievement-texts.mjs` shows which descriptions and points differ in App Store Connect, and `--write` changes exactly those. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
 - **The number of tracks:** each app keeps at most 256 save keys, and a ghost takes one per track and engine class, which is enough for 63 tracks. The limit is in all four save stores: `SaveStore.swift`, `SaveStore.kt`, `store.js`, and the Apple TV app's `SaveStore.m`.
 - **New data in the save:** follow "Rules for data in the save" in the [amendments](native/amendments.md), so that an older bundled copy cannot lose it.
 

@@ -121,11 +121,17 @@ class ShellTest {
         repeat(3) { assertTrue(s.onRendererGone()); up(); assertEquals('2', v.now) }
         assertTrue(s.onRendererGone()); up(); assertEquals('1', v.now)
         assertFalse(s.onRendererGone()); assertEquals(Shell.Phase.STOPPED, s.phase); assertEquals(listOf(true), f.stoppedScreen)
-        s.onForeground(1); assertEquals('2', v.now); assertEquals(listOf(true, false), f.stoppedScreen)
-        // crashes of long ago are forgotten: when the page asks for a version, and on a return to the front
-        for (back in listOf<() -> Unit>({}, { s.onForeground(1) })) {
-            s.onForeground(1); up(); repeat(4) { s.onRendererGone(); up() }; assertEquals('1', v.now)
-            back(); assertTrue(s.use {}); up(); assertEquals('2', v.now); s.onRendererGone(); assertEquals('2', v.now)
+        s.onForeground(1); up(); assertEquals('1', v.now); assertEquals(listOf(true, false), f.stoppedScreen)
+        // and it stays with a copy that works, at the next launch too
+        val next = GameVersions(bundle('1', 100), dir, "https://site", true, { it() }, {}); assertEquals('1', next.pick().sha.first())
+    }
+
+    @Test fun crashesOfLongAgoAreForgotten() { // when the page asks for a version, and on a return to the front
+        for (back in listOf<(Shell) -> Unit>({}, { it.onForeground(1) })) {
+            val f = Fake(); val v = versions(fresh = false); val s = Shell(v, "", f)
+            fun up() { s.onMessage("app.boot"); s.onMessage("app.ready") }
+            s.onNetwork(false); s.start(); up(); repeat(3) { s.onRendererGone(); up() }; assertEquals('2', v.now)
+            back(s); v.loading(v.shipped); assertTrue(s.use {}); up(); assertEquals('2', v.now); s.onRendererGone(); assertEquals('2', v.now)
         }
     }
 

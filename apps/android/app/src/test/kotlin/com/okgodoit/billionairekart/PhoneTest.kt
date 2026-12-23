@@ -90,6 +90,14 @@ class PhoneTest {
     private fun state(members: Int, phase: String = "lobby", joined: String? = null, public: Boolean = false, code: String = "BCDF") =
         Room.of(JSONObject().put("code", code).put("members", members).put("phase", phase).put("joined", joined ?: JSONObject.NULL).put("public", public).put("holdMs", 1_200_000))
 
+    /** The page says holdMs 0 for a room that only the Players screen opened (src/platform/rooms.js). */
+    @Test fun aRoomThatNobodyAskedForIsKeptQuiet() {
+        val room = JSONObject().put("code", "BCDF").put("members", 1).put("phase", "lobby")
+        assertFalse(Room.of(room.put("holdMs", 0))!!.calls)
+        assertTrue("somebody was invited", Room.of(room.put("holdMs", 1_200_000))!!.calls)
+        assertFalse("strangers", Room.of(room.put("public", true))!!.calls)
+    }
+
     @Test fun whatIsNewsAboutARoom() {
         val alone = state(1)!!
         assertEquals(Room.News.Joined("Sam"), state(2, joined = "Sam")!!.newsSince(alone))
@@ -138,22 +146,23 @@ class PhoneTest {
 
     @Test fun onlyEditingAFriendsRoomNameGetsAnOptionalFirstName() {
         var reads = 0
-        fun offer(form: String = "phone", screen: String = "onlineRoom", active: Boolean = true) =
+        fun offer(form: String = "phone", screen: String = "privateName", active: Boolean = true) =
             PlayerName.offer(form, screen, active) { reads++; "Zoë Lee’s phone" }
         for (screen in listOf("title", "online", "onlinePublic", "onlineJoin", "pad", "race")) assertNull(offer(screen = screen))
         assertNull(offer(active = false))
         assertNull(offer(form = "tv"))
         assertEquals(0, reads)
-        for (form in listOf("phone", "tablet", "desktop")) {
-            val reply = offer(form)!!
+        // the name's own screen, and the player's row in the room, where copies from before 18 December have it
+        for ((form, screen) in listOf("phone" to "privateName", "tablet" to "privateName", "desktop" to "privateName", "phone" to "onlineRoom")) {
+            val reply = offer(form, screen)!!
             assertEquals(1, reply.length())
             assertEquals("Zoë", reply.getString("name"))
         }
         for (device in listOf(null, "Tablet", "user123’s phone", "Fixture.Test’s phone", "sam@example.com’s phone", "AveryLongNameThatDoesNotFit’s tablet")) {
-            val reply = PlayerName.offer("phone", "onlineRoom", true) { device }!!
+            val reply = PlayerName.offer("phone", "privateName", true) { device }!!
             assertTrue(reply.has("name") && reply.isNull("name"))
         }
-        assertTrue(PlayerName.offer("tablet", "onlineRoom", true) { throw SecurityException() }!!.isNull("name"))
+        assertTrue(PlayerName.offer("tablet", "privateName", true) { throw SecurityException() }!!.isNull("name"))
     }
 
     @Test fun theMenuUnderTheIcon() {

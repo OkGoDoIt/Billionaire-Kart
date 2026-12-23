@@ -34,7 +34,7 @@ import { hasQRPhoto, choosePhoto, nativeQR } from './qr-photo.js';
 import { Nearby } from './nearby.js';
 import { connecting, deck, intermission, signalMark } from './connecting.js';
 import { startFriends } from '../platform/go.js';
-import { roomTitle, tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
+import { roomTitle, tellRoom, inviting, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
 import { roomOf, screenIn, howIn, api, CONNECT_MS, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
@@ -1898,18 +1898,19 @@ export class Online {
   invitation(room) {
     const M = this.menus, code = room.code;
     const share = M.btn('Share link', async () => {
-      const i = newCode(), url = coded(roomUrl(code) + (locale === 'en' ? '' : '?hl=' + locale), i);   // each tap's link has a code of its own: who opened which
+      const unsent = inviting(), i = newCode(), url = coded(roomUrl(code) + (locale === 'en' ? '' : '?hl=' + locale), i);   // each tap's link has a code of its own: who opened which
       if (P.has('share')) {   // inside an app: its own share sheet
         // no words beside the link: its card says who invites and the code, and so does the address where no card is shown
         const r = this.room || room, thumb = room.public || room.watching ? null : await api(`/r/${code}.jpg?hl=${locale}`, { signal: AbortSignal.timeout(3000) }).then(x => (x.ok ? x.blob() : null)).catch(() => null);
         const how = await P.share({ title: room.public ? translate('Join a public race in Billionaire Kart') : r.unified ? translate('Join {room} in Billionaire Kart', { room: roomTitle(this, r) }) : room.watching ? translate('Join room {code} in Billionaire Kart', { code }) : translate('{name} wants to race you', { name: this.nameOf(this.you, r) }), url, thumb, anchor: share });
         track('invite', { room: code, code: i || undefined, how: ['shared', 'copied'].includes(how) ? how : 'cancelled', via: how === 'shared' ? P.sharedWith : undefined, members: room.members.length });
+        if (!['shared', 'copied', 'menu'].includes(how)) unsent();
         if (how === 'copied') say('Link copied'); else if (how !== 'shared' && how !== 'cancelled') say('Try again');
         return;
       }
       if (navigator.share) {
         let how = 'shared';
-        try { await navigator.share({ url }); } catch (e) { how = 'cancelled'; if (e.name !== 'AbortError') say('Try again'); }
+        try { await navigator.share({ url }); } catch (e) { how = 'cancelled'; unsent(); if (e.name !== 'AbortError') say('Try again'); }
         track('invite', { room: code, code: i || undefined, how, members: room.members.length });
         return;
       }
@@ -1918,14 +1919,14 @@ export class Online {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
         try { copied = document.execCommand('copy'); } catch { copied = false; } ta.remove();
       }
-      if (copied) track('invite', { room: code, code: i || undefined, how: 'copied', members: room.members.length });
+      if (copied) track('invite', { room: code, code: i || undefined, how: 'copied', members: room.members.length }); else unsent();
       say(copied ? 'Link copied' : 'Try again');
     }, { cls: 'small', command: 'shareRoom' }), say = (text, b = share, word = 'Share link') => { const l = b.querySelector('.btn-label'); l.textContent = text; clearTimeout(b.t); b.t = setTimeout(() => { l.textContent = word; }, 2000); };
     /* the code as a QR code, for a friend in the same room to scan from the join screen (or their camera app);
        a tap shows it big, for scanning from across the table */
     const qr = h('button', { class: 'ol-qr', 'data-command': 'qr', 'data-f': true, 'aria-label': 'Show the QR code bigger', onclick: () => setBig(true) });
     const big = h('button', { class: 'ol-qr-big qr-big', hidden: true, 'data-back': true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img qr-big-img' }), h('span', { class: 'qr-big-code' }, code));
-    const setBig = on => { big.hidden = !on; M.focus(on ? big : qr, false); };
+    const setBig = on => { big.hidden = !on; if (on) inviting(); M.focus(on ? big : qr, false); };
     this.qr.then(encode => {
       if (!encode) { qr.hidden = true; return; }
       const screen = room.unified ? this.mine(room)?.screenHint || this.mine(room)?.label : null;
@@ -1945,7 +1946,8 @@ export class Online {
       const had = ways.contains(M.focusEl);
       ways.replaceChildren(...invites().map(({ kind, label }) => {
         const b = M.btn(label, async () => {
-          const how = await openInvite(kind, b);
+          const unsent = inviting(), how = await openInvite(kind, b);
+          if (!['sent', 'menu'].includes(how)) unsent();
           track('invite', { room: code, how: how === 'sent' ? 'shared' : how === 'menu' ? 'menu' : 'cancelled', via: kind, members: this.room?.members.length });
           if (how === 'failed') say('Try again', b, label);
         }, { cls: 'small', command: kind === 'steam' ? 'steamInvite' : kind === 'gamecenter' ? 'gcInvite' : null });

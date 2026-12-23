@@ -22,6 +22,7 @@ import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving, share, bindStatistics, controller } from '../core/tally.js';
 import { step } from '../core/flight.js';
 import { watchPicture, watchOnline } from './troubles.js';
+import { tvTally } from './tv-tally.js';
 import { hasServer, api, CONNECT_MS, goQuery, freshFiles, lastMove, keptAt, roomOf, screenIn } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
@@ -105,6 +106,7 @@ export class App {
     this.input.onSystemKey = e => this._systemKey(e);
     this.input.onJoinKey = (device, code) => (this.menus.screen?.joinKey || this.menus.screen?.spec.name === 'join') && device !== 'kb' && (this.menus.screen.joinKey ? this.menus.screen.joinKey(device, code) : this.menus.handle('confirm', device));
     this.input.onAnyInput = () => { if (!this.pad) this.audio?.unlock?.(); };
+    tvTally(this);
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
     this.input.onPadLost = i => this._padLost('pad' + i);
     this.input.onPadFound = i => this._padFound('pad' + i);

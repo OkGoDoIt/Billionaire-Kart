@@ -5,6 +5,35 @@ Two activities and thirteen challenges, for iOS and macOS 26 and later. Their wo
 never change once it is there.** App Store Connect already has the 32 achievements, 13 leaderboards, two activities, and
 13 challenges. Reuse their ids.
 
+## Ten achievements are behind the game until 1.0.0 is through App Review
+
+On December 22, 2026, ten achievements got stricter rules, and 14 of the 32 got other points. App Store Connect still has the old
+words and points, on purpose. All 32 are part of the iOS submission of 1.0.0, build 2363, which has been waiting for review since
+December 19. That build has the old rules, so the old descriptions are right for it, and nothing in that submission may change.
+
+| Achievement | App Store Connect says | The game asks for |
+|---|---|---|
+| Valued at a Billion | Win the Unicorn Cup | at 100cc or faster |
+| Offshore Account | Win the Offshore Cup | at 150cc or faster |
+| Flawless Quarter | Win every race of a cup | at 150cc or faster |
+| Previous Record Holder: You | Beat your own ghost in Time Trial | on five tracks |
+| Liftoff | Nail a perfect rocket start | and win the race |
+| Hockey Stick | Hold a drift until the sparks turn purple | three times in one race |
+| Too Big to Fail | Flatten a rival with a Government Bailout | three rivals with one |
+| Hypergrowth | Make seven overtakes in one race | twenty, and win it |
+| Cloud Native | Spend ten seconds in the air in one race | thirty |
+| Going Public | Finish an online race | win one |
+
+TestFlight builds from 3140 on have the new rules, and their notes say that Game Center is behind. The full configuration from
+before is kept outside the repository. Once the review of 1.0.0 is over:
+
+1. Run `node apps/apple/scripts/achievement-texts.mjs`. It lists every difference and changes nothing.
+2. Give each achievement on that list a new version in App Store Connect. An approved one cannot be edited in place.
+3. Run it with `--write`. It refuses, before it changes anything, unless every one of them has a version that is still being
+   prepared. This step has not been tried against Apple yet: check the result by running it once more without `--write`.
+4. Submit the new achievement versions together with the first App Store version that has the new rules (3140 or later), never
+   with one that has the old ones.
+
 ## Mac App Review flagged com.apple.security.network.server
 
 On December 20, 2026, Apple’s automated review flagged the incoming connections entitlement in macOS 1.0.0 build 2363 (`3fbe6353`) because it couldn’t find matching functionality. Apple offered two options. Remove an unused entitlement, or explain its use **both** in a reply and in App Review Information. The draft below is for the second option. Apple’s acceptance of this explanation hasn’t been confirmed.

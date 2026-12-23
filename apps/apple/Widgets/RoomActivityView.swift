@@ -50,9 +50,14 @@ struct RoomActivityWidget: Widget {
     private static func words(_ context: ActivityViewContext<RoomActivity>) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(context.state.title).font(.headline)
-            Text(context.state.line).font(.subheadline).opacity(0.85)
+            Text(line(context)).font(.subheadline).opacity(0.85)
         }
         .fixedSize(horizontal: false, vertical: true)   // a long name takes a second line
+    }
+
+    /// If the system never woke the app again, the time ran down with nobody there, and the server has closed the room.
+    private static func line(_ context: ActivityViewContext<RoomActivity>) -> String {
+        context.isStale && context.state.members <= 1 ? bkText("That room has closed.") : context.state.line
     }
 
     private static func people(_ context: ActivityViewContext<RoomActivity>) -> some View {

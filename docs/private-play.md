@@ -6,7 +6,7 @@ Choose **Quick Race** for one track or **Grand Prix** for a four-race cup. If so
 
 ## Start on your own
 
-You can open **Add players** and still race solo. When you choose a track, replay one, or start a cup with no other players or spectators, the race runs on your device. Double-tap the flyover to skip it, pause or restart at any time, and keep your results on this device. Your invitation stays open.
+You can open **Add players** and still race solo. When you choose a track, replay one, or start a cup with no other players or spectators, the race runs on your device. Double-tap the flyover to skip it, pause or restart at any time, and keep your results on this device. Your invitation stays open. Your phone says nothing about the room outside the game until a friend joins or you invite one.
 
 If someone follows the link while you’re racing, you’ll see their name on screen. Friends can choose racers and see your lap and whether you’ve paused. When your game pauses, open **Add players** or **Players**. A friend can scan the code, or choose **Add a player here** for another controller. Choose **Continue**, then **Restart with everyone** or **Join next race**. In a cup the new driver takes over an available kart and its points. The last race can only be restarted together. If the race keeps running while the menu is open, manage players between races.
 

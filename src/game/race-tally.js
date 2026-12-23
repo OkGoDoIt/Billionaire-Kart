@@ -3,6 +3,7 @@
    has no race_end; its checkpoints and last away event say how far it got. The fields are listed in docs/analytics.md. */
 import { nextRaceNumber, track } from '../core/tally.js';
 import { step } from '../core/flight.js';
+import { onTV, raceBegan, raceEnded } from './tv-tally.js';
 
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 const bump = (map, key) => { if (key != null) map[key] = (map[key] || 0) + 1; };
@@ -45,7 +46,9 @@ export class RaceTally {
       career: app.save?.data?.stats?.races,   // races this save had finished before this one
       controls: solo ? [session.touch && app.input.touch?.active && !app.input.phones ? 'touch' : pad(app.input.lastDevice)] : cfg.players.map(p => pad(p.device)),
       settings: { quality: app.gfx.qualityName, steering: app.input.touch?.active ? session.touch?.handling : undefined, tilt: !!S.tilt, auto_go: !!S.autoGo, flick: !!app.flickReady?.(), smart_steer: race.players.some(k => !!k.assist?.steer), auto_trick: !!S.autoTrick, shake: S.shake !== false, map: S.hudMap !== false, portrait: innerHeight > innerWidth },
+      tv: onTV(),
     });
+    raceBegan();
   }
 
   // Record the source that won the input poll, not menu taps or the last
@@ -78,7 +81,7 @@ export class RaceTally {
           (p.lap_steering ||= []).push(steering || null);
           this.lapSteering[i] = undefined;
           p.ranks.push(kart.rank);
-          track('lap', { ...this.base, racer: kart.racer.id, steering, lap: e.data - 1, time: r3(kart.lapTimes.at(-1)), rank: kart.rank, at: r1(kart.race.time) });
+          track('lap', { ...this.base, racer: kart.racer.id, steering, lap: e.data - 1, time: r3(kart.lapTimes.at(-1)), rank: kart.rank, at: r1(kart.race.time), tv: onTV() });
         }
       } else if (e.type === 'kartHit') {
         const { by, victim, with: w } = e.data, hurt = this.per.get(victim), hitter = by && by !== victim && this.per.get(by);
@@ -111,7 +114,7 @@ export class RaceTally {
     const progress = this.distance();
     while (this.checkpoint < checkpoints.length && progress >= checkpoints[this.checkpoint]) {
       const percent = checkpoints[this.checkpoint++] * 100;
-      track('race_progress', { race: this.base.race, track: this.base.track, percent, steering: this.per.get(this.session.race.players[0])?.steering, race_time: r1(this.session.race.time) });
+      track('race_progress', { race: this.base.race, track: this.base.track, percent, steering: this.per.get(this.session.race.players[0])?.steering, race_time: r1(this.session.race.time), tv: onTV() });
     }
   }
   paused() { this.pauses++; }
@@ -144,8 +147,9 @@ export class RaceTally {
         rank: best?.rank, finished: !!best?.finished, time: best?.time ?? null, best_lap: best?.best_lap ?? null, progress: best?.progress, gap,
         rescues: total(players, 'rescues'), walls: total(players, 'walls'), hits_taken: total(players, 'hits_taken'), hits_given: total(players, 'hits_given'),
         fps: this.clock > 1 ? Math.round(this.frames / this.clock) : undefined, slow_frames: this.frames ? r3(this.slow / this.frames) : undefined,
-        pauses: this.pauses, quality: s.app.gfx.qualityName, p: players,
+        pauses: this.pauses, quality: s.app.gfx.qualityName, tv: onTV(), p: players,
       });
+      raceEnded(outcome);
     } catch { /* never the race's problem */ }
   }
 }

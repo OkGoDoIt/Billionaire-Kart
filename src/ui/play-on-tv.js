@@ -6,6 +6,8 @@ import { connectButton } from './phone-rows.js';
 import { startFriends } from '../platform/go.js';
 import { h, icon, selected, padGuide, padPicture, canBeController } from './menus.js';
 import { roomKind } from './private.js';
+import { track } from '../core/tally.js';
+import { guideTally, tvAsked, tvGaveUp, tvCalledOff } from '../game/tv-tally.js';
 
 export function tvDevice() {
   if (P.os === 'android') return ['phone', 'tablet'].includes(P.form) ? P.form : null;
@@ -131,6 +133,7 @@ export function tvGuide(M, params, together = false) {
   const art = h('div', { class: 'tv-art', 'aria-hidden': true }, h('div', { class: 'tv-picture' }, h('span', { class: 'tv-handset' })));
   const tip = h('p', { role: 'status', class: 'tv-status' });
   let ready = attached(), gamepad = hasPad(), timer, waiting = false;
+  const tally = guideTally(together ? 'together' : 'tv', M.stack.at(-1)?.name), chose = to => track('tv_choice', { to });
   const home = (!A.session || A.attract) && !A.online?.room && M.stack.every(s => ['main','howto','options','tv','together'].includes(s.name));
   const canInvite = home && !P.multiplayerRestricted;
   const done = () => M.back();
@@ -144,11 +147,15 @@ export function tvGuide(M, params, together = false) {
   const use = (pad, friends = false) => {
     if (waiting || !attached() || (pad ? !hasPad() : !P.has('display.controller'))) return;
     waiting = friends ? 'friends' : pad ? 'gamepad' : 'handset';
+    chose(friends ? 'friends' : pad ? 'pad' : 'handset');
     draw();
     // Older apps silently abandon an unanswered request after five seconds.
-    timer = setTimeout(() => { P.display.use('device'); failure(); }, 6000);
+    timer = setTimeout(giveUp, 6000);
+    tvAsked();
     P.display.use('external', pad);
   };
+  const giveUp = () => { tvGaveUp(); P.display.use('device'); failure(); };
+  const friendsHere = () => { tally.did('add_players'); startFriends(M); };
   const onDisplay = data => {
     const auto = P.has('display.automatic') && !wasAway;
     if (away() && (auto || waiting)) {
@@ -157,6 +164,7 @@ export function tvGuide(M, params, together = false) {
       A.input.lastDevice = waiting === 'gamepad' ? (A.input.pads()[0] || A.input.lastDevice) : 'touch';
       waiting = false;
       clearTimeout(timer);
+      tally.did('moved');
       // Create the room only once the host is a TV. Scanning a phone's QR puts guests on their own screens.
       if (friends) return startFriends(M);
       if (auto && A.session?.paused && !A.session.net && M.stack.some(s => s.name === 'pause')) return M.reset('pause');
@@ -173,11 +181,12 @@ export function tvGuide(M, params, together = false) {
   const choice = (name, label, sub, fn, cls, def) => M.btn(label, fn, { icon: icon(name), cls: 'tv-choice ' + cls, sub, def });
   const footer = (...buttons) => h('div', { class: 'tv-actions' }, buttons);
   const help = () => switchTo('help');
-  const controllers = () => M.open('together', { tab:'pads' });
-  const share = () => ready && !away() && P.has('display.controller') ? use(false, true) : startFriends(M);
+  const controllers = () => { tally.did('controllers'); M.open('together', { tab:'pads' }); };
+  const share = () => { if (ready && !away() && P.has('display.controller')) return use(false, true); chose('friends'); friendsHere(); };
 
   function connected() {
-    const here = () => { P.display.use('device'); done(); };
+    const here = to => { chose(to); P.display.use('device'); done(); };
+    const pads = () => { chose('controllers'); controllers(); };
     // Never offer a handoff that would leave a split-screen driver without their assigned input.
     const race = A.attract ? null : A.session;
     const handset = P.has('display.controller') && (!race || race.touch);
@@ -186,18 +195,18 @@ export function tvGuide(M, params, together = false) {
       ? choice(large ? 'tablet' : 'phone', t('Use {device} as controller', { device: t(device) }), 'Watch the race on TV. Steer and use items here.', () => use(false), 'go', true)
       : pad
         ? choice('pad', 'Use gamepad', 'Put the race on TV and drive with your gamepad.', () => use(true), 'go', true)
-        : choice('pad', 'Controller setup', race ? 'Check the controls for each driver.' : 'Connect a gamepad for a full TV view.', controllers, 'go');
+        : choice('pad', 'Controller setup', race ? 'Check the controls for each driver.' : 'Connect a gamepad for a full TV view.', pads, 'go');
     const friends = canInvite
       ? choice('people', 'With friends', !away() && handset ? 'Start a Quick Race on TV for up to four players.' : 'Start a Quick Race and add players.', share, 'c3')
-      : choice('people', 'Play together', 'See how to play together on one TV.', () => M.open('together'), 'c3');
+      : choice('people', 'Play together', 'See how to play together on one TV.', () => { chose('friends'); M.open('together'); }, 'c3');
     const choices = h('div', { class: 'tv-choices' },
-      away() ? choice('tv', 'Keep playing on TV', 'Return to the game.', done, 'go', true)
-        : choice('mirror', 'Keep mirroring', 'Play on both screens with your usual controls.', here, 'c1', !handset && !pad),
-      away() ? choice(large ? 'tablet' : 'phone', 'Play here', android(device) ? 'Bring the game back. The TV may still show your screen.' : 'Bring the game back. AirPlay may still mirror your screen.', here, 'c1') : drive,
+      away() ? choice('tv', 'Keep playing on TV', 'Return to the game.', () => { chose('keep'); done(); }, 'go', true)
+        : choice('mirror', 'Keep mirroring', 'Play on both screens with your usual controls.', () => here('keep'), 'c1', !handset && !pad),
+      away() ? choice(large ? 'tablet' : 'phone', 'Play here', android(device) ? 'Bring the game back. The TV may still show your screen.' : 'Bring the game back. AirPlay may still mirror your screen.', () => here('here'), 'c1') : drive,
       !away() && handset && pad ? choice('pad', 'Use gamepad', 'Drive with your connected gamepad.', () => use(true), 'c3') : friends);
     return [h('div', { class:'tv-ready' }, h('div', { class:'tv-preview' }, art,
       h('h2', {}, away() ? 'Playing on TV' : 'TV connected'), tip), choices),
-      footer(button('Need help?', help), canInvite || (handset && pad && !away()) ? button('Controllers', controllers) : button('Done', done))];
+      footer(button('Need help?', () => { chose('help'); help(); }), canInvite || (handset && pad && !away()) ? button('Controllers', pads) : button('Done', done))];
   }
 
   function tabs(tab, choices) {
@@ -246,7 +255,7 @@ export function tvGuide(M, params, together = false) {
     const tab = local ? 'pads' : params.tab || 'friends';
     const pick = local ? null : tabs(tab, [['friends','Friends','people'], ['pads','Gamepads','pad'], ['pair','Phone','phone']]);
     const leave = button('Done', done, 'go');
-    const invite = home && button('Add players', () => startFriends(M), 'go');
+    const invite = home && button('Add players', friendsHere, 'go');
     const add = M.stack.some(s => s.name === 'pause') && A.canManagePlayers()
       ? line('Go back to the pause menu and choose {players}.', { players: bold(M.racePlayersLabel()) })
       : line(invite ? 'Choose {add} here, or in Quick Race or Grand Prix.' : 'In Quick Race or Grand Prix, choose {add}.', { add: bold('Add players') });
@@ -259,11 +268,13 @@ export function tvGuide(M, params, together = false) {
         line('Missing a driver? Choose {here} and pick their gamepad.', { here: bold('Add a player here') }));
       art.replaceWith(padArt);
       tip.after(padCount);
-      return [pick, guide, footer(connectButton(M), invite || leave)].filter(Boolean);
+      const connect = connectButton(M);
+      if (connect) connect.addEventListener('click', () => tally.did('controllers'));
+      return [pick, guide, footer(connect, invite || leave)].filter(Boolean);
     }
     if (tab === 'pair') {
       const paired = A.input.phones?.ids().length, either = canBeController();
-      const pair = home && (paired || A.canPair()) && button(paired || either ? 'Phone controllers' : 'Pair a phone', () => M.open(paired || either ? 'phoneOptions' : 'pair'), 'go');
+      const pair = home && (paired || A.canPair()) && button(paired || either ? 'Phone controllers' : 'Pair a phone', () => { tally.did('pair'); M.open(paired || either ? 'phoneOptions' : 'pair'); }, 'go');
       const guide = paired ? panel('Phone connected',
         ['Watch the race here. Steer with your phone.'],
         // Only the main menu has Phone controllers, so a paused race doesn't send anyone looking for it.
@@ -285,12 +296,13 @@ export function tvGuide(M, params, together = false) {
       P.has('display.controller') && !away() ? line('Sharing a TV? Start with {tv}, then add players.', { tv: bold('Play on TV') })
         : line('Wrong screen? Open {players}, then {change}.', { players: bold('Players'), change: bold('Change screen') }));
     tip.after(h('p', { class:'tv-status' }, 'Up to eight can race. Everyone needs internet.'));
-    return [pick, guide, footer(invite && A.canPair() && button('Join a race', () => A.goOnline({ go:'join' })), invite || leave)];
+    return [pick, guide, footer(invite && A.canPair() && button('Join a race', () => { tally.did('join'); A.goOnline({ go:'join' }); }), invite || leave)];
   }
 
   function draw() {
     wasAway = away();
-    const tab = params.tab || (ready ? 'ready' : first);
+    const tab = together ? P.multiplayerRestricted ? 'pads' : params.tab || 'friends' : params.tab || (ready ? 'ready' : first);
+    if (!waiting) tally.tab(tab);
     if (waiting) {
       content.replaceChildren(h('div', { class:'panel tv-preview', role:'status' }, art, h('h2', {}, 'Moving to TV…'),
         button('Cancel', done, '', true)));
@@ -305,7 +317,7 @@ export function tvGuide(M, params, together = false) {
     if (together) { if (padArt.isConnected) showPads(); return; }
     if (gamepad !== hasPad() && el.isConnected) {
       gamepad = hasPad();
-      if (waiting === 'gamepad' && !gamepad) { P.display.use('device'); failure(); }
+      if (waiting === 'gamepad' && !gamepad) giveUp();
       else if (ready && !waiting) draw();
     }
   });
@@ -314,7 +326,7 @@ export function tvGuide(M, params, together = false) {
   });
   return { el, onClose() {
     clearTimeout(timer);
-    if (waiting) P.display.use('device');
-    offDisplay(); offHeld();
+    if (waiting) { tvCalledOff(); P.display.use('device'); }
+    offDisplay(); offHeld(); tally.close();
   } };
 }

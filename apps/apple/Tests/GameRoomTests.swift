@@ -27,6 +27,18 @@ final class GameRoomTests: XCTestCase {
         XCTAssertEqual(two, [2, 3, nil])
     }
 
+    /// The page says holdMs 0 for a room that only the Players screen opened (src/platform/rooms.js).
+    func testARoomThatNobodyAskedForSaysNothingOutsideTheGame() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true }), rooms = RoomWatch.attach(to: bridge)
+        rooms.heard(room(["members": 1, "holdMs": 0]))
+        XCTAssertEqual(rooms.room?.code, "BCDF", "Game Center, SharePlay, and two iPhones held together can still share it")
+        XCTAssertEqual(rooms.room?.calls, false)
+        rooms.heard(room(["members": 1, "holdMs": 120_000]))
+        XCTAssertEqual(rooms.room?.calls, true, "somebody was invited")
+        rooms.heard(room(["public": true]))
+        XCTAssertEqual(rooms.room?.calls, false, "strangers")
+    }
+
     func testAnInvitationCanHaveDisplaysAndNoDrivers() {
         let bridge = BridgeHost(isAllowedOrigin: { _ in true }), rooms = RoomWatch.attach(to: bridge)
         rooms.heard(room(["members": 0, "displayOnly": true]))

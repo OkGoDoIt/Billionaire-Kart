@@ -1,4 +1,5 @@
 import {tvGuide} from './guide.js';
+import {chose} from '../../src/site/visits.js';
 
 const by = id => document.getElementById(id);
 const primary = by('primary'), group = primary.closest('.installGroup'), stage = group.closest('.stage');
@@ -83,6 +84,9 @@ function display(option) {
   for (const panel of instructions.querySelectorAll('[data-variant]')) {
     panel.hidden = panel.dataset.variant !== option.value;
   }
+  // Record a task with a link of its own by that link. The others say which device's steps are open.
+  const link = destinations.find(([,topic,value]) => topic === option.name && value === option.value);
+  if (link) chose(link[0].slice(1)); else chose(option.name, option.value);
 }
 
 function fit() {

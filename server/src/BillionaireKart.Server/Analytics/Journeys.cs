@@ -14,7 +14,7 @@ public sealed record Moment(string Key, string Label, string Group, string Match
     public static readonly IReadOnlyList<Moment> All =
     [
         new(Arrived, "Arrived", "Arriving", ""),
-        new("website", "Visited the website", "Arriving", "e.name = 'page' AND e.props->>'name' IN ('front','directory','guide','quiz','license','support','bench')"),
+        new("website", "Visited the website", "Arriving", $"e.name = 'page' AND e.props->>'name' IN ({Entrance.Pages})"),
         new("roster", "Saw the racer cards", "Arriving", "e.name = 'section' AND e.props->>'part' = 'racers'"),
         new("courses", "Saw the track cards", "Arriving", "e.name = 'section' AND e.props->>'part' = 'tracks'"),
         new("directory", "Opened the track directory", "Arriving", "e.name = 'page' AND e.props->>'name' = 'directory'"),
@@ -23,6 +23,9 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new("license", "Saw a driver’s license", "Arriving", "e.name = 'page' AND e.props->>'name' = 'license'"),
         new("support", "Opened How to play", "Arriving", "e.name = 'page' AND e.props->>'name' = 'support'"),
         new("bench", "Opened KartBench", "Arriving", "e.name = 'page' AND e.props->>'name' = 'bench'"),
+        new("tvpage", "Opened the website’s TV guide", "Arriving", "e.name = 'page' AND e.props->>'name' = 'tvguide'"),
+        new("download", "Opened a download guide", "Arriving", "e.name = 'page' AND e.props->>'name' = 'download'"),
+        new("guidechoice", "Opened a choice in the TV or a download guide", "Arriving", "e.name = 'guide_choice'"),
         new("opened", "Opened the game", "Arriving", "e.name IN ('game_open','boot','race_start','screen') AND EXISTS (SELECT 1 FROM analytics_visits a WHERE a.id = e.visit_id AND a.opened)"),
         new("front", "Saw the front page", "Arriving", "e.name = 'page' AND e.props->>'name' = 'front'"),
         new("guide", "Saw a track guide", "Arriving", "e.name = 'page' AND e.props->>'name' = 'guide'"),
@@ -54,6 +57,11 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new("online", "Opened online play", "Online", "e.name = 'screen' AND e.props->>'name' LIKE 'online%'"),
         new("room", "Got into a room", "Online", "e.name = 'room_enter'"),
         new("raced", "Raced online", "Online", "e.name = 'race_start' AND e.props->>'online' = 'true'"),
+        new("tvguide", "Read the Play on TV guide", "On a TV", "e.name = 'guide_close' AND e.props->>'guide' = 'tv'"),
+        new("tvfound", "Connected a TV", "On a TV", "e.name = 'tv_found'"),
+        new("tvon", "Moved the game to the TV", "On a TV", "e.name = 'tv_on'"),
+        new("tvrace", "Started a race on the TV", "On a TV", "e.name = 'race_start' AND e.props->>'tv' = 'true'"),
+        new("tvdone", "Finished a race on the TV", "On a TV", "e.name = 'race_end' AND e.props->>'tv' = 'true' AND e.props->>'outcome' = 'finished'"),
         new("shared", "Shared a result", "Sharing", "e.name = 'share' AND e.props->>'how' IN ('shared', 'copied')"),
         new("saved", "Saved a result picture", "Sharing", "e.name = 'share' AND e.props->>'how' = 'saved'"),
         new("trackshare", "Shared a track link", "Sharing", "e.name = 'track_share' AND e.props->>'how' IN ('shared', 'copied')"),
@@ -66,6 +74,8 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new(Returned, "Came back another day", "Coming back", ""),
     ];
     public static readonly IReadOnlyDictionary<string, Moment> ByKey = All.ToDictionary(m => m.Key);
+
+    public const string TvSteps = "tvfound,tvon,tvrace,tvdone";
 
     /// <summary>Ready-made funnels, for the questions asked most. The last says whether it follows people over time or one visit.</summary>
     public static readonly (string Label, string Steps, bool People)[] Ready =
@@ -81,6 +91,7 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         ("From the grid to the menu", "quick,gridmenu,menu,started", false),
         ("Coming back", "arrived,started,finished,returned,returned", true),
         ("Going online", "arrived,menu,online,room,raced", true),
+        ("Onto a TV", TvSteps, true),
         ("Sharing", "finished,shared,returned", true),
         ("Cups", "menu,cup,finished,cupdone", true),
     ];
@@ -174,7 +185,7 @@ public sealed partial class Slice
 
     /// <summary>What a visitor is looking at or doing, as a step of a path. A finished race is followed by its results screen, so it needs no step of its own.</summary>
     const string PathKey = """
-        CASE e.name WHEN 'page' THEN CASE WHEN e.props->>'name' IN ('guide','directory','quiz','license','support','bench','pad') THEN e.props->>'name' ELSE 'front' END
+        CASE e.name WHEN 'page' THEN CASE WHEN e.props->>'name' IN ('guide','directory','quiz','license','support','bench','tvguide','download','pad') THEN e.props->>'name' ELSE 'front' END
           WHEN 'press' THEN CASE WHEN e.props->>'play' = 'true' THEN 'play' END
           WHEN 'section' THEN CASE WHEN e.props->>'part' IN ('racers','tracks','chaos','together','rich','end') THEN 'part:' || (e.props->>'part') END
           WHEN 'game_open' THEN 'game' WHEN 'preview' THEN 'preview' WHEN 'screen' THEN 'screen:' || left(coalesce(e.props->>'name', ''), 40) WHEN 'race_start' THEN 'race' WHEN 'room_enter' THEN 'room'

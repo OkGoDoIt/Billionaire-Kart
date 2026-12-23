@@ -231,9 +231,10 @@ const toResults = async (page, timeout = 240000) => {
   await page.waitForFunction(() => ['results', 'cupResults'].includes(BK.app.menus.screen?.spec.name), null, { timeout }).catch(() => {});
   await wait(page, 400);
 };
-/* A save that has earned some things already: first_race (recorded long ago), first_win, races_100, takeovers_100,
-   cup_seed (rank 1 at 100cc), and three_stars; not cup_unicorn (second), wins_25, or anything else. */
-const PREP = { stats: { races: 120, wins: 3, coins: 500, hitsGiven: 100, hitsTaken: 40, 'ach:first_race': 1700000000000, 'racer:elon': 2 },
+/* A save that has earned some things already: first_race (recorded long ago), first_win, races_100, takeovers_100, and
+   cup_seed (rank 1 at 100cc); not cup_unicorn (second), wins_25, or anything else. three_stars was recorded when a cup at
+   any class was enough: its rule asks for 150cc now, and whoever has it keeps it. */
+const PREP = { stats: { races: 120, wins: 3, coins: 500, hitsGiven: 100, hitsTaken: 40, 'ach:first_race': 1700000000000, 'ach:three_stars': 1700000000000, 'racer:elon': 2 },
   trophies: { 'seed:100': { rank: 1, points: 60, stars: 3 }, 'unicorn:150': { rank: 2, points: 40, stars: 0 } }, best: { 'davos:tt:150': { race: 95, lap: 30, racer: 'elon' } } };
 const PREP_EARNED = ['first_race', 'first_win', 'races_100', 'takeovers_100', 'cup_seed', 'three_stars'];
 
@@ -743,7 +744,7 @@ async function servicesCases() {
     let d = await page.evaluate(() => BK.app.save.data);
     const local = await stored(page, KEY), nat = await native(page, KEY);
     ok(sameSet(achKeys(d), PREP_EARNED), 'W6 boot: the prepared save earns exactly ' + PREP_EARNED.join(', ') + ': ' + achKeys(d).join(', '));
-    ok(d.stats['ach:first_race'] === 1700000000000 && PREP_EARNED.every(id => Number.isFinite(d.stats['ach:' + id]) && d.stats['ach:' + id] > 1700000000000 || id === 'first_race'),
+    ok(d.stats['ach:first_race'] === 1700000000000 && PREP_EARNED.every(id => Number.isFinite(d.stats['ach:' + id]) && d.stats['ach:' + id] > 1700000000000 || ['first_race', 'three_stars'].includes(id)),
       'W6 boot: an unlock is the time it was earned; one recorded before keeps its time');
     ok(sameSet(achKeys(local), PREP_EARNED) && sameSet(achKeys(nat?.data), PREP_EARNED), 'W6 boot: stored in this origin\'s save and in the app\'s copy');
     let u = await unlocks(page);
@@ -878,6 +879,19 @@ async function servicesCases() {
       S.signedIn = true; return window.__posts.splice(n0).filter(p => p.cmd === 'leaderboard.submit').map(p => p.args.value).join();
     });
     ok(out === '100000', 'W6 Time Trial board, signed out: the time is handed to the app all the same: ' + out);
+    // a ghost beaten on five tracks: each counts once for the achievement, and a slower time does not
+    const ghosts = await page.evaluate(() => {
+      const S = BK.app.services, st = BK.app.save.data.stats, had = () => !!st['ach:beat_ghost'], out = [];
+      const lap = (trackId, time, trialBest) => {
+        const kart = { racer: { id: 'bill' }, stats: { hitsTaken: 0, overtakes: 0, airtime: 0 } }, sess = { config: { trackId, cc: 100, mode: 'timetrial' }, net: null, trialBest, race: { players: [kart], karts: [kart] } };
+        sess.ach = S.raceStart(sess);
+        S.raceDone(sess, [{ kart, isPlayer: true, racer: kart.racer, rank: 1, time }]);
+        out.push(had());
+      };
+      lap('davos', 99, null); lap('davos', 99, 98); for (const id of ['davos', 'davos', 'bliss-hills', 'crypto-cove', 'mars-colony', 'capitol-hill']) lap(id, 97, 98);
+      return { out, davos: st['ghost:davos'], stored: JSON.parse(localStorage.getItem('billionaire-kart-v2') || '{}').stats?.['ghost:davos'] ?? null };
+    });
+    ok(ghosts.out.join() === 'false,false,false,false,false,false,false,true' && ghosts.davos === 2, 'W6 beat_ghost: five tracks, not five times: ' + JSON.stringify(ghosts));
     // a Quick Race with one rival standing still: the events land through the kart's and the race's own emit
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A._race({ trackId: 'apple-park', cc: 150, level: 'normal', players: A._players(), mode: 'race', fieldSize: 2 }); });
     await page.waitForFunction(() => BK.app.session?.config.fieldSize === 2, null, { timeout: 180000 });
@@ -885,11 +899,10 @@ async function servicesCases() {
     await page.evaluate(async () => {
       const s = BK.app.session, race = s.race, k = race.players[0], cpu = race.karts.find(x => !x.isPlayer), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       cpu.ai.think = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false });   // the rival stays on the grid
-      k.emit('rocketStart', 1); k.emit('burnout'); k.emit('driftTier', 3); k.emit('dodged', 'antitrust'); for (let i = 0; i < 3; i++) k.emit('rescue');
+      k.emit('rocketStart', 1); k.emit('burnout'); k.emit('dodged', 'antitrust'); k.emit('itemUse', 'bailout'); for (let i = 0; i < 3; i++) { k.emit('driftTier', 3); k.emit('rescue'); }
       race.emit('steal', { by: k, from: cpu, id: 'boost' });
       race.emit('shock', { x: k.x, y: k.y, z: k.z, r: 30, by: k });
-      for (let i = 0; i < 3; i++) race.emit('kartHit', { by: k, victim: cpu, with: 'pr' });
-      race.emit('kartHit', { by: k, victim: cpu, with: 'bailout' });
+      for (const item of ['pr', 'bailout']) for (let i = 0; i < 3; i++) race.emit('kartHit', { by: k, victim: cpu, with: item });
       await frame();
     });
     const during = achKeys(await page.evaluate(() => BK.app.save.data));
@@ -961,18 +974,20 @@ async function servicesCases() {
       const S = BK.app.services, n0 = window.__posts.length;
       const kart = (id, overtakes = 0) => ({ racer: { id }, stats: { hitsTaken: 2, overtakes, airtime: 0 }, rank: 2 });
       // two players on this device: slots 1 and 2 are this member's, slot 0 a rival's
-      const run = (pub, after) => {
-        const me = kart('dario'), me2 = kart('jeff', 7), cpu = kart('bill'), sess = { config: { mode: 'race' }, net: {}, race: { players: [me, me2], karts: [cpu, me, me2] } };
+      const run = (pub, after, [first, second] = [2, 3]) => {
+        const me = kart('dario'), me2 = kart('jeff', 20), cpu = kart('bill'), sess = { config: { mode: 'race' }, net: {}, race: { players: [me, me2], karts: [cpu, me, me2] } };
         sess.ach = S.raceStart(sess);
-        S.onlineDone(sess, [{ member: 'm1', slot: 1, rank: 2, time: 95.5, estimated: false, before: 9e8, after }, { member: 'm1', slot: 2, rank: 3, time: 97.1, estimated: false, before: 9e8, after }], { public: pub });
+        S.onlineDone(sess, [{ member: 'm1', slot: 1, rank: first, time: 95.5, estimated: false, before: 9e8, after }, { member: 'm1', slot: 2, rank: second, time: 97.1, estimated: false, before: 9e8, after }], { public: pub });
       };
-      run(false, 2e9); const priv = { pub: !!BK.app.save.data.stats['ach:going_public'], uni: !!BK.app.save.data.stats['ach:unicorn_status'] };
+      const earned = () => ({ pub: !!BK.app.save.data.stats['ach:going_public'], uni: !!BK.app.save.data.stats['ach:unicorn_status'], hyper: !!BK.app.save.data.stats['ach:hypergrowth'] });
+      run(false, 2e9); const lost = earned();
+      run(false, 2e9, [2, 1]); const priv = earned();
       run(true, 1.1e9);
       const st = BK.app.save.data.stats;
-      return { priv, uni: !!st['ach:unicorn_status'], dario: st['racer:dario'], jeff: st['racer:jeff'], hyper: !!st['ach:hypergrowth'], sent: window.__posts.slice(n0).filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id) };
+      return { lost, priv, uni: !!st['ach:unicorn_status'], dario: st['racer:dario'], jeff: st['racer:jeff'], sent: window.__posts.slice(n0).filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id) };
     });
-    ok(online.priv.pub && !online.priv.uni && online.uni && online.dario === 2 && online.jeff === 2 && online.hyper && sameSet(online.sent, ['going_public', 'unicorn_status', 'hypergrowth']),
-      'W6 online results: going_public from a friends\' room; unicorn_status only from a public race past a billion; both players on this device count (racers, hypergrowth for the second): ' + JSON.stringify(online));
+    ok(!Object.values(online.lost).some(Boolean) && online.priv.pub && online.priv.hyper && !online.priv.uni && online.uni && online.dario === 3 && online.jeff === 3 && sameSet(online.sent, ['going_public', 'unicorn_status', 'hypergrowth']),
+      'W6 online results: going_public for a win, in a friends\' room too; unicorn_status only from a public race past a billion; both players on this device count (racers, and the win and hypergrowth of the second): ' + JSON.stringify(online));
     await clean(c, 'W6 races');
   }
 }
@@ -1813,7 +1828,7 @@ try {
     ok(backs.join() === 'false,true,true,true,false', 'app: app.setBackHandling with each, on except on the title: ' + backs.join(' '));
     ok(list.findIndex(m => m.cmd === 'app.state') === list.findIndex(m => m.cmd === 'app.setBackHandling') - 1, 'app: app.setBackHandling follows its app.state');
     const ctxOut = await page.evaluate(async () => (await import('/src/platform/platform.js')).default.context());
-    ok(ctxOut.standalone === true && ctxOut.browser === 'app' && ctxOut.app === 'ios' && ctxOut.app_form === 'phone' && ctxOut.app_store === 'dev' && ctxOut.app_version === '1.0.0' && ctxOut.bundled === false,
+    ok(ctxOut.standalone === true && ctxOut.browser === 'app' && ctxOut.app === 'ios' && ctxOut.app_form === 'phone' && ctxOut.app_store === 'dev' && ctxOut.app_version === '1.0.0' && ctxOut.app_build === '7' && ctxOut.bundled === false,
       'app: the analytics context names the app: ' + JSON.stringify(ctxOut));
     ok(await page.evaluate(async () => { const i = await import('/src/ui/install.js'); const c = i.installContext(); return c.standalone === true && c.app === 'ios' && i.installOffer() === null && i.installButton() === null && i.installButton({ results: true }) === null && i.installPanel() === null; }),
       'app: install.js says installed (standalone, app: os) and offers nothing');

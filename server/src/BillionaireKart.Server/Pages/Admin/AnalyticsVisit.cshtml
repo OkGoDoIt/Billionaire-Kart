@@ -17,6 +17,17 @@
   Arrived by @Dimension.Channel(v.Channel ?? "direct").ToLowerInvariant()@if (v.Source != null) { <text>, sent by @v.Source</text> }@if (v.Country is { Length: 2 } cc) { <text> · @Countries.Flag(cc) @(v.City != null ? Countries.PlaceName(string.Join('|', new[] { v.City, v.Region, cc }.Where(x => x != null))) + ", " : "")@Countries.Name(cc)</text> } · @(v.Back ? "has played before" : "a first visit")
 </p>
 
+@if (Model.Lines.Count > 0)
+{
+  <h2>What happened</h2>
+  <div class="card"><ol class="story trail">
+    @foreach (var line in Model.Lines)
+    {
+      <li class="@line.Kind"><span class="t">@Fmt.Duration(line.At)</span><span>@if (line.Track != null && Names.IsTrack(line.Track)) { <img class="thumb small" src="/assets/tracks/@(line.Track).webp" alt="" loading="lazy"> }@line.Text@if (!string.IsNullOrEmpty(line.Detail)) { <small>@line.Detail</small> }</span></li>
+    }
+  </ol></div>
+}
+
 <h2>Events</h2>
 @if (Model.Events.Count == 0) { <p class="empty">This visit sent no events.</p> }
 else

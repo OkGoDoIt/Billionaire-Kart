@@ -17,17 +17,18 @@ const LATE_MS = 60000;           // a race that is not being driven this long af
 const BEAT_MS = 15000;           // a visible page says it is still there this often (on the tally's timer)
 const SAME_TAB_MS = 90000;       // the same tab, back within this: its page died and was loaded again
 
-let keep = null, id = null, visit = null, trail = null, wrote = 0, release = null, measure = null, late = 0, onLate = null, cameBack = 0;
+let keep = null, id = null, visit = null, trail = null, wrote = 0, release = null, measure = null, late = 0, onLate = null, cameBack = 0, tv;
 const read = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
 
 /** What a step may say: a few plain facts, never a name, a code, or an address. */
-const KEEP = ['name', 'from', 'track', 'mode', 'online', 'cc', 'players', 'racers', 'field', 'humans', 'at', 'outcome', 'lap', 'quality', 'to', 'after', 'ok', 'was', 'racing', 'in_room', 'thermal', 'lowPower', 'network', 'ms', 'again', 'kept', 'cup', 'state', 'tv', 'reason', 'code_no', 'clean', 'timeout', 'screen'];
+const KEEP = ['name', 'from', 'track', 'mode', 'online', 'cc', 'players', 'racers', 'field', 'humans', 'at', 'outcome', 'lap', 'quality', 'to', 'after', 'ok', 'was', 'racing', 'in_room', 'thermal', 'lowPower', 'network', 'ms', 'again', 'kept', 'cup', 'state', 'tv', 'reason', 'code_no', 'clean', 'timeout', 'screen', 'why', 'by', 'link'];
+const TV_ONLY = ['why', 'by', 'link'];   // fixed codes where a TV says them (src/game/tv-tally.js); elsewhere not always
 function plain(step, details) {
   if (!details || typeof details !== 'object') return undefined;
   const out = {};
   // The same ms field can mean the age of a page, a startup attempt, or a measured hang.
   if (step === 'app_problem' && ['reloaded', 'start_failed', 'stopped', 'app_hang'].includes(details.kind)) out.kind = details.kind;
-  for (const k of KEEP) { const v = details[k]; if ((k === 'to' && step !== 'quality_drop') || (k === 'name' && step !== 'screen' && step !== 'page') || v === undefined || v === null || v === '') continue; out[k] = Array.isArray(v) ? v.slice(0, 4).map(x => String(x).slice(0, 24)).join(',') : typeof v === 'string' ? v.slice(0, 120) : typeof v === 'object' ? undefined : v; }
+  for (const k of KEEP) { const v = details[k]; if ((k === 'to' && step !== 'quality_drop') || (k === 'name' && step !== 'screen' && step !== 'page') || (TV_ONLY.includes(k) && !/^tv_/.test(step)) || v === undefined || v === null || v === '') continue; out[k] = Array.isArray(v) ? v.slice(0, 4).map(x => String(x).slice(0, 24)).join(',') : typeof v === 'string' ? v.slice(0, 120) : typeof v === 'object' ? undefined : v; }
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -45,6 +46,7 @@ function write() {
     // The existing visit has its own attribution. Never copy link data, room codes, or referrals into a crash report.
     const { room, ref, code, via, share, utm_source, utm_medium, utm_campaign, ...facts } = visit();
     trail.v = facts;
+    trail.tv = tv;
     const text = JSON.stringify(trail);
     keep?.(text); localStorage.setItem(id, text);
   } catch { /* full or private: this visit goes without */ }
@@ -66,6 +68,8 @@ export function step(name, details) {
     else write();
   } catch { /* never the game's problem */ }
 }
+/** The game is on a TV now, { w, h, hz, link }, or no longer (nothing): every report of something wrong says so. */
+export function onTv(what) { tv = what || undefined; if (trail && !!trail.tv !== !!tv) write(); }
 /** The numbers of memory that can be had (src/game/app.js says how): read at the steps that cost the most, and kept at their highest. */
 export function measureWith(fn) { measure = fn; }
 function size() {
@@ -88,7 +92,7 @@ export function whenLate(fn) { onLate = fn; }
 
 /** What the game is doing, for an event that reports something wrong. */
 export const now = (steps = 8) => (trail ? { doing: trail.doing, step: trail.step, track: trail.doing === 'menu' ? undefined : trail.track, online: trail.online || undefined,
-  back: cameBack && Date.now() - cameBack < 20000 ? Math.round((Date.now() - cameBack) / 1000) : undefined, mem: trail.mem, steps: told(trail, Date.now(), steps) } : {});
+  back: cameBack && Date.now() - cameBack < 20000 ? Math.round((Date.now() - cameBack) / 1000) : undefined, mem: trail.mem, tv, steps: told(trail, Date.now(), steps) } : {});
 /** Steps as they are sent: how many seconds before `end`, what, and its details. */
 const told = (t, end, n) => t.steps.slice(-n).map(([at, name, p]) => [Math.round((at - end) / 100) / 10, name, p].slice(0, p ? 3 : 2));
 
@@ -172,7 +176,7 @@ export async function ended(app, died, missing = () => {}) {
     const { at, sure: _, away, id: _id, kind, ...shell } = word || {};
     out.push({
       v: t.v, at: end, name: sure === 'possible' ? 'vanished' : 'crash', taken: word?.id,
-      props: { uid: word?.id, build: t.v.build || word?.build, app_version: t.v.app_version || word?.app_version, sure, by: word?.by || (tab ? 'tab' : 'page'), doing: t.doing, step: t.step, track: t.doing === 'menu' ? undefined : t.track, online: t.online || undefined, lived: Math.round((end - t.began) / 1000), silent: Math.round((end - t.at) / 1000), gap: Math.round((t0 - end) / 1000), mem: t.mem, most: t.most, app: word ? shell : undefined, steps: told(t, end, SENT_STEPS) },
+      props: { uid: word?.id, build: t.v.build || word?.build, app_version: t.v.app_version || word?.app_version, sure, by: word?.by || (tab ? 'tab' : 'page'), doing: t.doing, step: t.step, track: t.doing === 'menu' ? undefined : t.track, online: t.online || undefined, tv: t.tv, lived: Math.round((end - t.began) / 1000), silent: Math.round((end - t.at) / 1000), gap: Math.round((t0 - end) / 1000), mem: t.mem, most: t.most, app: word ? shell : undefined, steps: told(t, end, SENT_STEPS) },
     });
   }
   return out;

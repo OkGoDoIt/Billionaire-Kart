@@ -14,11 +14,14 @@ public sealed class Entrance
     public int Started { get; set; }
     public int Finished { get; set; }
     public int Again { get; set; }
-    public bool Website => Route is "front" or "directory" or "guide" or "quiz" or "license" or "support" or "bench";
+    public bool Website => Route is "front" or "directory" or "guide" or "quiz" or "license" or "support" or "bench" or "tvguide" or "download";
+    /// <summary>The website's pages, by the names that src/site/visits.js gives them.</summary>
+    public const string Pages = "'front','directory','guide','quiz','license','support','bench','tvguide','download'";
     public static string Name(string route) => route switch
     {
         "front" => "Front page", "directory" => "Track directory", "guide" => "Track guide",
         "quiz" => "Driver quiz", "license" => "Driver’s license", "support" => "How to play", "bench" => "KartBench",
+        "tvguide" => "TV guide", "download" => "Download guide",
         "room" => "Room link", "roomqr" => "Room QR link", "challenge" => "Shared result", "resultqr" => "Result QR link",
         "tracklink" => "Track or racer link", "quick" => "Direct quick race", "shortcut" => "Game shortcut",
         "app" => "Native app", "installed" => "Home Screen", "play" => "Game page", "resume" => "Resumed game",
@@ -28,17 +31,17 @@ public sealed class Entrance
     // Use the existing code on an invitation or shared result. Only call it a QR
     // link if the sender recorded that exact code. A pasted link can open it too.
     // The earliest recorded page provides a fallback for visits from older builds.
-    public const string FirstStop = """
+    public const string FirstStop = $"""
         CASE
           WHEN v.landing = 'pad' OR v.context->>'first_page' = 'pad' THEN CASE WHEN v.opened THEN 'frompad' ELSE 'pad' END
-          WHEN v.context->>'first_page' IN ('front','directory','guide','quiz','license','support','bench') THEN v.context->>'first_page'
+          WHEN v.context->>'first_page' IN ({Pages}) THEN v.context->>'first_page'
           WHEN coalesce(v.context->>'launch_code', v.context->>'via') IS NOT NULL AND (coalesce(v.context->>'first_page', v.landing), coalesce(v.context->>'launch_code', v.context->>'via')) IN
             (SELECT CASE q.name WHEN 'qr' THEN 'room' ELSE 'challenge' END, q.props->>'code' FROM analytics_events q JOIN analytics_visits sender ON sender.id = q.visit_id
              WHERE NOT sender.automated AND (q.name = 'qr' OR (q.name = 'share' AND q.props->>'how' = 'qr')) AND q.props->>'code' <> '')
             THEN CASE WHEN coalesce(v.context->>'first_page', v.landing) = 'room' THEN 'roomqr' ELSE 'resultqr' END
           WHEN v.landing IN ('room','challenge','resume') THEN v.landing
           WHEN v.context->>'first_page' IN ('room','challenge','tracklink','quick','shortcut','app','installed','play','resume') THEN v.context->>'first_page'
-          ELSE coalesce((SELECT CASE WHEN first.name = 'page' AND first.props->>'name' IN ('front','guide','directory','quiz','license','support','bench') THEN first.props->>'name' END FROM analytics_events first
+          ELSE coalesce((SELECT CASE WHEN first.name = 'page' AND first.props->>'name' IN ({Pages}) THEN first.props->>'name' END FROM analytics_events first
             WHERE first.visit_id = v.id AND first.name IN ('page','boot','race_start','screen') ORDER BY first.seq LIMIT 1),
             CASE WHEN v.browser = 'app' THEN 'app' WHEN v.standalone THEN 'installed' WHEN v.landing = 'track-page' THEN 'tracklink' ELSE 'unknown' END)
         END

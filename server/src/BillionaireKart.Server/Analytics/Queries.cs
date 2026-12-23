@@ -17,6 +17,16 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
     // Older race starts have no field or human count. Only exclude races known to have no AI.
     internal const string WithAi = "r.mode <> 'timetrial' AND coalesce(r.field > r.humans, true)";
 
+    // A race can move to a TV or back while it is driven. Any of its events that says so counts, as long as it is within the period.
+    // Only a visit that says that the game has been on a TV has such events. Asking it first spares a look through all the others.
+    internal const string OnTv = """
+        (v.context->>'tv' = 'true' AND EXISTS (SELECT 1 FROM analytics_events t WHERE t.visit_id = r.visit_id AND t.at < @to AND t.props->>'tv' = 'true'
+            AND (t.seq = r.seq OR (t.name IN ('race_progress', 'lap', 'race_end') AND analytics_num(t.props->'race') = r.race_no))))
+        """;
+
+    // "1.0.0 (3090)". The number in brackets tells one build of an app from the next. An app whose game does not say it has the version alone.
+    internal const string AppVersion = "left(v.context->>'app_version' || coalesce(' (' || (v.context->>'app_build') || ')', ''), 24)";
+
     // Apple uses the same store identifier for TestFlight and store builds. Only the native
     // installer marker distinguishes TestFlight. Older builds have none, and the Mac app got it later than iOS.
     static string TestFlight(string alias) => $"""
@@ -58,6 +68,7 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("level", "AI skill", true, $"CASE WHEN {WithAi} THEN r.level END", v => v switch { "easy" => "Relaxed", "normal" => "Competitive", "hard" => "Ruthless", _ => v }),
         new("players", "Players", true, "r.players", v => v == "1" ? "1 player" : v + " players"),
         new("controls", "Controls", true, "r.controls", v => v switch { "touch" => "Touch screen", "keyboard" => "Keyboard", "pad" => "Controller", "phone" => "Phone", _ => v }),
+        new("ontv", "On a TV", true, $"CASE WHEN {OnTv} THEN 'yes' ELSE 'no' END", v => v == "yes" ? "On a TV" : "Not on a TV"),
         new("via", "Played via", false, Via("v"), Route),
         // Use the person's whole recorded history up to the end of each period, independent
         // of the other filters. A prior-period figure must not include a later beta signup.
@@ -82,13 +93,13 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         // what the native apps add to their visits (src/platform/, P.context()): which app, and where it came from
         new("app", "App", false, "v.context->>'app'", v => v switch { "ios" => "iPhone", "ipados" => "iPad", "android" => "Android", "windows" => "Windows", "macos" => "Mac", "linux" => "Linux", _ => v }, Empty: "Not the app"),
         new("store", "App from", false, "v.context->>'app_store'", v => v switch { "appstore" => "Apple (including TestFlight)", _ => Route(v) }, Empty: "Not the app"),
-        new("appversion", "App version", false, "left(v.context->>'app_version', 20)"),
+        new("appversion", "App version", false, AppVersion),
         new("visitor", "New or returning", false, "CASE WHEN v.back THEN 'back' ELSE 'new' END", v => v == "back" ? "Returning" : "New"),
         new("arrived", "Arrived by", false, "v.channel", Channel),
         new("firstpage", "First stop", false, Entrance.FirstStop, Entrance.Name),
         new("entry", "First Play link", false, "v.context->'entry'->>'kind'", v => v switch
         {
-            "directory" or "quiz" or "license" or "support" or "bench" => Entrance.Name(v),
+            "directory" or "quiz" or "license" or "support" or "bench" or "tvguide" or "download" => Entrance.Name(v),
             "racer" => "Racer card", "track" => "Track card", "guide" => "Track guide", "hero" => "Play at the top",
             "bar" => "Play in the bar", "end" => "Play at the bottom", "friends" => "Race with friends",
             "find" => "Find a race", "install" => "Add to Home Screen", _ => v,

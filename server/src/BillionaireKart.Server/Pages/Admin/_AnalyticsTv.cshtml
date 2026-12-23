@@ -186,7 +186,7 @@ else
           <tbody>
           @foreach (var s in Model.TvLatest)
           {
-            string screen = TvWords.Screen(s.W, s.H, null, s.Link) + (s.Link == null ? " · connection not reported" : ""); bool bad = s.Ended && (s.Why == "controller" || s.Why == "lost" && s.Racing);
+            string screen = TvWords.Screen(s.W, s.H, null, s.Link) + (s.Link == null ? " · connection not reported" : ""); bool bad = s.Ended && (s.Why is "controller" or "closed" || s.Why == "lost" && s.Racing);
             <tr>
               <td class="name">@(s.Model ?? app.NameOf(s.App ?? ""))<small class="sub">@(s.System != null ? s.System + " · " : "")@screen.TrimStart(' ', '·')</small><small class="sub"><a href="/admin/analytics/visit?id=@s.VisitId">@Fmt.When(s.At)</a> · <span class="@(bad ? "watch" : "")">@(s.Live ? "On the TV now" : s.Ended ? TvWords.Ending(s.Why) + (s.Why == "lost" && s.Racing ? " in the middle of a race" : "") : "End not recorded")</span></small></td>
               <td class="num">@Fmt.Duration(s.Seconds)</td><td class="num">@Fmt.Count(s.Races)</td>
@@ -208,16 +208,17 @@ else
   </div>
   <div class="card">
     <h2>App offers</h2>
-    @if (Model.AppOffers.Count == 0) { <p class="empty">None shown in the last @range.</p> }
+    @if (Model.AppOffers.FirstOrDefault(o => o.K == "") is not { } offered) { <p class="empty">Nobody saw one in the last @range.</p> }
     else
     {
+      <span class="sub">@Fmt.People(offered.Count) saw the app offered, and @(offered.B > 0 ? AnalyticsModel.Num(offered.B) : "nobody") pressed it (@Fmt.Rate(Of(offered.B, offered.N))). Below, a visit counts at each place that it saw.</span>
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Where</th><th>For</th><th class="num">Shown</th><th class="num">Pressed</th></tr></thead>
+          <thead><tr><th>Where</th><th class="num">Seen</th><th class="num">Pressed</th><th class="num">Share</th></tr></thead>
           <tbody>
-          @foreach (var o in Model.AppOffers)
+          @foreach (var o in Model.AppOffers.Where(o => o.K != ""))
           {
-            <tr><td class="name">@GuideWords.Offer(o.K)</td><td>@(o.K2.Length == 0 ? TvWords.Unknown : GuideWords.Page(o.K2))</td><td class="num">@AnalyticsModel.Num(o.N)</td><td class="num">@AnalyticsModel.Num(o.B)</td></tr>
+            <tr><td class="name">@GuideWords.Offer(o.K)<small class="sub">@(o.K2.Length == 0 ? TvWords.Unknown : GuideWords.Page(o.K2))@(o.B > 0 && AnalyticsModel.PressedIn(o) is { Length: > 0 } what ? " · " + what : "")</small></td><td class="num">@AnalyticsModel.Num(o.N)</td><td class="num">@AnalyticsModel.Num(o.B)</td><td class="num">@Fmt.Rate(Of(o.B, o.N))</td></tr>
           }
           </tbody>
         </table>
@@ -227,9 +228,24 @@ else
 </div>
 <div class="card section">
   <h2>Guides on the website</h2>
-  @if (Model.GuideChoices.Count == 0) { <p class="empty">Nobody opened a choice in the last @range.</p> }
+  @if (Model.GuideReaders.Count == 0) { <p class="empty">Nobody opened one in the last @range.</p> }
   else
   {
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Guide</th><th class="num">People</th><th class="num">Opened a choice</th><th class="num">Opened nothing</th></tr></thead>
+        <tbody>
+        @foreach (var g in Model.GuideReaders)
+        {
+          <tr><td class="name">@GuideWords.Page(g.K)</td><td class="num">@AnalyticsModel.Num(g.N)</td><td class="num">@AnalyticsModel.Num(g.A)</td><td class="num">@AnalyticsModel.Num(g.N - g.A)@(g.N > g.A ? $" ({Fmt.Rate(Of(g.N - g.A, g.N))})" : "")</td></tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  }
+  @if (Model.GuideChoices.Count > 0)
+  {
+    <h3 class="in-card">What they opened</h3>
     <div class="scroll plain">
       <table class="pivot">
         <thead><tr><th>Guide</th><th>Choice</th><th class="num">Opened</th><th class="num">People</th><th class="num">Commands copied</th></tr></thead>

@@ -36,11 +36,29 @@ Replay keeps the original visit, event numbers, and times. The server places eac
 
 The top of **Overview** and **Arriving** counts visits from the first recorded page, including people who leave without playing. **First pages** and **Links and launches** break down the totals. Select a destination to follow those visits in **Journeys**. A visit belongs to one group. Each percentage uses the visits in that group. Controller-only visits, resumes, and unknown origins appear separately. Filtering on a race hides the arrival comparison because it would exclude everyone who stopped earlier.
 
-`src/site/visits.js` records the front page, track directory, individual guides, KartBench, the quiz, driver’s licenses, and How to play. The first page goes into `context.first_page`. The first game link goes into `context.entry`. They answer different questions. Each subsequent page, including returning via Back, and each game link has its own event. A second page and a game link are independent actions before opening the game. Neither is required to race. Playing again in this report means starting another race after a finish in the same visit.
+`src/site/visits.js` records the front page, track directory, individual guides, KartBench, the quiz, driver’s licenses, How to play, the TV guide, and the download guides. The first page goes into `context.first_page`. The first game link goes into `context.entry`. They answer different questions. Each subsequent page, including returning via Back, and each game link has its own event. A second page and a game link are independent actions before opening the game. Neither is required to race. Playing again in this report means starting another race after a finish in the same visit.
 
 The tracker hands off the visit and its event numbers through this tab’s `bk-visit` for half an hour. A reload, a separate tab, and a new external arrival start separate visits. If a same-tab tap outruns the analytics import, the next matching destination can recover the page and press once. Script blocking, closed storage, or a missing referrer can leave a gap. A website-only visit has `opened` false and does not count towards game time, races, or returning players.
 
 A room or result QR link requires a match to the sender’s recorded QR code of that kind. It identifies how a link was issued. Someone may have copied it instead of using a camera. Other room and result links keep their general labels. The report uses existing event codes and never needs a camera image. Web redirects and preview requests do not create separate website steps. A launch link can establish an app’s first destination. Opening a link in a running game leaves the first destination intact. Older visits use the earliest recorded page or a known launch type where available, otherwise unknown.
+
+### Guides on the website
+
+The TV guide and the download guides are pages like the others (`page` with `tvguide` or `download`), and say which of their choices were opened (`chose` in `src/site/visits.js`). Somebody with the page and no `guide_choice` read it and opened nothing. Before 22 December 2026 these pages recorded nothing.
+
+| Guide | `choice` | `step` |
+|---|---|---|
+| `tv` | `wireless`, `cable` | The device whose instructions are showing, including the one selected by default: `ios`, `android`, `mac`, `chrome` (wireless), `computer` (cable) |
+| `tv` | `app-controller`, `phone-controller`, `friends`, `gamepads` | |
+| `linux` | `snap`, `web` | |
+| `linux` | `deb`, `folder` | The file downloaded: `x64`, `arm64` |
+| `windows` | `direct` (the installer), `web` (the web app) | For `direct`, the file downloaded: `universal`, `x64`, `arm64` |
+| `android` | `primary` (the APK) | `apkFile` (downloaded), `permission` and `install` (the part of the guide reached), or the message the reader said they see: `settings`, `manual` (cannot find the switch), `consent`, `blocked` (Samsung’s Auto Blocker), `scan`, `send`, `identity`, `harmful`, `managed` |
+| `ios` | `primary` (TestFlight), `webApp` (Add to Home Screen) | |
+| `mac` | `direct` (the disk image), `apple` (TestFlight), `webapp` | For `direct`, `download` (downloaded) |
+| `steam` | `webapp`, `linux` | For `linux`, `download` (downloaded) |
+
+One choice can send several events with different steps. Count people or visits for each choice, not events.
 
 ## What a visit records
 
@@ -99,10 +117,12 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 | Name | When | Details |
 |---|---|---|
-| `page` | A website or phone controller page is opened (in our app too: no time is counted there, and an app opened only for that is no visit to the game) | `name` (`front`, `directory`, `guide`, `bench`, `quiz`, `license`, `support`, `pad`), `back`, `track` (guide), `racer` (license), `pad` (the pairing's code) |
+| `page` | A website or phone controller page is opened (in our app too: no time is counted there, and an app opened only for that is no visit to the game) | `name` (`front`, `directory`, `guide`, `bench`, `quiz`, `license`, `support`, `tvguide`, `download`, `pad`), `back`, `track` (guide), `guide` (download: `linux`, `windows`, `android`, `ios`, `mac`, `steam`), `racer` (license), `pad` (the pairing's code) |
 | `press` | A website link is pressed | `on`, `to`, `store`, `play` (leads to the game), `entry` (hero, bar, end, friends, find, install, racer, track, or the page name), `track`, `racer` |
 | `section` | A section of the front page comes into view for the first time | `part` |
 | `preview` | The track preview button was pressed to play | `track` |
+| `guide_choice` | A choice is opened in the TV guide or a download guide on the website, by a click, a tap, the keyboard, or a link to it. Once for each choice and step in a page view | `page` (`tv`, `linux`, `windows`, `android`, `ios`, `mac`, `steam`), `choice`, `step` (see **Guides on the website**) |
+| `command_copy` | A terminal command in a download guide is selected, which is also how it is copied. Once for each choice in a page view | `page` (`linux`), `choice` (`snap`, `deb`, `folder`) |
 | `game_open` | The web game starts loading before the title or race | `route`, `track`, `racer` |
 | `device` | The connection changes, or an app's device turns Low Power Mode on or off or runs hotter | What changed: `network`, `metered`, `lowPower`, `thermal` |
 | `boot` | The game loads, sometimes after the start of a quick race | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
@@ -137,7 +157,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `tv_found` | A TV becomes available to an app, once each time it is connected, and in each visit (it is the same connection when the TV was gone for less than two seconds, or went while the app was off the screen and is there again within ten seconds of the player's return) | `w`, `h`, `hz`, `link` (`cable`, `airplay`, `miracast`, `cast`, `other`), `screen`, `racing`, `launch` (it was there within five seconds of the game being up) |
 | `tv_on` | The game is on the TV | `by` (`auto`, `player`), `ms` (how long the move took), `w`, `h`, `hz`, `link`, `controls` (`handset`: the phone is the controller; `pad`), `racing`, `nth` (which try of the visit this was), or `again` in place of `by`, `ms`, and `nth`: the page was loaded while the game was there already, which is no move |
 | `tv_fail` | A move to the TV did not work (4 a visit at most) | `why` (`no_scene`: the system gave no second screen in time; `no_window`: the system refused the window; `no_move`: the game could not be put there; `controller`: the phone's controller did not work; `gone`: the TV went away meanwhile; `not_ready`: nothing to move to, or the page was not up; `unknown`), `by`, `ms`, `w`, `h`, `link`, `nth`. The app's steps are in [problem reports](problems.md) |
-| `tv_off` | The game is back on the phone, or the page ended while it was on the TV | `why` (`play_here`: the player's button on the phone; `game`: the page asked, as Play here in the guide does; `lost`: the TV went away; `controller`; `background`: the system took the screen while the app was away; `page_ended`), `seconds` there, without time off the screen, `races` begun there, `finished` (races that ended there, also one that began on the phone), `first_input` (seconds until the first press or steer from the phone, a gamepad, or a keyboard; null for none), `racing`, `link`, and `steps` when it was lost |
+| `tv_off` | The game is back on the phone, or the page ended while it was on the TV | `why` (`play_here`: the player's button on the phone; `game`: the page asked, as Play here in the guide does; `lost`: the TV went away; `closed`: the system closed the TV's window, with the TV still there; `controller`; `background`: the system took the screen while the app was away, or the phone was locked; `page_ended`), `seconds` there, without time off the screen, `races` begun there, `finished` (races that ended there, also one that began on the phone), `first_input` (seconds until the first press or steer from the phone, a gamepad, or a keyboard; null for none), `racing`, `link`, and `steps` when it was lost or closed |
 | `tv_idle` | On the TV, a menu or a paused race has waited 45 seconds with nothing pressed. Once each time on the TV | `screen`, `controls` |
 | `tv_drops` | The TV was lost for the third time in one visit (once a visit) | `times`, `seconds` since the first, `link` |
 | `tv_choice` | A choice in the "TV connected" panel | `to` (`handset`, `pad`, `friends`: With friends or Play together, `here`: Play here, `keep`: Keep mirroring or Keep playing on TV, `help`, `controllers`) |
@@ -160,6 +180,11 @@ The app says in `display.changed` that a TV is there, that the game moved, and w
 - **A loose cable can go on and off all night.** One visit tells of 30 TVs found and 30 tries at most, and is silent about the rest.
 - **Problems.** `tv_fail` and `tv_drops` go out at once, with the app's last steps in `steps` and the game's own trail in `trail`. Every other problem that the game reports has `tv` (`w`, `h`, `hz`, `link`) if it was on a TV when that happened, a crash that only the next launch can tell of included. What an app reports by itself (`app_problem`) has not.
 - **What was pressed is not recorded**, only that something was.
+- **A lock is no lost TV.** Locking a phone ends the picture on the TV as well, on some before the app hears that it is off the screen. A loss while something of the system's is over the game waits for up to three seconds: when the app is put away in that time, it is `background`.
+- **What an iPhone or iPad can say of the connection** is where the sound goes: no other sign of it can be read without a permission. AirPlay is `airplay`, and HDMI and DisplayPort are `cable`. With headphones, a USB dock, or a monitor without speakers `link` is left out, and an HDMI TV with its sound on an AirPlay speaker reads as `airplay`. It has not been checked with real adapters yet.
+- **What Android can say of it** is the kind of display. Miracast includes Samsung's Smart View. Google Cast is `cast`, and a screen that another app made is `other`. `link` is left out when Android will not say. Android 8 to 10 call any second built-in panel a cable, so a few `cable` rows on those versions can be foldables.
+- **`lost` on an iPhone** means that the picture ended while the game was on the phone's screen, Control Center over it or not. iOS 27 cannot tell an unplugged TV from one that the system took for something else.
+- iOS never sends `no_window`, `closed`, `page_ended` as a reason, the step `refused`, `miracast`, or `cast`.
 
 The admin's **On a TV** page (`Analytics/Tv.cs`) counts them like this:
 
@@ -198,7 +223,7 @@ To see who comes back, [compare week first seen with visit week](https://billion
 
 People and game visits count once per cell. A person can appear in several cells. Choosing a race dimension counts the people and visits with a matching start in the period. Both race dimensions must match the same race. Rates show the number finished or quit out of all starts. A dash means there was no matching activity. Large comparisons show up to 20 rows and 10 columns, ranked by activity. Narrow the selection to see a smaller group.
 
-The eleven gameplay sections share a slice. [TestFlight](#testflight) shows Apple’s totals separately.
+The twelve gameplay sections share a slice. [TestFlight](#testflight) shows Apple’s totals separately.
 
 | Section | Answers |
 |---|---|
@@ -211,8 +236,38 @@ The eleven gameplay sections share a slice. [TestFlight](#testflight) shows Appl
 | Sharing | A shared result's and a room link's way from the tap to a new player who races; new players per player; installs. |
 | Fun and balance | Racing again by the place taken, the very first race, wins by engine class and CPU skill, and how each track, racer, item, and way of driving plays. |
 | Online | Rooms, people in a race, who races whom, race disconnects and reconnects, connection failures, and whether racing online brings people back. |
+| On a TV | What goes wrong when the game moves to a TV, whether it confuses people, how much it is used, and where it works. Also the guides, Game Center, app offers, and the website's guides. See below. |
 | Devices | Models, system versions, connections, and internet providers; how the game runs on each model; the apps, and how they last closed. |
 | Health | Errors with their versions and browsers, frame rate by device and graphics chip, loading, and what failed to load. |
+
+### On a TV
+
+`/admin/analytics?view=tv` covers the game on a TV from our phone and tablet apps. The card at the top says what went wrong, who may have been confused, and how much it was used, in that order. The queries and the words for each code are in `Analytics/Tv.cs`, and **Playing on a TV** above has how moves, times, and races are counted.
+
+- **People who played on a TV** had the game on one. The share under it is of the people who raced in the phone and tablet apps.
+- **What goes wrong** has a row for each reason and app, and links to its problem and the latest visits. A TV that cut out has no problem of its own. Other problems that happened while the game was on a TV are in the same list.
+- **Not reported** means that an older app did not say. **Not recorded** means that the last batch never came. A visit heard of in the last two and a half minutes reads **On the TV now**.
+
+A sign of confusion is counted only where nothing later in the visit explains it:
+
+| Sign | Counts |
+|---|---|
+| Left the guide without connecting | The Play on TV guide closed with nothing chosen in it, no TV there, and none found later in the visit. Phone and tablet apps only: a browser cannot tell of a TV. |
+| Asked for help | Help opened in the guide or the TV connected panel, once for each reading. |
+| Sent the game back within 30 seconds | Play here, 30 seconds or less after the game arrived. |
+| A TV was there and the game never moved | Visits with a TV and no move. Leaves out failed moves, and people who chose to keep mirroring. |
+| Nothing pressed for 45 seconds | `tv_idle`. |
+| Three or more tries | Visits with three tries within ten minutes that the player asked for, or that failed. The app reconnecting by itself does not count. |
+
+A visit that may still be going on (heard of in the last five minutes) is left out of the first and the fourth.
+
+**From a connected TV to racing** counts people. Whoever got to a step was at those before it, also where an event of theirs is missing. **See who stopped** opens the same steps in Journeys, without the step for the first press.
+
+**App offers** has a row for each place and kind of device: the visits that saw the offer, how many of those pressed it, and the share. A press on a phone opens Get the App, which counts what is pressed there, so the rows are no sum. The line above them counts people, each once.
+
+**Guides on the website** says how many people opened each guide and how many of those opened nothing in it.
+
+**On a TV** is also a dimension of races, for **Break it down**, **Compare by**, and **Add filter**.
 
 ### One person
 

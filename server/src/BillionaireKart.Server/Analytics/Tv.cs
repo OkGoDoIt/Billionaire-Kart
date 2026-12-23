@@ -11,7 +11,7 @@ public static class TvWords
     static HashSet<string> Codes(string codes) => new(codes.Split(' '), StringComparer.Ordinal);
 
     public static readonly HashSet<string> Links = Codes("cable airplay miracast cast other");
-    public static readonly HashSet<string> Reasons = Codes("no_scene no_window no_move controller gone not_ready unknown play_here game lost background page_ended");
+    public static readonly HashSet<string> Reasons = Codes("no_scene no_window no_move controller gone not_ready unknown play_here game lost closed background page_ended");
     public static readonly HashSet<string> Choices = Codes("handset pad friends here keep help controllers");
     public static readonly HashSet<string> Steps = Codes("found gone resized asked auto ready opening open moved home front behind timeout refused controller page_ended");
 
@@ -43,7 +43,7 @@ public static class TvWords
     /// <summary>How a time on the TV ended.</summary>
     public static string Ending(string? why) => why switch
     {
-        "play_here" => "Brought back with Play here", "game" => "The game brought it back", "lost" => "The TV was disconnected", "controller" => "The controller stopped working",
+        "play_here" => "Brought back with Play here", "game" => "The game brought it back", "lost" => "The TV was disconnected", "closed" => "The system took the game off the TV", "controller" => "The controller stopped working",
         "background" => "The app was put away", "page_ended" => "The game was closed or loaded again", _ => Unknown,
     };
 
@@ -94,13 +94,13 @@ public static class GuideWords
     /// <summary>What was pressed there (its <c>kind</c>).</summary>
     public static string Offered(string? kind) => kind switch { "download" => "The download", "testflight" => "TestFlight", "homescreen" => "Add to Home Screen", "install" => "Install web app", _ => "The offer of the app" };
 
-    public static string Page(string page) => page switch { "tv" => "TV guide", "linux" => "Linux", "windows" => "Windows", "android" => "Android", "ios" => "iPhone and iPad", "mac" => "Mac", _ => Pages.Admin.AnalyticsModel.Title(page) };
+    public static string Page(string page) => page switch { "tv" => "TV guide", "linux" => "Linux", "windows" => "Windows", "android" => "Android", "ios" => "iPhone and iPad", "mac" => "Mac", "steam" => "Steam Deck", _ => Pages.Admin.AnalyticsModel.Title(page) };
 
     /// <summary>A choice in a guide on the website, by what its page calls it. The rest read well as they are.</summary>
     public static string Choice(string page, string choice) => (page, choice) switch
     {
         ("android", "primary") => "Download APK", ("ios", "primary") => "Install with TestFlight", ("ios", "webApp") => "Add to Home Screen",
-        ("mac", "direct") => "Download for Mac", ("mac", "apple") => "Get it from Apple", ("windows", "direct") => "Download EXE", ("mac", "webapp") or ("windows" or "linux", "web") => "Install web app",
+        ("mac", "direct") => "Download for Mac", ("mac", "apple") => "Get it from Apple", ("windows", "direct") => "Download EXE", ("mac" or "steam", "webapp") or ("windows" or "linux", "web") => "Install web app", ("steam", "linux") => "Download for Linux",
         ("tv", "app-controller") => "The app as controller", ("tv", "phone-controller") => "A phone as controller", ("linux", "deb") => ".deb", ("linux", "folder") => "Portable folder", _ => Pages.Admin.AnalyticsModel.Title(choice),
     };
     /// <summary>How far they got in it, or for which device.</summary>
@@ -192,6 +192,7 @@ public sealed partial class Slice
               e.name = 'tv_on' AND coalesce(e.props->>'again', 'false') <> 'true' AND NOT EXISTS (SELECT 1 FROM analytics_events f WHERE f.visit_id = e.visit_id AND f.name = 'tv_fail' AND f.props->'nth' = e.props->'nth' AND NOT {Broke("f")}) AS worked,
               e.name = 'tv_fail' AND NOT {Broke("e")} AS failed,
               CASE WHEN e.name = 'tv_fail' THEN {Broke("e")}
+                   WHEN e.name = 'tv_off' AND e.props->>'why' = 'closed' THEN true
                    WHEN e.name = 'tv_off' AND e.props->>'why' = 'controller' THEN NOT EXISTS (SELECT 1 FROM analytics_events f WHERE f.visit_id = e.visit_id AND f.name = 'tv_fail' AND f.seq = e.seq + 1)
                    WHEN e.name = 'tv_off' AND e.props->>'why' = 'lost' THEN coalesce(e.props->>'racing', 'false') = 'true' OR EXISTS (SELECT 1 FROM analytics_events f WHERE f.visit_id = e.visit_id AND f.name IN ('tv_found', 'tv_on') AND f.seq > e.seq AND f.at < e.at + interval '2 minutes')
                    ELSE false END AS thrown,
@@ -356,12 +357,25 @@ public sealed partial class Slice
     // The website's own events come from visits that may never open the game.
     string SiteWhere => $"{EventTime} AND {ArrivalMatch}";
 
-    /// <summary>The offer of an app, by where it was made (k) and for which system (k2): n times shown, a people, b times pressed, c people who pressed.</summary>
+    /// <summary>The offer of an app, by where it was made (k) and on what kind of device (k2): n visits that saw it, b of those that pressed it, k3 what
+    /// was pressed. A press opens the next place on a phone, which counts its own, so the places are no sum. The row without a place counts
+    /// people: n who saw an offer anywhere, b who pressed one anywhere.</summary>
     public Task<List<Cut>> AppOffers(KartDb db) => Cuts(db, $"""
-        SELECT left(coalesce(e.props->>'on', ''), 40) AS k, left(coalesce(e.props->>'to', ''), 20) AS k2,
-               count(*) FILTER (WHERE e.name = 'app_offer') AS n, count(DISTINCT v.person_id) FILTER (WHERE e.name = 'app_offer') AS a,
-               count(*) FILTER (WHERE e.name = 'app_offer_open') AS b, count(DISTINCT v.person_id) FILTER (WHERE e.name = 'app_offer_open') AS c
-        FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id WHERE {SiteWhere} AND e.name IN ('app_offer', 'app_offer_open') GROUP BY 1, 2 ORDER BY 3 DESC, 5 DESC LIMIT 20
+        WITH x AS (SELECT v.person_id, e.visit_id, left(coalesce(e.props->>'on', ''), 40) AS place, left(coalesce(e.props->>'to', ''), 20) AS device, bool_or(e.name = 'app_offer_open') AS pressed,
+                     string_agg(DISTINCT left(e.props->>'kind', 20), ',') FILTER (WHERE e.name = 'app_offer_open') AS kinds
+                   FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id WHERE {SiteWhere} AND e.name IN ('app_offer', 'app_offer_open') GROUP BY 1, 2, 3, 4)
+        SELECT place AS k, device AS k2, string_agg(kinds, ',') AS k3, count(*) AS n, count(*) FILTER (WHERE pressed) AS b FROM x GROUP BY 1, 2
+        UNION ALL SELECT NULL, NULL, NULL, count(DISTINCT person_id), count(DISTINCT person_id) FILTER (WHERE pressed) FROM x HAVING count(*) > 0
+        ORDER BY 4 DESC, 5 DESC, 1, 2 LIMIT 40
+        """);
+
+    /// <summary>The website's TV and download guides (k): n people who opened one, a those who opened a choice in it. The rest read and left.</summary>
+    public Task<List<Cut>> GuideReaders(KartDb db) => Cuts(db, $"""
+        SELECT guide AS k, count(*) AS n, count(*) FILTER (WHERE chose) AS a FROM (
+          SELECT v.person_id, left(coalesce(CASE WHEN e.name = 'guide_choice' THEN e.props->>'page' WHEN e.props->>'name' = 'tvguide' THEN 'tv' ELSE e.props->>'guide' END, ''), 20) AS guide, bool_or(e.name = 'guide_choice') AS chose
+          FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id
+          WHERE {SiteWhere} AND (e.name = 'guide_choice' OR (e.name = 'page' AND e.props->>'name' IN ('tvguide', 'download'))) GROUP BY 1, 2) x
+        GROUP BY 1 ORDER BY 2 DESC, 1
         """);
 
     /// <summary>What people opened in the website's TV and download guides: k the page, k2 the choice, k3 a step in it (empty for the choice itself), n times, a people, b times its command was copied.</summary>

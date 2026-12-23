@@ -18,6 +18,7 @@ public sealed partial class AnalyticsModel
     public List<Cut> Guides { get; private set; } = [];
     public List<Cut> GameCenter { get; private set; } = [];
     public List<Cut> AppOffers { get; private set; } = [];
+    public List<Cut> GuideReaders { get; private set; } = [];
     public List<Cut> GuideChoices { get; private set; } = [];
 
     async Task LoadTv()
@@ -37,6 +38,7 @@ public sealed partial class AnalyticsModel
         Guides = await Slice.Guides(db);
         GameCenter = await Slice.GameCenter(db);
         AppOffers = await Slice.AppOffers(db);
+        GuideReaders = await Slice.GuideReaders(db);
         var choices = await Slice.GuideChoices(db);
         double Of(Func<Cut, bool> which) => choices.Where(which).Sum(c => c.N + (c.B ?? 0));
         GuideChoices = [.. choices.OrderByDescending(c => Of(x => x.K == c.K)).ThenBy(c => c.K).ThenByDescending(c => Of(x => x.K == c.K && x.K2 == c.K2)).ThenBy(c => c.K2).ThenBy(c => c.K3.Length > 0).ThenByDescending(c => c.N)];
@@ -48,9 +50,12 @@ public sealed partial class AnalyticsModel
     {
         "fail" => $"The game did not move: {TvWords.Failure(t.Why, t.App)}",
         "drops" => "The TV was disconnected three times in one visit",
-        "off" => t.Why == "lost" ? "The TV cut out" : "The controller stopped working while the game was on the TV",
+        "off" => t.Why switch { "lost" => "The TV cut out", "closed" => "The system took the game off the TV", _ => "The controller stopped working while the game was on the TV" },
         _ => t.Why,
     };
+
+    /// <summary>"TestFlight 3, Add to Home Screen": what was pressed in an offer of the app, by visits.</summary>
+    public static string PressedIn(Cut offer) => string.Join(", ", offer.K3.Split(',', StringSplitOptions.RemoveEmptyEntries).GroupBy(k => k).OrderByDescending(g => g.Count()).Select(g => GuideWords.Offered(g.Key) + (g.Count() > 1 ? " " + Fmt.Count(g.Count()) : "")));
 
     /// <summary>What counts as cutting out (disconnecting is how people stop, too), and what an error of the game has to do with a TV.</summary>
     public static string TroubleNote(TvTrouble t) => t switch { { Kind: "off", Why: "lost" } => " · In the middle of a race, or back within 2 minutes", { Kind: "other" } => " · While the game was on a TV", _ => "" };

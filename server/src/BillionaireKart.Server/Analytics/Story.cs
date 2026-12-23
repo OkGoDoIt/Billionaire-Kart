@@ -44,7 +44,8 @@ public static class Story
                 case "page": Add(at, Str(p, "name") switch
                 {
                     "pad" => "Joined a friend’s screen, with their phone as the controller", "directory" => "Opened the track directory",
-                    "quiz" => "Opened the driver quiz", "support" => "Opened How to play", "bench" => "Opened KartBench", _ => "Opened the front page",
+                    "quiz" => "Opened the driver quiz", "support" => "Opened How to play", "bench" => "Opened KartBench",
+                    "tvguide" => "Opened the TV guide", "download" => $"Opened the {GuideWords.Page(Str(p, "guide") ?? "")} download guide", _ => "Opened the front page",
                 }); break;
                 case "preview": Add(at, $"Played the {Names.Track(Str(p, "track") ?? "")} preview"); break;
                 case "game_open": Add(at, "Opened the game", detail: Entrance.Name(Str(p, "route") ?? "")); break;
@@ -87,7 +88,7 @@ public static class Story
                 case "tv_on": Add(at, Flag(p, "again") ? "The game was still on the TV" : "The game moved to the TV", "good", Str(p, "by") switch { "player" => "Asked for by the player", "auto" => "By itself", _ => null }); break;
                 case "tv_fail" when TvWords.Broke(Str(p, "why"), Num(p, "ms")): break;   // its tv_off has said so
                 case "tv_fail": Add(at, "The game did not move to the TV", "bad", First(TvWords.Failure(Str(p, "why")))); break;
-                case "tv_off": Add(at, $"The game left the TV{(Num(p, "seconds") is double there and >= 0 and < 1e9 ? $" after {Pages.Admin.Fmt.Duration(there)}" : "")}", Str(p, "why") == "controller" || Str(p, "why") == "lost" && Flag(p, "racing") ? "bad" : "", TvWords.Ending(Str(p, "why")) + (Str(p, "why") == "lost" && Flag(p, "racing") ? " in the middle of a race" : "")); break;
+                case "tv_off": Add(at, $"The game left the TV{(Num(p, "seconds") is double there and >= 0 and < 1e9 ? $" after {Pages.Admin.Fmt.Duration(there)}" : "")}", Str(p, "why") is "controller" or "closed" || Str(p, "why") == "lost" && Flag(p, "racing") ? "bad" : "", TvWords.Ending(Str(p, "why")) + (Str(p, "why") == "lost" && Flag(p, "racing") ? " in the middle of a race" : "")); break;
                 case "tv_idle": Add(at, "Nothing was pressed for 45 seconds, on the TV", "", Str(p, "screen") is { } waiting ? "On " + ScreenName(waiting) : null); break;
                 case "tv_drops": Add(at, "The TV was disconnected for the third time", "bad"); break;
                 case "tv_choice": Add(at, "Chose in the TV’s panel", "", TvWords.Choice(Str(p, "to") ?? "")); break;

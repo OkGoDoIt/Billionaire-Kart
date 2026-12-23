@@ -675,7 +675,7 @@ export class App {
       await session.view.warm();
       if (this.staging !== turn) return null;
       if (session.touch) this.haptics.prepare();
-      if (!demo) this.holdBack();
+      if (!demo) this.holdBack?.();
       return session;
     } finally { if (this.staging === turn) this.staging = null; }
   }
@@ -1138,7 +1138,7 @@ export class App {
   resume() {
     this.savePlayers();
     this.menus.close(); this._syncMotion(); this.session?.setPaused(false); this.session?.touch?.setVisible(this.session.phase !== 'intro');
-    this.holdBack();
+    this.holdBack?.();
   }
 
   /* ---------- results ---------- */

@@ -98,12 +98,12 @@ public sealed partial class Slice
     /// <summary>Who played in each hour, day, or week (t). n people, a new ones, b also here the one before, c the other returning ones.</summary>
     public Task<List<Cut>> Growth(KartDb db, TimeSpan period) => Cuts(db, $"""
         WITH p AS (SELECT d, i FROM unnest(@steps) WITH ORDINALITY AS s(d, i)),
-             act AS (SELECT width_bucket(v.started_at, @steps) AS i, v.person_id, bool_or(NOT v.back) AS fresh
-                     FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1, 2)
+             seen AS (SELECT width_bucket(v.started_at, @steps) AS i, v.person_id, bool_or(NOT v.back) AS fresh
+                      FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1, 2),
+             act AS (SELECT i, person_id, fresh, coalesce(lag(i) OVER (PARTITION BY person_id ORDER BY i) = i - 1, false) AS before FROM seen)
         SELECT p.d AS t, count(x.person_id) AS n, count(*) FILTER (WHERE x.fresh) AS a,
-               count(*) FILTER (WHERE NOT x.fresh AND prev.person_id IS NOT NULL) AS b,
-               count(*) FILTER (WHERE NOT x.fresh AND prev.person_id IS NULL) AS c
-        FROM p LEFT JOIN act x ON x.i = p.i LEFT JOIN act prev ON prev.person_id = x.person_id AND prev.i = p.i - 1
+               count(*) FILTER (WHERE NOT x.fresh AND x.before) AS b, count(*) FILTER (WHERE NOT x.fresh AND NOT x.before) AS c
+        FROM p LEFT JOIN act x ON x.i = p.i
         GROUP BY p.d ORDER BY p.d
         """, StepsOf(period));
 
@@ -172,34 +172,42 @@ public sealed partial class Slice
                     WHERE {EventWhere} AND e.name IN ('share', 'invite', 'race_end', 'race_start', 'room_enter', 'install_open', 'install_prompt', 'installed'))
         """;
     const string Shared = "name = 'share' AND props->>'how' IN ('shared', 'copied', 'saved')";
-    const string RacedHere = "EXISTS (SELECT 1 FROM ev WHERE ev.person_id = vs.person_id AND ev.at >= vs.started_at AND ev.name = 'race_start')";
+    /// <summary>What each person did, in one pass over the events. Asked for one person at a time, the time grows with the square of the visits.
+    /// A new person who came by a link has done something since when their last time is not before their first such visit.</summary>
+    const string Did = $"""
+        did AS (SELECT person_id, bool_or(name = 'race_end' AND props->>'outcome' = 'finished') AS finished, bool_or(name = 'share') AS tapped, bool_or({Shared}) AS sent,
+                       max(at) FILTER (WHERE name = 'race_start') AS raced, max(at) FILTER (WHERE name = 'room_enter') AS entered,
+                       min(at) FILTER (WHERE came = 'share') AS by_share, min(at) FILTER (WHERE came = 'invite') AS by_invite
+                FROM (SELECT person_id, at, name, props, NULL AS came FROM ev
+                      UNION ALL SELECT person_id, started_at, NULL, NULL, channel FROM vs WHERE channel IN ('share', 'invite') AND NOT back) x GROUP BY 1)
+        """;
 
     /// <summary>A shared result's way to a new player. n people who finished a race, a those of them who tapped Share, b those who
     /// sent one, h results sent by anybody; c people who opened one, d new people among them, e of those who raced.</summary>
     public Task<Cut> ShareSteps(KartDb db) => One(db, $"""
-        {WithEvents}, done AS (SELECT DISTINCT person_id FROM ev WHERE name = 'race_end' AND props->>'outcome' = 'finished')
-        SELECT (SELECT count(*) FROM done) AS n,
-               (SELECT count(DISTINCT person_id) FROM ev JOIN done USING (person_id) WHERE name = 'share') AS a,
-               (SELECT count(DISTINCT person_id) FROM ev JOIN done USING (person_id) WHERE {Shared}) AS b,
+        {WithEvents}, {Did}
+        SELECT (SELECT count(*) FROM did WHERE finished) AS n,
+               (SELECT count(*) FROM did WHERE finished AND tapped) AS a,
+               (SELECT count(*) FROM did WHERE finished AND sent) AS b,
                (SELECT count(*) FROM ev WHERE {Shared}) AS h,
                (SELECT count(DISTINCT person_id) FROM vs WHERE channel IN ('share', 'invite')) AS f,
                (SELECT count(DISTINCT person_id) FROM vs WHERE channel IN ('share', 'invite') AND NOT back) AS g,
                (SELECT count(DISTINCT person_id) FROM vs WHERE channel = 'share') AS c,
                (SELECT count(DISTINCT person_id) FROM vs WHERE channel = 'share' AND NOT back) AS d,
-               (SELECT count(DISTINCT vs.person_id) FROM vs WHERE vs.channel = 'share' AND NOT vs.back AND {RacedHere}) AS e
+               (SELECT count(*) FROM did WHERE raced >= by_share) AS e
         """);
 
     /// <summary>A room link's way to a new player. n people who were in a private room, a who sent its link, h links
     /// sent; b people who opened one, c new people among them, d of those who got into a room, e who raced.</summary>
     public Task<Cut> InviteSteps(KartDb db) => One(db, $"""
-        {WithEvents}
+        {WithEvents}, {Did}
         SELECT (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'room_enter' AND props->>'public' = 'false') AS n,
                (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'invite' AND props->>'how' <> 'cancelled') AS a,
                (SELECT count(*) FROM ev WHERE name = 'invite' AND props->>'how' <> 'cancelled') AS h,
                (SELECT count(DISTINCT person_id) FROM vs WHERE channel = 'invite') AS b,
                (SELECT count(DISTINCT person_id) FROM vs WHERE channel = 'invite' AND NOT back) AS c,
-               (SELECT count(DISTINCT vs.person_id) FROM vs WHERE vs.channel = 'invite' AND NOT vs.back AND EXISTS (SELECT 1 FROM ev WHERE ev.person_id = vs.person_id AND ev.at >= vs.started_at AND ev.name = 'room_enter')) AS d,
-               (SELECT count(DISTINCT vs.person_id) FROM vs WHERE vs.channel = 'invite' AND NOT vs.back AND {RacedHere}) AS e
+               (SELECT count(*) FROM did WHERE entered >= by_invite) AS d,
+               (SELECT count(*) FROM did WHERE raced >= by_invite) AS e
         """);
 
     /// <summary>Getting the game onto the Home Screen. n people, a of them played it from there, e played in one of our apps, b people who

@@ -120,8 +120,9 @@ function failed(d, was) {
   asked = null;
   if (mine?.over && by === 'player') return;   // told already
   if (!was) tries++;
-  track('tv_fail', { why: failOf(d.why) || 'unknown', by, ms: Number.isFinite(d.ms) ? Math.max(0, Math.round(d.ms)) : mine ? now() - mine.at : undefined,
-    w: tv.w, h: tv.h, link, steps: stepsOf(d.steps), nth: was?.nth ?? tries });
+  const why = failOf(d.why) || 'unknown', known = there || why !== 'not_ready';   // with no TV there, it is not the last one's fault
+  track('tv_fail', { why, by, ms: Number.isFinite(d.ms) ? Math.max(0, Math.round(d.ms)) : mine ? now() - mine.at : undefined,
+    w: known ? tv.w : undefined, h: known ? tv.h : undefined, link: known ? link : undefined, steps: stepsOf(d.steps), nth: was?.nth ?? tries });
 }
 
 /* The guide's part (src/ui/play-on-tv.js): the player chose the TV; the page stopped waiting for it; the player called it off. */

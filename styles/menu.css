@@ -705,7 +705,7 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
   .key-values { grid-area: 2 / 1 / 3 / -1; }
   .key-add { grid-area: 1 / 2; min-height: 2.2em; }
   .key-profiles { margin-block: .38em .9em; }
-  .key-profiles .seg-btn { min-width: 0; flex: 1; min-height: var(--key-height); }
+  .key-profiles .seg-btn { min-width: 0; flex: 1; min-height: var(--key-height); padding-inline: .5em; line-height: 1.05; white-space: normal; text-wrap: balance; }
   .key-action { font-size: 1.14em; }
   .key-panel .foot { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: .65em; }
   .key-panel .foot .btn { min-height: 44px; min-width: 0; padding-inline: .4em; white-space: normal; }

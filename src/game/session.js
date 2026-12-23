@@ -4,8 +4,9 @@ import { t as translate, screenLabel } from '../i18n/index.js';
 import { Race } from '../race/race.js';
 import { AIDriver } from '../race/ai.js';
 import { RaceView } from '../render/raceview.js';
+import { NoView } from '../render/noview.js';
 import { fieldHub, hubClearance } from '../render/splitlayout.js';
-import { DrivingGuide } from '../ui/driving-guide.js';
+import { DrivingGuide, HintCard, HINTS, touchWords } from '../ui/driving-guide.js';
 import { AfterFinish } from './afterfinish.js';
 import { whoIs } from './who.js';
 import { Hud, FieldBoard, itemIcon } from '../ui/hud.js';
@@ -38,6 +39,9 @@ export const STEP = 1 / 60;
 // Keep a slow foreground race in real time down to 4 fps. Bound catch-up after
 // long interruptions, when replaying the last input for seconds would be unfair.
 export const MAX_FRAME_TIME = 0.25;
+const SCREEN_LATE = 4;      // seconds into the race that a controller waits for a screen which is still loading its picture
+const SCREEN_GONE = 1500;   // ms without the other screen before a controller makes a picture of its own
+const HINT_AGAIN = 2000, HINT_LASTS = 5000;   // ms: a hint on another screen is said again while it is up, and goes by itself if that stops
 const SLOW_MO = 1.1;   // seconds of real time the finish slow motion takes to ease back to full speed
 
 export class RaceSession {
@@ -84,7 +88,18 @@ export class RaceSession {
       else if (screen && (slots.some(s => s.member === screen) || room.members.some(m => m.id === screen && m.displayOnly))) this.sharedScreen = screen;
     }
     this.setPeople(config.names, config.open);
-    this.view = new RaceView(app.gfx, this.race, def, { staged: config.staged, players: panes, who: k => this.who(k), onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
+    const onEvent = (kind, e, k) => this._onEvent(kind, e, k);
+    this._makeView = staged => new RaceView(app.gfx, this.race, def, { staged, players: panes, who: k => this.who(k), onEvent, tv: !!config.tv, trialBest: this.trialBest });
+    // A phone that steers on another screen makes no picture of its own, flyover included, until it is asked for one.
+    if (this.sharedScreen && P.display.using !== 'external' && this._otherScreen()?.connected) {
+      this.view = new NoView(app.gfx, this.race, { players: panes, onEvent });
+      config.intro = false;
+    } else this.view = this._makeView(config.staged);
+    if (this.sharedScreen) {
+      this.backdrop = document.createElement('div');
+      this.backdrop.className = 'ol-remote'; this.backdrop.hidden = !this.view.blank;
+      app.ui.prepend(this.backdrop);
+    }
     this.routeCues = def.routeCues?.length && this.race.players.length ? new RouteCues(this.race, def.routeCues,
       (sound, kart) => app.audio?.routeCue(sound, this.view.views[this.playerPanes[kart.playerIndex]].rect, panes.length),
     ) : null;
@@ -120,7 +135,7 @@ export class RaceSession {
     // when the grid leaves one (three on a two-by-two), otherwise small where the panes meet
     this.board = n >= 3 ? new FieldBoard(app.ui, this.race, k => this.boardWho(k), this.net?.room.unified ? panes : this.race.players) : null;
     // the split follows the window's shape, so the HUDs and the board move whenever it is laid out again
-    this.view.onLayout = view => {
+    this._lay = view => {
       const W = view.gfx.width, H = view.gfx.height;
       const hub = this.board && !view.spare.length ? fieldHub(view.split, W, H) : null;
       this.board?.setRect(view.spare[0] || null, hub);
@@ -128,7 +143,7 @@ export class RaceSession {
       // with the shared map up, the panes' own minimaps would repeat it; Thiel keeps his, where his special shows rivals' items
       this.huds.forEach((h, i) => { h.setRect(view.views[i].rect); h.setHub(clear[i], !!h.kart.sp?.seeItems); h.root.classList.toggle('hud-nomap', !!this.board && !h.kart.sp?.seeItems); });
     };
-    this.view.onLayout(this.view);
+    this.view.onLayout = this._lay; this._lay(this.view);
     // One set of touch controls belongs to the person holding this screen, in whichever seat they joined.
     this.touch = null;
     this.refreshControls();
@@ -143,6 +158,9 @@ export class RaceSession {
       this.offDisplay = P.on('display', away); away();
     }
     this.guides = app.save && !config.auto ? this.race.players.map((k, i) => new DrivingGuide(this.hudOf.get(k), app.input, app.save, i === touchIndex ? this.touch : null)) : [];
+    // The hints of a phone that steers here show where its driver looks: on this screen, in their own pane.
+    if (this.net?.shared?.size) { this.sharedHints = new Map(); this.net.onHint = (kart, m) => this._sharedHint(kart, m); }
+    if (this.sharedScreen && this.guides[0]) this.guides[0].elsewhere = (skill, c) => this._hintThere(skill, c);
     for (const c of this.view.cams) c.shakeScale = app.shake === false ? 0 : 1;
     // time trial: race your own best run, and record this one
     this.rec = null;
@@ -413,11 +431,16 @@ export class RaceSession {
     view.update(dt, alpha);
     app.afterUpdate?.(this);
     app.audio?.frame(dt, race, view);
+    // Turning a controller still changes the viewport. Do the resize work normally run by render.
+    const fit = () => { if (app.gfx.fitStage()) app.gfx.resize(); };
+    if (view.blank) {
+      if (!this._controlsOnly() && this._wantsView() && !this.menuOpen) this._bringView();
+      return fit();
+    }
     // The opaque results menu needs no live 3D scene. Keep network and audio updates running.
     if (this.reported && app.menus.screen?.stillBackdrop) app.gfx.still();
     else if (!this._controlsOnly()) app.gfx.render(dt, frameTime);
-    // Turning a controller still changes the viewport. Do the resize work normally run by render.
-    else if (app.gfx.fitStage()) app.gfx.resize();
+    else fit();
   }
 
   /** A TV's remote is one thumb on one button at a time, so with no controller connected the kart accelerates by itself,
@@ -472,12 +495,67 @@ export class RaceSession {
     return translate('On {name}’s screen', { name });
   }
 
+  _otherScreen() { return this.net.room.members.find(m => m.id === this.sharedScreen); }
+
+  /** Is this phone's kart on the other screen, for its driver to watch? */
+  _shownThere() {
+    const { net, sharedScreen, race } = this, host = this._otherScreen();
+    if (!net.conn.ready || !host?.connected || host.screen !== sharedScreen || !net.room.members.some(m => m.id === net.me && m.screen === sharedScreen)) return false;
+    if (host.showing) { this.wasShown = true; return !host.away; }
+    // It has a whole race to build, and this phone has none: give it until just after the start.
+    return this.view.blank && !this.wasShown && race.time < SCREEN_LATE;
+  }
+
+  /** Asked for here, or this phone has a TV of its own now. Not once the race is over. */
+  _wantsView() { return (this.showHere || P.display.using === 'external') && !this.reported && this.net.phase === 'race'; }
+
+  /** This phone was a controller only, and now has to show the race: it was asked to, or the other screen has gone.
+      Making the picture holds the page up for a second or more, so the word for it is on the screen first. */
+  _bringView() {
+    if (this.bringing) return;
+    this.bringing = true;
+    const note = document.createElement('p');
+    note.textContent = translate('Loading the track…'); note.setAttribute('role', 'status');
+    this.backdrop.append(note);
+    requestAnimationFrame(() => setTimeout(() => {
+      this.bringing = false; note.remove();
+      if (this.disposed || !this._wantsView()) return;
+      const was = this.view.cams, view = this.view = this._makeView(false);
+      view.cams.forEach((c, i) => { c.pullBack = was[i].pullBack; c.shakeScale = was[i].shakeScale; });
+      view.onLayout = this._lay; this._lay(view);
+      view.prewarm();
+    }));
+  }
+
+  /** A lesson for this phone's driver: on the screen they are watching, if that one can show it. True when it is not for this one. */
+  _hintThere(skill, c) {
+    const there = this.controlsOnly && this._otherScreen()?.hints && (!c || c.touch) && skill !== 'turn' ? skill : '';
+    const m = there && { ...c.words, go: !!this.touch?.autoGo }, key = there && there + JSON.stringify(m), now = performance.now();
+    if (key !== (this.hintSaid || '') || (there && now - this.hintAt > HINT_AGAIN)) {
+      this.hintSaid = key; this.hintAt = now;
+      this.net.hint(this.race.players[0].slot, there, m || undefined);
+    }
+    // Turning the phone shows no more of a road that is not on it.
+    return !!there || (skill === 'turn' && this.controlsOnly);
+  }
+  /** The same on the screen that shows it. The words are this screen's, in its own language; the message only says which. */
+  _sharedHint(kart, m) {
+    const hud = this.net.shared.has(kart) && this.hudOf.get(kart);
+    if (!hud || (m.id && !HINTS.has(m.id))) return;
+    let hint = this.sharedHints.get(kart);
+    if (!hint) this.sharedHints.set(kart, hint = { card: new HintCard(hud), until: 0 });
+    hint.until = m.id ? performance.now() + HINT_LASTS : 0;
+    if (m.id) hint.card.draw(m.id, touchWords({ gasLeft: m.gasLeft === true, handling: m.handling, tilt: m.tilt === true, tablet: m.tablet === true }), { autoGo: m.go === true });
+    else hint.card.hide();
+  }
+
   _controlsOnly() {
-    const { net, sharedScreen, race } = this;
+    const { net, sharedScreen, race } = this, blank = !!this.view.blank;
     if (!sharedScreen || this.phase === 'intro') return false;
-    const host = net.room.members.find(m => m.id === sharedScreen);
-    const available = net.conn.ready && host?.connected && host.showing && !host.away && host.screen === sharedScreen &&
-      net.room.members.some(m => m.id === net.me && m.screen === sharedScreen);
+    const shown = this._shownThere();
+    if (shown) this.goneAt = 0; else this.goneAt ||= performance.now();
+    // With a picture of its own ready, the phone shows it at once. Without one, a lost moment is not worth making it for.
+    const available = shown || (blank && performance.now() - this.goneAt < SCREEN_GONE);
     const hud = this.huds[0].root;
     if (!this.screenToggle) {
       const toggle = this.screenToggle = document.createElement('button');
@@ -493,8 +571,8 @@ export class RaceSession {
     }
     if (!available && (this.controlsOnly || !race.frozen)) this.showHere = true;
     // A guest may also have a TV. Its picture stays live while the handset carries the controls.
-    const enabled = available && P.display.using !== 'external' && !race.players[0].finished && net.phase === 'race';
-    this.screenToggle.hidden = !enabled || this.menuOpen;
+    const enabled = available && P.display.using !== 'external' && (blank || !race.players[0].finished) && net.phase === 'race';
+    this.screenToggle.hidden = !enabled || !!this.menuOpen || (blank && race.players[0].finished);
     const only = enabled && !this.showHere && !this.menuOpen;
     if (only !== this.controlsOnly) {
       this.controlsOnly = only;
@@ -502,13 +580,15 @@ export class RaceSession {
       hud.classList.toggle('ol-controls', only);
       this.touch?.root.classList.toggle('ol-controls', only);
     }
+    this.backdrop.hidden = !only && !blank;
+    this.app.online?.sound?.();
     return only;
   }
 
   _frameOnline(dt) {
     const { race, view, app, net } = this;
     if (net.shared?.size && !net.sentScreen && net.conn.ready) {
-      net.conn.send({ t: 'loaded', showing: true }); net.sentScreen = true;
+      net.conn.send({ t: 'loaded', showing: true, hints: true }); net.sentScreen = true;
     }
     if (this.phase === 'intro') {
       // The room owns the countdown. Even after a stall, run the first due step on this frame.
@@ -544,6 +624,7 @@ export class RaceSession {
     for (const [i, guide] of this.guides.entries()) { if (this.autopilots) guide.hide(); else guide.update(dt, inputs[i]); }
     this.board?.update(dt);
     for (const h of this.huds) h.update(dt);
+    if (this.sharedHints) for (const [k, hint] of this.sharedHints) if (hint.until && (performance.now() > hint.until || k.finished)) { hint.until = 0; hint.card.hide(); }
     this.after?.frame(dt);
     if (!this.reported && net.phase === 'results' && net.room.last) { this.reported = true; const results = this.onlineResults(); this.tally?.end('finished', results); app.onRaceDone?.(this, results); }
     this._render(dt, dt, net.stepFraction());
@@ -597,6 +678,7 @@ export class RaceSession {
   }
 
   dispose() {
+    this.disposed = true; this.backdrop?.remove();
     // Sampled tracks are cached for replays. Release the race that drove the floating decks.
     const track = this.race?.track;
     if (track && track.deckRace === this.race) { track.deckRace = null; track.deckTime = 0; }

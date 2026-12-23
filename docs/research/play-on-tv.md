@@ -74,6 +74,15 @@ On iPhone simulators running 26.5 and 27.2 and an iPad simulator running 27.2, m
 
 In a separate local-server test, a simulated host phone chose With friends. The game's QR reader decoded a screenshot of the invitation and a second phone joined the host screen. The host typed with the TV keyboard, canceled, returned to the room, and started [a split-screen race](../../screenshots/play-on-tv/friends.jpg). The [guest](../../screenshots/play-on-tv/guest.jpg) switched between the race and controls without changing the TV. The new session revision changes local input and rendering. The checked multiplayer mapping keeps the same rules group as the previous listed build, 2431.
 
+### The first evening on a real TV
+
+On December 22, 2026, Roger drove on a 4K TV over AirPlay from an iPad Air (5th generation, iPadOS 18.7), and a second driver joined with Chrome on an iPhone. The live records and the iPad's own log say this.
+
+- **The window was 3840 × 2160 points**, where the simulators gave 1920 × 1080 at double density. The pixel budget of a quality tier did not count for a page that large, so even Low drew 8.3 million pixels where it allows 0.8. The first race averaged 31 frames a second, and dropping from Medium to Low took nothing off. The app now lays the page out at full HD, and the budget always counts on a TV.
+- **The network was not the delay.** AirPlay measured 4 to 5 ms there and back, lost no packets, and sent 4K at about 37 Mbit/s. What is left is AirPlay's own work and the TV's. A cable and Game Mode are the ways around those.
+- **All thirteen track pictures stayed empty** though their files had arrived. They were the only large pictures drawn as backgrounds. The simulators on 26.5 and 27.0 show them, so the cause inside iPadOS 18.7 is not proven. They are ordinary pictures now.
+- **Hints had a fixed limit of 23 px**, one percent of that TV's height.
+
 ### What still needs hardware
 
 The external-display simulator exercises the app’s transfer and recovery. It cannot validate AirPlay discovery, television overscan, sound routing, network delay, sustained frame rate, or physical controller input. Test Apple TV and an AirPlay smart TV, a compatible cable, a Bluetooth pad, and the older mirroring path before a store release. Include interruption by Control Center, a mid-race disconnect, and a friend joining by QR. Online opponents keep racing during an interruption.

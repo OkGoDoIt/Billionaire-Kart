@@ -7,10 +7,12 @@ import { codeFrom } from './phone.js';
 import P from '../platform/platform.js';
 import { notify } from '../platform/bridge.js';
 import { scriptFault } from '../core/fault.js';
+import { watchEdges } from '../platform/edges.js';
 
 /* The name typed here, or in the game on this phone: it is the one friends see in their rooms (Save.roomName in
    src/core/save.js, which takes the latest of two). The bundled controller waits for Save to reconcile with the app
    before telling the screen a name. A browser needs only the name and keeps this page small. */
+watchEdges();
 await startPage(undefined, undefined, { pad: P.mode !== 'bundled' });
 playCard(codeFrom(location.hash));
 

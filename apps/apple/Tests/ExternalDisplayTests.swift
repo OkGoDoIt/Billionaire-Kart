@@ -25,6 +25,20 @@ final class ExternalDisplayTests: XCTestCase {
         XCTAssertEqual(DisplayReport.screen(points: .zero, scale: 1, hz: -1), DisplayReport.Screen(w: 0, h: 0, hz: 0))
     }
 
+    /// A 4K TV over AirPlay gives the window 3840 by 2160 points (Roger's, 22 Dec 2026). The page is full HD and shown larger.
+    func testAPageOnATVIsNeverLargerThanFullHD() {
+        let uhd = TVViewController.page(in: CGSize(width: 3840, height: 2160))
+        XCTAssertEqual(uhd.size, CGSize(width: 1920, height: 1080))
+        XCTAssertEqual(uhd.scale, 2)
+        for same in [CGSize(width: 1920, height: 1080), CGSize(width: 1280, height: 720), CGSize(width: 720, height: 480)] {
+            XCTAssertEqual(TVViewController.page(in: same).size, same)
+            XCTAssertEqual(TVViewController.page(in: same).scale, 1)
+        }
+        let wide = TVViewController.page(in: CGSize(width: 5120, height: 2160))   // the whole screen stays covered
+        XCTAssertEqual(wide.size.width * wide.scale, 5120, accuracy: 0.01)
+        XCTAssertEqual(wide.size.height, 1080, accuracy: 0.01)
+    }
+
     func testDisplayUseTargets() {
         XCTAssertEqual(DisplayReport.target(["target": "external"]), "external")
         XCTAssertEqual(DisplayReport.target(["target": "device"]), "device")

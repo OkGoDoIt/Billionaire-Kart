@@ -226,7 +226,7 @@ room = {
   holdMs: int,                     // how long a member's seat is kept after their connection closes
   rules: { mode: "single"|"cup", cup: id|null, cc: 50|100|150|200, level: "easy"|"normal"|"hard",
            cpus: bool, nearby: bool, pick: "vote" | "host" },
-  members: [{ id, handle, name: string|null, racer: id|null, screen: id|null, showing: bool, ready: bool, connected: bool, spectating: bool,
+  members: [{ id, handle, name: string|null, racer: id|null, screen: id|null, showing: bool, hints: bool, ready: bool, connected: bool, spectating: bool,
               valuation: int|null, track: id|null, away: bool }],
   race: null | { n, trackId, randomPick, seed, laps, startAt,
                  slots: [{ slot, racer, member: playerId|null, level: str|null, owner: playerId }],
@@ -255,6 +255,8 @@ room = {
 - → `{t:"track", id}` my pick. `id` may be `"random"`. In a public room it must be one of `offer` or `"random"`.
 - → `{t:"screen", id}` in a legacy private lobby or results. Use `"own"` for an independent view, your member ID to offer a split, or another member’s ID to join their offered display. The room reports `screen` as null, self, or the chosen member. A display holds four members including its owner. A refused choice returns `err` with code `screen`. Leaving or disconnecting releases the display. This never changes slot ownership.
 - → `{t:"loaded", showing:true}` when the shared cameras are up. The room marks the screen owner as `showing` for this race. The guests can now hide their local view.
+- → `{t:"loaded", showing:true, hints:true}`: the same, from a screen that can also show the hints of the phones that steer on it. The room says so as `members[].hints`. A phone without that word from its screen keeps its hints to itself, so older copies on either side still have them.
+- A phone that only steers runs the race, since its kart is its own to drive, but makes no picture and no sound (`src/render/noview.js`, `Online#sound`). It makes the picture when its driver chooses **Show race here**, or when the screen has been gone for a second and a half.
 - → `{t:"ready"}` in results: I am ready for the next race.
 - → `{t:"away", on}` in a race where I have a kart: my pause menu opened (`true`) or closed (`false`). The race never stops for it: the device keeps stepping and its kart drives itself while the menu is up. The others see `members[].away` and mark that kart's name tag. It clears when the race ends or the device drops.
 
@@ -290,6 +292,7 @@ A cup never enters **track**: `start` goes straight to its first race and result
 
   A client never takes a kart over from its own old copy: it waits until it has heard from the kart's present driver, and has shown the newest snapshot. What it shows can be a little past that snapshot: a checkpoint or finish line in between counts as it takes the kart over. Only a kart that nobody has driven yet starts from the grid. The same goes for karts that stayed with a device because nobody else was there (a lone player reloads, or the other player has left or is out of sight): the `room` still names that device as their owner, and it takes each one over from the snapshot that `loaded` brings. CPU karts then race on through the time that was missed, and the player's own kart has rolled out.
 - → `{t:"ev", e}` a game event from a driver on the current grid. Spectators can receive events but cannot send them. ← `{t:"ev", e, from: playerId}` relayed to every other device in the room, in order. The server does not read `e`. Events are defined below.
+- `e` may be a hint: `{k:"hint", s: slot, id, gasLeft, handling, tilt, tablet, go}`, from the phone that drives that slot to the screen that shows it. `id` is one of `start`, `reverse`, `item`, `drift`, `release`, and `trick`, or empty to take it away; the rest say how that phone is set up. The screen has the words, in its own language. It is said again every two seconds while it is up, and goes by itself five seconds after the last. A copy of the game from before hints ignores it.
 - → `{t:"finish", slot, time}` from the kart's owner when it crosses the line. `time` is race seconds. ← the server adds it to `race.finished` in time order and sends `room`.
 - The race ends when every slot has finished, or `finishGraceSeconds` after the first human who is still connected finishes (the kart of someone who has gone is driven on and takes its place, but does not start the countdown), or `raceMaxSeconds` after `startAt`. Unfinished karts are ranked after the finishers by latest `raceDistance`, marked `estimated`. A member who left or was disconnected at the end is ranked last among humans in a rated race.
 - A device that joins mid-race gets the same `room`; it spectates (owns nothing) until the next race.

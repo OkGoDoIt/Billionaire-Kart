@@ -102,12 +102,27 @@ function draw(id) {
 export function lettering(id) {
   if (!layers.has(id)) {
     const layer = draw(id);
-    layers.set(id,layer ? { image:layer, css:'url("' + layer.toDataURL() + '")' } : {});
+    const url = layer?.toDataURL();
+    layers.set(id,layer ? { image:layer, url, css:'url("' + url + '")' } : {});
   }
   return layers.get(id);
 }
-export function trackPhoto(track) {
-  if (!track.thumb) return '';
-  const top = lettering(track.id).css;
-  return 'background-image:' + (top ? top + ',' : '') + 'url(' + track.thumb + ')';
+/** A track's picture for a card (.track-thumb): the photo, and in other languages its painted signs over it.
+    Real pictures, decoded before they are drawn: as backgrounds, all thirteen stayed empty on a 4K TV with iPadOS 18.7,
+    though every file had arrived, and nothing told the game. A real picture that fails is in the reports (src/core/tally.js).
+    It is asked for once more, and after that the card shows its own color. */
+export function trackPicture(track) {
+  if (!track.thumb) return [];
+  const picture = (src, again) => {
+    const img = document.createElement('img');
+    img.alt = ''; img.draggable = false; img.decoding = 'sync';
+    img.onerror = () => {
+      if (again) { again = false; setTimeout(() => { img.src = src; }, 1000); return; }
+      img.remove();
+    };
+    img.src = src;
+    return img;
+  };
+  const signs = lettering(track.id).url;
+  return [picture(track.thumb, true), signs && picture(signs)].filter(Boolean);
 }

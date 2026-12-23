@@ -83,6 +83,8 @@ public sealed class Member
     // Null: own view. Self: offering split screen. Other member: viewing my own kart there.
     public Guid? Screen { get; set; }
     public bool Showing { get; set; }
+    /// <summary>That screen can show the hints of the phones that steer on it. An older copy of the game cannot.</summary>
+    public bool Hints { get; set; }
     public bool Ready { get; set; }
     public Connection? Conn { get; set; }
     public bool Connected => Conn != null;

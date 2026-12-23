@@ -25,7 +25,7 @@ import { makeGroundHit } from '../track/track.js';
 const EVENT_NUMBERS = {
   shot: ['s', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'speed', 'target'], hazard: ['s', 'x', 'y', 'z'],
   boom: ['s', 'x', 'y', 'z'], shock: ['s', 'x', 'y', 'z'], ink: ['s', 'rank'], hit: ['v', 'by'],
-  use: ['s'], steal: ['s', 'from'], coin: ['s', 'i'], box: ['s', 'i'], crash: ['s'], gone: [], commit: ['target'],
+  use: ['s'], steal: ['s', 'from'], coin: ['s', 'i'], box: ['s', 'i'], crash: ['s'], gone: [], commit: ['target'], hint: ['s'],
 };
 
 export const STEP_MS = 1000 / 60;
@@ -230,6 +230,9 @@ export class NetRace {
     return false;
   }
 
+  /** A lesson for the driver of one of our karts, for the screen that shows it (RaceSession._hintThere). No id: take it away. */
+  hint(slot, id, words) { this._ev({ k: 'hint', s: slot, id, ...words }); }
+
   /* ---------- outgoing ---------- */
 
   _ev(e) { this.stats.tx[e.k] = (this.stats.tx[e.k] || 0) + 1; this.conn.send({ t: 'ev', e }); }
@@ -401,6 +404,7 @@ export class NetRace {
         }
         race.emit('steal', { by: kart, from: victim, id: e.id });
         break; }
+      case 'hint': { const slot = this.slots[e.s]; if (kart && slot && (slot.device ?? slot.member) === from && typeof e.id === 'string') this.onHint?.(kart, e); break; }
     }
   }
 

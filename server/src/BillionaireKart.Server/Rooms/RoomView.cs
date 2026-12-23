@@ -52,6 +52,7 @@ public static class RoomView
             racer = m.Racer,
             screen = m.Screen,
             showing = m.Showing,
+            hints = m.Showing && m.Hints,
             ready = m.Ready,
             connected = r.Present(m),   // someone fetching an update has the seat but cannot race yet, as after a drop
             spectating = m.Spectating,

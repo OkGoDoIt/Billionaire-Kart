@@ -19,8 +19,12 @@ public sealed partial class AnalyticsModel
     /// <summary>The same filters over the span before this one.</summary>
     public Slice Earlier { get; private set; } = null!;
 
-    public StatTile Tile(string label, string value, double? now = null, double? before = null, bool points = false, string? spark = null, string? note = null, bool lowerIsBetter = false) =>
-        new(label, value, now, before, points, spark, note, lowerIsBetter, RangeName);
+    /// <param name="of">How many people or races are behind the figure, now and before. Left out, the figure is such a count itself.</param>
+    public StatTile Tile(string label, string value, double? now = null, double? before = null, bool points = false, string? spark = null, string? note = null, bool lowerIsBetter = false, (double? Now, double? Before)? of = null) =>
+        new(label, value, now, Beside(now, before, of, points), points, spark, note, lowerIsBetter, RangeName);
+
+    /// <summary>Under a list or a table that shows its first <paramref name="shown"/> rows: how many more there are, or nothing.</summary>
+    public static string AndMore(int all, int shown) => all <= shown ? "" : $"And {Fmt.Count(all - shown)}{(all >= Slice.MostRows ? " or more" : "")} more.";
 
     static string Ms(double? ms) => ms is double v ? (v < 950 ? $"{v:0} ms" : (v / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " s") : "—";
     public static string Num(double? v) => v is double d ? Fmt.Count((int)Math.Round(d)) : "—";
@@ -31,7 +35,8 @@ public sealed partial class AnalyticsModel
 
     public Cut Acq { get; private set; } = new();
     public Cut AcqBefore { get; private set; } = new();
-    public List<Figures> Channels { get; private set; } = [];
+    /// <summary>These three count everybody who came, also those who read the website and left.</summary>
+    public List<Cut> Channels { get; private set; } = [];
     public List<Cut> Sources { get; private set; } = [];
     public List<Cut> CountryRows { get; private set; } = [];
     /// <summary>The narrowed-to country's states and regions; empty while the slice spans countries.</summary>
@@ -48,13 +53,13 @@ public sealed partial class AnalyticsModel
     {
         Acq = await Slice.AcquisitionTotals(db);
         AcqBefore = await Earlier.AcquisitionTotals(db);
-        Channels = await Slice.By(db, Dimension.ByKey["arrived"]);
-        Sources = await Slice.Arrivals(db, Slice.Arrival.Source, Slice.Arrival.Channel, 25);
-        CountryRows = await Slice.Arrivals(db, Slice.Arrival.Country, limit: 60);
-        if (Filters.ContainsKey("country")) RegionRows = await Slice.Arrivals(db, Slice.Arrival.Region, limit: 60);
-        CityRows = await Slice.Arrivals(db, Slice.Arrival.City, limit: 60);
-        Campaigns = (await Slice.Arrivals(db, Slice.Arrival.Campaign, "left(coalesce(v.utm_source, ''), 80)", 15)).Where(c => c.K.Length > 0).ToList();
-        Languages = await Slice.Arrivals(db, Slice.Arrival.Language, limit: 8);
+        Channels = await Slice.Arrivals(db, Slice.Arrival.Channel, everyone: true);
+        Sources = await Slice.Arrivals(db, Slice.Arrival.Source, Slice.Arrival.Channel, everyone: true);
+        CountryRows = await Slice.Arrivals(db, Slice.Arrival.Country);
+        if (Filters.ContainsKey("country")) RegionRows = await Slice.Arrivals(db, Slice.Arrival.Region);
+        CityRows = await Slice.Arrivals(db, Slice.Arrival.City);
+        Campaigns = (await Slice.Arrivals(db, Slice.Arrival.Campaign, Slice.Arrival.Source, everyone: true)).Where(c => c.K.Length > 0).ToList();
+        Languages = await Slice.Arrivals(db, Slice.Arrival.Language);
         LoadBuckets = await Slice.LoadTimes(db);
         SearchWords = await Slice.SearchWords(db);
         NewFunnel = await Slice.Funnel(db, newOnly: true);
@@ -129,8 +134,6 @@ public sealed partial class AnalyticsModel
     public Cut Installs { get; private set; } = new();
     public List<Cut> TopShares { get; private set; } = [];
     public List<Cut> SharesByPlace { get; private set; } = [];
-    /// <summary>New players each player brings: new people who arrived by a link the game made and raced, for each person who played.</summary>
-    public double? Spread(Cut shares, Cut invites, Figures all) => all.People > 0 ? ((shares.E ?? 0) + (invites.E ?? 0)) / all.People : null;
 
     async Task LoadSharing()
     {

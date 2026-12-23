@@ -1,5 +1,6 @@
 @page "/admin/shares"
 @model SharesModel
+@using BillionaireKart.Server.Analytics
 @{ ViewData["Title"] = "Shares"; }
 <h1>Shared results</h1>
 <p class="lede">@(Model.Total > Model.Rows.Count ? $"The latest {Model.Rows.Count} of {Model.Total}. " : "")Each is a link whose preview is the picture shown. Delete one that should not be out there.</p>
@@ -13,9 +14,9 @@
     <div>
       <h2>@s.Title</h2>
       <p>@s.Description</p>
-      <p class="sub">@Fmt.When(s.CreatedAt) · @(s.TrackId ?? s.CupId) · @s.Racer · @s.Cc cc · @(s.Bytes / 1024) KB
+      <p class="sub">@Fmt.When(s.CreatedAt) · @(s.TrackId != null ? Names.Track(s.TrackId) : Names.Cup(s.CupId ?? "")) · @Names.Racer(s.Racer) · @s.Cc cc · @(s.Bytes / 1024) KB
         @if (p != null) { <text> · </text><a href="/admin/players?playerId=@p.Id">@Model.Book.Of(p).Text</a> }</p>
-      <form method="post" asp-page-handler="Delete"><input type="hidden" name="id" value="@s.Id"><button type="submit" class="danger">Delete</button></form>
+      <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this share and its picture? This cannot be undone.')"><input type="hidden" name="id" value="@s.Id"><button type="submit" class="danger">Delete</button></form>
     </div>
   </article>
 }

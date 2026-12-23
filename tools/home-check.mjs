@@ -494,6 +494,37 @@ try {
     await ctx.close();
   }
 
+  /* ---------- Back in a browser, during a race ---------- */
+  {
+    const { page, ctx, errors } = await open('/', { size: [390, 844], touch: true, ua: 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36' });
+    const back = () => page.evaluate(() => history.back()), paused = on => page.waitForFunction(on => BK.app.session?.paused === on, on, { timeout: 15000 });
+    await page.locator('#racer-demis').tap();
+    await page.waitForFunction(() => window.BK?.app?.session?.config.quick && !BK.app.staging, null, { timeout: 90000 });
+    await page.waitForFunction(() => BK.race.time > .5);
+    await page.touchscreen.tap(300, 600);
+    await back(); await paused(true);
+    const at = await page.evaluate(() => ({ screen: BK.app.menus.screen.spec.name, time: BK.race.time, path: location.pathname }));
+    ok(at.screen === 'pause' && at.time > .5 && at.path !== '/', 'Back in a race pauses it, and the race is still there');
+    await page.getByRole('button', { name: 'Resume' }).tap(); await paused(false);
+    await page.waitForFunction(t => BK.race.time > t + .5, at.time);
+    await back(); await paused(true);
+    ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'pause'), 'and again after Resume');
+    await page.getByRole('button', { name: 'Options' }).tap();
+    await page.waitForFunction(() => BK.app.menus.screen.spec.name === 'options');
+    await back(); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'pause');
+    ok(await page.evaluate(() => BK.app.session.paused), 'from a screen over the pause menu it goes back to the menu');
+    await back(); await page.waitForURL(u => u.pathname === '/', { timeout: 30000 });
+    ok(!errors.length, 'and from the pause menu Back leaves, as it always has');
+    await page.locator('#racer-demis').tap();
+    await page.waitForFunction(() => window.BK?.app?.session?.config.quick && !BK.app.staging, null, { timeout: 90000 });
+    await page.touchscreen.tap(300, 600);
+    await page.evaluate(() => { BK.app.pause(); BK.app.quitToMenu(); });
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main');
+    await back(); await page.waitForURL(u => u.pathname === '/', { timeout: 30000 });
+    ok(!errors.length, 'after a race, one Back leaves the menus');
+    await ctx.close();
+  }
+
   /* ---------- whether the offers are seen and used ---------- */
   {
     // the game sends its statistics only to a server it knows: the live one, or a development port
@@ -643,7 +674,7 @@ try {
   const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15';
   const android = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36';
   for (const [ua, touches, hint, want] of [
-    [mac, 0, '', 'mac'], [mac, 5, '', 'ios'], [IPHONE, 5, '', 'ios'], [android, 5, '', 'android'],
+    [mac, 0, '', 'mac'], [mac, 5, '', 'ios'], [mac.replace('Version/18.1', 'Chrome/158.0.0.0'), 16, 'macOS', 'mac'], [IPHONE, 5, '', 'ios'], [android, 5, '', 'android'],
     ['Linux x86_64', 5, 'Android', 'android'], ['X11; CrOS x86_64', 0, '', 'other'],
     ['X11; Linux x86_64', 0, 'Chrome OS', 'other'], ['Windows Phone; Android', 1, '', 'other'],
     ['Android TV; Linux', 0, 'Android', 'tv'], ['Linux; Steam Deck', 10, 'Linux', 'steam'],
@@ -698,10 +729,11 @@ try {
       ['Android TV', 960, false, all, 'tv'], ['Windows NT 10.0', 1024, false, all, 'windows'],
     ]) {
       const ctx = await browser.newContext({ viewport: { width, height: 800 }, userAgent: ua, hasTouch: touch, isMobile: touch, serviceWorkers: 'block', reducedMotion: 'reduce' });
-      await ctx.addInitScript(({ touch, installed }) => {
+      await ctx.addInitScript(({ touch, installed, pad }) => {
         Object.defineProperty(navigator, 'maxTouchPoints', { value: touch ? 5 : 0 });
+        if (pad) Object.defineProperty(navigator, 'userAgentData', { value: undefined });   // no browser on an iPad has it, and this one would say macOS
         if (installed) localStorage.setItem('bk-install', '{"installed":true}');
-      }, { touch, installed });
+      }, { touch, installed, pad: ua === mac && touch });
       const page = await ctx.newPage();
       // The Mac publisher shares the homepage origin in production. Stand in for
       // its guide without fetching a real installer or leaving the test server.

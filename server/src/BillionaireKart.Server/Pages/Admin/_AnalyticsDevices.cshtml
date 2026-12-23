@@ -7,7 +7,7 @@
     var dim = Dimension.ByKey[key]; var rows = Model.DeviceCuts[key]; int sum = Math.Max(1, Model.Now.People);
     return new BarList(rows.OrderByDescending(r => r.People).Take(max).Select(r => new BarRow(dim.NameOf(r.Value), r.People, Fmt.Count(r.People), Fmt.Percent(r.People, sum), Model.Link(add: (key, r.Value)), Quiet: r.Value.Length == 0)).ToList());
   }
-  void More(string key, int max = 10) { int n = Model.DeviceCuts[key].Count - max; if (n > 0) { <p class="sub more">And @n more. <a href="@Model.Link(by: key, view: "")#breakdown">See them all</a></p> } }
+  void More(string key, int max = 10) { int n = Model.DeviceCuts[key].Count - max; if (n > 0) { <p class="sub more">@AnalyticsModel.AndMore(n + max, max) <a href="@Model.Link(by: key, view: "")#breakdown">See them all</a></p> } }
   string End(string k) => k switch { "crash" => "It crashed", "anr" => "It stopped answering", "memory" => "The device ran out of memory", "web_process" => "The game’s page was ended by the device", "normal" => "Normally", _ => AnalyticsModel.Title(k) };
 }
 <div class="grid cols-2">
@@ -51,7 +51,7 @@
         <tbody>
         @foreach (var m in Model.ModelSpeed)
         {
-          <tr><td class="name"><a href="@Model.Link(add: ("model", m.K))">@Dimension.ByKey["model"].NameOf(m.K)</a></td><td class="num">@AnalyticsModel.Num(m.H)</td><td class="num">@AnalyticsModel.Num(m.N)</td><td class="num @(m.A < 40 ? "watch" : "")">@(m.A is double fps ? fps.ToString("0") : "—")</td><td class="num">@Fmt.Rate(m.B)</td><td class="num">@AnalyticsModel.MsText(m.C)</td><td class="num">@Fmt.Rate(m.D)</td><td class="num">@Fmt.One(m.E)</td></tr>
+          <tr><td class="name"><a href="@Model.Link(add: ("model", m.K))">@Dimension.ByKey["model"].NameOf(m.K)</a></td><td class="num">@AnalyticsModel.Num(m.H)</td><td class="num">@AnalyticsModel.Num(m.N)</td><td class="num @(m.A < 40 && m.N >= AnalyticsModel.EnoughToWarn ? "watch" : "")">@(m.A is double fps ? fps.ToString("0") : "—")</td><td class="num">@Fmt.Rate(m.B)</td><td class="num">@AnalyticsModel.MsText(m.C)</td><td class="num">@Fmt.Rate(m.D)</td><td class="num">@Fmt.One(m.E)</td></tr>
         }
         </tbody>
       </table>
@@ -82,6 +82,6 @@
   <div class="card">
     <h2>How the apps last closed</h2>
     <span class="sub">What the device says ended the run before, the next time the app opens.</span>
-    <partial name="_Bars" model='new BarList(Model.AppEnds.Select(e => new BarRow(End(e.K), e.N, AnalyticsModel.Num(e.N), Fmt.People((int)(e.A ?? 0)), Quiet: e.K == "normal")).ToList(), "No app has reported this yet.")' />
+    <partial name="_Bars" model='new BarList(Model.AppEnds.Select(e => new BarRow(End(e.K), e.N, AnalyticsModel.Num(e.N), Fmt.People((int)(e.A ?? 0)), Quiet: e.K == "normal")).ToList(), "No app reported this in the last " + range + ".")' />
   </div>
 </div>

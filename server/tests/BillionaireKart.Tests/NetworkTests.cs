@@ -208,4 +208,28 @@ public sealed class NetworkTests(TestApp app)
         await Db(db => db.RoomStays.Where(s => ids.Contains(s.PlayerId)).ExecuteDeleteAsync());
         await Db(db => db.AnalyticsVisits.Where(v => v.PlayerId != null && ids.Contains(v.PlayerId.Value)).ExecuteDeleteAsync());
     }
+
+    /// <summary>Word of mouth is guessed from where a friend was when the newcomer first came, and not from where they are now.</summary>
+    [Fact]
+    public async Task A_neighbor_and_a_travelers_host_are_guessed_and_stay_guessed()
+    {
+        await app.UseSettings();
+        Guid traveler = Guid.NewGuid(), neighbor = Guid.NewGuid(), host = Guid.NewGuid(), late = Guid.NewGuid(), elsewhere = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        await Db(async db =>
+        {
+            void Play(Guid who, double hoursAgo, string city, string provider, string connection = "wifi") => db.AnalyticsVisits.Add(new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = who, PersonId = who, StartedAt = now.AddHours(-hoursAgo), LastSeenAt = now.AddHours(-hoursAgo).AddMinutes(10), Opened = true, Channel = "direct", Country = "PT", City = city, Provider = provider, Connection = connection, Context = "{}" });
+            Play(traveler, 200, "Guess Harbor", "Harbor Cable"); Play(neighbor, 190, "Guess Harbor", "Harbor Cable");
+            Play(traveler, 100, "Guess Hills", "Hills Fiber"); Play(host, 98, "Guess Hills", "Hills Fiber");
+            Play(late, 20, "Guess Harbor", "Harbor Cable");                         // a week after anyone had played there
+            Play(elsewhere, 97, "Guess Hills", "Hills Carrier", "cellular");        // on a carrier, which says nothing
+            Play(traveler, 1, "Guess Far", "Far Fiber"); Play(traveler, 2, "Guess Hills", "Hills Carrier", "cellular");   // and the friend plays on
+            return await db.SaveChangesAsync();
+        });
+        var net = await Load(); var t = net.Of(traveler)!;
+        Assert.Equal((t, Told.Maybe, t, Told.Maybe), (net.Of(neighbor)!.By, net.Of(neighbor)!.How, net.Of(host)!.By, net.Of(host)!.How));
+        Assert.Null(net.Of(late)!.By); Assert.Null(net.Of(elsewhere)!.By);
+        Guid[] all = [traveler, neighbor, host, late, elsewhere];
+        await Db(db => db.AnalyticsVisits.Where(v => all.Contains(v.VisitorId)).ExecuteDeleteAsync());
+    }
 }

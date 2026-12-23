@@ -1,5 +1,6 @@
 @page "/admin/races"
 @model RacesModel
+@using BillionaireKart.Server.Analytics
 @{ ViewData["Title"] = "Races"; }
 <h1>Rated races</h1>
 <p class="lede">The latest 100. Voiding a race takes it off the leaderboard and gives back the rating of anyone whose last rated race it was.</p>
@@ -9,15 +10,16 @@
   <section class="race @(race.VoidedAt != null ? "voided" : "")" id="race-@race.Id">
     <header>
       <div>
-        <h2><span class="mono">@race.TrackId</span></h2>
+        <h2>@Names.Track(race.TrackId)</h2>
         <p class="sub">@Fmt.When(race.EndedAt) · room <span class="mono">@race.RoomCode</span> · @race.Cc cc · @Fmt.Level(race.Level) AI racers · race @race.Id</p>
       </div>
       @if (race.VoidedAt == null)
       {
-        <form method="post" asp-page-handler="Void"><input type="hidden" name="id" value="@race.Id"><button type="submit" class="danger">Void race</button></form>
+        <form method="post" asp-page-handler="Void" onsubmit="return confirm('Void this race and give its ratings back? This cannot be undone.')"><input type="hidden" name="id" value="@race.Id"><button type="submit" class="danger">Void race</button></form>
       }
       else { <span class="tag bad">Voided @Fmt.When(race.VoidedAt.Value)</span> }
     </header>
+    @if (Model.VoidedRace == race.Id.ToString() && Model.Answer != null) { <p class="notice" role="status">@Model.Answer</p> }
     <table>
       <thead><tr><th class="num">Place</th><th>Racer</th><th>Driver</th><th class="num">Time</th><th class="num">Valuation</th><th class="num">Change</th></tr></thead>
       <tbody>
@@ -26,7 +28,7 @@
         var p = r.PlayerId is Guid pid ? Model.Players.GetValueOrDefault(pid) : null;
         <tr class="@(r.PlayerId != null ? "human" : "")">
           <td class="num">@r.Rank</td>
-          <td>@r.Racer</td>
+          <td>@Names.Racer(r.Racer)</td>
           <td>
             @if (p != null) { <a href="/admin/players?playerId=@p.Id">@Model.Book.Of(p).Text</a> }
             else if (r.CpuLevel is { } lvl) { <span class="sub">AI (@Fmt.Level(lvl).ToLowerInvariant())</span> }

@@ -5,7 +5,8 @@
   double? rate = AnalyticsModel.Part(s.B, s.N), rateBefore = AnalyticsModel.Part(sb.B, sb.N);
   double arrived = s.F ?? 0, arrivedBefore = sb.F ?? 0;
   double fresh = s.G ?? 0, freshBefore = sb.G ?? 0;
-  double? spread = Model.Spread(s, v, Model.Now), spreadBefore = Model.Spread(sb, vb, Model.Before);
+  double raced = (s.E ?? 0) + (v.E ?? 0);
+  (double?, double?) crowd = (Model.Now.People, Model.Before.People);
   void Steps((string Label, double? N)[] steps)
   {
     double top = Math.Max(1, steps.Max(x => x.N ?? 0));
@@ -18,12 +19,11 @@
   }
 }
 <div class="stats">
-  <partial name="_Stat" model='Model.Tile("Results shared", AnalyticsModel.Num(s.H), s.H, sb.H)' />
-  <partial name="_Stat" model='Model.Tile("Players who share", Fmt.Rate(rate), rate, rateBefore, points: true, note: $"Of {AnalyticsModel.Num(s.N)} who finished a race")' />
-  <partial name="_Stat" model='Model.Tile("Room links sent", AnalyticsModel.Num(v.H), v.H, vb.H)' />
+  <partial name="_Stat" model='Model.Tile("Results shared", AnalyticsModel.Num(s.H), s.H, sb.H, of: crowd)' />
+  <partial name="_Stat" model='Model.Tile("Players who share", Fmt.Rate(rate), rate, rateBefore, points: true, note: $"Of {AnalyticsModel.Num(s.N)} who finished a race", of: (s.N, sb.N))' />
+  <partial name="_Stat" model='Model.Tile("Room links sent", AnalyticsModel.Num(v.H), v.H, vb.H, of: crowd)' />
   <partial name="_Stat" model='Model.Tile("People from links", AnalyticsModel.Num(arrived), arrived, arrivedBefore)' />
-  <partial name="_Stat" model='Model.Tile("New people from links", AnalyticsModel.Num(fresh), fresh, freshBefore)' />
-  <partial name="_Stat" model='Model.Tile("New players per player", spread is double k ? k.ToString("0.00") : "—", spread, spreadBefore, note: "Above 1, the game grows by itself")' />
+  <partial name="_Stat" model='Model.Tile("New people from links", AnalyticsModel.Num(fresh), fresh, freshBefore, note: fresh > 0 ? $"{AnalyticsModel.Num(raced)} of them raced" : null)' />
 </div>
 
 <div class="grid cols-2 section">
@@ -40,7 +40,7 @@
 </div>
 
 <div class="card section">
-  <div class="card-head"><h2>Shared results</h2><span class="sub">Made in the last @range, most opened first. <a href="/admin/shares">See the cards</a></span></div>
+  <div class="card-head"><h2>Shared results</h2><span class="sub">Made in the last @range, most opened first.@(Model.TopShares.Count == Slice.MostShares ? $" The first {Slice.MostShares}." : "") <a href="/admin/shares">See the cards</a></span></div>
   @if (Model.TopShares.Count == 0) { <p class="empty">No result was shared in the last @range.</p> }
   else
   {
@@ -67,12 +67,12 @@
   <div class="card">
     <h2>Who shares</h2>
     <span class="sub">The share of finished races followed by a tap on Share, by the place taken.</span>
-    <partial name="_Bars" model='new BarList(Model.SharesByPlace.Select(p => new BarRow(Fmt.Ordinal(int.Parse(p.K)), AnalyticsModel.Part(p.A, p.N) ?? 0, Fmt.Rate(AnalyticsModel.Part(p.A, p.N)), "of " + AnalyticsModel.Num(p.N))).ToList(), "No finished races in the last " + range + ".")' />
+    <partial name="_Bars" model='new BarList(Model.SharesByPlace.Select(p => new BarRow(Fmt.Ordinal(int.Parse(p.K)), AnalyticsModel.Part(p.A, p.N) ?? 0, Fmt.Rate(AnalyticsModel.Part(p.A, p.N)), "of " + AnalyticsModel.Num(p.N))).ToList(), "No finished races in the last " + range + ".", Top: 1)' />
   </div>
   <div class="card">
     <h2>Getting the app</h2>
-    <span class="sub">@Fmt.Rate(AnalyticsModel.Part(app.A, app.N)) of people used the installed game.</span>
+    <span class="sub">@Fmt.Rate(AnalyticsModel.Part(app.E, app.N)) of people played in one of our apps, and @Fmt.Rate(AnalyticsModel.Part(app.A, app.N)) from the Home Screen.</span>
     @{ Steps([("Opened Get the App", app.B), ("Accepted the prompt", app.C), ("Installs reported", app.D)]); }
-    <p class="sub more">An iPhone adds the game from Safari’s own Share menu and reports nothing, so installs there show up only as visits in the installed game.</p>
+    <p class="sub more">An iPhone adds the game from Safari’s own Share menu and reports nothing, so installs there show up only as visits from the Home Screen.</p>
   </div>
 </div>

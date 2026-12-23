@@ -234,12 +234,12 @@ public sealed partial class Slice
     /// <summary>The slice through time: t the step's start, n people who had the game on a TV, a moves that worked, b races there.</summary>
     public Task<List<Cut>> TvSeries(KartDb db, TimeSpan step) => Cuts(db, $"""
         WITH {TvEvents}, {TvRaces},
-             steps AS (SELECT @from + make_interval(secs => n * @step) AS t FROM generate_series(0, ceil(extract(epoch FROM @to - @from) / @step)::int - 1) AS n),
-             moves AS (SELECT date_bin(make_interval(secs => @step), at, @from) AS t, count(DISTINCT person_id) AS people, count(*) FILTER (WHERE worked) AS times FROM ev WHERE name = 'tv_on' GROUP BY 1),
-             races AS (SELECT date_bin(make_interval(secs => @step), at, @from) AS t, count(*) AS races FROM tv GROUP BY 1)
+             steps AS (SELECT d AS t, i FROM unnest(@steps) WITH ORDINALITY AS s(d, i)),
+             moves AS (SELECT width_bucket(at, @steps) AS i, count(DISTINCT person_id) AS people, count(*) FILTER (WHERE worked) AS times FROM ev WHERE name = 'tv_on' GROUP BY 1),
+             races AS (SELECT width_bucket(at, @steps) AS i, count(*) AS races FROM tv GROUP BY 1)
         SELECT steps.t, coalesce(people, 0) AS n, coalesce(times, 0) AS a, coalesce(races, 0) AS b
-        FROM steps LEFT JOIN moves USING (t) LEFT JOIN races USING (t) ORDER BY 1
-        """, new Npgsql.NpgsqlParameter("step", step.TotalSeconds));
+        FROM steps LEFT JOIN moves USING (i) LEFT JOIN races USING (i) ORDER BY 1
+        """, StepsOf(step));
 
     /// <summary>What went wrong with a TV, and whatever else went wrong while the game was on one, by reason and app.</summary>
     public Task<List<TvTrouble>> TvTroubles(KartDb db) => db.Database.SqlQueryRaw<TvTrouble>($"""
@@ -250,7 +250,7 @@ public sealed partial class Slice
           UNION ALL
           SELECT 'other', p.title, coalesce(v.context->>'app', ''), v.person_id, r.visit_id, r.at, r.props#>>'{Braces("tv,link")}', p.id, p.status
           FROM problem_reports r JOIN problems p ON p.id = r.problem_id JOIN analytics_visits v ON v.id = r.visit_id
-          WHERE r.at >= @from AND r.at < @to AND {VisitMatch} AND p.kind <> '{nameof(Problems.ProblemKind.Tv)}' AND coalesce(r.props->>'tv', 'false') <> 'false')
+          WHERE r.at >= @from AND r.at < @to AND {VisitMatch} AND p.kind <> '{nameof(Problems.ProblemKind.Tv)}' AND coalesce(r.props->>'tv', 'false') <> 'false'{(Filters.ContainsKey("track") ? $" AND coalesce(r.track, '') = {Chosen(true).Single(x => x.Dim.Key == "track").Param}" : "")})
         SELECT kind AS "Kind", why AS "Why", app AS "App", count(*)::int AS "Times", count(DISTINCT person_id)::int AS "People", array_agg(coalesce(link, '')) AS "Links",
                (array_agg(visit_id ORDER BY at DESC))[1:20] AS "Visits", (array_agg(at ORDER BY at DESC))[1:20] AS "Ats", max(problem_id) AS "ProblemId", max(status) AS "Status"
         FROM x GROUP BY 1, 2, 3 ORDER BY 5 DESC, 4 DESC, max(at) DESC LIMIT 40

@@ -10,6 +10,7 @@ import { drain } from './uploads.js';
 import { sceneTextures, sendAndLetGo } from './canvasmem.js';
 import { clamp } from '../core/util.js';
 import P from '../platform/platform.js';
+import { padAsMac } from '../platform/browser.js';
 
 /* maxPixelRatio caps sharpness; pixels is a budget of rendered pixels, so a small, dense phone screen can
    use more of its pixel ratio than a big monitor without costing more to draw. */
@@ -33,7 +34,7 @@ export function detectQuality() {
   // Phones and tablets: iPhones and iPads under-report their cores, and every one that runs a current
   // browser handles Medium, so only an Android device that says it is small gets Low. Frame rate is
   // protected either way by the dynamic resolution below.
-  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || padAsMac();
   if (coarse || small) return apple || (cores >= 6 && mem >= 4) ? 'medium' : 'low';
   return cores >= 8 ? 'high' : 'medium';
 }

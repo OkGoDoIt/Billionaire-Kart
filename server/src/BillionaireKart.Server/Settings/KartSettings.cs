@@ -43,11 +43,14 @@ public sealed record KartSettings
     public int AnalyticsKeepDays { get; init; }
     public int AnalyticsEventsPerVisit { get; init; }
     public int AnalyticsBatchesPerAddress { get; init; }
+    public TimeZoneInfo AdminTimeZone { get; init; } = TimeZoneInfo.Utc;
     public int ProblemKeepDays { get; init; }
     public int ProblemReportsPerVisit { get; init; }
     public double ProblemCrashFreePercent { get; init; }
     public double ProblemVanishedPercent { get; init; }
     public int ProblemMinVisits { get; init; }
+    public int ProblemMinHitVisits { get; init; }
+    public int ProblemMinHitPeople { get; init; }
     public int ProblemNewHours { get; init; }
     public int ProblemNewPeople { get; init; }
     public int FrontPageTotalsFrom { get; init; }
@@ -67,7 +70,7 @@ public sealed record KartSettings
         (long)Math.Round(ValuationBaseDollars * Math.Pow(2, (mu - 3 * sigma) / ValuationDoublingPoints));
 }
 
-public enum SettingKind { Integer, Number, Choice, List, Map, TrackSeconds }
+public enum SettingKind { Integer, Number, Choice, TimeZone, List, Map, TrackSeconds }
 
 /// <summary>How a setting looks in /admin and how its stored text is checked.</summary>
 public sealed record SettingDef(
@@ -131,10 +134,13 @@ public sealed record SettingDef(
         new("AnalyticsKeepDays", "Analytics", "Analytics lifetime", "Visits and their events are kept this long after the visit was last seen.", SettingKind.Integer, "730", 1, 3650, Unit: "days"),
         new("AnalyticsEventsPerVisit", "Analytics", "Events per visit", "Events past this many in one visit are not stored. A long visit sends a few hundred.", SettingKind.Integer, "5000", 100, 100000),
         new("AnalyticsBatchesPerAddress", "Analytics", "Reports per address in 10 minutes", "More reports than this from one network address are refused. One game sends about 10.", SettingKind.Integer, "1200", 10, 100000),
+        new("AdminTimeZone", "Analytics", "Your time zone", "Every date in the admin is in this time zone, and so is every day that is counted.", SettingKind.TimeZone, OwnerTime.Default),
 
         new("ProblemCrashFreePercent", "Problems", "Crash-free visits, at least", "With fewer visits than this free of crashes in the last 24 hours, the game counts as crashing: on the Problems page, in the problems command, and for the server's watch.", SettingKind.Number, "99", 0, 100, Unit: "percent"),
         new("ProblemVanishedPercent", "Problems", "Visits that end without a word, at most", "A page that was on the screen and is never heard of again may be a crash, a browser forced to quit, or an empty battery. More than this in 24 hours counts as a problem.", SettingKind.Number, "5", 0, 100, Unit: "percent"),
-        new("ProblemMinVisits", "Problems", "Visits before a rate counts", "With fewer visits than this in the last 24 hours, the two rates above say nothing.", SettingKind.Integer, "20", 1, 100000),
+        new("ProblemMinVisits", "Problems", "Visits before a rate counts", "With fewer visits than this in the last 24 hours, the two rates above are taken from the last 7 days. With fewer in those too, they say nothing.", SettingKind.Integer, "20", 1, 100000),
+        new("ProblemMinHitVisits", "Problems", "Visits it has to happen in", "However high the rate, crashes in fewer visits than this are no alarm, and neither are visits that end without a word.", SettingKind.Integer, "3", 1, 1000),
+        new("ProblemMinHitPeople", "Problems", "People it has to happen to", "Nor are they an alarm while they happened to fewer people than this.", SettingKind.Integer, "2", 1, 1000),
         new("ProblemNewHours", "Problems", "A problem is new for", "A problem that nobody had before, or that is back after it was fixed, is pointed out for this long.", SettingKind.Integer, "24", 1, 720, Unit: "hours"),
         new("ProblemNewPeople", "Problems", "People before it is pointed out", "A new problem is pointed out once this many people had it.", SettingKind.Integer, "1", 1, 1000),
         new("ProblemReportsPerVisit", "Problems", "Reports per visit", "Reports past this many from one visit are not kept.", SettingKind.Integer, "40", 1, 1000),
@@ -169,6 +175,8 @@ public sealed record SettingDef(
                 return (d.ToString("R", Inv), null);
             case SettingKind.Choice:
                 return Choices!.Contains(raw) ? (raw, null) : (null, "Pick one of the choices.");
+            case SettingKind.TimeZone:
+                return OwnerTime.Find(raw) != null ? (raw, null) : (null, "Pick one of the places.");
             case SettingKind.List:
             {
                 var items = SplitList(raw);
@@ -192,7 +200,7 @@ public sealed record SettingDef(
                 foreach (var (track, vals) in map)
                 {
                     if (vals.Count != 1 || !double.TryParse(vals[0], NumberStyles.Float, Inv, out var s) || s < 0 || s > 3600)
-                        return (null, $"Enter seconds from 0 to 3600 for {track}.");
+                        return (null, $"Enter seconds from 0 to 3600 for {Analytics.Names.Track(track)}.");
                     parts.Add($"{track}: {s.ToString("R", Inv)}");
                 }
                 return (string.Join("\n", parts), null);
@@ -269,11 +277,14 @@ public sealed record SettingDef(
             AnalyticsKeepDays = I("AnalyticsKeepDays"),
             AnalyticsEventsPerVisit = I("AnalyticsEventsPerVisit"),
             AnalyticsBatchesPerAddress = I("AnalyticsBatchesPerAddress"),
+            AdminTimeZone = OwnerTime.Find(S("AdminTimeZone")) ?? TimeZoneInfo.Utc,
             ProblemKeepDays = I("ProblemKeepDays"),
             ProblemReportsPerVisit = I("ProblemReportsPerVisit"),
             ProblemCrashFreePercent = D("ProblemCrashFreePercent"),
             ProblemVanishedPercent = D("ProblemVanishedPercent"),
             ProblemMinVisits = I("ProblemMinVisits"),
+            ProblemMinHitVisits = I("ProblemMinHitVisits"),
+            ProblemMinHitPeople = I("ProblemMinHitPeople"),
             ProblemNewHours = I("ProblemNewHours"),
             ProblemNewPeople = I("ProblemNewPeople"),
             FrontPageTotalsFrom = I("FrontPageTotalsFrom"),

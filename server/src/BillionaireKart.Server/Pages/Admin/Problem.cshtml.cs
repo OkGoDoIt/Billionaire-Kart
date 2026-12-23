@@ -17,6 +17,10 @@ public sealed class ProblemModel(ProblemBook book, KartDb db, ILogger<ProblemMod
     public NameBook Names { get; private set; } = new();
     public Dictionary<Guid, Player> Players { get; private set; } = [];
     public bool Tests { get; private set; }
+    /// <summary>What the list this was opened from was looking at.</summary>
+    [BindProperty(SupportsGet = true)] public int Days { get; set; } = 7;
+    [BindProperty(SupportsGet = true)] public bool All { get; set; }
+    public string View => ProblemsModel.View(Days, All, Tests);
 
     public async Task<IActionResult> OnGetAsync(long id, long? report = null, bool tests = false)
     {
@@ -40,7 +44,7 @@ public sealed class ProblemModel(ProblemBook book, KartDb db, ILogger<ProblemMod
         {
             ProblemStatus.Fixed => "Marked as fixed. It comes back by itself when a later version has it.", ProblemStatus.Ignored => "Put aside.", ProblemStatus.Open => "Open again.", _ => throw new ArgumentOutOfRangeException(nameof(status)),
         };
-        return Redirect("/admin/problems" + (tests ? "?tests=true" : ""));
+        return Redirect("/admin/problems?" + ProblemsModel.View(Days, All, tests));
     }
 
     public string Who(ReportRow r) => Names.Of(r.PlayerId is Guid p ? Players.GetValueOrDefault(p) : null, r.Person, r.City, r.Country).Text;

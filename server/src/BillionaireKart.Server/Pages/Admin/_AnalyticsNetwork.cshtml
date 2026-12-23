@@ -3,7 +3,7 @@
 @{
   string range = Model.RangeName; var net = Model.Net;
   var players = Model.NetPeople.Where(p => p.Opened).ToList();
-  int tied = players.Count(p => p.Ties.Any(t => t.Real)), sure = players.Count(p => p.By != null && p.How != Told.Maybe), fresh = Model.CameHow.Sum(c => c.N), told = fresh - Model.CameHow[^1].N;
+  int tied = players.Count(p => p.Ties.Any(t => t.Real)), fresh = Model.CameHow.Sum(c => c.N), told = fresh - Model.CameHow[^1].N;
   var l = Model.Links; double most = Model.Spreaders.Count > 0 ? Model.Spreaders.Max(s => s.Pull) : 1;
   string Gen(int d) => d switch { 0 => "Found it alone", 1 => "Told by someone", 2 => "Told by someone who was told", _ => $"{d} tellings away" };
 }
@@ -11,7 +11,6 @@
 <div class="stats">
   <partial name="_Stat" model='new StatTile("Brought by someone", Fmt.Percent(told, fresh), Note: $"Of {Fmt.People(fresh)} who were new")' />
   <partial name="_Stat" model='new StatTile("Connected to someone", Fmt.Percent(tied, players.Count), Note: $"{Fmt.Count(tied)} of {Fmt.Count(players.Count)} players")' />
-  <partial name="_Stat" model='new StatTile("New players per player", players.Count > 0 ? ((double)sure / players.Count).ToString("0.00") : "—", Note: "Above 1, the game grows by itself")' />
   <partial name="_Stat" model='new StatTile("Time to pass it on", Model.PassingOn is double pass ? Fmt.Duration(pass) : "—", Note: "Between first visits in this period")' />
   <partial name="_Stat" model='new StatTile("Friend groups", Fmt.Count(Model.FriendGroups.Count), Note: "Three people or more")' />
   <partial name="_Stat" model='new StatTile("Longest chain", Model.Generations.Length > 1 ? (Model.Generations.Length - 1).ToString() : "—", Note: "Friends telling friends, in a row")' />

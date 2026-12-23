@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Web;
 using Microsoft.EntityFrameworkCore;
@@ -176,5 +177,72 @@ public sealed class EraseTests(TestApp app)
         Assert.Equal(0, await Db(db => db.AnalyticsVisits.CountAsync(v => v.VisitorId == other)));
         Assert.Equal(0, await Db(db => db.Races.CountAsync(r => races.Select(x => x.Id).Contains(r.Id))));   // nobody who needs them is left
         await app.UseSettings();
+    }
+
+    /// <summary>Someone who wrote in: all of them goes, on every device and under every name, and nobody else. The game's own button, which can only prove one device and one player, takes no more than those.</summary>
+    [Fact]
+    public async Task The_admin_deletes_the_whole_person_and_nobody_else()
+    {
+        await app.UseSettings();
+        await using var one = await app.NewGamer(); await using var two = await app.NewGamer(); await using var friend = await app.NewGamer(); await using var gamer = await app.NewGamer(); await using var passedOn = await app.NewGamer();
+        Guid phone = Guid.NewGuid(), laptop = Guid.NewGuid(), tablet = Guid.NewGuid(), install = Guid.NewGuid(), theirs = Guid.NewGuid(), sibling = Guid.NewGuid(), cousin = Guid.NewGuid(), offline = Guid.NewGuid(), kept = Guid.NewGuid(), left = Guid.NewGuid();
+        var admin = await app.Admin;
+        async Task<string> Page(string path) => WebUtility.HtmlDecode(await admin.GetStringAsync(path));
+        async Task<string> Delete(string path, string id)
+        {
+            var token = Regex.Match(await admin.GetStringAsync(path), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+            var res = await admin.PostAsync(path.Split('?')[0] + "?handler=Delete", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = id, ["__RequestVerificationToken"] = token }));
+            Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
+            return await Page(res.Headers.Location!.ToString());
+        }
+        Task<int> Visits(params Guid[] who) => Db(db => db.AnalyticsVisits.CountAsync(v => who.Contains(v.VisitorId)));
+
+        await Visit(phone, one.Cookie); await Visit(phone, one.Cookie); await Visit(laptop, two.Cookie); await Visit(tablet, null); await Visit(sibling, two.Cookie); await Visit(cousin, passedOn.Cookie); await Visit(laptop, passedOn.Cookie);
+        var beside = await Visit(theirs, friend.Cookie, one.Id, two.Id);
+        string shared = "Gone" + Guid.NewGuid().ToString("N")[..8], staying = "Kept" + Guid.NewGuid().ToString("N")[..8];
+        await Share(shared, one.Cookie); await Share(staying, friend.Cookie);
+        await Db(async db =>
+        {
+            await SamePerson.ApartAsync(db, laptop, sibling); await SamePerson.ApartAsync(db, laptop, cousin);   // one played on a player of the laptop's before them, and one has gone on with another since
+            await SamePerson.CombineAsync(db, [phone, laptop, tablet]);
+            await db.AnalyticsVisits.Where(v => v.VisitorId == sibling).ExecuteUpdateAsync(u => u.SetProperty(v => v.StartedAt, DateTimeOffset.UtcNow.AddDays(-3)));
+            await db.AnalyticsVisits.Where(v => v.VisitorId == cousin).ExecuteUpdateAsync(u => u.SetProperty(v => v.StartedAt, DateTimeOffset.UtcNow.AddMinutes(1)));
+            db.KnownPeople.Add(new KnownPerson { VisitorId = tablet, Name = "Wren Writer", SetAt = DateTimeOffset.UtcNow }); db.KnownPeople.Add(new KnownPerson { VisitorId = theirs, PlayerId = friend.Id, Name = "Fern Friend", SetAt = DateTimeOffset.UtcNow });
+            // a driven browser that carried their player: in no figure, but theirs
+            db.AnalyticsVisits.Add(new AnalyticsVisit { Id = install, VisitorId = install, PersonId = install, PlayerId = one.Id, Automated = true, StartedAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow, Context = "{\"webdriver\":true}" });
+            // and the cousin's own browser was driven once, with that player: that one visit makes it no test of theirs
+            db.AnalyticsVisits.Add(new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = cousin, PersonId = cousin, PlayerId = one.Id, Automated = true, StartedAt = DateTimeOffset.UtcNow.AddDays(-1), LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1), Context = "{\"webdriver\":true}" });
+            var room = Guid.NewGuid(); foreach (var p in new[] { one.Id, two.Id, friend.Id }) db.RoomStays.Add(new RoomStay { Id = Guid.NewGuid(), Room = room, Code = "WWWW", PlayerId = p, JoinedAt = DateTimeOffset.UtcNow, LeftAt = DateTimeOffset.UtcNow });
+            Race Raced(params Guid[] who) { var r = new Race { RoomCode = "WWWW", TrackId = "davos", Cc = 150, StartedAt = DateTimeOffset.UtcNow, EndedAt = DateTimeOffset.UtcNow }; foreach (var (p, i) in who.Select((p, i) => (p, i))) r.Results.Add(new RaceResult { Slot = i, Racer = "sam", PlayerId = p, Rank = i + 1, TimeSeconds = 90 + i }); db.Races.Add(r); return r; }
+            Raced(one.Id, two.Id); Raced(two.Id, friend.Id);
+            return await db.SaveChangesAsync();
+        });
+
+        const string All = "4 devices, 2 online names, and 6 visits";
+        Assert.Contains($"★ Wren Writer ({All})", await Page($"/admin/analytics/person?id={tablet}"));
+        Assert.Contains($"Deleted ★ Wren Writer: {All}.", await Delete($"/admin/players?playerId={two.Id}", two.Id.ToString()));
+        Assert.Equal(0, await Visits(phone, laptop, tablet, install));
+        Guid[] both = [one.Id, two.Id];
+        Assert.Equal((0, 0, 0, 0, 0), await Db(async db => (await db.Players.CountAsync(p => both.Contains(p.Id)), await db.RoomStays.CountAsync(s => both.Contains(s.PlayerId)), await db.RaceResults.CountAsync(r => r.PlayerId != null && both.Contains(r.PlayerId.Value)),
+            await db.Shares.CountAsync(s => s.Id == shared), await db.PersonLinks.CountAsync(l => l.A == phone || l.B == phone || l.A == laptop || l.B == laptop || l.A == tablet || l.B == tablet))));
+        Assert.False(await Db(db => db.KnownPeople.AnyAsync(k => k.VisitorId == tablet)));
+        // the friend, the sibling, and the cousin are all there, and say nothing of who is gone
+        Assert.Equal((1, 1, 1, 1, 1), await Db(async db => (await db.Players.CountAsync(p => p.Id == friend.Id), await db.RoomStays.CountAsync(s => s.PlayerId == friend.Id), await db.RaceResults.CountAsync(r => r.PlayerId == friend.Id), await db.Shares.CountAsync(s => s.Id == staying), await db.KnownPeople.CountAsync(k => k.VisitorId == theirs))));
+        Assert.Equal((1, 1, 2), (await Visits(theirs), await Visits(sibling), await Visits(cousin)));
+        Assert.True(await Db(db => db.Players.AnyAsync(p => p.Id == passedOn.Id)));   // the cousin's now
+        Assert.Null(await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == sibling).Select(v => v.PlayerId).SingleAsync()));
+        var props = await Db(db => db.AnalyticsEvents.Where(e => e.VisitId == beside).Select(e => e.Props).SingleAsync());
+        Assert.All(both, id => Assert.DoesNotContain(id.ToString(), props));
+
+        // Somebody who never went online has no player to find them by
+        await Visit(offline, null);
+        Assert.Contains("Deleted 1 device and 1 visit.", await Delete($"/admin/analytics/person?id={offline}", offline.ToString()));
+        Assert.Equal(0, await Visits(offline));
+
+        // The game's own button: this device and this player, and not the others the admin knows of
+        await Visit(kept, null); await Visit(left, gamer.Cookie); await Db(async db => { await SamePerson.CombineAsync(db, [kept, left]); return true; });
+        Assert.Equal(HttpStatusCode.NoContent, (await Post("/api/player/delete", Body(new { visitor = left }), gamer.Cookie)).StatusCode);
+        Assert.Equal((0, 1), (await Visits(left), await Visits(kept)));
+        Assert.False(await Db(db => db.Players.AnyAsync(p => p.Id == gamer.Id)));
     }
 }

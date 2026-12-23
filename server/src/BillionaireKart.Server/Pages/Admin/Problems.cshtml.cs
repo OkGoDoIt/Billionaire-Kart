@@ -17,9 +17,10 @@ public sealed class ProblemsModel(ProblemBook book) : PageModel
         (Days, All, Tests) = (Ranges.Any(r => r.Days == days) ? days : 7, all, tests);
         Seen = await book.OverviewAsync(new(Days, Tests), All, HttpContext.RequestAborted);
     }
-    public string Link(int? days = null, bool? all = null, bool? tests = null) =>
-        $"/admin/problems?days={days ?? Days}{((all ?? All) ? "&all=true" : "")}{((tests ?? Tests) ? "&tests=true" : "")}";
-    public string Open(ProblemRow p) => $"/admin/problem?id={p.Id}{(Tests ? "&tests=true" : "")}";
+    /// <summary>What the list is looking at, as an address has it. A problem's page keeps it, and leads back to the same list.</summary>
+    public static string View(int days, bool all, bool tests) => $"days={days}{(all ? "&all=true" : "")}{(tests ? "&tests=true" : "")}";
+    public string Link(int? days = null, bool? all = null, bool? tests = null) => "/admin/problems?" + View(days ?? Days, all ?? All, tests ?? Tests);
+    public string Open(long id) => $"/admin/problem?id={id}&{View(Days, All, Tests)}";
 
     /// <summary>A kind in one or two words, for its tag.</summary>
     public static string Word(ProblemKind k) => k switch

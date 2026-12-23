@@ -1,13 +1,16 @@
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Pages.Admin;
 using BillionaireKart.Server.Rooms;
 using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Web;
 
 /// <summary>
-/// Deletes a person's online data, for good: "Delete my online data" in the game's Options, and the admin's Players
-/// page for someone who wrote in without the device. Everything goes in one transaction or nothing does.
+/// Deletes a person's online data, for good: "Delete my online data" in the game's Options, and "Delete data" in the
+/// admin for someone who wrote in without the device. Everything goes in one transaction or nothing does.
+/// The game can only prove one device and one player, so its button takes those (<see cref="EraseAsync"/>). The admin's
+/// takes the whole person, every device and every player of theirs (<see cref="ErasePersonAsync"/>).
 ///
 /// Gone: the player (name, rating, dates), their shared results and pictures, who they were in rooms with, a name the admin gave them, and every visit and event of theirs.
 /// Their player id also comes out of other people's race statistics ("with").
@@ -17,19 +20,17 @@ namespace BillionaireKart.Server.Web;
 /// </summary>
 public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stats, Analytics.Networks networks, ILogger<PlayerEraser> log)
 {
-    /// <param name="player">The player, proven by their cookie or token (or picked by the admin). Null for someone who never played online.</param>
+    /// <param name="player">The player, proven by their cookie or token. Null for someone who never played online.</param>
     /// <param name="visitor">The random id the game keeps on this device for its statistics. Nobody else ever sees it, so holding it is the proof.</param>
     /// <param name="browser">This browser's cookie: what it sent under an earlier visitor id, before its storage was cleared, goes too.</param>
     public async Task EraseAsync(Guid? player, Guid? visitor, Guid? browser = null, CancellationToken ct = default)
     {
         if (player == null && visitor == null && browser == null) return;
         Guid pid = player ?? Guid.Empty, vid = visitor ?? Guid.Empty, bid = browser ?? Guid.Empty;
-        var text = pid.ToString();
+        Guid[] players = player is Guid one ? [one] : [];
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
-            // A race being rated right now holds this row; wait for it, so its results are here to be cleared
-            // (RatingService locks the same way, and finds the player gone if it comes second).
-            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM players WHERE id = {pid} FOR UPDATE", ct);
+            await LockAsync(players, ct);
 
             // before the visits go, as they say which browsers were the player's
             await db.Database.ExecuteSqlAsync($"""
@@ -44,29 +45,82 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stat
                 WHERE visitor_id = {vid} OR player_id = {pid} OR browser_id = {bid}
                    OR (player_id IS NULL AND visitor_id IN (SELECT visitor_id FROM analytics_visits WHERE player_id = {pid}))
                 """, ct);
-            await db.Database.ExecuteSqlAsync($"""
-                UPDATE analytics_events SET props = jsonb_set(props, array['with'], (props->'with') - {text})
-                WHERE name = 'race_start' AND jsonb_typeof(props->'with') = 'array' AND jsonb_exists(props->'with', {text})
-                """, ct);
-
-            await db.Database.ExecuteSqlAsync($"""
-                DELETE FROM races r
-                WHERE EXISTS (SELECT 1 FROM race_results x WHERE x.race_id = r.id AND x.player_id = {pid})
-                  AND NOT EXISTS (SELECT 1 FROM race_results x WHERE x.race_id = r.id AND x.player_id <> {pid})
-                """, ct);
-            await db.Database.ExecuteSqlAsync($"""
-                UPDATE race_results SET player_id = NULL, time_seconds = NULL, mu_before = NULL, sigma_before = NULL,
-                  mu_after = NULL, sigma_after = NULL, valuation_before = NULL, valuation_after = NULL
-                WHERE player_id = {pid}
-                """, ct);
-            await db.RoomStays.Where(s => s.PlayerId == pid).ExecuteDeleteAsync(ct);
-            await db.LinkViews.Where(x => db.Shares.Any(s => s.Id == x.ShareId && s.PlayerId == pid)).ExecuteDeleteAsync(ct);
-            await db.Players.Where(p => p.Id == pid).ExecuteDeleteAsync(ct);   // and their shares, which hang off it
+            await ErasePlayersAsync(players, ct);
             await tx.CommitAsync(ct);
         }
+        await ForgetAsync(players);
+    }
+
+    /// <summary>What a whole deletion takes, for asking first and for telling afterwards.</summary>
+    public sealed record Everything(int Devices, int Names, int Visits)
+    {
+        /// <summary>"3 devices, 2 online names, and 41 visits".</summary>
+        public override string ToString() => Who.List(new[] { (Devices, "device"), (Names, "online name"), (Visits, "visit") }.Where(x => x.Item1 > 0).Select(x => $"{Fmt.Count(x.Item1)} {x.Item2}{(x.Item1 == 1 ? "" : "s")}"));
+    }
+
+    public async Task<Everything> CountAsync(Whole whole) => new(await whole.Visits(db).Select(v => v.VisitorId).Distinct().CountAsync(), whole.Own.Length, await whole.Visits(db).CountAsync());
+
+    /// <summary>The whole person behind a visitor or a player: every device's visits, every online player, and what the admin wrote down about them.
+    /// A player that somebody else has used since is that person's, and stays. Null when there is nobody.</summary>
+    public async Task<Everything?> ErasePersonAsync(Guid? visitor, Guid? player)
+    {
+        await SamePerson.RefreshAsync(db);
+        if (await Whole.OfAsync(db, visitor, player) is not { } whole) return null;
+        var players = whole.Own;
+        Everything gone;
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            await LockAsync(players);
+            gone = await CountAsync(whole);
+            var devices = await whole.Visits(db).Select(v => v.VisitorId).Distinct().ToArrayAsync();
+            await db.PersonLinks.Where(l => devices.Contains(l.A) || devices.Contains(l.B)).ExecuteDeleteAsync();
+            // a name given to a browser that is long gone hangs on the player alone
+            await db.Database.ExecuteSqlAsync($"""
+                DELETE FROM known_people k WHERE k.visitor_id = ANY({devices})
+                   OR k.player_id = ANY({players}) AND NOT EXISTS (SELECT 1 FROM analytics_visits v WHERE v.visitor_id = k.visitor_id)
+                """);
+            await db.KnownPeople.Where(k => k.PlayerId != null && players.Contains(k.PlayerId.Value)).ExecuteUpdateAsync(u => u.SetProperty(k => k.PlayerId, (Guid?)null));
+            await whole.Visits(db).ExecuteDeleteAsync();
+            await db.AnalyticsVisits.Where(v => v.PlayerId != null && players.Contains(v.PlayerId.Value)).ExecuteUpdateAsync(u => u.SetProperty(v => v.PlayerId, (Guid?)null));
+            await ErasePlayersAsync(players);
+            await tx.CommitAsync();
+        }
+        await ForgetAsync(players);
+        return gone;
+    }
+
+    /// <summary>A race being rated right now holds these rows; wait for it, so its results are here to be cleared
+    /// (RatingService locks the same way, and finds the player gone if it comes second).</summary>
+    Task LockAsync(Guid[] players, CancellationToken ct = default) => db.Database.ExecuteSqlAsync($"SELECT 1 FROM players WHERE id = ANY({players}) ORDER BY id FOR UPDATE", ct);
+
+    /// <summary>The players, and everything of theirs that is not a visit. Inside the caller's transaction.</summary>
+    async Task ErasePlayersAsync(Guid[] players, CancellationToken ct = default)
+    {
+        var texts = players.Select(p => p.ToString()).ToArray();
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE analytics_events SET props = jsonb_set(props, array['with'], (props->'with') - {texts})
+            WHERE name = 'race_start' AND jsonb_typeof(props->'with') = 'array' AND jsonb_exists_any(props->'with', {texts})
+            """, ct);
+        await db.Database.ExecuteSqlAsync($"""
+            DELETE FROM races r
+            WHERE EXISTS (SELECT 1 FROM race_results x WHERE x.race_id = r.id AND x.player_id = ANY({players}))
+              AND NOT EXISTS (SELECT 1 FROM race_results x WHERE x.race_id = r.id AND x.player_id <> ALL({players}))
+            """, ct);
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE race_results SET player_id = NULL, time_seconds = NULL, mu_before = NULL, sigma_before = NULL,
+              mu_after = NULL, sigma_after = NULL, valuation_before = NULL, valuation_after = NULL
+            WHERE player_id = ANY({players})
+            """, ct);
+        await db.RoomStays.Where(s => players.Contains(s.PlayerId)).ExecuteDeleteAsync(ct);
+        await db.LinkViews.Where(x => db.Shares.Any(s => s.Id == x.ShareId && players.Contains(s.PlayerId))).ExecuteDeleteAsync(ct);
+        await db.Players.Where(p => players.Contains(p.Id)).ExecuteDeleteAsync(ct);   // and their shares, which hang off them
+    }
+
+    async Task ForgetAsync(Guid[] players)
+    {
         stats.Forget();
         networks.Forget();
-        if (player != null) await rooms.ForgetAsync(pid);
+        foreach (var p in players) await rooms.ForgetAsync(p);
         log.LogInformation("Deleted someone's online data at their request");   // not whose: the log outlives the data
     }
 }

@@ -3,6 +3,7 @@
    the browser code the game used before. Inside an app the same calls go through the bridge (./bridge.js) when the
    app offers the capability. Imports nothing from the game or its screens. */
 import { shell, has, request, notify, on as onEvent, audioState, linkWaiting } from './bridge.js';
+import { padAsMac } from './browser.js';
 import { formFactor, racingCursor } from './device.js';
 import { onRemoteSave } from './store.js';
 import edition from '../core/edition.js';
@@ -20,7 +21,7 @@ const EVENTS = {
 function browserPlatform() {
   if (!g) return 'desktop';
   const ua = g.navigator?.userAgent || '';
-  if (/iPhone|iPad|iPod/.test(ua) || (g.navigator?.platform === 'MacIntel' && g.navigator?.maxTouchPoints > 1)) return 'ios';
+  if (/iPhone|iPad|iPod/.test(ua) || (g.navigator && padAsMac(g.navigator))) return 'ios';
   return /Android/.test(ua) ? 'android' : 'desktop';
 }
 

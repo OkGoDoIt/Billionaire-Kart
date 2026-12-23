@@ -38,5 +38,6 @@
   "Then open Billionaire Kart from your Home Screen. It goes straight to room {room}.": "次にホーム画面からBillionaire Kartを開くと、ルーム{room}に直接入れます。",
   "This in-app browser can’t install games. Open the page in your browser first.": "このアプリ内ブラウザではゲームをインストールできません。まずブラウザでこのページを開いてください。",
   "You have Billionaire Kart on your Home Screen. Open it there to play full screen.": "Billionaire Kartはホーム画面に追加済みです。そこから開くと全画面で遊べます。",
-  "the browser": "ブラウザ"
+  "the browser": "ブラウザ",
+  "Billionaire Kart plays full screen, with no browser bars in the way.": "Billionaire Kartを、ブラウザのバーなしの全画面で遊べます。"
 }

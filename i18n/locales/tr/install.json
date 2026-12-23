@@ -38,5 +38,6 @@
   "Then open Billionaire Kart from your Home Screen. It goes straight to room {room}.": "Sonra Billionaire Kart’ı Ana Ekran’dan aç. Doğrudan {room} kodlu odaya girersin.",
   "This in-app browser can’t install games. Open the page in your browser first.": "Bu uygulama içi tarayıcı oyun yükleyemiyor. Önce sayfayı kendi tarayıcında aç.",
   "You have Billionaire Kart on your Home Screen. Open it there to play full screen.": "Billionaire Kart Ana Ekran’da. Tam ekran oynamak için oradan aç.",
-  "the browser": "tarayıcı"
+  "the browser": "tarayıcı",
+  "Billionaire Kart plays full screen, with no browser bars in the way.": "Billionaire Kart’ı tarayıcı çubukları olmadan tam ekran oynarsın."
 }

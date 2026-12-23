@@ -235,7 +235,7 @@
   font:700 .91em/1 var(--body); color:var(--gold); background:var(--ink);
 }
 .finish .panel.results .guide-actions .challenge-target .menu-icon { display:block; margin:0 }
-.finish .panel.results .guide-actions .finish-install .btn-label { white-space:normal; text-wrap:balance }
+.finish .panel.results .guide-actions .finish-install.two-lines .btn-label { white-space:normal; text-wrap:balance; font-size:var(--two); line-height:1.02 }
 .finish .panel.results .guide-actions .btn { min-height:min(44px,calc(var(--fh) * .113)) }
 @media (orientation:portrait) {
   .finish .panel.results .guide-actions .btn.timed-challenge { font-size:max(15px,calc(var(--u) * 2.5)) }

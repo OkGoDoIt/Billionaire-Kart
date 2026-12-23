@@ -49,11 +49,30 @@ function showTip(x, y, build) {
 }
 const hideTip = () => { if (tip) tip.hidden = true; };
 
+/** Draws a chart again when there is another width to draw it for. Opening the table under it changes only its height. */
+function onWidth(host) {
+  let was = host.clientWidth;
+  const watch = new ResizeObserver(() => { if (host.clientWidth !== was) { was = host.clientWidth; requestAnimationFrame(() => host.isConnected && host.draw()); } });
+  watch.observe(host);
+  return watch;
+}
+/** Puts a chart in its place. The table under it stays what it is for as long as the figures do: open, scrolled, and with the
+    keyboard on it. A page that gets a scroll bar when the table opens is narrower, too. */
+function place(host, data, picture, table) {
+  if (host._tableOf === data && host._table.parentNode === host) {
+    while (host.firstChild !== host._table) host.firstChild.remove();
+    host._table.before(...picture);
+    return;
+  }
+  host._tableOf = data; host._table = table();
+  host.replaceChildren(...picture, host._table);
+}
+
 class Trend extends HTMLElement {
   connectedCallback() {
     if (!this._data) { const json = this.querySelector('script[type="application/json"]'); if (json) { try { this._data = JSON.parse(json.textContent); } catch { /* drawn empty */ } } }
-    this._ro = new ResizeObserver(() => this.draw()); this._ro.observe(this);
     this.draw();
+    this._ro = onWidth(this);
   }
   disconnectedCallback() { this._ro?.disconnect(); hideTip(); }
   /** { labels: [...], series: [{ name, values, muted? }], format: 'count' | 'percent' | 'duration' | 'place' } */
@@ -127,10 +146,10 @@ class Trend extends HTMLElement {
 
     const legend = lines.length > 1 || d.series.some(s => s.muted) ? el('div', { class: 'bk-legend' }, d.series.map(s =>
       el('span', {}, el('i', { class: s.muted ? 'dash' : '', style: `background:${color(s, lines.indexOf(s))}` }), s.name))) : null;
-    const table = el('details', { class: 'bk-table' }, el('summary', {}, 'Show as a table'),
+    const table = () => el('details', { class: 'bk-table' }, el('summary', {}, 'Show as a table'),
       el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), d.series.map(s => el('th', { class: 'num' }, s.name)))),
         el('tbody', {}, d.labels.map((label, i) => el('tr', {}, el('td', {}, label), d.series.map(s => el('td', { class: 'num' }, f(s.values[i])))))))));
-    this.replaceChildren(...[legend, svg, table].filter(Boolean));
+    place(this, d, [legend, svg].filter(Boolean), table);
   }
 }
 
@@ -152,8 +171,8 @@ class Spark extends HTMLElement {
 class Stack extends HTMLElement {
   connectedCallback() {
     if (!this._data) { const json = this.querySelector('script[type="application/json"]'); if (json) { try { this._data = JSON.parse(json.textContent); } catch { /* drawn empty */ } } }
-    this._ro = new ResizeObserver(() => this.draw()); this._ro.observe(this);
     this.draw();
+    this._ro = onWidth(this);
   }
   disconnectedCallback() { this._ro?.disconnect(); hideTip(); }
   /** { labels: [...], series: [{ name, values }] }: counts, stacked in the order given, bottom first */
@@ -195,10 +214,10 @@ class Stack extends HTMLElement {
     });
     svg.append(...cols.filter(c => c.tagName === 'g'), ...cols.filter(c => c.tagName === 'rect'));
     const legend = el('div', { class: 'bk-legend' }, d.series.map((s, k) => el('span', {}, el('i', { class: 'box', style: `background:${SERIES[k % SERIES.length]}` }), s.name)));
-    const table = el('details', { class: 'bk-table' }, el('summary', {}, 'Show as a table'),
+    const table = () => el('details', { class: 'bk-table' }, el('summary', {}, 'Show as a table'),
       el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), d.series.map(s => el('th', { class: 'num' }, s.name)), el('th', { class: 'num' }, 'In all'))),
         el('tbody', {}, d.labels.map((label, i) => el('tr', {}, el('td', {}, label), d.series.map(s => el('td', { class: 'num' }, fmt.count(s.values[i] || 0))), el('td', { class: 'num' }, fmt.count(totals[i]))))))));
-    this.replaceChildren(legend, svg, table);
+    place(this, d, [legend, svg], table);
   }
 }
 

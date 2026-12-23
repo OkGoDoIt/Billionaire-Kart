@@ -6,6 +6,7 @@
 import { SAMPLES, MUSIC, VOICE } from '../content/audio-manifest.js';
 import { clamp, makeRng, hashString } from '../core/util.js';
 import P from '../platform/platform.js';
+import { padAsMac } from '../platform/browser.js';
 import { missingFile } from '../core/tally.js';
 import { RecordedVoice } from './recordings.js';
 import { Announcer, scriptFor } from './announcer.js';
@@ -166,7 +167,7 @@ export class AudioEngine {
       if (navigator.audioSession) { if (navigator.audioSession.type !== type) navigator.audioSession.type = type; return; }
       // On older WebKit the silent loop itself takes over playback, even with the music gain at zero.
       if (this.others) { this.silent?.pause(); return; }
-      this.legacyApple ??= /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      this.legacyApple ??= /iPhone|iPad|iPod/.test(navigator.userAgent) || padAsMac();
       if (!this.legacyApple || (this.silent && !this.silent.paused)) return;
       const a = this.silent || (this.silent = Object.assign(document.createElement('audio'), { loop: true, preload: 'auto', src: SILENT_WAV }));
       a.setAttribute('playsinline', ''); a.setAttribute('x-webkit-airplay', 'deny');

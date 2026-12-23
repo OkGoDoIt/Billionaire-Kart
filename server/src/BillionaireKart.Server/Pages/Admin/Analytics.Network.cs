@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Settings;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -146,5 +147,5 @@ public sealed class AnalyticsPairModel(KartDb db, Networks networks) : PageModel
 
     /// <summary>How one person on the path is tied to the next, in a word or two.</summary>
     public static string Step(Tie t) => t.Together ? $"{t.Word}, {(t.Days == 1 ? "1 day together" : t.Days + " days together")}" : t.Brought ? "One brought the other" : t.Links > 0 ? "Opened a link" : "Took on a result";
-    public static string Date(DateTimeOffset t) => t.UtcDateTime.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+    public static string Date(DateTimeOffset t) => OwnerTime.Of(t).ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
 }

@@ -48,9 +48,11 @@ public sealed class VersionRow
     public DateTimeOffset? Live { get; set; }
     public int Visits { get; set; }
     public int CrashedVisits { get; set; }
+    public int CrashedPeople { get; set; }
     public int Races { get; set; }
     public int CrashedRaces { get; set; }
     public int Vanished { get; set; }
+    public int VanishedPeople { get; set; }
     public double? CrashFreeVisits => Visits == 0 ? null : Math.Max(0, 1 - (double)CrashedVisits / Visits);
     public double? CrashFreeRaces => Races == 0 ? null : Math.Max(0, 1 - (double)CrashedRaces / Races);
 }
@@ -85,7 +87,16 @@ public sealed class ReportRow
     public string? ReconnectedAfter { get; set; }
 }
 
-public sealed record ProblemOverview(ProblemState State, string[] Why, VersionRow Now, VersionRow Before, List<VersionRow> Versions, List<ProblemRow> Problems, string? Live);
+/// <summary>Something the host's watch would say, and the problem it is about where it is about one.</summary>
+public sealed record Alarm(string Text, long? Problem = null)
+{
+    /// <summary>With the problem's number, for where there is nothing to click.</summary>
+    public override string ToString() => Problem is long id ? $"{Text}, problem {id}" : Text;
+}
+
+/// <param name="Alarms">What is wrong right now, whatever span is looked at. Why says the same as text, for the command.</param>
+/// <param name="Judged">The last so many days that the two rates were taken from: 1, or 7 while a day has too few visits.</param>
+public sealed record ProblemOverview(ProblemState State, string[] Why, [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<Alarm> Alarms, int Judged, VersionRow Now, VersionRow Before, List<VersionRow> Versions, List<ProblemRow> Problems, string? Live);
 public sealed record ProblemDetail(ProblemRow Problem, List<ReportRow> Reports);
 
 /// <summary>Everything that is asked of the problems, for the admin's pages, the command, and the host's watch: the same
@@ -94,10 +105,14 @@ public sealed class ProblemBook(KartDb db, SettingsService settings, ReleaseWatc
 {
     public async Task<ProblemOverview> OverviewAsync(ProblemSpan span, bool all = false, CancellationToken ct = default)
     {
+        await Analytics.SamePerson.CatchUpAsync(db);   // an alarm asks how many people it was
         var now = await RatesAsync(span, 0, ct);
         var rows = await RowsAsync(span, all, null, ct);
-        var (state, why) = await StateAsync(span.Tests, ct);
-        return new(state, why, now, await RatesAsync(span, 1, ct), await VersionsAsync(span, ct), rows, releases.Current);
+        var (state, alarms, judged) = await StateAsync(span.Tests, ct);
+        // nothing to compare with while the span before began before anything was recorded
+        var first = await db.AnalyticsVisits.Where(v => v.Automated == span.Tests).MinAsync(v => (DateTimeOffset?)v.StartedAt, ct);
+        var before = first <= DateTimeOffset.UtcNow.AddDays(-2 * span.Days) ? await RatesAsync(span, 1, ct) : new();
+        return new(state, [.. alarms.Select(a => a.ToString())], alarms, judged, now, before, await VersionsAsync(span, ct), rows, releases.Current);
     }
 
     public async Task<ProblemDetail?> OneAsync(long id, ProblemSpan span, int most = 50, CancellationToken ct = default)
@@ -156,25 +171,25 @@ public sealed class ProblemBook(KartDb db, SettingsService settings, ReleaseWatc
         _ => throw new ArgumentOutOfRangeException(nameof(k)),
     };
 
-    sealed class Counted { public string? Build { get; set; } public DateTimeOffset? Live { get; set; } public int Visits { get; set; } public int Crashed { get; set; } public int Races { get; set; } public int CrashedRaces { get; set; } public int Vanished { get; set; } }
+    sealed class Counted { public string? Build { get; set; } public DateTimeOffset? Live { get; set; } public int Visits { get; set; } public int Crashed { get; set; } public int CrashedPeople { get; set; } public int Races { get; set; } public int CrashedRaces { get; set; } public int Vanished { get; set; } public int VanishedPeople { get; set; } }
 
     /// <summary>Visits and races, and how many of them a crash ended. A race that died while it was being built never said it
     /// began, so it is added to the races here.</summary>
     Task<List<Counted>> CountAsync(DateTimeOffset since, DateTimeOffset until, bool tests, bool byBuild, CancellationToken ct) => db.Database.SqlQuery<Counted>($"""
         WITH v AS (
-          SELECT v.id, CASE WHEN {byBuild} THEN v.build END AS build,
+          SELECT v.id, v.person_id, CASE WHEN {byBuild} THEN v.build END AS build,
             EXISTS (SELECT 1 FROM problem_reports r JOIN problems p ON p.id = r.problem_id WHERE r.visit_id = v.id AND p.kind = 'Crash' AND r.sure IN ('certain', 'likely')) AS crashed,
             EXISTS (SELECT 1 FROM problem_reports r JOIN problems p ON p.id = r.problem_id WHERE r.visit_id = v.id AND p.kind = 'Vanished') AS vanished,
             (SELECT count(*) FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_start')::int AS started,
             (SELECT count(*) FROM problem_reports r JOIN problems p ON p.id = r.problem_id WHERE r.visit_id = v.id AND p.kind = 'Crash' AND r.sure IN ('certain', 'likely') AND r.in_race)::int AS race_crashes,
             (SELECT count(*) FROM problem_reports r JOIN problems p ON p.id = r.problem_id WHERE r.visit_id = v.id AND p.kind = 'Crash' AND r.sure IN ('certain', 'likely') AND r.props->>'doing' = 'building')::int AS unborn
           FROM analytics_visits v WHERE v.opened AND v.automated = {tests} AND v.started_at >= {since} AND v.started_at < {until})
-        SELECT v.build AS "Build", (SELECT s.seen_at FROM site_releases s WHERE s.sha = v.build) AS "Live", count(*)::int AS "Visits", count(*) FILTER (WHERE v.crashed)::int AS "Crashed",
-          coalesce(sum(v.started + v.unborn), 0)::int AS "Races", coalesce(sum(v.race_crashes), 0)::int AS "CrashedRaces", count(*) FILTER (WHERE v.vanished)::int AS "Vanished"
+        SELECT v.build AS "Build", (SELECT s.seen_at FROM site_releases s WHERE s.sha = v.build) AS "Live", count(*)::int AS "Visits", count(*) FILTER (WHERE v.crashed)::int AS "Crashed", count(DISTINCT v.person_id) FILTER (WHERE v.crashed)::int AS "CrashedPeople",
+          coalesce(sum(v.started + v.unborn), 0)::int AS "Races", coalesce(sum(v.race_crashes), 0)::int AS "CrashedRaces", count(*) FILTER (WHERE v.vanished)::int AS "Vanished", count(DISTINCT v.person_id) FILTER (WHERE v.vanished)::int AS "VanishedPeople"
         FROM v GROUP BY v.build
         """).ToListAsync(ct);
 
-    static VersionRow Row(Counted c) => new() { Build = c.Build ?? "", Live = c.Live, Visits = c.Visits, CrashedVisits = c.Crashed, Races = c.Races, CrashedRaces = c.CrashedRaces, Vanished = c.Vanished };
+    static VersionRow Row(Counted c) => new() { Build = c.Build ?? "", Live = c.Live, Visits = c.Visits, CrashedVisits = c.Crashed, CrashedPeople = c.CrashedPeople, Races = c.Races, CrashedRaces = c.CrashedRaces, Vanished = c.Vanished, VanishedPeople = c.VanishedPeople };
 
     /// <param name="ago">0 for the span itself, 1 for the one before it.</param>
     async Task<VersionRow> RatesAsync(ProblemSpan span, int ago, CancellationToken ct)
@@ -186,30 +201,38 @@ public sealed class ProblemBook(KartDb db, SettingsService settings, ReleaseWatc
     async Task<List<VersionRow>> VersionsAsync(ProblemSpan span, CancellationToken ct) =>
         [.. (await CountAsync(DateTimeOffset.UtcNow.AddDays(-span.Days), DateTimeOffset.UtcNow, span.Tests, true, ct)).Select(Row).OrderByDescending(v => v.Live ?? DateTimeOffset.MinValue).ThenByDescending(v => v.Visits).Take(12)];
 
-    /// <summary>Is anything wrong right now: by the last 24 hours, and the limits in the settings.</summary>
-    public async Task<(ProblemState State, string[] Why)> StateAsync(bool tests = false, CancellationToken ct = default)
+    /// <summary>Is anything wrong right now, by the limits in the settings: crashes and vanished visits by the last 24 hours, or by the
+    /// last 7 days while a day has too few visits to judge. A rate alone is no alarm, since one crash in 20 visits is over any
+    /// limit: it takes several visits, by more than one person.</summary>
+    public async Task<(ProblemState State, IReadOnlyList<Alarm> Why, int Judged)> StateAsync(bool tests = false, CancellationToken ct = default)
     {
         var s = settings.Current;
         var now = DateTimeOffset.UtcNow;
         var state = ProblemState.Ok;
-        var why = new List<string>();
-        void Say(ProblemState to, string text) { if (to < state) state = to; why.Add(text); }
-        var day = (await CountAsync(now.AddDays(-1), now, tests, false, ct)).Select(Row).FirstOrDefault() ?? new();
+        var why = new List<Alarm>();
+        void Say(ProblemState to, Alarm alarm) { if (to < state) state = to; why.Add(alarm); }
+        async Task<VersionRow> Last(int days) => (await CountAsync(now.AddDays(-days), now, tests, false, ct)).Select(Row).FirstOrDefault() ?? new();
+        int judged = 1;
+        var seen = await Last(judged);
+        if (seen.Visits < s.ProblemMinVisits) seen = await Last(judged = 7);
         string P(double share) => (100 * share).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
-        if (day.Visits >= s.ProblemMinVisits)
-        {
-            if (day.CrashFreeVisits * 100 < s.ProblemCrashFreePercent) Say(ProblemState.Crashing, $"{P(day.CrashFreeVisits!.Value)} of visits in the last 24 hours were free of crashes. The limit is {P(s.ProblemCrashFreePercent / 100)}.");
-            if (100.0 * day.Vanished / day.Visits > s.ProblemVanishedPercent) Say(ProblemState.Vanishing, $"{P((double)day.Vanished / day.Visits)} of visits in the last 24 hours ended without a word. The limit is {P(s.ProblemVanishedPercent / 100)}.");
-        }
+        string window = judged == 1 ? "24 hours" : $"{judged} days";
+        bool Enough(int visits, int people) => seen.Visits >= s.ProblemMinVisits && visits >= s.ProblemMinHitVisits && people >= s.ProblemMinHitPeople;
+        if (Enough(seen.CrashedVisits, seen.CrashedPeople) && seen.CrashFreeVisits * 100 < s.ProblemCrashFreePercent)
+            Say(ProblemState.Crashing, new($"{seen.CrashedVisits} of {seen.Visits} visits in the last {window} crashed, for {People(seen.CrashedPeople)}. {P(seen.CrashFreeVisits!.Value)} were free of crashes, and the limit is {P(s.ProblemCrashFreePercent / 100)}."));
+        if (Enough(seen.Vanished, seen.VanishedPeople) && 100.0 * seen.Vanished / seen.Visits > s.ProblemVanishedPercent)
+            Say(ProblemState.Vanishing, new($"{seen.Vanished} of {seen.Visits} visits in the last {window} ended without a word, for {People(seen.VanishedPeople)}. That is {P((double)seen.Vanished / seen.Visits)}, and the limit is {P(s.ProblemVanishedPercent / 100)}."));
         foreach (var p in await RowsAsync(new(30, tests), false, null, ct))
         {
-            if (Kind(p) == ProblemKind.Vanished || p.People < s.ProblemNewPeople) continue;
+            // a crash that is counted in the alarm above needs no second one
+            if (Kind(p) == ProblemKind.Vanished || Kind(p) == ProblemKind.Crash && state == ProblemState.Crashing || p.People < s.ProblemNewPeople) continue;
             var since = p.ReopenedAt ?? p.Arrived;
             if ((now - since).TotalHours > s.ProblemNewHours) continue;
-            Say(ProblemState.New, (p.ReopenedAt != null ? "Back after it was fixed: " : "New: ") + $"{p.Title} ({p.Place}), {p.People} {(p.People == 1 ? "person" : "people")}, problem {p.Id}");
+            Say(ProblemState.New, new((p.ReopenedAt != null ? "Back after it was fixed: " : "New: ") + p.Title + (p.Place is { Length: > 0 } place ? $" ({place})" : "") + $", {People(p.People)}", p.Id));
         }
-        return (state, [.. why]);
+        return (state, why, judged);
     }
+    static string People(int n) => n == 1 ? "1 person" : $"{n} people";
 
     public async Task MarkAsync(long id, ProblemStatus status, string? fixedIn, CancellationToken ct = default)
     {

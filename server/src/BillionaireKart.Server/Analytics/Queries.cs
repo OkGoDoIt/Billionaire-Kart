@@ -1,6 +1,8 @@
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Settings;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace BillionaireKart.Server.Analytics;
 
@@ -49,7 +51,7 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
          ORDER BY prior.started_at, prior.id LIMIT 1)
         """;
 
-    static string Week(string alias) => $"to_char(date_trunc('week', {alias}.started_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD')";
+    static string Week(string alias) => $"to_char(date_trunc('week', {alias}.started_at AT TIME ZONE @zone), 'YYYY-MM-DD')";
 
     static string Route(string v) => v switch
     {
@@ -84,7 +86,7 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
             """, v => v == "yes" ? "Used TestFlight" : "No recorded TestFlight visit"),
         new("device", "Device", false, "v.device", v => v switch { "phone" => "Phone", "tablet" => "Tablet", "desktop" => "Computer", "tv" => "TV", "handheld" => "Handheld", _ => v }),
         new("system", "System", false, "v.platform", v => v switch { "ios" => "iPhone or iPad", "android" => "Android", "desktop" => "Computer", _ => v }),
-        new("model", "Model", false, "v.model"),
+        new("model", "Model", false, "v.model", v => v.StartsWith("Apple Mac", StringComparison.Ordinal) ? $"Mac ({v[6..]})" : v),   // the app says which one: Mac16,8
         new("os", "System version", false, "v.system"),
         new("connection", "Connection", false, "v.connection", v => v switch { "wifi" => "Wi-Fi", "cellular" => "Mobile data", "wired" => "Wired", "cellular?" => "Probably mobile data", _ => v }, Empty: "The browser does not say"),
         new("provider", "Internet provider", false, "v.provider", Empty: "Not known"),
@@ -106,7 +108,7 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         }),
         new("entrytrack", "Starting track", false, "v.context->'entry'->>'track'", Names.Track, Picture: "tracks"),
         new("entryracer", "Racer card", false, "v.context->'entry'->>'racer'", Names.Racer, Picture: "portraits"),
-        new("from", "Sent by", false, "v.source", Empty: "Nothing said who"),
+        new("from", "Sent by", false, Sources.Sql, Empty: "Nothing said who"),
         new("country", "Country", false, "v.country", v => $"{Countries.Flag(v)} {Countries.Name(v)}", Empty: "Unknown"),
         new("region", "State or region", false, "CASE WHEN v.region IS NOT NULL THEN concat_ws('|', v.region, v.country) END", Countries.Place, Empty: "Not known"),
         new("city", "City", false, "CASE WHEN v.city IS NOT NULL THEN concat_ws('|', v.city, v.region, v.country) END", Countries.Place, Empty: "Not known"),
@@ -140,6 +142,23 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
     };
 }
 
+/// <summary>One name for each place that sends people. A link that somebody tags says "reddit" or "hackernews" where the database's
+/// analytics_referrer says Reddit and Hacker News for a visit without a tag: they are the same place.</summary>
+public static class Sources
+{
+    static readonly Dictionary<string, string> Known = new[]
+    {
+        "Baidu", "Bing", "Bluesky", "Brave Search", "ChatGPT", "Claude", "Copilot", "CrazyGames", "Discord", "DuckDuckGo", "Ecosia", "Email", "Facebook", "Gemini", "Google", "Hacker News", "Instagram", "itch.io",
+        "Kagi", "Kongregate", "LINE", "LinkedIn", "Lobsters", "Mastodon", "Messenger", "Microsoft Teams", "Naver", "Newgrounds", "Perplexity", "Pinterest", "Poki", "Product Hunt", "Qwant", "Reddit", "Slack",
+        "Snapchat", "Startpage", "Telegram", "Threads", "TikTok", "Tumblr", "Twitch", "VK", "WeChat", "WhatsApp", "X", "Yahoo", "Yandex", "YouTube",
+    }.ToDictionary(Plain).Append(KeyValuePair.Create("twitter", "X")).ToDictionary();
+    static string Plain(string name) => string.Concat(name.ToLowerInvariant().Where(c => c is not (' ' or '.' or '-' or '_')));
+
+    public static string Name(string source) => Known.GetValueOrDefault(Plain(source), source);
+    /// <summary>The same in SQL, for the visit v.</summary>
+    public static readonly string Sql = $"CASE regexp_replace(lower(v.source), '[ ._-]', '', 'g') {string.Join(' ', Known.Select(k => $"WHEN '{k.Key}' THEN '{k.Value}'"))} ELSE v.source END";
+}
+
 /// <summary>The figures for one group of visits and races: the whole slice, or one value of a dimension.</summary>
 public sealed class Figures
 {
@@ -156,6 +175,10 @@ public sealed class Figures
     public int Finished { get; set; }
     public int Quit { get; set; }
     public int Restarted { get; set; }
+    /// <summary>Races that could be won (not time trials), whether or not they were finished. One still going on is not among them.</summary>
+    public int Winnable { get; set; }
+    /// <summary>Of those, the ones given up: quit or started over.</summary>
+    public int GivenUp { get; set; }
     /// <summary>Finished races with a place (not time trials).</summary>
     public int Placed { get; set; }
     public int Wins { get; set; }
@@ -166,7 +189,8 @@ public sealed class Figures
 
     public double? FinishRate => Races > 0 ? (double)Finished / Races : null;
     public double? QuitRate => Races > 0 ? (double)Quit / Races : null;
-    public double? WinRate => Placed > 0 ? (double)Wins / Placed : null;
+    /// <summary>Out of every start. Out of the finishes alone, the harder a race is, the more people quit it and the easier it looks.</summary>
+    public double? WinRate => Winnable > 0 ? (double)Wins / Winnable : null;
 }
 
 public sealed class Bucket
@@ -187,6 +211,8 @@ public sealed class ErrorRow
 {
     public string Message { get; set; } = ""; public string Where { get; set; } = "";
     public int Times { get; set; } public int Visits { get; set; } public int People { get; set; }
+    /// <summary>All the errors there were, also those of rows past the end of the list.</summary>
+    public int All { get; set; }
     public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; }
     public string Builds { get; set; } = ""; public string Browsers { get; set; } = "";
 }
@@ -234,6 +260,25 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     string ArrivalWhere => $"v.started_at >= @from AND v.started_at < @to AND {ArrivalMatch}";
     string EventWhere => $"{EventTime} AND {VisitMatch}";
 
+    /// <summary>Under a filter on races, an event of a visit that raced several times counts only where it belongs to a race that
+    /// matches. What reports something wrong says which track it was on, or none in the menus. Anything else belongs to
+    /// the race that was going on. Without this, a fault on one track showed on every other one the visit raced.</summary>
+    string InRace
+    {
+        get
+        {
+            var chosen = Chosen(true).ToList();
+            if (chosen.Count == 0) return "";
+            string going = $"""
+                EXISTS (SELECT 1 FROM analytics_races r WHERE r.visit_id = e.visit_id AND r.seq < e.seq{RaceFilters}
+                  AND NOT EXISTS (SELECT 1 FROM analytics_events n WHERE n.visit_id = e.visit_id AND n.name IN ('race_start', 'race_end') AND n.seq > r.seq AND n.seq < e.seq))
+                """;
+            if (chosen is not [{ Dim.Key: "track" }]) return $" AND {going}";
+            const string told = "coalesce(e.props->>'track', (SELECT coalesce(p.track, '') FROM problem_reports p WHERE p.visit_id = e.visit_id AND p.seq = e.seq LIMIT 1))";
+            return $" AND CASE WHEN {told} IS NULL THEN {going} ELSE {told} = {chosen[0].Param} END";
+        }
+    }
+
     /// <summary>Which visits (alias v) are in the slice.</summary>
     string VisitWhere => $"v.started_at >= @from AND v.started_at < @to AND {VisitMatch}";
 
@@ -254,10 +299,14 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
 
     // A start belongs to this period even when its finish is in the next. The
     // analytics_races view knows the eventual result, which must not leak back.
+    // The latest race of a visit that was heard of in the last minutes is still being driven.
     const string RaceFrom = """
         (SELECT visit_id, seq, at, track, mode, online, cc, level, players, racer, controls, laps,
                 race_no, career, humans, field, room,
-                CASE WHEN ended_at >= @to THEN 'pending' ELSE outcome END AS outcome,
+                CASE WHEN ended_at >= @to THEN 'pending'
+                     WHEN outcome = 'closed' AND (SELECT h.last_seen_at FROM analytics_visits h WHERE h.id = a.visit_id) > @to - interval '5 minutes'
+                       AND NOT EXISTS (SELECT 1 FROM analytics_events n WHERE n.visit_id = a.visit_id AND n.name = 'race_start' AND n.seq > a.seq) THEN 'pending'
+                     ELSE outcome END AS outcome,
                 CASE WHEN ended_at < @to THEN place END AS place,
                 CASE WHEN ended_at < @to THEN seconds END AS seconds,
                 CASE WHEN ended_at < @to THEN progress END AS progress,
@@ -268,13 +317,15 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
                 CASE WHEN ended_at < @to THEN slow END AS slow,
                 CASE WHEN ended_at < @to THEN quality END AS quality,
                 CASE WHEN ended_at < @to THEN detail END AS detail
-         FROM analytics_races) r JOIN analytics_visits v ON v.id = r.visit_id
+         FROM analytics_races a) r JOIN analytics_visits v ON v.id = r.visit_id
         """;
+    /// <summary>Not a race that is still going on.</summary>
+    const string Done = "r.outcome <> 'pending'";
 
     /// <summary>Fresh parameters for one command (a parameter cannot be shared between commands).</summary>
     object[] Params(params NpgsqlParameter[] more) =>
     [
-        new NpgsqlParameter("from", From), new NpgsqlParameter("to", To),
+        new NpgsqlParameter("from", From), new NpgsqlParameter("to", To), new NpgsqlParameter("zone", OwnerTime.Zone.Id),
         .. Filters.Keys.Order().Select((k, i) => new NpgsqlParameter("f" + i, Filters[k])),
         .. more,
     ];
@@ -286,6 +337,8 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
 
     /// <summary>The slice cut by one dimension: a row of figures per value.</summary>
     public Task<List<Figures>> By(KartDb db, Dimension dim) => Rows(db, dim);
+    /// <summary>The most values a list has.</summary>
+    public const int MostRows = 1000;
 
     Task<List<Figures>> Rows(KartDb db, Dimension? dim)
     {
@@ -306,12 +359,13 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
             SELECT coalesce(a.k, b.k) AS "Value",
                    coalesce(a.visits, 0)::int AS "Visits", coalesce(a.people, 0)::int AS "People", coalesce(a.back, 0)::int AS "Returning", coalesce(a.median, 0)::float8 AS "MedianSeconds",
                    coalesce(b.people, 0)::int AS "PeopleRacing", coalesce(b.races, 0)::int AS "Races", coalesce(b.finished, 0)::int AS "Finished", coalesce(b.quit, 0)::int AS "Quit", coalesce(b.restarted, 0)::int AS "Restarted",
-                   coalesce(b.placed, 0)::int AS "Placed", coalesce(b.wins, 0)::int AS "Wins", b.place::float8 AS "Place", b.seconds::float8 AS "RaceSeconds", b.rescues::float8 AS "Rescues", b.fps::float8 AS "Fps"
+                   coalesce(b.winnable, 0)::int AS "Winnable", coalesce(b.given_up, 0)::int AS "GivenUp", coalesce(b.placed, 0)::int AS "Placed", coalesce(b.wins, 0)::int AS "Wins", b.place::float8 AS "Place", b.seconds::float8 AS "RaceSeconds", b.rescues::float8 AS "Rescues", b.fps::float8 AS "Fps"
             FROM (SELECT k, count(*) AS visits, count(DISTINCT person_id) AS people, count(DISTINCT person_id) - count(DISTINCT person_id) FILTER (WHERE NOT back) AS back,
                          percentile_cont(0.5) WITHIN GROUP (ORDER BY active_seconds) AS median
                   FROM vs GROUP BY k) a
             FULL JOIN (SELECT k, count(DISTINCT person_id) AS people, count(*) AS races,
                          count(*) FILTER (WHERE outcome = 'finished') AS finished, count(*) FILTER (WHERE outcome = 'quit') AS quit, count(*) FILTER (WHERE outcome = 'restart') AS restarted,
+                         count(*) FILTER (WHERE outcome <> 'pending' AND mode <> 'timetrial') AS winnable, count(*) FILTER (WHERE outcome IN ('quit', 'restart') AND mode <> 'timetrial') AS given_up,
                          count(*) FILTER (WHERE outcome = 'finished' AND mode <> 'timetrial' AND place IS NOT NULL) AS placed,
                          count(*) FILTER (WHERE outcome = 'finished' AND mode <> 'timetrial' AND place = 1) AS wins,
                          avg(place) FILTER (WHERE outcome = 'finished' AND mode <> 'timetrial') AS place,
@@ -319,25 +373,30 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
                          avg(rescues) AS rescues, avg(fps) AS fps
                   FROM rs GROUP BY k) b ON a.k = b.k
             ORDER BY coalesce(b.races, 0) DESC, coalesce(a.visits, 0) DESC, 1
-            LIMIT 60
+            LIMIT {MostRows}
             """, Params()).ToListAsync();
     }
 
-    /// <summary>The slice through time: one row per step from its start, empty steps included. Steps are counted in
-    /// seconds, so a day is always 24 hours whatever time zone the database session is in.</summary>
+    // When each hour, day, or week of the slice begins, on the owner's clock. A query finds the one that a moment is in with
+    // width_bucket, which counts from 1.
+    static NpgsqlParameter Moments(string name, DateTimeOffset[] moments) => new(name, NpgsqlDbType.Array | NpgsqlDbType.TimestampTz) { Value = moments };
+    NpgsqlParameter StepsOf(TimeSpan step) => Moments("steps", OwnerTime.Steps(From, To, step));
+    NpgsqlParameter DaysOf() => Moments("days", OwnerTime.Steps(From, To, TimeSpan.FromDays(1)));
+
+    /// <summary>The slice through time: one row per hour, day, or week, empty ones included.</summary>
     public Task<List<Bucket>> Series(KartDb db, TimeSpan step) => db.Database.SqlQueryRaw<Bucket>($"""
-        WITH steps AS (SELECT @from + make_interval(secs => n * @step) AS d FROM generate_series(0, ceil(extract(epoch FROM @to - @from) / @step)::int - 1) AS n),
-             vs AS (SELECT date_bin(make_interval(secs => @step), v.started_at, @from) AS d, count(*) AS visits,
+        WITH steps AS (SELECT d, i FROM unnest(@steps) WITH ORDINALITY AS s(d, i)),
+             vs AS (SELECT width_bucket(v.started_at, @steps) AS i, count(*) AS visits,
                            count(DISTINCT v.person_id) FILTER (WHERE NOT v.back) AS fresh,
                            percentile_cont(0.5) WITHIN GROUP (ORDER BY v.active_seconds) AS median
                     FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1),
-             rs AS (SELECT date_bin(make_interval(secs => @step), r.at, @from) AS d, count(DISTINCT v.person_id) AS people, count(*) AS races, count(*) FILTER (WHERE r.outcome = 'finished') AS finished
+             rs AS (SELECT width_bucket(r.at, @steps) AS i, count(DISTINCT v.person_id) AS people, count(*) AS races, count(*) FILTER (WHERE r.outcome = 'finished') AS finished
                     FROM {RaceFrom} WHERE {RaceWhere} GROUP BY 1)
         SELECT steps.d AS "At", coalesce(rs.people, 0)::int AS "PeopleRacing", coalesce(vs.fresh, 0)::int AS "NewPeople", coalesce(vs.visits, 0)::int AS "Visits",
                coalesce(vs.median, 0)::float8 AS "MedianSeconds", coalesce(rs.races, 0)::int AS "Races", coalesce(rs.finished, 0)::int AS "Finished"
-        FROM steps LEFT JOIN vs ON vs.d = steps.d LEFT JOIN rs ON rs.d = steps.d
+        FROM steps LEFT JOIN vs USING (i) LEFT JOIN rs USING (i)
         ORDER BY 1
-        """, Params(new NpgsqlParameter("step", step.TotalSeconds))).ToListAsync();
+        """, Params(StepsOf(step))).ToListAsync();
 
     // Use the very same ordered steps as Journeys. Overview starts with a game open,
     // while Journeys can also start from the website.
@@ -373,12 +432,12 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     /// <summary>Script errors, the same message from the same place as one row: how many it reached, since when, and on what.</summary>
     public Task<List<ErrorRow>> Errors(KartDb db, int limit = 12) => db.Database.SqlQueryRaw<ErrorRow>($"""
         SELECT left(coalesce(e.props->>'message', ''), 200) AS "Message", left(coalesce(e.props->>'where', ''), 80) AS "Where",
-               count(*)::int AS "Times", count(DISTINCT e.visit_id)::int AS "Visits", count(DISTINCT v.person_id)::int AS "People",
+               count(*)::int AS "Times", (sum(count(*)) OVER ())::int AS "All", count(DISTINCT e.visit_id)::int AS "Visits", count(DISTINCT v.person_id)::int AS "People",
                min(e.at) AS "First", max(e.at) AS "Last",
                coalesce(string_agg(DISTINCT left(v.build, 7), ', '), '') AS "Builds",
                coalesce(string_agg(DISTINCT v.browser, ','), '') AS "Browsers"
         FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id
-        WHERE {EventWhere} AND e.name = 'error'
+        WHERE {EventWhere} AND e.name = 'error'{InRace}
         GROUP BY 1, 2 ORDER BY 3 DESC, 7 DESC LIMIT {limit}
         """, Params()).ToListAsync();
 

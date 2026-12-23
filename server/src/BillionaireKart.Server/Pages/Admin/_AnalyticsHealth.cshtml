@@ -4,15 +4,19 @@
   var h = Model.Health; var hb = Model.HealthBefore; var fr = Model.Frame; var frb = Model.FrameBefore; string range = Model.RangeName;
   double? Clean(Cut c) => c.N > 0 ? 1 - (c.A ?? 0) / c.N : null;
   var device = Dimension.ByKey["device"]; var browser = Dimension.ByKey["browser"]; var system = Dimension.ByKey["system"]; var quality = Dimension.ByKey["quality"];
+  (double?, double?) crowd = (h.N, hb.N), measured = (fr.N, frb.N);
+  string Watch(bool bad, double n) => bad && n >= AnalyticsModel.EnoughToWarn ? "watch" : "";
+  // says so when a table shows only its first rows
+  string First(int shown, int most) => shown >= most ? $" The first {most}." : "";
   string Size(double? kb) => kb is double v ? (v >= 1000 ? (v / 1024).ToString("0.0") + " MB" : v.ToString("0") + " KB") : "—";
 }
 <div class="stats">
-  <partial name="_Stat" model='Model.Tile("People without an error", h.N > 0 ? (100 * Clean(h)!.Value).ToString("0.0") + "%" : "—", Clean(h), Clean(hb), points: true)' />
-  <partial name="_Stat" model='Model.Tile("Script errors", AnalyticsModel.Num(h.B), h.B, hb.B, lowerIsBetter: true)' />
-  <partial name="_Stat" model='Model.Tile("Frames a second", fr.A is double fps ? fps.ToString("0") : "—", fr.A, frb.A, note: "A typical race")' />
-  <partial name="_Stat" model='Model.Tile("Races under 30 frames a second", Fmt.Rate(fr.B), fr.B, frb.B, points: true, lowerIsBetter: true)' />
-  <partial name="_Stat" model='Model.Tile("Picture lost by the device", AnalyticsModel.Num(h.C), h.C, hb.C, lowerIsBetter: true, note: "A phone short of memory")' />
-  <partial name="_Stat" model='Model.Tile("Files that failed to load", AnalyticsModel.Num(h.D), h.D, hb.D, lowerIsBetter: true)' />
+  <partial name="_Stat" model='Model.Tile("People without an error", h.N > 0 ? (100 * Clean(h)!.Value).ToString("0.0") + "%" : "—", Clean(h), Clean(hb), points: true, of: crowd)' />
+  <partial name="_Stat" model='Model.Tile("Script errors", AnalyticsModel.Num(h.B), h.B, hb.B, lowerIsBetter: true, of: crowd)' />
+  <partial name="_Stat" model='Model.Tile("Frames a second", fr.A is double fps ? fps.ToString("0") : "—", fr.A, frb.A, note: "A typical race", of: measured)' />
+  <partial name="_Stat" model='Model.Tile("Races under 30 frames a second", Fmt.Rate(fr.B), fr.B, frb.B, points: true, lowerIsBetter: true, of: measured)' />
+  <partial name="_Stat" model='Model.Tile("Picture lost by the device", AnalyticsModel.Num(h.C), h.C, hb.C, lowerIsBetter: true, note: "Mostly a phone short of memory", of: crowd)' />
+  <partial name="_Stat" model='Model.Tile("Files that failed to load", AnalyticsModel.Num(h.D), h.D, hb.D, lowerIsBetter: true, of: crowd)' />
 </div>
 
 <div class="card section" id="errors">
@@ -20,7 +24,7 @@
   @if (Model.Errors.Count == 0) { <p class="empty">No script errors in the last @range.</p> }
   else
   {
-    <span class="sub">Script errors players ran into, most frequent first.</span>
+    <span class="sub">Script errors players ran into, most frequent first.@First(Model.Errors.Count, 25)</span>
     <div class="scroll plain">
       <table class="pivot">
         <thead><tr><th>Message</th><th>Where</th><th class="num">Times</th><th class="num">People</th><th>Versions</th><th>On</th><th>First</th><th>Last</th></tr></thead>
@@ -48,7 +52,7 @@
           <tbody>
           @foreach (var f in Model.Frames)
           {
-            <tr><td class="name"><a href="@Model.Link(add: ("device", f.K))">@device.NameOf(f.K)</a></td><td>@quality.NameOf(f.K2)</td><td class="num">@AnalyticsModel.Num(f.N)</td><td class="num @(f.A < 40 ? "watch" : "")">@(f.A is double rate ? rate.ToString("0") : "—")</td><td class="num">@Fmt.Rate(f.B)</td></tr>
+            <tr><td class="name"><a href="@Model.Link(add: ("device", f.K))">@device.NameOf(f.K)</a></td><td>@quality.NameOf(f.K2)</td><td class="num">@AnalyticsModel.Num(f.N)</td><td class="num @Watch(f.A < 40, f.N)">@(f.A is double rate ? rate.ToString("0") : "—")</td><td class="num">@Fmt.Rate(f.B)</td></tr>
           }
           </tbody>
         </table>
@@ -57,7 +61,7 @@
   </div>
   <div class="card">
     <h2>The slowest graphics chips</h2>
-    <span class="sub">With three races or more.</span>
+    <span class="sub">With three races or more.@First(Model.Chips.Count, 10)</span>
     @if (Model.Chips.Count == 0) { <p class="empty">Not enough races yet.</p> }
     else
     {
@@ -67,7 +71,7 @@
           <tbody>
           @foreach (var c in Model.Chips)
           {
-            <tr><td>@(c.K.Length == 0 ? "Not reported" : c.K)</td><td>@device.NameOf(c.K2)</td><td class="num">@AnalyticsModel.Num(c.N)</td><td class="num">@AnalyticsModel.Num(c.B)</td><td class="num @(c.A < 40 ? "watch" : "")">@(c.A is double chipRate ? chipRate.ToString("0") : "—")</td></tr>
+            <tr><td>@(c.K.Length == 0 ? "Not reported" : c.K)</td><td>@device.NameOf(c.K2)</td><td class="num">@AnalyticsModel.Num(c.N)</td><td class="num">@AnalyticsModel.Num(c.B)</td><td class="num @Watch(c.A < 40, c.N)">@(c.A is double chipRate ? chipRate.ToString("0") : "—")</td></tr>
           }
           </tbody>
         </table>
@@ -98,17 +102,17 @@
   </div>
   <div class="card">
     <h2>Versions</h2>
-    <span class="sub">The builds people are playing, newest first.</span>
+    <span class="sub">The builds people are playing, newest first.@First(Model.Versions.Count, 10)</span>
     @if (Model.Versions.Count == 0) { <p class="empty">No visits in the last @range.</p> }
     else
     {
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Version</th><th>First seen</th><th class="num">Visits</th><th class="num">People</th><th class="num">People with an error</th></tr></thead>
+          <thead><tr><th>Version</th><th>First seen</th><th class="num">Visits</th><th class="num">People</th><th class="num">With an error</th></tr></thead>
           <tbody>
           @foreach (var v in Model.Versions)
           {
-            <tr><td class="name @(v.K.Length > 0 ? "mono" : "quiet")"><a href="@Model.Link(add: ("version", v.K))">@(v.K.Length == 0 ? "Not the live site" : v.K)</a></td><td class="nowrap">@(v.T is { } t ? Fmt.When(t) : "")</td><td class="num">@AnalyticsModel.Num(v.N)</td><td class="num">@AnalyticsModel.Num(v.A)</td><td class="num @(v.B >= 0.02 ? "watch" : "")">@Fmt.Rate(v.B)</td></tr>
+            <tr><td class="name @(v.K.Length > 0 ? "mono" : "quiet")"><a href="@Model.Link(add: ("version", v.K))">@(v.K.Length == 0 ? "Not the live site" : v.K)</a></td><td class="nowrap">@(v.T is { } t ? Fmt.When(t) : "")</td><td class="num">@AnalyticsModel.Num(v.N)</td><td class="num">@AnalyticsModel.Num(v.A)</td><td class="num @Watch(v.B >= 0.02, v.A ?? 0)">@Fmt.Rate(v.B)</td></tr>
           }
           </tbody>
         </table>
@@ -120,17 +124,17 @@
 <div class="grid cols-2 section">
   <div class="card">
     <h2>Browsers</h2>
-    <span class="sub">Where errors happen.</span>
+    <span class="sub">Where errors happen.@First(Model.BrowserRows.Count, 12)</span>
     @if (Model.BrowserRows.Count == 0) { <p class="empty">No visits in the last @range.</p> }
     else
     {
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Browser</th><th>System</th><th class="num">Visits</th><th class="num">People</th><th class="num">People with an error</th></tr></thead>
+          <thead><tr><th>Browser</th><th>System</th><th class="num">Visits</th><th class="num">People</th><th class="num">With an error</th></tr></thead>
           <tbody>
           @foreach (var b in Model.BrowserRows)
           {
-            <tr><td class="name"><a href="@Model.Link(add: ("browser", b.K))">@browser.NameOf(b.K)</a></td><td>@system.NameOf(b.K2)</td><td class="num">@AnalyticsModel.Num(b.N)</td><td class="num">@AnalyticsModel.Num(b.B)</td><td class="num @(b.A >= 0.02 ? "watch" : "")">@Fmt.Rate(b.A)</td></tr>
+            <tr><td class="name"><a href="@Model.Link(add: ("browser", b.K))">@browser.NameOf(b.K)</a></td><td>@system.NameOf(b.K2)</td><td class="num">@AnalyticsModel.Num(b.N)</td><td class="num">@AnalyticsModel.Num(b.B)</td><td class="num @Watch(b.A >= 0.02, b.B ?? 0)">@Fmt.Rate(b.A)</td></tr>
           }
           </tbody>
         </table>

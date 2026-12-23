@@ -8,10 +8,10 @@
   var now = Model.Now; var before = Model.Before;
   string range = Model.RangeName;
 
-  // a figure beside the same figure for the span before
-  void Delta(double? a, double? b, bool points = false)
+  // a count beside the same count for the span before
+  void Delta(double? a, double? b)
   {
-    if (Fmt.Delta(a, b, points) is { } d) { <span class="delta @d.Kind" title="Against the @range before">@d.Text</span> }
+    if (Fmt.Delta(a, Model.Beside(a, b)) is { } d) { <span class="delta @d.Kind" title="Against the @range before">@d.Text</span> }
   }
   void Picture(Dimension dim, string value, string cls)
   {
@@ -38,7 +38,7 @@
     <p>
       @if (Model.PlayingNow > 0) { <span class="chip live">@Model.PlayingNow in the game now</span> }
       @if (Model.View == "testflight") { <text>TestFlight · All external testers</text> }
-      else { <text>The last @range, beside the @range before.</text> }
+      else { <text>The last @range@(Model.Compares ? $", beside the {range} before" : "").</text> }
     </p>
   </div>
   <nav class="seg" aria-label="Time range">
@@ -55,9 +55,9 @@
   <div class="card section">
     <div class="card-head"><h2>Explore game activity</h2><span class="sub">Based on TestFlight visits reported by the iPhone, iPad, and Mac apps.</span></div>
     <nav class="funnel-options" aria-label="TestFlight activity">
-      <a href="@Model.Link(view: "people", add: ("firstvia", "testflight"))">First seen via TestFlight</a>
-      <a href="@Model.Link(view: "people", add: ("tester", "yes"))">Everyone who used TestFlight</a>
-      <a href="@Model.Link(view: "", add: ("via", "testflight"))">TestFlight visits only</a>
+      <a href="@Model.Link(view: "people", add: ("firstvia", "testflight"), clear: true)">First seen via TestFlight</a>
+      <a href="@Model.Link(view: "people", add: ("tester", "yes"), clear: true)">Everyone who used TestFlight</a>
+      <a href="@Model.Link(view: "", add: ("via", "testflight"), clear: true)">TestFlight visits only</a>
     </nav>
   </div>
   return;
@@ -79,11 +79,11 @@
 @if (Model.Empty)
 {
   <div class="card empty-state">
-    <h2>@(Model.Filters.Count > 0 ? "Nothing matches" : "Nobody has played yet")</h2>
+    <h2>@(Model.Filters.Count > 0 ? "Nothing matches" : Model.Since == null ? "Nobody has played yet" : "Nobody played")</h2>
     <p>@(Model.Filters.Count > 0 ? $"No visits in the last {range} fit all of these. Remove one, or look further back." : $"No visits in the last {range}.")</p>
   </div>
 }
-else if (Model.Entrances.Count > 0 && now.Visits == 0 && now.Races == 0)
+else if (Model.View != "arriving" && Model.Entrances.Count > 0 && now.Visits == 0 && now.Races == 0)
 {
   <p class="sub">Nobody opened the game on these visits.</p>
 }
@@ -109,7 +109,7 @@ else
       }
     </div>
     <div class="card">
-      <div class="card-head"><h2>People racing each @(Model.Days == 1 ? "hour" : Model.Days == 365 ? "week" : "day")</h2><span class="sub">UTC</span></div>
+      <h2>People racing each @(Model.Days == 1 ? "hour" : Model.Days == 365 ? "week" : "day")</h2>
       <bk-trend height="250"><script type="application/json">@Html.Raw(Model.TrendJson(b => b.PeopleRacing, "People racing"))</script></bk-trend>
     </div>
   </div>
@@ -117,9 +117,9 @@ else
   <div class="stats section">
     <partial name="_Stat" model='Model.Tile("People who opened the game", Fmt.Count(now.People), now.People, before.People, note: now.Visits == 1 ? "1 visit" : $"{Fmt.Count(now.Visits)} visits")' />
     <partial name="_Stat" model='Model.Tile("Races started", Fmt.Count(now.Races), now.Races, before.Races, spark: Model.Spark(b => b.Races))' />
-    <partial name="_Stat" model='Model.Tile("Races finished", Fmt.Rate(now.FinishRate), now.FinishRate, before.FinishRate, points: true, spark: Model.Spark(b => b.Races > 0 ? (double)b.Finished / b.Races : 0))' />
-    <partial name="_Stat" model='Model.Tile("Time per visit", Fmt.Duration(now.MedianSeconds), now.MedianSeconds, before.MedianSeconds, spark: Model.Spark(b => b.MedianSeconds))' />
-    <partial name="_Stat" model='Model.Tile("Returning people", Fmt.Count(now.Returning), now.Returning, before.Returning, note: "Seen before this period")' />
+    <partial name="_Stat" model='Model.Tile("Races finished", Fmt.Rate(now.FinishRate), now.FinishRate, before.FinishRate, points: true, spark: Model.Spark(b => b.Races > 0 ? (double)b.Finished / b.Races : 0), of: (now.Races, before.Races))' />
+    <partial name="_Stat" model='Model.Tile("Time per visit", Fmt.Duration(now.MedianSeconds), now.MedianSeconds, before.MedianSeconds, spark: Model.Spark(b => b.MedianSeconds), of: (now.People, before.People))' />
+    <partial name="_Stat" model='Model.Tile("Returning people", Fmt.Count(now.Returning), now.Returning, before.Returning, note: "Had played before")' />
   </div>
 
   @if (Model.Track != null)
@@ -140,10 +140,10 @@ else
       </div>
       <div class="card">
         <h2>Where players finished</h2>
-        @if (now.Placed == 0) { <p class="empty">No finished race here yet.</p> }
+        @if (now.Placed == 0) { <p class="empty">No race here was finished in the last @range.</p> }
         else
         {
-          <span class="sub">Won @Fmt.Rate(now.WinRate) of @Fmt.Races(now.Placed). Average place @Fmt.One(now.Place).</span>
+          <span class="sub">Won @Fmt.Count(now.Wins) of @Fmt.Races(now.Winnable) started, and @Fmt.Count(now.GivenUp) were given up. Average place @Fmt.One(now.Place).</span>
           <div class="bars-list">
             @for (int i = 0; i < 8; i++)
             {
@@ -222,7 +222,7 @@ else
         <table class="pivot">
           <thead><tr>
             <th>@Model.By.Label</th>
-            <th class="@(order == "races" ? "on" : "")"><a href="@Model.Link(sort: "")#breakdown">Races started</a></th>
+            <th class="@(order == "races" ? "on" : "")"><a href="@Model.Link(sort: "races")#breakdown">Races started</a></th>
             <th class="num @(order == "people" ? "on" : "")"><a href="@Model.Link(sort: "people")#breakdown">People who raced</a></th>
             <th class="num @(order == "visits" ? "on" : "")"><a href="@Model.Link(sort: "visits")#breakdown">Visits</a></th>
             <th class="num @(order == "finished" ? "on" : "")"><a href="@Model.Link(sort: "finished")#breakdown">Finished</a></th>
@@ -232,7 +232,7 @@ else
             <th class="num @(order == "fps" ? "on" : "")"><a href="@Model.Link(sort: "fps")#breakdown">Frames a second</a></th>
           </tr></thead>
           <tbody>
-          @foreach (var r in Model.Breakdown.Take(40))
+          @foreach (var r in Model.Breakdown)
           {
             <tr>
               <td class="name"><a href="@Model.Link(add: (Model.By.Key, r.Value))">@{ Picture(Model.By, r.Value, Model.By.Key == "track" ? "thumb" : "face"); }@Model.By.NameOf(r.Value)</a></td>
@@ -249,6 +249,7 @@ else
           </tbody>
         </table>
       </div>
+      if (Model.Breakdown.Count >= Slice.MostRows) { <p class="sub more">The first @Fmt.Count(Slice.MostRows), by races.</p> }
     }
   </div>
 
@@ -257,7 +258,7 @@ else
     @if (Model.Errors.Count == 0) { <p class="empty">No script errors in the last @range.</p> }
     else
     {
-      <span class="sub">Script errors players ran into.</span>
+      <span class="sub">Script errors players ran into.@(Model.Errors.Sum(e => e.Times) < Model.Errors[0].All ? $" The {Model.Errors.Count} most frequent." : "")</span>
       <div class="scroll plain">
         <table class="pivot">
           <thead><tr><th>Message</th><th>Where</th><th class="num">Times</th><th class="num">People</th><th>Last</th></tr></thead>
@@ -285,7 +286,7 @@ else
           <tr>
             <td class="nowrap"><a href="@Who.Link(v.VisitorId)">@Fmt.When(v.LastSeenAt)</a></td>
             <td>@Dimension.ByKey["device"].NameOf(v.Device ?? "") · @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@if (v.Standalone && v.Browser != "app") { <span class="tag">Installed</span> }</td>
-            <td>@if (v.Country is { Length: 2 } cc) { <span title="@Countries.Name(cc)">@Countries.Flag(cc) </span>@if (v.City != null) { <text>@v.City · </text> } }@Dimension.ByKey["arrived"].NameOf(v.Channel ?? "")@if (v.Source != null) { <span class="sub"> · @v.Source</span> }</td>
+            <td>@if (v.Country is { Length: 2 } cc) { <span title="@Countries.Name(cc)">@Countries.Flag(cc) </span>@if (v.City != null) { <text>@v.City · </text> } }@Dimension.ByKey["arrived"].NameOf(v.Channel ?? "")@if (v.Source != null) { <span class="sub"> · @Sources.Name(v.Source)</span> }</td>
             <td class="num">@Fmt.Duration(v.ActiveSeconds)</td>
             <td class="num">@Fmt.Count(row.Races)</td>
             <td class="raced">@foreach (var id in row.Tracks) { if (Names.IsTrack(id)) { <img class="thumb small" src="/assets/tracks/@(id).webp" alt="@Names.Track(id)" title="@Names.Track(id)" loading="lazy"> } }</td>

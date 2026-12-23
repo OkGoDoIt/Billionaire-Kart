@@ -58,13 +58,13 @@ public sealed partial class Slice
             SELECT v.id, v.opened, {Entrance.FirstStop} AS route FROM analytics_visits v WHERE {ArrivalWhere}
         ), events AS (
             SELECT e.visit_id, e.seq, e.name, e.props FROM analytics_events e JOIN visits v ON v.id = e.visit_id
-            WHERE {EventTime} AND e.name IN ('page','press','game_open','boot','screen','race_start','race_end')
+            WHERE {EventTime} AND e.name IN ('page','press','game_open','boot','screen','race_start','race_end','lap')
         ), counts AS (
             SELECT visit_id, min(seq) FILTER (WHERE name IN ('game_open','boot','screen','race_start')) AS opening,
                    min(seq) FILTER (WHERE name = 'press' AND props->>'play' = 'true') AS play,
                    min(seq) FILTER (WHERE name = 'race_start') AS first_start, max(seq) FILTER (WHERE name = 'race_start') AS last_start,
-                   min(seq) FILTER (WHERE name = 'race_end' AND props->>'outcome' = 'finished') AS finish
-            FROM events GROUP BY visit_id
+                   min(seq) FILTER (WHERE {Moment.Finish}) AS finish
+            FROM events e GROUP BY visit_id
         ), pages AS (
             SELECT e.visit_id, count(*) AS n FROM events e JOIN counts c USING (visit_id)
             WHERE e.name = 'page' AND (c.opening IS NULL OR e.seq < c.opening) GROUP BY e.visit_id

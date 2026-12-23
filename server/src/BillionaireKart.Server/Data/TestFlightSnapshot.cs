@@ -17,5 +17,6 @@ public sealed class TestFlightSnapshot
     public int Taken => SignedUp + Pending;
     public int Remaining => Math.Max(0, Math.Min(ExternalLimit - Taken, (LinkLimit ?? ExternalLimit) - ViaLink));
     public bool Low => Remaining <= Math.Min(LinkLimit ?? ExternalLimit, ExternalLimit) / 10;
-    public bool Stale => CheckedAt < DateTimeOffset.UtcNow.AddHours(-6);
+    /// <summary>The check runs on the owner's Mac, which sleeps at night and stays home on a trip. Two days without one is more than that.</summary>
+    public bool Stale => CheckedAt < DateTimeOffset.UtcNow.AddDays(-2);
 }

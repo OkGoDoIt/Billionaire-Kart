@@ -7,15 +7,16 @@
   var level = Dimension.ByKey["level"]; var controls = Dimension.ByKey["controls"]; var device = Dimension.ByKey["device"];
   var first = Model.FirstRace.FirstOrDefault(r => r.K == "first"); var later = Model.FirstRace.FirstOrDefault(r => r.K == "later");
   int ended = Math.Max(1, Model.LastThing.Sum(l => l.Count));
+  (double?, double?) over = (f.E, fb.E);
   string Tint(double? share) => share is double v ? $"background:color-mix(in srgb, var(--accent) {Math.Clamp(v / 0.5 * 62, 0, 62).ToString("0", CultureInfo.InvariantCulture)}%, var(--panel))" : "";
 }
 <div class="stats">
-  <partial name="_Stat" model='Model.Tile("Raced again", Fmt.Rate(Of(f.A, f.N)), Of(f.A, f.N), Of(fb.A, fb.N), points: true, note: "After a single race, in the same visit")' />
-  <partial name="_Stat" model='Model.Tile("Races quit", Fmt.Rate(Of(f.G, f.E)), Of(f.G, f.E), Of(fb.G, fb.E), points: true, lowerIsBetter: true, note: $"{Fmt.Rate(Of(f.D, f.G))} of them from the back half of the field")' />
-  <partial name="_Stat" model='Model.Tile("Races restarted", Fmt.Rate(Of(f.F, f.E)), Of(f.F, f.E), Of(fb.F, fb.E), points: true, lowerIsBetter: true)' />
-  <partial name="_Stat" model='Model.Tile("Game closed mid-race", Fmt.Rate(Of(f.H, f.E)), Of(f.H, f.E), Of(fb.H, fb.E), points: true, lowerIsBetter: true)' />
-  <partial name="_Stat" model='Model.Tile("Close finishes", Fmt.Rate(Of(f.C, f.B)), Of(f.C, f.B), Of(fb.C, fb.B), points: true, note: f.B > 0 ? "Decided by a second or less" : "Recorded from this version on")' />
-  <partial name="_Stat" model='Model.Tile("Races won", Fmt.Rate(Model.Now.WinRate), Model.Now.WinRate, Model.Before.WinRate, points: true, note: $"Average place {Fmt.One(Model.Now.Place)}")' />
+  <partial name="_Stat" model='Model.Tile("Raced again", Fmt.Rate(Of(f.A, f.N)), Of(f.A, f.N), Of(fb.A, fb.N), points: true, note: "After a single race, in the same visit", of: (f.N, fb.N))' />
+  <partial name="_Stat" model='Model.Tile("Races quit", Fmt.Rate(Of(f.G, f.E)), Of(f.G, f.E), Of(fb.G, fb.E), points: true, lowerIsBetter: true, note: f.G > 0 ? $"{Fmt.Rate(Of(f.D, f.G))} of them from the back half of the field" : null, of: over)' />
+  <partial name="_Stat" model='Model.Tile("Races restarted", Fmt.Rate(Of(f.F, f.E)), Of(f.F, f.E), Of(fb.F, fb.E), points: true, lowerIsBetter: true, of: over)' />
+  <partial name="_Stat" model='Model.Tile("No result received", Fmt.Rate(Of(f.H, f.E)), Of(f.H, f.E), Of(fb.H, fb.E), points: true, lowerIsBetter: true, note: "The game was closed, or its last report was lost", of: over)' />
+  <partial name="_Stat" model='Model.Tile("Close finishes", Fmt.Rate(Of(f.C, f.B)), Of(f.C, f.B), Of(fb.C, fb.B), points: true, note: "Decided by a second or less", of: (f.B, fb.B))' />
+  <partial name="_Stat" model='Model.Tile("Races won", Fmt.Rate(Model.Now.WinRate), Model.Now.WinRate, Model.Before.WinRate, points: true, note: $"{Fmt.Count(Model.Now.Wins)} of {Fmt.Count(Model.Now.Winnable)} started, {Fmt.Count(Model.Now.GivenUp)} given up. Average place {Fmt.One(Model.Now.Place)}", of: (Model.Now.Winnable, Model.Before.Winnable))' />
 </div>
 
 <div class="grid cols-2 section">
@@ -36,7 +37,7 @@
 </div>
 
 <div class="card section">
-  <div class="card-head"><h2>How hard is it?</h2><span class="sub">Races won against AI racers, by engine class and AI skill. One player in eight would win 13% by chance.</span></div>
+  <div class="card-head"><h2>How hard is it?</h2><span class="sub">Races won out of all that were started against AI racers, by engine class and AI skill. By chance, one player among eight racers would win 13%.</span></div>
   @if (Model.Difficulty.Count == 0) { <p class="empty">No races against AI racers in the last @range.</p> }
   else
   {
@@ -52,7 +53,7 @@
             {
               var c = Model.Difficulty.FirstOrDefault(d => d.K == cc && d.K2 == skill);
               if (c == null || c.A == null) { <td class="num cell wait">·</td> }
-              else { <td class="num cell" style="@Tint(c.A)" data-tip="@(cc)cc, @level.NameOf(skill)|@AnalyticsModel.Num(c.N) races|Won @Fmt.Rate(c.A)|Average place @Fmt.One(c.B)|Quit @Fmt.Rate(c.C)|Restarted @Fmt.Rate(c.D)"><b>@Fmt.Rate(c.A)</b><small>@AnalyticsModel.Num(c.N) races · place @Fmt.One(c.B)</small></td> }
+              else { <td class="num cell" style="@Tint(c.A)" data-tip="@(cc)cc, @level.NameOf(skill)|@Fmt.Races(c.Count)|Won @Fmt.Rate(c.A)|Average place @Fmt.One(c.B)|Quit @Fmt.Rate(c.C)|Restarted @Fmt.Rate(c.D)"><b>@Fmt.Rate(c.A)</b><small>won @AnalyticsModel.Num(c.E) of @AnalyticsModel.Num(c.N), @AnalyticsModel.Num(c.F) quit</small></td> }
             }
           </tr>
         }
@@ -70,7 +71,7 @@
     double top = Math.Max(1, Model.TrackBalance.Max(t => t.N));
     <div class="scroll plain">
       <table class="pivot">
-        <thead><tr><th>Track</th><th>Races</th><th><span class="ends-key"><i class="done"></i>Finished<i class="again"></i>Started over<i class="quit"></i>Quit<i class="shut"></i>Closed</span></th><th class="num">Quit</th><th>Won</th><th class="num">Typical time</th><th class="num">A fast time</th><th class="num">Falls a race</th><th class="num">Wall hits a race</th></tr></thead>
+        <thead><tr><th>Track</th><th>Races</th><th><span class="ends-key"><i class="done"></i>Finished<i class="again"></i>Started over<i class="quit"></i>Quit<i class="shut"></i>No result</span></th><th class="num">Quit</th><th>Won</th><th class="num">Typical time</th><th class="num">A fast time</th><th class="num">Falls a race</th><th class="num">Wall hits a race</th></tr></thead>
         <tbody>
         @foreach (var t in Model.TrackBalance)
         {
@@ -78,7 +79,7 @@
             <td class="name"><a href="@Model.Link(add: ("track", t.K))">@if (Names.IsTrack(t.K)) { <img class="thumb" src="/assets/tracks/@(t.K).webp" alt="" loading="lazy"> }@(t.K.Length == 0 ? "Not recorded" : Names.Track(t.K))</a></td>
             <td class="barcell"><div class="inline"><span><span class="fill" style="width:@Fmt.Width(t.N, top)"></span></span><span class="num">@AnalyticsModel.Num(t.N)</span></div></td>
             <td>@Viz.Ends(t.A ?? 0, t.C ?? 0, t.B ?? 0)</td>
-            <td class="num @(t.N >= AnalyticsModel.EnoughRaces && t.B >= AnalyticsModel.HighQuitRate ? "watch" : "")">@Fmt.Rate(t.B)</td>
+            <td class="num @(t.N >= AnalyticsModel.EnoughToWarn && t.B >= AnalyticsModel.HighQuitRate ? "watch" : "")">@Fmt.Rate(t.B)</td>
             <td>@Viz.Share(t.G ?? 0, 0.4, Fmt.Rate(t.G), "A full bar is 40%")</td>
             <td class="num">@Fmt.Time(t.D)</td><td class="num">@Fmt.Time(t.H)</td>
             <td class="num">@Fmt.One(t.E)</td><td class="num">@Fmt.One(t.F)</td>
@@ -100,13 +101,13 @@
       double picks = Math.Max(1, Model.RacerBalance.Sum(r => r.N));
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Racer</th><th>Share of picks</th><th class="num">People</th><th class="num">Won</th><th>Average place</th></tr></thead>
+          <thead><tr><th>Racer</th><th>Picked</th><th class="num">People</th><th class="num">Won</th><th>Average place</th></tr></thead>
           <tbody>
           @foreach (var r in Model.RacerBalance)
           {
             <tr>
               <td class="name"><a href="@Model.Link(add: ("racer", r.K))">@if (Names.IsRacer(r.K)) { <img class="face" src="/assets/portraits/@(r.K).webp" alt="" loading="lazy"> }@(r.K.Length == 0 ? "Not recorded" : Names.Racer(r.K))</a></td>
-              <td>@Viz.Share(r.N, Model.RacerBalance.Max(x => x.N), Fmt.Rate(r.N / picks), Fmt.Races((int)r.N))</td><td class="num">@AnalyticsModel.Num(r.A)</td><td class="num">@Fmt.Rate(r.B)</td><td>@Viz.Place(r.C)</td>
+              <td>@Viz.Share(r.N, Model.RacerBalance.Max(x => x.N), Fmt.Rate(r.N / picks), Fmt.Races((int)r.N))</td><td class="num">@AnalyticsModel.Num(r.A)</td><td class="num">@Fmt.Rate(r.B)<br><small class="sub">@Fmt.Rate(r.D) quit</small></td><td>@Viz.Place(r.C)</td>
             </tr>
           }
           </tbody>
@@ -183,6 +184,7 @@
   <div class="card">
     <h2>Where visits end</h2>
     <span class="sub">The last thing on screen before each visit ended.</span>
-    <partial name="_Bars" model='new BarList(Model.LastThing.Select(l => new BarRow(l.K, l.N, AnalyticsModel.Num(l.N), Fmt.Percent(l.Count, ended), Quiet: l.K2 == "none")).ToList())' />
+    <partial name="_Bars" model='new BarList(Model.LastThing.Take(12).Select(l => new BarRow(l.K, l.N, AnalyticsModel.Num(l.N), Fmt.Percent(l.Count, ended), Quiet: l.K2 == "none")).ToList())' />
+    @if (Model.LastThing.Count > 12) { <p class="sub more">@AnalyticsModel.AndMore(Model.LastThing.Count, 12)</p> }
   </div>
 </div>

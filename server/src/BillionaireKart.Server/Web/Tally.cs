@@ -98,11 +98,13 @@ public static partial class TallyApi
         await using var batch = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({visitId}::text, 0))", ctx.RequestAborted);
         var visit = await db.AnalyticsVisits.FindAsync([visitId], ctx.RequestAborted);
+        // the admin's "Count them": what only looks like testing is not, and one visit that surely is says nothing about the others
+        bool counted = await db.PersonLinks.AnyAsync(l => l.A == visitorId && l.B == Testing.Word && !l.Same, ctx.RequestAborted);
         if (visit == null)
         {
             // whoever this browser was last time, and a test if it was one; a new one is a person of its own until something says otherwise
             var known = await db.AnalyticsVisits.Where(x => x.VisitorId == visitorId).OrderByDescending(x => x.StartedAt).Select(x => new { x.PersonId, x.Automated }).FirstOrDefaultAsync(ctx.RequestAborted);
-            visit = new AnalyticsVisit { Id = visitId, VisitorId = visitorId, PersonId = known?.PersonId ?? visitorId, Automated = known?.Automated == true, StartedAt = At(Number(v, "started")), LastSeenAt = seen, Opened = false };
+            visit = new AnalyticsVisit { Id = visitId, VisitorId = visitorId, PersonId = known?.PersonId ?? visitorId, Automated = !counted && known?.Automated == true, StartedAt = At(Number(v, "started")), LastSeenAt = seen, Opened = false };
             db.AnalyticsVisits.Add(visit);
         }
         else if (visit.VisitorId != visitorId) return Results.NoContent();   // not this browser's visit: nothing to say, nothing stored
@@ -140,7 +142,7 @@ public static partial class TallyApi
         visit.Browser ??= Devices.Browser(userAgent);   // the front page does not say
         var provider = cities.Network(ctx.Connection.RemoteIpAddress);
         visit.Provider ??= provider?.Name;
-        visit.Automated = visit.Automated || Testing.Is(v, userAgent, visit.Provider);
+        visit.Automated = visit.Automated || (counted ? Testing.Surely(v, userAgent) : Testing.Is(v, userAgent, visit.Provider));
         (visit.Model, visit.System, visit.Connection) = Devices.Read(v, userAgent, provider?.Mobile == true) is var d ? (d.Model ?? visit.Model, d.System ?? visit.System, d.Connection ?? visit.Connection) : default;
         // The city its network address is in. Only the place is kept, and the first answer stands: a phone that moves
         // from Wi-Fi to its carrier mid-visit has not moved. Asked again until there is one (a database just starting).
@@ -195,7 +197,7 @@ public static partial class TallyApi
         await batch.CommitAsync(ctx.RequestAborted);
 
         // A simulator may only say so once its app has answered: what it sent before that was a test as well.
-        if (visit.Automated) await db.AnalyticsVisits.Where(x => x.VisitorId == visitorId && !x.Automated).ExecuteUpdateAsync(u => u.SetProperty(x => x.Automated, true), ctx.RequestAborted);
+        if (visit.Automated && !counted) await db.AnalyticsVisits.Where(x => x.VisitorId == visitorId && !x.Automated).ExecuteUpdateAsync(u => u.SetProperty(x => x.Automated, true), ctx.RequestAborted);
 
         // Old visits and old shared pictures go as new visits arrive, at most once an hour: no timer to run.
         long ticks = now.UtcTicks, last = Interlocked.Read(ref _prunedAt);

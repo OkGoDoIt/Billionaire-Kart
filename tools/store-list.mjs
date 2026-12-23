@@ -16,10 +16,6 @@ import { execFileSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-/** Whether the branch has been made. While it has not, a missing one is an empty list. Set this to true with the first line on
-    it: from then on a branch that is gone stops a deploy, which must never forget a build that somebody has. */
-export const STORE_BRANCH_EXISTS = false;
-
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), LIST = 'apps/store-versions.json', BRANCH = 'store-builds', FILE = 'store-versions.json';
 const DAY = 86400, UNDATED = Date.parse('2026-12-22T00:00:00Z') / 1000;   // the lines on main have no time, and this is the last one's
 const git = (cwd, args, input) => execFileSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).trim();
@@ -62,8 +58,9 @@ export function counting(list, time = now()) {
 
 const listAt = (cwd, ref) => { try { return readList(git(cwd, ['show', `${ref}:${LIST}`]), `${LIST} at ${ref}`); } catch (e) { if (/does not exist|exists on disk|invalid object|unknown revision|bad revision/.test(String(e.stderr || ''))) return []; throw e; } };
 
-/** The branch as GitHub has it now: its tip and its lines. Throws when nobody can tell. */
-function branch({ cwd = ROOT, exists = STORE_BRANCH_EXISTS, wait = 5000 } = {}) {
+/** The branch as GitHub has it now: its tip and its lines. Throws when nobody can tell, and when the branch is gone: a deploy
+    must never forget a build that somebody has. `exists: false` is for the test that makes one. */
+function branch({ cwd = ROOT, exists = true, wait = 5000 } = {}) {
   for (let left = 2; ; left--) {
     try {
       // no answer is an error, and no such branch is an empty answer
@@ -97,7 +94,6 @@ export function add(entry, options = {}) {
     // never forced: GitHub refuses it when somebody else was first, and then it is made again on top of theirs
     try {
       git(cwd, ['push', '-q', '--no-verify', 'origin', `${commit}:refs/heads/${BRANCH}`]);
-      if (!STORE_BRANCH_EXISTS) console.warn(`store-list: ${BRANCH} is on GitHub now. Set STORE_BRANCH_EXISTS in tools/store-list.mjs to true.`);
       return line;
     } catch (e) { if (!left) throw new Error(`cannot write to the branch ${BRANCH}: ${String(e.stderr || e.message).trim()}`); }
   }

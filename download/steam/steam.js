@@ -1,3 +1,5 @@
+import { chose } from '../../src/site/visits.js';
+
 const by = id => document.getElementById(id);
 const primary = by('primary'), linux = by('linuxSetup'), archive = by('archive');
 const panels = new Map([[primary, by('guide')], [linux, by('linuxGuide')]]);
@@ -31,7 +33,12 @@ document.addEventListener('keydown', event => {
     }
   }
 });
-linux.onclick = () => showGuide(panels.get(linux).open ? null : linux);
+linux.onclick = () => {
+  if (panels.get(linux).open) return showGuide(null);
+  chose('linux');
+  showGuide(linux);
+};
+archive.onclick = () => chose('linux', 'download');
 
 // Only the promoted Linux release includes all four public assets. Its feed
 // identifies the Debian package. Deck uses the x64 folder from that same tag.
@@ -83,6 +90,7 @@ addEventListener('appinstalled', () => {
 primary.onclick = async () => {
   if (pending || primary.hidden) return;
   if (panels.get(primary).open) return showGuide(null);
+  chose('webapp');
   if (!offer) return showGuide(primary);
   showGuide(null);
   const event = offer;

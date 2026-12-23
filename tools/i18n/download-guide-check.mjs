@@ -445,7 +445,7 @@ if (site) {
         await page.waitForSelector('#guide');
         if (name !== 'tv') await check('steps');
         // No reader leaves a page this soon after a choice. Let its tracker start.
-        if (name !== 'steam') await page.evaluate(() => import('/src/core/tally.js').then(() => {}));
+        await page.evaluate(() => import('/src/core/tally.js').then(() => {}));
         if (name==='mac' && published) {
           await page.selectOption('#platform','../tv/');
           await page.waitForURL(origin+'/download/tv/?lang='+tag);
@@ -491,11 +491,13 @@ if (site) {
         [n==='command_copy' ? 'copied' : 'chose', p.page, p.choice, p.page==='tv' ? '' : p.step].filter(Boolean).join(' ')))].sort();
       const expected = ['chose android primary', 'chose android primary install', 'chose android primary manual',
         'chose android primary permission', 'chose android primary settings', 'chose ios primary', 'chose ios webApp',
-        'chose linux snap', 'chose linux web', 'chose mac webapp', 'chose tv app-controller', 'chose tv cable', 'chose tv friends',
+        'chose linux snap', 'chose linux web', 'chose mac webapp', 'chose steam webapp', 'chose tv app-controller', 'chose tv cable', 'chose tv friends',
         'chose tv phone-controller', 'chose tv wireless', 'chose windows direct', 'chose windows web', 'copied linux snap'];
       // Each page was open for a moment only. The last one sends what the others could not.
       for (let i=0; i<75 && recorded().length<expected.length; i++) await page.waitForTimeout(200);
       assert.deepEqual(recorded(), expected, tag+' '+width);
+      assert.deepEqual([...new Set(events.filter(e=>e.n==='page').map(({p})=>[p.name,p.guide].filter(Boolean).join(' ')))].sort(),
+        ['download android','download ios','download linux','download mac','download steam','download windows','tvguide'], tag+' '+width);
       if (published) {
         await page.goto(origin+'/support/?lang='+tag);
         await page.waitForSelector('html[lang="'+tag+'"] footer select',{state:'attached'});

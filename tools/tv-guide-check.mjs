@@ -163,7 +163,10 @@ async function check(browser, engine) {
     await arrived(recorded, 'Each choice is recorded once, and sent as the page is left');
     if (width===390) {
       await arrived([...recorded, 'gamepads'].sort(), 'A link that opens a choice records it');
-      assert(!events.some(e => e.n==='page' || e.n==='press'));
+      const pages = events.filter(e => e.n==='page');
+      assert(pages.length && pages.every(e => e.p.name==='tvguide') && events.find(e => e.n==='page' || e.n==='guide_choice').n==='page',
+        'The page itself is told of first: a reader who opens nothing counts, too');
+      assert(!events.some(e => e.n==='press'));
     }
     await use('#previous');
     assert.equal(new URL(page.url()).hash,'');

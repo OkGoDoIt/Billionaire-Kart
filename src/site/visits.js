@@ -1,31 +1,26 @@
 /* Public pages share one tab visit with the game. Load this small listener
    before the films. Neither navigation nor a share waits on the tracker. */
+const guides = ['tv', 'linux', 'windows', 'android', 'ios', 'mac', 'steam'];
 function pageAt(path) {
   const [section, id] = path.replace(/index\.html$/, '').split('/').slice(1);
   if (section === 'tracks') return !id ? { name: 'directory' } : id === 'kartbench' ? { name: 'bench' } : { name: 'guide', track: id };
   if (section === 'quiz') return id ? { name: 'license', racer: id } : { name: 'quiz' };
   if (section === 'support') return { name: 'support' };
+  if (section === 'download' && guides.includes(id)) return id === 'tv' ? { name: 'tvguide' } : { name: 'download', guide: id };
   if (!section || section === 'home.html') return { name: 'front' };
 }
 
-const page = pageAt(location.pathname), name = page?.name;
+const page = pageAt(location.pathname), name = page?.name, guide = name === 'tvguide' ? 'tv' : page?.guide;
 let tally, ready;
 const record = (event, props) => tally ? tally.track(event, props) : ready?.then(t => t?.track(event, props));
 export const shared = (track, how) => record('track_share', { on: name, track, how });
 
-/* The TV and download guides record the choices opened in them and nothing else. Without a page event, the first pages
-   and the paths through the site stay as they are. The tracker starts with the first choice: reading alone is no visit. */
-const guide = /^\/download\/(tv|linux|windows|android|ios|mac)\//.exec(location.pathname)?.[1], said = new Set();
+/* The TV and download guides say which of their choices were opened. A reader who opens none has only the page itself. */
+const said = new Set();
 function say(event, choice, step) {
   const key = [event, choice, step].join();
   if (!guide || said.has(key)) return;
   said.add(key);
-  // A link can open a choice while the browser is still loading the page ahead of time.
-  const seen = document.prerendering && new Promise(done => document.addEventListener('prerenderingchange', done, { once: true }));
-  ready ||= Promise.resolve(seen).then(() => {
-    globalThis.BKTallyPage = 'site';
-    return import('../core/tally.js');
-  }).then(t => tally = t).catch(() => null);
   record(event, { page: guide, choice, step });
 }
 /** A choice is open, by its own id. `step`: which of its instructions, how far into them, or the file taken. Once each. */
@@ -110,10 +105,12 @@ function click(e) {
 
 // Ignore speculative loads and the hidden redirect for Home Screen launches.
 if (page && document.documentElement.style.visibility !== 'hidden') {
-  if (document.prerendering) document.addEventListener('prerenderingchange', start, { once: true });
+  // A link can open a guide's choice while the browser is still loading the page ahead of time: `ready` keeps it until then.
+  if (document.prerendering) ready = new Promise(done => document.addEventListener('prerenderingchange', () => { start(); done(ready); }, { once: true }));
   else start();
 }
 
 // Begin the visit before fetching a selected language. The homepage and
 // guide share handlers read their titles after the page has been translated.
-if (page && document.documentElement.style.visibility !== 'hidden') await import('./public.js');
+// The TV and download guides see to their language themselves (guide-picker.js).
+if (page && !guide && document.documentElement.style.visibility !== 'hidden') await import('./public.js');

@@ -167,6 +167,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `tv_choice` | A choice in the "TV connected" panel | `to` (`handset`, `pad`, `friends`: With friends or Play together, `here`: Play here, `keep`: Keep mirroring or Keep playing on TV, `help`, `controllers`) |
 | `guide_close` | The Play on TV or Play together guide closes, in a browser too | `guide` (`tv`, `together`), `from` (the screen that opened it), `tabs` (those shown, in order, eight at most; `ready` is the "TV connected" panel, and `airplay` is Wireless on Android), `seconds`, `tv` (a TV was there at some time), `did` (`moved`, `add_players`, `join`, `pair`, `controllers`, `none`) |
 | `gamecenter_open` | One of Game Center's own screens is asked for | `view` (`dashboard`, `achievements`, `leaderboard`, `challenge`, `playTogether`, `addFriends`), `from`, `ok` (the app opened it), `why` when not (`offline`, `timeout`, `restricted` by Screen Time, `unavailable`, or the app's code) |
+| `zoom` | Safari zoomed into the game although it may not, and it was undone (`src/platform/zoom.js`) | `scale` it was at, `back` (the page is at its own size again), `tries`, `screen`, and in a race `phase` |
 | `quality_drop` | Automatic quality steps down | `from`, `to`, `track`, `attract` |
 | `error` | A script error or unhandled rejection (10 a visit at most) | `message`, `where`, `stack` |
 

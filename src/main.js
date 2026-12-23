@@ -32,6 +32,7 @@ import { goLink, roomIn, screenIn, hasServer, keptAt, keepAddress } from './core
 import { goTo } from './platform/go.js';
 import { startPaste } from './platform/paste.js';
 import { watchEdges } from './platform/edges.js';
+import { keepSize } from './platform/zoom.js';
 
 // A solid, fixed edge tells iOS Home Screen apps where the status bar ends.
 // Keep it outside #stage, whose layout containment would anchor it to the game.
@@ -40,6 +41,7 @@ if (navigator.standalone && !P.native) {
 }
 
 watchEdges();
+keepSize(zoom => track('zoom', { ...zoom, screen: window.BK?.app?.menus?.screen?.spec.name, phase: window.BK?.app?.attract ? undefined : window.BK?.app?.session?.phase }));
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */

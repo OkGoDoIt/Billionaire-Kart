@@ -104,6 +104,7 @@ const SHELL = [
   'src/platform/paste.js',
   'src/platform/platform.js',
   'src/platform/tv-controller.js',
+  'src/platform/zoom.js',
   'src/platform/services.js',
   'src/platform/store.js',
   'src/race/ai.js',

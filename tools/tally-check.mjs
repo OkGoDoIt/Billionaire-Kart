@@ -7,8 +7,8 @@
 
 import { registerHooks } from 'node:module';
 
-// every page has its own copy of the trail's module, as it has of the tally's
-registerHooks({ resolve: (spec, context, next) => { const page = /[?]visit=\d+$/.exec(context.parentURL || '')?.[0]; return next(['./flight.js', '../core/tally.js', '../core/flight.js'].includes(spec) && page ? spec + page : spec, context); } });
+// every page has its own copy of the trail's module and the TV's, as it has of the tally's
+registerHooks({ resolve: (spec, context, next) => { const page = /[?]visit=\d+$/.exec(context.parentURL || '')?.[0]; return next(['./flight.js', './tv-tally.js', '../core/tally.js', '../core/flight.js'].includes(spec) && page ? spec + page : spec, context); } });
 
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
@@ -38,7 +38,7 @@ async function visit({ host = 'localhost:5210', respond = () => 204, brokenStora
   const fail = () => { throw new Error('storage is closed'); };
   g.localStorage = brokenStorage ? { getItem: fail, setItem: fail, removeItem: fail, key: fail, get length() { return fail(); } }
     : { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k), key: i => [...store.keys()][i] ?? null, get length() { return store.size; } };
-  g.setInterval = fn => { page.tick = fn; return 1; };
+  g.setInterval = (fn, ms) => { page[ms < 5000 ? 'second' : 'tick'] = fn; return ms; }; g.clearInterval = ms => { if (ms < 5000) page.second = null; };
   let timers = new Map(), timer = 0;
   g.setTimeout = (fn, ms = 0) => { timers.set(++timer, { fn, at: clock + ms }); return timer; }; g.clearTimeout = id => { timers.delete(id); };
   /** The timers that are due by now, and what they start in turn. */
@@ -734,6 +734,170 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(!migrated.sharing() && changes.length === 1 && changes[0].migrate && !changes[0].on, 'even a WebKit-only opt-out migrates to Settings');
   P.has = had; P.setStatistics = set; P.statistics = undefined;
   P.native = false; P.on = original;
+}
+
+// Play on TV (src/game/tv-tally.js). The stand-in app says where the game is; each time on a TV is told of once, however it ends.
+{
+  const { default: P } = await import('../src/platform/platform.js'), { display, on } = P;
+  const listeners = {}, TV = { w: 3840, h: 2160, hz: 60 };
+  let where = { external: null, using: 'device' };
+  Object.assign(P, { native: true, edition: '', mode: 'bundled', liveOrigin: '', display: { get external() { return where.external; }, get using() { return where.using; }, get handset() { return where.using === 'external'; } }, on: (name, fn) => { (listeners[name] ||= []).push(fn); return () => {}; } });
+  const hear = (name, d) => { for (const fn of listeners[name] || []) fn(d); };
+  const game = () => ({ input: {}, save: {}, gfx: {}, menus: { visible: true, screen: { spec: { name: 'main' } } } });
+  /** A page in the app. `at`: what the app says once the page says hello. */
+  const app = async ({ at = { external: null, using: 'device' }, ...how } = {}) => {
+    for (const k in listeners) delete listeners[k];
+    const v = await visit({ search: '', referrer: '', respond: () => 0, ...how }), tv = await import(`../src/game/tv-tally.js?visit=${n}`), flight = await import(`../src/core/flight.js?visit=${n}`), mine = game();
+    v.savedChoice();
+    const say = d => { where = { external: d.external, using: d.using }; hear('display', d); };
+    say(at); tv.tvTally(mine); v.askApp();
+    return { ...v, tv, flight, game: mine, say, tick: async s => { for (let i = 1; i <= s; i++) { clock += 1000; v.page.second?.(); if (i % 5 === 0) v.page.tick(); await settle(); } } };
+  };
+  const jobs = () => [...store].filter(([k]) => /^billionaire-kart-tally:[a-f0-9]/.test(k)).map(([, text]) => JSON.parse(text));
+  const said = (name, all = jobs()) => all.flatMap(j => j.e).filter(e => (name ? e.n === name : /^tv_/.test(e.n)) && e.s !== 999999);
+  const here = { external: TV, using: 'device' }, there = { external: TV, using: 'external' }, none = { external: null, using: 'device' };
+  const steps = [[9000, 'found'], [8000, 'auto'], [40, "Ada's Bedroom TV"], [30, 'gone'], 'x'];
+  store.clear(); tab.clear();
+
+  // every field, and never a word that is not one of the codes
+  const a = await app();
+  a.say({ ...here, link: 'airplay', name: "Ada's Bedroom TV" });
+  a.say({ ...here, link: "Ada's Bedroom TV", failed: true, why: 'no_scene', by: 'auto', ms: 5012.4, steps });
+  a.say({ ...there, link: 'airplay', by: 'auto', ms: 812 });
+  const [found] = said('tv_found'), [fail] = said('tv_fail'), [on1] = said('tv_on');
+  ok(found.p.w === 3840 && found.p.hz === 60 && found.p.link === 'airplay' && found.p.screen === 'main' && found.p.launch === true && found.p.racing === false, 'TV: a TV that is there at the start is found once, at launch: ' + JSON.stringify(found.p));
+  ok(fail.p.why === 'no_scene' && fail.p.by === 'auto' && fail.p.ms === 5012 && fail.p.w === 3840 && fail.p.link === 'airplay' && fail.p.nth === 1 && JSON.stringify(fail.p.steps) === '[[9000,"found"],[8000,"auto"],[30,"gone"]]' && fail.p.trail.some(s => s[1] === 'tv_found'), 'TV: a move that failed has the app’s reason and steps, and the trail beside them: ' + JSON.stringify(fail.p));
+  ok(on1.p.by === 'auto' && on1.p.ms === 812 && on1.p.controls === 'handset' && on1.p.nth === 2 && !('again' in on1.p), 'TV: the move that worked: ' + JSON.stringify(on1.p));
+  ok(!JSON.stringify([...store]).includes('Bedroom'), 'TV: a name never gets into what is kept');
+  const v1 = jobs().find(j => j.e.some(e => e.n === 'tv_on')).v;
+  ok(v1.tv === true && a.flight.now().tv.link === 'airplay' && a.flight.now().tv.w === 3840, 'TV: the visit says so, and so would a problem report now');
+
+  // the first press, a race, and the TV is gone in the middle of it
+  await a.tick(7);
+  hear('displayInput', { steer: 0, gas: false, brake: false, fire: false, lifted: true });
+  await a.tick(2);
+  hear('displayInput', { steer: 0.4 }); await a.tick(1); hear('displayInput', { action: 'confirm' });
+  const { RaceTally } = await import(`../src/game/race-tally.js?visit=${n}`);
+  const kart = { racer: { id: 'demis' }, raceDistance: 0, lapTimes: [22], rank: 1, stats: {} }, race = { time: 0, distance: 1000, players: [kart], karts: [kart], state: 'racing' };
+  kart.race = race;
+  const begin = () => { a.game.session = { race, app: a.game, phase: 'racing', config: { trackId: 'davos' } }; return new RaceTally(a.game.session); };
+  const one = begin();
+  one.frame(0.016); one.event('kart', { type: 'lap', data: 2 }, kart); one.end('finished'); begin();
+  ok(['race_start', 'race_progress', 'lap', 'race_end'].every(name => said(name)[0]?.p.tv === true), 'TV: a race there says so from start to finish');
+  a.say({ ...none, why: 'lost', steps });
+  const off = said('tv_off');
+  ok(off.length === 1 && off[0].p.why === 'lost' && off[0].p.seconds === 10 && off[0].p.races === 2 && off[0].p.finished === 1 && off[0].p.first_input === 9 && off[0].p.racing === true && off[0].p.link === 'airplay' && off[0].p.steps.length === 3, 'TV: lost in the second race: ' + JSON.stringify(off[0]?.p));
+  begin();
+  ok(said('race_start').at(-1).p.tv === undefined && a.flight.now().tv === undefined, 'TV: and a race on the phone does not say so');
+
+  // a screen that flickers is one connection; three losses are a problem, once
+  clock += 500; a.say(here);
+  ok(said('tv_found').length === 1, 'TV: gone for half a second is the same connection');
+  for (let i = 0; i < 4; i++) { a.say({ ...there, by: 'auto', ms: 700 }); await a.tick(5); a.say({ ...none, why: 'lost', steps }); clock += 5000; a.say({ ...here, link: 'airplay' }); }
+  const drops = said('tv_drops');
+  ok(drops.length === 1 && drops[0].p.times === 3 && drops[0].p.seconds === 16 && drops[0].p.link === 'airplay' && drops[0].p.steps.length === 3 && drops[0].p.trail.length > 3 && said('tv_off').length === 5 && said('tv_found').length === 5, 'TV: the third loss is told of once, with its steps and the trail: ' + JSON.stringify(drops.map(d => [d.p.times, d.p.seconds])));
+
+  // nothing pressed while a menu waits: once each time, and never while a race runs or the game is covered
+  a.game.session = null;
+  a.say({ ...there, by: 'player', ms: 900 });
+  await a.tick(44);
+  ok(!said('tv_idle').length, 'TV: 44 seconds are not idle yet');
+  hear('pause', { reason: 'overlay' }); await a.tick(60); hear('resume', { reason: 'overlay' });
+  a.game.menus.visible = false; await a.tick(60); a.game.menus.visible = true;
+  await a.tick(44); hear('displayInput', { action: 'down' }); await a.tick(44);
+  ok(!said('tv_idle').length, 'TV: nor is a game that is covered, a race, or a player who presses something');
+  await a.tick(90);
+  ok(said('tv_idle').length === 1 && said('tv_idle')[0].p.screen === 'main' && said('tv_idle')[0].p.controls === 'handset', 'TV: 45 seconds with a menu waiting are, once');
+  a.say({ ...here, failed: true, why: 'controller', by: 'player', ms: 300000, steps });
+  ok(said('tv_off').at(-1).p.why === 'controller' && said('tv_off').at(-1).p.first_input === 148 && said('tv_fail').at(-1).p.why === 'controller' && said('tv_fail').at(-1).p.nth === said('tv_on').at(-1).p.nth, 'TV: a controller that fails there ends the time on the TV and is a problem: ' + JSON.stringify(said('tv_off').at(-1).p));
+
+  // the page is loaded again with the game on the TV: the old page says its part, and the new one goes on without a move
+  a.say({ ...there, by: 'auto', ms: 700 }); await a.tick(20);
+  a.page.listeners.pagehide(); await settle();
+  const b = await app({ at: there });
+  ok(said('tv_off').at(-1).p.why === 'page_ended' && said('tv_off').at(-1).p.seconds === 20 && jobs().flatMap(j => j.e).filter(e => e.s === 999999).length === 1, 'TV: a page that is left says it was on the TV until then: ' + JSON.stringify(said('tv_off').at(-1).p));
+  const again = said('tv_on').at(-1);
+  ok(again.p.again === true && again.p.by === undefined && again.p.nth === undefined && said('tv_on').length === 8, 'TV: the next page says that it was there already');
+
+  // that page dies without a word, and the app brings the game home: the next one tells of it, once, for the visit it was in
+  await b.tick(35); b.say({ ...there, by: 'auto' });
+  const visitB = jobs().find(j => j.e.some(e => e.p?.again)).v.visit, wasOn = b.flight.now().tv;
+  const c = await app({ at: here, died: true, respond: () => 204 }); await c.page.pass(15); await c.page.pass(15);
+  const batches = c.page.sent, last = batches.flatMap(x => x.e.map(e => ({ ...e, visit: x.v.visit }))).filter(e => e.visit === visitB);
+  ok(last.filter(e => e.n === 'tv_off').length === 1 && last.find(e => e.n === 'tv_off').p.why === 'page_ended' && last.find(e => e.n === 'tv_off').p.seconds >= 20 && last.find(e => e.n === 'crash' || e.n === 'vanished')?.p.tv?.w === wasOn.w, 'TV: a page that died there is told of by the next one, and its crash says it was on a TV: ' + JSON.stringify(last.map(e => [e.n, e.p.seconds])));
+  ok(!batches.some(x => x.live && x.e.some(e => e.n === 'tv_off')) && !jobs().some(j => j.e.some(e => e.n === 'tv_off')), 'TV: and no other visit says it too');
+  c.page.listeners.pagehide(); await settle(); store.clear(); tab.clear();
+
+  // an app from before the reasons: only what can be seen from here
+  const d = await app();
+  d.say(here); d.tv.tvAsked(); clock += 1200; d.say({ ...here, failed: true });
+  d.tv.tvAsked(); clock += 6000; d.tv.tvGaveUp(); clock += 100; d.say({ ...here, failed: true });
+  d.tv.tvAsked(); clock += 300; d.tv.tvCalledOff();
+  d.tv.tvAsked(); clock += 800; d.say(none);
+  d.say(here); d.say({ ...here, failed: true });
+  const olds = said('tv_fail').map(e => [e.p.why, e.p.by, e.p.ms, e.p.nth, 'link' in e.p, 'steps' in e.p, e.p.trail?.length > 0].join());
+  ok(olds.join(' ') === 'unknown,player,1200,1,false,false,true unknown,player,6000,2,false,false,true unknown,player,800,3,false,false,true unknown,auto,,4,false,false,true', 'TV, older app: failed, given up on, gone meanwhile, and one that nobody asked for are four failures, and one called off is none: ' + olds.join(' '));
+  clock += 5000; d.say(here); d.tv.tvAsked(); clock += 900; d.say(there); await d.tick(3); d.say(here);
+  d.tv.tvAsked(); clock += 6000; d.tv.tvGaveUp(); clock += 60000; d.say(there); d.say(none);
+  const on2 = said('tv_on').map(e => [e.p.by, e.p.ms, e.p.nth].join()), off2 = said('tv_off').map(e => [e.p.why, e.p.first_input].join());
+  ok(on2.join(' ') === 'player,900,5 auto,,7' && off2.join(' ') === ', ,' && !said('tv_off').some(e => 'why' in e.p), 'TV, older app: who moved it is known, and why it came back is not: a TV that is gone may be a phone that was locked: ' + on2.join(' ') + ' / ' + off2.join(' '));
+  d.page.listeners.pagehide(); await settle(); store.clear(); tab.clear();
+
+  // an iPhone that is locked loses the TV, which nobody unplugged: the same connection when it is back, on the way out or in
+  const g = await app();
+  for (const early of [true, false]) {
+    g.say({ ...there, link: 'cable', by: 'auto', ms: 700 }); await g.tick(5);
+    if (early) hear('pause', { reason: 'background' });
+    g.say({ ...here, link: 'cable', why: 'background' }); g.say(none);
+    if (!early) hear('pause', { reason: 'background' });
+    clock += 600000; hear('resume', { reason: 'background' }); g.say({ ...here, link: 'cable' });
+  }
+  ok(said('tv_found').length === 1 && said('tv_off').map(e => e.p.why + e.p.seconds).join() === 'background5,background5' && !said('tv_drops').length, 'TV: a phone that was locked finds the same TV again, and lost none: ' + said().map(e => e.n));
+  hear('pause', { reason: 'inactive' }); g.say(none); clock += 60000; g.say(here); hear('resume', { reason: 'inactive' });
+  ok(said('tv_found').length === 2, 'TV: disconnected and connected again in Control Center is another connection');
+  hear('pause', { reason: 'background' }); g.say(none); clock += 60000; hear('resume', { reason: 'background' }); clock += 60000; g.say(here);
+  ok(said('tv_found').length === 3 && said('tv_found')[2].p.link === undefined, 'TV: so is one that was pulled out while the app was away, and it is not known by the old cable');
+  g.page.listeners.pagehide(); await settle(); store.clear(); tab.clear();
+
+  // the player leaves for half an hour and the game stays on the TV, as before iOS 27: the first visit ends there, and the next goes on
+  const h = await app();
+  h.say({ ...there, link: 'cable', by: 'player', ms: 700 }); await h.tick(20);
+  const left = clock; h.page.hidden = true; h.page.listeners.visibilitychange();
+  clock += 31 * 60000; h.page.hidden = false; h.page.listeners.visibilitychange(); await settle();
+  await h.tick(5); h.say({ ...here, why: 'game' });
+  const two = jobs().map(j => ({ on: j.e.filter(e => e.n === 'tv_on'), off: j.e.filter(e => e.n === 'tv_off') }));
+  ok(two.length === 2 && two.every(j => j.on.length === 1 && j.off.length === 1) && two[0].off[0].p.why === undefined && two[0].off[0].t === left && two[0].off[0].p.seconds >= 20 && two[1].on[0].p.again === true && two[1].off[0].p.why === 'game' && two[1].off[0].p.seconds === 5,
+    'TV: a visit that ends with the game on the TV says so, and the next visit takes over from there: ' + JSON.stringify(two.map(j => j.off[0]?.p)));
+  h.page.listeners.pagehide(); await settle(); store.clear(); tab.clear();
+
+  // a loose cable, all night
+  const l = await app();
+  for (let i = 0; i < 400; i++) { l.say({ ...there, link: 'cable', by: 'auto', ms: 700 }); await l.tick(1); l.say({ ...none, why: 'lost', steps }); clock += 4000; l.say({ ...here, failed: true, why: 'no_scene', by: 'auto', ms: 5000, steps }); }
+  const night = Object.groupBy(said(), e => e.n);
+  ok(night.tv_found.length === 30 && night.tv_on.length <= 30 && night.tv_on.length === night.tv_off.length && night.tv_fail.length === 4 && night.tv_drops.length === 1 && l.flight.now().tv === undefined, 'TV: a TV that goes on and off without end is told of only so often: ' + Object.entries(night).map(([k, v]) => k + ' ' + v.length));
+  l.say({ ...there, link: 'cable', by: 'auto', ms: 700 }); l.page.listeners.pagehide(); await settle();
+  ok(said('tv_off').length === night.tv_off.length && !jobs().some(j => j.e.some(e => e.s === 999999)), 'TV: nor does that visit say how the last time ended');
+  store.clear(); tab.clear();
+
+  // statistics off: nothing is recorded or kept, and what was before never comes back
+  P.edition = 'store';
+  const e = await app();
+  e.say({ ...there, link: 'cable', by: 'auto', ms: 500 }); await e.tick(30);
+  e.share(false);
+  await e.tick(60); hear('displayInput', { action: 'up' }); e.say({ ...none, why: 'lost', steps }); e.say(here); e.tv.tvAsked(); e.say({ ...here, failed: true, why: 'no_scene' }); e.say({ ...there, by: 'player', ms: 5 });
+  e.tv.guideTally('tv', 'main').close(); await e.tick(60);
+  ok([...store.keys()].join() === 'billionaire-kart-tally-on', 'TV: with statistics off nothing is recorded: ' + [...store.keys()].join());
+  e.share(true); await e.tick(4); e.say({ ...here, why: 'play_here' });
+  const fresh = said().map(x => x.n + (x.p.again ? ' again' : '') + (x.p.seconds ?? ''));
+  ok(fresh.join() === 'tv_found,tv_on again,tv_off4', 'TV: turned on again, a new visitor’s time on the TV begins there: ' + fresh.join());
+  e.page.listeners.pagehide(); await settle(); store.clear(); tab.clear();
+  Object.assign(P, { native: false, edition: '', mode: 'web', liveOrigin: undefined, display, on });
+
+  // a browser: no app, no TV
+  const f = await visit(), web = await import(`../src/game/tv-tally.js?visit=${n}`);
+  web.tvTally(game()); f.track('boot'); const look = web.guideTally('together', 'howto'); look.tab('friends'); look.tab('friends'); look.tab('pads'); clock += 4000; look.did('add_players'); look.close();
+  await f.page.pass(15);
+  ok(f.page.sent.flatMap(x => x.e).map(x => x.n).join() === 'boot,guide_close' && JSON.stringify(f.page.sent[0].e[1].p) === '{"guide":"together","from":"howto","tabs":["friends","pads"],"seconds":4,"tv":false,"did":"add_players"}' && f.page.sent[0].v.tv === undefined, 'TV: a browser tells of no TV, and of how a guide was used');
 }
 
 console.log(fails ? `tally-check: ${fails} failure(s)` : 'tally-check: ok');

@@ -687,6 +687,8 @@ export class Gfx {
        do better (the mode was switched off, or the measurement was wrong): then the usual lines apply again. */
     if (this._beat) { if (ms < this._beat * 0.75) { if (++this._early >= 8) { this._beat = 0; this._scaleCooldown = 2; } } else this._early = Math.max(0, this._early - 0.25); }   // the pause lets the average frame time catch up with the faster frames before it is judged
     // On a TV, uneven frames show more than a softer picture does: there the picture gives way below 55 frames a second, not 47.
+    // Nor does it give way as far: half the lines of a phone's picture are a blur on a big screen.
+    const least = onTV() ? 0.7 : 0.55;
     const slow = Math.max(onTV() ? 18.2 : 21, this._beat * 1.26), struggling = Math.max(onTV() ? 20 : 24, this._beat * 1.44);
     this._scaleCooldown -= dt;
     if (this._scaleCooldown > 0) return;
@@ -700,24 +702,24 @@ export class Gfx {
        the picture was never the reason. This is a screen that began handing out fewer frames mid-session (Low Power
        Mode switched on during a race), which the measurement at boot could not see. Give the picture back and take
        this pace as the screen's beat, before any quality is given up for it. */
-    if (!ownWork && this.scale <= 0.56 && this._fullFt && this.time - this._fullAt < 30 && this._ft >= 20 && this._ft <= 36 && this._ft > this._fullFt * 0.94 && this._jitter < 2) {   // 20 to 36 ms: 50 down to 30 frames a second, the paces a screen is held to
+    if (!ownWork && this.scale <= least + 0.01 && this._fullFt && this.time - this._fullAt < 30 && this._ft >= 20 && this._ft <= 36 && this._ft > this._fullFt * 0.94 && this._jitter < 2) {   // 20 to 36 ms: 50 down to 30 frames a second, the paces a screen is held to
       this._beat = this._vsync = this._ft; this._early = 0; this._fullFt = 0; this._slowT = 0;
       this.scale = 1; this.resizePending = true; this._scaleCooldown = 4;
       return;
     }
     // Out of room and still slow: tell the app, which steps down a quality tier when quality is automatic. Out of room
     // is the smallest picture when the card is behind, and the full one when the page is (a shrunk one is given back first).
-    if (this._ft > struggling && (ownWork ? this.scale >= 1 : this.scale <= 0.56)) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
+    if (this._ft > struggling && (ownWork ? this.scale >= 1 : this.scale <= least + 0.01)) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
     this._slowT = 0;
     // a 60 Hz screen never shows a frame faster than 16.7 ms, so "fast enough" means keeping up with the display, not beating 14.5 ms
     const keepingUp = Math.max(14.5, this._vsync * 1.08);
-    if (this._ft > slow && this.scale > 0.55 && !ownWork) {
+    if (this._ft > slow && this.scale > least && !ownWork) {
       // dropping straight back after a step up means that size is too much for now: wait longer before trying it again
       if (this._raisedAgo < 6) this._bounces = Math.min(this._bounces + 1, 3);
       if (this.scale >= 1) { this._fullFt = this._ft; this._fullAt = this.time; }
-      this.scale = clamp(this.scale - 0.12, 0.55, 1); this._scaleCooldown = 2.5; this.resizePending = true;
+      this.scale = clamp(this.scale - 0.12, least, 1); this._scaleCooldown = 2.5; this.resizePending = true;
     } else if ((this._ft < keepingUp || ownWork) && this.scale < 1) {
-      this.scale = clamp(this.scale + 0.08, 0.55, 1); this._scaleCooldown = 4 * 2 ** this._bounces; this._raisedAgo = 0; this.resizePending = true;
+      this.scale = clamp(this.scale + 0.08, least, 1); this._scaleCooldown = 4 * 2 ** this._bounces; this._raisedAgo = 0; this.resizePending = true;
       if (this._bounces && this._ft < keepingUp * 0.9) this._bounces--;
     }
   }

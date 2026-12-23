@@ -42,6 +42,8 @@ const CASES = [
   // bottom, left in CSS px). Roger's card crushed to a word a line here on 18 Nov, and the plain phone cases never saw it.
   { name: 'iphone-notch', w: 852, h: 393, touch: true, safe: [0, 59, 21, 59] }, { name: 'iphone-max-notch', w: 932, h: 430, touch: true, safe: [0, 59, 21, 59] },
   { name: 'desktop-21x9', w: 2560, h: 1080 },
+  // a TV across the room, where the hints are a good deal bigger (.on-tv)
+  { name: 'tv', w: 1920, h: 1080, tv: true }, { name: 'tv-two-players', w: 1920, h: 1080, racers: 2, tv: true }, { name: 'tv-three-players', w: 1920, h: 1080, racers: 3, tv: true }, { name: 'tv-four-players', w: 1920, h: 1080, racers: 4, tv: true },
   { name: 'two-players', w: 1280, h: 720, racers: 2 }, { name: 'three-players', w: 1280, h: 720, racers: 3 }, { name: 'four-players', w: 1280, h: 720, racers: 4 },
   // a Steam Deck, where nothing may be too small to read (TINY)
   { name: 'deck', w: 1280, h: 800, deck: true }, { name: 'deck-two-players', w: 1280, h: 800, racers: 2, deck: true }, { name: 'deck-three-players', w: 1280, h: 800, racers: 3, deck: true }, { name: 'deck-four-players', w: 1280, h: 800, racers: 4, deck: true },
@@ -297,6 +299,7 @@ for (const c of CASES) {
   await page.goto(`${base}?track=bliss-hills&intro=0&seed=3&r=${(c.r || RACERS4.slice(0, c.racers || 1)).join(',')}`, { waitUntil: 'load' });
   if (c.safe) { const [t, r, b, l] = c.safe; await page.addStyleTag({ content: `:root { --safe-t: ${t}px; --safe-r: ${r}px; --safe-b: ${b}px; --safe-l: ${l}px; }` }); }
   await page.waitForFunction('window.BK && BK.race', null, { timeout: 40000 });
+  if (c.tv) await page.evaluate(() => document.documentElement.classList.add('on-tv'));
   if (c.standalone) {
     // iOS adds a scroll-edge effect if there is no fixed, opaque top edge.
     const clear = await page.evaluate(() => {

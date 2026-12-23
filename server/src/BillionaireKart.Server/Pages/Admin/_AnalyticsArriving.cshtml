@@ -4,74 +4,90 @@
   var a = Model.Acq; var b = Model.AcqBefore; string range = Model.RangeName;
   var arrived = Dimension.ByKey["arrived"]; 
   int people = Math.Max(1, Model.Now.People);
+  // the website alone can have been read: then only the cards about arrivals have something to say
+  bool opened = Model.Now.Visits > 0 || Model.Now.Races > 0;
+  const int most = 25;
+  string Opened(Cut c) => $"{AnalyticsModel.Num(c.H)} opened the game";
   var f = Model.NewFunnel;
   (string Label, int N)[] steps = [("Opened the game", f.People), ("Saw it load", f.Loaded), ("Reached the menu or a race", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
-  int searchPeople = Model.Channels.Where(c => c.Value == "search").Sum(c => c.People);
+  int searchPeople = Model.Channels.Where(c => c.K == "search").Sum(c => c.Count);
+  (double?, double?) fresh = (a.N, b.N);
   int loads = Math.Max(1, Model.LoadBuckets.Sum(l => l.Count));
 }
+@if (!opened) { <p class="sub">Nobody opened the game on these visits.</p> }
+else
+{
 @if (Model.Entrances.Count > 0)
 {
   <h2 class="section-title">People who opened the game</h2>
 }
 <div class="stats">
   <partial name="_Stat" model='Model.Tile("New people", AnalyticsModel.Num(a.N), a.N, b.N, spark: Model.Spark(x => x.NewPeople))' />
-  <partial name="_Stat" model='Model.Tile("Raced on their first visit", Fmt.Rate(a.A), a.A, b.A, points: true)' />
+  <partial name="_Stat" model='Model.Tile("Raced on their first visit", Fmt.Rate(a.A), a.A, b.A, points: true, of: fresh)' />
   @if (Model.Days > 1)
   {
-  <partial name="_Stat" model='Model.Tile("Came back another day", Fmt.Rate(a.F), a.F, b.F, points: true, note: $"Of {AnalyticsModel.Num(a.H)} who first came over a day ago")' />
+  <partial name="_Stat" model='Model.Tile("Came back another day", Fmt.Rate(a.F), a.F, b.F, points: true, note: $"Of {AnalyticsModel.Num(a.H)} who first came over a day ago", of: (a.H, b.H))' />
   }
-  <partial name="_Stat" model='Model.Tile("Time to the title screen", AnalyticsModel.MsText(a.B), a.B, b.B, lowerIsBetter: true, note: $"Slowest tenth: {AnalyticsModel.MsText(a.C)}")' />
-  <partial name="_Stat" model='Model.Tile("Time to a first race", a.D is double firstRace ? Fmt.Duration(firstRace) : "—", a.D, b.D, lowerIsBetter: true, note: "From arriving, for new people")' />
-  <partial name="_Stat" model='Model.Tile("Countries", AnalyticsModel.Num(a.E), a.E, b.E, note: a.G > 0 ? (a.G == 1 ? "1 city" : $"{AnalyticsModel.Num(a.G)} cities") : null)' />
+  <partial name="_Stat" model='Model.Tile("Time to the title screen", AnalyticsModel.MsText(a.B), a.B, b.B, lowerIsBetter: true, note: $"Slowest tenth: {AnalyticsModel.MsText(a.C)}", of: (Model.Now.People, Model.Before.People))' />
+  <partial name="_Stat" model='Model.Tile("Time to a first race", a.D is double firstRace ? Fmt.Duration(firstRace) : "—", a.D, b.D, lowerIsBetter: true, note: "From arriving, for new people", of: fresh)' />
+  <partial name="_Stat" model='Model.Tile("Countries", AnalyticsModel.Num(a.E), a.E, b.E, note: a.G > 0 ? (a.G == 1 ? "1 city" : $"{AnalyticsModel.Num(a.G)} cities") : null, of: (Model.Now.People, Model.Before.People))' />
 </div>
+}
 
-<div class="grid cols-2 section">
+<h2 class="section-title">Where people came from</h2>
+<div class="grid cols-2">
   <div class="card">
     <h2>How people arrive</h2>
-    <span class="sub">People can arrive more than one way.</span>
+    <span class="sub">Everyone who came, whether or not they opened the game. People can arrive more than one way.</span>
     @if (!Model.Filters.ContainsKey("arrived"))
     {
-      <partial name="_Bars" model='new BarList(Model.Channels.OrderByDescending(c => c.People).Take(9).Select(c => new BarRow(arrived.NameOf(c.Value), c.People, Fmt.Count(c.People), Fmt.Percent(c.People, people), Model.Link(add: ("arrived", c.Value)))).ToList())' />
+      <partial name="_Bars" model='new BarList(Model.Channels.Select(c => new BarRow(arrived.NameOf(c.K), c.N, AnalyticsModel.Num(c.N), Opened(c), Model.Link(add: ("arrived", c.K)))).ToList())' />
     }
-    else { <p class="empty">Showing only @arrived.NameOf(Model.Filters["arrived"]).ToLowerInvariant().</p> }
+    else { <p class="empty">Showing only one: @arrived.NameOf(Model.Filters["arrived"]).</p> }
   </div>
+  @if (opened)
+  {
   <div class="card">
-    <div class="card-head"><h2>New people each @(Model.Days == 1 ? "hour" : Model.Days == 365 ? "week" : "day")</h2><span class="sub">UTC</span></div>
+    <h2>New people each @(Model.Days == 1 ? "hour" : Model.Days == 365 ? "week" : "day")</h2>
     <bk-trend height="230"><script type="application/json">@Html.Raw(Model.TrendJson(x => x.NewPeople, "New people"))</script></bk-trend>
   </div>
+  }
 </div>
 
 <div class="card section" id="sources">
-  <div class="card-head"><h2>Who sent them</h2><span class="sub">The site, app, or tagged link behind each visit. Click a row to see only that.</span></div>
+  <div class="card-head"><h2>Who sent them</h2><span class="sub">The site, app, or tagged link behind each visit, and how many of the people opened the game. Click a row to see only that.</span></div>
   @if (Model.Sources.Count == 0) { <p class="empty">No visits in the last @range.</p> }
   else
   {
     double top = Math.Max(1, Model.Sources.Max(s => s.N));
     <div class="scroll plain">
       <table class="pivot">
-        <thead><tr><th>Sent by</th><th>Arrived by</th><th>People</th><th class="num">Visits</th><th class="num">New people</th><th class="num">Raced</th><th class="num">Finished a race</th><th class="num">Time per visit</th><th class="num">New people who came back</th></tr></thead>
+        <thead><tr><th>Sent by</th><th>Arrived by</th><th>People</th><th class="num">Opened</th><th class="num">Visits</th><th class="num">New people</th><th class="num">Raced</th><th class="num">Finished</th><th class="num">Time per visit</th><th class="num">New people who came back</th></tr></thead>
         <tbody>
-        @foreach (var s in Model.Sources)
+        @foreach (var s in Model.Sources.Take(most))
         {
           <tr>
-            @if (s.K.Length > 0) { <td class="name"><a href="@Model.Link(add: ("from", s.K))">@s.K</a></td> }
-            else { <td class="name quiet"><a href="@Model.Link(add: ("arrived", s.K2))">Nothing says</a></td> }
+            <td class="name @(s.K.Length > 0 ? "" : "quiet")"><a href="@Model.Link(add: ("from", s.K), second: ("arrived", s.K2))">@(s.K.Length > 0 ? s.K : "Nothing says")</a></td>
             <td>@arrived.NameOf(s.K2)</td>
             <td class="barcell"><div class="inline"><span><span class="fill" style="width:@Fmt.Width(s.N, top)"></span></span><span class="num">@AnalyticsModel.Num(s.N)</span></div></td>
+            <td class="num">@AnalyticsModel.Num(s.H)</td>
             <td class="num">@AnalyticsModel.Num(s.A)</td>
             <td class="num">@AnalyticsModel.Num(s.B)</td>
             <td class="num">@Fmt.Rate(s.C)</td>
             <td class="num">@Fmt.Rate(s.D)</td>
-            <td class="num">@Fmt.Duration(s.E ?? 0)</td>
+            <td class="num">@(s.E is double time ? Fmt.Duration(time) : "—")</td>
             <td class="num">@(s.G >= 1 ? Fmt.Rate(s.F) : "—")@if (s.G >= 1) { <small class="sub"> of @AnalyticsModel.Num(s.G)</small> }</td>
           </tr>
         }
         </tbody>
       </table>
     </div>
+    if (Model.Sources.Count > most) { <p class="sub more">@AnalyticsModel.AndMore(Model.Sources.Count, most)</p> }
   }
 </div>
 
+@if (opened)
+{
 <div class="grid cols-2 section">
   <div class="card" id="countries">
     @if (!Model.Filters.TryGetValue("country", out var only))
@@ -79,21 +95,21 @@
       <h2>Countries</h2>
       <span class="sub">People. Click one to see its regions and cities.</span>
       <partial name="_Bars" model='new BarList(Model.CountryRows.Take(14).Select(c => new BarRow(c.K.Length == 0 ? "Unknown" : Countries.Name(c.K), c.N, AnalyticsModel.Num(c.N), Fmt.Rate(c.C) + " raced", Model.Link(add: ("country", c.K)), Lead: c.K.Length == 0 ? "🌐" : Countries.Flag(c.K))).ToList())' />
-      @if (Model.CountryRows.Count > 14) { <p class="sub more">And @(Model.CountryRows.Count - 14) more. <a href="@Model.Link(by: "country", view: "")#breakdown">See them all</a></p> }
+      @if (Model.CountryRows.Count > 14) { <p class="sub more">@AnalyticsModel.AndMore(Model.CountryRows.Count, 14) <a href="@Model.Link(by: "country", view: "")#breakdown">See them all</a></p> }
     }
     else
     {
       <h2>Regions of @(only.Length == 0 ? "unknown countries" : Countries.Name(only))</h2>
       <span class="sub">People by state, province, or region.</span>
       <partial name="_Bars" model='new BarList(Model.RegionRows.Take(14).Select(r => new BarRow(r.K.Length == 0 ? "Not known" : Countries.PlaceName(r.K), r.N, AnalyticsModel.Num(r.N), Fmt.Rate(r.C) + " raced", Model.Link(add: ("region", r.K)), Quiet: r.K.Length == 0)).ToList())' />
-      @if (Model.RegionRows.Count > 14) { <p class="sub more">And @(Model.RegionRows.Count - 14) more. <a href="@Model.Link(by: "region", view: "")#breakdown">See them all</a></p> }
+      @if (Model.RegionRows.Count > 14) { <p class="sub more">@AnalyticsModel.AndMore(Model.RegionRows.Count, 14) <a href="@Model.Link(by: "region", view: "")#breakdown">See them all</a></p> }
     }
   </div>
   <div class="card" id="cities">
     <h2>Cities</h2>
     <span class="sub">People by the city the connection comes from. A phone on mobile data can show its carrier’s city.</span>
     <partial name="_Bars" model='new BarList(Model.CityRows.Take(14).Select(c => new BarRow(c.K.Length == 0 ? "Not known" : Countries.PlaceName(c.K), c.N, AnalyticsModel.Num(c.N), Fmt.Rate(c.C) + " raced", Model.Link(add: ("city", c.K)), Lead: c.K.Length == 0 ? null : Countries.PlaceFlag(c.K), Quiet: c.K.Length == 0)).ToList())' />
-    @if (Model.CityRows.Count > 14) { <p class="sub more">And @(Model.CityRows.Count == 60 ? "many" : Model.CityRows.Count - 14) more. <a href="@Model.Link(by: "city", view: "")#breakdown">See more of them</a></p> }
+    @if (Model.CityRows.Count > 14) { <p class="sub more">@AnalyticsModel.AndMore(Model.CityRows.Count, 14) <a href="@Model.Link(by: "city", view: "")#breakdown">See them all</a></p> }
   </div>
 </div>
 
@@ -111,17 +127,23 @@
   </div>
   <div class="card">
     <h2>Loading, and who stays</h2>
-    <span class="sub">Visits by how long the game took to appear, and the share of each that went on to race.</span>
+    <span class="sub">Visits by how long the game took to appear, and the share of each that went on to race. Leaves out a game that was still open from before.</span>
     <partial name="_Bars" model='new BarList(Model.LoadBuckets.Select(l => new BarRow(AnalyticsModel.LoadLabels[Math.Clamp(int.Parse(l.K), 0, 5)], l.N, Fmt.Percent(l.Count, loads), l.K == "0" ? null : Fmt.Rate(l.A) + " raced", Quiet: l.K == "0")).ToList())' />
   </div>
 </div>
 
+}
+
 <div class="grid cols-2 section">
+  @if (opened)
+  {
   <div class="card">
     <h2>Languages</h2>
     <span class="sub">People by the device’s language.</span>
-    <partial name="_Bars" model='new BarList(Model.Languages.Select(l => new BarRow(l.K.Length == 0 ? "Not recorded" : l.K, l.N, AnalyticsModel.Num(l.N), Fmt.Percent(l.Count, people), Model.Link(add: ("language", l.K)))).ToList())' />
+    <partial name="_Bars" model='new BarList(Model.Languages.Take(8).Select(l => new BarRow(l.K.Length == 0 ? "Not recorded" : l.K, l.N, AnalyticsModel.Num(l.N), Fmt.Percent(l.Count, people), Model.Link(add: ("language", l.K)))).ToList())' />
+    @if (Model.Languages.Count > 8) { <p class="sub more">@AnalyticsModel.AndMore(Model.Languages.Count, 8) <a href="@Model.Link(by: "language", view: "")#breakdown">See them all</a></p> }
   </div>
+  }
   <div class="grid">
     <div class="card">
       <h2>Tagged links</h2>
@@ -133,18 +155,19 @@
       }
       else
       {
-        <span class="sub">People from links tagged with a campaign.</span>
+        <span class="sub">Everyone who followed a link tagged with a campaign, and those who opened the game.</span>
         <div class="scroll plain">
           <table class="pivot">
-            <thead><tr><th>Campaign</th><th>Source</th><th class="num">People</th><th class="num">New people</th><th class="num">Raced</th></tr></thead>
+            <thead><tr><th>Campaign</th><th>Source</th><th class="num">People</th><th class="num">Opened</th><th class="num">New</th><th class="num">Raced</th></tr></thead>
             <tbody>
-            @foreach (var c in Model.Campaigns)
+            @foreach (var c in Model.Campaigns.Take(most))
             {
-              <tr><td class="name"><a href="@Model.Link(add: ("campaign", c.K))">@c.K</a></td><td>@c.K2</td><td class="num">@AnalyticsModel.Num(c.N)</td><td class="num">@AnalyticsModel.Num(c.B)</td><td class="num">@Fmt.Rate(c.C)</td></tr>
+              <tr><td class="name"><a href="@Model.Link(add: ("campaign", c.K))">@c.K</a></td><td>@c.K2</td><td class="num">@AnalyticsModel.Num(c.N)</td><td class="num">@AnalyticsModel.Num(c.H)</td><td class="num">@AnalyticsModel.Num(c.B)</td><td class="num">@Fmt.Rate(c.C)</td></tr>
             }
             </tbody>
           </table>
         </div>
+        if (Model.Campaigns.Count > most) { <p class="sub more">@AnalyticsModel.AndMore(Model.Campaigns.Count, most)</p> }
       }
     </div>
     <div class="card">
@@ -152,7 +175,8 @@
       @if (Model.SearchWords.Count > 0)
       {
         <span class="sub">The words searched for, on the few visits whose search engine passed them on.</span>
-        <partial name="_Bars" model='new BarList(Model.SearchWords.Select(w => new BarRow(w.K, w.N, AnalyticsModel.Num(w.N), w.K2)).ToList())' />
+        <partial name="_Bars" model='new BarList(Model.SearchWords.Take(20).Select(w => new BarRow(w.K, w.N, AnalyticsModel.Num(w.N), w.K2)).ToList())' />
+        if (Model.SearchWords.Count > 20) { <p class="sub more">@AnalyticsModel.AndMore(Model.SearchWords.Count, 20)</p> }
       }
       else if (searchPeople > 0) { <p class="empty">Search engines sent @Fmt.Count(searchPeople) @(searchPeople == 1 ? "person" : "people") and kept the words to themselves, as they nearly always do. Google shows the words in its own Search Console.</p> }
       else { <p class="empty">No visit came from a search engine in the last @range.</p> }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using BillionaireKart.Server.Rooms;
+using BillionaireKart.Server.Settings;
 
 namespace BillionaireKart.Server.Pages.Admin;
 
@@ -14,14 +15,27 @@ public static class Fmt
 
     public static string Signed(long dollars) => (dollars >= 0 ? "+" : "−") + Money(Math.Abs(dollars));
 
+    /// <summary>"just now", "12 min ago", "today, 3:07 PM", "yesterday, 9:12 PM", or "Dec 20, 3:07 PM", on the owner's clock.</summary>
     public static string When(DateTimeOffset t)
     {
         var ago = DateTimeOffset.UtcNow - t;
         if (ago < TimeSpan.FromMinutes(1)) return "just now";
         if (ago < TimeSpan.FromHours(1)) return $"{(int)ago.TotalMinutes} min ago";
-        if (ago < TimeSpan.FromDays(1)) return $"{(int)ago.TotalHours} h ago";
-        return t.UtcDateTime.ToString("MMM d, yyyy", Us);
+        return $"{Day(t)}, {Clock(t)}";
     }
+    static string Clock(DateTimeOffset t) => OwnerTime.Of(t).ToString("h:mm tt", Us);
+
+    /// <summary>"Dec 20, 3:07 PM", never in words.</summary>
+    public static string Exact(DateTimeOffset t) => $"{Date(t)}, {Clock(t)}";
+
+    /// <summary>"today", "yesterday", or the date.</summary>
+    public static string Day(DateTimeOffset t) => (OwnerTime.Of(DateTimeOffset.UtcNow).Date - OwnerTime.Of(t).Date).Days switch { 0 => "today", 1 => "yesterday", _ => Date(t) };
+
+    /// <summary>"Dec 20", with the year when it is another one.</summary>
+    public static string Date(DateTimeOffset t) => OwnerTime.Of(t) is var d && d.Year == OwnerTime.Of(DateTimeOffset.UtcNow).Year ? d.ToString("MMM d", Us) : d.ToString("MMM d, yyyy", Us);
+
+    /// <summary>"3 PM": the hour that something was in.</summary>
+    public static string Hour(DateTimeOffset t) => OwnerTime.Of(t).ToString("h tt", Us);
 
     public static string Time(double? seconds) =>
         seconds is double s ? TimeSpan.FromSeconds(s).ToString(s >= 3600 ? @"h\:mm\:ss\.ff" : @"m\:ss\.ff", Us) : "—";
@@ -57,10 +71,12 @@ public static class Fmt
     public static string Ordinal(int n) => n switch { 1 => "1st", 2 => "2nd", 3 => "3rd", _ => n.ToString(Us) + "th" };
 
     /// <summary>How a figure moved against the span before: the arrow, the size, and whether that is up, down, or level.
-    /// A share moves in points; anything else in percent. Null when there is no earlier figure to set it beside.</summary>
+    /// A share moves in points; anything else in percent, and from nothing at all it is new. Null when there is no earlier figure
+    /// to set it beside.</summary>
     public static (string Text, string Kind)? Delta(double? now, double? before, bool points = false)
     {
-        if (now is not double a || before is not double b || (!points && b == 0)) return null;
+        if (now is not double a || before is not double b) return null;
+        if (!points && b == 0) return a > 0 ? ("New", "up") : null;
         double d = points ? (a - b) * 100 : (a - b) / b * 100;
         string size = Math.Abs(Math.Round(d)).ToString("0", Us) + (points ? " pts" : "%");
         return d > 0.5 ? ("▲ " + size, "up") : d < -0.5 ? ("▼ " + size, "down") : (size, "flat");

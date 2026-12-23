@@ -198,7 +198,7 @@ The admin's **On a TV** page (`Analytics/Tv.cs`) counts them like this:
 
 **Race disconnects** counts each `online_lost` in the selected period. The next connection event in the same visit must be `online_back` to count a recovery, even when the return happened just beyond the period. **Connection failures** counts unsuccessful `online_connect` events. A connection that drops and recovers during a race can have no failed attempts.
 
-A race that resumes after a long pause stays in its original visit so its laps and finish match its start. The pause adds no play time. When a `race_start` has no matching `race_end`, the outcome is unknown. Its checkpoints, laps, and last `away` event show how far the reports got. The player may have left or the last batch may never have arrived. The `analytics_races` view pairs each start with its end and calls such a race `closed`; its columns are `visit_id`, `visitor_id`, `at`, `track`, `mode`, `online`, `cc`, `level`, `players`, `racer`, `controls`, `laps`, `outcome` (`finished`, `quit`, `restart`, `closed`), `place`, `seconds`, `progress`, `rescues`, `walls`, `fps`, `race_no`, `career`, `humans`, `field`, `room`, `gap`, `slow`, `hits_taken`, `hits_given`, `pauses`, `quality`, `ended_at`, and `detail` (each local player's details, as sent).
+A race that resumes after a long pause stays in its original visit so its laps and finish match its start. The pause adds no play time. When a `race_start` has no matching `race_end`, the outcome is unknown, and the reports say **No result received**. The latest race of a visit heard of in the last five minutes is still going on, and is left out. Its checkpoints, laps, and last `away` event show how far the reports got. The player may have left or the last batch may never have arrived. The `analytics_races` view pairs each start with its end and calls such a race `closed`; its columns are `visit_id`, `visitor_id`, `at`, `track`, `mode`, `online`, `cc`, `level`, `players`, `racer`, `controls`, `laps`, `outcome` (`finished`, `quit`, `restart`, `closed`), `place`, `seconds`, `progress`, `rescues`, `walls`, `fps`, `race_no`, `career`, `humans`, `field`, `room`, `gap`, `slow`, `hits_taken`, `hits_given`, `pauses`, `quality`, `ended_at`, and `detail` (each local player's details, as sent).
 
 `analytics_people` has one row per person: `person_id`, `first_visit`, `first_at`, `known_before` (it had played before the analytics first saw it), the `channel`, `source`, `country`, `region`, `city`, `device`, `platform`, and `landing` of its first visit, and `visits`, `days` (different UTC days played), `seconds`, `last_at`, and `player_id` since. The title screen's background race, spectating, and autopilot runs are not counted.
 
@@ -206,20 +206,23 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 
 ## The page
 
-`/admin/analytics` shows one **slice** of the data: a span of time (24 hours to a year), narrowed by whatever has been clicked. Everything on it is for that slice, beside the same span before it.
+`/admin/analytics` shows one **slice** of the data: a span of time (24 hours to a year), narrowed by whatever has been clicked. Everything on it is for that slice, beside the same span before it where a comparison says something.
 
 - **People who raced** counts distinct people who started a matching race in the span, including unfinished races and races on visits that began earlier. The comparison, chart, and breakdown count each person once per span, time bucket, or row. A person can appear in several hours and still count once for the day.
 - **Visits** counts visits that began in the span and shows how many distinct people made them, including anyone who stayed in the menus. The overview funnel counts each person once and follows ordered steps across matching game visits. People, Journeys, and the arrival comparison include website-only arrivals. Journeys can explicitly count visits instead. Paths follow each person’s first qualifying visit, including visits without a recorded next step.
 - Clicking a track card, a bar, or a table row narrows the whole page to that value; the chips under the heading show what it is narrowed to, and their ✕ widens it again. Narrowed to one track, the page adds where its races were given up and where players placed.
 - **Break it down** cuts the slice by any dimension (track, racer, mode, engine class, CPU skill, controls, device, browser, how the visitor arrived, the linking site, new or returning, and more), with the same columns for each; a heading sorts by it.
 - The address holds the whole state (`?days=30&track=davos&device=phone&by=racer&sort=quit`), so a view can be bookmarked.
-- All ranges roll up to the request time, including a full 365 days for the year. Each comparison covers the immediately preceding range of equal length. Visit counts and durations belong to the period in which a visit started. Races belong to the period in which they started. Events use their own timestamps. A quit rate is called out at 20% once a track has 20 races (`AnalyticsModel`).
+- Days are the owner's own, from midnight to midnight in the time zone in the settings (Los Angeles until it is changed), and so is every date and time in the admin (`Settings/OwnerTime.cs`). A range is today and the days before it: 7 days are today so far and six whole days. A year is 52 weeks. 24 hours are this hour so far and the 23 before it. A day on which the clocks change has 23 or 25 hours and is one day.
+- Each comparison is with the same number of days just before, up to the same time of day. It shows only where the earlier span is wholly on record and at least 30 people or races are behind both figures. A count that rose from nothing says **New**. The heading promises a comparison only when the page has one.
+- Nothing is in a warning's color before it is about 20 races, people, or tries.
+- Visit counts and durations belong to the period in which a visit started. Races belong to the period in which they started. Events use their own timestamps. A quit rate is called out at 20% once a track has 20 races (`AnalyticsModel`).
 
 Analytics opens with compact controls. A comparison stays open as you move between gameplay reports until you close it or select one of its rows, columns, or cells.
 
 **Add filter** offers the values seen in this period within the other filters. Visit choices include website arrivals even if nobody opened the game. **Compare by** puts two dimensions side by side. For example, [compare finish rates by track and route for people who used TestFlight](https://billionaire-kart.okgodoit.com/admin/analytics?tester=yes&rows=track&cols=via&measure=finish). Select a cell to apply both filters or a heading to apply one. The same selection follows you across the gameplay reports and into the events CSV.
 
-To see who comes back, [compare week first seen with visit week](https://billionaire-kart.okgodoit.com/admin/analytics?rows=firstweek&cols=week&measure=people). Weeks start on Monday in UTC. **First arrival** and **First campaign** keep the original visit’s referral channel and campaign when someone returns another way.
+To see who comes back, [compare week first seen with visit week](https://billionaire-kart.okgodoit.com/admin/analytics?rows=firstweek&cols=week&measure=people). Weeks start on Monday in the owner's time zone. **First arrival** and **First campaign** keep the original visit’s referral channel and campaign when someone returns another way.
 
 People and game visits count once per cell. A person can appear in several cells. Choosing a race dimension counts the people and visits with a matching start in the period. Both race dimensions must match the same race. Rates show the number finished or quit out of all starts. A dash means there was no matching activity. Large comparisons show up to 20 rows and 10 columns, ranked by activity. Narrow the selection to see a smaller group.
 
@@ -233,7 +236,7 @@ The twelve gameplay sections share a slice. [TestFlight](#testflight) shows Appl
 | Network | Who told whom, who plays with whom, friend groups, and who spreads the game. See below. |
 | Arriving | How people arrive, who sent them, where in the world they are, how far a first visit gets, and whether loading time costs players. |
 | Coming back | New and returning people, repeat visits, time per person, and returns on days that fit within the selected range. |
-| Sharing | A shared result's and a room link's way from the tap to a new player who races; new players per player; installs. |
+| Sharing | A shared result's and a room link's way from the tap to a new player who races; installs. |
 | Fun and balance | Racing again by the place taken, the very first race, wins by engine class and CPU skill, and how each track, racer, item, and way of driving plays. |
 | Online | Rooms, people in a race, who races whom, race disconnects and reconnects, connection failures, and whether racing online brings people back. |
 | On a TV | What goes wrong when the game moves to a TV, whether it confuses people, how much it is used, and where it works. Also the guides, Game Center, app offers, and the website's guides. See below. |
@@ -340,7 +343,13 @@ How the figures are defined:
 - **New** is a person's first visit, unless the save already had races. **Came back** is a visit a day or more after an earlier one began.
 - **Day N** (Coming back) is the 24 hours beginning N days after a person's first visit began; only people far enough along to have had that day are counted.
 - **Returning people** were already known on their first matching visit. **Visited more than once** counts anyone with multiple matching game visits, even if they first arrived in this period. The trend counts people once per hour, day, or week.
-- **New players per player** is the new people who arrived by a link the game made (a shared result or a room link) and raced, for each person who played. Above 1, the game grows by itself.
+- **New people from links** arrived first by a link the game made: a shared result or a room link. They are among the people who played, so their share of all people says how many of the players a friend brought, and never passes 1.
+- **Players who share** is of the people who finished a race in the span: those of them who sent, copied, or saved a result.
+- **How people arrive**, **Who sent them**, **Tagged links**, and **Searches** count everybody who came, also those who read the website and left. **Opened the game** stands beside it, and the share that raced is of all of them. A tag of `reddit` and a visit from Reddit without one are the same source (`Sources` in `Queries.cs`).
+- **Won** is out of every race started that could be won and is over. Out of the finishes alone, a race that most people quit would look easy.
+- **Online races** count once each, though every player's device reports its own start: starts in one room, on one track, within a minute of each other.
+- Narrowed to certain races, errors, lost pictures, failed files, and disconnects count where they happened in one of those races. Rooms and connections belong to no race, and are hidden then.
+- **Loading** leaves out a visit that begins by coming back to an open game (`landing` `resume`), and the funnels take that game as loaded.
 - **Raced again** counts single races on this device followed by another race in the same visit; a cup or an online room carries on by itself.
 
 A section's queries are in `Analytics/Reports.cs`; each returns rows of one shape (`Cut`) and says what its letters hold.
@@ -403,16 +412,16 @@ The admin's suggested person matches exclude device observations from native app
 
 ## Limits
 
-All three are settings in `/admin/settings` under Analytics: how long visits are kept (730 days), how many events one visit may store (5,000), and how many reports one network address may send in 10 minutes (1,200). A report is at most 64 KB and 100 events.
+Under Analytics, `/admin/settings` has your time zone and three limits: how long visits are kept (730 days), how many events one visit may store (5,000), and how many reports one network address may send in 10 minutes (1,200). A report is at most 64 KB and 100 events.
 
 ## TestFlight
 
-[Analytics → TestFlight](https://billionaire-kart.okgodoit.com/admin/analytics?view=testflight) uses App Store Connect, independently of game visits and their filters. The chart takes the latest count in each UTC interval. Gaps mean the Mac missed a check. There is no history before the first observation.
+[Analytics → TestFlight](https://billionaire-kart.okgodoit.com/admin/analytics?view=testflight) uses App Store Connect, independently of game visits and their filters. The chart takes the latest count in each hour, day, or week. Filters from the other sections do not change this one, and are still there when you go back. Gaps mean the Mac missed a check. There is no history before the first observation.
 
 - **Signed up** counts external testers in Apple’s `ACCEPTED` or `INSTALLED` state. **Installed** counts testers with an installed build, once across devices and updates. Both numbers can fall when someone leaves.
 - Each app tester counts once, including people in multiple groups. Exclude internal-only and revoked testers. Reserve room for pending invitations, including assigned testers waiting for an invitation.
 - [Apple’s limit](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers) is 10,000 external testers shared by iOS and macOS. Available spots use the tighter of the app cap and the Friends public link limit. Link counts use current group members with the public link invitation type. Apple’s separate 30-day acceptance report can differ.
-- Overview warns at 10% remaining, when the link is disabled, or after six hours without an update. Check the group in App Store Connect before removing a full link from any listings. The collector never changes the link.
+- Overview warns at 10% remaining, when the link is disabled, or after two days without an update. The checks stop while the Mac sleeps, so a shorter gap says nothing. Check the group in App Store Connect before removing a full link from any listings. The collector never changes the link.
 
 ### Exploring game activity
 

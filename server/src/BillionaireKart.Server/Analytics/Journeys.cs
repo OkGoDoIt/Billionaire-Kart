@@ -31,8 +31,9 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new("guide", "Saw a track guide", "Arriving", "e.name = 'page' AND e.props->>'name' = 'guide'"),
         new("play", "Pressed Play", "Arriving", "e.name = 'press' AND e.props->>'play' = 'true'"),
         new("loaded", "Saw the game load", "Arriving", "e.name = 'boot'"),
-        // A quick race can start before boot and skips the title and menu.
-        new("ready", "Game loaded or race started", "Arriving", "e.name IN ('boot', 'race_start')"),
+        // A quick race can start before boot and skips the title and menu. A game come back to after a long time away was up
+        // already: that visit has no boot, and loses nobody to loading.
+        new("ready", "Game loaded or race started", "Arriving", "(e.name IN ('boot', 'race_start') OR v.landing = 'resume')"),
         new("setup", "Reached the menu or a race", "Arriving", "(e.name = 'race_start' OR (e.name = 'screen' AND e.props->>'name' = 'main'))"),
         new("menu", "Reached the main menu", "Arriving", "e.name = 'screen' AND e.props->>'name' = 'main'"),
         new("racers", "Chose a racer", "Setting up", "e.name = 'screen' AND e.props->>'name' = 'racers'"),
@@ -257,11 +258,11 @@ public sealed partial class Slice
             WITH v AS (SELECT v.person_id AS person, v.*, coalesce(v.connection, '') LIKE 'cellular%' AS roams
                        FROM analytics_visits v WHERE {ArrivalWhere}{among}),
                  p AS (SELECT person, (array_agg(visitor_id ORDER BY started_at DESC))[1] AS visitor_id, (array_agg(player_id ORDER BY started_at DESC) FILTER (WHERE player_id IS NOT NULL))[1] AS player_id, count(DISTINCT visitor_id) AS devices,
-                              min(started_at) AS first_at, least(max(last_seen_at), @to) AS last_at, count(*) AS visits, count(DISTINCT date_bin(interval '24 hours', started_at, @from)) AS days, sum(active_seconds) AS seconds,
+                              min(started_at) AS first_at, least(max(last_seen_at), @to) AS last_at, count(*) AS visits, count(DISTINCT width_bucket(started_at, @days)) AS days, sum(active_seconds) AS seconds,
                               (array_agg(country ORDER BY started_at DESC) FILTER (WHERE country IS NOT NULL))[1] AS country,
                               (array_agg(region ORDER BY roams, started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS region, (array_agg(city ORDER BY roams, started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS city,
                               (array_agg(device ORDER BY started_at DESC) FILTER (WHERE device IS NOT NULL))[1] AS device, (array_agg(model ORDER BY started_at DESC) FILTER (WHERE model IS NOT NULL))[1] AS model,
-                              (array_agg(channel ORDER BY started_at))[1] AS channel, (array_agg(source ORDER BY started_at))[1] AS source
+                              (array_agg(channel ORDER BY started_at))[1] AS channel, (array_agg({Sources.Sql} ORDER BY started_at))[1] AS source
                        FROM v GROUP BY person),
                  r AS (SELECT v.person_id AS person, count(*) AS races, count(*) FILTER (WHERE r.outcome = 'finished') AS finished,
                               count(*) FILTER (WHERE r.outcome = 'finished' AND r.mode <> 'timetrial' AND r.place IS NOT NULL) AS placed,
@@ -269,9 +270,9 @@ public sealed partial class Slice
                        FROM {RaceFrom} WHERE {RaceWhere} GROUP BY v.person_id)
             SELECT p.visitor_id AS "VisitorId", p.devices::int AS "Devices", p.player_id AS "PlayerId", p.first_at AS "First", p.last_at AS "Last", p.visits::int AS "Visits", p.days::int AS "Days", p.seconds::float8 AS "Seconds",
                    coalesce(r.races, 0)::int AS "Races", coalesce(r.finished, 0)::int AS "Finished", coalesce(r.placed, 0)::int AS "Placed", coalesce(r.wins, 0)::int AS "Wins", r.place::float8 AS "Place",
-                   p.country AS "Country", p.region AS "Region", p.city AS "City", p.device AS "Device", p.model AS "Model", p.channel AS "Channel", p.source AS "Source", (count(*) OVER ())::int AS "Total"
+                   p.country AS "Country", p.region AS "Region", p.city AS "City", p.device AS "Device", CASE WHEN p.model LIKE 'Apple Mac%' THEN 'Mac' ELSE p.model END AS "Model", p.channel AS "Channel", p.source AS "Source", (count(*) OVER ())::int AS "Total"
             FROM p LEFT JOIN r ON r.person = p.person ORDER BY {PeopleOrders[order]}, p.visitor_id LIMIT {take} OFFSET {skip}
-            """, Params()).ToListAsync();
+            """, Params(DaysOf())).ToListAsync();
     }
 
 #pragma warning restore EF1002

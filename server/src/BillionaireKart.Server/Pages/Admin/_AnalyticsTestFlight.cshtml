@@ -27,11 +27,11 @@
     {
       <p><strong>Remove the TestFlight link wherever it’s listed.</strong></p>
     }
-    <p class="sub">Updated <time datetime="@beta.CheckedAt.ToString("O")" title="@beta.CheckedAt.ToString("MMM d, yyyy HH:mm") UTC">@Fmt.When(beta.CheckedAt)</time> ·
+    <p class="sub">Updated <time datetime="@beta.CheckedAt.ToString("O")" title="@Fmt.Exact(beta.CheckedAt)">@Fmt.When(beta.CheckedAt)</time> ·
       <a href="https://appstoreconnect.apple.com/apps/6848325808/testflight/groups/0f8ecfbf-663f-4058-9809-89cce5430beb">App Store Connect ↗</a></p>
   </div>
   <div class="card">
-    <div class="card-head"><h2>External testers</h2><span class="sub">UTC</span></div>
+    <h2>External testers</h2>
     @if (Model.BetaTrend is not null)
     {
       <bk-trend height="215"><script type="application/json">@Html.Raw(Model.BetaTrend)</script></bk-trend>

@@ -50,6 +50,8 @@
 @supports (height: 1dvh) { :root { --vh: 1dvh; } }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; color: var(--paper); font-family: var(--body); overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* The browser zoomed in all the same (src/platform/zoom.js): a pinch must be able to take it back. */
+:root.zoomed, :root.zoomed * { touch-action: pan-x pan-y pinch-zoom !important; }
 /* Older Home Screen icons can retain the translucent status bar and its
    scroll-edge blur. Only reserve the extra space when it overlays the page. */
 @media (orientation: portrait) {

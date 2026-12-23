@@ -525,6 +525,28 @@ try {
     await ctx.close();
   }
 
+  /* ---------- a browser that zooms in all the same (Safari ignores user-scalable=no) ---------- */
+  for (const where of ['/play', '/pad/']) {
+    const { page, ctx, errors } = await open(where, { size: [402, 714], touch: true, ua: IPHONE });
+    if (where === '/play') await page.waitForFunction(() => window.BK?.app?.menus?.screen, null, { timeout: 90000 }); else await page.waitForSelector('.pad > *');
+    const zoom = z => page.evaluate(z => { Object.defineProperty(visualViewport, 'scale', { configurable: true, get: () => z }); visualViewport.dispatchEvent(new Event('resize')); }, z), meta = () => page.evaluate(() => document.querySelector('meta[name=viewport]').content), asked = await meta();
+    ok(await page.evaluate(() => !document.body.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true }))), where + ' refuses a pinch');
+    // Chromium does as the page asks, so what Safari would report is made up. The rest was tried in Safari itself.
+    await page.evaluate(() => { window.asks = []; new MutationObserver(() => asks.push(document.querySelector('meta[name=viewport]').content)).observe(document.querySelector('meta[name=viewport]'), { attributes: true }); });
+    await zoom(2);
+    await page.waitForFunction(() => document.documentElement.classList.contains('zoomed'), null, { timeout: 5000 });
+    ok(await page.evaluate(() => /pinch-zoom|manipulation/.test(getComputedStyle(document.body).touchAction)), where + ' lets a pinch take a zoom back');
+    if (where === '/play') { await page.waitForTimeout(200); ok(await page.evaluate(() => { const s = document.querySelector('#stage'); return s.offsetWidth === 402 && s.offsetHeight === 714; }), 'the game keeps its size meanwhile'); }
+    await page.waitForFunction(() => asks.length > 1, null, { timeout: 5000 });
+    const [first] = await page.evaluate(() => asks);
+    ok(/minimum-scale=[\d.]+, maximum-scale/.test(first), where + ' asks for its own size again');
+    await zoom(1);
+    await page.waitForFunction(() => !document.documentElement.classList.contains('zoomed'), null, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    ok(await meta() === asked && await page.evaluate(() => getComputedStyle(document.body).touchAction) === 'none' && !errors.length, where + ' is as it was afterwards');
+    await ctx.close();
+  }
+
   /* ---------- whether the offers are seen and used ---------- */
   {
     // the game sends its statistics only to a server it knows: the live one, or a development port

@@ -147,10 +147,10 @@ const KEYBOARD_GOES_MS = 1200;   // it is still on the screen for a moment after
 function watchViewport(stage) {
   const viewport = window.visualViewport;
   let dirty = true, width, height, covered = 0, top = 0, typed = -Infinity, frame = 0;
-  // At browser zoom, keep layout sizing so the player can pan around the page.
+  // At browser zoom, keep the page's own size so the player can pan around it. (innerWidth is what is seen of it, on an iPhone.)
   const visible = () => viewport?.scale === 1 && viewport.width > 0 && viewport.height > 0;
   const measure = () => {
-    if (!visible()) return { w: innerWidth, h: innerHeight, under: 0 };
+    if (!visible()) return { w: document.documentElement.clientWidth || innerWidth, h: document.documentElement.clientHeight || innerHeight, under: 0 };
     const w = viewport.width, seen = viewport.height, typing = !!document.activeElement?.matches('input, textarea') || performance.now() - typed < KEYBOARD_GOES_MS;
     const h = typing ? Math.max(seen, w === width ? height : document.documentElement.clientHeight) : seen;
     return { w, h, under: h - seen };

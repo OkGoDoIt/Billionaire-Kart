@@ -14,7 +14,7 @@ function token() {
 }
 async function apple(method, path, data) {
   for (let left = 8; ; left--) {   // a lost connection, or Apple having a moment, is no reason to give up on a build that is on its way
-    const r = await fetch(`https://api.appstoreconnect.apple.com/v1${path}`, { method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: data && JSON.stringify({ data }) }).catch(e => ({ status: 0, error: e }));
+    const r = await fetch(`https://api.appstoreconnect.apple.com${path.startsWith('/v2/') ? '' : '/v1'}${path}`, { method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: data && JSON.stringify({ data }) }).catch(e => ({ status: 0, error: e }));
     if (r.status >= 200 && r.status < 300) return r.json().catch(() => null);
     if (left && (r.status === 0 || r.status === 429 || r.status >= 500)) { await new Promise(go => setTimeout(go, 15000)); continue; }
     throw new Error(`${method} ${path}: ${r.status || r.error?.message} ${((await r.json?.().catch(() => null))?.errors || []).map(e => e.detail).join(' ')}`);

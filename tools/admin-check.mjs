@@ -15,14 +15,16 @@ const { values: { port } } = parseArgs({ options: { port: { type: 'string', defa
 await takeSlot('admin check');
 
 /* Stands where nginx does. It can be slow, and it answers 502 while the server is away. */
-const front = { away: false, slow: 0, open: new Set(), posts: 0 };
+/* slow: how long a press takes; late: how long a page does */
+const front = { away: false, slow: 0, late: 0, open: new Set(), posts: 0 };
 const proxy = http.createServer((q, a) => {
   if (q.method === 'POST') front.posts++;
   if (front.away) { a.writeHead(502, { 'content-type': 'text/html' }); return a.end('<h1>502 Bad Gateway</h1>'); }
-  front.open.add(a); const up = http.request({ host: '127.0.0.1', port, path: q.url, method: q.method, headers: q.headers }, r => setTimeout(() => {
-    if (!a.destroyed) { a.writeHead(r.statusCode, r.headers); a.flushHeaders(); r.pipe(a); }
-  }, q.method === 'POST' ? front.slow : 0));
-  up.on('error', () => a.destroy()); a.on('close', () => { front.open.delete(a); up.destroy(); }); q.pipe(up);
+  front.open.add(a); a.on('close', () => front.open.delete(a));
+  setTimeout(() => {
+    const up = http.request({ host: '127.0.0.1', port, path: q.url, method: q.method, headers: q.headers }, r => { if (!a.destroyed) { a.writeHead(r.statusCode, r.headers); a.flushHeaders(); r.pipe(a); } });
+    up.on('error', () => a.destroy()); a.on('close', () => up.destroy()); q.pipe(up);
+  }, q.method === 'POST' ? front.slow : front.late);
 });
 await new Promise(ready => proxy.listen(0, '127.0.0.1', ready));
 const base = `http://127.0.0.1:${proxy.address().port}/admin`;
@@ -45,6 +47,22 @@ try {
     front.slow = 700; front.posts = 0; await page.locator('#sheet [data-act=fixed]').dblclick(); await page.locator('#mid .row').nth(1).click();
     await goes(`/admin/problems/current/${ids[1]}`); await says(/^Marked fixed.*Undo$/s); assert.equal(at(), `/admin/problems/current/${ids[1]}`); assert.equal(front.posts, 1);
     front.slow = 0; await page.locator('#mid .row').nth(1).click(); await page.keyboard.press('z'); await page.waitForFunction(id => document.querySelector(`#mid .row[data-id="${id}"]`), ids[0]); assert.equal(front.posts, 2);
+  });
+
+  await check('an answer leaves what was opened or typed since, and the same press waits, also after a redraw', async () => {
+    await open('/people/all'); await page.locator('#mid .row').nth(2).click(); await page.waitForSelector('#sheet [data-name]'); front.slow = 700;
+    await page.keyboard.press('n'); await page.fill('#nm', 'First'); await page.keyboard.press('Enter'); await page.waitForTimeout(100); await page.keyboard.type(' and more', { delay: 20 });
+    await says(/First/); assert.equal(await page.inputValue('#nm'), 'First and more'); front.slow = 0; await page.keyboard.press('Escape'); await page.waitForSelector('#nm', { state: 'hidden' }); await bar.getByText('Undo').click(); await bar.getByText('First').waitFor({ state: 'detached' }).catch(() => {});
+    await open('/problems/current'); const ids = await page.locator('#mid .row').evaluateAll(all => all.map(r => r.dataset.id)), to = i => page.locator(`#mid .row[data-id="${ids[i]}"]`).click().then(() => goes(`/admin/problems/current/${ids[i]}`));
+    await to(0); front.slow = 1500; front.posts = 0; await page.keyboard.press('e'); await to(1); await to(0); await page.keyboard.press('e'); await says(/^Marked fixed.*Undo$/s); assert.equal(front.posts, 1); front.slow = 0;
+    await page.keyboard.press('z'); await page.waitForFunction(id => document.querySelector(`#mid .row[data-id="${id}"]`), ids[0]);
+  });
+
+  await check('E is about the marked problem, also before its page is there, and J goes on to the one after it', async () => {
+    await open('/problems/current'); const ids = await page.locator('#mid .row').evaluateAll(all => all.map(r => r.dataset.id)), gone = id => page.waitForFunction(id => !document.querySelector(`#mid .row[data-id="${id}"]`), id);
+    front.late = 400; await page.keyboard.press('j'); await goes(`/admin/problems/current/${ids[0]}`); await page.keyboard.press('j'); await page.waitForTimeout(150); await page.keyboard.press('e'); await gone(ids[1]); front.late = 0;
+    assert(await page.locator(`#mid .row[data-id="${ids[0]}"]`).count()); await page.keyboard.press('j'); await goes(`/admin/problems/current/${ids[2]}`);
+    await page.keyboard.press('z'); await page.waitForFunction(id => document.querySelector(`#mid .row[data-id="${id}"]`), ids[1]);
   });
 
   await check('an open page goes on after the server was away', async () => {

@@ -234,7 +234,7 @@ The server reads everything on record into memory (`Desk/BookLoader.cs`) and dra
 - **A change** is an act (`Desk/Acts.cs`). It says what it did, and has an Undo. One that cannot be taken back asks first.
 - **Text goes through `Markup.Of`**, which encodes everything that came from a person or a device.
 - A detail that only one page needs is fetched for that page (`Desk/Preparations.cs`).
-- **In the browser** (`wwwroot/admin`), `desk.js` has what presses and keys do, `page.js` puts one screen in place of another, `over.js` has the menus and the search, and `talk.js` asks the server and says what went wrong. What is only read may be stopped by the next press. What changes something is sent once, never stopped, and always answered. `node tools/admin-check.mjs` checks that, and what happens after a deploy, without a connection, and signed out.
+- **In the browser** (`wwwroot/admin`), `desk.js` has what presses and keys do, `page.js` puts one screen in place of another, `list.js` knows where one is in a list or a picture, `over.js` has the menus and the search, and `talk.js` asks the server and says what went wrong. What is only read may be stopped by the next press. What changes something is sent once, never stopped, and always answered, and its answer takes nothing away that was opened or typed since. `node tools/admin-check.mjs` checks that, and what happens after a deploy, without a connection, and signed out.
 
 ### What the figures say
 

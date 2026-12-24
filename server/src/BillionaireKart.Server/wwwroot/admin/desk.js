@@ -1,8 +1,9 @@
 /* The admin in the browser: what presses and keys do, and staying in step with what happens. Everything here also works, slower, as plain links and forms.
-   talk.js asks the server, page.js puts one screen in place of another, and over.js has what lies over the page. */
+   talk.js asks the server, page.js puts one screen in place of another, list.js knows where one is in a list or a picture, and over.js has what lies over the page. */
 import { $, here, phone, say, shown } from './talk.js';
 import { coming, endSearch, isOpen, menu, opener, search, searching, shut, sure } from './over.js';
-import { catchUp, fit, go, goOn, had, halt, keep, lastRow, linkOf, load, old, pick, press, reveal, row, rows, start } from './page.js';
+import { beside, goOn, had, lastRow, linkOf, pick, reveal, row, rows } from './list.js';
+import { catchUp, fit, go, halt, keep, load, old, onItsWay, press, start } from './page.js';
 
 const desk = $('desk'), mid = $('mid'), sheet = $('sheet'), question = $('ask');
 
@@ -51,12 +52,12 @@ function copy(b) {
 }
 /* A form that is hidden until it is asked for. */
 function show(b) {
-  const el = $(b.dataset.show); if (b.closest('#pop')) shut();
+  const el = $(b.dataset.show); if (b.closest('#pop')) shut(); stay();
   el.hidden = false; el.dataset.open = ''; if (b.dataset.gone != null) b.hidden = true;
   const field = el.querySelector('input:not([type=hidden]), select'); field?.focus(); field?.select?.();
 }
 function hide(id) {
-  const el = $(id), opens = desk.querySelector(`[data-show="${id}"]`); el.hidden = true; delete el.dataset.open;
+  const el = $(id), opens = desk.querySelector(`[data-show="${id}"]`); el.hidden = true; delete el.dataset.open; (el.matches('form') ? el : el.querySelector('form'))?.reset();
   opens?.removeAttribute('hidden'); (opens ?? sheet.querySelector('[data-menu]'))?.focus({ focusVisible: false });
 }
 
@@ -84,6 +85,7 @@ function days(f) {
   const { from, to } = f.elements, u = new URL(f.dataset.days, location.href); if (!from.value || !to.value) return;
   u.searchParams.set('in', from.value === to.value ? from.value : [from.value, to.value].sort().join('..')); go(u);
 }
+desk.addEventListener('input', e => { if (e.target.closest('form[method=post]')) stay(); });   // what was pressed before would take it away
 document.addEventListener('change', e => { if (e.target.matches('select[data-go]')) go(e.target.value, { as: 'replace' }); });
 
 /* The list follows what is typed. */
@@ -103,17 +105,19 @@ mid.addEventListener('scroll', () => mid.querySelector('.mid-top')?.classList.to
 /* The one above or below in the list. Quick steps wait for the last one. */
 let stepping = 0;
 function step(by) {
-  const all = rows(); if (!all.length) return;
-  const at = document.activeElement, from = row() ?? all.find(r => r.contains(at)) ?? lastRow(), i = all.indexOf(from), el = all[Math.max(0, Math.min(all.length - 1, i + by))]; if (el === row()) return;
-  pick(el); reveal(el); if (i + by <= 0) mid.scrollTop = 0;
-  if (at.id !== 'q') linkOf(el).focus({ preventScroll: true, focusVisible: true });
-  clearTimeout(stepping); stepping = setTimeout(() => go(linkOf(el).href, { as: something() || desk.dataset.place === 'explore' && location.pathname.split('/')[3] ? 'replace' : 'push', rows: had() }), 60);
+  const el = beside(by); if (!el || el === row()) return;
+  const isIn = something() || desk.dataset.place === 'explore' && location.pathname.split('/')[3]; pick(el); reveal(el); if (el === rows()[0]) mid.scrollTop = 0;
+  if (document.activeElement.id !== 'q') linkOf(el).focus({ preventScroll: true, focusVisible: true });
+  clearTimeout(stepping); stepping = setTimeout(() => { stepping = 0; go(linkOf(el).href, { as: isIn ? 'replace' : 'push', rows: had() }); }, 60);
 }
+const stop = () => { clearTimeout(stepping); stepping = 0; };
+/* Here, and not where the last press leads. */
+function stay() { stop(); halt(); }
 function escape(at) {
   if (isOpen() || coming()) { const b = opener(); shut(); return b?.focus({ focusVisible: true }); }
   const off = at.closest('[data-open]')?.querySelector('[data-hide]'); if (off) return off.click();
   if (at.matches('input, textarea, select')) return at.blur();
-  clearTimeout(stepping); halt(); document.querySelector('[data-close]')?.click();
+  stay(); document.querySelector('[data-close]')?.click();
 }
 const click = to => () => desk.parentNode.querySelector(to)?.click();
 const KEYS = {
@@ -121,23 +125,40 @@ const KEYS = {
   j: () => step(1), ArrowDown: () => step(1), k: () => step(-1), ArrowUp: () => step(-1), ArrowLeft: click('#sheet [data-prev]'), ArrowRight: click('#sheet [data-next]'),
   ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => [n, click(`#side .place:nth-of-type(${n})`)])),
 };
+/* These are about the page on the right. While the next one is on its way, they wait for it, and so does all that is typed after them: J, E is about the row that J went to. */
+const ON_PAGE = ['n', 'e', 'ArrowLeft', 'ArrowRight'], waiting = [];
+function hold(e) {
+  if (!waiting.length && !(ON_PAGE.includes(e.key) && (stepping || onItsWay()))) return false;
+  if (e.key.length === 1 || KEYS[e.key] || ['Enter', 'Backspace'].includes(e.key)) { waiting.push(e.key); e.preventDefault(); }
+  return true;
+}
+function replay() {
+  while (waiting.length && !stepping && !onItsWay()) {
+    const key = waiting.shift(), at = document.activeElement; if (!at.matches('input, textarea')) { KEYS[key]?.(); continue; }
+    if (key === 'Enter') at.form?.requestSubmit();
+    else if (key === 'Backspace' || key.length === 1) { at.setRangeText(key.length === 1 ? key : '', at.selectionStart - (key.length > 1 && at.selectionStart === at.selectionEnd && at.selectionStart > 0), at.selectionEnd, 'end'); at.dispatchEvent(new InputEvent('input', { bubbles: true })); }
+  }
+}
+desk.addEventListener('went', e => { if (e.detail !== 'ok') waiting.length = 0; replay(); });
+
 addEventListener('keydown', e => {
   const at = e.target instanceof Element ? e.target : document.body, writes = at.matches('input, textarea, select'), upOrDown = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (e.defaultPrevented || e.isComposing) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!question.open) search(); return; }
   if (searching() || question.open) return;
-  if (e.key === 'Escape') return escape(at);
+  if (e.key === 'Escape') { waiting.length = 0; return escape(at); }
   if (isOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
   if (at.id === 'q' && upOrDown) { e.preventDefault(); return step(upOrDown); }
   if (at.id === 'q' && e.key === 'Backspace' && !at.value) return [...mid.querySelectorAll('.tok > a')].at(-1)?.click();
-  if (writes || !KEYS[e.key]) return;
-  if (goOn(at, e.key)) return e.preventDefault();
+  if (writes) return;
+  if (!waiting.length && goOn(at, e.key)) return e.preventDefault();
+  if (hold(e) || !KEYS[e.key]) return;
   if (e.repeat && !upOrDown && !'jk'.includes(e.key)) return;   // held down, it is still one press
   e.preventDefault(); KEYS[e.key]();
 });
 
 /* ---- in step with the address, the window, and what happens ---- */
-addEventListener('popstate', () => { clearTimeout(typing); clearTimeout(stepping); const at = history.state?.at; go(here(), { as: null, back: at ?? {}, rows: at?.rows }); });
+addEventListener('popstate', () => { clearTimeout(typing); stop(); const at = history.state?.at; go(here(), { as: null, back: at ?? {}, rows: at?.rows }); });
 let moved = 0; document.addEventListener('scroll', () => { clearTimeout(moved); moved = setTimeout(keep, 200); }, { capture: true, passive: true });
 let sized = 0; new ResizeObserver(() => { clearTimeout(sized); sized = setTimeout(fit, 120); }).observe(desk);
 

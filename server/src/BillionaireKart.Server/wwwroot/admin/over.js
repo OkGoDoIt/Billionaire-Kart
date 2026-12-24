@@ -3,7 +3,7 @@ import { $, failed, part, phone, why } from './talk.js';
 
 const pop = $('pop'), find = $('find'), question = $('ask'), tip = $('tip');
 export const isOpen = () => pop.matches(':popover-open');
-export const covered = () => isOpen() || find.open || question.open;
+export const covering = () => question.open ? question : find.open ? find : isOpen() ? pop : null;
 const seenByKeys = () => document.activeElement?.matches(':focus-visible') ?? false;
 
 /* ---- menus ---- */
@@ -30,7 +30,7 @@ export async function menu(what, button = null, byKey = false) {
   waiting = null; if (html == null) return;
 
   if (button && !inside) { from?.setAttribute('aria-expanded', 'false'); from = button; }
-  if (from && !from.isConnected) from = twin(from) ?? document.querySelector('[data-k=filter]');
+  if (from && !from.isConnected) from = alike(from.dataset.k)[0] ?? document.querySelector('[data-k=filter]');
   const was = again ? { typed: pop.querySelector('[data-pop-q]')?.value, top: pop.querySelector('.pop-v')?.scrollTop, on: pop.contains(document.activeElement) ? label(document.activeElement) : null, ring: seenByKeys() } : {};
   pop.innerHTML = html; pop.dataset.of = what; if (!isOpen()) pop.showPopover();
   from?.setAttribute('aria-expanded', 'true');
@@ -43,7 +43,8 @@ export async function menu(what, button = null, byKey = false) {
   else if (!again) (pop.querySelector('[data-pop-q]') ?? pop.querySelector('[aria-checked=true]') ?? pop.querySelector('.fval') ?? pop.querySelector('a, button, input'))?.focus({ focusVisible: byKey });
 }
 const label = x => x.querySelector(':scope > span, :scope > b')?.textContent ?? x.textContent;
-export const twin = el => el.dataset.k ? document.querySelector(`[data-k="${CSS.escape(el.dataset.k)}"]`) : null;
+/* What is drawn again keeps its data-k. Two pictures of one kind on a page share theirs. */
+export const alike = k => k ? [...document.querySelectorAll(`[data-k="${CSS.escape(k)}"]`)] : [];
 
 function beside(button) {
   const r = button?.getBoundingClientRect() ?? { left: 8, right: 8, bottom: 60 }, w = pop.offsetWidth, h = pop.offsetHeight;

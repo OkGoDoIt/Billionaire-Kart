@@ -30,6 +30,8 @@ Everything here is new, and a page or an app without it does what it did before.
 12. **`BKShell.store`** is `direct` for the website's download, `play` for Google Play, and `dev` for a debug build.
 13. **Play on TV.** Capabilities `externalDisplay`, `display.controller`, and `display.automatic` on phones and tablets, with the messages of 3.6.14. Built as
     [9.2.1](architecture.md) describes. `external` can be set while `using` stays `'device'` for good: over Google Cast the app waits for `display.use`.
+14. **A lost picture.** Capability `graphicsLost`, with the notice `app.graphicsLost {}` of [amendments-windows.md](amendments-windows.md). The app starts
+    itself again in a new process. "A lost picture" below has the rules.
 
 ## Two ways to a player
 
@@ -43,6 +45,26 @@ are signed with different keys, as they will be when Google Play signs its copy.
 
 Google's libraries may be used in the `play` flavor only, in `app/src/play/`, behind `GameServices` and `StorePieces` (`Services.kt`). Neither is in there
 yet: Play Games needs the ids that a Play Console account gives, and the other pieces work only in an app that Google Play installed.
+
+## A lost picture
+
+In a WebView the graphics code runs in the app's own process, and so does Chromium's list of pages that may not draw any more. Neither a
+new page nor a new WebView gets a lost picture back, and Android reports no crash for it. A new process does. `RestartActivity` (`Restart.kt`) has a process of
+its own: it ends the app's process, waits until Android has noticed, starts the game, and ends itself. It is in front all the
+while, so the rules against starting a screen from the background do not apply to it.
+
+- **When:** the page says `app.graphicsLost`, or it starts without WebGL (`app.bootFailed {reason: 'webgl'}`). The version of the game has no part in
+  either: it keeps its tries, and no older one takes its place.
+- **How often:** by itself at most once in ten minutes. The time is in `no_backup/restart.json`, on the disk before the process ends. If it
+  cannot be written, the app does not start itself again.
+- **Sooner than that,** "The game didn't load." comes up, and the page is closed. Try again starts a new process at any time. When the player comes
+  back after the ten minutes, the app does it by itself.
+- **Only in front of the player.** After Home, or with a dialog over the game, it waits until they are back. When they leave in the moment between
+  the two processes, `RestartActivity` is gone with that (`noHistory`), and the game starts as at any launch.
+- **What goes along:** the save, written to the end first. A link that no page has taken yet, or else the friends' room. The game itself offers to
+  continue a cup. A TV gets the game back as at any launch.
+- **What is reported:** `reloaded` with `reason: 'webgl'` for each new start, and `stopped` with the same reason for the screen. The end of the old process counts as a
+  normal one (`page_ended`, `away`), although Android records `signal 9`.
 
 ## What Android decides
 

@@ -239,7 +239,7 @@ public static partial class ReportData
         var kind = name == "app_problem" && doc.RootElement.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
         if (kind == "exits")
             return JsonSerializer.Serialize(doc.RootElement.EnumerateObject().Where(p => p.Name is "kind" or "foreground" or "background" or "peak_mb" or "since" or "app_build").ToDictionary(p => p.Name, p => p.Value));
-        var fields = doc.RootElement.EnumerateObject().Where(p => p.Name is "message" or "where" or "tag" or "src" or "kind" or "online");
+        var fields = doc.RootElement.EnumerateObject().Where(p => p.Name is "message" or "where" or "tag" or "src" or "kind" or "online" || p.Name == "reason" && kind == "reloaded");
         var summary = fields.ToDictionary(p => p.Name, p => p.Value);
         // LoadController measures from the previous page's start, including time off screen.
         if (kind == "reloaded" && doc.RootElement.TryGetProperty("ms", out var ms) && ms.ValueKind == JsonValueKind.Number &&

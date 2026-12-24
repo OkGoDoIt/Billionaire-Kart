@@ -214,12 +214,10 @@ try {
   await admin.locator('#token').fill(token);
   await admin.getByRole('button', { name: 'Sign in' }).click();
   await admin.waitForURL('**/admin/problems*');
-  const checkNav = async active => {
-    const link = admin.locator('header nav a[href="/admin/problems"]');
-    assert.equal((await link.innerText()).replace(/\s+/g, ''), active ? 'Problems!' : 'Problems');
-  };
+  // one crash of one player is no alarm: that takes several people (ProblemBook, and its own tests)
+  const checkNav = async () => assert.equal((await admin.locator('header nav a[href="/admin/problems"]').innerText()).replace(/\s+/g, ''), 'Problems');
   await admin.goto(base + '/admin/problems');
-  await checkNav(false);
+  await checkNav();
   const { problems } = await summary();
   const id = problems.find(p => p.kind === 'Crash').id;
   const detail = base + '/admin/problem?id=' + id + '&tests=true';
@@ -240,7 +238,7 @@ try {
     for (const name of ['problems', 'detail']) {
       if (name === 'detail') await admin.locator('a.problem[href*="id=' + id + '&"]').click();
       await admin.locator(name === 'detail' ? '#report' : '.problems').waitFor();
-      if (name === 'problems') await checkNav(true);
+      if (name === 'problems') await checkNav();
       if (width === 390) {
         const scrolls = await admin.locator('.scroll.plain').last().evaluate(el => {
           el.scrollLeft = el.scrollWidth;
@@ -267,7 +265,7 @@ try {
   await admin.getByRole('link', { name: 'Limits' }).click();
   const threshold = admin.locator('#v-ProblemNewPeople');
   await threshold.fill('10');
-  await admin.locator('#ProblemNewPeople button').click();
+  await Promise.all([admin.waitForResponse(r => r.request().method() === 'POST'), admin.locator('#ProblemNewPeople button').click()]);   // it saves without a new page
   await admin.reload();
   assert.equal(await threshold.inputValue(), '10');
   assert.equal(cmd('--tests').status, 0, 'saved limit controls the alert');

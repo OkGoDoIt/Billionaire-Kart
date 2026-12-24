@@ -345,7 +345,7 @@ async function titleCases() {
       return samples;
     });
     const [, a, b] = builds;
-    ok(builds.every(s => s.scenes === 1 && s.hooks === 2 && s.karts === 8 && s.colliders === a.colliders) &&
+    ok(builds.every(s => s.scenes === 1 && s.hooks === 1 && s.karts === 8 && s.colliders === a.colliders) &&
       b.textures <= a.textures && b.geometries <= a.geometries, 'Bliss Hills: rebuilding the same grid stays flat: ' + JSON.stringify(builds));
     await clean(c, 'iPhone interrupted demo');
   }

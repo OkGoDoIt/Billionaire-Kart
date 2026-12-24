@@ -94,6 +94,16 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- The app again in a new process, when this one can draw no more (Restart.kt). In a process of its own, to outlive it.
+             noHistory: once left, it is gone. Else the icon starts the game on top of it, and Back would start the game again. -->
+        <activity
+            android:name=".RestartActivity"
+            android:process=":restart"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@style/Theme.BK"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+
         <service android:name=".RoomService" android:exported="false" android:foregroundServiceType="shortService" />
         <service android:name=".RoomJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 

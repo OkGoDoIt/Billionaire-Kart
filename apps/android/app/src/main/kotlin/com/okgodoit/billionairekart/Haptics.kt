@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
 enum class Prim { CLICK, THUD, QUICK_RISE, SLOW_RISE, QUICK_FALL, TICK }
 
 /** A menu moment, played through View.performHapticFeedback. */
-enum class UiFeedback { CLOCK_TICK, CONFIRM, REJECT }
+enum class UiFeedback { CLOCK_TICK, CONFIRM, RELEASE }
 
 /** One primitive [prim] at [scale] (0..1), starting [atMs] after the effect starts. */
 data class Step(val prim: Prim, val scale: Float, val atMs: Int)
@@ -117,7 +117,7 @@ object EffectTable {
             }
             "uiMove" -> Effect(fx, k, .3f, 10, ui = UiFeedback.CLOCK_TICK)
             "uiConfirm" -> Effect(fx, k, .5f, 10, ui = UiFeedback.CONFIRM)
-            "uiBack" -> Effect(fx, k, .4f, 10, ui = UiFeedback.REJECT)
+            "uiBack" -> Effect(fx, k, .4f, 10, ui = UiFeedback.RELEASE)
             else -> null
         }
     }
@@ -249,7 +249,7 @@ class Haptics(context: Context, private val debugLog: Boolean) {
             val c = when (ui) {
                 UiFeedback.CLOCK_TICK -> HapticFeedbackConstants.CLOCK_TICK
                 UiFeedback.CONFIRM -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
-                UiFeedback.REJECT -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.VIRTUAL_KEY
+                UiFeedback.RELEASE -> HapticFeedbackConstants.CONTEXT_CLICK   // a tick. REJECT is Android's double click for something that failed
             }
             val done = view?.performHapticFeedback(c) == true
             return "view feedback $ui ${if (done) "played" else "not played (system touch feedback off?)"}"

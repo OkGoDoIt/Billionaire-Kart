@@ -564,7 +564,7 @@ object TvControls {
         if (message.has("action")) return (message.opt("action") as? String)?.takeIf { it in ACTIONS }?.let { JSONObject().put("action", it) }
         val steer = (message.opt("steer") as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return null
         val out = JSONObject().put("steer", steer.coerceIn(-1.0, 1.0))
-        for (key in listOf("pastStop", "gas", "brake", "fire", "lifted")) out.put(key, message.optBoolean(key, false))
+        for (key in listOf("pastStop", "gas", "brake", "fire", "lifted", "home")) out.put(key, message.optBoolean(key, false))
         return out
     }
 

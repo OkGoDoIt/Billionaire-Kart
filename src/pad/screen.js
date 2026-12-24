@@ -17,11 +17,13 @@ import { track } from '../core/tally.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
+import { pickedRacer, picking } from '../game/picked.js';
 import { siteOrigin } from '../core/server.js';
 import { qrSvg } from '../ui/qr.js';
 import P from '../platform/platform.js';
 import { has, notify } from '../platform/bridge.js';
 import { hasKeyboard } from '../platform/device.js';
+import { motors, rumbleOn } from '../platform/haptics.js';
 import { RelayLink, onWake } from './link.js';
 import { Receiver, FLAG } from './wire.js';
 
@@ -268,6 +270,8 @@ export class Phones {
         if (DRIVING[p]) { s.pulses.push(p); continue; }
         if (p === 'pause') this.pausedBy = s.device;
         this.app.input.onAnyInput?.(); this.app.input._menu(p, s.device);
+        // the phone has already felt the press itself. Only the screen knows that there was nothing there
+        if (this.app.menus.visible && this.app.menus.felt === 'uiEdge') this.feel(s.device, ['uiEdge', 0]);
       }
       if (s.t > -GAP) s.t -= dt; else if (s.pulses.length) { s.press = s.pulses.shift(); s.t = PULSE; }
     }
@@ -290,12 +294,19 @@ export class Phones {
       else if (press) { out.trick = true; out.trickDir = press === 'trickLeft' ? -1 : press === 'trickRight' ? 1 : 0; }
     }
   }
-  /** A controller's rumble, sent to the phone that drives this player ('any': solo play, the phone last used). */
-  rumble(device, strong, weak, ms) {
-    const s = this.seat(device === 'any' ? this.app.input.lastDevice : device);
-    if (!s || (ms && this.clock - s.felt < 1 / RUMBLES && strong <= s.hard)) return;   // (a hit right after a bump is still felt)
-    if (ms) { s.felt = this.clock; s.hard = strong; } else if (this.clock - s.felt > 1) return;   // nothing is still rumbling
-    this.relay.text({ t: 'fx', seat: s.i, m: { r: [+strong.toFixed(2), +weak.toFixed(2), Math.round(ms)] } });
+  /** What the driver at this phone feels, by name (src/platform/haptics.js): the phone plays it its own way. A phone that is
+      older than the names plays the rumble that goes along. */
+  feel(device, felt) {
+    const s = this.seat(device), [fx, k = 1, hard] = felt;
+    if (!s || s.guest || !rumbleOn(this.app) || (this.clock - s.felt < 1 / RUMBLES && k <= s.hard)) return;   // (a hit right after a bump is still felt)
+    const old = motors(fx, k, hard);
+    s.felt = this.clock; s.hard = k;
+    this.relay.text({ t: 'fx', seat: s.i, m: { h: [fx, +k.toFixed(2), hard || undefined], r: old?.slice(0, 3).map(v => +v.toFixed(2)) } });
+  }
+  /** Nothing goes on being felt there: a pause, or the race is left. */
+  still(device) {
+    const s = device && this.seat(device);
+    if (s && this.clock - s.felt <= 1) this.relay.text({ t: 'fx', seat: s.i, m: { r: [0, 0, 0] } });
   }
 
   /* ---------- the race ---------- */
@@ -366,7 +377,7 @@ export class Phones {
   _picture(s) {
     const A = this.app, r = A.session && !A.attract ? A.session : null, p = this._player(s.device), k = r?.race.players[p - 1], driving = k && !k.finished && r.race.state !== 'done';
     // once over the line, the racer it has next: it may change before the next race
-    const screen = A.menus.screen, name = screen?.spec.name || null, racer = (driving && k.racer) || RACER_BY_ID[(p && A.flow.racers?.[p - 1]) || s.racer];
+    const screen = A.menus.screen, name = screen?.spec.name || null, own = p && !driving ? pickedRacer(A, p - 1) : null, racer = (driving && k.racer) || RACER_BY_ID[own || (p && A.flow.racers?.[p - 1]) || s.racer];
     const g = { p: p || this._number(s), lead: this._leads(s), phase: 'menu', racer: racer.id };
     if (driving) {
       s.place = 0;
@@ -411,6 +422,10 @@ export class Phones {
     // A modal on the results screen owns Back and Confirm until it closes.
     if (g.lead && A.menus.cover && g.phase === 'done') { g.phase = 'menu'; g.fixed = true; }
     g.start = name === 'join';
+    // Nobody is on the phone until its player has a racer. The one that works the menus shows who the game on the screen
+    // has for it. The others keep the racer picked on the phone itself. (An older phone still shows g.racer.)
+    if (g.nav ? !own : p ? picking(A, p - 1) : !s.chosen) g.nobody = true;
+    if (g.nav && !own && !p) g.chosen = true;   // the menus first: it is asked for a racer when it joins a game
     return g;
   }
   _show(s) {

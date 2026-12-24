@@ -32,7 +32,7 @@ public sealed class DeskModel(DeskBooks books, You you, SettingsService settings
         var token = guard.GetAndStoreTokens(HttpContext);
         var tabs = (Request.Cookies["bk_tabs"] ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split(':')).Where(t => t.Length == 2).GroupBy(t => t[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
         var desk = new Screen(book, Ask, Room, settings.Current, HttpContext.RequestServices) { Token = (token.FormFieldName, token.RequestToken ?? ""), Tabs = tabs };
-        if (part != null) return Content((part switch { "values" => Shell.Values(desk, dim ?? ""), "rows" => Shell.Rows(desk, Math.Max(0, rows)), "find" => Finder.Of(desk, find ?? "", dim), _ => Markup.Empty }).ToString(), "text/html", Encoding.UTF8);
+        if (part != null) return Content((part switch { "values" => Shell.Values(desk, dim ?? ""), "rows" => Shell.Rows(desk, Math.Max(0, rows)), "find" => Finder.Of(desk, find ?? "", dim), _ => await Pieces.OfAsync(part, desk, Math.Max(0, rows)) }).ToString(), "text/html", Encoding.UTF8);
 
         await Preparations.RunAsync(desk);
         ListKey = desk.List.Key; Revision = book.Revision; Part = Shell.Part(desk); Side = Shell.Side(desk); Mid = Shell.Mid(desk, rows is > 0 and < 5000 ? rows : 0); (Heading, Sheet) = Shell.Sheet(desk);

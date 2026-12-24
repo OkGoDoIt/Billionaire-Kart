@@ -97,6 +97,8 @@ builder.Services.AddSingleton<Cities>();
 builder.Services.AddSingleton<Networks>();
 builder.Services.AddSingleton<BillionaireKart.Server.Desk.DeskBooks>();
 builder.Services.AddSingleton<BillionaireKart.Server.Desk.You>();
+builder.Services.AddSingleton<BillionaireKart.Server.Desk.Twins>();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<Nearby>();
 builder.Services.AddSingleton<RoomNews>();
@@ -207,6 +209,7 @@ VoiceApi.Map(app);
 BillionaireKart.Server.Desk.You.Map(app);
 BillionaireKart.Server.Desk.Acts.Map(app);
 BillionaireKart.Server.Desk.Live.Map(app);
+BillionaireKart.Server.Desk.VisitPage.Map(app);
 RoomNews.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers

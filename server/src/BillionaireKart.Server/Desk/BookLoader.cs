@@ -74,15 +74,15 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
     static readonly System.Text.RegularExpressions.Regex Chip = new(@" \(M\d+\w*\)$");
     static string Clean(string model) => Chip.Replace(CleanName(model), "");
     static string CleanName(string model) => model.StartsWith("Apple Mac", StringComparison.Ordinal) ? "Mac" : model.Replace("Samsung ", "").Replace("Google ", "").Replace("Valve Jupiter", "Steam Deck").Replace(" or iPad", "") switch { var m when m.EndsWith(" 5G", StringComparison.Ordinal) => m[..^3], var m => m };
-    static string ModelOf(string? model, string? device, string? platform, bool app) =>
+    internal static string ModelOf(string? model, string? device, string? platform, bool app) =>
         platform == "ios" && !app ? device == "tablet" ? "iPad" : "iPhone" : model is { Length: > 0 } ? Clean(model) : device switch { "tablet" => "Tablet", "phone" => "Phone", "tv" => "TV", _ => "Computer" };
-    static string KindOf(string? device) => device switch { "phone" => "phone", "tablet" => "tablet", "tv" => "tv", _ => "computer" };
-    static string AppOf(string? browser, bool standalone) => browser == "app" ? "our app" : standalone ? "Home Screen" : browser switch { "chrome" => "Chrome", "safari" => "Safari", "firefox" => "Firefox", "edge" => "Edge", "inapp" => "Inside another app", _ => "Another browser" };
+    internal static string KindOf(string? device) => device switch { "phone" => "phone", "tablet" => "tablet", "tv" => "tv", _ => "computer" };
+    internal static string AppOf(string? browser, bool standalone) => browser == "app" ? "our app" : standalone ? "Home Screen" : browser switch { "chrome" => "Chrome", "safari" => "Safari", "firefox" => "Firefox", "edge" => "Edge", "inapp" => "Inside another app", _ => "Another browser" };
     public static string EditionName(string? app) => app switch { "ios" => "iPhone", "ipados" => "iPad", "macos" => "Mac", "android" => "Android", "windows" => "Windows", "linux" => "Linux", "tvos" => "Apple TV", null => "", _ => Say.Cap(app) };
     /// <summary>What a new person is labeled by: "iPhone", and not which one, since it stays with them.</summary>
     static string Plain(string model) => model.StartsWith("iPhone", StringComparison.Ordinal) ? "iPhone" : model.StartsWith("iPad", StringComparison.Ordinal) ? "iPad" : model;
 
-    static Came CameBy(string? channel, string? source, string? medium, string? campaign, bool app) => channel switch
+    internal static Came CameBy(string? channel, string? source, string? medium, string? campaign, bool app) => channel switch
     {
         "campaign" => new(LinkName(campaign, source), "link", campaign ?? source ?? "link"),
         "invite" => new("A friend’s room", "room"), "share" => new("A friend’s shared result", "shared"), "friend" => new("A friend’s link", "friend"), "pad" => new("A friend’s screen", "screen"),
@@ -273,6 +273,25 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             p.Came = p.Visits[0].Came; p.You = p.Visits.Any(v => you.Contains(v.Visitor)); if (p.You) book.You ??= p;
             book.ByAny[p.Id] = p; foreach (var v in p.Visits) { book.ByAny[v.Visitor] = p; if (v.Player is Guid pl) book.ByAny[pl] = p; }
         }
+        await LeftOut(book, names, players, ct);
+    }
+
+    /// <summary>Tests, crawlers, and whoever the owner said is no player: one row for each, by the visit it made last. Somebody who also has visits that count is a person, and not here.</summary>
+    async Task LeftOut(DeskBook book, NameBook names, Dictionary<Guid, Player> players, CancellationToken ct)
+    {
+        await Read($"""
+            WITH g AS (SELECT person_id, count(*)::int AS visits, count(DISTINCT visitor_id)::int AS devices, min(started_at) AS first, max(last_seen_at) AS last, (array_agg(id ORDER BY last_seen_at DESC))[1] AS latest, coalesce(max(left_out), '') AS why
+                       FROM analytics_visits WHERE automated GROUP BY person_id),
+                 said AS (SELECT DISTINCT v.person_id FROM person_links l JOIN analytics_visits v ON v.visitor_id = l.a WHERE l.b = '{Testing.Word}' AND l.same)
+            SELECT g.person_id, v.visitor_id, v.player_id, CASE WHEN said.person_id IS NOT NULL THEN '{Testing.You}' ELSE g.why END, g.visits, g.devices, g.first, g.last, v.model, v.device, v.platform, v.browser, v.standalone, v.city, v.country
+            FROM g JOIN analytics_visits v ON v.id = g.latest LEFT JOIN said ON said.person_id = g.person_id ORDER BY g.last DESC, g.person_id
+            """, r =>
+        {
+            Guid id = r.Id(), visitor = r.Id(); var player = r.MaybeId(); var why = r.Text() ?? ""; int visits = r.Int(), devices = r.Int(); DateTimeOffset first = r.Time(), last = r.Time();
+            string? model = r.Text(), device = r.Text(), platform = r.Text(), browser = r.Text(); bool standalone = r.Flag(); string? city = r.Text(), country = r.Text(); if (book.ById.ContainsKey(id)) return;
+            var called = names.Of(player is Guid p ? players.GetValueOrDefault(p) : null, visitor); bool named = called.Mine || called.Typed || player is Guid q && players.ContainsKey(q);
+            book.LeftOut.Add(new(id, visitor, why, visits, devices, first, last, ModelOf(model, device, platform, browser == "app"), KindOf(device), AppOf(browser, standalone), city, country, named ? called.Name : null, called.Mine));
+        }, ct);
     }
 
     /// <summary>Who was in a room with whom, on each visit.</summary>

@@ -35,7 +35,7 @@ public sealed class NameBook
             LEFT JOIN LATERAL (SELECT w.person_id AS id FROM analytics_visits w WHERE w.visitor_id = k.visitor_id OR w.player_id = k.player_id
                                ORDER BY (w.visitor_id = k.visitor_id) DESC NULLS LAST, w.started_at DESC LIMIT 1) who ON true
             CROSS JOIN LATERAL (SELECT unnest(array[v.visitor_id, v.player_id]) AS id FROM analytics_visits v WHERE v.person_id = who.id UNION SELECT k.player_id WHERE who.id IS NULL) x
-            WHERE x.id IS NOT NULL ORDER BY k.set_at
+            WHERE x.id IS NOT NULL AND k.name <> '' ORDER BY k.set_at
             """).ToListAsync()) book._mine[r.Id] = r.Name;
         // "dan" and "Dan" are one name, spelled as it was last
         foreach (var who in (await db.Database.SqlQuery<TypedRow>($"""
@@ -59,14 +59,30 @@ public sealed class NameBook
         return Typed(player?.Id) is [var usual, ..] ? new(usual.Name, own, false, true) : new(own, null, false);
     }
 
-    /// <summary>Gives a person a name, in place of any they had; an empty one takes it away.</summary>
+    /// <summary>Gives a person a name, in place of any they had; an empty one takes it away. Where they live stays.</summary>
     public static async Task Set(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers, string? name)
     {
+        var clean = Clean(name); await Keep(db, visitor, player, browsers, was => (clean, was.City, was.Country));
+    }
+    /// <summary>A name as it is kept: one space between words, and no longer than there is room for.</summary>
+    public static string Clean(string? name)
+    {
         name = string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        if (name.Length > MaxLength) name = name[..MaxLength].TrimEnd();
-        await db.KnownPeople.Where(k => k.VisitorId == visitor || (k.VisitorId != null && browsers.Contains(k.VisitorId.Value)) || (player != null && k.PlayerId == player && !db.AnalyticsVisits.Any(v => v.VisitorId == k.VisitorId))).ExecuteDeleteAsync();
-        if (name.Length == 0) return;
-        db.KnownPeople.Add(new KnownPerson { Name = name, VisitorId = visitor, PlayerId = player, SetAt = DateTimeOffset.UtcNow });
+        return name.Length <= MaxLength ? name : name[..(char.IsHighSurrogate(name[MaxLength - 1]) ? MaxLength - 1 : MaxLength)].TrimEnd();
+    }
+
+    /// <summary>Where a person lives, as the admin says; nothing takes it away. Their name stays, and one without a name of the admin's gets none.</summary>
+    public static Task SetHome(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers, string? city, string? country) => Keep(db, visitor, player, browsers, was => (was.Name, city, country));
+
+    /// <summary>One row for each person, in place of whatever was said of any of their browsers.</summary>
+    static async Task Keep(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers, Func<(string Name, string? City, string? Country), (string Name, string? City, string? Country)> say)
+    {
+        var rows = db.KnownPeople.Where(k => k.VisitorId == visitor || (k.VisitorId != null && browsers.Contains(k.VisitorId.Value)) || (player != null && k.PlayerId == player && !db.AnalyticsVisits.Any(v => v.VisitorId == k.VisitorId)));
+        var old = await rows.AsNoTracking().OrderBy(k => k.SetAt).ToListAsync(); var home = old.LastOrDefault(k => k.HomeCity != null || k.HomeCountry != null);
+        var (name, city, country) = say((old.LastOrDefault(k => k.Name.Length > 0)?.Name ?? "", home?.HomeCity, home?.HomeCountry));
+        await rows.ExecuteDeleteAsync();
+        if (name.Length == 0 && city == null && country == null) return;
+        db.KnownPeople.Add(new KnownPerson { Name = name, VisitorId = visitor, PlayerId = player, HomeCity = city, HomeCountry = country, SetAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync();
     }
 

@@ -124,7 +124,7 @@ public static class PeoplePlace
         },
         new(Place.People, "new", "New this week", Kind.People)
         {
-            Title = s => s.Key switch { "today" => "New today", "7" => "New this week", "30" => "New in 30 days", "90" => "New in 90 days", _ => "New" }, Default = "7", Hint = Looks, Typed = Named, Empty = "Nobody new.", Sheet = PersonPage.Of,
+            Title = s => s.Key switch { "today" => "New today", "yesterday" => "New yesterday", "7" => "New this week", "30" => "New in 30 days", "90" => "New in 90 days", _ => "New" }, Default = "7", Hint = Looks, Typed = Named, Empty = "Nobody new.", Sheet = PersonPage.Of,
             Only = _ => f => (f as Visit ?? f.V) is { Back: false }, Same = (v, _) => v.With("back", "new"), Gather = v => People(v, (_, w, n) => Crowd(v, n, "new ", "") + More(Both(v, w, n)), byFirst: true),
         },
         new(Place.People, "back", "Came back", Kind.People)

@@ -20,7 +20,7 @@ public sealed record Ask
     public string? Id { get; init; }
     /// <summary>What was typed to narrow the list.</summary>
     public string Q { get; init; } = "";
-    /// <summary>The period: null for the list's own, "today", "7", "30", "all", one day (2026-12-19), or some (2026-12-16..2026-12-19).</summary>
+    /// <summary>The period: null for the list's own, "today", "yesterday", "7", "30", "all", one day (2026-12-19), or some (2026-12-16..2026-12-19).</summary>
     public string? In { get; init; }
     /// <summary>For Explore: arranged by, split by, the figure, the table's order ("-races" the other way up), and the kind of picture. A board uses the figure too.</summary>
     public string? By { get; init; }
@@ -47,13 +47,13 @@ public sealed record Ask
     {
         string? Of(string key) => req.Query[key].ToString() is { Length: > 0 and <= 300 } v ? v : null;
         var at = Enum.TryParse<Place>(place ?? "today", true, out var p) && !int.TryParse(place, out _) ? p : Place.Today;
-        return new()
+        return OldAddresses.Problems(req, new()
         {
             Place = at,
             ListKey = string.IsNullOrEmpty(list) ? null : list, Id = string.IsNullOrEmpty(id) ? null : id.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase),   // the one character that a route leaves as it was written
             Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = place?.ToLowerInvariant() is "people" or "racing" ? Of("beside") : null, At = Of("at"), You = Of("you") != null,
             F = [.. req.Query.Where(q => !Own.Contains(q.Key) && Dims.All.ContainsKey(Named(q.Key)) && (at != Place.Today || Dims.Fits(Kind.Days, Named(q.Key))) && q.Value.ToString().Length is > 0 and <= 600).Select(q => KeyValuePair.Create(Named(q.Key), q.Value.ToString())).Take(12)],
-        };
+        });
     }
 
     public string? this[string dim] => F.FirstOrDefault(f => f.Key == dim).Value;
@@ -96,7 +96,7 @@ public sealed record Ask
 /// <summary>A period, in the owner's days. Without a beginning it is everything on record.</summary>
 public sealed record Span(string Key, DateOnly? From, DateOnly? To)
 {
-    public static readonly (string Key, string Name)[] Ready = [("today", "Today"), ("7", "Last 7 days"), ("30", "Last 30 days"), ("90", "Last 90 days"), ("all", "Everything")];
+    public static readonly (string Key, string Name)[] Ready = [("today", "Today"), ("yesterday", "Yesterday"), ("7", "Last 7 days"), ("30", "Last 30 days"), ("90", "Last 90 days"), ("all", "Everything")];
     public static bool IsOne(string key) => Ready.Any(r => r.Key == key);
     public static readonly Span All = new("all", null, null);
 
@@ -114,7 +114,7 @@ public sealed record Span(string Key, DateOnly? From, DateOnly? To)
     {
         var today = DeskClock.Today;
         if (key != null && Days(key) is { } own) return new(key, own.From, own.To);
-        return key switch { "today" => new(key, today, today), "7" => new(key, today.AddDays(-6), today), "30" => new(key, today.AddDays(-29), today), "90" => new(key, today.AddDays(-89), today), _ => All };
+        return key switch { "today" => new(key, today, today), "yesterday" => new(key, today.AddDays(-1), today.AddDays(-1)), "7" => new(key, today.AddDays(-6), today), "30" => new(key, today.AddDays(-29), today), "90" => new(key, today.AddDays(-89), today), _ => All };
     }
     public static Span Day(DateOnly d) => new(Key1(d), d, d);
 
@@ -129,5 +129,5 @@ public sealed record Span(string Key, DateOnly? From, DateOnly? To)
     /// <summary>On the button: "Last 7 days", "Dec 19", "Dec 16 to Dec 19", or "Since Dec 15" for everything.</summary>
     public string Name(DateOnly begins) => IsAll ? "Since " + Say.Date(begins) : IsOne(Key) ? Ready.First(r => r.Key == Key).Name : From == To ? Say.DayName(From!.Value) : $"{Say.Date(From!.Value)} to {Say.Date(To!.Value)}";
     /// <summary>At the end of a sentence: " in the last 7 days", " on Dec 19", " since Dec 15".</summary>
-    public string Tail(DateOnly begins) => IsAll || From < begins && To >= DeskClock.Today ? " since " + Say.Date(begins) : Key switch { "today" => " today", "7" or "30" or "90" => $" in the last {Key} days", _ => From == To ? " " + Say.OnDay(From!.Value) : $" from {Say.Date(From!.Value)} to {Say.Date(To!.Value)}" };
+    public string Tail(DateOnly begins) => IsAll || From < begins && To >= DeskClock.Today ? " since " + Say.Date(begins) : Key switch { "today" or "yesterday" => " " + Key, "7" or "30" or "90" => $" in the last {Key} days", _ => From == To ? " " + Say.OnDay(From!.Value) : $" from {Say.Date(From!.Value)} to {Say.Date(To!.Value)}" };
 }

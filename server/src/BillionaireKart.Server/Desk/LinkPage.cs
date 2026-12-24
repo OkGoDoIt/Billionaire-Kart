@@ -51,7 +51,7 @@ public static class LinkMaker
     public static Markup Of(View v)
     {
         var d = v.Screen; if (v.F.Count > 0 || v.Q.Length > 0) return Markup.Empty;
-        // what is taken, so that the address on the screen is the one that is saved
+        // what is taken, so that the address on the screen is free
         var taken = System.Text.Json.JsonSerializer.Serialize(new { site = BookLoader.Site, day = Say.Date(DeskClock.Today), tags = v.Book.Links.Select(l => l.Tag.ToLowerInvariant()), names = v.Book.Links.Select(l => l.Name.ToLowerInvariant()) });
         Markup Choice(string name, string value, Markup text, bool on = false) => Markup.Of($"<label class=\"pill\"><input type=\"radio\" name=\"{name}\" value=\"{value}\"{(on ? Markup.Raw(" checked") : null)}>{text}</label>");
         var form = Markup.Of($"""
@@ -61,7 +61,7 @@ public static class LinkMaker
             <select class="field" name="track" aria-label="Which track" data-tracks>{Names.AllTracks.Select(t => Markup.Of($"<option value=\"{t}\">{Names.Track(t)}</option>"))}</select></fieldset>
             <label class="lab" for="link-note">A note, to tell two apart</label><input class="field" id="link-note" name="note" maxlength="40" placeholder="r/WebGames" autocomplete="off">
             <div class="made" data-made aria-live="polite" hidden><b></b><p class="url"></p></div>
-            <input type="hidden" name="copied" value=""><div class="acts"><button class="btn go" data-make>Make link</button><button type="button" class="btn" data-hide="new-link" data-k="new-link-off">Cancel</button></div>
+            <input type="hidden" name="source" value=""><input type="hidden" name="tag" value=""><input type="hidden" name="copied" value=""><div class="acts"><button class="btn go" data-make>Make link</button><button type="button" class="btn" data-hide="new-link" data-k="new-link-off">Cancel</button></div>
             """);
         return Markup.Of($"<div class=\"maker\" data-module=\"/admin/link.js\" data-links=\"{taken}\"><button type=\"button\" class=\"btn\" data-show=\"new-link\" data-gone data-k=\"new-link\">{Draw.Icon("plus")}New link</button><div id=\"new-link\" hidden>{Acts.Form(d, "post-link", [], form)}</div></div>");
     }

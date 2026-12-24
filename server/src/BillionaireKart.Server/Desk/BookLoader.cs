@@ -30,6 +30,7 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
         await Races(book, visits, ct);
         await Problems(book, visits, ct);
         await Tvs(visits, ct);
+        await OnlineTries(book, ct);
         await Names(book, ct);
         await Rooms(book, ct);
         await Ties(book, ct);
@@ -207,19 +208,20 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             """, r => { var v = r.Id(); double? n = r.Number(), p = r.Number(); if (n is not double race) return; if (p is double got) far[(v, race)] = got; if (r.Flag()) onTv.Add((v, race)); }, ct);
         await Read($"""
             SELECT r.id, r.visit_id, r.at, r.track, r.racer, r.mode, r.online, r.cc, CASE WHEN {WithAi} THEN r.level END, r.room, r.controls, r.humans::float8, r.field::float8, r.laps::float8, r.outcome, r.place::float8, r.seconds::float8,
-                   r.progress::float8, r.fps::float8, r.slow::float8, r.rescues::float8, r.walls::float8, r.race_no::float8, s.props->>'tv' = 'true', r.ended_at
+                   r.progress::float8, r.fps::float8, r.slow::float8, r.rescues::float8, r.walls::float8, r.race_no::float8, s.props->>'tv' = 'true', r.ended_at,
+                   left(CASE WHEN r.detail->0->>'steering' = 'other' THEN NULL ELSE coalesce(r.detail->0->>'steering', s.props->'settings'->>'steering') END, 16)
             FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id AND NOT v.automated JOIN analytics_events s ON s.id = r.id ORDER BY r.at, r.id
             """, r =>
         {
             long id = r.Long(); if (!visits.TryGetValue(r.Id(), out var v)) return; var at = r.Time();
             string? track = r.Text(), racer = r.Text(); string mode = r.Text() ?? "race"; bool online = r.Text() == "yes"; string? cc = r.Text(), level = r.Text(), room = r.Text(), controls = r.Text();
             double? humans = r.Number(), field = r.Number(), laps = r.Number(); var end = r.Text() switch { "restart" => "restarted", var o => o ?? "closed" };
-            double? place = r.Number(), seconds = r.Number(), progress = r.Number(), fps = r.Number(), slow = r.Number(), rescues = r.Number(), walls = r.Number(), no = r.Number(); bool tv = r.Flag(), trial = mode == "timetrial"; var over = r.MaybeTime();
+            double? place = r.Number(), seconds = r.Number(), progress = r.Number(), fps = r.Number(), slow = r.Number(), falls = r.Number(), walls = r.Number(), no = r.Number(); bool tv = r.Flag(), trial = mode == "timetrial"; var over = r.MaybeTime(); var steering = r.Text();   // what steered it, or the setting where nothing was heard of its end
             var got = end == "finished" ? 1 : Math.Clamp(Math.Max(progress ?? 0, no is double n && far.TryGetValue((v.Id, n), out var f) ? f : 0), 0, 1);
             var run = new RaceRun
             {
                 Id = id, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, Racer = racer, Mode = mode, Online = online, Cc = cc, Skill = trial ? null : level, Room = room, Controls = controls, OnTv = tv || no is double race && onTv.Contains((v.Id, race)),
-                Humans = (int)(humans ?? 1), Field = (int)(field ?? 8), Laps = Math.Clamp((int)(laps ?? 3), 1, 20), End = end, Place = end == "finished" && !trial && place is >= 1 and <= 8 ? (int)place : null, Seconds = end == "finished" ? seconds : null, Progress = got, Fps = fps, Slow = slow, Rescues = rescues, Walls = walls, Ended = over,
+                Humans = (int)(humans ?? 1), Field = (int)(field ?? 8), Laps = Math.Clamp((int)(laps ?? 3), 1, 20), End = end, Place = end == "finished" && !trial && place is >= 1 and <= 8 ? (int)place : null, Seconds = end == "finished" ? seconds : null, Progress = got, Fps = fps, Slow = slow, Falls = falls, Walls = walls, Ended = over, Steering = controls is "touch" or "phone" ? steering : null,
             };
             book.Races.Add(run); v.Races.Add(run); v.P!.Races.Add(run);
         }, ct);
@@ -279,17 +281,14 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             };
             book.Reports.Add(x); p.Reports.Add(x); v?.Reports.Add(x); if (got < p.Arrived) p.Arrived = got;
         }, ct);
-        var live = book.Live;
-        foreach (var p in all.Values.Where(p => p.Reports.Count > 0))
-        {
-            p.Born = p.Reports[0].Release ?? book.Releases.Find(r => r.At <= p.First);
-            p.IsBack = live != null && p.Open && p.ReopenedAt >= live.At; p.IsNew = live != null && p.Born == live && !p.IsBack; book.Problems.Add(p);
-        }
+        foreach (var p in all.Values.Where(p => p.Reports.Count > 0)) { p.Born = p.Reports[0].Release ?? book.Releases.Find(r => r.At <= p.First); Since(p, book.Live); book.Problems.Add(p); }
         // a race that nobody heard the end of, and a crash while it was driven: that was its end
         foreach (var r in book.Races) if (r.End == "closed" && RacePage.Trouble(r).Any(x => x.Crash)) r.End = "crashed";
         book.Problems.Sort((a, b) => b.Last.CompareTo(a.Last));
     }
-    internal static Trouble TroubleOf(Problem p) => new() { Id = p.Id, Kind = p.Kind, Title = Title(p), Where = p.Place, Status = p.Status, FixedFrom = p.FixedFrom, FixedAt = p.FixedAt, ReopenedAt = p.ReopenedAt };
+    static void Since(Trouble p, Release? live) { p.IsBack = live != null && p.Open && p.ReopenedAt >= live.At; p.IsNew = live != null && p.Born == live && !p.IsBack; }
+    static Trouble State(Trouble t, Problem p) { (t.Status, t.FixedFrom, t.FixedAt, t.ReopenedAt) = (p.Status, p.FixedFrom, p.FixedAt, p.ReopenedAt); return t; }
+    internal static Trouble TroubleOf(Problem p) => State(new() { Id = p.Id, Kind = p.Kind, Title = Title(p), Where = p.Place }, p);
 
     /// <summary>Tries to get onto a TV, each counted once: a game that is loaded again while it is there is no try, and one whose controller never came up is one try that failed.</summary>
     async Task Tvs(Dictionary<Guid, Visit> visits, CancellationToken ct) => await Read($"""
@@ -300,6 +299,11 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
           AND NOT EXISTS (SELECT 1 FROM analytics_events f WHERE f.visit_id = e.visit_id AND f.name = 'tv_fail' AND f.props->'nth' = e.props->'nth' AND NOT {Broke("f")})
         ORDER BY e.visit_id, e.seq
         """, r => { if (visits.TryGetValue(r.Id(), out var v)) v.TvTries.Add(r.Time() is var at && r.Flag() ? new(at, true, r.Text(), r.Text(), r.Number(), r.Text()) : new(at, false, r.Text(), r.Text())); }, ct);
+
+    /// <summary>The game says "online_connect" once it is in, and with how long it waited when it gave up. Without that, it was in and lost the connection.</summary>
+    async Task OnlineTries(DeskBook book, CancellationToken ct) => await Read("""
+        SELECT e.visit_id, e.at, e.props->>'ok' = 'true' FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated WHERE e.name = 'online_connect' AND (e.props->>'ok' = 'true' OR e.props->'ms' IS NOT NULL)
+        """, r => { if (book.VisitById.TryGetValue(r.Id(), out var v)) book.OnlineTries.Add((v, DeskClock.Day(r.Time()), r.Flag())); }, ct);
     static string Broke(string e) => $"(coalesce({e}.props->>'why', '') = 'controller' AND coalesce(analytics_num({e}.props->'ms'), 0) > {TvWords.ControllerMs})";
 
     /// <summary>What happened, without what only the code says of it. That stands on the problem's page.</summary>
@@ -319,11 +323,36 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
     static readonly System.Text.RegularExpressions.Regex Ended = new("^(The game|The front page|The phone controller) ended");
     static readonly System.Text.RegularExpressions.Regex Codes = new(@": (no app\.boot in \d+ s|session \d+|EXC_\w.*|SIG[A-Z]+.*|ERROR: \d+:\d+.*)$");
 
+    /// <summary>The words that are on record about people: names, where they live, and what they play under online, with who is banned.</summary>
+    sealed record Words(NameBook Names, Dictionary<Guid, Player> Players, ILookup<Guid, KnownPerson> Homes);
+    async Task<Words> Said(CancellationToken ct) => new(await NameBook.Load(db, ct), await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id, ct),
+        (await db.KnownPeople.AsNoTracking().Where(k => k.VisitorId != null && (k.HomeCountry != null || k.HomeCity != null)).ToListAsync(ct)).ToLookup(k => k.VisitorId!.Value));
+    static void Call(Person p, Words said)
+    {
+        var own = p.Visits.Where(v => v.Player != null).GroupBy(v => v.Player!.Value).Where(g => said.Players.ContainsKey(g.Key)).OrderByDescending(g => g.Max(v => v.Last)).Select(g => said.Players[g.Key]).ToList(); var devices = p.Visits.Select(v => v.Visitor).Distinct().ToList();
+        p.Online = [.. own.Select(x => new OnlineName(x.Id, Handles.Name(x.HandleTitle, x.HandleNumber), x.Mu, x.Sigma, x.Races, x.CreatedAt, x.BannedAt, x.LastSeenAt))];
+        p.Typed = [.. own.SelectMany(x => said.Names.Typed(x.Id)).GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Sum(t => t.Rooms)).Select(g => g.First().Name)];
+        (p.Name, p.NameIs) = devices.Select(said.Names.Mine).FirstOrDefault(n => n != null) is { } mine ? (mine, NameKind.Mine) : p.Typed.Count > 0 ? (p.Typed[0], NameKind.Typed) : p.Online.Count > 0 ? (p.Online[0].Name, NameKind.Online) : (p.Label, NameKind.Label);
+        p.Home = devices.SelectMany(v => said.Homes[v]).MaxBy(k => k.SetAt) is { } home ? (home.HomeCity, home.HomeCountry) : null;   // the latest word
+    }
+    static void Friends(DeskBook book) { foreach (var p in book.People) p.Friend = !p.You && (p.Star || book.You != null && (p.By == book.You || p.Bonds.Any(b => b.Who == book.You && b.Together && b.Tie.Days > 1))); }
+
+    /// <summary>Puts what a press changed into a book that is there. Nobody waits for a whole new one because of a name. Pages are drawn from it meanwhile, so whatever is in it is only ever replaced.</summary>
+    internal async Task PutAsync(DeskBook book, Touched what, CancellationToken ct = default)
+    {
+        switch (what)
+        {
+            case Touched.Names: var said = await Said(ct); foreach (var p in book.People) Call(p, said); Friends(book); break;
+            case Touched.Problems: var rows = await db.Problems.AsNoTracking().ToDictionaryAsync(p => p.Id, ct); foreach (var p in book.Problems) if (rows.TryGetValue(p.Id, out var row)) Since(State(p, row), book.Live); break;
+            default: throw new ArgumentOutOfRangeException(nameof(what));
+        }
+        book.Anew();
+    }
+
     /// <summary>What people are called, and which of them is the owner.</summary>
     async Task Names(DeskBook book, CancellationToken ct)
     {
-        var names = await NameBook.Load(db, ct); var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id, ct); var you = await You.OfAsync(db, ct);
-        var homes = (await db.KnownPeople.AsNoTracking().Where(k => k.HomeCountry != null || k.HomeCity != null).OrderBy(k => k.SetAt).ToListAsync(ct)).Where(k => k.VisitorId != null).GroupBy(k => k.VisitorId!.Value).ToDictionary(g => g.Key, g => (g.Last().HomeCity, g.Last().HomeCountry, g.Last().SetAt));
+        var said = await Said(ct); var (names, players, _) = said; var you = await You.OfAsync(db, ct);
         foreach (var x in players.Values) if (x.ResetAt is { } reset) book.Resets[x.Id] = reset;
         var taken = new Dictionary<string, int>();
         foreach (var p in book.People.OrderBy(p => p.First).ThenBy(p => p.Id))
@@ -333,12 +362,7 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             var first = p.Visits.FirstOrDefault(v => v.City != null && !v.Roams) ?? p.Visits.FirstOrDefault(v => v.City != null) ?? p.Visits.FirstOrDefault(v => v.Country != null) ?? p.Visits[0];
             var where = first.City ?? (first.Country is { } c ? Countries.Name(c) : null); var label = where != null ? $"{where}, {Plain(p.Visits[0].Model)}" : Plain(p.Visits[0].Model);
             int n = taken[label] = taken.GetValueOrDefault(label) + 1; p.Label = n > 1 ? $"{label} ({n})" : label;
-
-            var own = p.Visits.Where(v => v.Player != null).GroupBy(v => v.Player!.Value).Where(g => players.ContainsKey(g.Key)).OrderByDescending(g => g.Max(v => v.Last)).Select(g => players[g.Key]).ToList();
-            p.Online = [.. own.Select(x => new OnlineName(x.Id, Handles.Name(x.HandleTitle, x.HandleNumber), x.Mu, x.Sigma, x.Races, x.CreatedAt, x.BannedAt, x.LastSeenAt))];
-            p.Typed = [.. own.SelectMany(x => names.Typed(x.Id)).GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Sum(t => t.Rooms)).Select(g => g.First().Name)];
-            var mine = p.Visits.Select(v => v.Visitor).Distinct().Select(names.Mine).FirstOrDefault(n => n != null);
-            (p.Name, p.NameIs) = mine != null ? (mine, NameKind.Mine) : p.Typed.Count > 0 ? (p.Typed[0], NameKind.Typed) : p.Online.Count > 0 ? (p.Online[0].Name, NameKind.Online) : (p.Label, NameKind.Label);
+            Call(p, said);
 
             p.Face = p.Races.Where(r => r.Racer != null).GroupBy(r => r.Racer!).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(r => r.At)).FirstOrDefault()?.Key;
             foreach (var v in p.Visits.Where(v => v.City != null || v.Country != null))
@@ -348,7 +372,6 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
                 if (p.Places.Count > 0 && p.Places[^1] is var here && here.City == v.City && here.Country == v.Country) p.Places[^1] = here with { To = v.Last }; else p.Places.Add(new(v.City, v.Country, v.At, v.Last));
             }
             p.Now = p.Places.Count > 0 ? p.Places[^1] : null;
-            foreach (var home in p.Visits.Select(v => v.Visitor).Distinct().Where(homes.ContainsKey).Select(v => homes[v]).OrderBy(h => h.SetAt)) p.Home = (home.HomeCity, home.HomeCountry);   // the latest word
             p.Devices = [.. p.Visits.GroupBy(v => v.Visitor).Select(g => { var l = g.MaxBy(v => v.At)!; return new Device(g.Key, l.Model, l.Kind, l.App, l.System, g.Any(v => v.Beta), g.Max(v => v.Last), g.Count(v => v.Opened)); }).OrderByDescending(d => d.Last)];
             p.Came = p.Visits[0].Came; p.You = p.Visits.Any(v => you.Contains(v.Visitor)); if (p.You) book.You ??= p;
             book.ByAny[p.Id] = p; foreach (var v in p.Visits) { book.ByAny[v.Visitor] = p; if (v.Player is Guid pl) book.ByAny[pl] = p; }
@@ -421,7 +444,7 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             foreach (var t in n.Ties) if (book.ById.TryGetValue(t.Other(n).Id, out var o) && o != p) p.Bonds.Add(new(o, t));
             p.Bonds.Sort((a, b) => (b.Tie.Closeness, b.Tie.Last, b.Who.Id).CompareTo((a.Tie.Closeness, a.Tie.Last, a.Who.Id)));
         }
-        foreach (var p in book.People) p.Friend = !p.You && (p.Star || book.You != null && (p.By == book.You || p.Bonds.Any(b => b.Who == book.You && b.Together && b.Tie.Days > 1)));
+        Friends(book);
     }
 
     async Task Shares(DeskBook book, CancellationToken ct)
@@ -465,6 +488,6 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             var label = Label(first.Came.Label); Add(new(first.Came.Link!, label, label, site != null ? SiteName(site) : "", path, url, first.At, false));
         }
         foreach (var p in book.People) p.Came = p.Visits[0].Came;
-        book.Links.Sort((a, b) => b.At.CompareTo(a.At));
+        book.Links.Sort((a, b) => (b.At, a.Tag).CompareTo((a.At, b.Tag)));
     }
 }

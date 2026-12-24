@@ -57,7 +57,7 @@ public static class DevicePage
         // a browser on an iPhone says only that it is one
         var plain = id is "iPhone" or "iPad" ? Markup.Of($"<p class=\"pb-is\">{(id == "iPhone" ? "Every iPhone" : "Every iPad")} that plays in a browser. Which one it is, only our app knows.</p>") : null;
         var tiles = counted ? PartPage.Tiles(v, f, PartPage.F(v, "model", "!" + id), "Others") + (own.Total("fps").N > 0 ? Speed.Line(own, ProblemPage.PageWidth(d.Room), m => d.Ask with { Id = m, At = null }, id, Speed.Races(own.Rows(From.Races))) : Markup.Empty) : Markup.Empty;
-        var cards = Markup.Of($"<div class=\"bd-g\">{PartPage.Card(v, "System", "system", f)}{PartPage.Card(v, "Plays in", "app", f)}{PartPage.Card(v, "App version", "version", f)}{PartPage.Card(v, "Loading time", "load", f)}{PartPage.Card(v, "Frames a second, by track", "track", f, PartPage.Races(v, f, "track"), "fps")}</div>");
+        var cards = Markup.Of($"<div class=\"bd-g\">{PartPage.Card(v, "System", "system", f)}{PartPage.Card(v, "App or browser", "app", f)}{PartPage.Card(v, "App version", "version", f)}{PartPage.Card(v, "Loading time", "load", f)}{PartPage.Card(v, "Frames a second, by track", "track", f, PartPage.Races(v, f, "track"), "fps")}</div>");
         return new(id, Markup.Of($"<div class=\"pb\">{top}{plain}{none}{tiles}{ProblemPage.Section("What broke on it", PartPage.Broke(v, f))}{(counted ? ProblemBoard.Releases(v, r => d.To(r) with { F = [.. f.Where(x => x.Key != "release")] }, f: f) + cards + ProblemPage.Section("Who plays on it", PartPage.Played(v, f)) : null)}</div>"));
     }
 }

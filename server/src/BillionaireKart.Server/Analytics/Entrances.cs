@@ -12,9 +12,16 @@ public static class Entrance
         "quiz" => "Driver quiz", "license" => "Driver’s license", "support" => "How to play", "bench" => "KartBench",
         "tvguide" => "TV guide", "download" => "Download guide",
         "room" => "Room link", "roomqr" => "Room QR link", "challenge" => "Shared result", "resultqr" => "Result QR link",
-        "tracklink" => "Track or racer link", "quick" => "Direct quick race", "shortcut" => "Game shortcut",
-        "app" => "Native app", "installed" => "Home Screen", "play" => "Game page", "resume" => "Resumed game",
-        "pad" => "Phone controller", "frompad" => "From phone controller", _ => "Other or unknown",
+        "tracklink" => "Track or racer link", "quick" => "Quick race link", "shortcut" => "Game shortcut",
+        "app" => "Our app", "installed" => "Home Screen", "play" => "Game page", "resume" => "Resumed game",
+        "pad" => "Phone controller", "frompad" => "From phone controller", _ => "Not known",
+    };
+    /// <summary>After "began": "on the front page".</summary>
+    public static string Began(string route) => route switch
+    {
+        "front" => "on the front page", "directory" => "in the track directory", "guide" => "on a track guide", "quiz" => "with the driver quiz", "license" => "on a driver’s license", "support" => "on How to play", "bench" => "on KartBench", "tvguide" => "on the TV guide", "download" => "on a download guide",
+        "room" => "with a room link", "roomqr" => "with a room’s QR link", "challenge" => "with a shared result", "resultqr" => "with a result’s QR link", "tracklink" => "with a track or racer link", "quick" => "with a quick race link", "shortcut" => "with a game shortcut",
+        "app" => "in our app", "installed" => "from the Home Screen", "play" => "on the game page", "resume" => "where they had left off", "pad" => "with their phone as a controller", "frompad" => "from the phone controller", _ => "somewhere unknown",
     };
 
     // Use the existing code on an invitation or shared result. Only call it a QR

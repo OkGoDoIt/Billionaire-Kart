@@ -140,7 +140,7 @@ public static class RacingPlace
     static readonly BoardKind Left = BoardKind.Races with
     {
         Key = "left", Figures = ["races", "racers", "again", "fps", "slow"], Split = "end",
-        Cards = [new("Where it ended", "spot", "end"), new("Track", "track"), new("How it was set up", "skill", "cc", "online", "mode", "controls", "tv"), new("Racer", "racer"), new("Who raced", "who", "where", "came", "back"), new("What they raced on", "on", "model", "system", "app")],
+        Cards = [new("Where it ended", "spot", "end"), new("Track", "track"), new("How it was set up", "skill", "cc", "online", "mode", "controls", "steering", "tv"), new("Racer", "racer"), new("Who raced", "who", "where", "came", "back"), new("What they raced on", "on", "model", "system", "app")],
     };
     static Func<Fact, bool> Race(Func<RaceRun, bool> test) => f => f is RaceRun r ? test(r) : f is Visit v && v.Races.Any(test);
 
@@ -148,7 +148,7 @@ public static class RacingPlace
     [
         new(Place.Racing, "all", "All races", Kind.Races) { Hint = "Person, track, or device", Empty = "No races.", None = None("race"), Typed = Typed(Named), Sheet = Open, RowOf = RowOf, Gather = v => Races(v, (races, all) => Lead(v, races.Count) + Markup.Of($"{By(v, Folk(all))}{Starts(all.Count, races.Count)}.")) },
         new(Place.Racing, "left", "Ended early", Kind.Races) { Hint = "Person, track, or device", Empty = "No race ended early.", None = None("race", " ended early"), Sheet = Open, RowOf = RowOf, Typed = Typed(Named), Only = _ => Race(r => r.Early), Same = (v, _) => v.With("end", Dims.EndedEarly), Gather = v => Races(v, (races, all) => Early(v, races, all)), Board = v => Board.Of(v, Left) },
-        new(Place.Racing, "online", "Online", Kind.Online) { Hint = "Person or track", Empty = "No online races.", None = None("online race"), Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet != null), Same = (v, _) => v.With("online", "online"), Gather = v => Meets(v, false), Above = RoomsNow.Draw },
+        new(Place.Racing, "online", "Online", Kind.Online) { Hint = "Person or track", Empty = "No online races.", None = None("online race"), Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet != null), Same = (v, _) => v.With("online", "online"), Gather = v => OnlineTries.Told(v, Meets(v, false)), Above = RoomsNow.Draw },
         new(Place.Racing, "rated", "Rated", Kind.Online) { Hint = "Person or track", Empty = "No rated races.", None = None("rated race"), Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet?.Rated != null), Gather = v => Meets(v, true), Board = v => Board.Of(v, Rated, before: Standings.Of(v)) },
         new(Place.Racing, "tracks", "By track", Kind.Races) { Hint = "Track", Empty = "No races.", None = None("race"), Groups = true, Says = ["track"], Typed = Typed((v, r) => r.Track != null && v.Says(Dims.All["track"].Label(v.Book, r.Track))), Sheet = Open, RowOf = RowOf, Gather = Tracks },
     ];

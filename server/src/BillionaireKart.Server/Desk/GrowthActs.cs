@@ -18,31 +18,33 @@ public static class GrowthActs
     }
 
     static string? Words(string? s, int most) => s == null ? null : string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: > 0 } w && !w.Any(char.IsControl) ? w.Length > most ? w[..most].TrimEnd() : w : null;
-    /// <summary>"r/WebGames" as "r-webgames": short, and good to read in an address. admin/link.js does the same.</summary>
+    /// <summary>"r/WebGames" as "r-webgames": short, and good to read in an address. The page makes one too (admin/link.js), and that one is taken, as it is copied by then.</summary>
     public static string Tag(string text)
     {
-        var s = new StringBuilder();
-        foreach (var c in text.Normalize(NormalizationForm.FormD).ToLowerInvariant()) if (char.IsAsciiLetterOrDigit(c)) s.Append(c); else if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark && c is not ('\'' or '’') && s.Length > 0 && s[^1] != '-') s.Append('-');
+        var s = new StringBuilder(); foreach (var c in Plain.Of(text)) if (char.IsAsciiLetterOrDigit(c)) s.Append(c); else if (s.Length > 0 && s[^1] != '-') s.Append('-');
         var t = s.ToString().Trim('-'); return t.Length > 40 ? t[..40].TrimEnd('-') : t;
     }
+    static bool IsTag(string? s, int most) => s is { Length: > 0 } && s.Length <= most && s.All(c => c is '-' or >= 'a' and <= 'z' or >= '0' and <= '9');
     static string PathOf(string? opens, string? track) => opens switch { "game" => "/play", "race" when track != null && Names.IsTrack(track) => $"/t/{track}/", "track" when track != null && Names.IsTrack(track) => $"/tracks/{track}/", _ => "/" };
     static bool IsPath(string? p) => p is "/" or "/play" || p?.Split('/') is ["", "t" or "tracks", var t, ""] && Names.IsTrack(t);
     static string Page(string tag) => new Ask { Place = Place.Growth, ListKey = "links", Id = tag }.ToString();
 
     /// <summary>A visit remembers 80 letters of the tag it came with, and a number may follow. admin/link.js has the same.</summary>
-    const int LongestTag = 76;
+    const int LongestTag = 76, Remembered = 80;
 
     static async Task<Done> Post(Act a)
     {
         var site = Words(a["other"], 40) ?? Words(a["site"], 40); if (site == null) return Done.No("Choose where you will post it.");
-        var note = Words(a["note"], 40); var source = Tag(site.Replace(" ", "").Replace(".", "")); if (source.Length == 0) source = "link";
+        var note = Words(a["note"], 40); var shown = IsTag(a["source"], 40) && IsTag(a["tag"], Remembered); var source = shown ? a["source"]! : Tag(site.Replace(" ", "").Replace(".", "")); if (source.Length == 0) source = "link";
         var tags = a.Book.Links.Select(l => l.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase); var names = a.Book.Links.Select(l => l.Name).ToHashSet(StringComparer.OrdinalIgnoreCase); var day = Say.Date(DeskClock.Today);
         // without a note, the day tells two of them apart
         var called = $"{site}, {note ?? day}"; var name = called; for (int n = 2; names.Contains(name); n++) name = $"{called} ({n})";
         var tag = note != null ? Tag(note) : ""; if (tag.Length == 0 || tags.Contains(tag)) tag = $"{source}-{(tag.Length > 0 ? tag : Tag(day))}"; if (tag.Length > LongestTag) tag = tag[..LongestTag].TrimEnd('-'); var free = tag; for (int n = 2; tags.Contains(free); n++) free = $"{tag}-{n}";
+        // made in another tab meanwhile, the address that was copied is another link's
+        bool taken = shown && tags.Contains(a["tag"]!); if (shown && !taken) free = a["tag"]!;
         var link = new Row { Name = name, Tag = free, Source = source, Path = PathOf(a["opens"], a["track"]), MadeAt = DeskClock.Now };
         if (!await SaveAsync(a.Db, link)) return Done.No("That did not work. Try again.");
-        return new($"{(a["copied"] != null ? "Made and copied" : "Made")}: {name}", new Undo("unpost-link", new() { ["id"] = free }), Page(free));
+        return new(a["copied"] == null ? $"Made: {name}" : taken ? $"Made: {name}. Copy its address here, as the one you copied is another link’s." : $"Made and copied: {name}", new Undo("unpost-link", new() { ["id"] = free }), Page(free));
     }
     static async Task<bool> SaveAsync(KartDb db, Row link)
     {
@@ -79,6 +81,6 @@ public static class GrowthActs
     static async Task<Done> DeleteShare(Act a)
     {
         var id = a["id"]; int n = await a.Db.Shares.Where(s => s.Id == id).ExecuteDeleteAsync();
-        return new(n > 0 ? "Deleted the picture. Its link opens the front page now." : "This picture was deleted already.", GoTo: "/admin/growth/shared");
+        return new(n > 0 ? "Deleted the shared result. Its link opens the front page now." : "This shared result was deleted already.", GoTo: "/admin/growth/shared");
     }
 }

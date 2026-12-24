@@ -98,7 +98,7 @@ public static partial class ProblemPage
     internal static double PageWidth(Room room) => Math.Min(1000, room.Sheet - 16);
 
     // ---- what they have in common ----
-    static readonly (string Key, string Name)[] Shared = [("model", "Device"), ("system", "System"), ("app", "Plays in"), ("version", "App version"), ("release", "Release"), ("track", "Track"), ("where", "Country"), ("back", "New or back")];
+    static readonly (string Key, string Name)[] Shared = [("model", "Device"), ("system", "System"), ("app", "App or browser"), ("version", "App version"), ("release", "Release"), ("track", "Track"), ("where", "Country"), ("back", "New or back")];
     /// <summary>How common each value is among all visits, or all races, so that "5 of 6 on an iPhone" can be read beside it.</summary>
     static (int N, Dictionary<string, int> Of) Usual(Screen d, Dim dim) => d.Book.Keep($"usual:{dim.Key}:{d.Ask.You}", () => { var rows = new Scope(d.Book, Span.All, [], d.Ask.You).Rows(dim.At == Knows.Race ? From.Races : From.Visits).Select(r => Dims.Values(dim, r).ToList()).Where(l => l.Count > 0).ToList(); return Tuple.Create(rows.Count, rows.SelectMany(l => l).CountBy(v => v).ToDictionary()); }).ToValueTuple();
     static Markup Common(Screen d, Trouble p, List<Report> all, Look look)
@@ -148,7 +148,7 @@ public static partial class ProblemPage
         var track = r.Track is { } t ? Markup.Of($"{(Names.IsTrack(t) ? Markup.Of($"<a class=\"lk\" href=\"{d.ToTrack(t)}\">{Names.Track(t)}</a>") : Markup.Of($"{Names.Track(t)}"))}{(x?.Online == true ? ", online" : "")}") : null;
         return Markup.Of($"""
             <div class="rp"><div class="rp-h">{who}{(one ? null : Markup.Of($"<b class=\"rp-t\">{Say.WhenFull(r.At)}</b>"))}</div>
-            <dl>{Line("On", device)}{Line("Plays in", Words(plays))}{Line("Release", release)}{Line("Track", track)}{Line("In the visit", v == null ? null : Words($"After {Spell(Math.Max(into, 1 / 60.0))}{(v.Load is double s ? $", loaded in {s.ToString("0.0", CultureInfo.InvariantCulture)} s" : "")}"))}{Line("Then", Words(Then(r, x)))}{Line("Why", x == null ? null : Words(Steps.Why(p, x)))}{plain.Select(f => Line(f.Item1, Words(f.Item2)))}</dl>
+            <dl>{Line("On", device)}{Line("App or browser", Words(plays))}{Line("Release", release)}{Line("Track", track)}{Line("In the visit", v == null ? null : Words($"After {Spell(Math.Max(into, 1 / 60.0))}{(v.Load is double s ? $", loaded in {s.ToString("0.0", CultureInfo.InvariantCulture)} s" : "")}"))}{Line("Then", Words(Then(r, x)))}{Line("Why", x == null ? null : Words(Steps.Why(p, x)))}{plain.Select(f => Line(f.Item1, Words(f.Item2)))}</dl>
             {(x != null ? Steps.Of(p, x) + CodeOf(p, r, x, code) : null)}</div>
             """);
     }
@@ -185,7 +185,7 @@ public static partial class ProblemPage
         const int Few = 12, Most = 500; int n = look.All ? Math.Min(list.Count, Most) : list.Count <= Few + 2 ? list.Count : Few; bool tracks = list.Exists(r => r.Track != null), apps = list.Exists(r => r.App != null);
         Markup Row(Report r) => Markup.Of($"<tr{(r == shown ? Markup.Raw(" aria-current=\"true\"") : null)}><td><a href=\"{With(d, look with { Report = r == list[0] ? null : r.Id })}\" data-stay data-see=\"report\" data-k=\"rt-{r.Id}\">{Whole(Say.WhenFull(r.At))}</a></td>{(tests ? null : Markup.Of($"<td>{(r.P != null ? Draw.Name(r.P) : "Not known who")}</td>"))}<td>{r.Model}{(r.System != null ? Markup.Of($"<br><span class=\"m s\">{r.System}</span>") : null)}</td>{(apps ? Markup.Of($"<td class=\"c-app\">{(r.App is { } app ? Dims.All["app"].Label(d.Book, app) : "Not known")}{(r.Version != null ? Markup.Of($"<br><span class=\"m s\">{r.Version}</span>") : null)}</td>") : null)}<td class=\"c-rel\">{r.OnRelease?.Name ?? "Not known"}</td>{(tracks ? Markup.Of($"<td>{(r.Track != null ? Names.Track(r.Track) : "")}</td>") : null)}</tr>");
         var button = list.Count > Few + 2 ? Markup.Of($"<a class=\"br-more\" href=\"{With(d, look with { All = !look.All })}\" data-stay data-k=\"rt-all\">{(look.All ? "Fewer" : $"All {Say.Num(list.Count)}")}</a>{(look.All && list.Count > Most ? Markup.Of($"<p class=\"m s\">The latest {Say.Num(Most)}.</p>") : null)}") : null;
-        return Section("All reports", Markup.Of($"<div class=\"tw\"><table class=\"tb rt\"><thead><tr><th>When</th>{(tests ? null : Markup.Raw("<th>Who</th>"))}<th>Device</th>{(apps ? Markup.Raw("<th class=\"c-app\">Plays in</th>") : null)}<th class=\"c-rel\">Release</th>{(tracks ? Markup.Raw("<th>Track</th>") : null)}</tr></thead><tbody>{list.Take(n).Select(Row)}</tbody></table></div>{button}"), look.Dim != null ? Markup.Of($"<span class=\"m s n\">{Say.Num(list.Count)} of {Say.Num(all)}</span>") : null);
+        return Section("All reports", Markup.Of($"<div class=\"tw\"><table class=\"tb rt\"><thead><tr><th>When</th>{(tests ? null : Markup.Raw("<th>Who</th>"))}<th>Device</th>{(apps ? Markup.Raw("<th class=\"c-app\">App or browser</th>") : null)}<th class=\"c-rel\">Release</th>{(tracks ? Markup.Raw("<th>Track</th>") : null)}</tr></thead><tbody>{list.Take(n).Select(Row)}</tbody></table></div>{button}"), look.Dim != null ? Markup.Of($"<span class=\"m s n\">{Say.Num(list.Count)} of {Say.Num(all)}</span>") : null);
     }
 
     /// <summary>The same thing on other devices is a problem of its own.</summary>

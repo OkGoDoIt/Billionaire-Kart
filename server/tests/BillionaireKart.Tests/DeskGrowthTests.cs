@@ -32,8 +32,13 @@ public sealed class DeskGrowthTests(TestApp app)
         Assert.Equal("/admin/growth/links/r-tests", await Do("post-link", ("site", "Reddit"), ("opens", "front"), ("note", "r/Tests")));
         // the same place and note again is another link, and so is one without a note, which has the day
         Assert.Equal("/admin/growth/links/reddit-r-tests", await Do("post-link", ("site", "Reddit"), ("opens", "race"), ("track", "davos"), ("note", "r/tests")));
-        Assert.StartsWith("/admin/growth/links/boingboing-", await Do("post-link", ("site", "Reddit"), ("other", "Boing Boing"), ("opens", "track"), ("track", "no-such-track")));
+        Assert.StartsWith("/admin/growth/links/boingboing-", await Do("post-link", ("site", "Reddit"), ("other", "Boïng Boing"), ("opens", "track"), ("track", "no-such-track")));
         Assert.Equal("/admin/growth/links", await Do("post-link", ("opens", "front")));   // nowhere to post it
+        // the browser made the address and copied it, so that one is saved, if it is one and is free
+        (string, string)[] Copied(string note, string source, string tag) => [("site", "Bluesky"), ("opens", "front"), ("note", note), ("source", source), ("tag", tag), ("copied", "yes")];
+        Assert.Equal("/admin/growth/links/hawai-i", await Do("post-link", Copied("Hawai‘i", "bluesky", "hawai-i"))); Assert.Equal("/admin/growth/links/bluesky-ni-hao", await Do("post-link", Copied("nǐ hǎo", "bluesky", "bluesky-ni-hao")));
+        Assert.Equal("/admin/growth/links/hawaii", await Do("post-link", Copied("Hawaii", "bluesky", "hawai-i")));   // that one is another link's by now
+        Assert.Equal("/admin/growth/links/dhaka-gross", await Do("post-link", Copied("Ḍhākā GROẞ", "a&b", "x|y")));
         var b = await app.Book(); Assert.Equal(["Reddit, r/Tests", "Reddit, r/tests (2)"], b.Links.Where(l => l.Site == "Reddit").Select(l => l.Name).Order(StringComparer.Ordinal));
         Assert.Equal("/t/davos/", b.Links.Single(l => l.Tag == "reddit-r-tests").Path); Assert.Equal("/", b.Links.Single(l => l.Tag.StartsWith("boingboing-", StringComparison.Ordinal)).Path);
 

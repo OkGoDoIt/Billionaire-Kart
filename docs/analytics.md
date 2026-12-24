@@ -176,7 +176,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 **Touch steering.** Each driver’s result records the setting that actually steered the kart over the race and separately for each completed lap. Values are `classic`, `smooth`, `linear`, `fixed`, `instant`, and `grip` (No drift). Other sources use `tilt` or `other`. Changing sources or settings while driving gives `mixed` for that interval. No turn leaves the field empty. No thumb positions are sent to analytics.
 
-In Fun and balance, Touch steering counts races with a result, one local driver, and one observed touch setting. Quits and restarts count toward usage and the finish rate. Place excludes time trials. Performance figures use completed races. Filter by track and engine class to compare lap times. Last pick counts each person who drove at least two settings in that selection once, under the last one driven. This is a preference estimate. Paired phones count under the host’s identity.
+In the admin, **Touch steering** is a fact of a race driven by touch, or with a phone as the controller: what the first driver’s result says, and the setting the race began with where there is no result or no turn. **Tilt** was steered by tilting, and **Mixed** changed on the way. **Wall hits in a race** and **Falls in a race** are averages of finished races, as one that was given up had less time for them. Compare the settings on one track and in one engine class. Paired phones count under the host’s identity.
 
 ### Playing on a TV
 
@@ -218,7 +218,7 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 | **Explore** | Ready pictures, and any figure by anything, split by anything else. A picture can be kept under a name, and its table downloaded. |
 | **People** | Everybody, those who are here now, today's, new, back, your friends (you named or brought them, or played with them on two days), and **Not players**. |
 | **Racing** | Every race, those that ended early, online and rated races, and the tracks. |
-| **Growth** | Links you posted, where people came from, who brought whom, shared pictures, first pages, and our apps with TestFlight. |
+| **Growth** | Links you posted, where people came from, who brought whom, shared results, first pages, and our apps with TestFlight. |
 | **Problems** | See [Problem reports](problems.md). |
 | **To do** | What waits for an answer: a problem that hit several people in the last week, a crash or a failed start that is new, one that is back after it was fixed, and two people who are all but certainly one. It grows only when something happens. |
 | **Settings** | Every [setting](../server/README.md), and the private link for agents. |
@@ -231,7 +231,7 @@ The server reads everything on record into memory (`Desk/BookLoader.cs`) and dra
 
 The races run in the same process, so `Desk/DeskBooks.cs` keeps the book's share small. It is made again:
 
-- right after you change something;
+- right after you change something. A name, where somebody lives, a ban, and the state of a problem are put into the book that is there instead (`DeskBooks.PutAsync`), so nobody waits for them;
 - when something happened: somebody did something, came, or left. That is 10 seconds after the last one at the earliest, and only once 30 times what the last one took has gone by, but never more than 2 minutes. A heartbeat alone is nothing new;
 - when you come back after a minute or more without an open page, if something happened meanwhile;
 - every 10 minutes while a page is open.
@@ -266,6 +266,7 @@ It goes when no page was open for 5 minutes. The server's heap may have 60 perce
 - **A crash** is one that is certain or likely. A page that was never heard of again may only have been closed: that is **Disappeared**, everywhere. What an app tells afterwards of its own crash is under **The app itself**, and is no second crash.
 - **A problem** is what is wrong, and **a report** is one time it happened. A problem is **new** when it was first seen in the live release, and **back again** when it was reported once more after a fix.
 - **Slow** is under 40 frames a second: a race in the middle of it, and a device in the middle of its races.
+- **Tries to get into online play** stand above **Online** in Racing: each time the game connected, and each time it gave up on that. A connection that was lost later is no try. A try belongs to no race, so it is not told while the list is narrowed to some races.
 - **Loading time** leaves out a visit that came back to an open game.
 
 ### You

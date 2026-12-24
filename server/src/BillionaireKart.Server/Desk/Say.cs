@@ -27,7 +27,7 @@ public static class Say
     public static string Mid(int n) => n < 2 ? Word(n) : Num(n);
     public static string Cap(string s) => s.Length == 0 || s.StartsWith("iP", StringComparison.Ordinal) || s.StartsWith("iOS", StringComparison.Ordinal) || s.StartsWith("iC", StringComparison.Ordinal) ? s : char.ToUpperInvariant(s[0]) + s[1..];
     /// <summary>The first letter small, for the middle of a sentence. A name or an abbreviation stays as it is.</summary>
-    public static string Low(string s) => s.Length < 2 || char.IsUpper(s[1]) ? s : char.ToLowerInvariant(s[0]) + s[1..];
+    public static string Low(string s) => s.Length < 2 || s.TakeWhile(c => c != ' ').Skip(1).Any(char.IsUpper) ? s : char.ToLowerInvariant(s[0]) + s[1..];
     public static string Many(int n, string one, string? more = null) => $"{Num(n)} {(n == 1 ? one : more ?? one + "s")}";
     public static string People(int n) => Many(n, "person", "people");
     public static string Races(int n) => Many(n, "race");
@@ -89,7 +89,7 @@ public static class Say
     /// <summary>"under a minute", "11 min", "1 h 5 min".</summary>
     public static string Minutes(double m) { int n = (int)Math.Round(m, MidpointRounding.AwayFromZero); return n < 1 ? "under a minute" : n < 60 ? $"{n} min" : n % 60 == 0 ? $"{Num(n / 60)} h" : $"{Num(n / 60)} h {n % 60} min"; }
     /// <summary>A race's time: "2:18.6".</summary>
-    public static string Lap(double? s) => s is double v ? $"{(int)(v / 60)}:{(v % 60).ToString("00.0", Us)}" : "–";
+    public static string Lap(double? s) => s is double x && Math.Round(x, 1, MidpointRounding.AwayFromZero) is var v ? $"{(int)(v / 60)}:{(v % 60).ToString("00.0", Us)}" : "–";
     /// <summary>"$1.0M".</summary>
     public static string Money(double n) => "$" + (n >= 1e12 ? (n / 1e12).ToString("0.0", Us) + "T" : n >= 1e9 ? (n / 1e9).ToString("0.0", Us) + "B" : n >= 1e6 ? (n / 1e6).ToString("0.0", Us) + "M" : Num(n));
 }

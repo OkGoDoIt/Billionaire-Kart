@@ -24,7 +24,7 @@ public static class Finder
         var groups = new List<(string Name, IReadOnlyList<Found> Hits)>
         {
             ("People", folk), ("Lists", Best(FinderLists(d, words), 5)), ("Tracks", Best(Tracks(d, words), 4)), ("Racers", Best(Racers(d, words), 4)), ("Devices", Best(Devices(d, words), 4)), ("Problems", Best(Problems(d, words), 4)),
-            ("Links you posted", Best(Links(d, words), 4)), ("Shared pictures", Best(Shares(d, words), 3)), ("Rooms", Best(Rooms(d, q.Trim()), 4)), ("Visits and races", Best(ById(d, q.Trim()), 4)), ("Explore", Best(Explore(d, words), 4)), ("Settings", Best(Settings(d, words), 4)), ("Do", Best(Does(d, words), 2)),
+            ("Links you posted", Best(Links(d, words), 4)), ("Shared results", Best(Shares(d, words), 3)), ("Rooms", Best(Rooms(d, q.Trim()), 4)), ("Visits and races", Best(ById(d, q.Trim()), 4)), ("Explore", Best(Explore(d, words), 4)), ("Settings", Best(Settings(d, words), 4)), ("Do", Best(Does(d, words), 2)),
         }.Where(g => g.Hits.Count > 0).ToList();
         if (groups.Count == 0) return Nothing("Nothing like that.");
         // once something goes by that name, what only has the words somewhere in it is left out
@@ -95,7 +95,7 @@ public static class Finder
     static IEnumerable<Found> Problems(Screen d, string[] words) => d.Book.Problems.Select(p => new Found(Plain.Fit(words, Plain.Of(p.Title), Plain.Of($"problem {Dims.KindWord(p.Group)} {State(p)} {p.Id}")) is var f && !p.Open ? f * 9 / 10 : f, (p.Last - DateTimeOffset.UnixEpoch).TotalDays,
         () => Hit(d.To(p) with { In = null }, Draw.Icon("problems", p.Open ? "bad" : ""), Plain.Mark(p.Title, words), T($"{State(p)} · last {Say.Said(p.Last)}"), Say.Many(d.Ask.You || ProblemsPlace.OnlyYours(p) ? p.Reports.Count : p.Reports.Count(r => r.P is not { You: true }), "report"))));
     static IEnumerable<Found> Links(Screen d, string[] words) => d.Book.Links.Select(l => new Found(Plain.Fit(words, Plain.Of(l.Name), Plain.Of($"{l.Url} {l.Tag} link")), l.At.ToUnixTimeSeconds(), () => Hit(Everywhere(d, Place.Growth, "links", id: l.Tag), Draw.Icon("link"), Plain.Mark(l.Name, words), Plain.Mark(l.Url, words), Say.Date(l.At))));
-    static IEnumerable<Found> Shares(Screen d, string[] words) => d.Book.Shares.Select(s => (S: s, By: Draw.Name(s.By))).Select(x => new Found(Plain.Fit(words, Plain.Of(x.S.Title), Plain.Of($"shared picture {x.By} {(x.S.Track is { } t ? Names.Track(t) : "")} {x.S.Id}")), x.S.At.ToUnixTimeSeconds(),
+    static IEnumerable<Found> Shares(Screen d, string[] words) => d.Book.Shares.Select(s => (S: s, By: Draw.Name(s.By))).Select(x => new Found(Plain.Fit(words, Plain.Of(x.S.Title), Plain.Of($"shared result picture {x.By} {(x.S.Track is { } t ? Names.Track(t) : "")} {x.S.Id}")), x.S.At.ToUnixTimeSeconds(),
         () => Hit(Everywhere(d, Place.Growth, "shared", id: x.S.Id), Draw.TrackPicture(x.S.Track), Plain.Mark(x.S.Title, words), Markup.Of($"By {Plain.Mark(Draw.Name(x.S.By, false), words)}"), Say.Date(x.S.At))));
     static IEnumerable<Found> Settings(Screen d, string[] words)
     {
@@ -138,7 +138,7 @@ public static class Finder
     static readonly Dictionary<string, string> Other = new()
     {
         ["people"] = "players users visitors", ["fps"] = "frame rate fps performance smooth", ["slow"] = "lag laggy", ["load"] = "speed startup", ["crashed"] = "crash crashes", ["reports"] = "errors problems bugs", ["where"] = "countries nation", ["on"] = "phone computer tablet mobile desktop", ["model"] = "devices", ["app"] = "browsers chrome safari",
-        ["came"] = "source referrer link", ["racer"] = "characters", ["skill"] = "ai hard easy", ["release"] = "deploy versions", ["minutes"] = "playtime", ["back"] = "returning retention",
+        ["came"] = "source referrer link", ["racer"] = "characters", ["skill"] = "ai hard easy", ["steering"] = "handling settings", ["release"] = "deploy versions", ["minutes"] = "playtime", ["back"] = "returning retention",
     };
     /// <summary>The ready ones by name, and "races by country" or "crash device" as the picture it asks for.</summary>
     static IEnumerable<Found> Explore(Screen d, string[] words)
@@ -150,7 +150,7 @@ public static class Finder
         var m = Measures.List.Select(x => (M: x, N: Fits(x.Name, x.Key, ask))).Where(x => x.N > 0).OrderByDescending(x => x.N).Select(x => x.M).FirstOrDefault(); if (m == null) yield break;
         var rest = ask.Where(w => !In(w, m.Name, m.Key)).ToArray(); if (rest.Length == 0) yield break;   // what is left says by what
         int i = 0; foreach (var by in Dims.List.Where(x => x.Key is not ("who" or "by" or "problem")).Where(x => Fits(x.Name, x.Key, rest) == rest.Length).Take(3))
-            yield return new(50, -i++, () => Hit(Everywhere(d, Place.Explore, "own") with { M = m.Key, By = by.Key }, PlaceIcon(Place.Explore), Plain.Mark($"{m.Name} by {Say.Low(by.Name)}", words), null, "Explore"));
+            yield return new(50, -i++, () => Hit(Everywhere(d, Place.Explore, "own") with { M = m.Key, By = by.Key }, PlaceIcon(Place.Explore), Plain.Mark($"{m.Name} by {ExplorePlace.Low(by)}", words), null, "Explore"));
     }
 
     // ---- before anything is typed ----
@@ -173,7 +173,7 @@ public static class Finder
             case Place.Problems when list == "releases": return b.Releases.FirstOrDefault(x => x.Key == id) is { } rel ? Hit(to, PlaceIcon(place), T($"The release of {rel.Name}"), null, rel.Live ? "Live" : null) : null;
             case Place.Problems when list == "devices": return b.Visits.Any(v => v.Model == id) || b.Reports.Any(x => x.Model == id) ? Hit(to, Glyphs.Of(b, "model", id), T(id), null, "Device") : null;
             case Place.Growth when list == "links": return b.Links.FirstOrDefault(x => x.Tag == id) is { } l ? Hit(to, Draw.Icon("link"), T(l.Name), null, "Link you posted") : null;
-            case Place.Growth when list == "shared": return b.Shares.FirstOrDefault(x => x.Id == id) is { } s ? Hit(to, Draw.TrackPicture(s.Track), T(s.Title), T($"By {Draw.Name(s.By, false)}"), "Shared picture") : null;
+            case Place.Growth when list == "shared": return b.Shares.FirstOrDefault(x => x.Id == id) is { } s ? Hit(to, Draw.TrackPicture(s.Track), T(s.Title), T($"By {Draw.Name(s.By, false)}"), "Shared result") : null;
             case Place.Growth when b.Visits.Any(v => v.Came.Label == id): return Hit(to, Glyphs.Of(b, "came", id), T(id), null, "Where they came from");
             default: return null;
         }

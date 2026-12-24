@@ -30,7 +30,7 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
     }
     RaceRun Race(Visit v, DateTimeOffset at, string end = "finished", string track = "davos", int? place = 3, string mode = "race", string skill = "easy", Meet? meet = null)
     {
-        var r = new RaceRun { Id = ++_races, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, End = end, Place = end == "finished" && mode != "timetrial" ? place : null, Mode = mode, Skill = skill, Seconds = end == "finished" ? 90 : null, Ended = end is "finished" or "quit" ? at.AddMinutes(1.5) : null, Progress = end == "finished" ? 1 : .2, Online = meet != null, Fps = 30 + _races % 30 };
+        var r = new RaceRun { Id = ++_races, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, End = end, Place = end == "finished" && mode != "timetrial" ? place : null, Mode = mode, Skill = skill, Seconds = end == "finished" ? 90 : null, Ended = end is "finished" or "quit" ? at.AddMinutes(1.5) : null, Progress = end == "finished" ? 1 : .2, Online = meet != null, Fps = 30 + _races % 30, Walls = _races % 7, Falls = _races % 3, Steering = (_races % 4) switch { 0 => null, 1 => "classic", 2 => "smooth", _ => "grip" } };
         _book.Races.Add(r); v.Races.Add(r); v.P!.Races.Add(r); if (meet != null) { r.Meet = meet; if (meet.Runs.Count == 0) _book.Meets.Add(meet); meet.Runs.Add(r); } return r;
     }
     void Report(Visit v, ProblemKind kind, string? sure = null, ProblemStatus status = ProblemStatus.Open)
@@ -68,7 +68,7 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
         foreach (var v in _book.Visits) v.Races.Sort((a, b) => a.At.CompareTo(b.At)); foreach (var r in _book.Races) _book.RaceById[r.Id] = r; return Made();
     }
 
-    static readonly string[] Dimensions = ["day", "week", "hour", "weekday", "where", "on", "back", "far", "days", "many", "load", "track", "skill", "end", "place", "spot", "online", "mode", "kind", "problem", "state"];
+    static readonly string[] Dimensions = ["day", "week", "hour", "weekday", "where", "on", "back", "far", "days", "many", "load", "track", "skill", "end", "place", "spot", "online", "mode", "steering", "kind", "problem", "state"];
     static readonly string[] Counted = ["people", "found", "fresh", "back", "visits", "minutes", "races", "meets", "racers", "finished", "early", "won", "slow", "crashed", "reports", "hurt", "problems"];
     /// <summary>The scope that a press on one value leads to: a day is a period, and everything else a filter.</summary>
     static Scope Pressed(Scope s, string dim, string key) => dim is "day" or "week" ? s with { Span = s.Span.Cut(Dims.DayOf(key)!.Value, Dims.DayOf(key)!.Value.AddDays(dim == "week" ? 6 : 0)) } : s with { F = [.. s.F.Where(f => f.Key != dim), new(dim, key)] };
@@ -123,6 +123,23 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
     }
 
     [Fact]
+    public void What_a_list_is_narrowed_to_is_said_in_a_sentence_and_the_others_of_two_are_the_other_one()
+    {
+        var b = Hold(At(22, 19)).Many(); var settings = app.Factory.Services.GetRequiredService<SettingsService>().Current;
+        foreach (var (place, f, says, button) in new[]
+        {
+            (Place.Racing, F("steering:grip", "landed:!front", "back:!back"), "of people who are new and did not begin on the front page with no-drift steering", "Did not begin on the front page"), (Place.Racing, F("online:!alone"), "online", "Online"), (Place.People, F("came:!Not known"), "not from an unknown place", "Not from an unknown place"), (Place.Racing, F("end:!" + Dims.EndedEarly), "that did not end early", "Did not end early"),
+            (Place.Racing, F("came:!Reddit", "on:!phone", "track:davos"), "on Davos Circuit of people not from Reddit and not on phones", "Not Phones"), (Place.People, F("where:US|NL"), "in the United States or the Netherlands", "United States or Netherlands"), (Place.People, F("days:!1", "landed:front|play"), "who began on the front page or the game page and did not play on one day", "Did not play on one day"),
+            // an app from the App Store or TestFlight is one of both, and nobody knows which
+            (Place.People, F("got:testflight"), "with the app from TestFlight", "TestFlight"), (Place.People, F("got:apple|testflight"), "with the app from the App Store or TestFlight", "The App Store or TestFlight"), (Place.People, F("got:steam|direct"), "with the app from Steam or a download", "Steam or a download"), (Place.People, F("many:!0"), "with at least one race", "At least one race"),
+        })
+        {
+            Assert.Equal(" " + says, WebUtility.HtmlDecode(new Screen(b, new Ask { Place = place, ListKey = "all", F = f }, Room.Usual, settings, app.Factory.Services).View.Phrase().ToString())); Assert.Contains(button, f.Select(x => Dims.WantWord(b, Dims.All[x.Key], x.Value)));
+        }
+        foreach (var (one, other) in new[] { ("back:!back", "back:new"), ("online:!alone", "online:online"), ("tv:!yes", "tv:no"), ("beta:!yes", "beta:no") }) foreach (var m in new[] { "people", "races" }) Same(one, Of(b, null, one).Total(m), Of(b, null, other).Total(m));
+    }
+
+    [Fact]
     public void How_far_somebody_got_is_of_the_visits_that_are_counted()
     {
         Hold(At(22, 19)); var p = Somebody(); var first = Visit(p, At(15, 10), 30); Race(first, At(15, 10.1)); Race(first, At(15, 10.2)); Visit(p, At(22, 9), 5); var only = Somebody(); Race(Visit(only, At(20, 9), 9), At(20, 9.05), "quit"); var last = Visit(only, At(21, 9), 9); Race(last, At(21, 9.05)); Visit(Somebody(), At(22, 8), 1, opened: false);
@@ -168,7 +185,7 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/tally") { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "text/plain") }; req.Headers.Add("Origin", TestApp.Origin); req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15"); Assert.Equal(HttpStatusCode.NoContent, (await app.Http().SendAsync(req)).StatusCode);
         var b = await app.Book(); var p = b.Of(visitor); var race = Assert.Single(p.Races); Assert.Equal(("crashed", true), (race.End, race.Early)); var problem = Assert.Single(p.Visits[0].Reports).Problem; Assert.Equal(("The game crashed during a race", "crash"), (problem.Title, problem.Group)); Assert.Equal("crashed 1", b.About([visitor]).By("races", "end"));
         // the visit in full knows no less than the page before it, and nobody left a race that a crash ended
-        var admin = await app.Admin; var visit = await admin.Read($"/admin/people/all/{p.Key}@visit-{p.Visits[0].Id}"); Assert.Contains("Started a race at Davos Circuit", visit); Assert.Contains("The game crashed during a race", visit); Assert.DoesNotContain("Left in the middle", visit);
+        var admin = await app.Admin; var visit = await admin.Read($"/admin/people/all/{p.Key}@visit-{p.Visits[0].Id}"); Assert.Contains("Started a race on Davos Circuit", visit); Assert.Contains("The game crashed during a race", visit); Assert.DoesNotContain("Left in the middle", visit);
         Assert.Contains("The game crashed on lap 2", await admin.Read($"/admin/racing/all/r{race.Id}")); Assert.Contains("The game crashed on lap 2", await admin.Read($"/admin/racing/left?who={p.Key}")); Assert.DoesNotContain("closed the game on lap", await admin.Read($"/admin/people/all/{visitor}"));
     }
 

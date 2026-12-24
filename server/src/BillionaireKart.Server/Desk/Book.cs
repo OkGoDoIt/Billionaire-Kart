@@ -134,6 +134,8 @@ public sealed class RaceRun : Fact
     public bool Online { get; init; }
     public string? Room { get; init; }
     public string? Controls { get; init; }
+    /// <summary>How the touch controls steered, as the game calls the setting: "classic", "smooth". "grip" is No drift, "tilt" was steered by tilting, and "mixed" changed on the way.</summary>
+    public string? Steering { get; init; }
     public bool OnTv { get; init; }
     /// <summary>People in the race, with those who share a screen or are in the room.</summary>
     public int Humans { get; init; } = 1;
@@ -147,7 +149,7 @@ public sealed class RaceRun : Fact
     public double Progress { get; init; }
     public double? Fps { get; init; }
     public double? Slow { get; init; }
-    public double? Rescues { get; init; }
+    public double? Falls { get; init; }
     public double? Walls { get; init; }
     /// <summary>When its end was heard of.</summary>
     public DateTimeOffset? Ended { get; init; }
@@ -214,11 +216,11 @@ public sealed class Trouble
     public ProblemKind Kind { get; init; }
     public string Title { get; init; } = "";
     public string? Where { get; init; }
-    public ProblemStatus Status { get; init; }
+    public ProblemStatus Status { get; internal set; }
     /// <summary>Fixed in every release from this moment on. A report from one of those opens it again.</summary>
-    public DateTimeOffset? FixedFrom { get; init; }
-    public DateTimeOffset? FixedAt { get; init; }
-    public DateTimeOffset? ReopenedAt { get; init; }
+    public DateTimeOffset? FixedFrom { get; internal set; }
+    public DateTimeOffset? FixedAt { get; internal set; }
+    public DateTimeOffset? ReopenedAt { get; internal set; }
     public DateTimeOffset Arrived { get; internal set; } = DateTimeOffset.MaxValue;
     public List<Report> Reports { get; } = [];
     public DateTimeOffset First => Reports[0].At;
@@ -365,6 +367,8 @@ public sealed class DeskBook
     public Dictionary<Guid, (string Name, bool Test)> Strangers { get; } = [];
     /// <summary>When the owner last reset somebody's valuation, by online name.</summary>
     public Dictionary<Guid, DateTimeOffset> Resets { get; } = [];
+    /// <summary>Every try to get into online play, and whether it worked. A lost connection that did not come back is no try.</summary>
+    public List<(Visit V, DateOnly Day, bool Worked)> OnlineTries { get; } = [];
     public List<Report> Reports { get; } = [];
     public List<Trouble> Problems { get; } = [];
     /// <summary>The latest first.</summary>
@@ -389,8 +393,10 @@ public sealed class DeskBook
     public int AlikeLater { get; private set; }
     /// <summary>They have been looked for. Until then nobody can say how much there is to do.</summary>
     public bool AlikeKnown { get; private set; }
-    /// <summary>Others may be one person than was known when it was made. What was worked out from it is worked out again, and open pages hear of it.</summary>
-    internal void Suggest(IReadOnlyList<Twin> alike, int later, bool known) => (Alike, AlikeLater, AlikeKnown, _kept, Revision) = (alike, later, known, new(), DateTimeOffset.UtcNow.Ticks);
+    /// <summary>Others may be one person than was known when it was made.</summary>
+    internal void Suggest(IReadOnlyList<Twin> alike, int later, bool known) { (Alike, AlikeLater, AlikeKnown) = (alike, later, known); Anew(); }
+    /// <summary>Something in it is different now: what was worked out from it is worked out again, and open pages hear of it.</summary>
+    internal void Anew() => (_kept, Revision) = (new(), DateTimeOffset.UtcNow.Ticks);
     public TestFlightSnapshot? Beta { get; internal set; }
     public Dictionary<string, string> CityCountry { get; } = [];
     volatile System.Collections.Concurrent.ConcurrentDictionary<string, object> _kept = new();

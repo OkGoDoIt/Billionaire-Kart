@@ -10,7 +10,7 @@ public sealed record BoardKind(string Key, string[] Figures, string? Split, para
     static readonly Card On = new("What they raced on", "on", "model", "system", "app"), Who = new("Who raced", "who", "where", "came", "back"), How = new("How it ended", "end", "spot", "place"), Racer = new("Racer", "racer"), When = new("When", "hour", "weekday");
     public static readonly BoardKind
         People = new("people", ["people", "fresh", "back", "visits", "minutes", "stay"], "back", new("Where they are", "where", "city", "language"), new("Where they came from", "came", "landed"), new("What they play on", "on", "model", "system", "app", "version"), new("How far they got", "far", "many", "days"), new("When they play", "hour", "weekday"), new("Which race", "track", "racer", "skill")),
-        Races = new("races", ["races", "racers", "finished", "early", "won", "again"], "end", new("Track", "track"), How, Racer, new("How it was set up", "skill", "cc", "online", "mode", "controls", "tv"), Who, On),
+        Races = new("races", ["races", "racers", "finished", "early", "won", "again"], "end", new("Track", "track"), How, Racer, new("How it was set up", "skill", "cc", "online", "mode", "controls", "steering", "tv"), Who, On),
         Online = new("online", ["meets", "racers", "finished", "early", "won", "again"], null, Who, new("Track", "track"), How, Racer, On, When),
         Problems = new("problems", ["reports", "hurt", "crashed", "load", "fps", "slow"], "kind", new("What breaks", "kind", "problem"), new("What it breaks on", "model", "on", "system", "app", "version"), new("Release", "release"), new("Track", "track"), new("Who it breaks for", "who", "where", "back"), When),
         // the devices a game runs slowly on, and playing on a TV

@@ -9,6 +9,9 @@ public static class Plain
     // U+00C0 to U+017F, one for each letter: a capital stands for two letters, and "." for a sign that is none
     const string Latin = "aaaaaaAceeeeiiiidnooooo.ouuuuyTSaaaaaaAceeeeiiiidnooooo.ouuuuyTy" + "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiIIjjkkklllllllllln" + "nnnnnnnnooooooOOrrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs";
 
+    // U+1E00 to U+1E9F, the letters of names such as Ḍhākā, in the same way
+    const string Dotted = "aabbbbbbccddddddddddeeeeeeeeeeffgghhhhhhhhhhiiiikkkkkkllllllllmmmmmmnnnnnnnnoooooooopppprrrrrrrr" + "ssssssssssttttttttuuuuuuuuuuvvvvwwwwwwwwwwxxxxyyzzzzzzhtwyasssS.";
+
     public static string Of(string? text)
     {
         if (string.IsNullOrEmpty(text)) return "";
@@ -20,11 +23,11 @@ public static class Plain
     {
         if (c is '\'' or '’' or '‘' or 'ʼ' || c is >= '\u0300' and <= '\u036f') return;
         if (c < 128) { s.Append(char.ToLowerInvariant(c)); return; }
-        if (c is >= '\u00c0' and <= '\u017f' && Latin[c - 0xc0] is var l && l != '.') { s.Append(l switch { 'A' => "ae", 'T' => "th", 'S' => "ss", 'I' => "ij", 'O' => "oe", _ => l.ToString() }); return; }
+        if ((c is >= '\u00c0' and <= '\u017f' ? Latin[c - 0xc0] : c is >= '\u1e00' and <= '\u1e9f' ? Dotted[c - 0x1e00] : '.') is var l && l != '.') { s.Append(l switch { 'A' => "ae", 'T' => "th", 'S' => "ss", 'I' => "ij", 'O' => "oe", _ => l.ToString() }); return; }
         s.Append(c switch
         {
             >= '\u1ea0' and <= '\u1eb7' => 'a', >= '\u1eb8' and <= '\u1ec7' => 'e', >= '\u1ec8' and <= '\u1ecb' => 'i', >= '\u1ecc' and <= '\u1ee3' => 'o', >= '\u1ee4' and <= '\u1ef1' => 'u', >= '\u1ef2' and <= '\u1ef9' => 'y',
-            'Ơ' or 'ơ' => 'o', 'Ư' or 'ư' => 'u', 'Ș' or 'ș' => 's', 'Ț' or 'ț' => 't', _ => char.ToLowerInvariant(c),
+            'Ơ' or 'ơ' => 'o', 'Ư' or 'ư' => 'u', 'Ș' or 'ș' => 's', 'Ț' or 'ț' => 't', 'Ǎ' or 'ǎ' => 'a', 'Ǐ' or 'ǐ' => 'i', 'Ǒ' or 'ǒ' => 'o', >= '\u01d3' and <= '\u01dc' => 'u', _ => char.ToLowerInvariant(c),
         });
     }
 

@@ -12,7 +12,7 @@ public sealed record StoryLine(double At, string Text, string Kind = "", string?
 public static class Story
 {
     /// <summary>How the line of a race begins that nobody heard the end of.</summary>
-    internal const string LeftRace = "Left in the middle of a race at ";
+    internal const string LeftRace = "Left in the middle of a race on ";
     public static List<StoryLine> Tell(IReadOnlyList<AnalyticsEvent> events, DateTimeOffset started)
     {
         var lines = new List<StoryLine>();
@@ -123,9 +123,9 @@ public static class Story
             bool humansOnly = Num(start, "field") <= Num(start, "humans");
             var facts = new List<string>();
             if (start.TryGetProperty("racers", out var rs) && rs.ValueKind == JsonValueKind.Array && rs.GetArrayLength() > 0 && rs[0].ValueKind == JsonValueKind.String) facts.Add("As " + Names.Racer(rs[0].GetString()!));
-            if (Num(start, "cc") is double cc) facts.Add($"{cc:0}cc");
+            if (Num(start, "cc") is double cc) facts.Add($"{cc:0} cc");
             if (online) facts.Add(Num(start, "humans") is > 1 and var people ? $"online with {people - 1:0} other{(people > 2 ? "s" : "")}" : "online");
-            else if (trial) facts.Add("Time Trial");
+            else if (trial) facts.Add("Time trial");
             else if (!humansOnly && Str(start, "level") is { } level) facts.Add(Desk.Dims.Skill(level) + " AI racers");
             if (!over)
             {
@@ -136,8 +136,8 @@ public static class Story
             if (Num(end, "time") is double time) facts.Add(Clock(time));
             if (Num(end, "rescues") is >= 1 and var falls) facts.Add(falls == 1 ? "1 fall" : $"{falls:0} falls");
             string outcome = Str(end, "outcome") ?? "";
-            if (outcome == "finished") Add(at, trial ? $"Finished a Time Trial at {track}" : $"Finished {(Num(end, "rank") is double rank ? Ordinal((int)rank) : "")} at {track}", !trial && Num(end, "rank") is 1 ? "good" : "race", List(facts, " · "), id);
-            else Add(at, $"{(outcome == "restart" ? "Restarted" : "Quit")} {track}{(Num(end, "progress") is double way ? $" {way * 100:0}% of the way round" : "")}", outcome == "restart" ? "race" : "bad", List(facts, " · "), id);
+            if (outcome == "finished") Add(at, trial ? $"Finished a time trial on {track}" : $"Finished {(Num(end, "rank") is double rank ? Ordinal((int)rank) + " " : "")}on {track}", !trial && Num(end, "rank") is 1 ? "good" : "race", List(facts, " · "), id);
+            else Add(at, $"{(outcome == "restart" ? "Started over" : "Gave up")} on {track}{(Num(end, "progress") is double way ? $", {way * 100:0}% of the way" : "")}", outcome == "restart" ? "race" : "bad", List(facts, " · "), id);
         }
     }
 
@@ -172,7 +172,7 @@ public static class Story
 
     static string GuideOf(JsonElement p) => Str(p, "page") is "tv" or null ? "TV guide" : GuideWords.Page(Str(p, "page")!) + " download guide";
     static string First(string text) => char.ToUpperInvariant(text[0]) + text[1..];
-    static string? CupDetail(JsonElement p) => Num(p, "cc") is double cc ? $"{cc:0}cc" : null;
+    static string? CupDetail(JsonElement p) => Num(p, "cc") is double cc ? $"{cc:0} cc" : null;
     public static string Clock(double seconds) => TimeSpan.FromSeconds(Math.Clamp(seconds, 0, 86399)).ToString(@"m\:ss\.ff", CultureInfo.InvariantCulture);
     static string Minutes(double seconds) => seconds < 90 ? "a minute" : $"{Math.Round(seconds / 60):0} minutes";
     static string Ordinal(int n) => n switch { 1 => "1st", 2 => "2nd", 3 => "3rd", _ => n + "th" };

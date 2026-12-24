@@ -35,18 +35,19 @@ public static partial class PeopleActs
     /// <param name="Say">What is said once it was taken back.</param>
     /// <param name="Of">Whose page to be on then, by a browser or app of theirs.</param>
     /// <param name="Page">The page's address before their id, if it is another one than now.</param>
-    sealed record Taken(Change Change, string Say, Guid? Of, string? Page);
+    /// <param name="Touched">What was changed, and so what is changed again.</param>
+    sealed record Taken(Change Change, string Say, Guid? Of, string? Page, Touched Touched);
     /// <summary>Does something to people so that it can be taken back. Whoever is banned by it is out of the room they are in.</summary>
-    static async Task<(Change Change, Undo Undo)> Press(Act a, Func<Task> press, string undone, Guid? of, string? page = null)
+    static async Task<(Change Change, Undo Undo)> Press(Act a, Func<Task> press, string undone, Guid? of, string? page = null, Touched touched = Touched.Everything)
     {
-        var change = await Change.InTurnAsync(() => Change.OfAsync(a.Db, press)); Kick(a, change.Banned); Fresh(a); return (change, new("take-back", new() { ["key"] = Acts.Keep(a.Http, new Taken(change, undone, of, page), TimeSpan.FromMinutes(10)) }));
+        var change = await Change.InTurnAsync(() => Change.OfAsync(a.Db, press)); Kick(a, change.Banned); if (touched == Touched.Everything) Fresh(a); return (change, new("take-back", new() { ["key"] = Acts.Keep(a.Http, new Taken(change, undone, of, page, touched), TimeSpan.FromMinutes(10)) }));
     }
     static void Kick(Act a, IEnumerable<Guid> players) { foreach (var p in players) a.Get<RoomManager>().Kick(p); }
     static Task<Done> TakeBack(Act a) => Change.InTurnAsync(async () =>
     {
         var kept = a.Get<IMemoryCache>(); var was = a["key"] is { } key ? kept.Get(key) : null; if (was is Done done) return done;   // pressed twice: it is taken back, and the browser shows only the second answer
         if (was is not Taken t) return Done.No("This cannot be taken back any more.");
-        Kick(a, await t.Change.TakeBackAsync(a.Db)); Fresh(a); var id = t.Of is { } v ? await Whole.PersonAsync(a.Db, v, null) : null; return kept.Set(a["key"]!, new Done(t.Say, GoTo: t.Page != null ? Kept(a, t.Page + id) : Moved(a, id)), TimeSpan.FromMinutes(10));
+        Kick(a, await t.Change.TakeBackAsync(a.Db)); if (t.Touched == Touched.Everything) Fresh(a); var id = t.Of is { } v ? await Whole.PersonAsync(a.Db, v, null) : null; return kept.Set(a["key"]!, new Done(t.Say, GoTo: t.Page != null ? Kept(a, t.Page + id) : Moved(a, id)) { Touched = t.Touched }, TimeSpan.FromMinutes(10));
     });
 
     /// <summary>Who would be banned as well, if these two were one person: a ban holds for what somebody plays under later (SamePerson.cs).</summary>
@@ -68,8 +69,8 @@ public static partial class PeopleActs
         Acts.Add("name", async a =>
         {
             if (a.Person() is not { } p) return Nobody; var old = p.Star ? p.Name : ""; var name = a["clear"] != null ? "" : NameBook.Clean(a["name"]); if (name == old) return Done.No(name.Length > 0 ? $"The name is {name} already." : "They have no name of yours.");
-            var (_, undo) = await Press(a, () => NameBook.Set(a.Db, p.Visitor, p.Online.FirstOrDefault()?.Id, Visitors(p), name), old.Length > 0 ? $"The name is {old} again." : "Took the name away again.", p.Visitor);
-            return new(name.Length > 0 ? $"Named {name}." : $"Removed the name {old}.", undo);
+            var (_, undo) = await Press(a, () => NameBook.Set(a.Db, p.Visitor, p.Online.FirstOrDefault()?.Id, Visitors(p), name), old.Length > 0 ? $"The name is {old} again." : "Took the name away again.", p.Visitor, touched: Touched.Names);
+            return new(name.Length > 0 ? $"Named {name}." : $"Removed the name {old}.", undo) { Touched = Touched.Names };
         });
         Acts.Add("home", async a =>
         {
@@ -80,9 +81,9 @@ public static partial class PeopleActs
                 city = string.Join(' ', (city ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: > 0 } c ? c.Length > 80 ? c[..80].TrimEnd() : c : null; country = country?.ToUpperInvariant() is { Length: 2 } cc && Countries.All.Any(x => x.Code == cc) ? cc : null;
                 if (city == null && country == null) return Done.No("Choose a country, or type a city.");
             }
-            var (_, undo) = await Press(a, () => NameBook.SetHome(a.Db, p.Visitor, p.Online.FirstOrDefault()?.Id, Visitors(p), city, country), p.You ? "Where you live is as it was." : "Where they live is as it was.", p.Visitor);
+            var (_, undo) = await Press(a, () => NameBook.SetHome(a.Db, p.Visitor, p.Online.FirstOrDefault()?.Id, Visitors(p), city, country), p.You ? "Where you live is as it was." : "Where they live is as it was.", p.Visitor, touched: Touched.Names);
             var where = city ?? (country != null ? PersonPage.InCountry(a.Book, country)[3..] : ""); var who = Draw.Name(p);
-            return new(where.Length > 0 ? $"{who} {(p.You ? "live" : "lives")} in {where}." : p.You ? "Removed where you live." : $"Removed where {who} lives.", undo);
+            return new(where.Length > 0 ? $"{who} {(p.You ? "live" : "lives")} in {where}." : p.You ? "Removed where you live." : $"Removed where {who} lives.", undo) { Touched = Touched.Names };
         });
 
         Acts.Add("ban", a => Ban(a, true)); Acts.Add("unban", a => Ban(a, false));
@@ -159,7 +160,7 @@ public static partial class PeopleActs
     {
         if (a.Person() is not { } p || await Whole.OfAsync(a.Db, p.Visitor) is not { } whole) return Nobody; string name = Draw.Name(p), they = p.You ? "You are" : $"{name} is"; DateTimeOffset? now = on ? DateTimeOffset.UtcNow : null;
         if (whole.Players.Length == 0) return Done.No($"{(p.You ? "You have" : $"{name} has")} never been online."); if (!await a.Db.Players.AnyAsync(x => whole.Players.Contains(x.Id) && (x.BannedAt == null) == on)) return Done.No(on ? $"{they} banned already." : $"{they} not banned.");
-        var (_, undo) = await Press(a, () => a.Db.Players.Where(x => whole.Players.Contains(x.Id) && (x.BannedAt == null) == on).ExecuteUpdateAsync(u => u.SetProperty(x => x.BannedAt, now)), on ? $"{they} not banned any more." : $"{they} banned again.", p.Visitor);
-        return new(on ? $"Banned {Draw.Name(p, false)}." : $"{they} not banned any more.", undo);
+        var (_, undo) = await Press(a, () => a.Db.Players.Where(x => whole.Players.Contains(x.Id) && (x.BannedAt == null) == on).ExecuteUpdateAsync(u => u.SetProperty(x => x.BannedAt, now)), on ? $"{they} not banned any more." : $"{they} banned again.", p.Visitor, touched: Touched.Names);
+        return new(on ? $"Banned {Draw.Name(p, false)}." : $"{they} not banned any more.", undo) { Touched = Touched.Names };
     }
 }

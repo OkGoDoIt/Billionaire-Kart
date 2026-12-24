@@ -14,9 +14,14 @@ public sealed record Done(string Say, Undo? Undo = null, string? GoTo = null)
     public Wrong? Wrong { get; init; }
     /// <summary>Nothing that is on record was changed, so the book need not be made again.</summary>
     public bool Light { get; init; }
+    /// <summary>What was changed, where it was only this.</summary>
+    public Touched Touched { get; init; }
     /// <summary>Nothing was done, and this is why.</summary>
     public static Done No(string why) => new(why) { Light = true };
 }
+/// <summary>What a press changed. A small thing is put into the book that is there, and for everything else there is a new one.</summary>
+/// <remarks><see cref="Names"/> are names, where somebody lives, and who is banned. <see cref="Problems"/> is whether a problem is open, fixed, or put aside.</remarks>
+public enum Touched { Everything, Names, Problems }
 public sealed record Undo(string Act, Dictionary<string, string> With);
 /// <param name="Form">Which form, by what it is about.</param>
 /// <param name="Field">The field in it that is wrong.</param>
@@ -56,7 +61,7 @@ public static class Acts
             if (!All.TryGetValue(name, out var act)) return Results.NotFound();
             if (!await guard.IsRequestValidAsync(http)) return Results.BadRequest();
             var form = await http.Request.ReadFormAsync(); if (Final.Contains(name) && form["sure"] != "yes") return Results.BadRequest();
-            var done = await act(new(http, form, await books.GetAsync(http.RequestAborted))); if (done is { Wrong: null, Light: false }) books.Forget(); log.LogInformation("Admin: {Act}", name);
+            var done = await act(new(http, form, await books.GetAsync(http.RequestAborted))); if (done is { Wrong: null, Light: false }) await books.PutAsync(done.Touched); log.LogInformation("Admin: {Act}", name);
             // the page that comes next says it. It waits here, as a browser drops a cookie that is longer than 4,096 bytes
             http.Response.Cookies.Append(Said, Keep(http, done, TimeSpan.FromMinutes(1)), new() { Path = "/admin", HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = http.Request.IsHttps, MaxAge = TimeSpan.FromSeconds(30) });
             var back = done.GoTo ?? form["back"].ToString(); return Results.LocalRedirect(back.StartsWith("/admin", StringComparison.Ordinal) && !back.StartsWith("/admin/do", StringComparison.Ordinal) ? back : "/admin");

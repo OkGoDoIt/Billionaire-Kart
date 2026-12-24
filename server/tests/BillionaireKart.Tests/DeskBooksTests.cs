@@ -116,6 +116,26 @@ public sealed class DeskBooksTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_name_a_ban_and_a_problem_that_is_fixed_are_put_into_the_book_that_is_there()
+    {
+        await app.UseSettings(); await using var gamer = await app.NewGamer(); Guid phone = Guid.NewGuid(), visit = Guid.NewGuid(); await Tell(phone, visit, (1, "boot", new { ms = 900 }), (2, "error", new { message = "TypeError: " + phone, where = "src/a.js:1:1" }));
+        await Db(db => db.AnalyticsVisits.Where(v => v.Id == visit).ExecuteUpdateAsync(u => u.SetProperty(v => v.PlayerId, gamer.Id)));
+        var admin = await app.Admin; var book = await app.Book(); var p = book.Of(phone); var problem = book.VisitById[visit].Reports[0].Problem; string page = $"/admin/people/all/{p.Key}", called = p.Name; long revision = book.Revision; Assert.False(p.Star);
+        async Task Same(string what) { Assert.True(ReferenceEquals(book, await Get<DeskBooks>().GetAsync()), what); Assert.True(book.Revision > revision, what); revision = book.Revision; }   // and a watching page hears of it
+
+        var named = await admin.Press(page, "name", new() { ["id"] = p.Key, ["name"] = "Pat from work" }); await Same("name"); Assert.Equal(("Pat from work", true, true), (p.Name, p.Star, p.Friend)); Assert.Contains("Pat from work", named.Html);
+        await admin.Undo(named); await Same("name, taken back"); Assert.Equal((called, false, false), (p.Name, p.Star, p.Friend));
+        var home = await admin.Press(page, "home", new() { ["id"] = p.Key, ["country"] = "FR" }); await Same("home"); Assert.Equal((null, "FR"), p.Home); await admin.Undo(home); await Same("home, taken back"); Assert.Null(p.Home);
+        var ban = await admin.Press(page, "ban", new() { ["id"] = p.Key }); await Same("ban"); Assert.True(p.Banned); await admin.Undo(ban); await Same("ban, taken back"); Assert.False(p.Banned);
+        var done = await admin.Press($"/admin/problems/current/p{problem.Id}", "fixed", new() { ["id"] = $"{problem.Id}" }); await Same("fixed"); Assert.False(problem.Open); await admin.Undo(done); await Same("fixed, taken back"); Assert.True(problem.Open);
+
+        // a load that goes on may have read it from before
+        using var books = Books(); Task<DeskBook>? before = null, after = null; await books.GetAsync(); books.Forget();
+        await Held(async begun => { before = books.NewestAsync(default); await begun(); await books.PutAsync(Touched.Names); after = books.GetAsync(); });
+        Assert.NotSame(await before!, await after!);
+    }
+
+    [Fact]
     public async Task The_next_load_waits_in_proportion_to_the_last_except_for_somebody_who_comes_back()
     {
         await app.UseSettings(); using var books = Books(soonest: 0, rest: 1_000_000); using var back = Books(soonest: 0, rest: 1_000_000, stale: .5);

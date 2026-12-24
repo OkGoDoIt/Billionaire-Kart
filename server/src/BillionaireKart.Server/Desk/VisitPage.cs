@@ -76,7 +76,7 @@ public static class VisitPage
         {
             var l = x.Line; var r = l.Track != null && races.TryDequeue(out var n) ? d.Book.RaceById.GetValueOrDefault(n) : null; var to = x.Of != null ? d.To(x.Of) : r != null ? d.To(r) : null;
             // nobody left in the middle of a race that a crash ended, and the crash has a line of its own
-            bool broke = r != null && l.Text.StartsWith(Story.LeftRace, StringComparison.Ordinal) && Tale.EndOf(r) != null; var text = Markup.Of($"{(broke ? "Started a race at " + l.Text[Story.LeftRace.Length..] : l.Text)}");
+            bool broke = r != null && l.Text.StartsWith(Story.LeftRace, StringComparison.Ordinal) && Tale.EndOf(r) != null; var text = Markup.Of($"{(broke ? "Started a race on " + l.Text[Story.LeftRace.Length..] : r?.End switch { "going" => "Racing on " + Draw.Track(r.Track), "crashed" => "The game crashed in a race on " + Draw.Track(r.Track), "closed" => "Closed the game in a race on " + Draw.Track(r.Track), _ => l.Text })}");
             return Markup.Of($"<li class=\"{(l.Kind == "bad" && !broke ? "bang" : "")}\"><span class=\"m\">{Clock(l.At)}</span><span>{(l.Track != null ? Glyphs.Of(d.Book, "track", l.Track) : null)}{(to != null ? Markup.Of($"<a class=\"lk\" href=\"{to}\">{text}</a>") : text)}{(string.IsNullOrEmpty(l.Detail) ? null : Markup.Of($" <span class=\"m s\">{l.Detail}</span>"))}</span></li>");
         })}</ol>");
     }

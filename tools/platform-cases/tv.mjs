@@ -154,6 +154,45 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
     await clean(c, 'TV automatic Time Trial');
   }
 
+  // The handset shows the racer that was picked on the TV, and nobody before that.
+  {
+    const c = await open({ phone: true, shell: { caps: [...caps, 'display.controller', 'display.automatic'] }, init: pads, initArg: 0, query: '?go=options', first: ['options'] });
+    const { page } = c;
+    const shows = (id, what) => page.waitForFunction(id => __posts.findLast(m => m.cmd === 'display.controls')?.args.racer === id, id, { timeout: 5000 })
+      .then(() => ok(true, 'TV: ' + what), async () => ok(false, `TV: ${what} (${await page.evaluate(() => __posts.findLast(m => m.cmd === 'display.controls')?.args.racer)})`));
+    await page.evaluate(() => { BK.app.save.data.last.racer[0] = 'zuck'; BK.app.menus.reset('main'); });
+    await display(page); await display(page, 'external');
+    await controls(page, 'menu');
+    await shows('', 'no racer on the handset in the main menu, whoever raced last');
+    await page.evaluate(() => BK.app.menus.beginEvent('vs')); await at(page, 'racers');
+    await action(page, 'right'); await wait(page, 200);
+    await shows('', 'nor while the picker is open');
+    const looked = await page.evaluate(() => document.querySelector('.racer-tile.sel').getAttribute('aria-label'));
+    await action(page, 'confirm'); await at(page, 'setup');
+    const { id, name } = await page.evaluate(async () => { const { RACER_BY_ID } = await import('/src/content/racers.js'); return RACER_BY_ID[BK.app.flow.racers[0]]; });
+    ok(id !== 'zuck' && name === looked, `TV: OK picks the racer in view (${id})`);
+    await shows(id, 'then that racer is on the handset');
+    await page.evaluate(() => BK.app.menus.back()); await at(page, 'racers');
+    await shows('', 'and nobody again back at the picker');
+    await page.evaluate(() => { // the second player's turn on a shared screen changes nothing for the first
+      const A = BK.app; A.flow = { mode: 'vs', players: 2, devices: ['touch', 'pad0'], racers: ['sam', 'elon'] };
+      A.menus.reset('main'); A.menus.open('racers', { player: 0 }); A.menus.open('racers', { player: 1 });
+    });
+    await shows('sam', 'the first player’s racer stays while the second picks');
+    await page.evaluate(() => BK.app.menus.reset('main'));
+    await shows('', 'and it goes with the game, back in the main menu');
+
+    const pad = await c.ctx.newPage(); pad.on('pageerror', err => c.errors.push(err.message));
+    await pad.addInitScript(() => { window.input = []; window.webkit = { messageHandlers: { tvPad: { postMessage: m => input.push(m) } } }; });
+    await pad.goto(new URL('/pad/', page.url()).href); await pad.waitForFunction(() => window.input[0]?.action === 'ready');
+    const data = await page.evaluate(() => __posts.findLast(m => m.cmd === 'display.controls').args);
+    await pad.evaluate(d => window.tvPad(d), data);
+    ok(await pad.locator('.pad-card.nobody').isVisible() && !await pad.locator('.pad-face').count() && await pad.locator('.pad-ok').isVisible(), 'TV: without a racer the handset has the player number and the menu buttons');
+    await pad.evaluate(d => window.tvPad(d), { ...data, racer: id });
+    ok((await pad.locator('.pad-face').getAttribute('src')).endsWith(`/${id}.webp`), 'TV: and the face once there is one');
+    await clean(c, 'TV racer on the handset');
+  }
+
   // A new app can use the handset even with no gamepad. Back and failure leave it playable here.
   {
     const c = await open({ phone: true, shell: { caps: [...caps, 'display.controller'] }, init: pads, initArg: 0, query: '?go=howto', first: ['howto'] });

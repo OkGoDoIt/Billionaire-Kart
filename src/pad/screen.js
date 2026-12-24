@@ -17,6 +17,7 @@ import { track } from '../core/tally.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
+import { pickedRacer, picking } from '../game/picked.js';
 import { siteOrigin } from '../core/server.js';
 import { qrSvg } from '../ui/qr.js';
 import P from '../platform/platform.js';
@@ -366,7 +367,7 @@ export class Phones {
   _picture(s) {
     const A = this.app, r = A.session && !A.attract ? A.session : null, p = this._player(s.device), k = r?.race.players[p - 1], driving = k && !k.finished && r.race.state !== 'done';
     // once over the line, the racer it has next: it may change before the next race
-    const screen = A.menus.screen, name = screen?.spec.name || null, racer = (driving && k.racer) || RACER_BY_ID[(p && A.flow.racers?.[p - 1]) || s.racer];
+    const screen = A.menus.screen, name = screen?.spec.name || null, own = p && !driving ? pickedRacer(A, p - 1) : null, racer = (driving && k.racer) || RACER_BY_ID[own || (p && A.flow.racers?.[p - 1]) || s.racer];
     const g = { p: p || this._number(s), lead: this._leads(s), phase: 'menu', racer: racer.id };
     if (driving) {
       s.place = 0;
@@ -411,6 +412,10 @@ export class Phones {
     // A modal on the results screen owns Back and Confirm until it closes.
     if (g.lead && A.menus.cover && g.phase === 'done') { g.phase = 'menu'; g.fixed = true; }
     g.start = name === 'join';
+    // Nobody is on the phone until its player has a racer. The one that works the menus shows who the game on the screen
+    // has for it. The others keep the racer picked on the phone itself. (An older phone still shows g.racer.)
+    if (g.nav ? !own : p ? picking(A, p - 1) : !s.chosen) g.nobody = true;
+    if (g.nav && !own && !p) g.chosen = true;   // the menus first: it is asked for a racer when it joins a game
     return g;
   }
   _show(s) {

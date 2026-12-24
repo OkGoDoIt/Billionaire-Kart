@@ -82,6 +82,8 @@ sends it, of which 32 KB is code and 47 KB the two fonts. The portraits, 196 KB,
 name) in the middle, the race screen's item slot by the steering thumb with the item's name and description, and the game's two touch
 controls. On small screens the description can temporarily overlap the portrait to stay readable above the thumbs. It is all in `card()` and `slot()` in `page.js` and the sections of the same names in
 `pad.css`. The thumb's travel is the game's own (`thumbTravel()` in `touch.js`), and the track is drawn to match.
+The portrait and the name are there only once this player has picked a racer in the game on the screen: not in the main menu,
+nor while the picker is open. Until then the card is the player number alone (`src/game/picked.js`, also for Play on TV).
 
 The phone uses its own **Options → Driving → Gas pedal** setting. Left moves steering to the right and keeps
 the item over the steering thumb. The phone sends its choice in the driving frame so its pane on the shared

@@ -61,6 +61,7 @@ const VIEWS = (seat, names, racers) => {
     named: { game: menu({ start: true, first: seat ? 'Maximiliana-Rosé' : undefined, acts: lead ? ['Start'] : undefined }), called: 'Maximiliana-Rosé' }, name: { game: menu({ start: true, acts: lead ? ['Start'] : undefined }), called: 'WWWWWWWWWWWWWWWW', naming: true },
     late: { game: menu({ chosen: false, out: true, lead: false, only: SEATS.long.filter(id => id !== SEATS[names][seat]), taken: { [SEATS[names][other]]: other + 1 } }) },
     others: { game: menu({ out: true }) }, nav: { game: menu({ lead: true, nav: true }) },
+    nobody: { game: menu({ lead: true, nav: true, nobody: true }) }, stranger: { game: menu({ lead: false, out: true, fixed: true, nobody: true }) },
     count: { game: g({ frozen: true, count: 3 }) }, race: { game: g(), steer: -0.55, go: true }, roll: { game: g({ roll: true }), steer: 0.35, go: true }, item: { game: g({ item: 'tweet', img: 'red', say: 'Viral Tweet' }), steer: 0.35, go: true }, three: { game: g({ item: 'boost3', img: 'boost', say: 'Triple Round', uses: 3 }), steer: 0, go: true }, longest: { game: g({ item: 'bailout', img: 'bailout', say: 'Government Bailout', rank: 8 }), steer: 0.95, go: true },
     effect: { game: g({ item: 'antitrust', img: 'blue', say: 'Antitrust Suit' }), go: true },
     gasLeft: { game: g({ item: 'bailout', img: 'bailout', say: 'Government Bailout', rank: 8 }), gasLeft: true, steer: -0.95, go: true },

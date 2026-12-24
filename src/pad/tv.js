@@ -47,11 +47,10 @@ window.tvPad = async data => {
   if (!data) return release();
   await startPage(undefined, data.language);
   const racing = data.mode === 'race';
-  const racer = roster.some(([id]) => id === data.racer) ? data.racer : roster[0][0];
   phone.gasLeft = !!data.gasLeft;
   phone.handling = data.handling;
   phone.state.rolls = data.rolls || [];
-  phone.state.game = { ...data, racer, chosen: true, nav: true, img: data.item,
+  phone.state.game = { ...data, nobody: !roster.some(([id]) => id === data.racer), chosen: true, nav: true, img: data.item,
     phase: racing ? (data.intro ? 'intro' : 'race') : 'menu' };
   Object.assign(phone.kart, { item: data.item, drifting: !!data.tier, driftTier: data.tier });
   phone.draw();

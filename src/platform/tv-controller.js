@@ -6,6 +6,7 @@ import { notify } from './bridge.js';
 import { noteHandset } from './device.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
+import { pickedRacer } from '../game/picked.js';
 
 /** Sizes that have to be read from a sofa (.on-tv in the styles). */
 export function markTV() {
@@ -58,7 +59,7 @@ export function tvController(app) {
     const mode = touch ? 'race' : driving() ? 'idle' : 'menu';
     const intro = !!(driving() && !app.session.net && app.session.phase === 'intro');
     const held = ITEMS[kart?.item], item = held?.img || '';
-    const racer = session?.race.players[seat]?.racer.id || app.flow.racers?.[seat] || app.save.data.last.racer[seat] || '';
+    const racer = pickedRacer(app, seat) || '';   // none yet: the handset shows nobody
     const rank = kart?.rank || 0, uses = kart?.itemUses > 1 ? kart.itemUses : 0;
     const gold = !!(kart?.goldenActive && kart.goldenT > 0), roll = !held && kart?.rouletteT > 0;
     const count = !intro && kart?.race.frozen && kart.race.countdown <= 3 ? Math.ceil(kart.race.countdown) : 0;

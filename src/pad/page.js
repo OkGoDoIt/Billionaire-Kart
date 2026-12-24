@@ -49,7 +49,8 @@ const racerOf = id => {
   const i = phone.state.roster.findIndex(x => x[0] === id);
   return [id, i < 0 ? t('Racer') : t('Racer {number}', { number: i + 1 }), phone.state.roster[i]?.[2]];
 };
-const me = () => { const g = phone.state.game, r = racerOf(g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
+/** This player. g.nobody: no racer is theirs yet, and g.racer is only where the picker starts. */
+const me = () => { const g = phone.state.game, r = g.nobody ? null : racerOf(g.racer); return { p: g.p || 1, id: g.nobody ? '' : g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
 /* A game from the App Store has its own portraits. The website keeps a copy of them beside the normal ones; inside our app the portraits are its own. */
 const picture = path => (P.mode !== 'bundled' && !names && phone.state.store && path.startsWith('assets/portraits/') ? 'editions/store/files/' : '') + path;
 const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = names && !names.racer(id) ? 'assets/icons/icon-192.png' : picture(`assets/portraits/${id}.webp`); return i; };
@@ -57,7 +58,9 @@ const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.
 /* ---------- how a phone is composed: the racer's card, and the item in a place of its own ---------- */
 /** The seat the Join screen shows for this player: number, portrait, and name, and while racing the place. */
 const card = () => {
-  const r = me(), kind = h('span', 'pad-kind'), face = portrait(r.id); kind.innerHTML = PHONE; face.className = 'pad-face';
+  const r = me(), kind = h('span', 'pad-kind'); kind.innerHTML = PHONE;
+  if (!r.id) return h('div', 'pad-card nobody', h('b', 'pad-pn pad-out', `P${r.p}`), kind);
+  const face = portrait(r.id); face.className = 'pad-face';
   const preset = phone.state.game.handle;
   const label = validHandle(preset) ? h('b', 'pad-name preset', handleName(preset)) : h('b', 'pad-name' + long(r.name), r.name);
   return h('div', 'pad-card', h('b', 'pad-pn pad-out', `P${r.p}`), kind, face, label);
@@ -145,7 +148,7 @@ const VIEWS = {
   },
   pick: g => {
     if (!phone.state.roster.some(r => r[0] === looking)) looking = g.racer;
-    const choose = btn('', () => { picking = false; phone.say({ racer: looking }); phone.state.game.chosen = true; phone.state.game.racer = looking; draw(); }, 'go');
+    const choose = btn('', () => { picking = false; phone.say({ racer: looking }); Object.assign(phone.state.game, { chosen: true, nobody: false, racer: looking }); draw(); }, 'go');
     const tiles = phone.state.roster.map(r => racerOf(r[0])).map(([id, name, color]) => { const t = h('button', 'racer-tile' + long(name) + (long(name) && !name.includes(' ') ? ' word' : ''), portrait(id), h('span', '', name)); t.style.setProperty('--rc', color); t.dataset.id = id; t.onclick = () => { looking = id; update(); }; return t; });
     const grid = h('div', 'pad-grid', tiles); grid.style.setProperty('--across', Math.ceil(tiles.length / 2));
     return pad('picking', h('div', 'pad-pick', h('header', '', back(askLeave), h('b', 'pad-out', `P${me().p}`), out('Pick your racer'), innerWidth > innerHeight && choose), grid, innerWidth <= innerHeight && choose));

@@ -29,6 +29,7 @@
 .pad-rank { white-space: nowrap; font-size: calc(var(--k) * 6.6); line-height: 0.9; padding-right: calc(var(--k) * 0.4); } .pad-rank span { font-size: 0.46em; margin-left: 0.08em; }
 .pad-rank[data-r="1"] { color: var(--gold); } .pad-rank[data-r="2"] { color: #e6edf7; } .pad-rank[data-r="3"] { color: #ffbf80; }
 @media (orientation: portrait) { .pad-card { --w: calc(var(--p) * 226); left: 50%; bottom: auto; height: calc(var(--k) * 39.5); } }
+.pad.aside .pad-card.nobody { bottom: auto; height: auto; grid-template-rows: auto; }   /* no racer yet: the number alone */
 
 /* Keep item details above the steering thumb. */
 .pad-item { --s: calc(var(--p) * 80); --x: calc(var(--p) * 112 + var(--safe-l)); position: absolute; z-index: 1; left: calc(var(--x) - var(--s) / 2); top: calc(var(--p) * 14 + var(--safe-t)); width: var(--s); height: var(--s); border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #3a4170 0%, #171a36 55%, #0b0d20 100%); box-shadow: 0 0 0 calc(var(--s) * 0.041) #0b0d20, 0 0 0 calc(var(--s) * 0.085) var(--gold), 0 calc(var(--s) * 0.1) 0 calc(var(--s) * 0.06) rgba(0,0,0,0.28); }

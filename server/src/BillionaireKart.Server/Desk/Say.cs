@@ -21,8 +21,10 @@ public static class Say
     static readonly string[] Small = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
     public static string Num(double n) => n.ToString("N0", Us);
-    /// <summary>"three", and "14" from ten up.</summary>
+    /// <summary>"three", and "14" from ten up: how a sentence begins. Inside of one, numbers are digits (<see cref="Mid"/>).</summary>
     public static string Word(int n) => n is >= 0 and < 10 ? Small[n] : Num(n);
+    /// <summary>"one", "3", and "14", for the middle of a sentence.</summary>
+    public static string Mid(int n) => n < 2 ? Word(n) : Num(n);
     public static string Cap(string s) => s.Length == 0 || s.StartsWith("iP", StringComparison.Ordinal) || s.StartsWith("iOS", StringComparison.Ordinal) || s.StartsWith("iC", StringComparison.Ordinal) ? s : char.ToUpperInvariant(s[0]) + s[1..];
     /// <summary>The first letter small, for the middle of a sentence. A name or an abbreviation stays as it is.</summary>
     public static string Low(string s) => s.Length < 2 || char.IsUpper(s[1]) ? s : char.ToLowerInvariant(s[0]) + s[1..];
@@ -30,12 +32,16 @@ public static class Say
     public static string People(int n) => Many(n, "person", "people");
     public static string Races(int n) => Many(n, "race");
     public static string Times(int n) => n switch { 1 => "once", 2 => "twice", _ => $"{Num(n)} times" };
-    /// <summary>"a", "a and b", "a, b, and c".</summary>
-    public static string List(IEnumerable<string> items) => items.ToList() switch { [] => "", [var a] => a, [var a, var b] => $"{a} and {b}", [.. var most, var last] => $"{string.Join(", ", most)}, and {last}" };
+    /// <summary>"a", "a and b", "a, b, and c". Where one of them has a comma of its own, as "Seattle, iPhone" has, semicolons part them: "a; b, c; and d".</summary>
+    public static string List(IEnumerable<string> items)
+    {
+        var all = items.ToList(); if (all.Count < 3) return string.Join(" and ", all);
+        var sep = all.Exists(s => s.Contains(", ", StringComparison.Ordinal)) ? "; " : ", "; return $"{string.Join(sep, all.Take(all.Count - 1))}{sep}and {all[^1]}";
+    }
     public static Markup List(IEnumerable<Markup> items)
     {
-        var all = items.ToList(); var s = Markup.Empty;
-        for (int i = 0; i < all.Count; i++) s += (i == 0 ? Markup.Empty : Markup.Raw(i < all.Count - 1 ? ", " : all.Count == 2 ? " and " : ", and ")) + all[i];
+        var all = items.ToList(); var s = Markup.Empty; var sep = all.Exists(x => System.Text.RegularExpressions.Regex.Replace(x.ToString(), "<[^>]*>", "").Contains(", ", StringComparison.Ordinal)) ? "; " : ", ";
+        for (int i = 0; i < all.Count; i++) s += (i == 0 ? Markup.Empty : Markup.Raw(i < all.Count - 1 ? sep : all.Count == 2 ? " and " : sep + "and ")) + all[i];
         return s;
     }
     public static string Ordinal(int n) => n + (n % 100 is > 10 and < 14 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });

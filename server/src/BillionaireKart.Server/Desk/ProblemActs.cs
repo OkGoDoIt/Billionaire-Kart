@@ -10,7 +10,7 @@ public static class ProblemActs
 {
     public static void Add()
     {
-        Preparations.Add(ProblemPage.Prepare);
+        Preparations.Add(TodoPlace.Prepare); Preparations.Add(ProblemPage.Prepare);
         Acts.Add("fixed", a => Mark(a, ProblemStatus.Fixed)); Acts.Add("aside", a => Mark(a, ProblemStatus.Ignored)); Acts.Add("reopen", a => Mark(a, ProblemStatus.Open)); Acts.Add("problem-back", Back);
     }
 

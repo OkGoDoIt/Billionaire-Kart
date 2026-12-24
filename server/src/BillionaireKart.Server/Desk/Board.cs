@@ -4,6 +4,9 @@ public sealed record Card(string Name, params string[] Dims);
 /// <summary>The figures of one kind of list, what its picture over time is split by, and the cards below it.</summary>
 public sealed record BoardKind(string Key, string[] Figures, string? Split, params Card[] Cards)
 {
+    /// <summary>What a figure is called here, where that is not its own name.</summary>
+    public Dictionary<string, string> Called { get; init; } = [];
+    internal string NameOf(Measure m) => Called.GetValueOrDefault(m.Key, m.Name);
     static readonly Card On = new("What they raced on", "on", "model", "system", "app"), Who = new("Who raced", "who", "where", "came", "back"), How = new("How it ended", "end", "spot", "place"), Racer = new("Racer", "racer"), When = new("When", "hour", "weekday");
     public static readonly BoardKind
         People = new("people", ["people", "fresh", "back", "visits", "minutes", "stay"], "back", new("Where they are", "where", "city", "language"), new("Where they came from", "came", "landed"), new("What they play on", "on", "model", "system", "app", "version"), new("How far they got", "far", "many", "days"), new("When they play", "hour", "weekday"), new("Which race", "track", "racer", "skill")),
@@ -12,7 +15,7 @@ public sealed record BoardKind(string Key, string[] Figures, string? Split, para
         Problems = new("problems", ["reports", "hurt", "crashed", "load", "fps", "slow"], "kind", new("What breaks", "kind", "problem"), new("What it breaks on", "model", "on", "system", "app", "version"), new("Release", "release"), new("Track", "track"), new("Who it breaks for", "who", "where", "back"), When),
         // the devices a game runs slowly on, and playing on a TV
         Devices = new("devices", ["fps", "slow", "load", "crashed", "reports", "hurt"], "on", new("Track", "track"), new("What they run", "system", "app", "version"), new("Who plays on them", "who", "where"), When),
-        Tv = new("tv", ["reports", "hurt"], "kind", new("What broke", "problem", "kind"), new("What it broke on", "model", "system", "app", "version"), new("Release", "release"), new("Track", "track"), new("Who it broke for", "who", "where", "back"), When);
+        Tv = new("tv", ["reports", "hurt"], "kind", new("What breaks", "problem", "kind"), new("What it breaks on", "model", "system", "app", "version"), new("Release", "release"), new("Track", "track"), new("Who it breaks for", "who", "where", "back"), When);
 }
 
 /// <summary>The right side while nothing is picked: the same people, races, or problems as the list beside it, counted every way there is. Press a figure and the
@@ -22,12 +25,17 @@ public static class Board
     static readonly string[] Upright = ["hour", "weekday", "spot"];
 
     /// <param name="top">Stands in place of the figures and the picture over time.</param>
-    public static Markup Of(View v, BoardKind kind, Markup? top = null, IReadOnlyList<Card>? cards = null, Markup? after = null)
+    /// <param name="before">Stands between those and the cards.</param>
+    public static Markup Of(View v, BoardKind kind, Markup? top = null, IReadOnlyList<Card>? cards = null, Markup? after = null, Markup? before = null)
     {
+        // a list with nothing in it says so itself. On a phone this is a page of its own
+        if (top == null && v.Scope.Rows(Measures.All[kind.Figures[0]].From == From.Visits ? From.Everything : Measures.All[kind.Figures[0]].From).Count == 0) return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{before}<p class=\"m only-phone\">Nothing here.</p></div>");
+        // where everybody is new, because the list is of those or because it is of all of the time, "New people" would be the same number again
+        if (v.List.Cohort || v.Span.IsAll && v.Bare) kind = kind with { Figures = [.. kind.Figures.Where(k => k != "fresh")] };
         // a list with people who only saw the website is counted with them
         if (kind.Figures[0] == "people" && PeoplePlace.Lookers(v)) kind = kind with { Figures = v["far"] == Dims.FoundIt ? ["found"] : ["found", .. kind.Figures] };
         var m = Chosen(v, kind);
-        return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{(top != null ? null : Figures(v, kind))}{top ?? OverTime(v, kind, m)}{Cards(v, kind, m, cards)}{after}</div>");
+        return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{(top != null ? null : Figures(v, kind))}{top ?? OverTime(v, kind, m)}{before}{Cards(v, kind, m, cards)}{after}</div>");
     }
     // The pieces, for a board that has something of its own between them (ProblemBoard.cs).
     /// <summary>The figure that the pictures show.</summary>
@@ -36,9 +44,9 @@ public static class Board
     internal static Markup Figures(View v, BoardKind kind, Func<string, Figure, string?>? note = null)
     {
         var ask = v.Ask with { Id = null }; var m = Chosen(v, kind); var scope = v.Scope;
-        return Markup.Of($"<div class=\"fgs\">{kind.Figures.Select(k => { var x = Measures.All[k]; var f = scope.Total(k); return Markup.Of($"<a class=\"fg\" href=\"{ask with { M = k == kind.Figures[0] ? null : k }}\" data-k=\"fg-{k}\"{(m == k ? Markup.Raw(" aria-current=\"true\"") : null)} data-stay><b class=\"n\">{Measures.Write(x, f)}</b><span>{x.Name}</span>{(note?.Invoke(k, f) is { Length: > 0 } t ? Markup.Of($"<span class=\"o n\">{t}</span>") : null)}</a>"); })}</div>");
+        return Markup.Of($"<div class=\"fgs\">{kind.Figures.Select(k => { var x = Measures.All[k]; var f = scope.Total(k); return Markup.Of($"<a class=\"fg\" href=\"{ask with { M = k == kind.Figures[0] ? null : k }}\" data-k=\"fg-{k}\"{(m == k ? Markup.Raw(" aria-current=\"true\"") : null)} data-stay><b class=\"n\">{Measures.Write(x, f)}</b><span>{kind.NameOf(x)}</span>{(note?.Invoke(k, f) is { Length: > 0 } t ? Markup.Of($"<span class=\"o n\">{t}</span>") : null)}</a>"); })}</div>");
     }
-    internal static Markup Cards(View v, BoardKind kind, string m, IReadOnlyList<Card>? cards = null) => Markup.Of($"<div class=\"bd-g\">{(cards ?? kind.Cards).Select(c => CardOf(v, kind.Key, m, c))}</div>");
+    internal static Markup Cards(View v, BoardKind kind, string m, IReadOnlyList<Card>? cards = null) => Markup.Of($"<div class=\"bd-g\">{(cards ?? kind.Cards).Select(c => c.Dims.Except(v.List.Says).ToArray() is var left && left.Length == c.Dims.Length ? c : new(left is [var one] ? Dims.All[one].Name : c.Name, left)).Where(c => c.Dims.Length > 0).Select(c => CardOf(v, kind.Key, m, c))}</div>");
 
     /// <summary>One figure each day, each week for a long time, or by the hour for one day.</summary>
     internal static Markup OverTime(View v, BoardKind kind, string m)
@@ -47,7 +55,7 @@ public static class Board
         var by = days <= 0 ? "hour" : days > 100 ? "week" : "day"; var and = ask.And != null && Dims.All.ContainsKey(ask.And) ? ask.And : kind.Split; var c = v.Scope.Count(m, by, and, alone: true);
         // where the period says who belongs in the list, or says nothing, a day is a filter, and so it is where one is a filter already; anywhere else it is the period
         var press = by == "hour" || v.List.Cohort || v.List.Timeless || ask[by] != null ? Press.Filter(d, by) : new Press(k => ask with { In = Days(v.Span, by, k) });
-        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{Measures.All[m].Name} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(v, Measures.All[m], "own", "Explore", x => x with { M = m, By = by, And = and != null && Sense.Goes(m, and) && Sense.Splits(by, and) && x[and] == null ? and : null })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
+        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{kind.NameOf(Measures.All[m])} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(v, Measures.All[m], "own", "Explore", x => x with { M = m, By = by, And = and != null && Sense.Goes(m, and) && Sense.Splits(by, and) && x[and] == null ? and : null })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
     }
     /// <summary>A day or a week as a period, as far as it is in the open one.</summary>
     internal static string Days(Span span, string by, string key) => Dims.DayOf(key) is { } day ? span.Cut(day, by == "week" ? day.AddDays(6) : day).Key : key;

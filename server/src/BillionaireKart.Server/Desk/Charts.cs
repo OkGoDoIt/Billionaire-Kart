@@ -38,12 +38,12 @@ public static class Charts
         double H(double v) => v > 0 ? Math.Max(2, v / top * height) : 0;
         int every = by == "hour" ? wide > 44 ? 1 : wide > 15 ? 3 : 6 : new[] { 1, 2, 3, 4, 7, 14, 28 }.FirstOrDefault(e => e * wide >= (week || by == "first" ? 92 : n > 16 ? 72 : 48), 28);
         string Name(Slot i) => label?.Invoke(i) ?? (week || by == "first" ? Dims.DayOf(i.Key) is { } w ? Say.Date(w) : i.Label : by == "day" && i.Label == "Yesterday" && wide < 68 && Dims.DayOf(i.Key) is { } d ? Say.Date(d) : i.Label);
-        var color = parts.Select((p, i) => (p.Key, C: Colors.Of(and, p.Key, i))).ToDictionary(x => x.Key, x => x.C); var hollow = and == "back";
+        var color = parts.Select((p, i) => (p.Key, C: Colors.Of(and, p.Key, i))).ToDictionary(x => x.Key, x => x.C); bool hollow = and == "back", ended = and == "end";
 
         Markup Col(Slot it, int i)
         {
             Markup stack; double v = it.F.V ?? 0;
-            if (asDots) stack = Markup.Of($"<span class=\"cdots\" style=\"--across:{across}\">{(split ? parts.SelectMany(p => Enumerable.Repeat(Markup.Of($"<i style=\"--c:{color[p.Key]}\"{(hollow && p.Key == "new" ? Markup.Raw(" class=\"o\"") : null)}></i>"), (int)(it.Part(p.Key).F.V ?? 0))) : Enumerable.Repeat(Markup.Of($"<i style=\"--c:{bad}\"></i>"), (int)v))}</span>");
+            if (asDots) stack = Markup.Of($"<span class=\"cdots\" style=\"--across:{across}\">{(split ? parts.SelectMany(p => Enumerable.Repeat(Markup.Of($"<i style=\"--c:{color[p.Key]}\"{(hollow && p.Key == "new" ? Markup.Raw(" class=\"o\"") : ended && p.Key is not (Counted.Others or Counted.Without) ? Markup.Of($" class=\"{Draw.EndingShape(p.Key)}\"") : null)}></i>"), (int)(it.Part(p.Key).F.V ?? 0))) : Enumerable.Repeat(Markup.Of($"<i style=\"--c:{bad}\"></i>"), (int)v))}</span>");
             else if (split) stack = Markup.Of($"<span class=\"cbar\">{parts.Reverse().Select(p => it.Part(p.Key).F.V is > 0 and var x ? Markup.Of($"<i style=\"height:{N(H(x))}px;background:{color[p.Key]}\"></i>") : Markup.Empty)}</span>");
             else stack = Markup.Of($"<span class=\"cbar\">{(v > 0 ? Markup.Of($"<i class=\"{(!m.Counts && m.Unit != Unit.Minutes && it.F.N < 5 ? "few" : "")}\" style=\"height:{N(H(v))}px;background:{bad}\"></i>") : null)}</span>");
             bool show = height > 100 && n <= 16 && wide > 22 && (m.Counts || wide > 40) || asDots; var said = Measures.Write(m, it.F); var to = press.At(it.Key, it.F.N > 0); bool cases = !m.Counts && m.Unit != Unit.Minutes && it.F.N > 0;
@@ -59,7 +59,7 @@ public static class Charts
     /// <summary>A part of a picture: a link where it leads to something.</summary>
     internal static Markup Link(Ask? to, Markup attrs, Markup inner) => to != null ? Markup.Of($"<a {attrs} href=\"{to}\">{inner}</a>") : Markup.Of($"<span role=\"img\" {attrs}>{inner}</span>");
 
-    public static Markup Legend(IReadOnlyList<Slot> parts, string dim, bool hollow = false) => Markup.Of($"<div class=\"key\">{parts.Select((p, i) => Markup.Of($"<span><i class=\"d {(hollow && dim == "back" && p.Key == "new" ? "o" : "")}\" style=\"--c:{Colors.Of(dim, p.Key, i)}\"></i>{p.Label}</span>"))}</div>");
+    public static Markup Legend(IReadOnlyList<Slot> parts, string dim, bool hollow = false) => Markup.Of($"<div class=\"key\">{parts.Select((p, i) => Markup.Of($"<span><i class=\"d {(hollow && dim == "back" && p.Key == "new" ? "o" : hollow && dim == "end" ? Draw.EndingShape(p.Key) : "")}\" style=\"--c:{Colors.Of(dim, p.Key, i)}\"></i>{p.Label}</span>"))}</div>");
 
     /// <summary>Named things. The bar lies under the words, so a long name always has room.</summary>
     /// <param name="more">Stands below when there are more than <paramref name="most"/>.</param>
@@ -70,7 +70,8 @@ public static class Charts
         int all = m.Counts && !(m.From == From.Races && by is ("end" or "place")) ? c.Total.N : 0;
         return Markup.Of($"<div class=\"br {(m.Bad ? "badly" : "")}\">{items.Take(most).Select(it =>
         {
-            var said = Measures.Write(m, it.F); var pc = m.Counts ? Say.Share(it.F.N, all) : m.Unit != Unit.Minutes && it.F.N > 0 ? Say.Num(it.F.N) : ""; var to = press.At(it.Key, it.F.N > 0);
+            var said = Measures.Write(m, it.F); // beside a count stands its share, and beside any other figure what it is taken from, where that does not say it ("3 of 7")
+            var pc = m.Counts ? Say.Share(it.F.N, all) : m.Unit == Unit.Minutes || it.F.N == 0 || said.Contains(" of ", StringComparison.Ordinal) ? "" : $"{(m.Unit == Unit.Share ? "of " : "")}{Say.Num(it.F.N)} {m.Cases(it.F.N)}"; var to = press.At(it.Key, it.F.N > 0);
             var inner = Markup.Of($"<i class=\"bar\" style=\"width:{N((it.F.V ?? 0) / max * 100)}%\"></i>{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span class=\"nm\">{it.Label}</span><span class=\"pc n\">{pc}</span><span class=\"q n\">{said}</span>");
             return to != null ? Markup.Of($"<a class=\"br-r\" href=\"{to}\" data-k=\"br-{by}-{it.Key}\" data-on=\"{(on.Contains(it.Key) ? "true" : "false")}\" aria-label=\"{it.Label}: {said}\">{inner}</a>") : Markup.Of($"<div class=\"br-r\">{inner}</div>");
         })}{(items.Count == 0 ? Markup.Raw("<p class=\"br-none\">Nothing here</p>") : null)}{(items.Count > most ? more : null)}</div>");

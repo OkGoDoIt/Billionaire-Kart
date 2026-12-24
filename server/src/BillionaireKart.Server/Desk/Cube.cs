@@ -74,7 +74,7 @@ public static class Dims
     static string TrackName(string v) => Names.Track(v);
     public static string Page(string v) => v.Split(':') is ["guide", var track] ? $"{Names.Track(track)} guide" : v.Split(':') is ["download", var system] ? $"{Word(system, ("windows", "Windows"), ("linux", "Linux"), ("android", "Android"), ("ios", "iPhone and iPad"), ("mac", "Mac"), ("steam", "Steam Deck"))} download guide" : Entrance.Name(v);
     public static string OurApp(string v) => v == "other" ? "Unknown app" : BookLoader.EditionName(v) + " app";
-    static string GotWord(string v) => Word(v, ("testflight", "TestFlight"), ("apple", "The App Store or TestFlight"), ("play", "Google Play"), ("amazon", "The Amazon Appstore"), ("steam", "Steam"), ("direct", "A download"), ("dev", "A test build"), ("other", "Somewhere else"));
+    static string GotWord(string v) => Word(v, ("testflight", "TestFlight"), ("apple", "App Store or TestFlight, not known which"), ("play", "Google Play"), ("amazon", "The Amazon Appstore"), ("steam", "Steam"), ("direct", "A download"), ("dev", "A test build"), ("other", "Somewhere else"));
     static string Release(DeskBook b, string v) => b.Releases.FirstOrDefault(r => r.Key == v)?.Name ?? v;
     static Person? Who(DeskBook b, string v) => b.Find(v);
     static string? TrackOf(Fact f) => f switch { RaceRun r => r.Track, Report x => x.Track, _ => null };
@@ -105,10 +105,10 @@ public static class Dims
         new("on", "Kind of device", Knows.Visit, f => (f as Visit)?.Kind) { Short = "Kind", Group = "Device", Order = Fixed("phone", "computer", "tablet", "tv"), Label = (_, v) => Word(v, ("phone", "Phones"), ("computer", "Computers"), ("tablet", "Tablets"), ("tv", "TVs")), Phrase = (_, v) => "on " + Word(v, ("phone", "phones"), ("computer", "computers"), ("tablet", "tablets"), ("tv", "TVs")) },
         new("model", "Device", Knows.Visit, f => f switch { Visit v => v.Model, Report { V: null } x => x.Model, _ => null }) { Group = "Device", Phrase = (_, v) => "on " + v },
         new("system", "System", Knows.Visit, f => f switch { Visit v => v.System, Report { V: null } x => x.System, _ => null }) { Group = "Device", Phrase = (_, v) => "on " + v },
-        new("app", "App or browser", Knows.Visit, f => (f as Visit)?.App) { Short = "Plays in", Group = "Device", Label = (_, v) => v == "our app" ? "Our app" : v, Phrase = (_, v) => v switch { "our app" => "in our app", "Home Screen" => "from the Home Screen", "Another browser" => "in another browser", "Inside another app" => "inside another app", _ => "in " + v } },
+        new("app", "App or browser", Knows.Visit, f => f switch { Visit v => v.App, Report { V: null } x => x.App, _ => null }) { Short = "Plays in", Group = "Device", Label = (_, v) => v == "our app" ? "Our app" : v, Phrase = (_, v) => v switch { "our app" => "in our app", "Home Screen" => "from the Home Screen", "Another browser" => "in another browser", "Inside another app" => "inside another app", _ => "in " + v } },
         new("version", "App version", Knows.Visit, f => f switch { Visit v => v.Version, Report { V: null } x => x.Version, _ => null }) { Short = "Version", Group = "Device", Phrase = (_, v) => "on " + v },
         new("ours", "Which of our apps", Knows.Visit, f => f is Visit { App: "our app" } v ? v.Edition ?? "other" : null) { Short = "Our app", Group = "Device", Label = (_, v) => OurApp(v), Phrase = (_, v) => $"in {(v == "other" ? "an" : "the")} {(v == "other" ? "unknown app" : OurApp(v))}" },
-        new("got", "Where the app is from", Knows.Visit, f => (f as Visit)?.Got) { Short = "App from", Group = "Device", Label = (_, v) => GotWord(v), Phrase = (_, v) => "with the app from " + Desk.Say.Low(GotWord(v)) },
+        new("got", "Where the app is from", Knows.Visit, f => (f as Visit)?.Got) { Short = "App from", Group = "Device", Order = Fixed("testflight", "play", "amazon", "steam", "direct", "dev", "other", "apple"), Label = (_, v) => GotWord(v), Phrase = (_, v) => "with the app from " + (v == "apple" ? "the App Store or TestFlight" : Desk.Say.Low(GotWord(v))) },
         new("beta", "TestFlight", Knows.Visit, f => f is Visit v ? v.Beta ? "yes" : "no" : null) { Group = "Device", Order = Fixed("yes", "no"), Label = (_, v) => v == "yes" ? "TestFlight" : "Not TestFlight", Phrase = (_, v) => v == "yes" ? "in TestFlight" : "not in TestFlight" },
         new("quality", "Picture quality", Knows.Visit, f => (f as Visit)?.Quality) { Short = "Quality", Group = "Device", Order = Fixed("ultra", "high", "medium", "low"), Label = (_, v) => Desk.Say.Cap(v), Phrase = (_, v) => $"at {v} picture quality" },
         new("release", "Release", Knows.Visit, f => f switch { Visit v => v.Release?.Key, Report x => x.Release?.Key, _ => null }) { Group = "Device", Order = b => [.. b.Releases.Select(r => r.Key)], Label = Release, Phrase = (b, v) => "on the release of " + Release(b, v) },
@@ -159,6 +159,8 @@ public static class Dims
     static string ControlWord(string v) => Word(v, ("touch", "Touch"), ("keyboard", "Keyboard"), ("pad", "Controller"), ("phone", "Phone as controller"));
     static readonly string[] Quarters = ["first", "second", "third", "last"];
     static string SpotWord(string v) => int.TryParse(v, out int n) ? $"{Quarters[n % 4]} quarter of lap {n / 4 + 1}" : v;
+    /// <summary>The same of one problem: "Crash".</summary>
+    public static string KindOne(string v) => v switch { "crash" => "Crash", "error" => "Error", "file" => "Missing file", "app" => "The app", _ => KindWord(v) };
     public static string KindWord(string v) => Word(v, ("crash", "Crashes"), ("gone", "Disappeared"), ("start", "Did not start"), ("error", "Errors"), ("file", "Missing files"), ("picture", "Lost the picture"), ("freeze", "Stood still"), ("online", "Online"), ("app", "The app itself"), ("tv", "TV"));
 
     /// <summary>The values that one thing that happened has. A visit has the tracks of all its races, and a race the device of its visit.</summary>

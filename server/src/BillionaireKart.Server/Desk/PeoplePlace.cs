@@ -73,7 +73,7 @@ public static class PeoplePlace
         if (v["far"] != null || sides) return n < 2 || sides ? "" : $" {(back == n ? n == 2 ? "Both" : "All" : back > 0 ? Say.Num(back) : "None")} came back.";
         if (n == 1) return raced > 0 && back > 0 ? " They raced, and came back." : raced > 0 ? " They raced." : back > 0 ? " They came back, and did not race." : " They did not race.";
         if (raced == n) return $" {(n == 2 ? "Both" : "All")} raced, and {(back == n ? n == 2 ? "both" : "all" : back > 0 ? Say.Num(back) : "none")} came back.";
-        return raced > 0 ? $" {Say.Num(raced)} raced, and {(back > 0 ? Say.Num(back) : "none")} came back." : back > 0 ? $" None raced, and {Say.Num(back)} came back." : " None raced or came back.";
+        return raced > 0 ? $" {Say.Cap(Say.Word(raced))} raced, and {(back > 0 ? Say.Mid(back) : "none")} came back." : back > 0 ? $" None raced, and {Say.Mid(back)} came back." : " None raced or came back.";
     }
     /// <summary>" Seven more only saw the website.", with a link to them.</summary>
     public static Markup OnlyLooked(View v, Way w) => v["far"] != null || w.OnlyLooked == 0 || v.List.Timeless ? Markup.Empty : Markup.Of($" <a class=\"lk m\" href=\"{v.Ask.With("far", Dims.FoundIt)}\">{Say.Cap(Say.Word(w.OnlyLooked))} more only saw the website.</a>");

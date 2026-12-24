@@ -293,12 +293,13 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
 
     /// <summary>Tries to get onto a TV, each counted once: a game that is loaded again while it is there is no try, and one whose controller never came up is one try that failed.</summary>
     async Task Tvs(Dictionary<Guid, Visit> visits, CancellationToken ct) => await Read($"""
-        SELECT e.visit_id, e.at, e.name = 'tv_on', e.props->>'why', coalesce(e.props->>'link', (SELECT o.props->>'link' FROM analytics_events o WHERE o.visit_id = e.visit_id AND o.name = 'tv_off' AND o.seq > e.seq ORDER BY o.seq LIMIT 1))
+        SELECT e.visit_id, e.at, e.name = 'tv_on', e.props->>'why', coalesce(e.props->>'link', o.props->>'link'), analytics_num(o.props->'seconds')::float8, o.props->>'why'
         FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated
+        LEFT JOIN LATERAL (SELECT x.props FROM analytics_events x WHERE x.visit_id = e.visit_id AND x.name = 'tv_off' AND x.seq > e.seq ORDER BY x.seq LIMIT 1) o ON true
         WHERE e.name = 'tv_fail' AND NOT {Broke("e")} OR e.name = 'tv_on' AND coalesce(e.props->>'again', 'false') <> 'true'
           AND NOT EXISTS (SELECT 1 FROM analytics_events f WHERE f.visit_id = e.visit_id AND f.name = 'tv_fail' AND f.props->'nth' = e.props->'nth' AND NOT {Broke("f")})
         ORDER BY e.visit_id, e.seq
-        """, r => { if (visits.TryGetValue(r.Id(), out var v)) v.TvTries.Add(new(r.Time(), r.Flag(), r.Text(), r.Text())); }, ct);
+        """, r => { if (visits.TryGetValue(r.Id(), out var v)) v.TvTries.Add(r.Time() is var at && r.Flag() ? new(at, true, r.Text(), r.Text(), r.Number(), r.Text()) : new(at, false, r.Text(), r.Text())); }, ct);
     static string Broke(string e) => $"(coalesce({e}.props->>'why', '') = 'controller' AND coalesce(analytics_num({e}.props->'ms'), 0) > {TvWords.ControllerMs})";
 
     /// <summary>What happened, without what only the code says of it. That stands on the problem's page.</summary>
@@ -306,8 +307,14 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
     {
         ProblemKind.Error => $"Something broke in the game: {p.Title}",
         ProblemKind.File when p.Title.EndsWith(" did not load", StringComparison.Ordinal) => p.Title[(p.Title.LastIndexOf('/') + 1)..],
-        _ => Codes.Replace(p.Kind == ProblemKind.Crash ? Ended.Replace(p.Title, "$1 crashed") : p.Kind == ProblemKind.Vanished ? p.Title.Replace(" was gone", " disappeared") : p.Title, "").Replace("because WebGL 2 was unavailable", "because the browser has no 3D graphics"),
+        _ => Codes.Replace(Plainer.Aggregate(p.Kind == ProblemKind.Crash ? Ended.Replace(p.Title, "$1 crashed") : p.Kind == ProblemKind.Vanished ? p.Title.Replace(" was gone", " disappeared") : p.Title, (t, x) => t.Replace(x.Code, x.Said)), ""),
     };
+    /// <summary>Titles that say it as the code does.</summary>
+    static readonly (string Code, string Said)[] Plainer =
+    [
+        ("because WebGL 2 was unavailable", "because the browser has no 3D graphics"), ("A shader would not build", "A part of the picture could not be drawn"), ("A race was built and", "A race loaded and"), ("a minute to build", "a minute to load"),
+        ("A part of the app ended: GPU crashed", "The app’s graphics process crashed"), ("A part of the app ended: GPU", "The app’s graphics process ended:"), ("a race was being built", "a race was loading"),
+    ];
     /// <summary>A crash is on record as an end: "The game ended during a race".</summary>
     static readonly System.Text.RegularExpressions.Regex Ended = new("^(The game|The front page|The phone controller) ended");
     static readonly System.Text.RegularExpressions.Regex Codes = new(@": (no app\.boot in \d+ s|session \d+|EXC_\w.*|SIG[A-Z]+.*|ERROR: \d+:\d+.*)$");

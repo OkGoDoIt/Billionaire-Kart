@@ -43,7 +43,7 @@ public static class RacingActs
 
     public static Markup VoidButton(Screen d, Meet m)
     {
-        if (m.Rated is not { } r) return Markup.Empty; var with = new Dictionary<string, string> { ["id"] = r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }; if (r.Voided) return Acts.Button(d, "count-race", "Count this race", with);
+        if (m.Rated is not { } r) return Markup.Empty; var with = new Dictionary<string, string> { ["id"] = r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }; if (r.Voided) return Acts.Button(d, "count-race", "Count this race again", with);
         var latest = Latest(d.Book); var rated = OnlinePage.Parts(d.Book, m).Where(p => p.Result is { PlayerId: not null, Voided: false, MuBefore: not null }).ToLookup(p => p.Result!.PlayerId!.Value is var id && d.Book.Resets.TryGetValue(id, out var at) && at >= r.Ended ? "reset" : latest.GetValueOrDefault(id) == r.Id ? "back" : "later");
         string Told(string which, Func<bool, string> rest) => rated[which].ToList() is { Count: > 0 } who ? $"{Say.Cap(Say.List(who.Select(p => p.Inside)))} {rest(who.Count > 1 || who[0].P is { You: true })}" : "";
         var text = string.Join(' ', new[] { Told("back", many => $"{(many ? "go" : "goes")} back to the valuation from before it."), Told("later", many => $"{(many ? "have" : "has")} been in a rated race since, and {(many ? "keep" : "keeps")} the valuation of today."), Told("reset", many => $"had the valuation reset since, and {(many ? "keep" : "keeps")} it.") }.Where(t => t.Length > 0));

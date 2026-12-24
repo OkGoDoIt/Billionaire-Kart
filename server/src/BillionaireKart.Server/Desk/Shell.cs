@@ -22,7 +22,7 @@ public static class Shell
     // ---- the left side ----
     public static Markup Side(Screen d)
     {
-        var ask = d.Ask; var here = d.Book.People.Where(p => p.Here && (ask.You || !p.You)).OrderByDescending(p => p.Last).ToList(); int todo = d.CountOf(ask.Go(Place.Todo));
+        var ask = d.Ask; var here = d.Book.People.Where(p => p.Here && (ask.You || !p.You)).OrderByDescending(p => p.Last).ToList(); int todo = d.Book.AlikeKnown ? d.CountOf(ask.Go(Place.Todo)) : 0;
         Markup Item(Place p, string cls = "") => Markup.Of($"<a class=\"place {cls}\" href=\"{Along(d, p)}\" data-k=\"pl-{p}\"{(ask.Place == p ? Markup.Raw(" aria-current=\"page\"") : null)}>{Draw.Icon(Draw.IconOf(p))}<span>{NameOf(p)}</span>{(p == Place.Todo && todo > 0 ? Markup.Of($"<span class=\"soft n\">{Say.Num(todo)}</span>") : null)}</a>");
         Markup Ready(Place p) => ask.Place != p || Lists.In(p).Count < 2 || Lists.In(p).All(l => l.Middle != null) ? Markup.Empty : Markup.Of($"<div class=\"readies\">{Lists.In(p).Where(l => l.Middle == null).Select(l => Markup.Of($"<a class=\"ready\" href=\"{Along(d, p, l.Key)}\" data-k=\"li-{l.Key}\"{(d.List == l && ask.Beside == null ? Markup.Raw(" aria-current=\"true\"") : null)}>{TitleOf(l, d)}<span class=\"n\">{Say.Num(d.CountOf(Along(d, p, l.Key)))}</span></a>"))}</div>");
         return Markup.Of($"""
@@ -101,7 +101,7 @@ public static class Shell
         if (g.Items.Count == 0)
         {
             bool narrowed = d.Ask.Q.Length > 0 || d.Ask.F.Count > 0 || d.Ask.In != null && !l.Timeless && l.Fixed == null;
-            return Markup.Of($"{say}{above}<div id=\"list\"><div class=\"none-here\">{(l.Calm && !narrowed ? Draw.Icon("check", "tick") : null)}<h2>{(narrowed ? l.NoneAtAll : l.Empty)}</h2>{(narrowed ? Markup.Of($"<p><a class=\"lk\" href=\"{d.Ask with { Q = "", F = [], In = null, Id = null }}\">Show the whole list</a></p>") : null)}</div></div>");
+            return Markup.Of($"{say}{above}<div id=\"list\"><div class=\"none-here\">{(l.Calm && !narrowed ? Draw.Icon("check", "tick") : null)}{(g.Say.IsEmpty ? Markup.Of($"<h2>{(narrowed ? l.None?.Invoke(d.View) ?? Markup.Of($"{l.NoneAtAll}") : Markup.Of($"{l.Empty}"))}</h2>") : null)}{(narrowed ? Markup.Of($"<p><a class=\"lk\" href=\"{d.Ask with { Q = "", F = [], In = null, Id = null }}\">Show the whole list</a></p>") : null)}</div></div>");
         }
         return Markup.Of($"{say}{above}<div id=\"list\">{Rows(d, 0, Math.Max(First, rows))}</div>");
     }

@@ -14,7 +14,7 @@ public static class RacingPlace
     /// <summary>What the list is narrowed to is not said again in every row: on one track the rows are people, and of one person they are tracks.</summary>
     static Item Item(RaceRun r, View v)
     {
-        bool going = r.End == "going", track = One(v, "track"), who = One(v, "who"); var name = Draw.Name(r.P); var end = $"{Draw.Ended(r)}{(r.Online ? ", online" : "")}"; var alone = going ? $"On lap {r.Lap}{(r.Online ? ", online" : "")}" : Say.Cap(end);
+        bool going = r.End == "going", track = One(v, "track"), who = One(v, "who"); var name = Draw.Name(r.P); var end = $"{Draw.Ended(r)}{(r.Online ? ", online" : "")}"; var alone = (going ? $"On lap {r.Lap}" : Draw.EndedAlone(r)) + (r.Online ? ", online" : "");
         return new("r" + r.Id, Head(going, r.Day), () => track && !who ? Markup.Of($"{Draw.Face(r.P, 32)}<span><span class=\"nm\">{name}</span><br><span class=\"sb\">{Sign(r)}{alone}</span></span>{When(going, r.At)}")
             : Markup.Of($"{Draw.TrackPicture(r.Track)}<span><span class=\"nm\">{Say.Cap(Draw.Track(r.Track))}</span><br><span class=\"sb\">{Sign(r)}{(who ? alone : $"{name} {end}")}</span></span>{When(going, r.At)}"), track && !who ? "" : "wide-face");
     }
@@ -22,7 +22,7 @@ public static class RacingPlace
     static Item Item(Meet m, View v)
     {
         bool going = m.Runs.Any(r => r.End == "going");
-        return new(m.Key, m.Runs.Count == 0 ? "Known only from the result" : Head(going, m.Day), () => Markup.Of($"{Draw.TrackPicture(m.Track)}<span><span class=\"nm\">{OnlinePage.Names(v.Book, m)}</span><br><span class=\"sb\">{(going ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : null)}{Say.Cap(Draw.Track(m.Track))}{(v.List.Key == "rated" ? "" : $" · {(m.Public ? "public room" : "friends’ room")}{(m.Rated != null ? " · rated" : "")}")}{(m.Rated is { Voided: true } ? " · voided" : "")}</span></span>{(m.Runs.Count == 0 ? Markup.Of($"<span class=\"tm\">{Say.DayName(m.At)}</span>") : When(going, m.At))}"), "wide-face");
+        return new(m.Key, m.Runs.Count == 0 ? "Known only from the result" : Head(going, m.Day), () => Markup.Of($"{Draw.TrackPicture(m.Track)}<span><span class=\"nm\">{OnlinePage.Names(v.Book, m)}</span><br><span class=\"sb\">{(going ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : null)}{Say.Cap(Draw.Track(m.Track))}{(v.List.Key == "rated" ? "" : $" · {(m.Public ? "public room" : "friends’ room")}{(m.Rated != null ? " · rated" : "")}")}{(m.Rated is { Voided: true } ? v.List.Key == "rated" ? " · voided" : ", voided" : "")}</span></span>{(m.Runs.Count == 0 ? Markup.Of($"<span class=\"tm\">{Say.DayName(m.At)}</span>") : When(going, m.At))}"), "wide-face");
     }
 
     // ---- what is in the lists ----
@@ -34,7 +34,7 @@ public static class RacingPlace
     {
         var said = new Dictionary<RaceRun, bool>(); bool Is(RaceRun r) => said.TryGetValue(r, out bool yes) ? yes : said[r] = says(v, r); return f => f is RaceRun r ? Is(r) : (f as Visit ?? f.V)?.Races.Exists(Is) == true;
     };
-    static bool Named(View v, RaceRun r) => v.Says([Draw.Name(r.P), .. Also(r.P), Draw.Track(r.Track), r.Racer is { } x ? Names.Racer(x) : null, r.V?.Model, r.V?.App, r.Skill is { } s ? Dims.Skill(s) : null, Draw.Ended(r), r.Online ? "online" : null, r.OnTv ? "TV" : null]);
+    static bool Named(View v, RaceRun r) => v.Says([Draw.Name(r.P), .. Also(r.P), Draw.Track(r.Track), r.Racer is { } x ? Names.Racer(x) : null, r.V?.Model, r.V?.App, r.Skill is { } s ? Dims.Skill(s) : null, Draw.EndedAlone(r), r.Online ? "online" : null, r.OnTv ? "TV" : null]);
     static bool Named(View v, Meet m) => v.Q.Length == 0 || v.Says([.. OnlinePage.Parts(v.Book, m).SelectMany(p => Also(p.P).Prepend(p.Name)), Draw.Track(m.Track), m.Room]);
 
     /// <summary>", by 26 people". One is named, and nobody is where the list is one person's.</summary>
@@ -59,8 +59,8 @@ public static class RacingPlace
         int n = races.Count; bool said = v["end"] != null || v["spot"] != null; var lead = Markup.Of($"<b>{Say.Races(n)}{(said ? "" : " ended early")}{v.Phrase()}{v.When}</b>{Starts(all.Count, n)}."); if (v["end"] != null) return lead;
         // a race that one gave up and that was closed by another stands in the first that fits
         int quit = races.Count(g => g.Exists(r => r.End == "quit")), crashed = races.Count(g => !g.Exists(r => r.End == "quit") && g.Exists(r => r.End == "crashed")), closed = n - quit - crashed;
-        var ways = new[] { (N: quit, Text: "they gave up"), (N: crashed, Text: "the game crashed"), (N: closed, Text: "the game was closed or lost") }.Where(x => x.N > 0).ToList();
-        return lead + Markup.Of($" {(ways is [var (_, only)] ? $"{Say.Cap(only)}{(n == 1 ? "" : " in every one")}." : Say.Cap(Say.List(ways.Select(x => $"in {Say.Word(x.N)} {x.Text}"))) + ".")}");
+        var ways = new[] { (N: quit, Text: "they gave up"), (N: crashed, Text: "the game crashed"), (N: closed, Text: "the game was closed") }.Where(x => x.N > 0).ToList();
+        return lead + Markup.Of($" {(ways is [var (_, only)] ? $"{Say.Cap(only)}{(n == 1 ? "" : " every time")}." : Say.Cap(Say.List(ways.Select(x => $"in {Say.Mid(x.N)} {x.Text}"))) + ".")}");
     }
 
     static Gathered Meets(View v, bool rated)
@@ -70,23 +70,28 @@ public static class RacingPlace
         var more = v.F.Any(f => f.Key != "track") || !rated ? [] : v.Book.Unseen.Where(m => v.Span.Has(m.Day) && (v["track"] is not { } t || Dims.Want(t) is var (not, any) && any.Contains(m.Track) != not) && (v.You || OnlinePage.Parts(v.Book, m).Any(p => p.P is not { You: true })) && Named(v, m)).ToList();
         int n = all.Count, sizes = all.Count > 0 ? all.Max(m => OnlinePage.Size(v.Book, m)) : 0, alone = all.Count(m => OnlinePage.Size(v.Book, m) < 2), voided = all.Count(m => m.Rated is { Voided: true });
         var say = n == 0 ? more.Count > 0 ? Markup.Of($"<b>Nobody on record drove a rated race{v.Phrase()}{v.When}.</b>") : Markup.Empty
-            : Markup.Of($"<b>{Say.Many(n, rated ? "rated race" : "online race")}{v.Phrase()}{v.When}</b>{By(v, folk)}.{(rated ? voided > 0 ? $" {(voided == n ? n == 1 ? "It is" : "All are" : Say.Cap(Say.Word(voided)) + (voided == 1 ? " is" : " are"))} voided." : "" : sizes > 1 ? $" {(n == 1 ? $"{Say.Cap(Say.Word(sizes))} raced together" : $"Up to {Say.Word(sizes)} raced together{(alone > 0 ? $", and {Say.Word(alone)} had only one person" : "")}")}." : n == 1 ? "" : " Nobody met anyone.")}");
+            : Markup.Of($"<b>{Say.Many(n, rated ? "rated race" : "online race")}{v.Phrase()}{v.When}</b>{By(v, folk)}{Starts(runs.Count, n)}.{(rated ? voided > 0 ? $" {(voided == n ? n == 1 ? "It is" : "All are" : Say.Cap(Say.Word(voided)) + (voided == 1 ? " is" : " are"))} voided." : "" : sizes > 1 ? $" {(n == 1 ? $"{Say.Cap(Say.Word(sizes))} raced together" : $"Up to {Say.Mid(sizes)} raced together{(alone > 0 ? $", and {Say.Mid(alone)} had only one person" : "")}")}." : n == 1 ? "" : " Nobody met anyone.")}");
         if (more.Count > 0) say += Markup.Of($" {Say.Cap(Say.Word(more.Count))} {(n > 0 ? "more " : "")}{(more.Count == 1 ? "is" : "are")} known only from the result.");
         return new(say, [.. all.Concat(more).Select(m => Item(m, v))], n);
     }
 
     // ---- by track ----
-    sealed record Ends(int Finished, int Again, int Early, int Going) { public int All => Finished + Again + Early + Going; }
-    static Ends EndsOf(IEnumerable<RaceRun> runs) { int f = 0, a = 0, e = 0, g = 0; foreach (var r in runs) if (r.Finished) f++; else if (r.End == "restarted") a++; else if (r.End == "going") g++; else e++; return new(f, a, e, g); }
+    /// <summary>How many of some starts ended in each way.</summary>
+    sealed record Ends(Dictionary<string, int> By)
+    {
+        public int this[string end] => By.GetValueOrDefault(end);
+        public int All { get; } = By.Values.Sum(); public int Early => this["quit"] + this["crashed"] + this["closed"];
+    }
+    static readonly string[] Ways = ["finished", "restarted", "quit", "crashed", "closed", "going"];
     /// <summary>Each race as a mark, and as one bar once there are too many of them.</summary>
-    static Markup Bits(Ends e) => e.All <= 44 ? Markup.Of($"<span class=\"bits\" aria-hidden=\"true\">{Enumerable.Repeat(Draw.Mark(), e.Finished)}{Enumerable.Repeat(Draw.Ending("restarted"), e.Again)}{Enumerable.Repeat(Draw.Ending("lost"), e.Early)}{Enumerable.Repeat(Draw.Mark("o"), e.Going)}</span>")
-        : Markup.Of($"<span class=\"bits whole\" aria-hidden=\"true\">{Piece(e.Finished, "var(--accent)")}{Piece(e.Again, "var(--again)")}{Piece(e.Early, "var(--bad)", "hatch")}</span>");
+    static Markup Bits(Ends e) => e.All <= 44 ? Markup.Of($"<span class=\"bits\" aria-hidden=\"true\">{Ways.SelectMany(w => Enumerable.Repeat(w == "going" ? Draw.Mark("o") : Draw.Ending(w), e[w]))}</span>")
+        : Markup.Of($"<span class=\"bits whole\" aria-hidden=\"true\">{Piece(e["finished"], "var(--accent)")}{Piece(e["restarted"], "var(--again)")}{Piece(e.Early, "var(--bad)", "hatch")}</span>");
     static Markup Piece(int n, string color, string cls = "") => n == 0 ? Markup.Empty : Markup.Of($"<i class=\"{cls}\" style=\"flex:{n};--c:{color}\"></i>");
     static Item Track(string id, IReadOnlyList<RaceRun> runs) => new(id, runs.Count > 0 ? null : "Not raced yet", () =>
     {
         if (runs.Count == 0) return Markup.Of($"{Draw.TrackPicture(id)}<span><span class=\"nm\">{Names.Track(id)}</span></span>");
-        var e = EndsOf(runs); int races = RaceRun.Races(runs); var part = Say.Share(e.Early, e.All - e.Going);
-        return Markup.Of($"{Draw.TrackPicture(id)}<span><span class=\"nm\">{Names.Track(id)}</span><br><span class=\"sb\">{Say.Races(races)} by {Say.People(Folk(runs).Count)}</span>{Bits(e)}</span><span class=\"tm\">{(e.Early > 0 ? Markup.Of($"<b>{Say.Num(e.Early)}</b> ended early{(part.Length > 0 ? Markup.Of($"<br>{part}") : null)}") : Markup.Of($"{(e.Finished == e.All ? "all finished" : "none ended early")}"))}</span>");
+        var e = new Ends(runs.CountBy(r => r.End).ToDictionary()); int races = RaceRun.Races(runs); var part = Say.Share(e.Early, e.All - e["going"]);
+        return Markup.Of($"{Draw.TrackPicture(id)}<span><span class=\"nm\">{Names.Track(id)}</span><br><span class=\"sb\">{Say.Races(races)} by {Say.People(Folk(runs).Count)}</span>{Bits(e)}</span><span class=\"tm\">{(e.Early > 0 ? Markup.Of($"<b>{Say.Num(e.Early)}</b> ended early{(part.Length > 0 ? Markup.Of($"<br>{part}") : null)}") : Markup.Of($"{(e["finished"] == e.All ? "all finished" : "none ended early")}"))}</span>");
     }, "wide-face");
     static Gathered Tracks(View v)
     {
@@ -112,6 +117,8 @@ public static class RacingPlace
         return id.StartsWith("racer:", StringComparison.Ordinal) ? TrackPage.Racer(v, id[6..]) : TrackPage.Of(v, id);
     }
 
+    // each race in it is rated, and its figures are of the starts, which the sentence counts
+    static readonly BoardKind Rated = BoardKind.Online with { Key = "rated", Called = new() { ["meets"] = "Rated races" } };
     static readonly BoardKind Left = BoardKind.Races with
     {
         Key = "left", Figures = ["races", "racers", "again", "fps", "slow"], Split = "end",
@@ -121,10 +128,10 @@ public static class RacingPlace
 
     public static readonly IReadOnlyList<DeskList> Lists =
     [
-        new(Place.Racing, "all", "All races", Kind.Races) { Hint = "Person, track, or device", Empty = "No races.", Typed = Typed(Named), Sheet = Open, RowOf = RowOf, Gather = v => Races(v, (races, all) => Markup.Of($"<b>{Say.Races(races.Count)}{v.Phrase()}{(v["end"] == "going" ? "" : v.When)}</b>{By(v, Folk(all))}{Starts(all.Count, races.Count)}.")) },
-        new(Place.Racing, "left", "Ended early", Kind.Races) { Hint = "Person, track, or device", Empty = "No race ended early.", Sheet = Open, RowOf = RowOf, Typed = Typed(Named), Only = _ => Race(r => r.Early), Same = (v, _) => v.With("end", Dims.EndedEarly), Gather = v => Races(v, (races, all) => Early(v, races, all)), Board = v => Board.Of(v, Left) },
-        new(Place.Racing, "online", "Online", Kind.Online) { Hint = "Person or track", Empty = "No online races.", Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet != null), Same = (v, _) => v.With("online", "online"), Gather = v => Meets(v, false), Above = RoomsNow.Draw },
-        new(Place.Racing, "rated", "Rated", Kind.Online) { Hint = "Person or track", Empty = "No rated races.", Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet?.Rated != null), Gather = v => Meets(v, true) },
-        new(Place.Racing, "tracks", "By track", Kind.Races) { Hint = "Track", Empty = "No races.", Groups = true, Typed = Typed((v, r) => r.Track != null && v.Says(Dims.All["track"].Label(v.Book, r.Track))), Sheet = Open, RowOf = RowOf, Gather = Tracks },
+        new(Place.Racing, "all", "All races", Kind.Races) { Hint = "Person, track, or device", Empty = "No races.", None = DeskList.No("No races"), Typed = Typed(Named), Sheet = Open, RowOf = RowOf, Gather = v => Races(v, (races, all) => Markup.Of($"<b>{Say.Races(races.Count)}{v.Phrase()}{(v["end"] == "going" ? "" : v.When)}</b>{By(v, Folk(all))}{Starts(all.Count, races.Count)}.")) },
+        new(Place.Racing, "left", "Ended early", Kind.Races) { Hint = "Person, track, or device", Empty = "No race ended early.", None = v => DeskList.No("No race", v["end"] != null || v["spot"] != null ? "" : " ended early")(v), Sheet = Open, RowOf = RowOf, Typed = Typed(Named), Only = _ => Race(r => r.Early), Same = (v, _) => v.With("end", Dims.EndedEarly), Gather = v => Races(v, (races, all) => Early(v, races, all)), Board = v => Board.Of(v, Left) },
+        new(Place.Racing, "online", "Online", Kind.Online) { Hint = "Person or track", Empty = "No online races.", None = DeskList.No("No online races"), Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet != null), Same = (v, _) => v.With("online", "online"), Gather = v => Meets(v, false), Above = RoomsNow.Draw },
+        new(Place.Racing, "rated", "Rated", Kind.Online) { Hint = "Person or track", Empty = "No rated races.", None = DeskList.No("No rated races"), Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet?.Rated != null), Gather = v => Meets(v, true), Board = v => Board.Of(v, Rated, before: Standings.Of(v)) },
+        new(Place.Racing, "tracks", "By track", Kind.Races) { Hint = "Track", Empty = "No races.", None = DeskList.No("No races"), Groups = true, Says = ["track"], Typed = Typed((v, r) => r.Track != null && v.Says(Dims.All["track"].Label(v.Book, r.Track))), Sheet = Open, RowOf = RowOf, Gather = Tracks },
     ];
 }

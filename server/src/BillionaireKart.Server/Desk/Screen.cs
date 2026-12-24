@@ -60,12 +60,18 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     public string Empty { get; init; } = "Nothing here.";
     /// <summary>Said in its place while the list is narrowed, where that would not be true then.</summary>
     public string? NoneLike { get; init; }
+    /// <summary>The same with what it is narrowed to, where a list can say that: "No online races on Dec 1."</summary>
+    public Func<View, Markup>? None { get; init; }
+    /// <summary>"No problems" with the filters, the words that are typed, and the period.</summary>
+    public static Func<View, Markup> No(string what, string did = "") => v => Markup.Of($"{what}{v.Phrase()}{(v.List.Groups && v.Q.Length > 0 ? $" matching “{v.Q}”" : "")}{did}{(v.Span.IsAll ? "" : v.When)}.");
     /// <summary>That it is empty is good news, and gets a tick.</summary>
     public bool Calm { get; init; }
     /// <summary>Stands above the things and below the sentence: a picture, or a button to make something new.</summary>
     public Func<View, Markup>? Above { get; init; }
     /// <summary>On a phone more of it comes when this is pressed, and not by itself, so that what stands below the list can be reached.</summary>
     public string? More { get; init; }
+    /// <summary>What its rows say already, so that no card beside it says it again.</summary>
+    public IReadOnlyList<string> Says { get; init; } = [];
     /// <summary>Its things are groups (tracks, links, websites), not single people or races.</summary>
     public bool Groups { get; init; }
     public BoardKind? Figures => Kind switch { Kind.People => BoardKind.People, Kind.Races => BoardKind.Races, Kind.Online => BoardKind.Online, Kind.Problems => BoardKind.Problems, Kind.Devices => BoardKind.Devices, _ => null };

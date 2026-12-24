@@ -9,9 +9,8 @@ namespace BillionaireKart.Server.Desk;
 public sealed record Twin(Person A, Person B, Likeness Like)
 {
     public Person Other(Person p) => p == A ? B : A;
-    static readonly string[] Begins = ["The ", "Both ", "Nobody ", "Only ", "Left ", "Never ", "Last "];
-    /// <summary>"Both look like the same iPhone, on iOS 26.2, and the same internet provider in Seattle".</summary>
-    public string Why => Say.List(Like.Reasons.Select((r, i) => i > 0 && Begins.Any(b => r.StartsWith(b, StringComparison.Ordinal)) ? char.ToLowerInvariant(r[0]) + r[1..] : r));
+    /// <summary>"One left Safari, and the other opened Chrome 4 minutes later. Both look like the same iPhone, on iOS 26.2".</summary>
+    public string Why => string.Join(". ", Like.Reasons);
 }
 
 /// <summary>Who may be one person, the likeliest first. Everybody is compared with everybody who has the same screen, which takes a while with thousands of people. So it is
@@ -20,7 +19,7 @@ public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
 {
     internal TimeSpan AMoment { get; init; } = TimeSpan.FromMilliseconds(400);
     readonly Lock _gate = new();
-    IReadOnlyList<Likeness> _found = []; DateTimeOffset _next; Task? _looking; int _asked;
+    IReadOnlyList<Likeness> _found = []; DateTimeOffset _next; Task? _looking; int _asked; bool _looked;
 
     /// <summary>Counts up when others are found than before, so that the book gets them (<see cref="DeskBooks"/>).</summary>
     public int Changes { get; private set; }
@@ -37,40 +36,43 @@ public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
         lock (_gate)
         {
             if (asked != _asked) return;   // the owner said something meanwhile, or nobody looks any more
-            if (found != null && !found.Select(Pair).SequenceEqual(_found.Select(Pair))) { _found = found; Changes++; }
+            if (found != null && !found.Select(Pair).SequenceEqual(_found.Select(Pair)) || !_looked) { _found = found ?? _found; _looked = true; Changes++; }
             _next = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(10) + 30 * watch.Elapsed;
         }
         static (Guid, Guid, int) Pair(Likeness l) => (l.A, l.B, l.Score);
     }
 
-    /// <summary>So few that it never becomes a chore: with some answered, the next ones follow. A mere "Possibly" is only said on the person's own page.</summary>
-    const int Most = 20, Likely = 6;
-    /// <summary>What To do asks: only what is likely, and one question about somebody at a time, as its answer can settle the others.</summary>
+    /// <summary>So few that it never becomes a chore: with some answered, the next ones follow.</summary>
+    const int Most = 10;
+    /// <summary>Whoever was not here for this many days is not asked about any more.</summary>
+    const int Gone = 30;
+    /// <summary>What To do asks: only what is all but certain, and one question about somebody at a time, as its answer can settle the others. Anything weaker is said on the person's own page.</summary>
     static (IReadOnlyList<Twin> Now, int Later) ToAsk(IReadOnlyList<Twin> all)
     {
-        var asked = new HashSet<Person>();
-        List<Twin> one = [.. all.Where(t => t.Like.Score >= Likely && !asked.Contains(t.A) && !asked.Contains(t.B) && asked.Add(t.A) && asked.Add(t.B))];
+        var asked = new HashSet<Person>(); var since = DeskClock.Now.AddDays(-Gone);
+        List<Twin> one = [.. all.Where(t => t.Like.Strong && (t.A.Last > since || t.B.Last > since) && !asked.Contains(t.A) && !asked.Contains(t.B) && asked.Add(t.A) && asked.Add(t.B))];
         return ([.. one.Take(Most)], Math.Max(0, one.Count - Most));
     }
 
     /// <summary>The owner said who is whom.</summary>
     public void Forget() { lock (_gate) { _asked++; _next = default; } }
     /// <summary>Nobody looks at the admin any more.</summary>
-    public void Drop() { lock (_gate) { _asked++; _next = default; _found = []; } }
+    public void Drop() { lock (_gate) { _asked++; _next = default; _found = []; _looked = false; } }
 
     /// <summary>All pairs that are still two people, and that the owner has not told apart.</summary>
     public async Task<IReadOnlyList<Twin>> AllAsync(DeskBook book, KartDb db) => await In(book, db, (await FoundAsync(book.Network)).Found);
 
     /// <summary>Puts into a book what To do asks: into a new one, and into the one that is there when others were found since.</summary>
-    public async Task AskAsync(DeskBook book, KartDb db)
+    /// <param name="wait">For how long at most, where that is not a moment: To do waits until it knows what to ask.</param>
+    public async Task AskAsync(DeskBook book, KartDb db, TimeSpan? wait = null)
     {
-        var (found, changes) = await FoundAsync(book.Network); var (ask, later) = ToAsk(await In(book, db, found));
-        if (later != book.AlikeLater || !ask.Select(Said).SequenceEqual(book.Alike.Select(Said))) book.Suggest(ask, later);
+        var (found, changes, known) = await FoundAsync(book.Network, wait); var (ask, later) = ToAsk(await In(book, db, found));
+        if (later != book.AlikeLater || !ask.Select(Said).SequenceEqual(book.Alike.Select(Said)) || known != book.AlikeKnown) book.Suggest(ask, later, known);
         book.AlikeAsOf = changes;
         static (Person, Person, string) Said(Twin t) => (t.A, t.B, t.Why);
     }
 
-    async Task<(IReadOnlyList<Likeness> Found, int Changes)> FoundAsync(Network net)
+    async Task<(IReadOnlyList<Likeness> Found, int Changes, bool Known)> FoundAsync(Network net, TimeSpan? wait = null)
     {
         Task? looking;
         lock (_gate)
@@ -78,8 +80,8 @@ public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
             if (_looking is not { IsCompleted: false } && DateTimeOffset.UtcNow >= _next) { int asked = _asked; _looking = Task.Run(() => Look(net, asked)); }
             looking = _looking;
         }
-        if (looking is { IsCompleted: false }) await Task.WhenAny(looking, Task.Delay(AMoment));
-        lock (_gate) return (_found, Changes);
+        if (looking is { IsCompleted: false }) await Task.WhenAny(looking, Task.Delay(wait ?? AMoment));
+        lock (_gate) return (_found, Changes, _looked);
     }
 
     static async Task<IReadOnlyList<Twin>> In(DeskBook book, KartDb db, IReadOnlyList<Likeness> found)

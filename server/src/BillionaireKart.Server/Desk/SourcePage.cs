@@ -55,7 +55,7 @@ public static class StartPage
     {
         var all = v.Book.Keep("began", () => v.Book.People.Select(p => p.Visits[0].Began).OfType<string>().ToHashSet()); if (!all.Contains(id)) return null;
         var g = GrowthPlace.ByPage.One(v, id); var name = Dims.Page(id);
-        return new(name, GrowthParts.Head("First page", name) + GrowthParts.Lead(v, g, "began here and played") + GrowthParts.Body(GrowthParts.HowFar(v, g), GrowthParts.EachDay(v, g), GrowthParts.Told(v, g, "Came from", "came", 1), GrowthParts.Who(v, g), GrowthParts.Told(v, g, "Played on", "model"), GrowthParts.Told(v, g, "Where they are", "where"), PathOf(id) is { } path ? GrowthParts.Address(BookLoader.Site + path) : Markup.Empty));
+        return new(name, GrowthParts.Head("First page", name) + GrowthParts.Lead(v, g, "began here and played", "who began here has played") + GrowthParts.Body(GrowthParts.HowFar(v, g), GrowthParts.EachDay(v, g), GrowthParts.Told(v, g, "Came from", "came", 1), GrowthParts.Who(v, g), GrowthParts.Told(v, g, "Played on", "model"), GrowthParts.Told(v, g, "Where they are", "where"), PathOf(id) is { } path ? GrowthParts.Address(BookLoader.Site + path) : Markup.Empty));
     }
     static string? PathOf(string id) => id.Split(':') switch { ["front"] => "/", ["directory"] => "/tracks/", ["guide", var t] => $"/tracks/{t}/", ["bench"] => "/tracks/kartbench/", ["quiz"] => "/quiz/", ["support"] => "/support/", ["tvguide", ..] => "/download/tv/", ["download", var s] => $"/download/{s}/", _ => null };
 }

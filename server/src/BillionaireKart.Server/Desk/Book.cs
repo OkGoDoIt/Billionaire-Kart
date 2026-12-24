@@ -257,6 +257,16 @@ public sealed record SharedPicture(string Id, Person? By, DateTimeOffset At, str
 /// <summary>A link of the owner's: what they made in the admin, or a tag that visits came with.</summary>
 public sealed record PostedLink(string Tag, string Name, string Url, DateTimeOffset At, bool Made, long? Id);
 
+/// <summary>A machine, a test, or somebody the owner left out: in no figure, and no <see cref="Person"/>. All that is kept of one here is what the list of them says.</summary>
+/// <param name="Why">A reason of Analytics/Testing.cs; "" from before reasons were kept.</param>
+/// <param name="Name">What they are called, where there is a name for them.</param>
+public sealed record LeftOut(Guid Id, Guid Visitor, string Why, int Visits, int Devices, DateTimeOffset First, DateTimeOffset Last, string Model, string Kind, string App, string? City, string? Country, string? Name, bool Star, string? Bot = null)
+{
+    public string Key => Id.ToString();
+    /// <summary>"Mac, Chrome", or what a crawler calls itself.</summary>
+    public string What => Bot ?? $"{Model}, {App}";
+}
+
 /// <summary>Everything on record at one moment, in memory. Every figure, list, and picture of the admin is counted from one of these, so they always agree.</summary>
 public sealed class DeskBook
 {
@@ -278,6 +288,8 @@ public sealed class DeskBook
     public Release? Live => Releases.Count > 0 ? Releases[0] : null;
     public List<SharedPicture> Shares { get; } = [];
     public List<PostedLink> Links { get; } = [];
+    /// <summary>What is in no figure (NotPlayers.cs), the latest first.</summary>
+    public List<LeftOut> LeftOut { get; } = [];
     public Person? You { get; internal set; }
     public Network Network { get; internal set; } = null!;
     public TestFlightSnapshot? Beta { get; internal set; }

@@ -27,7 +27,8 @@ async function go(url, { as = 'push', back = null, quiet = false, body = null, r
     if (end.pathname.endsWith('/signin')) return location.reload(); if (!r.ok || !r.headers.get('content-type')?.includes('html')) throw new Error(r.status);
     page = new DOMParser().parseFromString(await r.text(), 'text/html'); if (!page.getElementById('desk')) return location.assign(end);
   } catch (e) { if (e.name === 'AbortError') return; if (!quiet) say(navigator.onLine === false ? 'No connection.' : 'That did not work. Try again.'); return; } finally { clearTimeout(late); if (asked === mine) { asked = null; delete desk.dataset.busy; } }
-  if (asked) return; end.searchParams.delete('rows'); const address = end.pathname + end.search;
+  if (asked) return; if (quiet && busy()) { due = true; return; }   // something was opened or typed meanwhile, and is not taken away
+  end.searchParams.delete('rows'); const address = end.pathname + end.search;
   if (as === 'push' && address !== here()) history.pushState(next(), '', address); else if (as) history.replaceState(history.state ?? next(), '', address);
   put(page, { back, held, quiet });
 }
@@ -37,7 +38,10 @@ function put(page, { back, held, quiet }) {
   for (const el of PARTS) {
     const now = page.getElementById(el.id), top = el.scrollTop; if (el.innerHTML !== now.innerHTML) {
       if (el === mid && document.activeElement?.id === 'q') { const q = now.querySelector('#q'); if (q) q.value = document.activeElement.value; }
-      el.replaceChildren(...now.childNodes); if (now.dataset.key != null && el.dataset.key === now.dataset.key) el.scrollTop = top;
+      const same = now.dataset.key != null && el.dataset.key === now.dataset.key, folds = same ? [...el.querySelectorAll('details[data-k]')] : [], held = same ? [...el.querySelectorAll('[data-hold]')] : [];
+      el.replaceChildren(...now.childNodes);
+      // the same page again: what was unfolded stays so, and what was loaded for it since
+      if (same) { const twin = (k, v) => el.querySelector(`[${k}="${CSS.escape(v)}"]`); for (const f of folds) { const t = twin('data-k', f.dataset.k); if (t) t.open = f.open; } for (const h of held) twin('data-hold', h.dataset.hold)?.replaceWith(h); el.scrollTop = top; }
     }
     if (now.dataset.key != null) el.dataset.key = now.dataset.key;
   }
@@ -54,11 +58,11 @@ const say = text => { const d = document.createElement('div'), s = document.crea
 /* What only the browser can do to a part that was just put in. */
 const more = new IntersectionObserver(e => { for (const x of e) if (x.isIntersecting) load(x.target); }, { rootMargin: '900px' });
 async function load(el) {
-  more.unobserve(el); const key = mid.dataset.key, html = await part('rows', { rows: el.dataset.rows }); if (html == null || !el.isConnected || key !== mid.dataset.key) return;
-  const t = document.createElement('template'); t.innerHTML = html; const heads = [...mid.querySelectorAll('.gh')], first = t.content.querySelector('.gh'); if (first && heads.at(-1)?.textContent === first.textContent) first.remove(); el.replaceWith(t.content); dress();
+  more.unobserve(el); const box = el.closest('[data-key]'), key = box.dataset.key, html = await part(el.dataset.part ?? 'rows', { rows: el.dataset.rows }); if (html == null || !el.isConnected || key !== box.dataset.key) return;
+  const t = document.createElement('template'); t.innerHTML = html; const heads = [...box.querySelectorAll('.gh')], first = t.content.querySelector('.gh'); if (first && heads.at(-1)?.textContent === first.textContent) first.remove(); el.replaceWith(t.content); dress();
 }
 function dress() {
-  for (const el of mid.querySelectorAll('.more-rows')) if (!phone.matches || !el.firstElementChild) more.observe(el);
+  for (const el of desk.querySelectorAll('.more-rows')) if (!phone.matches || !el.firstElementChild) more.observe(el);
   for (const el of document.querySelectorAll('kbd:empty')) el.textContent = mac ? '⌘K' : 'Ctrl K';
   for (const el of document.querySelectorAll('[data-module]:not([data-up])')) { el.dataset.up = ''; import(el.dataset.module).then(m => m.default(el, { go, part, say })); }
 }
@@ -106,7 +110,7 @@ document.addEventListener('click', e => {
   if (b.dataset.tab) { const [k, v] = b.dataset.tab.split(':'), all = Object.fromEntries((document.cookie.match(/(?:^|; )bk_tabs=([^;]*)/)?.[1] ?? '').split('/').filter(Boolean).map(x => x.split(':'))); all[k] = v; document.cookie = `bk_tabs=${Object.entries(all).map(x => x.join(':')).join('/')}; path=/admin; max-age=31536000; samesite=strict`; return void go(here(), { as: null }); }
   if (b.dataset.copy != null) { navigator.clipboard?.writeText(b.dataset.copy).then(() => { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1800); }, () => say('Copy it by hand: ' + b.dataset.copy)); return; }
   if (b.dataset.more != null) return void load(b.parentElement);
-  if (b.dataset.want) return open({ what: b.dataset.want }); if (b.dataset.show) { const el = $(b.dataset.show); el.hidden = false; b.dataset.gone != null && (b.hidden = true); el.querySelector('input:not([type=hidden]), select')?.focus(); el.querySelector('input:not([type=hidden])')?.select?.(); return; } if (b.dataset.hide) { $(b.dataset.hide).hidden = true; document.querySelector(`[data-show="${b.dataset.hide}"]`)?.removeAttribute('hidden'); return; }
+  if (b.dataset.want) return open({ what: b.dataset.want }); if (b.dataset.show) { const el = $(b.dataset.show); if (b.closest('#pop')) shut(); el.hidden = false; el.dataset.open = ''; b.dataset.gone != null && (b.hidden = true); el.querySelector('input:not([type=hidden]), select')?.focus(); el.querySelector('input:not([type=hidden])')?.select?.(); return; } if (b.dataset.hide) { const el = $(b.dataset.hide); el.hidden = true; delete el.dataset.open; const opens = document.querySelector(`[data-show="${b.dataset.hide}"]`); opens?.removeAttribute('hidden'); (opens ?? sheet.querySelector('[data-menu]'))?.focus({ focusVisible: false }); return; }
   if (b.tagName !== 'A' || !plain(e) || b.target || b.hasAttribute('download') || b.origin !== location.origin || !/^\/admin(\/|\?|$)/.test(b.pathname + '?') || b.dataset.whole != null) return;
   e.preventDefault(); if (find.open) find.close();
   if (b.dataset.back != null && history.state?.in) return history.back();
@@ -151,7 +155,7 @@ history.scrollRestoration = 'manual';
 let sized = 0; new ResizeObserver(() => { clearTimeout(sized); sized = setTimeout(fit, 120); }).observe(desk);
 /* The pictures were drawn for another width: again, for this one. */
 function fit() { const [a, b] = measure(), [x, y] = desk.dataset.room.split(',').map(Number); if (Math.abs(a - x) > 6 || Math.abs(b - y) > 6) go(here(), { as: null, quiet: true, rows: had() }); }
-const busy = () => document.hidden || asked || find.open || ask.open || pop.matches(':popover-open') || document.activeElement?.matches('input:not(#q), textarea, select') || typing && document.activeElement?.id === 'q' && Date.now() - stay < 4000;
+const busy = () => document.hidden || asked || find.open || ask.open || pop.matches(':popover-open') || desk.querySelector('[data-open]') || document.activeElement?.matches('input:not(#q), textarea, select') || typing && document.activeElement?.id === 'q' && Date.now() - stay < 4000;
 let due = false; const fresh = () => { if (busy()) { due = true; return; } due = false; go(here(), { as: null, quiet: true, rows: had() }); };
 mid.addEventListener('input', () => { stay = Date.now(); }); setInterval(() => { if (due) fresh(); }, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { listen(); if (due) fresh(); } else { live?.close(); live = null; } });
 let live = null; function listen() { if (live) return; live = new EventSource('/admin/live'); live.onmessage = e => { if (e.data !== desk.dataset.revision) fresh(); }; }

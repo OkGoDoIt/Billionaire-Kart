@@ -53,6 +53,21 @@ public sealed class You(IConfiguration config, IServiceScopeFactory scopes, Desk
         await SamePerson.RefreshAsync(db); books.Forget();
     }
 
+    /// <summary>"Not mine", said of one of the owner's browsers or apps: it is somebody else's, and the rest stay the owner's.</summary>
+    public async Task LetGoAsync(KartDb db, Guid visitor)
+    {
+        await SamePerson.RefreshAsync(db);
+        var rest = (await SamePerson.PeopleOf(db, [visitor])).SelectMany(p => p).Where(v => v != visitor).ToArray(); if (rest.Length == 0) return;
+        var browsers = await db.AnalyticsVisits.Where(v => v.VisitorId == visitor && v.BrowserId != null).Select(v => v.BrowserId!.Value).Distinct().ToArrayAsync();
+        // what was the owner's by the same cookie stays theirs by name
+        var known = await db.PersonLinks.Where(l => l.B == Visitor && l.Same).Select(l => l.A).ToListAsync(); var now = DateTimeOffset.UtcNow;
+        var by = await db.AnalyticsVisits.Where(v => rest.Contains(v.VisitorId) && v.BrowserId != null && browsers.Contains(v.BrowserId.Value)).Select(v => v.VisitorId).Distinct().ToListAsync();
+        db.PersonLinks.AddRange(by.Except(known).Select(v => new PersonLink { A = v, B = Visitor, Same = true, At = now })); await db.SaveChangesAsync();
+        await db.PersonLinks.Where(l => l.B == Visitor && l.A == visitor || l.B == Browser && browsers.Contains(l.A)).ExecuteDeleteAsync();
+        foreach (var b in browsers) _known.TryRemove(b, out _);
+        await SamePerson.SeparateAsync(db, visitor); books.Forget();
+    }
+
     /// <summary>A link that only the owner knows, made from the admin's own secret: opened once in a browser, that browser is theirs from then on. For agents
     /// that test in a real browser, which nothing else tells from a player.</summary>
     public string Path => "/api/you/" + Key;

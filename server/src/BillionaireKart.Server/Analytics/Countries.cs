@@ -255,6 +255,8 @@ public static class Countries
         ["ZW"] = "Zimbabwe",
     };
 
+    /// <summary>All of them, by name.</summary>
+    public static IEnumerable<(string Code, string Name)> All => Known.Select(k => (k.Key, k.Value)).OrderBy(k => k.Value, StringComparer.Ordinal);
     public static string Name(string code) => Known.TryGetValue(code, out var name) ? name : code;
 
     /// <summary>A region ("Oregon|US") or a city ("Portland|Oregon|US") as the analytics key it, in words: "Oregon",

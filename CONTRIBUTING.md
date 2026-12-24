@@ -44,6 +44,15 @@ The game, the website, and the apps speak English and 18 other languages. A new 
 
 [The localization guide](docs/i18n/README.md#editing-copy) has the details and the tools. Admin and analytics stay in English, and the privacy policy is Roger's alone.
 
+## Into the stores
+
+A build in a store cannot follow the website, so what you change reaches those players in one of two ways.
+
+- **A small repair that should not wait for the next version** has a line `Live: <what was broken>` in its commit, or in the pull request's merge message. When it touches a file behind a race, commit the answer of `race-same` in the same commit. [Live updates](docs/native/live-updates.md) has the limits. Write that line at the start of a line only when you mean it.
+- **New texts go along with the next version.** Their pull request adds an entry to `apps/apple/AppStore/next.json`: what players read, and what App Review has to know, or `"review": false` when nothing of it shows in the App Store app. Without the entry, no App Store version is sent. [The store job](ops/stores/README.md) sends them.
+
+A line `Store: now` in a commit message sends a repair to the stores without the usual waits. Use it for a game that does not start, lost progress, broken online play, or a wrong name. Look for both lines before you merge somebody else's pull request.
+
 ## Before you open a pull request
 
 ```bash
@@ -54,13 +63,19 @@ node tools/bot.mjs --mobile     # the same at phone size with touch
 
 All three must pass, and the screenshots must have been looked at by whoever made the change.
 
-**GitHub runs only a few minutes of checks** (`checks.yml`), on every pull request and before every deploy: `npm run test:race`, the online server's tests, and one start of the exact folder that goes live, which `tools/build-site.mjs` assembles. A file the game needs but that tool leaves out fails there. Then it publishes to GitHub Pages and to billionaire-kart.okgodoit.com (see `ops/site-deploy/README.md`). Keep it that short: **everything slower runs on your own machine.** `npm test` is the full set; before a change to racing, menus, online play, or the apps goes live, run at least the part it touches (`node tools/platform-check.mjs --only <part>`, `home-check`, `sw-check`, `net-check`, `version-check`). `more-checks.yml` and `apps.yml` start only by hand, for example for the Windows and Linux apps. The [Windows direct workflow](docs/native/windows.md#production-builds) tests and publishes unsigned x64, ARM64, and Universal downloads for deployed main builds. Signing and installer update feeds remain separate. In a hurry, `ops/deploy.sh <commit>` deploys from a Mac in about a minute.
+**GitHub runs only a few minutes of checks** (`checks.yml`), on every pull request and before every deploy: `npm run test:race`, the online server's tests, and one start of the exact folder that goes live, which `tools/build-site.mjs` assembles. A file the game needs but that tool leaves out fails there. Then it publishes to GitHub Pages and to billionaire-kart.okgodoit.com (see `ops/site-deploy/README.md`). Keep it that short: **everything slower runs on your own machine.** `npm test` is the full set; before a change to racing, menus, online play, or the apps goes live, run at least the part it touches (`node tools/platform-check.mjs --only <part>`, `home-check`, `sw-check`, `net-check`, `version-check`). `more-checks.yml` and `apps.yml` start only by hand, for example for the Windows and Linux apps. The [Windows direct workflow](docs/native/windows.md#production-builds) tests and publishes unsigned x64, ARM64, and Universal downloads when the Windows app itself has changed, and installed copies update themselves from them. In a hurry, `ops/deploy.sh <commit>` deploys from a Mac in about a minute.
 
 If you touched the HUD or the touch controls, or any text painted onto a sign, also run:
 
 ```bash
 node tools/hud-check.mjs        # the HUD at fourteen screen shapes with the longest text it can show: prints "hud-check: ok"
 node tools/text-check.mjs       # sign text on every track, and the longest names on every screen: nothing squashed, shortened, or cut off
+```
+
+Look for anything cut off, too: an outline, an accent, a ring, or a corner. Safari trims outlined text that moves, or lies over the race, to the bare box of its text, and Chrome never shows it. The list of outlined texts in `styles/main.css` prevents that; a new outlined text goes in it, and `text-check` fails without. To search every screen a tool visits:
+
+```bash
+node --import ./tools/crop-audit.mjs tools/bot.mjs   # any tool that opens a browser; writes /tmp/bk-crop/<tool>.json, with pictures
 ```
 
 If you placed signs, boards, posters, or anything near them (trees, stands, walls), also run:

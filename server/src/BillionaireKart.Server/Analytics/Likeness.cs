@@ -10,6 +10,8 @@ namespace BillionaireKart.Server.Analytics;
 /// Two people in the statistics who may be one: what speaks for it, and how much. Never acted on by itself, because all of
 /// it can be true of two friends with the same phone on the same Wi-Fi. The admin says yes or no, and is not asked again.
 /// Nothing is suggested about two who were in a room together or played at the same moment, or whom the admin told apart.
+/// People travel, so where two devices were last does not tell them apart once they have shared a place, a carrier, or a
+/// link. Being in two places within a time that nobody could travel does.
 /// </summary>
 public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<string> Reasons, string OnA, string OnB)
 {
@@ -24,7 +26,9 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
     sealed class Row
     {
         public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public DateTimeOffset Last { get; set; } public int Active { get; set; } public string? Country { get; set; } public string? City { get; set; } public string? Provider { get; set; }
-        public string? Model { get; set; } public string? System { get; set; } public string? Browser { get; set; } public bool Standalone { get; set; } public string? Screen { get; set; } public string? Dpr { get; set; } public string? Gpu { get; set; } public string? Tz { get; set; } public string? Lang { get; set; } public string? Via { get; set; } public string? Hw { get; set; } public string? Cores { get; set; } public string? Kind { get; set; } public string? View { get; set; } public string? Connection { get; set; }
+        public string? Model { get; set; } public string? System { get; set; } public string? Browser { get; set; } public bool Standalone { get; set; } public string? Screen { get; set; } public string? Dpr { get; set; } public string? Gpu { get; set; } public string? Tz { get; set; } public string? Lang { get; set; } public string? Via { get; set; } public string? Hw { get; set; } public string? Cores { get; set; } public string? Kind { get; set; } public string? View { get; set; } public string? Connection { get; set; } public double? Lat { get; set; } public double? Long { get; set; }
+        /// <summary>Hours ahead of UTC on the device's clock, by the name of its time zone.</summary>
+        public double? Ahead;
     }
     sealed record Visited(Node Who, List<Row> Visits, Row Device, HashSet<(string?, string?, string?)> Places, HashSet<string> Via);
 
@@ -53,11 +57,12 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
         // Filter before grouping so even one app visit cannot contribute to a browser profile.
         var rows = await net.Window.NetworkQuery<Row>(db, """
             SELECT visitor_id AS "Visitor", started_at AS "At", last_seen_at AS "Last", active_seconds AS "Active", country AS "Country", city AS "City", provider AS "Provider", model AS "Model", system AS "System", browser AS "Browser", standalone AS "Standalone",
-                   context->>'screen' AS "Screen", context->>'dpr' AS "Dpr", context->>'gpu' AS "Gpu", context->>'tz' AS "Tz", context->>'lang' AS "Lang", nullif(context->>'via', '') AS "Via", context->'hw'->>'model' AS "Hw", context->>'cores' AS "Cores", device AS "Kind", context->>'view' AS "View", connection AS "Connection"
+                   context->>'screen' AS "Screen", context->>'dpr' AS "Dpr", context->>'gpu' AS "Gpu", context->>'tz' AS "Tz", context->>'lang' AS "Lang", nullif(context->>'via', '') AS "Via", context->'hw'->>'model' AS "Hw", context->>'cores' AS "Cores", device AS "Kind", context->>'view' AS "View", connection AS "Connection", latitude AS "Lat", longitude AS "Long"
             FROM visits
             WHERE browser IS DISTINCT FROM 'app' AND context->>'app' IS NULL AND context->>'edition' IS DISTINCT FROM 'store'
             ORDER BY started_at DESC LIMIT 20000
             """).ToListAsync();
+        foreach (var r in rows) if (r.Tz != null && TimeZoneInfo.TryFindSystemTimeZoneById(r.Tz, out var zone)) r.Ahead = zone.GetUtcOffset(r.At).TotalHours;
         return rows.GroupBy(r => r.Visitor).Where(g => net.Of(g.Key) != null).Select(g =>
         {
             var all = g.ToList();
@@ -68,12 +73,25 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
         }).ToList();
     }
 
+    /// <summary>One person cannot have made both: the two are further apart than an airliner flies in the time between them. An address can
+    /// be placed a few towns away, and a carrier's anywhere, so near is no evidence; a device's own clock is, at an hour for each time zone.</summary>
+    static bool TooFar(Row v, Row w)
+    {
+        double hours = Math.Max(0, (v.At > w.At ? v.At - w.Last : w.At - v.Last).TotalHours);
+        if (hours > 24) return false;
+        if (v.Tz != w.Tz && v.Ahead is { } a && w.Ahead is { } b && Math.Min(Math.Abs(a - b), 24 - Math.Abs(a - b)) is >= 1 and var zones && hours < zones) return true;
+        if (Roams(v) || Roams(w) || v is not { Lat: { } lat1, Long: { } long1 } || w is not { Lat: { } lat2, Long: { } long2 }) return false;
+        static double Rad(double d) => d * Math.PI / 180;
+        double h = Math.Pow(Math.Sin(Rad(lat2 - lat1) / 2), 2) + Math.Cos(Rad(lat1)) * Math.Cos(Rad(lat2)) * Math.Pow(Math.Sin(Rad(long2 - long1) / 2), 2), km = 2 * 6371 * Math.Asin(Math.Sqrt(Math.Min(1, h)));
+        return km > 300 && hours < km / 900;
+    }
+
     static (int Score, List<string> Reasons)? Compare(Visited a, Visited b, Func<(string?, string?, string?), int> around)
     {
         var (x, y) = (a.Device, b.Device); var why = new List<string>(); int score = 0;
         // played at the same moment: two people, or one with two devices in hand, which no one can tell
         foreach (var v in a.Visits.Where(v => v.Active > 20)) foreach (var w in b.Visits.Where(w => w.Active > 20)) if ((v.Last < w.Last ? v.Last : w.Last) - (v.At > w.At ? v.At : w.At) > TimeSpan.FromSeconds(45)) return null;
-        if (x.Tz != null && y.Tz != null && x.Tz != y.Tz) return null;
+        if (a.Visits.Any(v => b.Visits.Any(w => TooFar(v, w)))) return null;
 
         bool likeDevice = Screen(x) != null && Screen(x) == Screen(y) && (Family(x) == "" || Family(y) == "" || Family(x) == Family(y)) && !(x.Hw != null && y.Hw != null && x.Hw != y.Hw) && !(Gpu(x) != null && Gpu(y) != null && Gpu(x) != Gpu(y));
         if (!likeDevice) return null;
@@ -82,18 +100,25 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
         if (x.System != null && x.System == y.System && x.System.Any(char.IsDigit)) { score++; why.Add($"Both look like the same {said}, on {x.System}"); } else why.Add($"Both look like the same {said}");
         if (Gpu(x) is { } chip && chip == Gpu(y)) { score++; why.Add($"The same {chip} chip"); }
 
-        var together = a.Places.Where(p => p.Item3 != null && b.Places.Contains(p)).ToList();
-        if (together.Count > 0)
-        {
-            int n = together.Min(around);
-            if (n <= Crowd) { score += 2; why.Add($"The same internet provider in {together[0].Item2}"); if (n <= 4) { score++; why.Add(n <= 2 ? "Nobody else plays from there" : $"Only {n} people play from there"); } }
-        }
-        else if (a.Places.Select(p => (p.Item1, p.Item2)).Intersect(b.Places.Select(p => (p.Item1, p.Item2))).FirstOrDefault() is { Item2: { } city }) { score++; why.Add($"Both in {city}"); }
+        var together = a.Places.Where(p => p.Item3 != null && b.Places.Contains(p)).OrderBy(around).ToList();
+        bool shared = together.Count > 0 && around(together[0]) <= Crowd, link = a.Via.Overlaps(b.Via);
+        string? city = a.Places.Select(p => (p.Item1, p.Item2)).Intersect(b.Places.Select(p => (p.Item1, p.Item2))).FirstOrDefault().Item2;
         // a carrier's addresses say whose network it is, and not where the phone is
-        else if (a.Visits.Where(Roams).Select(r => r.Provider).OfType<string>().Intersect(b.Visits.Where(Roams).Select(r => r.Provider).OfType<string>()).FirstOrDefault() is { } carrier) { score++; why.Add($"Both on {carrier}"); }
-        else if (a.Places.Count > 0 && b.Places.Count > 0 && !a.Visits.Any(Roams) && !b.Visits.Any(Roams)) return null;
+        string? carrier = a.Visits.Where(Roams).Select(r => r.Provider).OfType<string>().Intersect(b.Visits.Where(Roams).Select(r => r.Provider).OfType<string>()).FirstOrDefault();
+        // Elsewhere: somebody else, or the same one on a journey. Only what they share speaks for the second. Half a country shares a
+        // carrier, so that keeps the question open and counts for nothing: something else has to answer it.
+        bool zones = x.Tz != null && y.Tz != null && x.Tz != y.Tz, elsewhere = zones || city == null && a.Places.Count > 0 && b.Places.Count > 0 && !a.Visits.Any(Roams) && !b.Visits.Any(Roams);
+        if (elsewhere && !shared && carrier == null && !link) return null;
+        if (shared)
+        {
+            int n = around(together[0]);
+            score += 2; why.Add($"The same internet provider in {together[0].Item2}"); if (n <= 4) { score++; why.Add(n <= 2 ? "Nobody else plays from there" : $"Only {n} people play from there"); }
+        }
+        else if (together.Count == 0 && city != null) { score++; why.Add($"Both in {city}"); }
+        else if (together.Count == 0 && carrier != null) { if (!zones) score++; why.Add($"Both on {carrier}"); }
+        if (elsewhere) { score--; why.Add(zones ? "Last seen in different time zones" : "Never seen in the same city"); }
 
-        if (a.Via.Overlaps(b.Via)) { score += 2; why.Add("Both came by the very same link"); }
+        if (link) { score += 2; why.Add("Both came by the very same link"); }
         // one ends where the other begins
         var next = (from v in a.Visits from w in b.Visits let gap = v.At > w.At ? v.At - w.Last : w.At - v.Last where gap > TimeSpan.FromMinutes(-2) && gap < TimeSpan.FromMinutes(15) orderby gap select (gap, From: v.At > w.At ? w : v, To: v.At > w.At ? v : w)).FirstOrDefault();
         if (next.From != null) { score += 2; int m = Math.Max(0, (int)next.gap.TotalMinutes); why.Add($"Left {Where(next.From)} and opened {Where(next.To)} {(m == 0 ? "within a minute" : m == 1 ? "a minute later" : $"{m} minutes later")}"); }

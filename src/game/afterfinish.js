@@ -115,6 +115,7 @@ export class AfterFinish {
     const target = rows.find(r => r.kart === p.target) || row(p.target);
     const net = this.s.net, until = net?.room?.until, left = until ? (until - net.conn.now()) / 1000 : null;
     // the card names who is on screen: it waits through your own finish, and shows yourself only when you chose to look
+    if (this.s.view.blank) return { privateRace: true, target: null, rows, board, switchable: false, until: left != null && left >= 0 && left < GRACE_SHOWN ? left : null };   // a controller: its picture is on another screen
     return { privateRace: !!net?.room?.unified, target: this.remote.length && (p.target !== p.k || p.manual) ? target : null, rows, board, switchable: p.k ? this.remote.length > 0 : rows.length > 1, until: left != null && left >= 0 && left < GRACE_SHOWN ? left : null };
   }
 

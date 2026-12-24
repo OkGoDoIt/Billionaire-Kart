@@ -4,6 +4,7 @@
 @{
   var a = Model.Active; var b = Model.ActiveBefore; string range = Model.RangeName;
   int people = Math.Max(1, Model.DaysPlayed.Sum()), returns = Math.Max(1, Model.Gaps.Sum()), visits = Math.Max(1, Model.RacesPerVisit.Sum());
+  (double?, double?) each = (a.N, b.N);
   int busiest = 1; foreach (int n in Model.Hours) { busiest = Math.Max(busiest, n); }
   string When(int seconds) => seconds < 60 ? $"{seconds} seconds" : seconds == 60 ? "1 minute" : $"{seconds / 60} minutes";
   // a cell's tint is its share: one hue, deeper for more
@@ -12,15 +13,15 @@
 <div class="stats">
   <partial name="_Stat" model='Model.Tile("People who opened the game", AnalyticsModel.Num(a.N), a.N, b.N)' />
   <partial name="_Stat" model='Model.Tile("New people", AnalyticsModel.Num(a.A), a.A, b.A)' />
-  <partial name="_Stat" model='Model.Tile("Returning people", AnalyticsModel.Num(a.B), a.B, b.B, note: "Seen before this period")' />
+  <partial name="_Stat" model='Model.Tile("Returning people", AnalyticsModel.Num(a.B), a.B, b.B, note: "Had played before")' />
   <partial name="_Stat" model='Model.Tile("Visited more than once", AnalyticsModel.Num(a.E), a.E, b.E, note: "People")' />
-  <partial name="_Stat" model='Model.Tile("Time per person", a.C is double time ? Fmt.Duration(time) : "—", a.C, b.C, note: "Median across all visits")' />
-  <partial name="_Stat" model='Model.Tile("Visits per person", Fmt.One(a.D), a.D, b.D)' />
+  <partial name="_Stat" model='Model.Tile("Time per person", a.C is double time ? Fmt.Duration(time) : "—", a.C, b.C, note: "Median across all visits", of: each)' />
+  <partial name="_Stat" model='Model.Tile("Visits per person", Fmt.One(a.D), a.D, b.D, of: each)' />
 </div>
 
 <div class="grid cols-2 section">
   <div class="card">
-    <div class="card-head"><h2>Who opened the game each @Model.GrowthUnit</h2><span class="sub">UTC</span></div>
+    <h2>Who opened the game each @Model.GrowthUnit</h2>
     <bk-stack height="240"><script type="application/json">@Html.Raw(Model.GrowthJson())</script></bk-stack>
   </div>
   <div class="card">
@@ -52,7 +53,7 @@
           </tr>
           @foreach (var c in Model.Cohorts)
           {
-            string name = (Model.CohortUnit == "day" ? "" : "From ") + c.At.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture);
+            string name = (Model.CohortUnit == "day" ? "" : "From ") + Fmt.Date(c.At);
             <tr>
               <td class="nowrap">@name</td><td class="num">@Fmt.Count(c.Size)</td>
               @foreach (int d in AnalyticsModel.CohortDays.Where(day => day < Model.Days))

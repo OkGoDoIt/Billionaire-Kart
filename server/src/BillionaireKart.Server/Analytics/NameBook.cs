@@ -25,14 +25,16 @@ public sealed class NameBook
     sealed class Row { public Guid Id { get; set; } public string Name { get; set; } = ""; }
     sealed class TypedRow { public Guid Id { get; set; } public string Name { get; set; } = ""; public int Rooms { get; set; } public DateTimeOffset Last { get; set; } }
 
-    /// <summary>A name belongs to a person, so it holds for every browser, app, and player of theirs. Two people with names who turn out to be one go by the newer name.</summary>
+    /// <summary>A name belongs to a person, so it holds for every browser, app, and player of theirs. Two people with names who turn out to be one go by the newer name.
+    /// The person is the one behind the browser it was given to, or whoever plays as that player once that browser is long gone.</summary>
     public static async Task<NameBook> Load(KartDb db)
     {
         var book = new NameBook();
         foreach (var r in await db.Database.SqlQuery<Row>($"""
-            SELECT x.id AS "Id", k.name AS "Name" FROM known_people k CROSS JOIN LATERAL (
-              SELECT unnest(array[v.visitor_id, v.player_id]) AS id FROM analytics_visits v WHERE v.person_id IN (SELECT w.person_id FROM analytics_visits w WHERE w.visitor_id = k.visitor_id)
-              UNION SELECT k.player_id WHERE NOT EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = k.visitor_id)) x
+            SELECT x.id AS "Id", k.name AS "Name" FROM known_people k
+            LEFT JOIN LATERAL (SELECT w.person_id AS id FROM analytics_visits w WHERE w.visitor_id = k.visitor_id OR w.player_id = k.player_id
+                               ORDER BY (w.visitor_id = k.visitor_id) DESC NULLS LAST, w.started_at DESC LIMIT 1) who ON true
+            CROSS JOIN LATERAL (SELECT unnest(array[v.visitor_id, v.player_id]) AS id FROM analytics_visits v WHERE v.person_id = who.id UNION SELECT k.player_id WHERE who.id IS NULL) x
             WHERE x.id IS NOT NULL ORDER BY k.set_at
             """).ToListAsync()) book._mine[r.Id] = r.Name;
         // "dan" and "Dan" are one name, spelled as it was last
@@ -51,8 +53,8 @@ public sealed class NameBook
     public Shown Of(Player? player, Guid? visitor = null, string? city = null, string? country = null)
     {
         var own = Who.Name(player, city, country);
-        var mine = player != null ? _mine.GetValueOrDefault(player.Id) : null;
-        mine ??= visitor is Guid v ? _mine.GetValueOrDefault(v) : null;
+        // two people the admin told apart can both have played as one player: the browser says which of them it is
+        var mine = visitor is Guid v ? _mine.GetValueOrDefault(v) : player != null ? _mine.GetValueOrDefault(player.Id) : null;
         if (mine != null) return new(mine, own, true);
         return Typed(player?.Id) is [var usual, ..] ? new(usual.Name, own, false, true) : new(own, null, false);
     }
@@ -62,9 +64,19 @@ public sealed class NameBook
     {
         name = string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (name.Length > MaxLength) name = name[..MaxLength].TrimEnd();
-        await db.KnownPeople.Where(k => k.VisitorId == visitor || (k.VisitorId != null && browsers.Contains(k.VisitorId.Value)) || (player != null && k.PlayerId == player)).ExecuteDeleteAsync();
+        await db.KnownPeople.Where(k => k.VisitorId == visitor || (k.VisitorId != null && browsers.Contains(k.VisitorId.Value)) || (player != null && k.PlayerId == player && !db.AnalyticsVisits.Any(v => v.VisitorId == k.VisitorId))).ExecuteDeleteAsync();
         if (name.Length == 0) return;
         db.KnownPeople.Add(new KnownPerson { Name = name, VisitorId = visitor, PlayerId = player, SetAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>One browser turned out to be somebody else's. The name was given to the person, so it stays with the rest of them, also when that
+    /// browser was the one it was given to. Two who each had a name before they were combined get their own back.</summary>
+    public static async Task StayAsync(KartDb db, Guid leaves, List<Guid> rest)
+    {
+        if (await db.KnownPeople.AnyAsync(k => k.VisitorId != null && rest.Contains(k.VisitorId.Value))) return;
+        var stay = rest[0];
+        var player = await db.AnalyticsVisits.Where(v => rest.Contains(v.VisitorId) && v.PlayerId != null).OrderByDescending(v => v.StartedAt).Select(v => v.PlayerId).FirstOrDefaultAsync();
+        await db.KnownPeople.Where(k => k.VisitorId == leaves).ExecuteUpdateAsync(u => u.SetProperty(k => k.VisitorId, stay).SetProperty(k => k.PlayerId, player));
     }
 }

@@ -1,4 +1,4 @@
-import { choice, storedChoice, chooseLanguage, languages, locale, loadLanguage, t } from './index.js';
+import { choice, storedChoice, chooseLanguage, languages, locale, loadLanguage, t, translating } from './index.js';
 
 // Keep the original for callers that send menu labels to a paired controller.
 // Translation is text-only. It cannot add markup, touch URLs, or edit input values.
@@ -46,7 +46,7 @@ function localize(node) {
 }
 
 export function translateTree(root) {
-  if (locale === 'en') return;
+  if (!translating()) return;
   localize(root);
   if (!root.firstChild) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node =>
@@ -155,7 +155,7 @@ async function start(beforeTraversal, preference, options) {
   }
   await beforeTraversal?.();
   document.querySelector('[data-language-picker]')?.append(languagePicker());
-  if (locale === 'en') return;
+  if (!translating()) return;
   translateTree(root);
   // Dynamic menus receive fresh text even when a view reuses an existing node.
   // Don't subscribe to animation styles, class changes, or value changes.

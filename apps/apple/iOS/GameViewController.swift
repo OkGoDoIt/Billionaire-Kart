@@ -39,7 +39,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     /// What went wrong outside the page, until it has reached the server.
     private lazy var problems = ProblemLog(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], server: config.liveOrigin, save: settings?.choice == nil ? store.get(SaveStore.mainKey)?.v : nil,
                                            allowed: { [settings] in settings?.allowed ?? true },
-                                           facts: { [unowned self] in DeviceInfo.facts(os: self.os, form: self.form, version: self.shellVersion, build: self.versions.running.sha) })
+                                           facts: { [unowned self] in DeviceInfo.facts(os: self.os, form: self.form, version: self.shellVersion, build: self.versions.commit) })
     private var diagnostics: Diagnostics?
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     /// The player's own music, read before the first page is there.

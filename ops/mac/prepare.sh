@@ -2,7 +2,8 @@
 # Install a private, pinned copy of the Mac signing tools. No signing keys or credentials leave Keychain.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export PATH="/opt/homebrew/opt/node@22/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+. ops/mac/node.sh
+export PATH="$node_bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 base="$HOME/Library/Application Support/Billionaire Kart Mac Publisher"
 root="$base/tools"
 umask 077

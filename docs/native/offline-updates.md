@@ -24,6 +24,8 @@ The owner asked for two things:
 - **A version that the site takes back does not start.** The next look at the site drops one that was waiting for the next
   launch.
 - **An app keeps to its own edition.** One with altered names never takes the website's copy, and the other way round.
+- **An app from a store keeps the copy it was reviewed with.** It never moves to another version. At most it takes corrections
+  of that very copy, from a signed list, if it was built to ([below](#live-updates-in-a-store-app)).
 - **The race version decides who can race together.** It is a fingerprint of the code that decides a race, so a change to
   a menu, a picture, or a sound does not touch it, and one to a track's paint is said not to (`tools/race-same.json`). The server compares it for equality with what the site serves now.
 - **A room changes version only between races.** Members on the old version are told, update, and come back to their
@@ -79,8 +81,9 @@ than that. Without the file (a site from before this change) the server checks n
 
 ```
 game/state.json      {"v":1,"shipped":sha,"next":{"sha","tries","asked"}|null,"good":{"sha","tries","asked"}|null,
-                      "kept":{"sha","race","started"}|null,"bad":[sha],"later":{"sha","at"}|null}
-game/<sha>.json      that version's bundle.json
+                      "kept":{"sha","race","started"}|null,"bad":[sha],"later":{"sha","at"}|null,
+                      "newest":{"<shipped sha>":{"sha","at"}}}      (live updates only)
+game/<sha>.json      that version's bundle.json, or the signed list of a live update
 game/f/<sha256>      one downloaded file, named by its hash
 ```
 
@@ -101,8 +104,8 @@ time, and the next race on it needs no download. If the shipped copy has that ra
 
 **The edition.** `bundle.json` names its edition (`"edition": "store"`), and the website's own has none. The app takes a list only
 if its edition is that of the copy it shipped with. That holds for an update, for a kept version, and for a version that is on
-the device already. Any other is a failed check. The store builds do not update, so there this is only a safety net: with one wrong
-setting they would otherwise load the original names.
+the device already. Any other is a failed check. In a store build this is a safety net: the way to the site's own versions is not
+in it, and `build-game.sh` refuses to put an edition into an app that follows the site.
 
 **When it changes:** at launch; when the app comes back after ten minutes or more away and is on the title or the main
 menu; and when the page asks, which it does only on the way into Online.
@@ -110,6 +113,10 @@ menu; and when the page asks, which it does only on the way into Online.
 **When it checks:** three seconds after the title is up, on a return to the front, when the network comes back, and on
 leaving a race, at most every ten minutes (one minute after a failure). While a kept version runs, it looks for what is
 newer than the usual one. Never during a race: entering one stops a download where it is, and files already fetched are kept.
+
+**When the shipped copy itself does not start,** or keeps crashing, and nothing else is left, the iPhone and iPad app looks at once,
+also on a connection that costs, and loads what it finds as soon as it is complete. Otherwise the update that is needed most could
+never arrive.
 
 **What it takes by itself:** a version newer than the one running, or any different one when the running version was
 itself a download (the site was rolled back). On a metered connection the Android and Apple apps leave more than 10 MB for
@@ -170,7 +177,8 @@ empty its caches, so it asks for every script again just before it reloads (`fre
 **Off switch, per build:** `BK_GAME_UPDATES=NO` for the iPhone, iPad, and Apple TV apps, where the updater is then not
 compiled at all; `-PbkGameUpdates=false` on Android; and `BK_GAME_UPDATES=0` when packaging the desktop app. Every desktop package
 for a store (`BK_STORE`: Microsoft, Snap, and Steam, whichever names it has) has it off. Off means the
-app runs its shipped copy only, deletes any download, and does not announce `updates`.
+app runs its shipped copy only, deletes any download, and does not announce `updates`. The iPhone and iPad app has two more
+values, `CONTENT` and `FIXES`, for [live updates in a store app](#live-updates-in-a-store-app).
 
 ## Bridge
 
@@ -234,9 +242,27 @@ Then both carry on to what was asked for, with no extra tap.
 
 ## A build that may not update itself
 
-The App Store build ships without automatic updates, as an edition of its own with other names. The build setting leaves the
-updater out of the iPhone and iPad app altogether: no downloading, no hashing, no state file, and no `updates` capability
-in the binary. The app runs the copy it shipped with, and everything offline is unaffected.
+The App Store build is an edition of its own with other names, and it does not follow the site. The build setting decides at
+compile time what is in the app (`apps/apple/project.yml`):
+
+| `BK_GAME_UPDATES` | What the app can do |
+|---|---|
+| `NO` (every store build today) | Nothing: no downloading, no hashing, no state file, and no `updates` capability in the binary. It runs the copy it shipped with |
+| `CONTENT` | Take corrected lines, pictures, and sounds for the very copy it shipped with |
+| `FIXES` | The same, and corrected copies of scripts and style sheets that it already has |
+| `YES` | Follow the site. `build-game.sh` refuses it for an edition |
+
+Everything offline is the same in all four.
+
+Every store build takes its value from the top of the file. This, under `settings:` of the target `BillionaireKart-iOS`, switches it
+on for the iPhone and iPad app and leaves the Mac's app alone:
+
+```yaml
+      configs:
+        Store Debug: &live
+          BK_GAME_UPDATES: CONTENT
+        Store: *live
+```
 
 A room follows its first store player's version. Browsers load that exact copy. Other store players can keep their own
 files when the server has verified that the builds use the same race rules.
@@ -246,6 +272,45 @@ version it is told to, and a *kept version* is one that the site still carries f
 
 (Loading the website for Online inside a store build is not an option on Apple platforms: it would show content Apple has
 never reviewed.)
+
+### Live updates in a store app
+
+The app asks for one small signed list, made for the exact commit it was built from: `/live/store/<commit>.json`. The list names
+only the files that differ from the shipped copy, by their hashes. The app lays them over its own files, and everything else stays
+its own. [live-updates.md](live-updates.md) has the form of the list, and how one is made. This is the half inside the app:
+`GameVersions.swift` under `LIVE_ONLY`, with the rules in `LiveLimit.swift` and the public key in `LiveKey.swift`.
+
+**What it refuses, as a whole, before it fetches anything:** a signature that is not ours; a list for another commit, edition, or
+race version; a file the app does not have; a kind of file its build does not take; a guarded file (`never` in `LiveLimit.swift`); and more than 25 scripts and
+style sheets. `tools/live-limit.cases.json` is one table of cases for the app and the publisher. The code for scripts is compiled
+only into `FIXES`.
+
+**Why no script can come from a list in `CONTENT`.** `BundleSchemeHandler` serves a path from what `open` resolved. `open` goes by
+the shipped list of files, in which a signed list can change only the paths that `LiveLimit.allows`. A script keeps its shipped
+hash, and `have` answers a shipped hash with the file inside the app. The type of an answer follows the path that was asked for, so
+a picture is a picture whatever is in it. A list on the device is checked again, signature and all, each time it is opened.
+
+**Only the newest list counts.** The app remembers the newest one it ever accepted for its commit (`newest`), and refuses anything
+older, also after a restart. An empty list takes everything back: what waits is dropped, what runs is not started again, and the
+next launch has the shipped copy. A list that is gone (404) takes nothing back.
+
+The rest is the updater above: used at the next launch or after ten minutes away, never fetched during a race, resumed where a
+download was cut, tried twice, and given up for the copy before it when it does not start. It differs in a few points:
+
+- On a connection that costs, more than 1 MB waits.
+- One that waits for the next launch is dropped as soon as a newer list is accepted, even before that one is complete.
+- When the store brings a new version of the app, every live update of the old one is deleted. It was made for that copy only.
+- The page is not told of an updater, so in Online it stays a store player with the race version it shipped with.
+- A report from the app names the commit (`build`), which is what the server's source maps go by, and the live update that ran
+  (`ran`). A visit has it in `context.hw.update.ran`.
+- `i18n/live.json` is `{}` in every build. In an app, the page lays its lines over the language pack, English included. It drops a
+  line whose placeholders differ or that holds a markup tag, and ignores a broken file.
+
+**The key.** `LiveKey.swift` holds a throwaway key until the real one is made. A Release or Store build with `CONTENT` or `FIXES`
+does not compile while it is there.
+
+Tests: `LiveUpdateTests.swift`, once with `BK_GAME_UPDATES=CONTENT` and once with `FIXES` on the `xcodebuild test` line, and
+`tools/i18n/check.mjs` for the lines.
 
 ### A change that leaves racing as it was
 
@@ -281,8 +346,9 @@ with the affected pair and verify both can finish on their bundled files with id
 
 ### The rules
 
-1. **The list.** `apps/store-versions.json` names every store build in use: the store, the app's version, the commit it was
-   built from, and the race version that commit has. A deploy builds each one again from its commit, with that commit's own
+1. **The list.** The branch `store-builds` names every store build in use: the store, the app's version, the commit it was
+   built from, and the race version that commit has. [store-list.mjs](../../tools/store-list.mjs) reads it, together with
+   `apps/store-versions.json` on `main`, which has the lines from before the branch. A deploy builds each one again from its commit, with that commit's own
    lockfile and builder, and publishes it under `/v/<race version>/`. Snaps are the exception: every deploy releases one, so
    a deploy finds their versions itself ([snap.md](snap.md#online-play-for-snap-players)).
 2. **A kept version is the normal website's copy**, with the original names. Only the store app shows altered ones. The
@@ -388,23 +454,25 @@ is; after a race, once the results have been up for five seconds.
 
 ### The list and the deploy
 
-`apps/store-versions.json`, one line for each store build that people may still have:
+`store-versions.json` on the branch `store-builds`, one line for each store build that people may still have:
 
 ```json
 [
-  {"store":"appstore","version":"1.0","commit":"<40 digits>","race":"<14 digits>"}
+  {"store":"appstore","version":"1.0","commit":"<40 digits>","race":"<14 digits>","at":<when the line was made>}
 ]
 ```
 
-For TestFlight, [the uploader](../native-apps.md#before-sending-a-build-to-testflight) prepares one entry for both Apple
-platforms before uploading. Commit it and let it deploy. The uploader waits for production to keep the race even if
-the site currently runs that same race.
+A TestFlight line counts for 14 days, and the newest one for as long as it is the newest. A store's line counts until a newer
+version has been on sale for half a year. `node tools/store-list.mjs` prints the ones that count today.
 
-When a build goes to review: `node tools/keep-versions.mjs --add appstore 1.0 <commit>`, commit the file, and let it deploy
-**before** the app is released. The iPhone and iPad app is `appstore` and the Mac app `macappstore`: two lines, also for the
-same version. Prefer one commit for all stores. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it
-again. Keep the build in the store and the one before it, because people update over days. Take a line out when hardly
-anyone has that build any more; its players are then told to update.
+For TestFlight, [the uploader](../native-apps.md#before-sending-a-build-to-testflight) puts one line on the list for both Apple
+platforms before uploading, straight on GitHub. The race has to be live by then: the one the site runs, or one it keeps.
+
+The [store job](../../ops/stores/README.md) adds a line for each version it sends to App Review. By hand:
+`node tools/keep-versions.mjs --add appstore 1.0 <commit>`, which writes to GitHub at once. Do it **before** the build goes to
+the store. The iPhone and iPad app is `appstore` and the Mac app `macappstore`: two lines, also for the same version. Prefer one
+commit for all stores. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it again. When a line
+no longer counts, its players are told to update.
 
 A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` after it has built the site:
 
@@ -413,8 +481,8 @@ A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` 
 - It puts the files that version's `bundle.json` names into `v/<race version>/`. Files that the site has too are hard links,
   on the way up (`rsync -H`) and on the host. So the folder is part of the release: it goes live, is replaced, and is
   rolled back with it.
-- The list is the one of the commit being deployed and the one on `origin/main` together, so deploying an older commit
-  forgets no store build.
+- The list is the branch, the file at the commit being deployed, and the one on `origin/main` together, so deploying an
+  older commit forgets no store build. A deploy stops when the branch cannot be read.
 - The host keeps six releases and uses one again when its commit is deployed again. The installer then replaces that
   release's `v/` with the uploaded one. **The installer on the host has to know this before the first line goes on the
   list:** run `ops/site-deploy/setup.sh` once. The older one drops the uploaded `v/` without a word.
@@ -430,7 +498,7 @@ and the phones that join it open the site's current `/pad/`.
 ### Keeping an Apple submission playable through review
 
 1. Record the selected build number, marketing version, source commit, and race hash from the actual archive for **each** Apple platform. Use the same game commit for the Mac and iOS. A TestFlight upload can be newer than the version selected in App Store Connect. Keep the selection registered for the entire review, including a delayed or manual release.
-2. From the release commit on GitHub, register both entries with `node tools/keep-versions.mjs --add appstore <marketing-version> <commit>` and `node tools/keep-versions.mjs --add macappstore <marketing-version> <commit>`. Use the shared machine slot for each build. Replacing a build with the same marketing version replaces that store entry. Keep a TestFlight entry for the previous build if anyone still has it. Run `node apps/apple/scripts/check-release.mjs` in a full checkout with the App Store Connect key to compare both actual selections with the registry. Commit the registry, deploy it, and check production **before submitting**.
+2. From the release commit on GitHub, register both entries with `node tools/keep-versions.mjs --add appstore <marketing-version> <commit>` and `node tools/keep-versions.mjs --add macappstore <marketing-version> <commit>`. Use the shared machine slot for each build. Run `node apps/apple/scripts/check-release.mjs` in a full checkout with the App Store Connect key to compare both actual selections with the list. Check that production has the race **before submitting**.
 3. Run `node tools/version-check.mjs --apple` from the committed candidate. It rebuilds the registered Apple edition and matching browser files with their original tools. The newer site and server run locally with temporary Postgres data. Test both hosting directions, engine class and track selection in the shipped interface, reload, a website swap during a race, server restart, starting a fresh room, and WebKit. Use an unused port in 5200–5399 with `BK_PORT` for parallel runs. The full local `npm test` now includes both this check and the ordinary version check. The latter covers matchmaking, interrupted downloads, incompatible fixed builds, and stale tabs.
 4. While a release is under review, ship website changes normally. Each publishing build also exercises phone controllers against the registered games in both directions. Keep old protocol fields, message meanings, route shapes, room links, controller frame layouts, allowed app origins, and the IDs for supported tracks and racers. New clients must tolerate old replies and old clients must still be able to finish a race. If a mandatory server change requires a new protocol, keep the previous handler for every listed build. Rerun the Apple test and server tests for changes to networking, item messages, votes, cups, published files, or routing. Verify spectator handoff only for archives advertising `watchLinks`. Older archives cannot accept that link.
 5. Both deploy paths run `node tools/check-live-versions.mjs <uploaded-site>`. It checks the public Apple origin, current race, accepted protocol range, every retained race, manifests, and hashes of key startup and networking files. Run the same command without the argument to check production against the current registry independently. A failure here occurs **after** activation. Fix the upload or roll back via the ordinary deploy path with up-to-date `origin/main`, keeping the registry, then repeat the check. A healthy server alone does not establish joinability.

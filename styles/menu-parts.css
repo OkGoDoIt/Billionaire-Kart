@@ -19,7 +19,7 @@
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 /* logo */
-.logo { text-align: center; font-family: var(--display); line-height: 0.86; filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(0,0,0,0.38)); margin-top: calc(var(--u) * 5); user-select: none; }
+.logo { text-align: center; font-family: var(--display); line-height: 0.86; filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(0,0,0,0.38)); box-shadow: 0 0 0 calc(var(--u) * 6) transparent; margin-top: calc(var(--u) * 5); user-select: none; }
 .logo-top { font-size: calc(var(--u) * 7.2); color: #fff; paint-order: stroke fill; -webkit-text-stroke: 0.16em var(--ink); letter-spacing: 0.04em; transform: rotate(-3deg); }
 .logo-main { font-size: calc(var(--u) * 19); paint-order: stroke fill; -webkit-text-stroke: 0.1em var(--ink); transform: rotate(-3deg); margin-top: calc(var(--u) * 0.5); }
 .logo-main span { display: inline-block; animation: logo-pop 0.5s cubic-bezier(.2,1.7,.4,1) both; animation-delay: calc(var(--i) * 90ms + 150ms); }

@@ -40,6 +40,8 @@ CloseApplications=yes
 ; Windows' x64 translation cache on ARM, which a per-user installer cannot and should not close.
 CloseApplicationsFilter=app.asar,resources.pak,icudtl.dat,chrome_*.pak
 RestartApplications=no
+; An update waits for the player to quit. When that is because a newer Setup was opened by hand, only that one may go on
+SetupMutex=OkGoDoIt.BillionaireKart.Setup
 OutputDir={#Out}
 OutputBaseFilename={#OutputName}
 
@@ -124,9 +126,28 @@ begin
   if WizardSilent then CloseTheGame(False);
 end;
 
+{ An update without a window (win-update.js). A player often quits the game and then turns the PC off: until all the files are
+  in, Windows would run Setup again at the next sign-in. A game that was started meanwhile has left a file and gone. From here
+  on a start is an ordinary one, so Setup makes up for it. }
+procedure QuietStep(Step: TSetupStep);
+var Update: String; Code: Integer;
+begin
+  Update := ExpandConstant('{userappdata}\{#Name}\update\');
+  if Step = ssInstall then
+    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\RunOnce', '{#Name}', '"' + ExpandConstant('{srcexe}') + '" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
+  else if Step = ssPostInstall then
+  begin
+    DeleteFile(Update + 'setup.pid');
+    if DeleteFile(Update + 'again') then Exec(ExpandConstant('{app}\{#Exe}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+  end;
+end;
+
 { By hand: Setup found the game open, asked on its own page, and the player chose to have it closed. }
 procedure CurStepChanged(Step: TSetupStep);
 begin
+  if WizardSilent then QuietStep(Step);
+  { The files are in. An older update that was cut off must not come back over them, whichever way this one came. }
+  if Step = ssPostInstall then RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\RunOnce', '{#Name}');
   if (Step <> ssInstall) or WizardSilent then Exit;
   if not (WizardForm.PreparingYesRadio.Visible and WizardForm.PreparingYesRadio.Checked) then Exit;
   WizardForm.StatusLabel.Caption := SetupMessage(msgStatusClosingApplications);

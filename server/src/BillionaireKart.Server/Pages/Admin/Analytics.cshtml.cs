@@ -3,17 +3,19 @@ using System.Text;
 using System.Text.Json;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Settings;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Primitives;
 
 namespace BillionaireKart.Server.Pages.Admin;
 
 /// <summary>
 /// What the game's own analytics say (Web/Tally.cs). The page shows one slice of the data: a span of time, narrowed
 /// by whatever has been clicked (a track, a device, a racer). Every figure on it is for that slice, beside the same
-/// span before it. The address holds the whole state, so any view can be bookmarked or sent:
-/// <c>?days=30&amp;track=davos&amp;device=phone&amp;by=racer&amp;sort=quit</c>. Days are UTC, as in the rest of the admin.
+/// span before it where that says something. The address holds the whole state, so any view can be bookmarked or sent:
+/// <c>?days=30&amp;track=davos&amp;device=phone&amp;by=racer&amp;sort=quit</c>. Days are the owner's (OwnerTime), as in the rest of the admin.
 /// </summary>
 public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageModel
 {
@@ -23,9 +25,13 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     public string View { get; private set; } = "";
 
     public static readonly (int Days, string Label)[] Ranges = [(1, "24 hours"), (7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "1 year")];
-    /// <summary>A track needs this many races before its quit rate is called out, and this is the rate that is.</summary>
-    public const int EnoughRaces = 20;
+    /// <summary>Nothing is called out in a warning's color before it is about this many: races, people, or tries.</summary>
+    public const int EnoughToWarn = 20;
+    /// <summary>The quit rate that is called out on a track.</summary>
     public const double HighQuitRate = 0.2;
+    /// <summary>A figure is set beside an earlier one once this many people or races are behind each of the two.</summary>
+    public const int EnoughToCompare = 30;
+    public static bool Enough(double? now, double? before) => now >= EnoughToCompare && before >= EnoughToCompare;
     public const int GaveUpParts = 12;
 
     public sealed record Finding(bool Watch, string Text, string? LinkText = null, string? Link = null);
@@ -64,16 +70,42 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
 
     void ReadState(int days, string? by, string? sort, string? view)
     {
+        // a button in the People list brings a funnel's steps back in one value (Here)
+        if (Request.Query.Any(q => Several(q.Key) && q.Value.Any(v => v?.Contains(',') == true)))
+            Request.Query = new QueryCollection(Request.Query.ToDictionary(q => q.Key, q => Several(q.Key) ? new StringValues([.. q.Value.SelectMany(v => (v ?? "").Split(','))]) : q.Value));
+        static bool Several(string key) => key is "step" or "path";
         View = Views.Any(v => v.Key == view) ? view! : "";
         Days = Ranges.Any(r => r.Days == days) ? days : 30;
         foreach (var d in Dimension.All)
-            if (View != "testflight" && Request.Query.TryGetValue(d.Key, out var v) && v.Count > 0 && v[0] is { Length: <= Dimension.MaxValue } value) Filters[d.Key] = value;
+            if (Request.Query.TryGetValue(d.Key, out var v) && v.Count > 0 && v[0] is { Length: <= Dimension.MaxValue } value) Filters[d.Key] = value;
         By = Open.FirstOrDefault(d => d.Key == by) ?? Open.FirstOrDefault(d => d.Key != "track") ?? Open.FirstOrDefault() ?? Dimension.All[0];
-        Sort = sort is "people" or "visits" or "finished" or "quit" or "place" or "time" or "fps" ? sort : "";
+        Sort = sort is "races" or "people" or "visits" or "finished" or "quit" or "place" or "time" or "fps" ? sort : "";
 
         var now = DateTimeOffset.UtcNow;
         Step = Days == 1 ? TimeSpan.FromHours(1) : TimeSpan.FromDays(Days == 365 ? 7 : 1);
-        Slice = new Slice(now.AddDays(-Days), now, Filters);
+        Slice = new Slice(Days == 1 ? OwnerTime.Hour(now.AddHours(-23)) : OwnerTime.Midnight(now, Span - 1), now, Filters);
+        Earlier = Slice.Over(OwnerTime.Before(Slice.From, Span), OwnerTime.Before(Slice.To, Span));
+    }
+
+    /// <summary>How many days the range has, today among them. A year is 52 whole weeks, so that its last column is a week like the others.</summary>
+    int Span => Days == 365 ? 364 : Days;
+
+    /// <summary>When the first real visit began. Before that, nothing was recorded.</summary>
+    public DateTimeOffset? Since { get; private set; }
+    /// <summary>The people and the races behind the page's figures, in this span and in the one before.</summary>
+    (double? Now, double? Before) Crowd => View == "tv" ? (Tv.D, TvBefore.D) : (Now.People, Before.People);
+    (double? Now, double? Before) Raced => View == "tv" ? (Tv.F, TvBefore.F) : (Now.Races, Before.Races);
+    /// <summary>Whether this page sets anything beside the span before.</summary>
+    public bool Compares => View is not ("people" or "journeys" or "network" or "devices") && Since <= Earlier?.From && (Enough(Crowd.Now, Crowd.Before) || Enough(Raced.Now, Raced.Before));
+
+    /// <summary>The earlier figure, where setting it beside this one says something. The span before has to be wholly on record, and
+    /// both figures need enough people or races behind them (<paramref name="of"/>; left out, the figure is such a count
+    /// itself). A rise from nothing always shows while there were people in both.</summary>
+    public double? Beside(double? now, double? before, (double? Now, double? Before)? of = null, bool points = false)
+    {
+        if (!(Since <= Earlier?.From)) return null;
+        var behind = of ?? (now, before);
+        return Enough(behind.Now, behind.Before) || (!points && before == 0 && now > 0 && Enough(Crowd.Now, Crowd.Before)) ? before : null;
     }
 
     public async Task OnGetAsync(int days = 30, string? by = null, string? sort = null, string? view = null)
@@ -88,17 +120,16 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
         }
         await SamePerson.RefreshAsync(db);
         await Explore();
-        var before = Slice.Over(Slice.From.AddDays(-Days), Slice.From);
-        Earlier = before;
+        Since = await db.AnalyticsVisits.Where(v => !v.Automated).MinAsync(v => (DateTimeOffset?)v.StartedAt);
 
         var lately = DateTimeOffset.UtcNow.AddSeconds(-150);   // the game says it is still open once a minute while it is on screen
         PlayingNow = await Slice.MatchingVisits(db).Where(v => v.Opened && v.StartedAt >= Slice.From && v.LastSeenAt > lately && v.LastSeenAt < Slice.To)
             .Select(v => v.PersonId).Distinct().CountAsync();
         if (View == "tv") { await LoadTv(); return; }   // it has figures of its own, and says itself when there are none
         Now = await Slice.Totals(db);
-        Before = await before.Totals(db);
+        Before = await Earlier.Totals(db);
         Series = await Slice.Series(db, Step);
-        SeriesBefore = await before.Series(db, Step);
+        SeriesBefore = await Earlier.Series(db, Step);
         if (!Slice.HasRaceFilter && View is "" or "arriving") Entrances = await Slice.Entrances(db);
         if (View.Length > 0)
         {
@@ -133,6 +164,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
 
     List<Figures> Sorted(List<Figures> rows) => (Sort switch
     {
+        "races" => rows.OrderByDescending(r => r.Races),
         "people" => rows.OrderByDescending(r => r.PeopleRacing),
         "visits" => rows.OrderByDescending(r => r.Visits),
         "finished" => rows.OrderByDescending(r => r.FinishRate ?? -1),
@@ -146,10 +178,11 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     /// <summary>The steps from opening the game to racing, with the share of people lost before each next one.</summary>
     public (string Label, int N)[] Steps => Funnel is not { } f ? [] :
         [("Opened the game", f.People), ("Saw it load", f.Loaded), ("Reached the menu or a race", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
-    public double Lost(int step) => Steps[step - 1].N > 0 ? 1 - (double)Steps[step].N / Steps[step - 1].N : 0;
-    public int WorstStep => Steps.Length == 0 ? 0 : Enumerable.Range(1, Steps.Length - 1).MaxBy(Lost);
+    public double Lost(int step) => step > 0 && Steps[step - 1].N > 0 ? 1 - (double)Steps[step].N / Steps[step - 1].N : 0;
+    /// <summary>The step that loses the largest share, among those that enough people got to; 0 for none.</summary>
+    public int WorstStep => Enumerable.Range(1, Math.Max(0, Steps.Length - 1)).Where(i => Steps[i - 1].N >= EnoughToWarn).OrderByDescending(Lost).FirstOrDefault();
 
-    public bool Watch(Figures f) => f.Races >= EnoughRaces && f.QuitRate >= HighQuitRate;
+    public bool Watch(Figures f) => f.Races >= EnoughToWarn && f.QuitRate >= HighQuitRate;
 
     /// <summary>What stands out in the slice, in plain words. Each line is worked out from the figures on the page and left out when there is too little to say it.</summary>
     void Find()
@@ -174,13 +207,13 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
 
         if (Tracks.Where(Watch).MaxBy(t => t.QuitRate) is { } worst)
             Findings.Add(new(true, $" loses the most starters: {Fmt.Rate(worst.QuitRate)} quit before the end.", Names.Track(worst.Value), Link(add: ("track", worst.Value))));
-        else if (Track != null && Now.Races >= EnoughRaces && GaveUp.Sum() >= 5)
+        else if (Track != null && Now.Races >= EnoughToWarn && GaveUp.Sum() >= 5)
         {
             int part = Array.IndexOf(GaveUp, GaveUp.Max()), lap = part * Laps / GaveUpParts + 1;
             Findings.Add(new(true, $"Races given up here mostly end on lap {lap}."));
         }
 
-        var devices = Glance.Where(g => g.Dim.Key == "device").SelectMany(g => g.Rows).Where(r => r.Races >= EnoughRaces && r.Fps != null).ToList();
+        var devices = Glance.Where(g => g.Dim.Key == "device").SelectMany(g => g.Rows).Where(r => r.Races >= EnoughToWarn && r.Fps != null).ToList();
         if (devices is { Count: >= 2 })
         {
             var slow = devices.MinBy(r => r.Fps)!; var fast = devices.MaxBy(r => r.Fps)!;
@@ -193,25 +226,21 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
             Findings.Add(new(false, $"The busiest {(Days == 1 ? "hour" : Days == 365 ? "week" : "day")} was {BucketName(peak.At)}, with {Fmt.People(peak.PeopleRacing)}."));
 
         if (Errors.Count > 0)
-            Findings.Add(new(true, $"{Fmt.Count(Errors.Sum(e => e.Times))} script {(Errors.Sum(e => e.Times) == 1 ? "error" : "errors")} reached players.", "See them", "#errors"));
+            Findings.Add(new(true, $"{Fmt.Count(Errors[0].All)} script {(Errors[0].All == 1 ? "error" : "errors")} reached players.", "See them", "#errors"));
     }
 
     static string Plural(string noun) => noun.EndsWith('s') ? noun : noun + "s";
 
-    public string BucketName(DateTimeOffset t) => Days == 1 ? t.UtcDateTime.ToString("MMM d, HH:mm", CultureInfo.InvariantCulture)
-        : Days == 365 ? "the week of " + t.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture) : t.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture);
-    string AxisLabel(DateTimeOffset t) => Days == 1 ? t.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture) : t.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture);
+    public string BucketName(DateTimeOffset t) => Days == 1 ? $"{Fmt.Day(t)}, {Fmt.Hour(t)}" : Days == 365 ? "the week of " + Fmt.Date(t) : Fmt.Day(t);
+    string AxisLabel(DateTimeOffset t) => Days == 1 ? Fmt.Hour(t) : Fmt.Date(t);
 
-    /// <summary>The chart's data, as the charts script reads it: this span's people beside the span before.</summary>
+    /// <summary>The chart's data, as the charts script reads it: this span's people, and the span before where the page compares.</summary>
     public string TrendJson(Func<Bucket, double> figure, string name, string format = "count") => JsonSerializer.Serialize(new
     {
         title = name, format,
         labels = Series.Select(b => AxisLabel(b.At)),
-        series = new object[]
-        {
-            new { name = $"The {RangeName} before", muted = true, values = SeriesBefore.Take(Series.Count).Select(figure) },
-            new { name, values = Series.Select(figure) },
-        },
+        series = (Compares ? new object[] { new { name = $"The {RangeName} before", muted = true, values = SeriesBefore.Take(Series.Count).Select(figure) } } : [])
+            .Append(new { name, values = Series.Select(figure) }),
     });
 
     public string Spark(Func<Bucket, double> figure) => string.Join(',', Series.Select(b => figure(b).ToString("0.###", CultureInfo.InvariantCulture)));
@@ -224,7 +253,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     {
         var q = new List<KeyValuePair<string, string?>> { new("days", (days ?? Days).ToString(CultureInfo.InvariantCulture)) };
         if ((view ?? View) is { Length: > 0 } section) q.Add(new("view", section));
-        if (!clear && view != "testflight") foreach (var (k, v) in Filters.OrderBy(f => f.Key)) if (k != remove && k != add?.Key) q.Add(new(k, v));
+        if (!clear) foreach (var (k, v) in Filters.OrderBy(f => f.Key)) if (k != remove && k != add?.Key && k != second?.Key) q.Add(new(k, v));
         if (add is { } a) q.Add(new(a.Key, a.Value));
         if (second is { } b) q.Add(new(b.Key, b.Value));
         if (pivot && view != "testflight" && add?.Key != Row.Key && add?.Key != Column.Key)
@@ -248,7 +277,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
         ReadState(days, null, null, null);
         await SamePerson.RefreshAsync(db);
         Response.ContentType = "text/csv; charset=utf-8";
-        Response.Headers.ContentDisposition = $"attachment; filename=\"billionaire-kart-events-{Days}d-{DateTimeOffset.UtcNow:yyyyMMdd}.csv\"";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"billionaire-kart-events-{Days}d-{OwnerTime.Of(Slice.To):yyyyMMdd}.csv\"";
         await using var writer = new StreamWriter(Response.Body, new UTF8Encoding(false));
         await writer.WriteLineAsync("at,visit_id,visitor_id,player_id,seq,name,props,automated,installed,device,platform,browser,language,landing,referrer_host,utm_source,build,country,region,city,latitude,longitude,channel,source,returning,model,system,connection,provider,opened_game,person_id");
         var rows = from e in db.AnalyticsEvents.AsNoTracking()

@@ -6,15 +6,15 @@ label=com.okgodoit.billionaire-kart.testflight
 dir="$HOME/Library/Application Support/Billionaire Kart/TestFlight"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 domain="gui/$(id -u)"
-# Homebrew's plain node can stop starting when one of its libraries is upgraded, so try each one first. node@22 keeps its path.
+# nvm's Node first. A Homebrew one, node@22 too, stops starting when one of its libraries is upgraded, so try each one.
 # A Node without import.meta.main would end without an error and count nothing.
 runs() { "$1" --input-type=module -e 'process.exit(import.meta.main ? 0 : 1)'; }
 node=
 while IFS= read -r candidate; do
   if (runs "$candidate") >/dev/null 2>&1; then node=$candidate; break; fi
-done < <(echo "${HOMEBREW_PREFIX:-/opt/homebrew}/opt/node@22/bin/node"; type -ap node)
+done < <(echo "$HOME/.nvm/versions/node/v24.14.1/bin/node"; type -ap node)
 if [ -z "$node" ]; then
-  echo "No Node here starts and can run the collector, so nothing was installed. Run brew install node@22, then this again." >&2
+  echo "No Node here starts and can run the collector, so nothing was installed. Run nvm install 24.14.1, then this again." >&2
   exit 1
 fi
 echo "The hourly job runs $node ($("$node" --version))"

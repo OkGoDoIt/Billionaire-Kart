@@ -381,7 +381,8 @@ function renew(since) {
 let pagesLeft = 0;
 function missing(el) {
   const src = String(el.src || el.href || el.currentSrc || ''), tag = String(el.tagName || '').toLowerCase(), was = pagesLeft;
-  if (!src) return;
+  // What the front page fetches ahead (src/site/warm.js) is asked for again when it is needed, and leaving the page ends it.
+  if (!src || el.rel === 'prefetch') return;
   if (!/^(source|video|audio)$/.test(tag)) return missingFile(src, tag);
   setTimeout(() => { if (pagesLeft === was) missingFile(src, tag); }, 1000);
 }

@@ -459,13 +459,14 @@ final class ExternalDisplay {
         window.isHidden = false
         tvWindow = window
         webView.removeFromSuperview()
-        webView.frame = vc.view.bounds
         vc.view.addSubview(webView)
+        vc.view.setNeedsLayout()
+        vc.view.layoutIfNeeded()
         report.usingExternal = true
         story.arrived()
         let first = webView.becomeFirstResponder()
         showRemote(true, in: host)
-        BKLog.say("display: the game is on the TV (\(Int(vc.view.bounds.width))x\(Int(vc.view.bounds.height)) points; web view first responder \(first))")
+        BKLog.say("display: the game is on the TV (\(Int(vc.view.bounds.width))x\(Int(vc.view.bounds.height)) points, page \(Int(webView.bounds.width))x\(Int(webView.bounds.height)); web view first responder \(first))")
         onChange?()
         sendReport()
     }
@@ -480,6 +481,7 @@ final class ExternalDisplay {
         remote?.cancelInput()
         if webView.superview !== host.view {
             webView.removeFromSuperview()
+            webView.transform = .identity
             webView.frame = host.view.bounds
             host.view.insertSubview(webView, at: 0)
         }
@@ -614,6 +616,14 @@ final class ExternalDisplay {
 
 /// The external window's root: the web view fills it; the TV has no status bar or safe area to keep clear.
 final class TVViewController: UIViewController {
+    /// The page is laid out at full HD and shown larger. A 4K TV over AirPlay offers a window of 3840 by 2160 points: at
+    /// that size every layer of the page has four times the pixels, on a device that also compresses each frame for the
+    /// TV, and text with a size of its own comes out half as big.
+    static func page(in size: CGSize) -> (size: CGSize, scale: CGFloat) {
+        let scale = max(1, min(size.width / 1920, size.height / 1080))
+        return (CGSize(width: size.width / scale, height: size.height / scale), scale)
+    }
+
     override func loadView() {
         let v = UIView()
         v.backgroundColor = PlayingOnTVView.night
@@ -622,7 +632,13 @@ final class TVViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        for sub in view.subviews { sub.frame = view.bounds }
+        let page = Self.page(in: view.bounds.size)
+        for sub in view.subviews {
+            sub.transform = .identity
+            sub.bounds = CGRect(origin: .zero, size: page.size)
+            sub.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+            sub.transform = CGAffineTransform(scaleX: page.scale, y: page.scale)
+        }
     }
 
     override var prefersStatusBarHidden: Bool { true }

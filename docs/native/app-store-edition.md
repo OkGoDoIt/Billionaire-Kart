@@ -1,8 +1,8 @@
 # The App Store edition
 
 The App Store gets the same game with a few other words and pictures, and so does Google Play. The website, the downloads, and
-the owner's own builds keep the originals. Nothing in the edition can bring the originals back: they are not in its files, and the app has no
-updater.
+the owner's own builds keep the originals. Nothing in the edition can bring the originals back: they are not in its files, and the app
+never loads the website. [Live updates](live-updates.md) for it are made from the edition and checked for its words, and are switched off so far.
 
 ## What is changed
 
@@ -142,12 +142,12 @@ flick for a trick); the question itself is the game's and WebKit's.
 
 | Configuration | For | Sets |
 |---|---|---|
-| `Store` | the archive that is uploaded | `BK_EDITION=store`, `BK_GAME_UPDATES=NO` |
+| `Store` | the archive that is uploaded | `BK_EDITION=store`, `BK_GAME_UPDATES=NO` (or `CONTENT` or `FIXES`, see [live updates](live-updates.md)) |
 | `Store Debug` | trying the edition, with the debug switches | the same |
 
 The Mac app has the same two configurations, in the scheme **Billionaire Kart (Mac App Store)**. The Mac and iPad omit the in-game website command. Their native About panels link to the homepage in the system browser. The web view still loads only the bundled game.
 
-`scripts/build-game.sh` builds the edition when `BK_EDITION` is set. It refuses one in an app that may update itself, and
+`scripts/build-game.sh` builds the edition when `BK_EDITION` is set. It refuses one in an app that follows the website (`YES`), and
 an archive also has to pass the quick check. The scheme `BillionaireKart-iOS` is unchanged.
 
 ```sh

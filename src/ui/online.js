@@ -1,4 +1,4 @@
-import { trackPhoto } from '../i18n/thumbnails.js';
+import { trackPicture } from '../i18n/thumbnails.js';
 /* Online play's screens and the flow between them (docs/online-protocol.md). Loaded with import() the first time
    the player goes online (App.goOnline), so the offline game never fetches it; it in turn loads the connection
    and the race netcode the same way. Every screen is a Menus screen (s_<name>) added to the app's Menus, built
@@ -871,6 +871,7 @@ export class Online {
     if (this.waitingForGroup || this.openingGroup) clearTimeout(this.welcomeTimer);
     this.localDevices.clear(); this.seatEdits?.clear(); this.resumingSeats = false;
     this.previewing=this.pendingSeat=this.queuedSeat=this.openingGroup=this.waitingForGroup=this.pendingTrack=this.pendingAsk=this.editGroup=null;
+    this.app.audio?.hush?.(false);
     this.room = null; this.leaving = true; this.asked = null; this.joining = null; this.nameSentFor = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
     this.asking = false; this.chosen = { track: null, rules: null }; this.forgetOthers();
     this.near.tell();
@@ -904,7 +905,7 @@ export class Online {
     const A = this.app;
     this.clearRace(); A._wake(false); A._lockLandscape(false);
     A.menus.close();
-    A.transition(() => { const up = A._attract(); fn(); A.audio?.music?.('menu'); return up; });
+    A.transition(() => { const up = this.steersElsewhere() ? A.stillScene() : A._attract(); fn(); A.audio?.music?.('menu'); return up; });
   }
 
   /** Every room message: follow the room to the screen for its phase. */
@@ -928,6 +929,7 @@ export class Online {
     }
     this.standBy(room);
     const prev = this.room, created = this.asked === 'create' && !this.party; this.room = room; this.asked = null; this.orFind = this.back = false;
+    this.sound();
     if (prev?.code !== room.code || !!prev.watching !== !!room.watching) keepAddress(room.watching ? null : room.code, room.watching ? room.code : null);
     if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: room.watching ? 'watch' : this.joining ? 'join' : room.public ? 'find' : 'create', ...((this.joining || this.party) && this.joinedBy), members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = this.joinedBy = null;
@@ -1329,6 +1331,15 @@ export class Online {
     });
   }
   clearRace() { this.setBanner(null); }
+
+  /** Music and sounds come from the screen that shows this kart. A phone that only steers on it is silent, in the room and
+      in the race, until its driver brings the race back here or that screen goes away. */
+  sound() { this.app.audio?.hush?.(this.steersElsewhere() && !(this.app.session?.net && this.app.session.showHere)); }
+  /** This device is a controller for a screen that is there. */
+  steersElsewhere() {
+    const r = this.room, me = r && !r.watching && this.mine(r);
+    return !!me?.screen && me.screen !== this.you && P.display.using !== 'external' && r.members.some(m => m.id === me.screen && m.connected);
+  }
 
   /** Who drives which kart in this race, as everything in it names them (src/game/who.js): slot -> { name, color, away }.
       was: what the race has now. A color goes by place in the room, which moves when someone leaves, so it stays what they started in. */
@@ -2275,7 +2286,7 @@ export class Online {
       const b = h('button', { class: 'card track', 'data-f': true, onclick: () => pick(id) }, h('div', thumb, kids, dots), h('h2', {}, name));
       cards.set(id, { b, dots }); return b;
     };
-    const list = ids.map(id => { const t = TRACK_BY_ID[id]; return card(id, t.name, { class: 'track-thumb', style: trackPhoto(t), kids: !t.thumb && h('span', {}, t.name[0]) }); });
+    const list = ids.map(id => { const t = TRACK_BY_ID[id]; return card(id, t.name, { class: 'track-thumb', kids: [trackPicture(t), !t.thumb && h('span', {}, t.name[0])] }); });
     list.push(card('random', 'Random', { class: 'track-thumb ol-random', kids: [h('b', {}, '?'), h('small', {}, 'Let the market decide.')] }));
     const grid = h('div', { class: 'cards tracks ' + (pub ? 'ol-vote' : 'many ol-all') }, list);
     if (room.unified) grid.classList.add('pr-vote');
@@ -2454,7 +2465,7 @@ export class Online {
     const finish = room.unified && !room.watching ? privateFinish(this,panel,leave,next) : null;
     const refresh = r => { if (finish) finish(r); else update(r); };
     refresh(room); this.placeNote(panel);
-    return { ...screen, noteAt: panel, onRoom: refresh, onError: msg => { nextLabel.textContent = msg; }, onClose: () => { clearInterval(timer); screen.onClose(); }, onBack: () => false };
+    return { ...screen, noteAt: panel.querySelector('.finish-board') || panel, onRoom: refresh, onError: msg => { nextLabel.textContent = msg; }, onClose: () => { clearInterval(timer); screen.onClose(); }, onBack: () => false };
   }
 
   /** Rich List: everyone who has raced in public, by valuation, or by this week's gain. */

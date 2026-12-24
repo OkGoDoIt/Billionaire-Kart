@@ -1,5 +1,6 @@
 using System.Globalization;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Settings;
 using BillionaireKart.Server.Pages.Admin;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,8 +27,6 @@ public sealed class Node
     public bool New { get; init; }
     public string? City { get; init; }
     public string? Country { get; init; }
-    /// <summary>Their home's or work's, not a phone carrier's: half a country can share one of those.</summary>
-    public string? Provider { get; init; }
     /// <summary>What they played on last, in words.</summary>
     public string? Device { get; init; }
     public string? Channel { get; init; }
@@ -188,7 +187,8 @@ public sealed class Network
         return t;
     }
 
-    sealed class PersonRow { public Guid Person { get; set; } public Guid Visitor { get; set; } public Guid[] Visitors { get; set; } = []; public Guid[] Players { get; set; } = []; public Guid? PlayerId { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } public int Visits { get; set; } public int Days { get; set; } public int Races { get; set; } public bool Opened { get; set; } public bool New { get; set; } public string? City { get; set; } public string? Country { get; set; } public string? Provider { get; set; } public string? Device { get; set; } public string? Channel { get; set; } }
+    sealed class PersonRow { public Guid Person { get; set; } public Guid Visitor { get; set; } public Guid[] Visitors { get; set; } = []; public Guid[] Players { get; set; } = []; public Guid? PlayerId { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } public int Visits { get; set; } public int Days { get; set; } public int Races { get; set; } public bool Opened { get; set; } public bool New { get; set; } public string? City { get; set; } public string? Country { get; set; } public string? Device { get; set; } public string? Channel { get; set; } }
+    sealed class SeenRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public DateTimeOffset Last { get; set; } public string? Country { get; set; } public string City { get; set; } = ""; public string Provider { get; set; } = ""; public bool First { get; set; } }
     sealed class CameRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public string? Via { get; set; } public string? Share { get; set; } public string? Room { get; set; } }
     sealed class OwnerRow { public string Key { get; set; } = ""; public Guid Who { get; set; } public bool Sent { get; set; } }
     sealed class WeekRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public double Minutes { get; set; } }
@@ -211,11 +211,12 @@ public sealed class Network
                  r AS (SELECT v.person_id AS person, count(*) AS n FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id WHERE {slice.RaceWhere} GROUP BY 1)
             SELECT v.person AS "Person", (array_agg(v.visitor_id ORDER BY v.started_at DESC))[1] AS "Visitor", array_agg(DISTINCT v.visitor_id) AS "Visitors", (array_agg(v.player_id ORDER BY v.started_at DESC) FILTER (WHERE v.player_id IS NOT NULL))[1] AS "PlayerId",
                    coalesce(array_agg(DISTINCT v.player_id) FILTER (WHERE v.player_id IS NOT NULL), array[]::uuid[]) AS "Players",
-                   min(v.started_at) AS "First", least(max(v.last_seen_at), @to) AS "Last", count(*)::int AS "Visits", count(DISTINCT date_bin(interval '24 hours', v.started_at, @from)) FILTER (WHERE v.opened)::int AS "Days",
+                   min(v.started_at) AS "First", least(max(v.last_seen_at), @to) AS "Last", count(*)::int AS "Visits", count(DISTINCT (v.started_at AT TIME ZONE @zone)::date) FILTER (WHERE v.opened)::int AS "Days",
                    coalesce(max(r.n), 0)::int AS "Races", bool_or(v.opened) AS "Opened",
                    bool_or(v.opened AND NOT v.back) AS "New",
-                   (array_agg(v.city ORDER BY coalesce(v.connection, '') LIKE 'cellular%', v.started_at DESC) FILTER (WHERE v.city IS NOT NULL))[1] AS "City", (array_agg(v.country ORDER BY v.started_at DESC) FILTER (WHERE v.country IS NOT NULL))[1] AS "Country",
-                   (array_agg(v.provider ORDER BY v.started_at) FILTER (WHERE v.provider IS NOT NULL AND coalesce(v.connection, '') NOT LIKE 'cellular%'))[1] AS "Provider", (array_agg(v.model ORDER BY v.started_at DESC) FILTER (WHERE v.model IS NOT NULL))[1] AS "Device", (array_agg(v.channel ORDER BY v.started_at))[1] AS "Channel"
+                   (array_agg(v.city ORDER BY v.city IS NULL, coalesce(v.connection, '') LIKE 'cellular%', v.started_at DESC) FILTER (WHERE v.city IS NOT NULL OR v.country IS NOT NULL))[1] AS "City",
+                   (array_agg(v.country ORDER BY v.city IS NULL, coalesce(v.connection, '') LIKE 'cellular%', v.started_at DESC) FILTER (WHERE v.city IS NOT NULL OR v.country IS NOT NULL))[1] AS "Country",
+                   (array_agg(v.model ORDER BY v.started_at DESC) FILTER (WHERE v.model IS NOT NULL))[1] AS "Device", (array_agg(v.channel ORDER BY v.started_at))[1] AS "Channel"
             FROM v LEFT JOIN r ON r.person = v.person GROUP BY v.person ORDER BY max(v.last_seen_at) DESC LIMIT {MostPeople}
             """).ToListAsync();
         var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id);
@@ -223,7 +224,7 @@ public sealed class Network
         foreach (var r in rows)
         {
             var player = r.PlayerId is Guid p ? players.GetValueOrDefault(p) : null;
-            var n = new Node { Id = r.Person, Visitor = r.Visitor, Visitors = r.Visitors, Players = r.Players, Player = player, Shown = names.Of(player, r.Visitor, r.City, r.Country), First = r.First, Last = r.Last, Visits = r.Visits, Days = r.Days, Races = r.Races, Opened = r.Opened, New = r.New, City = r.City, Country = r.Country, Provider = r.Provider, Device = r.Device, Channel = r.Channel };
+            var n = new Node { Id = r.Person, Visitor = r.Visitor, Visitors = r.Visitors, Players = r.Players, Player = player, Shown = names.Of(player, r.Visitor, r.City, r.Country), First = r.First, Last = r.Last, Visits = r.Visits, Days = r.Days, Races = r.Races, Opened = r.Opened, New = r.New, City = r.City, Country = r.Country, Device = r.Device, Channel = r.Channel };
             net.People.Add(n); net.ById[n.Id] = n;
             foreach (var v in r.Visitors.Concat(r.Players)) net._byVisitor[v] = n;
         }
@@ -234,7 +235,7 @@ public sealed class Network
 
         await net.Played(db);
         await net.Came(db);
-        net.Guess();
+        await net.Guess(db);
         net.Measure();
         await net.Gather(db);
         return net;
@@ -255,7 +256,7 @@ public sealed class Network
             var rooms = two.Where(p => !p.Public).ToList(); int met = two.Where(p => p.Public).Sum(p => p.Races);
             if (rooms.Count == 0 && met == 0) continue;
             var t = TieOf(a, b);
-            t.PublicRaces += met; t.Rooms += rooms.Select(p => p.Room).Distinct().Count(); t.Days += rooms.Select(p => p.First.UtcDateTime.Date).Distinct().Count();
+            t.PublicRaces += met; t.Rooms += rooms.Select(p => p.Room).Distinct().Count(); t.Days += rooms.Select(p => OwnerTime.Of(p.First).Date).Distinct().Count();
             t.Minutes += rooms.Sum(p => p.Minutes); t.Races += rooms.Sum(p => p.Races);
             foreach (var p in two) { t.Saw(p.First); t.Saw(p.Last); if (!p.Public && WeekOf(p.First) is >= 0 and var week) t.Weeks[week] += p.Minutes; }
         }
@@ -328,23 +329,26 @@ public sealed class Network
     /// <summary>Whether <paramref name="n"/> is above <paramref name="who"/> already: nobody brings the one who brought them.</summary>
     static bool Above(Node who, Node n) { for (var p = who; p != null; p = p.By) if (p == n) return true; return false; }
 
-    /// <summary>People who came with no link, from the same city and provider as somebody who had played in the two days
-    /// before, where hardly anyone else plays: word of mouth, probably. Marked as a guess everywhere it shows.</summary>
-    void Guess()
+    /// <summary>People who came with no link, and first played from a city and provider where somebody had played in the two
+    /// days before, and hardly anyone else ever has: word of mouth, probably. Where that friend is now, or has played since,
+    /// changes nothing. A phone carrier is left out: half a country can share one. Marked as a guess everywhere it shows.</summary>
+    async Task Guess(KartDb db)
     {
-        foreach (var place in People.Where(p => p.Opened && p.City != null && p.Provider != null).GroupBy(p => (p.Country, p.City, p.Provider)))
+        var seen = await Window.NetworkQuery<SeenRow>(db, """
+            WITH p AS (SELECT person_id, visitor_id, started_at, last_seen_at, country, city, provider, row_number() OVER (PARTITION BY person_id ORDER BY started_at, id) = 1 AS first
+                       FROM visits WHERE opened AND city IS NOT NULL AND provider IS NOT NULL AND coalesce(connection, '') NOT LIKE 'cellular%'),
+                 few AS (SELECT country, city, provider FROM p GROUP BY 1, 2, 3 HAVING count(DISTINCT person_id) BETWEEN 2 AND 4)
+            SELECT p.visitor_id AS "Visitor", p.started_at AS "At", p.last_seen_at AS "Last", p.country AS "Country", p.city AS "City", p.provider AS "Provider", p.first AS "First"
+            FROM p JOIN few ON few.city = p.city AND few.provider = p.provider AND few.country IS NOT DISTINCT FROM p.country
+            """).ToListAsync();
+        var there = seen.Where(s => Of(s.Visitor) != null).ToLookup(s => (s.Country, s.City, s.Provider));
+        foreach (var came in seen.Where(s => s.First).Select(s => (Who: Of(s.Visitor), Where: (s.Country, s.City, s.Provider))).OrderBy(x => x.Who?.First))
         {
-            var here = place.OrderBy(p => p.First).ToList();
-            if (here.Count is < 2 or > 4) continue;
-            for (int i = 1; i < here.Count; i++)
-            {
-                var n = here[i];
-                if ((!n.New && n.Opened) || n.By != null || n.Channel is not (null or "direct" or "app")) continue;
-                var from = here.Take(i).Where(p => p.First < n.First && n.First - (p.Last < n.First ? p.Last : p.First) <= TimeSpan.FromDays(2) && !Above(p, n)).MaxBy(p => p.Last);
-                if (from == null) continue;
-                Bring(from, n, Told.Maybe);
-                var t = TieOf(from, n); t.Maybe = true; t.Saw(n.First);
-            }
+            if (came.Who is not { } n || (!n.New && n.Opened) || n.By != null || n.Channel is not (null or "direct" or "app")) continue;
+            var from = there[came.Where].Where(s => s.At < n.First && n.First - s.Last <= TimeSpan.FromDays(2)).OrderByDescending(s => s.Last).Select(s => Of(s.Visitor)!).FirstOrDefault(p => p != n && p.First < n.First && !Above(p, n));
+            if (from == null) continue;
+            Bring(from, n, Told.Maybe);
+            var t = TieOf(from, n); t.Maybe = true; t.Saw(n.First);
         }
     }
 

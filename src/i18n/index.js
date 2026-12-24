@@ -76,6 +76,9 @@ export function validEntry(source, target) {
     Object.entries(target).every(([k, v]) => /^(zero|one|two|few|many|other)$/.test(k) && ok(v));
 }
 
+/** Is there anything to show in place of the English in the code? */
+export const translating = () => locale !== 'en' || Object.keys(pack).length > 0;
+
 export function t(source, args) {
   if (typeof source !== 'string') return source;
   let line = pack[source] ?? source;
@@ -121,8 +124,9 @@ export function trackInSentence(source) {
 // Canvas uses a CSS font string, but cannot resolve the page's custom
 // properties. Use the same extended alphabet as the menus and load both
 // subsets before measuring text that will become a permanent texture.
+/* (always in quotes: a bare name that ends in a digit is no font at all, and the canvas would keep the last sign's) */
 export function canvasFont(font) {
-  return locale === 'vi' ? font.replaceAll('Luckiest Guy', 'Bangers').replace(/\bFredoka\b/g, 'Baloo 2') : font;
+  return locale === 'vi' ? font.replaceAll('Luckiest Guy', 'Bangers').replace(/(["']?)\bFredoka\b\1/g, '"Baloo 2"') : font;
 }
 export function prepareLettering() {
   if (locale !== 'vi' || !globalThis.document?.fonts) return;
@@ -147,6 +151,17 @@ async function rememberFirstPack(url, res, messages) {
     const fonts = ['baloo-2-latin-wght', 'baloo-2-vietnamese-wght', 'bangers-latin-400', 'bangers-vietnamese-400'];
     await cache.addAll(fonts.map(name => new URL('assets/fonts/' + name + '-normal.woff2', scope)));
   }
+}
+
+// Lines put right since this copy of the game was made: { "<language>": { "<line in the code>": "<line>" } }. Only an app from
+// a store ever gets some (docs/native/live-updates.md). The file is there and empty otherwise. English has no pack of its
+// own, so its corrections are all there is.
+async function corrections(tag, request, signal) {
+  if (globalThis.BKShell?.mode !== 'bundled') return [];
+  try {
+    const res = await request(new URL('../../i18n/live.json', import.meta.url), { signal, cache: 'no-cache' });
+    return Object.entries((await res.json())[tag]).filter(([source, target]) => validEntry(source, target) && !/<[a-z/!]/i.test(JSON.stringify(target)));
+  } catch { return []; }   // none for this language, or a broken file: the game's own lines
 }
 
 export async function loadLanguage(preference = linkLanguage(), {
@@ -174,6 +189,7 @@ export async function loadLanguage(preference = linkLanguage(), {
           const messages = Object.create(null);
           for (const [source, target] of Object.entries(data)) if (validEntry(source, target)) messages[source] = target;
           if (!Object.keys(messages).length) continue;
+          for (const [source, target] of await corrections(tag, request, controller.signal)) if (source in messages) messages[source] = target;
           plurals = new Intl.PluralRules(tag);
           pack = messages;
           if (!site) rememberFirstPack(url, res, messages).catch(() => {});
@@ -181,7 +197,9 @@ export async function loadLanguage(preference = linkLanguage(), {
         } catch { /* Offline, malformed, or missing. Try the next preference within the same deadline. */ }
       }
     }
-    pack = Object.create(null);
+    const lines = Object.create(null);
+    for (const [source, line] of await corrections('en', request, controller.signal)) if (typeof line === 'string') lines[source] = line;
+    pack = lines;
     return locale = 'en';
   } finally { clearTimeout(timer); }
 }

@@ -20,7 +20,7 @@ Written on 16 December 2026, for the Mac App Store app (`apps/apple/Mac/`) and t
   the Latin ones that the Mac types with. No capability: a page that does not know it ignores it.
 - **`pad.offer`** becomes a Handoff activity with the page's address: the player's own iPhone and iPad offer it.
 - **The download's menu bar is made once** and its items change in place, so a menu that is open stays open.
-- **The app keeps itself up to date** (`apps/desktop/app-update.js`, `mac-update.js`). `/download/mac.json`, `windows.json`, and `linux.json` on our site:
+- **The app keeps itself up to date** (`apps/desktop/app-update.js`, `mac-update.js`). `/download/mac.json` and `linux.json` on our site (Windows reads the record of GitHub Actions instead, [windows.md](windows.md)):
   `{ version, build, url, sha256, size, name, pub_date }`. `build` is the commit count and all that is compared. Looked at 20 seconds after launch, then
   once a day, never in a race. 404 is "nothing released". The update is put in place when the player quits. Only Developer ID releases look for updates from the site. Locally signed test packages can use an explicit localhost feed.
 - **Feature modules of the desktop app** are listed in `FEATURES` in `main.js`. Each has `attach(kit)`.

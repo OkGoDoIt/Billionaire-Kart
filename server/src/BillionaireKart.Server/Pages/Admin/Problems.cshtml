@@ -10,13 +10,15 @@
   string Rate(double? r) => r is double v ? (100 * v).ToString(v >= 0.9995 || v == 0 ? "0" : "0.0") + "%" : "—";
   double? gone = now.Visits == 0 ? null : (double)now.Vanished / now.Visits, goneBefore = before.Visits == 0 ? null : (double)before.Vanished / before.Visits;
   var open = s.Problems.Where(p => p.Status == nameof(ProblemStatus.Open)).ToList(); var closed = s.Problems.Except(open).ToList();
-  StatTile Tile(string label, string value, double? a, double? b, string note, bool lower = false) => new(label, value, a, b, true, Note: note, LowerIsBetter: lower, Range: range);
+  StatTile Tile(string label, string value, double? a, double? b, string note, int of, int ofBefore, bool lower = false) => new(label, value, a, AnalyticsModel.Enough(of, ofBefore) ? b : null, true, Note: note, LowerIsBetter: lower, Range: range);
+  // one crash among a few visits says nothing about a version
+  string Bad(int crashed, int of) => crashed > 0 && of >= AnalyticsModel.EnoughToWarn ? "watch" : "";
   void Row(ProblemRow p)
   {
     var kind = ProblemBook.Kind(p); int most = Math.Max(1, p.Trend.Max());
     var places = p.On.Length == 0 ? p.Place : string.Join(", ", p.On.Take(3));
     if (p.On.Length > 0 && p.Place != null && kind is ProblemKind.File or ProblemKind.Shader or ProblemKind.Error) places = p.Place + " · " + places;
-    <a class="problem @(p.Status == nameof(ProblemStatus.Open) ? "" : "done")" href="@Model.Open(p)">
+    <a class="problem @(p.Status == nameof(ProblemStatus.Open) ? "" : "done")" href="@Model.Open(p.Id)">
       <span class="what">
         <span class="chip @(kind is ProblemKind.Crash or ProblemKind.Start ? "watch" : "")">@ProblemsModel.Word(kind)</span>
         <b>@p.Title</b>
@@ -40,14 +42,15 @@
 </div>
 
 <div class="card state @(s.State == ProblemState.Ok ? "ok" : "watch")">
-  <p class="hero-line">@(s.State switch { ProblemState.Ok => "No new problems.", ProblemState.New => s.Why.Length == 1 ? "One new problem." : $"{s.Why.Length} new problems.", ProblemState.Crashing => "The game crashes too often.", ProblemState.Vanishing => "Too many visits end without a word.", _ => throw new ArgumentOutOfRangeException() })</p>
-  @if (s.Why.Length > 0) { <ul class="findings">@foreach (var w in s.Why) { <li class="watch"><span class="ico" aria-hidden="true">!</span><span>@w</span></li> }</ul> }
+  <p class="hero-line">@(s.State switch { ProblemState.Ok => "No new problems.", ProblemState.New => s.Alarms.Count == 1 ? "One new problem." : $"{s.Alarms.Count} new problems.", ProblemState.Crashing => "The game crashes too often.", ProblemState.Vanishing => "Too many visits end without a word.", _ => throw new ArgumentOutOfRangeException() })</p>
+  <span class="sub">As of now, by the last @(s.Judged == 1 ? "24 hours" : s.Judged + " days").</span>
+  @if (s.Alarms.Count > 0) { <ul class="findings">@foreach (var w in s.Alarms) { <li class="watch"><span class="ico" aria-hidden="true">!</span><span>@if (w.Problem is long about) { <a href="@Model.Open(about)">@w.Text</a> } else { @w.Text }</span></li> }</ul> }
 </div>
 
 <div class="stats section">
-  <partial name="_Stat" model='Tile("Visits without a crash", Rate(now.CrashFreeVisits), now.CrashFreeVisits, before.CrashFreeVisits, $"{Fmt.Count(now.CrashedVisits)} of {Fmt.Count(now.Visits)} crashed")' />
-  <partial name="_Stat" model='Tile("Races without a crash", Rate(now.CrashFreeRaces), now.CrashFreeRaces, before.CrashFreeRaces, $"{Fmt.Count(now.CrashedRaces)} of {Fmt.Count(now.Races)} crashed")' />
-  <partial name="_Stat" model='Tile("Gone without a word", Fmt.Count(now.Vanished), gone, goneBefore, "Maybe a crash, maybe a forced quit", true)' />
+  <partial name="_Stat" model='Tile("Visits without a crash", Rate(now.CrashFreeVisits), now.CrashFreeVisits, before.CrashFreeVisits, $"{Fmt.Count(now.CrashedVisits)} of {Fmt.Count(now.Visits)} crashed", now.Visits, before.Visits)' />
+  <partial name="_Stat" model='Tile("Races without a crash", Rate(now.CrashFreeRaces), now.CrashFreeRaces, before.CrashFreeRaces, $"{Fmt.Count(now.CrashedRaces)} of {Fmt.Count(now.Races)} crashed", now.Races, before.Races)' />
+  <partial name="_Stat" model='Tile("Gone without a word", Fmt.Count(now.Vanished), gone, goneBefore, "Maybe a crash, maybe a forced quit", now.Visits, before.Visits, true)' />
   <partial name="_Stat" model='new StatTile("Open problems", Fmt.Count(open.Count), Note: $"In the last {range}")' />
 </div>
 
@@ -77,7 +80,7 @@
         <tbody>
         @foreach (var v in s.Versions)
         {
-          <tr><td class="name @(v.Build.Length > 0 ? "mono" : "quiet")">@(v.Build.Length > 0 ? v.Build[..Math.Min(7, v.Build.Length)] : "Not known")@if (v.Build.Length > 0 && v.Build == s.Live) { <span class="tag">Live</span> }</td><td class="nowrap">@(v.Live is { } t ? Fmt.When(t) : "")</td><td class="num">@Fmt.Count(v.Visits)</td><td class="num @(v.CrashedVisits > 0 ? "watch" : "")">@Rate(v.CrashFreeVisits)</td><td class="num">@Fmt.Count(v.Races)</td><td class="num @(v.CrashedRaces > 0 ? "watch" : "")">@Rate(v.CrashFreeRaces)</td><td class="num">@Fmt.Count(v.Vanished)</td></tr>
+          <tr><td class="name @(v.Build.Length > 0 ? "mono" : "quiet")">@(v.Build.Length > 0 ? v.Build[..Math.Min(7, v.Build.Length)] : "Not known")@if (v.Build.Length > 0 && v.Build == s.Live) { <span class="tag">Live</span> }</td><td class="nowrap">@(v.Live is { } t ? Fmt.When(t) : "")</td><td class="num">@Fmt.Count(v.Visits)</td><td class="num @Bad(v.CrashedVisits, v.Visits)">@Rate(v.CrashFreeVisits)</td><td class="num">@Fmt.Count(v.Races)</td><td class="num @Bad(v.CrashedRaces, v.Races)">@Rate(v.CrashFreeRaces)</td><td class="num">@Fmt.Count(v.Vanished)</td></tr>
         }
         </tbody>
       </table>

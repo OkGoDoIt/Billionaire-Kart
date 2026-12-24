@@ -1,7 +1,9 @@
 @page "/admin/settings"
 @model SettingsModel
+@using BillionaireKart.Server.Analytics
 @using BillionaireKart.Server.Settings
 @{ ViewData["Title"] = "Settings"; }
+<script type="module" src="/admin/settings.js" asp-append-version="true"></script>
 <h1>Settings</h1>
 <p class="lede">Changes take effect right away, for rooms already open too.</p>
 
@@ -13,7 +15,8 @@
   {
     var current = Model.Current(d.Key);
     var changed = current != d.Normalize(d.Default).Value;
-    var shown = Model.Errors.ContainsKey(d.Key) ? Model.Attempt ?? current : current;
+    bool wrong = Model.Errors.TryGetValue(d.Key, out var err);   // the page comes back with the keyboard, and so the view, on it
+    var shown = wrong ? Model.Attempt ?? current : current;
     <form method="post" class="setting @(changed ? "changed" : "")" id="@d.Key">
       <input type="hidden" name="key" value="@d.Key">
       <div class="what">
@@ -27,7 +30,7 @@
           case SettingKind.Integer:
           case SettingKind.Number:
             <span class="with-unit">
-              <input id="v-@d.Key" name="value" type="number" inputmode="decimal" step="@(d.Kind == SettingKind.Integer ? "1" : "any")" min="@d.Min" max="@d.Max" value="@shown" required>
+              <input id="v-@d.Key" name="value" type="number" inputmode="decimal" step="@(d.Kind == SettingKind.Integer ? "1" : "any")" min="@d.Min" max="@d.Max" value="@shown" required autofocus="@wrong">
               @if (d.Unit != "") { <span class="unit">@d.Unit</span> }
             </span>
             break;
@@ -39,25 +42,33 @@
               }
             </select>
             break;
+          case SettingKind.TimeZone:
+            <select id="v-@d.Key" name="value">
+              @foreach (var region in OwnerTime.Places.GroupBy(p => p.Split('/')[0]))
+              {
+                <optgroup label="@region.Key">@foreach (var place in region) { <option value="@place" selected="@(place == shown)">@SettingsModel.PlaceName(place)</option> }</optgroup>
+              }
+            </select>
+            break;
           case SettingKind.List:
-            <textarea id="v-@d.Key" name="value" rows="3">@shown</textarea>
+            <textarea id="v-@d.Key" name="value" rows="3" autofocus="@wrong">@shown</textarea>
             break;
           case SettingKind.Map:
-            <textarea id="v-@d.Key" name="value" rows="4" class="mono">@shown</textarea>
+            <textarea id="v-@d.Key" name="value" rows="4" class="mono" autofocus="@wrong">@shown</textarea>
             break;
           case SettingKind.TrackSeconds:
-            var map = Model.TrackSeconds(current);
             <div class="track-grid">
             @foreach (var track in Model.Tracks)
             {
-              <label class="track"><span class="mono">@track</span>
-                <input name="track:@track" type="number" inputmode="decimal" step="any" min="0" max="3600" value="@(map.TryGetValue(track, out var sec) ? sec.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")" placeholder="no check">
+              <label class="track"><span>@Names.Track(track)</span>
+                <input name="track:@track" type="number" inputmode="decimal" step="any" min="0" max="3600" value="@Model.Seconds(d.Key, track)" placeholder="no check" autofocus="@(wrong && track == Model.Tracks[0])">
               </label>
             }
             </div>
             break;
         }
-        @if (Model.Errors.TryGetValue(d.Key, out var err)) { <p class="error">@err</p> }
+        @if (wrong) { <p class="error" role="alert">@err</p> }
+        else if (Model.Saved == d.Key) { <p class="notice" role="status">Saved</p> }
         <button type="submit">Save</button>
       </div>
     </form>

@@ -2,15 +2,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { releaseAssets } from '../src/site/windows-downloads.js';
 import { releaseFiles, verifyDownloads } from './windows-downloads.mjs';
-import { manifest, notes, publishSet } from './windows-publish.mjs';
+import { due, manifest, notes, publishSet, shellBuild } from './windows-publish.mjs';
 
-const version = '1.0.0', build = 2504, commit = 'a'.repeat(40), signature = 'unsigned';
-const metadata = {version, build, commit, signature, files:{}};
+const version = '1.0.0', build = 2504, shell = 2490, commit = 'a'.repeat(40), signature = 'unsigned';
+const metadata = {version, build, shell, commit, signature, files:{}};
 for (const arch of ['universal','x64','arm64']) {
   metadata.files[arch] = {size:arch.length, sha256:createHash('sha256').update(arch).digest('hex')};
 }
@@ -33,7 +34,8 @@ test('only three matching, unmodified Windows artifacts from the selected direct
     }
     await writeFile(path,JSON.stringify(record));
   }
-  assert.deepEqual(manifest(await releaseFiles(dir)),metadata);
+  assert.deepEqual(manifest(await releaseFiles(dir),shell),metadata);
+  for (const bad of [undefined,NaN,0,build+1]) assert.throws(()=>manifest(files,bad),/last app change/);
   await writeFile(join(dir,files[0].name),'unchanged'.repeat(2));
   await assert.rejects(releaseFiles(dir),/exceeds/);
 });
@@ -54,15 +56,15 @@ function fake() {
 
 test('release order, interrupted publication, and older runs cannot downgrade the download guide', async () => {
   const {ops,operations,draft} = fake();
-  await publishSet(files,ops);
+  await publishSet(files,shell,ops);
   assert.deepEqual(operations,['draft','publish','download','advance']);
   draft.isDraft = false;
   operations.length = 0;
-  await publishSet(files,ops);
+  await publishSet(files,shell,ops);
   assert.deepEqual(operations,['draft','download','advance']);
   operations.length = 0;
   for (const n of [build, build+1]) {
-    await publishSet(files,{...ops,current:()=>({build:n,commit})});
+    await publishSet(files,shell,{...ops,current:()=>({build:n,commit})});
   }
   assert.deepEqual(operations,[]);
 });
@@ -74,7 +76,7 @@ test('no publication with a mismatched draft and no promotion after a missing or
   ]) {
     const {ops,draft,operations}=fake();
     change(draft);
-    await assert.rejects(publishSet(files,ops));
+    await assert.rejects(publishSet(files,shell,ops));
     assert.deepEqual(operations,['draft']);
   }
   for (const response of [new Response('login',{status:404}),new Response('wrong')]) {
@@ -84,7 +86,39 @@ test('no publication with a mismatched draft and no promotion after a missing or
       const f=files.find(x=>x.url===url);
       return f.arch==='arm64' ? response : new Response(f.arch);
     });
-    await assert.rejects(publishSet(files,ops),/unavailable|differs/);
+    await assert.rejects(publishSet(files,shell,ops),/unavailable|differs/);
     assert.deepEqual(operations,['draft','publish']);
   }
+});
+
+test('installers are due when the app itself changed since the ones on offer, and never because of the game', async t => {
+  const repo = await mkdtemp(join(tmpdir(),'windows-due-'));
+  t.after(()=>rm(repo,{recursive:true,force:true}));
+  const git = (...args) => execFileSync('git',['-c','user.name=test','-c','user.email=test@example.org','-c','commit.gpgsign=false',...args],{cwd:repo,encoding:'utf8'}).trim();
+  const change = async (...paths) => {
+    for (const path of paths) { await mkdir(dirname(join(repo,path)),{recursive:true}); await writeFile(join(repo,path),String(Math.random())); }
+    git('add','.'); git('commit','-qm',paths[0]);
+    return Number(git('rev-list','--count','HEAD'));
+  };
+  const last = () => shellBuild('HEAD',git);
+  git('init','-q','-b','main');
+  let app = await change('apps/desktop/main.js','src/main.js');
+  assert.equal(last(),app);
+  await change('src/main.js');
+  await change('apps/desktop/test/x.test.js','apps/desktop/linux/check.sh','apps/desktop/linux-update.js','apps/desktop/mac.js','apps/desktop/steam.js','apps/desktop/snap.js','apps/desktop/README.md','tools/live.mjs');
+  assert.equal(last(),app,'the game, the tests, and the other systems');
+  for (const path of ['apps/desktop/win-update.js','apps/desktop/package-lock.json','apps/desktop/scripts/installer.iss','apps/desktop/native/win/bkwin.cc','i18n/locales/de/native.json','.github/workflows/windows-builds.yml']) {
+    app = await change(path);
+    assert.equal(last(),app,path);
+  }
+  // A pull request counts from its merge: the numbers inside it were never on main.
+  git('checkout','-qb','fix'); await change('apps/desktop/main.js'); await change('src/main.js');
+  git('checkout','-q','main'); await change('src/other.js'); git('merge','-q','--no-ff','--no-edit','fix');
+  assert.equal(last(),Number(git('rev-list','--count','HEAD')));
+
+  assert.equal(due(3200,3200,29),'');
+  assert.equal(due(3200,3144,0),'');
+  assert.match(due(3200,3201,0),/3201/);   // also when the build for 3201 failed, or was overtaken by the next deploy
+  assert.match(due(0,3144,0),/3144/);
+  assert.match(due(3200,3144,30.5),/30 days/);
 });

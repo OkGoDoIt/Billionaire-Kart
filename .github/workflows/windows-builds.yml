@@ -90,7 +90,7 @@ jobs:
         run: npm test
       - name: Compile the standalone installer
         run: node scripts/installer.mjs "$ARCH" --release
-      - name: Upgrade a running previous release, relaunch and uninstall
+      - name: Upgrade the previous release, let the app update itself, and uninstall
         env:
           BK_RELEASE: '1'
         run: |

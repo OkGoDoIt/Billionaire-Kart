@@ -42,13 +42,13 @@ public static class TodoPlace
         List<Visit> Seen(int days) => [.. b.Visits.Where(v => v.Opened && v.At >= now.AddDays(-days) && (you || !v.P!.You))];
         var since = now.AddDays(-1); var seen = Seen(1); if (seen.Count < s.ProblemMinVisits) { seen = Seen(7); since = now.AddDays(-7); }
         bool Over(Func<Report, bool> what, double limit) { var hit = seen.Where(v => v.Reports.Any(what)).ToList(); return seen.Count >= s.ProblemMinVisits && hit.Count >= s.ProblemMinHitVisits && hit.Select(v => v.P).Distinct().Count() >= s.ProblemMinHitPeople && 100.0 * hit.Count / seen.Count > limit; }
-        bool crashing = Over(Measures.Crash, 100 - s.ProblemCrashFreePercent), vanishing = Over(r => r.Problem.Kind == ProblemKind.Vanished, s.ProblemVanishedPercent);
+        bool crashing = Over(r => r.Crash, 100 - s.ProblemCrashFreePercent), vanishing = Over(r => r.Problem.Kind == ProblemKind.Vanished, s.ProblemVanishedPercent);
         foreach (var p in b.Problems)
         {
             if (!p.Open) continue; var all = p.Reports.Where(Counts).ToList(); if (all.Count == 0) continue;
             if (p.Kind == ProblemKind.Vanished) { if (vanishing && all.Any(r => r.At >= since)) yield return p; continue; }
             var week = all.Where(r => r.At >= now.AddDays(-7)).ToList(); bool stops = p.Kind is ProblemKind.Crash or ProblemKind.Start;
-            if (Visits(week) >= s.ProblemMinHitVisits && People(week) >= s.ProblemMinHitPeople || p.ReopenedAt != null || stops && p.IsNew && People(all) >= s.ProblemNewPeople || crashing && p.Kind == ProblemKind.Crash && all.Any(r => r.At >= since)) yield return p;
+            if (Visits(week) >= s.ProblemMinHitVisits && People(week) >= s.ProblemMinHitPeople || p.ReopenedAt != null || stops && p.Arrived >= now.AddHours(-s.ProblemNewHours) && People(all) >= s.ProblemNewPeople || crashing && p.Kind == ProblemKind.Crash && all.Any(r => r.At >= since)) yield return p;
         }
     }
 
@@ -119,7 +119,7 @@ public static class TodoPlace
             <div class="acts">{Acts.Button(d, "same", n.A.You ? "Yes, me" : "Same person", With(n), "btn go", key: "sheet", back: back)}{Acts.Button(d, "notsame", n.A.You ? "Somebody else" : "Two people", With(n), key: "sheet", back: back)}</div>
             <table class="tb pairs"><thead><tr><td></td>{two.Select(p => Markup.Of($"<th scope=\"col\"><a href=\"{d.To(p)}\">{Draw.Face(p, 44)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}</span></a></th>"))}</tr></thead><tbody>
             {Line("Plays from", p => T(p.Now?.Full is { Length: > 0 } s ? s : "Not known"))}{Line("On", Devices)}{Line("First here", p => T(Say.WhenFull(p.First)))}{Line("Last here", p => T(p.Here ? "Here now" : Say.WhenFull(p.Last)))}
-            {Line("Visits", p => T(Say.Num(p.Visits.Count)))}{Line("Races", p => T(p.Races.Count == 0 ? "None" : Say.Num(p.Races.Count)))}{Line("Came from", p => T(p.Came.Label))}
+            {Line("Visits", p => T(Say.Num(p.Visits.Count)))}{Line("Races", p => T(p.Raced == 0 ? "None" : Say.Num(p.Raced)))}{Line("Came from", p => T(p.Came.Label))}
             {(two.Any(p => p.Online.Count > 0) ? Line("Online name", p => T(p.Online.Count > 0 ? Say.List(p.Online.Select(o => o.Name)) : "None")) : null)}</tbody></table>
             """);
     }

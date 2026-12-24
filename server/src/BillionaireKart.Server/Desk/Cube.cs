@@ -58,13 +58,13 @@ public static class Dims
     // steps on the way in, and how long, how often, how many
     public const string FoundIt = "found", Opened = "opened", Started = "started", FinishedOne = "finished", Again = "again";
     public static readonly string[] Steps = [FoundIt, Opened, Started, FinishedOne, Again];
-    /// <summary>How far somebody got in these visits: only the website, the game, a race, the finish, another race.</summary>
-    public static int Far(IEnumerable<Visit> visits)
+    /// <summary>What the things are called that have no value of this, where some have one.</summary>
+    public static string Missing(string key) => key switch
     {
-        bool opened = false, done = false; int races = 0;
-        foreach (var v in visits) { opened |= v.Opened; foreach (var r in v.Races) { races++; done |= r.Finished; } }
-        return !opened && races == 0 ? 0 : races == 0 ? 1 : !done ? 2 : races < 2 ? 3 : 4;
-    }
+        "version" => "No app version", "got" or "ours" => "Not in our app", "place" => "Without a place", "spot" => "Did not end early", "by" => "Nobody brought them", "skill" => "No AI racers", "days" => "Never played", "far" or "back" or "ever" => "Nobody we know",
+        "kind" or "problem" or "state" or "place_on" => "Nothing broke", _ => "Not known",
+    };
+    public static string WeekdayOf(DateOnly d) => Week[((int)d.DayOfWeek + 6) % 7];
     static string? Among(double n, params (string Key, double Most)[] steps) => steps.First(s => n <= s.Most).Key;
     static readonly (string, double)[] ManyRaces = [("0", 0), ("1", 1), ("2", 2), ("3-5", 5), ("6-10", 10), ("11-", double.MaxValue)], ManyDays = [("1", 1), ("2", 2), ("3", 3), ("4-7", 7), ("8-", double.MaxValue)], Loads = [("0-2", 2), ("2-4", 4), ("4-7", 7), ("7-12", 12), ("12-", double.MaxValue)];
     static string Range(string v, string more) => v.EndsWith('-') ? $"More than {int.Parse(v[..^1], CultureInfo.InvariantCulture) - 1}{more}" : v.Contains('-') ? v.Replace("-", " to ") + more : v + more;
@@ -84,7 +84,7 @@ public static class Dims
         new("day", "Day", Knows.Row, f => Day(f.Day)) { Time = true, Upright = true, Label = (_, v) => DayOf(v) is { } d ? Desk.Say.DayName(d) : v, Phrase = (_, v) => DayOf(v) is { } d ? Desk.Say.OnDay(d) : v },
         new("week", "Week", Knows.Row, f => Day(Monday(f.Day))) { Time = true, Upright = true, Label = (_, v) => WeekOf(v), Phrase = (_, v) => "in the w" + WeekOf(v)[1..] },
         new("hour", "Hour of the day", Knows.Row, f => Hours[f.Hour]) { Short = "Hour", Upright = true, Whole = true, Order = Fixed(Hours), Label = (_, v) => Clock(v), Phrase = (_, v) => "around " + Clock(v) },
-        new("weekday", "Day of the week", Knows.Row, f => Week[((int)f.Day.DayOfWeek + 6) % 7]) { Short = "Weekday", Upright = true, Whole = true, Order = Fixed(Week), Phrase = (_, v) => $"on {v}s" },
+        new("weekday", "Day of the week", Knows.Row, f => WeekdayOf(f.Day)) { Short = "Weekday", Upright = true, Whole = true, Order = Fixed(Week), Phrase = (_, v) => $"on {v}s" },
 
         new("where", "Country", Knows.Visit, f => (f as Visit)?.Country) { Group = "Who", Label = (_, v) => Countries.Name(v), Phrase = (_, v) => $"in {(The.Contains(v) ? "the " : "")}{Countries.Name(v)}" },
         new("region", "State or region", Knows.Visit, f => f is Visit { Region: not null } v ? $"{v.Region}|{v.Country}" : null) { Short = "Region", Group = "Who", Label = (_, v) => Countries.PlaceName(v), Phrase = (_, v) => "in " + Countries.PlaceName(v) },
@@ -92,12 +92,13 @@ public static class Dims
         new("language", "Language", Knows.Visit, f => (f as Visit)?.Language) { Group = "Who", Label = (_, v) => Language(v), Phrase = (_, v) => $"with the game in {Language(v)}" },
         new("came", "Where they came from", Knows.Person, f => f.P?.Came.Label) { Short = "Source", Group = "Who", Phrase = (_, v) => v switch { "Our app" => "from our app", "Not known" => "from an unknown place", _ => "from " + (v.StartsWith("A ", StringComparison.Ordinal) ? "a" + v[1..] : v) } },
         new("landed", "First page", Knows.Person, f => f.P?.Visits[0].Began) { Group = "Who", Label = (_, v) => Page(v), Phrase = (_, v) => $"who began on “{Page(v)}”" },
-        new("back", "New or came back", Knows.Row, f => f.P == null ? null : f.P.FirstPlayed is { } d && f.Day > d ? "back" : "new") { Short = "New or back", Group = "Who", Order = Fixed("back", "new"), Label = (_, v) => v == "back" ? "Came back" : "New", Phrase = (_, v) => v == "back" ? "who came back" : "who are new" },
-        new("far", "How far they got", Knows.Person, f => f.P is { } p ? Steps[Far(p.Visits)] : null) { Short = "Step", Group = "Who", Order = Fixed(Steps), Label = (_, v) => FarWord(v), Phrase = (_, v) => Word(v, (FoundIt, "who only saw the website"), (Opened, "who did not race"), (Started, "who did not finish"), (FinishedOne, "who finished one race and stopped"), (Again, "who raced again")) },
-        new("began", "First day", Knows.Person, f => f.P is { } p ? Day(p.FirstDay) : null) { Group = "Who", Time = true, Label = (_, v) => DayOf(v) is { } d ? Desk.Say.DayName(d) : v, Phrase = (_, v) => "first here " + (DayOf(v) is { } d ? Desk.Say.OnDay(d) : v) },
+        new("back", "New or came back", Knows.Visit, f => f is Visit v ? v.Back ? "back" : "new" : null) { Short = "New or back", Group = "Who", Order = Fixed("back", "new"), Label = (_, v) => v == "back" ? "Came back" : "New", Phrase = (_, v) => v == "back" ? "who came back" : "who are new" },
+        // what they did in the visits that are counted, which only a scope knows (Scope.cs)
+        new("far", "How far they got", Knows.Person, _ => null) { Short = "Step", Group = "Who", Order = Fixed(Steps), Label = (_, v) => FarWord(v), Phrase = (_, v) => Word(v, (FoundIt, "who only saw the website"), (Opened, "who did not race"), (Started, "who raced and did not finish"), (FinishedOne, "who finished one race and stopped"), (Again, "who finished a race and raced again")) },
+        new("began", "First day", Knows.Person, f => f.P is { } p ? Day(p.FirstDay) : null) { Group = "Who", Time = true, Label = (b, v) => DayOf(v) is { } d ? Desk.Say.DayName(d) : IsSpan(v) ? "New " + Desk.Say.Low(Span.Of(v).Name(b.Begins)) : v, Phrase = (b, v) => "first here" + (IsSpan(v) ? Span.Of(v).Tail(b.Begins) : " " + v) },
         new("first", "First week", Knows.Person, f => f.P is { } p ? Day(Monday(p.FirstDay)) : null) { Group = "Who", Time = true, Label = (_, v) => WeekOf(v), Phrase = (_, v) => "first here in the w" + WeekOf(v)[1..] },
         new("days", "Days played", Knows.Person, f => f.P is { Days.Count: > 0 } p ? Among(p.Days.Count, ManyDays) : null) { Group = "Who", Order = Fixed([.. ManyDays.Select(x => x.Item1)]), Label = (_, v) => v == "1" ? "1 day" : Range(v, " days"), Phrase = (_, v) => "who played on " + (v == "1" ? "one day" : Range(v, " days").ToLowerInvariant()) },
-        new("many", "Races so far", Knows.Person, f => f.P is { } p ? Among(p.Races.Count, ManyRaces) : null) { Group = "Who", Order = Fixed([.. ManyRaces.Select(x => x.Item1)]), Label = (_, v) => v == "0" ? "None" : Range(v, ""), Phrase = (_, v) => v switch { "0" => "with no races", "1" => "with one race", _ => $"with {Range(v, " races").ToLowerInvariant()}" } },
+        new("many", "Races so far", Knows.Person, f => f.P is { } p ? Among(p.Raced, ManyRaces) : null) { Group = "Who", Order = Fixed([.. ManyRaces.Select(x => x.Item1)]), Label = (_, v) => v == "0" ? "None" : Range(v, ""), Phrase = (_, v) => v switch { "0" => "with no races", "1" => "with one race", _ => $"with {Range(v, " races").ToLowerInvariant()}" } },
         new("who", "Person", Knows.Person, f => f.P?.Key) { Group = "Who", Label = (b, v) => Who(b, v) is { } p ? p.You ? "You" : p.Name : "Somebody removed", Phrase = (b, v) => "by " + (Who(b, v) is { } p ? p.You ? "you" : p.Name : "somebody removed") },
         new("by", "Brought by", Knows.Person, f => f.P?.By?.Key) { Group = "Who", Label = (b, v) => Who(b, v) is { } p ? p.You ? "Brought by you" : $"Brought by {p.Name}" : "Brought by somebody", Phrase = (b, v) => "brought by " + (Who(b, v) is { } p ? p.You ? "you" : p.Name : "somebody") },
 
@@ -119,7 +120,7 @@ public static class Dims
         new("racer", "Racer", Knows.Race, f => (f as RaceRun)?.Racer) { Group = "Race", Label = (_, v) => Names.Racer(v), Phrase = (_, v) => "as " + Names.Racer(v) },
         new("skill", "Difficulty", Knows.Race, f => (f as RaceRun)?.Skill) { Group = "Race", Order = Fixed("easy", "normal", "hard"), Label = (_, v) => Skill(v), Phrase = (_, v) => $"against {Skill(v)} AI racers" },
         new("cc", "Engine class", Knows.Race, f => (f as RaceRun)?.Cc) { Short = "Engine", Group = "Race", Order = b => [.. b.Races.Select(r => r.Cc).OfType<string>().Distinct().OrderBy(c => c.Length).ThenBy(c => c, StringComparer.Ordinal)], Label = (_, v) => v + " cc", Phrase = (_, v) => $"at {v} cc" },
-        new("end", "How it ended", Knows.Race, f => (f as RaceRun)?.End) { Short = "Ending", Group = "Race", Order = Fixed("finished", "restarted", "quit", "closed", "going"), Label = (_, v) => EndWord(v), Phrase = (_, v) => Word(v, ("finished", "finished"), ("restarted", "started over"), ("quit", "given up"), ("closed", "ended by closing the game"), ("going", "going on now")) },
+        new("end", "How it ended", Knows.Race, f => (f as RaceRun)?.End) { Short = "Ending", Group = "Race", Order = Fixed("finished", "restarted", "quit", "crashed", "closed", "going"), Label = (_, v) => EndWord(v), Phrase = (_, v) => Word(v, ("finished", "finished"), ("restarted", "started over"), ("quit", "given up"), ("crashed", "ended by a crash"), ("closed", "ended by closing the game"), ("going", "going on now")) },
         new("place", "Place", Knows.Race, f => (f as RaceRun)?.Place?.ToString(CultureInfo.InvariantCulture)) { Group = "Race", Upright = true, Whole = true, Order = Fixed("1", "2", "3", "4", "5", "6", "7", "8"), Label = (_, v) => int.TryParse(v, out int n) ? Desk.Say.Ordinal(n) : v, Phrase = (_, v) => "finished " + (int.TryParse(v, out int n) ? Desk.Say.Ordinal(n) : v) },
         // three laps of four quarters each, however many laps the race had
         new("spot", "Where it ended", Knows.Race, f => f is RaceRun { Early: true } r ? Math.Min(11, (int)(r.Progress * 12)).ToString(CultureInfo.InvariantCulture) : null) { Short = "Where", Group = "Race", Upright = true, Whole = true, Order = Fixed([.. Enumerable.Range(0, 12).Select(i => i.ToString(CultureInfo.InvariantCulture))]), Label = (_, v) => Desk.Say.Cap(SpotWord(v)), Phrase = (_, v) => "ended in the " + SpotWord(v) },
@@ -129,19 +130,22 @@ public static class Dims
         new("tv", "On a TV", Knows.Race, f => f switch { RaceRun r => r.OnTv ? "yes" : "no", Report x => x.OnTv ? "yes" : "no", _ => null }) { Group = "Race", Order = Fixed("yes", "no"), Label = (_, v) => v == "yes" ? "On a TV" : "Not on a TV", Phrase = (_, v) => v == "yes" ? "on a TV" : "not on a TV" },
         new("humans", "People in the race", Knows.Race, f => f is RaceRun r ? (r.Meet?.Runs.Count ?? Math.Max(1, r.Humans)).ToString(CultureInfo.InvariantCulture) : null) { Short = "People", Group = "Race", Order = Fixed("1", "2", "3", "4", "5", "6", "7", "8"), Label = (_, v) => v == "1" ? "Alone" : $"{v} people", Phrase = (_, v) => v == "1" ? "alone" : $"with {v} people" },
 
-        new("kind", "What breaks", Knows.Report, f => (f as Report)?.Problem.Group) { Short = "Kind", Group = "Problem", Label = (_, v) => KindWord(v), Phrase = (_, v) => $"with “{KindWord(v)}”" },
+        new("kind", "What breaks", Knows.Report, f => (f as Report) is { } x ? x.Problem.Group == "crash" && !x.Crash ? "app" : x.Problem.Group : null) { Short = "Kind", Group = "Problem", Label = (_, v) => KindWord(v), Phrase = (_, v) => $"with “{KindWord(v)}”" },
         new("problem", "Problem", Knows.Report, f => (f as Report)?.Problem.Id.ToString(CultureInfo.InvariantCulture)) { Group = "Problem", Label = (b, v) => b.Problems.FirstOrDefault(p => p.Id.ToString(CultureInfo.InvariantCulture) == v)?.Title ?? "A problem that is gone", Phrase = (_, _) => "with one problem" },
         new("place_on", "App or website", Knows.Report, f => (f as Report)?.On) { Short = "Where", Group = "Problem", Phrase = (_, v) => "in " + (v.EndsWith(" app", StringComparison.Ordinal) ? "the " : "") + v },
+        new("state", "Open or fixed", Knows.Report, f => (f as Report)?.Problem.Status switch { null => null, Problems.ProblemStatus.Open => "open", Problems.ProblemStatus.Fixed => "fixed", _ => "aside" }) { Group = "Problem", Order = Fixed("open", "fixed", "aside"), Label = (_, v) => Word(v, ("open", "Open"), ("fixed", "Fixed"), ("aside", "Put aside")), Phrase = (_, v) => Word(v, ("open", "with an open problem"), ("fixed", "with a fixed problem"), ("aside", "with a problem that was put aside")) },
     ];
-    public static readonly IReadOnlyDictionary<string, Dim> All = List.ToDictionary(d => d.Key);
+    /// <summary>Whether somebody came back in the visits that are counted, for the links of the pictures that draw both sides. "New or came back" is of each visit, and offered instead.</summary>
+    static readonly Dim Ever = new("ever", "Came back or not", Knows.Person, _ => null) { Group = "Who", Order = Fixed("back", "once"), Label = (_, v) => v == "back" ? "Came back" : "First day only", Phrase = (_, v) => v == "back" ? "who came back" : "who have not come back" };
+    public static readonly IReadOnlyDictionary<string, Dim> All = List.Append(Ever).ToDictionary(d => d.Key);
 
-    static readonly Dictionary<string, int> Places = List.Select((d, i) => (d.Key, i)).ToDictionary(x => x.Key, x => x.i), Spoken = new() { ["far"] = -3, ["back"] = -2, ["where"] = -1 };
+    static readonly Dictionary<string, int> Places = List.Select((d, i) => (d.Key, i)).ToDictionary(x => x.Key, x => x.i), Spoken = new() { ["far"] = -4, ["back"] = -3, ["ever"] = -2, ["where"] = -1 };
     /// <summary>The order in which filters are said in a sentence: who first, then on what, then the race.</summary>
     public static int At(string key) => Spoken.TryGetValue(key, out int s) ? s : Places.GetValueOrDefault(key, 99);
     /// <summary>What a list of this kind can be narrowed by.</summary>
     public static bool Fits(Kind kind, string key)
     {
-        if (!All.TryGetValue(key, out var d)) return false;
+        if (!All.TryGetValue(key, out var d) || key == "state" && kind != Kind.Free) return false;
         return kind switch
         {
             Kind.People or Kind.Days => d.At != Knows.Report || key == "kind", Kind.Races or Kind.Online => d.At != Knows.Report,
@@ -149,11 +153,11 @@ public static class Dims
         };
     }
     public static string Skill(string v) => Word(v, ("easy", "Relaxed"), ("normal", "Competitive"), ("hard", "Ruthless"));
-    public static string EndWord(string v) => Word(v, ("finished", "Finished"), ("restarted", "Started over"), ("quit", "Gave up"), ("closed", "Closed the game"), ("going", "Racing now"));
+    public static string EndWord(string v) => Word(v, ("finished", "Finished"), ("restarted", "Started over"), ("quit", "Gave up"), ("crashed", "Crashed"), ("closed", "Closed the game"), ("going", "Racing now"));
     static string ControlWord(string v) => Word(v, ("touch", "Touch"), ("keyboard", "Keyboard"), ("pad", "Controller"), ("phone", "Phone as controller"));
     static readonly string[] Quarters = ["first", "second", "third", "last"];
     static string SpotWord(string v) => int.TryParse(v, out int n) ? $"{Quarters[n % 4]} quarter of lap {n / 4 + 1}" : v;
-    public static string KindWord(string v) => Word(v, ("crash", "Crashes"), ("start", "Did not start"), ("error", "Errors"), ("file", "Missing files"), ("picture", "Lost the picture"), ("freeze", "Stood still"), ("online", "Online"), ("app", "Parts of an app"), ("tv", "TV"));
+    public static string KindWord(string v) => Word(v, ("crash", "Crashes"), ("gone", "Disappeared"), ("start", "Did not start"), ("error", "Errors"), ("file", "Missing files"), ("picture", "Lost the picture"), ("freeze", "Stood still"), ("online", "Online"), ("app", "The app itself"), ("tv", "TV"));
 
     /// <summary>The values that one thing that happened has. A visit has the tracks of all its races, and a race the device of its visit.</summary>
     public static IEnumerable<string> Values(Dim d, Fact f)
@@ -174,20 +178,29 @@ public static class Dims
     public static (bool Not, string[] Any) Want(Dim d, string value) => d.Key is not ("city" or "region") ? Want(value) : (value.StartsWith('!'), value.TrimStart('!').Split("||", StringSplitOptions.RemoveEmptyEntries));
     public static string Join(Dim d, IEnumerable<string> any, bool not) => (not ? "!" : "") + string.Join(d.Key is "city" or "region" ? "||" : "|", any);
 
-    /// <summary>More than one day played, until now.</summary>
-    public const string CameBack = "2|3|4-7|8-";
-    static readonly Dictionary<string, string> AtLeast = new() { [$"far:{Started}|{FinishedOne}|{Again}"] = "Raced", [$"far:{FinishedOne}|{Again}"] = "Finished a race", ["days:" + CameBack] = "Came back" };
+    /// <summary>Everybody who got at least so far, as a filter.</summary>
+    public static string Least(string step) => string.Join('|', Steps[Array.IndexOf(Steps, step)..]);
+    public const string EndedEarly = "quit|crashed|closed", LoadKnown = "0-2|2-4|4-7|7-12|12-", DealtWith = "fixed|aside";
+    static readonly Dictionary<string, (string Word, string Phrase)> Together = new()
+    {
+        ["far:" + Least(FoundIt)] = ("Found the game", "who found the game"), ["far:" + Least(Opened)] = ("Opened the game", "who opened the game"), ["far:" + Least(Started)] = ("Raced", "who raced"), ["far:" + Least(FinishedOne)] = ("Finished a race", "who finished a race"),
+        ["days:2|3|4-7|8-"] = ("More than one day", "who played on more than one day"), ["many:2|3-5|6-10|11-"] = ("More than one race", "with more than one race"), ["end:" + EndedEarly] = ("Ended early", "that ended early"), ["load:" + LoadKnown] = ("Loading time known", "with a known loading time"), ["state:" + DealtWith] = ("Dealt with", "with a problem that is dealt with"),
+    };
+    /// <summary>A value of "First day" can be a period, by its key: everybody who was new in it.</summary>
+    static bool IsSpan(string v) => Span.IsOne(v) || Span.Days(v) != null;
     /// <summary>What a filter says on its button: "Phones or Tablets", "Not Phones", and "Raced" for everybody who got at least so far.</summary>
     public static string WantWord(DeskBook b, Dim d, string value)
     {
-        if (AtLeast.TryGetValue(d.Key + ":" + value, out var least)) return least; var (not, any) = Want(d, value);
+        if (Together.TryGetValue(d.Key + ":" + value, out var all)) return all.Word; var (not, any) = Want(d, value);
         return (not ? "Not " : "") + Or(any.Select(v => d.Label(b, v)));
     }
     public static string WantPhrase(DeskBook b, Dim d, string value)
     {
-        if (AtLeast.TryGetValue(d.Key + ":" + value, out var least)) return "who " + Desk.Say.Low(least); var (not, any) = Want(d, value);
+        if (Together.TryGetValue(d.Key + ":" + value, out var all)) return all.Phrase; var (not, any) = Want(d, value);
         return (not ? "not " : "") + Or(any.Select(v => d.Say(b, v)));
     }
+    /// <summary>Those of some values that a filter leaves: of everybody who raced, the ones who also raced again.</summary>
+    public static string Both(Dim d, string had, string value) { var (not, any) = Want(d, had); return Join(d, Want(d, value).Any.Where(v => any.Contains(v) != not || any.Any(a => a.Length != 10 && d.Key == "began")), false) is { Length: > 0 } s ? s : value; }
     static string Or(IEnumerable<string> items) => items.ToList() switch { [] => "", [var a] => a, [var a, var c] => $"{a} or {c}", [.. var most, var last] => $"{string.Join(", ", most)}, or {last}" };
 }
 
@@ -202,52 +215,54 @@ public enum Unit { Count, Share, Minutes, Seconds, Clock, Place, Frames }
 /// <summary>Something that can be counted or measured, from visits, races, or reports.</summary>
 public sealed record Measure(string Key, string Name, From From, Unit Unit, Func<IReadOnlyList<Fact>, Figure> Of)
 {
+    /// <summary>What is counted, for a number of things: the person, the race, or the visit that a row is of. Each is counted once. Null for a row that does not count.</summary>
+    public Func<Fact, object?>? Thing { get; init; }
     /// <summary>More of it is worse.</summary>
     public bool Bad { get; init; }
     /// <summary>A number of things, which can be drawn one by one and split into parts.</summary>
     public bool Counts => Unit == Unit.Count;
-    /// <summary>What its cases are called: "of 12 races".</summary>
-    public string Cases(int n) => From == From.Races ? n == 1 ? "race" : "races" : From == From.Reports ? n == 1 ? "report" : "reports" : n == 1 ? "visit" : "visits";
+    /// <summary>What its cases are called: "of 12 starts". One race online has a start for each person in it.</summary>
+    public string Cases(int n) => From == From.Races ? n == 1 ? "start" : "starts" : From == From.Reports ? n == 1 ? "report" : "reports" : n == 1 ? "visit" : "visits";
 }
 
 public static class Measures
 {
-    static int Folk(IEnumerable<Fact> rows) => rows.Select(r => r.P).OfType<Person>().Distinct().Count();
+    /// <summary>Under this many frames a second in the middle of a race, it was slow. A device is slow when it usually is.</summary>
+    public const int SlowFps = 40;
+    static Measure Number(string key, string name, From from, Func<Fact, object?> thing) => new(key, name, from, Unit.Count, rows => { var all = new HashSet<object>(); foreach (var r in rows) if (thing(r) is { } x) all.Add(x); return Figure.Count(all.Count); }) { Thing = thing };
     static double? Middle(IEnumerable<double> values) { var a = values.Order().ToArray(); return a.Length == 0 ? null : a.Length % 2 == 1 ? a[a.Length / 2] : (a[a.Length / 2 - 1] + a[a.Length / 2]) / 2; }
     static Figure Part(IEnumerable<Fact> rows, Func<Fact, bool> hit, Func<Fact, bool>? of = null) { int n = 0, k = 0; foreach (var r in rows) if (of == null || of(r)) { n++; if (hit(r)) k++; } return new(n > 0 ? (double)k / n : null, n, k); }
     static Figure Mid(IEnumerable<double?> values) { var a = values.OfType<double>().ToArray(); return new(Middle(a), a.Length); }
     /// <summary>A race that is still being driven has no end yet, and is in no share.</summary>
-    static bool Over(Fact f) => f is RaceRun { End: not "going" };
+    static bool Over(Fact f) => f is RaceRun { Over: true };
 
     public static readonly IReadOnlyList<Measure> List =
     [
-        new("people", "People", From.Visits, Unit.Count, rows => Figure.Count(Folk(rows))),
-        new("fresh", "New people", From.Visits, Unit.Count, rows => Figure.Count(Folk(rows.Where(v => v.Day == v.P!.FirstPlayed)))),
-        new("back", "Came back", From.Visits, Unit.Count, rows => Figure.Count(Folk(rows.Where(v => v.Day > v.P!.FirstPlayed)))),
-        new("visits", "Visits", From.Visits, Unit.Count, rows => Figure.Count(rows.Count)),
+        Number("people", "People", From.Visits, r => r.P),
+        Number("fresh", "New people", From.Visits, r => r is Visit { Back: false } v ? v.P : null),
+        Number("back", "Came back", From.Visits, r => r is Visit { Back: true } v ? v.P : null),
+        Number("visits", "Visits", From.Visits, r => r),
         new("minutes", "Time played", From.Visits, Unit.Minutes, rows => new(rows.Sum(r => ((Visit)r).Minutes), rows.Count)),
         new("stay", "Time in a visit", From.Visits, Unit.Minutes, rows => new(Middle(rows.Select(r => ((Visit)r).Minutes)), rows.Count)),
-        new("found", "Found the game", From.Everything, Unit.Count, rows => Figure.Count(Folk(rows))),
-        new("races", "Races", From.Races, Unit.Count, rows => Figure.Count(rows.Count)),
-        new("meets", "Online races", From.Races, Unit.Count, rows => Figure.Count(rows.Select(r => ((RaceRun)r).Meet).OfType<Meet>().Distinct().Count())),
-        new("racers", "People who raced", From.Races, Unit.Count, rows => Figure.Count(Folk(rows))),
+        Number("found", "Found the game", From.Everything, r => r.P),
+        Number("races", "Races", From.Races, r => ((RaceRun)r).Race),
+        Number("meets", "Online races", From.Races, r => ((RaceRun)r).Meet),
+        Number("racers", "People who raced", From.Races, r => r.P),
         new("finished", "Finished", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Finished, Over)),
         new("early", "Ended early", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Early, Over)) { Bad = true },
-        new("won", "Won", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Place == 1, r => ((RaceRun)r).Place != null)),
+        new("won", "Won", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Place == 1, r => r is RaceRun { Over: true, Mode: not "timetrial" })),
         new("again", "Raced again that day", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Next != null, Over)),
         new("place", "Average place", From.Races, Unit.Place, rows => { var p = rows.Select(r => ((RaceRun)r).Place).OfType<int>().ToArray(); return new(p.Length > 0 ? p.Average() : null, p.Length); }),
         new("time", "Race time", From.Races, Unit.Clock, rows => Mid(rows.Select(r => ((RaceRun)r).Seconds))),
         new("fps", "Frames a second", From.Races, Unit.Frames, rows => Mid(rows.Select(r => ((RaceRun)r).Fps))),
-        new("slow", "Slow races", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Fps < 30, r => ((RaceRun)r).Fps != null)) { Bad = true },
+        new("slow", "Slow races", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Fps < SlowFps, r => ((RaceRun)r).Fps != null)) { Bad = true },
         new("load", "Loading time", From.Visits, Unit.Seconds, rows => Mid(rows.Select(r => ((Visit)r).Load))),
-        new("crashed", "Visits that crashed", From.Visits, Unit.Share, rows => Part(rows, r => ((Visit)r).Reports.Any(Crash))) { Bad = true },
-        new("reports", "Faults", From.Reports, Unit.Count, rows => Figure.Count(rows.Count)) { Bad = true },
-        new("hurt", "People affected", From.Reports, Unit.Count, rows => Figure.Count(Folk(rows))) { Bad = true },
+        new("crashed", "Visits that crashed", From.Visits, Unit.Share, rows => Part(rows, r => ((Visit)r).Reports.Exists(x => x.Crash))) { Bad = true },
+        Number("reports", "Reports", From.Reports, r => r) with { Bad = true },
+        Number("problems", "Problems", From.Reports, r => ((Report)r).Problem) with { Bad = true },
+        Number("hurt", "People affected", From.Reports, r => r.P) with { Bad = true },
     ];
     public static readonly IReadOnlyDictionary<string, Measure> All = List.ToDictionary(m => m.Key);
-
-    /// <summary>A crash that is certain or likely, as the watch counts it. A page that was never heard of again may only have been closed.</summary>
-    public static bool Crash(Report r) => r.Problem.Kind == Problems.ProblemKind.Crash && r.Sure is "certain" or "likely";
 
     /// <summary>A figure in words. A share of under twenty is said as the count it is: "3 of 7".</summary>
     public static string Write(Measure m, Figure f)
@@ -259,68 +274,5 @@ public static class Measures
             Unit.Minutes => v < 1 ? $"{Round(v * 60)} s" : v < 10 ? $"{Round(v, 1).ToString("0.0", us)} min" : Round(v) is var t && t < 60 ? $"{t} min" : t < 6000 ? $"{Say.Num(Math.Floor(t / 60))} h {t % 60} min" : $"{Say.Num(Round(t / 60))} h",
             Unit.Seconds => Round(v, 1).ToString("0.0", us) + " s", Unit.Clock => Say.Lap(v), Unit.Place => Round(v, 1).ToString("0.0", us), Unit.Frames => Say.Num(Round(v)), _ => throw new ArgumentOutOfRangeException(nameof(m)),
         };
-    }
-}
-
-/// <summary>One value of what a figure is arranged by, with the figure, the things behind it, and its parts when it is split.</summary>
-public sealed record Slot(string Key, string Label, Figure F, IReadOnlyList<Fact> Rows) { public IReadOnlyList<Slot> Parts { get; init; } = []; public Slot Part(string key) => Parts.FirstOrDefault(p => p.Key == key) ?? new(key, "", new(0, 0), []); }
-/// <summary>The parts of a slot, made when they are first asked for.</summary>
-sealed class Later(Func<IReadOnlyList<Slot>> make) : IReadOnlyList<Slot>
-{
-    readonly Lazy<IReadOnlyList<Slot>> _all = new(make);
-    public Slot this[int index] => _all.Value[index];
-    public int Count => _all.Value.Count;
-    public IEnumerator<Slot> GetEnumerator() => _all.Value.GetEnumerator();
-    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-}
-public sealed record Counted(Measure M, Dim? By, Dim? And, Figure Total, IReadOnlyList<Fact> Rows, IReadOnlyList<Slot> Items, IReadOnlyList<Slot> Parts);
-
-/// <summary>What the figures of a page are counted from: the book, the period, the filters, whether You are in, and what the open list holds.</summary>
-public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<string, string>> F, bool You = false, Func<Fact, bool>? Only = null)
-{
-    IEnumerable<Fact> Source(From from) => from switch { From.Races => Book.Races, From.Reports => Book.Reports, From.Visits => Book.Visits.Where(v => v.Opened), From.Everything => Book.Visits, _ => throw new ArgumentOutOfRangeException(nameof(from)) };
-
-    /// <summary>Everything behind a figure. In no figure are You, unless asked.</summary>
-    public IReadOnlyList<Fact> Rows(From from, string? without = null)
-    {
-        var tests = F.Where(f => f.Key != without && Dims.All.ContainsKey(f.Key)).Select(f => { var d = Dims.All[f.Key]; var (not, any) = Dims.Want(d, f.Value); var set = any.ToHashSet(); return (d, not, set); }).ToList();
-        return [.. Source(from).Where(r => (You || r.P is not { You: true }) && Span.Has(r.Day) && (Only == null || Only(r)) && tests.TrueForAll(t => Dims.Values(t.d, r).Any(t.set.Contains) != t.not))];
-    }
-    public Figure Total(string measure) { var m = Measures.All[measure]; return m.Of(Rows(m.From)); }
-
-    /// <summary>One figure by one thing, and by another inside it. <paramref name="alone"/> leaves out the filter on what it is arranged by, so that a
-    /// list of countries narrowed to one still shows the others.</summary>
-    public Counted Count(string measure, string? by = null, string? and = null, bool alone = false)
-    {
-        var m = Measures.All[measure]; var rows = Rows(m.From, alone ? by : null); var total = m.Of(rows);
-        if (by == null) return new(m, null, null, total, rows, [], []);
-        Dim d = Dims.All[by], e = and != null && and != by && Dims.All.TryGetValue(and, out var x) ? x : null!;
-        var groups = Group(d, rows);
-        var items = Keys(d, groups).Select(k => Make(d, k, groups)).ToList();
-        if (d.Order == null && !d.Time) items = [.. items.OrderByDescending(i => m.Unit is Unit.Count or Unit.Minutes ? i.F.V ?? 0 : i.F.N).ThenBy(i => i.Label, StringComparer.OrdinalIgnoreCase)];
-        if (e == null) return new(m, d, null, total, rows, items, []);
-        var all = Group(e, rows); var parts = Keys(e, all).Select(k => Make(e, k, all)).ToList();
-        if (e.Order == null && !e.Time) parts = [.. parts.OrderByDescending(p => p.Rows.Count).ThenBy(p => p.Label, StringComparer.OrdinalIgnoreCase)];
-        // thousands of people by a hundred cities are worked out only for the ones that are looked at
-        var none = m.Of([]); items = [.. items.Select(i => i with { Parts = new Later(() => { var inner = Group(e, i.Rows); return [.. parts.Select(p => inner.TryGetValue(p.Key, out var l) ? new Slot(p.Key, p.Label, m.Of(l), l) : new(p.Key, p.Label, none, []))]; }) })];
-        return new(m, d, e, total, rows, items, parts);
-
-        Slot Make(Dim dim, string key, Dictionary<string, List<Fact>> g) { IReadOnlyList<Fact> list = g.TryGetValue(key, out var l) ? l : []; return new(key, dim.Label(Book, key), m.Of(list), list); }
-    }
-    static Dictionary<string, List<Fact>> Group(Dim d, IEnumerable<Fact> rows)
-    {
-        var g = new Dictionary<string, List<Fact>>();
-        foreach (var r in rows) foreach (var v in Dims.Values(d, r)) { if (!g.TryGetValue(v, out var l)) g[v] = l = []; l.Add(r); }
-        return g;
-    }
-    IEnumerable<string> Keys(Dim d, Dictionary<string, List<Fact>> g)
-    {
-        if (d.Key is "day" or "week")
-        {
-            var from = Span.From is { } f && f > Book.Begins ? f : Book.Begins; var to = Span.To is { } t && t < DeskClock.Today ? t : DeskClock.Today; if (from > to) from = to;
-            for (var k = d.Key == "week" ? Dims.Monday(from) : from; k <= to; k = k.AddDays(d.Key == "week" ? 7 : 1)) yield return Dims.Day(k);
-        }
-        else if (d.Order != null) foreach (var k in d.Order(Book)) { if (d.Whole || g.ContainsKey(k)) yield return k; }
-        else foreach (var k in d.Time ? g.Keys.Order(StringComparer.Ordinal) : g.Keys.AsEnumerable()) yield return k;
     }
 }

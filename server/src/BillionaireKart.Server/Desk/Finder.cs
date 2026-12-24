@@ -48,10 +48,10 @@ public static class Finder
     static (List<Found> Hits, int All) Folk(Screen d, string[] words, int most)
     {
         var hits = new List<(Person P, int Fit)>(); int all = 0;
-        foreach (var (p, name, more) in FinderBook.People(d.Book)) if (Plain.Fit(words, name, more) is > 0 and var fit) { hits.Add((p, fit)); if (p.Days.Count > 0 && (d.Ask.You || !p.You)) all++; }
+        foreach (var (p, name, more) in FinderBook.People(d.Book)) if (Plain.Fit(words, name, more) is > 0 and var fit) { hits.Add((p, fit)); if (p.FirstPlayed != null && (d.Ask.You || !p.You)) all++; }
         return (Best(hits.Select(x => new Found(x.Fit, Weight(x.P), () => Hit(To(d, x.P), Draw.Face(x.P, 28), Name(x.P, words), About(x.P, words), Seen(x.P)))), most), all);
     }
-    static Ask To(Screen d, Person p) => d.To(p) with { In = null, F = p.Days.Count > 0 ? [] : [new("far", Dims.FoundIt)] };
+    static Ask To(Screen d, Person p) => d.To(p) with { In = null, F = p.FirstPlayed != null ? [] : [new("far", Dims.FoundIt)] };
     static Markup Name(Person p, string[] words) => Markup.Of($"{Plain.Mark(Draw.Name(p), words)}{Draw.Star(p)}{Draw.Tags(p)}");
     static string Seen(Person p) => p.Here ? "Here now" : Say.Brief(p.Last);
     /// <summary>"Also Beth · Seattle · iPhone 13 · 4 races": the other name is said where it is what was found.</summary>
@@ -59,7 +59,7 @@ public static class Finder
     {
         var name = Plain.Of(Draw.Name(p)); var also = words.Length == 0 ? null : p.Typed.Concat(p.Online.Select(o => o.Name)).Append(p.You ? p.Name : null).FirstOrDefault(n => n != null && Plain.Of(n) != name && words.Any(w => !name.Contains(w, StringComparison.Ordinal) && Plain.Of(n).Contains(w, StringComparison.Ordinal)));
         var place = p.NameIs == NameKind.Label && p.Now?.City is { } c && p.Name.StartsWith(c + ",", StringComparison.Ordinal) ? p.Now.CountryName : p.Now?.Full;
-        var parts = new[] { also == null ? null : Markup.Of($"Also {Plain.Mark(also, words)}"), string.IsNullOrEmpty(place) ? null : Plain.Mark(place, words), Plain.Mark(p.Devices[0].Label, words), T(p.Races.Count > 0 ? Say.Races(p.Races.Count) : p.Days.Count > 0 ? "never raced" : "only the website") }.OfType<Markup>().ToList();
+        var parts = new[] { also == null ? null : Markup.Of($"Also {Plain.Mark(also, words)}"), string.IsNullOrEmpty(place) ? null : Plain.Mark(place, words), Plain.Mark(p.Devices[0].Label, words), T(p.Raced > 0 ? Say.Races(p.Raced) : p.Days.Count > 0 ? "never raced" : "only the website") }.OfType<Markup>().ToList();
         return Markup.Join(parts.Select((m, i) => i == 0 ? m : Markup.Of($" · {m}")));
     }
 
@@ -93,7 +93,7 @@ public static class Finder
     static IEnumerable<Found> Devices(Screen d, string[] words) => FinderBook.Models(d.Book, d.Ask.You).Select(m => new Found(Plain.Fit(words, Plain.Of(m.Name), "device"), m.N, () => Hit(d.ToDevice(m.Name) with { In = null }, Glyphs.Of(d.Book, "model", m.Name), Plain.Mark(m.Name, words), null, Say.People(m.N))));
     static string State(Trouble p) => p.Status switch { ProblemStatus.Open => "Open", ProblemStatus.Fixed => "Fixed", _ => "Put aside" };
     static IEnumerable<Found> Problems(Screen d, string[] words) => d.Book.Problems.Select(p => new Found(Plain.Fit(words, Plain.Of(p.Title), Plain.Of($"problem {Dims.KindWord(p.Group)} {State(p)} {p.Id}")) is var f && !p.Open ? f * 9 / 10 : f, (p.Last - DateTimeOffset.UnixEpoch).TotalDays,
-        () => Hit(d.To(p) with { In = null }, Draw.Icon("problems", p.Open ? "bad" : ""), Plain.Mark(p.Title, words), T($"{State(p)} · last {Say.Said(p.Last)}"), Say.Many(p.Reports.Count, "report"))));
+        () => Hit(d.To(p) with { In = null }, Draw.Icon("problems", p.Open ? "bad" : ""), Plain.Mark(p.Title, words), T($"{State(p)} · last {Say.Said(p.Last)}"), Say.Many(d.Ask.You || ProblemsPlace.OnlyYours(p) ? p.Reports.Count : p.Reports.Count(r => r.P is not { You: true }), "report"))));
     static IEnumerable<Found> Links(Screen d, string[] words) => d.Book.Links.Select(l => new Found(Plain.Fit(words, Plain.Of(l.Name), Plain.Of($"{l.Url} {l.Tag} link")), l.At.ToUnixTimeSeconds(), () => Hit(Everywhere(d, Place.Growth, "links", id: l.Tag), Draw.Icon("link"), Plain.Mark(l.Name, words), Plain.Mark(l.Url, words), Say.Date(l.At))));
     static IEnumerable<Found> Shares(Screen d, string[] words) => d.Book.Shares.Select(s => (S: s, By: Draw.Name(s.By))).Select(x => new Found(Plain.Fit(words, Plain.Of(x.S.Title), Plain.Of($"shared picture {x.By} {(x.S.Track is { } t ? Names.Track(t) : "")} {x.S.Id}")), x.S.At.ToUnixTimeSeconds(),
         () => Hit(Everywhere(d, Place.Growth, "shared", id: x.S.Id), Draw.TrackPicture(x.S.Track), Plain.Mark(x.S.Title, words), Markup.Of($"By {Plain.Mark(Draw.Name(x.S.By, false), words)}"), Say.Date(x.S.At))));

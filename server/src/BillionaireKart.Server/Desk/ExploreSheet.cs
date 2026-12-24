@@ -8,7 +8,7 @@ public static class ExploreSheet
 {
     static readonly (string Name, string[] Keys)[] Figures =
     [
-        ("People", ["people", "fresh", "back", "visits", "minutes", "stay", "found"]), ("Races", ["races", "meets", "racers", "finished", "early", "won", "again", "place", "time"]), ("How it runs", ["fps", "slow", "load", "crashed", "reports", "hurt"]),
+        ("People", ["people", "fresh", "back", "visits", "minutes", "stay", "found"]), ("Races", ["races", "meets", "racers", "finished", "early", "won", "again", "place", "time"]), ("How it runs", ["fps", "slow", "load", "crashed", "problems", "reports", "hurt"]),
     ];
     static readonly string[] Groups = ["When", "Who", "Device", "Race", "Problem"];
 
@@ -71,24 +71,16 @@ public static class ExploreSheet
     /// <summary>Columns, rows, or a grid: the one that was asked for where it can be drawn, and else the one that fits.</summary>
     public static string How(Shown a, Counted c, double width)
     {
-        if (c.And != null && c.Parts.Count > 0 && (a.As == "grid" || !Stacks(c))) return "grid";
+        // of 24 hours no bar can show the parts
+        if (c.And != null && c.Parts.Count > 0 && (a.As == "grid" || !Stacks(c) || a.And == "hour")) return "grid";
         return a.As == "rows" ? "rows" : (a.As == "columns" || InOrder(c.By!)) && Upright(c, width) ? "columns" : "rows";
     }
     static Markup? Switch(Screen d, Shown a, Counted c, string how)
     {
-        bool split = c.And != null && c.Parts.Count > 0; var can = new List<(string, string)>(); if (!split || Stacks(c)) { if (Upright(c, d.Room.Sheet)) can.Add(("columns", "Columns")); can.Add(("rows", "Rows")); } if (split) can.Add(("grid", "Grid")); if (can.Count < 2) return null;
+        bool split = c.And != null && c.Parts.Count > 0; var can = new List<(string, string)>(); if (!split || Stacks(c) && a.And != "hour") { if (Upright(c, d.Room.Sheet)) can.Add(("columns", "Columns")); can.Add(("rows", "Rows")); } if (split) can.Add(("grid", "Grid")); if (can.Count < 2) return null;
         // without a choice the picture is what fits best, so the address says only what is different
         var free = How(a with { As = a.Ready?.As }, c, d.Room.Sheet);
         return Markup.Of($"<span class=\"seg2\" role=\"group\" aria-label=\"Kind of picture\">{can.Select(x => Markup.Of($"<a href=\"{d.Ask with { As = x.Item1 == free ? null : x.Item1 }}\" data-k=\"as-{x.Item1}\" data-stay aria-current=\"{(x.Item1 == how ? "true" : "false")}\">{x.Item2}</a>"))}</span>");
-    }
-
-    /// <summary>At most seven parts: the largest six in their own order, or the latest six days, and the others as one.</summary>
-    public static Counted Fewer(Counted c)
-    {
-        const int most = 6; if (c.And == null || c.Parts.Count <= most + 1) return c; bool time = c.And.Time;
-        var keep = (time ? c.Parts.TakeLast(most) : c.And.Key == "release" ? c.Parts.Take(most) : c.Parts.OrderByDescending(p => p.Rows.Count).Take(most)).Select(p => p.Key).ToHashSet(); var word = time || c.And.Key == "release" ? "Earlier" : $"{Say.Num(c.Parts.Count - most)} others";
-        List<Slot> Less(IReadOnlyList<Slot> all) { var o = all.Where(p => !keep.Contains(p.Key)).ToList(); var rows = o.SelectMany(p => p.Rows).Distinct().ToList(); return [.. all.Where(p => keep.Contains(p.Key)), new("+", word, c.M.Of(rows), rows)]; }
-        return c with { Parts = Less(c.Parts), Items = [.. c.Items.Select(i => i with { Parts = Less(i.Parts) })] };
     }
 
     static Markup Picture(Screen d, Shown a, Counted c, string how, ExploreTable table, Slot? mine, string? id)
@@ -100,7 +92,7 @@ public static class ExploreSheet
             if (c.Items.Count > fit) { note = Markup.Of($"<p class=\"m s x-cut\">The last {Say.Num(fit)} of {Say.Num(c.Items.Count)} days. <a class=\"lk\" href=\"{ExplorePlace.To(d.Ask, a.M, "week", a.And is { } e && Sense.Splits("week", e) ? e : null, d.Ask.As)}\">All of them by week</a></p>"); c = c with { Items = [.. c.Items.TakeLast(fit)] }; }
             double each = width / c.Items.Count;
             Func<Slot, string>? label = a.By switch { "spot" => i => i.Key is "0" or "4" or "8" ? $"Lap {int.Parse(i.Key, System.Globalization.CultureInfo.InvariantCulture) / 4 + 1}" : "", "weekday" when each < 76 => i => i.Label[..3], "days" or "many" => i => i.Key.EndsWith('-') ? i.Key[..^1] + " or more" : i.Key == "0" ? "None" : i.Key.Replace("-", " to "), "load" when each < 76 => i => i.Label.Replace("Under", "<").Replace("Over", ">").Replace(" to ", "–"), "day" or "week" or "hour" or "first" => null, _ => i => i.Label };
-            return Charts.Columns(Fewer(c), width, press, height: 220, label: label) + note;
+            return Charts.Columns(c, width, press, height: 220, label: label) + note;
         }
         // rows stand in the order of the table, and those without anything are left out
         var rows = table.Ordered.Where(i => i.F.N > 0 || a.D.Whole || a.D.Time).ToList(); int most = Math.Max(a.D.Order != null || a.D.Time ? 24 : 12, d.Tabs.GetValueOrDefault("x-more") == table.Name ? 100 : 0); if (rows.Count <= most + 3) most = rows.Count; var all = c with { Items = rows };
@@ -109,11 +101,11 @@ public static class ExploreSheet
         {
             // hours fit side by side, as they have short names; the others as far as there is room for their words and figures
             var ranked = c.And!.Time ? c.Parts.Reverse() : a.And == "release" ? c.Parts : c.Parts.OrderByDescending(p => p.Rows.Count); double room = width - (width > 480 ? 150 : 120) - (width > 480 ? c.M.Counts ? 56 : 84 : 0), least = c.M.Counts ? 40 : c.M.Unit == Unit.Minutes ? 74 : 64; int n = 0;
-            var fits = a.And == "hour" ? c.Parts.Select(p => p.Key).ToHashSet() : ranked.TakeWhile(p => (room -= Math.Max(least, p.Label.Split(' ').Max(w => w.Length) * 7 + 14)) >= 0 & n < 12 || n < 2).TakeWhile(_ => ++n > 0).Select(p => p.Key).ToHashSet(); var cols = c.Parts.Where(p => fits.Contains(p.Key)).ToList();
+            var fits = a.And is "hour" or "weekday" ? c.Parts.Select(p => p.Key).ToHashSet() : ranked.TakeWhile(p => (room -= Math.Max(least, p.Label.Split(' ').Max(w => w.Length) * 7 + 14)) >= 0 & n < 12 || n < 2).TakeWhile(_ => ++n > 0).Select(p => p.Key).ToHashSet(); var cols = c.Parts.Where(p => fits.Contains(p.Key)).ToList();
             var cut = cols.Count < c.Parts.Count ? Markup.Of($"<p class=\"m s x-cut\">{a.E!.Name}: the {(c.And!.Time || a.And == "release" ? "last" : "top")} {Say.Num(cols.Count)} of {Say.Num(c.Parts.Count)} are shown.</p>") : null;
             return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols, Items = [.. rows.Take(most)] }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, 24, id, lead, width < 520 ? 6 : 3)}{cut}{more}");
         }
-        return c.And != null ? Markup.Of($"{Stacked(d, a, Fewer(all with { Items = [.. rows.Take(most)] }), press, lead)}{more}") : Charts.Rows(d.Book, all, press, most, more, lead);
+        return c.And != null ? Markup.Of($"{Stacked(d, a, (all with { Items = [.. rows.Take(most)] }).Once(), press, lead)}{more}") : Charts.Rows(d.Book, all, press, most, more, lead);
     }
 
     /// <summary>Named things split by another: one bar for each, in parts, on one scale.</summary>

@@ -23,7 +23,7 @@ public static class AppPage
     public static Page? Of(View v, string id)
     {
         if (id == Beta) return TestFlight(v); var all = v.Book.Keep("editions", () => v.Book.Visits.SelectMany(x => Dims.Values(Dims.All["ours"], x)).ToHashSet()); if (!all.Contains(id)) return null;
-        var g = GrowthPlace.ByApp.One(v, id); var name = Dims.OurApp(id); int races = g.People.Sum(s => s.Races);
+        var g = GrowthPlace.ByApp.One(v, id); var name = Dims.OurApp(id); int races = RaceRun.Races(g.People.SelectMany(s => s.Starts));
         return new(name, GrowthParts.Head("Our apps", name) + GrowthParts.Lead(v, g, "played in it") + GrowthParts.Body(GrowthParts.HowFar(v, g), GrowthParts.EachDay(v, g), races > 0 ? GrowthParts.Section("Races", Markup.Of($"<p class=\"big\"><a class=\"lk\" href=\"{v.Ask.Go(Place.Racing, "all", v.F.Where(f => f.Key != "ours").Append(new("ours", id)))}\">{Say.Races(races)}</a></p>")) : Markup.Empty, Versions(v, g),
             GrowthParts.Told(v, g, "Got it from", "got", 1), GrowthParts.Who(v, g), GrowthParts.Told(v, g, "Played on", "model"), GrowthParts.Told(v, g, "Where they are", "where")));
     }
@@ -49,7 +49,7 @@ public static class AppPage
     static Page TestFlight(View v)
     {
         var d = v.Screen; var open = Markup.Of($"<a class=\"btn\" href=\"{Connect}\" target=\"_blank\" rel=\"noopener\">App Store Connect</a>"); var head = GrowthParts.Head("Our apps", "TestFlight", open);
-        var people = v.Scope.Rows(From.Visits).Cast<Visit>().Where(x => x.Beta).ToList(); var g = Group.Of(new("beta", _ => f => (f as Visit ?? f.V)?.Beta == true), v, "yes", people);
+        var g = new Gathering("beta", _ => f => (f as Visit ?? f.V)?.Beta == true).One(v, "yes");
         var who = g.People.Count == 0 ? GrowthParts.Section("Who played", Markup.Of($"<p class=\"big m\">Nobody{v.Phrase()}{(v.Span.IsAll ? " yet" : v.When)}</p>")) : GrowthParts.HowFar(v, g) + GrowthParts.Who(v, g);
         if (v.Book.Beta is not { } b) return new("TestFlight", head + Markup.Of($"<p class=\"lead\"><b>TestFlight was never checked.</b> The numbers come once your Mac has asked App Store Connect.</p>") + GrowthParts.Body(who));
 

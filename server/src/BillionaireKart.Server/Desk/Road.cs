@@ -5,7 +5,7 @@ namespace BillionaireKart.Server.Desk;
 /// <summary>
 /// The road: everybody who was here is a line, and it turns off where they stopped. Above it leave those who came back on another day, below it
 /// those who have not. Few of them are drawn one by one, with a face at the end. Many become bands, as thick as they are many.
-/// How far somebody got, and whether they came back, is meant until now and not only for the period, so every number here is the length of the list that it opens.
+/// How far somebody got, and whether they came back, is of the visits that are counted, as everywhere, so every number here is the length of the list that it opens.
 /// </summary>
 public static class Road
 {
@@ -27,9 +27,7 @@ public static class Road
     }
     static Way Of(View v) => v.Book.Keep("road:" + KeyOf(v), () =>
     {
-        // who only looked at the website this time did not play, as the list of people says too
-        var w = new Way(); var all = v.Scope.Rows(From.Everything).Cast<Visit>().GroupBy(r => r.P!).Select(g => (P: g.Key, Far: g.Any(x => x.Opened) ? Dims.Far(g.Key.Visits) : 0)).OrderByDescending(x => x.P.Races.Count).ThenByDescending(x => x.P.Last);
-        foreach (var (p, far) in all) w.Cell[far > 0 && p.Days.Count > 1 ? 1 : 0][far].Add(p);
+        var w = new Way(); foreach (var s in PeoplePlace.Seen(v).OrderByDescending(s => s.Races).ThenByDescending(s => s.P.Last)) w.Cell[s.Back ? 1 : 0][s.Far].Add(s.P);
         foreach (int b in (int[])[0, 1]) for (int k = 4; k >= 0; k--) w.On[b][k] = w.On[b][k + 1] + w.Cell[b][k].Count;
         return w;
     });
@@ -50,21 +48,20 @@ public static class Road
     internal static Markup At(double x, double y, double? w = null) => Markup.Of($"left:{N(x)}px;top:{N(y)}px{(w is double z ? Markup.Of($";width:{N(z)}px") : null)}");
     static string Reach(int k) => string.Join(' ', Up.Take(k + 1).Select(s => "r" + s));
     static int Starts(int width) => width < 900 ? 0 : 132;
-    static readonly string[] Sides = ["Not back yet", "Came back"];
-    static string State(int k, int back) => back == 1 ? "came back" : k == 0 ? "did not open the game" : "not back yet";
+    static readonly string[] Sides = ["First day only", "Came back"];
+    static string State(int k, int back) => back == 1 ? "came back" : k == 0 ? "did not open the game" : "first day only";
 
     /// <summary>Everybody who went at least so far.</summary>
-    static Ask Least(View v, int k) => People(v, ("far", k < 2 ? null : string.Join('|', Dims.Steps[k..])));
-    /// <summary>On which days: more than one, or only one.</summary>
-    static string Days(int back) => back == 1 ? Dims.CameBack : "1";
+    static Ask Least(View v, int k) => People(v, ("far", Dims.Least(Dims.Steps[k])));
+    static string Ever(int back) => back == 1 ? "back" : "once";
 
     /// <summary>What both drawings share: the five steps, and who came back at the start of the road.</summary>
     static (int, Markup) Frame(View v, Way w, int width, int[] at, int x0, int y0, double mid, double low, double up, double bottom, Markup lines, Markup more)
     {
         int height = (int)Math.Ceiling(bottom), total = w.Total; Markup? Share(int n, int of, double room) => of > MostLines && room > 90 && Say.Share(n, of) is { Length: > 0 } s ? Markup.Of($"<small>{s}</small>") : null;
-        var heads = Up.Select(k => Markup.Of($"<a class=\"rd-h\" href=\"{Least(v, k)}\" data-k=\"rd-{Dims.Steps[k]}\" data-l=\"r{k}\" style=\"{At(at[k] + 1, y0, at[k + 1] - at[k] - 1)}\" aria-label=\"{Names[k]}: {Say.People(w.At(k))}{(k < 4 ? $". {Say.Num(w.At(k) - w.At(k + 1))} went no further." : "")}\"><span>{Names[k]}</span><b class=\"n\">{Say.Num(w.At(k))}{(k > 0 ? Share(w.At(k), total, at[k + 1] - at[k]) : null)}</b></a>"));
+        var heads = Up.Select(k => Charts.Link(w.At(k) > 0 ? Least(v, k) : null, Markup.Of($"class=\"rd-h\" data-k=\"rd-{Dims.Steps[k]}\" data-l=\"r{k}\" style=\"{At(at[k] + 1, y0, at[k + 1] - at[k] - 1)}\" aria-label=\"{Names[k]}: {Say.People(w.At(k))}{(k < 4 ? $". {Say.Num(w.At(k) - w.At(k + 1))} went no further." : "")}\""), Markup.Of($"<span>{Names[k]}</span><b class=\"n\">{Say.Num(w.At(k))}{(k > 0 ? Share(w.At(k), total, at[k + 1] - at[k]) : null)}</b>")));
         double yUp = mid - up / 2, yLow = mid + low / 2, near = (x0 > 0 ? 66 : 0) - (yLow - yUp); if (near > 0) { yUp -= near / 2; yLow += near / 2; }
-        var sides = new[] { 1, 0 }.Select(b => Markup.Of($"<a class=\"rd-s {(b == 1 ? "back" : "")}\" href=\"{People(v, ("days", Days(b)))}\" data-k=\"rd-side{b}\" data-l=\"b{b}\"{(x0 > 0 ? Markup.Of($" style=\"{At(0, b == 1 ? yUp : yLow, x0 - 10)}\"") : null)} aria-label=\"{Sides[b]}: {Say.People(w.Side(b))}\"><span>{Sides[b]}</span><b class=\"n\">{Say.Num(w.Side(b))}{Share(w.Side(b), w.At(1), x0 > 0 || width > 440 ? 200 : 0)}</b></a>"));
+        var sides = new[] { 1, 0 }.Select(b => Charts.Link(w.Side(b) > 0 ? People(v, ("ever", Ever(b))) : null, Markup.Of($"class=\"rd-s {(b == 1 ? "back" : "")}\" data-k=\"rd-side{b}\" data-l=\"b{b}\"{(x0 > 0 ? Markup.Of($" style=\"{At(0, b == 1 ? yUp : yLow, x0 - 10)}\"") : null)} aria-label=\"{Sides[b]}: {Say.People(w.Side(b))}\""), Markup.Of($"<span>{Sides[b]}</span><b class=\"n\">{Say.Num(w.Side(b))}{Share(w.Side(b), w.At(1), x0 > 0 || width > 440 ? 200 : 0)}</b>")));
         return (height, Markup.Of($"<svg width=\"{width}\" height=\"{height}\" aria-hidden=\"true\"><g>{lines}</g>{Up.Select(k => Rule(at[k], y0, height))}</svg>{(x0 > 0 ? Markup.Join(sides) : Markup.Of($"<div class=\"rd-key\">{sides}</div>"))}{heads}{more}"));
     }
     /// <summary>How wide each step must be for its own heading, in one line or in two.</summary>
@@ -141,7 +138,7 @@ public static class Road
     static (int, Markup) Bands(View v, Way w, int width)
     {
         int x0 = Starts(width), room = width - x0, total = w.Total, y0 = x0 > 0 ? 0 : 36; bool tight = width < 600; int inset = tight ? 7 : 11, deep = tight ? 74 : 56; const int gap = 30;
-        static string Short(int k, int b) => b == 1 ? "came back" : k == 0 ? "only looked" : "not back yet"; string Words(int k, int b) => $"{Say.Num(w.Cell[b][k].Count)} {Short(k, b)}"; int Text(int k, int b) => Wide.Of(Words(k, b), 13);
+        static string Short(int k, int b) => b == 1 ? "came back" : k == 0 ? "only looked" : "first day only"; string Words(int k, int b) => $"{Say.Num(w.Cell[b][k].Count)} {Short(k, b)}"; int Text(int k, int b) => Wide.Of(Words(k, b), 13);
         int[] least = HeadWide(w, tight ? 2 : 1, width), wordy = [.. least.Select((x, k) => Math.Max(x, new[] { 0, 1 }.Max(b => w.Cell[b][k].Count > 0 ? Text(k, b) + inset + 12 : 0)))]; bool brief = wordy.Sum() > room; var low = brief ? least : wordy;
         int most = w.Cell.SelectMany(c => c).Max(c => c.Count), dot = tight ? most > 260 ? 3 : 6 : most > 900 ? 4 : most > 260 ? 5 : 7;
         double[] want = [.. Up.Select(k => Math.Sqrt(Math.Max(w.Cell[0][k].Count, w.Cell[1][k].Count)))]; double spare = Math.Max(0, room - low.Sum()), all = want.Sum(), x = x0; var at = new int[6]; at[0] = x0; for (int k = 0; k < 5; k++) { x += low[k] + spare * want[k] / all; at[k + 1] = (int)Math.Round(x); }
@@ -161,7 +158,7 @@ public static class Road
             lines.Add(Markup.Of($"<path class=\"band {cls}\" stroke-width=\"{N(t)}\" data-g=\"{g}\" d=\"M{x0} {N(y)}H{N(xc - r)}A{N(r)} {N(r)} 0 0 {1 - b} {N(xc)} {N(y + d * r)}V{N(Y(from - 7))}\"/>"));
             // a row of dots is one dashed line with round ends
             lines.Add(Markup.Of($"<path class=\"spots {cls}\" stroke-width=\"{N(dot * .68)}\" stroke-dasharray=\"0 {dot}\" data-g=\"{g}\" d=\"{Enumerable.Range(0, (p.M + p.Across - 1) / p.Across).Select(i => Markup.Of($"M{N(left + dot / 2.0)} {N(Y(from + (i + .5) * dot))}h{N((Math.Min(p.Across, p.M - i * p.Across) - 1) * dot + .1)}"))}\"/>"));
-            links.Add(Markup.Of($"<a class=\"rd-c {(b == 1 ? "back" : "")}\" href=\"{(k == 0 && b == 0 ? People(v, ("far", Dims.FoundIt)) : People(v, ("far", Dims.Steps[k]), ("days", Days(b))))}\" data-k=\"rd-c{k}{b}\" data-l=\"c{k}{b}\" style=\"{At(left - 4, b == 1 ? Y(from + p.Tall) - 22 : Y(from) - 2, Math.Max(p.Across * dot, brief ? 0 : Text(k, b)) + 8)};height:{p.Tall + 24}px\" aria-label=\"{Said[k]}, {State(k, b)}: {Say.People(p.M)}\"><span><b class=\"n\">{Say.Num(p.M)}</b>{(brief ? "" : " " + Short(k, b))}</span></a>"));
+            links.Add(Markup.Of($"<a class=\"rd-c {(b == 1 ? "back" : "")}\" href=\"{(k == 0 && b == 0 ? People(v, ("far", Dims.FoundIt)) : People(v, ("far", Dims.Steps[k]), ("ever", Ever(b))))}\" data-k=\"rd-c{k}{b}\" data-l=\"c{k}{b}\" style=\"{At(left - 4, b == 1 ? Y(from + p.Tall) - 22 : Y(from) - 2, Math.Max(p.Across * dot, brief ? 0 : Text(k, b)) + 8)};height:{p.Tall + 24}px\" aria-label=\"{Said[k]}, {State(k, b)}: {Say.People(p.M)}\"><span><b class=\"n\">{Say.Num(p.M)}</b>{(brief ? "" : " " + Short(k, b))}</span></a>"));
         }
         return Frame(v, w, width, at, x0, y0, mid, side[0], side[1], bottom, Markup.Join(lines), Markup.Join(links));
     }

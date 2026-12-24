@@ -29,6 +29,12 @@ public sealed class Visit : Fact
     public DateTimeOffset Last { get; init; }
     public double Minutes { get; init; }
     public bool Opened { get; init; }
+    /// <summary>The days it counts on: the one it began on, and any later one on which it still went on. So whoever plays after midnight has played today.</summary>
+    public DateOnly[] Days { get; internal set; } = [];
+    public bool On(DateOnly day) => Days.Length == 1 ? Days[0] == day : Array.IndexOf(Days, day) >= 0;
+    public bool On(Span span) { foreach (var d in Days) if (span.Has(d)) return true; return false; }
+    /// <summary>It began on a later day than the first on which its person opened the game. All others are new, also one that goes on after midnight.</summary>
+    public bool Back { get; internal set; }
     public bool Resumed { get; init; }
     /// <summary>"iPhone 16 Pro", "Windows PC": what it is called everywhere. In Safari every iPhone says only "iPhone".</summary>
     public string Model { get; init; } = "";
@@ -110,8 +116,8 @@ public sealed class RaceRun : Fact
     public int Humans { get; init; } = 1;
     public int Field { get; init; } = 8;
     public int Laps { get; init; } = 3;
-    /// <summary>finished, restarted, quit, closed (no end was heard of), or going (still being driven).</summary>
-    public string End { get; init; } = "closed";
+    /// <summary>finished, restarted, quit, crashed (a crash is on record for it), closed (no end was heard of), or going (still being driven).</summary>
+    public string End { get; internal set; } = "closed";
     public int? Place { get; init; }
     public double? Seconds { get; init; }
     /// <summary>How far it got, 0 to 1.</summary>
@@ -123,8 +129,12 @@ public sealed class RaceRun : Fact
     /// <summary>When its end was heard of.</summary>
     public DateTimeOffset? Ended { get; init; }
     public bool Finished => End == "finished";
-    /// <summary>Given up, or the game was closed.</summary>
-    public bool Early => End is "quit" or "closed";
+    /// <summary>Given up, or the game crashed or was closed.</summary>
+    public bool Early => End is "quit" or "crashed" or "closed";
+    /// <summary>It has ended, and so is one of the starts that a share is taken of.</summary>
+    public bool Over => End != "going";
+    /// <summary>When it was finished, as far as that is known.</summary>
+    public DateTimeOffset Until => Ended ?? At.AddSeconds(Seconds ?? 0);
     public int Lap => Math.Min(Laps, (int)(Progress * Laps) + 1);
     /// <summary>The person's next race, when it was on the same day.</summary>
     public RaceRun? Next { get; internal set; }
@@ -132,6 +142,10 @@ public sealed class RaceRun : Fact
     public bool First { get; internal set; }
     /// <summary>The race online that this was one person's part of.</summary>
     public Meet? Meet { get; internal set; }
+    /// <summary>The race itself: online, everybody's start in it is the same one.</summary>
+    public object Race => (object?)Meet ?? this;
+    /// <summary>How many races these starts were.</summary>
+    public static int Races(IEnumerable<RaceRun> starts) => starts.Select(r => r.Race).Distinct().Count();
 }
 
 /// <summary>One race online, with everyone who drove in it, and the rated race on record that it was.</summary>
@@ -162,6 +176,8 @@ public sealed class Report : Fact
     public string? System { get; init; }
     public string? Version { get; init; }
     public string? On { get; init; }
+    /// <summary>A crash that is certain or likely, as the watch counts it. An app tells of its own a second time, with what only it knows, and a page that was never heard of again may only have been closed.</summary>
+    public bool Crash => Problem.Kind == ProblemKind.Crash && Sure is "certain" or "likely";
 }
 
 /// <summary>A problem, with its reports from people (tests are apart, in <see cref="ProblemBook"/>).</summary>
@@ -180,13 +196,19 @@ public sealed class Trouble
     public List<Report> Reports { get; } = [];
     public DateTimeOffset First => Reports[0].At;
     public DateTimeOffset Last => Reports[^1].At;
-    /// <summary>crash, start, error, file, picture, freeze, online, app, or tv: how the admin groups them.</summary>
-    public string Group => Kind switch
+    /// <summary>crash, gone, start, error, file, picture, freeze, online, app, or tv: how the admin groups them. Only what counts as a crash is one: what an app tells of it afterwards is "app".</summary>
+    public string Group => _group ??= Kind switch
     {
-        ProblemKind.Crash or ProblemKind.Vanished => "crash", ProblemKind.Start or ProblemKind.Late => "start", ProblemKind.Error => "error", ProblemKind.File => "file", ProblemKind.Picture or ProblemKind.Shader => "picture",
+        ProblemKind.Crash => Reports.Count == 0 || Reports.Exists(r => r.Crash) ? "crash" : "app", ProblemKind.Vanished => "gone", ProblemKind.Start or ProblemKind.Late => "start", ProblemKind.Error => "error", ProblemKind.File => "file", ProblemKind.Picture or ProblemKind.Shader => "picture",
         ProblemKind.Freeze => "freeze", ProblemKind.Online or ProblemKind.Refused => "online", ProblemKind.App => "app", ProblemKind.Tv => "tv", _ => throw new ArgumentOutOfRangeException(nameof(Kind)),
     };
+    string? _group;
+    /// <summary>The release it was first seen in: the one that its first report ran, or else the one that was live then.</summary>
+    public Release? Born { get; internal set; }
+    /// <summary>First seen in the live release.</summary>
     public bool IsNew { get; internal set; }
+    /// <summary>Open again after a fix, since the live release. It is counted as that, and not as new.</summary>
+    public bool IsBack { get; internal set; }
     public bool Open => Status == ProblemStatus.Open;
 }
 
@@ -238,12 +260,15 @@ public sealed class Person
     public List<Spot> Places { get; } = [];
     public IReadOnlyList<Device> Devices { get; internal set; } = [];
     public List<Visit> Visits { get; } = [];
+    /// <summary>Every start of theirs, in order.</summary>
     public List<RaceRun> Races { get; } = [];
+    /// <summary>How many races those were: somebody on two devices is in a race once.</summary>
+    public int Raced { get; internal set; }
     public DateTimeOffset First => Visits[0].At;
     public DateTimeOffset Last { get; internal set; }
-    /// <summary>The days on which they opened the game.</summary>
+    /// <summary>The days on which a visit began in which they opened the game.</summary>
     public SortedSet<DateOnly> Days { get; } = [];
-    public DateOnly? FirstPlayed => Days.Count > 0 ? Days.Min : null;
+    public DateOnly? FirstPlayed { get; internal set; }
     public DateOnly FirstDay => FirstPlayed ?? Visits[0].Day;
     public bool Here { get; internal set; }
     public Came Came { get; internal set; } = Came.Unknown;

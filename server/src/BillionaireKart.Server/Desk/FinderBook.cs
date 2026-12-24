@@ -29,7 +29,7 @@ static class FinderBook
     /// <summary>Tracks or racers with how often they were raced, also those that nobody has yet.</summary>
     public static IReadOnlyList<(string Id, int N)> Raced(DeskBook b, bool you, Func<RaceRun, string?> of, string key, IEnumerable<string> known) => b.Keep($"find:{key}:{you}", () =>
     {
-        var n = b.Races.Where(r => of(r) != null && (you || !r.P!.You)).GroupBy(r => of(r)!).ToDictionary(g => g.Key, g => g.Count());
+        var n = b.Races.Where(r => of(r) != null && (you || !r.P!.You)).GroupBy(r => of(r)!).ToDictionary(g => g.Key, g => RaceRun.Races(g));
         return (IReadOnlyList<(string, int)>)[.. known.Union(n.Keys).Select(id => (id, n.GetValueOrDefault(id)))];
     });
     /// <summary>Every device, with how many people play on it.</summary>

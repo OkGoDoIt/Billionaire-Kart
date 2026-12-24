@@ -6,7 +6,7 @@ namespace BillionaireKart.Server.Desk;
 /// happened yet is left blank, and what is still going on is only an outline and not in the sum.</summary>
 public static class Returning
 {
-    /// <summary>Those who began together, and on which days each of them has played, as far as the filters let it be seen.</summary>
+    /// <summary>Those who began together, and the days on which each of them has come back, as far as the filters let it be seen.</summary>
     sealed record Cohort(DateOnly From, IReadOnlyList<(Person P, IReadOnlySet<DateOnly> Days)> People);
     readonly record struct Cell(int Hit, int Of, bool Over);
     /// <param name="Step">1 for days, 7 for weeks.</param>
@@ -15,12 +15,12 @@ public static class Returning
         public int All { get; } = Rows.Sum(r => r.People.Count);
         public int Back { get; } = Rows.Sum(BackOf);
     }
-    static int BackOf(Cohort c) => c.People.Count(x => x.Days.Any(d => d > x.P.FirstPlayed));
+    static int BackOf(Cohort c) => c.People.Count(x => x.Days.Count > 0);
 
     static Table Of(View v) => v.Book.Keep("return:" + KeyOf(v), () =>
     {
         // the period says who began in it; what they did later counts whenever it was
-        var rows = (v.Scope with { Span = Span.All }).Rows(From.Visits).Where(r => r.P!.FirstPlayed is { } f && v.Span.Has(f)).GroupBy(r => r.P!).Select(g => (P: g.Key, Days: (IReadOnlySet<DateOnly>)g.Select(r => r.Day).ToHashSet())).ToList();
+        var rows = (v.Scope with { Span = Span.All }).Rows(From.Visits).Where(r => r.P!.FirstPlayed is { } f && v.Span.Has(f)).GroupBy(r => r.P!).Select(g => (P: g.Key, Days: (IReadOnlySet<DateOnly>)g.Cast<Visit>().Where(x => x.Back).SelectMany(x => x.Days).ToHashSet())).ToList();
         if (rows.Count == 0) return new Table(1, []);
         DateOnly from = v.Span.From is { } f && f > v.Book.Begins ? f : v.Book.Begins, to = v.Span.To is { } t && t < DeskClock.Today ? t : DeskClock.Today; int step = to.DayNumber - from.DayNumber > 21 ? 7 : 1;
         DateOnly Key(DateOnly d) => step == 7 ? Dims.Monday(d) : d; var by = rows.GroupBy(r => Key(r.P.FirstPlayed!.Value)).ToDictionary(g => g.Key, g => g.ToList()); var all = new List<Cohort>();
@@ -32,7 +32,7 @@ public static class Returning
     static Cell? At(Table t, Cohort c, int n)
     {
         var from = c.From.AddDays(n * t.Step); var to = from.AddDays(t.Step - 1); if (from > DeskClock.Today || c.People.Count == 0) return null;
-        return new(c.People.Count(x => x.Days.Any(d => d >= from && d <= to && d > x.P.FirstPlayed)), c.People.Count, to < DeskClock.Today);
+        return new(c.People.Count(x => x.Days.Any(d => d >= from && d <= to)), c.People.Count, to < DeskClock.Today);
     }
 
     public static Markup Says(View v) { var t = Of(v); return t.All == 0 ? Markup.Of($"{Nothing}") : Markup.Of($"<b>{Say.Num(t.Back)}</b> of {Say.Num(t.All)} came back"); }
@@ -62,18 +62,20 @@ public static class Returning
             double a = Math.Min(1, (double)c.Hit / c.Of / top); var inner = Shown(c.Hit, c.Of); var attrs = Markup.Of($"style=\"--a:{N(.1 + a * .9)}\" data-deep=\"{(!c.Over || a < .65 ? "false" : a < .81 ? "half" : "true")}\" {Draw.Tip(who, said)}");
             return to == null ? Markup.Of($"<td><span class=\"rt\" tabindex=\"0\" {attrs}>{inner}</span></td>") : Markup.Of($"<td><a class=\"{(c.Over ? "" : "part")}\" href=\"{to}\" {attrs} aria-label=\"{who}: {said}\">{inner}</a></td>");
         }
+        // how far somebody got would be asked again of that day alone
+        bool leads = v["far"] == null && v["ever"] == null;
         string Head(int x) => weeks ? x == 0 ? "Same week" : $"Week {x}" : x == 1 ? "Next day" : $"Day {x}";
         // in the sum are only those whose day is over
         Cell? Sum(int x) { var all = t.Rows.Select(c => At(t, c, x)).OfType<Cell>().Where(c => c.Over).ToList(); return all.Count == 0 ? null : new(all.Sum(c => c.Hit), all.Sum(c => c.Of), true); }
         Ask New(Cohort c) => People(v, (weeks ? "first" : "began", Dims.Day(c.From))) with { In = null };
-        Ask Then(Cohort c, int x) { var from = c.From.AddDays(x * t.Step); return New(c).With("back", weeks && x == 0 ? "back" : v["back"]) with { In = Span.Key2(from, from.AddDays(t.Step - 1)) }; }
+        Ask Then(Cohort c, int x) { var from = c.From.AddDays(x * t.Step); return New(c).With("back", "back") with { In = Span.Key2(from, from.AddDays(t.Step - 1)) }; }
         Markup Row(Cohort c)
         {
             var name = weeks ? slim ? Say.Date(c.From) : "Week of " + Say.Date(c.From) : Say.DayName(c.From); int back = BackOf(c);
             if (c.People.Count == 0) return Markup.Of($"<tr><th scope=\"row\" class=\"m\">{name}</th><td class=\"n m\">0</td><td></td>{cols.Select(_ => Markup.Raw("<td></td>"))}</tr>");
-            return Markup.Of($"<tr><th scope=\"row\"><a class=\"lk\" href=\"{New(c)}\">{name}</a></th><td class=\"n\">{Say.Num(c.People.Count)}</td><td class=\"n\">{(back > 0 ? Markup.Of($"<a class=\"plain\" href=\"{New(c).With("back", "back")}\" aria-label=\"{name}: {Say.Num(back)} came back\">{Say.Num(back)}</a>") : Markup.Raw("<i>0</i>"))}</td>{cols.Select(x => Draw1(At(t, c, x), Later(t, c, x), $"First here {(weeks ? "in the week of " + Say.Date(c.From) : Say.OnDay(c.From))}", Then(c, x)))}</tr>");
+            return Markup.Of($"<tr><th scope=\"row\"><a class=\"lk\" href=\"{New(c)}\">{name}</a></th><td class=\"n\">{Say.Num(c.People.Count)}</td><td class=\"n\">{(back > 0 && leads ? Markup.Of($"<a class=\"plain\" href=\"{New(c).With("back", "back")}\" aria-label=\"{name}: {Say.Num(back)} came back\">{Say.Num(back)}</a>") : back > 0 ? Markup.Of($"{Say.Num(back)}") : Markup.Raw("<i>0</i>"))}</td>{cols.Select(x => Draw1(At(t, c, x), Later(t, c, x), $"First here {(weeks ? "in the week of " + Say.Date(c.From) : Say.OnDay(c.From))}", leads ? Then(c, x) : null))}</tr>");
         }
-        var everybody = v.F.Count == 0 ? Markup.Of($"<a class=\"lk\" href=\"{v.Ask.Go(Place.People, "new") with { In = v.Ask.In ?? "all" }}\">Everybody</a>") : Markup.Raw("Everybody");
+        var everybody = Markup.Of($"<a class=\"lk\" href=\"{(v.Span.IsAll || v["began"] != null ? People(v) : People(v, ("began", v.Span.Key)) with { In = null })}\">Everybody</a>");
         return Markup.Of($"""
             <div class="gr-w ret"><table class="gr"><colgroup><col style="width:{label}px"><col style="width:{count}px"><col style="width:{count}px">{cols.Select(_ => Markup.Raw("<col>"))}</colgroup>
             <thead><tr><th scope="col">First played</th><th scope="col">People</th><th scope="col">Came back</th>{cols.Select(x => Markup.Of($"<th scope=\"col\">{Head(x)}</th>"))}</tr></thead>

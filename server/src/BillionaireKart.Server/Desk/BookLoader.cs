@@ -10,7 +10,7 @@ namespace BillionaireKart.Server.Desk;
 
 /// <summary>Reads everything on record into a <see cref="DeskBook"/>. What an app or a browser says is put into the admin's words here, once,
 /// so no page has to know that "desktop" is a computer or what a phone's maker calls it.</summary>
-public sealed class BookLoader(KartDb db, Networks networks, SettingsService settings, ReleaseWatch watch, Twins twins)
+public sealed class BookLoader(KartDb db, Networks networks, ReleaseWatch watch, Twins twins)
 {
     public const string Site = "https://billionaire-kart.okgodoit.com";
     public async Task<DeskBook> LoadAsync(long revision, CancellationToken ct = default)
@@ -162,9 +162,10 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
                 Language = language?.Split('-')[0].ToLowerInvariant(), Landed = landed is { Length: > 0 } ? landed : null, Began = Began(landed, d?.Select(x => x.Key)), Got = ours ? installer == "testflight" ? "testflight" : store switch { "appstore" => "apple", "play" or "amazon" or "steam" or "direct" or "dev" => store, _ => "other" } : null, CameBy = CameBy(channel, source, medium, campaign, ours),
                 Load = load.TryGetValue(id, out var s) ? s : null, Notes = d != null ? [.. d] : [], Did = d == null ? [] : [.. d.Select(x => x.Key).Where(k => k != Note.Loaded).Distinct()], Moments = moments.TryGetValue(id, out var mo) ? [.. mo] : [],
             };
-            all[id] = v; book.Visits.Add(v); p.Visits.Add(v); if (opened) p.Days.Add(v.Day);
+            all[id] = v; book.Visits.Add(v); p.Visits.Add(v); if (opened) { p.Days.Add(v.Day); p.FirstPlayed ??= v.Day; }
             if (city != null && country != null) book.CityCountry.TryAdd(Dims.CityKey(v)!, country);
         }, ct);
+        foreach (var v in book.Visits) v.Back = v.Day > v.P!.FirstDay;
         book.Begins = book.Visits.Count > 0 ? book.Visits[0].Day : DeskClock.Today;
         return all;
     }
@@ -202,9 +203,13 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             };
             book.Races.Add(run); v.Races.Add(run); v.P!.Races.Add(run);
         }, ct);
-        // the latest race of somebody who is still here has not ended yet
-        for (int i = 0; i < book.Races.Count; i++) if (book.Races[i] is { End: "closed" } r && r.V!.Races[^1] == r && (DeskClock.Now - r.V.Last).TotalMinutes < 5) book.Races[i] = Going(r);
-        foreach (var r in book.Races) book.RaceById[r.Id] = r;
+        foreach (var r in book.Races)
+        {
+            book.RaceById[r.Id] = r;
+            // the latest race of somebody who is still here has not ended yet
+            if (r.End == "closed" && r.V!.Races[^1] == r && (DeskClock.Now - r.V.Last).TotalMinutes < 5) r.End = "going";
+        }
+        foreach (var v in book.Visits) v.Days = DaysOf(v);
         foreach (var p in book.People)
             for (int i = 0; i < p.Races.Count; i++) { var r = p.Races[i]; r.First = i == 0; if (i + 1 < p.Races.Count && p.Races[i + 1].Day == r.Day) r.Next = p.Races[i + 1]; }
 
@@ -226,12 +231,14 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             if (m != null) { m.Rated = r; m.Public = true; }
             else book.Unseen.Add(new Meet { At = x.StartedAt, Day = DeskClock.Day(x.StartedAt), Room = x.RoomCode, Track = x.TrackId, Public = true, Rated = r });
         }
+        foreach (var p in book.People) p.Raced = RaceRun.Races(p.Races);
         book.Meets.Sort((a, b) => b.At.CompareTo(a.At)); book.Unseen.Sort((a, b) => b.At.CompareTo(a.At));
     }
-    static RaceRun Going(RaceRun r)
+    /// <summary>From the day it began to the last one on which it was heard of or a race was started. Somebody who is here now is here today.</summary>
+    static DateOnly[] DaysOf(Visit v)
     {
-        var now = new RaceRun { Id = r.Id, V = r.V, P = r.P, At = r.At, Day = r.Day, Hour = r.Hour, Track = r.Track, Racer = r.Racer, Mode = r.Mode, Online = r.Online, Cc = r.Cc, Skill = r.Skill, Room = r.Room, Controls = r.Controls, OnTv = r.OnTv, Humans = r.Humans, Field = r.Field, Laps = r.Laps, End = "going", Progress = r.Progress };
-        r.V!.Races[^1] = now; r.P!.Races[r.P.Races.IndexOf(r)] = now; return now;
+        var last = v.Here ? DeskClock.Today : DeskClock.Day(v.Last); if (v.Races.Count > 0 && v.Races[^1].Day > last) last = v.Races[^1].Day;
+        return last > v.Day ? [.. Enumerable.Range(0, last.DayNumber - v.Day.DayNumber + 1).Select(v.Day.AddDays)] : [v.Day];
     }
 
     async Task Problems(DeskBook book, Dictionary<Guid, Visit> visits, CancellationToken ct)
@@ -253,8 +260,14 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             };
             book.Reports.Add(x); p.Reports.Add(x); v?.Reports.Add(x); if (got < p.Arrived) p.Arrived = got;
         }, ct);
-        var fresh = DeskClock.Now.AddHours(-settings.Current.ProblemNewHours);
-        foreach (var p in all.Values.Where(p => p.Reports.Count > 0)) { p.IsNew = p.Open && (p.ReopenedAt ?? p.Arrived) >= fresh; book.Problems.Add(p); }
+        var live = book.Live;
+        foreach (var p in all.Values.Where(p => p.Reports.Count > 0))
+        {
+            p.Born = p.Reports[0].Release ?? book.Releases.Find(r => r.At <= p.First);
+            p.IsBack = live != null && p.Open && p.ReopenedAt >= live.At; p.IsNew = live != null && p.Born == live && !p.IsBack; book.Problems.Add(p);
+        }
+        // a race that nobody heard the end of, and a crash while it was driven: that was its end
+        foreach (var r in book.Races) if (r.End == "closed" && RacePage.Trouble(r).Any(x => x.Crash)) r.End = "crashed";
         book.Problems.Sort((a, b) => b.Last.CompareTo(a.Last));
     }
     internal static Trouble TroubleOf(Problem p) => new() { Id = p.Id, Kind = p.Kind, Title = Title(p), Where = p.Place, Status = p.Status, FixedFrom = p.FixedFrom, FixedAt = p.FixedAt, ReopenedAt = p.ReopenedAt };
@@ -274,8 +287,10 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
     {
         ProblemKind.Error => $"Something broke in the game: {p.Title}",
         ProblemKind.File when p.Title.EndsWith(" did not load", StringComparison.Ordinal) => p.Title[(p.Title.LastIndexOf('/') + 1)..],
-        _ => Codes.Replace(p.Title, "").Replace("because WebGL 2 was unavailable", "because the browser has no 3D graphics").Replace("The game was gone", "The game disappeared"),
+        _ => Codes.Replace(p.Kind == ProblemKind.Crash ? Ended.Replace(p.Title, "$1 crashed") : p.Title, "").Replace("because WebGL 2 was unavailable", "because the browser has no 3D graphics").Replace("The game was gone", "The game disappeared"),
     };
+    /// <summary>A crash is on record as an end: "The game ended during a race".</summary>
+    static readonly System.Text.RegularExpressions.Regex Ended = new("^(The game|The front page|The phone controller) ended");
     static readonly System.Text.RegularExpressions.Regex Codes = new(@": (no app\.boot in \d+ s|session \d+|EXC_\w.*|SIG[A-Z]+.*|ERROR: \d+:\d+.*)$");
 
     /// <summary>What people are called, and which of them is the owner.</summary>

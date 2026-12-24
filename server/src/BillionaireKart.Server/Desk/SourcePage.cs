@@ -18,7 +18,7 @@ public static class SourcePage
     static Markup Senders(View v, Group g)
     {
         var by = g.People.Where(s => s.P.By != null).GroupBy(s => s.P.By!).OrderByDescending(x => x.Count()).ToList(); if (by.Count == 0) return Markup.Empty; const int most = 8;
-        return GrowthParts.Section("Through", Markup.Of($"<div class=\"fkl\">{by.Take(most).Select(x => Draw.PersonRow(v.Screen, x.Key, null, Markup.Of($"brought {Say.Num(x.Count())}")))}</div>{(by.Count > most ? Markup.Of($"<p class=\"rest\"><a class=\"lk\" href=\"{v.Ask.Go(Place.Growth, "friends", [new("came", g.Key)])}\">All {Say.Num(by.Count)}</a></p>") : null)}"));
+        return GrowthParts.Section("Through", Markup.Of($"<div class=\"fkl\">{by.Take(most).Select(x => Draw.PersonRow(v.Screen, x.Key, null, Markup.Of($"brought {Say.Num(x.Count())}")))}</div>{(by.Count > most ? Markup.Of($"<p class=\"rest\"><a class=\"lk\" href=\"{v.Ask.Go(Place.Growth, "friends", [.. v.F.Where(f => f.Key != "came"), new("came", g.Key)])}\">All {Say.Num(by.Count)}</a></p>") : null)}"));
     }
 }
 
@@ -28,10 +28,10 @@ public static class BringerPage
     const int Most = 12, Deep = 5;
     public static Page? Of(View v, string id)
     {
-        var d = v.Screen; if (v.Book.Find(id) is not { } p) return null; var g = GrowthPlace.ByFriend.One(v, p.Key); var span = v.Span; var here = v.Scope with { Only = f => f.P is { By: not null } q && span.Has(q.FirstDay) };
+        var d = v.Screen; if (v.Book.Find(id) is not { } p) return null; var g = GrowthPlace.ByFriend.One(v, p.Key); var span = v.Span; var here = v.Wide with { Only = f => f.P is { By: not null } q && span.Has(q.FirstDay) };
         var fits = here.Rows(From.Everything).Select(f => f.P!).ToHashSet(); var all = new HashSet<Person>();
         void Walk(Person q) { foreach (var k in q.Brought.Where(fits.Contains)) if (k != p && all.Add(k)) Walk(k); }
-        Walk(p); var kids = p.Brought.Where(fits.Contains).ToList(); int n = all.Count, further = n - kids.Count; var w = Way.Of(all.Select(k => new Seen(k, [.. k.Visits.Where(x => span.Has(x.Day))])).Where(s => s.Visits.Count > 0));
+        Walk(p); var kids = p.Brought.Where(fits.Contains).ToList(); int n = all.Count, further = n - kids.Count; var w = Way.Of(Seen.In(here).Where(s => all.Contains(s.P)));
         string None(int x) => x > 0 ? Say.Num(x) : "none";
         var what = n == 1 ? $" They {(w.Raced > 0 ? "raced" : w.Played > 0 ? "did not race" : "only saw the website")}, and {(w.Returned > 0 ? "came back" : "have not come back")}." : $" {(w.Raced == n ? n == 2 ? "Both" : "All" : Say.Cap(None(w.Raced)))} raced, and {(w.Returned == n ? n == 2 ? "both" : "all" : None(w.Returned))} came back.";
         var lead = kids.Count == 0 ? Markup.Of($"<p class=\"lead\"><b>Brought nobody{v.Phrase("by")}{(v.Span.IsAll ? " yet" : v.When)}.</b></p>") : Markup.Of($"<p class=\"lead\"><b>Brought {Say.People(kids.Count)}{v.Phrase("by")}{(v.Span.IsAll ? "" : v.When)}{(further > 0 ? $", who brought {Say.Num(further)} more" : "")}.</b>{what}</p>");
@@ -39,7 +39,7 @@ public static class BringerPage
         Markup Branch(Person q, int deep)
         {
             var next = q.Brought.Where(k => fits.Contains(k) && drawn.Add(k)).OrderByDescending(k => k.Brought.Count).ThenBy(k => k.First).ToList();
-            var rest = next.Count > Most ? Markup.Of($"<p class=\"rest\" style=\"--in:{deep + 1}\"><a class=\"lk\" href=\"{v.Ask.Go(Place.People, "all", [new("by", q.Key)])}\">All {Say.Num(next.Count)} that {(q.You ? "you" : q.Name)} brought</a></p>") : null;
+            var rest = next.Count > Most ? Markup.Of($"<p class=\"rest\" style=\"--in:{deep + 1}\"><a class=\"lk\" href=\"{v.Ask.Go(Place.People, "all", [.. v.F.Where(f => f.Key != "by"), new("by", q.Key), .. v.Span.IsAll || v["began"] != null ? Array.Empty<KeyValuePair<string, string>>() : [new("began", v.Span.Key)], .. v["far"] != null ? Array.Empty<KeyValuePair<string, string>>() : [new("far", Dims.Least(Dims.FoundIt))]])}\">All {Say.Num(next.Count)} that {(q.You ? "you" : q.Name)} brought</a></p>") : null;
             return Markup.Of($"<div style=\"--in:{deep}\">{Draw.PersonRow(d, q, Markup.Of($"{(deep == 0 ? "" : How(q))}"), Markup.Of($"{GrowthParts.Amount(q)}"))}</div>{(deep < Deep ? Markup.Of($"{next.Take(Most).Select(k => Branch(k, deep + 1))}{rest}") : null)}");
         }
         var button = Markup.Of($"<a class=\"btn\" href=\"{d.To(p)}\">Open {(p.You ? "your" : "their")} page</a>");

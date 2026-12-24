@@ -373,7 +373,7 @@ a.rd-h:hover span, .rd-s:hover span, .rd-t:hover b, .rd-c:hover span, .rd-e a:ho
 .rd-t { display: flex; gap: 10px; } .rd-pic { width: 48px; height: 32px; object-fit: cover; border-radius: var(--r1); flex: none; margin-top: 2px; } .rd-t b { display: block; line-height: 18px; } .rd-t i { display: block; font-style: normal; font-size: var(--t1); line-height: 18px; color: var(--muted); }
 .rd-e { font-size: var(--t1); line-height: 18px; white-space: nowrap; } .rd-e a { display: block; width: fit-content; } .rd-e .won { color: var(--muted); } .rd-e .won b { font-weight: 400; } .rd-e .early { color: var(--bad); } .rd-e .over { color: var(--again); }
 .rd-x { width: 14px; height: 18px; border-radius: var(--r1); } .rd-q { border-radius: 2px; } .rd-q:hover { background: var(--hover); }
-.rd .mark { stroke-width: 1.9; stroke-linecap: round; } .rd .quit { stroke: var(--bad); } .rd .closed { stroke: var(--edge); } .rd .restarted { stroke: var(--again); stroke-linecap: butt; }
+.rd .mark { stroke-width: 1.9; stroke-linecap: round; } .rd .quit { stroke: var(--bad); } .rd .crashed { stroke: var(--s5); } .rd .closed { stroke: var(--edge); } .rd .restarted { stroke: var(--again); stroke-linecap: butt; }
 .rd .still { fill: var(--accent); fill-opacity: .62; } .rd .lost { fill: var(--grid); } .rd .bad { fill: var(--bad); } .rd .over { fill: var(--again); }
 .rd.slim .rd-e a { margin-left: auto; } .rd.slim .rd-h { padding-left: 7px; padding-right: 0; } .rd.slim .rd-h b { font-size: var(--t3); line-height: 22px; letter-spacing: 0; }
 

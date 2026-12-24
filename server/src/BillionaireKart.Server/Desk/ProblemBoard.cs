@@ -7,12 +7,12 @@ public sealed record ReleaseRow(Release R, Figure Visits, Figure Crashed, int Fr
 {
     /// <summary>All releases, counted as the open list is narrowed; a filter on the release itself is left out, so that the others stand beside it.</summary>
     public static IReadOnlyList<ReleaseRow> All(View v, IReadOnlyList<KeyValuePair<string, string>>? f = null) =>
-        v.Book.Keep($"releases:{(f != null ? "all" : v.List.Key == "devices" ? "slow " + v.Span.Key : v.Span.Key)}:{v.You}:{string.Join('&', (f ?? v.F).Where(x => x.Key != "release" || v.List.Key == "devices").Select(x => x.Key + "=" + x.Value))}", () => Count(v, f));
+        v.Book.Keep($"releases:{(f != null ? "all" : v.Span.Key)}:{v.You}:{string.Join('&', (f ?? v.F).Where(x => x.Key != "release").Select(x => x.Key + "=" + x.Value))}", () => Count(v, f));
     static IReadOnlyList<ReleaseRow> Count(View v, IReadOnlyList<KeyValuePair<string, string>>? f)
     {
-        var rest = (f ?? v.F).Where(x => x.Key != "release").ToList(); var scope = new Scope(v.Book, f == null ? v.Span : Span.All, rest, v.You, f == null && v.List.Key == "devices" ? v.List.Only?.Invoke(v) : null); var none = new Figure(null, 0);
+        var rest = (f ?? v.F).Where(x => x.Key != "release").ToList(); var scope = new Scope(v.Book, f == null ? v.Span : Span.All, rest, v.You); var none = new Figure(null, 0);
         Dictionary<string, Figure> By(string m) => scope.Count(m, "release").Items.ToDictionary(i => i.Key, i => i.F); var visits = By("visits"); var crashed = By("crashed"); var load = By("load"); var fps = By("fps");
-        var fresh = ProblemsPlace.Hits(scope).Where(h => scope.Span.Has(DeskClock.Day(h.P.First))).Select(h => ProblemsPlace.Born(v.Book, h.P)?.Key).OfType<string>().CountBy(k => k).ToDictionary();
+        var fresh = ProblemsPlace.Hits(scope).Where(h => scope.Span.Has(DeskClock.Day(h.P.First))).Select(h => h.P.Born?.Key).OfType<string>().CountBy(k => k).ToDictionary();
         return [.. v.Book.Releases.Select(r => new ReleaseRow(r, visits.GetValueOrDefault(r.Key), crashed.GetValueOrDefault(r.Key, none), fresh.GetValueOrDefault(r.Key), load.GetValueOrDefault(r.Key, none), fps.GetValueOrDefault(r.Key, none)))];
     }
 }
@@ -57,7 +57,7 @@ public static class ProblemBoard
     /// <param name="f">Narrowed by this and nothing else, for the page of one device.</param>
     public static Markup Releases(View v, Func<Release, Ask> press, string? chosen = null, bool all = false, IReadOnlyList<KeyValuePair<string, string>>? f = null)
     {
-        const int Few = 6; var on = chosen == null ? [] : Dims.Want(chosen).Any.ToHashSet(); var rows = ReleaseRow.All(v, f).Where(r => r.Visits.N > 0 || r.Fresh > 0 || r.R.Live && f == null).ToList(); if (rows.Count == 0) return Markup.Empty;
+        const int Few = 6; var on = chosen == null ? [] : Dims.Want(chosen).Any.ToHashSet(); var rows = ReleaseRow.All(v, f).Where(r => (r.Visits.N > 0 || r.Fresh > 0 || r.R.Live && f == null) && (!all || v.Says(r.R.Name, r.R.Sha, Say.DayName(r.R.At)))).ToList(); if (rows.Count == 0) return Markup.Empty;
         bool open = all || v.Screen.Tabs.GetValueOrDefault("releases") == "all"; var shown = open ? rows : [.. rows.Take(Few).Union(rows.Where(r => on.Contains(r.R.Key)))]; bool self = press(rows[0].R).Id != null;
         double Top(string k) => k == "fps" ? 60 : Math.Max(shown.Max(r => Of(r, k).V ?? 0), double.Epsilon);
         var tops = Columns.ToDictionary(c => c.Key, c => Top(c.Key));
@@ -89,7 +89,7 @@ public static class ProblemBoard
     static Markup TryBox(View v, IReadOnlyList<(Visit V, TvTry T)> tries)
     {
         var d = v.Screen; int worked = tries.Count(t => t.T.Worked), not = tries.Count - worked, people = tries.Select(t => t.V.P).Distinct().Count(); bool dots = tries.Count <= 60;
-        var raced = (v.Scope with { Only = null, F = [.. v.F, new("tv", "yes")] }).Rows(From.Races).Count;
+        var raced = (v.Wide with { Only = null, F = [.. v.F.Where(f => f.Key != "tv"), new("tv", "yes")] }).Total("races").N;
         Markup One((Visit V, TvTry T) t) => Markup.Of($"<a href=\"{d.To(t.V.P!)}\" {Draw.Tip(Draw.Name(t.V.P), Say.WhenFull(t.T.At), Say.Cap(t.T.Worked ? "It worked" : TvWords.Failure(t.T.Why, t.V.Edition)), $"{BookLoader.EditionName(t.V.Edition)}{(t.T.Link != null ? ", " + TvWords.Link(t.T.Link) : "")}")} aria-label=\"{Draw.Name(t.V.P)}, {Say.WhenFull(t.T.At)}: {(t.T.Worked ? "it worked" : "it did not work")}\">{(t.T.Worked ? Draw.Mark() : Draw.Mark("x", "var(--bad)"))}</a>");
         var picture = dots ? Markup.Of($"<div class=\"tv-d\">{tries.Select(One)}</div>") : Markup.Of($"<div class=\"tv-b\"><i style=\"flex:{worked}\"></i>{(not > 0 ? Markup.Of($"<i class=\"bad\" style=\"flex:{not}\"></i>") : null)}</div>");
         Markup By(string name, Func<(Visit V, TvTry T), string> of)
@@ -99,7 +99,7 @@ public static class ProblemBoard
         }
         var failed = tries.Where(t => !t.T.Worked).GroupBy(t => TvWords.Failure(t.T.Why, t.V.Edition)).OrderByDescending(g => g.Count()).ToList();
         var why = failed.Count == 0 ? null : Markup.Of($"<section><h2>Why it did not</h2>{failed.Select(g => Markup.Of($"<div class=\"tv-r\"><span class=\"nm\">{Say.Cap(g.Key)}</span><span class=\"m s\">{Whose(d, [.. g.Select(t => t.V.P!).Distinct()])}</span><b class=\"n\">{Say.Num(g.Count())}</b></div>"))}</section>");
-        return Markup.Of($"<div class=\"tv\"><section><h2>Tries</h2>{picture}<div class=\"key\"><span><i class=\"d\"></i><b class=\"n\">{Say.Num(worked)}</b> worked</span>{(not > 0 ? Markup.Of($"<span><i class=\"d {(dots ? "x" : "")}\" style=\"--c:var(--bad)\"></i><b class=\"n\">{Say.Num(not)}</b> did not</span>") : null)}</div><p class=\"m s\">By {Say.People(people)}{(raced > 0 ? Markup.Of($", with <a class=\"lk\" href=\"{d.Ask.Go(Place.Racing, "all", [.. v.F.Where(f => Dims.Fits(Kind.Races, f.Key)), new("tv", "yes")])}\">{Say.Races(raced)} on the TV</a>") : null)}</p></section>{why}{By("App", t => t.V.Edition == null ? "Not known" : BookLoader.EditionName(t.V.Edition))}{By("Connection", t => t.T.Link is { } l ? TvWords.Link(l) : "Not known")}</div>");
+        return Markup.Of($"<div class=\"tv\"><section><h2>Tries</h2>{picture}<div class=\"key\"><span><i class=\"d\"></i><b class=\"n\">{Say.Num(worked)}</b> worked</span>{(not > 0 ? Markup.Of($"<span><i class=\"d {(dots ? "x" : "")}\" style=\"--c:var(--bad)\"></i><b class=\"n\">{Say.Num(not)}</b> did not</span>") : null)}</div><p class=\"m s\">By {Say.People(people)}{(raced > 0 ? Markup.Of($", with <a class=\"lk\" href=\"{d.Ask.Go(Place.Racing, "all", [.. v.F.Where(f => f.Key != "tv" && Dims.Fits(Kind.Races, f.Key)), new("tv", "yes")])}\">{Say.Races(raced)} on the TV</a>") : null)}</p></section>{why}{By("App", t => t.V.Edition == null ? "Not known" : BookLoader.EditionName(t.V.Edition))}{By("Connection", t => t.T.Link is { } l ? TvWords.Link(l) : "Not known")}</div>");
     }
     static Markup Whose(Screen d, IReadOnlyList<Person> people) => people.Count > 2 ? Markup.Of($"{Say.People(people.Count)}") : Say.List(people.Select(p => Draw.NameLink(d, p)));
     /// <summary>Problems that a TV has nothing to do with, and that happened on one as well.</summary>

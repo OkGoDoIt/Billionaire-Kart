@@ -48,14 +48,14 @@ public static class StepsPicture
     sealed record Walk(Person P, List<Deed> Did);
     static List<Walk> Of(View v, string[] steps) => v.Book.Keep($"steps:{string.Join('.', steps)}:{KeyOf(v)}", () =>
     {
-        var visits = v.Scope.Rows(From.Everything).Cast<Visit>().GroupBy(x => x.P!); var races = v.F.Any(f => Dims.All[f.Key].At == Knows.Race) ? v.Scope.Rows(From.Races).ToHashSet() : null; var deeds = Deeds.Of(v.Book); var way = steps.Select(s => ByKey[s]).ToArray(); var all = new List<Walk>();
+        var visits = v.Scope.Rows(From.Everything).Cast<Visit>().GroupBy(x => x.P!); var deeds = Deeds.Of(v.Book); var way = steps.Select(s => ByKey[s]).ToArray(); var all = new List<Walk>();
         foreach (var g in visits)
         {
-            var seen = g.ToHashSet(); var did = new List<Deed>();
+            var seen = g.ToHashSet(); var races = g.SelectMany(v.Scope.RacesOf).ToHashSet(); var did = new List<Deed>();
             foreach (var d in deeds[g.Key])
             {
                 // coming and going are not in a visit's own story
-                if (!seen.Contains(d.V) || d.Kind is Deeds.Left or Deeds.Never or Deeds.Later or Deeds.Another or Deeds.Now || races != null && d.R != null && !races.Contains(d.R)) continue;
+                if (!seen.Contains(d.V) || d.Kind is Deeds.Left or Deeds.Never or Deeds.Later or Deeds.Another or Deeds.Now || d.R != null && !races.Contains(d.R)) continue;
                 // one thing can be two different steps: a first race that was also won. The same step twice is two things.
                 while (did.Count < way.Length && way[did.Count].Is(d, did.Count > 0 ? did[^1] : null)) { did.Add(d); if (did.Count < way.Length && way[did.Count] == way[did.Count - 1]) break; }
                 if (did.Count == way.Length) break;

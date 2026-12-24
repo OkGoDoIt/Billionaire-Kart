@@ -19,9 +19,9 @@ public static class Shell
     // ---- the left side ----
     public static Markup Side(Screen d)
     {
-        var ask = d.Ask; var here = d.Book.People.Where(p => p.Here && (ask.You || !p.You)).OrderByDescending(p => p.Last).ToList(); int todo = d.CountOf(Lists.In(Place.Todo)[0]);
+        var ask = d.Ask; var here = d.Book.People.Where(p => p.Here && (ask.You || !p.You)).OrderByDescending(p => p.Last).ToList(); int todo = d.CountOf(ask.Go(Place.Todo));
         Markup Item(Place p, string cls = "") => Markup.Of($"<a class=\"place {cls}\" href=\"{Along(d, p)}\" data-k=\"pl-{p}\"{(ask.Place == p ? Markup.Raw(" aria-current=\"page\"") : null)}>{Draw.Icon(Draw.IconOf(p))}<span>{NameOf(p)}</span>{(p == Place.Todo && todo > 0 ? Markup.Of($"<span class=\"soft n\">{Say.Num(todo)}</span>") : null)}</a>");
-        Markup Ready(Place p) => ask.Place != p || Lists.In(p).Count < 2 || Lists.In(p).All(l => l.Middle != null) ? Markup.Empty : Markup.Of($"<div class=\"readies\">{Lists.In(p).Where(l => l.Middle == null).Select(l => Markup.Of($"<a class=\"ready\" href=\"{Along(d, p, l.Key)}\" data-k=\"li-{l.Key}\"{(d.List == l && ask.Beside == null ? Markup.Raw(" aria-current=\"true\"") : null)}>{TitleOf(l, d)}<span class=\"n\">{Say.Num(d.CountOf(l))}</span></a>"))}</div>");
+        Markup Ready(Place p) => ask.Place != p || Lists.In(p).Count < 2 || Lists.In(p).All(l => l.Middle != null) ? Markup.Empty : Markup.Of($"<div class=\"readies\">{Lists.In(p).Where(l => l.Middle == null).Select(l => Markup.Of($"<a class=\"ready\" href=\"{Along(d, p, l.Key)}\" data-k=\"li-{l.Key}\"{(d.List == l && ask.Beside == null ? Markup.Raw(" aria-current=\"true\"") : null)}>{TitleOf(l, d)}<span class=\"n\">{Say.Num(d.CountOf(Along(d, p, l.Key)))}</span></a>"))}</div>");
         return Markup.Of($"""
             <button type="button" class="find-btn" data-find data-k="find">{Draw.Icon("search")}<span>Search</span><kbd></kbd></button>
             <div class="places">{Main.Select(p => Item(p) + Ready(p))}</div>
@@ -52,8 +52,7 @@ public static class Shell
         var span = d.View.Span; var l = d.List; var name = span.Name(d.Book.Begins);
         // a list that is one period, such as "Played today", becomes everyone in another one
         Ask To(string key) => l.Fixed == null ? d.Ask with { In = key == (l.Default ?? "all") ? null : key, Id = null } : key == l.Fixed ? d.Ask with { In = null, Id = null } : d.Ask.Go(l.Place, "all", d.Ask.F) with { In = key };
-        int Count(string key) => l.Fixed != null && key != l.Fixed ? d.CountOf(Lists.Of(l.Place, "all"), key) : d.CountOf(l, key);
-        return Markup.Of($"<button type=\"button\" class=\"quiet span {(span.IsAll ? "" : "set")}\" data-menu=\"#m-span\" data-k=\"span\" aria-haspopup=\"menu\" aria-label=\"Period: {name}\">{name}{Draw.Icon("down")}</button><template id=\"m-span\">{Span.Ready.Select(r => Markup.Of($"<a href=\"{To(r.Key)}\" role=\"menuitemradio\" aria-checked=\"{(span.Key == r.Key ? "true" : "false")}\">{(span.Key == r.Key ? Markup.Of($"<b>{r.Name}</b>") : Markup.Of($"{r.Name}"))}{(counts ? Markup.Of($"<span class=\"n\">{Say.Num(Count(r.Key))}</span>") : null)}</a>"))}{Dates(d, span)}</template>");
+        return Markup.Of($"<button type=\"button\" class=\"quiet span {(span.IsAll ? "" : "set")}\" data-menu=\"#m-span\" data-k=\"span\" aria-haspopup=\"menu\" aria-label=\"Period: {name}\">{name}{Draw.Icon("down")}</button><template id=\"m-span\">{Span.Ready.Select(r => Markup.Of($"<a href=\"{To(r.Key)}\" role=\"menuitemradio\" aria-checked=\"{(span.Key == r.Key ? "true" : "false")}\">{(span.Key == r.Key ? Markup.Of($"<b>{r.Name}</b>") : Markup.Of($"{r.Name}"))}{(counts ? Markup.Of($"<span class=\"n\">{Say.Num(d.CountOf(To(r.Key)))}</span>") : null)}</a>"))}{Dates(d, span)}</template>");
     }
     /// <summary>Any days at all, from the calendar that every browser has.</summary>
     static Markup Dates(Screen d, Span span) => Markup.Of($"<hr><form class=\"days\" data-days=\"{d.Ask with { In = null, Id = null }}\"><label>From <input type=\"date\" name=\"from\" min=\"{Dims.Day(d.Book.Begins)}\" max=\"{Dims.Day(DeskClock.Today)}\" value=\"{(span.From is { } f ? Dims.Day(f) : "")}\" required></label><label>To <input type=\"date\" name=\"to\" min=\"{Dims.Day(d.Book.Begins)}\" max=\"{Dims.Day(DeskClock.Today)}\" value=\"{(span.To is { } t ? Dims.Day(t) : Dims.Day(DeskClock.Today))}\" required></label><button class=\"btn\">Show these days</button></form>");
@@ -62,7 +61,7 @@ public static class Shell
     public static Markup Values(Screen d, string key)
     {
         if (!Dims.All.TryGetValue(key, out var dim)) return Markup.Empty;
-        var v = d.View; var measure = d.List.Figures?.Figures[0] ?? (d.Ask.M is { } own && Measures.All.ContainsKey(own) ? own : d.List.Measure ?? "people"); var c = v.Scope.Count(measure, key, alone: true);
+        var v = d.View; var measure = d.List.Place != Place.Explore ? d.List.Measure ?? d.List.Figures?.Figures[0] ?? "people" : d.Ask.M is { } own && Measures.All.ContainsKey(own) ? own : d.List.Measure ?? "people"; var c = (d.List.Counted?.Invoke(v) ?? v.Scope).Count(measure, key, alone: true);
         var (not, any) = Dims.Want(dim, d.Ask[key] ?? ""); var items = c.Items.Where(i => i.F.N > 0 || any.Contains(i.Key)).ToList(); foreach (var gone in any.Where(a => items.All(i => i.Key != a))) items.Insert(0, new(gone, dim.Label(d.Book, gone), new(0, 0), []));
         Ask Toggle(string x) => d.Ask.With(key, any.Contains(x) ? any.Length == 1 ? null : Dims.Join(dim, any.Where(a => a != x), not) : Dims.Join(dim, [.. any, x], not));
         return Markup.Of($"""
@@ -81,7 +80,7 @@ public static class Shell
         if (l.Middle != null) return l.Middle(v);
         var ask = d.Ask; var lists = Lists.In(ask.Place); var title = TitleOf(l, d); bool several = lists.Count > 1, can = Dims.List.Any(x => Dims.Fits(l.Kind, x.Key));
         // where the side bar has no room for them, all lists stand at the top, in plain view (desk.css decides)
-        var tabs = several ? Markup.Of($"<nav class=\"lists\" aria-label=\"{NameOf(ask.Place)}\">{lists.Select(x => Markup.Of($"<a href=\"{Along(d, ask.Place, x.Key)}\" data-k=\"ls-{x.Key}\"{(x == l ? Markup.Raw(" aria-current=\"page\"") : null)}>{TitleOf(x, d)}<span class=\"n\">{Say.Num(d.CountOf(x))}</span></a>"))}</nav>") : null;
+        var tabs = several ? Markup.Of($"<nav class=\"lists\" aria-label=\"{NameOf(ask.Place)}\">{lists.Select(x => Markup.Of($"<a href=\"{Along(d, ask.Place, x.Key)}\" data-k=\"ls-{x.Key}\"{(x == l ? Markup.Raw(" aria-current=\"page\"") : null)}>{TitleOf(x, d)}<span class=\"n\">{Say.Num(d.CountOf(Along(d, ask.Place, x.Key)))}</span></a>"))}</nav>") : null;
         var pairs = Compare.Pairs(d) is { IsEmpty: false } p ? Markup.Of($"<button type=\"button\" class=\"quiet beside-btn\" data-menu=\"#m-pairs\" data-k=\"pairs\" aria-haspopup=\"menu\" aria-label=\"Side by side\">{Draw.Icon("beside")}<span>Side by side</span></button><template id=\"m-pairs\">{p}</template>") : null;
         var figures = l.Board != null || l.Figures != null ? Markup.Of($"<a class=\"quiet figs only-phone\" href=\"{ask with { Id = "figures" }}\" data-k=\"figs\">{Draw.Icon("explore")}<span>Figures</span></a>") : null;
         var chips = l.Timeless && !can ? null : Markup.Of($"<div class=\"chips\">{Chips(d)}{(can ? FilterButton(d) : null)}{(l.Timeless || l.Fixed != null && !can ? null : SpanButton(d))}</div>");
@@ -99,7 +98,7 @@ public static class Shell
         if (g.Items.Count == 0)
         {
             bool narrowed = d.Ask.Q.Length > 0 || d.Ask.F.Count > 0 || d.Ask.In != null && !l.Timeless && l.Fixed == null;
-            return Markup.Of($"{say}{above}<div id=\"list\"><div class=\"none-here\">{(l.Calm && !narrowed ? Draw.Icon("check", "tick") : null)}<h2>{(narrowed ? l.NoneLike ?? l.Empty : l.Empty)}</h2>{(narrowed ? Markup.Of($"<p><a class=\"lk\" href=\"{d.Ask with { Q = "", F = [], In = null, Id = null }}\">Show the whole list</a></p>") : null)}</div></div>");
+            return Markup.Of($"{say}{above}<div id=\"list\"><div class=\"none-here\">{(l.Calm && !narrowed ? Draw.Icon("check", "tick") : null)}<h2>{(narrowed ? l.NoneAtAll : l.Empty)}</h2>{(narrowed ? Markup.Of($"<p><a class=\"lk\" href=\"{d.Ask with { Q = "", F = [], In = null, Id = null }}\">Show the whole list</a></p>") : null)}</div></div>");
         }
         return Markup.Of($"{say}{above}<div id=\"list\">{Rows(d, 0, Math.Max(First, rows))}</div>");
     }
@@ -121,7 +120,7 @@ public static class Shell
     static Markup Offers(Screen d)
     {
         var q = d.Ask.Q.Trim(); if (q.Length < 2 || d.List.Groups || d.List.Figures is not { } kind) return Markup.Empty;
-        var scope = d.View.Scope; var out1 = new List<(string Key, Slot Slot)>();
+        var scope = d.View.Wide; var out1 = new List<(string Key, Slot Slot)>();
         foreach (var dim in Dims.List.Where(x => x.Key is "where" or "city" or "came" or "model" or "system" or "app" or "track" or "racer" or "skill" or "language" or "kind" && Dims.Fits(d.List.Kind, x.Key) && d.Ask[x.Key] == null))
             foreach (var i in scope.Count(kind.Figures[0], dim.Key).Items) if (i.F.N > 0 && i.Label.Split(' ', ',', '’').Append(i.Label).Any(w => w.StartsWith(q, StringComparison.OrdinalIgnoreCase))) out1.Add((dim.Key, i));
         return Markup.Join(out1.OrderByDescending(x => x.Slot.F.N).Take(4).Select(x => Markup.Of($"<a href=\"{d.Ask.With(x.Key, x.Slot.Key) with { Q = "" }}\" data-k=\"o-{x.Key}-{x.Slot.Key}\">{Glyphs.Of(d.Book, x.Key, x.Slot.Key)}{x.Slot.Label}<span class=\"n\">{Say.Num(x.Slot.F.N)}</span></a>")));

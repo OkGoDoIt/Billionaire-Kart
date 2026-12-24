@@ -37,7 +37,7 @@ public static partial class PersonPage
             """);
     }
     /// <summary>"3 devices, 2 online names, and 41 visits".</summary>
-    public static string What(Person p) => Say.List(new[] { (p.Devices.Count, "device"), (p.Online.Count, "online name"), (p.Visits.Count, "visit"), (p.Races.Count, "race") }.Where(x => x.Item1 > 0).Select(x => Say.Many(x.Item1, x.Item2)));
+    public static string What(Person p) => Say.List(new[] { (p.Devices.Count, "device"), (p.Online.Count, "online name"), (p.Visits.Count, "visit"), (p.Raced, "race") }.Where(x => x.Item1 > 0).Select(x => Say.Many(x.Item1, x.Item2)));
 
     /// <summary>Somebody else who may be them.</summary>
     static Markup OnePerson(Screen d, Person p, Twin t)

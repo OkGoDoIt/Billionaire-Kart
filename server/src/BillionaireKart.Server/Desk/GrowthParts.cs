@@ -13,8 +13,8 @@ static class GrowthParts
     /// <summary>These people, or some of them, in the list of all people.</summary>
     public static Ask Folk(View v, Group g, params (string Dim, string Value)[] more)
     {
-        // for a period, the list of the people who were new in it, as this one is; the others are all who were here
-        bool fresh = g.Kind.Dim is "came" or "by" or "landed" && !v.Span.IsAll; var a = v.Ask.Go(Place.People, fresh ? "new" : "all", v.F.Where(f => f.Key != g.Kind.Dim).Append(new(g.Kind.Dim, Dims.Join(Dims.All[g.Kind.Dim], [g.Key], false))));
+        // for a period, only the people who were new in it, as this one is, with all that they did in it; the others are all who were here
+        bool fresh = g.Kind.Dim is "came" or "by" or "landed" && !v.Span.IsAll; var a = v.Ask.Go(Place.People, "all", v.F.Where(f => f.Key != g.Kind.Dim).Append(new(g.Kind.Dim, Dims.Join(Dims.All[g.Kind.Dim], [g.Key], false)))); if (fresh && v["began"] == null) a = a.With("began", v.Span.Key);
         foreach (var (dim, value) in more) a = a.With(dim, value); return a;
     }
 
@@ -26,8 +26,8 @@ static class GrowthParts
         var only = g.Pads ? web == 1 ? "only used their phone as a controller" : "only used their phones as controllers" : "only saw the website";
         var rest = web == 0 ? "" : n > 0 ? $" {Say.Cap(Say.Word(web))} more {only}." : $" {Say.Cap(Say.Word(web))} {(web == 1 ? "person" : "people")} {only}.";
         if (n == 0) return Markup.Of($"<p class=\"lead\"><b>Nobody{(fresh.Length > 0 ? " new" : "")}{v.Phrase(g.Kind.Dim)} {did}{(v.Span.IsAll ? " yet" : v.When)}.</b>{rest}</p>");
-        int again = w.At[4], back = w.Returned; var facts = n == 1 ? $"They {(w.Raced == 0 ? "did not race" : again > 0 ? "raced, raced again" : "raced")}, and {(back > 0 ? "came back" : "have not come back")}."
-            : w.Raced == 0 ? $"None raced, and {Of(back)} came back." : $"{Say.Cap(Of(w.Raced))} raced, {Of(again)} raced again, and {Of(back)} came back.";
+        int again = w.At[4], back = w.Returned; var facts = n == 1 ? $"They {(w.Raced == 0 ? "did not race" : again > 0 ? "finished a race, raced again" : "raced")}, and {(back > 0 ? "came back" : "have not come back")}."
+            : w.Raced == 0 ? $"None raced, and {Of(back)} came back." : $"{Say.Cap(Of(w.Raced))} raced, {Of(again)} finished a race and raced again, and {Of(back)} came back.";
         return Markup.Of($"<p class=\"lead\"><b>{Say.Num(n)} {fresh}{(n == 1 ? "person" : "people")}{v.Phrase(g.Kind.Dim)} {did}{v.When}.</b> {facts}{rest}</p>");
     }
 
@@ -43,13 +43,17 @@ static class GrowthParts
     public static Markup EachDay(View v, Group g, DateOnly? since = null)
     {
         if (g.People.Count == 0) return Markup.Empty;
-        var begins = since ?? g.People.Min(s => s.Visits.Min(x => x.Day)); var first = g.People.Min(s => s.Visits.Min(x => x.Day)); if (first < begins) begins = first;
-        var from = v.Span.From is { } f && f > begins ? f : begins; var to = v.Span.To is { } t && t < DeskClock.Today ? t : DeskClock.Today; if (from > to) from = to; int days = to.DayNumber - from.DayNumber;
+        var begins = since ?? g.People.Min(s => s.Visits.Min(x => x.Day)); var first = g.People.Min(s => s.Visits.Min(x => x.Day)); var one = Dims.DayOf(v["day"] ?? ""); if (first < begins) begins = first;
+        var from = v.Span.From is { } f && f > begins ? f : begins; var to = v.Span.To is { } t && t < DeskClock.Today ? t : DeskClock.Today; if (one is { } x1) from = to = x1; if (from > to) from = to; int days = to.DayNumber - from.DayNumber;
         var by = days == 0 ? "hour" : days > 100 ? "week" : "day"; bool played = g.Way.Played > 0;
-        // on each day everybody who ever came this way, also the ones from before the period
+        // on each day everybody who ever came this way, also the ones from before the period, and the same in the list that a press opens
         var scope = g.Kind.Scope(v, g.Key); if (g.Kind.Dim is "came" or "by" or "landed") scope = scope with { Only = null };
-        var c = (scope with { Span = new(Span.Key2(from, to), from, to) }).Count(played ? "people" : "found", by, played ? "back" : null);
-        var press = new Press(k => by == "hour" ? Folk(v, g, played ? [("hour", k)] : [("hour", k), ("far", Dims.FoundIt)]) : Folk(v, g, played ? [] : [("far", Dims.FoundIt)]) with { ListKey = "all", In = by == "week" && Dims.DayOf(k) is { } w ? Span.Key2(w, w.AddDays(6)) : k });
+        var span = new Span(Span.Key2(from, to), from, to); var c = (scope with { Span = span }).Count(played ? "people" : "found", by, played ? "back" : null);
+        var press = new Press(k =>
+        {
+            var all = v.Ask.Go(Place.People, "all", [.. v.F.Where(f => f.Key != g.Kind.Dim && f.Key != "day"), new(g.Kind.Dim, Dims.Join(Dims.All[g.Kind.Dim], [g.Key], false))]) with { In = by == "hour" ? span.Key : Board.Days(span, by, k) };
+            if (by == "hour") all = all.With("hour", k); return played || v["far"] != null ? all : all.With("far", Dims.Least(Dims.FoundIt));
+        });
         return Section(by switch { "hour" => "By the hour", "week" => "Each week", _ => "Each day" }, Charts.Columns(c, Wide(v.Screen), press, height: 104, label: by == "hour" ? i => i.Key is "0" or "6" or "12" or "18" ? i.Label : "" : null));
     }
 
@@ -58,11 +62,11 @@ static class GrowthParts
     {
         bool played = g.Way.Played > 0; if (g.People.Count < least) return Markup.Empty;
         var c = g.Kind.Scope(v, g.Key).Count(played ? "people" : "found", dim, alone: true); var some = c.Items.Where(i => i.F.N > 0).ToList(); if (some.Count == 0) return Markup.Empty;
-        var also = played ? Array.Empty<(string, string)>() : [("far", Dims.FoundIt)]; var x = v.Ask.Go(Place.Explore, "own", Folk(v, g).F) with { M = played ? "people" : "found", By = dim };
+        var also = played || v["far"] != null ? Array.Empty<(string, string)>() : [("far", Dims.Least(Dims.FoundIt))]; var x = v.Ask.Go(Place.Explore, "own", Folk(v, g).F) with { M = played ? "people" : "found", By = dim };
         return Section(name, Charts.Rows(v.Book, c with { Items = some }, new(k => Folk(v, g, [(dim, k), .. also]), v[dim]), most, Markup.Of($"<a class=\"br-more\" href=\"{x}\">All {Say.Num(some.Count)}</a>")));
     }
 
-    static readonly string[] Did = ["Only saw the website", "Played, and did not race", "Raced, and did not finish", "Finished one race", "Raced again"];
+    static readonly string[] Did = ["Only saw the website", "Played, and did not race", "Raced, and did not finish", "Finished one race", "Finished a race, and raced again"];
     /// <summary>Who they are, the ones who got furthest first.</summary>
     public static Markup Who(View v, Group g)
     {
@@ -88,7 +92,7 @@ static class GrowthParts
         var who = more > 0 ? Markup.Of($"{via.Take(4).Select(x => Markup.Of($"{Draw.NameLink(d, x.P)}, "))}and {Say.Num(more)} more") : Say.List(via.Select((x, i) => Draw.NameLink(d, x.P, i == 0)));
         return Section("And from there", Markup.Of($"<p class=\"big\"><b>{who} brought {Say.Num(n)} more {(n == 1 ? "person" : "people")}.</b></p><div class=\"fkl\">{via.SelectMany(x => x.Kids.Select(k => (x.P, k))).DistinctBy(x => x.k).Take(8).Select(x => Draw.PersonRow(d, x.k, Markup.Of($"by {Draw.Name(x.P, false)}"), Markup.Of($"{Amount(x.k)}")))}</div>"));
     }
-    public static string Amount(Person p) => p.Races.Count > 0 ? Say.Races(p.Races.Count) : p.FirstPlayed != null ? "never raced" : "only the website";
+    public static string Amount(Person p) => p.Raced > 0 ? Say.Races(p.Raced) : p.FirstPlayed != null ? "never raced" : "only the website";
 
     /// <summary>An address as text, and a button that takes it along.</summary>
     public static Markup Address(string url) => Section("Address", Markup.Of($"<div class=\"addr\"><p class=\"url\">{url}</p><button type=\"button\" class=\"btn\" data-copy=\"{url}\" data-k=\"copy-url\">Copy</button></div>"));

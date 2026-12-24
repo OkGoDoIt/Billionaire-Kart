@@ -80,7 +80,7 @@ public static class OnlinePage
 
         Markup Row(Part p)
         {
-            var end = p.Result is { Absent: true, Estimated: true } ? "Left" : p.Run != null && !p.Run.Finished ? p.Run.End switch { "going" => "Racing", "quit" => "Gave up", "restarted" => "Started over", _ => "Closed the game" } : "Did not finish";
+            var end = p.Result is { Absent: true, Estimated: true } ? "Left" : p.Run != null && !p.Run.Finished ? p.Run.End switch { "going" => "Racing", "quit" => "Gave up", "restarted" => "Started over", "crashed" => "Crashed", _ => "Closed the game" } : "Did not finish";
             var note = Markup.Of($"{(p.Racer is { } r ? $"as {BillionaireKart.Server.Analytics.Names.Racer(r)}" : "")}{(p.Run?.V is { } visit ? $", on {visit.Model}" : "")}{(p.Run is { OnTv: true } ? ", on a TV" : "")}");
             var who = p.P != null ? Draw.PersonRow(d, p.P, note) : Markup.Of($"<span class=\"fk\">{Face(p, 26)}<span><span class=\"nm\">{p.Name}</span> <span class=\"m\">{note}</span></span></span>");
             var time = p.Seconds is double s ? Markup.Of($"{(p.Run != null ? Markup.Of($"<a class=\"lk\" href=\"{d.To(p.Run)}\">{Say.Lap(s)}</a>") : Markup.Of($"{Say.Lap(s)}"))}{(s > best ? Markup.Of($"<br><span class=\"m s\">+{(s - best).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s</span>") : null)}")

@@ -117,6 +117,11 @@ public sealed record Span(string Key, DateOnly? From, DateOnly? To)
     }
     public static Span Day(DateOnly d) => new(Key1(d), d, d);
 
+    /// <summary>The part of it from one day to another.</summary>
+    public Span Cut(DateOnly from, DateOnly to)
+    {
+        if (From is { } f && f > from) from = f; if (To is { } t && t < to) to = t; return from == From && to == To ? this : new(Key2(from, to), from, to);
+    }
     public bool Has(DateOnly d) => (From is not { } f || d >= f) && (To is not { } t || d <= t);
     public bool IsAll => From == null && To == null;
     public bool IsOneDay => From != null && From == To;

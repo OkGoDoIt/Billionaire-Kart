@@ -28,23 +28,28 @@ public sealed record Shown(string M, string By, string? And, string? As, Ready? 
 /// <summary>Which figures can be arranged by what.</summary>
 public static class Sense
 {
-    /// <summary>A fault knows its track and whether it was on a TV, and nothing else of the race it was in. Of a race nobody knows which fault it had, only its visit does.</summary>
+    /// <summary>A report knows its track and whether it was on a TV, and nothing else of the race it was in. Of a race nobody knows which report it had, only its visit does.</summary>
     public static bool Known(string m, string dim) => Measures.All[m].From switch { From.Reports => Dims.All[dim].At != Knows.Race || dim is "track" or "tv", From.Races => Dims.All[dim].At != Knows.Report, _ => true };
     /// <summary>The figure is the thing itself: of the races that were finished, all are finished.</summary>
     static bool Same(string m, string dim) => (m, dim) switch
     {
-        ("finished" or "early", "end" or "spot" or "place") or ("won", "end" or "spot" or "place") or ("place", "end" or "spot" or "place") or ("time", "end" or "spot") or ("fresh" or "back", "back") or ("load", "load") or ("meets", "online") or ("people" or "fresh" or "back" or "found" or "racers" or "hurt", "who") => true, _ => false,
+        ("finished" or "early", "end" or "spot" or "place") or ("won", "end" or "spot" or "place") or ("place", "end" or "spot" or "place") or ("time", "end" or "spot") or ("fresh" or "back", "back") or ("load", "load") or ("meets", "online") or ("people" or "fresh" or "back" or "found" or "racers" or "hurt", "who") or ("problems", "problem") => true, _ => false,
     };
     public static bool Goes(string m, string dim) => Known(m, dim) && !Same(m, dim);
-    /// <summary>A day is in one week and is one weekday, so there is nothing to split.</summary>
-    public static bool Splits(string by, string and) => by != and && !(by == "day" && and is "week" or "weekday") && !(and == "day" && by is "week" or "weekday");
+    /// <summary>A day is in one week and is one weekday, so there is nothing to split. The same goes for whatever has only one value of the other: a city is in one country, and a person first came from one place.</summary>
+    public static bool Splits(string by, string and) => by != and && !(and == "day" && by is "week" or "weekday") && !Within(by, and);
+    static bool Within(string by, string and) => by switch
+    {
+        "day" => and is "week" or "weekday", "city" => and is "region" or "where", "region" => and == "where", "model" => and == "on", "version" => and is "app" or "ours", "ours" => and == "app", "got" => and is "app" or "beta", "began" => and == "first", "problem" => and is "kind" or "state",
+        "place" => and == "end", "who" => Dims.All[and].At == Knows.Person, _ => false,
+    };
     /// <summary>What is wrong with it, in words, or null.</summary>
     public static string? Wrong(Shown a)
     {
         var name = a.Measure.Name;
         if (!Known(a.M, a.By)) return $"{name} cannot be counted by {ExplorePlace.Low(a.D)}."; if (a.And != null && !Known(a.M, a.And)) return $"{name} cannot be split by {ExplorePlace.Low(a.E!)}.";
         if (Same(a.M, a.By)) return $"{name} by {ExplorePlace.Low(a.D)} says the same thing twice."; if (a.And != null && Same(a.M, a.And)) return $"{name}, split by {ExplorePlace.Low(a.E!)}, says the same thing twice.";
-        return a.And != null && !Splits(a.By, a.And) ? $"A day {(a.By == "week" || a.And == "week" ? "is in one week" : "is one weekday")}, so there is nothing to split." : null;
+        return a.And == null || Splits(a.By, a.And) ? null : a.By == "day" || a.And == "day" ? $"A day {(a.By == "week" || a.And == "week" ? "is in one week" : "is one weekday")}, so there is nothing to split." : $"{a.D.Name}, split by {ExplorePlace.Low(a.E!)}, has only one part each.";
     }
     /// <summary>What a figure is by when what it was by does not go with it.</summary>
     public static string First(string m) => Measures.All[m].From == From.Reports ? "kind" : "day";
@@ -61,7 +66,7 @@ public static class ExplorePlace
         ("Growth", [new("sources", "Where new people come from", "fresh", "came"), new("far", "How far they got", By: "far", And: "back"), new("return", "Coming back, day by day", Own: Pictures.Returning), new("days", "Days played", By: "days"), new("road", "The road", "found", Own: Pictures.Road),
             new("steps", "Steps you choose", Own: Pictures.Steps), new("next", "What they did next", Own: Pictures.Next)]),
         ("Racing", [new("races", "Races each day", "races", And: "end"), new("tracks", "Tracks", "races", "track"), new("ends", "Where races end", "races", Own: Pictures.Ends), new("hard", "Wins by track and difficulty", "won", "track", "skill", "grid"), new("racers", "Racers", "races", "racer"), new("controls", "Finished, by controls", "finished", "controls"), new("places", "Places", "races", "place")]),
-        ("Diagnostics", [new("broke", "Faults each day", "reports", And: "kind"), new("crashes", "Visits that crashed, by release", "crashed", "release"), new("frames", "Frames a second, by device", "fps", "model"), new("loading", "Loading time, by device", "load", "model"), new("where-broke", "What breaks on which device", "reports", "model", "kind", "grid"), new("patience", "Loading time and racing", By: "load", And: "far")]),
+        ("Problems", [new("broke", "Reports each day", "reports", And: "kind"), new("crashes", "Visits that crashed, by release", "crashed", "release"), new("frames", "Frames a second, by device", "fps", "model"), new("loading", "Loading time, by device", "load", "model"), new("where-broke", "What breaks on which device", "reports", "model", "kind", "grid"), new("patience", "Loading time and racing", By: "load", And: "far")]),
     ];
     static readonly Dictionary<string, Ready> ByKey = Library.SelectMany(g => g.All).ToDictionary(r => r.Key);
     static DeskList Make(string key, string name, string measure) => new(Place.Explore, key, name, Kind.Free) { Measure = measure, Middle = Middle, Window = v => KeptAs(v.Screen)?.Name ?? Asked(v.Ask).Title, Board = v => ExploreSheet.Of(v.Screen) };

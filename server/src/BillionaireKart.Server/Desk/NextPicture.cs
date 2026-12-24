@@ -21,11 +21,11 @@ public static class NextPicture
     /// <summary>What each of them did next. The first one has to be in the period and the filters. What followed counts wherever and whenever it was.</summary>
     static List<(Person P, string Next)> Of(View v, bool after, string[] way) => v.Book.Keep($"next:{after}:{string.Join('.', way)}:{KeyOf(v)}", () =>
     {
-        var visits = v.Scope.Rows(From.Everything).Cast<Visit>().ToHashSet(); var races = v.F.Any(f => Dims.All[f.Key].At == Knows.Race) ? v.Scope.Rows(From.Races).ToHashSet() : null; var deeds = Deeds.Of(v.Book); var all = new List<(Person, string)>();
+        var visits = v.Scope.Rows(From.Everything).Cast<Visit>().ToHashSet(); var races = visits.SelectMany(v.Scope.RacesOf).ToHashSet(); var deeds = Deeds.Of(v.Book); var all = new List<(Person, string)>();
         foreach (var p in visits.Select(x => x.P!).Distinct())
         {
             // only what anybody would wait for: not the quarters of a race, or a part of a page scrolled by
-            var d = deeds[p].Where(x => Deeds.Words.ContainsKey(x.Kind)).ToArray(); int at = Array.FindIndex(d, x => x.Kind == way[0] && visits.Contains(x.V) && (races == null || x.R == null || races.Contains(x.R))); if (at < 0) continue;
+            var d = deeds[p].Where(x => Deeds.Words.ContainsKey(x.Kind)).ToArray(); int at = Array.FindIndex(d, x => x.Kind == way[0] && visits.Contains(x.V) && (x.R == null || races.Contains(x.R))); if (at < 0) continue;
             int by = after ? 1 : -1, i = 1; string At(int n) => n < 0 ? Begin : n >= d.Length ? Deeds.Now : d[n].Kind; while (i < way.Length && At(at + i * by) == way[i] && way[i] is not (Begin or Deeds.Now or Deeds.Never)) i++;
             if (i < way.Length) { if (i == way.Length - 1 && At(at + i * by) == way[i]) all.Add((p, "")); continue; } all.Add((p, At(at + i * by)));
         }

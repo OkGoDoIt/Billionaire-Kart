@@ -2,17 +2,21 @@ using BillionaireKart.Server.Analytics;
 
 namespace BillionaireKart.Server.Desk;
 
-/// <summary>Somebody in a list, with what they did in the period: which visits count, how far they got, and whether they came back.</summary>
-public sealed record Seen(Person P, IReadOnlyList<Visit> Visits)
+/// <summary>Somebody in a list, with what they did in the visits that are counted: which races, how far they got, and whether they came back.</summary>
+public sealed record Seen(Person P, IReadOnlyList<Visit> Visits, IReadOnlyList<RaceRun> Starts)
 {
     public bool Played { get; } = Visits.Any(v => v.Opened);
+    readonly Reach _reach = Reach.Of(Visits, Starts);
     /// <summary>0 only the website, 1 opened the game, 2 started a race, 3 finished one, 4 raced again.</summary>
-    public int Far { get; } = Dims.Far(Visits);
-    public int Races { get; } = Visits.Sum(v => v.Races.Count);
-    public bool Back { get; } = Visits.Any(v => v.Opened && v.Day > P.FirstPlayed);
+    public int Far => _reach.Far;
+    public bool Back => _reach.Back;
+    public int Races { get; } = RaceRun.Races(Starts);
     public DateTimeOffset Last { get; } = Visits.Max(v => v.Last);
+    /// <summary>Everybody with a visit in this scope, the ones seen last first.</summary>
+    public static IReadOnlyList<Seen> In(Scope s) => Of(s, s.Rows(From.Everything).Cast<Visit>());
+    public static IReadOnlyList<Seen> Of(Scope s, IEnumerable<Visit> visits) => [.. visits.GroupBy(x => x.P!).Select(g => new Seen(g.Key, [.. g], [.. g.SelectMany(s.RacesOf)])).OrderByDescending(x => x.P.Here).ThenByDescending(x => x.Last)];
 }
-/// <summary>The same people counted: how many got at least to each step (<see cref="Dims.Steps"/>), and how many of those came back another day.</summary>
+/// <summary>The same people counted: how many got at least to each step (<see cref="Dims.Steps"/>), and how many of those came back on another day.</summary>
 public sealed record Way(int[] At, int[] Back)
 {
     public static Way Of(IEnumerable<Seen> people)
@@ -28,8 +32,9 @@ public sealed record Way(int[] At, int[] Back)
 public static class PeoplePlace
 {
     /// <summary>The people behind the open list: everyone with a visit in it, the ones seen last first.</summary>
-    public static IReadOnlyList<Seen> Seen(View v) => [.. v.Scope.Rows(From.Everything).Cast<Visit>().GroupBy(x => x.P!).Select(g => new Seen(g.Key, [.. g])).OrderByDescending(s => s.P.Here).ThenByDescending(s => s.Last)];
-    static bool Named(View v, Person p) => v.Says([p.Name, p.You ? "you" : "", .. p.Typed, .. p.Online.Select(o => o.Name), p.Now?.City, p.Now?.CountryName, p.Home?.City, .. p.Devices.SelectMany(d => new[] { d.Label, d.App, d.System }), p.Came.Label]);
+    public static IReadOnlyList<Seen> Seen(View v) => Desk.Seen.In(v.Scope);
+    /// <summary>What is typed finds the same people as the search does.</summary>
+    static Func<Fact, bool> Named(View v) { var words = Plain.Words(v.Q); var fits = FinderBook.People(v.Book).Where(x => Plain.Fit(words, x.Name, x.More) > 0).Select(x => x.P).ToHashSet(); return f => f.P != null && fits.Contains(f.P); }
 
     // ---- one row ----
     static string WayIn(Person p) => p.Came.How switch { "unknown" => p.Devices[0].App, "app" => "our app", _ => "from " + (p.Came.Label.StartsWith("A f", StringComparison.Ordinal) ? "a" + p.Came.Label[1..] : p.Came.Label) };
@@ -43,23 +48,27 @@ public static class PeoplePlace
 
     // ---- the sentences ----
     static string None(int n, string does) => n == 0 ? "none " + does : $"{Say.Num(n)} {does}";
-    static readonly string[] Did = ["only saw the website", "opened the game and did not race", "raced and did not finish", "finished one race and stopped", "raced again"];
-    internal static string? DidOf(View v) => v["far"] switch
+    static readonly Dictionary<string, string> Did = new()
     {
-        null => null, var f when Dims.WantPhrase(v.Book, Dims.All["far"], f) is var s && s.StartsWith("who raced", StringComparison.Ordinal) && f.Contains('|') => "raced", $"{Dims.FinishedOne}|{Dims.Again}" => "finished a race",
-        var f when !f.StartsWith('!') && !f.Contains('|') && Array.IndexOf(Dims.Steps, f) is >= 0 and var i => Did[i], _ => null,
+        [Dims.FoundIt] = "only saw the website", [Dims.Opened] = "opened the game and did not race", [Dims.Started] = "raced and did not finish", [Dims.FinishedOne] = "finished one race and stopped", [Dims.Again] = "finished a race and raced again",
+        [Dims.Least(Dims.FoundIt)] = "found the game", [Dims.Least(Dims.Opened)] = "played", [Dims.Least(Dims.Started)] = "raced", [Dims.Least(Dims.FinishedOne)] = "finished a race",
     };
+    internal static string? DidOf(View v) => v["far"] is { } f ? Did.GetValueOrDefault(f) : null;
+    /// <summary>The list is also of people who only saw the website.</summary>
+    internal static bool Lookers(View v) => v["far"] is { } f && Dims.Want(f) is (var not, var any) && any.Contains(Dims.FoundIt) != not;
     /// <summary>"28 people in the United States played since Dec 15."</summary>
     public static Markup Crowd(View v, int n, string adjective = "", string did = "played")
     {
-        var step = DidOf(v); var verb = step == null ? did : did is "" or "played" ? step : $"{did} and {step}"; var phrase = step == null ? v.Phrase() : v.Phrase("far");
+        var step = DidOf(v); var verb = step == null ? did : did is "" or "played" ? step : $"{did} and {step}";
+        // everybody who was new in this very period is new, and nobody needs to hear the period twice
+        bool fresh = v["began"] != null && v["began"] == v.Span.Key; if (fresh && adjective.Length == 0) adjective = "new "; string[] told = [.. step == null ? Array.Empty<string>() : ["far"], .. fresh ? new[] { "began" } : []]; var phrase = v.Phrase(told);
         return Markup.Of($"<b>{Say.Num(n)} {adjective}{(n == 1 ? "person" : "people")}{phrase}{(verb.Length > 0 ? " " + verb : "")}{v.When}.</b>");
     }
     /// <summary>" 9 raced, and 2 came back." What the list was narrowed to is not said again.</summary>
     public static string Both(View v, Way w, int n)
     {
-        int raced = w.Raced, back = w.Returned; if (n == 0 || v["far"] == Dims.FoundIt) return "";
-        if (v["far"] != null || v["back"] != null) return n < 2 || v["back"] != null ? "" : $" {(back == n ? n == 2 ? "Both" : "All" : back > 0 ? Say.Num(back) : "None")} came back.";
+        int raced = w.Raced, back = w.Returned; if (n == 0 || Lookers(v)) return ""; bool sides = v["back"] != null || v["ever"] != null;
+        if (v["far"] != null || sides) return n < 2 || sides ? "" : $" {(back == n ? n == 2 ? "Both" : "All" : back > 0 ? Say.Num(back) : "None")} came back.";
         if (n == 1) return raced > 0 && back > 0 ? " They raced, and came back." : raced > 0 ? " They raced." : back > 0 ? " They came back, and did not race." : " They did not race.";
         if (raced == n) return $" {(n == 2 ? "Both" : "All")} raced, and {(back == n ? n == 2 ? "both" : "all" : back > 0 ? Say.Num(back) : "none")} came back.";
         return raced > 0 ? $" {Say.Num(raced)} raced, and {(back > 0 ? Say.Num(back) : "none")} came back." : back > 0 ? $" None raced, and {Say.Num(back)} came back." : " None raced or came back.";
@@ -69,7 +78,7 @@ public static class PeoplePlace
 
     static Gathered People(View v, Func<IReadOnlyList<Seen>, Way, int, Markup> say, bool byFirst = false)
     {
-        var all = Seen(v).Where(s => Named(v, s.P)).ToList(); var w = Way.Of(all); var shown = v["far"] == Dims.FoundIt ? all : [.. all.Where(s => s.Played)];
+        var all = Seen(v).ToList(); var w = Way.Of(all); var shown = Lookers(v) ? all : [.. all.Where(s => s.Played)];
         if (byFirst) shown = [.. shown.OrderByDescending(s => s.P.First)];
         var text = shown.Count > 0 ? say(shown, w, shown.Count) + OnlyLooked(v, w) : w.OnlyLooked > 0 ? Markup.Of($"<b>Nobody{v.Phrase()} played{v.When}.</b>") + OnlyLooked(v, w) : Markup.Empty;
         return new(text, [.. shown.Select(s => Item(s, v, byFirst))], shown.Count);
@@ -82,7 +91,7 @@ public static class PeoplePlace
     [
         new(Place.People, "here", "Here now", Kind.People)
         {
-            Timeless = true, Hint = Looks, Empty = "Nobody is here now.", Only = _ => Who(p => p.Here), Sheet = PersonPage.Of,
+            Timeless = true, Hint = Looks, Typed = Named, Empty = "Nobody is here now.", Only = _ => Who(p => p.Here), Sheet = PersonPage.Of,
             Gather = v => People(v, (all, w, n) =>
             {
                 var b = Markup.Of($"<b>{Say.People(n)} {(n == 1 ? "is" : "are")} here now{v.Phrase()}.</b>"); if (n < 2 || v["far"] != null) return b;
@@ -91,30 +100,29 @@ public static class PeoplePlace
         },
         new(Place.People, "today", "Played today", Kind.People)
         {
-            Fixed = "today", Hint = Looks, Empty = "Nobody has played yet today.", Sheet = PersonPage.Of,
+            Fixed = "today", Same = (v, _) => v.F, Hint = Looks, Typed = Named, Empty = "Nobody has played yet today.", Sheet = PersonPage.Of,
             Gather = v => People(v, (all, w, n) =>
             {
-                if (v["far"] != null) return Crowd(v, n) + More(Both(v, w, n)); int fresh = all.Count(s => s.P.FirstPlayed == DeskClock.Today);
+                if (v["far"] != null) return Crowd(v, n) + More(Both(v, w, n)); int fresh = all.Count(s => s.Visits.Any(x => x.Opened && !x.Back));
                 return Crowd(v, n) + More($" {Say.Cap(None(fresh, fresh == 1 ? "is new" : "are new"))}, and {None(w.Returned, "came back")}. {Say.Cap(None(w.Raced, "raced"))}.");
             }),
         },
         new(Place.People, "new", "New this week", Kind.People)
         {
-            Title = s => s.Key switch { "today" => "New today", "7" => "New this week", "30" => "New in 30 days", "90" => "New in 90 days", _ => "New" }, Default = "7", Hint = Looks, Empty = "Nobody new.", Sheet = PersonPage.Of,
-            Only = v => Who(p => v.Span.Has(p.FirstDay)), Gather = v => People(v, (_, w, n) => Crowd(v, n, "new ", "") + More(Both(v, w, n)), byFirst: true),
+            Title = s => s.Key switch { "today" => "New today", "7" => "New this week", "30" => "New in 30 days", "90" => "New in 90 days", _ => "New" }, Default = "7", Hint = Looks, Typed = Named, Empty = "Nobody new.", Sheet = PersonPage.Of,
+            Only = _ => f => (f as Visit ?? f.V) is { Back: false }, Same = (v, _) => v.With("back", "new"), Gather = v => People(v, (_, w, n) => Crowd(v, n, "new ", "") + More(Both(v, w, n)), byFirst: true),
         },
         new(Place.People, "back", "Came back", Kind.People)
         {
-            // on a day in the period, and not for the first time
-            Hint = Looks, Empty = "Nobody has come back yet.", Only = v => Who(p => p.Days.Any(d => d > p.FirstPlayed && v.Span.Has(d))), Sheet = PersonPage.Of,
+            Hint = Looks, Typed = Named, Empty = "Nobody has come back yet.", Only = _ => f => (f as Visit ?? f.V) is { Back: true, Opened: true }, Same = (v, _) => v.With("back", "back"), Sheet = PersonPage.Of,
             Gather = v => People(v, (_, w, n) => Crowd(v, n, did: "came back") + More(n > 1 && v["far"] == null ? $" {Say.Num(w.Raced)} of them raced{(Say.Share(w.Raced, n) is { Length: > 0 } s ? $" ({s})" : "")}, and {Say.Num(n - w.Raced)} did not." : "")),
         },
         new(Place.People, "friends", "Friends", Kind.People)
         {
-            Hint = Looks, Empty = "No friend was here.", Only = _ => Who(p => p.Friend), Sheet = PersonPage.Of,
+            Hint = Looks, Typed = Named, Empty = "No friend was here.", Only = _ => Who(p => p.Friend), Sheet = PersonPage.Of,
             Gather = v => People(v, (_, w, n) => Markup.Of($"<b>{Say.Many(n, "friend")}{v.Phrase("far")} {DidOf(v) ?? "played"}{v.When}.</b>") + More(Both(v, w, n))),
         },
-        new(Place.People, "all", "Everyone", Kind.People) { Hint = Looks, Empty = "Nobody like that.", Sheet = PersonPage.Of, Gather = v => People(v, (_, w, n) => Crowd(v, n) + More(Both(v, w, n))) },
+        new(Place.People, "all", "Everyone", Kind.People) { Same = (v, _) => v.F, Hint = Looks, Typed = Named, Empty = "Nobody like that.", Sheet = PersonPage.Of, Gather = v => People(v, (_, w, n) => Crowd(v, n) + More(Both(v, w, n))) },
         NotPlayers.List,
     ];
 }

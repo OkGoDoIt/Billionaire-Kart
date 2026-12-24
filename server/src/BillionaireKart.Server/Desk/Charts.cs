@@ -5,6 +5,10 @@ namespace BillionaireKart.Server.Desk;
 /// <summary>What a press in a picture does: narrow to the value, or let go of it when it was the one.</summary>
 public sealed record Press(Func<string, Ask?> To, string? Chosen = null)
 {
+    /// <summary>There is something to see also where this figure is nothing.</summary>
+    public bool Always { get; init; }
+    /// <summary>Nothing leads to an empty list. What is chosen can be let go of.</summary>
+    public Ask? At(string key, bool any) => any || Always || Chosen == key ? To(key) : null;
     /// <summary>Narrows the open list by this, and shows its figures again.</summary>
     public static Press Filter(Screen d, string dim) => new(v => d.Ask.Toggle(dim, v), d.Ask[dim]);
 }
@@ -14,13 +18,6 @@ public sealed record Press(Func<string, Ask?> To, string? Chosen = null)
 public static class Charts
 {
     static string N(double x) => Math.Round(x, 2).ToString(CultureInfo.InvariantCulture);
-    /// <summary>A split shows at most six values. The others become one.</summary>
-    public static Counted Fold(Counted c, int most = 6)
-    {
-        if (c.Parts.Count <= most + 1) return c; var keep = c.Parts.Take(most).ToList(); var ids = keep.Select(p => p.Key).ToHashSet(); int rest = c.Parts.Count - most;
-        Slot Other(IEnumerable<Slot> all) { var o = all.Where(p => !ids.Contains(p.Key)).ToList(); return new("+", $"{rest} others", new(o.Sum(p => p.F.V ?? 0), o.Sum(p => p.F.N)), [.. o.SelectMany(p => p.Rows)]); }
-        return c with { Parts = [.. keep, Other(c.Parts)], Items = [.. c.Items.Select(i => i with { Parts = [.. i.Parts.Where(p => ids.Contains(p.Key)), Other(i.Parts)] })] };
-    }
     static (double Top, double Step) Axis(Measure m, double max)
     {
         if (m.Unit == Unit.Share) return (Math.Max(.1, Math.Min(1, Math.Ceiling(max * 10 - .001) / 10)), max > .5 ? .5 : max > .2 ? .2 : .1);
@@ -34,7 +31,7 @@ public static class Charts
     /// <param name="width">How wide the part is that they stand in, in pixels.</param>
     public static Markup Columns(Counted counted, double width, Press press, int height = 168, bool dots = true, bool key = true, Func<Slot, string>? label = null)
     {
-        var m = counted.M; bool split = counted.And != null && counted.Parts.Count > 0 && m.Counts; var c = split ? Fold(counted) : counted; var items = c.Items; var parts = split ? c.Parts : []; string by = c.By?.Key ?? "", and = c.And?.Key ?? "";
+        var m = counted.M; bool split = counted.And != null && counted.Parts.Count > 0 && m.Counts; var c = split ? counted.Once() : counted; var items = c.Items; var parts = split ? c.Parts : []; string by = c.By?.Key ?? "", and = c.And?.Key ?? "";
         int n = items.Count; if (n == 0) return Markup.Raw("<p class=\"br-none\">Nothing here</p>");
         double wide = width / n, max = items.Max(i => Math.Max(i.F.V ?? 0, split ? i.Parts.Sum(p => p.F.V ?? 0) : 0)); int across = Math.Clamp((int)((wide - 10) / 10), 1, 6), most = height / 10;
         bool asDots = dots && m.Counts && wide >= 20 && n <= 24 && max <= across * most && max <= 60, time = c.By?.Time == true, week = by == "week"; var bad = m.Bad ? "var(--bad)" : "var(--accent)"; var (top, step) = Axis(m, max);
@@ -49,15 +46,18 @@ public static class Charts
             if (asDots) stack = Markup.Of($"<span class=\"cdots\" style=\"--across:{across}\">{(split ? parts.SelectMany(p => Enumerable.Repeat(Markup.Of($"<i style=\"--c:{color[p.Key]}\"{(hollow && p.Key == "new" ? Markup.Raw(" class=\"o\"") : null)}></i>"), (int)(it.Part(p.Key).F.V ?? 0))) : Enumerable.Repeat(Markup.Of($"<i style=\"--c:{bad}\"></i>"), (int)v))}</span>");
             else if (split) stack = Markup.Of($"<span class=\"cbar\">{parts.Reverse().Select(p => it.Part(p.Key).F.V is > 0 and var x ? Markup.Of($"<i style=\"height:{N(H(x))}px;background:{color[p.Key]}\"></i>") : Markup.Empty)}</span>");
             else stack = Markup.Of($"<span class=\"cbar\">{(v > 0 ? Markup.Of($"<i class=\"{(!m.Counts && m.Unit != Unit.Minutes && it.F.N < 5 ? "few" : "")}\" style=\"height:{N(H(v))}px;background:{bad}\"></i>") : null)}</span>");
-            bool show = height > 100 && n <= 16 && wide > 22 && (m.Counts || wide > 40) || asDots; var said = Measures.Write(m, it.F); var to = press.To(it.Key); bool cases = !m.Counts && m.Unit != Unit.Minutes && it.F.N > 0;
+            bool show = height > 100 && n <= 16 && wide > 22 && (m.Counts || wide > 40) || asDots; var said = Measures.Write(m, it.F); var to = press.At(it.Key, it.F.N > 0); bool cases = !m.Counts && m.Unit != Unit.Minutes && it.F.N > 0;
             var tip = Draw.Tip([it.Label, $"{m.Name}: {said}{(cases ? $" ({Say.Num(it.F.N)} {m.Cases(it.F.N)})" : "")}", .. split ? it.Parts.Where(p => p.F.V > 0).Select(p => $"{parts.FirstOrDefault(q => q.Key == p.Key)?.Label}: {Say.Num(p.F.V!.Value)}") : []]);
             var attrs = Markup.Of($"class=\"ch-c\" data-k=\"ch-{by}-{it.Key}\" data-c=\"{it.Key}\" data-on=\"{(press.Chosen == it.Key ? "true" : "false")}\" data-dim=\"{(press.Chosen != null && press.Chosen != it.Key ? "true" : "false")}\" {tip} aria-label=\"{it.Label}: {said}\"");
             var inner = Markup.Of($"<span class=\"ch-q n\">{(show ? Markup.Of($"{(v > 0 ? said : "")}") : Markup.Raw("&nbsp;"))}</span>{stack}<span class=\"ch-l\">{(label == null && i % every != 0 ? "" : Name(it))}</span>");
-            return to != null ? Markup.Of($"<a {attrs} href=\"{to}\">{inner}</a>") : Markup.Of($"<span role=\"img\" {attrs}>{inner}</span>");
+            return Link(to, attrs, inner);
         }
         var lines = asDots || n <= 16 && m.Counts || height < 100 ? [] : Enumerable.Range(1, Math.Max(0, (int)Math.Round(top / step))).Select(i => i * step).Where(v => v <= top + 1e-9).Select(v => Markup.Of($"<i style=\"bottom:{N(v / top * height)}px\"><b>{Tick(m, v)}</b></i>"));
         return Markup.Of($"<div class=\"ch {(asDots ? "dotty" : "")} {(n > 40 ? "thin" : "")} {(height < 100 ? "mini" : "")}\" style=\"--h:{(asDots ? N(Math.Ceiling(max / across) * 10 + 6) : height.ToString(CultureInfo.InvariantCulture))}px\"><div class=\"ch-g\" aria-hidden=\"true\">{lines}</div><div class=\"ch-r\" role=\"group\" aria-label=\"{m.Name} by {c.By?.Name.ToLowerInvariant()}\">{items.Select(Col)}</div></div>{(split && key ? Legend(parts, and, asDots) : null)}");
     }
+
+    /// <summary>A part of a picture: a link where it leads to something.</summary>
+    internal static Markup Link(Ask? to, Markup attrs, Markup inner) => to != null ? Markup.Of($"<a {attrs} href=\"{to}\">{inner}</a>") : Markup.Of($"<span role=\"img\" {attrs}>{inner}</span>");
 
     public static Markup Legend(IReadOnlyList<Slot> parts, string dim, bool hollow = false) => Markup.Of($"<div class=\"key\">{parts.Select((p, i) => Markup.Of($"<span><i class=\"d {(hollow && dim == "back" && p.Key == "new" ? "o" : "")}\" style=\"--c:{Colors.Of(dim, p.Key, i)}\"></i>{p.Label}</span>"))}</div>");
 
@@ -69,7 +69,7 @@ public static class Charts
         int all = m.Counts ? c.Total.N : 0;
         return Markup.Of($"<div class=\"br {(m.Bad ? "badly" : "")}\">{items.Take(most).Select(it =>
         {
-            var said = Measures.Write(m, it.F); var pc = m.Counts ? Say.Share(it.F.N, all) : m.Unit != Unit.Minutes && it.F.N > 0 ? Say.Num(it.F.N) : ""; var to = press.To(it.Key);
+            var said = Measures.Write(m, it.F); var pc = m.Counts ? Say.Share(it.F.N, all) : m.Unit != Unit.Minutes && it.F.N > 0 ? Say.Num(it.F.N) : ""; var to = press.At(it.Key, it.F.N > 0);
             var inner = Markup.Of($"<i class=\"bar\" style=\"width:{N((it.F.V ?? 0) / max * 100)}%\"></i>{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span class=\"nm\">{it.Label}</span><span class=\"pc n\">{pc}</span><span class=\"q n\">{said}</span>");
             return to != null ? Markup.Of($"<a class=\"br-r\" href=\"{to}\" data-k=\"br-{by}-{it.Key}\" data-on=\"{(on.Contains(it.Key) ? "true" : "false")}\" aria-label=\"{it.Label}: {said}\">{inner}</a>") : Markup.Of($"<div class=\"br-r\">{inner}</div>");
         })}{(items.Count == 0 ? Markup.Raw("<p class=\"br-none\">Nothing here</p>") : null)}{(items.Count > most ? more : null)}</div>");
@@ -96,7 +96,8 @@ public static class Charts
         return Markup.Of($"<div class=\"where\">{spots.Items.Select(t =>
         {
             int n = (int)(t.F.V ?? 0); var stack = asDots ? Markup.Of($"<span class=\"stack\">{Enumerable.Repeat(Draw.Ending("lost"), n)}</span>") : Markup.Of($"<span class=\"stack tall\">{(n > 0 ? Markup.Of($"<i style=\"height:{N(Math.Max(2, n / max * 56))}px;--c:var(--bad)\" class=\"hatch\"></i>") : null)}</span>");
-            return Markup.Of($"<a class=\"col\" href=\"{press.To(t.Key)}\" data-k=\"s-{t.Key}\" data-on=\"{(press.Chosen == t.Key ? "true" : "false")}\" data-dim=\"{(press.Chosen != null && press.Chosen != t.Key ? "true" : "false")}\" {Draw.Tip(t.Label, Say.Races(n))} aria-label=\"{t.Label}: {Say.Races(n)}\"><span class=\"q n {(n == 0 ? "zero" : "")}\">{(n > 0 ? Markup.Of($"{Say.Num(n)}") : Markup.Raw("&nbsp;"))}</span>{stack}</a>");
+            var attrs = Markup.Of($"class=\"col\" data-k=\"s-{t.Key}\" data-on=\"{(press.Chosen == t.Key ? "true" : "false")}\" data-dim=\"{(press.Chosen != null && press.Chosen != t.Key ? "true" : "false")}\" {Draw.Tip(t.Label, Say.Races(n))} aria-label=\"{t.Label}: {Say.Races(n)}\"");
+            return Link(press.At(t.Key, n > 0), attrs, Markup.Of($"<span class=\"q n {(n == 0 ? "zero" : "")}\">{(n > 0 ? Markup.Of($"{Say.Num(n)}") : Markup.Raw("&nbsp;"))}</span>{stack}"));
         })}</div><div class=\"where-laps\"><span>Lap 1</span><span>Lap 2</span><span>Lap 3</span></div>");
     }
 
@@ -110,7 +111,7 @@ public static class Charts
             bool on = press.Chosen == t.Key; var stack = asDots ? Markup.Of($"<span class=\"stack\">{Enumerable.Repeat(Draw.Mark(), t.Solid)}{Enumerable.Repeat(Draw.Mark("o"), t.All - t.Solid)}</span>")
                 : Markup.Of($"<span class=\"stack tall\">{(t.All > 0 ? Markup.Of($"<i style=\"height:{N((t.All - t.Solid) / (double)max * H)}px;background:var(--soft)\"></i><i style=\"height:{N(t.Solid / (double)max * H)}px;background:var(--accent)\"></i>") : null)}</span>");
             bool quiet = parts.Count > 9 && max > 99 && i > 0 && i < parts.Count - 1 && t.All != max;
-            return Markup.Of($"<a class=\"col\" href=\"{press.To(t.Key)}\" data-k=\"{dataKey}-{t.Key}\" data-on=\"{(on ? "true" : "false")}\" data-dim=\"{(press.Chosen != null && !on ? "true" : "false")}\" {Draw.Tip(t.Title, Say.People(t.All), t.All > 0 ? $"{Say.Num(t.Solid)} came back, {Say.Num(t.All - t.Solid)} new" : null)} aria-label=\"{t.Title}: {Say.People(t.All)}, {Say.Num(t.Solid)} came back\"><span class=\"up\"><span class=\"q n {(t.All > 0 ? "" : "zero")}\">{(quiet ? Markup.Raw("&nbsp;") : Markup.Of($"{Say.Num(t.All)}"))}</span>{stack}</span><span class=\"lb\">{t.Label}</span></a>");
+            return Link(press.At(t.Key, t.All > 0), Markup.Of($"class=\"col\" data-k=\"{dataKey}-{t.Key}\" data-on=\"{(on ? "true" : "false")}\" data-dim=\"{(press.Chosen != null && !on ? "true" : "false")}\" {Draw.Tip(t.Title, Say.People(t.All), t.All > 0 ? $"{Say.Num(t.Solid)} came back, {Say.Num(t.All - t.Solid)} new" : null)} aria-label=\"{t.Title}: {Say.People(t.All)}, {Say.Num(t.Solid)} came back\""), Markup.Of($"<span class=\"up\"><span class=\"q n {(t.All > 0 ? "" : "zero")}\">{(quiet ? Markup.Raw("&nbsp;") : Markup.Of($"{Say.Num(t.All)}"))}</span>{stack}</span><span class=\"lb\">{t.Label}</span>"));
         })}</div>");
     }
     static bool AsDots(IReadOnlyList<Pair> parts, double width) => width / parts.Count >= 19 && parts.Max(p => p.All) <= Math.Max(1, (int)((width / parts.Count - 10) / 9)) * 9;

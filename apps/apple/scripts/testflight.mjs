@@ -20,7 +20,7 @@ import { testNotes, addNotes } from './testflight-notes.mjs';
 import { pages } from './pages.mjs';
 import { nextVersion } from './next-version.mjs';
 import { registered, buildNumber } from '../../../tools/store-list.mjs';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,6 +98,8 @@ try {
       // Apple's own rsync, not Homebrew's, or the export stops with "Copy failed"
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', '-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
       say(`${app}: ${dry ? 'signed, and not sent (--dry)' : 'sent to Apple'}`);
+      // A report of an app that stood still or ended names places in this very build: keep what turns them into code
+      if (!dry) cpSync(join(archive, 'dSYMs'), join(homedir(), 'Library/Developer/Xcode/Archives/Billionaire Kart symbols', `${app} ${number}`), { recursive: true });
     }
   }
   if (!dry) for (const app of [...todo, ...there]) {

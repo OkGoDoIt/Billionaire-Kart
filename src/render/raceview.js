@@ -187,13 +187,13 @@ export class RaceView {
   }
 
   /** prewarm() with the textures sent first, in steps: for a race that is made while the screen is covered (App#_stage). */
-  async warm() {
+  async warm(live = this.tv) {
     const pass = this.warming = {};
     const gone = () => this.disposed || this.gfx.contextLost || this.warming !== pass;
     if (gone()) return;
     step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });
     if (this.skyReady) await this.skyReady;
-    if (!gone()) await this.gfx.warmScene(this.root, gone, this.tv);
+    if (!gone()) await this.gfx.warmScene(this.root, gone, live);
     if (!gone()) this._finishWarm();
   }
 

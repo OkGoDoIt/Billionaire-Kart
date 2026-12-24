@@ -297,7 +297,11 @@ export class App {
     setSpeedUnit(S.speedUnit);
     if (S.quality !== 'auto') this.menuQuality = null;
     const want = S.quality === 'auto' ? (this.menuQuality || this.autoQuality || detectQuality()) : S.quality;
-    if (!initial && want !== this.gfx.qualityName) this.gfx.applyQuality(want);
+    if (!initial && want !== this.gfx.qualityName) {
+      const { session, showroom } = this;
+      if (session || showroom) this.gfx.changeQuality(want, () => session ? session.view.warm(true) : this.gfx.ready(showroom.root));
+      else this.gfx.applyQuality(want);
+    }
     this.input.setPadBindings(S.padBinds, S.padSteer);
     if (this.session?.touch) {
       this.session.touch.autoGo = S.autoGo;

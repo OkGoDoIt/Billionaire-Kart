@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.RegularExpressions;
 using BillionaireKart.Server.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,19 +9,6 @@ namespace BillionaireKart.Tests;
 [Collection("app")]
 public sealed class AdminAnswerTests(TestApp app)
 {
-    static async Task<HttpResponseMessage> Post(HttpClient admin, string page, string handler, params (string Name, string Value)[] fields)
-    {
-        var token = Regex.Match(await admin.GetStringAsync(page), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-        return await admin.PostAsync(page + handler, new FormUrlEncodedContent(fields.Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))));
-    }
-
-    /// <summary>Presses a button of the admin (Desk/Acts.cs) on one of its pages.</summary>
-    static async Task<HttpResponseMessage> Act(HttpClient admin, string page, string act, params (string Name, string Value)[] fields)
-    {
-        var token = Regex.Match(await admin.GetStringAsync(page), "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
-        return await admin.PostAsync("/admin/do/" + act, new FormUrlEncodedContent(fields.Append(("back", page)).Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))));
-    }
-
     [Fact]
     public async Task Voiding_a_race_gives_the_rating_back_past_a_later_race_that_was_not_rated()
     {
@@ -46,16 +32,14 @@ public sealed class AdminAnswerTests(TestApp app)
 
         var admin = await app.Admin;
         // the race they were too fast in changed nothing, so voiding it gives nothing back
-        Assert.Equal(HttpStatusCode.Redirect, (await Post(admin, "/admin/races", "?handler=Void", ("id", tooFast.Id.ToString()))).StatusCode);
+        Assert.Contains("No valuation changed.", (await admin.Press("/admin/racing/online", "void-race", new() { ["id"] = tooFast.Id.ToString() })).Says);
         Assert.Equal((27, 9, 1), await Rating());
         db.Races.Add(Raced(27, 27, true));
         await db.SaveChangesAsync();
-        Assert.Equal(HttpStatusCode.Redirect, (await Post(admin, "/admin/races", "?handler=Void", ("id", rated.Id.ToString()))).StatusCode);
-        Assert.Equal((24, 8, 0), await Rating());
-        var page = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/races"));
-        Assert.Matches($"id=\"race-{rated.Id}\"[\\s\\S]*?Voided the race and restored 1 rating\\.[\\s\\S]*?</section>", page);
-        Assert.Contains("Datacenter Dash", page);
-        Assert.DoesNotContain("datacenter-dash", page);
+        var done = await admin.Press("/admin/racing/online", "void-race", new() { ["id"] = rated.Id.ToString() });
+        Assert.Equal("Voided the race on Datacenter Dash. 1 valuation went back to what it was before it.", done.Says); Assert.Equal((24, 8, 0), await Rating());
+        // taken back it is as if nothing had been done, and never twice
+        await admin.Undo(done); Assert.Equal((27, 9, 1), await Rating()); await admin.Undo(done); Assert.Equal((27, 9, 1), await Rating());
         await db.Races.Where(r => r.RoomCode == "BCDF" && r.Results.Any(x => x.PlayerId == gamer.Id)).ExecuteDeleteAsync();
     }
 
@@ -67,8 +51,7 @@ public sealed class AdminAnswerTests(TestApp app)
         async Task<string> Save(string key, params (string, string)[] fields)
         {
             var page = "/admin/settings/all/" + key;
-            Assert.Equal(HttpStatusCode.Redirect, (await Act(admin, page, "setting", [("id", key), .. fields])).StatusCode);
-            return WebUtility.HtmlDecode(await admin.GetStringAsync(page));
+            return WebUtility.HtmlDecode((await admin.Press(page, "setting", new(fields.Select(f => KeyValuePair.Create(f.Item1, f.Item2))) { ["id"] = key })).Html);
         }
         try
         {

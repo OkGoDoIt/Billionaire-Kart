@@ -473,6 +473,6 @@ public sealed class DeskBooks(IServiceScopeFactory scopes, ILogger<DeskBooks> lo
     }
 
     static async Task<string> SeenAsync(KartDb db) => await db.Database.SqlQuery<string>($"""
-        SELECT concat_ws('|', (SELECT max(id) FROM analytics_events), (SELECT max(last_seen_at) FROM analytics_visits), (SELECT count(*) FROM analytics_visits), (SELECT max(id) FROM problem_reports), (SELECT max(id) FROM person_links), (SELECT count(*) FROM room_stays), (SELECT count(*) FROM shares), (SELECT max(seen_at) FROM site_releases)) AS "Value"
+        SELECT concat_ws('|', (SELECT max(id) FROM analytics_events), (SELECT max(last_seen_at) FROM analytics_visits), (SELECT count(*) FROM analytics_visits), (SELECT max(id) FROM problem_reports), (SELECT max(id) FROM person_links), (SELECT count(*) FROM room_stays), (SELECT count(*) FROM shares), (SELECT max(seen_at) FROM site_releases), (SELECT max(checked_at) FROM testflight_snapshots), (SELECT count(*) FROM posted_links)) AS "Value"
         """).FirstAsync();
 }

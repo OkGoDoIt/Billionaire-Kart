@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Web;
@@ -168,10 +167,8 @@ public sealed class EraseTests(TestApp app)
 
         // The admin sees the races still, and can do the same for someone who wrote in.
         var admin = await app.Admin;
-        Assert.Contains("Deleted player", await admin.GetStringAsync("/admin/races"));
-        var token = Regex.Match(await admin.GetStringAsync("/admin/players"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-        var asked = await admin.PostAsync("/admin/players?handler=Delete", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = keeper.Id.ToString(), ["__RequestVerificationToken"] = token }));
-        Assert.Equal(HttpStatusCode.Redirect, asked.StatusCode);
+        var known = await app.Book(); var race1 = known.Meets.Concat(known.Unseen).First(m => m.Rated?.Id == races[0].Id); Assert.Contains("Somebody removed", await admin.Read($"/admin/racing/online/{race1.Key}"));
+        await admin.Press("/admin/people/all", "remove", new() { ["id"] = keeper.Id.ToString(), ["sure"] = "yes" });
         Assert.False(await Db(db => db.Players.AnyAsync(p => p.Id == keeper.Id)));
         Assert.False(await Db(db => db.Shares.AnyAsync(s => s.Id == kept)));
         Assert.Equal(0, await Db(db => db.AnalyticsVisits.CountAsync(v => v.VisitorId == other)));
@@ -187,14 +184,7 @@ public sealed class EraseTests(TestApp app)
         await using var one = await app.NewGamer(); await using var two = await app.NewGamer(); await using var friend = await app.NewGamer(); await using var gamer = await app.NewGamer(); await using var passedOn = await app.NewGamer();
         Guid phone = Guid.NewGuid(), laptop = Guid.NewGuid(), tablet = Guid.NewGuid(), install = Guid.NewGuid(), theirs = Guid.NewGuid(), sibling = Guid.NewGuid(), cousin = Guid.NewGuid(), offline = Guid.NewGuid(), kept = Guid.NewGuid(), left = Guid.NewGuid();
         var admin = await app.Admin;
-        async Task<string> Page(string path) => WebUtility.HtmlDecode(await admin.GetStringAsync(path));
-        async Task<string> Delete(string path, string id)
-        {
-            var token = Regex.Match(await admin.GetStringAsync(path), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-            var res = await admin.PostAsync(path.Split('?')[0] + "?handler=Delete", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = id, ["__RequestVerificationToken"] = token }));
-            Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
-            return await Page(res.Headers.Location!.ToString());
-        }
+        async Task<string> Delete(Guid id) { await app.Book(); return (await admin.Press($"/admin/people/all/{id}", "remove", new() { ["id"] = id.ToString(), ["sure"] = "yes" })).Says; }
         Task<int> Visits(params Guid[] who) => Db(db => db.AnalyticsVisits.CountAsync(v => who.Contains(v.VisitorId)));
 
         await Visit(phone, one.Cookie); await Visit(phone, one.Cookie); await Visit(laptop, two.Cookie); await Visit(tablet, null); await Visit(sibling, two.Cookie); await Visit(cousin, passedOn.Cookie); await Visit(laptop, passedOn.Cookie);
@@ -219,8 +209,7 @@ public sealed class EraseTests(TestApp app)
         });
 
         const string All = "4 devices, 2 online names, and 6 visits";
-        Assert.Contains($"★ Wren Writer ({All})", await Page($"/admin/analytics/person?id={tablet}"));
-        Assert.Contains($"Deleted ★ Wren Writer: {All}.", await Delete($"/admin/players?playerId={two.Id}", two.Id.ToString()));
+        Assert.Equal($"Deleted everything about Wren Writer: {All}.", await Delete(two.Id));
         Assert.Equal(0, await Visits(phone, laptop, tablet, install));
         Guid[] both = [one.Id, two.Id];
         Assert.Equal((0, 0, 0, 0, 0), await Db(async db => (await db.Players.CountAsync(p => both.Contains(p.Id)), await db.RoomStays.CountAsync(s => both.Contains(s.PlayerId)), await db.RaceResults.CountAsync(r => r.PlayerId != null && both.Contains(r.PlayerId.Value)),
@@ -236,7 +225,7 @@ public sealed class EraseTests(TestApp app)
 
         // Somebody who never went online has no player to find them by
         await Visit(offline, null);
-        Assert.Contains("Deleted 1 device and 1 visit.", await Delete($"/admin/analytics/person?id={offline}", offline.ToString()));
+        Assert.EndsWith(": 1 device and 1 visit.", await Delete(offline));
         Assert.Equal(0, await Visits(offline));
 
         // The game's own button: this device and this player, and not the others the admin knows of

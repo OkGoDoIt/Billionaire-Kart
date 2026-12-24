@@ -43,13 +43,15 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
     public async Task TakeAsync(KartDb db, AnalyticsVisit visit, JsonElement context, IEnumerable<(int Seq, DateTimeOffset At, string Name, string Props)> events, CancellationToken ct)
     {
         Origin? from = null;
+        // longer than there is room for, it is nothing that one of our apps says
+        string? Fits(string name, int most) => Text(context, name) is { } s && s.Length <= most ? s : null;
         int? room = null;
         foreach (var e in events)
         {
             if (!Reported.Contains(e.Name)) continue;
             try
             {
-                from ??= new(Text(context, "app"), Text(context, "app_version"), Text(context, "edition"), visit.Build, visit.Platform, visit.Browser, visit.Device, visit.Model, visit.System, visit.Automated);
+                from ??= new(Fits("app", 16), Fits("app_version", 40), Fits("edition", 16), visit.Build, visit.Platform, visit.Browser, visit.Device, visit.Model, visit.System, visit.Automated);
                 room ??= settings.Current.ProblemReportsPerVisit - await db.ProblemReports.CountAsync(r => r.VisitId == visit.Id, ct);
                 if (room <= 0) return;
                 if (await StoreAsync(db, from, visit.Id, e.Seq, null, e.At, e.Name, e.Props, ct)) room--;

@@ -1,31 +1,19 @@
 using System.Net;
-using System.Text.RegularExpressions;
+using BillionaireKart.Server.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BillionaireKart.Tests;
 
 [Collection("app")]
-public sealed partial class AdminTests(TestApp app)
+public sealed class AdminTests(TestApp app)
 {
-    [GeneratedRegex("name=\"__RequestVerificationToken\"(?: type=\"hidden\")? value=\"([^\"]+)\"")]
-    private static partial Regex AntiforgeryField();
-
-    static async Task<string> FormToken(HttpClient http, string path)
+    internal static async Task<HttpClient> SignedIn(TestApp app, WebApplicationFactory<Program>? factory = null)
     {
-        var html = await http.GetStringAsync(path);
-        return AntiforgeryField().Match(html).Groups[1].Value;
-    }
-
-    internal static async Task<HttpClient> SignedIn(TestApp app)
-    {
-        var http = app.Http(cookies: true);
-        var token = await FormToken(http, "/admin/signin");
-        var res = await http.PostAsync("/admin/signin", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["token"] = TestApp.AdminToken, ["__RequestVerificationToken"] = token,
-        }));
+        var http = app.Http(cookies: true, factory);
+        var res = await http.PostAsync("/admin/signin", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = TestApp.AdminToken, ["__RequestVerificationToken"] = await http.TokenAsync("/admin/signin") }));
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         return http;
     }
@@ -48,7 +36,7 @@ public sealed partial class AdminTests(TestApp app)
 
         // A wrong token does not sign in.
         var http = app.Http(cookies: true);
-        var token = await FormToken(http, "/admin/signin");
+        var token = await http.TokenAsync("/admin/signin");
         var wrong = await http.PostAsync("/admin/signin", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["token"] = "nope", ["__RequestVerificationToken"] = token,
@@ -56,37 +44,36 @@ public sealed partial class AdminTests(TestApp app)
         Assert.Equal(HttpStatusCode.OK, wrong.StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await http.GetAsync("/admin")).StatusCode);
 
-        using var admin = await SignedIn(app);
-        foreach (var page in new[] { "/admin", "/admin/explore", "/admin/people", "/admin/racing", "/admin/growth", "/admin/problems", "/admin/todo", "/admin/settings", "/admin/settings?part=find&find=sao" })
+        // back to where it was asked for, and nowhere else
+        async Task<(string Address, HttpClient Http)> To(string back)
         {
-            var res = await admin.GetAsync(page);
-            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            var one = app.Http(cookies: true); var form = new Dictionary<string, string> { ["token"] = TestApp.AdminToken, ["returnUrl"] = back, ["__RequestVerificationToken"] = await one.TokenAsync("/admin/signin") };
+            return ((await one.PostAsync("/admin/signin", new FormUrlEncodedContent(form))).Headers.Location!.ToString(), one);
         }
-        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/admin/nowhere")).StatusCode);
+        var (back, signed) = await To("/admin/people/all?in=7"); Assert.Equal("/admin/people/all?in=7", back); Assert.Equal("/admin", (await To("https://elsewhere.example/admin")).Address); Assert.Equal("/admin", (await To("//elsewhere.example/admin")).Address);
+        Assert.Equal(HttpStatusCode.OK, (await signed.GetAsync("/admin")).StatusCode);
+        await signed.PostAsync("/admin/signout", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = await signed.TokenAsync() }));
+        Assert.Equal(HttpStatusCode.Redirect, (await signed.GetAsync("/admin")).StatusCode);
     }
 
     [Fact]
-    public async Task Dashboard_links_to_player_profiles_but_not_temporary_local_seats()
+    public async Task Rooms_that_are_open_now_name_the_people_in_them_and_say_who_shares_a_screen()
     {
         await app.UseSettings();
         await using var host = await app.NewGamer();
         await host.Send(new { t = "create", unified = true, racer = "sam" });
         await host.Room(_ => true);
+        var admin = await app.Admin; await app.Book();
+        Assert.Contains("Somebody new", await admin.Read("/admin/racing/online"));   // nobody has a visit of theirs on record yet
         await host.Send(new { t = "local", key = "pad", name = "Jules" });
-        var room = await host.Room(r => r.Arr("members").Any(m => m.Str("local") == "pad"));
-        var guest = room.Arr("members").Single(m => m.Str("local") == "pad").GetProperty("id").GetGuid();
-
-        var admin = await app.Admin;
-        var dashboard = await admin.GetStringAsync("/admin");
-        Assert.Contains("Jules", dashboard);
-        Assert.Contains($"/admin/analytics/person?player={host.Id}", dashboard);
-        Assert.DoesNotContain(guest.ToString(), dashboard);
-        using var profile = await admin.GetAsync($"/admin/analytics/person?player={host.Id}");
-        Assert.Equal(HttpStatusCode.Redirect, profile.StatusCode);
-        var record = await admin.GetStringAsync(profile.Headers.Location!);
-        Assert.Contains(host.Id.ToString(), record);
-        Assert.DoesNotContain($"/admin/analytics/person?player={host.Id}", record);
-        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/admin/analytics/person?player={guest}")).StatusCode);
+        await host.Room(r => r.Arr("members").Any(m => m.Str("local") == "pad"));
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<KartDb>(); var now = DateTimeOffset.UtcNow; var who = Guid.NewGuid();
+            db.AnalyticsVisits.Add(new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = who, PersonId = who, PlayerId = host.Id, StartedAt = now, LastSeenAt = now, Opened = true }); await db.SaveChangesAsync();
+        }
+        var p = (await app.Book()).Of(host.Id); var page = await admin.Read("/admin/racing/online");
+        Assert.Contains($"/admin/people/all/{p.Key}", page); Assert.Contains("somebody on the same device", page); Assert.DoesNotContain("Jules", page); Assert.Contains("In the lobby", page);
     }
 
     [Fact]
@@ -97,7 +84,7 @@ public sealed partial class AdminTests(TestApp app)
         const string page = "/admin/settings/all/MaxMembersPerRoom";
         async Task<string> Save(string value)
         {
-            var res = await admin.PostAsync("/admin/do/setting", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = "MaxMembersPerRoom", ["value"] = value, ["back"] = page, ["__RequestVerificationToken"] = await FormToken(admin, page) }));
+            var res = await admin.PostAsync("/admin/do/setting", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = "MaxMembersPerRoom", ["value"] = value, ["back"] = page, ["__RequestVerificationToken"] = await admin.TokenAsync() }));
             Assert.Equal(HttpStatusCode.Redirect, res.StatusCode); Assert.Equal(page, res.Headers.Location!.ToString());
             return await admin.GetStringAsync(page);
         }

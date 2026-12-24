@@ -24,6 +24,8 @@ public static class SettingsPlace
         var items = SettingDef.All.Where(s => v.Says(s.Label, s.Group, s.Description, Said(s, service.ValueOf(s.Key)))).Select(s => new Item(s.Key, s.Group, () => Row(s.Label, Said(s, service.ValueOf(s.Key)), Changed(s, service)), "none-face short")).ToList();
         if (v.Says(LinkName, LinkText, Own)) items.Add(new(LinkId, Own, () => Row(LinkName, "", false), "none-face short"));
         if (v.Says("Sign out", "log out", Own)) items.Add(new("signout", Own, () => SignOut(v.Screen, "row short none-face signout")) { Plain = true });
+        // asked for by the license of the files that say where an address is (Analytics/Cities.cs)
+        if (v.Bare) items.Add(new("by", Own, () => Markup.Raw("<p class=\"set-by m s\">IP Geolocation by <a class=\"lk\" href=\"https://db-ip.com\" target=\"_blank\" rel=\"noopener\">DB-IP</a></p>")) { Plain = true });
         return new(Markup.Empty, items, SettingDef.All.Count);
     }
     static Markup Row(string name, string value, bool changed) => Markup.Of($"<span class=\"nm\">{name}</span><span class=\"tm\">{(changed ? Markup.Of($"<b>{value}</b>") : Markup.Of($"{value}"))}</span>");

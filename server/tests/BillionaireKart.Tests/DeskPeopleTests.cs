@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Desk;
@@ -24,20 +23,6 @@ public sealed class DeskPeopleTests(TestApp app)
         req.Headers.Add("Origin", TestApp.Origin); req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"); if (cookie != null) req.Headers.Add("Cookie", cookie);
         Assert.Equal(HttpStatusCode.NoContent, (await app.Http().SendAsync(req)).StatusCode);
     }
-    /// <summary>The page after an act, and the Undo that its bar offers.</summary>
-    sealed record After(string Address, string Html)
-    {
-        public (string Act, Dictionary<string, string> With)? Undo => Regex.Match(Html, "<div id=\"undo\".*?</div>", RegexOptions.Singleline).Value is var bar && Regex.Match(bar, "action=\"/admin/do/(\\w+)\"") is { Success: true } m ? (m.Groups[1].Value, Fields(bar)) : null;
-        public static Dictionary<string, string> Fields(string html) => Regex.Matches(html, "<input type=\"hidden\" name=\"([^\"]+)\" value=\"([^\"]*)\">").ToDictionary(x => x.Groups[1].Value, x => WebUtility.HtmlDecode(x.Groups[2].Value));
-    }
-    static async Task<After> Do(HttpClient admin, string page, string act, Dictionary<string, string> with)
-    {
-        var html = await admin.GetStringAsync(page); var form = Regex.Match(html, "<form method=\"post\" action=\"/admin/do/.*?</form>", RegexOptions.Singleline).Value; var token = After.Fields(form)["__RequestVerificationToken"];
-        var res = await admin.PostAsync("/admin/do/" + act, new FormUrlEncodedContent(new Dictionary<string, string>(with) { ["back"] = page, ["__RequestVerificationToken"] = token }));
-        Assert.Equal(HttpStatusCode.Redirect, res.StatusCode); var to = res.Headers.Location!.ToString(); return new(to, await admin.GetStringAsync(to));
-    }
-    static async Task<After> Undo(HttpClient admin, After done) { var (act, with) = done.Undo!.Value; return await Do(admin, done.Address, act, with); }
-
     [Fact]
     public async Task What_is_done_to_a_person_holds_for_all_of_them_and_can_be_taken_back()
     {
@@ -49,31 +34,31 @@ public sealed class DeskPeopleTests(TestApp app)
         Task<int> Banned() => Db(db => db.Players.CountAsync(p => (p.Id == one.Id || p.Id == two.Id || p.Id == other.Id) && p.BannedAt != null));
 
         // one person, and two again with everything each had
-        await Do(admin, page, "name", new() { ["id"] = phone.ToString(), ["name"] = "Maple <b>" }); await Do(admin, page, "name", new() { ["id"] = tablet.ToString(), ["name"] = "Birch" });
-        var same = await Do(admin, page, "same", new() { ["a"] = phone.ToString(), ["b"] = tablet.ToString() }); Assert.Single(await People(phone, tablet)); Assert.Equal(2, (await People(phone, stranger)).Count);
-        await Undo(admin, same); Assert.Equal(2, (await People(phone, tablet)).Count); Assert.Contains("Maple &lt;b&gt;", await admin.GetStringAsync(page)); Assert.Contains("Birch", await admin.GetStringAsync($"/admin/people/all/{tablet}"));
-        await Do(admin, page, "same", new() { ["a"] = phone.ToString(), ["b"] = tablet.ToString() });
+        await admin.Press(page, "name", new() { ["id"] = phone.ToString(), ["name"] = "Maple <b>" }); await admin.Press(page, "name", new() { ["id"] = tablet.ToString(), ["name"] = "Birch" });
+        var same = await admin.Press(page, "same", new() { ["a"] = phone.ToString(), ["b"] = tablet.ToString() }); Assert.Single(await People(phone, tablet)); Assert.Equal(2, (await People(phone, stranger)).Count);
+        await admin.Undo(same); Assert.Equal(2, (await People(phone, tablet)).Count); Assert.Contains("Maple &lt;b&gt;", await admin.GetStringAsync(page)); Assert.Contains("Birch", await admin.GetStringAsync($"/admin/people/all/{tablet}"));
+        await admin.Press(page, "same", new() { ["a"] = phone.ToString(), ["b"] = tablet.ToString() });
 
         // where they live and what they are called do not take each other away
-        await Do(admin, page, "home", new() { ["id"] = phone.ToString(), ["place"] = "other", ["country"] = "PT", ["city"] = "Lisbon" }); var named = await Do(admin, page, "name", new() { ["id"] = phone.ToString(), ["name"] = "Oak" });
-        Assert.Contains("Lives in Lisbon", named.Html); Assert.Contains("<h1>Oak", named.Html); Assert.Contains("<h1>Birch", (await Undo(admin, named)).Html);
+        await admin.Press(page, "home", new() { ["id"] = phone.ToString(), ["place"] = "other", ["country"] = "PT", ["city"] = "Lisbon" }); var named = await admin.Press(page, "name", new() { ["id"] = phone.ToString(), ["name"] = "Oak" });
+        Assert.Contains("Lives in Lisbon", named.Html); Assert.Contains("<h1>Oak", named.Html); Assert.Contains("<h1>Birch", (await admin.Undo(named)).Html);
 
         // a ban is every online name's, and closes the connection; the stranger is not touched
-        var ban = await Do(admin, page, "ban", new() { ["id"] = phone.ToString() }); Assert.Equal(2, await Banned()); for (int i = 0; i < 100 && (one.CloseStatus == null || two.CloseStatus == null); i++) await Task.Delay(20);
-        Assert.Equal(WebSocketCloseStatus.PolicyViolation, one.CloseStatus); Assert.Equal(WebSocketCloseStatus.PolicyViolation, two.CloseStatus); await Undo(admin, ban); Assert.Equal(0, await Banned());
+        var ban = await admin.Press(page, "ban", new() { ["id"] = phone.ToString() }); Assert.Equal(2, await Banned()); for (int i = 0; i < 100 && (one.CloseStatus == null || two.CloseStatus == null); i++) await Task.Delay(20);
+        Assert.Equal(WebSocketCloseStatus.PolicyViolation, one.CloseStatus); Assert.Equal(WebSocketCloseStatus.PolicyViolation, two.CloseStatus); await admin.Undo(ban); Assert.Equal(0, await Banned());
 
         // no player: out of all figures with every device, and back
-        var left = await Do(admin, page, "leaveout", new() { ["id"] = phone.ToString() }); Assert.StartsWith("/admin/people/not/", left.Address); Assert.Contains("Count them", left.Html);
-        Assert.Equal(0, await Db(db => db.AnalyticsVisits.CountAsync(v => (v.VisitorId == phone || v.VisitorId == tablet) && !v.Automated))); await Undo(admin, left); Assert.Equal(2, await Db(db => db.AnalyticsVisits.CountAsync(v => (v.VisitorId == phone || v.VisitorId == tablet) && !v.Automated)));
+        var left = await admin.Press(page, "leaveout", new() { ["id"] = phone.ToString() }); Assert.StartsWith("/admin/people/not/", left.Address); Assert.Contains("Count them", left.Html);
+        Assert.Equal(0, await Db(db => db.AnalyticsVisits.CountAsync(v => (v.VisitorId == phone || v.VisitorId == tablet) && !v.Automated))); await admin.Undo(left); Assert.Equal(2, await Db(db => db.AnalyticsVisits.CountAsync(v => (v.VisitorId == phone || v.VisitorId == tablet) && !v.Automated)));
 
         // "This is me" said of the wrong person, with the owner known already: only they stop being the owner
-        await Do(admin, page, "me", new() { ["id"] = stranger.ToString() }); var me = await Do(admin, page, "me", new() { ["id"] = phone.ToString() }); Assert.Single(await People(phone, tablet, stranger));
-        await Undo(admin, me); Assert.Equal(2, (await People(phone, tablet, stranger)).Count); Assert.Single(await People(phone, tablet)); Assert.Contains("<h1>You", await admin.GetStringAsync($"/admin/people/all/{stranger}"));
+        await admin.Press(page, "me", new() { ["id"] = stranger.ToString() }); var me = await admin.Press(page, "me", new() { ["id"] = phone.ToString() }); Assert.Single(await People(phone, tablet, stranger));
+        await admin.Undo(me); Assert.Equal(2, (await People(phone, tablet, stranger)).Count); Assert.Single(await People(phone, tablet)); Assert.Contains("<h1>You", await admin.GetStringAsync($"/admin/people/all/{stranger}"));
 
         // gone means gone, and never without the answer
-        var token = After.Fields(Regex.Match(await admin.GetStringAsync(page), "<form method=\"post\" action=\"/admin/do/.*?</form>", RegexOptions.Singleline).Value)["__RequestVerificationToken"];
+        var token = await admin.TokenAsync();
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/admin/do/remove", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = phone.ToString(), ["__RequestVerificationToken"] = token }))).StatusCode); Assert.Single(await People(phone, tablet));
-        var gone = await Do(admin, page, "remove", new() { ["id"] = phone.ToString(), ["sure"] = "yes" }); Assert.Null(gone.Undo); Assert.Empty(await People(phone, tablet)); Assert.Single(await People(stranger)); Assert.Equal(1, await Db(db => db.Players.CountAsync(p => p.Id == one.Id || p.Id == two.Id || p.Id == other.Id)));
+        var gone = await admin.Press(page, "remove", new() { ["id"] = phone.ToString(), ["sure"] = "yes" }); Assert.Null(gone.Undo); Assert.Empty(await People(phone, tablet)); Assert.Single(await People(stranger)); Assert.Equal(1, await Db(db => db.Players.CountAsync(p => p.Id == one.Id || p.Id == two.Id || p.Id == other.Id)));
         Assert.Contains("not here any more", await admin.GetStringAsync(page));
         await Db(async db => { await db.PersonLinks.Where(l => l.A == stranger).ExecuteDeleteAsync(); await SamePerson.RefreshAsync(db); return true; });
     }

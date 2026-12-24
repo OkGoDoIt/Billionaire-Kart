@@ -10,18 +10,11 @@ namespace BillionaireKart.Tests;
 
 /// <summary>A link made in the admin, from the press on "Make link" to the people who are counted for it.</summary>
 [Collection("app")]
-public sealed partial class DeskGrowthTests(TestApp app)
+public sealed class DeskGrowthTests(TestApp app)
 {
     const string Chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
-    [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
-    private static partial Regex Token();
 
-    async Task<string> Do(string act, params (string, string)[] with)
-    {
-        var admin = await app.Admin; var token = Token().Match(await admin.GetStringAsync("/admin/growth/links")).Groups[1].Value;
-        var r = await admin.PostAsync("/admin/do/" + act, new FormUrlEncodedContent(with.Append(("__RequestVerificationToken", token)).Append(("back", "/admin/growth/links")).Select(x => KeyValuePair.Create(x.Item1, x.Item2))));
-        Assert.Equal(HttpStatusCode.Redirect, r.StatusCode); return Uri.UnescapeDataString(r.Headers.Location!.ToString());
-    }
+    async Task<string> Do(string act, params (string, string)[] with) => Uri.UnescapeDataString((await (await app.Admin).Press("/admin/growth/links", act, with.ToDictionary(x => x.Item1, x => x.Item2))).Address);
     /// <summary>Somebody opens an address of the game, as src/core/tally.js reports it.</summary>
     async Task<Guid> Visit(string? query, Guid? who = null, string? referrer = null, bool site = false)
     {
@@ -30,7 +23,6 @@ public sealed partial class DeskGrowthTests(TestApp app)
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/tally") { Content = JsonContent.Create(new { v, sent = 1, e = new[] { new { n = "page", s = 1, t = 1 } } }) }; req.Headers.TryAddWithoutValidation("User-Agent", Chrome);
         Assert.Equal(HttpStatusCode.NoContent, (await app.Http().SendAsync(req)).StatusCode); return visitor;
     }
-    async Task<DeskBook> Book() { var books = app.Factory.Services.GetRequiredService<DeskBooks>(); books.Forget(); return await books.GetAsync(); }
     static string Query(DeskBook b, string tag) => new Uri(b.Links.Single(l => l.Tag == tag).Url).Query;
 
     [Fact]
@@ -42,7 +34,7 @@ public sealed partial class DeskGrowthTests(TestApp app)
         Assert.Equal("/admin/growth/links/reddit-r-tests", await Do("post-link", ("site", "Reddit"), ("opens", "race"), ("track", "davos"), ("note", "r/tests")));
         Assert.StartsWith("/admin/growth/links/boingboing-", await Do("post-link", ("site", "Reddit"), ("other", "Boing Boing"), ("opens", "track"), ("track", "no-such-track")));
         Assert.Equal("/admin/growth/links", await Do("post-link", ("opens", "front")));   // nowhere to post it
-        var b = await Book(); Assert.Equal(["Reddit, r/Tests", "Reddit, r/tests (2)"], b.Links.Where(l => l.Site == "Reddit").Select(l => l.Name).Order(StringComparer.Ordinal));
+        var b = await app.Book(); Assert.Equal(["Reddit, r/Tests", "Reddit, r/tests (2)"], b.Links.Where(l => l.Site == "Reddit").Select(l => l.Name).Order(StringComparer.Ordinal));
         Assert.Equal("/t/davos/", b.Links.Single(l => l.Tag == "reddit-r-tests").Path); Assert.Equal("/", b.Links.Single(l => l.Tag.StartsWith("boingboing-", StringComparison.Ordinal)).Path);
 
         var played = await Visit(Query(b, "r-tests")); var looked = await Visit(Query(b, "r-tests"), site: true);
@@ -52,7 +44,7 @@ public sealed partial class DeskGrowthTests(TestApp app)
         var regular = await Visit(null); await Visit(Query(b, "r-tests"), regular);   // here before the link was
         var stray = await Visit("?utm_source=forum.example&utm_campaign=a%7Cb%2Fc");   // a tag that was not made here
 
-        b = await Book(); string? Tag(Guid who) => b.Find(who.ToString())!.Came.Link; string Label(Guid who) => b.Find(who.ToString())!.Came.Label;
+        b = await app.Book(); string? Tag(Guid who) => b.Find(who.ToString())!.Came.Link; string Label(Guid who) => b.Find(who.ToString())!.Came.Label;
         Assert.All([played, looked, loud], p => { Assert.Equal("r-tests", Tag(p), ignoreCase: true); Assert.Equal("Reddit, r/Tests", Label(p)); });
         Assert.Equal("Reddit, r/tests (2)", Label(other)); Assert.Equal(("Reddit", (string?)null), (Label(plain), Tag(plain))); Assert.Equal(("ChatGPT", (string?)null), (Label(gpt), Tag(gpt))); Assert.Null(Tag(regular));
         Assert.Contains(b.Links, l => l is { Tag: "a|b/c", Made: false }); Assert.DoesNotContain('|', Label(stray));
@@ -63,9 +55,9 @@ public sealed partial class DeskGrowthTests(TestApp app)
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/admin/growth/links/" + Uri.EscapeDataString("a|b/c"))).StatusCode); Assert.Contains("utm_campaign=a%7Cb%2Fc", await admin.GetStringAsync("/admin/growth/links/" + Uri.EscapeDataString("a|b/c")));
 
         // a new name goes with everybody who came by it, and never makes them people of the website itself
-        await Do("name-link", ("id", "r-tests"), ("name", "Reddit")); b = await Book();
+        await Do("name-link", ("id", "r-tests"), ("name", "Reddit")); b = await app.Book();
         Assert.Equal("Reddit", b.Links.Single(l => l.Tag == "r-tests").Name); Assert.NotEqual("Reddit", Label(played)); Assert.Equal(Label(played), Label(loud)); Assert.Equal("Reddit", Label(plain));
-        await Do("name-link", ("id", "a|b/c"), ("name", "The forum")); Assert.True((await Book()).Links.Single(l => l.Tag == "a|b/c") is { Made: true, Name: "The forum" });
+        await Do("name-link", ("id", "a|b/c"), ("name", "The forum")); Assert.True((await app.Book()).Links.Single(l => l.Tag == "a|b/c") is { Made: true, Name: "The forum" });
 
         // deleted and brought back, it is the same link
         using var scope = app.Factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<KartDb>(); var l = await db.PostedLinks.AsNoTracking().SingleAsync(x => x.Tag == "reddit-r-tests");

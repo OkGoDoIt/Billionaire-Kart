@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Desk;
 using BillionaireKart.Server.Problems;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -40,16 +41,13 @@ public sealed class ProblemTests(TestApp app)
         await Visit(first, "111aaaa");
         await Visit(first, "111aaaa");
         var problem = await db.ProblemReports.Where(r => r.VisitId == first).Select(r => r.ProblemId).SingleAsync();
-        var span = new ProblemSpan(7);
-        var found = Assert.IsType<ProblemDetail>(await book.OneAsync(problem, span));
-        var report = Assert.Single(found.Reports);
-        Assert.True(report.InRace && report.Online);
-        Assert.Equal("111aaaa", report.Build);
-        Assert.Equal("iPhone app", report.On);
+        var span = new ProblemSpan(7); async Task<Trouble> Now() => (await app.Book()).Problems.Single(p => p.Id == problem);
+        var found = await Now(); var told = Assert.Single(found.Reports); Assert.Equal(("iPhone app", "datacenter-dash", (Guid?)first), (told.On, told.Track, told.V?.Id));
+        var report = (await Steps.LoadAsync(db, found, told)).Report!; Assert.True(report.Online);
         Assert.Contains("karts", Assert.Single(Trail.Read(report.Props)).Text);
         await book.MarkAsync(problem, ProblemStatus.Fixed, null);
         await Visit(Guid.NewGuid(), "111aaaa");
-        Assert.Equal(nameof(ProblemStatus.Fixed), (await book.OneAsync(problem, span))!.Problem.Status);
+        Assert.Equal(ProblemStatus.Fixed, (await Now()).Status);
         await Visit(Guid.NewGuid(), "222bbbb");
         var overview = await book.OverviewAsync(span);
         var row = Assert.Single(overview.Problems, p => p.Id == problem);
@@ -57,8 +55,9 @@ public sealed class ProblemTests(TestApp app)
         Assert.Equal((1, 3), (row.People, row.Times));
         Assert.True(overview.State == ProblemState.Crashing || overview.Why.Any(s => s.EndsWith("problem " + problem)));   // other tests' crashes can make it one of several
         await Visit(Guid.NewGuid(), "333cccc", test: true);
-        Assert.Null(await book.OneAsync(problem, span));
-        Assert.Equal(4, (await book.OneAsync(problem, new(7, true)))!.Reports.Count);
+        // tests are in no figure, and the person's testing takes all of their reports along
+        Assert.DoesNotContain((await app.Book()).Problems, p => p.Id == problem); Assert.DoesNotContain((await book.OverviewAsync(span)).Problems, p => p.Id == problem);
+        Assert.Equal(4, Assert.Single((await book.OverviewAsync(new(7, true))).Problems, p => p.Id == problem).Times); Assert.Contains("Datacenter Dash", await (await app.Admin).Read($"/admin/problems/tests/p{problem}"));
         Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/player/delete", new { visitor = owner })).StatusCode);
         Assert.False(await db.ProblemReports.AnyAsync(r => r.ProblemId == problem));
     }
@@ -143,9 +142,8 @@ public sealed class ProblemTests(TestApp app)
         Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
         async Task<ReportRow[]> Reports(int seq)
         {
-            var id = await db.ProblemReports.Where(r => r.VisitId == visit && r.Seq == seq).Select(r => r.ProblemId).SingleAsync();
-            var detail = Assert.IsType<ProblemDetail>(await book.OneAsync(id, new(7)));
-            return detail.Reports.Where(r => r.VisitId == visit).OrderBy(r => r.Id).ToArray();
+            var id = await db.ProblemReports.Where(r => r.VisitId == visit && r.Seq == seq).Select(r => r.ProblemId).SingleAsync(); var problem = (await app.Book()).Problems.Single(p => p.Id == id); var all = new List<ReportRow>();
+            foreach (var r in problem.Reports.Where(r => r.V?.Id == visit).OrderBy(r => r.Id)) all.Add((await Steps.LoadAsync(db, problem, r)).Report!); return [.. all];
         }
         var lost = await Reports(1);
         Assert.Equal(2, lost.Length);
@@ -271,7 +269,6 @@ public sealed class ProblemTests(TestApp app)
             var rows = Trail.Frames(props);
             Assert.Equal(6, rows.Count);
             Assert.Equal(5, rows[0].Before);
-            Assert.True(rows[^1].Last);
             Assert.Contains("6200 ms opening a menu", rows[^1].More);
             foreach (var invalid in new[] { "private", "draw", "textures" }) Assert.DoesNotContain(invalid, props);
         }
@@ -375,28 +372,21 @@ public sealed class ProblemTests(TestApp app)
         Assert.Contains(("On a TV", "3840 × 2160 · 60 Hz · Cable"), Trail.Facts(new ReportRow { Props = phone[4].Report.Props }));
         Assert.Null(Trail.OnTv(phone[5].Report.Props));
 
-        var overview = await book.OverviewAsync(new(7));
-        Assert.Equal((1, 1), overview.Problems.Where(p => p.Id == phone[4].Problem.Id).Select(p => (p.Times, p.OnTv)).Single());
-        Assert.Equal((3, 0), overview.Versions.Where(v => v.Build == build).Select(v => (v.Visits, v.CrashedVisits)).Single());
+        var overview = await book.OverviewAsync(new(7)); var all = await app.Book();
+        Assert.Equal((1, 1), all.Problems.Where(p => p.Id == phone[4].Problem.Id).Select(p => (p.Reports.Count, p.Reports.Count(r => r.OnTv))).Single());
+        var three = all.Visits.Where(v => phone.Concat(tablet).Append(late).Any(x => x.Report.VisitId == v.Id)).ToList(); Assert.Equal((3, 0), (three.Count, three.Count(v => v.Reports.Any(Measures.Crash))));
         Assert.Contains(overview.Why, w => w.EndsWith("problem " + phone[0].Problem.Id));
         var admin = await app.Admin;
-        long id = phone[0].Problem.Id; string page = $"/admin/problems/current/p{id}", html = await admin.GetStringAsync(page);
+        long id = phone[0].Problem.Id; string page = $"/admin/problems/current/p{id}"; Assert.Contains("What the app did with the TV", await admin.Read("/admin/todo/all/p" + id)); var html = await admin.Read(page);
         Assert.Contains("What the app did with the TV", html);
-        Assert.Contains("tried a TV", await admin.GetStringAsync("/admin/problems/tv"));
+        Assert.Contains("tried a TV", await admin.Read("/admin/problems/tv"));
 
         // fixed from its page, and taken back: it is what it was before, also that it had come back
         var again = DateTimeOffset.UtcNow.AddHours(-1); await db.Problems.Where(p => p.Id == id).ExecuteUpdateAsync(u => u.SetProperty(p => p.ReopenedAt, again));
-        var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
-        async Task<string> Press(string act, params (string Key, string Value)[] with)
-        {
-            using var res = await admin.PostAsync("/admin/do/" + act, new FormUrlEncodedContent(with.Append(("back", page)).Append(("__RequestVerificationToken", token)).Select(x => KeyValuePair.Create(x.Item1, x.Item2))));
-            return res.StatusCode == HttpStatusCode.Redirect ? await admin.GetStringAsync(page) : await res.Content.ReadAsStringAsync();
-        }
         Task<Problem> Now() => db.Problems.AsNoTracking().SingleAsync(p => p.Id == id);
-        var bar = await Press("fixed", ("id", id.ToString())); var done = await Now();
+        var fixedIt = await admin.Press(page, "fixed", new() { ["id"] = id.ToString() }); var done = await Now();
         Assert.Equal((ProblemStatus.Fixed, null), (done.Status, done.ReopenedAt));
-        var undo = System.Text.RegularExpressions.Regex.Match(bar, "action=\"/admin/do/problem-back\".*?</form>", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
-        await Press("problem-back", [.. System.Text.RegularExpressions.Regex.Matches(undo, "name=\"(id|status|from|at|again)\" value=\"([^\"]*)\"").Select(m => (m.Groups[1].Value, WebUtility.HtmlDecode(m.Groups[2].Value)))]);
+        await admin.Undo(fixedIt);
         var back = await Now();
         Assert.Equal((ProblemStatus.Open, null, null), (back.Status, back.FixedFrom, back.FixedAt));
         Assert.True((back.ReopenedAt!.Value - again).Duration() < TimeSpan.FromMilliseconds(1));

@@ -1,0 +1,22 @@
+@page "/admin/{*rest}"
+@model LostModel
+@{ Layout = null; }
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>@Model.Say · Billionaire Kart</title>
+  <link rel="icon" href="/assets/icons/icon-192.png">
+  <link rel="stylesheet" href="/admin/desk.css" asp-append-version="true">
+</head>
+<body class="lone">
+  <main>
+    <img class="logo" src="/assets/icons/icon-192.png" alt="" width="56" height="56">
+    <h1>@Model.Say</h1>
+    @if (Model.Again is { } again) { <p><a class="btn go" href="@again">Try again</a> <a class="btn" href="/admin">Go to Today</a></p> }
+    else { <p><a class="btn go" href="/admin">Go to Today</a></p> }
+  </main>
+</body>
+</html>

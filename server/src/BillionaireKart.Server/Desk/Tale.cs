@@ -86,7 +86,7 @@ public static class Tale
     }
 
     static bool Has(IReadOnlyList<Visit> visits, string deed) => visits.Any(v => v.Did.Contains(deed));
-    static IEnumerable<Deed> All(IReadOnlyList<Visit> visits, string deed) => visits.SelectMany(v => v.Deeds).Where(x => x.Key == deed || deed[^1] == ':' && x.Key.StartsWith(deed, StringComparison.Ordinal));
+    static IEnumerable<Note> All(IReadOnlyList<Visit> visits, string deed) => visits.SelectMany(v => v.Notes).Where(x => x.Key == deed || deed[^1] == ':' && x.Key.StartsWith(deed, StringComparison.Ordinal));
     static string Cup(string? about, bool start = false)
     {
         var x = (about ?? "").Split(' '); var name = x[0].Length > 0 ? "the " + Names.Cup(x[0]) : "a cup";
@@ -149,7 +149,7 @@ public static class Tale
         var films = All(visits, "preview:").Select(x => x.Key[8..]).Where(t => t.Length > 0).Distinct().ToList(); if (films.Count == 1) yield return P($"watched {(guides.Count == 1 && guides[0] == films[0] ? "its" : $"the {Names.Track(films[0])}")} preview"); else if (films.Count > 1) yield return P($"watched {Say.Word(films.Count)} track previews");
     }
 
-    static string HowShared(Deed x) => x.About switch { "saved" => "saved", "qr" => "qr", "copied" => "copied", _ => x.Key.Contains("CopyToPasteboard", StringComparison.Ordinal) ? "copied" : x.Key.Contains("SaveToCameraRoll", StringComparison.Ordinal) ? "saved" : "shared" };
+    static string HowShared(Note x) => x.About switch { "saved" => "saved", "qr" => "qr", "copied" => "copied", _ => x.Key.Contains("CopyToPasteboard", StringComparison.Ordinal) ? "copied" : x.Key.Contains("SaveToCameraRoll", StringComparison.Ordinal) ? "saved" : "shared" };
     static readonly (string Says, string Name)[] Ways = [("whatsapp", "WhatsApp"), ("activity.Message", "Messages"), ("messaging", "Messages"), ("activity.Mail", "Mail"), ("gmail", "Gmail"), ("telegram", "Telegram"), ("discord", "Discord"), ("instagram", "Instagram"), ("facebook", "Facebook"), ("reddit", "Reddit"), ("AirDrop", "AirDrop"), ("gamecenter", "Game Center"), ("shareplay", "SharePlay"), ("steam", "Steam")];
     /// <summary>" in Messages". A phone says it by a name that only a developer knows, and one that is not known here is left out.</summary>
     static string Through(string? way) => string.IsNullOrEmpty(way) ? "" : Ways.FirstOrDefault(w => way.Contains(w.Says, StringComparison.OrdinalIgnoreCase)).Name is { } n ? " in " + n : way.Contains('.') || way.Contains('/') ? "" : " in " + way;
@@ -195,10 +195,10 @@ public static class Tale
     /// problem in it can be pressed, so a line never stands inside a link.</summary>
     public static IReadOnlyList<(Markup Text, bool Trouble)> Story(Screen d, Visit v)
     {
-        IReadOnlyList<Visit> me = [v]; var lines = new List<(DateTimeOffset At, Markup Text, bool Trouble)>(); void Add(DateTimeOffset at, Markup text, bool bad = false) => lines.Add((at, Cap(text), bad)); bool raced = v.Races.Count > 0; var up = v.Deeds.FirstOrDefault(x => x.Key == Deed.Loaded);
-        DateTimeOffset When(Func<Deed, bool> of) => v.Deeds.FirstOrDefault(of)?.At ?? v.At; bool page = false; var seen = new HashSet<string>();
+        IReadOnlyList<Visit> me = [v]; var lines = new List<(DateTimeOffset At, Markup Text, bool Trouble)>(); void Add(DateTimeOffset at, Markup text, bool bad = false) => lines.Add((at, Cap(text), bad)); bool raced = v.Races.Count > 0; var up = v.Notes.FirstOrDefault(x => x.Key == Note.Loaded);
+        DateTimeOffset When(Func<Note, bool> of) => v.Notes.FirstOrDefault(of)?.At ?? v.At; bool page = false; var seen = new HashSet<string>();
         if (v.Resumed) Add(v.At, T("came back to the game they had left open"));
-        foreach (var x in v.Deeds)
+        foreach (var x in v.Notes)
         {
             var kind = x.Key.Split(':')[0]; if (kind is "page" or "preview" && x.Key != "page:pad") page = true;
             if (Line(x) is { } line && seen.Add(line.ToString())) Add(x.At, line);
@@ -222,7 +222,7 @@ public static class Tale
         else if (v.Opened && !v.Here && !raced && v.Stays.Count == 0 && !failed) { if (story.Count == 0) story.Add((T("Opened the game"), false)); story.Add((T("Did not race"), false)); }
         return story;
 
-        Markup? Line(Deed x)
+        Markup? Line(Note x)
         {
             var part = x.Key.Split(':', 3); var of = part.ElementAtOrDefault(2) ?? part.ElementAtOrDefault(1);
             switch (part[0])

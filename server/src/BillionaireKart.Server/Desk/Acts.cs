@@ -10,10 +10,19 @@ namespace BillionaireKart.Server.Desk;
 /// <param name="GoTo">Where to be afterwards, when the page that the button was on is gone.</param>
 public sealed record Done(string Say, Undo? Undo = null, string? GoTo = null)
 {
+    /// <summary>What was typed cannot be taken: the form it came from is drawn again with it, and says so beside the field. No bar.</summary>
+    public Wrong? Wrong { get; init; }
+    /// <summary>Nothing that is on record was changed, so the book need not be made again.</summary>
+    public bool Light { get; init; }
     /// <summary>Nothing was done, and this is why.</summary>
     public static Done No(string why) => new(why);
 }
 public sealed record Undo(string Act, Dictionary<string, string> With);
+/// <param name="Form">Which form, by what it is about.</param>
+/// <param name="Field">The field in it that is wrong.</param>
+/// <param name="Typed">Everything that was in its fields.</param>
+/// <param name="Agree">It could be done, but takes something away for good. Sent again with this in the field "agree", it is.</param>
+public sealed record Wrong(string Form, string Field, string Say, Dictionary<string, string> Typed, string? Agree = null);
 
 /// <summary>One press of a button that changes something: what came with it, and what it may use.</summary>
 public sealed class Act(HttpContext http, IFormCollection form, DeskBook book)
@@ -48,7 +57,7 @@ public static class Acts
             if (!All.TryGetValue(name, out var act)) return Results.NotFound();
             if (!await guard.IsRequestValidAsync(http)) return Results.BadRequest();
             var form = await http.Request.ReadFormAsync(); if (Final.Contains(name) && form["sure"] != "yes") return Results.BadRequest();
-            var done = await act(new(http, form, await books.GetAsync(http.RequestAborted))); books.Forget(); log.LogInformation("Admin: {Act}", name);
+            var done = await act(new(http, form, await books.GetAsync(http.RequestAborted))); if (done is { Wrong: null, Light: false }) books.Forget(); log.LogInformation("Admin: {Act}", name);
             http.Response.Cookies.Append(Said, Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(done with { GoTo = null }, Json)), new() { Path = "/admin", HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = http.Request.IsHttps, MaxAge = TimeSpan.FromSeconds(30) });
             var back = done.GoTo ?? form["back"].ToString(); return Results.LocalRedirect(back.StartsWith("/admin", StringComparison.Ordinal) && !back.StartsWith("/admin/do", StringComparison.Ordinal) ? back : "/admin");
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(AdminAuth.Scheme).RequireAuthenticatedUser());
@@ -60,15 +69,15 @@ public static class Acts
         if (http.Request.Cookies[Said] is not { Length: > 0 } s) return null; http.Response.Cookies.Delete(Said, new() { Path = "/admin" });
         try { return JsonSerializer.Deserialize<Done>(Convert.FromBase64String(s), Json); } catch (Exception e) when (e is JsonException or FormatException) { return null; }
     }
-    public static Markup Bar(Screen d, Done? done) => done == null ? Markup.Empty : Markup.Of($"<div><span>{done.Say}</span>{(done.Undo is { } u ? Form(d, u.Act, u.With, Markup.Of($"<button class=\"undo\" data-undo>Undo</button>")) : null)}</div>");
+    public static Markup Bar(Screen d, Done? done) => done is null or { Wrong: not null } ? Markup.Empty : Markup.Of($"<div><span>{done.Say}</span>{(done.Undo is { } u ? Form(d, u.Act, u.With, Markup.Of($"<button class=\"undo\" data-undo>Undo</button>")) : null)}</div>");
 
-    /// <summary>A button that does something. <paramref name="sure"/>: what it asks first, for what cannot be taken back.</summary>
-    public static Markup Button(Screen d, string act, string text, Dictionary<string, string> with, string cls = "btn", Sure? sure = null, string? key = null) => Form(d, act, with, Markup.Of($"<button class=\"{cls}\" data-k=\"{act}-{key ?? with.GetValueOrDefault("id") ?? ""}\" data-act=\"{act}\">{text}</button>"), sure);
+    /// <summary>A button that does something. <paramref name="sure"/>: what it asks first, for what cannot be taken back. <paramref name="back"/>: where to be afterwards, if not here.</summary>
+    public static Markup Button(Screen d, string act, string text, Dictionary<string, string> with, string cls = "btn", Sure? sure = null, string? key = null, Ask? back = null) => Form(d, act, with, Markup.Of($"<button class=\"{cls}\" data-k=\"{act}-{key ?? with.GetValueOrDefault("id") ?? ""}\" data-act=\"{act}\">{text}</button>"), sure, back: back);
     /// <summary>The same with fields of its own inside: <paramref name="inner"/> has them and the button.</summary>
-    public static Markup Form(Screen d, string act, Dictionary<string, string> with, Markup inner, Sure? sure = null, string cls = "act")
+    public static Markup Form(Screen d, string act, Dictionary<string, string> with, Markup inner, Sure? sure = null, string cls = "act", Ask? back = null)
     {
         var asks = sure == null ? null : Markup.Of($" data-sure=\"{sure.Title}\" data-sure-text=\"{sure.Text}\" data-sure-button=\"{sure.Button}\"{(sure.Harmless ? Markup.Raw(" data-harmless") : null)}");
-        return Markup.Of($"<form method=\"post\" action=\"/admin/do/{act}\" class=\"{cls}\"{asks}>{with.Select(x => Markup.Of($"<input type=\"hidden\" name=\"{x.Key}\" value=\"{x.Value}\">"))}<input type=\"hidden\" name=\"back\" value=\"{d.Ask}\"><input type=\"hidden\" name=\"{d.Token.Name}\" value=\"{d.Token.Value}\">{inner}</form>");
+        return Markup.Of($"<form method=\"post\" action=\"/admin/do/{act}\" class=\"{cls}\"{asks}>{with.Select(x => Markup.Of($"<input type=\"hidden\" name=\"{x.Key}\" value=\"{x.Value}\">"))}<input type=\"hidden\" name=\"back\" value=\"{back ?? d.Ask}\"><input type=\"hidden\" name=\"{d.Token.Name}\" value=\"{d.Token.Value}\">{inner}</form>");
     }
 }
 /// <summary>What a button asks before it does something that is hard or impossible to take back.</summary>

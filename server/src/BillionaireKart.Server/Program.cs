@@ -190,6 +190,9 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
 }
 app.UseStaticFiles();
 
+// A page of the admin that fails says so in the admin's own look (Pages/Admin/Lost.cshtml), and not as an empty one.
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/admin"), admin => admin.UseExceptionHandler("/admin/failed"));
+
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRouting();
 app.UseCors();

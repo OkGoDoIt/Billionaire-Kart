@@ -36,11 +36,13 @@ public sealed class DeskModel(DeskBooks books, You you, SettingsService settings
         if (part == "csv") return ExploreTable.File(desk) is { } file ? File(file.Bytes, "text/csv; charset=utf-8", file.Name) : NotFound();
         if (part != null) return Content((part switch { "values" => Shell.Values(desk, dim ?? ""), "rows" => Shell.Rows(desk, Math.Max(0, rows)), "find" => Finder.Of(desk, find ?? "", dim), _ => await Pieces.OfAsync(part, desk, Math.Max(0, rows)) }).ToString(), "text/html", Encoding.UTF8);
 
+        if (Ask.Id is { } gone && desk.List.Instead?.Invoke(desk.View, gone) is { } next) return LocalRedirect(next.ToString());
+        desk.Said = Acts.Read(HttpContext);
         ListKey = desk.List.Key; Revision = book.Revision; Part = Shell.Part(desk); Side = Shell.Side(desk); Mid = Shell.Mid(desk, desk.Rows); (Heading, Sheet) = Shell.Sheet(desk);
         MidKey = (Ask with { ListKey = ListKey, Id = null, M = null, As = Ask.Place == Place.Today ? null : Ask.As }).ToString(); SheetKey = $"{Ask.Place}/{ListKey}/{Shell.Picked(desk)}";
         // the library stays where it is while its pictures are opened, and a picture while something in it is pressed
         if (Ask.Place == Place.Explore) (MidKey, SheetKey) = ("explore", $"explore/{ListKey}/{(ExplorePlace.Asked(Ask).Own == null ? $"{Ask.M}/{Ask.By}/{Ask.And}" : "")}");
-        Bar = Acts.Bar(desk, Acts.Read(HttpContext));
+        Bar = Acts.Bar(desk, desk.Said);
         return Page();
     }
 }

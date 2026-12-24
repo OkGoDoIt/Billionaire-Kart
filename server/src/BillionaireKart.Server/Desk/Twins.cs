@@ -15,22 +15,29 @@ public sealed record Twin(Person A, Person B, Likeness Like)
 
 /// <summary>Who may be one person, the likeliest first. Everybody is compared with everybody who has the same screen, which takes seconds with thousands of people. So it is
 /// done beside the pages, again after a while, and a page never waits for more than a moment: it only suggests, and what it says is held against the book each time.</summary>
-public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
+public sealed class Twins(IServiceScopeFactory scopes, DeskBooks books, ILogger<Twins> log)
 {
     static readonly TimeSpan AMoment = TimeSpan.FromMilliseconds(400);
     readonly Lock _gate = new(); IReadOnlyList<Likeness> _found = []; DateTimeOffset _next; Task? _looking; volatile bool _old;
 
     async Task Look()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew(); _old = false;
+        var watch = System.Diagnostics.Stopwatch.StartNew(); bool first = _next == default && _found.Count == 0; _old = false;
         try
         {
             using var scope = scopes.CreateScope(); var s = scope.ServiceProvider;
             _found = await Likeness.Best(s.GetRequiredService<KartDb>(), await s.GetRequiredService<Networks>().GetAsync(), 500);
         }
         catch (Exception e) { log.LogWarning(e, "Could not look for people who may be one"); }
+        // To do has them from the book, which did not wait for the first ones
+        if (first && _found.Count > 0 && watch.Elapsed > AMoment) books.Forget();
         _next = DateTimeOffset.UtcNow + (_old ? TimeSpan.Zero : TimeSpan.FromSeconds(10) + 30 * watch.Elapsed);
     }
+    /// <summary>So few that it never becomes a chore: with some answered, the next ones follow. A mere "Possibly" is only said on the person's own page.</summary>
+    const int Most = 20, Likely = 6;
+    /// <summary>What To do asks: only what is likely, and one question about somebody at a time, as its answer can settle the others.</summary>
+    public static IReadOnlyList<Twin> ToAsk(IReadOnlyList<Twin> all) { var asked = new HashSet<Person>(); return [.. all.Where(t => t.Like.Score >= Likely && !asked.Contains(t.A) && !asked.Contains(t.B) && asked.Add(t.A) && asked.Add(t.B)).Take(Most)]; }
+
     /// <summary>The owner said who is whom.</summary>
     public void Forget() { _old = true; lock (_gate) _next = default; }
 

@@ -9,7 +9,7 @@ namespace BillionaireKart.Tests;
 [Collection("app")]
 public sealed partial class AdminTests(TestApp app)
 {
-    [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
+    [GeneratedRegex("name=\"__RequestVerificationToken\"(?: type=\"hidden\")? value=\"([^\"]+)\"")]
     private static partial Regex AntiforgeryField();
 
     static async Task<string> FormToken(HttpClient http, string path)
@@ -57,11 +57,12 @@ public sealed partial class AdminTests(TestApp app)
         Assert.Equal(HttpStatusCode.Redirect, (await http.GetAsync("/admin")).StatusCode);
 
         using var admin = await SignedIn(app);
-        foreach (var page in new[] { "/admin", "/admin/players", "/admin/races", "/admin/shares", "/admin/analytics", "/admin/settings" })
+        foreach (var page in new[] { "/admin", "/admin/explore", "/admin/people", "/admin/racing", "/admin/growth", "/admin/problems", "/admin/todo", "/admin/settings", "/admin/settings?part=find&find=sao" })
         {
             var res = await admin.GetAsync(page);
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         }
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/admin/nowhere")).StatusCode);
     }
 
     [Fact]
@@ -93,20 +94,15 @@ public sealed partial class AdminTests(TestApp app)
     {
         await app.UseSettings();
         var admin = await app.Admin;
-        var token = await FormToken(admin, "/admin/settings");
-
-        var bad = await admin.PostAsync("/admin/settings", new FormUrlEncodedContent(new Dictionary<string, string>
+        const string page = "/admin/settings/all/MaxMembersPerRoom";
+        async Task<string> Save(string value)
         {
-            ["key"] = "MaxMembersPerRoom", ["value"] = "99", ["__RequestVerificationToken"] = token,
-        }));
-        Assert.Equal(HttpStatusCode.OK, bad.StatusCode);
-        Assert.Contains("Enter a number from 2 to 8", await bad.Content.ReadAsStringAsync());
-
-        var ok = await admin.PostAsync("/admin/settings", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["key"] = "MaxMembersPerRoom", ["value"] = "2", ["__RequestVerificationToken"] = token,
-        }));
-        Assert.Equal(HttpStatusCode.Redirect, ok.StatusCode);
+            var res = await admin.PostAsync("/admin/do/setting", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = "MaxMembersPerRoom", ["value"] = value, ["back"] = page, ["__RequestVerificationToken"] = await FormToken(admin, page) }));
+            Assert.Equal(HttpStatusCode.Redirect, res.StatusCode); Assert.Equal(page, res.Headers.Location!.ToString());
+            return await admin.GetStringAsync(page);
+        }
+        Assert.Contains("Enter a number from 2 to 8", await Save("99"));
+        Assert.Contains("Most racers in a room: 2. It was 8.", await Save("2"));
         Assert.Equal(2, app.Settings.Current.MaxMembersPerRoom);
 
         try

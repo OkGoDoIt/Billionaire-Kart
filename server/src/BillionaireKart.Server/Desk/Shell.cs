@@ -87,7 +87,7 @@ public static class Shell
         var chips = l.Timeless && !can ? null : Markup.Of($"<div class=\"chips\">{Chips(d)}{(can ? FilterButton(d) : null)}{(l.Timeless || l.Fixed != null && !can ? null : SpanButton(d))}</div>");
         return Markup.Of($"""
             <div class="mid-top"><div class="mid-head"><h1>{(several ? Markup.Of($"<span class=\"not-narrow\">{title}</span><span class=\"only-narrow\">{NameOf(ask.Place)}</span>") : Markup.Of($"{title}"))}</h1>{pairs}{figures}{FindButton()}</div>{tabs}
-            <form class="narrow" role="search">{Draw.Icon("search")}<input type="search" id="q" name="q" data-k="q" value="{ask.Q}" placeholder="{l.Hint}" aria-label="Narrow this list" autocomplete="off" spellcheck="false" enterkeyhint="search"></form>
+            {(l.Hint.Length == 0 ? null : Markup.Of($"<form class=\"narrow\" role=\"search\">{Draw.Icon("search")}<input type=\"search\" id=\"q\" name=\"q\" data-k=\"q\" value=\"{ask.Q}\" placeholder=\"{l.Hint}\" aria-label=\"Narrow this list\" autocomplete=\"off\" spellcheck=\"false\" enterkeyhint=\"search\"></form>"))}
             <div class="offers" id="offers">{Offers(d)}</div>{chips}</div>{Listed(d, rows)}
             """);
     }
@@ -110,7 +110,7 @@ public static class Shell
         for (int i = from; i < Math.Min(items.Count, from + count); i++)
         {
             var it = items[i]; if (it.Head != null && (i == 0 || items[i - 1].Head != it.Head)) s.Add(Markup.Of($"<h2 class=\"gh\">{it.Head}</h2>"));
-            s.Add(it.Plain ? it.Inner() : Row(it, it.Href ?? d.Ask with { Id = it.Id, At = null }, it.Id == picked));
+            s.Add(it.Plain || it.Own ? it.Inner() : Row(it, it.Href ?? d.Ask with { Id = it.Id, At = null }, it.Id == picked));
         }
         if (from + count < items.Count) s.Add(Markup.Of($"<div class=\"more-rows\" data-rows=\"{from + count}\">{(d.List.More is { } more ? Markup.Of($"<button type=\"button\" class=\"quiet only-phone\" data-more>{more}</button>") : null)}</div>")); else s.Add(Markup.Raw("<div style=\"height:24px\"></div>"));
         return Markup.Join(s);

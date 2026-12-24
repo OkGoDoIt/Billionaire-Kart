@@ -68,7 +68,7 @@ public sealed class Visit : Fact
     /// <summary>What was done besides racing, in order and each once: "page:front", "share", "tv_on". <see cref="Tale"/> puts it in words.</summary>
     public string[] Did { get; init; } = [];
     /// <summary>The same with when it was and what it was about, and the moment the game was up.</summary>
-    public Deed[] Deeds { get; init; } = [];
+    public Note[] Notes { get; init; } = [];
     /// <summary>The same with its time and every time it was done, and a few things that only matter in their order: "play", "menu", "end" (a race's), "cup". <see cref="Deeds"/> reads them.</summary>
     public (string What, DateTimeOffset At)[] Moments { get; init; } = [];
     public List<RaceRun> Races { get; } = [];
@@ -81,7 +81,7 @@ public sealed class Visit : Fact
 
 /// <summary>Something done on a visit besides racing: once for each thing it was about. That is how a result was shared ("copied"), how somebody was invited and
 /// through what ("shared Messages"), whose result was opened (the picture's id), which cup and its place ("dotcom 2"), or whose license was looked at.</summary>
-public sealed record Deed(string Key, DateTimeOffset At, string? About)
+public sealed record Note(string Key, DateTimeOffset At, string? About)
 {
     public const string Loaded = "boot";
 }
@@ -317,6 +317,8 @@ public sealed class DeskBook
     public Dictionary<string, string> LinkSites { get; } = [];
     public Person? You { get; internal set; }
     public Network Network { get; internal set; } = null!;
+    /// <summary>Two people who may be one, the likeliest first.</summary>
+    public IReadOnlyList<Twin> Alike { get; internal set; } = [];
     public TestFlightSnapshot? Beta { get; internal set; }
     public Dictionary<string, string> CityCountry { get; } = [];
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _kept = new();

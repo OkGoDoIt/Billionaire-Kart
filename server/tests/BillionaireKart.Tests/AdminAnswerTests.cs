@@ -16,6 +16,13 @@ public sealed class AdminAnswerTests(TestApp app)
         return await admin.PostAsync(page + handler, new FormUrlEncodedContent(fields.Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))));
     }
 
+    /// <summary>Presses a button of the admin (Desk/Acts.cs) on one of its pages.</summary>
+    static async Task<HttpResponseMessage> Act(HttpClient admin, string page, string act, params (string Name, string Value)[] fields)
+    {
+        var token = Regex.Match(await admin.GetStringAsync(page), "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        return await admin.PostAsync("/admin/do/" + act, new FormUrlEncodedContent(fields.Append(("back", page)).Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))));
+    }
+
     [Fact]
     public async Task Voiding_a_race_gives_the_rating_back_past_a_later_race_that_was_not_rated()
     {
@@ -57,21 +64,23 @@ public sealed class AdminAnswerTests(TestApp app)
     {
         await app.UseSettings();
         var admin = await app.Admin;
-        static string Form(string page, string key) => Regex.Match(page, $"<form [^>]*id=\"{key}\"[\\s\\S]*?</form>").Value;
+        async Task<string> Save(string key, params (string, string)[] fields)
+        {
+            var page = "/admin/settings/all/" + key;
+            Assert.Equal(HttpStatusCode.Redirect, (await Act(admin, page, "setting", [("id", key), .. fields])).StatusCode);
+            return WebUtility.HtmlDecode(await admin.GetStringAsync(page));
+        }
         try
         {
-            await Post(admin, "/admin/settings", "", ("key", "AdminTimeZone"), ("value", "Europe/Stockholm"));
-            var page = await admin.GetStringAsync("/admin/settings");
-            Assert.Contains("Saved", Form(page, "AdminTimeZone"));
-            Assert.Matches("value=\"Europe/Stockholm\" selected", Form(page, "AdminTimeZone"));
-            Assert.DoesNotContain(">Saved<", await admin.GetStringAsync("/admin/settings"));   // said once
-            var refused = await Post(admin, "/admin/settings", "", ("key", "TrackMinRaceSeconds"), ("track:davos", "9999"), ("track:mars-colony", "61"));
-            var form = Form(await refused.Content.ReadAsStringAsync(), "TrackMinRaceSeconds");
-            Assert.Contains("Enter seconds from 0 to 3600 for Davos", form);
-            Assert.Contains("autofocus", form);
-            Assert.Contains("value=\"9999\"", form);
-            Assert.Contains("value=\"61\"", form);
-            Assert.Equal(HttpStatusCode.OK, (await Post(admin, "/admin/settings", "", ("key", "AdminTimeZone"), ("value", "Mars/Olympus_Mons"))).StatusCode);
+            var saved = await Save("AdminTimeZone", ("value", "Europe/Stockholm"));
+            Assert.Contains("Your time zone: Stockholm. It was Los Angeles.", saved);
+            Assert.Matches("value=\"Europe/Stockholm\" selected", saved);
+            Assert.DoesNotContain("It was Los Angeles", await admin.GetStringAsync("/admin/settings/all/AdminTimeZone"));   // said once
+            var refused = await Save("TrackMinRaceSeconds", ("track:davos", "9999"), ("track:mars-colony", "61"));
+            Assert.Contains("Davos Circuit: enter seconds from 0 to 3,600.", refused);
+            Assert.Matches("name=\"track:davos\"[^>]* value=\"9999\" aria-invalid=\"true\"", refused);
+            Assert.Contains("value=\"61\"", refused);
+            Assert.Contains("Pick one of the places.", await Save("AdminTimeZone", ("value", "Mars/Olympus_Mons")));
             Assert.Equal("Europe/Stockholm", app.Settings.Current.AdminTimeZone.Id);
         }
         finally { await app.UseSettings(); }

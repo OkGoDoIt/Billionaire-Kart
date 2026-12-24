@@ -11,7 +11,7 @@ namespace BillionaireKart.Server.Desk;
 
 /// <summary>Reads everything on record into a <see cref="DeskBook"/>. What an app or a browser says is put into the admin's words here, once,
 /// so no page has to know that "desktop" is a computer or what a phone's maker calls it.</summary>
-public sealed class BookLoader(KartDb db, Networks networks, SettingsService settings, ReleaseWatch watch)
+public sealed class BookLoader(KartDb db, Networks networks, SettingsService settings, ReleaseWatch watch, Twins twins)
 {
     public const string Site = "https://billionaire-kart.okgodoit.com";
     public async Task<DeskBook> LoadAsync(long revision, CancellationToken ct = default)
@@ -109,7 +109,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
 
     async Task<Dictionary<Guid, Visit>> Visits(DeskBook book, CancellationToken ct)
     {
-        var load = new Dictionary<Guid, double>(); var did = new Dictionary<Guid, List<Deed>>(); var moments = new Dictionary<Guid, List<(string, DateTimeOffset)>>(); var words = new Dictionary<string, string>();
+        var load = new Dictionary<Guid, double>(); var did = new Dictionary<Guid, List<Note>>(); var moments = new Dictionary<Guid, List<(string, DateTimeOffset)>>(); var words = new Dictionary<string, string>();
         // What was done, told by the events that say something about a person. Laps, heartbeats, and menus in passing do not.
         // What starts with "~" is only a moment (Deeds.cs), as it says little by itself.
         await Read("""
@@ -159,7 +159,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
                 Model = name, Kind = KindOf(device), App = AppOf(browser, standalone), System = system, Edition = app, Version = ours && version is { Length: > 0 } ? $"{EditionName(app)} {version}" : null, Beta = installer == "testflight", Quality = quality is { Length: > 0 } ? quality : null,
                 Release = build != null ? releases.GetValueOrDefault(build) : null, Country = country, Region = region, City = city, Roams = connection?.StartsWith("cellular", StringComparison.Ordinal) == true, Connection = connection, Provider = provider,
                 Language = language?.Split('-')[0].ToLowerInvariant(), Landed = landed is { Length: > 0 } ? landed : null, Began = Began(landed, d?.Select(x => x.Key)), Got = ours ? installer == "testflight" ? "testflight" : store switch { "appstore" => "apple", "play" or "amazon" or "steam" or "direct" or "dev" => store, _ => "other" } : null, CameBy = CameBy(channel, source, medium, campaign, ours),
-                Load = load.TryGetValue(id, out var s) ? s : null, Deeds = d != null ? [.. d] : [], Did = d == null ? [] : [.. d.Select(x => x.Key).Where(k => k != Deed.Loaded).Distinct()], Moments = moments.TryGetValue(id, out var mo) ? [.. mo] : [],
+                Load = load.TryGetValue(id, out var s) ? s : null, Notes = d != null ? [.. d] : [], Did = d == null ? [] : [.. d.Select(x => x.Key).Where(k => k != Note.Loaded).Distinct()], Moments = moments.TryGetValue(id, out var mo) ? [.. mo] : [],
             };
             all[id] = v; book.Visits.Add(v); p.Visits.Add(v); if (opened) p.Days.Add(v.Day);
             if (city != null && country != null) book.CityCountry.TryAdd(Dims.CityKey(v)!, country);
@@ -366,7 +366,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
 
     async Task Ties(DeskBook book)
     {
-        var net = book.Network = await networks.GetAsync();
+        var net = book.Network = await networks.GetAsync(); book.Alike = Twins.ToAsk(await twins.AllAsync(book, db));
         foreach (var n in net.People)
         {
             if (!book.ById.TryGetValue(n.Id, out var p)) continue;

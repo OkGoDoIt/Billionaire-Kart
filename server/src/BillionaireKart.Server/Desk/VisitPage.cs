@@ -34,7 +34,7 @@ public static class VisitPage
         return new(Say.Cap(Say.WhenFull(row.StartedAt)), Markup.Of($"""
             <div class="hd do-top"><div style="grid-column:span 2"><p class="kind">Visit{(whose != null ? Markup.Of($" by {whose}") : null)}</p><h1>{Say.DayHead(DeskClock.Day(row.StartedAt))}, {Say.Time(row.StartedAt)}</h1></div>
             <div class="do"><a class="btn" href="/admin/visit/{row.Id}.json" download>Download</a></div></div>
-            <p class="lead">{lead}</p>{(row.Automated ? Markup.Of($"<p class=\"notc\">In no figure: {Say.Low(NotPlayers.Reason(left?.Why ?? row.LeftOut ?? "").Name)}</p>") : null)}
+            <p class="lead">{lead}</p>{(row.Automated ? Markup.Of($"<p class=\"notc\">Not counted: {Say.Low(NotPlayers.Reason(left?.Why ?? row.LeftOut ?? "").Name)}</p>") : null)}
             <div class="secs">{PersonPage.Sec("On", On(d, row, v, model, plays))}{PersonPage.Sec("From", From(d, row, v))}{PersonPage.Sec("Step by step", Steps(d, full))}</div>
             <div class="folds">{PersonPage.Fold("sent", "Everything the game sent", full.Events.Count, full.Events.Count == 0 ? Markup.Empty : Markup.Of($"<div class=\"raw\" data-hold=\"sent-{row.Id}-{full.Events.Count}\">{Sent(full, 0)}</div>"))}{PersonPage.Fold("said", "What the device said", null, Said(said, row.UserAgent))}</div>
             """));

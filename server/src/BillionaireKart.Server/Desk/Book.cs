@@ -247,10 +247,11 @@ public sealed record PostedLink(string Tag, string Name, string Url, DateTimeOff
 /// <summary>A machine, a test, or somebody the owner left out: in no figure, and no <see cref="Person"/>. All that is kept of one here is what the list of them says.</summary>
 /// <param name="Why">A reason of Analytics/Testing.cs; "" from before reasons were kept.</param>
 /// <param name="Name">What they are called, where there is a name for them.</param>
-public sealed record LeftOut(Guid Id, Guid Visitor, string Why, int Visits, int Devices, DateTimeOffset First, DateTimeOffset Last, string Model, string Kind, string App, string? City, string? Country, string? Name, bool Star)
+public sealed record LeftOut(Guid Id, Guid Visitor, string Why, int Visits, int Devices, DateTimeOffset First, DateTimeOffset Last, string Model, string Kind, string App, string? City, string? Country, string? Name, bool Star, string? Bot = null)
 {
     public string Key => Id.ToString();
-    public string What => $"{Model}, {App}";
+    /// <summary>"Mac, Chrome", or what a crawler calls itself.</summary>
+    public string What => Bot ?? $"{Model}, {App}";
 }
 
 /// <summary>Everything on record at one moment, in memory. Every figure, list, and picture of the admin is counted from one of these, so they always agree.</summary>

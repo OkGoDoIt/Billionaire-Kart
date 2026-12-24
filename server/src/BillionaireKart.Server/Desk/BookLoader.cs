@@ -276,6 +276,10 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         await LeftOut(book, names, players, ct);
     }
 
+    /// <summary>"Googlebot": the word in a crawler's own description that says whose it is.</summary>
+    static string? BotOf(string? agent) => agent == null ? null : agent.Contains("facebookexternalhit", StringComparison.OrdinalIgnoreCase) ? "Facebook’s link preview" : Bot.Match(agent) is { Success: true } m ? m.Value : null;
+    static readonly System.Text.RegularExpressions.Regex Bot = new(@"\b[A-Za-z][\w-]*(?:bot|crawler|spider|preview)\b(?!\.)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     /// <summary>Tests, crawlers, and whoever the owner said is no player: one row for each, by the visit it made last. Somebody who also has visits that count is a person, and not here.</summary>
     async Task LeftOut(DeskBook book, NameBook names, Dictionary<Guid, Player> players, CancellationToken ct)
     {
@@ -283,14 +287,14 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             WITH g AS (SELECT person_id, count(*)::int AS visits, count(DISTINCT visitor_id)::int AS devices, min(started_at) AS first, max(last_seen_at) AS last, (array_agg(id ORDER BY last_seen_at DESC))[1] AS latest, coalesce(max(left_out), '') AS why
                        FROM analytics_visits WHERE automated GROUP BY person_id),
                  said AS (SELECT DISTINCT v.person_id FROM person_links l JOIN analytics_visits v ON v.visitor_id = l.a WHERE l.b = '{Testing.Word}' AND l.same)
-            SELECT g.person_id, v.visitor_id, v.player_id, CASE WHEN said.person_id IS NOT NULL THEN '{Testing.You}' ELSE g.why END, g.visits, g.devices, g.first, g.last, v.model, v.device, v.platform, v.browser, v.standalone, v.city, v.country
+            SELECT g.person_id, v.visitor_id, v.player_id, CASE WHEN said.person_id IS NOT NULL THEN '{Testing.You}' ELSE g.why END, g.visits, g.devices, g.first, g.last, v.model, v.device, v.platform, v.browser, v.standalone, v.city, v.country, v.user_agent
             FROM g JOIN analytics_visits v ON v.id = g.latest LEFT JOIN said ON said.person_id = g.person_id ORDER BY g.last DESC, g.person_id
             """, r =>
         {
             Guid id = r.Id(), visitor = r.Id(); var player = r.MaybeId(); var why = r.Text() ?? ""; int visits = r.Int(), devices = r.Int(); DateTimeOffset first = r.Time(), last = r.Time();
-            string? model = r.Text(), device = r.Text(), platform = r.Text(), browser = r.Text(); bool standalone = r.Flag(); string? city = r.Text(), country = r.Text(); if (book.ById.ContainsKey(id)) return;
+            string? model = r.Text(), device = r.Text(), platform = r.Text(), browser = r.Text(); bool standalone = r.Flag(); string? city = r.Text(), country = r.Text(), agent = r.Text(); if (book.ById.ContainsKey(id)) return;
             var called = names.Of(player is Guid p ? players.GetValueOrDefault(p) : null, visitor); bool named = called.Mine || called.Typed || player is Guid q && players.ContainsKey(q);
-            book.LeftOut.Add(new(id, visitor, why, visits, devices, first, last, ModelOf(model, device, platform, browser == "app"), KindOf(device), AppOf(browser, standalone), city, country, named ? called.Name : null, called.Mine));
+            book.LeftOut.Add(new(id, visitor, why, visits, devices, first, last, ModelOf(model, device, platform, browser == "app"), KindOf(device), AppOf(browser, standalone), city, country, named ? called.Name : null, called.Mine, why == Testing.Crawler ? BotOf(agent) : null));
         }, ct);
     }
 

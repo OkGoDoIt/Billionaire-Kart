@@ -31,7 +31,8 @@ public static partial class PersonPage
         {
             // the last row is full, so that this week stands at the right
             int to = weeks - row * across, first = Math.Max(0, to - across); var months = new List<Markup>(); int free = 0;
-            for (int w = first; w < to; w++) { var monday = begin.AddDays(w * 7); var month = Enumerable.Range(0, 7).Select(i => monday.AddDays(i)).FirstOrDefault(x => x.Day == 1); if (month == default && w > first || w < free || w > to - 2) continue; var at = month == default ? monday : month; months.Add(Markup.Of($"<b style=\"grid-column:{w - first + 1} / span 3\">{at.ToString(at.Month == 1 || w == first && row == rows - 1 && rows > 1 ? "MMM yyyy" : "MMM", CultureInfo.InvariantCulture)}</b>")); free = w + (at.Month == 1 || w == first ? 4 : 3); }
+            DateOnly Turn(int w) => Enumerable.Range(0, 7).Select(i => begin.AddDays(w * 7 + i)).FirstOrDefault(x => x.Day == 1);
+            for (int w = first; w < to; w++) { var monday = begin.AddDays(w * 7); var month = Turn(w); if (month == default && (w > first || Turn(w + 1) != default || Turn(w + 2) != default) || w < free || w > to - 2) continue; var at = month == default ? monday : month; months.Add(Markup.Of($"<b style=\"grid-column:{w - first + 1} / span 3\">{at.ToString(at.Month == 1 || w == first && row == rows - 1 && rows > 1 ? "MMM yyyy" : "MMM", CultureInfo.InvariantCulture)}</b>")); free = w + (at.Month == 1 || w == first ? 4 : 3); }
             return Markup.Of($"<div class=\"wk-m\" aria-hidden=\"true\">{months}</div><div class=\"weeks\" role=\"group\" aria-label=\"The days they came\">{Enumerable.Range(first * 7, (to - first) * 7).Select(i => begin.AddDays(i)).Where(x => x <= today).Select(x => !visits[x].Any() ? x < p.Visits[0].Day ? Markup.Raw("<i class=\"x\"></i>") : Markup.Of($"<i {Tip(x)}></i>")
                 : Markup.Of($"<a class=\"{(races[x].Any() ? "r" : "p")}\" href=\"{OnDay(d, p, x)}\" data-stay data-k=\"dy-{Dims.Day(x)}\"{(x == day ? Markup.Raw(" aria-current=\"date\"") : null)} {Tip(x)} aria-label=\"{Say.DayHead(x)}: {Did(x)}\"></a>"))}</div>");
         })}<div class=\"key\">{(p.Races.Count > 0 ? Markup.Raw("<span><i class=\"sq r\"></i>raced</span>") : null)}<span><i class=\"sq p\"></i>{(p.Races.Count > 0 ? "here, no race" : "here")}</span></div>");
@@ -40,17 +41,17 @@ public static partial class PersonPage
     // ---- visits ----
     /// <summary>"on iPhone in Safari, for 11 min, in Osaka": what a visit was, besides when.</summary>
     static string About(Person? p, Visit v, string on = "on ", string time = "for ") => string.Join(", ", new[] { $"{on}{v.Model} {InApp(v.App)}", !v.Opened || v.Minutes < .5 ? null : time + Say.Minutes(v.Minutes), v.City is { } c && !v.Roams && p?.Places.Count > 1 ? "in " + c : null }.OfType<string>());
-    static Markup OneVisit(Screen d, Person p, Visit v, bool first) => Markup.Of($"""
-        <p class="{(first ? "big" : "vis-h")}"><b>{Say.Cap(Say.WhenFull(v.At))}</b>, {About(p, v)}</p>{Did(d, v, 14)}
+    static Markup OneVisit(Screen d, Person p, Visit v) => Markup.Of($"""
+        <p class="big"><b>{Say.Cap(Say.WhenFull(v.At))}</b>, {About(p, v)}</p>{Did(d, v, 14)}
         <p class="s"><a class="lk m" href="{VisitPage.To(d, p, v.Id)}">This visit step by step</a></p>
         """);
-    /// <summary>The visits of one day, the latest first and the others below it.</summary>
-    static Markup VisitsOf(Screen d, Person p, List<Visit> visits, bool first) => Markup.Of($"{visits.Take(12).Select((v, i) => OneVisit(d, p, v, first && i == 0))}{(visits.Count > 12 ? Markup.Of($"<p class=\"m s\" style=\"padding-top:12px\">{Say.Many(visits.Count - 12, "earlier visit")} that day, under “Every visit”</p>") : null)}");
+    /// <summary>The visits of one day, the latest first and the others below it. A press on the time shows one step by step.</summary>
+    static Markup VisitsOf(Screen d, Person p, List<Visit> visits) => Markup.Of($"{visits.Take(12).Select((v, i) => Markup.Of($"<p class=\"{(i == 0 ? "big" : "vis-h")}\"><a class=\"lk\" href=\"{VisitPage.To(d, p, v.Id)}\"><b>{Say.Time(v.At)}</b></a>, {About(p, v)}</p>{Did(d, v, 14)}"))}{(visits.Count > 12 ? Markup.Of($"<p class=\"m s\" style=\"padding-top:12px\">{Say.Many(visits.Count - 12, "earlier visit")} that day, under “Every visit”</p>") : null)}");
 
-    /// <summary>What was done on a visit: first what has no moment of its own, then each race and each problem in order.</summary>
+    /// <summary>What was done on a visit: first what has no moment of its own, then each race and each problem in order. (Trouble that leads to a problem's page is one of those.)</summary>
     static Markup Did(Screen d, Visit v, int most = int.MaxValue)
     {
-        var told = Tale.Story(d, v).Where(t => !t.Trouble || v.Reports.Count == 0).ToList();
+        var told = Tale.Story(d, v).Where(t => !t.Trouble || !t.Text.ToString().Contains("<a ", StringComparison.Ordinal)).ToList();
         var steps = v.Races.Select(r => (r.At, Line: RaceLine(d, r))).Concat(v.Reports.GroupBy(r => r.Problem).Select(g => (At: g.Min(r => r.At), Line: TroubleLine(d, g)))).OrderBy(x => x.At).ToList();
         var left = steps.Count - most; if (left == 1) left = 0;
         if (told.Count == 0 && steps.Count == 0) return Markup.Of($"<p class=\"m nothing\">{(v.Opened ? "Opened the game and did not race" : "Saw the website and left")}</p>");

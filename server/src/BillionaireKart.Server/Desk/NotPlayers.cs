@@ -10,7 +10,7 @@ namespace BillionaireKart.Server.Desk;
 public static class NotPlayers
 {
     const int AtOnce = 40;
-    public static readonly DeskList List = new(Place.People, "not", "Not players", Kind.Settings /* nothing to filter by */) { Timeless = true, Groups = true, Hint = "Device, city, or country", Empty = "Nothing is left out.", Gather = Gather, Sheet = Sheet, Board = Board };
+    public static readonly DeskList List = new(Place.People, "not", "Not players", Kind.Settings /* nothing to filter by */) { Timeless = true, Groups = true, Hint = "Device, city, or country", Empty = "Nothing here.", Gather = Gather, Sheet = Sheet };
 
     /// <summary>A reason in the admin's words, and how such a thing is known.</summary>
     public static (string Name, string Known) Reason(string why) => why switch
@@ -29,13 +29,8 @@ public static class NotPlayers
     static Gathered Gather(View v)
     {
         var groups = ByReason(v); int n = groups.Sum(g => g.All.Count);
-        var say = n == 0 ? Markup.Empty : Markup.Of($"<b>{Say.Num(n)} {(n == 1 ? "is" : "are")} in no figure{v.Phrase()}{(v.Q.Length > 0 ? $" matching “{v.Q}”" : "")}.</b> {Say.Cap(Say.Many(groups.Sum(g => g.All.Sum(l => l.Visits)), "visit"))}, the last one {Say.Said(groups.Max(g => g.All[0].Last))}.");
+        var say = n == 0 ? Markup.Empty : Markup.Of($"<b>{Say.Num(n)}{(v.Q.Length > 0 ? $" matching “{v.Q}”" : "")} {(n == 1 ? "is" : "are")} not counted.</b> {Say.Cap(Say.Many(groups.Sum(g => g.All.Sum(l => l.Visits)), "visit"))}, the last one {Say.Said(groups.Max(g => g.All[0].Last))}.");
         return new(say, [.. groups.Select(g => new Item(KeyOf(g.Why), null, () => Markup.Of($"<span><span class=\"nm\">{Reason(g.Why).Name}</span><br><span class=\"sb\">{Reason(g.Why).Known}</span></span><span class=\"tm\"><b class=\"n\">{Say.Num(g.All.Count)}</b><br>{Say.Brief(g.All[0].Last)}</span>"), "none-face"))], n);
-    }
-    static Markup Board(View v)
-    {
-        var groups = ByReason(v); if (groups.Count == 0) return Markup.Empty; int top = groups.Max(g => g.All.Count);
-        return Markup.Of($"<div class=\"page\"><h1 class=\"nt\">Why they are left out</h1><div class=\"br\">{groups.Select(g => Markup.Of($"<a class=\"br-r\" href=\"{v.Ask with { Id = KeyOf(g.Why) }}\"><i class=\"bar\" style=\"width:{100.0 * g.All.Count / top}%\"></i><span class=\"nm\">{Reason(g.Why).Name}</span><span class=\"pc n\">{Say.Share(g.All.Count, groups.Sum(x => x.All.Count))}</span><span class=\"q n\">{Say.Num(g.All.Count)}</span></a>"))}</div></div>");
     }
 
     // ---- one reason, and one of its things ----
@@ -70,7 +65,7 @@ public static class NotPlayers
         var devices = visits.GroupBy(v => v.VisitorId).Select(g => g.First()).ToList();
         Markup Row(AnalyticsVisit v) => Markup.Of($"<a class=\"rr pl\" href=\"{d.Ask with { Id = $"{KeyOf(l.Why)}{VisitPage.Mark}{v.Id}" }}\"><span><span class=\"nm\">{Say.Cap(Say.WhenFull(v.StartedAt))}</span> <span class=\"m s\">{string.Join(", ", new[] { l.Devices > 1 ? $"{BookLoader.ModelOf(v.Model, v.Device, v.Platform, v.Browser == "app")}, {BookLoader.AppOf(v.Browser, v.Standalone)}" : null, v.Opened ? null : "only the website" }.OfType<string>())}</span></span><span class=\"r m s\">{(v.Opened ? Say.Cap(Say.Minutes(v.ActiveSeconds / 60.0)) : "")}</span></a>");
         return new(title, Markup.Of($"""
-            <div class="hd"><span class="face" style="--f:76px"><span class="none">{Draw.Icon(l.Kind)}</span></span><div><h1>{title}{(l.Star ? Draw.Icon("star", "star") : null)}</h1><p class="un">In no figure: <a class="lk" href="{d.Ask with { Id = KeyOf(l.Why) }}">{Say.Low(name)}</a></p>{(place.Length > 0 ? Markup.Of($"<p class=\"un\">{place} {Draw.Flag(l.Country)}</p>") : null)}</div>
+            <div class="hd"><span class="face" style="--f:76px"><span class="none">{Draw.Icon(l.Kind)}</span></span><div><h1>{title}{(l.Star ? Draw.Icon("star", "star") : null)}</h1><p class="un">Not counted: <a class="lk" href="{d.Ask with { Id = KeyOf(l.Why) }}">{Say.Low(name)}</a></p>{(place.Length > 0 ? Markup.Of($"<p class=\"un\">{place} {Draw.Flag(l.Country)}</p>") : null)}</div>
             <div class="do">{(own?.Countable == true ? Acts.Button(d, "count", "Count them", with) : null)}<button type="button" class="ib" data-menu="#m-left" data-k="menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">{Draw.Icon("more")}</button><template id="m-left">{Acts.Form(d, "remove", with, Markup.Raw("<button role=\"menuitem\" class=\"bad\">Delete everything…</button>"), new($"Delete everything about {title}?", $"This deletes {Say.List([Say.Many(l.Devices, "device"), Say.Many(l.Visits, "visit")])}. It cannot be brought back.", "Delete everything"))}</template></div></div>
             <p class="lead"><b>{(l.Visits == 1 ? "One visit" : $"{Say.Num(l.Visits)} visits")}</b>{(l.Devices > 1 ? $" on {Say.Many(l.Devices, "device")}" : "")}, {(l.Visits == 1 ? "" : "the last ")}{Say.Said(l.Last)}. <span class="m">{known}</span></p>
             <div class="secs">{PersonPage.Sec(devices.Count == 1 ? "Device" : "Devices", Markup.Of($"{devices.Take(20).Select(v => Markup.Of($"<p class=\"big\"><b>{BookLoader.ModelOf(v.Model, v.Device, v.Platform, v.Browser == "app")}</b> {PersonPage.InApp(BookLoader.AppOf(v.Browser, v.Standalone))}{(v.System != null ? $", {v.System}" : "")}</p>"))}{(devices.Count > 20 ? Markup.Of($"<p class=\"m s\">and {Say.Num(devices.Count - 20)} more</p>") : null)}{(visits.Count > 0 && visits[0].UserAgent is { Length: > 0 } agent ? Markup.Of($"<p class=\"m s url\">{agent}</p>") : null)}{(visits.Count > 0 && visits[0].Provider is { } net ? Markup.Of($"<p class=\"m s\">Through {net}</p>") : null)}"))}

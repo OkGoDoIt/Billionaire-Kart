@@ -18,19 +18,21 @@ public sealed record Twin(Person A, Person B, Likeness Like)
 public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
 {
     static readonly TimeSpan AMoment = TimeSpan.FromMilliseconds(400);
-    readonly Lock _gate = new(); IReadOnlyList<Likeness> _found = []; DateTimeOffset _next; Task? _looking;
+    readonly Lock _gate = new(); IReadOnlyList<Likeness> _found = []; DateTimeOffset _next; Task? _looking; volatile bool _old;
 
     async Task Look()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var watch = System.Diagnostics.Stopwatch.StartNew(); _old = false;
         try
         {
             using var scope = scopes.CreateScope(); var s = scope.ServiceProvider;
             _found = await Likeness.Best(s.GetRequiredService<KartDb>(), await s.GetRequiredService<Networks>().GetAsync(), 500);
         }
         catch (Exception e) { log.LogWarning(e, "Could not look for people who may be one"); }
-        _next = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(10) + 30 * watch.Elapsed;
+        _next = DateTimeOffset.UtcNow + (_old ? TimeSpan.Zero : TimeSpan.FromSeconds(10) + 30 * watch.Elapsed);
     }
+    /// <summary>The owner said who is whom.</summary>
+    public void Forget() { _old = true; lock (_gate) _next = default; }
 
     /// <summary>All pairs that are still two people, and that the owner has not told apart.</summary>
     public async Task<IReadOnlyList<Twin>> AllAsync(DeskBook book, KartDb db)

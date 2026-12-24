@@ -76,15 +76,15 @@ public static partial class PersonPage
     static Markup Body(Screen d, Person p, DateOnly? day)
     {
         bool once = p.Visits.Count == 1; var latest = p.Visits[^1]; var twins = d.Ready<More>()?.Twins ?? [];
-        var first = day is { } on ? Sec(Say.DayName(on), VisitsOf(d, p, p.Visits.Where(v => v.Day == on).OrderByDescending(v => v.At).ToList(), first: true)) : Markup.Empty;
+        var first = day is { } on ? Sec(Say.DayName(on), VisitsOf(d, p, p.Visits.Where(v => v.Day == on).OrderByDescending(v => v.At).ToList())) : Markup.Empty;
         return Markup.Of($"""
             <p class="lead">{Lead(d, p)}</p>
             <div class="secs">{first}{(day == null ? twins.Select(t => OnePerson(d, p, t)) : [])}
             {(once ? null : Sec("Days", Calendar(d, p, day)))}
             {(p.Races.Count > 0 && !once ? Sec(p.Races.Count > 20 ? "Latest races" : "Races", Form(d, p)) : null)}
             {(p.You ? null : Sec("How they came", Markup.Of($"<p class=\"big\">{CameBy(d, p)}.</p>")))}
-            {Sec(p.You ? "You play with" : "Plays with", PlaysWith(d, p))}{MayKnow(d, p)}
-            {(day == null || latest.Day != day ? Sec(p.Here ? "This visit" : once ? "The visit" : "Last visit", OneVisit(d, p, latest, first: true)) : null)}
+            {Sec(p.You ? "You play with" : "Plays with", PlaysWith(d, p))}{MayKnow(d, p, twins)}
+            {(day == null || latest.Day != day ? Sec(p.Here ? "This visit" : once ? "The visit" : "Last visit", OneVisit(d, p, latest)) : null)}
             {(once ? null : Sec("What broke", Broke(d, p)))}{Sec("Shared", Shared(d, p))}{(p.You ? Yours(d, p) : null)}
             </div><div class="folds">{(once ? null : Fold("visits", "Every visit", p.Visits.Count, Markup.Of($"<div data-hold=\"visits-{p.Key}-{p.Visits.Count}\">{Older(d, p, 0)}</div>")))}
             {ByTrack(d, p)}{Devices(d, p)}{OnlineNames(d, p)}{Places(d, p)}</div>
@@ -137,7 +137,7 @@ public static partial class PersonPage
 
     static Markup PlaysWith(Screen d, Person p)
     {
-        var real = p.Bonds.Where(b => b.Tie.Real).ToList(); var with = real.Select(b => b.Who).Concat(p.Brought).Distinct().ToList(); if (with.Count == 0) return p.Races.Count > 0 && p.Visits.Count > 1 ? Markup.Raw("<p class=\"big m\">Nobody yet</p>") : Markup.Empty;
+        var real = p.Bonds.Where(b => b.Tie.Real).ToList(); var with = real.Select(b => b.Who).Concat(p.Brought).Distinct().ToList(); if (with.Count == 0) return p.Races.Count > 0 && p.Visits.Count > 1 && !p.You ? Markup.Raw("<p class=\"big m\">Nobody yet</p>") : Markup.Empty;
         int n = p.Brought.Count, raced = p.Brought.Count(q => q.Races.Count > 0); var brought = n == 0 ? Markup.Empty : Markup.Of($"<p class=\"big\"><b>Brought <a class=\"lk\" href=\"{d.Ask.Go(Place.People, "all", [new("by", p.Key)]) with { In = null }}\">{Say.People(n)}</a></b>{(n == 1 ? raced == 1 ? ", who raced" : ", who has not raced" : $", and {(raced == n ? n == 2 ? "both" : "all" : raced == 0 ? "none" : Say.Num(raced))} raced")}.</p>");
         Markup Row(Person q)
         {
@@ -148,9 +148,9 @@ public static partial class PersonPage
         return Markup.Of($"{brought}<div class=\"fkl\">{with.Take(8).Select(Row)}</div>{(with.Count > 8 ? Markup.Of($"<details class=\"in-sec\" data-k=\"f-with\"><summary>{Say.Num(with.Count - 8)} more{Draw.Icon("down")}</summary><div class=\"fkl\">{with.Skip(8).Take(300).Select(Row)}</div></details>") : null)}");
     }
     /// <summary>Those who share nothing with them but a city and a provider, and those they were put together with in public races.</summary>
-    static Markup MayKnow(Screen d, Person p)
+    static Markup MayKnow(Screen d, Person p, IReadOnlyList<Twin> asked)
     {
-        var met = p.Bonds.Where(b => !b.Tie.Real && b.Tie.PublicRaces > 0).OrderByDescending(b => b.Tie.PublicRaces).ToList(); var maybe = p.By == null && !p.Bonds.Any(b => b.Tie.Real) ? p.Bonds.Where(b => b.Maybe && b.Tie.PublicRaces == 0).Take(3).ToList() : [];
+        var met = p.Bonds.Where(b => !b.Tie.Real && b.Tie.PublicRaces > 0).OrderByDescending(b => b.Tie.PublicRaces).ToList(); var maybe = p.By == null && !p.Bonds.Any(b => b.Tie.Real) ? p.Bonds.Where(b => b.Maybe && b.Tie.PublicRaces == 0 && asked.All(t => t.Other(p) != b.Who)).Take(3).ToList() : [];
         Markup Row(Bond b, string right) => Markup.Of($"<div class=\"fk pr\"><a href=\"{d.To(b.Who)}\">{Draw.Face(b.Who, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(b.Who)}</span>{Draw.Star(b.Who)}</span></a><a class=\"r m n lk\" href=\"{PairPage.To(d, p, b.Who)}\">{right}</a></div>");
         return Markup.Of($"{(met.Count == 0 ? null : Sec("Met in public races", Markup.Of($"<div class=\"fkl\">{met.Take(4).Select(b => Row(b, Say.Races(Math.Max(1, PairPage.Raced(p, b.Who).Races))))}</div>{(met.Count > 4 ? Markup.Of($"<details class=\"in-sec\" data-k=\"f-met\"><summary>{Say.Num(met.Count - 4)} more{Draw.Icon("down")}</summary><div class=\"fkl\">{met.Skip(4).Take(300).Select(b => Row(b, Say.Races(Math.Max(1, PairPage.Raced(p, b.Who).Races))))}</div></details>") : null)}")))}{(maybe.Count == 0 ? null : Sec("May know", Markup.Of($"<div class=\"fkl\">{maybe.Select(b => Row(b, "same city and provider"))}</div>")))}");
     }

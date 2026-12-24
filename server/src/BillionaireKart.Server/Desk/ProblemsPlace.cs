@@ -114,10 +114,11 @@ public static class ProblemsPlace
     {
         var all = Speeds(v.Scope).Where(d => v.Says(d.Model)).ToList(); var slow = all.Where(d => IsSlow(d.Fps)).OrderBy(d => d.Fps).ToList(); var others = all.Except(slow).OrderByDescending(d => d.Races).ThenByDescending(d => d.People).ToList();
         if (all.Count == 0) return new(Markup.Empty, [], 0);
-        var rest = others.Count == 0 || slow.Count == 0 ? "" : others.Count == 1 ? " The other one is not." : $" The {Say.Num(others.Count)} others are not.";
+        int fine = others.Count(d => d.Fps != null), still = others.Count(d => d.Races == 0);
+        var rest = (slow.Count == 0 || fine == 0 ? "" : fine == 1 ? " One other is not." : $" {Say.Num(fine)} others are not.") + (still == 0 ? "" : still == 1 ? " One has not been raced on." : $" {Say.Num(still)} have not been raced on.");
         var say = Markup.Of($"<b>{(slow.Count == 0 ? "No device" : Say.Many(slow.Count, "device"))}{v.Phrase()} {(slow.Count > 1 ? "are" : "is")} under {SlowFps} frames a second{(v.Span.IsAll ? "" : v.When)}.</b>{rest}");
         Item It(Pace d, string? head) => new(d.Model, head, () => Markup.Of($"{Glyphs.Of(v.Book, "model", d.Model)}<span><span class=\"nm\">{d.Model}</span><br><span class=\"sb\">{Say.People(d.People)}, {(d.Races > 0 ? Say.Races(d.Races) : "no races")}</span></span><span class=\"tm\">{(d.Fps is double f ? Markup.Of($"<b>{Say.Num(Math.Round(f))}</b><br>frames a second") : null)}</span>"), "small-face");
-        return new(say, [.. slow.Select(d => It(d, others.Count > 0 ? "Slow" : null)), .. others.Select(d => It(d, slow.Count > 0 ? "The others" : null))], slow.Count);
+        return new(say, [.. slow.Select(d => It(d, others.Count > 0 ? "Slow" : null)), .. others.Select(d => It(d, d.Races == 0 && fine > 0 ? "Not raced on" : slow.Count > 0 ? "The others" : null))], slow.Count);
     }
 
     // ---- releases ----

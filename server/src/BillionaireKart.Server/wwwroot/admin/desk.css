@@ -479,7 +479,7 @@ span.ch-c { cursor: default; }
 
 /* ==== added for problems ==== */
 .tag { white-space: nowrap; } .tag.now { color: var(--accent); font-weight: 600; } .kind .tag { font-weight: 600; }
-.pb-is { font-size: var(--t3); line-height: 24px; margin-top: 8px; max-width: 40em; text-wrap: pretty; } .pb-st { margin-top: 8px; padding: 10px 14px; background: var(--wash); border-radius: var(--r2); text-wrap: pretty; } .pb-in { display: inline; font-weight: 600; } .pb-in .i { display: inline-block; width: 13px; height: 13px; margin-left: 3px; vertical-align: -2px; } .pb-by { margin: -12px 0 22px; }
+.pb-is { font-size: var(--t3); line-height: 24px; margin-top: 8px; max-width: 40em; text-wrap: pretty; } .pb-is + .dg { margin-top: 24px; } .pb-st { margin-top: 8px; padding: 10px 14px; background: var(--wash); border-radius: var(--r2); text-wrap: pretty; } .pb-in { display: inline; font-weight: 600; } .pb-in .i { display: inline-block; width: 13px; height: 13px; margin-left: 3px; vertical-align: -2px; } .pb-by { margin: -12px 0 22px; }
 .pb .fgs:has(+ .pb-by) { margin-bottom: 22px; } .pb-top .kind .tag { margin-left: 8px; } #pop .act button { justify-content: flex-start; gap: 8px; } #pop .act .i.no { visibility: hidden; } .trail .bang, .trail li > span { overflow-wrap: anywhere; min-width: 0; } .rl-r .nm .tag { margin-left: 2px; }
 .sp-u { margin: -4px 0 6px; } .rl.self .rl-h { padding-right: 8px; } .rl .bar { max-width: 100%; }
 .ln3 { display: block; } .cm-r { color: inherit; } .cm-r[data-now=true] { box-shadow: inset 0 0 0 1.5px var(--accent); } .cm-r[data-now=true] .nm { font-weight: 600; }

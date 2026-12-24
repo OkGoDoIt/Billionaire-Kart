@@ -47,7 +47,7 @@ public static partial class ProblemPage
     /// <summary>What a problem of this kind is.</summary>
     static string What(Trouble p) => p.Kind switch
     {
-        ProblemKind.Crash => "The game closed by itself.", ProblemKind.Vanished => "The game was never heard from again. It crashed, or they closed it.", ProblemKind.Start => "The game did not get to its title.", ProblemKind.Late => "They wanted to race, and a minute later they were not racing.",
+        ProblemKind.Crash => "It closed by itself.", ProblemKind.Vanished => "It was never heard from again. It crashed, or they closed it.", ProblemKind.Start => "The game did not get to its title.", ProblemKind.Late => "They wanted to race, and a minute later they were not racing.",
         ProblemKind.Error => "Something in the game’s code failed. The game itself went on.", ProblemKind.Picture => "The device stopped drawing the game. The picture was gone until the game drew it again.", ProblemKind.Shader => "The device could not draw a part of the picture.", ProblemKind.File => "A picture, a sound, or a part of the game did not arrive.",
         ProblemKind.Freeze => "The game was there, and nothing moved.", ProblemKind.Online => "They lost the server in the middle of a race.", ProblemKind.Refused => "Our server did not let them race online.", ProblemKind.App => "A part of our app stopped, outside the game.", ProblemKind.Tv => "The game went on in their hands.", _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };

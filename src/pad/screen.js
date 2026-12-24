@@ -401,6 +401,9 @@ export class Phones {
     else s.place = 0;
     g.out = !!r && !k;                       // a race is on, without this phone
     g.next = !!name;                         // the screen waits for somebody's choice
+    // The racer of a phone that works the picker on the screen is chosen there. A phone that came back by itself, after the
+    // screen reloaded, would otherwise put a picker of its own in front of that one.
+    if (p && picking(A, p - 1)) s.chosen = true;
     g.chosen = s.chosen; g.fixed = !!r?.net || !!name?.startsWith('online') || (!!A.gp && p > 0) || (g.out && !s.guest);   // within a cup everybody keeps their racer
     if (A.gp && !p) g.only = A.gp.grid;         // and somebody new takes over one of the rivals
     // Keep the instruction about P1 short. Send a preset separately from the optional private name.

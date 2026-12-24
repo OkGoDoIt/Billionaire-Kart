@@ -452,6 +452,13 @@ async function run() {
   await tv.waitForTimeout(800);
   for (let i = 0; i < 3 && await screen() === 'title'; i++) { await first.evaluate(() => BKPad.press('confirm')); await sleep(700); }
   ok(await screen() !== 'title', 'and can work them');
+  await tv.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.beginEvent('vs'); }); await on('racers');
+  ok(await until(first, () => document.querySelector('.pad.nav .pad-card.nobody'), null, 5000), 'the racer is picked on the screen, and the phone works that picker');
+  const seen = () => tv.evaluate(() => document.querySelector('.racer-tile.sel')?.dataset.id || document.querySelector('.racer-tile.sel')?.getAttribute('aria-label')), before = await seen();
+  await first.evaluate(() => document.querySelector('[data-k="right"]').click());
+  ok(await until(tv, w => { const t = document.querySelector('.racer-tile.sel'); return (t?.dataset.id || t?.getAttribute('aria-label')) !== w; }, before, 5000), 'a step moves it');
+  await first.press('OK');
+  ok(await until(tv, () => BK.app.menus.screen?.spec.name !== 'racers', null, 8000) && await until(first, () => document.querySelector('.pad.nav .pad-face'), null, 5000), 'and OK picks it, on the phone as well');
 
   /* ---------- two phones and a controller ---------- */
   for (const p of byPlayer) await p.evaluate(() => BKPad.leave());

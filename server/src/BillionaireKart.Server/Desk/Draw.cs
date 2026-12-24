@@ -62,7 +62,7 @@ public static class Draw
     public static string Ended(RaceRun r) => r.End switch
     {
         "finished" => r.Place == 1 ? "won" : r.Place is int p ? "finished " + Say.Ordinal(p) : r.Seconds is double s ? "drove " + Say.Lap(s) : "finished",
-        "restarted" => $"started over on lap {r.Lap}", "quit" => $"gave up on lap {r.Lap}", "going" => $"is on lap {r.Lap}", _ => $"closed the game on lap {r.Lap}",
+        "restarted" => $"started over on lap {r.Lap}", "quit" => $"gave up on lap {r.Lap}", "going" => $"{(r.P is { You: true } ? "are" : "is")} on lap {r.Lap}", _ => $"closed the game on lap {r.Lap}",
     };
     public static Markup Key(string solid, string open) => Markup.Of($"<div class=\"key\"><span><i class=\"d\"></i>{solid}</span><span><i class=\"d o\"></i>{open}</span></div>");
     /// <summary>What a small note beside the pointer says (desk.js): a heading and lines.</summary>

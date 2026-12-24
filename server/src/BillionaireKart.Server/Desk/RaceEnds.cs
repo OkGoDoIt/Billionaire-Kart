@@ -67,7 +67,7 @@ public static class RaceEnds
 
         for (int at = 0; at < tracks.Count; at++)
         {
-            var t = tracks[at]; var tag = "t" + at; double top = y, road = top + (slim ? 50 : 14), low = road; var marks = new List<Markup>(); var here = t.Id == "" ? null : t.Id;
+            var t = tracks[at]; var tag = "t" + at; double top = y, road = top + (slim ? 32 + 18 * Wide.Lines(t.Name, width - 58 - 120, 14, true) : 14), low = road; var marks = new List<Markup>(); var here = t.Id == "" ? null : t.Id;
             if (Banded(t))
             {
                 const int H = 34; double foot = road + H; int left = t.N; var b = bins[t.Id]; double w = (xf - x0) / (double)Bins; var edge = new List<(double X, double Y)>();
@@ -103,9 +103,9 @@ public static class RaceEnds
             var tally = new[] { Line(t.Done, "finished", "finished", "end", "finished", Share(t.Done, t.N - t.Going)), Line(t.Won, "won", "won", "place", "1"), Line(t.Early, "ended early", "early", "end", "quit|closed"), Line(t.Over, "started over", "over", "end", "restarted"), Line(t.Going, "racing now", "going", "end", "going") }.OfType<Markup>().ToList();
             // a phone has room for two of them
             if (slim && tally.Count > 2) tally = [.. new[] { t.Done > 0 ? tally[0] : null, Line(t.Early, "ended early", "early", "end", "quit|closed") }.OfType<Markup>()];
-            double words = Math.Max(Math.Max(tally.Count, 1 + (Wide.Of(t.Name, 14, true) > x0 - 70 ? Wide.Fit(t.Name, 2, 14, true) > x0 - 70 ? 3 : 2 : 1)), 2) * 18; y = Math.Ceiling(slim ? low + 16 : Math.Max(low + 12, top + 10 + words + 10));
+            double words = Math.Max(Math.Max(tally.Count, 1 + Wide.Lines(t.Name, x0 - 70, 14, true)), 2) * 18; y = Math.Ceiling(slim ? low + 16 : Math.Max(low + 12, top + 10 + words + 10));
             lines.Add(Markup.Of($"<path class=\"row\" d=\"M0 {N(Road.Crisp(y - 1))}H{width}\"/>")); if (slim) lines.AddRange(Enumerable.Range(0, 4).Select(q => Road.Rule(Math.Min(X(q / 3.0), width - 1), road - 2, low + 5)));
-            var inner = Markup.Of($"{Draw.TrackPicture(here, "rd-pic")}<span><b>{t.Name}</b><i>{Say.Races(t.N)}</i></span>"); var style = Road.At(0, top + 10, slim ? null : x0 - 12);
+            var inner = Markup.Of($"{Draw.TrackPicture(here, "rd-pic")}<span><b>{t.Name}</b><i>{Say.Races(t.N)}</i></span>"); var style = Road.At(0, top + 10, slim ? width - 120 : x0 - 12);
             items.Add(Markup.Of($"<li>{(here == null ? Markup.Of($"<div class=\"rd-t\" style=\"{style}\">{inner}</div>") : Markup.Of($"<a class=\"rd-t\" href=\"{Races(v, ("track", here))}\" data-k=\"rd-{tag}\" data-l=\"{tag}\" style=\"{style}\">{inner}</a>"))}<div class=\"rd-e\" style=\"{(slim ? Markup.Of($"right:0;top:{N(top + 10)}px") : Road.At(xf + 12, top + 10))}\">{tally}</div>{marks}</li>"));
         }
         int height = (int)Math.Ceiling(y);

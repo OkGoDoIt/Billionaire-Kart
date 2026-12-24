@@ -92,15 +92,15 @@ public static class StepsPicture
         {
             if (of != which || chosen != i) return Markup.Empty; var who = all.Where(w => which == 's' ? w.Did.Count == i + 1 : w.Did.Count > i).OrderByDescending(w => w.Did[^1].At).ToList();
             var head = which == 'd' ? $"{Say.People(who.Count)} got here" : $"{Say.People(who.Count)} stopped here"; var last = who.ToDictionary(w => w.P, w => Say.When(w.Did[which == 's' ? w.Did.Count - 1 : i].At));
-            return Markup.Of($"<section class=\"bh st-who\"><header><h2>{head}</h2><a class=\"ib\" href=\"{To(steps)}\" data-stay data-k=\"st-shut\" aria-label=\"Close\">{Draw.Icon("close")}</a></header>{Folk(v, [.. who.Select(w => w.P)], more => To(steps, $"~{which}{i + 1}+{more}"), show, p => last[p])}</section>");
+            return Markup.Of($"<section class=\"bh st-who\"><header><h2>{head}</h2><a class=\"ib\" href=\"{To(steps)}\" data-stay data-close data-k=\"st-shut\" aria-label=\"Close\">{Draw.Icon("close")}</a></header>{Folk(v, [.. who.Select(w => w.P)], more => To(steps, $"~{which}{i + 1}+{more}"), show, p => last[p])}</section>");
         }
         Markup Row(int i)
         {
             var between = i == 0 ? [] : all.Where(w => w.Did.Count > i).Select(w => (w.Did[i].At - w.Did[i - 1].At).TotalMinutes).Order().ToArray(); var usual = between.Length >= 5 ? Gap(between[between.Length / 2]) : null; int stopped = i + 1 < steps.Length ? n[i] - n[i + 1] : 0; bool here = of == 's' && chosen == i, did = of == 'd' && chosen == i;
-            var faces = stopped is > 0 and <= 8 ? Markup.Of($"<span class=\"st-f\">{all.Where(w => w.Did.Count == i + 1).Take(8).Select(w => Draw.Face(w.P, 20, flag: false, dot: false))}</span>") : null; var share = i > 0 ? Share(n[i], n[0]) : "";
+            var faces = stopped is > 0 and <= 8 ? Markup.Of($"<span class=\"st-f\">{all.Where(w => w.Did.Count == i + 1).Take(8).Select(w => Draw.Face(w.P, 20, flag: false, dot: false))}</span>") : null; var share = i > 0 && n[i] > 0 ? Share(n[i], n[0]) : "";
             return Markup.Of($"""
                 <li><div class="st-r">{Pick(i)}{(steps.Length > 2 ? Markup.Of($"<a class=\"ib st-x\" href=\"{To(steps.Where((_, k) => k != i))}\" data-stay data-k=\"st-x{i}\" aria-label=\"Take out “{Name(steps, i)}”\">{Draw.Icon("close")}</a>") : null)}<span class="st-t m s">{(usual != null ? $"usually {usual}" : "")}</span>{(n[i] > 0 ? Markup.Of($"<a class=\"st-n n\" href=\"{(did ? To(steps) : To(steps, $"~d{i + 1}"))}\" data-stay data-k=\"st-d{i}\" aria-expanded=\"{(did ? "true" : "false")}\" aria-label=\"{Name(steps, i)}: {Say.People(n[i])}\">") : Markup.Raw("<span class=\"st-n n\">"))}{(share.Length > 0 ? Markup.Of($"<small>{share}</small>") : null)}<b>{Say.Num(n[i])}</b>{Markup.Raw(n[i] > 0 ? "</a>" : "</span>")}</div>
-                <div class="st-b" aria-hidden="true"><i style="width:{N(n[i] / most * 100)}%"></i></div>{Open('d', i)}
+                <div class="st-b" aria-hidden="true">{(n[i] > 0 ? Markup.Of($"<i style=\"width:{N(n[i] / most * 100)}%\"></i>") : null)}</div>{Open('d', i)}
                 {(i + 1 == steps.Length ? null : stopped > 0 ? Markup.Of($"<a class=\"st-s\" href=\"{(here ? To(steps) : To(steps, $"~s{i + 1}"))}\" data-stay data-k=\"st-s{i}\" aria-expanded=\"{(here ? "true" : "false")}\">{faces}<span><b class=\"n\">{Say.Num(stopped)}</b> stopped here</span></a>") : Markup.Of($"<span class=\"st-s none\">{(n[i] == 0 ? "" : "Nobody stopped here")}</span>"))}{Open('s', i)}</li>
                 """);
         }

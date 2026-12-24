@@ -13,10 +13,21 @@ public static class Wide
         foreach (var r in text.EnumerateRunes()) n += r.Value is >= 32 and < 127 ? table[r.Value - 32] : r.Value is >= 0x1100 and < 0x1200 or >= 0x2E80 and < 0xFE00 and not (>= 0xFB1D and < 0xFE00) or >= 0xFF00 and < 0xFF61 ? 1000 : r.Value > 0x1F000 ? 1300 : r.Value is 0x2019 or 0xB7 ? 300 : 680;
         return (int)Math.Ceiling(n / 1000 * size * 1.015) + 1;
     }
-    /// <summary>The least width that holds a text in one line, or in two.</summary>
+    /// <summary>The least width that holds a text in one line, or in two. A long one without a space is broken in the middle.</summary>
     public static int Fit(string text, int lines, double size, bool bold = false)
     {
-        var words = text.Split(' '); if (lines == 1 || words.Length == 1) return Of(text, size, bold);
-        return Enumerable.Range(1, words.Length - 1).Min(i => Math.Max(Of(string.Join(' ', words[..i]), size, bold), Of(string.Join(' ', words[i..]), size, bold)));
+        int whole = Of(text, size, bold); if (lines == 1) return whole; var words = text.Split(' '); int half = Math.Max((int)(size * 11), whole / 2 + (int)size);
+        return Math.Min(half, words.Length == 1 ? whole : Enumerable.Range(1, words.Length - 1).Min(i => Math.Max(Of(string.Join(' ', words[..i]), size, bold), Of(string.Join(' ', words[i..]), size, bold))));
+    }
+    /// <summary>How many lines a text takes in a width, broken at its spaces, and inside a word only where that is longer than a line.</summary>
+    public static int Lines(string text, double width, double size, bool bold = false)
+    {
+        int lines = 1; double at = 0, space = Of(" ", size, bold) - 1;
+        foreach (var word in text.Split(' '))
+        {
+            double w = Of(word, size, bold); if (at > 0 && at + space + w > width) { lines++; at = 0; } else if (at > 0) at += space;
+            if (w > width) { int more = (int)Math.Ceiling(w / Math.Max(1, width - size)) - 1; lines += more; w -= more * (width - size); } at += w;
+        }
+        return lines;
     }
 }

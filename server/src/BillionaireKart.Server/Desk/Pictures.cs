@@ -52,15 +52,15 @@ public static class Pictures
             return Box(x, 1, step + .4, h - gone, "var(--accent)", r: 0) + (gone > .4 ? Markup.Of($"<path d=\"M{N(x)} {N(1 + h - gone)}h{N(step * .35)}q{N(step * .3)} 0 {N(step * .3)} {N(Math.Min(gone, 9))}V34h{N(-Math.Max(1.5, gone * .5))}V{N(1 + h)}H{N(x)}z\" fill=\"var(--other)\"/>") : Markup.Empty);
         }));
     }
-    /// <summary>A share that is not nothing is never said to be 0%.</summary>
-    public static string Share(int part, int of) => Say.Share(part, of) is var s && s == "0%" && part > 0 ? "under 1%" : s;
+    /// <summary>A share that is not nothing is never said to be 0%, and one that is not all never 100%.</summary>
+    public static string Share(int part, int of) => Say.Share(part, of) is var s && s == "0%" && part > 0 ? "under 1%" : s == "100%" && part < of ? "over 99%" : s;
     public static string N(double x) => Math.Round(x, 2).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Nothing to draw: said plainly, with the way back to where there is something.</summary>
     public static Markup None(View v, string text, string ever)
     {
         bool narrowed = v.F.Count > 0 || !v.Span.IsAll;
-        return Markup.Of($"<div class=\"none-here flush\"><h2>{(narrowed ? text : ever)}</h2>{(narrowed ? Markup.Of($"<p><a class=\"lk\" href=\"{v.Ask with { F = [], In = null, And = null }}\">Show everybody, since the beginning</a></p>") : null)}</div>");
+        return Markup.Of($"<div class=\"none-here flush\"><h2>{(narrowed ? text : ever)}</h2>{(narrowed ? Markup.Of($"<p><a class=\"lk\" href=\"{v.Ask with { F = [], In = null, And = null }}\">Show everything since the beginning</a></p>") : null)}</div>");
     }
     /// <summary>The list of people, narrowed as the picture is and by something more. Null lets go of a filter.</summary>
     public static Ask People(View v, params (string Dim, string? Value)[] more) => To(v, Place.People, more);

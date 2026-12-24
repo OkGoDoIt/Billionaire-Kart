@@ -40,7 +40,7 @@ public static class Road
     {
         var w = Of(v); int width = v.Room.Sheet; if (w.Total == 0) return None(v, "Nobody like that.", "Nobody has found the game yet.");
         var (height, inner) = (w.Total <= MostLines ? Lines(v, w, width) : null) ?? Bands(v, w, width);
-        return Markup.Of($"<div class=\"rd {(width < 600 ? "slim" : "")}\" role=\"group\" aria-label=\"How far everybody got\" style=\"height:{height}px\" data-module=\"/admin/road.js\">{inner}</div>");
+        return Markup.Of($"<div class=\"rd {(width < 600 ? "slim" : "")} {(width < 340 ? "tiny" : "")}\" role=\"group\" aria-label=\"How far everybody got\" style=\"height:{height}px\" data-module=\"/admin/road.js\">{inner}</div>");
     }
 
     // ---- small tools ----
@@ -68,7 +68,7 @@ public static class Road
         return (height, Markup.Of($"<svg width=\"{width}\" height=\"{height}\" aria-hidden=\"true\"><g>{lines}</g>{Up.Select(k => Rule(at[k], y0, height))}</svg>{(x0 > 0 ? Markup.Join(sides) : Markup.Of($"<div class=\"rd-key\">{sides}</div>"))}{heads}{more}"));
     }
     /// <summary>How wide each step must be for its own heading, in one line or in two.</summary>
-    static int[] HeadWide(Way w, int lines, int width) => [.. Up.Select(k => Math.Max(Wide.Fit(Names[k], lines, 14, true), Wide.Of(Say.Num(w.At(k)), width < 600 ? 16 : 20, true)) + (width < 600 ? 13 : 19))];
+    static int[] HeadWide(Way w, int lines, int width) => [.. Up.Select(k => Math.Max(Wide.Fit(Names[k], lines, width < 340 ? 12 : 14, true), Wide.Of(Say.Num(w.At(k)), width < 340 ? 14 : width < 600 ? 16 : 20, true)) + (width < 340 ? 6 : width < 600 ? 13 : 19))];
 
     // ---- one line for each person ----
     sealed record Column(List<Person> Part, int NameWidth, double Width);

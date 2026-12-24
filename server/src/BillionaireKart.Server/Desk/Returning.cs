@@ -59,7 +59,7 @@ public static class Returning
         Markup Draw1(Cell? cell, string tip, string who, Ask? to)
         {
             if (cell is not { Of: > 0 } c) return Markup.Raw("<td><span class=\"yet\"></span></td>"); var said = $"{Say.Num(c.Hit)} of {Say.Num(c.Of)} came back {tip}"; if (c.Hit == 0) return Markup.Of($"<td><span class=\"nil {(c.Over ? "" : "part")}\" {Draw.Tip(who, said)}>0</span></td>");
-            double a = Math.Min(1, (double)c.Hit / c.Of / top); var inner = Shown(c.Hit, c.Of); var attrs = Markup.Of($"style=\"--a:{N(.1 + a * .9)}\" data-deep=\"{(!c.Over || a < .55 ? "false" : a < .77 ? "half" : "true")}\" {Draw.Tip(who, said)}");
+            double a = Math.Min(1, (double)c.Hit / c.Of / top); var inner = Shown(c.Hit, c.Of); var attrs = Markup.Of($"style=\"--a:{N(.1 + a * .9)}\" data-deep=\"{(!c.Over || a < .65 ? "false" : a < .81 ? "half" : "true")}\" {Draw.Tip(who, said)}");
             return to == null ? Markup.Of($"<td><span class=\"rt\" tabindex=\"0\" {attrs}>{inner}</span></td>") : Markup.Of($"<td><a class=\"{(c.Over ? "" : "part")}\" href=\"{to}\" {attrs} aria-label=\"{who}: {said}\">{inner}</a></td>");
         }
         string Head(int x) => weeks ? x == 0 ? "Same week" : $"Week {x}" : x == 1 ? "Next day" : $"Day {x}";

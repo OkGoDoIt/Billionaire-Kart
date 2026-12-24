@@ -69,6 +69,8 @@ public sealed class Visit : Fact
     public string[] Did { get; init; } = [];
     /// <summary>The same with when it was and what it was about, and the moment the game was up.</summary>
     public Deed[] Deeds { get; init; } = [];
+    /// <summary>The same with its time and every time it was done, and a few things that only matter in their order: "play", "menu", "end" (a race's), "cup". <see cref="Deeds"/> reads them.</summary>
+    public (string What, DateTimeOffset At)[] Moments { get; init; } = [];
     public List<RaceRun> Races { get; } = [];
     public List<Report> Reports { get; } = [];
     public List<Stay> Stays { get; } = [];

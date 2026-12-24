@@ -155,7 +155,7 @@ public sealed class DeskBooks(IServiceScopeFactory scopes, Twins twins, IHostApp
                 (SELECT md5(string_agg(id::text, '' ORDER BY id)) FROM analytics_visits WHERE last_seen_at > {going} AND NOT automated),
                 (SELECT max(id) FROM problem_reports), (SELECT max(id) FROM person_links), (SELECT concat(count(*), '-', count(left_at)) FROM room_stays), (SELECT count(*) FROM shares), (SELECT max(id) FROM races),
                 (SELECT max(seen_at) FROM site_releases), (SELECT max(checked_at) FROM testflight_snapshots), (SELECT count(*) FROM posted_links)) AS "Value"
-            """).FirstAsync(ct);
+            """).SingleAsync(ct);
     }
 
     public void Dispose() => _unlooked?.Dispose();

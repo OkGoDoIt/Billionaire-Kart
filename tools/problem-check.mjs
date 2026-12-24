@@ -207,6 +207,7 @@ try {
   await title.close();
   console.log('PASS Capitol Hill title, interrupted recovery, and main menu');
 
+  await context.unrouteAll();   // a press of the admin outlives its page, and a filter on requests never gives it the answer
   const admin = await context.newPage(), errors = [];
   admin.on('pageerror', e => errors.push(e.message));
   admin.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

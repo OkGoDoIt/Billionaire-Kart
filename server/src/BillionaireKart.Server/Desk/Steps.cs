@@ -15,7 +15,7 @@ public static class Steps
 {
     public static async Task<AsSent> LoadAsync(KartDb db, Trouble p, Report? shown)
     {
-        int tests = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM problem_facts f WHERE f.problem_id = {p.Id} AND f.automated""").FirstAsync(); if (shown == null) return new(null, tests);
+        int tests = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM problem_facts f WHERE f.problem_id = {p.Id} AND f.automated""").SingleAsync(); if (shown == null) return new(null, tests);
         return new(await db.Database.SqlQuery<ReportRow>($"""
             SELECT f.build AS "Build", f.app_version AS "AppVersion", f.edition AS "Edition", f.sure AS "Sure", f.online AS "Online", f.message AS "Message", f.stack AS "Stack", f.props::text AS "Props",
                    (SELECT e.name = 'gl_back' FROM analytics_events e WHERE {p.Kind == ProblemKind.Picture} AND e.visit_id = f.visit_id AND e.seq > f.seq AND e.name IN ('gl_back', 'gl_lost') ORDER BY e.seq LIMIT 1) IS TRUE AS "CameBack",

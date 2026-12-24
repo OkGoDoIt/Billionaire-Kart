@@ -90,6 +90,7 @@ public static class Dims
         new("landed", "First page", Knows.Visit, f => (f as Visit)?.Landed) { Group = "Who", Label = (_, v) => Entrance.Name(v), Phrase = (_, v) => $"who began on “{Entrance.Name(v)}”" },
         new("back", "New or came back", Knows.Row, f => f.P == null ? null : f.P.FirstPlayed is { } d && f.Day > d ? "back" : "new") { Short = "New or back", Group = "Who", Order = Fixed("back", "new"), Label = (_, v) => v == "back" ? "Came back" : "New", Phrase = (_, v) => v == "back" ? "who came back" : "who are new" },
         new("far", "How far they got", Knows.Person, f => f.P is { } p ? Steps[Far(p.Visits)] : null) { Short = "Step", Group = "Who", Order = Fixed(Steps), Label = (_, v) => FarWord(v), Phrase = (_, v) => Word(v, (FoundIt, "who only saw the website"), (Opened, "who did not race"), (Started, "who did not finish"), (FinishedOne, "who finished one race and stopped"), (Again, "who raced again")) },
+        new("began", "First day", Knows.Person, f => f.P is { } p ? Day(p.FirstDay) : null) { Group = "Who", Time = true, Label = (_, v) => DayOf(v) is { } d ? Desk.Say.DayName(d) : v, Phrase = (_, v) => "first here " + (DayOf(v) is { } d ? Desk.Say.OnDay(d) : v) },
         new("first", "First week", Knows.Person, f => f.P is { } p ? Day(Monday(p.FirstDay)) : null) { Group = "Who", Time = true, Label = (_, v) => WeekOf(v), Phrase = (_, v) => "first here in the w" + WeekOf(v)[1..] },
         new("days", "Days played", Knows.Person, f => f.P is { Days.Count: > 0 } p ? Among(p.Days.Count, ManyDays) : null) { Group = "Who", Order = Fixed([.. ManyDays.Select(x => x.Item1)]), Label = (_, v) => v == "1" ? "1 day" : Range(v, " days"), Phrase = (_, v) => "who played on " + (v == "1" ? "one day" : Range(v, " days").ToLowerInvariant()) },
         new("many", "Races so far", Knows.Person, f => f.P is { } p ? Among(p.Races.Count, ManyRaces) : null) { Group = "Who", Order = Fixed([.. ManyRaces.Select(x => x.Item1)]), Label = (_, v) => v == "0" ? "None" : Range(v, ""), Phrase = (_, v) => v switch { "0" => "with no races", "1" => "with one race", _ => $"with {Range(v, " races").ToLowerInvariant()}" } },
@@ -166,16 +167,18 @@ public static class Dims
     public static (bool Not, string[] Any) Want(Dim d, string value) => d.Key != "city" ? Want(value) : (value.StartsWith('!'), value.TrimStart('!').Split("||", StringSplitOptions.RemoveEmptyEntries));
     public static string Join(Dim d, IEnumerable<string> any, bool not) => (not ? "!" : "") + string.Join(d.Key == "city" ? "||" : "|", any);
 
-    static readonly Dictionary<string, string> AtLeast = new() { [$"{Started}|{FinishedOne}|{Again}"] = "Raced", [$"{FinishedOne}|{Again}"] = "Finished a race" };
+    /// <summary>More than one day played, until now.</summary>
+    public const string CameBack = "2|3|4-7|8-";
+    static readonly Dictionary<string, string> AtLeast = new() { [$"far:{Started}|{FinishedOne}|{Again}"] = "Raced", [$"far:{FinishedOne}|{Again}"] = "Finished a race", ["days:" + CameBack] = "Came back" };
     /// <summary>What a filter says on its button: "Phones or Tablets", "Not Phones", and "Raced" for everybody who got at least so far.</summary>
     public static string WantWord(DeskBook b, Dim d, string value)
     {
-        if (d.Key == "far" && AtLeast.TryGetValue(value, out var least)) return least; var (not, any) = Want(d, value);
+        if (AtLeast.TryGetValue(d.Key + ":" + value, out var least)) return least; var (not, any) = Want(d, value);
         return (not ? "Not " : "") + Or(any.Select(v => d.Label(b, v)));
     }
     public static string WantPhrase(DeskBook b, Dim d, string value)
     {
-        if (d.Key == "far" && AtLeast.TryGetValue(value, out var least)) return "who " + Desk.Say.Low(least); var (not, any) = Want(d, value);
+        if (AtLeast.TryGetValue(d.Key + ":" + value, out var least)) return "who " + Desk.Say.Low(least); var (not, any) = Want(d, value);
         return (not ? "not " : "") + Or(any.Select(v => d.Say(b, v)));
     }
     static string Or(IEnumerable<string> items) => items.ToList() switch { [] => "", [var a] => a, [var a, var c] => $"{a} or {c}", [.. var most, var last] => $"{string.Join(", ", most)}, or {last}" };

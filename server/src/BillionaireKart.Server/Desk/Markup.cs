@@ -37,6 +37,7 @@ public readonly ref struct MarkupHandler(int literal, int holes)
     public void AppendFormatted(string? text) => _s.Append(Markup.Encode(text));
     public void AppendFormatted(int n) => _s.Append(n);
     public void AppendFormatted(double n) => _s.Append(Math.Round(n, 3).ToString(System.Globalization.CultureInfo.InvariantCulture));
-    public void AppendFormatted<T>(T value) => _s.Append(Markup.Encode(value is IFormattable f ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : value?.ToString()));
+    // a list of markup, whatever kind of list it is, is markup too
+    public void AppendFormatted<T>(T value) { if (value is IEnumerable<Markup> parts) AppendFormatted(parts); else _s.Append(Markup.Encode(value is IFormattable f ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : value?.ToString())); }
     internal string Done() => _s.ToString();
 }

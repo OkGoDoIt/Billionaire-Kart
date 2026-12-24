@@ -20,7 +20,7 @@ public sealed record Twin(Person A, Person B, Likeness Like)
             "Left" => "One l" + r[1..].Replace(" and opened ", ", and the other opened ", StringComparison.Ordinal), "Last" or "Never" => "They were " + char.ToLowerInvariant(r[0]) + r[1..],
             "Both" when r.StartsWith("Both on ", StringComparison.Ordinal) || r.StartsWith("Both in ", StringComparison.Ordinal) => "Both are" + r[4..], _ => r,
         };
-        return string.Join(' ', rest.Select((r, i) => $"{Said(r)}{(i == 0 && both.Count > 0 ? ", with " + Say.List(both) : "")}."));
+        return string.Join(' ', rest.Select((r, i) => (Said(r) + (i == 0 && both.Count > 0 ? ", with " + Say.List(both) : "")).TrimEnd('.') + "."));   // a company's name can end with one
     }
 }
 

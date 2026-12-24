@@ -40,6 +40,8 @@ public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<s
 
     [GeneratedRegex(@"Apple M\d\w*(?: (?:Pro|Max|Ultra))?|GeForce[^,)]*|Radeon[^,)]*|Adreno[^,)]*|Mali[^,)]*|Intel[^,)]*Graphics[^,)]*")]
     private static partial Regex Chip();
+    [GeneratedRegex(@"\s*\((?:TM|R)\)", RegexOptions.IgnoreCase)]
+    private static partial Regex Mark();
     /// <summary>What a Windows browser says after the chip's name: which driver draws, and with which shaders.</summary>
     [GeneratedRegex(@"\s+(?:Direct3D|OpenGL|Vulkan|vs_|ps_|\(0x).*$")]
     private static partial Regex Driver();
@@ -53,7 +55,9 @@ public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<s
     /// <summary>On a phone carrier's network, whose addresses can be placed cities away (a phone in one state can show as a town in the next).</summary>
     static bool Roams(Row r) => r.Connection?.StartsWith("cellular", StringComparison.Ordinal) == true;
     /// <summary>A graphics chip that names itself. "Apple GPU" is every iPhone and Mac in Safari.</summary>
-    static string? Gpu(Row r) => r.Gpu != null && Chip().Match(r.Gpu) is { Success: true } m ? Driver().Replace(m.Value, "") : null;
+    static string? Gpu(Row r) => Gpu(r.Gpu);
+    /// <summary>"Adreno 830" from "ANGLE (Qualcomm, Adreno (TM) 830, OpenGL ES 3.2)".</summary>
+    internal static string? Gpu(string? said) => said != null && Chip().Match(Mark().Replace(said, "")) is { Success: true } m ? Driver().Replace(m.Value, "").Trim() : null;
     static string Family(Row r) => r.System?.Split(' ')[0] switch { "iPadOS" => "iPadOS", "iOS" => "iOS", "macOS" => "macOS", { Length: > 0 } s when char.IsLetter(s[0]) => s, _ => "" };
     /// <summary>An Apple computer's own id ("Mac17,9") means nothing to a reader, and an iPhone that can be one of four is an iPhone.</summary>
     static string Device(Row r) => r.Model!.StartsWith("Apple Mac", StringComparison.Ordinal) ? "Mac" : r.Model.Contains(" or ", StringComparison.Ordinal) ? r.Model.Split(' ')[0] : r.Model;

@@ -187,6 +187,16 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
     }
 
     [Fact]
-    public void Why_two_may_be_one_is_said_in_sentences() => Assert.Equal("Both look like the same iPhone on iOS 27.2, with the same GeForce RTX 4060 chip and the same internet provider in Seattle. Nobody else plays from there. One left the browser, and the other opened the installed game 3 minutes later.",
+    public void Why_two_may_be_one_is_said_in_sentences()
+    {
+        Assert.Equal("Both look like the same iPhone on iOS 27.2, with the same GeForce RTX 4060 chip and the same internet provider in Seattle. Nobody else plays from there. One left the browser, and the other opened the installed game 3 minutes later.",
         Twin.Whole(new(Guid.Empty, Guid.Empty, 9, ["Both look like the same iPhone on iOS 27.2", "The same GeForce RTX 4060 chip", "The same internet provider in Seattle", "Nobody else plays from there", "Left the browser and opened the installed game 3 minutes later"])));
+        // a company's name can end with a period
+        Assert.Equal("Both look like the same Samsung Galaxy S25 on Android 16, with the same Adreno 830 chip. Both are on Bharti Airtel Ltd.", Twin.Whole(new(Guid.Empty, Guid.Empty, 9, ["Both look like the same Samsung Galaxy S25 on Android 16", "The same Adreno 830 chip", "Both on Bharti Airtel Ltd."])));
+    }
+
+    [Theory]
+    [InlineData("Adreno (TM) 830", "Adreno 830"), InlineData("ANGLE (Qualcomm, Adreno (TM) 619, OpenGL ES 3.2)", "Adreno 619"), InlineData("ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)", "GeForce RTX 4060")]
+    [InlineData("ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)", "Intel Iris Xe Graphics"), InlineData("ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)", "Radeon Graphics"), InlineData("ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)", "Apple M1 Pro"), InlineData("Apple GPU", null)]
+    public void A_graphics_chip_is_told_by_its_model(string said, string? chip) => Assert.Equal(chip, BillionaireKart.Server.Analytics.Likeness.Gpu(said));
 }

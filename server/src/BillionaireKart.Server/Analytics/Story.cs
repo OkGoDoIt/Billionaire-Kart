@@ -69,7 +69,7 @@ public static class Story
                 case "press": Add(at, Flag(p, "play") ? "Pressed Play" : $"Pressed a link to {Str(p, "to") ?? "another page"}"); break;
                 case "boot": Add(at, Num(p, "ms") is double ms ? $"The game loaded in {(ms / 1000).ToString("0.0", CultureInfo.InvariantCulture)} seconds" : "The game loaded"); break;
                 case "app_problem" when Str(p, "kind") == "reloaded":
-                    Add(at, "The app reloaded the game", detail: PageAge(p));
+                    Add(at, Reloaded(p), detail: PageAge(p));
                     break;
                 case "screen":
                     if (Str(p, "name") is not { } screen || screen is "results" or "cupResults" or "pause") break;   // a race's own line says these
@@ -149,6 +149,9 @@ public static class Story
         "onlinePause" => "the online pause menu", "onlinePublic" => "the public lobby", "onlineResults" => "the online results", "pause" => "the pause menu",
         "results" => "the results", "cupResults" => "the cup’s results", "tv" => "the Play on TV guide", "together" => "the Play together guide", _ => string.Concat(name.SelectMany((c, i) => char.IsUpper(c) && i > 0 ? new[] { ' ', char.ToLowerInvariant(c) } : [c])),
     };
+
+    /// <summary>An app loaded the game anew. An Android app starts itself again when the picture was lost and stayed away.</summary>
+    internal static string Reloaded(JsonElement p) => Str(p, "reason") == "webgl" ? "The app started again to get its picture back" : "The app reloaded the game";
 
     // The visit summary names this explicitly. A step in the problem trail has the shell's original ms field.
     internal static string? PageAge(JsonElement p)

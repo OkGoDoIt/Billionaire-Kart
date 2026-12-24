@@ -75,7 +75,7 @@ public static class Trail
             "restart" => ("Opened the game after an unexpected stop", null),
             "freeze" => ("Detected a stall", Some(track, T("ms") is { } delay ? $"{delay} ms delay" : null)),
             "boot" => ("The title was up", T("ms") is { } ms ? $"{ms} ms after the page began" : null),
-            "app_problem" when p is { } page && T("kind") == "reloaded" => ("The app reloaded the game", Story.PageAge(page)),
+            "app_problem" when p is { } page && T("kind") == "reloaded" => (Story.Reloaded(page), Story.PageAge(page)),
             "app_problem" when T("kind") is "start_failed" or "stopped" => ("The game did not start", T("ms") is { } elapsed ? $"Startup attempt lasted {elapsed} ms" : null),
             "app_problem" when T("kind") == "app_hang" => ("The app stood still", T("ms") is { } hang ? $"{hang} ms" : null),
             "race" => (B("online") ? "Started loading an online race" : "Started loading a race", Some(track, T("cc") is { } cc ? cc + "cc" : null, T("humans") switch { "1" => "1 person", { } h => h + " people", _ => null })),

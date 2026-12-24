@@ -172,7 +172,9 @@ let reworded = 0;
 for (const { file, why } of draws) if (!why || !/^src\/(models|render|tracks)\//.test(file) || !(isOwn(file) || edition.swaps[file])) bad(RACE, `draws: ${file} must be a file the edition changes under src/models, src/render, or src/tracks, with a reason`);
 for (const [p, h] of Object.entries(list0)) {
   if (!has.has(p)) continue;   // left out on purpose, or reported above
-  if (!text(copy, p).endsWith(`\n;(globalThis.BKR??={})[${JSON.stringify(p)}]="${h}";\n`)) bad(RACE, `${p} does not record the normal copy’s hash`);
+  // (one that no longer decides a race, but is on the list because nothing about racing changed, records nothing in either)
+  const says = `\n;(globalThis.BKR??={})[${JSON.stringify(p)}]="${h}";\n`;
+  if (text(copy, p).endsWith(says) !== text(normal, p).endsWith(says)) bad(RACE, `${p} does not record the normal copy’s hash`);
   const a = body(text(normal, p)), b = body(text(copy, p));
   if (a === b || draws.some(d => d.file === p)) continue;
   reworded++;

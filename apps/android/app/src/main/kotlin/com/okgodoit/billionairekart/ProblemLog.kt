@@ -46,7 +46,7 @@ class ProblemLog(
     private var waiting: (() -> Unit)? = null
     private var sending = false
     @Volatile private var dying = false
-    /** How the run before stood when it was last heard of ("active", "inactive", "background"), and the newest exit it had read. */
+    /** How the run before stood when it was last heard of ("active", "inactive", "background", or [RESTARTING]), and the newest exit it had read. */
     val lastState: String?
     private var exitsSeen: Long
 
@@ -77,12 +77,26 @@ class ProblemLog(
 
     /** Written down at each change: the next launch reads what the last one was. */
     fun state(state: String) {
+        if (leaving) return
         if (sharing) write(run, JSONObject().put("state", state).put("at", now()).put("exits", exitsSeen).toString())
+    }
+
+    private var leaving = false
+
+    /** The app is about to end its own process and start again. Whatever happens on the way out, that end is no crash. */
+    fun restarting() {
+        state(RESTARTING)
+        leaving = true
     }
 
     /** The run before this one: by what Android recorded of it ([exit]; its time must be later than the last one read), or, on
      *  an Android that records nothing, by how it stood when it was last heard of. */
     fun lookBack(exit: Exits.End?, recorded: Boolean): Boolean {
+        if (lastState == RESTARTING) { // no crash, whatever Android calls it, and it may write that down only later
+            exitsSeen = now()
+            note("page_ended", JSONObject().put("by", "app").put("reason", "normal").put("away", true), exitsSeen)
+            return false
+        }
         if (exit != null && exit.at > exitsSeen) {
             exitsSeen = exit.at
             val d = JSONObject().put("by", "app").put("reason", exit.reason).put("away", exit.away)
@@ -260,6 +274,7 @@ class ProblemLog(
         private val SHA = Regex("[a-f0-9]{7,64}")
         private val TRACK = Regex("[a-z][a-z0-9_-]{0,63}")
         private val VERSION = Regex("""\d+(?:\.\d+){1,3}""")
+        private const val RESTARTING = "restarting"
         const val MOST = 20
         const val PATIENCE_MS = 45_000L
         const val TRAIL = 32_768

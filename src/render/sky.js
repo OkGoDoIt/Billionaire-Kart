@@ -57,7 +57,7 @@ const skyFrag = /* glsl */`
   uniform float uTime, uCover, uScale, uStars, uCloudsOn, uGain;
   uniform vec3 uClear;
   uniform sampler2D uPano; uniform float uPanoOn, uPanoTop, uPanoBottom, uPanoRot; uniform vec3 uPanoTint;
-  uniform sampler2D uDomeFrame, uDomePano; uniform float uDomeOn; uniform vec4 uDomeRect; uniform vec2 uDomeEl, uDomeTan;
+  uniform sampler2D uDomeFrame, uDomePano; uniform float uDomeOn, uDomeWhite; uniform vec4 uDomeRect; uniform vec2 uDomeEl, uDomeTan;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -72,7 +72,7 @@ const skyFrag = /* glsl */`
     // gradient: ground haze -> horizon -> zenith
     vec3 col = mix(uHorizon, uZenith, pow(smoothstep(0.0, 1.0, max(h, 0.0)), 0.55));
     col = mix(col, uGround, smoothstep(0.0, 0.25, -h));
-    // a baked sky for the whole dome (see cloudcard.js): a panorama all the way round, and a sharper patch where a reference view looks
+    // a painted sky for the whole dome (see cloudcard.js): a panorama all the way round, and a sharper patch where a reference view looks
     if (uDomeOn > 0.5) {
       float daz = atan(d.z, d.x), del = asin(clamp(h, -1.0, 1.0));
       col = texture2D(uDomePano, vec2(daz / 6.28318530718 + 0.5, clamp((del - uDomeEl.x) / (uDomeEl.y - uDomeEl.x), 0.004, 0.996))).rgb;
@@ -82,6 +82,7 @@ const skyFrag = /* glsl */`
         float w = smoothstep(8.0, 150.0, inside) * smoothstep(0.2, 0.36, d.x);
         if (w > 0.0) col = mix(col, texture2D(uDomeFrame, vec2((dp.x - uDomeRect.x) / (uDomeRect.z - uDomeRect.x), (uDomeRect.w - dp.y) / (uDomeRect.w - uDomeRect.y))).rgb, w);
       }
+      col *= uDomeWhite;
     }
     // sun disc and glow
     float sd = max(dot(d, normalize(uSunDir)), 0.0);
@@ -138,7 +139,7 @@ export class Sky {
       uTime: { value: 0 }, uGain: { value: 1 }, uCover: { value: p.cloudCover }, uScale: { value: p.cloudScale }, uStars: { value: p.stars }, uCloudsOn: { value: 1 },
       // clearSky: [compass bearing of the middle of the wedge (0 = +z, 90 = +x), half-width], in degrees; z = -2 means none
       uClear: { value: p.clearSky ? new THREE.Vector3(Math.sin(p.clearSky[0] * Math.PI / 180), Math.cos(p.clearSky[0] * Math.PI / 180), Math.cos(p.clearSky[1] * Math.PI / 180)) : new THREE.Vector3(1, 0, -2) },
-      uDomeFrame: { value: null }, uDomePano: { value: null }, uDomeOn: { value: 0 }, uDomeRect: { value: new THREE.Vector4() }, uDomeEl: { value: new THREE.Vector2(0, 1) }, uDomeTan: { value: new THREE.Vector2(1, 1) },
+      uDomeFrame: { value: null }, uDomePano: { value: null }, uDomeOn: { value: 0 }, uDomeWhite: { value: 1 }, uDomeRect: { value: new THREE.Vector4() }, uDomeEl: { value: new THREE.Vector2(0, 1) }, uDomeTan: { value: new THREE.Vector2(1, 1) },
       uPano: { value: null }, uPanoTint: { value: new THREE.Vector3(1, 1, 1) }, uPanoOn: { value: 0 }, uPanoTop: { value: 0.6 }, uPanoBottom: { value: -0.12 }, uPanoRot: { value: 0 },
     };
     const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: skyVert, fragmentShader: skyFrag, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: true });
@@ -154,9 +155,9 @@ export class Sky {
     tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
     this.uniforms.uPano.value = tex; this.uniforms.uPanoOn.value = tex.userData.panoramaRepeats || 1; this.uniforms.uPanoTop.value = top * Math.PI / 180; this.uniforms.uPanoBottom.value = bottom * Math.PI / 180; this.uniforms.uPanoRot.value = rot;
   }
-  /** Show a baked sky over the whole dome in place of the gradient and the procedural clouds (see bakeSkyDome in cloudcard.js). */
+  /** Show a painted sky over the whole dome in place of the gradient and the procedural clouds (see showWallpaperSky in cloudcard.js). */
   setDome(dome) {
-    const u = this.uniforms; u.uDomeFrame.value = dome.frame; u.uDomePano.value = dome.pano; u.uDomeRect.value.set(...dome.frameRect); u.uDomeEl.value.set(...dome.el); u.uDomeTan.value.set(...dome.tan); u.uDomeOn.value = 1;
+    const u = this.uniforms; u.uDomeFrame.value = dome.frame; u.uDomePano.value = dome.pano; u.uDomeRect.value.set(...dome.frameRect); u.uDomeEl.value.set(...dome.el); u.uDomeTan.value.set(...dome.tan); u.uDomeWhite.value = dome.white; u.uDomeOn.value = 1;
   }
   update(time) { this.uniforms.uTime.value = time; }
   dispose() {

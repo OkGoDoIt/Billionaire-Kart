@@ -48,7 +48,7 @@ The server keeps sizes, numbers, and known codes only. The name of a TV is never
 
 ## From the apps
 
-When an app reloads the game, the visit marks the reload separately from startup and hangs. On Apple devices, `page_age_ms` measures how long the previous page had been open, including time away. The next boot records the new load time. A reload alone does not count as a problem.
+When an app reloads the game, the visit marks the reload separately from startup and hangs. On Apple devices, `page_age_ms` measures how long the previous page had been open, including time away. The next boot records the new load time. A reload alone does not count as a problem. An Android app also starts itself again when the picture was lost and stayed away for eight seconds, at most once in ten minutes, and the visit says so. The end of the old process is then no crash.
 
 The native shell records unexpected exits, restarts, failed loads, operating system memory and hang signals where available, and a copy of the last trail. Apple diagnostics can arrive later and concern the app process. They cannot identify the cause of every WebKit termination. Android can report historical process exits on systems that provide them. Desktop records renderer and child process failures.
 

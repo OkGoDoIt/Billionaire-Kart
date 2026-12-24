@@ -25,7 +25,14 @@ class ShellTest {
             timers += Triple(t + ms, fn, cancelled)
             return { cancelled[0] = true }
         }
+        /** Every restart of the app: "asked", "by itself", or "refused". */
+        val restarts = mutableListOf<String>()
+        var mayRestart = true
+        override var front = true
+        val problems = mutableListOf<String>()
         override fun stopped(on: Boolean) { stoppedScreen += on }
+        override fun restart(asked: Boolean): Boolean = (asked || mayRestart).also { restarts += if (asked) "asked" else if (it) "by itself" else "refused" }
+        override fun problem(kind: String, message: String, reason: String?) { problems += "$kind $reason" }
         override fun log(message: String) {}
         fun advance(ms: Long) {
             val end = t + ms
@@ -112,6 +119,48 @@ class ShellTest {
         s.onNetwork(false); s.start()
         repeat(3) { s.onRendererGone(crashed = false); assertEquals('2', v.now) }
         s.onRendererGone(crashed = false); assertEquals('1', v.now)
+    }
+
+    @Test fun aStartWithoutAPictureIsNotHeldAgainstTheVersion() {
+        val f = Fake(); val v = versions(); val s = Shell(v, "", f)
+        s.onNetwork(false); s.start(); s.onMessage("app.boot"); assertEquals(1, tries())
+        s.onMessage("app.bootFailed", "webgl "); assertEquals(listOf("by itself"), f.restarts); assertEquals(0, tries())
+        f.advance(3_600_000); s.onMessage("app.bootFailed", "webgl "); s.onMessage("app.graphicsLost") // nothing more from this page counts
+        assertEquals(1, f.loads.size); assertEquals(1, f.restarts.size); assertEquals(emptyList<String>(), f.problems)
+        // the new process picks the same version, has no picture either, and asks
+        val g = Fake().apply { mayRestart = false }; val w = GameVersions(bundle('1', 100), dir, "https://site", true, { it() }, {}); val t = Shell(w, "", g)
+        t.start(); assertEquals('3', w.now); t.onMessage("app.boot"); t.onMessage("app.bootFailed", "webgl ")
+        assertEquals(listOf(true), g.stoppedScreen); assertEquals(listOf("stopped webgl"), g.problems); assertEquals('3', w.now); assertEquals(0, tries())
+    }
+
+    @Test fun aLostPictureStartsTheAppAgainOrAsks() {
+        val f = Fake().apply { mayRestart = false }; val v = versions(fresh = false); val s = Shell(v, "", f)
+        s.onNetwork(false); s.start(); s.onMessage("app.boot"); s.onMessage("app.ready")
+        s.onMessage("app.graphicsLost"); assertEquals(listOf("refused"), f.restarts); assertEquals(listOf(true), f.stoppedScreen)
+        assertFalse(s.onRendererGone()); assertEquals(listOf(true, true), f.stoppedScreen) // still said, over the fresh WebView
+        assertTrue(s.restartAfterStop("Reload")); assertEquals("asked", f.restarts.last()) // no page of this process would do
+        s.onBackground(); s.onForeground(1000); s.onFront(); assertEquals("refused", f.restarts.last())
+        f.mayRestart = true; s.onBackground(); s.onForeground(1_000_000); s.onFront(); assertEquals("by itself", f.restarts.last())
+        assertEquals(1, f.loads.size); assertEquals(listOf("stopped webgl"), f.problems); assertEquals('2', v.now)
+    }
+
+    @Test fun aPictureLostOffTheScreenWaitsForThePlayer() {
+        val f = Fake(); val s = Shell(versions(), "", f)
+        s.onNetwork(false); s.start(); s.onMessage("app.boot"); f.front = false; s.onBackground(); assertEquals(0, tries())
+        s.onMessage("app.bootFailed", "webgl "); f.advance(3_600_000); assertEquals(emptyList<String>(), f.restarts); assertEquals(0, tries())
+        s.onForeground(1000); f.front = true; s.onFront(); assertEquals(listOf("by itself"), f.restarts); assertEquals(1, f.loads.size)
+        // just left, and Android has not said so yet
+        val g = Fake(); val t = Shell(versions(), "", g); t.start(); t.onMessage("app.ready"); g.front = false
+        t.onMessage("app.graphicsLost"); t.onBackground(); assertEquals(emptyList<String>(), g.restarts)
+    }
+
+    @Test fun theAppStartsItselfAgainAtMostOnceInTenMinutes() {
+        var t = 1_000_000_000L
+        fun may(at: File = dir) = Restarts(at) { t }.may() // every start of the app reads it anew
+        assertTrue(may()); assertFalse(may())
+        t += Restarts.GAP_MS - 1; assertFalse(may()); t += 1; assertTrue(may()); assertFalse(may())
+        t -= 3_600_000; assertTrue("a clock that was set back", may()); assertFalse(may())
+        assertFalse("what cannot be written down is not done", may(File(dir, "a file").apply { writeText("") }))
     }
 
     @Test fun crashesHaveAnEnd() {

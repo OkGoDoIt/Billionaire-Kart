@@ -300,7 +300,7 @@ public sealed class ProblemTests(TestApp app)
                 new { s = 3, n = "app_problem", p = new { kind = "start_failed", ms = 30000 } },
                 new { s = 4, n = "app_problem", p = new { kind = "app_hang", ms = 1018 } },
                 new { s = 5, n = "freeze", p = new { ms = 12000, steps = new object[] { new object[] { -1, "app_problem", reload } } } },
-                new { s = 6, n = "app_problem", p = new { kind = "reloaded" } },
+                new { s = 6, n = "app_problem", p = new { kind = "reloaded", reason = "webgl" } },
             }
         };
         Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
@@ -311,6 +311,7 @@ public sealed class ProblemTests(TestApp app)
         Assert.Contains("13 min", story[0].Detail);
         Assert.Contains("1.6 seconds", story[1].Text);
         Assert.Null(story[2].Detail);
+        Assert.Equal(("The app reloaded the game", "The app started again to get its picture back"), (story[0].Text, story[2].Text));
         var reports = await db.ProblemReports.Where(x => x.VisitId == visit).OrderBy(x => x.Seq).ToListAsync();
         Assert.Equal(3, reports.Count);
         Assert.Contains(("Startup attempt lasted", "30000 ms"), Trail.Facts(new ReportRow { Props = reports[0].Props }));

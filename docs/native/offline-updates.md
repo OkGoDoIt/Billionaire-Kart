@@ -148,6 +148,8 @@ clock: nothing is left to fall back to. The one exception is a kept version that
 
 - *Its code failed* (`app.bootFailed` with reason `module`), it has never booted here, and its files are intact: `bad`.
   That commit is never taken again.
+- *There is no WebGL* (`app.bootFailed` with reason `webgl`), on Android and the desktop: nothing is held against the version, and no other one
+  loads. The app starts itself again instead ([amendments-android.md](amendments-android.md), "A lost picture").
 - *A downloaded file is damaged.* The app hashes the version's downloaded files whenever one does not boot, and removes
   those that do not match. The next check fetches them, and nothing is held against the version. A damaged picture or
   sound in a version that boots is not noticed.

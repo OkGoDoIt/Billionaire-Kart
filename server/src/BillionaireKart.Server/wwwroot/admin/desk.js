@@ -18,7 +18,7 @@ let count = history.state?.key ?? 0; const next = () => ({ key: ++count, in: tru
 if (!history.state) history.replaceState({ key: count }, '');
 
 /* opt: as 'push', 'replace', or null while the address stays; back: where it was scrolled to; quiet: nothing was pressed */
-async function go(url, { as = 'push', back = null, quiet = false, body = null, rows = 0, pop: held = null } = {}) {
+async function go(url, { as = 'push', back = null, quiet = false, body = null, rows = 0, pop: held = null, see = null } = {}) {
   asked?.abort(); const mine = asked = new AbortController(); tell(); if (as === 'push') keep();
   const late = quiet ? 0 : setTimeout(() => { desk.dataset.busy = ''; }, 250), to = new URL(url, location.href); if (rows > 60) to.searchParams.set('rows', rows);
   let page, end = to;
@@ -30,18 +30,20 @@ async function go(url, { as = 'push', back = null, quiet = false, body = null, r
   if (asked) return; if (quiet && busy()) { due = true; return; }   // something was opened or typed meanwhile, and is not taken away
   end.searchParams.delete('rows'); const address = end.pathname + end.search;
   if (as === 'push' && address !== here()) history.pushState(next(), '', address); else if (as) history.replaceState(history.state ?? next(), '', address);
-  put(page, { back, held, quiet });
+  put(page, { back, held, quiet }); if (see) $(see)?.scrollIntoView({ block: 'start' });
 }
+/* As the server drew it, whatever was unfolded here since. */
+const plainly = el => el.innerHTML.replaceAll(' open=""', '');
 function put(page, { back, held, quiet }) {
   const active = document.activeElement, focus = active?.dataset?.k, caret = active?.selectionStart, from = page.getElementById('desk'), part = desk.dataset.part, midWas = mid.dataset.key, sheetWas = sheet.dataset.key;
   document.title = page.title; desk.className = from.className; for (const k of ['part', 'place', 'list', 'revision', 'room']) desk.dataset[k] = from.dataset[k];
   for (const el of PARTS) {
-    const now = page.getElementById(el.id), top = el.scrollTop; if (el.innerHTML !== now.innerHTML) {
+    const now = page.getElementById(el.id), top = el.scrollTop; if (plainly(el) !== plainly(now)) {
       if (el === mid && document.activeElement?.id === 'q') { const q = now.querySelector('#q'); if (q) q.value = document.activeElement.value; }
-      const same = now.dataset.key != null && el.dataset.key === now.dataset.key, folds = same ? [...el.querySelectorAll('details[data-k]')] : [], held = same ? [...el.querySelectorAll('[data-hold]')] : [];
+      const same = now.dataset.key != null && el.dataset.key === now.dataset.key, folds = same ? [...el.querySelectorAll('details:is([data-k], [id])')] : [], held = same ? [...el.querySelectorAll('[data-hold]')] : [];
       el.replaceChildren(...now.childNodes);
       // the same page again: what was unfolded stays so, and what was loaded for it since
-      if (same) { const twin = (k, v) => el.querySelector(`[${k}="${CSS.escape(v)}"]`); for (const f of folds) { const t = twin('data-k', f.dataset.k); if (t) t.open = f.open; } for (const h of held) twin('data-hold', h.dataset.hold)?.replaceWith(h); el.scrollTop = top; }
+      if (same) { const twin = (k, v) => el.querySelector(`[${k}="${CSS.escape(v)}"]`); for (const f of folds) { const t = f.dataset.k ? twin('data-k', f.dataset.k) : twin('id', f.id); if (t) t.open = f.open; } for (const h of held) twin('data-hold', h.dataset.hold)?.replaceWith(h); el.scrollTop = top; }
     }
     if (now.dataset.key != null) el.dataset.key = now.dataset.key;
   }
@@ -116,7 +118,7 @@ document.addEventListener('click', e => {
   e.preventDefault(); if (find.open) find.close();
   if (b.dataset.back != null && history.state?.in) return history.back();
   // going through a list, or changing how a picture is drawn, is one step back and not twenty
-  const through = !phone.matches && b.matches('.row') && row() && location.pathname.split('/')[4]; go(b.href, { as: through || b.dataset.stay != null ? 'replace' : 'push', pop: b.dataset.keep ?? null, rows: listOf(b) === listOf(location) || b.dataset.stay != null && mid.contains(b) ? had() : 0 });
+  const through = !phone.matches && b.matches('.row') && row() && location.pathname.split('/')[4]; go(b.href, { as: through || b.dataset.stay != null ? 'replace' : 'push', pop: b.dataset.keep ?? null, rows: listOf(b) === listOf(location) || b.dataset.stay != null && mid.contains(b) ? had() : 0, see: b.dataset.see ?? null });
 });
 document.addEventListener('submit', e => {
   const f = e.target; if (f.method === 'dialog') return; e.preventDefault(); if (f.matches('.narrow')) return narrow(true); if (f.dataset.days) { const a = f.elements.from.value, b = f.elements.to.value; if (a && b) go(f.dataset.days + (f.dataset.days.includes('?') ? '&' : '?') + 'in=' + (a === b ? a : [a, b].sort().join('..'))); return; }
@@ -142,7 +144,7 @@ addEventListener('keydown', e => {
   if (pop.matches(':popover-open') && /^Arrow(Up|Down)$/.test(k)) { e.preventDefault(); const all = [...pop.querySelectorAll('a, button, input')].filter(x => x.offsetParent), i = all.indexOf(document.activeElement); return all[(i + (k === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus(); }
   if (at.id === 'q' && /^Arrow(Up|Down)$/.test(k)) { e.preventDefault(); return step(k === 'ArrowDown' ? 1 : -1); } if (at.id === 'q' && k === 'Backspace' && !at.value) return [...mid.querySelectorAll('.tok > a')].at(-1)?.click();
   if (types || e.metaKey || e.ctrlKey || e.altKey) return; const press = s => { const b = document.querySelector(s); if (b) { e.preventDefault(); b.click(); } };
-  if (k === '/') { e.preventDefault(); open(); } else if (k === 'j' || k === 'ArrowDown') { e.preventDefault(); step(1); } else if (k === 'k' || k === 'ArrowUp') { e.preventDefault(); step(-1); } else if (k === 'n') press('#sheet [data-name]'); else if (k === 'e') press('#sheet [data-act=fixed]'); else if (k === 'z') press('#undo [data-undo]'); else if (k === 'f') { e.preventDefault(); $('q')?.focus(); } else if (k >= '1' && k <= '6') press(`#side .place:nth-of-type(${k})`);
+  if (k === '/') { e.preventDefault(); open(); } else if (k === 'j' || k === 'ArrowDown') { e.preventDefault(); step(1); } else if (k === 'k' || k === 'ArrowUp') { e.preventDefault(); step(-1); } else if (k === 'ArrowLeft') press('#sheet [data-prev]'); else if (k === 'ArrowRight') press('#sheet [data-next]'); else if (k === 'n') press('#sheet [data-name]'); else if (k === 'e') press('#sheet [data-act=fixed]'); else if (k === 'z') press('#undo [data-undo]'); else if (k === 'f') { e.preventDefault(); $('q')?.focus(); } else if (k >= '1' && k <= '6') press(`#side .place:nth-of-type(${k})`);
 });
 
 /* ---- the small note beside the pointer ---- */

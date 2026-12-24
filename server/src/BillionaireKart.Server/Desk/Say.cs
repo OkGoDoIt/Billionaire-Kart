@@ -40,7 +40,7 @@ public static class Say
 
     /// <summary>A share is said only of twenty things and up; under that it is empty, and the counts speak.</summary>
     public const int EnoughForShare = 20;
-    public static string Share(int part, int of) => of >= EnoughForShare ? Math.Round(100.0 * part / of, MidpointRounding.AwayFromZero).ToString("0", Us) + "%" : "";
+    public static string Share(int part, int of) => of < EnoughForShare ? "" : Math.Round(100.0 * part / of, MidpointRounding.AwayFromZero) is 0 && part > 0 ? "<1%" : Math.Round(100.0 * part / of, MidpointRounding.AwayFromZero).ToString("0", Us) + "%";
 
     // ---- time ----
     public static string Time(DateTimeOffset t) => OwnerTime.Of(t).ToString("h:mm tt", Us);

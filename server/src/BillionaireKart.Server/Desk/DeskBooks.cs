@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using Microsoft.EntityFrameworkCore;
@@ -52,10 +53,18 @@ public sealed class DeskBooks(IServiceScopeFactory scopes, Twins twins, IHostApp
     void Looked() => (_unlooked ??= new(_ => Drop())).Change(Unlooked, Timeout.InfiniteTimeSpan);
 
     /// <summary>Nobody looks any more, so the memory goes back. What is left is little, and so is the pause for it.</summary>
-    internal void Drop()
+    internal void Drop() { if (LetGo()) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true); }
+
+    /// <summary>Apart from <see cref="Drop"/>, whose frame would hold on to the book while the memory is collected.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool LetGo()
     {
-        lock (_gate) { if (_making is { IsCompleted: false }) { Looked(); return; } _book = null; _making = null; _seen = ""; }
-        twins.Drop(); GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        lock (_gate)
+        {
+            if (_making is { IsCompleted: false }) { Looked(); return false; }
+            (_book, _making, _seen) = (null, null, "");
+        }
+        twins.Drop(); return true;
     }
 
     Task<DeskBook> Make() => _making is { IsCompleted: false } making ? making : _making = Task.Run(() => MakeAsync(host.ApplicationStopping));

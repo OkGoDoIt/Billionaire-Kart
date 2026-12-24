@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Desk;
@@ -75,11 +76,14 @@ public sealed class DeskBooksTests(TestApp app)
         using var books = Books();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => books.GetAsync(gone.Token));
         var all = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => books.GetAsync()))); Assert.Single(all.Distinct());
-        books.Drop(); Assert.NotSame(all[0], await books.GetAsync());
+        var dropped = await Weak(books); all = []; await Task.Delay(100); books.Drop(); Assert.False(dropped.IsAlive, "The memory did not go back.");
 
         using var stopping = Books(host: new Stopping(gone.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopping.GetAsync());
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static async Task<WeakReference> Weak(DeskBooks books) { books.Forget(); return new(await books.GetAsync()); }
 
     sealed class Stopping(CancellationToken now) : IHostApplicationLifetime
     {

@@ -32,11 +32,15 @@ public sealed class DeskModel(DeskBooks books, You you, SettingsService settings
         var token = guard.GetAndStoreTokens(HttpContext);
         var tabs = (Request.Cookies["bk_tabs"] ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split(':')).Where(t => t.Length == 2).GroupBy(t => t[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
         var desk = new Screen(book, Ask, Room, settings.Current, HttpContext.RequestServices) { Token = (token.FormFieldName, token.RequestToken ?? ""), Tabs = tabs };
+        if (part == "csv") return ExploreTable.File(desk) is { } file ? File(file.Bytes, "text/csv; charset=utf-8", file.Name) : NotFound();
         if (part != null) return Content((part switch { "values" => Shell.Values(desk, dim ?? ""), "rows" => Shell.Rows(desk, Math.Max(0, rows)), "find" => Finder.Of(desk, find ?? "", dim), _ => Markup.Empty }).ToString(), "text/html", Encoding.UTF8);
 
         await Preparations.RunAsync(desk);
         ListKey = desk.List.Key; Revision = book.Revision; Part = Shell.Part(desk); Side = Shell.Side(desk); Mid = Shell.Mid(desk, rows is > 0 and < 5000 ? rows : 0); (Heading, Sheet) = Shell.Sheet(desk);
-        MidKey = (Ask with { Id = null, M = Ask.Place == Place.Explore ? Ask.M : null }).ToString(); SheetKey = $"{Ask.Place}/{ListKey}/{Shell.Picked(desk)}"; Bar = Acts.Bar(desk, Acts.Read(HttpContext));
+        MidKey = (Ask with { Id = null, M = null }).ToString(); SheetKey = $"{Ask.Place}/{ListKey}/{Shell.Picked(desk)}";
+        // the library stays where it is while its pictures are opened, and a picture while something in it is pressed
+        if (Ask.Place == Place.Explore) (MidKey, SheetKey) = ("explore", $"explore/{ListKey}/{Ask.M}/{Ask.By}/{Ask.And}");
+        Bar = Acts.Bar(desk, Acts.Read(HttpContext));
         return Page();
     }
 }

@@ -30,7 +30,7 @@ async function go(url, { as = 'push', back = null, quiet = false, body = null, r
   put(page, { back, held, quiet });
 }
 function put(page, { back, held, quiet }) {
-  const active = document.activeElement, focus = active?.dataset?.k, caret = active?.selectionStart, from = page.getElementById('desk'), part = desk.dataset.part, midWas = mid.dataset.key, sheetWas = sheet.dataset.key;
+  const active = document.activeElement, focus = active?.dataset?.k, caret = active?.selectionStart, from = page.getElementById('desk'), part = desk.dataset.part, midWas = mid.dataset.key, sheetWas = sheet.dataset.key, viewWas = sheet.querySelector('[data-view]')?.textContent;
   document.title = page.title; desk.className = from.className; for (const k of ['part', 'place', 'list', 'revision', 'room']) desk.dataset[k] = from.dataset[k];
   for (const el of PARTS) {
     const now = page.getElementById(el.id), top = el.scrollTop; if (el.innerHTML !== now.innerHTML) {
@@ -40,7 +40,10 @@ function put(page, { back, held, quiet }) {
     if (now.dataset.key != null) el.dataset.key = now.dataset.key;
   }
   undo.replaceChildren(...page.getElementById('undo').childNodes); if (undo.firstChild) { clearTimeout(undo.timer); undo.timer = setTimeout(() => undo.replaceChildren(), 12000); }
-  if (phone.matches) { if (!quiet) scrollTo(0, back?.page ?? 0); } else { if (mid.dataset.key !== midWas) mid.scrollTop = back?.mid ?? 0; if (sheet.dataset.key !== sheetWas) sheet.scrollTop = back?.sheet ?? 0; }
+  const same = part === desk.dataset.part && (part === 'sheet' ? sheet.dataset.key === sheetWas : mid.dataset.key === midWas);
+  if (phone.matches) { if (!quiet && (back || !same)) scrollTo(0, back?.page ?? 0); } else { if (mid.dataset.key !== midWas) mid.scrollTop = back?.mid ?? 0; if (sheet.dataset.key !== sheetWas) sheet.scrollTop = back?.sheet ?? 0; }
+  // what a press opened inside a page comes into view
+  if (!quiet && !back) { const v = sheet.querySelector('[data-view]'); if (v && v.textContent !== viewWas) v.scrollIntoView({ block: 'nearest' }); }
   if (focus && !document.activeElement?.dataset?.k) { const el = document.querySelector(`[data-k="${CSS.escape(focus)}"]`); if (el?.offsetParent) { el.focus({ preventScroll: true }); if (el.id === 'q' && caret != null) el.setSelectionRange(caret, caret); } }
   if (!quiet) { hush(); if (held) menu(held); else shut(); if (part !== desk.dataset.part) sheet.focus?.({ preventScroll: true }); current(back == null); recall(); }
   dress();
@@ -125,7 +128,7 @@ mid.addEventListener('scroll', () => mid.querySelector('.mid-top')?.classList.to
 
 /* The one above or below in the list. Quick steps wait for the last one. */
 let stepping = 0;
-function step(n) { const all = [...mid.querySelectorAll('.row[data-id], .need[data-id]')]; if (!all.length) return; const was = row(), i = all.indexOf(was), el = all[Math.max(0, Math.min(all.length - 1, i + n))]; if (!el || el === was) return; const link = el.matches('a') ? el : el.querySelector('a.nm'); was?.removeAttribute('aria-current'); if (was?.dataset.cur) was.dataset.cur = 'false'; if (el.matches('.need')) el.dataset.cur = 'true'; else el.setAttribute('aria-current', 'true'); current(); if (i + n <= 0) mid.scrollTop = 0; clearTimeout(stepping); stepping = setTimeout(() => go(link.href, { as: location.pathname.split('/')[4] ? 'replace' : 'push' }), 60); }
+function step(n) { const all = [...mid.querySelectorAll('.row[data-id], .need[data-id]')]; if (!all.length) return; const was = row(), i = all.indexOf(was), el = all[Math.max(0, Math.min(all.length - 1, i + n))]; if (!el || el === was) return; const link = el.matches('a') ? el : el.querySelector('a.nm'); was?.removeAttribute('aria-current'); if (was?.dataset.cur) was.dataset.cur = 'false'; if (el.matches('.need')) el.dataset.cur = 'true'; else el.setAttribute('aria-current', 'true'); current(); if (i + n <= 0) mid.scrollTop = 0; clearTimeout(stepping); stepping = setTimeout(() => go(link.href, { as: location.pathname.split('/')[desk.dataset.place === 'explore' ? 3 : 4] ? 'replace' : 'push' }), 60); }
 addEventListener('keydown', e => {
   const at = e.target, types = at.matches?.('input, textarea, select'), k = e.key; if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); return open(); } if (find.open || ask.open) return;
   if (k === 'Escape') { if (pop.matches(':popover-open')) { const b = from; shut(); return b?.focus(); } if (types) { const h = at.closest('[id]:not(input)')?.querySelector('[data-hide]'); if (h) return h.click(); return at.blur(); } const x = document.querySelector('[data-close]'); return x?.click(); }

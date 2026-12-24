@@ -21,7 +21,7 @@ public static class Shell
     {
         var ask = d.Ask; var here = d.Book.People.Where(p => p.Here && (ask.You || !p.You)).OrderByDescending(p => p.Last).ToList(); int todo = d.CountOf(Lists.In(Place.Todo)[0]);
         Markup Item(Place p, string cls = "") => Markup.Of($"<a class=\"place {cls}\" href=\"{Along(d, p)}\" data-k=\"pl-{p}\"{(ask.Place == p ? Markup.Raw(" aria-current=\"page\"") : null)}>{Draw.Icon(Draw.IconOf(p))}<span>{NameOf(p)}</span>{(p == Place.Todo && todo > 0 ? Markup.Of($"<span class=\"soft n\">{Say.Num(todo)}</span>") : null)}</a>");
-        Markup Ready(Place p) => ask.Place != p || Lists.In(p).Count < 2 ? Markup.Empty : Markup.Of($"<div class=\"readies\">{Lists.In(p).Where(l => l.Middle == null).Select(l => Markup.Of($"<a class=\"ready\" href=\"{Along(d, p, l.Key)}\" data-k=\"li-{l.Key}\"{(d.List == l && ask.Beside == null ? Markup.Raw(" aria-current=\"true\"") : null)}>{TitleOf(l, d)}<span class=\"n\">{Say.Num(d.CountOf(l))}</span></a>"))}</div>");
+        Markup Ready(Place p) => ask.Place != p || Lists.In(p).Count < 2 || Lists.In(p).All(l => l.Middle != null) ? Markup.Empty : Markup.Of($"<div class=\"readies\">{Lists.In(p).Where(l => l.Middle == null).Select(l => Markup.Of($"<a class=\"ready\" href=\"{Along(d, p, l.Key)}\" data-k=\"li-{l.Key}\"{(d.List == l && ask.Beside == null ? Markup.Raw(" aria-current=\"true\"") : null)}>{TitleOf(l, d)}<span class=\"n\">{Say.Num(d.CountOf(l))}</span></a>"))}</div>");
         return Markup.Of($"""
             <button type="button" class="find-btn" data-find data-k="find">{Draw.Icon("search")}<span>Search</span><kbd></kbd></button>
             <div class="places">{Main.Select(p => Item(p) + Ready(p))}</div>
@@ -62,7 +62,7 @@ public static class Shell
     public static Markup Values(Screen d, string key)
     {
         if (!Dims.All.TryGetValue(key, out var dim)) return Markup.Empty;
-        var v = d.View; var measure = d.List.Figures?.Figures[0] ?? (d.Ask.M is { } own && Measures.All.ContainsKey(own) ? own : "people"); var c = v.Scope.Count(measure, key, alone: true);
+        var v = d.View; var measure = d.List.Figures?.Figures[0] ?? (d.Ask.M is { } own && Measures.All.ContainsKey(own) ? own : d.List.Measure ?? "people"); var c = v.Scope.Count(measure, key, alone: true);
         var (not, any) = Dims.Want(dim, d.Ask[key] ?? ""); var items = c.Items.Where(i => i.F.N > 0 || any.Contains(i.Key)).ToList(); foreach (var gone in any.Where(a => items.All(i => i.Key != a))) items.Insert(0, new(gone, dim.Label(d.Book, gone), new(0, 0), []));
         Ask Toggle(string x) => d.Ask.With(key, any.Contains(x) ? any.Length == 1 ? null : Dims.Join(dim, any.Where(a => a != x), not) : Dims.Join(dim, [.. any, x], not));
         return Markup.Of($"""
@@ -135,8 +135,9 @@ public static class Shell
     {
         var l = d.List; var v = d.View; var place = NameOf(d.Ask.Place); var name = TitleOf(l, d); var here = name == place ? place : $"{name}, {place}";
         if (d.Ask.Beside != null) return ("Side by side", Markup.Empty);
-        var id = Picked(d); var home = d.Ask with { Id = null }; var back = home with { ListKey = d.Ask.Place == Place.Today ? null : home.ListKey };
-        if (id == null)
+        var id = Picked(d); var home = d.Ask with { Id = null }; var back = home with { ListKey = d.Ask.Place is Place.Today or Place.Explore ? null : home.ListKey };
+        // where the middle is no list, what is picked stands inside the board
+        if (id == null || l is { Middle: not null, Board: not null })
         {
             var board = l.Board != null ? l.Board(v) : l.Figures is { } kind ? Board.Of(v, kind) : Markup.Empty;
             return (here, board.IsEmpty ? board : Markup.Of($"<div class=\"sheet-top\"><a class=\"bk\" href=\"{back}\" data-back>{Draw.Icon("back")}Back</a></div>{board}"));

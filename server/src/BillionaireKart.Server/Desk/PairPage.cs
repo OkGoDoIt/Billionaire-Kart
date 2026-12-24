@@ -51,7 +51,7 @@ public static class PairPage
         var there = b.Visits.SelectMany(v => v.Stays).ToLookup(s => s.Code); var all = new List<Time>();
         foreach (var s in a.Visits.SelectMany(v => v.Stays)) foreach (var o in there[s.Code])
         {
-            var from = s.From > o.From ? s.From : o.From; DateTimeOffset e1 = s.To ?? DeskClock.Now, e2 = o.To ?? DeskClock.Now, to = e1 < e2 ? e1 : e2;
+            var from = s.From > o.From ? s.From : o.From; DateTimeOffset to = new[] { s.To ?? DeskClock.Now, o.To ?? DeskClock.Now, DeskClock.Now }.Min();
             if (to > from) all.Add(new(from, to, s.Public, s.With.Count(p => p != b)));
         }
         return [.. all.DistinctBy(t => t.From).OrderByDescending(t => t.From)];
@@ -62,7 +62,7 @@ public static class PairPage
     {
         var both = meets.Select(m => Runs(m, a, b)).Where(r => r is { A.Place: not null, B.Place: not null }).Select(r => r!.Value.A.Place < r.Value.B.Place).ToList(); if (both.Count < 2) return Markup.Empty; int n = both.Count(x => x), o = both.Count - n;
         string Width(int part) => (100.0 * part / both.Count).ToString("0.#", CultureInfo.InvariantCulture);
-        return Markup.Of($"<p class=\"big\"><b>{(n == o ? $"Each {Say.Times(n)}" : $"{Draw.Name(n > o ? a : b)}, {(Math.Max(n, o) == both.Count ? both.Count == 2 ? "both times" : $"all {Say.Num(both.Count)} times" : Say.Times(Math.Max(n, o)))}")}</b>{(Math.Max(n, o) == both.Count ? " that both finished" : $" of the {Say.Num(both.Count)} races that both finished")}.</p><div class=\"vsb\" role=\"img\" aria-label=\"{Draw.Name(a)} {n}, {Draw.Name(b, false)} {o}\">{(n > 0 ? Markup.Of($"<i style=\"width:{Width(n)}%\"></i>") : null)}{(o > 0 ? Markup.Of($"<i class=\"o\" style=\"width:{Width(o)}%\"></i>") : null)}</div><div class=\"vsl\"><span>{Draw.Name(a)} <b class=\"n\">{n}</b></span><span>{Draw.Name(b)} <b class=\"n\">{o}</b></span></div>");
+        return Markup.Of($"<p class=\"big\"><b>{(n == o ? $"Each in {Say.Num(n)}" : $"{Draw.Name(n > o ? a : b)}, in {(Math.Max(n, o) == both.Count ? both.Count == 2 ? "both" : "all" : Say.Num(Math.Max(n, o)))}")}</b>{(Math.Max(n, o) == both.Count && both.Count == 2 ? " races" : $"{(Math.Max(n, o) == both.Count ? "" : " of the")} {Say.Num(both.Count)} races")} that both finished.</p><div class=\"vsb\" role=\"img\" aria-label=\"{Draw.Name(a)} {n}, {Draw.Name(b, false)} {o}\">{(n > 0 ? Markup.Of($"<i class=\"{(n >= o ? "" : "o")}\" style=\"width:{Width(n)}%\"></i>") : null)}{(o > 0 ? Markup.Of($"<i class=\"{(o > n ? "" : "o")}\" style=\"width:{Width(o)}%\"></i>") : null)}</div><div class=\"vsl\"><span>{Draw.Name(a)} <b class=\"n\">{n}</b></span><span>{Draw.Name(b)} <b class=\"n\">{o}</b></span></div>");
     }
     static Markup Races(Screen d, Person a, Person b, List<Meet> meets)
     {

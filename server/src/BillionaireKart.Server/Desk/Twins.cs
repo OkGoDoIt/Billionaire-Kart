@@ -9,9 +9,19 @@ namespace BillionaireKart.Server.Desk;
 public sealed record Twin(Person A, Person B, Likeness Like)
 {
     public Person Other(Person p) => p == A ? B : A;
-    static readonly string[] Begins = ["The ", "Both ", "Nobody ", "Only ", "Left ", "Never ", "Last "];
-    /// <summary>"Both look like the same iPhone, on iOS 26.2, and the same internet provider in Seattle".</summary>
-    public string Why => Say.List(Like.Reasons.Select((r, i) => i > 0 && Begins.Any(b => r.StartsWith(b, StringComparison.Ordinal)) ? char.ToLowerInvariant(r[0]) + r[1..] : r));
+    /// <summary>"Both look like the same iPhone on iOS 26.2, with the same internet provider in Seattle. Nobody else plays from there."</summary>
+    public string Why => Whole(Like);
+    /// <summary>What speaks for it, in sentences. Whatever they have the same of goes with the first one.</summary>
+    public static string Whole(Likeness like)
+    {
+        const string same = "The same "; var both = like.Reasons.Where(r => r.StartsWith(same, StringComparison.Ordinal)).Select(r => "the" + r[3..]).ToList(); var rest = like.Reasons.Where(r => !r.StartsWith(same, StringComparison.Ordinal)).ToList();
+        static string Said(string r) => r.Split(' ')[0] switch
+        {
+            "Left" => "One l" + r[1..].Replace(" and opened ", ", and the other opened ", StringComparison.Ordinal), "Last" or "Never" => "They were " + char.ToLowerInvariant(r[0]) + r[1..],
+            "Both" when r.StartsWith("Both on ", StringComparison.Ordinal) || r.StartsWith("Both in ", StringComparison.Ordinal) => "Both are" + r[4..], _ => r,
+        };
+        return string.Join(' ', rest.Select((r, i) => $"{Said(r)}{(i == 0 && both.Count > 0 ? ", with " + Say.List(both) : "")}."));
+    }
 }
 
 /// <summary>Who may be one person, the likeliest first. Everybody is compared with everybody who has the same screen, which takes a while with thousands of people. So it is

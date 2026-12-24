@@ -234,7 +234,7 @@ const more = new IntersectionObserver(seen => { for (const x of seen) if (x.isIn
 /* The rest of a list, when its end is reached or its button pressed. */
 export async function load(el, byHand = false) {
   if (el.dataset.loading != null) return;
-  more.unobserve(el); el.dataset.loading = ''; const box = el.closest('[data-key]'), key = box.dataset.key, own = el.querySelector('button') != null && el.dataset.failed == null;
+  more.unobserve(el); el.dataset.loading = ''; const box = el.closest('[data-key]'), key = box.dataset.key;
   try {
     const html = await part(el.dataset.part ?? 'rows', { rows: el.dataset.rows }); if (!el.isConnected || key !== box.dataset.key) return;
     const t = document.createElement('template'); t.innerHTML = html;
@@ -242,14 +242,14 @@ export async function load(el, byHand = false) {
     const inside = el.contains(document.activeElement), next = t.content.querySelector('a, button'); el.replaceWith(t.content); dress(); if (inside) next?.focus({ focusVisible: false });
   } catch (trouble) {
     delete el.dataset.loading; if (!el.isConnected) return; if (!(trouble instanceof Trouble)) throw trouble;
-    if (byHand) return failed(trouble, () => load(el, true)); if (own) return;
+    if (byHand) return failed(trouble, () => load(el, true));
     if (trouble.why === 'signedout') return signedOut();
     if (el.dataset.failed == null) { el.dataset.failed = ''; el.innerHTML = '<span class="m">The rest did not load.</span> <button type="button" class="quiet" data-more>Try again</button>'; }
     setTimeout(() => { if (el.isConnected) more.observe(el); }, 3000);
   }
 }
 export function dress() {
-  for (const el of desk.querySelectorAll('.more-rows')) if (!phone.matches || !el.firstElementChild) more.observe(el);
+  for (const el of desk.querySelectorAll('.more-rows')) more.observe(el);
   for (const el of document.querySelectorAll('kbd:empty')) el.textContent = /Mac|iP/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
   for (const el of document.querySelectorAll('[data-module]:not([data-up])')) { el.dataset.up = ''; import(el.dataset.module).then(m => m.default(el, { go, part, say }), () => { delete el.dataset.up; }); }
   rove();

@@ -41,8 +41,16 @@ public static class PeoplePlace
     public static string Amount(Seen s, bool all) => s.Races > 0 ? Say.Races(s.Races) : s.Played ? all ? "never raced" : "did not race" : "only the website";
     static Markup Row(Seen s, View v, bool byFirst)
     {
-        var p = s.P; string?[] bits = p.NameIs == NameKind.Label ? [Draw.Spot(p), Say.Cap(WayIn(p)), Amount(s, v.Span.IsAll)] : [p.Now?.City ?? p.Now?.CountryName, p.Devices[0].Label, Amount(s, v.Span.IsAll)];
-        return Markup.Of($"{Draw.Face(p, 32)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}<br><span class=\"sb\">{string.Join(" · ", bits.Where(b => !string.IsNullOrEmpty(b)))}</span></span><span class=\"tm\">{(p.Here && !byFirst ? "now" : Say.Brief(byFirst ? p.First : s.Last))}</span>");
+        var p = s.P; string?[] bits = v.List.Key == "friends" ? [Known(v.Book, p)] : p.NameIs == NameKind.Label ? [Draw.Spot(p), Say.Cap(WayIn(p)), Amount(s, v.Span.IsAll)] : [p.Now?.City ?? p.Now?.CountryName, p.Devices[0].Label, Amount(s, v.Span.IsAll)];
+        return Markup.Of($"{Draw.Face(p, 32)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}<br><span class=\"sb\">{string.Join(" · ", bits.Where(b => !string.IsNullOrEmpty(b)))}</span></span><span class=\"tm\">{(p.Here && !byFirst ? "now" : At(byFirst ? p.First : s.Last))}</span>");
+    }
+    /// <summary>The heading above it has said the day of the last week, and the time is left to say.</summary>
+    static string At(DateTimeOffset t) => DeskClock.Day(t) is var d && d < DeskClock.Today && Say.ListHead(d) == Say.DayHead(d) ? Say.Time(t) : Say.Brief(t);
+    /// <summary>Why somebody is one of the owner's friends (BookLoader has the rule).</summary>
+    static string Known(DeskBook b, Person p)
+    {
+        int days = p.Bonds.Find(x => x.Who == b.You && x.Together)?.Tie.Days ?? 0; string? with = days > 1 ? $"played together on {Say.Num(days)} days" : null;
+        return p.By != null && p.By == b.You ? $"You brought them{(with != null ? ", and " + with : "")}" : with != null ? Say.Cap("you " + with) : "You named them";
     }
     static Item Item(Seen s, View v, bool byFirst = false) => new(s.P.Key, v.List.Key == "here" ? null : s.P.Here && !byFirst ? "Here now" : Say.ListHead(DeskClock.Day(byFirst ? s.P.First : s.Last)), () => Row(s, v, byFirst));
 
@@ -63,9 +71,11 @@ public static class PeoplePlace
     {
         var step = DidOf(v); var verb = step == null ? did : did is "" or "played" ? step : $"{did} and {step}";
         // everybody who was new in this very period is new, and nobody needs to hear the period twice
-        bool fresh = v["began"] != null && v["began"] == v.Span.Key; if (fresh && adjective.Length == 0) adjective = "new "; string[] told = [.. step == null ? Array.Empty<string>() : ["far"], .. fresh ? new[] { "began" } : []]; var phrase = v.Phrase(told);
-        return Markup.Of($"<b>{Say.Num(n)} {adjective}{(n == 1 ? "person" : "people")}{phrase}{(verb.Length > 0 ? " " + verb : "")}{v.When}.</b>");
+        bool fresh = v["began"] != null && v["began"] == v.Span.Key; if (fresh && adjective.Length == 0) adjective = "new "; string[] told = ["day", "week", .. step == null ? Array.Empty<string>() : ["far"], .. fresh ? new[] { "began" } : []]; var phrase = v.Phrase(told);
+        return Markup.Of($"<b>{Say.Num(n)} {adjective}{(n == 1 ? "person" : "people")}{phrase}{(verb.Length > 0 ? " " + verb : "")}{When(v)}.</b>");
     }
+    /// <summary>A day or a week that is chosen says when it was, and the period around it does not matter then.</summary>
+    static string When(View v) => string.Join(" and ", new[] { "day", "week" }.Where(k => v[k] != null).Select(k => Dims.WantPhrase(v.Book, Dims.All[k], v[k]!))) is { Length: > 0 } on ? " " + on : v.When;
     /// <summary>" 9 raced, and 2 came back." What the list was narrowed to is not said again.</summary>
     public static string Both(View v, Way w, int n)
     {
@@ -82,7 +92,7 @@ public static class PeoplePlace
     {
         var all = Seen(v).ToList(); var w = Way.Of(all); var shown = Lookers(v) ? all : [.. all.Where(s => s.Played)];
         if (byFirst) shown = [.. shown.OrderByDescending(s => s.P.First)];
-        var text = shown.Count > 0 ? say(shown, w, shown.Count) + OnlyLooked(v, w) : w.OnlyLooked > 0 ? Markup.Of($"<b>Nobody{v.Phrase()} played{v.When}.</b>") + OnlyLooked(v, w) : Markup.Empty;
+        var text = shown.Count > 0 ? say(shown, w, shown.Count) + OnlyLooked(v, w) : w.OnlyLooked > 0 ? Markup.Of($"<b>Nobody{v.Phrase("day", "week")} played{When(v)}.</b>") + OnlyLooked(v, w) : Markup.Empty;
         return new(text, [.. shown.Select(s => Item(s, v, byFirst))], shown.Count);
     }
     static Markup More(string text) => Markup.Of($"{text}");
@@ -107,6 +117,7 @@ public static class PeoplePlace
             Gather = v => People(v, (all, w, n) =>
             {
                 if (v["far"] != null) return Crowd(v, n) + More(Both(v, w, n)); int fresh = all.Count(s => s.Visits.Any(x => x.Opened && !x.Back));
+                if (n == 1) return Crowd(v, n) + More(fresh == 0 ? Both(v, w, n) : $" They are new, and {(w.Raced > 0 ? "raced" : "did not race")}.");
                 return Crowd(v, n) + More($" {Say.Cap(None(fresh, fresh == 1 ? "is new" : "are new"))}, and {None(w.Returned, "came back")}. {Say.Cap(None(w.Raced, "raced"))}.");
             }),
         },
@@ -120,10 +131,10 @@ public static class PeoplePlace
             Hint = Looks, Typed = Named, Empty = "Nobody has come back yet.", Only = _ => f => (f as Visit ?? f.V) is { Back: true, Opened: true }, Same = (v, _) => v.With("back", "back"), Sheet = PersonPage.Of,
             Gather = v => People(v, (_, w, n) => Crowd(v, n, did: "came back") + More(n > 1 && v["far"] == null ? $" {Say.Num(w.Raced)} of them raced{(Say.Share(w.Raced, n) is { Length: > 0 } s ? $" ({s})" : "")}, and {Say.Num(n - w.Raced)} did not." : "")),
         },
-        new(Place.People, "friends", "Friends", Kind.People)
+        new(Place.People, "friends", "Your friends", Kind.People)
         {
-            Hint = Looks, Typed = Named, Empty = "No friend was here.", Only = _ => Who(p => p.Friend), Sheet = PersonPage.Of,
-            Gather = v => People(v, (_, w, n) => Markup.Of($"<b>{Say.Many(n, "friend")}{v.Phrase("far")} {DidOf(v) ?? "played"}{v.When}.</b>") + More(Both(v, w, n))),
+            Hint = Looks, Typed = Named, Empty = "No friend of yours was here.", Only = _ => Who(p => p.Friend), Sheet = PersonPage.Of,
+            Gather = v => People(v, (_, w, n) => Markup.Of($"<b>{Say.Num(n)} of your friends{v.Phrase("far", "day", "week")} {DidOf(v) ?? "played"}{When(v)}.</b>") + More(Both(v, w, n))),
         },
         new(Place.People, "all", "Everyone", Kind.People) { Same = (v, _) => v.F, Hint = Looks, Typed = Named, Empty = "Nobody like that.", Sheet = PersonPage.Of, Gather = v => People(v, (_, w, n) => Crowd(v, n) + More(Both(v, w, n))) },
         NotPlayers.List,

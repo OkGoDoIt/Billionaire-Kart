@@ -39,15 +39,12 @@ public static partial class PersonPage
     /// <summary>"3 devices, 2 online names, and 41 visits".</summary>
     public static string What(Person p) => Say.List(new[] { (p.Devices.Count, "device"), (p.Online.Count, "online name"), (p.Visits.Count, "visit"), (p.Raced, "race") }.Where(x => x.Item1 > 0).Select(x => Say.Many(x.Item1, x.Item2)));
 
-    /// <summary>Somebody else who may be them.</summary>
-    static Markup OnePerson(Screen d, Person p, Twin t)
+    /// <summary>Others who may be them, one row each, with what speaks for it.</summary>
+    static Markup OnePerson(Screen d, Person p, IReadOnlyList<Twin> twins) => twins.Count == 0 ? Markup.Empty : Sec("One person?", Markup.Of($"<div class=\"fkl\">{twins.Select(t =>
     {
         var o = t.Other(p); var with = new Dictionary<string, string> { ["a"] = p.Key, ["b"] = o.Key };
-        return Sec("One person?", Markup.Of($"""
-            <p class="big"><b>Is this {Draw.NameLink(d, o)} as well?</b></p><p class="m">{t.Why}.</p>
-            <div class="acts tight">{Acts.Button(d, "same", p.You ? "Yes, also me" : "Same person", with, "btn go", PeopleActs.SureSame(d.Book, p, o), key: o.Key)}{Acts.Button(d, "apart", p.You ? "Somebody else" : "Two people", with, key: o.Key)}</div>
-            """));
-    }
+        return Markup.Of($"<div class=\"fk two\">{Draw.Face(o, 26, flag: false)}<span><a class=\"nm\" href=\"{d.To(o)}\">{Draw.Name(o)}</a>{Draw.Star(o)}</span><p class=\"m s\">{t.Why}</p><div class=\"acts\">{Acts.Button(d, "same", p.You ? "Yes, also me" : "Same person", with, sure: PeopleActs.SureSame(d.Book, p, o), key: o.Key)}{Acts.Button(d, "apart", p.You ? "Somebody else" : "Two people", with, key: o.Key)}</div></div>");
+    })}</div>"));
 
     /// <summary>What counts as the owner, and the link that makes a browser theirs, for agents that test in one.</summary>
     static Markup Yours(Screen d, Person p)

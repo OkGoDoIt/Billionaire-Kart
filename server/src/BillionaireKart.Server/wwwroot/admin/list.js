@@ -41,7 +41,7 @@ export function beside(by) {
 /* A row in view, without moving the list more than it takes. */
 export function reveal(el) {
   if (!el || phone.matches) return;
-  const r = el.getBoundingClientRect(), m = mid.getBoundingClientRect(), top = m.top + (mid.querySelector('.mid-top')?.offsetHeight ?? 0) + 4;
+  const r = el.getBoundingClientRect(), m = mid.getBoundingClientRect(), top = m.top + (mid.querySelector('.mid-top')?.offsetHeight || mid.querySelector('.mid-head')?.offsetHeight || 0) + 4;
   if (r.top < top) mid.scrollTop -= top - r.top; else if (r.bottom > m.bottom) mid.scrollTop += r.bottom - m.bottom + 8;
 }
 

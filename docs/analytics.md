@@ -215,7 +215,7 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 |---|---|
 | **Today** | The day, person by person, and the days before it. |
 | **Explore** | Ready pictures, and any figure by anything, split by anything else. A picture can be kept under a name, and its table downloaded. |
-| **People** | Everybody, those who are here now, today's, new, back, friends, and **Not players**. |
+| **People** | Everybody, those who are here now, today's, new, back, your friends (you named or brought them, or played with them on two days), and **Not players**. |
 | **Racing** | Every race, those that ended early, online and rated races, and the tracks. |
 | **Growth** | Links you posted, where people came from, who brought whom, shared pictures, first pages, and our apps with TestFlight. |
 | **Problems** | See [Problem reports](problems.md). |
@@ -283,7 +283,7 @@ An agent who tries the live site in a real browser opens the private link in it 
 
 ### One person
 
-`/admin/people/all/<visitor>` takes the id of a browser, an app, an online player, or a person. The page has how they came and who brought them, their days, races, and friends, what broke, what they play on, and every visit. **This visit step by step** tells one visit in words (`Analytics/Story.cs`) and has everything the game sent, also as a file. `/admin/people/all/<a>+<b>` is about two people: who was ahead, their races and rooms, and who stands between them.
+`/admin/people/all/<visitor>` takes the id of a browser, an app, an online player, or a person. The page begins with who it is and where, how much they play, how they came, their days, and what they did last. Then come their races and friends, what broke, what they play on, and every visit. **Visits** there are the ones to the game, as in every figure, and those only to the website are said apart. **This visit step by step** tells one visit in words (`Analytics/Story.cs`) with what broke at its time, and has everything the game sent, also as a file. `/admin/people/all/<a>+<b>` is about two people: who was ahead, their races and rooms, and who stands between them.
 
 There is no public profile page in the game. What a player has in public is their name and valuation (on the Rich List) and the results they shared. A ban is the person's: it covers every online player of theirs, and one they make later, as soon as it is known to be theirs. A player that two people have used, by your word, hands a ban on to neither of them.
 

@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Desk;
 
-/// <summary>Everything about one person, the few things one wants to know first: who it is, how much they play, how they came, whom they play with, what they did last,
-/// and what went wrong. All the rest is folded up below. What is empty is not there, so somebody who came once has a short page.</summary>
+/// <summary>Everything about one person, what one wants to know first at the top: who it is and where, how much they play, since when, how often, and what they did last.
+/// Then their races, whom they play with, and what went wrong. All the rest is folded up below. What is empty is not there, so somebody who came once has a short page.</summary>
 public static partial class PersonPage
 {
     /// <summary>The id is theirs, or one of their browsers or online names. It can go on: "@2026-12-22" puts that day first, "@visit-…" is one visit in full, and "PERSON+PERSON" is what two have to do with each other.</summary>
@@ -33,8 +33,8 @@ public static partial class PersonPage
     public static string SinceDay(DateTimeOffset t) => "since " + Low(Say.DayName(t));
     public static string InApp(string app) => Dims.All["app"].Say(null!, app);
     static Ask RacesOf(Screen d, Person p) => d.Ask.Go(Place.Racing, "all", [new("who", p.Key)]) with { In = null, You = d.Ask.You || p.You };
-    /// <summary>The same page with this day first.</summary>
-    static Ask OnDay(Screen d, Person p, DateOnly day) => d.Ask with { Id = $"{p.Key}@{Dims.Day(day)}" };
+    /// <summary>The same page with what they did on this day. A second press leads back to the last visit.</summary>
+    static Ask OnDay(Screen d, Person p, DateOnly day, DateOnly? open) => d.Ask with { Id = day == open ? p.Key : $"{p.Key}@{Dims.Day(day)}" };
 
     // ---- who it is ----
     static Markup Head(Screen d, Person p)
@@ -44,9 +44,9 @@ public static partial class PersonPage
         var also = p.Typed.Concat(p.Online.Select(o => o.Name)).Prepend(p.You && p.NameIs != NameKind.Label ? p.Name : "").Where(n => n.Length > 0 && (p.You || !n.Equals(p.Name, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         IEnumerable<string> names = also.Count > 5 ? also.Take(4).Append($"{Say.Num(also.Count - 4)} more names") : also;
         return Markup.Of($"""
-            <div class="hd">{Draw.Face(p, 76, dot: false)}<div>
-            <h1>{Draw.Name(p)}{Draw.Star(p)}</h1>{Naming(d, p)}
-            <p class="un {(p.Here ? "on-now" : "")}">{status}{Draw.Tags(p)}</p>
+            <div class="hd up-do">{Draw.Face(p, 76, dot: false)}<div>
+            <h1>{Draw.Name(p)}{Draw.Star(p)}{Draw.Tags(p)}</h1>{Naming(d, p)}
+            <p class="un {(p.Here ? "on-now" : "")}">{status}</p>
             {(Where(d, p) is { IsEmpty: false } where ? Markup.Of($"<p class=\"un\">{where}&nbsp;{Draw.Flag(p.Now?.Country)}</p>") : null)}{(also.Count > 0 ? Markup.Of($"<p class=\"un m\">Also {Say.List(names)}</p>") : null)}
             {Living(d, p)}</div>
             <div class="do">{(p.You ? null : Markup.Of($"<button type=\"button\" class=\"btn\" data-show=\"naming\" data-name data-k=\"rename\">{(p.Star ? "Rename" : "Name")}</button>"))}<button type="button" class="ib" data-menu="#m-person" data-k="menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">{Draw.Icon("more")}</button><template id="m-person">{Menu(d, p)}</template></div></div>
@@ -76,15 +76,14 @@ public static partial class PersonPage
     static Markup Body(Screen d, Person p, DateOnly? day)
     {
         bool once = p.Visits.Count == 1; var latest = p.Visits[^1]; var twins = d.Ready<More>()?.Twins ?? [];
-        var first = day is { } on ? Sec(Say.DayName(on), VisitsOf(d, p, p.Visits.Where(v => v.On(on)).OrderByDescending(v => v.At).ToList())) : Markup.Empty;
+        // one place for what they did: the last visit, or the day that is asked for, which stands below the days so that a press on one shows it there
+        var did = day is { } on ? Sec(Say.DayName(on), VisitsOf(d, p, p.Visits.Where(v => v.On(on)).OrderByDescending(v => v.At).ToList())) : Sec(p.Here ? "This visit" : once ? "The visit" : "Last visit", OneVisit(d, p, latest));
         return Markup.Of($"""
             <p class="lead">{Lead(d, p)}</p>
-            <div class="secs">{first}{(day == null ? twins.Select(t => OnePerson(d, p, t)) : [])}
-            {(once ? null : Sec("Days", Calendar(d, p, day)))}
+            <div class="secs">{(p.You ? null : Sec("How they came", Markup.Of($"<p class=\"big\">{CameBy(d, p)}.</p>")))}
+            {(once ? null : Sec("Days", Calendar(d, p, day)))}{did}
             {(p.Races.Count > 0 && !once ? Sec(p.Races.Count > 20 ? "Latest races" : "Races", Form(d, p)) : null)}
-            {(p.You ? null : Sec("How they came", Markup.Of($"<p class=\"big\">{CameBy(d, p)}.</p>")))}
-            {Sec(p.You ? "You play with" : "Plays with", PlaysWith(d, p))}{MayKnow(d, p, twins)}
-            {(day is not { } shown || !latest.On(shown) ? Sec(p.Here ? "This visit" : once ? "The visit" : "Last visit", OneVisit(d, p, latest)) : null)}
+            {Sec(p.You ? "You play with" : "Plays with", PlaysWith(d, p))}{MayKnow(d, p, twins)}{OnePerson(d, p, twins)}
             {(once ? null : Sec("What broke", Broke(d, p)))}{Sec("Shared", Shared(d, p))}{(p.You ? Yours(d, p) : null)}
             </div><div class="folds">{(once ? null : Fold("visits", "Every visit", p.Visits.Count, Markup.Of($"<div data-hold=\"visits-{p.Key}-{p.Visits.Count}\">{Older(d, p, 0)}</div>")))}
             {ByTrack(d, p)}{Devices(d, p)}{OnlineNames(d, p)}{Places(d, p)}</div>
@@ -96,9 +95,12 @@ public static partial class PersonPage
         int n = p.Raced, days = p.Races.Select(r => r.Day).Distinct().Count(), wins = RaceRun.Races(p.Races.Where(r => r.Place == 1)), online = RaceRun.Races(p.Races.Where(r => r.Online)); var placed = p.Races.Where(r => r.Place != null).Select(r => r.Place!.Value).Order().ToList(); bool opened = p.Days.Count > 0;
         var bits = new List<string>();
         if (n > 0) { if (wins > 0) bits.Add(wins == n && n > 1 ? "all of them won" : n == 1 ? "won" : $"{Say.Num(wins)} won"); else if (placed.Count > 0) bits.Add(n == 1 ? $"finished {Say.Ordinal(placed[0])}" : "no win yet"); if (placed.Count > 2 && wins < n) bits.Add($"usually {Say.Ordinal((int)Math.Round(placed.Average(), MidpointRounding.AwayFromZero))}"); if (online > 0) bits.Add(n == 1 ? "online" : online == n ? "all online" : $"{Say.Num(online)} online"); }
-        var races = n > 0 ? Markup.Of($"<b><a href=\"{RacesOf(d, p)}\">{Say.Races(n)}</a>{(n > 1 ? $" on {Say.Many(days, "day")}" : "")}</b>{string.Concat(bits.Select(b => ", " + b))}.") : opened ? Markup.Raw("<b>Never raced.</b>") : Markup.Raw("<b>Only saw the website.</b>");
-        var time = p.Minutes >= .5 ? $", {Say.Minutes(p.Minutes).Replace(' ', '\u00a0')}{(p.Visits.Count > 1 ? " in all" : "")}" : ""; int here = p.Visits.Select(v => v.Day).Distinct().Count();
-        return Markup.Of($"{races} {(p.Visits.Count == 1 ? "One visit" : $"{Say.Num(p.Visits.Count)} visits{(here > 1 ? $" on {Say.Num(here)} days" : " on one day")}")}{time}.");
+        var races = n > 0 ? Markup.Of($"<b><a href=\"{RacesOf(d, p)}\">{Say.Races(n)}</a>{(n > 1 ? $" on {Say.Many(days, "day")}" : "")}</b>{string.Concat(bits.Select(b => ", " + b))}.") : Markup.Raw("<b>Never raced.</b>");
+        // a visit is one to the game, here as in every figure; the ones that were only to the website are said apart
+        int web = p.Visits.Count - p.Played, came = p.Visits.Select(v => v.Day).Distinct().Count(); string On(int on) => on > 1 ? $" on {Say.Num(on)} days" : " on one day";
+        if (!opened) return Markup.Of($"<b>Only saw the website{(web > 1 ? $" {Say.Times(web)}" : "")}</b>{(web > 1 ? On(came) : "")}.");
+        var time = p.Minutes >= .5 ? $", {Say.Minutes(p.Minutes).Replace(' ', '\u00a0')}{(p.Played > 1 ? " in all" : "")}" : "";
+        return Markup.Of($"{races} {(p.Played == 1 ? "One visit" : $"{Say.Num(p.Played)} visits{On(p.Days.Count)}")}{time}.{(web > 0 ? Markup.Of($" <span class=\"m\">{Say.Cap(Say.Word(web))} more only to the website.</span>") : null)}");
     }
 
     /// <summary>Their latest races as places, the last one at the end. A bold one was won, and a cross ended early.</summary>

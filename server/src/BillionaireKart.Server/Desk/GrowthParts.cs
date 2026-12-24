@@ -83,7 +83,7 @@ static class GrowthParts
     static Markup One(Screen d, Seen s)
     {
         int days = s.Visits.Where(x => x.Opened).Select(x => x.Day).Distinct().Count();
-        return Draw.PersonRow(d, s.P, Markup.Of($"{Note(s.P)}"), Markup.Of($"{(s.P.Here ? "now" : days > 1 ? Say.Many(days, "day") : Say.DayName(s.Last))}"));
+        return Draw.PersonRow(d, s.P, Markup.Of($"{string.Join(", ", new[] { Note(s.P), days > 1 ? $"on {Say.Num(days)} days" : "" }.Where(x => x.Length > 0))}"), Markup.Of($"{(s.P.Here ? "now" : Say.DayName(s.Last))}"));
     }
     /// <summary>Where and on what, as far as their name does not say so.</summary>
     static string Note(Person p) => p.NameIs == NameKind.Label ? Draw.Spot(p) : string.Join(", ", new[] { p.Now?.City ?? p.Now?.CountryName, p.Devices[0].Label }.Where(x => !string.IsNullOrEmpty(x)));

@@ -15,7 +15,6 @@ public static class DayLines
 
     static double At(DateTimeOffset t, DateOnly day) { var x = OwnerClock(t); return (DateOnly.FromDateTime(x).DayNumber - day.DayNumber) * 24 + x.TimeOfDay.TotalHours; }
     static DateTime OwnerClock(DateTimeOffset t) => Settings.OwnerTime.Of(t);
-    static string Hour(int h) => h switch { 24 or 0 => "12 AM", 12 => "Noon", < 12 => $"{h} AM", _ => $"{h - 12} PM" };
 
     static Markup Hours(View v, DateOnly day)
     {
@@ -29,10 +28,10 @@ public static class DayLines
         double wide = Math.Max(120, d.Room.Sheet - names - 14), hour = wide / (to - from); int step = new[] { 1, 2, 3, 6 }.First(s => s * hour >= 44 || s == 6);
         var marks = Enumerable.Range(from, to - from + 1).Where(h => h % step == 0).Select(h => (h, x: (h - from) * hour))
             // the first and the last stand inside the edge, and leave when that brings them too near to the next one
-            .Where(m => step * hour >= 62 || m.x >= 20 && m.x <= wide - 20).Select(m => { var (h, x) = m; return Markup.Of($"<i style=\"left:{x / wide * 100}%\" class=\"{(x < 20 ? "edge" : x > wide - 20 ? "edge last" : "")}\"><b>{Hour(h)}</b></i>"); });
+            .Where(m => step * hour >= 62 || m.x >= 20 && m.x <= wide - 20).Select(m => { var (h, x) = m; return Markup.Of($"<i style=\"left:{x / wide * 100}%\" class=\"{(x < 20 ? "edge" : x > wide - 20 ? "edge last" : "")}\"><b>{Dims.Clock(h)}</b></i>"); });
         var rows = here.Select(g => Line(d, g.Key, [.. g.OrderBy(x => x.At)], day, from, hour, wide)).OrderByDescending(r => r.Here).ThenByDescending(r => r.Last).ToList(); var all = here.SelectMany(g => g).ToList();
         return Markup.Of($"""
-            <section class="bd-ch"><header><h2>{head}, by the hour</h2><div class="key t-key">{Key(all.Exists(x => x.Back), "<i class=\"seg\"></i>", "came back")}{Key(all.Exists(x => !x.Back), "<i class=\"seg new\"></i>", "new")}{Key(all.Exists(x => x.Races.Exists(r => r.Day == day)), "<i class=\"rc\"></i>", "a race")}{Key(all.Exists(x => x.Reports.Exists(r => r.Crash && r.Day == day)), "<i class=\"boom\"></i>", "a crash")}</div></header>
+            <section class="bd-ch"><header><h2>{head}, by the hour</h2><div class="key t-key">{Key(all.Exists(x => x.Back), "<i class=\"seg\"></i>", "Came back")}{Key(all.Exists(x => !x.Back), "<i class=\"seg new\"></i>", "New")}{Key(all.Exists(x => x.Races.Exists(r => r.Day == day)), "<i class=\"rc\"></i>", "Race")}{Key(all.Exists(x => x.Reports.Exists(r => r.Crash && r.Day == day)), "<i class=\"boom\"></i>", "Crash")}</div></header>
             <div class="tl" style="--who:{names}px"><div class="tl-h" aria-hidden="true"><span></span><span class="tl-x">{marks}</span></div>{rows.Select(r => r.Drawn)}</div></section>
             """);
         static Markup? Key(bool there, string mark, string text) => there ? Markup.Of($"<span>{Markup.Raw(mark)}{text}</span>") : null;

@@ -114,7 +114,7 @@ public static class Shell
             var it = items[i]; if (it.Head != null && (i == 0 || items[i - 1].Head != it.Head)) s.Add(Markup.Of($"<h2 class=\"gh\">{it.Head}</h2>"));
             s.Add(it.Plain || it.Own ? it.Inner() : Row(it, it.Href ?? d.Ask with { Id = it.Id, At = null }, it.Id == picked));
         }
-        if (from + count < items.Count) s.Add(Markup.Of($"<div class=\"more-rows\" data-rows=\"{from + count}\">{(d.List.More is { } more ? Markup.Of($"<button type=\"button\" class=\"quiet only-phone\" data-more>{more}</button>") : null)}</div>")); else s.Add(Markup.Raw("<div style=\"height:24px\"></div>"));
+        if (from + count < items.Count) s.Add(Markup.Of($"<div class=\"more-rows\" data-rows=\"{from + count}\"></div>")); else s.Add(Markup.Raw("<div style=\"height:24px\"></div>"));
         return Markup.Join(s);
     }
     public static Markup Row(Item it, Ask href, bool current) => Markup.Of($"<a class=\"row {it.Cls}\" id=\"r-{it.Id}\" data-id=\"{it.Id}\" data-k=\"r-{it.Id}\" href=\"{href}\"{(current ? Markup.Raw(" aria-current=\"true\"") : null)}>{it.Inner()}</a>");
@@ -142,11 +142,18 @@ public static class Shell
         if (id == null || l is { Middle: not null, Board: not null, Sheet: null })
         {
             var board = l.Board != null ? l.Board(v) : l.Figures is { } kind ? Board.Of(v, kind) : Markup.Empty;
-            return (here, board.IsEmpty ? board : Markup.Of($"<div class=\"sheet-top\"><a class=\"bk\" href=\"{back}\" data-back>{Draw.Icon("back")}Back</a></div>{board}"));
+            return (here, board.IsEmpty ? board : Markup.Of($"<div class=\"sheet-top\"><a class=\"bk\" href=\"{back}\" data-back>{Draw.Icon("back")}Back</a></div>{OnlyPhone(v, name)}{board}"));
         }
         var page = l.Sheet?.Invoke(v, id) ?? Page.Gone();
         var x = d.Ask.Id == null || l.OpensFirst && d.Ask.Place is Place.Todo or Place.Settings ? null : Markup.Of($"<div class=\"sheet-x\"><a class=\"ib\" href=\"{back}\" data-k=\"close\" data-close aria-label=\"Close\" title=\"Close (Esc)\">{Draw.Icon("close")}</a></div>");
         return (d.Ask.Id != null ? $"{page.Title} · {here}" : here, Markup.Of($"<div class=\"sheet-top\"><a class=\"bk\" href=\"{back}\" data-back>{Draw.Icon("back")}{name}</a></div>{x}<article class=\"page\" data-title=\"{page.Title}\">{page.Body}</article>"));
+    }
+    /// <summary>What the figures are of, on a phone, where the list with its filters is not beside them: "Everyone, in the United States since Dec 15".</summary>
+    static Markup OnlyPhone(View v, string name)
+    {
+        var of = v.Phrase(); if (v.List.Middle != null && (v.List.Kind != Kind.Days || of.IsEmpty)) return Markup.Empty;
+        // a day has its heading already, and some names say their period
+        var when = v.List.Kind == Kind.Days || v.List.Fixed != null || v.List.Title != null ? "" : v.When; return Markup.Of($"<p class=\"only-phone fig-of\"><b>{name}</b>{(of.IsEmpty && when.Length == 0 ? "" : ",")}{of}{when}</p>");
     }
     /// <summary>On a phone one part is shown at a time. This one.</summary>
     public static string Part(Screen d) => d.Ask.Beside == null && (d.Ask.Id != null || d.Ask.Place == Place.Explore && d.Ask.ListKey != null) ? "sheet" : "mid";

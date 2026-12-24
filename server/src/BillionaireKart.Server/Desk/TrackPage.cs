@@ -55,9 +55,9 @@ public static class TrackPage
         int n = a.Runs.Count(r => r.End != "going"), going = a.Runs.Count - n; var rest = new Scope(a.V.Book, a.V.Span, [.. a.F, new("track", "!" + a.Id)], a.V.You).Total("early"); var now = going > 0 ? Markup.Of($" {(going == 1 ? "One is" : $"{Say.Cap(Say.Word(going))} are")} going on now.") : Markup.Empty;
         if (n == 0) return Markup.Of($"<b>{(going == 1 ? "The only race here is" : "All races here are")} going on now.</b>");
         if (lost.Count == 0) return Markup.Of($"<b>{(a.Runs.Any(r => r.End == "restarted") ? "No race ended early here." : n == 1 ? "The one race here was finished." : "Every race here was finished.")}</b>") + now;
-        var laps = lost.GroupBy(r => Math.Min(2, (int)(r.Progress * 3))).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList(); int top = laps[0].Count(); bool tie = laps.Count > 1 && laps[1].Count() == top;
-        var where = tie ? "" : top == lost.Count ? $" {(top == 1 ? "It was" : top == 2 ? "Both were" : "All of them were")} on lap {laps[0].Key + 1}." : $" {Say.Num(top)} of those {(top == 1 ? "was" : "were")} on lap {laps[0].Key + 1}.";
-        return Markup.Of($"<b>{Say.Num(lost.Count)} of {Say.Races(n)} ended early{(Say.Share(lost.Count, n) is { Length: > 0 } s ? ", " + s : "")}.</b>{where}{(rest.N > 0 ? $" On all other tracks, {Say.Num(rest.Hit ?? 0)} of {Say.Num(rest.N)}{Share(rest.Hit ?? 0, rest.N)}." : "")}") + now;
+        var laps = lost.GroupBy(r => r.Lap).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList(); int top = laps[0].Count(); bool tie = laps.Count > 1 && laps[1].Count() == top;
+        var where = tie ? "" : top == lost.Count ? $" {(top == 1 ? "It was" : top == 2 ? "Both were" : "All of them were")} on lap {laps[0].Key}." : $" {Say.Num(top)} of those {(top == 1 ? "was" : "were")} on lap {laps[0].Key}.";
+        return Markup.Of($"<b>{(lost.Count == n ? n == 1 ? "The one race here ended early." : n == 2 ? "Both races here ended early." : $"All {Say.Num(n)} races here ended early." : $"{Say.Num(lost.Count)} of {Say.Races(n)} ended early{(Say.Share(lost.Count, n) is { Length: > 0 } s ? ", " + s : "")}.")}</b>{where}{(rest.N > 0 ? $" On all other tracks, {Say.Num(rest.Hit ?? 0)} of {Say.Num(rest.N)}{Share(rest.Hit ?? 0, rest.N)}." : "")}") + now;
     }
 
     /// <summary>The same figures as everywhere, of these races alone. A press shows them over time.</summary>
@@ -82,7 +82,7 @@ public static class TrackPage
     static Markup Hard(About a)
     {
         var by = a.Scope.Count("races", "skill").Items.Where(i => i.Rows.Count > 0).ToList(); if (by.Count == 0) return Markup.Empty;
-        return Markup.Of($"<table class=\"tb\"><tr><th>AI racers</th><th>Races</th><th>Won</th><th>Ended early</th><th>Average place</th></tr>{by.Select(i => { var won = i.Rows.Count(r => ((RaceRun)r).Place == 1); var lost = i.Rows.Count(r => ((RaceRun)r).Early); var place = Measures.All["place"].Of(i.Rows); return Markup.Of($"<tr><td><a class=\"lk\" href=\"{a.To("all", ("skill", i.Key))}\">{i.Label}</a></td><td>{Say.Num(i.Rows.Count)}</td><td>{Say.Num(won)}{Part(won, i.Rows.Count)}</td><td>{Say.Num(lost)}{Part(lost, i.Rows.Count)}</td><td>{(place.V != null ? Measures.Write(Measures.All["place"], place) : "none finished")}</td></tr>"); })}</table>");
+        return Markup.Of($"<table class=\"tb hard\"><tr><th>AI racers</th><th>Races</th><th>Won</th><th>Ended early</th><th>Average place</th></tr>{by.Select(i => { var won = i.Rows.Count(r => ((RaceRun)r).Place == 1); var lost = i.Rows.Count(r => ((RaceRun)r).Early); var place = Measures.All["place"].Of(i.Rows); return Markup.Of($"<tr><td><a class=\"lk\" href=\"{a.To("all", ("skill", i.Key))}\">{i.Label}</a></td><td>{Say.Num(i.Rows.Count)}</td><td>{Say.Num(won)}{Part(won, i.Rows.Count)}</td><td>{Say.Num(lost)}{Part(lost, i.Rows.Count)}</td><td>{(place.V != null ? Measures.Write(Measures.All["place"], place) : "none finished")}</td></tr>"); })}</table>");
         static Markup Part(int n, int of) => n > 0 && Say.Share(n, of) is { Length: > 0 } s ? Markup.Of($" <span class=\"m s\">{s}</span>") : Markup.Empty;
     }
 

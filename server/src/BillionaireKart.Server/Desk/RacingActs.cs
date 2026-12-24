@@ -48,7 +48,7 @@ public static class RacingActs
     {
         if (m.Rated is not { } r) return Markup.Empty; var with = new Dictionary<string, string> { ["id"] = r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }; if (r.Voided) return Acts.Button(d, "count-race", "Count this race", with);
         var latest = Latest(d.Book); var rated = OnlinePage.Parts(d.Book, m).Where(p => p.Result is { PlayerId: not null, Voided: false, MuBefore: not null }).ToList(); var back = rated.Where(p => latest.GetValueOrDefault(p.Result!.PlayerId!.Value) == r.Id).ToList(); var stay = rated.Except(back).ToList();
-        string Names(List<Part> who) => Say.Cap(Say.List(who.Select(p => p.P is { You: true } ? "you" : p.Name))); bool Many(List<Part> who) => who.Count > 1 || who[0].P is { You: true };
+        string Names(List<Part> who) => Say.Cap(Say.List(who.Select(p => p.Inside))); bool Many(List<Part> who) => who.Count > 1 || who[0].P is { You: true };
         var text = back.Count == 0 ? "" : $"{Names(back)} {(Many(back) ? "go" : "goes")} back to the valuation from before it."; if (stay.Count > 0) text += $"{(text.Length > 0 ? " " : "")}{Names(stay)} {(Many(stay) ? "have" : "has")} been in a rated race since, and {(Many(stay) ? "keep" : "keeps")} the valuation of today.";
         return Acts.Button(d, "void-race", "Void this race", with, sure: new("Void this race?", text.Length > 0 ? text : "Nobody’s valuation changes.", "Void this race"));
     }

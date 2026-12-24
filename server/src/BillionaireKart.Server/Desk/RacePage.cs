@@ -38,7 +38,7 @@ public static class RacePage
     /// <summary>A race as one line on another page, by the person in it.</summary>
     public static Markup Line(Screen d, RaceRun r) => Markup.Of($"<a class=\"rr who\" href=\"{d.To(r)}\">{Draw.Face(r.P, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(r.P)}</span><br><span class=\"m s\">{Say.Cap(Draw.Ended(r))}{(r.Online ? ", online" : "")}</span></span><span class=\"r m s\">{Say.WhenFull(r.At)}</span></a>");
     static string Gap(double minutes) { int m = Math.Max(1, (int)Math.Round(minutes)); return m < 60 ? Say.Many(m, "minute") : Say.Minutes(m); }
-    static Markup Filter(Screen d, string dim, string? value, string? text = null) => value == null ? Markup.Empty : Markup.Of($"<a class=\"lk\" href=\"{d.Ask.Go(Place.Racing, "all", [new(dim, value)])}\">{text ?? Dims.All[dim].Label(d.Book, value)}</a>");
+    static Markup Filter(Screen d, string dim, string? value, string? text = null) => value == null ? Markup.Empty : Markup.Of($"<a class=\"lk\" href=\"{d.Ask.Go(Place.Racing, "all", [new(dim, value)])}\">{text ?? Say.Cap(Dims.All[dim].Label(d.Book, value))}</a>");
 
     /// <summary>What broke while it was driven, as its visit reported it. A game that was gone is only heard of afterwards.</summary>
     public static IEnumerable<Report> Trouble(RaceRun r)
@@ -56,13 +56,13 @@ public static class RacePage
     {
         var d = v.Screen; var p = r.P; bool you = p is { You: true }, going = r.End == "going"; string their = you ? "your" : "their"; var x = d.Ready<RaceDetail>(); int nth = p == null ? 0 : p.Races.IndexOf(r) + 1;
         // the others here, for where they stopped and how fast they were
-        var here = new Scope(v.Book, Span.All, r.Track != null ? [new("track", r.Track)] : [], v.You).Rows(From.Races).Cast<RaceRun>().Where(o => o != r && o.Track != null).ToList(); var stopped = r.Finished || going ? [] : here.Where(o => o.Early).ToList();
+        List<RaceRun> here = r.Track is not { } track ? [] : [.. new Scope(v.Book, Span.All, [new("track", track)], v.You).Rows(From.Races).Cast<RaceRun>().Where(o => o != r)]; var stopped = r.Finished || going ? [] : here.Where(o => o.Early).ToList();
         var room = r.Meet is { } m ? $", {OnlinePage.Kind(m)}" : "";
         return new($"{Draw.Name(p)} on {Draw.Track(r.Track)}", Markup.Of($"""
             {Head(d, r.Track, Say.WhenFull(r.At) + room, r.Meet != null ? RacingActs.VoidButton(d, r.Meet) : null)}
             <div class="driver">{Driver(d, r, nth, their)}</div>
             <p class="lead">{Lead(d, r, stopped)}</p>
-            <div class="secs">{(r.Finished ? null : Sec("Where", Road(r, stopped)))}{Sec("What broke", Broke(d, r))}{(r.Mode == "timetrial" && r.Humans < 2 ? null : Sec(r.Place != null && !r.Online ? "Finish" : "Who else", Others(d, r)))}{Sec(you ? "Your time" : "Their time", Among(d, r, here, their))}{Sec("Lap by lap", Laps(r, x))}{Sec("Set up", SetUp(d, r, x))}{Sec("That day", ThatDay(d, r, their))}{(r.Meet != null ? OnlinePage.InRoom(d, r.Meet) : null)}</div>
+            <div class="secs">{(r.Finished ? null : Sec("Where", Road(r, stopped)))}{Sec("What broke", Broke(d, r))}{Sec(r.Place != null && !r.Online ? "Finish" : "Who else", Others(d, r))}{Sec(you ? "Your time" : "Their time", Among(d, r, here, their))}{Sec("Lap by lap", Laps(r, x))}{Sec("Set up", SetUp(d, r, x))}{Sec("That day", ThatDay(d, r, their))}{(r.Meet != null ? OnlinePage.InRoom(d, r.Meet) : null)}</div>
             """));
     }
 
@@ -101,8 +101,9 @@ public static class RacePage
             var parts = OnlinePage.Parts(d.Book, m); return Markup.Of($"{(parts.Any(p => p.Place != null) ? OnlinePage.Finish(parts, Math.Max(r.Field, parts.Count), r) : null)}{OnlinePage.Standings(d, m, r)}<p class=\"s\"><a class=\"lk\" href=\"{d.To(m)}\">The whole race</a></p>");
         }
         var row = r.Place != null ? OnlinePage.Finish([new(r.P, Draw.Name(r.P), r, null)], r.Field, r) : Markup.Empty; int beside = r.Humans - 1, ai = r.Field - r.Humans;
-        var bots = r.Skill != null && ai > 0 ? $"{Say.Word(ai)} {Dims.Skill(r.Skill)} AI {(ai == 1 ? "racer" : "racers")}" : ai > 0 && r.Mode != "timetrial" ? $"{Say.Word(ai)} AI {(ai == 1 ? "racer" : "racers")}" : "";
-        return row + Markup.Of($"<p class=\"big\"><b>{(beside > 0 ? $"{Say.Cap(Say.Word(beside))} more {(beside == 1 ? "person" : "people")} on the same screen" : bots.Length > 0 ? "Only AI racers" : "Nobody")}</b>{(bots.Length == 0 ? "" : beside > 0 ? $" and {bots}" : $", {Say.Word(ai)} of them")}.</p>");
+        var bots = r.Skill != null && ai > 0 ? $"{Say.Word(ai)} {Dims.Skill(r.Skill)} AI {(ai == 1 ? "racer" : "racers")}" : "";
+        if (bots.Length == 0 && beside < 1) return row;
+        return row + Markup.Of($"<p class=\"big\"><b>{(beside > 0 ? $"{Say.Cap(Say.Word(beside))} more {(beside == 1 ? "person" : "people")} on the same screen" : "Only AI racers")}</b>{(bots.Length == 0 ? "" : beside > 0 ? $" and {bots}" : $", {Say.Word(ai)} of them")}.</p>");
     }
 
     /// <summary>How this time stands among all others on the same track in the same engine class.</summary>

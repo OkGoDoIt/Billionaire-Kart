@@ -14,15 +14,15 @@ public static class RacingPlace
     /// <summary>What the list is narrowed to is not said again in every row: on one track the rows are people, and of one person they are tracks.</summary>
     static Item Item(RaceRun r, View v)
     {
-        bool going = r.End == "going", track = One(v, "track"), who = One(v, "who"); var name = Draw.Name(r.P); var end = $"{Draw.Ended(r)}{(r.Online ? ", online" : "")}";
-        return new("r" + r.Id, Head(going, r.Day), () => track && !who ? Markup.Of($"{Draw.Face(r.P, 32)}<span><span class=\"nm\">{name}</span><br><span class=\"sb\">{Sign(r)}{Say.Cap(end)}</span></span>{When(going, r.At)}")
-            : Markup.Of($"{Draw.TrackPicture(r.Track)}<span><span class=\"nm\">{Say.Cap(Draw.Track(r.Track))}</span><br><span class=\"sb\">{Sign(r)}{(who ? Say.Cap(end) : $"{name} {end}")}</span></span>{When(going, r.At)}"), track && !who ? "" : "wide-face");
+        bool going = r.End == "going", track = One(v, "track"), who = One(v, "who"); var name = Draw.Name(r.P); var end = $"{Draw.Ended(r)}{(r.Online ? ", online" : "")}"; var alone = going ? $"On lap {r.Lap}{(r.Online ? ", online" : "")}" : Say.Cap(end);
+        return new("r" + r.Id, Head(going, r.Day), () => track && !who ? Markup.Of($"{Draw.Face(r.P, 32)}<span><span class=\"nm\">{name}</span><br><span class=\"sb\">{Sign(r)}{alone}</span></span>{When(going, r.At)}")
+            : Markup.Of($"{Draw.TrackPicture(r.Track)}<span><span class=\"nm\">{Say.Cap(Draw.Track(r.Track))}</span><br><span class=\"sb\">{Sign(r)}{(who ? alone : $"{name} {end}")}</span></span>{When(going, r.At)}"), track && !who ? "" : "wide-face");
     }
     static bool One(View v, string dim) => v[dim] is { } f && !f.StartsWith('!') && !f.Contains('|');
     static Item Item(Meet m, View v)
     {
         bool going = m.Runs.Any(r => r.End == "going");
-        return new(m.Key, m.Runs.Count == 0 ? "Known only from the result" : Head(going, m.Day), () => Markup.Of($"{Draw.TrackPicture(m.Track)}<span><span class=\"nm\">{OnlinePage.Names(v.Book, m)}</span><br><span class=\"sb\">{(going ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : null)}{Say.Cap(Draw.Track(m.Track))} · {(m.Public ? "public room" : "friends’ room")}{(m.Rated != null ? " · rated" : "")}{(m.Rated is { Voided: true } ? " · voided" : "")}</span></span>{When(going, m.At)}"), "wide-face");
+        return new(m.Key, m.Runs.Count == 0 ? "Known only from the result" : Head(going, m.Day), () => Markup.Of($"{Draw.TrackPicture(m.Track)}<span><span class=\"nm\">{OnlinePage.Names(v.Book, m)}</span><br><span class=\"sb\">{(going ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : null)}{Say.Cap(Draw.Track(m.Track))}{(v.List.Key == "rated" ? "" : $" · {(m.Public ? "public room" : "friends’ room")}{(m.Rated != null ? " · rated" : "")}")}{(m.Rated is { Voided: true } ? " · voided" : "")}</span></span>{(m.Runs.Count == 0 ? Markup.Of($"<span class=\"tm\">{Say.DayName(m.At)}</span>") : When(going, m.At))}"), "wide-face");
     }
 
     // ---- what is in the lists ----

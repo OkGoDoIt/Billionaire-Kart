@@ -29,6 +29,9 @@ public static class GrowthActs
     static bool IsPath(string? p) => p is "/" or "/play" || p?.Split('/') is ["", "t" or "tracks", var t, ""] && Names.IsTrack(t);
     static string Page(string tag) => new Ask { Place = Place.Growth, ListKey = "links", Id = tag }.ToString();
 
+    /// <summary>A visit remembers 80 letters of the tag it came with, and a number may follow. admin/link.js has the same.</summary>
+    const int LongestTag = 76;
+
     static async Task<Done> Post(Act a)
     {
         var site = Words(a["other"], 40) ?? Words(a["site"], 40); if (site == null) return Done.No("Choose where you will post it.");
@@ -36,7 +39,7 @@ public static class GrowthActs
         var tags = a.Book.Links.Select(l => l.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase); var names = a.Book.Links.Select(l => l.Name).ToHashSet(StringComparer.OrdinalIgnoreCase); var day = Say.Date(DeskClock.Today);
         // without a note, the day tells two of them apart
         var called = $"{site}, {note ?? day}"; var name = called; for (int n = 2; names.Contains(name); n++) name = $"{called} ({n})";
-        var tag = note != null ? Tag(note) : ""; if (tag.Length == 0 || tags.Contains(tag)) tag = $"{source}-{(tag.Length > 0 ? tag : Tag(day))}"; var free = tag; for (int n = 2; tags.Contains(free); n++) free = $"{tag}-{n}";
+        var tag = note != null ? Tag(note) : ""; if (tag.Length == 0 || tags.Contains(tag)) tag = $"{source}-{(tag.Length > 0 ? tag : Tag(day))}"; if (tag.Length > LongestTag) tag = tag[..LongestTag].TrimEnd('-'); var free = tag; for (int n = 2; tags.Contains(free); n++) free = $"{tag}-{n}";
         var link = new Row { Name = name, Tag = free, Source = source, Path = PathOf(a["opens"], a["track"]), MadeAt = DeskClock.Now };
         if (!await SaveAsync(a.Db, link)) return Done.No("That did not work. Try again.");
         return new($"{(a["copied"] != null ? "Made and copied" : "Made")}: {name}", new Undo("unpost-link", new() { ["id"] = free }), Page(free));
@@ -54,15 +57,15 @@ public static class GrowthActs
     }
     static async Task<Done> Repost(Act a)
     {
-        if (a["id"] is not { Length: <= 80 } tag || Words(a["name"], 80) is not { } name || a["source"] is not { Length: <= 80 } source || !IsPath(a["path"]) || !DateTimeOffset.TryParse(a["at"], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)) return Done.No("This link cannot be brought back.");
+        if (a["id"] is not { Length: <= 80 } tag || Words(a["name"], Row.Longest) is not { } name || a["source"] is not { Length: <= 80 } source || !IsPath(a["path"]) || !DateTimeOffset.TryParse(a["at"], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)) return Done.No("This link cannot be brought back.");
         return await SaveAsync(a.Db, new Row { Tag = tag, Name = name, Source = source, Path = a["path"]!, MadeAt = at.ToUniversalTime() }) ? new($"Back again: {name}", GoTo: Page(tag)) : Done.No("There is another link with this address now.");
     }
 
     static async Task<Done> Name(Act a)
     {
-        if (LinkPage.Find(a.Book, a["id"]) is not { } l) return Done.No("This link is not here any more."); if (Words(a["name"], 80) is not { } name) return Done.No("A link needs a name.");
+        if (LinkPage.Find(a.Book, a["id"]) is not { } l) return Done.No("This link is not here any more."); if (Words(a["name"], Row.Longest) is not { } name) return Done.No("A link needs a name.");
         if (a.Book.Links.Any(x => x.Tag != l.Tag && x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return Done.No($"Another link is called {name} already.");
-        if (name == l.Name && l.Made) return new($"It is called {name}.");
+        if (name == l.Name && l.Made) return Done.No($"It is called {name}.");
         if (await a.Db.PostedLinks.FirstOrDefaultAsync(x => x.Tag == l.Tag) is { } made) { made.Name = name; await a.Db.SaveChangesAsync(); return new($"Renamed: {name}", new Undo("name-link", new() { ["id"] = l.Tag, ["name"] = l.Name })); }
         // seen in visits until now: it becomes one of the owner's own, from the day it was first used
         var source = System.Web.HttpUtility.ParseQueryString(new Uri(l.Url).Query)["utm_source"] ?? l.Tag;

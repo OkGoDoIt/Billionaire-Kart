@@ -466,6 +466,10 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("races");
 
+                    b.Property<DateTimeOffset?>("ResetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reset_at");
+
                     b.Property<double>("Sigma")
                         .HasColumnType("double precision")
                         .HasColumnName("sigma");
@@ -498,8 +502,8 @@ namespace BillionaireKart.Server.Data.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
                     b.Property<string>("Path")

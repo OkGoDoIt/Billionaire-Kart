@@ -205,12 +205,14 @@ public sealed class EraseTests(TestApp app)
             var room = Guid.NewGuid(); foreach (var p in new[] { one.Id, two.Id, friend.Id }) db.RoomStays.Add(new RoomStay { Id = Guid.NewGuid(), Room = room, Code = "WWWW", PlayerId = p, JoinedAt = DateTimeOffset.UtcNow, LeftAt = DateTimeOffset.UtcNow });
             Race Raced(params Guid[] who) { var r = new Race { RoomCode = "WWWW", TrackId = "davos", Cc = 150, StartedAt = DateTimeOffset.UtcNow, EndedAt = DateTimeOffset.UtcNow }; foreach (var (p, i) in who.Select((p, i) => (p, i))) r.Results.Add(new RaceResult { Slot = i, Racer = "sam", PlayerId = p, Rank = i + 1, TimeSeconds = 90 + i }); db.Races.Add(r); return r; }
             Raced(one.Id, two.Id); Raced(two.Id, friend.Id);
+            foreach (var x in new[] { tablet, theirs, left }) db.KeptPictures.Add(new KeptPicture { Name = "Wren, day by day", Address = $"/admin/explore/own?m=visits&by=day&who={x}", At = DateTimeOffset.UtcNow });
             return await db.SaveChangesAsync();
         });
+        Task<bool> Pictured(Guid who) => Db(db => db.KeptPictures.AnyAsync(k => k.Address.Contains(who.ToString())));
 
         const string All = "4 devices, 2 online names, and 6 visits";
         Assert.Equal($"Deleted everything about Wren Writer: {All}.", await Delete(two.Id));
-        Assert.Equal(0, await Visits(phone, laptop, tablet, install));
+        Assert.Equal(0, await Visits(phone, laptop, tablet, install)); Assert.Equal((false, true), (await Pictured(tablet), await Pictured(theirs)));
         Guid[] both = [one.Id, two.Id];
         Assert.Equal((0, 0, 0, 0, 0), await Db(async db => (await db.Players.CountAsync(p => both.Contains(p.Id)), await db.RoomStays.CountAsync(s => both.Contains(s.PlayerId)), await db.RaceResults.CountAsync(r => r.PlayerId != null && both.Contains(r.PlayerId.Value)),
             await db.Shares.CountAsync(s => s.Id == shared), await db.PersonLinks.CountAsync(l => l.A == phone || l.B == phone || l.A == laptop || l.B == laptop || l.A == tablet || l.B == tablet))));
@@ -224,14 +226,17 @@ public sealed class EraseTests(TestApp app)
         Assert.All(both, id => Assert.DoesNotContain(id.ToString(), props));
 
         // Somebody who never went online has no player to find them by
-        await Visit(offline, null);
-        Assert.EndsWith(": 1 device and 1 visit.", await Delete(offline));
+        await Visit(offline, null); await app.Book();
+        // asked for twice at once, it is done once, and the other one is told so
+        var twice = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ => { using var scope = app.Factory.Services.CreateScope(); return (await scope.ServiceProvider.GetRequiredService<PlayerEraser>().ErasePersonAsync(offline, null))?.ToString(); }));
+        Assert.Equal([null, "1 device and 1 visit"], twice.Order()); Assert.Equal("This person is not here any more.", await Delete(offline));
         Assert.Equal(0, await Visits(offline));
 
         // The game's own button: this device and this player, and not the others the admin knows of
         await Visit(kept, null); await Visit(left, gamer.Cookie); await Db(async db => { await SamePerson.CombineAsync(db, [kept, left]); return true; });
         Assert.Equal(HttpStatusCode.NoContent, (await Post("/api/player/delete", Body(new { visitor = left }), gamer.Cookie)).StatusCode);
         Assert.Equal((0, 1), (await Visits(left), await Visits(kept)));
-        Assert.False(await Db(db => db.Players.AnyAsync(p => p.Id == gamer.Id)));
+        Assert.False(await Db(db => db.Players.AnyAsync(p => p.Id == gamer.Id))); Assert.Equal((false, true), (await Pictured(left), await Pictured(theirs)));
+        await Db(db => db.KeptPictures.ExecuteDeleteAsync());
     }
 }

@@ -96,7 +96,7 @@ public static partial class PersonPage
     }
 
     /// <summary>Who else may be them, why each of somebody's browsers and apps is taken for theirs, and their rated races: asked for when their page is opened.</summary>
-    sealed record More(IReadOnlyList<Twin> Twins, IReadOnlyDictionary<Guid, string> Why, IReadOnlyList<RatedRace> Rated, Guid? ThisBrowser);
+    sealed record More(IReadOnlyList<Twin> Twins, IReadOnlyDictionary<Guid, string> Why, IReadOnlyList<RatedRace> Rated, IReadOnlySet<Guid> Here, IReadOnlyList<(DateTimeOffset At, Device[] All)> Together);
     sealed record RatedRace(long Id, DateTimeOffset At, string Track, int Rank, long? Before, long? After, bool Voided);
     sealed class Marks { public Guid Visitor { get; set; } public Guid[] Players { get; set; } = []; public Guid[] Browsers { get; set; } = []; public string[] Accounts { get; set; } = []; public bool Home { get; set; } }
 
@@ -121,8 +121,9 @@ public static partial class PersonPage
         List<RatedRace> rated = []; var names = p.Online.Select(o => o.Id).ToArray();
         if (p.Online.Any(o => o.Rated > 0)) rated = await db.RaceResults.AsNoTracking().Where(r => r.PlayerId != null && names.Contains(r.PlayerId.Value) && r.ValuationAfter != null).OrderByDescending(r => r.Race.EndedAt).Take(60)
             .Select(r => new RatedRace(r.RaceId, r.Race.EndedAt, r.Race.TrackId, r.Rank, r.ValuationBefore, r.ValuationAfter, r.Voided || r.Race.VoidedAt != null)).ToListAsync();
-        Guid? here = p.You && d.Services.GetService<IHttpContextAccessor>()?.HttpContext is { } http && BrowserCookie.Read(http.Request) is { } cookie ? await db.AnalyticsVisits.Where(v => v.BrowserId == cookie).OrderByDescending(v => v.StartedAt).Select(v => (Guid?)v.VisitorId).FirstOrDefaultAsync() : null;
-        d.Put(new More(twins, why, rated, here));
+        HashSet<Guid> here = p.You ? await You.HereAsync(db, d.Services.GetService<IHttpContextAccessor>()?.HttpContext) : [];
+        IReadOnlyList<(DateTimeOffset, Device[])> together = p.You ? [.. (await You.TogetherAsync(db)).Select(t => (t.At, p.Devices.Where(x => t.All.Contains(x.Visitor) && !here.Contains(x.Visitor)).ToArray())).Where(t => t.Item2.Length > 1)] : [];
+        d.Put(new More(twins, why, rated, here, together));
     });
 
     /// <summary>"8 minutes ago", "Today, 2:14 PM", and further back only the day.</summary>
@@ -132,9 +133,11 @@ public static partial class PersonPage
     {
         if (p.Devices.Count == 1 && p.Visits.Count == 1) return Markup.Empty;
         var more = d.Ready<More>(); bool several = p.Devices.Count > 1;
-        Markup Row(Device x) => Markup.Of($"<tr><td><span class=\"gn\">{Glyphs.Of(d.Book, "model", x.Label)}<span><a class=\"hv\" href=\"{d.ToDevice(x.Label)}\">{x.Label}</a>{(x.System != null ? Markup.Of($"<br><span class=\"m s\">{x.System}</span>") : null)}{(more?.Why.GetValueOrDefault(x.Visitor) is { } why ? Markup.Of($"<br><span class=\"m s\">{why}</span>") : null)}</span></span></td><td>{Dims.All["app"].Label(d.Book, x.App)}{(x.Beta ? Markup.Raw("<br><span class=\"m s\">TestFlight</span>") : null)}</td><td class=\"xtra\">{Say.Num(x.Visits)}</td><td>{Used(x.Last)}{(x.Visitor == more?.ThisBrowser ? Markup.Raw("<br><span class=\"m s\">This browser</span>") : null)}</td>{(several ? Markup.Of($"<td class=\"do\">{(x.Visitor == more?.ThisBrowser ? null : p.You ? Acts.Button(d, "notmine", "Not mine", new() { ["id"] = x.Visitor.ToString() }, "lk") : Acts.Button(d, "separate", "Not theirs", new() { ["id"] = x.Visitor.ToString() }, "lk"))}</td>") : null)}</tr>");
+        Markup Row(Device x) => Markup.Of($"<tr><td><span class=\"gn\">{Glyphs.Of(d.Book, "model", x.Label)}<span><a class=\"hv\" href=\"{d.ToDevice(x.Label)}\">{x.Label}</a>{(x.System != null ? Markup.Of($"<br><span class=\"m s\">{x.System}</span>") : null)}{(more?.Why.GetValueOrDefault(x.Visitor) is { } why ? Markup.Of($"<br><span class=\"m s\">{why}</span>") : null)}</span></span></td><td>{Dims.All["app"].Label(d.Book, x.App)}{(x.Beta ? Markup.Raw("<br><span class=\"m s\">TestFlight</span>") : null)}</td><td class=\"xtra\">{Say.Num(x.Visits)}</td><td>{Used(x.Last)}{(more?.Here.Contains(x.Visitor) == true ? Markup.Raw("<br><span class=\"m s\">This browser</span>") : null)}</td>{(several ? Markup.Of($"<td class=\"do\">{(more?.Here.Contains(x.Visitor) == true ? null : p.You ? Acts.Button(d, "notmine", "Not mine", new() { ["id"] = x.Visitor.ToString() }, "lk") : Acts.Button(d, "separate", "Not theirs", new() { ["id"] = x.Visitor.ToString() }, "lk"))}</td>") : null)}</tr>");
         Markup Table(IEnumerable<Device> all) => Markup.Of($"<table class=\"tb mid devs\"><thead><tr><th>Device</th><th>Plays in</th><th class=\"xtra\">Visits</th><th>Last used</th>{(several ? Markup.Raw("<th><span class=\"vh\">Whose it is</span></th>") : null)}</tr></thead><tbody>{all.Select(Row)}</tbody></table>");
-        return Fold("devices", p.You ? "Your browsers and apps" : "Devices", p.Devices.Count, Markup.Of($"{Table(p.Devices.Take(20))}{(p.Devices.Count > 20 ? Markup.Of($"<details class=\"in-sec\" data-k=\"f-devs\"><summary>{Say.Num(p.Devices.Count - 20)} more{Draw.Icon("down")}</summary>{Table(p.Devices.Skip(20).Take(500))}</details>") : null)}"));
+        // "This is me" was said of a whole person: it can be taken back of all of it at once
+        Markup Together((DateTimeOffset At, Device[] All) t) => Markup.Of($"<div class=\"m s notc\">You said “This is me” of {Say.List(t.All.Select(x => $"{x.Label} {InApp(x.App)}"))} at once, {Say.OnDay(DeskClock.Day(t.At))}. {Acts.Button(d, "notmine", t.All.Length == 2 ? "Neither is mine" : "None of these are mine", new() { ["ids"] = string.Join(',', t.All.Select(x => x.Visitor)) }, "lk", key: t.All[0].Visitor.ToString())}</div>");
+        return Fold("devices", p.You ? "Your browsers and apps" : "Devices", p.Devices.Count, Markup.Of($"{Table(p.Devices.Take(20))}{(p.Devices.Count > 20 ? Markup.Of($"<details class=\"in-sec\" data-k=\"f-devs\"><summary>{Say.Num(p.Devices.Count - 20)} more{Draw.Icon("down")}</summary>{Table(p.Devices.Skip(20).Take(500))}</details>") : null)}{(more?.Together ?? []).Select(Together)}"));
     }
 
     static Markup OnlineNames(Screen d, Person p)

@@ -27,7 +27,7 @@ public static partial class PersonPage
     {
         Markup Item(string attrs, string text) => Markup.Of($"<button type=\"button\" role=\"menuitem\" {Markup.Raw(attrs)}>{text}</button>");
         Markup Do(string act, string text, string cls = "", Sure? sure = null) => Acts.Form(d, act, With(p), Markup.Of($"<button role=\"menuitem\" class=\"{cls}\">{text}</button>"), sure);
-        var living = Item("data-show=\"living\"", p.Home == null ? "Lives in…" : "Change where they live…".Replace("they", p.You ? "you" : "they")); if (p.You) return Markup.Of($"{(p.Home == null ? Item("data-show=\"living\"", "Where you live…") : living)}{Item($"data-want=\"same:{p.Key}\"", "Another of your devices…")}");
+        var living = Item("data-show=\"living\"", p.Home == null ? "Lives in…" : "Change where they live…".Replace("they", p.You ? "you" : "they")); if (p.You) return Markup.Of($"{(p.Home == null ? Item("data-show=\"living\"", "Where you live…") : living)}{Item($"data-want=\"same:{p.Key}\"", "Another of your devices…")}{(p.Banned ? Do("unban", "Lift the ban") : null)}");
         var name = Draw.Name(p); bool all = p.Online.Count > 0 && p.Online.All(o => o.Banned); var names = Say.List(p.Online.Take(6).Select(o => o.Name).Concat(p.Online.Count > 6 ? [$"{Say.Num(p.Online.Count - 6)} more"] : []));
         return Markup.Of($"""
             {Item("data-show=\"naming\"", p.Star ? "Rename" : "Name")}{living}{Item($"data-want=\"same:{p.Key}\"", "Same person as…")}{Do("me", "This is me")}{Do("leaveout", "Not a player")}<hr>
@@ -45,7 +45,7 @@ public static partial class PersonPage
         var o = t.Other(p); var with = new Dictionary<string, string> { ["a"] = p.Key, ["b"] = o.Key };
         return Sec("One person?", Markup.Of($"""
             <p class="big"><b>Is this {Draw.NameLink(d, o)} as well?</b></p><p class="m">{t.Why}.</p>
-            <div class="acts tight">{Acts.Button(d, "same", p.You ? "Yes, also me" : "Same person", with, "btn go", key: o.Key)}{Acts.Button(d, "apart", p.You ? "Somebody else" : "Two people", with, key: o.Key)}</div>
+            <div class="acts tight">{Acts.Button(d, "same", p.You ? "Yes, also me" : "Same person", with, "btn go", PeopleActs.SureSame(d.Book, p, o), key: o.Key)}{Acts.Button(d, "apart", p.You ? "Somebody else" : "Two people", with, key: o.Key)}</div>
             """));
     }
 

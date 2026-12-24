@@ -337,6 +337,8 @@ valuation = round(ValuationBaseDollars * 2 ^ (ordinal / ValuationDoublingPoints)
 
 The winner's valuation never falls and last place's never rises (when at least 3 karts were classified). `last.results[].before/after` carry each human's valuation around the race. Tier names for valuation ranges are client content (`src/content/valuation.js`).
 
+The admin can void a race and count it again. A player then has the rating from after their latest race that counts, or the one they began with. A race in between that is voided changes nothing for whoever has raced since. A reset (`players.reset_at`) begins again at the start: no race from before it counts toward the rating. So the same races give the same ratings, in whatever order they were voided and counted (`Desk/RacingActs.cs`).
+
 ## Settings (typed, editable in `/admin`)
 
 | Setting | Default |

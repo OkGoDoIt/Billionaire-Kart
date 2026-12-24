@@ -21,7 +21,7 @@ public static partial class SettingsActs
         var (raw, field, wrong) = a.Form.ContainsKey("raw") ? (a.Form["raw"].ToString(), "value", null) : Read(s, a, service.ValueOf(id));
         if (wrong != null) return No(field, wrong);
         var (value, error) = s.Normalize(raw); if (error != null) return No(field, Friendly(s, error));
-        if (value == was) return new($"Nothing changed: {s.Label} was {Low(s, was)} already.") { Light = true };
+        if (value == was) return Done.No($"Nothing changed: {s.Label} was {Low(s, was)} already.");
         if (Loses(a.Book, s, value!) is { } loss && a["agree"] != value) return No("value", loss, value);
         var errors = await service.SaveAsync(new Dictionary<string, string> { [id] = value! }, a.Http.RequestAborted); if (errors.Count > 0) return No(field, errors.Values.First());
 
@@ -29,7 +29,7 @@ public static partial class SettingsActs
         return new(said, new Undo("setting", new() { ["id"] = id, ["raw"] = was, ["agree"] = was })) { Light = !id.StartsWith("Problem", StringComparison.Ordinal) && s.Kind != SettingKind.TimeZone };
     }
     static string Low(SettingDef s, string v) => SettingsPlace.Said(s, v) is var t && s.Kind == SettingKind.List || s.Zero == t ? Say.Low(t) : t;
-    static Dictionary<string, string> Typed(Act a) => a.Form.Where(f => f.Key is "value" || f.Key.Contains(':')).Take(80).ToDictionary(f => f.Key, f => f.Value.ToString() is { Length: > 60 } v ? v[..60] : f.Value.ToString());
+    static Dictionary<string, string> Typed(Act a) => a.Form.Where(f => f.Key is "value" || f.Key.Contains(':')).ToDictionary(f => f.Key, f => f.Value.ToString());
 
     /// <summary>The fields of its form as one value to store, or which of them is wrong and why.</summary>
     static (string Raw, string Field, string? Wrong) Read(SettingDef s, Act a, string now)

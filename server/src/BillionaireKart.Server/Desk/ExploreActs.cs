@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Desk;
 
-/// <summary>Keeping a picture under a name, calling it something else, and letting go of it.</summary>
+/// <summary>Keeping a picture under a name, calling it something else, and letting go of it. The book has none of them, so it stays as it is.</summary>
 public static class ExploreActs
 {
     const int Longest = 160;
@@ -24,7 +24,7 @@ public static class ExploreActs
             // taken back after it was let go: it stands where it stood
             var at = DateTimeOffset.TryParseExact(a["at"], "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t.ToUniversalTime() : DateTimeOffset.UtcNow;
             var kept = new KeptPicture { Name = name, Address = address, At = at }; a.Db.KeptPictures.Add(kept); await a.Db.SaveChangesAsync();
-            return new($"Kept: {name}.", new("drop-picture", new() { ["id"] = Id(kept) }));
+            return new($"Kept: {name}.", new("drop-picture", new() { ["id"] = Id(kept) })) { Light = true };
         });
         Acts.Add("rename-picture", async a =>
         {
@@ -33,9 +33,9 @@ public static class ExploreActs
         Acts.Add("drop-picture", async a =>
         {
             if (await Find(a) is not { } k) return Gone; a.Db.KeptPictures.Remove(k); await a.Db.SaveChangesAsync();
-            return new($"No longer kept: {k.Name}.", new("keep-picture", new() { ["address"] = k.Address, ["name"] = k.Name, ["at"] = k.At.ToString("O", CultureInfo.InvariantCulture) }));
+            return new($"No longer kept: {k.Name}.", new("keep-picture", new() { ["address"] = k.Address, ["name"] = k.Name, ["at"] = k.At.ToString("O", CultureInfo.InvariantCulture) })) { Light = true };
         });
     }
     static string Id(KeptPicture k) => k.Id.ToString(CultureInfo.InvariantCulture);
-    static Done Renamed(KeptPicture k, string before) => new(k.Name == before ? $"Still called {k.Name}." : $"Now called {k.Name}.", k.Name == before ? null : new("rename-picture", new() { ["id"] = Id(k), ["name"] = before }));
+    static Done Renamed(KeptPicture k, string before) => new(k.Name == before ? $"Still called {k.Name}." : $"Now called {k.Name}.", k.Name == before ? null : new("rename-picture", new() { ["id"] = Id(k), ["name"] = before })) { Light = true };
 }

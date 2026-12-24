@@ -40,8 +40,8 @@ public sealed class RatedRaceTests(TestApp app)
         }
         await Do("void-race", first, token: false); Assert.Equal(two, await Now());
 
-        // B has been in another race since, and keeps the rating of today
-        await Do("void-race", first); var now = await Now(); Assert.Equal(start[a.Id], now[a.Id]); Assert.Equal(two[b.Id], now[b.Id]);
+        // B has been in another race since, and keeps the rating of today with one race less
+        await Do("void-race", first); var now = await Now(); Assert.Equal(start[a.Id], now[a.Id]); Assert.Equal((two[b.Id].Mu, two[b.Id].Sigma, 1), now[b.Id]);
         await Do("void-race", first); Assert.Equal(now, await Now());
         await Do("count-race", first); Assert.Equal(two, await Now());
 
@@ -49,5 +49,20 @@ public sealed class RatedRaceTests(TestApp app)
         await Do("void-race", second); now = await Now(); Assert.Equal(one[b.Id], now[b.Id]); Assert.Equal(two[a.Id], now[a.Id]);
         await Do("count-race", second); Assert.Equal(two, await Now());
         Assert.Contains("Void this race", await admin.GetStringAsync("/admin/racing/rated/x" + second));
+
+        // whatever the order of the presses, the same races give the same ratings
+        long third = await Race("VOIDC", b.Id, a.Id); var all = await Now(); var seen = new Dictionary<string, Dictionary<Guid, (double, double, int)>> { [""] = all }; var off = new SortedSet<long>();
+        foreach (long race in new[] { third, second, first, third, second, first, second, first, third, first, second, third, first, second, first })
+        {
+            if (off.Add(race)) await Do("void-race", race); else { off.Remove(race); await Do("count-race", race); }
+            now = await Now(); var key = string.Join(',', off); if (seen.TryGetValue(key, out var before)) Assert.Equal(before, now); else seen[key] = now;
+        }
+        Assert.Equal(start, seen[$"{first},{second},{third}"]); foreach (long race in off.ToList()) await Do("count-race", race); Assert.Equal(all, await Now());
+
+        // a reset stands: no race from before it changes anything, and one since then goes back to it
+        async Task Reset() { using var scope = app.Factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<KartDb>(); await db.AnalyticsVisits.AddAsync(new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = a.Id, PersonId = a.Id, PlayerId = a.Id, StartedAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow }); await db.SaveChangesAsync(); await app.Book(); await admin.Press("/admin/people/all", "reset", new() { ["id"] = a.Id.ToString(), ["sure"] = "yes" }); }
+        await Reset(); var fresh = (OpenSkill.Mu, OpenSkill.Sigma); async Task<(double, double)> OfA() => (await Now())[a.Id] is var x ? (x.Mu, x.Sigma) : default; Assert.Equal(fresh, await OfA());
+        await Do("void-race", third); Assert.Equal(fresh, await OfA()); await Do("count-race", third); Assert.Equal(fresh, await OfA());
+        long fourth = await Race("VOIDD", a.Id, b.Id); var since = await OfA(); Assert.NotEqual(fresh, since); await Do("void-race", fourth); Assert.Equal(fresh, await OfA()); await Do("void-race", third); await Do("count-race", fourth); await Do("count-race", third); Assert.Equal(since, await OfA());
     }
 }

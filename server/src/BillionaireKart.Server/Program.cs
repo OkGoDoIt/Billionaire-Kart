@@ -55,6 +55,8 @@ builder.Services.AddAuthentication(AdminAuth.Scheme).AddCookie(AdminAuth.Scheme,
     o.AccessDeniedPath = "/admin/signin";
 });
 builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery(o => o.Cookie.SecurePolicy = env.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
+builder.Services.AddMemoryCache();
 // The native apps run the game from the device, so their pages call this server from their own origins. No credentials:
 // they send the player's token in a header (PlayerCookie), never a cookie.
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.SetIsOriginAllowed(OriginPolicy.IsApp)

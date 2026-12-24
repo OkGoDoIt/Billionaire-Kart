@@ -124,10 +124,11 @@ document.addEventListener('click', e => {
   // going through a list, or changing how a picture is drawn, is one step back and not twenty
   const through = !phone.matches && b.matches('.row') && row() && location.pathname.split('/')[4]; go(b.href, { as: through || b.dataset.stay != null ? 'replace' : 'push', pop: b.dataset.keep ?? null, rows: listOf(b) === listOf(location) || b.dataset.stay != null && mid.contains(b) ? had() : 0, see: b.dataset.see ?? null });
 });
+let sent = null;   // the form that is on its way: a second press on it would do it again, and only that answer would be seen
 document.addEventListener('submit', e => {
   const f = e.target; if (f.method === 'dialog') return; e.preventDefault(); if (f.matches('.narrow')) return narrow(true); if (f.dataset.days) { const a = f.elements.from.value, b = f.elements.to.value; if (a && b) go(f.dataset.days + (f.dataset.days.includes('?') ? '&' : '?') + 'in=' + (a === b ? a : [a, b].sort().join('..'))); return; }
   if (f.method === 'get') { const u = new URL(f.action); for (const [k, v] of new FormData(f)) if (v) u.searchParams.set(k, v); return void go(u); }
-  const send = sure => { const body = new URLSearchParams(new FormData(f, e.submitter)); if (sure) body.set('sure', 'yes'); keep(); go(f.action, { as: 'replace', body }); };
+  const send = sure => { if (sent === f) return; sent = f; const body = new URLSearchParams(new FormData(f, e.submitter)); if (sure) body.set('sure', 'yes'); keep(); go(f.action, { as: 'replace', body }).finally(() => { if (sent === f) sent = null; }); };
   if (!f.dataset.sure) return send(); if (find.open) find.close(); shut();
   ask.innerHTML = '<form method="dialog"><h2></h2><p></p><div class="acts"><button class="btn" value="no">Cancel</button><button class="btn" value="yes"></button></div></form>'; ask.querySelector('h2').textContent = f.dataset.sure; ask.querySelector('p').textContent = f.dataset.sureText; const yes = ask.querySelector('[value=yes]'); yes.textContent = f.dataset.sureButton; yes.classList.add(f.dataset.harmless != null ? 'go' : 'bad');
   ask.returnValue = ''; ask.onclose = () => { if (ask.returnValue === 'yes') send(true); }; ask.showModal(); ask.querySelector('[value=no]').focus({ focusVisible: false });

@@ -35,9 +35,10 @@ public static class SamePerson
     public static Task CatchUpAsync(KartDb db) => DateTimeOffset.UtcNow - _at < Keep ? Task.CompletedTask : RefreshAsync(db);
 
     /// <summary>Works it out from everything on record, and writes down what changed.</summary>
-    public static async Task RefreshAsync(KartDb db)
+    public static Task RefreshAsync(KartDb db) => RefreshAsync(db, default);
+    public static async Task RefreshAsync(KartDb db, CancellationToken ct)
     {
-        await Gate.WaitAsync();
+        await Gate.WaitAsync(ct);
         try
         {
             var rows = await db.Database.SqlQuery<Row>($"""
@@ -45,8 +46,8 @@ public static class SamePerson
                        coalesce(array_agg(DISTINCT player_id) FILTER (WHERE player_id IS NOT NULL), array[]::uuid[]) AS "Players", coalesce(array_agg(DISTINCT browser_id) FILTER (WHERE browser_id IS NOT NULL), array[]::uuid[]) AS "Browsers",
                        coalesce(array_agg(DISTINCT context->'hw'->>'account') FILTER (WHERE length(context->'hw'->>'account') BETWEEN 16 AND 64), array[]::text[]) AS "Accounts"
                 FROM analytics_visits GROUP BY 1
-                """).ToListAsync();
-            var links = await db.PersonLinks.AsNoTracking().OrderBy(l => l.At).ThenBy(l => l.Id).ToListAsync();
+                """).ToListAsync(ct);
+            var links = await db.PersonLinks.AsNoTracking().OrderBy(l => l.At).ThenBy(l => l.Id).ToListAsync(ct);
             var word = links.Where(l => l.B == Testing.Word).GroupBy(l => l.A).ToDictionary(g => g.Key, g => g.Last());
             // the owner is one person, however many browsers they and their agents test in (Desk/You.cs)
             HashSet<Guid> mine = [.. links.Where(l => l.B == Desk.You.Visitor && l.Same).Select(l => l.A)], browsers = [.. links.Where(l => l.B == Desk.You.Browser && l.Same).Select(l => l.A)];
@@ -70,7 +71,7 @@ public static class SamePerson
                     SELECT id, analytics_back(context) OR row_number() OVER (PARTITION BY person_id ORDER BY started_at, id) > 1 AS known
                     FROM analytics_visits WHERE opened AND NOT automated)
                 UPDATE analytics_visits v SET back = o.known FROM ordered o WHERE v.id = o.id AND v.back <> o.known
-                """);
+                """, ct);
             _at = DateTimeOffset.UtcNow;
         }
         finally { Gate.Release(); }

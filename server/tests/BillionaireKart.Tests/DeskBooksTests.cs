@@ -17,11 +17,26 @@ public sealed class DeskBooksTests(TestApp app)
 {
     async Task<T> Db<T>(Func<KartDb, Task<T>> ask) { using var scope = app.Factory.Services.CreateScope(); return await ask(scope.ServiceProvider.GetRequiredService<KartDb>()); }
 
-    /// <summary>Books of this test's own.</summary>
-    DeskBooks Books(bool hurry = false, IHostApplicationLifetime? host = null)
+    T Get<T>() where T : notnull => app.Factory.Services.GetRequiredService<T>();
+    /// <summary>Books of this test's own, at the usual pace unless it says otherwise.</summary>
+    DeskBooks Books(double soonest = 10, int rest = 30, double stale = 60, double unlooked = 300, double full = .9, IHostApplicationLifetime? host = null, Twins? twins = null) =>
+        new(Get<IServiceScopeFactory>(), twins ?? Get<Twins>(), host ?? Get<IHostApplicationLifetime>(), Get<ILogger<DeskBooks>>())
+        { Soonest = TimeSpan.FromSeconds(soonest), Rest = rest, Stale = TimeSpan.FromSeconds(stale), Unlooked = TimeSpan.FromSeconds(unlooked), Full = full };
+
+    /// <summary>Holds up every load in its middle, once it has read the visits, for as long as <paramref name="meanwhile"/> takes. It gets a way to wait until a load is there.</summary>
+    async Task Held(Func<Func<Task>, Task> meanwhile)
     {
-        T Get<T>() where T : notnull => app.Factory.Services.GetRequiredService<T>(); host ??= Get<IHostApplicationLifetime>();
-        return hurry ? new(Get<IServiceScopeFactory>(), Get<Twins>(), host, Get<ILogger<DeskBooks>>()) { Soonest = TimeSpan.Zero, Rest = 0 } : new(Get<IServiceScopeFactory>(), Get<Twins>(), host, Get<ILogger<DeskBooks>>());
+        using var scope = app.Factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        await using var tx = await db.Database.BeginTransactionAsync(); await db.Database.ExecuteSqlRawAsync("LOCK TABLE known_people IN ACCESS EXCLUSIVE MODE");
+        await meanwhile(async () =>
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                if (await Db(d => d.Database.SqlQuery<bool>($"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND relation = 'known_people'::regclass) AS \"Value\"").FirstAsync())) return;
+                await Task.Delay(50);
+            }
+            throw new InvalidOperationException("No load began.");
+        });
     }
 
     /// <summary>One more report of a visit. Without events it is a heartbeat.</summary>
@@ -45,7 +60,7 @@ public sealed class DeskBooksTests(TestApp app)
     public async Task A_book_is_made_again_when_something_happened_and_keeps_what_did_not_change()
     {
         await app.UseSettings(); await using var gamer = await app.NewGamer();
-        using var books = Books(); using var eager = Books(hurry: true);
+        using var books = Books(); using var eager = Books(soonest: 0, rest: 0);
         Guid phone = Guid.NewGuid(), tablet = Guid.NewGuid(), visit = Guid.NewGuid(), other = Guid.NewGuid();
         await Tell(phone, visit, (1, "page", new { name = "front" }), (2, "boot", new { ms = 900 })); await Tell(tablet, other, (1, "boot", new { ms = 700 }));
 
@@ -80,6 +95,78 @@ public sealed class DeskBooksTests(TestApp app)
 
         using var stopping = Books(host: new Stopping(gone.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopping.GetAsync());
+    }
+
+    [Fact]
+    public async Task What_the_owner_changed_during_a_load_is_in_the_next_page_and_a_stop_ends_a_load()
+    {
+        await app.UseSettings(); using var stop = new CancellationTokenSource(); using var books = Books(); using var stopping = Books(host: new Stopping(stop.Token));
+        Task<DeskBook>? before = null, after = null;
+        await Held(async begun =>
+        {
+            before = books.NewestAsync(default); await begun(); books.Forget(); after = books.GetAsync();
+        });
+        Assert.NotSame(await before!, await after!); Assert.Same(await after!, await books.GetAsync());
+
+        await Held(async begun =>
+        {
+            var page = stopping.GetAsync(); await begun(); await stop.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => page.WaitAsync(TimeSpan.FromSeconds(10)));
+        });
+    }
+
+    [Fact]
+    public async Task The_next_load_waits_in_proportion_to_the_last_except_for_somebody_who_comes_back()
+    {
+        await app.UseSettings(); using var books = Books(soonest: 0, rest: 1_000_000); using var back = Books(soonest: 0, rest: 1_000_000, stale: .5);
+        Guid phone = Guid.NewGuid(), visit = Guid.NewGuid();
+        DeskBook first = await books.GetAsync(), old = await back.GetAsync(); await Tell(phone, visit, (1, "boot", new { ms = 900 }));
+        Assert.Same(first, await books.NewestAsync(default)); Assert.Same(first, await books.GetAsync());
+
+        await Task.Delay(1000); Assert.Null(old.Find(phone.ToString())); Assert.NotNull((await back.GetAsync()).Find(phone.ToString()));
+    }
+
+    [Fact]
+    public async Task The_book_goes_by_itself_when_nobody_looks_and_before_the_next_one_when_memory_is_short()
+    {
+        await app.UseSettings(); using var alone = Books(unlooked: .3); var book = await Weak(alone);
+        for (int i = 0; i < 100 && book.IsAlive; i++) await Task.Delay(100);
+        Assert.False(book.IsAlive, "It is still there.");
+
+        using var full = Books(full: 0); book = await Weak(full); Task<DeskBook>? next = null;
+        await Held(async begun =>
+        {
+            full.Forget(); next = full.GetAsync(); await begun();
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); Assert.False(book.IsAlive, "Both were there at once.");
+        });
+        Assert.NotEmpty((await next!).Releases.Concat<object>((await next!).Visits));
+    }
+
+    [Fact]
+    public async Task Pairs_found_after_a_load_come_into_the_book_that_is_there_unless_the_owner_spoke_meanwhile()
+    {
+        await app.UseSettings(); Guid safari = Guid.NewGuid(), copy = Guid.NewGuid(), a = Guid.NewGuid(), b = Guid.NewGuid();
+        await Tell(safari, a, (1, "boot", new { ms = 900 })); await Tell(copy, b, (1, "boot", new { ms = 900 })); string[] screen = ["""{"screen": [377, 811], "dpr": 3, "gpu": "Adreno 750"}""", $"Pair Creek {safari}"];
+        await Db(db => db.Database.ExecuteSqlAsync($"UPDATE analytics_visits SET context = context || {screen[0]}::jsonb, system = 'iOS 26.9', country = 'AU', city = {screen[1]}, provider = 'Pair Net' WHERE id IN ({a}, {b})"));
+        await Db(db => db.Database.ExecuteSqlAsync($"UPDATE analytics_visits SET started_at = started_at - interval '20 minutes', last_seen_at = last_seen_at - interval '19 minutes' WHERE id = {a}"));
+        bool Asks(DeskBook book) => book.Alike.Any(t => t.A == book.Of(safari) && t.B == book.Of(copy) || t.A == book.Of(copy) && t.B == book.Of(safari));
+
+        var slow = new Slow(Get<IServiceScopeFactory>()); var twins = new Twins(slow, Get<ILogger<Twins>>()) { AMoment = TimeSpan.FromMilliseconds(50) }; using var books = Books(rest: 1_000_000, twins: twins);
+        var book = await books.GetAsync(); Assert.False(Asks(book)); int things = book.Keep("things", () => 1); long revision = book.Revision;
+        slow.Go.Set(); for (int i = 0; i < 100 && twins.Changes == 0; i++) await Task.Delay(100);
+        Assert.Same(book, await books.NewestAsync(default)); Assert.True(Asks(book)); Assert.NotEqual(revision, book.Revision); Assert.Equal(2, book.Keep("things", () => things + 1));
+
+        // what a comparison finds that began before the owner said who is whom is not taken
+        slow = new Slow(Get<IServiceScopeFactory>()); twins = new Twins(slow, Get<ILogger<Twins>>()) { AMoment = TimeSpan.FromSeconds(30) };
+        await Db(async db => { var asked = twins.AskAsync(book, db); await slow.Began.Task; twins.Forget(); slow.Go.Set(); await asked; return true; });
+        Assert.Equal(0, twins.Changes); Assert.False(Asks(book));
+    }
+
+    /// <summary>The database comes only once it is let go.</summary>
+    sealed class Slow(IServiceScopeFactory real) : IServiceScopeFactory
+    {
+        public readonly ManualResetEventSlim Go = new(); public readonly TaskCompletionSource Began = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public IServiceScope CreateScope() { Began.TrySetResult(); Go.Wait(TimeSpan.FromSeconds(30)); return real.CreateScope(); }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -231,10 +231,13 @@ The server reads everything on record into memory (`Desk/BookLoader.cs`) and dra
 The races run in the same process, so `Desk/DeskBooks.cs` keeps the book's share small. It is made again:
 
 - right after you change something;
-- when something happened: somebody did something, came, or left. That is 10 seconds after the last one at the earliest, and only once 30 times what the last one took has gone by. A heartbeat alone is nothing new;
+- when something happened: somebody did something, came, or left. That is 10 seconds after the last one at the earliest, and only once 30 times what the last one took has gone by, but never more than 2 minutes. A heartbeat alone is nothing new;
+- when you come back after a minute or more without an open page, if something happened meanwhile;
 - every 10 minutes while a page is open.
 
-It goes when no page was open for 5 minutes. When it takes more than 5 seconds, or the server holds more than half of the memory that its heap may have, the log says so (`The admin's book has become large`), with its visits, milliseconds, and megabytes. The limits are in `ops/systemd/billionaire-kart.service`.
+Who may be one person is looked for beside it (`Desk/Twins.cs`), and comes into the book that is there as soon as it is found.
+
+It goes when no page was open for 5 minutes. The server's heap may have 60 percent of `MemoryMax` in `ops/systemd/billionaire-kart.service` (`HeapHardLimitPercent` in the project file), so that everything together stays under it. While more than 40 percent of that is in use, the old book goes before the next one is made, and pages wait for it. The log says when that begins, or when a load takes more than 5 seconds (`The admin's book has become large`), with its visits, milliseconds, and megabytes. Raise the limits then.
 
 - **To add something to filter or arrange by**, add a line to `Dims.List` in `Desk/Cube.cs`. **To add a figure**, add one to `Measures.List`. Both are then in Explore, in the filters, and in the tables at once.
 - **All numbers come from `Scope`** (`Desk/Cube.cs`): the period, the filters, whether you are in, and what the list holds. Never count anything beside it, or two places will disagree.

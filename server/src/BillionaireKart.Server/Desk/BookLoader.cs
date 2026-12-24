@@ -16,14 +16,14 @@ public sealed class BookLoader(KartDb db, SettingsService settings, ReleaseWatch
     public const string Site = "https://billionaire-kart.okgodoit.com";
     Common _common = new();
 
-    /// <param name="last">The book before, for what has not changed since.</param>
-    public async Task<DeskBook> LoadAsync(DeskBook? last, CancellationToken ct)
+    /// <param name="last">What the book before hands on.</param>
+    internal async Task<DeskBook> LoadAsync(Handed? last, CancellationToken ct)
     {
         // whoever turned out to be one person since is one in this book
-        await SamePerson.RefreshAsync(db); int same = SamePerson.Changes;
+        await SamePerson.RefreshAsync(db, ct);
         await using var asOne = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);   // everything as of one moment, whatever is sent meanwhile
         if (last != null) _common = last.Common;
-        var book = new DeskBook { Made = DeskClock.Now, Common = _common };
+        var book = new DeskBook { Made = DeskClock.Now, Common = _common, SameAsOf = SamePerson.Changes };
         await Releases(book, ct);
         var visits = await Visits(book, ct);
         await Moments(book, last, ct);
@@ -32,7 +32,7 @@ public sealed class BookLoader(KartDb db, SettingsService settings, ReleaseWatch
         await Tvs(visits, ct);
         await Names(book, ct);
         await Rooms(book, ct);
-        book.AsOf = (same, await Ties(book, ct));
+        await Ties(book, ct);
         await Shares(book, ct);
         await Links(book, ct);
         book.Beta = await db.TestFlightSnapshots.AsNoTracking().OrderByDescending(s => s.CheckedAt).FirstOrDefaultAsync(ct);
@@ -152,11 +152,11 @@ public sealed class BookLoader(KartDb db, SettingsService settings, ReleaseWatch
 
     /// <summary>What was done on each visit, told by the events that say something about a person. Laps, heartbeats, and menus in passing do not.
     /// A visit that has sent nothing since the last book did what it had done there, so only the others are read.</summary>
-    async Task Moments(DeskBook book, DeskBook? last, CancellationToken ct)
+    async Task Moments(DeskBook book, Handed? last, CancellationToken ct)
     {
         var ask = new List<Guid>();
         foreach (var v in book.Visits)
-            if (last?.VisitById.GetValueOrDefault(v.Id) is { } was && was.Events == v.Events) (v.Done, v.Load) = (was.Done, was.Load); else ask.Add(v.Id);
+            if (last != null && last.Told.TryGetValue(v.Id, out var was) && was.Events == v.Events) (v.Done, v.Load) = (was.Done, was.Load); else ask.Add(v.Id);
 
         // what starts with "~" is only a moment (Deeds.cs), as it says little by itself
         var done = new List<Moment>(); Visit? of = null; bool some = ask.Count <= 1000;
@@ -301,7 +301,7 @@ public sealed class BookLoader(KartDb db, SettingsService settings, ReleaseWatch
     /// <summary>What people are called, and which of them is the owner.</summary>
     async Task Names(DeskBook book, CancellationToken ct)
     {
-        var names = await NameBook.Load(db); var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id, ct); var you = await You.OfAsync(db, ct);
+        var names = await NameBook.Load(db, ct); var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id, ct); var you = await You.OfAsync(db, ct);
         var homes = (await db.KnownPeople.AsNoTracking().Where(k => k.HomeCountry != null || k.HomeCity != null).OrderBy(k => k.SetAt).ToListAsync(ct)).Where(k => k.VisitorId != null).GroupBy(k => k.VisitorId!.Value).ToDictionary(g => g.Key, g => (g.Last().HomeCity, g.Last().HomeCountry));
         var taken = new Dictionary<string, int>();
         foreach (var p in book.People.OrderBy(p => p.First).ThenBy(p => p.Id))
@@ -389,9 +389,9 @@ public sealed class BookLoader(KartDb db, SettingsService settings, ReleaseWatch
     }
 
     /// <summary>Who knows whom, and who may be one person.</summary>
-    async Task<int> Ties(DeskBook book, CancellationToken ct)
+    async Task Ties(DeskBook book, CancellationToken ct)
     {
-        var net = book.Network = await Network.Read(db, ct); int alike = await twins.AskAsync(book, db);
+        var net = book.Network = await Network.Read(db, ct); await twins.AskAsync(book, db);
         foreach (var n in net.People)
         {
             if (!book.ById.TryGetValue(n.Id, out var p)) continue;
@@ -400,7 +400,6 @@ public sealed class BookLoader(KartDb db, SettingsService settings, ReleaseWatch
             p.Bonds.Sort((a, b) => (b.Tie.Closeness, b.Tie.Last, b.Who.Id).CompareTo((a.Tie.Closeness, a.Tie.Last, a.Who.Id)));
         }
         foreach (var p in book.People) p.Friend = !p.You && (p.Star || book.You != null && (p.By == book.You || p.Bonds.Any(b => b.Who == book.You && b.Together && b.Tie.Days > 1)));
-        return alike;
     }
 
     async Task Shares(DeskBook book, CancellationToken ct)

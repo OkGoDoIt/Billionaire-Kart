@@ -303,7 +303,7 @@ public sealed class DeskBook
     public static readonly TimeSpan GoingFor = TimeSpan.FromMinutes(5);
     public DateTimeOffset Made { get; init; }
     /// <summary>Another number for every book, also after the server was started again: an open page knows by it that there is a newer one.</summary>
-    public long Revision { get; } = DateTimeOffset.UtcNow.Ticks;
+    public long Revision { get; private set; } = DateTimeOffset.UtcNow.Ticks;
     public DateOnly Begins { get; internal set; }
     public List<Person> People { get; } = [];
     public Dictionary<Guid, Person> ById { get; } = [];
@@ -330,20 +330,27 @@ public sealed class DeskBook
     /// <summary>The website that a posted link stands on, by the link's label, for its small picture.</summary>
     public Dictionary<string, string> LinkSites { get; } = [];
     public Person? You { get; internal set; }
-    /// <summary>Which of the server's own findings it has: who is one person, and who may be (<see cref="DeskBooks"/>).</summary>
-    internal (int Same, int Alike) AsOf { get; set; }
+    /// <summary>Which of the server's own findings it has: who is one person (<see cref="SamePerson.Changes"/>), and who may be (<see cref="Twins.Changes"/>).</summary>
+    internal int SameAsOf { get; init; }
+    internal int AlikeAsOf { get; set; }
     /// <summary>What its visits, races, and reports have in common. The next book goes on with the same ones.</summary>
     internal Common Common { get; init; } = new();
     public Network Network { get; internal set; } = null!;
     /// <summary>Two people who may be one, the likeliest first.</summary>
-    public IReadOnlyList<Twin> Alike { get; internal set; } = [];
+    public IReadOnlyList<Twin> Alike { get; private set; } = [];
+    /// <summary>Others may be one person than was known when it was made. What was worked out from it is worked out again, and open pages hear of it.</summary>
+    internal void Suggest(IReadOnlyList<Twin> alike) => (Alike, _kept, Revision) = (alike, new(), DateTimeOffset.UtcNow.Ticks);
     public TestFlightSnapshot? Beta { get; internal set; }
     public Dictionary<string, string> CityCountry { get; } = [];
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _kept = new();
+    volatile System.Collections.Concurrent.ConcurrentDictionary<string, object> _kept = new();
     /// <summary>Something worked out from this book, kept as long as the book is.</summary>
     public T Keep<T>(string key, Func<T> make) where T : notnull => (T)_kept.GetOrAdd(key, _ => make());
+    internal Handed HandOn() => new(Common, Visits.ToDictionary(v => v.Id, v => (v.Events, v.Done, v.Load)));
     public Person? Find(string? id) => Guid.TryParse(id, out var g) ? ByAny.GetValueOrDefault(g) : null;
 }
+
+/// <summary>What one book hands on to the next, so that only what is new has to be read, and the rest is not in memory twice.</summary>
+sealed record Handed(Common Common, Dictionary<Guid, (int Events, Moment[] Done, double? Load)> Told);
 
 /// <summary>Thousands of visits say "iPhone 16 Pro", "Seattle", or "page:front": each such thing is in memory once.</summary>
 sealed class Common

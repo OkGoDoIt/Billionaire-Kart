@@ -18,11 +18,11 @@ public sealed record Twin(Person A, Person B, Likeness Like)
 /// done beside the pages, again after a rest, and a page never waits for more than a moment: it only suggests, and what it says is held against the book each time.</summary>
 public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
 {
-    static readonly TimeSpan AMoment = TimeSpan.FromMilliseconds(400);
+    internal TimeSpan AMoment { get; init; } = TimeSpan.FromMilliseconds(400);
     readonly Lock _gate = new();
     IReadOnlyList<Likeness> _found = []; DateTimeOffset _next; Task? _looking; int _asked;
 
-    /// <summary>Counts up when others are found than before, so that a new book has them (<see cref="DeskBooks"/>).</summary>
+    /// <summary>Counts up when others are found than before, so that the book gets them (<see cref="DeskBooks"/>).</summary>
     public int Changes { get; private set; }
 
     async Task Look(Network net, int asked)
@@ -60,8 +60,14 @@ public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
     /// <summary>All pairs that are still two people, and that the owner has not told apart.</summary>
     public async Task<IReadOnlyList<Twin>> AllAsync(DeskBook book, KartDb db) => await In(book, db, (await FoundAsync(book.Network)).Found);
 
-    /// <summary>Puts into a new book what To do asks.</summary>
-    public async Task<int> AskAsync(DeskBook book, KartDb db) { var (found, changes) = await FoundAsync(book.Network); book.Alike = ToAsk(await In(book, db, found)); return changes; }
+    /// <summary>Puts into a book what To do asks: into a new one, and into the one that is there when others were found since.</summary>
+    public async Task AskAsync(DeskBook book, KartDb db)
+    {
+        var (found, changes) = await FoundAsync(book.Network); var ask = ToAsk(await In(book, db, found));
+        if (!ask.Select(Said).SequenceEqual(book.Alike.Select(Said))) book.Suggest(ask);
+        book.AlikeAsOf = changes;
+        static (Person, Person, string) Said(Twin t) => (t.A, t.B, t.Why);
+    }
 
     async Task<(IReadOnlyList<Likeness> Found, int Changes)> FoundAsync(Network net)
     {

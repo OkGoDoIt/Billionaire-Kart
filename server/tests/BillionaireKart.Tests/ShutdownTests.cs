@@ -54,6 +54,8 @@ public sealed class ShutdownTests(TestApp app)
     {
         var (server, a, b, race) = await TwoRacing();
         await using var _a = a; await using var _b = b;
+        // what the host's own updates wait for (ops/updates/wait-for-races.sh reads it as text)
+        Assert.Contains("\"racing\":1,", await app.Http(factory: server).GetStringAsync("/healthz"));
         var clock = Stopwatch.StartNew();
         var stopping = Task.Run(() => server.DisposeAsync().AsTask());
         await SaysBye(a);

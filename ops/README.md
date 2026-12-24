@@ -43,7 +43,11 @@ ops/deploy.sh --setup      # (re)apply host setup after changing provision.sh, t
 
 It builds from the named commit and hands the result to the same installer CI uses, so there is one go-live path. Needs root SSH to the host, `rsync` 3 (`brew install rsync`), the .NET 10 SDK, and Node.
 
-Rooms live in the server's memory, so a server restart ends races in progress (`/healthz` shows `rooms` and `players`).
+Rooms live in the server's memory, so a server restart ends races in progress (`/healthz` shows `rooms`, `racing`, and `players`). A restart waits up to 25 seconds for races to finish (`ShutdownDrainSeconds` in the admin).
+
+The host installs system updates by itself, and those can restart nginx and PostgreSQL too, which cuts every race off. So they run at about 3:30 am Pacific, and only once no online race is going, or after an hour of waiting ([updates/](updates/), applied with `ops/deploy.sh --setup`). `journalctl -u apt-daily-upgrade` shows when they waited.
+
+nginx sends the `.gz` files that `tools/compress-site.mjs` puts beside the game's text files, so it need not compress the game for every new player.
 
 ## Admin
 

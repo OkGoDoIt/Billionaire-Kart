@@ -37,7 +37,7 @@ public static class RacingActs
             moved++;
         }
         race.VoidedAt = voided ? DateTimeOffset.UtcNow : null; await db.SaveChangesAsync(); await tx.CommitAsync();
-        var went = moved == 0 ? "No valuation changed." : voided ? $"{Say.Many(moved, "valuation")} went back to before it." : $"{Say.Many(moved, "valuation")} {(moved == 1 ? "is" : "are")} as after it again.";
+        var went = moved == 0 ? "No valuation changed." : $"{Say.Many(moved, "valuation")} went back to what {(moved == 1 ? "it was" : "they were")} {(voided ? "before" : "after")} it.";
         return new($"{(voided ? $"Voided the race on {name}." : $"The race on {name} counts again.")} {went}", new(voided ? "count-race" : "void-race", new() { ["id"] = a["id"]! }));
     }
 

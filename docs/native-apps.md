@@ -169,7 +169,7 @@ node ../../tools/with-slot.mjs ./gradlew :app:testDirectDebugUnitTest :app:assem
 node ../../tools/with-slot.mjs ./gradlew :app:assembleDirectRelease
 ```
 
-There are two flavors with one app id: `direct`, the download from the website, and `play`, for Google Play, with the store edition of the game.
+There are two flavors with one app id: `direct`, the download from the website, and `play`, for Google Play. Both have the game as on the website. `-PbkPlayEdition=store` builds `play` with the App Store's edition instead.
 `:app:assemblePlayDebug` builds the second one to look at. [amendments-android.md](native/amendments-android.md) says how they differ.
 
 Run it in the same shell. The emulators are `BK_Native_Phone`, `BK_Native_Tablet`, and `BK_Native_TV`. Add `-no-window` to the emulator for a headless run.
@@ -463,12 +463,12 @@ Done in code:
 
 - [x] One app for all three, with the TV launcher entry and banner
 - [x] The version code is the number of commits, so build from a full clone. `BK_VERSION_CODE` or `-PbkVersionCode` overrides it.
-- [x] `:app:bundlePlayRelease` stops when there is no signing key, or when the store edition fails its quick check
-- [x] The store edition of the game, as a flavor of its own
+- [x] `:app:bundlePlayRelease` stops when there is no signing key
+- [x] The original game, with its real names (the owner's decision of 24 December 2026). `-PbkPlayEdition=store` builds the App Store's edition, should Google refuse the original.
 
 To do:
 
-- [ ] Owner: open a Play Console account. A new personal account must run a closed test with 12 testers for 14 days first.
+- [ ] Owner: finish the identity check of the Play Console account. It is an old personal account that Google reinstated on 23 December 2026. The closed test with 12 testers for 14 days is only for personal accounts made after 13 November 2023.
 - [ ] Owner: create an upload key and keep it out of the repository. Set `bkKeystore`, `bkKeystorePassword`, `bkKeyAlias`, and `bkKeyPassword` in `~/.gradle/gradle.properties`, or the variables `BK_KEYSTORE`, `BK_KEYSTORE_PASSWORD`, `BK_KEY_ALIAS`, and `BK_KEY_PASSWORD`.
 - [ ] Build with `./gradlew :app:bundlePlayRelease`. The file is `apps/android/app/build/outputs/bundle/playRelease/app-play-release.aab`.
 - [x] The website's bare address goes on to the browser, although the link filter has to claim it (a room link has the same path). `MainActivity.toWebsite`
@@ -476,7 +476,7 @@ To do:
 - [ ] With every build that goes to review: put it on the list, as for the iPhone (`googleplay`), because this flavor does not update its game.
 
 - [ ] After that, for achievements and leaderboards: turn on Play Games Services in the console, run `node apps/android/scripts/playgames.mjs`, and import
-  the zip it writes (Achievements, Import achievements). Add the 13 leaderboards by hand from its list: a time, Smaller is better. Every achievement
+  the zip it writes (Achievements, Import achievements). Two of its leaderboards keep the App Store edition's names (WeWere Memorial, Cupertino Circuit), because Google shows them on its own pages, where real brands stay out. Add the 13 leaderboards by hand from its list: a time, Smaller is better. Every achievement
   wants a 512-pixel picture. The console then gives the ids, and the code for them goes into `apps/android/app/src/play/`.
 
 ### Android download from the website

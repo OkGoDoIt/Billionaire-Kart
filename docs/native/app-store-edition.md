@@ -1,6 +1,6 @@
 # The App Store edition
 
-The App Store gets the same game with a few other words and pictures, and so does Google Play. The website, the downloads, and
+The App Store gets the same game with a few other words and pictures. Google Play, the website, the downloads, and
 the owner's own builds keep the originals. Nothing in the edition can bring the originals back: they are not in its files, and the app
 never loads the website. [Live updates](live-updates.md) for it are made from the edition and checked for its words, and are switched off so far.
 

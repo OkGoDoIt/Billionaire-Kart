@@ -38,7 +38,7 @@ Everything here is new, and a page or an app without it does what it did before.
 | Flavor | For | The game in it | Updates |
 |---|---|---|---|
 | `direct` | The download from the website | As on the website | The game by itself ([offline-updates.md](offline-updates.md)). The app around it looks once a day at `/download/android.json` on the site |
-| `play` | Google Play | The edition in `editions/store` ([app-store-edition.md](app-store-edition.md)), from `buildStoreSite` | By the store alone, for both. A release build also has to pass `edition-check --quick` |
+| `play` | Google Play | As on the website. With `-PbkPlayEdition=store`, the edition in `editions/store` ([app-store-edition.md](app-store-edition.md)), which also has to pass `edition-check --quick` | By the store alone, for both |
 
 They have one app id, so on a device one takes the other's place, and they share the save. Android refuses that swap while the two
 are signed with different keys, as they will be when Google Play signs its copy. The player then has to remove the one they have.

@@ -267,6 +267,8 @@ public sealed class DeskBook
     public List<PostedLink> Links { get; } = [];
     public Person? You { get; internal set; }
     public Network Network { get; internal set; } = null!;
+    /// <summary>Two people who may be one, the likeliest first.</summary>
+    public IReadOnlyList<Likeness> Alike { get; internal set; } = [];
     public TestFlightSnapshot? Beta { get; internal set; }
     public Dictionary<string, string> CityCountry { get; } = [];
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _kept = new();

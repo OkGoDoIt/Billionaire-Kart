@@ -14,6 +14,8 @@ public sealed record Item(string Id, string? Head, Func<Markup> Inner, string Cl
 {
     /// <summary>Something else than a row that can be picked: drawn as it is.</summary>
     public bool Plain { get; init; }
+    /// <summary>It can be picked, and draws its whole row by itself, as it has buttons in it (a "need", see desk.js).</summary>
+    public bool Own { get; init; }
 }
 /// <summary>A list as it stands now: its sentence, its things, and the number the side bar shows for it.</summary>
 public sealed record Gathered(Markup Say, IReadOnlyList<Item> Items, int Count);
@@ -43,7 +45,9 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     public Func<View, Markup>? Board { get; init; }
     /// <summary>The whole middle, where that is not a list.</summary>
     public Func<View, Markup>? Middle { get; init; }
-    /// <summary>What the field above the list looks for: "Name, city, country, or device".</summary>
+    /// <summary>Where to be instead, when what the address names has just been dealt with and is not in this list any more. Null: stay.</summary>
+    public Func<View, string, Ask?>? Instead { get; init; }
+    /// <summary>What the field above the list looks for: "Name, city, country, or device". Empty: there is no such field.</summary>
     public string Hint { get; init; } = "Narrow this list";
     public string Empty { get; init; } = "Nothing here.";
     /// <summary>That it is empty is good news, and gets a tick.</summary>
@@ -80,6 +84,8 @@ public sealed class Screen(DeskBook book, Ask ask, Room room, KartSettings setti
     /// <summary>What a preparation (Preparations.cs) got from the database for this page, by its type.</summary>
     public void Put<T>(T ready) where T : notnull => _ready[typeof(T)] = ready;
     public T? Ready<T>() where T : class => _ready.GetValueOrDefault(typeof(T)) as T;
+    /// <summary>What the last press of a button did.</summary>
+    public Done? Said { get; set; }
     /// <summary>What every form needs to be taken as one of ours.</summary>
     public (string Name, string Value) Token { get; init; } = ("", "");
     /// <summary>Which side of a card is open, by the card, from the cookie that desk.js keeps: "people-where:city/people-far:days".</summary>
@@ -137,11 +143,11 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
         return Markup.Of($"{(s.Length > 0 ? " " + s : "")}{(q.Length > 0 && !list.Groups ? $" matching “{q}”" : "")}");
     }
     string[]? _words;
-    /// <summary>Whether every word that is typed is in what a thing says of itself.</summary>
+    /// <summary>Whether every word that is typed is in what a thing says of itself. Accents and capitals do not matter.</summary>
     public bool Says(params IEnumerable<string?> texts)
     {
-        _words ??= q.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (_words.Length == 0) return true;
-        var all = string.Join("  ", texts.Where(t => !string.IsNullOrEmpty(t))); return _words.All(w => all.Contains(w, StringComparison.OrdinalIgnoreCase));
+        _words ??= Plain.Words(q); if (_words.Length == 0) return true;
+        var all = Plain.Of(string.Join("  ", texts.Where(t => !string.IsNullOrEmpty(t)))); return _words.All(w => all.Contains(w, StringComparison.Ordinal));
     }
     Gathered? _got;
     public Gathered Gather() => _got ??= list.Gather(this);

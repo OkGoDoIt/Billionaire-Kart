@@ -34,9 +34,11 @@ public sealed class DeskModel(DeskBooks books, You you, SettingsService settings
         var desk = new Screen(book, Ask, Room, settings.Current, HttpContext.RequestServices) { Token = (token.FormFieldName, token.RequestToken ?? ""), Tabs = tabs };
         if (part != null) return Content((part switch { "values" => Shell.Values(desk, dim ?? ""), "rows" => Shell.Rows(desk, Math.Max(0, rows)), "find" => Finder.Of(desk, find ?? "", dim), _ => Markup.Empty }).ToString(), "text/html", Encoding.UTF8);
 
+        if (Ask.Id is { } gone && desk.List.Instead?.Invoke(desk.View, gone) is { } next) return LocalRedirect(next.ToString());
+        desk.Said = Acts.Read(HttpContext);
         await Preparations.RunAsync(desk);
         ListKey = desk.List.Key; Revision = book.Revision; Part = Shell.Part(desk); Side = Shell.Side(desk); Mid = Shell.Mid(desk, rows is > 0 and < 5000 ? rows : 0); (Heading, Sheet) = Shell.Sheet(desk);
-        MidKey = (Ask with { Id = null, M = Ask.Place == Place.Explore ? Ask.M : null }).ToString(); SheetKey = $"{Ask.Place}/{ListKey}/{Shell.Picked(desk)}"; Bar = Acts.Bar(desk, Acts.Read(HttpContext));
+        MidKey = (Ask with { Id = null, M = Ask.Place == Place.Explore ? Ask.M : null }).ToString(); SheetKey = $"{Ask.Place}/{ListKey}/{Shell.Picked(desk)}"; Bar = Acts.Bar(desk, desk.Said);
         return Page();
     }
 }

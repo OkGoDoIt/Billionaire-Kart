@@ -29,11 +29,13 @@ async function go(url, { as = 'push', back = null, quiet = false, body = null, r
   if (as === 'push' && address !== here()) history.pushState(next(), '', address); else if (as) history.replaceState(history.state ?? next(), '', address);
   put(page, { back, held, quiet });
 }
+/* The same screen gets another token for its forms each time, which is no difference; and what was typed and not saved yet stays when nothing was pressed. */
+const bare = el => el.innerHTML.replace(/value="CfDJ8[^"]*"/g, ''), unsaved = el => el.querySelector('[aria-invalid=true]') || [...el.querySelectorAll('form[method=post] :is(input:not([type=hidden]), textarea, option)')].some(x => x.tagName === 'OPTION' ? x.selected !== x.defaultSelected && x.parentNode.closest('select').querySelector('[selected]') : /checkbox|radio/.test(x.type) ? x.checked !== x.defaultChecked : x.value !== x.defaultValue);
 function put(page, { back, held, quiet }) {
   const active = document.activeElement, focus = active?.dataset?.k, caret = active?.selectionStart, from = page.getElementById('desk'), part = desk.dataset.part, midWas = mid.dataset.key, sheetWas = sheet.dataset.key;
   document.title = page.title; desk.className = from.className; for (const k of ['part', 'place', 'list', 'revision', 'room']) desk.dataset[k] = from.dataset[k];
   for (const el of PARTS) {
-    const now = page.getElementById(el.id), top = el.scrollTop; if (el.innerHTML !== now.innerHTML) {
+    const now = page.getElementById(el.id), top = el.scrollTop; if (bare(el) !== bare(now) && !(quiet && el === sheet && unsaved(el))) {
       if (el === mid && document.activeElement?.id === 'q') { const q = now.querySelector('#q'); if (q) q.value = document.activeElement.value; }
       el.replaceChildren(...now.childNodes); if (now.dataset.key != null && el.dataset.key === now.dataset.key) el.scrollTop = top;
     }
@@ -42,7 +44,7 @@ function put(page, { back, held, quiet }) {
   undo.replaceChildren(...page.getElementById('undo').childNodes); if (undo.firstChild) { clearTimeout(undo.timer); undo.timer = setTimeout(() => undo.replaceChildren(), 12000); }
   if (phone.matches) { if (!quiet) scrollTo(0, back?.page ?? 0); } else { if (mid.dataset.key !== midWas) mid.scrollTop = back?.mid ?? 0; if (sheet.dataset.key !== sheetWas) sheet.scrollTop = back?.sheet ?? 0; }
   if (focus && !document.activeElement?.dataset?.k) { const el = document.querySelector(`[data-k="${CSS.escape(focus)}"]`); if (el?.offsetParent) { el.focus({ preventScroll: true }); if (el.id === 'q' && caret != null) el.setSelectionRange(caret, caret); } }
-  if (!quiet) { hush(); if (held) menu(held); else shut(); if (part !== desk.dataset.part) sheet.focus?.({ preventScroll: true }); current(back == null); recall(); }
+  if (!quiet) { hush(); if (held) menu(held); else shut(); if (part !== desk.dataset.part) sheet.focus?.({ preventScroll: true }); sheet.querySelector('[aria-invalid=true]')?.focus(); current(back == null); recall(); }
   dress();
 }
 /* The picked row in view, without moving the list more than it takes. */
@@ -82,14 +84,15 @@ const kept = () => { try { return JSON.parse(localStorage.getItem('bk_recent')) 
 /* The last things that were opened stand in the search before anything is typed. */
 function recall() { const page = sheet.querySelector('article[data-title]'); if (!page || !new URL(location.href).pathname.split('/')[4] || desk.dataset.place === 'settings' || desk.dataset.place === 'todo' || page.dataset.title === 'Gone') return; const u = new URL(location.href); u.search = ''; try { localStorage.setItem('bk_recent', JSON.stringify([{ to: u.pathname, title: page.dataset.title }, ...kept().filter(r => r.to !== u.pathname)].slice(0, 8))); } catch { /* full, or not allowed */ } }
 let looking = null, wanted = null;   // wanted: the search picks a person for something ("Same person as…")
-async function seek(q) { looking?.abort(); const mine = looking = new AbortController(), html = await part('find', { find: q, ...(wanted ? { dim: wanted.what } : !q ? { dim: 'recent:' + kept().map(r => r.to).join(' ') } : {}) }, mine.signal); if (html == null || mine.signal.aborted) return; const list = find.querySelector('.find-list'); list.innerHTML = html; list.scrollTop = 0; mark(0); }
+let sought = null; const seek = q => (sought = looked(q));
+async function looked(q) { looking?.abort(); const mine = looking = new AbortController(), html = await part('find', { find: q, ...(wanted ? { dim: wanted.what } : !q ? { dim: 'recent:' + kept().map(r => r.to).join(' ') } : {}) }, mine.signal); if (html == null || mine.signal.aborted) return; const list = find.querySelector('.find-list'); list.innerHTML = html; list.scrollTop = 0; mark(0); }
 const hits = () => [...find.querySelectorAll('.find-list a, .find-list button')], mark = i => { const all = hits(); i = Math.max(0, Math.min(all.length - 1, i)); all.forEach((a, k) => a.setAttribute('aria-selected', k === i)); all[i]?.scrollIntoView({ block: 'nearest' }); if (all[i]) { all[i].id ||= 'hit-' + i; find.querySelector('input').setAttribute('aria-activedescendant', all[i].id); } };
 function open(want = null) {
-  if (find.open) return; shut(); wanted = want; find.innerHTML = `<div class="find-in"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><input type="search" placeholder="${want ? 'Name, city, or device' : 'Search'}" aria-label="${want ? 'Find a person' : 'Search everything'}" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="true" aria-controls="hits"><button type="button" class="quiet" data-shut>Cancel</button></div><div class="find-list" id="hits"></div>`;
+  if (find.open) return; shut(); wanted = want; find.innerHTML = `<div class="find-in"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><input type="search" placeholder="${want ? 'Name, city, or device' : 'Find a person, place, track, or problem'}" aria-label="${want ? 'Find a person' : 'Search everything'}" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="true" aria-controls="hits"><button type="button" class="quiet" data-shut>Cancel</button></div><div class="find-list" id="hits" role="listbox" aria-label="Found"></div>${want || phone.matches || matchMedia('(pointer: coarse)').matches ? '' : `<div class="keys">${[['J K', 'move'], ['N', 'name'], ['E', 'mark fixed'], ['Z', 'undo'], ['F', 'narrow'], ['1 to 6', 'places'], ['Esc', 'close']].map(([k, t]) => `<span><b>${k}</b>${t}</span>`).join('')}</div>`}`;
   find.showModal(); find.querySelector('input').focus(); seek('');
 }
 find.addEventListener('input', e => seek(e.target.value));
-find.addEventListener('keydown', e => { const i = hits().findIndex(a => a.getAttribute('aria-selected') === 'true'); if (e.key === 'ArrowDown') { e.preventDefault(); mark(i + 1); } else if (e.key === 'ArrowUp') { e.preventDefault(); mark(i - 1); } else if (e.key === 'Enter') { e.preventDefault(); hits()[Math.max(0, i)]?.click(); } });
+find.addEventListener('keydown', e => { const i = hits().findIndex(a => a.getAttribute('aria-selected') === 'true'); if (e.key === 'ArrowDown') { e.preventDefault(); mark(i + 1); } else if (e.key === 'ArrowUp') { e.preventDefault(); mark(i - 1); } else if (e.key === 'Enter') { e.preventDefault(); const chosen = () => (hits().find(a => a.getAttribute('aria-selected') === 'true') ?? hits()[0])?.click(), was = sought; was?.then(() => { if (find.open && was === sought) chosen(); }); } });   // what was typed just before is waited for
 
 /* ---- hands ---- */
 const plain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button), row = () => mid.querySelector('.row[aria-current], .need[data-cur=true]');
@@ -150,4 +153,4 @@ const busy = () => document.hidden || asked || find.open || ask.open || pop.matc
 let due = false; const fresh = () => { if (busy()) { due = true; return; } due = false; go(here(), { as: null, quiet: true, rows: mid.querySelectorAll('.row').length }); };
 mid.addEventListener('input', () => { stay = Date.now(); }); setInterval(() => { if (due) fresh(); }, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { listen(); if (due) fresh(); } else { live?.close(); live = null; } });
 let live = null; function listen() { if (live) return; live = new EventSource('/admin/live'); live.onmessage = e => { if (e.data !== desk.dataset.revision) fresh(); }; }
-tell(); dress(); fit(); recall(); if (!document.hidden) listen(); if (undo.firstChild) undo.timer = setTimeout(() => undo.replaceChildren(), 12000);
+tell(); dress(); fit(); recall(); current(); if (!document.hidden) listen(); if (undo.firstChild) undo.timer = setTimeout(() => undo.replaceChildren(), 12000);

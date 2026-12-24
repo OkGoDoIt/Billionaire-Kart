@@ -149,6 +149,8 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
 
     /// <summary>The likeliest pairs, for the top of the People list.</summary>
     public static async Task<List<Likeness>> Best(KartDb db, Network net, int most) => (await Find(db, net, null)).Take(most).ToList();
+    /// <summary>The same for the admin's To do: only those with at least so many points.</summary>
+    public static async Task<List<Likeness>> Best(KartDb db, Network net, int points, int most) => (await Find(db, net, null)).Where(l => l.Score >= points).Take(most).ToList();
     public static async Task<List<Likeness>> For(KartDb db, Network net, Node who) => (await Find(db, net, who)).Take(6).ToList();
     public Node Other(Node n) => n == A ? B : A;
 

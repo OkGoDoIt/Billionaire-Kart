@@ -97,6 +97,7 @@ builder.Services.AddSingleton<Cities>();
 builder.Services.AddSingleton<Networks>();
 builder.Services.AddSingleton<BillionaireKart.Server.Desk.DeskBooks>();
 builder.Services.AddSingleton<BillionaireKart.Server.Desk.You>();
+builder.Services.AddSingleton<BillionaireKart.Server.Desk.Alikes>();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<Nearby>();
 builder.Services.AddSingleton<RoomNews>();
@@ -187,6 +188,9 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types, OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
 }
 app.UseStaticFiles();
+
+// A page of the admin that fails says so in the admin's own look (Pages/Admin/Lost.cshtml), and not as an empty one.
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/admin"), admin => admin.UseExceptionHandler("/admin/failed"));
 
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRouting();

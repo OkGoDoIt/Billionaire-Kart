@@ -11,7 +11,7 @@ namespace BillionaireKart.Server.Desk;
 
 /// <summary>Reads everything on record into a <see cref="DeskBook"/>. What an app or a browser says is put into the admin's words here, once,
 /// so no page has to know that "desktop" is a computer or what a phone's maker calls it.</summary>
-public sealed class BookLoader(KartDb db, Networks networks, SettingsService settings)
+public sealed class BookLoader(KartDb db, Networks networks, Alikes alikes, SettingsService settings)
 {
     public const string Site = "https://billionaire-kart.okgodoit.com";
     public async Task<DeskBook> LoadAsync(long revision, CancellationToken ct = default)
@@ -298,7 +298,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
 
     async Task Ties(DeskBook book)
     {
-        var net = book.Network = await networks.GetAsync();
+        var net = book.Network = await networks.GetAsync(); book.Alike = await alikes.GetAsync(db, net, id => book.ByAny.GetValueOrDefault(id)?.Id);
         foreach (var n in net.People)
         {
             if (!book.ById.TryGetValue(n.Id, out var p)) continue;

@@ -22,8 +22,10 @@ const now = () => (g?.performance ? g.performance.now() : Date.now());
 const hapticSlot = limiter(), padLimit = limiter();
 let hapticSent = false;   // an effect went out since the last haptic.stop
 
+let buzzing = 0;   // until when the browser's vibration is still going
 /** Stop the device's own effect, if one may still be playing (pause, blur, pagehide, quit: Input.stopRumble). */
 export function hapticStop() {
+  if (!has('haptics') && now() < buzzing) { buzzing = 0; try { g.navigator.vibrate(0); } catch { /* not allowed here */ } }
   if (!hapticSent || !has('haptics')) return;
   hapticSent = false;
   notify('haptic.stop', {});
@@ -82,7 +84,6 @@ const MOTORS = {
 /** The motors' numbers for a named effect, or null for one that controllers do not play. */
 export const motors = (fx, k = 1, hard = false) => (Object.hasOwn(MOTORS, fx) ? MOTORS[fx](clamp01(+k || 0), hard) : null);
 
-let buzzing = 0;   // until when the browser's vibration is still going
 /** Play a named effect with the browser's vibration, where there is one. A new pattern would cut off the one that is still
     going: a shorter one waits for nothing and is left out, so a bump never ends the rumble of a hit. */
 export function vibrate(fx, k = UI[fx] ?? 1, hard = false) {
@@ -93,8 +94,6 @@ export function vibrate(fx, k = UI[fx] ?? 1, hard = false) {
   buzzing = t + ms;
   try { g.navigator.vibrate(pulses); } catch { /* not allowed here */ }
 }
-/** End whatever the browser's vibration is still doing. */
-export function vibrateStop() { buzzing = 0; try { g?.navigator?.vibrate?.(0); } catch { /* not allowed here */ } }
 
 const CONTROLS = { gas: ['tap', 0.5], brake: ['bump', 0.5], item: ['spark', 1] };
 

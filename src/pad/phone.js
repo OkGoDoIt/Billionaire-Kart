@@ -18,7 +18,7 @@ import { Input } from '../core/input.js';
 import { TouchControls } from '../ui/touch.js';
 import { RelayLink, onWake } from './link.js';
 import { Sender, FLAG } from './wire.js';
-import { Haptics, hapticStop, vibrateStop } from '../platform/haptics.js';
+import { Haptics, hapticStop } from '../platform/haptics.js';
 import { has } from '../platform/bridge.js';
 import P from '../platform/platform.js';
 
@@ -158,7 +158,7 @@ export class PadPhone {
   }
   /** A rumble in numbers, from a screen that is older than the names; and from any screen its end (no ms). */
   buzz(strong, weak, ms) {
-    if (!ms) return has('haptics') ? hapticStop() : vibrateStop();
+    if (!ms) return hapticStop();
     this.feel(effect(strong, weak, ms), Math.max(strong, weak));
   }
 

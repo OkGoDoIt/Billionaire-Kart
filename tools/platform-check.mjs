@@ -2071,7 +2071,7 @@ try {
 
   // 12. no app: the motors of the browser's controllers, one player's at a time, and the end of each
   {
-    const WANT = [["play",1,"dual-rumble",380,1,0.8],["|"],["|"],["reset",1],["|"],["play",1,"dual-rumble",110,0.65,0.3],["|"],["play",0,"dual-rumble",210,0.65,0.5],["|"],["reset",1],["reset",0],["|"],["vibrate","320"],["|"],["|"],["|"],["|"]];
+    const WANT = [["play",1,"dual-rumble",380,1,0.8],["|"],["|"],["reset",1],["|"],["play",1,"dual-rumble",110,0.65,0.3],["|"],["play",0,"dual-rumble",210,0.65,0.5],["|"],["reset",1],["reset",0],["|"],["vibrate","320"],["|"],["|"],["vibrate","0"],["|"],["|"]];
     const pads = () => {
       const log = window.__rumbleLog = [];
       const act = i => ({ playEffect: (t, fx) => { log.push(['play', i, t, fx.duration, fx.strongMagnitude, fx.weakMagnitude]); return Promise.resolve(); }, reset: () => { log.push(['reset', i]); return Promise.resolve(); } });

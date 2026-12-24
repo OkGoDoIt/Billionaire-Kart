@@ -30,13 +30,15 @@ public sealed record Ask
     public string? As { get; init; }
     /// <summary>The second side of two: "all~on:phone".</summary>
     public string? Beside { get; init; }
+    /// <summary>What of the picked thing is shown, in the words of its own page: of a problem, one report. It goes when another thing is picked.</summary>
+    public string? At { get; init; }
     /// <summary>The owner and the agents that test for them are in the figures.</summary>
     public bool You { get; init; }
     /// <summary>The filters, in the order they were chosen. "phone", "phone|tablet" for either, "!phone" for all others.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> F { get; init; } = [];
 
     public static string First(Place p) => p switch { Place.Explore => "people", Place.Growth => "links", Place.Problems => "current", _ => "all" };
-    static readonly HashSet<string> Own = ["q", "in", "by", "and", "m", "sort", "as", "beside", "you", "part", "dim", "rows", "find"];
+    static readonly HashSet<string> Own = ["q", "in", "by", "and", "m", "sort", "as", "beside", "at", "you", "part", "dim", "rows", "find"];
 
     public static Ask Read(HttpRequest req, string? place, string? list, string? id)
     {
@@ -45,7 +47,7 @@ public sealed record Ask
         {
             Place = Enum.TryParse<Place>(place ?? "today", true, out var p) && !int.TryParse(place, out _) ? p : Place.Today,
             ListKey = string.IsNullOrEmpty(list) ? null : list, Id = string.IsNullOrEmpty(id) ? null : id,
-            Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = Of("beside"), You = Of("you") != null,
+            Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = Of("beside"), At = Of("at"), You = Of("you") != null,
             F = [.. req.Query.Where(q => !Own.Contains(q.Key) && Dims.All.ContainsKey(q.Key) && q.Value.ToString().Length is > 0 and <= 600).Select(q => KeyValuePair.Create(q.Key, q.Value.ToString())).Take(12)],
         };
     }
@@ -56,7 +58,7 @@ public sealed record Ask
     {
         var f = F.ToList(); int at = f.FindIndex(x => x.Key == dim);
         if (value is null or "" or "!") { if (at >= 0) f.RemoveAt(at); } else if (at >= 0) f[at] = new(dim, value); else f.Add(new(dim, value));
-        return this with { F = f, Id = null };
+        return this with { F = f, Id = null, At = null };
     }
     /// <summary>Pressed once it narrows, pressed again it does not.</summary>
     public Ask Toggle(string dim, string value) => With(dim, this[dim] == value ? null : value);
@@ -82,7 +84,7 @@ public sealed record Ask
         var q = new List<KeyValuePair<string, string?>>();
         foreach (var f in F) q.Add(new(f.Key, f.Value));
         void Add(string k, string? v) { if (!string.IsNullOrEmpty(v)) q.Add(new(k, v)); }
-        Add("q", Q); Add("in", In); Add("m", M); Add("by", By); Add("and", And); Add("sort", Sort); Add("as", As); Add("beside", Beside); if (You) Add("you", "in");
+        Add("q", Q); Add("in", In); Add("m", M); Add("by", By); Add("and", And); Add("sort", Sort); Add("as", As); Add("beside", Beside); if (Id != null) Add("at", At); if (You) Add("you", "in");
         return QueryHelpers.AddQueryString(s.ToString(), q!);
     }
 }

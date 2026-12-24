@@ -1,0 +1,171 @@
+using BillionaireKart.Server.Analytics;
+using BillionaireKart.Server.Problems;
+
+namespace BillionaireKart.Server.Desk;
+
+/// <summary>A problem in a list, with the reports of it that count there. One that nobody but the owner had is real as well: it stays, and says so, though the owner is in no count of people.</summary>
+public sealed record Hit(Trouble P, IReadOnlyList<Report> Reports, bool OnlyYou)
+{
+    public int Times => Reports.Count;
+    public int People { get; } = OnlyYou ? 0 : Reports.Select(r => r.P).OfType<Person>().Distinct().Count();
+    public DateTimeOffset Last { get; } = Reports.Max(r => r.At);
+}
+
+/// <summary>What breaks, on what, since when, and whether it is dealt with; how the game runs on each device; and what each release did to all of that.</summary>
+public static class ProblemsPlace
+{
+    /// <summary>Under this many frames a second in the middle of its races, a device is slow.</summary>
+    public const int SlowFps = 40;
+
+    /// <summary>The problems with a report in this scope, the latest first.</summary>
+    public static IReadOnlyList<Hit> Hits(Scope s) =>
+        [.. (s with { You = true }).Rows(From.Reports).Cast<Report>().GroupBy(r => r.Problem).Select(g => Of(g.Key, [.. g], s.You)).OfType<Hit>().OrderByDescending(h => h.Last)];
+    static Hit? Of(Trouble p, List<Report> all, bool you)
+    {
+        if (OnlyYours(p)) return new(p, all, true);
+        if (!you) all.RemoveAll(r => r.P is { You: true }); return all.Count > 0 ? new(p, all, false) : null;
+    }
+    public static bool OnlyYours(Trouble p) => p.Reports.Count > 0 && p.Reports.All(r => r.P is { You: true });
+    static bool Named(View v, Hit h) => v.Says([h.P.Title, OnText(h.P), h.OnlyYou ? "only you" : "", Dims.KindWord(h.P.Group), h.P.Where, .. h.Reports.SelectMany(r => new[] { r.Model, r.System, r.On, r.P is { } p ? Draw.Name(p) : null, r.Track is { } t ? Names.Track(t) : null }).Distinct()]);
+    static List<Hit> Named(View v) => [.. Hits(v.Scope).Where(h => Named(v, h))];
+
+    // ---- what a problem is called and where it is ----
+    /// <summary>"iPhone app", or "computers, in a browser": where it happens, when that is a part of what the problem is.</summary>
+    public static string? OnText(Trouble p) => p.Where switch { null => null, "computer browsers" => "computers, in a browser", var w when w.EndsWith(" app", StringComparison.Ordinal) || w.EndsWith(" browsers", StringComparison.Ordinal) => w, _ => null };
+    /// <summary>The place in the code, or the file, where that is what is known.</summary>
+    public static string? CodePlace(Trouble p) => OnText(p) == null ? p.Where : null;
+    static string OnWhat(Trouble p, IEnumerable<Report> reports) => OnText(p) ?? Models(reports);
+    static string Models(IEnumerable<Report> reports)
+    {
+        var all = reports.GroupBy(r => r.Model).OrderByDescending(g => g.Count()).Select(g => g.Key).Where(m => m.Length > 0).ToList(); if (all.Count == 0) return "";
+        return all.Count <= 3 ? Say.List(all) : $"{string.Join(", ", all.Take(2))}, and {Say.Num(all.Count - 2)} other devices";
+    }
+    public static Markup Dot(Trouble p) => Draw.Mark("gd", Colors.Of("kind", p.Group, 0));
+    static readonly Markup New = Markup.Raw("<span class=\"tag now\">New</span>"), Back = Markup.Raw("<span class=\"tag now\">Back again</span>");
+    /// <summary>What sets a problem apart in a list. What the list itself says already is left out.</summary>
+    public static Markup Tags(Trouble p, bool onlyYou, bool fresh = true, bool status = false) => Markup.Of($"{(p.IsNew && fresh ? p.ReopenedAt != null ? Back : New : null)}{(onlyYou ? Markup.Raw("<span class=\"tag\">Only you</span>") : null)}{(status && !p.Open ? Markup.Of($"<span class=\"tag\">{(p.Status == ProblemStatus.Fixed ? "Fixed" : "Put aside")}</span>") : null)}");
+    public static string Amount(Hit h)
+    {
+        var times = h.Times > Math.Max(1, h.People) ? Say.Many(h.Times, "time") : "";
+        return h.OnlyYou ? h.Times == 1 ? "once" : Say.Times(h.Times) : (h.People > 0 ? Say.People(h.People) : "Nobody we know") + (times.Length > 0 ? ", " + times : "");
+    }
+
+    static Markup Row(Hit h, Func<Hit, string> when, bool fresh = true, bool status = false) => Markup.Of($"{Dot(h.P)}<span><span class=\"nm\">{h.P.Title}</span>{Tags(h.P, h.OnlyYou, fresh, status)}<br><span class=\"sb\">{Say.Cap(string.Join(" · ", new[] { Amount(h), OnWhat(h.P, h.Reports) }.Where(x => x.Length > 0)))}</span></span><span class=\"tm\">{when(h)}</span>");
+    static Item Item(Hit h, string? head, Func<Hit, string>? when = null, bool fresh = true, bool status = false) => new("p" + h.P.Id, head, () => Row(h, when ?? (x => Say.Brief(x.Last)), fresh, status), "small-face dotted");
+    static string Head(Hit h) => Say.ListHead(DeskClock.Day(h.Last));
+
+    // ---- the sentences ----
+    /// <summary>" 45 people ran into them." Those that only the owner had are said apart, as the owner is not one of the people.</summary>
+    static string Ran(IReadOnlyList<Hit> all)
+    {
+        int n = all.Count, yours = all.Count(h => h.OnlyYou), people = all.Where(h => !h.OnlyYou).SelectMany(h => h.Reports).Select(r => r.P).OfType<Person>().Distinct().Count(); var them = n == 1 ? "it" : "them"; if (n == 0) return "";
+        if (yours == n) return $" Only you ran into {them}.";
+        return (people > 0 ? $" {Say.People(people)} ran into {them}." : $" Nothing says who ran into {them}.") + (yours > 0 ? $" {Say.Cap(Say.Word(yours))} happened only to you." : "");
+    }
+    static Gathered Current(View v)
+    {
+        var all = Named(v); int n = all.Count, fresh = all.Count(h => h.P.IsNew); if (n == 0) return new(Markup.Empty, [], 0);
+        var news = fresh == 0 ? "" : n == 1 ? ", and it is " + (all[0].P.ReopenedAt != null ? "back again" : "new") : fresh == n ? ", all of them new" : $", {Say.Num(fresh)} of them new";
+        return new(Markup.Of($"<b>{Say.Many(n, "problem")}{v.Phrase()}{(v.Span.IsAll ? "" : v.When)}{news}.</b>{Ran(all)}"), [.. all.Select(h => Item(h, Head(h)))], n);
+    }
+
+    // ---- since the release ----
+    /// <summary>The release that a problem was first seen in: the one that its first report ran, or else the one that was live then.</summary>
+    public static Release? Born(DeskBook b, Trouble p) => b.Keep("born", () => b.Problems.ToDictionary(x => x.Id, x => x.Reports[0].Release ?? LiveAt(b, x.Reports[0].At) ?? None)).GetValueOrDefault(p.Id) is { } r && r != None ? r : null;
+    static readonly Release None = new("", default, false, "");
+    public static Release? LiveAt(DeskBook b, DateTimeOffset at) => b.Releases.Find(r => r.At <= at);
+    static bool CameBack(DeskBook b, Trouble p) => b.Live is { } live && p.Open && p.ReopenedAt >= live.At && Born(b, p) != live;
+    static bool SinceRelease(DeskBook b, Trouble p) => b.Live is { } live && (Born(b, p) == live || CameBack(b, p));
+    static Gathered Fresh(View v)
+    {
+        if (v.Book.Live is not { } live) return new(Markup.Of($"<b>No release is on record yet.</b>"), [], 0);
+        var all = Named(v); var back = all.Where(h => CameBack(v.Book, h.P)).ToList(); var born = all.Except(back).ToList(); int dealt = born.Count(h => !h.P.Open);
+        var when = DeskClock.Day(live.At) == DeskClock.Today ? $"at {Say.Time(live.At)}" : $"{Say.OnDay(DeskClock.Day(live.At))} at {Say.Time(live.At)}";
+        var link = Markup.Of($"<a class=\"lk\" href=\"{v.Screen.To(live)}\">the release {when}</a>");
+        var say = Markup.Of($"<b>{(born.Count == 0 ? "Nothing new" : Say.Many(born.Count, "new problem"))}{v.Phrase()} since {link}.</b>{(back.Count > 0 ? $" {Say.Cap(Say.Word(back.Count))} came back after {(back.Count == 1 ? "it was" : "they were")} fixed." : "")}{(dealt > 0 ? $" {(dealt == born.Count && dealt > 1 ? "All are" : dealt == 1 ? "One is" : Say.Cap(Say.Word(dealt)) + " are")} already dealt with." : "")}");
+        return new(say, [.. born.Select(h => Item(h, back.Count > 0 ? "New" : Head(h), fresh: false, status: true)), .. back.Select(h => Item(h, "Back after it was fixed", fresh: false))], all.Count);
+    }
+
+    // ---- on a TV ----
+    public static bool AlwaysTv(Trouble p) => p.Kind == ProblemKind.Tv || p.Reports.All(r => r.OnTv);
+    static bool OnTv(Report r) => r.Problem.Open && (r.Problem.Kind == ProblemKind.Tv || r.OnTv);
+    /// <summary>Everybody's tries to get the game onto a TV, in the period and as the list is narrowed.</summary>
+    public static IReadOnlyList<(Visit V, TvTry T)> Tries(View v) => [.. (v.Scope with { Only = null }).Rows(From.Everything).Cast<Visit>().SelectMany(x => x.TvTries.Select(t => (x, t))).OrderBy(x => x.t.At)];
+    static Gathered Tv(View v)
+    {
+        var all = Named(v); var tries = Tries(v); int n = tries.Count, worked = tries.Count(t => t.T.Worked); var share = Say.Share(worked, n);
+        var say = n == 0 ? Markup.Of($"<b>Nobody{v.Phrase()} has tried a TV{v.When}.</b>") : Markup.Of($"<b>{Say.People(tries.Select(t => t.V.P).Distinct().Count())}{v.Phrase()} tried a TV {Say.Times(n)}{v.When}.</b> {(worked == n ? n == 1 ? "It worked." : "It worked every time." : worked == 0 ? "It did not work." : $"It worked {Say.Times(worked)}{(share.Length > 0 ? $" ({share})" : "")}.")}");
+        return new(say, [.. all.Select(h => Item(h, Head(h)))], all.Count);
+    }
+
+    // ---- devices ----
+    public sealed record Pace(string Model, int People, int Races, double? Fps, int Slow, int Timed);
+    /// <summary>Every device in this scope, with how smoothly the game ran on it.</summary>
+    public static IReadOnlyList<Pace> Speeds(Scope s)
+    {
+        var all = s with { Only = null }; var fps = all.Count("fps", "model").Items.ToDictionary(i => i.Key); var races = all.Count("races", "model").Items.ToDictionary(i => i.Key, i => i.F.N);
+        return [.. all.Count("people", "model").Items.Select(i => { var f = fps.GetValueOrDefault(i.Key); return new Pace(i.Key, i.F.N, races.GetValueOrDefault(i.Key), f?.F.V, f?.Rows.Count(r => ((RaceRun)r).Fps < 30) ?? 0, f?.F.N ?? 0); })];
+    }
+    static string KeyOf(View v) => $"{v.Span.Key}:{v.You}:{string.Join('&', v.F.Select(f => f.Key + "=" + f.Value))}";
+    public static bool IsSlow(double? fps) => fps < SlowFps;
+    static HashSet<string> SlowOnes(View v) => v.Book.Keep("slow:" + KeyOf(v), () => Speeds(new(v.Book, v.Span, v.F, v.You)).Where(d => IsSlow(d.Fps)).Select(d => d.Model).ToHashSet());
+    static string? ModelOf(Fact f) => f switch { Visit x => x.Model, Report x => x.Model, _ => f.V?.Model };
+    static Gathered Devices(View v)
+    {
+        var all = Speeds(v.Scope).Where(d => v.Says(d.Model)).ToList(); var slow = all.Where(d => IsSlow(d.Fps)).OrderBy(d => d.Fps).ToList(); var others = all.Except(slow).OrderByDescending(d => d.Races).ThenByDescending(d => d.People).ToList();
+        if (all.Count == 0) return new(Markup.Empty, [], 0);
+        var rest = others.Count == 0 || slow.Count == 0 ? "" : others.Count == 1 ? " The other one is not." : $" The {Say.Num(others.Count)} others are not.";
+        var say = Markup.Of($"<b>{(slow.Count == 0 ? "No device" : Say.Many(slow.Count, "device"))}{v.Phrase()} {(slow.Count > 1 ? "are" : "is")} under {SlowFps} frames a second{(v.Span.IsAll ? "" : v.When)}.</b>{rest}");
+        Item It(Pace d, string? head) => new(d.Model, head, () => Markup.Of($"{Glyphs.Of(v.Book, "model", d.Model)}<span><span class=\"nm\">{d.Model}</span><br><span class=\"sb\">{Say.People(d.People)}, {(d.Races > 0 ? Say.Races(d.Races) : "no races")}</span></span><span class=\"tm\">{(d.Fps is double f ? Markup.Of($"<b>{Say.Num(Math.Round(f))}</b><br>frames a second") : null)}</span>"), "small-face");
+        return new(say, [.. slow.Select(d => It(d, others.Count > 0 ? "Slow" : null)), .. others.Select(d => It(d, slow.Count > 0 ? "The others" : null))], slow.Count);
+    }
+
+    // ---- releases ----
+    static Gathered Releases(View v)
+    {
+        var all = ReleaseRow.All(v).Where(r => (r.Visits.N > 0 || r.Fresh > 0 || v.Bare && v.Span.Has(DeskClock.Day(r.R.At)) || v.Bare && r.R.Live) && v.Says(r.R.Name, r.R.Sha, Say.DayName(r.R.At))).ToList(); if (all.Count == 0) return new(Markup.Empty, [], 0);
+        var say = Markup.Of($"<b>{Say.Many(all.Count, "release")}{v.Phrase()}{(v.Span.IsAll ? "" : v.When)}.</b>{(v.Book.Live is { } live && v.Bare ? $" The latest went live {Say.Said(live.At)}." : "")}");
+        return new(say, [.. all.Select(r => new Item(r.R.Key, Say.ListHead(DeskClock.Day(r.R.At)), () => Markup.Of($"<span><span class=\"nm\">{r.R.Name}</span>{(r.R.Live ? Markup.Raw("<span class=\"tag now\">Live</span>") : null)}<br><span class=\"sb\">{Sub(r)}</span></span><span class=\"tm\">{ReleasePage.LiveFor(v.Book, r.R)}</span>"), "none-face"))], all.Count);
+        static string Sub(ReleaseRow r) => string.Join(" · ", new[] { r.Visits.N == 0 ? "No visits" : Say.Many(r.Visits.N, "visit"), r.Visits.N == 0 ? "" : r.Crashed.Hit is > 0 and int k ? $"{Say.Num(k)} crashed" : "none crashed", r.Fresh > 0 ? Say.Many(r.Fresh, "new problem") : "" }.Where(x => x.Length > 0));
+    }
+
+    // ---- dealt with ----
+    static Gathered Done(View v)
+    {
+        var all = Named(v); var done = all.Where(h => h.P.Status == ProblemStatus.Fixed).ToList(); var aside = all.Where(h => h.P.Status == ProblemStatus.Ignored).ToList(); if (all.Count == 0) return new(Markup.Empty, [], 0); var seen = v.Span.IsAll ? "" : ", last seen" + v.When;
+        var say = Markup.Of($"<b>{(done.Count > 0 ? $"{Say.Many(done.Count, "problem")} fixed" : $"{Say.Many(aside.Count, "problem")} put aside")}{v.Phrase()}{seen}.</b>{(done.Count > 0 && aside.Count > 0 ? $" {Say.Cap(Say.Word(aside.Count))} put aside." : "")}");
+        static string When(Hit h) => Say.DayName(h.P.FixedAt ?? h.Last); static IEnumerable<Hit> Latest(IEnumerable<Hit> all) => all.OrderByDescending(h => h.P.FixedAt ?? h.Last);
+        return new(say, [.. Latest(done).Select(h => Item(h, aside.Count > 0 ? "Fixed" : null, When)), .. Latest(aside).Select(h => Item(h, done.Count > 0 ? "Put aside" : null, When))], all.Count);
+    }
+
+    // ---- only on test devices ----
+    static Gathered Tests(View v)
+    {
+        var all = TestProblems.Of(v.Book).Where(p => v.Says([p.Title, OnText(p), Dims.KindWord(p.Group), .. p.Reports.Select(r => r.Model).Distinct()])).ToList(); int n = all.Count; if (n == 0) return new(Markup.Empty, [], 0);
+        return new(Markup.Of($"<b>{Say.Many(n, "problem")} that only our tests had.</b>"), [.. all.Select(p => new Item("p" + p.Id, Say.ListHead(DeskClock.Day(p.Last)), () => Markup.Of($"{Dot(p)}<span><span class=\"nm\">{p.Title}</span>{Tags(p, false, status: true)}<br><span class=\"sb\">{Say.Cap(string.Join(" · ", new[] { Say.Times(p.Reports.Count), OnWhat(p, p.Reports) }.Where(x => x.Length > 0)))}</span></span><span class=\"tm\">{Say.Brief(p.Last)}</span>"), "small-face dotted"))], n);
+    }
+
+    /// <summary>Which reports a list is about. A visit or a race belongs to no problem, so all of those count.</summary>
+    static Func<View, Func<Fact, bool>?> Reports(Func<Trouble, bool> test) => _ => f => f is not Report r || test(r.Problem);
+    const string Looks = "Problem, person, or device";
+
+    public static readonly IReadOnlyList<DeskList> Lists =
+    [
+        new(Place.Problems, "current", "Current", Kind.Problems) { Hint = Looks, Empty = "Nothing is broken.", Calm = true, Only = Reports(p => p.Open), Sheet = ProblemPage.Of, Board = ProblemBoard.Of, Gather = Current },
+        new(Place.Problems, "new", "New since the release", Kind.Problems)
+        {
+            Timeless = true, Hint = Looks, Empty = "Nothing new.", Calm = true, Sheet = ProblemPage.Of, Board = ProblemBoard.Of, Gather = Fresh,
+            Only = v => f => f is Report r ? SinceRelease(v.Book, r.Problem) : v.Book.Live is { } live && (f as Visit ?? f.V)?.Release == live,
+        },
+        new(Place.Problems, "tv", "On a TV", Kind.Problems) { Hint = Looks, Empty = "No problem on a TV.", Calm = true, Only = _ => f => f is not Report r || OnTv(r), Sheet = ProblemPage.Of, Board = ProblemBoard.OfTv, Gather = Tv },
+        new(Place.Problems, "devices", "Slow devices", Kind.Devices)
+        {
+            Hint = "Device", Empty = "No device like that.", Groups = true, Sheet = DevicePage.Of, Board = ProblemBoard.OfDevices, Gather = Devices,
+            Only = v => { var slow = SlowOnes(v); return slow.Count == 0 ? null : f => ModelOf(f) is { } m && slow.Contains(m); },
+        },
+        new(Place.Problems, "releases", "Releases", Kind.Problems) { Hint = "Date or version", Empty = "No release like that.", Groups = true, Sheet = ReleasePage.Of, Board = ProblemBoard.OfReleases, Gather = Releases },
+        new(Place.Problems, "fixed", "Fixed", Kind.Problems) { Hint = Looks, Empty = "Nothing is fixed yet.", Only = Reports(p => !p.Open), Sheet = ProblemPage.Of, Board = ProblemBoard.OfFixed, Gather = Done },
+        // no figures and no filters: tests are in no count
+        new(Place.Problems, "tests", "On our test devices", Kind.Todo) { Timeless = true, Hint = "Problem or device", Empty = "Nothing that only our tests had.", Sheet = ProblemPage.Of, Gather = Tests },
+    ];
+}

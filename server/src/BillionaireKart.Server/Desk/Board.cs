@@ -9,7 +9,10 @@ public sealed record BoardKind(string Key, string[] Figures, string? Split, para
         People = new("people", ["people", "fresh", "back", "visits", "minutes", "stay"], "back", new("Where they are", "where", "city", "language"), new("Where they came from", "came", "landed"), new("What they play on", "on", "model", "system", "app", "version"), new("How far they got", "far", "many", "days"), new("When they play", "hour", "weekday"), new("Which race", "track", "racer", "skill")),
         Races = new("races", ["races", "racers", "finished", "early", "won", "again"], "end", new("Track", "track"), How, Racer, new("How it was set up", "skill", "cc", "online", "mode", "controls", "tv"), Who, On),
         Online = new("online", ["meets", "racers", "finished", "early", "won", "again"], null, Who, new("Track", "track"), How, Racer, On, When),
-        Problems = new("problems", ["reports", "hurt", "crashed", "load", "fps", "slow"], "kind", new("What breaks", "kind", "problem"), new("What it breaks on", "model", "on", "system", "app", "version"), new("Release", "release"), new("Track", "track"), new("Who it breaks for", "who", "where", "back"), When);
+        Problems = new("problems", ["reports", "hurt", "crashed", "load", "fps", "slow"], "kind", new("What breaks", "kind", "problem"), new("What it breaks on", "model", "on", "system", "app", "version"), new("Release", "release"), new("Track", "track"), new("Who it breaks for", "who", "where", "back"), When),
+        // the devices a game runs slowly on, and playing on a TV
+        Devices = new("devices", ["fps", "slow", "load", "crashed", "reports", "hurt"], "on", new("Track", "track"), new("What they run", "system", "app", "version"), new("Who plays on them", "who", "where"), When),
+        Tv = new("tv", ["reports", "hurt"], "kind", new("What broke", "problem", "kind"), new("What it broke on", "model", "system", "app", "version"), new("Release", "release"), new("Track", "track"), new("Who it broke for", "who", "where", "back"), When);
 }
 
 /// <summary>The right side while nothing is picked: the same people, races, or problems as the list beside it, counted every way there is. Press a figure and the
@@ -22,13 +25,22 @@ public static class Board
     /// <param name="dayHref">Where a column of the picture over time leads, when that is not this list on that day.</param>
     public static Markup Of(View v, BoardKind kind, Markup? top = null, IReadOnlyList<Card>? cards = null, Func<string, Ask>? dayHref = null, Markup? after = null)
     {
-        var d = v.Screen; var ask = d.Ask with { Id = null }; var m = kind.Figures.Contains(ask.M) ? ask.M! : kind.Figures[0]; var scope = v.Scope;
-        var figures = top != null ? Markup.Empty : Markup.Of($"<div class=\"fgs\">{kind.Figures.Select(k => { var x = Measures.All[k]; return Markup.Of($"<a class=\"fg\" href=\"{ask with { M = k == kind.Figures[0] ? null : k }}\" data-k=\"fg-{k}\"{(m == k ? Markup.Raw(" aria-current=\"true\"") : null)} data-stay><b class=\"n\">{Measures.Write(x, scope.Total(k))}</b><span>{x.Name}</span></a>"); })}</div>");
-        return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{figures}{top ?? OverTime(v, kind, m, dayHref)}<div class=\"bd-g\">{(cards ?? kind.Cards).Select(c => CardOf(v, kind.Key, m, c))}</div>{after}</div>");
+        var m = Chosen(v, kind);
+        return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{(top != null ? null : Figures(v, kind))}{top ?? OverTime(v, kind, m, dayHref)}{Cards(v, kind, m, cards)}{after}</div>");
     }
+    // The pieces, for a board that has something of its own between them (ProblemBoard.cs).
+    /// <summary>The figure that the pictures show.</summary>
+    internal static string Chosen(View v, BoardKind kind) => kind.Figures.Contains(v.Ask.M) ? v.Ask.M! : kind.Figures[0];
+    /// <param name="note">What stands below a figure's name.</param>
+    internal static Markup Figures(View v, BoardKind kind, Func<string, Figure, string?>? note = null)
+    {
+        var ask = v.Ask with { Id = null }; var m = Chosen(v, kind); var scope = v.Scope;
+        return Markup.Of($"<div class=\"fgs\">{kind.Figures.Select(k => { var x = Measures.All[k]; var f = scope.Total(k); return Markup.Of($"<a class=\"fg\" href=\"{ask with { M = k == kind.Figures[0] ? null : k }}\" data-k=\"fg-{k}\"{(m == k ? Markup.Raw(" aria-current=\"true\"") : null)} data-stay><b class=\"n\">{Measures.Write(x, f)}</b><span>{x.Name}</span>{(note?.Invoke(k, f) is { Length: > 0 } t ? Markup.Of($"<span class=\"o n\">{t}</span>") : null)}</a>"); })}</div>");
+    }
+    internal static Markup Cards(View v, BoardKind kind, string m, IReadOnlyList<Card>? cards = null) => Markup.Of($"<div class=\"bd-g\">{(cards ?? kind.Cards).Select(c => CardOf(v, kind.Key, m, c))}</div>");
 
     /// <summary>One figure each day, each week for a long time, or by the hour for one day.</summary>
-    static Markup OverTime(View v, BoardKind kind, string m, Func<string, Ask>? dayHref)
+    internal static Markup OverTime(View v, BoardKind kind, string m, Func<string, Ask>? dayHref = null)
     {
         var d = v.Screen; var ask = d.Ask with { Id = null }; var from = v.Span.From is { } f && f > v.Book.Begins ? f : v.Book.Begins; var to = v.Span.To ?? DeskClock.Today; int days = to.DayNumber - from.DayNumber;
         var by = days <= 0 ? "hour" : days > 100 ? "week" : "day"; var and = ask.And != null && Dims.All.ContainsKey(ask.And) ? ask.And : kind.Split; var c = v.Scope.Count(m, by, and);

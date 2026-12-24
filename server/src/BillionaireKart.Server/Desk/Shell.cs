@@ -110,7 +110,7 @@ public static class Shell
         for (int i = from; i < Math.Min(items.Count, from + count); i++)
         {
             var it = items[i]; if (it.Head != null && (i == 0 || items[i - 1].Head != it.Head)) s.Add(Markup.Of($"<h2 class=\"gh\">{it.Head}</h2>"));
-            s.Add(it.Plain ? it.Inner() : Row(it, it.Href ?? d.Ask with { Id = it.Id }, it.Id == picked));
+            s.Add(it.Plain ? it.Inner() : Row(it, it.Href ?? d.Ask with { Id = it.Id, At = null }, it.Id == picked));
         }
         if (from + count < items.Count) s.Add(Markup.Of($"<div class=\"more-rows\" data-rows=\"{from + count}\"></div>")); else s.Add(Markup.Raw("<div style=\"height:24px\"></div>"));
         return Markup.Join(s);

@@ -52,7 +52,7 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     public Func<View, Markup>? Above { get; init; }
     /// <summary>Its things are groups (tracks, links, websites), not single people or races.</summary>
     public bool Groups { get; init; }
-    public BoardKind? Figures => Kind switch { Kind.People => BoardKind.People, Kind.Races => BoardKind.Races, Kind.Online => BoardKind.Online, Kind.Problems or Kind.Devices => BoardKind.Problems, _ => null };
+    public BoardKind? Figures => Kind switch { Kind.People => BoardKind.People, Kind.Races => BoardKind.Races, Kind.Online => BoardKind.Online, Kind.Problems => BoardKind.Problems, Kind.Devices => BoardKind.Devices, _ => null };
     /// <summary>Its first thing is open by itself.</summary>
     public bool OpensFirst => Board == null && Figures == null;
     public Span SpanOf(string? asked) => Timeless ? Span.All : Span.Of(Fixed ?? asked ?? Default);

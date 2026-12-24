@@ -11,7 +11,7 @@ namespace BillionaireKart.Server.Desk;
 
 /// <summary>Reads everything on record into a <see cref="DeskBook"/>. What an app or a browser says is put into the admin's words here, once,
 /// so no page has to know that "desktop" is a computer or what a phone's maker calls it.</summary>
-public sealed class BookLoader(KartDb db, Networks networks, SettingsService settings)
+public sealed class BookLoader(KartDb db, Networks networks, SettingsService settings, ReleaseWatch watch)
 {
     public const string Site = "https://billionaire-kart.okgodoit.com";
     public async Task<DeskBook> LoadAsync(long revision, CancellationToken ct = default)
@@ -22,6 +22,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         var visits = await Visits(book, ct);
         await Races(book, visits, ct);
         await Problems(book, visits, ct);
+        await Tvs(visits, ct);
         await Names(book, ct);
         await Rooms(book, ct);
         await Ties(book);
@@ -61,12 +62,13 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
     async Task Releases(DeskBook book, CancellationToken ct)
     {
         var all = await db.SiteReleases.AsNoTracking().OrderByDescending(r => r.SeenAt).ToListAsync(ct);
-        var used = new HashSet<string>();
+        // a version that only an app was made from is on record too, from the first time it was seen, and never was the site
+        var used = new HashSet<string>(); int live = Math.Max(0, all.FindIndex(r => r.Sha == watch.Current));
         for (int i = 0; i < all.Count; i++)
         {
             var name = $"{Say.Date(all[i].SeenAt)}, {Say.Time(all[i].SeenAt)}";
             for (int n = 2; !used.Add(name); n++) name = $"{Say.Date(all[i].SeenAt)}, {Say.Time(all[i].SeenAt)} ({n})";
-            book.Releases.Add(new(all[i].Sha, all[i].SeenAt, i == 0, name));
+            book.Releases.Add(new(all[i].Sha, all[i].SeenAt, i == live, name));
         }
     }
 
@@ -74,7 +76,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
     static readonly System.Text.RegularExpressions.Regex Chip = new(@" \(M\d+\w*\)$");
     static string Clean(string model) => Chip.Replace(CleanName(model), "");
     static string CleanName(string model) => model.StartsWith("Apple Mac", StringComparison.Ordinal) ? "Mac" : model.Replace("Samsung ", "").Replace("Google ", "").Replace("Valve Jupiter", "Steam Deck").Replace(" or iPad", "") switch { var m when m.EndsWith(" 5G", StringComparison.Ordinal) => m[..^3], var m => m };
-    static string ModelOf(string? model, string? device, string? platform, bool app) =>
+    internal static string ModelOf(string? model, string? device, string? platform, bool app) =>
         platform == "ios" && !app ? device == "tablet" ? "iPad" : "iPhone" : model is { Length: > 0 } ? Clean(model) : device switch { "tablet" => "Tablet", "phone" => "Phone", "tv" => "TV", _ => "Computer" };
     static string KindOf(string? device) => device switch { "phone" => "phone", "tablet" => "tablet", "tv" => "tv", _ => "computer" };
     static string AppOf(string? browser, bool standalone) => browser == "app" ? "our app" : standalone ? "Home Screen" : browser switch { "chrome" => "Chrome", "safari" => "Safari", "firefox" => "Firefox", "edge" => "Edge", "inapp" => "Inside another app", _ => "Another browser" };
@@ -210,7 +212,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
 
     async Task Problems(DeskBook book, Dictionary<Guid, Visit> visits, CancellationToken ct)
     {
-        var all = (await db.Problems.AsNoTracking().ToListAsync(ct)).ToDictionary(p => p.Id, p => new Trouble { Id = p.Id, Kind = p.Kind, Title = Title(p), Where = p.Place, Status = p.Status, FixedAt = p.FixedAt, ReopenedAt = p.ReopenedAt });
+        var all = (await db.Problems.AsNoTracking().ToListAsync(ct)).ToDictionary(p => p.Id, TroubleOf);
         var releases = book.Releases.GroupBy(r => r.Sha).ToDictionary(g => g.Key, g => g.First());
         await Read("""
             SELECT f.id, f.problem_id, f.visit_id, f.at, f.received_at, f.build, f.app_version, f.model, f.device, f.system, f.on_what, f.country, f.track, f.sure, f.in_race, coalesce(f.props->>'tv', 'false') <> 'false'
@@ -231,6 +233,18 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         foreach (var p in all.Values.Where(p => p.Reports.Count > 0)) { p.IsNew = p.Open && (p.ReopenedAt ?? p.Arrived) >= fresh; book.Problems.Add(p); }
         book.Problems.Sort((a, b) => b.Last.CompareTo(a.Last));
     }
+    internal static Trouble TroubleOf(Problem p) => new() { Id = p.Id, Kind = p.Kind, Title = Title(p), Where = p.Place, Status = p.Status, FixedFrom = p.FixedFrom, FixedAt = p.FixedAt, ReopenedAt = p.ReopenedAt };
+
+    /// <summary>Tries to get onto a TV, counted as Analytics/Tv.cs does: a game that is loaded again while it is there is no try, and one whose controller never came up is one try that failed.</summary>
+    async Task Tvs(Dictionary<Guid, Visit> visits, CancellationToken ct) => await Read($"""
+        SELECT e.visit_id, e.at, e.name = 'tv_on', e.props->>'why', coalesce(e.props->>'link', (SELECT o.props->>'link' FROM analytics_events o WHERE o.visit_id = e.visit_id AND o.name = 'tv_off' AND o.seq > e.seq ORDER BY o.seq LIMIT 1))
+        FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated
+        WHERE e.name = 'tv_fail' AND NOT {Broke("e")} OR e.name = 'tv_on' AND coalesce(e.props->>'again', 'false') <> 'true'
+          AND NOT EXISTS (SELECT 1 FROM analytics_events f WHERE f.visit_id = e.visit_id AND f.name = 'tv_fail' AND f.props->'nth' = e.props->'nth' AND NOT {Broke("f")})
+        ORDER BY e.visit_id, e.seq
+        """, r => { if (visits.TryGetValue(r.Id(), out var v)) v.TvTries.Add(new(r.Time(), r.Flag(), r.Text(), r.Text())); }, ct);
+    static string Broke(string e) => $"(coalesce({e}.props->>'why', '') = 'controller' AND coalesce(analytics_num({e}.props->'ms'), 0) > {TvWords.ControllerMs})";
+
     /// <summary>What happened, without what only the code says of it. That stands on the problem's page.</summary>
     static string Title(Problem p) => p.Kind switch
     {

@@ -64,9 +64,13 @@ public sealed class Visit : Fact
     public List<RaceRun> Races { get; } = [];
     public List<Report> Reports { get; } = [];
     public List<Stay> Stays { get; } = [];
+    public List<TvTry> TvTries { get; } = [];
     /// <summary>Their app or page is heard of every half minute or so.</summary>
     public bool Here => (DeskClock.Now - Last).TotalSeconds < 150;
 }
+
+/// <summary>One try to get the game onto a TV: whether it got there, why not (TvWords.Failure), and how the TV was connected, where that is known.</summary>
+public sealed record TvTry(DateTimeOffset At, bool Worked, string? Why, string? Link);
 
 /// <summary>A time in an online room, and who else was there meanwhile.</summary>
 public sealed record Stay(string Code, bool Public, bool Host, DateTimeOffset From, DateTimeOffset? To, List<Person> With);
@@ -150,6 +154,8 @@ public sealed class Trouble
     public string Title { get; init; } = "";
     public string? Where { get; init; }
     public ProblemStatus Status { get; init; }
+    /// <summary>Fixed in every release from this moment on. A report from one of those opens it again.</summary>
+    public DateTimeOffset? FixedFrom { get; init; }
     public DateTimeOffset? FixedAt { get; init; }
     public DateTimeOffset? ReopenedAt { get; init; }
     public DateTimeOffset Arrived { get; internal set; } = DateTimeOffset.MaxValue;
@@ -262,7 +268,7 @@ public sealed class DeskBook
     public List<Trouble> Problems { get; } = [];
     /// <summary>The latest first.</summary>
     public List<Release> Releases { get; } = [];
-    public Release? Live => Releases.Count > 0 ? Releases[0] : null;
+    public Release? Live => Releases.Find(r => r.Live);
     public List<SharedPicture> Shares { get; } = [];
     public List<PostedLink> Links { get; } = [];
     public Person? You { get; internal set; }

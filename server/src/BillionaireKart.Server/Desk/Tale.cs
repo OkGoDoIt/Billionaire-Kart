@@ -196,7 +196,7 @@ public static class Tale
     // ---- a visit ----
     /// <summary>One visit as lines in order, besides its races: "Read the Davos Circuit guide", "Was in a room with An". Trouble (a crash, a freeze) is marked. A person and a
     /// problem in it can be pressed, so a line never stands inside a link.</summary>
-    public static IReadOnlyList<(Markup Text, bool Trouble)> Story(Screen d, Visit v)
+    public static IReadOnlyList<(DateTimeOffset At, Markup Text, bool Trouble)> Story(Screen d, Visit v)
     {
         IReadOnlyList<Visit> me = [v]; var lines = new List<(DateTimeOffset At, Markup Text, bool Trouble)>(); void Add(DateTimeOffset at, Markup text, bool bad = false) => lines.Add((at, Cap(text), bad)); bool raced = v.Races.Count > 0; var up = v.Notes.FirstOrDefault(x => x.Key == Note.Loaded);
         DateTimeOffset When(Func<Note, bool> of) => v.Notes.FirstOrDefault(of)?.At ?? v.At; bool page = false; var seen = new HashSet<string>();
@@ -220,9 +220,9 @@ public static class Tale
             Add(g.First().At, Markup.Of($"<a class=\"lk\" href=\"{d.To(g.Key)}\">{Cap(T(Fault(g.Key, v.P is { You: true })))}</a>{(end != null ? $" on lap {end.Lap}" : g.Count() > 1 ? " " + Say.Times(g.Count()) : "")}"), true);
         }
         if (!v.Reports.Exists(x => x.Problem.Kind == ProblemKind.Tv)) foreach (var (deed, text) in new[] { ("tv_fail", "the game did not move to the TV"), ("tv_drops", "the TV kept disconnecting") }) if (v.Did.Contains(deed)) Add(When(x => x.Key == deed), T(text), true);
-        var story = lines.OrderBy(l => l.At).Select(l => (l.Text, l.Trouble)).ToList(); bool failed = v.Reports.Exists(x => x.Problem.Kind == ProblemKind.Start) && !Ran(me);
-        if (!v.Opened && !v.Here && !v.Did.Contains("page:pad")) story.Add((T(page ? "Left without opening the game" : failed ? "Left" : "Left before the game had loaded"), false));
-        else if (v.Opened && !v.Here && !raced && v.Stays.Count == 0 && !failed) { if (story.Count == 0) story.Add((T("Opened the game"), false)); story.Add((T("Did not race"), false)); }
+        var story = lines.OrderBy(l => l.At).ToList(); bool failed = v.Reports.Exists(x => x.Problem.Kind == ProblemKind.Start) && !Ran(me);
+        if (!v.Opened && !v.Here && !v.Did.Contains("page:pad")) story.Add((v.Last, T(page ? "Left without opening the game" : failed ? "Left" : "Left before the game had loaded"), false));
+        else if (v.Opened && !v.Here && !raced && v.Stays.Count == 0 && !failed) { if (story.Count == 0) story.Add((v.Last, T("Opened the game"), false)); story.Add((v.Last, T("Did not race"), false)); }
         return story;
 
         Markup? Line(Note x)

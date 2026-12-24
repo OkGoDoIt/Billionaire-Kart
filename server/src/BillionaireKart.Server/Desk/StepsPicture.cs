@@ -26,14 +26,14 @@ public static class StepsPicture
         new("Online", "online"), new("Online", "room"), new("Online", "raced", "Raced online", d => d.Kind == "started" && d.R!.Online), new("Online", "invited"), new("Online", "lost"),
         new("On a TV", "tvguide"), new("On a TV", "tvon"), new("On a TV", "tvrace", "Started a race on a TV", d => d.Kind == "started" && d.R!.OnTv), new("On a TV", "tvdone", "Finished a race on a TV", d => d.Kind == "finished" && d.R!.OnTv), new("On a TV", "tvfail"), new("On a TV", "padjoin"), new("On a TV", "pad"),
         new("Sharing", "shared"), new("Sharing", "trackshare"), new("Sharing", "challenge"),
-        new("Getting the app", "getapp"), new("Getting the app", "download"), new("Getting the app", "fetched"), new("Getting the app", "installed"), new("Getting the app", "inapp", "Played in our app or from the Home Screen", d => d.Kind == "opened" && d.V.App is "our app" or "Home Screen"),
+        new("Getting the app", "offered", "Was offered the app", d => d.Kind == "offered"), new("Getting the app", "pressed", "Pressed the offer", d => d.Kind == "pressed"), new("Getting the app", "getapp"), new("Getting the app", "download"), new("Getting the app", "fetched"), new("Getting the app", "installed"), new("Getting the app", "inapp", "Played in our app or from the Home Screen", d => d.Kind == "opened" && d.V.App is "our app" or "Home Screen"),
         new("returned", "Came back another day", "Later", (d, before) => d.Kind == "opened" && d.V.Day > (before?.V.Day ?? d.V.P!.FirstPlayed)), new("Later", "crash"),
     ];
     static readonly Dictionary<string, Step> ByKey = All.ToDictionary(s => s.Key);
     static readonly (string Name, string Steps)[] Ready =
     [
         ("First race", "found.opened.started.finished.again"), ("From the website", "website.play.opened.started.finished"), ("Driver quiz", "quiz.license.play.opened.started"), ("Through a race", "started.quarter.half.most.finished"), ("Coming back", "opened.finished.returned.returned"),
-        ("Going online", "opened.online.room.raced"), ("Onto a TV", "opened.tvon.tvrace.tvdone"), ("Sharing", "finished.shared.returned"), ("Cups", "menu.cup.finished.cupdone"), ("Getting the app", "opened.getapp.inapp"),
+        ("Going online", "opened.online.room.raced"), ("Onto a TV", "opened.tvon.tvrace.tvdone"), ("Sharing", "finished.shared.returned"), ("Cups", "menu.cup.finished.cupdone"), ("Getting the app", "opened.offered.pressed.inapp"),
     ];
 
     /// <summary>What the address asks for. Whatever is unknown in it is left out, and with fewer than two steps it is the first ready one.</summary>

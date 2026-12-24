@@ -25,7 +25,7 @@ public static class Deeds
         return p[0] switch
         {
             "page" or "screen" => Loud.ContainsKey(name) ? name : null, "section" => name is "racers" or "tracks" ? "cards:" + name : null, "share" => "shared", "invite" => "invited", "challenge_open" => "challenge", "cup_end" => "cupdone", "tv_on" => "tvon", "tv_fail" or "tv_drops" => "tvfail",
-            "install_open" => "getapp", "download" => "fetched", "pad_join" => "padjoin", "online_lost" => "lost", "preview" or "play" or "menu" or "cup" or "installed" or "trackshare" => p[0], _ => null,
+            "install_open" => "getapp", "app_offer" => "offered", "app_offer_open" or "store_open" => "pressed", "download" => "fetched", "pad_join" => "padjoin", "online_lost" => "lost", "preview" or "play" or "menu" or "cup" or "installed" or "trackshare" => p[0], _ => null,
         };
     }
 

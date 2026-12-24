@@ -25,7 +25,7 @@ public static class RacingActs
         race.VoidedAt = voided ? DateTimeOffset.UtcNow : null; await db.SaveChangesAsync(); int moved = 0;
         foreach (var p in players)
         {
-            p.Races = Math.Max(0, p.Races + (voided ? -1 : 1));
+            p.Races = await Rated(db).CountAsync(r => r.PlayerId == p.Id && r.Race.VoidedAt == null);   // the old admin did not always lower it
             var own = await Rated(db).Where(r => r.PlayerId == p.Id && (p.ResetAt == null || r.Race.EndedAt > p.ResetAt)).OrderBy(r => r.RaceId).Select(r => new { Counts = r.Race.VoidedAt == null, r.MuBefore, r.SigmaBefore, r.MuAfter, r.SigmaAfter }).ToListAsync();
             if (own.Count == 0) continue;   // reset since, so none of them says anything of it
             var (mu, sigma) = own.LastOrDefault(r => r.Counts) is { } last ? (last.MuAfter!.Value, last.SigmaAfter!.Value) : (own[0].MuBefore!.Value, own[0].SigmaBefore!.Value);

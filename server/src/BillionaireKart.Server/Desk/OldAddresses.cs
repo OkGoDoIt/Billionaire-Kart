@@ -27,7 +27,8 @@ public static class OldAddresses
             ("device", "desktop" or "handheld") or ("system", "desktop") => ("on", "computer"), ("system", "ios") => ("system", Any(x => x.System, s => s.StartsWith("iOS", StringComparison.Ordinal) || s.StartsWith("iPadOS", StringComparison.Ordinal))), ("system", "android") => ("system", Any(x => x.System, s => s.StartsWith("Android", StringComparison.Ordinal))),
             ("online", _) => ("online", v == "yes" ? "online" : "alone"), ("version", _) => ("release", v.Length > 7 ? v[..7] : v), ("language", _) => ("language", v.Split('-')[0].ToLowerInvariant()), ("model", _) => ("model", Model()), ("appversion", _) => ("version", Any(x => x.Version, s => s.EndsWith(" " + v, StringComparison.Ordinal))),
             ("browser", _) => ("app", BookLoader.AppOf(v, false)), ("installed", "app") => ("app", "our app"), ("installed", "yes") or ("via", "webapp") => ("app", "Home Screen"), ("installed", _) or ("via", "browser") => ("app", InBrowser), ("via", "testflight") => ("beta", "yes"), ("store", "appstore") => ("got", "apple|testflight"),
-            ("arrived" or "firstchannel", _) => ("came", Ways(c => c.How == BookLoader.CameBy(v, v, null, v, false).How)), ("from", _) => ("came", Ways(c => c.Label == Sources.Name(v) || b.LinkSites.GetValueOrDefault(c.Label) == Sources.Name(v))),
+            ("arrived" or "firstchannel", _) => ("came", Ways(c => c.How == BookLoader.CameBy(v, v, null, v, false).How)), ("from", _) => ("came", Ways(c => c.Label == Sources.Name(v) || c.Label.StartsWith(Sources.Name(v) + ", ", StringComparison.Ordinal) || b.LinkSites.GetValueOrDefault(c.Label) == Sources.Name(v))),
+            ("firstpage", _) => ("landed", string.Join('|', b.People.Select(p => p.Visits[0].Began).OfType<string>().Distinct().Where(x => x == v || x.StartsWith(v + ":", StringComparison.Ordinal))) is { Length: > 0 } s ? s : v),
             ("campaign" or "firstcampaign", _) => ("came", b.Links.Find(l => l.Tag.Equals(v, StringComparison.OrdinalIgnoreCase))?.Label), _ => (Filters[old], v),
         };
     }
@@ -38,7 +39,7 @@ public static class OldAddresses
         old.MapGet("/players", (HttpRequest r) => To(r.Query["playerId"].ToString() is { Length: > 0 } id ? Person(id) : r.Query["number"].ToString() is { Length: > 0 } n ? QueryHelpers.AddQueryString("/admin/people/all", "q", "#" + n) : "/admin/people/all"));
         old.MapGet("/races", () => To("/admin/racing/online"));
         old.MapGet("/shares", () => To("/admin/growth/shared"));
-        old.MapGet("/problem", (string? id) => To(string.IsNullOrWhiteSpace(id) ? "/admin/problems" : $"/admin/problems/current/{Uri.EscapeDataString("p" + id)}"));
+        old.MapGet("/problem", (string? id, string? report) => To(string.IsNullOrWhiteSpace(id) ? "/admin/problems" : $"/admin/problems/current/{Uri.EscapeDataString("p" + id)}{(long.TryParse(report, NumberStyles.None, CultureInfo.InvariantCulture, out long r) ? "?at=r" + r : "")}"));
         old.MapGet("/analytics/person", (string? id, string? player) => To(Person(id ?? player ?? "")));
         old.MapGet("/analytics/pair", (string? a, string? b) => To($"/admin/people/all/{Uri.EscapeDataString($"{a}+{b}")}"));
         old.MapGet("/analytics/visit", async (string? id, DeskBooks books) => To(Person(Guid.TryParse(id, out var visit) && (await books.GetAsync()).VisitById.GetValueOrDefault(visit) is { P: { } p } ? $"{p.Key}{VisitPage.Mark}{visit}" : id ?? "")));

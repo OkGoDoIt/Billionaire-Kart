@@ -17,14 +17,14 @@ public static class Story
     {
         var lines = new List<StoryLine>();
         var screens = new List<string>(); double screensAt = 0;
-        var ends = new Dictionary<string, JsonElement>();
-        foreach (var e in events.Where(e => e.Name == "race_end")) { var p = Props(e); ends.TryAdd(Raw(p, "race"), p); }
+        var ends = new Dictionary<string, JsonElement>(); var until = new Dictionary<string, DateTimeOffset>();   // a race stands where it ended
+        foreach (var e in events.Where(e => e.Name == "race_end")) { var p = Props(e); if (ends.TryAdd(Raw(p, "race"), p)) until[Raw(p, "race")] = e.At; }
         // Whoever left between the line and the results has finished (the view analytics_races).
         foreach (var e in events.Where(e => e.Name == "lap"))
         {
             var p = Props(e);
             if (Num(p, "lap") is double lap && lap == Num(p, "laps") && Num(p, "players") == 1)
-                ends.TryAdd(Raw(p, "race"), JsonSerializer.SerializeToElement(new { outcome = "finished", rank = Num(p, "rank"), time = Num(p, "at") }));
+                if (ends.TryAdd(Raw(p, "race"), JsonSerializer.SerializeToElement(new { outcome = "finished", rank = Num(p, "rank"), time = Num(p, "at") }))) until[Raw(p, "race")] = e.At;
         }
 
         // Include the last known distance when there is no result (for example, the tab closed).
@@ -78,7 +78,7 @@ public static class Story
                     if (screens.Count == 0) screensAt = at;
                     screens.Add(ScreenName(screen));
                     break;
-                case "race_start": Race(at, p, ends.GetValueOrDefault(Raw(p, "race"))); break;
+                case "race_start": Race(until.TryGetValue(Raw(p, "race"), out var over) ? Math.Max(at, (over - started).TotalSeconds) : at, p, ends.GetValueOrDefault(Raw(p, "race"))); break;
                 case "cup_start": Add(at, $"Started the {Names.Cup(Str(p, "cup") ?? "")}", "", CupDetail(p)); break;
                 case "cup_end": Add(at, $"Finished the {Names.Cup(Str(p, "cup") ?? "")}{(Num(p, "rank") is double cupRank ? " " + Ordinal((int)cupRank) : "")}", Num(p, "rank") is 1 ? "good" : ""); break;
                 case "track_share": Add(at, Str(p, "how") switch { "shared" => "Shared a track", "copied" => "Copied a track link", _ => "Tapped Share on a track" }); break;
@@ -114,7 +114,7 @@ public static class Story
             }
         }
         Flush();
-        return lines;
+        return [.. lines.OrderBy(l => l.At)];
 
         void Race(double at, JsonElement start, JsonElement end)
         {

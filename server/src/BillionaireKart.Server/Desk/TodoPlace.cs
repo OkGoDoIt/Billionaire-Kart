@@ -72,7 +72,7 @@ public static class TodoPlace
         var all = p.Reports.Where(r => you || r.P?.You != true).ToList(); var on = all.Where(r => r.Model.Length > 0).GroupBy(r => r.Model).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
         var where = p.Where switch { "computer browsers" => ", in computer browsers", { } w when w.EndsWith(" app", StringComparison.Ordinal) => $", in the {w}", { } w when w.EndsWith(" browsers", StringComparison.Ordinal) => $", in {w}", _ => on.Count == 0 ? "" : ", on " + Say.List(on.Count > 3 ? [.. on.Take(3), $"{on.Count - 3} more"] : on) };
         var who = ProblemsPlace.Amount(new(p, all, ProblemsPlace.OnlyYours(p)));
-        return $"{(p.ReopenedAt != null ? "Back after it was fixed. " : "")}{Say.Cap(who)}{(who.EndsWith(ProblemsPlace.Lost, StringComparison.Ordinal) ? "," : "")} since {Say.Date(all[0].At)}{where}";
+        return $"{(p.ReopenedAt != null ? "Back after it was fixed. " : "")}{Say.Cap(who)}{(who.EndsWith(ProblemsPlace.Lost, StringComparison.Ordinal) ? "," : "")} since {Say.Date(all[0].At)}{where}{(ProblemsPlace.Spot(p) is { } spot ? $" ({spot})" : "")}";
     }
     static string Question(Need n) => n.A.You ? $"Is {n.B.Name} you?" : $"Are {n.A.Name} and {n.B.Name} the same person?";
 

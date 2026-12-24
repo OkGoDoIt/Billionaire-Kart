@@ -12,7 +12,7 @@ public static class Shell
     /// <summary>Another list, with what was narrowed here as far as it means something there.</summary>
     static Ask Along(Screen d, Place place, string? list = null)
     {
-        var l = Lists.Of(place, list); var a = d.Ask.Go(place, list, d.Ask.F.Where(f => Dims.Fits(l.Kind, f.Key)));
+        var l = Lists.Of(place, list); var a = d.Ask.Go(place, list, d.Ask.F.Where(f => Dims.Fits(l.Kind, f.Key) && !l.Deaf.Contains(f.Key)));
         if (place is Place.Today or Place.Todo or Place.Settings) return a with { In = null };
         // where a day is the period, the one that is chosen becomes that
         if (!l.Cohort && !l.Timeless) foreach (var key in (string[])["day", "week"]) if (a[key] is { } on && Dims.DayOf(on) is { } day && Span.Of(a.In).Cut(day, key == "week" ? day.AddDays(6) : day) is var span && span.From <= span.To) a = a.With(key, null) with { In = span.Key };
@@ -47,7 +47,7 @@ public static class Shell
     static readonly string[] FilterGroups = ["Who", "Device", "Race", "Problem", "When"];
     static Markup FilterMenu(Screen d) => Markup.Join(FilterGroups.Select(g =>
     {
-        var own = Dims.List.Where(x => x.Group == g && Dims.Fits(d.List.Kind, x.Key) && x.Key is not ("who" or "by" or "day" or "week")).ToList();
+        var own = Dims.List.Where(x => x.Group == g && Dims.Fits(d.List.Kind, x.Key) && !d.List.Deaf.Contains(x.Key) && x.Key is not ("who" or "by" or "day" or "week")).ToList();
         return own.Count == 0 ? Markup.Empty : Markup.Of($"<h3>{g}</h3>{own.Select(x => Markup.Of($"<button type=\"button\" role=\"menuitem\" data-menu=\"part:values:{x.Key}\">{x.Name}{Draw.Icon("next")}</button>"))}");
     }));
     public static Markup SpanButton(Screen d, bool counts = true)

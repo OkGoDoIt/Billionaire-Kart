@@ -107,7 +107,7 @@ public static class GrowthPlace
     static Gathered Friends(View v)
     {
         var all = ByFriend.Groups(v); var w = All(v); int n = Shown(v, w);
-        var say = n > 0 ? PeoplePlace.Crowd(v, n, v.New, way: "came through a friend") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "came through a friend") : Markup.Empty;
+        var say = n > 0 ? PeoplePlace.Crowd(v, n, v.New, way: n == 1 ? "was brought by a friend" : "were brought by a friend") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "was brought by a friend") : Markup.Empty;
         return new(say, [.. all.Select(g => { var by = v.Book.Find(g.Key); return new Item(g.Key, null, () => Row(Draw.Face(by, 32), Draw.Name(by), g.Web > 0 && g.N > 0 ? [Brought(g), $"{Say.Num(g.Web)} only the website"] : [Brought(g)], g.N)); })], n);
     }
     static string Brought(Group g)
@@ -128,7 +128,7 @@ public static class GrowthPlace
         var all = ByApp.Groups(v); int n = Shown(v, All(v)); var b = v.Book.Beta;
         var items = all.Where(g => g.N > 0).Select(g => Item(v, g, "small-face", () => AppPage.Glyph(v.Book, g.Key), AppPage.Newest(g) is { } newest ? ["version " + newest] : [])).ToList();
         int testers = v.Scope.Rows(From.Visits).Cast<Visit>().Where(x => x.Beta).Select(x => x.P).Distinct().Count();
-        if (v.Says("TestFlight") && (testers > 0 || v.F.Count == 0)) items.Add(new(AppPage.Beta, null, () => Row(Glyphs.Of(v.Book, "version", "iPhone"), "TestFlight", b == null ? ["never checked"] : [$"{Say.Num(b.SignedUp)} signed up", $"{Say.Num(b.Installed)} installed", $"checked {Say.Said(b.CheckedAt)}"], testers), "small-face"));
+        if (v.Says("TestFlight") && (testers > 0 || v.F.Count == 0)) items.Add(new(AppPage.Beta, null, () => Row(Glyphs.Of(v.Book, "version", "iPhone"), "TestFlight", b == null ? ["never checked"] : [.. b.LinkEnabled ? b.Remaining == 0 ? new[] { "public link full" } : [] : ["public link off"], $"{Say.Num(b.SignedUp)} signed up", $"{Say.Num(b.Installed)} installed", $"checked {Say.Said(b.CheckedAt)}"], testers), "small-face"));
         var say = n > 0 ? PeoplePlace.Crowd(v, n, did: "played in our apps") + Markup.Of($"{(b != null && v.Bare && v.Span.IsAll ? $" {Say.Cap(Say.Word(b.SignedUp))} signed up for TestFlight, and {(b.Installed > 0 ? Say.Mid(b.Installed) : "none")} installed it." : PeoplePlace.Both(v, Way.Of(PeoplePlace.Seen(v)), n))}") : items.Count > 0 ? Markup.Of($"<b>Nobody{v.Phrase()} played in our apps{v.When}.</b>") : Markup.Empty;
         return new(say, items, n);
     }

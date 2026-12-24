@@ -148,7 +148,7 @@ public sealed record SettingDef(
         new("ProblemReportsPerVisit", "Problems", "Most reports in one visit", "What comes after that is not kept.", SettingKind.Integer, "40", 1, 1000, Applies: Now),
         new("ProblemKeepDays", "Problems", "Reports are kept for", "After that, a report is deleted, and so is what is needed to read the code in it. It goes earlier when its visit does.", SettingKind.Integer, "365", 1, 3650, Unit: "days", Applies: "Within the hour"),
 
-        new("FrontPageTotalsFrom", "Website", "Totals show from", "The front page shows how much was raced, and the favorite track and racer, once this many races are finished.", SettingKind.Integer, "1000", 0, 1000000000, Unit: "races", Applies: "Within five minutes", Zero: "Always"),
+        new("FrontPageTotalsFrom", "Website", "Totals show from", "The front page shows how much was raced, and the favorite track and racer, once there are this many finishes. A race that four people finish is four.", SettingKind.Integer, "1000", 0, 1000000000, Unit: "finishes", Applies: "Within five minutes", Zero: "Always"),
 
         new("Tracks", "Tracks, cups, and racers", "Tracks for online races", "The ones that can be chosen in a friends’ room, offered in a public race, or drawn at random.", SettingKind.List, string.Join(", ", AllTracks), Applies: "Right away, and in public races from the next vote"),
         new("Cups", "Tracks, cups, and racers", "Tracks of each online cup", "In the order they are raced.", SettingKind.Map,
@@ -203,7 +203,7 @@ public sealed record SettingDef(
                 var parts = new List<string>();
                 foreach (var (track, vals) in map)
                 {
-                    if (vals.Count != 1 || !double.TryParse(vals[0], NumberStyles.Float, Inv, out var s) || s < 0 || s > 3600)
+                    if (vals.Count != 1 || !double.TryParse(vals[0], NumberStyles.Float, Inv, out var s) || !(s is >= 0 and <= 3600))
                         return (null, $"Enter seconds from 0 to 3600 for {Analytics.Names.Track(track)}.");
                     parts.Add($"{track}: {s.ToString("R", Inv)}");
                 }

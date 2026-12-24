@@ -94,7 +94,7 @@ public static class TodayPlace
             return Markup.Of($"<b>{(me ? "Nobody but you" : "Nobody")}{v.Phrase()} {(!today || one.Besides.Length > 0 ? "played" + one.When : me ? "has played today" : "has played yet today")}.</b>{web}");
         }
         int fresh = f.New, back = f.Back, n = f.People; string are = today ? "are" : "were", all = n == 2 ? "Both" : "All"; Markup New(string s) => To(Place.People, "new", s); Markup Back(string s) => To(Place.People, "back", s);
-        var who = v["back"] != null ? null : n == 1 ? back == 0 ? New($"They {are} new") : Back("They came back") : back == 0 ? New($"{all} {are} new") : fresh == 0 ? Back($"{all} came back") : Markup.Of($"{New($"{Say.Num(fresh)} {(fresh == 1 ? today ? "is" : "was" : are)} new")}, and {Back($"{Say.Num(back)} came back")}");
+        var who = v["back"] != null || v["ever"] != null ? null : n == 1 ? back == 0 ? New($"They {are} new") : Back("They came back") : back == 0 ? New($"{all} {are} new") : fresh == 0 ? Back($"{all} came back") : Markup.Of($"{New($"{Say.Num(fresh)} {(fresh == 1 ? today ? "is" : "was" : are)} new")}, and {Back($"{Say.Num(back)} came back")}");
         if (n == 1 && visits.Exists(x => x.Opened && x.P!.You)) return Markup.Of($"<b>Only you {(!today || one.Besides.Length > 0 ? "played" + one.When : "have played today")}.</b> {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
         return Markup.Of($"{PeoplePlace.Crowd(one, n)}{(who == null ? null : Markup.Of($" {who}."))} {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
 

@@ -41,7 +41,7 @@ public sealed record Counted(Measure M, Dim? By, Dim? And, Figure Total, IReadOn
             foreach (var r in rows) if (thing(r) is { } x) { int best = none; foreach (var v in of(r)) best = Math.Min(best, at.GetValueOrDefault(v, few ? none : other)); if (!place.TryGetValue(x, out int was) || best < was) place[x] = best; }
             var n = new int[none + 1]; foreach (int i in place.Values) n[i]++; missing |= n[none] > 0; return n;
         }
-        var items = Items.Select(i => (I: i, N: Share(i.Rows, i.In ?? In))).ToList(); var all = Share(Rows, In); if (missing) names.Add((Without, Dims.Missing(And.Key)));
+        var items = Items.Select(i => (I: i, N: Share(i.Rows, i.In ?? In))).ToList(); var all = Share(Rows, In); if (missing) names.Add((Without, Dims.Missing(And.Key, M)));
         IReadOnlyList<Slot> Made(int[] n) => [.. names.Select((x, i) => new Slot(x.Key, x.Label, Figure.Count(n[i]), []))];
         return this with { In = null, Parts = Made(all), Items = [.. items.Select(x => x.I with { Parts = Made(x.N) })] };
     }

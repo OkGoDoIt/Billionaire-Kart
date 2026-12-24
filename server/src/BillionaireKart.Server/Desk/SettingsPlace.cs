@@ -34,6 +34,8 @@ public static class SettingsPlace
     // ---- values in words ----
     static string Stored(SettingDef s, string v) => s.Normalize(v).Value ?? v;
     public static bool Changed(SettingDef s, SettingsService service) => Stored(s, service.ValueOf(s.Key)) != Stored(s, s.Default);
+    /// <summary>A track's time as it was typed, "1:52.55", so that saving another one does not round it.</summary>
+    static string Exact(string v) => decimal.TryParse(v, NumberStyles.Float, Us, out var n) ? n < 60 ? n.ToString("0.0##", Us) : $"{Math.Floor(n / 60):0}:{(n % 60).ToString("00.0##", Us)}" : v;
     static double Num(string v) => double.TryParse(v, NumberStyles.Float, Us, out var n) ? n : 0;
     /// <summary>As it stands in its field: "1,000,000", "1.5".</summary>
     static string Written(double n) => n.ToString("#,0.##########", Us);
@@ -101,7 +103,7 @@ public static class SettingsPlace
         switch (s.Key)
         {
             case "MaxRooms": return d.Get<RoomManager>().Rooms.Count is var n && n == 1 ? "1 room is open." : $"{(n == 0 ? "No" : Say.Num(n))} rooms are open.";
-            case "FrontPageTotalsFrom": return d.Book.Races.Count(r => r.Finished) is var f && f == 1 ? "1 race is finished." : $"{(f == 0 ? "No" : Say.Num(f))} races are finished.";
+            case "FrontPageTotalsFrom": return d.Book.Races.Count(r => r.Finished) is > 0 and var f ? $"{Say.Many(f, "finish", "finishes")} so far." : "No finishes yet.";
             case "AdminTimeZone": return $"It is {Say.Time(DeskClock.Now)} on {Say.Weekday(DeskClock.Today)} there.";
             case "AnalyticsKeepDays": return d.Book.Visits.Count == 0 ? "No visits yet." : $"{Say.Many(d.Book.Visits.Count, "visit")}, the oldest from {Say.Date(d.Book.Begins)}.";
             case "ShareKeepDays": return d.Book.Shares.Count == 0 ? "No shared results." : $"{Say.Many(d.Book.Shares.Count, "shared result")}, the oldest from {Say.Date(d.Book.Shares.Min(x => x.At))}.";
@@ -140,7 +142,7 @@ public static class SettingsPlace
                 break;
             case SettingKind.TrackSeconds:
                 var set = SettingDef.ParseMap(value, out _); var fastest = d.Book.Keep("set:fastest", () => d.Book.Races.Where(r => r.Online && r.Mode != "timetrial" && r.Seconds > 0 && r.Track != null).GroupBy(r => r.Track!).ToDictionary(g => g.Key, g => g.Min(r => r.Seconds!.Value)));
-                inner = Markup.Of($"<div class=\"set-secs\">{SettingDef.AllTracks.Union(set.Keys).Select(t => Markup.Of($"<div class=\"rr\">{Draw.TrackPicture(t)}<label for=\"t-{t}\"><span class=\"nm\">{Names.Track(t)}</span>{(fastest.TryGetValue(t, out var f) ? Markup.Of($"<br><span class=\"m s\">Fastest online so far: {Say.Lap(f)}</span>") : null)}</label><span class=\"set-in\"><input class=\"field\" id=\"t-{t}\" name=\"track:{t}\" autocomplete=\"off\" placeholder=\"None\" value=\"{Typed("track:" + t, set.TryGetValue(t, out var x) ? Say.Lap(Num(x[0])) : "")}\"{Bad("track:" + t)}></span>{At(f => f == "track:" + t)}</div>"))}</div>{At(f => !f.StartsWith("track:", StringComparison.Ordinal))}<div class=\"acts\">{save}</div>");
+                inner = Markup.Of($"<div class=\"set-secs\">{SettingDef.AllTracks.Union(set.Keys).Select(t => Markup.Of($"<div class=\"rr\">{Draw.TrackPicture(t)}<label for=\"t-{t}\"><span class=\"nm\">{Names.Track(t)}</span>{(fastest.TryGetValue(t, out var f) ? Markup.Of($"<br><span class=\"m s\">Fastest online so far: {Say.Lap(f)}</span>") : null)}</label><span class=\"set-in\"><input class=\"field\" id=\"t-{t}\" name=\"track:{t}\" autocomplete=\"off\" placeholder=\"None\" value=\"{Typed("track:" + t, set.TryGetValue(t, out var x) ? Exact(x[0]) : "")}\"{Bad("track:" + t)}></span>{At(f => f == "track:" + t)}</div>"))}</div>{At(f => !f.StartsWith("track:", StringComparison.Ordinal))}<div class=\"acts\">{save}</div>");
                 break;
             default: throw new ArgumentOutOfRangeException(nameof(s));
         }

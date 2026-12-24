@@ -70,6 +70,8 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     public Func<View, Markup>? Above { get; init; }
     /// <summary>What its rows say already, so that no card beside it says it again.</summary>
     public IReadOnlyList<string> Says { get; init; } = [];
+    /// <summary>Filters that others of its kind have and that mean nothing in it.</summary>
+    public IReadOnlyList<string> Deaf { get; init; } = [];
     /// <summary>Its things are groups (tracks, links, websites), not single people or races.</summary>
     public bool Groups { get; init; }
     /// <summary>What its sentence counts, where its kind does not say it.</summary>
@@ -169,8 +171,6 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     internal View Beside(View o) { if (o.Span == span && o.You == you && list.Only == null && o.List.Only == null && o.F.SequenceEqual(f)) _wide = o.Wide; return this; }
     /// <summary>The filters with another one, or with what it and the one that is there have in common. Null when that is nothing.</summary>
     public IReadOnlyList<KeyValuePair<string, string>>? With(string dim, string value) => Dims.Both(Dims.All[dim], this[dim], value) is { } both ? [.. f.Where(x => x.Key != dim), new(dim, both)] : null;
-    /// <summary>The same with another filter in its place, or without one.</summary>
-    public Scope ScopeWith(string dim, string? value) => Scope with { F = [.. f.Where(x => x.Key != dim), .. value == null ? Array.Empty<KeyValuePair<string, string>>() : [new(dim, value)]] };
 
     // ---- words for the sentence above the list ----
     static readonly string[] Whens = ["hour", "weekday", "day", "week"];
@@ -222,7 +222,7 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     /// <summary>The same behind something else than the list is of.</summary>
     public Markup Phrase(Noun noun, params string[] except)
     {
-        var s = Phrases.Of(Book, noun, f.Where(x => !except.Contains(x.Key) && (list.Timeless || !Whens.Contains(x.Key))));
+        var s = Phrases.Of(Book, noun, f.Where(x => !except.Contains(x.Key) && (list.Timeless || !Whens.Contains(x.Key))), span.IsAll || list.Timeless ? null : span.Key);
         return Markup.Of($"{(s.Length > 0 ? " " + s : "")}{(q.Length > 0 && !list.Groups ? $" matching “{q}”" : "")}");
     }
     string[]? _words;

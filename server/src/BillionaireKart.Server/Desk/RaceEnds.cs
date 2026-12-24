@@ -7,7 +7,7 @@ namespace BillionaireKart.Server.Desk;
 public static class RaceEnds
 {
     /// <summary>The ways in which a race stops before its finish, in the order in which they lie below each other, each in one color.</summary>
-    static readonly (string End, string Color)[] Ways = [("quit", "var(--bad)"), ("crashed", "var(--s5)"), ("closed", "var(--edge)"), ("restarted", "var(--again)")];
+    static readonly (string End, string Color)[] Ways = [("quit", "var(--ink)"), ("crashed", "var(--bad)"), ("closed", "var(--edge)"), ("restarted", "var(--again)")];
     static readonly string[] Heads = ["Start", "Lap 2", "Lap 3", "Finish"];
     static readonly Dictionary<string, string> Shape = new() { ["quit"] = "M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2", ["crashed"] = "M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2", ["closed"] = "M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2", ["restarted"] = "M3.95.75A4 4 0 1 1 1.95-3.5", ["going"] = "M-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0" };
 

@@ -68,16 +68,18 @@ public static class ExploreSheet
     static bool InOrder(Dim d) => d.Time || d.Upright || d.Key is "days" or "many";
     static bool Upright(Counted c, double width) => InOrder(c.By!) || c.Items.Count(i => i.F.N > 0) is > 0 and var n && c.Items.Where(i => i.F.N > 0).Max(i => i.Label.Length) * 6.6 + 10 < width / n;
     static bool Stacks(Counted c) => c.M.Counts;
+    /// <summary>Many are in several of the parts at once: of 24 hours, somebody who came in two weeks, or who raced on two tracks. In one bar each could stand only once.</summary>
+    static bool Mixed(Shown a, Counted c) => a.And == "hour" || c.M.From == From.Visits && a.E is { } e && (e.At == Knows.Race || c.M.Key != "visits" && (e.Time || e.Key == "weekday") && e.Key is not ("first" or "began"));
     /// <summary>Columns, rows, or a grid: the one that was asked for where it can be drawn, and else the one that fits.</summary>
     public static string How(Shown a, Counted c, double width)
     {
-        // of 24 hours no bar can show the parts
-        if (c.And != null && c.Parts.Count > 0 && (a.As == "grid" || !Stacks(c) || a.And == "hour")) return "grid";
+        // where a bar cannot show the parts
+        if (c.And != null && c.Parts.Count > 0 && (a.As == "grid" || !Stacks(c) || Mixed(a, c))) return "grid";
         return a.As == "rows" ? "rows" : (a.As == "columns" || InOrder(c.By!)) && Upright(c, width) ? "columns" : "rows";
     }
     static Markup? Switch(Screen d, Shown a, Counted c, string how)
     {
-        bool split = c.And != null && c.Parts.Count > 0; var can = new List<(string, string)>(); if (!split || Stacks(c) && a.And != "hour") { if (Upright(c, d.Room.Sheet)) can.Add(("columns", "Columns")); can.Add(("rows", "Rows")); } if (split) can.Add(("grid", "Grid")); if (can.Count < 2) return null;
+        bool split = c.And != null && c.Parts.Count > 0; var can = new List<(string, string)>(); if (!split || Stacks(c) && !Mixed(a, c)) { if (Upright(c, d.Room.Sheet)) can.Add(("columns", "Columns")); can.Add(("rows", "Rows")); } if (split) can.Add(("grid", "Grid")); if (can.Count < 2) return null;
         // without a choice the picture is what fits best, so the address says only what is different
         var free = How(a with { As = a.Ready?.As }, c, d.Room.Sheet);
         return Markup.Of($"<span class=\"seg2\" role=\"group\" aria-label=\"Kind of picture\">{can.Select(x => Markup.Of($"<a href=\"{d.Ask with { As = x.Item1 == free ? null : x.Item1 }}\" data-k=\"as-{x.Item1}\" data-stay aria-current=\"{(x.Item1 == how ? "true" : "false")}\">{x.Item2}</a>"))}</span>");

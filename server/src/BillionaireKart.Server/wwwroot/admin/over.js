@@ -142,7 +142,10 @@ function note(of) {
   tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
   tip.style.top = Math.max(8, top - tip.offsetHeight - 8) + 'px';
 }
-document.addEventListener('pointerover', e => note(e.pointerType === 'touch' ? null : e.target.closest?.('[data-tip]')));
+/* pressed, it has done its work, and would only cover what the press changed */
+let pressed = null;
+document.addEventListener('click', e => { pressed = e.target.closest?.('[data-tip]')?.dataset.k ?? null; hush(); });
+document.addEventListener('pointerover', e => { const of = e.pointerType === 'touch' ? null : e.target.closest?.('[data-tip]'); if (of && pressed && of.dataset.k === pressed) return hush(); pressed = null; note(of); });
 document.addEventListener('focusin', e => note(e.target.matches(':focus-visible') ? e.target.closest('[data-tip]') : null));
 document.addEventListener('focusout', hush);
 document.addEventListener('scroll', hush, true);

@@ -59,7 +59,7 @@ public static partial class SettingsActs
                 foreach (var track in Named("track:").Where(SettingDef.IsId))
                 {
                     var typed = a["track:" + track]?.Trim() ?? ""; if (typed.Length == 0) { map.Remove(track); continue; }
-                    var (v, bad) = Clock().Match(typed) is { Success: true } m ? ((60 * int.Parse(m.Groups[1].Value, Us) + decimal.Parse(m.Groups[2].Value, Us)).ToString(Us), null) : Number(typed, "s"); if (bad == null && (!double.TryParse(v, NumberStyles.Float, Us, out var x) || x is < 0 or > 3600)) bad = "Enter a time, such as 1:52.0.";
+                    var (v, bad) = Clock().Match(typed) is { Success: true } m ? ((60 * int.Parse(m.Groups[1].Value, Us) + decimal.Parse(m.Groups[2].Value, Us)).ToString(Us), null) : Number(typed, "s"); if (bad == null && (!double.TryParse(v, NumberStyles.Float, Us, out var x) || x is not (>= 0 and <= 3600))) bad = "Enter a time, such as 1:52.0.";
                     if (bad != null) return ("", "track:" + track, bad);
                     map[track] = v;
                 }

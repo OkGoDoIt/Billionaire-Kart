@@ -55,7 +55,7 @@ public static class AppPage
 
         bool old = b.CheckedAt < DeskClock.Now.AddDays(-2); int limit = Math.Min(b.LinkLimit ?? TestFlightSnapshot.ExternalLimit, TestFlightSnapshot.ExternalLimit);
         var lead = Markup.Of($"<p class=\"lead\"><b>{Say.People(b.SignedUp)} signed up, and {(b.Installed == 0 ? "none" : b.Installed == b.SignedUp ? b.SignedUp == 1 ? "they" : "all" : Say.Num(b.Installed))} installed it.</b>{(b.Pending > 0 ? $" {Say.Cap(Say.Word(b.Pending))} {(b.Pending == 1 ? "is" : "are")} invited and {(b.Pending == 1 ? "has" : "have")} not answered." : "")}</p>");
-        var link = Markup.Of($"<p class=\"big\"><b>{(b.LinkEnabled ? b.Remaining == 0 ? "Full" : "On" : "Off")}</b></p><p class=\"m\">{Say.People(b.ViaLink)} signed up by it, and {(b.InstalledViaLink > 0 ? Say.Num(b.InstalledViaLink) : "none")} installed it. {(b.Remaining == 1 ? "1 place is" : $"{(b.Remaining == 0 ? "No" : Say.Num(b.Remaining))} places are")} left of {Say.Num(limit)}.</p>");
+        var link = Markup.Of($"<p class=\"big\"><b>{(b.LinkEnabled ? b.Remaining == 0 ? "Full" : "On" : "Off")}</b></p><p class=\"m\">{Say.People(b.ViaLink)} signed up through it, and {(b.InstalledViaLink > 0 ? Say.Num(b.InstalledViaLink) : "none")} installed it. {(b.Remaining == 1 ? "1 place is" : $"{(b.Remaining == 0 ? "No" : Say.Num(b.Remaining))} places are")} left of {Say.Num(limit)}.</p>");
         return new("TestFlight", head + lead + GrowthParts.Body(OverTime(d), GrowthParts.Section("Public link", link), GrowthParts.Section("Checked", Markup.Of($"<p class=\"big\">{(old ? Markup.Of($"<b>Not since {Say.WhenFull(b.CheckedAt)}</b>") : Markup.Of($"{Say.WhenFull(b.CheckedAt)}"))}</p>")), who));
     }
 

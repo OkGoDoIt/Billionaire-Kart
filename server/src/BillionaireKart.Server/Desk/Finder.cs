@@ -78,6 +78,7 @@ public static class Finder
     static Markup PlaceIcon(Place p) => Draw.Icon(Draw.IconOf(p));
     static IEnumerable<Found> FinderLists(Screen d, string[] words)
     {
+        yield return new(Plain.Fit(words, "highest valuations"), 3, () => Hit(Everywhere(d, Place.Racing, "rated"), PlaceIcon(Place.Racing), Plain.Mark("Highest valuations", words), null, "Racing"));
         foreach (var place in Enum.GetValues<Place>())
         {
             var name = Shell.NameOf(place); var lists = Lists.In(place);

@@ -47,6 +47,8 @@ namespace BillionaireKart.Server.Data.Migrations
                 name: "reset_at",
                 table: "players");
 
+            migrationBuilder.Sql("UPDATE posted_links SET name = left(name, 80) WHERE length(name) > 80");
+
             migrationBuilder.AlterColumn<string>(
                 name: "name",
                 table: "posted_links",

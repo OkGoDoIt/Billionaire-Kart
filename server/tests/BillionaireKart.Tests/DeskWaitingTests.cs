@@ -55,10 +55,17 @@ public sealed partial class DeskNumbersTests
     public void An_empty_list_says_in_a_whole_sentence_what_there_is_none_of(string address, string said) { Hold(At(22, 19)); Visit(Somebody(), At(20, 12), 5); Made(); var v = Page("/admin/" + address).View; Assert.Equal(said, v.List.None!(v).ToString()); }
 
     [Fact]
+    public void A_first_day_says_nothing_of_coming_back()
+    {
+        var v = new Screen(Hold(At(22, 19)).Many(), new Ask { Place = Place.People, ListKey = "new" }, Room.Usual, app.Settings.Current, app.Factory.Services).View; var say = v.List.Gather!(v).Say.ToString();
+        Assert.Contains("on their first day", say); Assert.DoesNotContain("came back", say);
+    }
+
+    [Fact]
     public void Filters_on_people_and_on_races_fit_what_is_counted()
     {
         Hold(At(22, 19)); var p = Somebody(); Visit(p, At(20, 12), 5); var v = Visit(p, At(22, 12), 5); Race(v, At(22, 12), "quit"); Report(v, ProblemKind.Error); Made(); string Say(string address) => Page("/admin/" + address).View.Gather().Say.ToString();
-        Assert.StartsWith("<b>1 race was given up since Dec 20</b>, by Player 1 from US, who came back.", Say("racing/all?end=quit&back=back")); Assert.StartsWith("<b>1 person with a race on Davos Circuit given up played", Say("people/all?end=quit&track=davos"));
+        Assert.StartsWith("<b>1 race was given up since Dec 20</b>, by Player 1 from US, who came back.", Say("racing/all?end=quit&back=back")); Assert.StartsWith("<b>1 person with a race on Davos Circuit that was given up played", Say("people/all?end=quit&track=davos"));
         Assert.Contains("1 problem that hit people who came back", Say("problems/current?back=back")); Assert.Contains("Nobody tried a TV yesterday.", Say("problems/tv?in=2026-12-21")); Assert.Contains("has tried a TV today.", Say("problems/tv?in=today"));
     }
 

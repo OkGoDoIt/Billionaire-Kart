@@ -54,14 +54,14 @@ public static partial class PersonPage
         const int most = 12; return Markup.Of($"{visits.Take(most).Select(One)}{(visits.Count > most ? Markup.Of($"<details class=\"in-sec day\" data-k=\"f-day\"><summary>{Say.Many(visits.Count - most, "earlier visit")} that day{Draw.Icon("down")}</summary><div>{visits.Skip(most).Select((v, i) => One(v, i + most))}</div></details>") : null)}");
     }
 
-    /// <summary>What was done on a visit: first what has no moment of its own, then each race and each problem in order. A race that crashed says so, and its page has the problem. (Trouble that leads to a problem's page is one of those.)</summary>
+    /// <summary>What was done on a visit: each thing in order. A race that crashed says so, and its page has the problem. (Trouble that leads to a problem's page is one of those.)</summary>
     static Markup Did(Screen d, Visit v, int most = int.MaxValue)
     {
         var told = Tale.Story(d, v).Where(t => !t.Trouble || !t.Text.ToString().Contains("<a ", StringComparison.Ordinal)).DistinctBy(t => t.Text.ToString()).ToList();
-        var steps = v.Races.Select(r => (r.At, Line: RaceLine(d, r))).Concat(Tale.Told(v).Where(r => !v.Races.Exists(x => x.End == "crashed" && Tale.EndOf(x) == r)).GroupBy(r => r.Problem).Select(g => (At: g.Min(r => r.At), Line: TroubleLine(d, g)))).OrderBy(x => x.At).ToList();
+        var steps = v.Races.Select(r => (r.At, Line: RaceLine(d, r))).Concat(Tale.Told(v).Where(r => !v.Races.Exists(x => x.End == "crashed" && Tale.EndOf(x) == r)).GroupBy(r => r.Problem).Select(g => (At: g.Min(r => r.At), Line: TroubleLine(d, g)))).Concat(told.Select(t => (t.At, Line: Markup.Of($"<li class=\"{(t.Trouble ? "bang" : "")}\">{t.Text}</li>")))).OrderBy(x => x.At).ToList();
         var left = steps.Count - most; if (left == 1) left = 0;
-        if (told.Count == 0 && steps.Count == 0) return Markup.Of($"<p class=\"m nothing\">{(v.Opened ? "Opened the game and did not race" : "Saw the website and left")}</p>");
-        return Markup.Of($"<ul class=\"story plainly\">{told.Select(t => Markup.Of($"<li class=\"{(t.Trouble ? "bang" : "")}\">{t.Text}</li>"))}{(left > 0 ? steps.Take(most) : steps).Select(x => x.Line)}{(left > 0 ? Markup.Of($"<li class=\"m\">and {Say.Num(left)} more</li>") : null)}</ul>");
+        if (steps.Count == 0) return Markup.Of($"<p class=\"m nothing\">{(v.Opened ? "Opened the game and did not race" : "Saw the website and left")}</p>");
+        return Markup.Of($"<ul class=\"story plainly\">{(left > 0 ? steps.Take(most) : steps).Select(x => x.Line)}{(left > 0 ? Markup.Of($"<li class=\"m\">and {Say.Num(left)} more</li>") : null)}</ul>");
     }
     /// <summary>"Finished 3rd on Davos Circuit", "Gave up on lap 2 of Davos Circuit".</summary>
     public static Markup RaceLine(Screen d, RaceRun r)

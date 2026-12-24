@@ -74,6 +74,9 @@ namespace BillionaireKart.Server.Data.Migrations
             migrationBuilder.DropTable(
                 name: "posted_links");
 
+            // a home without a name was never written before
+            migrationBuilder.Sql("DELETE FROM known_people WHERE name = ''");
+
             migrationBuilder.DropColumn(
                 name: "home_city",
                 table: "known_people");

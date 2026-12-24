@@ -30,6 +30,8 @@ public static class Board
     {
         // where everybody is new, because the list is of those or because it is of all of the time, "New people" would be the same number again
         if (v.List.Cohort || v.Span.IsAll && v.Bare) kind = kind with { Figures = [.. kind.Figures.Where(k => k != "fresh")] };
+        // on a first day everybody is new, and nobody has come back
+        if (v.List.Key == "new" || v["back"] == "new") kind = kind with { Figures = [.. kind.Figures.Where(k => k is not ("fresh" or "back"))] };
         // a list with people who only saw the website is counted with them
         if (kind.Figures[0] == "people" && PeoplePlace.Lookers(v)) kind = kind with { Figures = v["far"] == Dims.FoundIt ? ["found"] : ["found", .. kind.Figures] };
         var m = Chosen(v, kind);
@@ -46,7 +48,9 @@ public static class Board
         var ask = v.Ask with { Id = null }; var m = Chosen(v, kind); var scope = v.Scope;
         return Markup.Of($"<div class=\"fgs\">{kind.Figures.Select(k => { var x = Measures.All[k]; var f = scope.Total(k); return Markup.Of($"<a class=\"fg\" href=\"{ask with { M = k == kind.Figures[0] ? null : k }}\" data-k=\"fg-{k}\"{(m == k ? Markup.Raw(" aria-current=\"true\"") : null)} data-stay><b class=\"n\">{Measures.Write(x, f)}</b><span>{kind.NameOf(x)}</span>{(note?.Invoke(k, f) is { Length: > 0 } t ? Markup.Of($"<span class=\"o n\">{t}</span>") : null)}</a>"); })}</div>");
     }
-    internal static Markup Cards(View v, BoardKind kind, string m, IReadOnlyList<Card>? cards = null) => Markup.Of($"<div class=\"bd-g\">{(cards ?? kind.Cards).Select(c => c.Dims.Except(v.List.Says).ToArray() is var left && left.Length == c.Dims.Length ? c : new(left is [var one] ? Dims.All[one].Name : c.Name, left)).Where(c => c.Dims.Length > 0).Select(c => CardOf(v, kind.Key, m, c))}</div>");
+    /// <summary>What a figure is made of, which would only split it by itself.</summary>
+    static readonly Dictionary<string, string[]> Itself = new() { ["won"] = ["end", "spot", "place"], ["finished"] = ["end", "spot", "place"], ["early"] = ["end", "spot", "place"], ["crashed"] = ["kind", "problem"] };
+    internal static Markup Cards(View v, BoardKind kind, string m, IReadOnlyList<Card>? cards = null) => Markup.Of($"<div class=\"bd-g\">{(cards ?? kind.Cards).Select(c => c.Dims.Except(v.List.Says).Except(Itself.GetValueOrDefault(m, [])).ToArray() is var left && left.Length == c.Dims.Length ? c : new(left is [var one] ? Dims.All[one].Name : c.Name, left)).Where(c => c.Dims.Length > 0).Select(c => CardOf(v, kind.Key, m, c))}</div>");
 
     /// <summary>One figure each day, each week for a long time, or by the hour for one day.</summary>
     internal static Markup OverTime(View v, BoardKind kind, string m)

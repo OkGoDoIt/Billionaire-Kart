@@ -172,7 +172,7 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
                    CASE WHEN e.name = 'boot' THEN analytics_num(e.props->'ms')::float8 END, e.at,
                    CASE e.name WHEN 'share' THEN e.props->>'how' WHEN 'invite' THEN concat_ws(' ', e.props->>'how', e.props->>'via') WHEN 'challenge_open' THEN e.props->>'id' WHEN 'cup_end' THEN concat_ws(' ', e.props->>'cup', e.props->>'rank') WHEN 'page' THEN e.props->>'racer' END
             FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated
-            WHERE e.name IN ('page', 'section', 'preview', 'screen', 'share', 'invite', 'guide_choice', 'boot', 'challenge_open', 'cup_end', 'tv_on', 'tv_fail', 'tv_drops', 'install_open', 'pad_join', 'online_lost', 'press', 'race_end', 'cup_start', 'installed', 'track_share')
+            WHERE e.name IN ('page', 'section', 'preview', 'screen', 'share', 'invite', 'guide_choice', 'boot', 'challenge_open', 'cup_end', 'tv_on', 'tv_fail', 'tv_drops', 'install_open', 'app_offer', 'app_offer_open', 'store_open', 'pad_join', 'online_lost', 'press', 'race_end', 'cup_start', 'installed', 'track_share')
               AND (e.name <> 'press' OR e.props->>'play' = 'true')
               AND (e.name <> 'screen' OR e.props->>'name' IN ('main', 'options', 'howto', 'items', 'records', 'tracks', 'racers', 'cups', 'online'))
               {(some ? "AND e.visit_id = ANY($1)" : "")}
@@ -487,7 +487,8 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             var url = $"{Site}{path}?{string.Join('&', new[] { ("utm_source", source), ("utm_medium", medium), ("utm_campaign", first.Came.Link) }.Where(x => x.Item2 != null).Select(x => $"{x.Item1}={Uri.EscapeDataString(x.Item2!)}"))}";
             var label = Label(first.Came.Label); Add(new(first.Came.Link!, label, label, site != null ? SiteName(site) : "", path, url, first.At, false));
         }
-        foreach (var p in book.People) p.Came = p.Visits[0].Came;
+        // where nothing said how they came, whoever brought them does
+        foreach (var p in book.People) p.Came = p.Visits[0].Came is { How: "app" or "unknown" } && p.By != null ? p.ByHow switch { Told.Room => CameBy("invite", null, null, null, false), Told.Shared => CameBy("share", null, null, null, false), Told.Couch => CameBy("pad", null, null, null, false), _ => CameBy("friend", null, null, null, false) } : p.Visits[0].Came;
         book.Links.Sort((a, b) => (b.At, a.Tag).CompareTo((a.At, b.Tag)));
     }
 }

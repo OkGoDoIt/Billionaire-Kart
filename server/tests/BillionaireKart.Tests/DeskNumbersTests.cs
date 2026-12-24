@@ -167,6 +167,36 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
         var body = new { v = new { visitor, visit = Guid.NewGuid(), started = start, landing = "home", device = "phone", browser = "app", app = "ios" }, sent = now, live = false, active = 60, e = new[] { Ev("boot", 1, new { ms = 900 }), Ev("race_start", 10, new { race = 1, track = "davos", mode = "race" }), Ev("race_progress", 40, new { race = 1, percent = 40 }), Ev("crash", 50, new { sure = "certain", doing = "racing", track = "davos" }) } };
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/tally") { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "text/plain") }; req.Headers.Add("Origin", TestApp.Origin); req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15"); Assert.Equal(HttpStatusCode.NoContent, (await app.Http().SendAsync(req)).StatusCode);
         var b = await app.Book(); var p = b.Of(visitor); var race = Assert.Single(p.Races); Assert.Equal(("crashed", true), (race.End, race.Early)); var problem = Assert.Single(p.Visits[0].Reports).Problem; Assert.Equal(("The game crashed during a race", "crash"), (problem.Title, problem.Group)); Assert.Equal("crashed 1", b.About([visitor]).By("races", "end"));
-        var admin = await app.Admin; Assert.Contains("The game crashed on lap 2", await admin.Read($"/admin/racing/all/r{race.Id}")); Assert.Contains("Crashed on lap 2", await admin.Read($"/admin/racing/left?who={p.Key}")); Assert.DoesNotContain("closed the game on lap", await admin.Read($"/admin/people/all/{visitor}"));
+        // the visit in full knows no less than the page before it, and nobody left a race that a crash ended
+        var admin = await app.Admin; var visit = await admin.Read($"/admin/people/all/{p.Key}@visit-{p.Visits[0].Id}"); Assert.Contains("Started a race at Davos Circuit", visit); Assert.Contains("The game crashed during a race", visit); Assert.DoesNotContain("Left in the middle", visit);
+        Assert.Contains("The game crashed on lap 2", await admin.Read($"/admin/racing/all/r{race.Id}")); Assert.Contains("Crashed on lap 2", await admin.Read($"/admin/racing/left?who={p.Key}")); Assert.DoesNotContain("closed the game on lap", await admin.Read($"/admin/people/all/{visitor}"));
     }
+
+    [Fact]
+    public async Task A_visit_on_a_persons_page_is_what_the_figures_count_as_one()
+    {
+        await app.UseSettings(); var visitor = Guid.NewGuid(); long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        foreach (bool opened in new[] { true, false, false })
+        {
+            long start = now - 30 * 60_000; var first = opened ? new { n = "boot", s = 1, t = start + 1000, p = (object)new { ms = 900 } } : new { n = "page", s = 1, t = start + 1000, p = (object)new { name = "front" } };
+            var body = new { v = new { visitor, visit = Guid.NewGuid(), started = start, landing = "home", device = "phone", site = !opened }, sent = now, live = false, active = opened ? 300 : 900, e = new[] { first } };
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/tally") { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "text/plain") }; req.Headers.Add("Origin", TestApp.Origin); req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"); Assert.Equal(HttpStatusCode.NoContent, (await app.Http().SendAsync(req)).StatusCode);
+        }
+        var b = await app.Book(); var p = b.Of(visitor); Assert.Equal((3, 1, 1), (p.Visits.Count, p.Played, b.About([visitor]).Total("visits").N)); Assert.Equal(b.About([visitor]).Total("minutes").V, p.Minutes);
+        var page = await (await app.Admin).Read($"/admin/people/all/{visitor}"); Assert.Contains("One visit, 5\u00a0min.", page); Assert.Contains("Two more only to the website.", page);
+    }
+
+    [Fact]
+    public void Why_two_may_be_one_is_said_in_sentences()
+    {
+        Assert.Equal("Both look like the same iPhone on iOS 27.2, with the same GeForce RTX 4060 chip and the same internet provider in Seattle. Nobody else plays from there. One left the browser, and the other opened the installed game 3 minutes later.",
+        Twin.Whole(new(Guid.Empty, Guid.Empty, 9, ["Both look like the same iPhone on iOS 27.2", "The same GeForce RTX 4060 chip", "The same internet provider in Seattle", "Nobody else plays from there", "Left the browser and opened the installed game 3 minutes later"])));
+        // a company's name can end with a period
+        Assert.Equal("Both look like the same Samsung Galaxy S25 on Android 16, with the same Adreno 830 chip. Both are on Bharti Airtel Ltd.", Twin.Whole(new(Guid.Empty, Guid.Empty, 9, ["Both look like the same Samsung Galaxy S25 on Android 16", "The same Adreno 830 chip", "Both on Bharti Airtel Ltd."])));
+    }
+
+    [Theory]
+    [InlineData("Adreno (TM) 830", "Adreno 830"), InlineData("ANGLE (Qualcomm, Adreno (TM) 619, OpenGL ES 3.2)", "Adreno 619"), InlineData("ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)", "GeForce RTX 4060")]
+    [InlineData("ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)", "Intel Iris Xe Graphics"), InlineData("ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)", "Radeon Graphics"), InlineData("ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)", "Apple M1 Pro"), InlineData("Apple GPU", null)]
+    public void A_graphics_chip_is_told_by_its_model(string said, string? chip) => Assert.Equal(chip, BillionaireKart.Server.Analytics.Likeness.Gpu(said));
 }

@@ -57,7 +57,7 @@ public static class Tale
 
     static Markup OnTrack(RaceRun r) => r.Track == null ? T(r.Mode == "timetrial" ? "a time trial" : "a race") : Markup.Of($"{(r.Mode == "timetrial" ? "a time trial on " : "")}<b>{Draw.Track(r.Track)}</b>");
     /// <summary>The crash or the disappearance that ended a race: the last one of its visit, and nothing was heard after it.</summary>
-    static Report? EndOf(RaceRun r) => r.End is "crashed" or "closed" && r.V!.Races[^1] == r ? r.V.Reports.LastOrDefault(x => x.Problem.Kind is ProblemKind.Crash or ProblemKind.Vanished && x.At >= r.At && (x.InRace || x.Track == r.Track)) : null;
+    internal static Report? EndOf(RaceRun r) => r.End is "crashed" or "closed" && r.V!.Races[^1] == r ? r.V.Reports.LastOrDefault(x => x.Problem.Kind is ProblemKind.Crash or ProblemKind.Vanished && x.At >= r.At && (x.InRace || x.Track == r.Track)) : null;
 
     static Part Raced(List<RaceRun> all, bool room, IReadOnlyList<Visit> visits)
     {
@@ -96,18 +96,20 @@ public static class Tale
     {
         var by = d.Book.Shares.FirstOrDefault(s => s.Id == id)?.By; return by == null ? T("a shared result") : by.You ? T("your shared result") : Markup.Of($"{(link ? Draw.NameLink(d, by) : Markup.Of($"<bdi class=\"tn\">{by.Name}</bdi>"))}’s shared result");
     }
+    static string Their(Visit v) => v.P is { You: true } ? "your" : "their";
     static bool OnTv(IReadOnlyList<Visit> visits) => Has(visits, "tv_on") || visits.Any(v => v.Races.Exists(r => r.OnTv));
 
     /// <summary>What they did besides racing, as far as it says something about the day.</summary>
     static IEnumerable<Part> Besides(Screen d, IReadOnlyList<Visit> visits, bool raced)
     {
+        var their = Their(visits[0]);
         foreach (var cup in All(visits, "cup_end").Select(x => Cup(x.About)).Distinct()) yield return P($"{cup}");
         var opened = All(visits, "challenge_open").Select(x => Whose(d, x.About, false).ToString()).Distinct().ToList(); if (opened.Count == 1) yield return P($"opened {Markup.Raw(opened[0])}"); else if (opened.Count > 1) yield return P($"opened {Say.Word(opened.Count)} shared results");
         if (OnTv(visits)) yield return P($"{(raced ? "played on a TV" : "moved the game to a TV")}");
         if (Has(visits, "pad_join")) yield return P($"connected a phone as a controller");
-        if (Has(visits, "page:pad")) yield return P($"used their phone as a controller");
+        if (Has(visits, "page:pad")) yield return P($"used {their} phone as a controller");
         var shared = All(visits, "share:").Select(HowShared).Distinct().ToList(); if (shared.Count > 0) yield return P($"{(shared.Exists(s => s is "shared" or "copied") ? "shared" : shared.Contains("qr") ? "showed the code of" : "saved the picture of")} the result");
-        if (Has(visits, "invite")) yield return P($"sent a link to their room");
+        if (Has(visits, "invite")) yield return P($"sent a link to {their} room");
         if (Has(visits, "download")) yield return P($"downloaded our app");
     }
 
@@ -124,7 +126,7 @@ public static class Tale
         if (visits.Any(v => v.Reports.Exists(x => x.Problem.Kind == ProblemKind.Start)) && !Ran(visits)) return [.. site.Where((_, i) => i < 2 && !OnlyFront(visits)), .. did, P($"tried to open the game")];
         if (!OnlyFront(visits)) all.AddRange(site.Where(s => !s.Text.ToString().Contains("front page", StringComparison.Ordinal)).Take(2));
         var menus = Menus(visits).ToList(); all.AddRange(did);
-        all.Add(menus.Count > 2 ? P($"looked around the menus") : menus.Count > 0 ? P($"looked at {Say.List(menus)}") : did.Count > 0 ? default : visits.All(v => v.Resumed) ? P($"came back to the game they had left open") : P($"opened the game"));
+        all.Add(menus.Count > 2 ? P($"looked around the menus") : menus.Count > 0 ? P($"looked at {Say.List(menus)}") : did.Count > 0 ? default : visits.All(v => v.Resumed) ? P($"came back to the game {(visits[0].P is { You: true } ? "you" : "they")} had left open") : P($"opened the game"));
         all.Add(P($"{(here ? "has not raced yet" : "did not race")}")); return [.. all.Where(x => x.Text != null)];
     }
     /// <summary>Something was seen of the game, so it did start at least once.</summary>
@@ -165,7 +167,7 @@ public static class Tale
         if (Tv("controller")) rest.Add(T("the controller stopped working on the TV")); if (Tv("disconnected") || tv.Count == 0 && Has(visits, "tv_drops")) rest.Add(T("the TV kept disconnecting"));
         if (Of(ProblemKind.Late) > 0) rest.Add(T("a race was not ready after a minute"));
         if (Of(ProblemKind.Freeze) is > 0 and var still) game.Add(T("stood still for seconds" + More(still)));
-        if (Of(ProblemKind.Picture) > 0) rest.Add(T("the picture went away")); if (Of(ProblemKind.Online) is > 0 and var cut) rest.Add(T("the connection broke in a race" + More(cut))); if (Of(ProblemKind.Refused) > 0) rest.Add(T("the server turned them away"));
+        if (Of(ProblemKind.Picture) > 0) rest.Add(T("the picture went away")); if (Of(ProblemKind.Online) is > 0 and var cut) rest.Add(T("the connection broke in a race" + More(cut))); if (Of(ProblemKind.Refused) > 0) rest.Add(T($"the server turned {(visits[0].P is { You: true } ? "you" : "them")} away"));
         foreach (var (kind, n, word) in new[] { (ProblemKind.Vanished, Of(ProblemKind.Vanished), "disappeared"), (ProblemKind.Crash, Crashes(all), "crashed") })
         {
             if (n == 0) continue; var mine = all.Where(x => x.Problem.Kind == kind).ToList(); bool Of2(string what) => mine.TrueForAll(x => x.Problem.Title.StartsWith(what, StringComparison.Ordinal));
@@ -174,7 +176,8 @@ public static class Tale
         }
         if (game.Count > 0) rest.Insert(0, Markup.Of($"the game {Say.List(game)}")); return Join(rest.Select(Sentence));
     }
-    /// <summary>An app tells of its own crash a second time, with what only it knows. That is no second one.</summary>
+    /// <summary>What went wrong on a visit. An app tells of its own crash a second time, with what only it knows. That is no second one.</summary>
+    internal static IEnumerable<Report> Told(Visit? v) => v == null ? [] : v.Reports.Where(x => x.Sure != null || x.Problem.Kind != ProblemKind.Crash || !v.Reports.Exists(r => r.Crash));
     static int Crashes(IReadOnlyList<Report> all) => all.Count(x => x.Crash) is > 0 and var n ? n : all.Any(x => x.Problem.Kind == ProblemKind.Crash) ? 1 : 0;
 
     // ---- sentences ----
@@ -197,7 +200,7 @@ public static class Tale
     {
         IReadOnlyList<Visit> me = [v]; var lines = new List<(DateTimeOffset At, Markup Text, bool Trouble)>(); void Add(DateTimeOffset at, Markup text, bool bad = false) => lines.Add((at, Cap(text), bad)); bool raced = v.Races.Count > 0; var up = v.Notes.FirstOrDefault(x => x.Key == Note.Loaded);
         DateTimeOffset When(Func<Note, bool> of) => v.Notes.FirstOrDefault(of)?.At ?? v.At; bool page = false; var seen = new HashSet<string>();
-        if (v.Resumed) Add(v.At, T("came back to the game they had left open"));
+        if (v.Resumed) Add(v.At, T($"came back to the game {(v.P is { You: true } ? "you" : "they")} had left open"));
         foreach (var x in v.Notes)
         {
             var kind = x.Key.Split(':')[0]; if (kind is "page" or "preview" && x.Key != "page:pad") page = true;
@@ -211,10 +214,10 @@ public static class Tale
             bool now = v.Here && Still(s); var with = now ? s.With.Where(o => There(o, s.Code)).ToList() : s.With; var room = s.Public ? "a public room" : "a room"; var stayed = now ? "" : Long((s.To ?? v.Last) - s.From); bool company = with.Count > 0 || v.Races.Exists(r => r.Online && r.At >= s.From && (s.To == null || r.At <= s.To));
             Add(s.From, with.Count > 0 ? Markup.Of($"{(now ? "is" : "was")} in {room} with {Say.List(with.OrderByDescending(o => o.You).ThenByDescending(o => o.Star).Select(o => Draw.NameLink(d, o, false)))}{stayed}") : company ? Markup.Of($"{(now ? "is" : "was")} in {room}{stayed}") : now ? T($"is alone in {room}") : T($"waited alone in {room}{stayed}"));
         }
-        foreach (var g in v.Reports.Where(x => x.Sure != null || x.Problem.Kind != ProblemKind.Crash || !v.Reports.Exists(x => x.Crash)).GroupBy(x => x.Problem))
+        foreach (var g in Told(v).GroupBy(x => x.Problem))
         {
             var end = g.Count() == 1 ? v.Races.FirstOrDefault(r => EndOf(r) == g.First()) : null;
-            Add(g.First().At, Markup.Of($"<a class=\"lk\" href=\"{d.To(g.Key)}\">{Cap(T(Fault(g.Key)))}</a>{(end != null ? $" on lap {end.Lap}" : g.Count() > 1 ? " " + Say.Times(g.Count()) : "")}"), true);
+            Add(g.First().At, Markup.Of($"<a class=\"lk\" href=\"{d.To(g.Key)}\">{Cap(T(Fault(g.Key, v.P is { You: true })))}</a>{(end != null ? $" on lap {end.Lap}" : g.Count() > 1 ? " " + Say.Times(g.Count()) : "")}"), true);
         }
         if (!v.Reports.Exists(x => x.Problem.Kind == ProblemKind.Tv)) foreach (var (deed, text) in new[] { ("tv_fail", "the game did not move to the TV"), ("tv_drops", "the TV kept disconnecting") }) if (v.Did.Contains(deed)) Add(When(x => x.Key == deed), T(text), true);
         var story = lines.OrderBy(l => l.At).Select(l => (l.Text, l.Trouble)).ToList(); bool failed = v.Reports.Exists(x => x.Problem.Kind == ProblemKind.Start) && !Ran(me);
@@ -231,13 +234,13 @@ public static class Tale
                 {
                     "front" => T(FrontPage(me)), "guide" => T(part.Length > 2 ? $"read the {Names.Track(part[2])} guide" : "read a track guide"), "quiz" => T(v.Did.Contains("page:license") ? "took the driver quiz" : "opened the driver quiz"),
                     "license" => T(x.About is { } racer ? $"looked at the driver’s license of {Names.Racer(racer)}" : "looked at a driver’s license"), "directory" => T("looked through the tracks"), "tvguide" => T("read how to play on a TV"), "support" => T("read How to Play"), "bench" => T("looked at KartBench"),
-                    "download" => T(part.Length > 2 ? $"read how to get the app for {GuideWords.Page(part[2])}" : "read how to get the app"), "pad" => T("used their phone as a controller"), _ => T("read another page of the website"),
+                    "download" => T(part.Length > 2 ? $"read how to get the app for {GuideWords.Page(part[2])}" : "read how to get the app"), "pad" => T($"used {Their(v)} phone as a controller"), _ => T("read another page of the website"),
                 };
                 case "preview": return of is { Length: > 0 } ? T($"watched the {Names.Track(of)} preview") : null;
                 case "download": return T("downloaded our app"); case "install_open": return T("opened Get the App"); case "pad_join": return T("connected a phone as a controller"); case "tv_on": return T("moved the game to a TV");
                 case "challenge_open": return Markup.Of($"opened {Whose(d, x.About, true)}"); case "cup_end": return T(Cup(x.About));
                 case "share": return T(HowShared(x) switch { "copied" => "copied a link to the result", "saved" => "saved the picture of the result", "qr" => "showed the code of the result", _ => "shared the result" + Through(string.Join(':', x.Key.Split(':').Skip(1))) });
-                case "invite": var how = (x.About ?? "").Split(' ', 2); return T(how[0] == "copied" ? "copied a link to their room" : "sent a link to their room" + Through(how.ElementAtOrDefault(1)));
+                case "invite": var how = (x.About ?? "").Split(' ', 2); return T(how[0] == "copied" ? $"copied a link to {Their(v)} room" : $"sent a link to {Their(v)} room" + Through(how.ElementAtOrDefault(1)));
                 default: return null;   // sections and menus are said together, trouble by its report, and what a newer game may tell not at all
             }
         }
@@ -245,11 +248,11 @@ public static class Tale
     static string Long(TimeSpan t) => t.TotalMinutes < 1 ? " for a moment" : $" for {Say.Minutes(t.TotalMinutes)}";
 
     /// <summary>What a problem was to the one who had it.</summary>
-    static string Fault(Trouble p) => p.Kind switch
+    static string Fault(Trouble p, bool you) => p.Kind switch
     {
         ProblemKind.Crash or ProblemKind.Vanished => (p.Title.StartsWith("The front page", StringComparison.Ordinal) ? "the front page" : p.Title.StartsWith("The phone controller", StringComparison.Ordinal) ? "the phone controller" : "the game") + (p.Kind == ProblemKind.Crash ? " crashed" : " disappeared"),
         ProblemKind.Start => p.Title.Contains("no 3D graphics", StringComparison.Ordinal) ? "the game did not start, because the browser has no 3D graphics" : "the game did not start", ProblemKind.Late => "a race was not ready after a minute", ProblemKind.Freeze => "the game stood still for seconds",
-        ProblemKind.Picture => "the picture went away", ProblemKind.Online => "the connection broke in a race", ProblemKind.Refused => "the server turned them away", ProblemKind.Error => "something broke in the game", ProblemKind.File => "a file did not load", ProblemKind.Shader => "a part of the picture could not be drawn", ProblemKind.App => "a part of the app failed",
+        ProblemKind.Picture => "the picture went away", ProblemKind.Online => "the connection broke in a race", ProblemKind.Refused => $"the server turned {(you ? "you" : "them")} away", ProblemKind.Error => "something broke in the game", ProblemKind.File => "a file did not load", ProblemKind.Shader => "a part of the picture could not be drawn", ProblemKind.App => "a part of the app failed",
         ProblemKind.Tv => p.Title.Contains("disconnected", StringComparison.Ordinal) ? "the TV kept disconnecting" : p.Title.Contains("controller stopped", StringComparison.Ordinal) ? "the controller stopped working on the TV" : "the game did not move to the TV", _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 }

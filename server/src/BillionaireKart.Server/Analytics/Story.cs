@@ -11,6 +11,8 @@ public sealed record StoryLine(double At, string Text, string Kind = "", string?
 /// broke. Screens in a row are one line, a race is one line, and what says nothing to a reader (laps, heartbeats) is left out.</summary>
 public static class Story
 {
+    /// <summary>How the line of a race begins that nobody heard the end of.</summary>
+    internal const string LeftRace = "Left in the middle of a race at ";
     public static List<StoryLine> Tell(IReadOnlyList<AnalyticsEvent> events, DateTimeOffset started)
     {
         var lines = new List<StoryLine>();
@@ -128,7 +130,7 @@ public static class Story
             if (!over)
             {
                 if (progress.TryGetValue(Raw(start, "race"), out var percent)) facts.Add($"Last seen at {percent:0}%");
-                Add(at, $"Left in the middle of a race at {track}", "bad", List(facts, " · "), id);
+                Add(at, LeftRace + track, "bad", List(facts, " · "), id);
                 return;
             }
             if (Num(end, "time") is double time) facts.Add(Clock(time));

@@ -321,7 +321,7 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
         var taken = new Dictionary<string, int>();
         foreach (var p in book.People.OrderBy(p => p.First).ThenBy(p => p.Id))
         {
-            var last = p.Visits.MaxBy(v => v.At)!; p.Visitor = last.Visitor; p.Last = p.Visits.Max(v => v.Last); p.Minutes = p.Visits.Sum(v => v.Minutes); p.Here = p.Visits.Any(v => v.Here);
+            var last = p.Visits.MaxBy(v => v.At)!; p.Visitor = last.Visitor; p.Last = p.Visits.Max(v => v.Last); p.Played = p.Visits.Count(v => v.Opened); p.Minutes = p.Visits.Where(v => v.Opened).Sum(v => v.Minutes); p.Here = p.Visits.Any(v => v.Here);
             // where and on what they first came: it stays with them, wherever they go
             var first = p.Visits.FirstOrDefault(v => v.City != null && !v.Roams) ?? p.Visits.FirstOrDefault(v => v.City != null) ?? p.Visits.FirstOrDefault(v => v.Country != null) ?? p.Visits[0];
             var where = first.City ?? (first.Country is { } c ? Countries.Name(c) : null); var label = where != null ? $"{where}, {Plain(p.Visits[0].Model)}" : Plain(p.Visits[0].Model);
@@ -342,7 +342,7 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             }
             p.Now = p.Places.Count > 0 ? p.Places[^1] : null;
             foreach (var home in p.Visits.Select(v => v.Visitor).Distinct().Where(homes.ContainsKey).Select(v => homes[v]).OrderBy(h => h.SetAt)) p.Home = (home.HomeCity, home.HomeCountry);   // the latest word
-            p.Devices = [.. p.Visits.GroupBy(v => v.Visitor).Select(g => { var l = g.MaxBy(v => v.At)!; return new Device(g.Key, l.Model, l.Kind, l.App, l.System, g.Any(v => v.Beta), g.Max(v => v.Last), g.Count()); }).OrderByDescending(d => d.Last)];
+            p.Devices = [.. p.Visits.GroupBy(v => v.Visitor).Select(g => { var l = g.MaxBy(v => v.At)!; return new Device(g.Key, l.Model, l.Kind, l.App, l.System, g.Any(v => v.Beta), g.Max(v => v.Last), g.Count(v => v.Opened)); }).OrderByDescending(d => d.Last)];
             p.Came = p.Visits[0].Came; p.You = p.Visits.Any(v => you.Contains(v.Visitor)); if (p.You) book.You ??= p;
             book.ByAny[p.Id] = p; foreach (var v in p.Visits) { book.ByAny[v.Visitor] = p; if (v.Player is Guid pl) book.ByAny[pl] = p; }
         }

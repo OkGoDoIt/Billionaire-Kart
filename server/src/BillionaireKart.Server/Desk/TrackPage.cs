@@ -47,8 +47,8 @@ public static class TrackPage
 
     static Markup Head(About a, Markup picture, string kind)
     {
-        var narrowed = new View(a.D, a.V.List, a.V.Span, [.. a.F], "", a.V.You).Phrase(); var folk = a.Runs.Select(r => r.P).Distinct().Count();
-        var under = a.Runs.Count == 0 ? Markup.Of($"Nobody {(a.Dim == "track" ? "raced here" : "drove them")}{narrowed}{(a.V.Span.IsAll ? " yet" : a.V.Span.Tail(a.V.Book.Begins))}.") : Markup.Of($"{Say.Races(a.Races)}{narrowed} by {Say.People(folk)}{(a.V.Span.IsAll ? "" : a.V.Span.Tail(a.V.Book.Begins))}");
+        var own = new View(a.D, a.V.List, a.V.Span, [.. a.F], "", a.V.You); var narrowed = own.Phrase(); var folk = a.Runs.Select(r => r.P).Distinct().Count();
+        var under = a.Runs.Count == 0 ? Markup.Of($"Nobody {(a.Dim == "track" ? "raced here" : "drove them")}{narrowed}{own.Yet}.") : Markup.Of($"{Say.Races(a.Races)}{narrowed} by {Say.People(folk)}{own.Within}");
         return Markup.Of($"<div class=\"hd {(picture.IsEmpty ? "bare" : a.Dim == "track" ? "pic" : "")}\">{picture}<div><p class=\"kind\">{kind}</p><h1>{a.Name}</h1><p class=\"un\">{under}</p></div></div>");
     }
 

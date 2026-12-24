@@ -78,6 +78,8 @@ public static class Say
     public static string Said(DateTimeOffset t) { var w = When(t); return w.EndsWith("ago", StringComparison.Ordinal) || w == "Just now" ? w.ToLowerInvariant() : w.StartsWith("Today, ", StringComparison.Ordinal) ? "today at " + w[7..] : w.StartsWith("Yesterday, ", StringComparison.Ordinal) ? "yesterday at " + w[11..] : "on " + w; }
     /// <summary>In a list that stands under its day already: "18 min", "5:51 PM", "Dec 19".</summary>
     public static string Brief(DateTimeOffset t) { int m = MinutesAgo(t); var d = DeskClock.Day(t); return m < 60 ? $"{Math.Max(1, m)} min" : DayName(d) is "Today" or "Yesterday" ? Time(t) : Date(d); }
+    /// <summary>In a list under <see cref="ListHead"/>: where that has said the day, the time is left to say.</summary>
+    public static string Listed(DateTimeOffset t) => DeskClock.Day(t) is var d && d < DeskClock.Today && ListHead(d) == DayHead(d) ? Time(t) : Brief(t);
     /// <summary>"under a minute", "11 min", "1 h 5 min".</summary>
     public static string Minutes(double m) { int n = (int)Math.Round(m, MidpointRounding.AwayFromZero); return n < 1 ? "under a minute" : n < 60 ? $"{n} min" : n % 60 == 0 ? $"{Num(n / 60)} h" : $"{Num(n / 60)} h {n % 60} min"; }
     /// <summary>A race's time: "2:18.6".</summary>

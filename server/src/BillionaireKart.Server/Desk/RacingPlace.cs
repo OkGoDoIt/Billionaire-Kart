@@ -8,7 +8,7 @@ public static class RacingPlace
     // ---- one row ----
     /// <summary>What it stands under: what is going on now comes first.</summary>
     static string Head(bool going, DateOnly day) => going ? "Racing now" : Say.ListHead(day);
-    static Markup When(bool going, DateTimeOffset at) => Markup.Of($"<span class=\"tm\">{(going ? "now" : Say.Brief(at))}</span>");
+    static Markup When(bool going, DateTimeOffset at) => Markup.Of($"<span class=\"tm\">{(going ? "now" : Say.Listed(at))}</span>");
     /// <summary>The cross or the ring before the words, for a race that was not finished.</summary>
     static Markup Sign(RaceRun r) => r.End == "going" ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : r.Finished ? Markup.Empty : Markup.Of($"<span class=\"em\">{Draw.Ending(r.End)}</span>");
     /// <summary>What the list is narrowed to is not said again in every row: on one track the rows are people, and of one person they are tracks.</summary>

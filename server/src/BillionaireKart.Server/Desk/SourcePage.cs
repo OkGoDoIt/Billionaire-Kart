@@ -34,7 +34,8 @@ public static class BringerPage
         Walk(p); var kids = p.Brought.Where(fits.Contains).ToList(); int n = all.Count, further = n - kids.Count; var w = Way.Of(Seen.In(here).Where(s => all.Contains(s.P)));
         string None(int x) => x > 0 ? Say.Num(x) : "none";
         var what = n == 1 ? $" They {(w.Raced > 0 ? "raced" : w.Played > 0 ? "did not race" : "only saw the website")}, and {(w.Returned > 0 ? "came back" : "have not come back")}." : $" {(w.Raced == n ? n == 2 ? "Both" : "All" : Say.Cap(None(w.Raced)))} raced, and {(w.Returned == n ? n == 2 ? "both" : "all" : None(w.Returned))} came back.";
-        var lead = kids.Count == 0 ? Markup.Of($"<p class=\"lead\"><b>Brought nobody{v.Phrase("by")}{(v.Span.IsAll ? " yet" : v.When)}.</b></p>") : Markup.Of($"<p class=\"lead\"><b>Brought {Say.People(kids.Count)}{v.Phrase("by")}{(v.Span.IsAll ? "" : v.When)}{(further > 0 ? $", who brought {Say.Num(further)} more" : "")}.</b>{what}</p>");
+        var lead = kids.Count == 0 ? Markup.Of($"<p class=\"lead\"><b>Brought nobody{GrowthParts.New(v)}{v.Phrase("by")}{Those(1)}{v.Yet}.</b></p>") : Markup.Of($"<p class=\"lead\"><b>Brought {Say.Num(kids.Count)} {v.New}{(kids.Count == 1 ? "person" : "people")}{v.Phrase("by")}{Those(kids.Count)}{v.Within}{(further > 0 ? $", who brought {Say.Num(further)} more" : "")}.</b>{what}</p>");
+        string Those(int n) => v.Who(n, "").Length == 0 ? "" : (v.Who(n) is { Length: > 0 } s ? s + " and" : " who") + (n == 1 ? " was" : " were") + " here";
         var drawn = new HashSet<Person> { p };
         Markup Branch(Person q, int deep)
         {
@@ -55,7 +56,7 @@ public static class StartPage
     {
         var all = v.Book.Keep("began", () => v.Book.People.Select(p => p.Visits[0].Began).OfType<string>().ToHashSet()); if (!all.Contains(id)) return null;
         var g = GrowthPlace.ByPage.One(v, id); var name = Dims.Page(id);
-        return new(name, GrowthParts.Head("First page", name) + GrowthParts.Lead(v, g, "began here and played") + GrowthParts.Body(GrowthParts.HowFar(v, g), GrowthParts.EachDay(v, g), GrowthParts.Told(v, g, "Came from", "came", 1), GrowthParts.Who(v, g), GrowthParts.Told(v, g, "Played on", "model"), GrowthParts.Told(v, g, "Where they are", "where"), PathOf(id) is { } path ? GrowthParts.Address(BookLoader.Site + path) : Markup.Empty));
+        return new(name, GrowthParts.Head("First page", name) + GrowthParts.Lead(v, g, way: "began here") + GrowthParts.Body(GrowthParts.HowFar(v, g), GrowthParts.EachDay(v, g), GrowthParts.Told(v, g, "Came from", "came", 1), GrowthParts.Who(v, g), GrowthParts.Told(v, g, "Played on", "model"), GrowthParts.Told(v, g, "Where they are", "where"), PathOf(id) is { } path ? GrowthParts.Address(BookLoader.Site + path) : Markup.Empty));
     }
     static string? PathOf(string id) => id.Split(':') switch { ["front"] => "/", ["directory"] => "/tracks/", ["guide", var t] => $"/tracks/{t}/", ["bench"] => "/tracks/kartbench/", ["quiz"] => "/quiz/", ["support"] => "/support/", ["tvguide", ..] => "/download/tv/", ["download", var s] => $"/download/{s}/", _ => null };
 }

@@ -75,13 +75,16 @@ public static class GrowthPlace
     static Gathered Links(View v)
     {
         var all = LinksOf(v); if (all.Count == 0) return new(Markup.Empty, [], 0);
-        var w = All(v); int n = Shown(v, w), web = w.OnlyLooked; bool one = all.Count == 1; var yours = !v.Bare || !v.Span.IsAll ? Say.Many(all.Count, "link") : one ? "Your link" : $"Your {Say.Num(all.Count)} links"; var fresh = v.Span.IsAll ? "" : "new ";
+        var w = All(v); int n = Shown(v, w), web = w.OnlyLooked; bool one = all.Count == 1; var yours = !v.Bare || !v.Span.IsAll ? Say.Many(all.Count, "link") : one ? "Your link" : $"Your {Say.Num(all.Count)} links";
         Markup say;
-        if (n > 0) say = Markup.Of($"<b>{yours} brought {Say.Num(n)} {fresh}{(n == 1 ? "person" : "people")}{v.Phrase("far")} who {PeoplePlace.DidOf(v) ?? "played"}{v.When}.</b>") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w);
-        else if (web > 0) say = Markup.Of($"<b>{yours} brought nobody{v.Phrase("far")} who played{v.When}.</b> <a class=\"lk m\" href=\"{v.Ask.With("far", Dims.FoundIt)}\">{Say.Cap(Say.Word(web))} {(web == 1 ? "person" : "people")} only saw the website.</a>");
-        else say = Markup.Of($"<b>Nobody{(v.Span.IsAll ? "" : " new")}{v.Phrase("far")} came by {Say.Low(yours)}{(v.Span.IsAll ? " yet" : v.When)}.</b>");
+        if (n > 0) say = Markup.Of($"<b>{yours} brought {Say.Num(n)} {v.New}{(n == 1 ? "person" : "people")}{v.Phrase("far")}{Those(v, n)} {PeoplePlace.DidOf(v) ?? "played"}{v.When}.</b>") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w);
+        else if (web > 0) say = Markup.Of($"<b>{yours} brought nobody{v.Phrase("far")}{Those(v, 1)} played{v.When}.</b> <a class=\"lk m\" href=\"{v.Ask.With("far", Dims.FoundIt)}\">{Say.Cap(Say.Word(web))} {(web == 1 ? "person" : "people")} only saw the website.</a>");
+        else say = Markup.Of($"<b>Nobody{GrowthParts.New(v)}{v.Phrase("far")}{v.Who(1)} came by {Say.Low(yours)}{v.Yet}.</b>");
         return new(say, [.. all.Select(x => LinkItem(v, x.Link, x.Group))], all.Count);
     }
+
+    /// <summary>" who", or " who were new in the last 7 days and".</summary>
+    static string Those(View v, int n) => v.Who(n) is { Length: > 0 } s ? s + " and" : " who";
 
     // ---- the others ----
     static Gathered Sources(View v)
@@ -91,18 +94,18 @@ public static class GrowthPlace
         var say = Markup.Empty;
         if (n > 0)
         {
-            say = v.Span.IsAll || v["far"] != null ? PeoplePlace.Crowd(v, n) : PeoplePlace.Crowd(v, n, "new ", "");
+            say = v.New.Length == 0 || v["far"] != null ? PeoplePlace.Crowd(v, n, v.New) : PeoplePlace.Crowd(v, n, v.New, "");
             if (v["far"] == null && v["came"] == null && n > 1) say += Markup.Of($"{(app > 0 ? $" {Say.Num(app)} came by our app{(dark > 0 ? $", and for {Say.Num(dark)} nothing says how" : "")}." : dark > 0 ? $" For {Say.Num(dark)} nothing says how they came." : "")}");
         }
-        else if (w.OnlyLooked > 0) say = Nobody(v, "played");
+        else if (w.OnlyLooked > 0) say = Nobody(v);
         return new(n > 0 ? say + PeoplePlace.OnlyLooked(v, w) : say, [.. all.Select(g => Item(v, g, "small-face", () => Glyphs.Of(v.Book, "came", g.Key)))], n);
     }
-    static Markup Nobody(View v, string did) => Markup.Of($"<b>Nobody{(v.Span.IsAll ? "" : " new")}{v.Phrase()} {did}{v.When}.</b>") + PeoplePlace.OnlyLooked(v, All(v));
+    static Markup Nobody(View v, string? way = null) => Markup.Of($"<b>Nobody{GrowthParts.New(v)}{v.Phrase()}{v.Who(1, way)} {(way != null && v.Who(1, way).Length == 0 ? way + " and " : "")}played{v.When}.</b>") + PeoplePlace.OnlyLooked(v, All(v));
 
     static Gathered Friends(View v)
     {
         var all = ByFriend.Groups(v); var w = All(v); int n = Shown(v, w);
-        var say = n > 0 ? PeoplePlace.Crowd(v, n, v.Span.IsAll ? "" : "new ", "came through a friend") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "came through a friend and played") : Markup.Empty;
+        var say = n > 0 ? PeoplePlace.Crowd(v, n, v.New, way: "came through a friend") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "came through a friend") : Markup.Empty;
         return new(say, [.. all.Select(g => { var by = v.Book.Find(g.Key); return new Item(g.Key, null, () => Row(Draw.Face(by, 32), Draw.Name(by), g.Web > 0 && g.N > 0 ? [Brought(g), $"{Say.Num(g.Web)} only the website"] : [Brought(g)], g.N)); })], n);
     }
     static string Brought(Group g)
@@ -114,7 +117,7 @@ public static class GrowthPlace
     static Gathered Pages(View v)
     {
         var all = ByPage.Groups(v); var w = All(v); int n = Shown(v, w);
-        var say = n > 0 ? PeoplePlace.Crowd(v, n, v.Span.IsAll ? "" : "new ", v["far"] == null ? "began on the website and played" : "began on the website") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "began on the website and played") : Markup.Empty;
+        var say = n > 0 ? PeoplePlace.Crowd(v, n, v.New, way: v["far"] == null && v.Who(n, "").Length == 0 ? "began on the website and played" : "began on the website") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "began on the website") : Markup.Empty;
         return new(say, [.. all.Select(g => Item(v, g, "none-face", () => null))], n);
     }
 

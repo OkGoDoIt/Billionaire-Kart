@@ -78,9 +78,6 @@ public static class TodoPlace
     /// <summary>What speaks for it most.</summary>
     static string Best(Likeness l) => l.Reasons.OrderBy(r => r.StartsWith("Left ", StringComparison.Ordinal) ? 0 : r.StartsWith("Both came", StringComparison.Ordinal) ? 1 : r.StartsWith("The same internet", StringComparison.Ordinal) ? 2 : r.StartsWith("Both on ", StringComparison.Ordinal) || r.StartsWith("Both in ", StringComparison.Ordinal) ? 3 : 4).First();
 
-    /// <summary>The same as a sentence of its own.</summary>
-    static string Whole(string r) => (r.StartsWith("The same ", StringComparison.Ordinal) ? "Both have t" + r[1..] : r.StartsWith("Left ", StringComparison.Ordinal) ? "One l" + r[1..] : r) + ".";
-
     // ---- what comes next ----
     /// <summary>Once this one is dealt with, the one below it takes its place, or the one above at the end of the list.</summary>
     static Ask After(Screen d, string id)
@@ -109,17 +106,17 @@ public static class TodoPlace
     /// <summary>Both of them beside each other, with what speaks for it.</summary>
     static Markup Pair(Screen d, Need n)
     {
-        Person[] two = [n.A, n.B]; var back = After(d, n.Id); var why = n.Pair!.Reasons.Select(Whole);
+        Person[] two = [n.A, n.B]; var back = After(d, n.Id); var why = Twin.Whole(n.Pair!);
         Markup Line(string name, Func<Person, Markup> of) => Markup.Of($"<tr><th scope=\"row\">{name}</th>{two.Select(p => Markup.Of($"<td>{of(p)}</td>"))}</tr>");
         static Markup T(string s) => Markup.Of($"{s}");
         static Markup Device(Device x) => Markup.Of($"<p>{x.Label}, {x.App}{(x.System != null ? Markup.Of($"<br><span class=\"m s\">{x.System}</span>") : null)}</p>");
         static Markup Devices(Person p) => Markup.Of($"{p.Devices.Take(3).Select(Device)}{(p.Devices.Count > 3 ? Markup.Of($"<p class=\"m\">{Say.Num(p.Devices.Count - 3)} more</p>") : null)}");
         return Markup.Of($"""
-            <h1 class="set-h">{(n.A.You ? "Is this you?" : "Is this the same person?")}</h1><p class="set-t">{string.Join(' ', why)}</p>
+            <h1 class="set-h">{(n.A.You ? "Is this you?" : "Is this the same person?")}</h1><p class="set-t">{why}</p>
             <div class="acts">{Acts.Button(d, "same", n.A.You ? "Yes, me" : "Same person", With(n), "btn go", PeopleActs.SureSame(d.Book, n.A, n.B), key: "sheet", back: back)}{Acts.Button(d, "apart", n.A.You ? "Somebody else" : "Two people", With(n), key: "sheet", back: back)}</div>
             <table class="tb pairs"><thead><tr><td></td>{two.Select(p => Markup.Of($"<th scope=\"col\"><a href=\"{d.To(p)}\">{Draw.Face(p, 44)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}</span></a></th>"))}</tr></thead><tbody>
             {Line("Plays from", p => T(p.Now?.Full is { Length: > 0 } s ? s : "Not known"))}{Line("On", Devices)}{Line("First here", p => T(Say.WhenFull(p.First)))}{Line("Last here", p => T(p.Here ? "Here now" : Say.WhenFull(p.Last)))}
-            {Line("Visits", p => T(Say.Num(p.Visits.Count)))}{Line("Races", p => T(p.Raced == 0 ? "None" : Say.Num(p.Raced)))}{Line("Came from", p => T(p.Came.Label))}
+            {Line("Visits", p => T(p.Played == 0 ? "Only the website" : Say.Num(p.Played)))}{Line("Races", p => T(p.Raced == 0 ? "None" : Say.Num(p.Raced)))}{Line("Came from", p => T(p.Came.Label))}
             {(two.Any(p => p.Online.Count > 0) ? Line("Online name", p => T(p.Online.Count > 0 ? Say.List(p.Online.Select(o => o.Name)) : "None")) : null)}</tbody></table>
             """);
     }

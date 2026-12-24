@@ -22,16 +22,20 @@ static class GrowthParts
     public static Ask Fresh(View v, Ask a) => v.Span.IsAll ? a : a.With("began", Dims.Both(Dims.All["began"], a["began"], v.Span.Key) ?? a["began"]);
 
     static readonly string[] Steps = Dims.Steps;
+    /// <summary>" new" behind "Nobody", where <see cref="View.New"/> says so.</summary>
+    public static string New(View v) => v.New.Length > 0 ? " new" : "";
     /// <summary>"4 people played. 2 raced, 2 raced again, and 2 came back. Two more only saw the website."</summary>
-    public static Markup Lead(View v, Group g, string did = "played")
+    /// <param name="way">How they came, where the page is about that: "began here".</param>
+    public static Markup Lead(View v, Group g, string did = "played", string? way = null)
     {
-        var w = g.Way; var fresh = g.Kind.Dim is "came" or "by" or "landed" && !v.Span.IsAll ? "new " : ""; int n = w.Played, web = w.OnlyLooked; string Of(int x) => x == 0 ? "none" : x == n ? n == 2 ? "both" : "all" : Say.Num(x);
+        var w = g.Way; int n = w.Played, web = w.OnlyLooked; string Of(int x) => x == 0 ? "none" : x == n ? n == 2 ? "both" : "all" : Say.Num(x);
         var only = g.Pads ? web == 1 ? "only used their phone as a controller" : "only used their phones as controllers" : "only saw the website";
         var rest = web == 0 ? "" : n > 0 ? $" {Say.Cap(Say.Word(web))} more {only}." : $" {Say.Cap(Say.Word(web))} {(web == 1 ? "person" : "people")} {only}.";
-        if (n == 0) return Markup.Of($"<p class=\"lead\"><b>Nobody{(fresh.Length > 0 ? " new" : "")}{v.Phrase(g.Kind.Dim)} {did}{(v.Span.IsAll ? " yet" : v.When)}.</b>{rest}</p>");
+        var who = v.Who(n, way); if (way != null && who.Length == 0) did = $"{way} and {did}";
+        if (n == 0) return Markup.Of($"<p class=\"lead\"><b>Nobody{New(v)}{v.Phrase(g.Kind.Dim)}{who} {did}{v.Yet}.</b>{rest}</p>");
         int again = w.At[4], back = w.Returned; var facts = n == 1 ? $"They {(w.Raced == 0 ? "did not race" : again > 0 ? "finished a race, raced again" : "raced")}, and {(back > 0 ? "came back" : "have not come back")}."
             : w.Raced == 0 ? $"None raced, and {Of(back)} came back." : $"{Say.Cap(Of(w.Raced))} raced, {Of(again)} finished a race and raced again, and {Of(back)} came back.";
-        return Markup.Of($"<p class=\"lead\"><b>{Say.Num(n)} {fresh}{(n == 1 ? "person" : "people")}{v.Phrase(g.Kind.Dim)} {did}{v.When}.</b> {facts}{rest}</p>");
+        return Markup.Of($"<p class=\"lead\"><b>{Say.Num(n)} {v.New}{(n == 1 ? "person" : "people")}{v.Phrase(g.Kind.Dim)}{who} {did}{v.When}.</b> {facts}{rest}</p>");
     }
 
     /// <summary>Where each of them stopped. A press leads to those people.</summary>
@@ -83,7 +87,7 @@ static class GrowthParts
     static Markup One(Screen d, Seen s)
     {
         int days = s.Visits.Where(x => x.Opened).Select(x => x.Day).Distinct().Count();
-        return Draw.PersonRow(d, s.P, Markup.Of($"{Note(s.P)}"), Markup.Of($"{(s.P.Here ? "now" : days > 1 ? Say.Many(days, "day") : Say.DayName(s.Last))}"));
+        return Draw.PersonRow(d, s.P, Markup.Of($"{string.Join(", ", new[] { Note(s.P), days > 1 ? $"on {Say.Num(days)} days" : "" }.Where(x => x.Length > 0))}"), Markup.Of($"{(s.P.Here ? "now" : Say.DayName(s.Last))}"));
     }
     /// <summary>Where and on what, as far as their name does not say so.</summary>
     static string Note(Person p) => p.NameIs == NameKind.Label ? Draw.Spot(p) : string.Join(", ", new[] { p.Now?.City ?? p.Now?.CountryName, p.Devices[0].Label }.Where(x => !string.IsNullOrEmpty(x)));

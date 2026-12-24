@@ -99,7 +99,7 @@ function narrow(after = 140) {
   }, after);
 }
 for (const typed of ['input', 'compositionend']) mid.addEventListener(typed, e => { if (e.target.id === 'q' && !e.isComposing) narrow(); });
-mid.addEventListener('scroll', () => mid.querySelector('.mid-top')?.classList.toggle('lined', mid.scrollTop > 4), { passive: true });
+for (const it of [mid, window]) it.addEventListener('scroll', () => mid.querySelector('.mid-top')?.classList.toggle('lined', mid.scrollTop + scrollY > 4), { passive: true });
 
 /* ---- keys ---- */
 /* The one above or below in the list. Quick steps wait for the last one. */

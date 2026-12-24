@@ -6,7 +6,7 @@ namespace BillionaireKart.Server.Desk;
 public static class TodayPlace
 {
     const int Days = 14, Many = 40;
-    public static readonly IReadOnlyList<DeskList> Lists = [new(Place.Today, "all", "Today", Kind.Days) { Middle = Middle, Gather = v => new(Markup.Empty, Stream(v), 0), Sheet = PersonPage.Of, Board = DayLines.Board, More = "Show more" }];
+    public static readonly IReadOnlyList<DeskList> Lists = [new(Place.Today, "all", "Today", Kind.Days) { Middle = Middle, Gather = v => new(Markup.Empty, Stream(v), 0), Sheet = PersonPage.Of, Board = DayLines.Board }];
 
     /// <summary>The day that is looked at: today, unless the address names another one.</summary>
     public static DateOnly TheDay(View v) => v.Span.To is { } d && !v.Span.IsAll ? d : DeskClock.Today;
@@ -86,16 +86,16 @@ public static class TodayPlace
     {
         var d = v.Screen; var one = Of(v, day); bool today = day == DeskClock.Today; var visits = one.Scope.Rows(From.Everything).Cast<Visit>().ToList(); var f = Count(visits); int found = visits.Select(x => x.P!).Distinct().Count(), looked = found - f.People, races = one.Scope.Total("races").N;
         if (day < v.Book.Begins) return Markup.Of($"<b>Nothing is on record for {Say.Date(day)}.</b> The record begins on {Say.Date(v.Book.Begins)}.");
-        if (PeoplePlace.Lookers(v)) return found == 0 ? Markup.Of($"<b>Nobody{v.Phrase("far")} {PeoplePlace.DidOf(v)} {Say.OnDay(day)}.</b>") : PeoplePlace.Crowd(one, found);
+        if (PeoplePlace.Lookers(v)) return found == 0 ? Markup.Of($"<b>Nobody{v.Phrase("far")} {PeoplePlace.DidOf(v)}{one.When}.</b>") : PeoplePlace.Crowd(one, found);
         var web = looked == 0 ? null : Markup.Of($" <span class=\"m\">{(f.People > 0 ? $"{Say.Cap(Say.Word(looked))} more" : looked == 1 ? "One person" : $"{Say.Cap(Say.Word(looked))} people")} only saw the website.</span>");
         if (f.People == 0)
         {
             bool me = OnlyYou(v, day);
-            return Markup.Of($"<b>{(me ? "Nobody but you" : "Nobody")}{v.Phrase()} {(today ? me ? "has played today" : "has played yet today" : "played " + Say.OnDay(day))}.</b>{web}");
+            return Markup.Of($"<b>{(me ? "Nobody but you" : "Nobody")}{v.Phrase()} {(!today || one.Besides.Length > 0 ? "played" + one.When : me ? "has played today" : "has played yet today")}.</b>{web}");
         }
         int fresh = f.New, back = f.Back, n = f.People; string are = today ? "are" : "were", all = n == 2 ? "Both" : "All"; Markup New(string s) => To(Place.People, "new", s); Markup Back(string s) => To(Place.People, "back", s);
         var who = v["back"] != null ? null : n == 1 ? back == 0 ? New($"They {are} new") : Back("They came back") : back == 0 ? New($"{all} {are} new") : fresh == 0 ? Back($"{all} came back") : Markup.Of($"{New($"{Say.Num(fresh)} {(fresh == 1 ? today ? "is" : "was" : are)} new")}, and {Back($"{Say.Num(back)} came back")}");
-        if (n == 1 && visits.Exists(x => x.Opened && x.P!.You)) return Markup.Of($"<b>Only you {(today ? "have played today" : "played " + Say.OnDay(day))}.</b> {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
+        if (n == 1 && visits.Exists(x => x.Opened && x.P!.You)) return Markup.Of($"<b>Only you {(!today || one.Besides.Length > 0 ? "played" + one.When : "have played today")}.</b> {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
         return Markup.Of($"{PeoplePlace.Crowd(one, n)}{(who == null ? null : Markup.Of($" {who}."))} {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
 
         static Markup T(string s) => Markup.Of($"{s}");
@@ -112,7 +112,7 @@ public static class TodayPlace
         var parts = Enumerable.Range(0, n).Select(i => from.AddDays(i)).Select(x => { var on = by.GetValueOrDefault(Span.Key1(x)); return new Charts.Pair(Span.Key1(x), n > 9 ? x.Day.ToString(CultureInfo.InvariantCulture) : x == today ? "Today" : Say.Weekday(x)[..3], Say.DayHead(x), on?.F.N ?? 0, looking ? null : Count(on?.Rows.Cast<Visit>() ?? []).Back); }).ToList();
         var press = new Press(k => Dims.DayOf(k) is { } x ? ToDay(d, x == day ? today : x) : null, day == today ? null : Span.Key1(day)) { Always = true };
         var older = from > begins ? Markup.Of($"<a class=\"quiet\" href=\"{ToDay(d, from.AddDays(-1))}\" data-k=\"older\">{Draw.Icon("back")}Earlier</a>") : null; var newer = to < today ? Markup.Of($"<a class=\"quiet\" href=\"{ToDay(d, to.AddDays(1))}\" data-k=\"newer\">Later{Draw.Icon("next")}</a>") : null;
-        var foot = looking && older == null && newer == null ? null : Markup.Of($"<div class=\"t-foot\">{(looking ? null : Charts.SmallKey(parts, d.Room.Mid, "came back", "new"))}{older}{newer}</div>"); return Markup.Of($"{Charts.SmallColumns(parts, d.Room.Mid, press, "day")}{foot}");
+        var foot = looking && older == null && newer == null ? null : Markup.Of($"<div class=\"t-foot\">{(looking ? null : Charts.SmallKey(parts, d.Room.Mid, "Came back", "New"))}{older}{newer}</div>"); return Markup.Of($"{Charts.SmallColumns(parts, d.Room.Mid, press, "day")}{foot}");
     }
 
     static Markup Middle(View v)
@@ -124,9 +124,9 @@ public static class TodayPlace
             <h1 class="vh t-h1">Today</h1>
             {Shell.PhoneTop("Today", Markup.Of($"<a class=\"quiet only-phone\" href=\"{d.Ask with { Id = "figures" }}\" data-k=\"figs\">{Draw.Icon("explore")}By the hour</a>"), "only-phone")}
             <div class="strip today-say"><p class="say">{Said(v, day)}</p>{Fortnight(v, day)}</div>
+            <div class="home only-phone"><a class="quiet" href="{d.Ask.Go(Place.Todo) with { In = null }}" data-k="home-todo">{Draw.Icon("todo")}To do{(todo > 0 ? Markup.Of($" <span class=\"n\">{Say.Num(todo)}</span>") : null)}</a>{Shell.YouSwitch(d, "home-you")}{Shell.Gear(d)}</div>
             {(d.Ask.F.Count > 0 ? Markup.Of($"<div class=\"chips t-chips\">{Shell.Chips(d)}{Shell.FilterButton(d)}</div>") : null)}
             <div id="list">{(items.Count > 0 ? Shell.Rows(d, 0, Math.Max(Shell.First, d.Rows)) : way != null ? Markup.Of($"<p class=\"t-none\">{way}</p>") : null)}</div>
-            <div class="home-end only-phone"><a class="quiet" href="{d.Ask.Go(Place.Todo) with { In = null }}" data-k="end-todo">{Draw.Icon("todo")}To do{(todo > 0 ? " " + Say.Num(todo) : "")}</a>{Shell.YouSwitch(d, "end-you")}{Shell.Gear(d)}</div>
             """);
     }
 }

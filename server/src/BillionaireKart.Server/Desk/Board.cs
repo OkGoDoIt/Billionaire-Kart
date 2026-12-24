@@ -27,6 +27,8 @@ public static class Board
         // a list with people who only saw the website is counted with them
         if (kind.Figures[0] == "people" && PeoplePlace.Lookers(v)) kind = kind with { Figures = v["far"] == Dims.FoundIt ? ["found"] : ["found", .. kind.Figures] };
         var m = Chosen(v, kind);
+        // nothing fits: that is said beside it, and only what the filters can be changed to is left to show
+        if (top == null && v.Scope.Rows(Measures.All[kind.Figures[0]].From).Count == 0) return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{Cards(v, kind, kind.Figures[0], cards)}</div>");
         return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{(top != null ? null : Figures(v, kind))}{top ?? OverTime(v, kind, m)}{Cards(v, kind, m, cards)}{after}</div>");
     }
     // The pieces, for a board that has something of its own between them (ProblemBoard.cs).
@@ -62,9 +64,10 @@ public static class Board
     /// <summary>One card: a figure by one of a few things, which its tabs choose from. The chosen tab is kept in the browser (desk.js), so a card is asked for again by itself.</summary>
     static Markup CardOf(View v, string kind, string m, Card card)
     {
-        var d = v.Screen; var name = kind + "-" + card.Dims[0]; var by = d.Tabs.GetValueOrDefault(name) is { } t && card.Dims.Contains(t) ? t : card.Dims[0]; var dim = Dims.All[by];
-        var c = v.Scope.Count(m, by, alone: true); if (dim.Order == null) c = c with { Items = [.. c.Items.Where(i => i.F.N > 0)] };
-        if (!c.Items.Any(i => i.F.N > 0) && card.Dims.Length == 1) return Markup.Empty;
+        var d = v.Screen; var name = kind + "-" + card.Dims[0]; var by = d.Tabs.GetValueOrDefault(name) is { } t && card.Dims.Contains(t) ? t : card.Dims[0]; bool Any(string k) => v.Scope.Count(m, k, alone: true).Items.Any(i => i.F.N > 0);
+        // a card with nothing in it is not there, and where a filter leaves nothing, it opens at what that can be changed to
+        if (!Any(by)) { if (card.Dims.FirstOrDefault(Any) is not { } some) return Markup.Empty; if (v.Scope.Total(m).N == 0) by = some; }
+        var dim = Dims.All[by]; var c = v.Scope.Count(m, by, alone: true); if (dim.Order == null) c = c with { Items = [.. c.Items.Where(i => i.F.N > 0)] };
         var way = by switch { "far" => ToExplore(v, Measures.All["found"], "road", "The road"), "end" or "spot" => ToExplore(v, Measures.All["races"], "ends", "Lap by lap"), "hour" => ToExplore(v, Measures.All["people"], "hours", "By weekday"), _ => null };
         var tabs = card.Dims.Length > 1 ? Markup.Of($"<div class=\"by\" role=\"group\" aria-label=\"{card.Name}\">{card.Dims.Select(k => Markup.Of($"<button type=\"button\" data-tab=\"{name}:{k}\" data-k=\"tab-{name}-{k}\" aria-pressed=\"{(k == by ? "true" : "false")}\">{Dims.All[k].Tab}</button>"))}</div>") : null;
         var press = Press.Filter(d, by); var more = Along(v, c.M, "own") is { } all ? Markup.Of($"<a class=\"br-more\" href=\"{all with { M = m, By = by }}\" data-k=\"more-{name}\">All {Say.Num(c.Items.Count)}</a>") : Markup.Of($"<button type=\"button\" class=\"br-more\" data-menu=\"part:values:{by}\" data-k=\"more-{name}\" aria-haspopup=\"menu\">All {Say.Num(c.Items.Count)}</button>");

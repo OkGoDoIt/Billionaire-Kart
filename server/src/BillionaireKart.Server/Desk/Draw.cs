@@ -40,7 +40,8 @@ public static class Draw
         var picture = p.Face is { } f && Names.IsRacer(f) ? Markup.Of($"<img src=\"/assets/portraits/{f}.webp\" alt=\"\" width=\"{size}\" height=\"{size}\" loading=\"lazy\">") : Markup.Of($"<span class=\"none\">{Icon(p.Devices[0].Kind)}</span>");
         return Markup.Of($"<span class=\"face\" style=\"--f:{size}px\">{picture}{(p.Here && dot ? Markup.Raw("<span class=\"on\" role=\"img\" aria-label=\"Playing now\"></span>") : null)}{(flag ? Flag(p.Now?.Country) : null)}</span>");
     }
-    public static Markup Star(Person p) => p.Star ? Icon("star", "star") : Markup.Empty;
+    /// <summary>The mark of a name that the owner gave. It never stands alone on a line: a word joiner holds it to the last word.</summary>
+    public static Markup Star(Person p) => p.Star ? Markup.Of($"<span class=\"nw\">\u2060{Icon("star", "star")}</span>") : Markup.Empty;
     public static Markup Tags(Person p) => p.Banned ? Markup.Raw("<span class=\"tag bad\">Banned</span>") : Markup.Empty;
     /// <summary>What to call them: "You" for the owner, and "you" inside a sentence.</summary>
     public static string Name(Person? p, bool start = true) => p == null ? start ? "Somebody removed" : "somebody removed" : p.You ? start ? "You" : "you" : p.Name;

@@ -244,6 +244,7 @@ public sealed record Came(string Label, string How, string? Link = null)
 
 public enum NameKind { Mine, Typed, Online, Label }
 public sealed record OnlineName(Guid Id, string Name, double Mu, double Sigma, int Rated, DateTimeOffset Made, DateTimeOffset? BannedAt, DateTimeOffset LastSeen) { public bool Banned => BannedAt != null; }
+/// <param name="Visits">In how many visits the game was opened on it.</param>
 public sealed record Device(Guid Visitor, string Label, string Kind, string App, string? System, bool Beta, DateTimeOffset Last, int Visits);
 public sealed record Spot(string? City, string? Country, DateTimeOffset From, DateTimeOffset To)
 {
@@ -293,6 +294,8 @@ public sealed class Person
     public Told ByHow { get; internal set; }
     public List<Person> Brought { get; } = [];
     public List<Bond> Bonds { get; } = [];
+    /// <summary>The visits in which they opened the game, which every figure counts as visits, and the time in those. The others were only to the website.</summary>
+    public int Played { get; internal set; }
     public double Minutes { get; internal set; }
     /// <summary>A friend of the owner's: named by them, brought by them, or on two days in a room with them.</summary>
     public bool Friend { get; internal set; }

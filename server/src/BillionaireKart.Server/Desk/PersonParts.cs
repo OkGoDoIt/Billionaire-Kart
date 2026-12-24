@@ -15,16 +15,18 @@ public static partial class PersonPage
     {
         var today = DeskClock.Today; var visits = p.Visits.SelectMany(v => v.Days.Select(x => (Day: x, V: v))).ToLookup(x => x.Day, x => x.V); var races = p.Races.ToLookup(r => r.Day); int all = today.DayNumber - d.Book.Begins.DayNumber + 1, own = today.DayNumber - p.Visits[0].Day.DayNumber + 1;
         string Did(DateOnly x) => races[x].Any() ? Say.Races(RaceRun.Races(races[x])) : visits[x].Any(v => v.Opened) ? "Played, no race" : visits[x].Any() ? "Only the website" : "Not here";
-        Markup Tip(DateOnly x) => Draw.Tip(Say.DayHead(x), Did(x), visits[x].Any() ? $"{Say.Many(visits[x].Count(), "visit")}{(visits[x].Sum(v => v.Minutes) is >= 1 and var m ? ", " + Say.Minutes(m) : "")}" : null);
+        Markup Tip(DateOnly x) => Draw.Tip(Say.DayHead(x), Did(x), visits[x].Count(v => v.Opened) is > 0 and var n ? $"{Say.Many(n, "visit")}{(visits[x].Where(v => v.Opened).Sum(v => v.Minutes) is >= 1 and var m ? ", " + Say.Minutes(m) : "")}" : null);
         if (all <= 16 || own <= 14)
         {
             var from = all <= 16 ? d.Book.Begins : today.AddDays(-13); int n = today.DayNumber - from.DayNumber + 1;
+            // as many races as have room as dots in a box, three above each other; more are a number
+            double box = (Math.Min(420, d.Room.Sheet > 640 ? d.Room.Sheet - 136 : d.Room.Sheet) - 4 * (n - 1)) / n; int most = Math.Min(9, 3 * (int)((box - 8) / 9));
             return Markup.Of($"<div class=\"days\" style=\"--dn:{n}\">{Enumerable.Range(0, n).Select(i => from.AddDays(i)).Select(x =>
             {
                 int r = races[x].Count(); bool here = visits[x].Any(); var name = n > 9 ? x.Day.ToString(CultureInfo.InvariantCulture) : x == today ? "Today" : Say.Weekday(x)[..3];
-                var box = Markup.Of($"<span class=\"cell {(r > 9 ? "lots" : "")}\">{(r > 9 ? Markup.Of($"{r}") : Markup.Join(Enumerable.Repeat(Draw.Mark(), r)))}</span>{name}<span class=\"vh\">{Say.DayHead(x)}: {Did(x)}</span>");
-                return here ? Markup.Of($"<a class=\"dy here\" href=\"{OnDay(d, p, x)}\" data-stay data-k=\"dy-{Dims.Day(x)}\"{(x == day ? Markup.Raw(" aria-current=\"date\"") : null)} {Tip(x)}>{box}</a>") : Markup.Of($"<div class=\"dy\" {Tip(x)}>{box}</div>");
-            })}</div><div class=\"key\">{(p.Races.Count > 0 ? Markup.Raw("<span><i class=\"d\"></i>a race</span>") : null)}<span><i class=\"bx\"></i>here that day</span></div>");
+                var box = Markup.Of($"<span class=\"cell {(r > most ? "lots" : "")}\">{(r > most ? Markup.Of($"{r}") : Markup.Join(Enumerable.Repeat(Draw.Mark(), r)))}</span>{name}<span class=\"vh\">{Say.DayHead(x)}: {Did(x)}</span>");
+                return here ? Markup.Of($"<a class=\"dy here\" href=\"{OnDay(d, p, x, day)}\" data-stay data-k=\"dy-{Dims.Day(x)}\"{(x == day ? Markup.Raw(" aria-current=\"date\"") : null)} {Tip(x)}>{box}</a>") : Markup.Of($"<div class=\"dy\" {Tip(x)}>{box}</div>");
+            })}</div><div class=\"key\">{(p.Races.Count > 0 ? Markup.Raw("<span><i class=\"d\"></i>Race</span>") : null)}<span><i class=\"bx\"></i>Here that day</span></div>");
         }
         var begin = Dims.Monday(p.Visits[0].Day); int weeks = (today.DayNumber - begin.DayNumber) / 7 + 1, wide = Math.Min(712, d.Room.Sheet), across = Math.Max(12, ((wide > 584 ? wide - 136 : wide) + 3) / 17), rows = (weeks + across - 1) / across;
         return Markup.Of($"{Enumerable.Range(0, rows).Reverse().Select(row =>
@@ -34,8 +36,8 @@ public static partial class PersonPage
             DateOnly Turn(int w) => Enumerable.Range(0, 7).Select(i => begin.AddDays(w * 7 + i)).FirstOrDefault(x => x.Day == 1);
             for (int w = first; w < to; w++) { var monday = begin.AddDays(w * 7); var month = Turn(w); if (month == default && (w > first || Turn(w + 1) != default || Turn(w + 2) != default) || w < free || w > to - 2) continue; var at = month == default ? monday : month; months.Add(Markup.Of($"<b style=\"grid-column:{w - first + 1} / span 3\">{at.ToString(at.Month == 1 || w == first && row == rows - 1 && rows > 1 ? "MMM yyyy" : "MMM", CultureInfo.InvariantCulture)}</b>")); free = w + (at.Month == 1 || w == first ? 4 : 3); }
             return Markup.Of($"<div class=\"wk-m\" aria-hidden=\"true\">{months}</div><div class=\"weeks\" role=\"group\" aria-label=\"The days they came\">{Enumerable.Range(first * 7, (to - first) * 7).Select(i => begin.AddDays(i)).Where(x => x <= today).Select(x => !visits[x].Any() ? x < p.Visits[0].Day ? Markup.Raw("<i class=\"x\"></i>") : Markup.Of($"<i {Tip(x)}></i>")
-                : Markup.Of($"<a class=\"{(races[x].Any() ? "r" : "p")}\" href=\"{OnDay(d, p, x)}\" data-stay data-k=\"dy-{Dims.Day(x)}\"{(x == day ? Markup.Raw(" aria-current=\"date\"") : null)} {Tip(x)} aria-label=\"{Say.DayHead(x)}: {Did(x)}\"></a>"))}</div>");
-        })}<div class=\"key\">{(p.Races.Count > 0 ? Markup.Raw("<span><i class=\"sq r\"></i>raced</span>") : null)}<span><i class=\"sq p\"></i>{(p.Races.Count > 0 ? "here, no race" : "here")}</span></div>");
+                : Markup.Of($"<a class=\"{(races[x].Any() ? "r" : "p")}\" href=\"{OnDay(d, p, x, day)}\" data-stay data-k=\"dy-{Dims.Day(x)}\"{(x == day ? Markup.Raw(" aria-current=\"date\"") : null)} {Tip(x)} aria-label=\"{Say.DayHead(x)}: {Did(x)}\"></a>"))}</div>");
+        })}<div class=\"key\">{(p.Races.Count > 0 ? Markup.Raw("<span><i class=\"sq r\"></i>Raced</span>") : null)}<span><i class=\"sq p\"></i>{(p.Races.Count > 0 ? "Here, no race" : "Here")}</span></div>");
     }
 
     // ---- visits ----
@@ -52,11 +54,11 @@ public static partial class PersonPage
         const int most = 12; return Markup.Of($"{visits.Take(most).Select(One)}{(visits.Count > most ? Markup.Of($"<details class=\"in-sec day\" data-k=\"f-day\"><summary>{Say.Many(visits.Count - most, "earlier visit")} that day{Draw.Icon("down")}</summary><div>{visits.Skip(most).Select((v, i) => One(v, i + most))}</div></details>") : null)}");
     }
 
-    /// <summary>What was done on a visit: first what has no moment of its own, then each race and each problem in order. (Trouble that leads to a problem's page is one of those.)</summary>
+    /// <summary>What was done on a visit: first what has no moment of its own, then each race and each problem in order. A race that crashed says so, and its page has the problem. (Trouble that leads to a problem's page is one of those.)</summary>
     static Markup Did(Screen d, Visit v, int most = int.MaxValue)
     {
         var told = Tale.Story(d, v).Where(t => !t.Trouble || !t.Text.ToString().Contains("<a ", StringComparison.Ordinal)).DistinctBy(t => t.Text.ToString()).ToList();
-        var steps = v.Races.Select(r => (r.At, Line: RaceLine(d, r))).Concat(v.Reports.GroupBy(r => r.Problem).Select(g => (At: g.Min(r => r.At), Line: TroubleLine(d, g)))).OrderBy(x => x.At).ToList();
+        var steps = v.Races.Select(r => (r.At, Line: RaceLine(d, r))).Concat(Tale.Told(v).Where(r => !v.Races.Exists(x => x.End == "crashed" && Tale.EndOf(x) == r)).GroupBy(r => r.Problem).Select(g => (At: g.Min(r => r.At), Line: TroubleLine(d, g)))).OrderBy(x => x.At).ToList();
         var left = steps.Count - most; if (left == 1) left = 0;
         if (told.Count == 0 && steps.Count == 0) return Markup.Of($"<p class=\"m nothing\">{(v.Opened ? "Opened the game and did not race" : "Saw the website and left")}</p>");
         return Markup.Of($"<ul class=\"story plainly\">{told.Select(t => Markup.Of($"<li class=\"{(t.Trouble ? "bang" : "")}\">{t.Text}</li>"))}{(left > 0 ? steps.Take(most) : steps).Select(x => x.Line)}{(left > 0 ? Markup.Of($"<li class=\"m\">and {Say.Num(left)} more</li>") : null)}</ul>");
@@ -66,9 +68,9 @@ public static partial class PersonPage
     {
         var how = Say.Cap(Draw.Ended(r)); bool lap = !r.Finished;
         var notes = new[] { r.End == "finished" && r.Place != null && r.Seconds is double s ? Say.Lap(s) : null, r.Online ? r.Meet is { Runs.Count: > 1 } m ? $"online with {Say.People(m.Runs.Count - 1).Replace("people", "others").Replace("person", "other")}" : "online" : null }.OfType<string>();
-        return Markup.Of($"<li class=\"st\"><a href=\"{d.To(r)}\">{Glyphs.Of(d.Book, "track", r.Track)}<span><span class=\"nm\">{how} {(lap ? "of" : "on")} {Draw.Track(r.Track)}</span>{string.Concat(notes.Select(n => ", " + n))}</span></a><span class=\"m s n\">{Say.Time(r.At)}</span></li>");
+        return Markup.Of($"<li class=\"ev {(r.End == "crashed" ? "bang" : "")}\"><a href=\"{d.To(r)}\">{Glyphs.Of(d.Book, "track", r.Track)}<span><span class=\"nm\">{how} {(lap ? "of" : "on")} {Draw.Track(r.Track)}</span>{string.Concat(notes.Select(n => ", " + n))}</span></a><span class=\"m s n\">{Say.Time(r.At)}</span></li>");
     }
-    static Markup TroubleLine(Screen d, IGrouping<Trouble, Report> g) => Markup.Of($"<li class=\"st bang\"><a href=\"{d.To(g.Key)}\"><span><span class=\"nm\">{g.Key.Title}</span>{(g.Count() > 1 ? ", " + Say.Times(g.Count()) : "")}</span></a><span class=\"m s n\">{Say.Time(g.Min(r => r.At))}</span></li>");
+    static Markup TroubleLine(Screen d, IGrouping<Trouble, Report> g) => Markup.Of($"<li class=\"ev bang\"><a href=\"{d.To(g.Key)}\"><span><span class=\"nm\">{g.Key.Title}</span>{(g.Count() > 1 ? ", " + Say.Times(g.Count()) : "")}</span></a><span class=\"m s n\">{Say.Time(g.Min(r => r.At))}</span></li>");
 
     const int AtOnce = 12;
     /// <summary>Every visit, day after day, back to the very first. More come as they are scrolled to.</summary>
@@ -133,7 +135,7 @@ public static partial class PersonPage
     {
         if (p.Devices.Count == 1 && p.Visits.Count == 1) return Markup.Empty;
         var more = d.Ready<More>(); bool several = p.Devices.Count > 1;
-        Markup Row(Device x) => Markup.Of($"<tr><td><span class=\"gn\">{Glyphs.Of(d.Book, "model", x.Label)}<span><a class=\"hv\" href=\"{d.ToDevice(x.Label)}\">{x.Label}</a>{(x.System != null ? Markup.Of($"<br><span class=\"m s\">{x.System}</span>") : null)}{(more?.Why.GetValueOrDefault(x.Visitor) is { } why ? Markup.Of($"<br><span class=\"m s\">{why}</span>") : null)}</span></span></td><td>{Dims.All["app"].Label(d.Book, x.App)}{(x.Beta ? Markup.Raw("<br><span class=\"m s\">TestFlight</span>") : null)}</td><td class=\"xtra\">{Say.Num(x.Visits)}</td><td>{Used(x.Last)}{(more?.Here.Contains(x.Visitor) == true ? Markup.Raw("<br><span class=\"m s\">This browser</span>") : null)}</td>{(several ? Markup.Of($"<td class=\"do\">{(more?.Here.Contains(x.Visitor) == true ? null : p.You ? Acts.Button(d, "notmine", "Not mine", new() { ["id"] = x.Visitor.ToString() }, "lk") : Acts.Button(d, "separate", "Not theirs", new() { ["id"] = x.Visitor.ToString() }, "lk"))}</td>") : null)}</tr>");
+        Markup Row(Device x) => Markup.Of($"<tr><td><span class=\"gn\">{Glyphs.Of(d.Book, "model", x.Label)}<span><a class=\"hv\" href=\"{d.ToDevice(x.Label)}\">{x.Label}</a>{(x.System != null ? Markup.Of($"<br><span class=\"m s\">{x.System}</span>") : null)}{(more?.Why.GetValueOrDefault(x.Visitor) is { } why ? Markup.Of($"<br><span class=\"m s\">{why}</span>") : null)}</span></span></td><td>{Dims.All["app"].Label(d.Book, x.App)}{(x.Beta ? Markup.Raw("<br><span class=\"m s\">TestFlight</span>") : null)}</td><td class=\"xtra\">{(x.Visits > 0 ? Markup.Of($"{Say.Num(x.Visits)}") : Markup.Raw("<span class=\"m\">only the website</span>"))}</td><td>{Used(x.Last)}{(more?.Here.Contains(x.Visitor) == true ? Markup.Raw("<br><span class=\"m s\">This browser</span>") : null)}</td>{(several ? Markup.Of($"<td class=\"do\">{(more?.Here.Contains(x.Visitor) == true ? null : p.You ? Acts.Button(d, "notmine", "Not mine", new() { ["id"] = x.Visitor.ToString() }, "lk") : Acts.Button(d, "separate", "Not theirs", new() { ["id"] = x.Visitor.ToString() }, "lk"))}</td>") : null)}</tr>");
         Markup Table(IEnumerable<Device> all) => Markup.Of($"<table class=\"tb mid devs\"><thead><tr><th>Device</th><th>Plays in</th><th class=\"xtra\">Visits</th><th>Last used</th>{(several ? Markup.Raw("<th><span class=\"vh\">Whose it is</span></th>") : null)}</tr></thead><tbody>{all.Select(Row)}</tbody></table>");
         // "This is me" was said of a whole person: it can be taken back of all of it at once
         Markup Together((DateTimeOffset At, Device[] All) t) => Markup.Of($"<div class=\"m s notc\">You said “This is me” of {Say.List(t.All.Select(x => $"{x.Label} {InApp(x.App)}"))} at once, {Say.OnDay(DeskClock.Day(t.At))}. {Acts.Button(d, "notmine", t.All.Length == 2 ? "Neither is mine" : "None of these are mine", new() { ["ids"] = string.Join(',', t.All.Select(x => x.Visitor)) }, "lk", key: t.All[0].Visitor.ToString())}</div>");

@@ -41,13 +41,20 @@ public static class PeoplePlace
     public static string Amount(Seen s, bool all) => s.Races > 0 ? Say.Races(s.Races) : s.Played ? all ? "never raced" : "did not race" : "only the website";
     static Markup Row(Seen s, View v, bool byFirst)
     {
-        var p = s.P; string?[] bits = p.NameIs == NameKind.Label ? [Draw.Spot(p), Say.Cap(WayIn(p)), Amount(s, v.Span.IsAll)] : [p.Now?.City ?? p.Now?.CountryName, p.Devices[0].Label, Amount(s, v.Span.IsAll)];
-        return Markup.Of($"{Draw.Face(p, 32)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}<br><span class=\"sb\">{string.Join(" · ", bits.Where(b => !string.IsNullOrEmpty(b)))}</span></span><span class=\"tm\">{(p.Here && !byFirst ? "now" : Say.Brief(byFirst ? p.First : s.Last))}</span>");
+        var p = s.P; string?[] bits = v.List.Key == "friends" ? [Known(v.Book, p)] : p.NameIs == NameKind.Label ? [Draw.Spot(p), Say.Cap(WayIn(p)), Amount(s, v.Span.IsAll)] : [p.Now?.City ?? p.Now?.CountryName, p.Devices[0].Label, Amount(s, v.Span.IsAll)];
+        return Markup.Of($"{Draw.Face(p, 32)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}<br><span class=\"sb\">{string.Join(" · ", bits.Where(b => !string.IsNullOrEmpty(b)))}</span></span><span class=\"tm\">{(p.Here && !byFirst ? "now" : Say.Listed(byFirst ? p.First : s.Last))}</span>");
+    }
+    /// <summary>Why somebody is one of the owner's friends (BookLoader has the rule).</summary>
+    static string Known(DeskBook b, Person p)
+    {
+        string? with = b.You is { } you ? PairPage.Shared(you, p, " together") : null, why = p.By != null && p.By == b.You ? "You brought them" : p.Star ? "You named them" : null;
+        return why == null ? Say.Cap(with ?? "") : with == null ? why : $"{why}, {with.Replace(' ', '\u00a0')}";
     }
     static Item Item(Seen s, View v, bool byFirst = false) => new(s.P.Key, v.List.Key == "here" ? null : s.P.Here && !byFirst ? "Here now" : Say.ListHead(DeskClock.Day(byFirst ? s.P.First : s.Last)), () => Row(s, v, byFirst));
 
     // ---- the sentences ----
-    static string None(int n, string does) => n == 0 ? "none " + does : $"{Say.Num(n)} {does}";
+    /// <summary>"none", "8", or of so many that it is of "both" or "all".</summary>
+    internal static string Part(int n, int of) => n == 0 ? "none" : n < of ? Say.Num(n) : of == 2 ? "both" : "all";
     static readonly Dictionary<string, string> Did = new()
     {
         [Dims.FoundIt] = "only saw the website", [Dims.Opened] = "opened the game and did not race", [Dims.Started] = "raced and did not finish", [Dims.FinishedOne] = "finished one race and stopped", [Dims.Again] = "finished a race and raced again",
@@ -59,21 +66,23 @@ public static class PeoplePlace
     /// <summary>The list is also of people who only saw the website.</summary>
     internal static bool Lookers(View v) => Steps(v)?.Contains(Dims.FoundIt) == true;
     /// <summary>"28 people in the United States played since Dec 15."</summary>
-    public static Markup Crowd(View v, int n, string adjective = "", string did = "played")
+    /// <param name="way">How they came, in a list of those who came so: "came through a friend". It is what they did, or where a day is chosen, who they are.</param>
+    public static Markup Crowd(View v, int n, string adjective = "", string did = "played", string? way = null)
     {
-        var step = DidOf(v); var verb = step == null ? did : did is "" or "played" ? step : $"{did} and {step}";
+        var who = v.Who(n, way); if (way != null && who.Length == 0) did = way; var step = DidOf(v); var verb = step == null ? did : did is "" or "played" ? step : $"{did} and {step}";
         // everybody who was new in this very period is new, and nobody needs to hear the period twice
-        bool fresh = v["began"] != null && v["began"] == v.Span.Key; if (fresh && adjective.Length == 0) adjective = "new "; string[] told = [.. step == null ? Array.Empty<string>() : ["far"], .. fresh ? new[] { "began" } : []]; var phrase = v.Phrase(told);
-        return Markup.Of($"<b>{Say.Num(n)} {adjective}{(n == 1 ? "person" : "people")}{phrase}{(verb.Length > 0 ? " " + verb : "")}{v.When}.</b>");
+        bool began = Began(v), fresh = began && v.Besides.Length == 0; var when = v.When; if (began && !fresh) (who, when) = (" who " + v.Newly(n), v.Besides); if (fresh && adjective.Length == 0) adjective = "new "; string[] told = [.. step == null ? Array.Empty<string>() : ["far"], .. began || v.NewTwice ? new[] { "began" } : []]; var phrase = v.Phrase(told);
+        return Markup.Of($"<b>{Say.Num(n)} {adjective}{(n == 1 ? "person" : "people")}{phrase}{who}{(verb.Length > 0 ? " " + verb : "")}{when}.</b>");
     }
+    /// <summary>Narrowed to those who were new in the very period.</summary>
+    internal static bool Began(View v) => v["began"] != null && v["began"] == v.Span.Key && !v.List.Cohort;
     /// <summary>" 9 raced, and 2 came back." What the list was narrowed to is not said again.</summary>
     public static string Both(View v, Way w, int n)
     {
         int raced = w.Raced, back = w.Returned; if (n == 0 || Lookers(v)) return ""; bool sides = v["back"] != null || v["ever"] != null;
-        if (v["far"] != null || sides) return n < 2 || sides ? "" : $" {(back == n ? n == 2 ? "Both" : "All" : back > 0 ? Say.Num(back) : "None")} came back.";
+        if (v["far"] != null || sides) return n < 2 || sides ? "" : $" {Say.Cap(Part(back, n))} came back.";
         if (n == 1) return raced > 0 && back > 0 ? " They raced, and came back." : raced > 0 ? " They raced." : back > 0 ? " They came back, and did not race." : " They did not race.";
-        if (raced == n) return $" {(n == 2 ? "Both" : "All")} raced, and {(back == n ? n == 2 ? "both" : "all" : back > 0 ? Say.Num(back) : "none")} came back.";
-        return raced > 0 ? $" {Say.Num(raced)} raced, and {(back > 0 ? Say.Num(back) : "none")} came back." : back > 0 ? $" None raced, and {Say.Num(back)} came back." : " None raced or came back.";
+        return raced + back == 0 ? " None raced or came back." : $" {Say.Cap(Part(raced, n))} raced, and {Part(back, n)} came back.";
     }
     /// <summary>" Seven more only saw the website.", with a link to them.</summary>
     public static Markup OnlyLooked(View v, Way w) => v["far"] != null || w.OnlyLooked == 0 || v.List.Timeless ? Markup.Empty : Markup.Of($" <a class=\"lk m\" href=\"{v.Ask.With("far", Dims.FoundIt)}\">{Say.Cap(Say.Word(w.OnlyLooked))} more only saw the website.</a>");
@@ -96,7 +105,7 @@ public static class PeoplePlace
             Timeless = true, Hint = Looks, Typed = Named, Empty = "Nobody is here now.", Only = _ => Who(p => p.Here), Sheet = PersonPage.Of,
             Gather = v => People(v, (all, w, n) =>
             {
-                string[] then = ["day", "week"]; var day = then.FirstOrDefault(k => v[k] != null);
+                string[] then = ["day", "week"]; var day = then.FirstOrDefault(k => v[k] is { } x && !Dims.Want(x).Not);
                 var b = Markup.Of($"<b>{Say.People(n)} {(n == 1 ? "is" : "are")} here now{v.Phrase(then)}{(day == null ? "" : $", and {(n == 1 ? "was" : "were")} here {Dims.WantPhrase(v.Book, Dims.All[day], v[day]!)}")}.</b>"); if (n < 2 || v["far"] != null || day != null) return b;
                 return b + More($" {(w.Raced == n ? "All of them have raced" : w.Raced > 0 ? $"{Say.Cap(Say.Word(w.Raced))} {(w.Raced == 1 ? "has" : "have")} raced" : "Nobody has raced yet")}, and {(w.Returned == n ? "all have been here before" : w.Returned > 0 ? $"{Say.Word(w.Returned)} {(w.Returned == 1 ? "has" : "have")} been here before" : "all are new")}.");
             }),
@@ -107,7 +116,8 @@ public static class PeoplePlace
             Gather = v => People(v, (all, w, n) =>
             {
                 if (v["far"] != null) return Crowd(v, n) + More(Both(v, w, n)); int fresh = all.Count(s => s.Visits.Any(x => x.Opened && !x.Back));
-                return Crowd(v, n) + More($" {Say.Cap(None(fresh, fresh == 1 ? "is new" : "are new"))}, and {None(w.Returned, "came back")}. {Say.Cap(None(w.Raced, "raced"))}.");
+                if (n == 1) return Crowd(v, n) + More(fresh == 0 ? Both(v, w, n) : $" They are new, and {(w.Raced > 0 ? "raced" : "did not race")}.");
+                return Crowd(v, n) + More($" {Say.Cap(Part(fresh, n))} {(fresh == 1 ? "is" : "are")} new, and {Part(w.Returned, n)} came back. {Say.Cap(Part(w.Raced, n))} raced.");
             }),
         },
         new(Place.People, "new", "New this week", Kind.People)
@@ -118,12 +128,12 @@ public static class PeoplePlace
         new(Place.People, "back", "Came back", Kind.People)
         {
             Hint = Looks, Typed = Named, Empty = "Nobody has come back yet.", Only = _ => f => (f as Visit ?? f.V) is { Back: true, Opened: true }, Same = (v, _) => v.With("back", "back"), Sheet = PersonPage.Of,
-            Gather = v => People(v, (_, w, n) => Crowd(v, n, did: "came back") + More(n > 1 && v["far"] == null ? $" {Say.Num(w.Raced)} of them raced{(Say.Share(w.Raced, n) is { Length: > 0 } s ? $" ({s})" : "")}, and {Say.Num(n - w.Raced)} did not." : "")),
+            Gather = v => People(v, (_, w, n) => Crowd(v, n, did: "came back") + More(v["far"] != null || Lookers(v) ? "" : n == 1 ? w.Raced > 0 ? " They raced." : " They did not race." : w.Raced == 0 || w.Raced == n ? $" {Say.Cap(Part(w.Raced, n))} raced." : $" {Say.Num(w.Raced)} of them raced{(Say.Share(w.Raced, n) is { Length: > 0 } s ? $" ({s})" : "")}, and {Say.Num(n - w.Raced)} did not.")),
         },
-        new(Place.People, "friends", "Friends", Kind.People)
+        new(Place.People, "friends", "Your friends", Kind.People)
         {
-            Hint = Looks, Typed = Named, Empty = "No friend was here.", Only = _ => Who(p => p.Friend), Sheet = PersonPage.Of,
-            Gather = v => People(v, (_, w, n) => Markup.Of($"<b>{Say.Many(n, "friend")}{v.Phrase("far")} {DidOf(v) ?? "played"}{v.When}.</b>") + More(Both(v, w, n))),
+            Hint = Looks, Typed = Named, Empty = "No friend of yours was here.", Only = _ => Who(p => p.Friend), Sheet = PersonPage.Of,
+            Gather = v => People(v, (_, w, n) => Markup.Of($"<b>{Say.Num(n)} of your friends{v.Phrase("far")} {DidOf(v) ?? "played"}{v.When}.</b>") + More(Both(v, w, n))),
         },
         new(Place.People, "all", "Everyone", Kind.People) { Same = (v, _) => v.F, Hint = Looks, Typed = Named, Empty = "Nobody like that.", Sheet = PersonPage.Of, Gather = v => People(v, (_, w, n) => Crowd(v, n) + More(Both(v, w, n))) },
         NotPlayers.List,

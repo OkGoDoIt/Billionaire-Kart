@@ -14,7 +14,7 @@ public sealed class SignInModel(AdminAuth auth, ILogger<SignInModel> log) : Page
 
     public IActionResult OnGet(string? returnUrl)
     {
-        Response.Headers.CacheControl = "no-store"; ReturnUrl = returnUrl;
+        ReturnUrl = returnUrl;
         return User.Identity?.IsAuthenticated == true ? Back(returnUrl) : Page();
     }
     LocalRedirectResult Back(string? to) => LocalRedirect(Url.IsLocalUrl(to) && to!.StartsWith("/admin", StringComparison.Ordinal) && !to.StartsWith("/admin/sign", StringComparison.Ordinal) ? to : "/admin");

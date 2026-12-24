@@ -150,7 +150,7 @@ public static class Finder
     /// <summary>The ready ones by name, and "races by country" or "crash device" as the picture it asks for.</summary>
     static IEnumerable<Found> Explore(Screen d, string[] words)
     {
-        foreach (var l in Lists.In(Place.Explore)) yield return new(Plain.Fit(words, Plain.Of(l.Name), "explore " + FinderBook.Other(l)), 1, () => Hit(Everywhere(d, Place.Explore, l.Key), PlaceIcon(Place.Explore), Plain.Mark(l.Name, words), null, "Explore"));
+        foreach (var l in Lists.In(Place.Explore)) yield return new(Plain.Fit(words, Plain.Of(l.Name), "explore " + FinderBook.Other(l)), 1, () => Hit(Everywhere(d, Place.Explore, l.Key), PlaceIcon(Place.Explore), Plain.Mark(l.Name, words)));
         foreach (var k in d.Ready<Kept>()?.All ?? []) if (ExplorePlace.Read(k.Address) is { } to) yield return new(Plain.Fit(words, Plain.Of(k.Name), "explore kept picture"), 2, () => Hit(to with { You = d.Ask.You }, PlaceIcon(Place.Explore), Plain.Mark(k.Name, words), null, "Kept"));
         var ask = words.Where(w => w.Length > 2 && w is not ("each" or "per" or "the")).ToArray(); if (ask.Length < 2) yield break;
         bool In(string w, string name, string key) => Plain.Of($"{name} {Other.GetValueOrDefault(key)}").Split(' ').Any(x => x.StartsWith(w, StringComparison.Ordinal));
@@ -158,7 +158,7 @@ public static class Finder
         var m = Measures.List.Select(x => (M: x, N: Fits(x.Name, x.Key, ask))).Where(x => x.N > 0).OrderByDescending(x => x.N).Select(x => x.M).FirstOrDefault(); if (m == null) yield break;
         var rest = ask.Where(w => !In(w, m.Name, m.Key)).ToArray(); if (rest.Length == 0) yield break;   // what is left says by what
         int i = 0; foreach (var by in Dims.List.Where(x => x.Key is not ("who" or "by" or "problem")).Where(x => Fits(x.Name, x.Key, rest) == rest.Length).Take(3))
-            yield return new(50, -i++, () => Hit(Everywhere(d, Place.Explore, "own") with { M = m.Key, By = by.Key }, PlaceIcon(Place.Explore), Plain.Mark($"{m.Name} by {Say.Low(by.Name)}", words), null, "Explore"));
+            yield return new(50, -i++, () => Hit(Everywhere(d, Place.Explore, "own") with { M = m.Key, By = by.Key }, PlaceIcon(Place.Explore), Plain.Mark($"{m.Name} by {Say.Low(by.Name)}", words)));
     }
 
     // ---- before anything is typed ----

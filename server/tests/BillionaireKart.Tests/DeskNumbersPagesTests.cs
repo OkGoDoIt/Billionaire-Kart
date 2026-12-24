@@ -38,10 +38,10 @@ public sealed partial class DeskNumbersTests
             foreach (var l in LinksOf(side).Where(l => l.Key.StartsWith("li-", StringComparison.Ordinal))) Same(from, l, l.Last, Count(Page(l.To)));
             foreach (var l in LinksOf(mid).Where(l => l.Text.Contains("only saw the website"))) Same(from, l, Say.Word(Count(Page(l.To))) is var word && l.Text.StartsWith(word, StringComparison.OrdinalIgnoreCase) ? Count(Page(l.To)) : l.Last, Count(Page(l.To)));
             foreach (var l in LinksOf(Shell.SpanButton(d)).Where(l => l.Last != null)) Same(from, l, l.Last, Count(Page(l.To)));
-            // the pictures: the figure that is shown, on the page of the pressed part
-            var shown = Figure(d); foreach (var l in LinksOf(sheet).Where(l => !l.On && Regex.IsMatch(l.Key, "^(ch|br|s)-")).GroupBy(l => l.Key[..(l.Key.IndexOf('-', 3) + 1)]).SelectMany(g => g.Take(3)))
+            // the pictures: the figure that is shown, on the page of the pressed part, also where nothing fits and a card offers what a filter can be changed to
+            foreach (var l in LinksOf(sheet).Where(l => !l.On && Regex.IsMatch(l.Key, "^(ch|br|s)-")).GroupBy(l => l.Key[..(l.Key.IndexOf('-', 3) + 1)]).SelectMany(g => g.Take(3)))
             {
-                if (shown == null) break; var opened = Figure(Page(l.To)); _followed++; Assert.True(l.Label.EndsWith(": " + opened, StringComparison.Ordinal), $"{from}\n  {l.Label} opens {opened}\n  {l.To}");
+                var opened = Figure(Page(l.To)); _followed++; Assert.True(l.Label.EndsWith(": " + opened, StringComparison.Ordinal), $"{from}\n  {l.Label} opens {opened}\n  {l.To}");
             }
         }
         Assert.True(_followed > 5000, $"{_followed} links");
@@ -96,5 +96,7 @@ public sealed partial class DeskNumbersTests
         Assert.Contains($"data-id=\"r{other.Id}\" data-k=\"r-r{other.Id}\" href=\"/admin/racing/all/r{other.Id}?who={other.P!.Key}\" aria-current=\"true\"", Mid($"/admin/racing/all/{meet.Key}?who={other.P.Key}"));
         // a day that was pressed in a list that keeps its period becomes the period of the next one, and the first page has a day of its own
         Assert.Contains("href=\"/admin/people/all?in=2026-12-18\"", Shell.Side(Page("/admin/people/here?day=2026-12-18")).ToString()); Assert.Contains("href=\"/admin\"", Shell.Side(Page("/admin/people/here?day=2026-12-18")).ToString()); Assert.Contains("played today", Mid("/admin?day=2026-12-18"));
+        // and its sentence says that day, and not the period around it
+        foreach (var page in new[] { "people/all", "people/new", "racing/all" }) { var say = Mid($"/admin/{page}?day=2026-12-18"); Assert.Contains(" on Dec 18", say[say.IndexOf("class=\"say\"", StringComparison.Ordinal)..]); Assert.DoesNotContain("since Dec", Regex.Match(say, "class=\"say\">(.*?)</p>", RegexOptions.Singleline).Value); }
     }
 }

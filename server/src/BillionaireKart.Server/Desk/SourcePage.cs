@@ -34,7 +34,7 @@ public static class BringerPage
         Walk(p); var kids = p.Brought.Where(fits.Contains).ToList(); int n = all.Count, further = n - kids.Count; var w = Way.Of(Seen.In(here).Where(s => all.Contains(s.P)));
         string None(int x) => x > 0 ? Say.Num(x) : "none";
         var what = n == 1 ? $" They {(w.Raced > 0 ? "raced" : w.Played > 0 ? "did not race" : "only saw the website")}, and {(w.Returned > 0 ? "came back" : "have not come back")}." : $" {(w.Raced == n ? n == 2 ? "Both" : "All" : Say.Cap(None(w.Raced)))} raced, and {(w.Returned == n ? n == 2 ? "both" : "all" : None(w.Returned))} came back.";
-        var lead = kids.Count == 0 ? Markup.Of($"<p class=\"lead\"><b>Brought nobody{v.Phrase("by")}{(v.Span.IsAll ? " yet" : v.When)}.</b></p>") : Markup.Of($"<p class=\"lead\"><b>Brought {Say.People(kids.Count)}{v.Phrase("by")}{(v.Span.IsAll ? "" : v.When)}{(further > 0 ? $", who brought {Say.Num(further)} more" : "")}.</b>{what}</p>");
+        var lead = kids.Count == 0 ? Markup.Of($"<p class=\"lead\"><b>Brought nobody{v.Phrase("by")}{(v.Span.IsAll ? " yet" : v.When)}.</b></p>") : Markup.Of($"<p class=\"lead\"><b>Brought {Say.People(kids.Count)}{v.Phrase("by")}{v.Within}{(further > 0 ? $", who brought {Say.Num(further)} more" : "")}.</b>{what}</p>");
         var drawn = new HashSet<Person> { p };
         Markup Branch(Person q, int deep)
         {

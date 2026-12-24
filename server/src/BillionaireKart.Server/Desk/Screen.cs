@@ -164,12 +164,16 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     public Scope ScopeWith(string dim, string? value) => Scope with { F = [.. f.Where(x => x.Key != dim), .. value == null ? Array.Empty<KeyValuePair<string, string>>() : [new(dim, value)]] };
 
     // ---- words for the sentence above the list ----
-    /// <summary>" since Dec 15", or " in the last 7 days".</summary>
-    public string When => list.Timeless ? "" : span.Tail(Book.Begins);
-    /// <summary>" in the United States on phones": what the list is narrowed to, in a sentence. The words that are typed count too.</summary>
+    static readonly string[] Hours = ["hour", "weekday"], Days = ["day", "week"];
+    string? Said(string[] dims) => string.Join(' ', f.Where(x => dims.Contains(x.Key)).Select(x => Dims.WantPhrase(Book, Dims.All[x.Key], x.Value))) is { Length: > 0 } s ? " " + s : null;
+    /// <summary>" since Dec 15", " in the last 7 days", or " around noon since Dec 15". Where a day or a week is chosen, " on Dec 19", as the period around it does not matter then.</summary>
+    public string When => list.Timeless ? "" : Said(Hours) + (Said(Days) ?? span.Tail(Book.Begins));
+    /// <summary>The same, and nothing where it is about everything on record.</summary>
+    public string Within => span.IsAll && Said([.. Hours, .. Days]) == null ? "" : When;
+    /// <summary>" in the United States on phones": what the list is narrowed to, in a sentence that has <see cref="When"/> as well. The words that are typed count too.</summary>
     public Markup Phrase(params string[] except)
     {
-        var s = string.Join(' ', f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key)).OrderBy(x => Dims.At(x.Key)).Select(x => Dims.WantPhrase(Book, Dims.All[x.Key], x.Value)));
+        var s = string.Join(' ', f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key) && (list.Timeless || !Hours.Contains(x.Key) && !Days.Contains(x.Key))).OrderBy(x => Dims.At(x.Key)).Select(x => Dims.WantPhrase(Book, Dims.All[x.Key], x.Value)));
         return Markup.Of($"{(s.Length > 0 ? " " + s : "")}{(q.Length > 0 && !list.Groups ? $" matching “{q}”" : "")}");
     }
     string[]? _words;

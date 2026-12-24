@@ -471,6 +471,19 @@ span.ch-c { cursor: default; }
 
 
 /* ==== added for growth ==== */
+/* a new link: its questions stand in the list's own column */
+.maker { padding: 14px 20px 6px; margin-right: 1px; } .maker:has(#new-link:not([hidden])) { padding-bottom: 20px; border-bottom: 1px solid var(--line); } .maker fieldset { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; } .maker legend, .maker .lab { display: block; padding: 0; margin-bottom: 8px; font-weight: 600; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; } .pill { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 11px; border: 1px solid var(--edge); border-radius: var(--r3); background: var(--panel); cursor: pointer; } .pill:hover { border-color: var(--ink); } .pill input { position: absolute; opacity: 0; pointer-events: none; } .pill:has(:checked) { border-color: var(--accent); background: var(--wash); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; } .pill:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.maker .field { min-height: 36px; font-size: var(--t2); } .maker .field::placeholder { color: var(--muted); opacity: 1; } .maker .pills + .field { margin-top: 8px; } .maker select.field { cursor: pointer; appearance: none; background: var(--panel) no-repeat right 12px center / 13px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2388868d' stroke-width='2.500'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E"); } .maker fieldset:not(:has([value=race]:checked, [value=track]:checked)) [data-tracks] { display: none; }
+.made { margin-top: 18px; padding: 10px 12px 12px; border-radius: var(--r2); background: var(--wash); } .made b { overflow-wrap: anywhere; } .made .url { font-size: var(--t1); line-height: 18px; margin-top: 2px; word-break: break-all; } .maker .acts { margin-top: 14px; } .maker .btn:disabled { opacity: .45; cursor: default; border-color: transparent; }
+/* pages about people who are gathered by something */
+.hd .wide { grid-column: span 2; } .hd:has(#rename:not([hidden])) h1 { display: none; } #rename .acts { margin: 12px 0 0; } .hd.do-top .do { flex-wrap: wrap; justify-content: flex-end; }
+.rest { padding: 6px 0 2px 36px; font-size: var(--t1); } .addr { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; } .addr .url { padding-top: 2px; min-width: 0; word-break: break-all; } .sec .br { margin-top: -4px; } .sec .ch { margin-top: -2px; } .sec .key { margin-top: 8px; }
+.tree > div { padding-left: calc(var(--in, 0) * 26px); } .tree > div + div { border-top: 1px solid var(--line); } .tree .fk { border-top: 0; } .tree > .rest { padding-left: calc(var(--in) * 26px + 36px); }
+.shot-a { display: block; margin-top: 28px; border-radius: var(--r2); } .shot-a .shot { max-width: none; height: auto; margin: 0; background: var(--grid); } .row .pic { background: var(--grid); }
+@media (pointer: coarse), (max-width: 1179px) { .pill { min-height: 40px; } .maker .field { min-height: 44px; font-size: 16px; } }
+@media (max-width: 1179px) { .maker { padding-left: 16px; padding-right: 16px; } }
+@media (max-width: 899px) { .maker { margin-right: 0; } .hd.do-top .do { justify-content: flex-start; } .tree > div { padding-left: calc(var(--in, 0) * 16px); } }
 
 
 

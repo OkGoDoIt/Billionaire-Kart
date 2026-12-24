@@ -53,6 +53,10 @@ public sealed class Visit : Fact
     public string? Language { get; init; }
     /// <summary>The page of the website it began on.</summary>
     public string? Landed { get; init; }
+    /// <summary>The same, with which guide it was: "guide:davos", "download:mac".</summary>
+    public string? Began { get; init; }
+    /// <summary>Where the copy of our app came from: testflight, apple (either of the two, which older ones do not say), play, amazon, steam, direct, dev, or other.</summary>
+    public string? Got { get; init; }
     /// <summary>How this visit came, as <see cref="Person.Came"/> says it of the first.</summary>
     public Came Came { get; private set; } = Came.Unknown;
     public Came CameBy { init => Came = value; }
@@ -240,9 +244,15 @@ public sealed record Bond(Person Who, Tie Tie)
     public bool Maybe => Tie.Maybe && !Tie.Real;
 }
 
-public sealed record SharedPicture(string Id, Person? By, DateTimeOffset At, string Title, string? Track, string? Cup, int? Rank, int Bytes, List<Person> Opened, List<Person> Brought);
+/// <param name="Opened">Everybody else who opened it.</param>
+/// <param name="Brought">Those of them who had never been here before.</param>
+/// <param name="Sent">The apps it was sent in, as far as they asked for its preview.</param>
+public sealed record SharedPicture(string Id, Person? By, DateTimeOffset At, string Title, string? Track, string? Cup, int? Rank, int Bytes, List<Person> Opened, List<Person> Brought, IReadOnlyList<string> Sent);
 /// <summary>A link of the owner's: what they made in the admin, or a tag that visits came with.</summary>
-public sealed record PostedLink(string Tag, string Name, string Url, DateTimeOffset At, bool Made, long? Id);
+/// <param name="Label">What <see cref="Came"/> calls it: its name, unless a website or another link has that one.</param>
+/// <param name="Site">Where it stands: "Reddit".</param>
+/// <param name="At">When it was made, or first used.</param>
+public sealed record PostedLink(string Tag, string Name, string Label, string Site, string Path, string Url, DateTimeOffset At, bool Made, long? Id);
 
 /// <summary>Everything on record at one moment, in memory. Every figure, list, and picture of the admin is counted from one of these, so they always agree.</summary>
 public sealed class DeskBook
@@ -265,6 +275,8 @@ public sealed class DeskBook
     public Release? Live => Releases.Count > 0 ? Releases[0] : null;
     public List<SharedPicture> Shares { get; } = [];
     public List<PostedLink> Links { get; } = [];
+    /// <summary>The website that a posted link stands on, by the link's label, for its small picture.</summary>
+    public Dictionary<string, string> LinkSites { get; } = [];
     public Person? You { get; internal set; }
     public Network Network { get; internal set; } = null!;
     public TestFlightSnapshot? Beta { get; internal set; }

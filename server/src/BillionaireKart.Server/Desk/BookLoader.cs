@@ -84,12 +84,20 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
 
     static Came CameBy(string? channel, string? source, string? medium, string? campaign, bool app) => channel switch
     {
-        "campaign" => new(LinkName(campaign, source), "link", campaign ?? source ?? "link"),
+        // a campaign is one link that was posted. A source alone is what ChatGPT and newsletters add to every link they show.
+        "campaign" when campaign != null => new(Plainly(LinkName(campaign, source)), "link", campaign),
+        "campaign" => new(source != null ? Plainly(SiteName(source)) : "Another website", "website"),
         "invite" => new("A friend’s room", "room"), "share" => new("A friend’s shared result", "shared"), "friend" => new("A friend’s link", "friend"), "pad" => new("A friend’s screen", "screen"),
         "app" => Came.App, "search" => new(source ?? "A search engine", "search"), "social" => new(source ?? "Social media", "social"),
         "chat" or "assistant" or "portal" or "site" => new(source ?? "Another website", "website"),
         _ => app ? Came.App : Came.Unknown,
     };
+    /// <summary>"chatgpt.com" as ChatGPT, and "newsletter" as Newsletter.</summary>
+    static string SiteName(string source) => Sources.Is(source) ? Sources.Name(source) : source.LastIndexOf('.') is > 0 and var dot && Sources.Is(source[..dot].Replace("www.", "")) ? Sources.Name(source[..dot].Replace("www.", "")) : source.Contains('.') ? source : Say.Cap(source);
+    /// <summary>Without what means something in an address of the admin (<see cref="Dims.Want(string)"/>).</summary>
+    static string Plainly(string label) => label.Replace('|', '/').TrimStart('!', ' ') is { Length: > 0 } s ? s : "A tagged link";
+    /// <summary>What a tagged link says of itself, by its tag.</summary>
+    readonly Dictionary<string, (string? Site, string? Source, string? Medium)> _tagged = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>"show-hn" from Hacker News as "Hacker News, show hn", until the owner names the link.</summary>
     internal static string LinkName(string? campaign, string? source)
     {
@@ -126,23 +134,24 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         await Read($"""
             SELECT v.id, v.visitor_id, v.person_id, v.player_id, v.started_at, v.last_seen_at, v.active_seconds, v.opened, v.standalone, v.build, v.platform, v.browser, v.device, v.landing,
                    v.channel, {Sources.Sql}, v.utm_medium, v.utm_campaign, v.country, v.region, v.city, v.connection, v.provider, v.language, v.model, v.system,
-                   v.context->>'app', {Dimension.AppVersion}, v.context->'hw'->>'installer', {Entrance.FirstStop}
+                   v.context->>'app', {Dimension.AppVersion}, v.context->'hw'->>'installer', {Entrance.FirstStop}, v.context->>'app_store', v.utm_source
             FROM analytics_visits v WHERE NOT v.automated ORDER BY v.started_at, v.id
             """, r =>
         {
             Guid id = r.Id(), visitor = r.Id(), who = r.Id(); var player = r.MaybeId();
             DateTimeOffset at = r.Time(), last = r.Time(); int seconds = r.Int(); bool opened = r.Flag(), standalone = r.Flag();
             string? build = r.Text(), platform = r.Text(), browser = r.Text(), device = r.Text(), landing = r.Text(), channel = r.Text(), source = r.Text(), medium = r.Text(), campaign = r.Text(),
-                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), landed = r.Text();
+                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), landed = r.Text(), store = r.Text(), tag = r.Text();
             if (!book.ById.TryGetValue(who, out var p)) { book.ById[who] = p = new Person { Id = who }; book.People.Add(p); }
-            bool ours = browser == "app"; var name = ModelOf(model, device, platform, ours);
+            bool ours = browser == "app"; var name = ModelOf(model, device, platform, ours); did.TryGetValue(id, out var d);
+            if (channel == "campaign" && campaign != null) _tagged.TryAdd(campaign, (source, tag, medium));
             var v = new Visit
             {
                 Id = id, Visitor = visitor, Player = player, P = p, At = at, Last = last, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = seconds / 60.0, Opened = opened, Resumed = landing == "resume",
                 Model = name, Kind = KindOf(device), App = AppOf(browser, standalone), System = system, Edition = app, Version = ours && version is { Length: > 0 } ? $"{EditionName(app)} {version}" : null, Beta = installer == "testflight",
                 Release = build != null ? releases.GetValueOrDefault(build) : null, Country = country, Region = region, City = city, Roams = connection?.StartsWith("cellular", StringComparison.Ordinal) == true, Connection = connection, Provider = provider,
-                Language = language?.Split('-')[0].ToLowerInvariant(), Landed = landed is { Length: > 0 } ? landed : null, CameBy = CameBy(channel, source, medium, campaign, ours),
-                Load = load.TryGetValue(id, out var s) ? s : null, Did = did.TryGetValue(id, out var d) ? [.. d] : [],
+                Language = language?.Split('-')[0].ToLowerInvariant(), Landed = landed is { Length: > 0 } ? landed : null, Began = Began(landed, d), Got = ours ? installer == "testflight" ? "testflight" : store switch { "appstore" => "apple", "play" or "amazon" or "steam" or "direct" or "dev" => store, _ => "other" } : null, CameBy = CameBy(channel, source, medium, campaign, ours),
+                Load = load.TryGetValue(id, out var s) ? s : null, Did = d != null ? [.. d] : [],
             };
             all[id] = v; book.Visits.Add(v); p.Visits.Add(v); if (opened) p.Days.Add(v.Day);
             if (city != null && country != null) book.CityCountry.TryAdd(Dims.CityKey(v)!, country);
@@ -150,6 +159,9 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         book.Begins = book.Visits.Count > 0 ? book.Visits[0].Day : DeskClock.Today;
         return all;
     }
+
+    /// <summary>Which guide, where it was one: the first page of its kind that was read.</summary>
+    static string? Began(string? landed, List<string>? did) => landed is "guide" or "download" ? did?.FirstOrDefault(x => x.StartsWith($"page:{landed}:", StringComparison.Ordinal))?[5..] ?? landed : string.IsNullOrEmpty(landed) ? null : landed;
 
     async Task Races(DeskBook book, Dictionary<Guid, Visit> visits, CancellationToken ct)
     {
@@ -311,23 +323,44 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
 
     async Task Shares(DeskBook book, CancellationToken ct)
     {
-        var opened = new Dictionary<string, List<Person>>();
-        await Read("SELECT context->>'share', person_id FROM analytics_visits WHERE NOT automated AND coalesce(context->>'share', '') <> '' ORDER BY started_at", r => { var id = r.Text()!; if (book.ById.TryGetValue(r.Id(), out var p)) { if (!opened.TryGetValue(id, out var l)) opened[id] = l = []; if (!l.Contains(p)) l.Add(p); } }, ct);
+        // opened in a browser, or by our app, which is handed the link and says so
+        var opened = new Dictionary<string, List<(Person P, bool First)>>(); var sent = new Dictionary<string, List<string>>(); var tests = new HashSet<Guid>();
+        await Read("""
+            SELECT share, person_id, id FROM (
+                SELECT context->>'share' AS share, person_id, id, started_at AS at FROM analytics_visits WHERE NOT automated AND coalesce(context->>'share', '') <> ''
+                UNION ALL SELECT e.props->>'share', v.person_id, v.id, e.at FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated WHERE e.name = 'link_open' AND coalesce(e.props->>'share', '') <> '') o ORDER BY at
+            """, r =>
+        {
+            var id = r.Text()!; if (!book.ById.TryGetValue(r.Id(), out var p)) return; var visit = r.Id();
+            if (!opened.TryGetValue(id, out var l)) opened[id] = l = []; if (l.All(x => x.P != p)) l.Add((p, p.Visits[0].Id == visit));
+        }, ct);
+        await Read("SELECT share_id, app FROM link_views WHERE share_id IS NOT NULL AND app IS NOT NULL GROUP BY 1, 2 ORDER BY min(at)", r => { var id = r.Text()!; if (!sent.TryGetValue(id, out var l)) sent[id] = l = []; l.Add(r.Text()!); }, ct);
+        await Read("SELECT DISTINCT player_id FROM analytics_visits WHERE automated AND player_id IS NOT NULL", r => tests.Add(r.Id()), ct);
         foreach (var s in await db.Shares.AsNoTracking().OrderByDescending(s => s.CreatedAt).Select(s => new { s.Id, s.PlayerId, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank, Bytes = s.Image.Length }).ToListAsync(ct))
         {
-            var by = book.ByAny.GetValueOrDefault(s.PlayerId); var who = opened.GetValueOrDefault(s.Id)?.Where(p => p != by).ToList() ?? [];
-            book.Shares.Add(new(s.Id, by, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank, s.Bytes, who, [.. who.Where(p => p.By == by && by != null)]));
+            var by = book.ByAny.GetValueOrDefault(s.PlayerId); if (by == null && tests.Contains(s.PlayerId)) continue;
+            var who = opened.GetValueOrDefault(s.Id)?.Where(x => x.P != by).ToList() ?? [];
+            book.Shares.Add(new(s.Id, by, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank, s.Bytes, [.. who.Select(x => x.P)], [.. who.Where(x => x.First).Select(x => x.P)], sent.GetValueOrDefault(s.Id) ?? []));
         }
     }
 
+    /// <summary>The links that were made here, and the ones that visits came by. Capital letters make no other link.</summary>
     async Task Links(DeskBook book, CancellationToken ct)
     {
-        var made = await db.PostedLinks.AsNoTracking().OrderByDescending(l => l.MadeAt).ToListAsync(ct); var tags = made.Select(l => l.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var l in made) book.Links.Add(new(l.Tag, l.Name, l.Url(Site), l.MadeAt, true, l.Id));
-        foreach (var g in book.Visits.Where(v => v.Came.Link != null && !tags.Contains(v.Came.Link)).GroupBy(v => v.Came.Link!, StringComparer.OrdinalIgnoreCase)) book.Links.Add(new(g.Key, g.First().Came.Label, $"{Site}/?utm_campaign={Uri.EscapeDataString(g.Key)}", g.Min(v => v.At), false, null));
-        // a link's own name is its name everywhere
-        var names = made.ToDictionary(l => l.Tag, l => l.Name, StringComparer.OrdinalIgnoreCase);
-        foreach (var v in book.Visits) if (v.Came.Link is { } t && names.TryGetValue(t, out var name)) v.Rename(name);
+        var made = await db.PostedLinks.AsNoTracking().OrderBy(l => l.MadeAt).ToListAsync(ct); var tags = made.Select(l => l.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var visits = book.Visits.Where(v => v.Came.Link != null).ToLookup(v => v.Came.Link!, StringComparer.OrdinalIgnoreCase);
+        // what a link is called among all the ways in is said of nothing else, so that a filter on it finds only the link
+        var taken = book.Visits.Where(v => v.Came.Link == null).Select(v => v.Came.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string Label(string name) { var l = Plainly(name); if (Sources.Is(l) || taken.Contains(l)) l += ", your link"; var one = l; for (int n = 2; !taken.Add(l); n++) l = $"{one} ({n})"; return l; }
+        void Add(PostedLink l) { book.Links.Add(l); book.LinkSites[l.Label] = l.Site; foreach (var v in visits[l.Tag]) v.Rename(l.Label); }
+
+        foreach (var l in made) Add(new(l.Tag, l.Name, Label(l.Name), SiteName(l.Source), l.Path, l.Url(Site), l.MadeAt, true, l.Id));
+        foreach (var g in visits.Where(g => !tags.Contains(g.Key)).OrderBy(g => g.First().At))
+        {
+            var (site, source, medium) = _tagged[g.Key]; var first = g.First(); var path = first.Began?.Split(':') switch { ["guide", var track] when Analytics.Names.IsTrack(track) => $"/tracks/{track}/", ["play"] => "/play", _ => "/" };
+            var url = $"{Site}{path}?{string.Join('&', new[] { ("utm_source", source), ("utm_medium", medium), ("utm_campaign", first.Came.Link) }.Where(x => x.Item2 != null).Select(x => $"{x.Item1}={Uri.EscapeDataString(x.Item2!)}"))}";
+            var label = Label(first.Came.Label); Add(new(first.Came.Link!, label, label, site != null ? SiteName(site) : "", path, url, first.At, false, null));
+        }
         foreach (var p in book.People) p.Came = p.Visits[0].Came;
         book.Links.Sort((a, b) => b.At.CompareTo(a.At));
     }

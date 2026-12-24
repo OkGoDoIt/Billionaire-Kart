@@ -110,7 +110,7 @@ public static class ExplorePlace
         }).ToList();
         return Markup.Of($"""
             {Shell.PhoneTop("Explore")}{Narrowed(d)}<div id="list">{(mine.Count > 0 ? Markup.Of($"<h2 class=\"gh\">Kept</h2>{mine}") : null)}
-            {Library.Select(g => Markup.Of($"<h2 class=\"gh\">{g.Group}</h2>{g.All.Select(r => Row(d, r.Key, r.Name, r == now ? d.Ask with { Id = null } : d.Ask.Go(Place.Explore, r.Key, d.Ask.F), r == now))}"))}<div style="height:32px"></div></div>
+            {Library.Select(g => Markup.Of($"<h2 class=\"gh\">{g.Group}</h2>{g.All.Select(r => Row(d, r.Key, r.Name, r == now ? d.Ask with { ListKey = d.Ask.List, Id = null } : d.Ask.Go(Place.Explore, r.Key, d.Ask.F), r == now))}"))}<div style="height:32px"></div></div>
             """);
     }
     static Markup Row(Screen d, string id, string name, Ask ask, bool current, Markup? drop = null)

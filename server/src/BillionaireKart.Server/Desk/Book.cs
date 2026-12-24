@@ -317,6 +317,8 @@ public sealed class DeskBook
     public Network Network { get; internal set; } = null!;
     /// <summary>Two people who may be one, the likeliest first.</summary>
     public IReadOnlyList<Twin> Alike { get; internal set; } = [];
+    /// <summary>How many more pairs are asked about once those are answered.</summary>
+    public int AlikeLater { get; internal set; }
     public TestFlightSnapshot? Beta { get; internal set; }
     public Dictionary<string, string> CityCountry { get; } = [];
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _kept = new();

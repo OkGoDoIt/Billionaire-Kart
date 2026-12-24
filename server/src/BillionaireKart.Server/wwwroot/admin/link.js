@@ -22,9 +22,9 @@ export default function maker(el, { say }) {
   el.addEventListener('click', e => { if (e.target.closest('[data-show]')) keep(); else if (e.target.closest('[data-hide]')) { draft = null; form.reset(); show(); } });
   // copied while the press is still a press: a browser allows it only then
   save.addEventListener('click', async e => {
-    e.preventDefault(); if (!address || save.disabled) return; save.disabled = true;
+    e.preventDefault(); if (!address) return;
     try { await navigator.clipboard.writeText(address); f.copied.value = 'yes'; } catch { f.copied.value = ''; }
-    draft = null; if (!form.isConnected) return say('That did not work. Try again.'); form.requestSubmit(); setTimeout(() => { save.disabled = false; }, 3000);
+    draft = null; if (form.isConnected) form.requestSubmit(); else say('The page has changed meanwhile, and no link was made. Try again.');
   });
   save.textContent = 'Make and copy link'; show();
 }

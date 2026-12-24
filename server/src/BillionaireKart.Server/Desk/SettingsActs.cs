@@ -23,7 +23,7 @@ public static partial class SettingsActs
         var (value, error) = s.Normalize(raw); if (error != null) return No(field, Friendly(s, error));
         if (value == was) return new($"Nothing changed: {s.Label} was {Low(s, was)} already.") { Light = true };
         if (Loses(a.Book, s, value!) is { } loss && a["agree"] != value) return No("value", loss, value);
-        var errors = await service.SaveAsync(new Dictionary<string, string> { [id] = value! }, a.Http.RequestAborted); if (errors.Count > 0) return No(field, errors.Values.First());
+        var errors = await service.SaveAsync(new Dictionary<string, string> { [id] = value! }, CancellationToken.None); if (errors.Count > 0) return No(field, errors.Values.First());
 
         var said = s.Kind is SettingKind.Integer or SettingKind.Number or SettingKind.Choice or SettingKind.TimeZone or SettingKind.List ? $"{s.Label}: {Low(s, value!)}. It was {Low(s, was)}." : $"Saved: {s.Label}.";
         return new(said, new Undo("setting", new() { ["id"] = id, ["raw"] = was, ["agree"] = was })) { Light = !id.StartsWith("Problem", StringComparison.Ordinal) && s.Kind != SettingKind.TimeZone };

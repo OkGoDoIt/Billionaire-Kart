@@ -40,7 +40,7 @@ public static partial class ProblemPage
     /// <summary>The report that is shown comes from the database, and so do the problems that only tests had.</summary>
     public static async Task Prepare(Screen d)
     {
-        if (d.Ask.Place != Place.Problems) return; await TestProblems.ReadyAsync(d); if (d.List.Kind == Kind.Devices || d.List.Key == "releases" || Find(d.Book, Shell.Picked(d)) is not { } p) return;
+        if (d.Ask.Place is not (Place.Problems or Place.Todo)) return; await TestProblems.ReadyAsync(d); if (d.List.Kind == Kind.Devices || d.List.Key == "releases" || Find(d.Book, Shell.Picked(d)) is not { } p) return;
         var look = Look.Read(d.Ask.At); d.Put(await Steps.LoadAsync(d.Get<KartDb>(), p, Shown([.. Counted(d, p).Where(look.Has)], look)));
     }
 

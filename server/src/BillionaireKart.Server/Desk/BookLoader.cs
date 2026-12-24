@@ -376,7 +376,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             if (!book.ById.TryGetValue(n.Id, out var p)) continue;
             if (n.By is { } by && book.ById.TryGetValue(by.Id, out var from) && from != p && n.How != Told.Maybe) { p.By = from; p.ByHow = n.How; from.Brought.Add(p); }
             foreach (var t in n.Ties) if (book.ById.TryGetValue(t.Other(n).Id, out var o) && o != p) p.Bonds.Add(new(o, t));
-            p.Bonds.Sort((a, b) => b.Tie.Closeness.CompareTo(a.Tie.Closeness));
+            p.Bonds.Sort((a, b) => (b.Tie.Closeness, b.Tie.Last, b.Who.Id).CompareTo((a.Tie.Closeness, a.Tie.Last, a.Who.Id)));
         }
         foreach (var p in book.People) p.Friend = !p.You && (p.Star || book.You != null && (p.By == book.You || p.Bonds.Any(b => b.Who == book.You && b.Together && b.Tie.Days > 1)));
     }

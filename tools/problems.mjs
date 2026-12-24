@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Read the same summary as /admin/problems from the loopback port. On another computer, use an SSH tunnel.
+/* What is wrong with the game right now, from the server's loopback port. On another computer, use an SSH tunnel.
    --check exits 1 for an alert, 0 for no alert, and 2 if the check itself failed. See docs/problems.md. */
 import { parseArgs, stripVTControlCharacters } from 'node:util';
 try {
@@ -17,7 +17,7 @@ try {
   const line = v => console.log(stripVTControlCharacters(v).replace(/[\x00-\x1f\x7f-\x9f]/g, ' '));
   line(`${tests ? 'Tests' : 'Players'} · ${days}d · ${s.now.visits} visits, ${s.now.crashedVisits} crashed · ${s.now.races} races, ${s.now.crashedRaces} crashed · ${s.now.vanished} disappeared`);
   for (const warning of s.why) line('! ' + warning);
-  for (const p of s.problems) line(`#${p.id} ${p.status} · ${p.people} affected · ${p.times} reports · ${p.title}${p.place ? ' · ' + p.place : ''} · ${p.last} · /admin/problem?id=${p.id}${tests ? '&tests=true' : ''}`);
+  for (const p of s.problems) line(`#${p.id} ${p.status} · ${p.people} affected · ${p.times} reports · ${p.title}${p.place ? ' · ' + p.place : ''} · ${p.last} · /admin/problems/${tests ? 'tests' : p.status === 'Open' ? 'current' : 'fixed'}/p${p.id}`);
   if (!s.problems.length) line('No problems in this period.');
   if (check && s.state !== 'ok') process.exitCode = 1;
 } catch (error) {

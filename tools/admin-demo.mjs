@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* A made-up player base for the admin: fills a local database with invented people, runs the server on it, and
-   photographs every admin page. The repository is public, so a picture of the admin shows these people and nobody else.
+   photographs every place of the admin. The repository is public, so a picture of the admin shows these people and nobody else.
    Nobody here exists. The cities, phones, and internet providers do; who plays from where is made up.
 
    One person's data tells one story: their devices, cities, visits, races, rooms, shares, and problems fit together, in
@@ -10,20 +10,21 @@
    Usage:
      node tools/admin-demo.mjs --fill [--size now|busy] [--db billionaire_kart_admin]
          drops the database, makes it again, and fills it
-           now   what the live site had on 22 December 2026: about 80 people, 260 visits, and 117 races in 8 days, one of
-                 them with half of the visits, and several hundred visits by our own tests
+           now   what the live site had on 22 December 2026: about 80 people, 260 visits, and 117 races in 8 days, half of
+                 the visits the owner's own, and several hundred visits by our own tests
            busy  about 4,000 people and 6,500 races in 90 days, growing, with a day on which everybody came at once
      node tools/admin-demo.mjs --serve [--port 5230] [--db ...]
          builds the server and runs it until stopped. The admin is at /admin, and its password is "demo". Four of the
          people are online the whole time: three in a friends' room and one waiting in a public one
      node tools/admin-demo.mjs --shots DIR [--only pattern] [--widths 390,820,1440] [--dark] [--port 5230] [--db ...]
-         signs in and photographs every admin page and every Analytics tab, from top to bottom. Uses the server that runs
-         on the port, or runs one for the time it takes. Prints how long each page took, and fails when a page does not
-         answer with 200, or when its console is not clean. The pages are read from Pages/Admin, so a new one is in it
+         signs in and photographs every place and every list of the admin, each with the first thing in it open, and a few
+         special ones, from top to bottom. Uses the server that runs on the port, or runs one for the time it takes. Prints
+         how long each page took, and fails when a page does not answer as it should, is too wide for its window, or has
+         something in its console. The lists are read from the admin's own side bar, so a new one is in it
    The three can be given together: --fill --serve, or --fill --shots DIR. */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +42,7 @@ if (!opt.fill && !opt.serve && !opt.shots) usage('say what to do: --fill, --serv
 if (opt.shots === true) usage('--shots needs a folder');
 const SIZE = opt.size || 'now', DB = opt.db || 'billionaire_kart_admin', PORT = +(opt.port || 5230), BASE = `http://localhost:${PORT}`;
 if (!['now', 'busy'].includes(SIZE)) usage('--size is now or busy');
-if (!/^billionaire_kart_(admin|audit)\w*$/.test(DB)) usage('the database is dropped and made again, so its name has to begin with billionaire_kart_admin or billionaire_kart_audit');
+if (!/^billionaire_kart_(admin|audit|desk)\w*$/.test(DB)) usage('the database is dropped and made again, so its name has to begin with billionaire_kart_admin, billionaire_kart_audit, or billionaire_kart_desk');
 const WORK = join(tmpdir(), 'bk-admin-demo'), BUILD = join(WORK, 'build'), DLL = join(BUILD, 'bin/BillionaireKart.Server/debug/BillionaireKart.Server.dll');
 mkdirSync(WORK, { recursive: true });
 const log = (...a) => console.log('admin-demo:', ...a), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -572,8 +573,8 @@ function onTv(tape, v, r, { story = 'good', link = 'airplay', races = 2, told = 
 /** The live site's own size, person by person. */
 function now() {
   const ago = (days, hour) => NOW - days * DAY + (hour || 0) * HOUR, r = new Dice('now');
-  // Half of all visits are one person's, on a phone, a tablet, and a Mac. They told Tobias, who told Wren.
-  const max = person({ city: 'Minneapolis', name: 'Marlowe', on: ['iphone-app', 'ipad-app', 'mac'], skill: .62 }), [phone, tablet, mac] = max.devices;
+  // Half of all visits are the owner's, on a phone, a tablet, and a Mac. They told Tobias, who told Wren.
+  const max = W.owner = person({ city: 'Minneapolis', name: 'Marlowe', on: ['iphone-app', 'ipad-app', 'mac'], skill: .62 }), [phone, tablet, mac] = max.devices;
   const tobias = person({ city: 'Minneapolis', name: 'Tobias', on: ['iphone'], skill: .4 }), priya = person({ city: 'Chicago', name: 'Priya', on: ['droid'], skill: .5 }), wren = person({ city: 'Denver', name: 'wren!!', on: ['mac'], skill: .3 });
   // Four friends in Leeds, three in Berlin and Hamburg, two in Toronto
   const [bex, callum, nia, imran] = [['Bex', 'windows', 'Leeds'], ['Callum', 'droid', 'Leeds'], ['Nia', 'windows-firefox', 'Leeds'], ['Imran', 'droid-app', 'Leeds']].map(([name, on, city]) => person({ city, name, on: [on] }));
@@ -637,7 +638,7 @@ function now() {
   const shown = v => !v.online && v.e.some(e => e.name === 'race_end' && e.props.outcome === 'finished' && e.props.mode !== 'timetrial' && e.props.rank < 5);
   for (const v of [...beta.visits.filter(shown).slice(0, 1), ...W.visits.filter(v => v.p !== max && v.p !== beta && shown(v)).slice(0, 2), ...max.visits.filter(shown)].slice(0, 8 - W.shares.length)) shareAfter(v, v.p.r);
 
-  W.known.push({ p: priya, name: 'Priya from the book club' }, { p: jonas, name: 'Jonas, my old flatmate' }, { p: W.people.find(p => p.devices[0].kind === 'ipad') || nia, name: 'Dr. Ferro with the iPad' });
+  W.known.push({ p: priya, name: 'Priya from the book club', home: ['Chicago', 'US'] }, { p: hal, name: '', home: ['Tampa', 'US'] }, { p: jonas, name: 'Jonas, my old flatmate' }, { p: W.people.find(p => p.devices[0].kind === 'ipad') || nia, name: 'Dr. Ferro with the iPad' });
 }
 /** Puts a share after a race that was finished in a visit that is already kept. */
 function shareAfter(v, r) {
@@ -665,8 +666,8 @@ function busy() {
     const x = p.r, n = p.type === 'casual' ? x.int(1, 3) : x.int(4, 20), stays = p.type === 'casual' ? x.long(6, 1) : x.long(40, .7);
     for (let i = 0; i < n; i++) { const d = x.is(.25) && p.devices[1] || p.devices[0], when = p.days - stays * x.f() ** 1.3; if (when >= 0) alone(p, d, x.is(.09) ? arrival('resume') : nativeOr(d, x.is(.6) ? 'play' : 'front'), { races: x.by({ 0: 6, 1: 4, 2: 1.6, 3: .5, 4: .2 }) | 0, when: { day: Math.floor(when) } }); }
   };
-  // the one with the most visits by far, as on the live site
-  const max = person({ city: 'Minneapolis', name: 'Marlowe', on: ['iphone-app', 'ipad-app', 'mac'], skill: .62, days: 89, type: 'owner' });
+  // the owner, with the most visits by far, as on the live site
+  const max = W.owner = person({ city: 'Minneapolis', name: 'Marlowe', on: ['iphone-app', 'ipad-app', 'mac'], skill: .62, days: 89, type: 'owner' });
   for (let i = 0; i < 380; i++) { const site = i % 4 === 3, d = site || i % 9 === 0 ? max.devices[2] : max.devices[i % 7 === 1 ? 1 : 0]; alone(max, d, site ? { ...arrival('front'), ref: undefined } : i % 13 === 5 ? arrival('resume') : nativeOr(d, 'play'), { open: !site, races: site ? 0 : max.r.by({ 0: 6, 1: 2, 2: 1 }) | 0, when: { day: 89 - Math.floor(i * 89.5 / 380) } }); }
   let owed = 0;
   for (let i = 89; i >= 0; i--) {
@@ -701,7 +702,7 @@ function busy() {
   // a phone as the controller for a friend's screen
   for (let i = 0; i < 40; i++) couch(r.of(active), r);
   const seen = active.filter(p => p.visits.length > 3), named = ['Aunt Rosalind', 'Nico from the climbing gym', 'Dentist with the iPad', 'Mrs. Okafor, downstairs', 'Sam at the bike shop', 'The Lindqvist kids', 'Old colleague (Halifax)', 'Beta tester, very patient', 'Teo’s sister', 'Ravi, chess night', 'June', 'The one with the loose cable'];
-  named.forEach((name, i) => W.known.push({ p: seen[i * 7 % seen.length], name }));
+  named.forEach((name, i) => { const p = seen[i * 7 % seen.length]; W.known.push({ p, name, home: i % 2 ? null : [p.place.city, p.place.land.country] }); });
   for (let i = 0; i < 6; i++) W.links.push({ a: r.of(seen), b: r.of(seen), same: false });
   const three = r.shuffle(active.filter(p => !p.busy.some(([, b]) => b > NOW - 3 * HOUR))).slice(0, 4); room({ at: NOW - 11 * MIN, who: three.slice(0, 3).map((p, i) => ({ p, d: p.devices[0], by: i === 2 ? 'link' : undefined })), live: true }); room({ at: NOW - 3 * MIN, who: [{ p: three[3], d: three[3].devices[0] }], live: true, pub: true });
 }
@@ -881,8 +882,14 @@ function write() {
   out.push(copy('analytics_visits', 'id, visitor_id, person_id, browser_id, player_id, started_at, last_seen_at, active_seconds, events, automated, standalone, build, platform, browser, device, language, landing, referrer, referrer_host, utm_source, utm_medium, utm_campaign, user_agent, country, region, city, latitude, longitude, provider, model, system, connection, opened, context', visits));
   out.push(copy('analytics_events', 'visit_id, visitor_id, seq, at, name, props', events.sort((a, b) => (a[3] < b[3] ? -1 : 1))));
   out.push(copy('room_stays', 'id, room, code, public, player_id, name, host, joined_at, left_at, races', W.stays.map(s => [s.id, s.room, s.code, s.pub, s.p.player.id, s.name, s.host, iso(s.joined), iso(s.left), `{${s.races}}`])));
-  out.push(copy('known_people', 'name, visitor_id, player_id, set_at', W.known.map(k => [k.name, k.p.visits[0].d.visitor, k.p.player?.id, iso(k.p.visits.at(-1).start)])));
-  out.push(copy('person_links', 'a, b, same, at', W.links.filter(l => l.a !== l.b).map(l => [l.a.visits[0].d.visitor, l.b.visits[0].d.visitor, l.same, iso(NOW - 3 * DAY)])));
+  out.push(copy('known_people', 'name, visitor_id, player_id, home_city, home_country, set_at', W.known.map(k => [k.name, k.p.visits[0].d.visitor, k.p.player?.id, k.home?.[0], k.home?.[1], iso(k.p.visits.at(-1).start)])));
+// the owner's apps, by "This is me", and their browser, by its cookie: with the ids of Desk/You.cs in place of a second visitor
+  const mark = what => new RegExp(`Guid ${what} = new\\("([0-9a-f-]{36})"\\)`).exec(readFileSync(join(PROJECT, 'Desk/You.cs'), 'utf8'))[1], mine = W.owner.devices.map(d => (d.app ? [d.visitor, mark('Visitor')] : [d.browserId, mark('Browser')]));
+  out.push(copy('person_links', 'a, b, same, at', [...W.links.filter(l => l.a !== l.b).map(l => [l.a.visits[0].d.visitor, l.b.visits[0].d.visitor, l.same]), ...mine.map(l => [...l, true])].map(l => [...l, iso(NOW - 3 * DAY)])));
+  // links that the owner made, one that brought people and one that nobody has followed yet, and pictures they kept
+  const [site, , tag] = TAGGED[0], posted = Math.min(...W.visits.filter(v => v.utm_campaign === tag).map(v => v.start)) - HOUR;
+  out.push(copy('posted_links', 'name, tag, source, path, made_at', [['Reddit, r/WebGames', tag, site, '/', iso(posted)], ['Mastodon, the trailer', 'mastodon-the-trailer', 'mastodon', '/t/davos/', iso(NOW - 5 * HOUR)]]));
+  out.push(copy('kept_pictures', 'name, address, at', [['Where people race', '/admin/explore/own?m=races&by=where&and=on', iso(NOW - 2 * DAY)], ['Phones, day by day', '/admin/explore/own?on=phone&m=people&by=day', iso(NOW - DAY)]]));
 
   // the pictures: each track's own preview, from the game's assets
   const card = s => `assets/tracks/og/${s.track}.jpg`, shares = W.shares.map(s => ({ ...s, at: s.tape.e.find(e => e.name === 'share' && e.props.id === s.id).at })).sort((a, b) => a.at - b.at), files = [...new Set(shares.map(card))].filter(f => existsSync(join(ROOT, f)));
@@ -974,52 +981,50 @@ async function friendsNow() {
 
 /* ---------- pictures ---------- */
 
-/** Every admin page by its own address, from Pages/Admin, with an example for each that needs one. [name, address] */
-function pages() {
-  const folder = join(PROJECT, 'Pages/Admin'), one = sql => psql(sql).split('|'), list = [];
-  const visitWith = (name, order = 'v.started_at DESC') => one(`SELECT v.id FROM analytics_visits v WHERE NOT v.automated AND EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = '${name}') ORDER BY ${order} LIMIT 1`)[0];
-  const who = (where, order) => one(`SELECT visitor_id FROM analytics_visits v WHERE NOT automated AND ${where} GROUP BY 1 ORDER BY ${order}, 1 LIMIT 1`)[0], problem = where => one(`SELECT p.id FROM problems p JOIN problem_reports r ON r.problem_id = p.id WHERE NOT r.automated AND r.visit_id IS NOT NULL AND ${where} GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1`)[0];
-  const examples = {
-    '/admin/analytics/person': () => [['most-visits', '?id=' + who('true', 'count(*) DESC')], ['one-visit', '?id=' + who("opened AND NOT EXISTS (SELECT 1 FROM analytics_visits w WHERE w.person_id = v.person_id AND w.id <> v.id)", 'max(started_at) DESC')], ['with-friends', '?player=' + one('SELECT player_id FROM room_stays s WHERE NOT host AND NOT public AND EXISTS (SELECT 1 FROM analytics_visits v WHERE v.player_id = s.player_id AND NOT v.automated) GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1')[0]]],
-    '/admin/analytics/visit': () => [['races', '?id=' + visitWith('race_end', 'v.events DESC')], ['tv', '?id=' + visitWith('tv_on')], ['crash', '?id=' + visitWith('crash')]],
-    '/admin/analytics/pair': () => { const [a, b] = one('SELECT a.player_id, b.player_id FROM room_stays a JOIN room_stays b ON a.room = b.room AND a.player_id < b.player_id JOIN analytics_visits v ON v.player_id = a.player_id AND NOT v.automated WHERE NOT a.public GROUP BY 1, 2 ORDER BY count(DISTINCT a.room) DESC, 1 LIMIT 1'), v = p => one(`SELECT visitor_id FROM analytics_visits WHERE player_id = '${p}' ORDER BY started_at DESC LIMIT 1`)[0]; return [['', `?a=${v(a)}&b=${v(b)}`]]; },
-    '/admin/problem': () => [['crash', '?id=' + problem("p.kind = 'Crash' AND r.props ? 'app'")], ['error', '?id=' + problem("p.kind = 'Error' AND r.stack IS NOT NULL")], ['tv', '?id=' + problem("p.kind = 'Tv'")]],
-    '/admin/problems': () => [['', ''], ['all', '?days=30&all=true'], ['tests', '?tests=true']],
-    '/admin/players': () => [['', ''], ['found', '?number=' + one('SELECT handle_number FROM players ORDER BY races DESC, id LIMIT 1')[0]]],
-    '/admin/signout': () => [],
-  };
-  for (const file of readdirSync(folder).filter(f => f.endsWith('.cshtml')).sort()) {
-    const route = /^@page "([^"{]+)"/m.exec(readFileSync(join(folder, file), 'utf8'))?.[1]; if (!route) continue;
-    const name = route.replace(/^\/admin\/?/, '').replaceAll('/', '-') || 'home';
-    for (const [more, query] of examples[route]?.() || [['', '']]) if (!query.endsWith('=')) list.push([name + (more && '-' + more), route + query]); else log(`no example of ${name} ${more}`);
-    if (route !== '/admin/analytics') continue;
-    const source = join(folder, file + '.cs'), tabs = existsSync(source) ? /Views =\s*\[([\s\S]*?)\];/.exec(readFileSync(source, 'utf8'))?.[1] || '' : '';
-    for (const [, key] of tabs.matchAll(/\("(\w+)",/g)) list.push(['analytics-' + key, route + '?view=' + key]);
-    if (tabs) list.push(['analytics-7-days', route + '?days=7'], ['analytics-one-track', route + '?track=silicon-valley'], ['analytics-racing-one-track', route + '?view=racing&track=silicon-valley'], ['analytics-journeys-compared', route + '?view=journeys&compare=device'], ['analytics-year', route + '?days=365']);
+/** What there is to photograph: every list in the side bar with the first thing in it open, and what is not in any side bar. [name, address] */
+async function pages(page) {
+  const one = sql => psql(sql).split('|'), list = [['signin', '/admin/signin'], ['no-page', '/admin/nowhere']], seen = new Set(['/admin']);
+  const links = selector => page.$$eval(selector, all => all.map(a => a.getAttribute('href'))), go = address => page.goto(BASE + address, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  const add = address => { const at = address.split('?')[0]; if (seen.has(at)) return; seen.add(at); list.push([at.replace(/^\/admin\/?/, '').replaceAll('/', '-'), at]); };
+  await go('/admin'); list.push(['today', '/admin']); const places = await links('#side a.place, #side a[aria-label="Settings"]');
+  for (const place of places) { add(place); await go(place); for (const l of await links('#side .readies a, #list .lib-r a.row')) add(l); }
+  // the first thing that can be opened in each: a person, a race, a track, a link, a problem, a device, a release, or a setting
+  for (const [name, address] of [...list]) if (!/^(signin|no-page|explore)/.test(name)) {
+    await go(address); const [first] = await links('#list a[data-id], #list [data-id] a'); if (first && !seen.has(first.split('?')[0])) { seen.add(first.split('?')[0]); list.push([name + '-first', first]); }
   }
-  return list;
+  const visit = name => one(`SELECT v.person_id, v.id FROM analytics_visits v WHERE NOT v.automated AND EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = '${name}') ORDER BY v.events DESC, v.id LIMIT 1`).join('@visit-');
+  const problem = where => 'p' + one(`SELECT p.id FROM problems p JOIN problem_reports r ON r.problem_id = p.id WHERE NOT r.automated AND r.visit_id IS NOT NULL AND ${where} GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1`)[0];
+  const pair = one(`SELECT a.player_id, b.player_id FROM room_stays a JOIN room_stays b ON a.room = b.room AND a.player_id < b.player_id JOIN analytics_visits v ON v.player_id = a.player_id AND NOT v.automated WHERE NOT a.public GROUP BY 1, 2 ORDER BY count(DISTINCT a.room) DESC, 1 LIMIT 1`);
+  const more = {
+    'you': '/admin/people/all/' + one('SELECT person_id FROM analytics_visits WHERE NOT automated GROUP BY 1 ORDER BY count(*) DESC LIMIT 1')[0], 'with-you': '/admin?you=in', 'pair': '/admin/people/all/' + pair.join('%2B'), 'visit-races': '/admin/people/all/' + visit('race_end'), 'visit-tv': '/admin/people/all/' + visit('tv_on'), 'gone': '/admin/people/all/zzz',
+    'problem-crash': '/admin/problems/current/' + problem("p.kind = 'Crash' AND r.props ? 'app'"), 'problem-error': '/admin/problems/current/' + problem("p.kind = 'Error' AND r.stack IS NOT NULL"), 'problem-tv': '/admin/problems/current/' + problem("p.kind = 'Tv'"),
+    'people-narrowed': '/admin/people/all?on=phone&in=7', 'people-none': '/admin/people/all?q=nobody-is-called-this', 'people-beside': '/admin/people/all?on=phone&beside=all~on%3Acomputer', 'races-of-a-track': '/admin/racing/all?track=silicon-valley', 'explore-grid': '/admin/explore/own?m=races&by=track&and=end',
+  };
+  return [...list, ...Object.entries(more)];
 }
 
 async function shots() {
   const { takeSlot } = await import('./slot.mjs'), { chromium } = await import('playwright');
   await takeSlot('admin-demo shots');
-  const dir = resolve(opt.shots), widths = String(opt.widths || '390,820,1440').split(',').map(Number), dark = !!opt.dark, only = opt.only ? new RegExp(opt.only) : null, list = pages().filter(([name]) => !only || only.test(name)); let bad = 0;
+  const dir = resolve(opt.shots), widths = String(opt.widths || '390,820,1440').split(',').map(Number), dark = !!opt.dark, only = opt.only ? new RegExp(opt.only) : null; let bad = 0, list;
   mkdirSync(dir, { recursive: true });
   browser = await chromium.launch();
   let signed;
   for (const width of widths) {
     const phone = width < 600, view = { viewport: { width, height: phone ? 844 : width < 1100 ? 1180 : 900 }, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: width < 1100, colorScheme: dark ? 'dark' : 'light' };
-    if (!signed) { const ctx = await browser.newContext(view), page = await ctx.newPage(); await page.goto(BASE + '/admin/signin'); await page.fill('input[type=password]', 'demo'); await Promise.all([page.waitForURL(u => !u.pathname.endsWith('/signin')), page.press('input[type=password]', 'Enter')]); signed = await ctx.storageState(); await ctx.close(); }
+    if (!signed) { const ctx = await browser.newContext(view), page = await ctx.newPage(); await page.goto(BASE + '/admin/signin'); await page.fill('input[type=password]', 'demo'); await Promise.all([page.waitForURL(u => !u.pathname.endsWith('/signin')), page.press('input[type=password]', 'Enter')]); signed = await ctx.storageState(); list = (await pages(page)).filter(([name]) => !only || only.test(name)); await ctx.close(); }
     for (const [name, address] of list) {
       const ctx = await browser.newContext({ ...view, storageState: address.startsWith('/admin/signin') ? undefined : signed }), page = await ctx.newPage(), wrong = [];
-      page.on('console', m => { if (['error', 'warning'].includes(m.type())) wrong.push(m.text()); }); page.on('pageerror', e => wrong.push(e.message)); page.on('requestfailed', q => wrong.push('not loaded: ' + q.url())); page.on('response', q => { if (q.status() >= 400) wrong.push(`${q.status()} ${q.url()}`); });
+      page.on('console', m => { if (['error', 'warning'].includes(m.type()) && m.location().url !== BASE + address) wrong.push(m.text()); }); page.on('pageerror', e => wrong.push(e.message)); page.on('requestfailed', q => wrong.push('not loaded: ' + q.url())); page.on('response', q => { if (q.status() >= 400 && q.url() !== BASE + address) wrong.push(`${q.status()} ${q.url()}`); });
       const t = Date.now(), res = await page.goto(BASE + address, { waitUntil: 'commit', timeout: 120000 }), took = Date.now() - t; await page.waitForLoadState('load');
       await page.evaluate(async () => { for (const i of document.images) i.loading = 'eager'; await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); await document.fonts.ready; }); await page.waitForTimeout(250);
-      const { high, wide, empty } = await page.evaluate(() => ({ high: document.documentElement.scrollHeight, wide: document.documentElement.scrollWidth - innerWidth, empty: [...document.querySelectorAll('.empty')].filter(e => e.offsetParent).map(e => e.innerText.trim().slice(0, 60)) }));
+      const wide = await page.evaluate(() => Math.max(...[document.documentElement, ...['side', 'mid', 'sheet'].map(id => document.getElementById(id)).filter(Boolean)].map(e => e.scrollWidth - e.clientWidth))); if (wide > 1) wrong.push(wide + ' px too wide');
+      // each part scrolls by itself: here all of it is laid out
+      await page.addStyleTag({ content: 'html, body, #desk { height: auto !important; } #side, #mid, #sheet { overflow: visible !important; } @media (max-width: 899px) { #side { position: static !important; } }' }); const high = await page.evaluate(() => document.documentElement.scrollHeight), right = res.status() === (name === 'no-page' ? 404 : 200);
       // (the page of an error shows the paths of this computer: no picture of that)
-      if (res.status() === 200) await page.screenshot({ path: join(dir, `${name}-${width}${dark ? '-dark' : ''}.png`), fullPage: true, scale: high * view.deviceScaleFactor > 16000 ? 'css' : 'device' });
-      const ok = res.status() === 200 && !wrong.length; if (!ok) bad++;
-      console.log(`${ok ? 'ok  ' : 'FAIL'}  ${String(width).padStart(4)}  ${String(took).padStart(5)} ms  ${name}${took > 1000 ? '  SLOW' : ''}${wide > 1 ? `  ${wide} px too wide` : ''}${empty.length ? `  empty: ${empty.join(' / ')}` : ''}${ok ? '' : '  ' + [res.status(), ...new Set(wrong)].join(' | ')}`);
+      if (right) await page.screenshot({ path: join(dir, `${name}-${width}${dark ? '-dark' : ''}.png`), fullPage: true, scale: high * view.deviceScaleFactor > 16000 ? 'css' : 'device' });
+      const ok = right && !wrong.length; if (!ok) bad++;
+      console.log(`${ok ? 'ok  ' : 'FAIL'}  ${String(width).padStart(4)}  ${String(took).padStart(5)} ms  ${name}${took > 1000 ? '  SLOW' : ''}${ok ? '' : '  ' + [res.status(), ...new Set(wrong)].join(' | ')}`);
       await ctx.close();
     }
   }

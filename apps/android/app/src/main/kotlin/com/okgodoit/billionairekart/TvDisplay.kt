@@ -555,9 +555,7 @@ function (name) {
     pointer(t.$.steerZone, 'pointerdown', 2);
     return pointer(t.$.steerZone, 'pointermove', 2, name === 'steerRight' ? 250 : -50);
   }
-  var b = document.querySelector('[data-k="' + name + '"]');
-  pointer(b, 'pointerdown', 1);
-  pointer(b, 'pointerup', 1);
+  document.querySelector('[data-k="' + name + '"]').click();
 }
 """.trim()
     }

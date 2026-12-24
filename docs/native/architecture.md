@@ -474,7 +474,7 @@ Player lights are not in v1 (reserved: cap `padLights`, `pad.light {slot, player
   (no rumble for that pad, never the wrong one).
 - The web uses `pad.rumble` for a pad when `padRumble` is announced; otherwise `vibrationActuator` as today.
   Desktop does not announce `padRumble` in v1.
-- Stop rules mirror today's (`tools/rumble-check.mjs`): the web sends `pad.stop` on finish, pause, blur, dispose, and
+- Stop rules (`tools/rumble-check.mjs`): the web sends `pad.stop` when an effect is over, and on pause, blur, dispose, and
   `pagehide`; the shell also stops all pads itself on background and on disconnect.
 
 #### 3.6.12 `services` — game services (Game Center now; Steam and Play Games prepared)
@@ -508,7 +508,7 @@ platform ids (7.1). `app.state.room.joinable` lets the Steam shell set `connect`
 | ev | `display.changed` | `{external:{w, h, hz}\|null, using:'device'\|'external', failed?:true, link?, by?, ms?, why?, steps?}` |
 | cmd N | `display.use` | `{target:'external'\|'device'}` |
 | cmd N | `display.controls` | With `display.controller` only. `{mode:'menu'\|'race'\|'idle', intro, gasLeft, handling, item, racer, language, p, rank, uses, gold, roll, count, tier, say?, desc?, rolls?}` |
-| ev | `display.input` | With `display.controller` only. `{action}` for menus or `{steer, pastStop, gas, brake, fire, lifted}` for both thumbs together |
+| ev | `display.input` | With `display.controller` only. `{action}` for menus or `{steer, pastStop, gas, brake, fire, lifted, home}` for both thumbs together |
 
 The app moves the running game’s web view onto the other screen (iPhone and iPad 9.2, Android 9.2.1). With `display.automatic` the app initiates the move as soon as the foreground game and display are ready. The guide does not need to be open. A confirmed TV transfer closes setup. A device request opts out until disconnection or an explicit external request. Older shells retain their manual choices. `external` with `using: 'device'` can also mean that the app does not take the screen by itself, as with Google Cast on Android. The page offers it either way.
 
@@ -960,37 +960,43 @@ Today there is none (`ops/nginx/billionaire-kart.conf` sends only `X-Content-Typ
 ### 6.1 Rules
 
 - The web decides what an event feels like and who feels it; shells render named device effects their own way.
-- Pads keep today's dual-rumble numbers (`session.js:172-182`), delivered by `vibrationActuator` (browser, desktop) or
-  `pad.rumble` (iOS, Android). No change to pad feel.
-- Device haptics (`haptic.play`) go only to a player on touch controls (`assign[p] === 'any'` with touch active, or
-  `'touch'`); keyboard players get nothing; split-screen touch does not exist (`session.js:89`).
-- `settings.rumble === false` silences both pads and device haptics. Options row "Vibration", shown only when
-  `canVibrate()`: `P.has('haptics')`, or a connected pad with `vibrationActuator` or a mapped `padRumble` pad, or
-  `navigator.vibrate` on a touch device.
-- Shell coalescing: while an effect with higher intensity is playing, a weaker one arriving within its duration is
-  dropped; max 30 per second.
+- One list for everything a player may hold: `kartEffect` and `raceEffect` in `src/platform/haptics.js` name the moment and its
+  strength, and `Haptics.feel` plays it on what that player holds (`Input.feltOn`): this device (`haptic.play`, or a browser's
+  `navigator.vibrate` with `PULSES`), a controller (`MOTORS`, 6.3), or a paired phone. A keyboard player feels nothing.
+- In solo play every device drives, and only the one used last is felt: a controller on the table stays still, and so does the phone
+  beside a controller. A phone in a grip that has no motors (the slot says `rumble: false`) plays the effects itself, except
+  while the game is on a TV.
+- `settings.rumble === false` silences everything. Options row "Vibration", shown when `canVibrate()`: `P.has('haptics')`, a
+  connected pad that can rumble, or a phone's or tablet's browser with `navigator.vibrate`. Turning it on plays a sample.
+- On the touch controls (`Haptics.control`): on the gas is `tap` (pressed, back from a flick, or back from the brake), the brake is
+  `bump`, and an item that is used is `spark`. After a flick the thumb is told where the gas is, and when it went too far.
+- While a stronger effect is playing, a weaker one is dropped; max 30 per second. The shells do it for `haptic.play`, and
+  `Input.rumblePad` for controllers, which play one effect at a time: a bump must not end the hit it comes with.
 - Not mapped: coins, item use, hop, rank changes, lap, rescue, menu focus moves on pads.
+- A player whose phone is the controller of another screen feels the same effects on that phone
+  ([phone-controller.md](phone-controller.md#what-the-phone-lets-its-player-feel)).
 
 ### 6.2 Device effects (`haptic.play {fx, k}`)
 
 | fx | Trigger (in `RaceSession._onEvent` unless noted) | k | iOS Core Haptics (intensity / sharpness / duration) | Android (primitive, scale; fallback one-shot ms/amp) | Browser fallback `navigator.vibrate` |
 |---|---|---|---|---|---|
-| `tap` | touch pedal down, item tap, brake (`touch.js:74/79/103`) | 0.5 | transient .35/.9 | `PRIMITIVE_TICK` .5; 10 ms/80 | 8-30 ms (today's) |
+| `tap` | touch pedal down, back on the gas after a flick or the brake | 0.5 | transient .35/.9 | `PRIMITIVE_TICK` .5; 10 ms/80 | 8-30 ms (today's) |
 | `count` | race `count` 3/2/1 | 0.4 | transient .4/.6 | `PRIMITIVE_CLICK` .4; 20 ms/90 | none |
 | `go` | race `go` | 1 | transient 1/.7 + continuous .5/.3 120 ms | `PRIMITIVE_CLICK` 1 + `QUICK_FALL` .6; 60 ms/200 | 40 ms |
 | `itemGet` | kart `itemReady` | 0.6 | 2 transients .5/1, 70 ms apart | `PRIMITIVE_TICK` .6 ×2 (70 ms); 15 ms×2 | none |
-| `spark` | kart `driftTier` > 0 | tier/3 | transient (.3+.3k)/.8 | `PRIMITIVE_TICK` .3+.4k; 12 ms/(60+100k) | none |
+| `spark` | kart `driftTier` > 0; an item used on the touch controls (k 1) | tier/3 | transient (.3+.3k)/.8 | `PRIMITIVE_TICK` .3+.4k; 12 ms/(60+100k) | none |
 | `turbo` | kart `miniTurbo` | tier/3 | transient (.5+.4k)/.6 + continuous .6/.4 (90+120k) ms, decaying | `PRIMITIVE_QUICK_RISE` .5+.4k; (60+60k) ms/200 | 60 ms at tier 3 (today) |
 | `boost` | kart `boost` with kind `pad`, `draft`, `start`, `mushroom` (not `mini`, `trick`) | 0.6 | continuous .6/.3 180 ms, intensity 1→.3 | `PRIMITIVE_SLOW_RISE` .6; 120 ms/150 | none |
-| `bump` | kart `bump` | min(1, v/10) | transient (.4+.4k)/.5 | `PRIMITIVE_CLICK` .3+.5k; 25 ms/(80+120k) | none |
+| `bump` | kart `bump`; onto the brake on the touch controls (k .5) | min(1, v/10) | transient (.4+.4k)/.5 | `PRIMITIVE_CLICK` .3+.5k; 25 ms/(80+120k) | none |
 | `wall` | kart `wall` | min(1, v/14) | transient (.4+.6k)/.7; `hard` adds continuous .5/.2 80 ms | `PRIMITIVE_CLICK` k (hard: `PRIMITIVE_THUD` k); 40 ms/(100+150k) | ≤ 46 ms if v > 7 (today) |
 | `land` | kart `land`, impact > 9 | clamp((impact−9)/9) | transient (.5+.5k)/.15 | `PRIMITIVE_THUD` .4+.6k; 50 ms/(120+130k) | none |
 | `hit` | kart `hit` | 1 tumble/squash, .7 spin, .4 zap | transient 1/.5, then continuous .8k/.2 for 380 ms (520 tumble), decaying | `PRIMITIVE_THUD` 1 + waveform 300 ms falling | 60 ms (today) |
 | `warning` | kart `incoming`; race `blueArrive`/`blueStrike` for own kart | 0.5 (strike 1) | 2 transients .45/1 120 ms apart (strike: 3, 80 ms) | `PRIMITIVE_TICK` .7 ×2; 20,60,20 pattern | 20,60,20 |
 | `finish` | kart `finish` (own) | 1 win (not TT), .6 podium, .3 else | 3 rising transients .4, .6, .9k over 300 ms | `PRIMITIVE_CLICK` ×3 rising | win 30,60,30 |
-| `uiMove` | menu focus move (touch only) | 0.3 | `UISelectionFeedbackGenerator` | `HapticFeedbackConstants.CLOCK_TICK` | none |
+| `land` k 0 | a menu press from the phone that found nothing to move to (`uiEdge`) | 0 | as above | as above | 36 ms (paired phone) |
+| `uiMove` | menu focus move from a phone that works the menus of another screen | 0.3 | `UISelectionFeedbackGenerator` | `HapticFeedbackConstants.CLOCK_TICK` | none |
 | `uiConfirm` | menu confirm (touch only) | 0.5 | `UIImpactFeedbackGenerator(.light)` | `CONFIRM` | none |
-| `uiBack` | menu back (touch only) | 0.4 | `UIImpactFeedbackGenerator(.soft)` | `REJECT` | none |
+| `uiBack` | menu back (touch only) | 0.4 | `UIImpactFeedbackGenerator(.soft)` | `CONTEXT_CLICK` | none |
 
 iOS engine: one `CHHapticEngine` with `playsHapticsOnly = true`, `stoppedHandler` and `resetHandler` set before
 `start()`, restarted lazily after a stop, stopped when the app backgrounds; patterns cached per `(fx, k rounded to 0.1)`.
@@ -998,18 +1004,29 @@ Android: `VibratorManager.defaultVibrator` (API 31) or `Vibrator`; primitives wh
 `createOneShot(ms, amp)` when `hasAmplitudeControl()`, else `createOneShot(ms, DEFAULT_AMPLITUDE)`;
 `VibrationAttributes.USAGE_MEDIA`; permission `VIBRATE`.
 
-### 6.3 Pad rumble (unchanged numbers)
+### 6.3 Pad rumble
 
-| Event | strong / weak / ms |
-|---|---|
-| `hit` | 1 / (tumble 1 else .8) / (tumble 520 else 380) |
-| `miniTurbo` tier t | .2+.15t / .5 / 90+40t |
-| `wall` | min(1, v/14) / .3 / 140 |
-| `land` > 9 | .5 / .2 / 110 |
-| `boost` | .25 / .6 / 180 |
-| `bump` | .4 / .3 / 90 |
-| `driftTier` > 0 | .1 / .5 / 70 |
-| `finish` | stop |
+`MOTORS` in `src/platform/haptics.js`, by the same names and strengths k as 6.2. Most motors are weights on a shaft that need a moment to
+spin up, so nothing is shorter than 100 ms.
+
+| fx | strong / weak / ms | triggers, where they have motors |
+|---|---|---|
+| `count`, `go` | .25/.5/100, .45/.7/220 | right .5 on `go` |
+| `itemGet` | .2/.6/120 | |
+| `spark` | .15 / .4+.2k / 100 | right .15+.3k |
+| `turbo` | .2+.45k / .5 / 100+110k | right .25+.6k |
+| `boost` | .25/.6/180 | right .6 |
+| `bump` | .35+.3k / .3 / 110 | |
+| `wall` | max(.35, k) / .3 / 140 (hard: 200) | left k |
+| `land` | .4+.4k / .2 / 120 | |
+| `hit` | 1/1/520 (tumble, squash), 1/.8/380 (spin), .6/.8/240 (zap) | |
+| `warning` | .1/.7/180, own strike .1/.9/300 | |
+| `finish` | .2+.4k / .4+.4k / 250+200k | |
+
+Hard braking from speed is felt in the left trigger alone. Menus never rumble a controller.
+
+What cannot be done: Safari and web views on iPhone and iPad have no controller rumble of their own (our app has), Firefox has none, and Chrome
+on Windows does not seem to reach a DualSense without Steam Input.
 
 Player lights on pads are not in v1 (reserved `padLights`, 3.6.15).
 

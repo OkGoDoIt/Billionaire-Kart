@@ -2,9 +2,9 @@
    and tilt. Produces one driving state per local player plus menu navigation. */
 import { clamp } from './util.js';
 import { keyboardBindings } from './keyboard.js';
-import { shell, has } from '../platform/bridge.js';
+import { shell, on as onApp } from '../platform/bridge.js';
 import { formFactor, hasKeyboard, notePad } from '../platform/device.js';
-import { padRumble, padStop, hapticStop, nativePadFor, appPads, gamepads, padUsb } from '../platform/haptics.js';
+import { padRumble, padSlotFor, padStop, hapticStop, nativePadFor, appPads, gamepads, padUsb } from '../platform/haptics.js';
 
 const blank = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 });
 
@@ -201,7 +201,9 @@ export class Input {
     addEventListener('gamepadconnected', e => { this.lastDevice = 'pad' + e.gamepad.index; this.onPads?.(); });
     addEventListener('gamepaddisconnected', e => { this._padGone(e.gamepad.index); this.onPads?.(); });
     addEventListener('blur', () => { this.rumbleFocused = false; this.stopRumble(); });
-    addEventListener('focus', () => { this.rumbleFocused = true; });
+    // (a web view inside an app may lose the focus and hear nothing of its return: being used is proof enough)
+    for (const ev of ['focus', 'pageshow', 'pointerdown', 'keydown']) addEventListener(ev, () => { this.rumbleFocused = true; }, true);
+    if (shell) onApp('app.resume', () => { this.rumbleFocused = true; });
     addEventListener('pagehide', () => this.stopRumble());
     globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) this.stopRumble(); });
   }
@@ -395,41 +397,41 @@ export class Input {
     for (const [index, pulse] of this.motorPulses) {
       if (player == null || pulse.player === player) this._endPulse(index);
     }
-    this.phones?.rumble(player == null ? 'any' : this.assign[player], 0, 0, 0);
+    this.phones?.still(player == null ? this.lastDevice : this.feltOn(player));
     if (player == null) hapticStop();   // the device's own effect too (pause, blur, pagehide, quit)
   }
 
-  /** A new impact replaces this pad's previous deadline, independently of other players. `pull`: { left, right }, felt in the
-      triggers as well, on a controller with motors in them (Xbox One and later, in Chromium). `light`: in the triggers or
-      not at all, and never over something that is being felt already. */
-  rumble(player, strong = 0.5, weak = 0.5, ms = 150, pull = null, light = false) {
-    if (!this.rumbleFocused || globalThis.document?.hidden) return;
-    // Options: Vibration off (settings.rumble) silences the controllers, and inside an app the device too; a browser's
-    // phone buzz stays as it always was (its row shows only while a controller that rumbles is connected)
-    const off = this.rumbleOn?.() === false;
-    if (off && shell) return;
-    const dev = this.assign[player];
-    if (!off && !light) this.phones?.rumble(dev, strong, weak, ms);
-    const ids = off ? [] : dev === 'any' ? [...gamepads().keys()] : dev?.startsWith('pad') ? [+dev.slice(3)] : [];
-    for (const index of ids) {
-      const gp = gamepads()[index];
-      const triggers = !!pull && !!gp && hasTriggers(gp.vibrationActuator);
-      if (light && (!triggers || this.motorPulses.has(index))) continue;
-      // a pad the app knows rumbles through the app (iPhone, iPad, Android); every other pad as before
-      const slot = shell && gp ? padRumble(index, gp.id, strong, weak, ms) : -1;
-      const actuator = gp?.vibrationActuator;
-      if (slot < 0 && !actuator?.playEffect) continue;
-      const previous = this.motorPulses.get(index);
-      if (previous) clearTimeout(previous.timer);
-      const timer = setTimeout(() => this._endPulse(index), ms);
-      if (slot >= 0) { this.motorPulses.set(index, { slot, player, timer }); continue; }
-      this.motorPulses.set(index, { actuator, player, timer });
-      try {
-        Promise.resolve(actuator.playEffect(triggers ? 'trigger-rumble' : 'dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1), ...(triggers && { leftTrigger: clamp(pull.left || 0, 0, 1), rightTrigger: clamp(pull.right || 0, 0, 1) }) })).catch(() => {});
-      } catch { /* The actuator may have disconnected since the last poll. */ }
-    }
-    // the phone itself: the app plays its own named effect for this moment (src/platform/haptics.js), so only a browser buzzes here
-    if ((dev === 'any' || dev === 'touch') && this.touch.active && navigator.vibrate && strong > 0.5 && !has('haptics')) { try { navigator.vibrate(Math.min(60, ms / 3)); } catch { /* ignore */ } }
+  /** What this player holds, and so feels things on: 'pad0', 'phone0', 'touch', or null for a keyboard. In solo play every
+      device drives, and it is the one used last: a controller that lies on the table stays still. */
+  feltOn(player) {
+    const dev = this.assign[player], last = this.lastDevice;
+    if (dev !== 'any') return dev && !dev.startsWith('kb') ? dev : null;
+    if (last.startsWith('pad') && gamepads()[+last.slice(3)]) return last;
+    if (last.startsWith('phone') && this.phones?.seat(last)) return last;
+    return this.touch.active ? 'touch' : null;
+  }
+
+  /** Run one controller's motors for ms. `pull`: { left, right }, felt in the triggers as well, on a controller with motors in
+      them (Xbox One and later, in Chromium). `light`: in the triggers or not at all. While something is being felt, a weaker
+      effect is left out: a controller plays one at a time, and a bump must not end the hit before it. False when this controller has no
+      motors that can be reached. */
+  rumblePad(index, player, strong, weak, ms, pull = null, light = false) {
+    if (!this.rumbleFocused || globalThis.document?.hidden || this.rumbleOn?.() === false) return true;
+    const gp = gamepads()[index], actuator = gp?.vibrationActuator;
+    // a pad the app knows rumbles through the app (iPhone, iPad, Android); every other pad through the browser
+    const slot = shell && gp ? padSlotFor(index, gp.id) : -1;
+    if (slot < 0 && !actuator?.playEffect) return false;
+    const triggers = !!pull && slot < 0 && hasTriggers(actuator), previous = this.motorPulses.get(index), now = performance.now();
+    const power = Math.max(strong, weak * 0.7);
+    if (light && (!triggers || previous) || previous && now < previous.until && power < previous.power) return true;
+    if (slot >= 0 && !padRumble(slot, strong, weak, ms)) return true;
+    clearTimeout(previous?.timer);
+    this.motorPulses.set(index, { slot, actuator, player, power, until: now + ms, timer: setTimeout(() => this._endPulse(index), ms) });
+    if (slot >= 0) return true;
+    try {
+      Promise.resolve(actuator.playEffect(triggers ? 'trigger-rumble' : 'dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1), ...(triggers && { leftTrigger: clamp(pull.left || 0, 0, 1), rightTrigger: clamp(pull.right || 0, 0, 1) }) })).catch(() => {});
+    } catch { /* The actuator may have disconnected since the last poll. */ }
+    return true;
   }
 
   /** Permission may arrive on a tap or from the app even while a menu is up.

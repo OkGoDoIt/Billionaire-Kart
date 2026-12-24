@@ -1,10 +1,11 @@
-/* Device haptics by named effect, and controller rumble routed through an app (architecture 3.6.10, 3.6.11, 6).
-   The game decides what a moment feels like and who feels it; an app that offers 'haptics' plays the named effect
-   its own way (Core Haptics, Android's vibrator), and an app that offers 'padRumble' rumbles the controllers it
-   knows. In a browser none of this sends anything: the phone's navigator.vibrate and the controllers'
-   vibrationActuator do exactly what they did before, and the Vibration setting (settings.rumble) silences both. */
+/* What a player feels, by named effect: on the phone or tablet in their hands, on a controller, and on a phone that is the
+   controller of another screen (architecture 6). One list decides which moments are felt and how strongly (kartEffect,
+   raceEffect); each device plays them its own way: an app's own haptics ('haptics.play'), a browser's vibration (PULSES),
+   a controller's motors (MOTORS, through the browser or an app that offers 'padRumble'). The Vibration setting
+   (settings.rumble) silences them all. */
 import { shell, has, notify, on } from './bridge.js';
-import { hasTouchScreen, primaryInput } from './device.js';
+import { formFactor, primaryInput } from './device.js';
+import P from './platform.js';
 
 const g = typeof window !== 'undefined' ? window : null;
 const clamp01 = v => v > 1 ? 1 : v > 0 ? v : 0;
@@ -18,11 +19,13 @@ function limiter(max = 30, windowMs = 1000) {
   return now => { if (now - ring[i] < windowMs) return false; ring[i] = now; i = (i + 1) % max; return true; };
 }
 const now = () => (g?.performance ? g.performance.now() : Date.now());
-const hapticSlot = limiter(), padSlot = limiter();
+const hapticSlot = limiter(), padLimit = limiter();
 let hapticSent = false;   // an effect went out since the last haptic.stop
 
+let buzzing = 0;   // until when the browser's vibration is still going
 /** Stop the device's own effect, if one may still be playing (pause, blur, pagehide, quit: Input.stopRumble). */
 export function hapticStop() {
+  if (!has('haptics') && now() < buzzing) { buzzing = 0; try { g.navigator.vibrate(0); } catch { /* not allowed here */ } }
   if (!hapticSent || !has('haptics')) return;
   hapticSent = false;
   notify('haptic.stop', {});
@@ -30,6 +33,69 @@ export function hapticStop() {
 
 /** Is the Vibration setting on? (A save from before it existed has no value: on.) */
 export const rumbleOn = app => app?.save?.settings?.rumble !== false;
+
+/* How strongly each menu moment is felt. 'uiEdge' is a press that found nothing there: the dull thud of a landing, which
+   every app that plays effects has, and nothing like the light tick of a move. */
+const UI = { uiMove: 0.3, uiConfirm: 0.5, uiBack: 0.4, uiEdge: 0 };
+
+/** What the driver of this kart feels of a kart event (architecture 6.2): [effect, strength, hard?], or null. */
+export function kartEffect(e, kart, trial = false) {
+  const d = e.data;
+  if (e.type === 'finish') return ['finish', d === 1 && !trial ? 1 : d <= 3 || trial ? 0.6 : 0.3];
+  if (kart.finished) return null;
+  switch (e.type) {
+    case 'hit': return ['hit', d?.kind === 'spin' ? 0.7 : d?.kind === 'zap' ? 0.4 : 1];
+    case 'miniTurbo': return ['turbo', d / 3];
+    case 'driftTier': return d > 0 ? ['spark', d / 3] : null;
+    case 'wall': return ['wall', Math.min(1, (d?.v || 0) / 14), !!d?.hard];
+    case 'land': return d > 9 ? ['land', (d - 9) / 9] : null;
+    case 'bump': return ['bump', Math.min(1, (d?.v || 0) / 10)];
+    case 'boost': return d === 'pad' || d === 'draft' || d === 'start' || d === 'mushroom' ? ['boost', 0.6] : null;
+    case 'itemReady': return ['itemGet', 0.6];
+    case 'incoming': return ['warning', 0.5];   // also the antitrust suit's arrival over this kart (items.js emits both)
+  }
+  return null;
+}
+/** And of a race-wide event: the countdown, and the antitrust strike on this player. */
+export function raceEffect(e, player) {
+  if (e.type === 'count' && e.data > 0) return ['count', 0.4];
+  if (e.type === 'go') return ['go', 1];
+  const hit = e.type === 'blueStrike' && e.data?.target;
+  return hit && hit.isPlayer && hit.playerIndex === player && !hit.finished ? ['warning', 1] : null;
+}
+
+/* The same effects for a browser's vibration, which is only on or off: stronger is longer (ms on, off, on…). */
+const PULSES = {
+  tap: () => [8], uiMove: () => [8], uiConfirm: () => [18], uiBack: () => [12], uiEdge: () => [36],
+  count: () => [20], go: () => [60], itemGet: () => [15, 55, 15], spark: k => [10 + 8 * k], turbo: k => [60 + 60 * k], boost: () => [90],
+  bump: k => [18 + 20 * k], wall: (k, hard) => [20 + 30 * k + (hard ? 30 : 0)], land: k => [25 + 35 * k], hit: k => [120 + 200 * k],
+  warning: k => (k >= 1 ? [20, 60, 20, 60, 20] : [20, 60, 20]), finish: k => [25, 125, 25, 125, 25 + 50 * k],
+};
+/* And for a controller's two motors: [strong, weak, ms, triggers?]. The strong one is slow and heavy, the weak one light and
+   quick. Most are weights on a shaft that need a moment to spin up, so nothing is shorter than 100 ms or much weaker than a half. The triggers are for
+   controllers with motors in them: the right one pulls with the kart, the left one is what stops it. */
+const MOTORS = {
+  count: () => [0.25, 0.5, 100], go: () => [0.45, 0.7, 220, { right: 0.5 }], itemGet: () => [0.2, 0.6, 120],
+  spark: k => [0.15, 0.4 + 0.2 * k, 100, { right: 0.15 + 0.3 * k }], turbo: k => [0.2 + 0.45 * k, 0.5, 100 + 110 * k, { right: 0.25 + 0.6 * k }], boost: () => [0.25, 0.6, 180, { right: 0.6 }],
+  bump: k => [0.35 + 0.3 * k, 0.3, 110], wall: (k, hard) => [Math.max(0.35, k), 0.3, hard ? 200 : 140, { left: k }], land: k => [0.4 + 0.4 * k, 0.2, 120],
+  hit: k => [k >= 0.7 ? 1 : 0.6, k >= 1 ? 1 : 0.8, k >= 1 ? 520 : k >= 0.7 ? 380 : 240], warning: k => [0.1, k >= 1 ? 0.9 : 0.7, k >= 1 ? 300 : 180],
+  finish: k => [0.2 + 0.4 * k, 0.4 + 0.4 * k, 250 + 200 * k],
+};
+/** The motors' numbers for a named effect, or null for one that controllers do not play. */
+export const motors = (fx, k = 1, hard = false) => (Object.hasOwn(MOTORS, fx) ? MOTORS[fx](clamp01(+k || 0), hard) : null);
+
+/** Play a named effect with the browser's vibration, where there is one. A new pattern would cut off the one that is still
+    going: a shorter one waits for nothing and is left out, so a bump never ends the rumble of a hit. */
+export function vibrate(fx, k = UI[fx] ?? 1, hard = false) {
+  const pulses = Object.hasOwn(PULSES, fx) && PULSES[fx](clamp01(+k || 0), hard).map(Math.round), t = now();
+  if (!pulses || !g?.navigator?.vibrate) return;
+  const ms = pulses.reduce((a, b) => a + b);
+  if (t + ms < buzzing) return;
+  buzzing = t + ms;
+  try { g.navigator.vibrate(pulses); } catch { /* not allowed here */ }
+}
+
+const CONTROLS = { gas: ['tap', 0.5], brake: ['bump', 0.5], item: ['spark', 1] };
 
 /** One per game (app.haptics): turns race and menu moments into named effects for the app. */
 export class Haptics {
@@ -43,11 +109,12 @@ export class Haptics {
 
   /** Start the phone's engine under the wipe. The first countdown tick should only have to play. */
   prepare() {
-    if (has('haptics.prepare') && rumbleOn(this.app) && this._touchPlayer() >= 0) notify('haptic.prepare', {});
+    if (has('haptics.prepare') && rumbleOn(this.app) && this.app.input.assign.some((_, p) => this.app.input.feltOn(p) === 'touch')) notify('haptic.prepare', {});
   }
 
   /** Send one effect, when the app plays them, Vibration is on, and the rate allows. */
-  play(fx, k, hard) {
+  play(fx, k = UI[fx] ?? 1, hard) {
+    if (fx === 'uiEdge') { fx = 'land'; k = 0; }
     if (!has('haptics') || !rumbleOn(this.app) || !hapticSlot(now())) return false;
     const args = { fx, k: round2(k) };
     if (hard) args.hard = true;   // a hard wall hit: the heavier effect of 6.2
@@ -55,67 +122,40 @@ export class Haptics {
     return notify('haptic.play', args);
   }
 
-  /** The race on screen, if a player on this screen is driving it on touch controls: not the title's attract race,
-      not an autopilot, not a spectator's view, not a keyboard or controller player. Returns that player's index or -1. */
-  _touchPlayer() {
-    const s = this.app.session, input = this.app.input;
-    if (!s || this.app.attract || s.config.quiet || s.config.auto || !input) return -1;
-    const a = input.assign;
-    for (let p = 0; p < a.length; p++) if (a[p] === 'touch' || (a[p] === 'any' && input.touch.active)) return p;
-    return -1;
-  }
+  /** A named effect on this device: the app's own, or the browser's vibration. */
+  here(fx, k, hard) { if (has('haptics')) return this.play(fx, k, hard); if (rumbleOn(this.app)) vibrate(fx, k, hard); }
 
+  /** A moment of player p's race, on whatever that player holds. */
+  feel(p, felt) {
+    const { session: s, input, attract } = this.app;
+    if (!felt || !s || attract || s.config.quiet || s.config.auto || !input || !rumbleOn(this.app)) return;
+    const on = input.feltOn(p);
+    if (on?.startsWith('phone')) return void input.phones?.feel(on, felt);
+    // a phone clamped into a grip with no motors of its own is in the player's hands all the same
+    if (on?.startsWith('pad') && (input.rumblePad(+on.slice(3), p, ...motors(...felt)) || formFactor() !== 'phone' || P.display.using === 'external')) return;
+    if (on === 'touch' || on?.startsWith('pad')) this.here(...felt);
+  }
   /** A kart event for a local player's kart (p is its player index). */
-  kart(p, e, kart) {
-    if (!has('haptics') || p < 0 || p !== this._touchPlayer()) return;
-    const d = e.data;
-    if (e.type === 'finish') {
-      const s = this.app.session, trial = s?.config.mode === 'timetrial';
-      this.play('finish', d === 1 && !trial ? 1 : d <= 3 || trial ? 0.6 : 0.3);
-      return;
-    }
-    if (kart.finished) return;
-    switch (e.type) {
-      case 'hit': this.play('hit', d?.kind === 'spin' ? 0.7 : d?.kind === 'zap' ? 0.4 : 1); break;
-      case 'miniTurbo': this.play('turbo', d / 3); break;
-      case 'driftTier': if (d > 0) this.play('spark', d / 3); break;
-      case 'wall': this.play('wall', Math.min(1, (d?.v || 0) / 14), !!d?.hard); break;
-      case 'land': if (d > 9) this.play('land', (d - 9) / 9); break;
-      case 'bump': this.play('bump', Math.min(1, (d?.v || 0) / 10)); break;
-      case 'boost': if (d === 'pad' || d === 'draft' || d === 'start' || d === 'mushroom') this.play('boost', 0.6); break;
-      case 'itemReady': this.play('itemGet', 0.6); break;
-      case 'incoming': this.play('warning', 0.5); break;   // also the antitrust suit's arrival over this kart (items.js emits both)
-    }
-  }
-
+  kart(p, e, kart) { this.feel(p, kartEffect(e, kart, this.app.session?.config.mode === 'timetrial')); }
   /** A race-wide event (countdown, the antitrust strike on this player). */
-  race(e) {
-    if (!has('haptics')) return;
-    const p = this._touchPlayer();
-    if (p < 0) return;
-    if (e.type === 'count' && e.data > 0) this.play('count', 0.4);
-    else if (e.type === 'go') this.play('go', 1);
-    else if (e.type === 'blueStrike' && e.data?.target?.isPlayer && e.data.target.playerIndex === p && !e.data.target.finished) this.play('warning', 1);
+  race(e) { this.app.input?.assign.forEach((_, p) => this.feel(p, raceEffect(e, p))); }
+
+  /** The Vibration option was turned on: this is what it is like, on what turned it on. */
+  sample() {
+    const { input } = this.app, on = input.feltOn(0) || input.lastDevice;
+    if (on.startsWith('pad')) input.rumblePad(+on.slice(3), 0, ...motors('go')); else if (hasVibration()) this.here('go', 1);
   }
 
-  /** A menu or touch-control moment ('tap', 'uiMove', 'uiConfirm', 'uiBack'). The menu moments are felt only by a
+  /** A menu moment ('uiMove', 'uiConfirm', 'uiBack', 'uiEdge'), felt only by a
       player on the touch screen (6.1: never for focus moving on a controller or remote), so callers need not check. */
   ui(kind) {
-    if (kind === 'tap') { this.play('tap', 0.5); return; }
     if (primaryInput() !== 'touch') return;
-    if (kind === 'uiMove') this.play('uiMove', 0.3);
-    else if (kind === 'uiConfirm') this.play('uiConfirm', 0.5);
-    else if (kind === 'uiBack') this.play('uiBack', 0.4);
+    if (kind in UI) this.play(kind);
   }
 
-  /** A touch control was pressed: the app's tap effect where it has one, else the browser's own vibration of ms
-      (as before). Inside an app nothing when Vibration is off; a browser buzzes as it always did (its Vibration row
-      is about controllers, and shows only while one that rumbles is connected). */
-  tap(ms) {
-    if (shell && !rumbleOn(this.app)) return;
-    if (has('haptics')) { this.ui('tap'); return; }
-    if (g?.navigator?.vibrate) { try { g.navigator.vibrate(ms); } catch { /* not allowed here */ } }
-  }
+  /** A thumb on the touch controls. It says where the thumb is, to a player who looks at the road: 'gas' (pressed, or back
+      from a flick or from the brake), 'brake' (slid down onto it: duller), 'item' (away). */
+  control(kind) { this.here(...CONTROLS[kind]); }
 }
 
 /* ---------- controllers through the app ---------- */
@@ -189,14 +229,17 @@ export function nativePadFor(index, id) {
   return slot < 0 ? null : nativePads.find(p => p.slot === slot) || null;
 }
 
-/** Rumble one controller through the app. Returns the app's slot when the app took it; -1 means use the browser's
-    own rumble (no 'padRumble', a pad the app does not know or cannot rumble). The numbers are the game's own (6.3). */
-export function padRumble(index, id, strong, weak, ms) {
-  if (!has('padRumble')) return -1;
-  const pad = nativePadFor(index, id);
-  if (!pad || !pad.rumble) return -1;
-  if (padSlot(now())) notify('pad.rumble', { slot: pad.slot, strong: clamp01(strong), weak: clamp01(weak), ms: Math.max(0, Math.min(5000, Math.round(ms))) });
-  return pad.slot;
+/** The app's slot for a controller that it can rumble; -1 means use the browser's own rumble (no 'padRumble', a pad the app
+    does not know or cannot rumble). */
+export function padSlotFor(index, id) {
+  const pad = has('padRumble') ? nativePadFor(index, id) : null;
+  return pad?.rumble ? pad.slot : -1;
+}
+/** Rumble the controller in one of the app's slots. False when there were too many this second. */
+export function padRumble(slot, strong, weak, ms) {
+  if (!padLimit(now())) return false;
+  notify('pad.rumble', { slot, strong: clamp01(strong), weak: clamp01(weak), ms: Math.max(0, Math.min(5000, Math.round(ms))) });
+  return true;
 }
 
 /** Stop one of the app's pads, or all of them (no slot). */
@@ -205,14 +248,12 @@ export function padStop(slot) {
   notify('pad.stop', Number.isInteger(slot) ? { slot } : {});
 }
 
-/** Can this player feel vibration from the game (for the Vibration option)? The app's haptics, a connected controller
-    that can rumble (in the browser or through the app), or, in a browser, a touch device's own vibration. */
-export function canVibrate(input) {
-  if (has('haptics') || padCanRumble()) return true;
-  // inside an app, its 'haptics' is the device's own vibration: a tablet with no vibrator still has navigator.vibrate
-  if (shell) return false;
-  return !!g?.navigator?.vibrate && (input?.touch?.active || hasTouchScreen());
-}
+/** This device can vibrate by itself: the app says so, or the browser of a phone or tablet. (A computer's browser offers
+    vibration as well, and has nothing to do it with.) */
+const hasVibration = () => has('haptics') || (!shell && !!g?.navigator?.vibrate && ['phone', 'tablet'].includes(formFactor()));
+/** Can this player feel vibration from the game (for the Vibration option)? This device, or a connected controller that can
+    rumble (in the browser or through the app). */
+export const canVibrate = () => hasVibration() || padCanRumble();
 
 /** Is a connected controller able to rumble right now (in the browser's own way or through the app)? */
 export function padCanRumble() {

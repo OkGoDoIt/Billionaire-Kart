@@ -40,6 +40,7 @@ const SHELL = [
   'src/game/afterfinish.js',
   'src/game/app.js',
   'src/game/local-names.js',
+  'src/game/picked.js',
   'src/game/race-tally.js', 'src/game/tv-tally.js', 'src/game/troubles.js',
   'src/game/route-cues.js',
   'src/game/resume.js',

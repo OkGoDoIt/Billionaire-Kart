@@ -30,9 +30,9 @@ function audit(tv) {
     if (t.left < I('l') - 1 || t.right > W - I('r') + 1 || t.top < I('t') - 3 || t.bottom > H - I('b') + 3) r.push(`outside the margins ${nm(e)} ${[t.left, t.top, t.right, t.bottom].map(Math.round)}`);
     if (fs < (tv ? (root.parentElement.classList.contains('tv') ? H * 0.021 : 13) : 11)) r.push(`small text ${fs.toFixed(1)}px ${nm(e)}`);
   }
-  for (const e of root.querySelectorAll('button')) if (vis(e)) { const q = box(e); if (Math.min(q.width, q.height) < (tv ? 40 : 47.5)) r.push(`small target ${Math.round(q.width)}x${Math.round(q.height)} ${nm(e)}`); if (q.left < I('l') + 4 || q.right > W - I('r') - 4) r.push(`at the edge ${nm(e)} ${[q.left, q.right].map(Math.round)}`); }
+  for (const e of root.querySelectorAll('button:not([data-k])')) if (vis(e)) { const q = box(e); if (Math.min(q.width, q.height) < (tv ? 40 : 47.5)) r.push(`small target ${Math.round(q.width)}x${Math.round(q.height)} ${nm(e)}`); if (q.left < I('l') + 4 || q.right > W - I('r') - 4) r.push(`at the edge ${nm(e)} ${[q.left, q.right].map(Math.round)}`); }
   if (root.scrollHeight > root.clientHeight + 2 && root.matches('.menu-screen')) r.push(`screen scrolls ${root.scrollHeight}/${root.clientHeight}`);
-  const pool = [...texts.map(e => [e, ink(e)]), ...[...root.querySelectorAll('.tc-foot,.tc-knob,.pad-item,.pad-face,.pad-card,.pad-said,.tc-tap,.tc-up,.pad-pause,.pad-ok,.pad-keys button,.btn,.back,.pj-seat,.pj-code,.racer-tile')].filter(vis).map(e => [e, box(e)])].filter(([e]) => covered ? covered.contains(e) : true);
+  const pool = [...texts.map(e => [e, ink(e)]), ...[...root.querySelectorAll('.tc-foot,.tc-knob,.pad-item,.pad-face,.pad-card,.pad-said,.tc-tap,.tc-up,.pad-pause,.pad-ok,.pad-swipe,.btn,.back,.pj-seat,.pj-code,.racer-tile')].filter(vis).map(e => [e, box(e)])].filter(([e]) => covered ? covered.contains(e) : true);
   for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) { const [a, p] = pool[i], [c, q] = pool[j]; if (a.contains(c) || c.contains(a) || (a.closest('.logo') && c.closest('.logo')) || [a, c].some(e => e.closest('.tc-tap')) && [a, c].some(e => e.matches('.pad-item'))) continue;   // (TAP is a tag on the item)
     // On small phones only the temporary item text may cover the racer's card.
     if ((a.closest('.pad-info') && c.closest('.pad-card')) || (c.closest('.pad-info') && a.closest('.pad-card'))) continue;
@@ -61,6 +61,7 @@ const VIEWS = (seat, names, racers) => {
     named: { game: menu({ start: true, first: seat ? 'Maximiliana-Rosé' : undefined, acts: lead ? ['Start'] : undefined }), called: 'Maximiliana-Rosé' }, name: { game: menu({ start: true, acts: lead ? ['Start'] : undefined }), called: 'WWWWWWWWWWWWWWWW', naming: true },
     late: { game: menu({ chosen: false, out: true, lead: false, only: SEATS.long.filter(id => id !== SEATS[names][seat]), taken: { [SEATS[names][other]]: other + 1 } }) },
     others: { game: menu({ out: true }) }, nav: { game: menu({ lead: true, nav: true }) },
+    nobody: { game: menu({ lead: true, nav: true, nobody: true }) }, stranger: { game: menu({ lead: false, out: true, fixed: true, nobody: true }) },
     count: { game: g({ frozen: true, count: 3 }) }, race: { game: g(), steer: -0.55, go: true }, roll: { game: g({ roll: true }), steer: 0.35, go: true }, item: { game: g({ item: 'tweet', img: 'red', say: 'Viral Tweet' }), steer: 0.35, go: true }, three: { game: g({ item: 'boost3', img: 'boost', say: 'Triple Round', uses: 3 }), steer: 0, go: true }, longest: { game: g({ item: 'bailout', img: 'bailout', say: 'Government Bailout', rank: 8 }), steer: 0.95, go: true },
     effect: { game: g({ item: 'antitrust', img: 'blue', say: 'Antitrust Suit' }), go: true },
     gasLeft: { game: g({ item: 'bailout', img: 'bailout', say: 'Government Bailout', rank: 8 }), gasLeft: true, steer: -0.95, go: true },

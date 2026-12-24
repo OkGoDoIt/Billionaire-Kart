@@ -6,6 +6,7 @@ import { notify } from './bridge.js';
 import { noteHandset } from './device.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
+import { pickedRacer } from '../game/picked.js';
 
 /** Sizes that have to be read from a sofa (.on-tv in the styles). */
 export function markTV() {
@@ -25,11 +26,12 @@ export function tvController(app) {
       app.input.lastDevice = 'touch';
     }
     if (d.action) {
-      if (d.action === 'back' && driving()) return app.onMenu('pause', 'touch');
+      if ((d.action === 'back' || d.action === 'pause') && driving()) { app.haptics.ui('uiConfirm'); return app.onMenu('pause', 'touch'); }
       if (app.menus.visible && ['up', 'down', 'left', 'right', 'confirm', 'back'].includes(d.action)) {
         app.input.onAnyInput?.();
         app.onMenu(d.action, 'touch');
-      } else if (d.action === 'pause' && driving()) app.onMenu('pause', 'touch');
+        if (app.menus.felt) app.haptics.ui(app.menus.felt);   // eyes are on the TV: the phone says whether the choice moved
+      }
       return;
     }
     const touch = controls();
@@ -42,6 +44,7 @@ export function tvController(app) {
   });
   P.on('display', () => {
     last = null;
+    P.chrome(!!app._racing || P.display.handset);   // swipes over the menus go to the edges, as the thumbs do in a race
     // The first OK must have a visible target, even if transfer was started by tapping.
     if (P.display.using === 'external') {
       app.menus.layer.classList.remove('tapping');
@@ -58,7 +61,7 @@ export function tvController(app) {
     const mode = touch ? 'race' : driving() ? 'idle' : 'menu';
     const intro = !!(driving() && !app.session.net && app.session.phase === 'intro');
     const held = ITEMS[kart?.item], item = held?.img || '';
-    const racer = session?.race.players[seat]?.racer.id || app.flow.racers?.[seat] || app.save.data.last.racer[seat] || '';
+    const racer = pickedRacer(app, seat) || '';   // none yet: the handset shows nobody
     const rank = kart?.rank || 0, uses = kart?.itemUses > 1 ? kart.itemUses : 0;
     const gold = !!(kart?.goldenActive && kart.goldenT > 0), roll = !held && kart?.rouletteT > 0;
     const count = !intro && kart?.race.frozen && kart.race.countdown <= 3 ? Math.ceil(kart.race.countdown) : 0;

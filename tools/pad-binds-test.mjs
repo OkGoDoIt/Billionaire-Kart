@@ -265,11 +265,7 @@ const fakePad = pressed => ({ connected: true, id: 'Fake', axes: [0, 0], buttons
   input.assign = ['pad0', 'touch'];
   eq(input.poll(0.1)[0].steer, 0, 'a remote never takes a shared control');
   input.touch.active = true;
-  const buzz = [];
-  navigator.vibrate = ms => buzz.push(ms);
-  input.rumble(0, 1, 1, 150); input.rumble(1, 1, 1, 120);
-  eq(buzz, [40], 'browser haptics belong only to the explicit touch driver');
-  delete navigator.vibrate;
+  eq([input.feltOn(0), input.feltOn(1)], ['pad0', 'touch'], 'each player feels things on what they hold');
 }
 
 /* 8. Rescue keys (#354): R is the keyboard player's; on a shared keyboard R is Player 1's and backslash Player 2's */

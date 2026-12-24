@@ -548,7 +548,7 @@ export class App {
   _lockLandscape(on) {
     this._racing = on;
     if (!on) this.input.heldSideways = null;
-    this._syncMotion(); this._turnScreen(); P.chrome(on);
+    this._syncMotion(); this._turnScreen(); P.chrome(on || P.display.handset);
   }
   /** A race goes either way up, and the screen turns with the phone. It is held sideways, where the app or the browser can
       (Android's, in full screen), while tilt steers, because then the phone is turned like a wheel; and on a phone that is

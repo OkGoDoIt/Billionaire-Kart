@@ -25,7 +25,7 @@ import { newCode } from '../core/links.js';
 import P from '../platform/platform.js';
 import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
-import { canVibrate, padCanRumble } from '../platform/haptics.js';
+import { canVibrate } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 import { namePicker } from './name-picker.js';
 import { localChoice, seatName } from '../game/local-names.js';
@@ -255,6 +255,8 @@ function nextFocus(from, all, dir) {
   return row && nearest(way.filter(b => inRow(row.q, b.q)), ({ q }) => Math.max(0, q.left - cx, cx - q.right)).e;
 }
 
+const WALL_MS = 400, SWIPE_MS = 260;   // presses that come closer together than this are one swipe over a phone
+
 export class Menus {
   constructor(app) {
     this.app = app; this.layer = h('div', { class: 'menu-layer' }); app.ui.appendChild(this.layer);
@@ -366,8 +368,17 @@ export class Menus {
     this.focusEl?.classList.remove('focus'); this.focusEl = el;
     if (el) { el.focus({ preventScroll: true }); el.classList.add('focus'); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); el.dispatchEvent(new CustomEvent('menufocus')); if (sound) this.app.audio?.ui('move'); }
   }
-  /** Input from keyboard or controller. */
+  /** Input from keyboard or controller. Afterwards `felt` says what it came to, for a player who works these menus from a
+      phone and looks elsewhere (src/platform/haptics.js): 'uiMove', 'uiEdge' where there was nothing to move to or to
+      choose, or null. OK and Back are felt as the buttons they press. */
   handle(action, device) {
+    this.felt = ['up', 'down', 'left', 'right'].includes(action) ? 'uiMove' : null;
+    const handled = this._handle(action, device), wall = this.wall, now = performance.now();
+    this.wall = this.felt === 'uiEdge' ? { action, at: now } : null;
+    if (this.wall && wall?.action === action && now - wall.at < WALL_MS) this.felt = null;   // a long swipe hits the end of a list once
+    return handled;
+  }
+  _handle(action, device) {
     const s = this.screen; if (!s) return false;
     this.layer.classList.remove('tapping');
     if (this.cover) { if (['confirm', 'back', 'pause'].includes(action)) this.cover.close(); return true; }
@@ -379,8 +390,8 @@ export class Menus {
       this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack');   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
       return true;
     }
-    if (action === 'confirm') { if (this.focusEl) { this.app.audio?.ui('select'); this.keyClick = true; try { this.focusEl.click(); } finally { this.keyClick = false; } } return true; }
-    if (['up', 'down', 'left', 'right'].includes(action)) { this._move(action); return true; }
+    if (action === 'confirm') { if (!this.focusEl) this.felt = 'uiEdge'; else { this.app.audio?.ui('select'); this.keyClick = true; try { this.focusEl.click(); } finally { this.keyClick = false; } } return true; }
+    if (['up', 'down', 'left', 'right'].includes(action)) { this._move(action, device); return true; }
     return false;
   }
   /** Back on a screen of results, which nothing lies behind (def.leaveBy: { button, ask }). It is answered only in the
@@ -392,18 +403,24 @@ export class Menus {
     if (ask) return this.focus(button);
     this.app.audio?.ui('back'); button.click();
   }
-  _move(dir) {
+  _move(dir, device = '') {
     const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled && !e.closest('[inert]'));
-    if (!all.length) return;
+    if (!all.length) { this.felt = 'uiEdge'; return; }
     if (!this.focusEl || !all.includes(this.focusEl)) return this.focus(all[0]);
     // value controls respond to left/right themselves
-    if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') { this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 })); return; }
+    if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') {
+      // one swipe over the phone changes a value once, however far it goes
+      const now = performance.now(), swiped = device === 'touch' || device.startsWith('phone'), again = swiped && this.adjusted?.dir === dir && now - this.adjusted.at < SWIPE_MS;
+      if (swiped) this.adjusted = { dir, at: now };
+      if (again) this.felt = null; else this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 }));
+      return;
+    }
     const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0, from = this.focusEl, r = from.getBoundingClientRect();
     // straight back the way the ring just came: to the button it came from
     const was = this.lastMove?.to === from && this.lastMove.dir === OPPOSITE[dir] && all.includes(this.lastMove.from) ? this.lastMove.from : null;
     const best = was || nextFocus(from, all, dir);
     if (dy && this._scrollFor(dy, r, best)) return;
-    if (best) { this.focus(best); this.lastMove = { from, to: best, dir }; }
+    if (!best) this.felt = 'uiEdge'; else { this.focus(best); this.lastMove = { from, to: best, dir }; }
   }
   /* Up and down read a list that has nothing to focus in it (Records, How to play, the results, the Rich List) with
      a controller, a D-pad, or the keys: a list with more rows that way scrolls before the focus moves past it, then the
@@ -1271,7 +1288,7 @@ export class Menus {
       const change = (d, symbol) => h('button', { 'data-f': true, 'aria-label': translate(d < 0 ? 'Decrease {setting}' : 'Increase {setting}', { setting: locale === 'en' ? label.toLowerCase() : translate(label) }), onclick: () => set(S[key] + d * step) }, symbol);
       return h('div', { class: 'opt volume' }, h('span', {}, label, meter), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
     };
-    const cycle = (label, key, options, values = S) => {
+    const cycle = (label, key, options, values = S, then = null) => {
       const val = h('b', {}, options.find(o => o[0] === values[key])?.[1] || '');
       const set = d => {
         const i = options.findIndex(o => o[0] === values[key]);
@@ -1279,7 +1296,7 @@ export class Menus {
         values[key] = value; val.textContent = name;
         if (options === onoff) row.setAttribute('aria-pressed', String(value));
         if (values === S) A.save.write();
-        A.applySettings(); A.audio?.ui('move');
+        A.applySettings(); A.audio?.ui('move'); then?.(value);
       };
       const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, val));
       if (options === onoff) row.setAttribute('aria-pressed', String(values[key]));
@@ -1306,10 +1323,8 @@ export class Menus {
       return row;
     };
     /* rows that come and go with what is connected while Options is open: Controller, Keyboard (a phone or a tablet has one
-       once a key is pressed), Vibration (6.1: only where it does something now; in a browser, only for a controller that can
-       rumble), and the current TV connection. */
-    const vibShown = () => P.native ? canVibrate(A.input) : padCanRumble();
-    const vibRow = cycle('Vibration', 'rumble', onoff);
+       once a key is pressed), Vibration (6.1: only where it does something now), and the current TV connection. */
+    const vibRow = cycle('Vibration', 'rumble', onoff, S, on => { if (on) A.haptics.sample(); else A.input.stopRumble(); });
     // the key and button mappings live on their own screens (below); these rows are the doors
     const door = (label, what, screen) => h('button', { class: screen === 'phoneOptions' ? 'opt pj-pair' : 'opt', 'data-f': true, onclick: () => {
       // Only ask which screen to use on a phone or tablet. Paired phones still need Disconnect.
@@ -1325,7 +1340,7 @@ export class Menus {
     const live = () => {
       keyRow.hidden = !hasKeyboard(); padRow.hidden = !A.input.hasPad();
       tricksRow.hidden = touch && !flicks && !A.input.hasPad();
-      vibRow.hidden = !vibShown();
+      vibRow.hidden = !canVibrate();
       if (tvRow) tvRow.querySelector('b').textContent = using === 'external' ? 'On' : P.display.external ? 'Ready' : 'Set up';
       if (this.screen?.spec.name === 'options' && this.focusEl?.hidden) this.focus(this.screen.el.querySelector('[data-f]:not(.back)'), false);
     };

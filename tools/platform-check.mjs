@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|motion|menubar|away|title|rooms|nearby|words|navigation|w4b|tv|remote|ghosts] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|motion|motors|menubar|away|title|rooms|nearby|words|navigation|w4b|tv|remote|ghosts] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -1744,9 +1744,38 @@ const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCase
 const cloud = async () => (await import('./platform-cases/apple-system.mjs')).appleSystemCases(TOOLS);
 const couch = async () => (await import('./platform-cases/couch.mjs')).couchCases(TOOLS);
 const android = async () => (await import('./platform-cases/android.mjs')).androidCases(TOOLS);
+/* no app: the motors of the browser's controllers, one player's at a time, and the end of each */
+const motorCases = async () => {
+  const WANT = [["play",1,"dual-rumble",380,1,0.8],["|"],["|"],["reset",1],["|"],["play",1,"dual-rumble",110,0.65,0.3],["|"],["play",0,"dual-rumble",210,0.65,0.5],["|"],["reset",1],["reset",0],["|"],["vibrate","320"],["|"],["|"],["vibrate","0"],["|"],["|"]];
+  const pads = () => {
+    const log = window.__rumbleLog = [];
+    const act = i => ({ playEffect: (t, fx) => { log.push(['play', i, t, fx.duration, +fx.strongMagnitude.toFixed(4), +fx.weakMagnitude.toFixed(4)]); return Promise.resolve(); }, reset: () => { log.push(['reset', i]); return Promise.resolve(); } });
+    const list = [0, 1].map(i => ({ index: i, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), vibrationActuator: act(i) }));
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: ms => { log.push(['vibrate', String(ms)]); return true; } });
+  };
+  const c = await open({ phone: true, init: pads });
+  const log = await c.page.evaluate(async () => {
+    const { Input } = await import('/src/core/input.js'), { Haptics } = await import('/src/platform/haptics.js'), input = new Input(), log = window.__rumbleLog;
+    const haptics = new Haptics({ input, session: { config: {} }, save: { settings: {} } });
+    log.length = 0;
+    const seq = [
+      () => { input.assign = ['any']; input.lastDevice = 'pad1'; haptics.feel(0, ['hit', 0.7]); }, () => haptics.feel(0, ['boost', 0.6]), () => input.stopRumble(0),   // a boost does not end the hit
+      () => { input.assign = ['pad0', 'pad1']; haptics.feel(1, ['bump', 1]); }, () => haptics.feel(0, ['turbo', 1]), () => input.stopRumble(),
+      () => { input.assign = ['any']; input.lastDevice = 'touch'; input.touch.active = true; haptics.feel(0, ['hit', 1]); }, () => haptics.feel(0, ['bump', 0.5]),
+      () => dispatchEvent(new Event('blur')), () => { input.lastDevice = 'kb'; input.touch.active = false; haptics.feel(0, ['hit', 1]); },   // a keyboard: neither controller
+    ];
+    // only this Input's calls: the game's own Input rumbles nothing on the title, but stops on blur/pagehide only what it started (nothing)
+    for (const s of seq) { s(); log.push(['|']); }
+    return log;
+  });
+  ok(JSON.stringify(log) === JSON.stringify(WANT), 'no app: only the controller or the phone in use is felt, and a boost does not cut a hit short' + (JSON.stringify(log) === JSON.stringify(WANT) ? '' : ': ' + JSON.stringify(log)));
+  await clean(c, 'no app, actuator');
+};
 try {
   if (ONLY === 'remote') { await remoteCases(); throw SKIP; }
   if (ONLY === 'motion') { await motionCases(); throw SKIP; }
+  if (ONLY === 'motors') { await motorCases(); throw SKIP; }
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (!ONLY || ONLY === 'ghosts') { await ghostCases(); if (ONLY) throw SKIP; }
@@ -2069,34 +2098,7 @@ try {
     await clean(c, 'pads');
   }
 
-  // 12. no app: the motors of the browser's controllers, one player's at a time, and the end of each
-  {
-    const WANT = [["play",1,"dual-rumble",380,1,0.8],["|"],["|"],["reset",1],["|"],["play",1,"dual-rumble",110,0.65,0.3],["|"],["play",0,"dual-rumble",210,0.65,0.5],["|"],["reset",1],["reset",0],["|"],["vibrate","320"],["|"],["|"],["vibrate","0"],["|"],["|"]];
-    const pads = () => {
-      const log = window.__rumbleLog = [];
-      const act = i => ({ playEffect: (t, fx) => { log.push(['play', i, t, fx.duration, fx.strongMagnitude, fx.weakMagnitude]); return Promise.resolve(); }, reset: () => { log.push(['reset', i]); return Promise.resolve(); } });
-      const list = [0, 1].map(i => ({ index: i, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), vibrationActuator: act(i) }));
-      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
-      Object.defineProperty(navigator, 'vibrate', { configurable: true, value: ms => { log.push(['vibrate', String(ms)]); return true; } });
-    };
-    const c = await open({ phone: true, init: pads });
-    const log = await c.page.evaluate(async () => {
-      const { Input } = await import('/src/core/input.js'), { Haptics } = await import('/src/platform/haptics.js'), input = new Input(), log = window.__rumbleLog;
-      const haptics = new Haptics({ input, session: { config: {} }, save: { settings: {} } });
-      log.length = 0;
-      const seq = [
-        () => { input.assign = ['any']; input.lastDevice = 'pad1'; haptics.feel(0, ['hit', 0.7]); }, () => haptics.feel(0, ['boost', 0.6]), () => input.stopRumble(0),   // a boost does not end the hit
-        () => { input.assign = ['pad0', 'pad1']; haptics.feel(1, ['bump', 1]); }, () => haptics.feel(0, ['turbo', 1]), () => input.stopRumble(),
-        () => { input.assign = ['any']; input.lastDevice = 'touch'; input.touch.active = true; haptics.feel(0, ['hit', 1]); }, () => haptics.feel(0, ['bump', 0.5]),
-        () => dispatchEvent(new Event('blur')), () => { input.lastDevice = 'kb'; input.touch.active = false; haptics.feel(0, ['hit', 1]); },   // a keyboard: neither controller
-      ];
-      // only this Input's calls: the game's own Input rumbles nothing on the title, but stops on blur/pagehide only what it started (nothing)
-      for (const s of seq) { s(); log.push(['|']); }
-      return log;
-    });
-    ok(JSON.stringify(log) === JSON.stringify(WANT), 'no app: only the controller or the phone in use is felt, and a boost does not cut a hit short' + (JSON.stringify(log) === JSON.stringify(WANT) ? '' : ': ' + JSON.stringify(log)));
-    await clean(c, 'no app, actuator');
-  }
+  await motorCases();
 
   // 13. a TV remote (Android TV WebView: D-pad and Center arrive with key set and code empty)
   await remoteCases();

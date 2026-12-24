@@ -36,7 +36,7 @@ public sealed class Twins(IServiceScopeFactory scopes, DeskBooks books, ILogger<
     /// <summary>So few that it never becomes a chore: with some answered, the next ones follow. A mere "Possibly" is only said on the person's own page.</summary>
     const int Most = 20, Likely = 6;
     /// <summary>What To do asks: only what is likely, and one question about somebody at a time, as its answer can settle the others.</summary>
-    public static IReadOnlyList<Twin> ToAsk(IReadOnlyList<Twin> all) { var asked = new HashSet<Person>(); return [.. all.Where(t => t.Like.Score >= Likely && !asked.Contains(t.A) && !asked.Contains(t.B) && asked.Add(t.A) && asked.Add(t.B)).Take(Most)]; }
+    public static (IReadOnlyList<Twin> Now, int Later) ToAsk(IReadOnlyList<Twin> all) { var asked = new HashSet<Person>(); List<Twin> one = [.. all.Where(t => t.Like.Score >= Likely && !asked.Contains(t.A) && !asked.Contains(t.B) && asked.Add(t.A) && asked.Add(t.B))]; return ([.. one.Take(Most)], Math.Max(0, one.Count - Most)); }
 
     /// <summary>The owner said who is whom.</summary>
     public void Forget() { _old = true; lock (_gate) _next = default; }

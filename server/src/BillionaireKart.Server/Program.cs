@@ -190,7 +190,8 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     // always asked for again, as nginx has it for code: a browser's own guess would mix files from before and after an edit
     app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types, OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
 }
-app.UseStaticFiles();
+// the admin's scripts and styles: always asked for again, so that a page never runs with some from before a deploy
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
 
 // A page of the admin that fails says so in the admin's own look (Pages/Admin/Lost.cshtml), and not as an empty one.
 app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/admin"), admin => admin.UseExceptionHandler("/admin/failed"));

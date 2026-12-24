@@ -137,7 +137,7 @@ public sealed class DeskTests(TestApp app)
     }
 
     /// <summary>One visit with one race, by whatever this browser is. Its second report brings the cookie that the first one was given.</summary>
-    static async Task<Guid> Visit(HttpClient http, Guid visitor, string? cookie = null, object? more = null, string agent = Chrome, params (string Name, object Props)[] events)
+    internal static async Task<Guid> Visit(HttpClient http, Guid visitor, string? cookie = null, object? more = null, string agent = Chrome, params (string Name, object Props)[] events)
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); var visit = Guid.NewGuid(); var v = JsonSerializer.SerializeToNode(more ?? new { landing = "home", device = "desktop", platform = "desktop" })!.AsObject(); v["visitor"] = visitor.ToString(); v["visit"] = visit.ToString(); v["started"] = now - 60_000;
         if (events.Length == 0) events = [("boot", new { ms = 900 }), ("race_start", new { race = 1, track = "davos", mode = "race" }), ("race_end", new { race = 1, outcome = "finished", rank = 2, time = 90 }), ("error", new { message = "TypeError: x", where = "src/you.js:1:1" })];

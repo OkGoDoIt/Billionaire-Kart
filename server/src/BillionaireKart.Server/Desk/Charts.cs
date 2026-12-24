@@ -88,7 +88,7 @@ public static class Charts
         return Markup.Of($"<div class=\"gr-w\"><table class=\"gr {(brief ? "brief" : tight ? "tight" : "")}\"><thead><tr><th></th>{cols.Select(p => Markup.Of($"<th scope=\"col\"{(brief ? Markup.Of($" aria-label=\"{p.Label}\"") : null)}>{Head(p)}</th>"))}<th scope=\"col\" class=\"all\">All</th></tr></thead><tbody>{c.Items.Take(most).Select(it => Markup.Of($"<tr><th scope=\"row\"><span class=\"gn\">{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span>{it.Label}</span></span></th>{cols.Select(col =>
         {
             var p = it.Part(col.Key); if (p.F.N == 0) return Markup.Raw("<td><span></span></td>"); double a = Weight(p) / top; var said = Measures.Write(m, p.F);
-            return Markup.Of($"<td><a href=\"{to(it.Key, col.Key)}\" style=\"--a:{N(.1 + a * .9)}\" data-deep=\"{(a > .55 ? "true" : "false")}\"{(a > .66 ? Markup.Raw(" data-strong") : null)}{(chosen == $"{it.Key}~{col.Key}" ? Markup.Raw(" data-on=\"true\"") : null)} class=\"{(m.Bad ? "badly" : "")}\" {Draw.Tip($"{it.Label}, {col.Label}", $"{m.Name}: {said}")} aria-label=\"{it.Label}, {col.Label}: {said}\">{(tight || bare ? "" : said)}</a></td>");
+            return Markup.Of($"<td><a href=\"{to(it.Key, col.Key)}\" data-k=\"gr-{it.Key}~{col.Key}\" style=\"--a:{N(.1 + a * .9)}\" data-deep=\"{(a > .55 ? "true" : "false")}\"{(a > .66 ? Markup.Raw(" data-strong") : null)}{(chosen == $"{it.Key}~{col.Key}" ? Markup.Raw(" data-on=\"true\"") : null)} class=\"{(m.Bad ? "badly" : "")}\" {Draw.Tip($"{it.Label}, {col.Label}", $"{m.Name}: {said}")} aria-label=\"{it.Label}, {col.Label}: {said}\">{(tight || bare ? "" : said)}</a></td>");
         })}<td class=\"all n\">{Measures.Write(m, it.F)}</td></tr>"))}</tbody></table></div>");
     }
 

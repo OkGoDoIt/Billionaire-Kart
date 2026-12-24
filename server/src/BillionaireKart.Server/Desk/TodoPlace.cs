@@ -56,7 +56,7 @@ public static class TodoPlace
     static Gathered Gather(View v)
     {
         var d = v.Screen; var all = All(d); int n = all.Count;
-        return new(n == 0 ? Markup.Empty : Markup.Of($"<b>{Say.Cap(Say.Word(n))} {(n == 1 ? "thing" : "things")} for when you have time.</b>"), [.. all.Select(x => new Item(x.Id, null, () => Row(d, x)) { Own = true })], n);
+        return new(n == 0 ? Markup.Empty : Markup.Of($"<b>{Say.Cap(Say.Word(n))} {(n == 1 ? "thing" : "things")} for when you have time.</b>{(d.Book.AlikeLater is > 0 and var later ? $" {Say.Many(later, "more pair")} after them." : "")}"), [.. all.Select(x => new Item(x.Id, null, () => Row(d, x)) { Own = true })], n);
     }
     static Markup Row(Screen d, Need n)
     {

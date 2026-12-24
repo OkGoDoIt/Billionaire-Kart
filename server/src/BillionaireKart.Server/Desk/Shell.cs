@@ -1,7 +1,7 @@
 namespace BillionaireKart.Server.Desk;
 
 /// <summary>The three parts of the admin: the places on the left, the list in the middle, and on the right the one thing that is picked, or the figures of the whole list.
-/// All of it is drawn here from the address; desk.js only swaps the parts that changed.</summary>
+/// All of it is drawn here from the address; page.js only swaps the parts that changed.</summary>
 public static class Shell
 {
     public static readonly Place[] Main = [Place.Today, Place.Explore, Place.People, Place.Racing, Place.Growth, Place.Problems];
@@ -26,7 +26,7 @@ public static class Shell
         Markup Item(Place p, string cls = "") => Markup.Of($"<a class=\"place {cls}\" href=\"{Along(d, p)}\" data-k=\"pl-{p}\"{(ask.Place == p ? Markup.Raw(" aria-current=\"page\"") : null)}>{Draw.Icon(Draw.IconOf(p))}<span>{NameOf(p)}</span>{(p == Place.Todo && todo > 0 ? Markup.Of($"<span class=\"soft n\">{Say.Num(todo)}</span>") : null)}</a>");
         Markup Ready(Place p) => ask.Place != p || Lists.In(p).Count < 2 || Lists.In(p).All(l => l.Middle != null) ? Markup.Empty : Markup.Of($"<div class=\"readies\">{Lists.In(p).Where(l => l.Middle == null).Select(l => Markup.Of($"<a class=\"ready\" href=\"{Along(d, p, l.Key)}\" data-k=\"li-{l.Key}\"{(d.List == l && ask.Beside == null ? Markup.Raw(" aria-current=\"true\"") : null)}>{TitleOf(l, d)}<span class=\"n\">{Say.Num(d.CountOf(Along(d, p, l.Key)))}</span></a>"))}</div>");
         return Markup.Of($"""
-            <button type="button" class="find-btn" data-find data-k="find">{Draw.Icon("search")}<span>Search</span><kbd></kbd></button>
+            <button type="button" class="find-btn" data-find data-k="find" aria-label="Search everything" title="Search everything">{Draw.Icon("search")}<span>Search</span><kbd></kbd></button>
             <div class="places">{Main.Select(p => Item(p) + Ready(p))}</div>
             <div class="side-foot"><div class="now-box">{(here.Count == 0 ? Markup.Raw("<p class=\"now-head\">Nobody is here now</p>") : Markup.Of($"<p class=\"now-head\">Here now</p>{here.Take(6).Select(p => Markup.Of($"<a class=\"now-row\" href=\"{d.To(p)}\">{Draw.Face(p, 24, flag: false)}<span class=\"nm\">{Draw.Name(p)}</span></a>"))}{(here.Count > 6 ? Markup.Of($"<a class=\"now-row m\" href=\"{ask.Go(Place.People, "here")}\">{Say.Num(here.Count - 6)} more</a>") : null)}"))}</div>
             {Item(Place.Todo, "low")}<div class="side-end">{YouSwitch(d)}{Gear(d)}</div></div>
@@ -139,7 +139,7 @@ public static class Shell
         if (d.Ask.Beside != null) return ("Side by side", Markup.Empty);
         var id = Picked(d); var home = d.Ask with { Id = null }; var back = home with { ListKey = d.Ask.Place is Place.Today or Place.Explore ? null : home.ListKey };
         // where the middle is no list, what is picked stands inside the board
-        if (id == null || l is { Middle: not null, Board: not null })
+        if (id == null || l is { Middle: not null, Board: not null, Sheet: null })
         {
             var board = l.Board != null ? l.Board(v) : l.Figures is { } kind ? Board.Of(v, kind) : Markup.Empty;
             return (here, board.IsEmpty ? board : Markup.Of($"<div class=\"sheet-top\"><a class=\"bk\" href=\"{back}\" data-back>{Draw.Icon("back")}Back</a></div>{board}"));

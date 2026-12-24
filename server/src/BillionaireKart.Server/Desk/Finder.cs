@@ -18,7 +18,7 @@ public static class Finder
     public static Markup Of(Screen d, string q, string? dim)
     {
         var words = Plain.Words(q.Length > 200 ? q[..200] : q);
-        if (dim?.StartsWith("same:", StringComparison.Ordinal) == true) return d.Book.Find(dim[5..].Split('@')[0]) is { } a ? Same(d, a, words) : Nothing("This person is not here any more.");
+        if (dim?.StartsWith("same:", StringComparison.Ordinal) == true) return d.Book.Find(dim[5..].Split('@')[0]) is { } a ? Markup.Of($"<h2 id=\"find-q\">{(a.You ? "Which one is you, too?" : $"Who is the same person as {Draw.Name(a)}?")}</h2>") + Same(d, a, words) : Nothing("This person is not here any more.");
         if (words.Length == 0) return Recent(d, dim?.StartsWith("recent:", StringComparison.Ordinal) == true ? dim[7..] : "") + Ready(d);
         var (folk, all) = Folk(d, words, People);
         var groups = new List<(string Name, IReadOnlyList<Found> Hits)>

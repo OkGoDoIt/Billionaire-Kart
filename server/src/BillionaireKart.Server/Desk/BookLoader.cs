@@ -386,7 +386,7 @@ public sealed class BookLoader(KartDb db, Networks networks, ReleaseWatch watch,
 
     async Task Ties(DeskBook book)
     {
-        var net = book.Network = await networks.GetAsync(); book.Alike = Twins.ToAsk(await twins.AllAsync(book, db));
+        var net = book.Network = await networks.GetAsync(); (book.Alike, book.AlikeLater) = Twins.ToAsk(await twins.AllAsync(book, db));
         foreach (var n in net.People)
         {
             if (!book.ById.TryGetValue(n.Id, out var p)) continue;
@@ -448,7 +448,8 @@ public sealed class DeskBooks(IServiceScopeFactory scopes, ILogger<DeskBooks> lo
 {
     static readonly TimeSpan Fresh = TimeSpan.FromSeconds(8), Stale = TimeSpan.FromSeconds(60);
     readonly SemaphoreSlim _gate = new(1, 1);
-    DeskBook? _book; long _revision; DateTimeOffset _at; volatile bool _changed; string _seen = "";
+    DeskBook? _book; long _revision = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();   // never the same as one from before a restart, which an open page may still have
+    DateTimeOffset _at; volatile bool _changed; string _seen = "";
 
     public async Task<DeskBook> GetAsync(CancellationToken ct = default)
     {

@@ -110,7 +110,7 @@ public static class Dims
         new("app", "App or browser", Knows.Visit, f => (f as Visit)?.App) { Group = "Device", Label = (_, v) => v == "our app" ? "Our app" : v, Phrase = (_, v) => v switch { "our app" => "in our app", "Home Screen" => "from the Home Screen", "Another browser" => "in another browser", "Inside another app" => "inside another app", _ => "in " + v } },
         new("version", "App version", Knows.Visit, f => f switch { Visit v => v.Version, Report { V: null } x => x.Version, _ => null }) { Short = "Version", Group = "Device", Phrase = (_, v) => "on " + v },
         new("ours", "Which of our apps", Knows.Visit, f => f is Visit { App: "our app" } v ? v.Edition ?? "other" : null) { Short = "Our app", Group = "Device", Label = (_, v) => OurApp(v), Phrase = (_, v) => $"in {(v == "other" ? "an" : "the")} {(v == "other" ? "unknown app" : OurApp(v))}" },
-        new("got", "Where the app is from", Knows.Visit, f => (f as Visit)?.Got) { Short = "App from", Group = "Device", Label = (_, v) => GotWord(v), Phrase = (_, v) => "with the app from " + Desk.Say.Low(GotWord(v)) },
+        new("got", "Where the app is from", Knows.Visit, f => (f as Visit)?.Got) { Short = "App from", Group = "Device", Label = (_, v) => GotWord(v), Phrase = (_, v) => "with the app from " + (v is "play" or "steam" ? GotWord(v) : Desk.Say.Low(GotWord(v))) },
         new("beta", "TestFlight", Knows.Visit, f => f is Visit v ? v.Beta ? "yes" : "no" : null) { Group = "Device", Order = Fixed("yes", "no"), Label = (_, v) => v == "yes" ? "TestFlight" : "Not TestFlight", Phrase = (_, v) => v == "yes" ? "in TestFlight" : "not in TestFlight" },
         new("quality", "Picture quality", Knows.Visit, f => (f as Visit)?.Quality) { Short = "Quality", Group = "Device", Order = Fixed("ultra", "high", "medium", "low"), Label = (_, v) => Desk.Say.Cap(v), Phrase = (_, v) => $"at {v} picture quality" },
         new("release", "Release", Knows.Visit, f => f switch { Visit v => v.Release?.Key, Report x => x.Release?.Key, _ => null }) { Group = "Device", Order = b => [.. b.Releases.Select(r => r.Key)], Label = Release, Phrase = (b, v) => "on the release of " + Release(b, v) },
@@ -129,7 +129,7 @@ public static class Dims
         new("online", "Online or not", Knows.Race, f => f is RaceRun r ? r.Online ? "online" : "alone" : null) { Short = "Online", Group = "Race", Order = Fixed("online", "alone"), Label = (_, v) => v == "online" ? "Online" : "Not online", Phrase = (_, v) => v == "online" ? "online" : "not online" },
         new("mode", "Mode", Knows.Race, f => (f as RaceRun)?.Mode) { Group = "Race", Label = (_, v) => Word(v, ("race", "Single race"), ("cup", "Cup"), ("timetrial", "Time trial")), Phrase = (_, v) => "in " + Word(v, ("race", "single races"), ("cup", "cups"), ("timetrial", "time trials")) },
         new("controls", "Controls", Knows.Race, f => (f as RaceRun)?.Controls) { Group = "Race", Label = (_, v) => ControlWord(v), Phrase = (_, v) => "with " + (v is "pad" or "phone" or "keyboard" ? "a " : "") + ControlWord(v).ToLowerInvariant() },
-        new("steering", "Touch steering", Knows.Race, f => (f as RaceRun)?.Steering) { Short = "Steering", Group = "Race", Label = (_, v) => SteeringWord(v), Phrase = (_, v) => $"with {(v == "mixed" ? v : SteeringWord(v))} steering" },
+        new("steering", "Touch steering", Knows.Race, f => (f as RaceRun)?.Steering) { Short = "Steering", Group = "Race", Label = (_, v) => SteeringWord(v), Phrase = (_, v) => $"with {(v == "grip" ? "no-drift" : v)} steering" },
         new("tv", "On a TV", Knows.Race, f => f switch { RaceRun r => r.OnTv ? "yes" : "no", Report x => x.OnTv ? "yes" : "no", _ => null }) { Group = "Race", Order = Fixed("yes", "no"), Label = (_, v) => v == "yes" ? "On a TV" : "Not on a TV", Phrase = (_, v) => v == "yes" ? "on a TV" : "not on a TV" },
         new("humans", "People in the race", Knows.Race, f => f is RaceRun r ? (r.Meet?.Runs.Count ?? Math.Max(1, r.Humans)).ToString(CultureInfo.InvariantCulture) : null) { Short = "People", Group = "Race", Order = Fixed("1", "2", "3", "4", "5", "6", "7", "8"), Label = (_, v) => v == "1" ? "Alone" : $"{v} people", Phrase = (_, v) => v == "1" ? "alone" : $"with {v} people" },
 
@@ -183,9 +183,10 @@ public static class Dims
     /// <summary>A filter reads "phone", "phone|tablet" for either, and "!phone" for all others. A city's own key has bars in it, so its values are parted by "||".</summary>
     public static (bool Not, string[] Any) Want(Dim d, string value)
     {
-        var (not, any) = d.Key is not ("city" or "region") ? Want(value) : (value.StartsWith('!'), value.TrimStart('!').Split("||", StringSplitOptions.RemoveEmptyEntries)); if (!not || d.Key is not ("far" or "ever")) return (not, any);
-        // The others by how far they got are others who played: whoever only saw the website is asked for by name, or is all that is left.
-        string[] rest = [.. (d.Key == "far" ? Steps[1..] : Sides).Except(any)]; return (false, rest.Length > 0 || d.Key != "far" || any.Contains(FoundIt) ? rest : [FoundIt]);
+        var (not, any) = d.Key is not ("city" or "region") ? Want(value) : (value.StartsWith('!'), value.TrimStart('!').Split("||", StringSplitOptions.RemoveEmptyEntries)); if (!not) return (not, any);
+        // The others by how far they got are others who played: whoever only saw the website is asked for by name, or is all that is left. Of two values, all but one is the other one.
+        string[]? all = d.Key switch { "far" => Steps[1..], "ever" => Sides, "back" => ["back", "new"], "online" => ["online", "alone"], "beta" or "tv" => ["yes", "no"], _ => null }; if (all == null) return (not, any);
+        string[] rest = [.. all.Except(any)]; return rest.Length > 0 ? (false, rest) : d.Key == "far" && !any.Contains(FoundIt) ? (false, [FoundIt]) : (not, any);
     }
     public static string Join(Dim d, IEnumerable<string> any, bool not) => (not ? "!" : "") + string.Join(d.Key is "city" or "region" ? "||" : "|", any);
 
@@ -195,20 +196,34 @@ public static class Dims
     static readonly Dictionary<string, (string Word, string Phrase)> Together = new()
     {
         ["far:" + Least(FoundIt)] = ("Found the game", "who found the game"), ["far:" + Least(Opened)] = ("Opened the game", "who opened the game"), ["far:" + Least(Started)] = ("Raced", "who raced"), ["far:" + Least(FinishedOne)] = ("Finished a race", "who finished a race"),
-        ["days:2|3|4-7|8-"] = ("More than one day", "who played on more than one day"), ["many:2|3-5|6-10|11-"] = ("More than one race", "with more than one race"), ["end:" + EndedEarly] = ("Ended early", "that ended early"), ["load:" + LoadKnown] = ("Loading time known", "with a known loading time"), ["state:" + DealtWith] = ("Dealt with", "with a problem that is dealt with"),
+        ["days:2|3|4-7|8-"] = ("More than one day", "who played on more than one day"), ["many:2|3-5|6-10|11-"] = ("More than one race", "with more than one race"), ["many:!0"] = ("At least one race", "with at least one race"), ["end:" + EndedEarly] = ("Ended early", "that ended early"), ["load:" + LoadKnown] = ("Loading time known", "with a known loading time"), ["state:" + DealtWith] = ("Dealt with", "with a problem that is dealt with"),
     };
     /// <summary>A value of "First day" can be a period, by its key: everybody who was new in it.</summary>
     static bool IsSpan(string v) => Span.IsOne(v) || Span.Days(v) != null;
     /// <summary>What a filter says on its button: "Phones or Tablets", "Not Phones", and "Raced" for everybody who got at least so far.</summary>
     public static string WantWord(DeskBook b, Dim d, string value)
     {
-        var (not, any) = Want(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Word;
-        return (not ? "Not " : "") + Or(any.Select(v => d.Label(b, v))) + (d.Key == "steering" ? " steering" : "");   // "Classic" alone could be anything
+        var (not, any) = Named(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Word;
+        var words = Or(any.Select(v => d.Label(b, v)).Select((l, i) => i > 0 && (l.StartsWith("A ", StringComparison.Ordinal) || l.StartsWith("The ", StringComparison.Ordinal)) ? Desk.Say.Low(l) : l)) + (d.Key == "steering" ? " steering" : ""); if (!not) return words;   // "Classic" alone could be anything
+        // "Not Phones" is short and clear, and where it is not, the words of the sentence are
+        return WantPhrase(b, d, value).Split(' ', 2) switch { ["who" or "that", var did] => Desk.Say.Cap(did), var said when words.StartsWith("Not ", StringComparison.Ordinal) => Desk.Say.Cap(string.Join(' ', said)), _ => "Not " + words };
     }
     public static string WantPhrase(DeskBook b, Dim d, string value)
     {
-        var (not, any) = Want(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Phrase;
-        var said = Or(any.Select(v => d.Say(b, v))); return !not ? said : said.StartsWith("who ", StringComparison.Ordinal) ? "other than those " + said : "not " + said;
+        var (not, any) = Named(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Phrase; if (!not) return Either(b, d, any);
+        var said = Together.TryGetValue(d.Key + ":" + Join(d, any, false), out all) ? all.Phrase : Either(b, d, any);
+        return said.Split(' ', 3) switch { ["who", "began", var rest] => "who did not begin " + rest, ["who", "played", var rest] => "who did not play " + rest, ["that", "ended", var rest] => "that did not end " + rest, ["who", ..] => "other than those " + said, ["with", ['“', ..], ..] => "without" + said[4..], _ => "not " + said };
+    }
+    /// <summary>What a filter asks for, as it is said. An app from the App Store or TestFlight, nobody knows which, says TestFlight already.</summary>
+    static (bool Not, string[] Any) Named(Dim d, string value) => Want(d, value) is var (not, any) && d.Key == "got" && any.Contains("apple") ? (not, [.. any.Where(v => v != "testflight")]) : (not, any);
+    /// <summary>Several values in a sentence, with the words before them once: "in Canada or Poland". Names and articles stay whole.</summary>
+    static string Either(DeskBook b, Dim d, string[] any)
+    {
+        var said = any.Select(v => (Text: d.Say(b, v), Label: d.Label(b, v))).ToList(); if (said.Count < 2) return Or(said.Select(s => s.Text));
+        var words = said.Select(s => s.Text.Split(' ')).ToList();
+        int n = said.Select((s, i) => s.Text.EndsWith(s.Label, StringComparison.OrdinalIgnoreCase) ? words[i].Length - s.Label.Split(' ').Length : Math.Min(words[i].Length - 1, words[i].TakeWhile(w => w.Length > 0 && char.IsLower(w[0])).Count())).Min();
+        n = words[0].Take(n).TakeWhile((w, k) => words.All(o => o[k] == w)).Count(); while (n > 0 && words[0][n - 1] is "a" or "an" or "the") n--;
+        return Or(said.Select((s, i) => i == 0 ? s.Text : string.Join(' ', words[i][n..])));
     }
     /// <summary>Those of some values that a filter leaves: of everybody who raced, the ones who also raced again. Null when it leaves none.</summary>
     public static string? Both(Dim d, string? had, string value)

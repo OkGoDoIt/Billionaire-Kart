@@ -25,7 +25,7 @@ public static class Say
     public static string Word(int n) => n is >= 0 and < 10 ? Small[n] : Num(n);
     public static string Cap(string s) => s.Length == 0 || s.StartsWith("iP", StringComparison.Ordinal) || s.StartsWith("iOS", StringComparison.Ordinal) || s.StartsWith("iC", StringComparison.Ordinal) ? s : char.ToUpperInvariant(s[0]) + s[1..];
     /// <summary>The first letter small, for the middle of a sentence. A name or an abbreviation stays as it is.</summary>
-    public static string Low(string s) => s.Length < 2 || char.IsUpper(s[1]) ? s : char.ToLowerInvariant(s[0]) + s[1..];
+    public static string Low(string s) => s.Length < 2 || s.TakeWhile(c => c != ' ').Skip(1).Any(char.IsUpper) ? s : char.ToLowerInvariant(s[0]) + s[1..];
     public static string Many(int n, string one, string? more = null) => $"{Num(n)} {(n == 1 ? one : more ?? one + "s")}";
     public static string People(int n) => Many(n, "person", "people");
     public static string Races(int n) => Many(n, "race");

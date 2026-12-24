@@ -123,6 +123,23 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
     }
 
     [Fact]
+    public void What_a_list_is_narrowed_to_is_said_in_a_sentence_and_the_others_of_two_are_the_other_one()
+    {
+        var b = Hold(At(22, 19)).Many(); var settings = app.Factory.Services.GetRequiredService<SettingsService>().Current;
+        foreach (var (place, f, says, button) in new[]
+        {
+            (Place.Racing, F("steering:grip", "landed:!front", "back:!back"), "of people who are new and did not begin on the front page with no-drift steering", "Did not begin on the front page"), (Place.Racing, F("online:!alone"), "online", "Online"), (Place.People, F("came:!Not known"), "not from an unknown place", "Not from an unknown place"), (Place.Racing, F("end:!" + Dims.EndedEarly), "that did not end early", "Did not end early"),
+            (Place.Racing, F("came:!Reddit", "on:!phone", "track:davos"), "on Davos Circuit of people not from Reddit and not on phones", "Not Phones"), (Place.People, F("where:US|NL"), "in the United States or the Netherlands", "United States or Netherlands"), (Place.People, F("days:!1", "landed:front|play"), "who began on the front page or the game page and did not play on one day", "Did not play on one day"),
+            // an app from the App Store or TestFlight is one of both, and nobody knows which
+            (Place.People, F("got:testflight"), "with the app from TestFlight", "TestFlight"), (Place.People, F("got:apple|testflight"), "with the app from the App Store or TestFlight", "The App Store or TestFlight"), (Place.People, F("got:steam|direct"), "with the app from Steam or a download", "Steam or a download"), (Place.People, F("many:!0"), "with at least one race", "At least one race"),
+        })
+        {
+            Assert.Equal(" " + says, WebUtility.HtmlDecode(new Screen(b, new Ask { Place = place, ListKey = "all", F = f }, Room.Usual, settings, app.Factory.Services).View.Phrase().ToString())); Assert.Contains(button, f.Select(x => Dims.WantWord(b, Dims.All[x.Key], x.Value)));
+        }
+        foreach (var (one, other) in new[] { ("back:!back", "back:new"), ("online:!alone", "online:online"), ("tv:!yes", "tv:no"), ("beta:!yes", "beta:no") }) foreach (var m in new[] { "people", "races" }) Same(one, Of(b, null, one).Total(m), Of(b, null, other).Total(m));
+    }
+
+    [Fact]
     public void How_far_somebody_got_is_of_the_visits_that_are_counted()
     {
         Hold(At(22, 19)); var p = Somebody(); var first = Visit(p, At(15, 10), 30); Race(first, At(15, 10.1)); Race(first, At(15, 10.2)); Visit(p, At(22, 9), 5); var only = Somebody(); Race(Visit(only, At(20, 9), 9), At(20, 9.05), "quit"); var last = Visit(only, At(21, 9), 9); Race(last, At(21, 9.05)); Visit(Somebody(), At(22, 8), 1, opened: false);

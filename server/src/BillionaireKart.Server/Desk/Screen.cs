@@ -172,8 +172,13 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     public Markup Phrase(params string[] except)
     {
         // a race is of people who came back, and does not come back itself. How a TV was tried is said of people as well
-        bool folk = list.Kind is Kind.People or Kind.Days || list.Key == "tv";
-        var s = string.Join(' ', f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key)).OrderBy(x => Dims.At(x.Key)).Select(x => { var d = Dims.All[x.Key]; var said = Dims.WantPhrase(Book, d, x.Value); if (folk || x.Key is "who" or "kind" or "problem" or "state" || d.At != Knows.Person && x.Key != "back") return said; folk = true; return "of people " + said; }));
+        bool folk = list.Kind is Kind.People or Kind.Days || list.Key == "tv"; string OfThem(string t) { if (folk) return t; folk = true; return "of people " + t; }
+        var all = f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key)).OrderBy(x => Dims.At(x.Key)).Select(x => (x.Key, Dim: Dims.All[x.Key], Said: Dims.WantPhrase(Book, Dims.All[x.Key], x.Value))).ToLookup(x => x.Said.StartsWith("who ", StringComparison.Ordinal));
+        // all that is said with "who" is one phrase: "who are new and did not begin on the front page"
+        string[] who = [.. all[true].Select(x => x.Said[4..])]; var said = new List<string>(); if (who.Length > 0) said.Add(OfThem("who " + (who.Length == 2 && who[0].Contains(" and ", StringComparison.Ordinal) ? $"{who[0]}, and {who[1]}" : Say.List(who))));
+        // what is not so comes last, or it would be read as true of what follows
+        static bool No(string t) => t.StartsWith("not ", StringComparison.Ordinal); var not = new List<string>(); foreach (var x in all[false].OrderBy(x => No(x.Said))) (No(x.Said) ? not : said).Add(x.Dim.At == Knows.Person && x.Key != "who" ? OfThem(x.Said) : x.Said);
+        if (not.Count > 0) said.Add(Say.List(not)); var s = string.Join(' ', said);
         return Markup.Of($"{(s.Length > 0 ? " " + s : "")}{(q.Length > 0 && !list.Groups ? $" matching “{q}”" : "")}");
     }
     string[]? _words;

@@ -150,7 +150,7 @@ public static class Finder
         var m = Measures.List.Select(x => (M: x, N: Fits(x.Name, x.Key, ask))).Where(x => x.N > 0).OrderByDescending(x => x.N).Select(x => x.M).FirstOrDefault(); if (m == null) yield break;
         var rest = ask.Where(w => !In(w, m.Name, m.Key)).ToArray(); if (rest.Length == 0) yield break;   // what is left says by what
         int i = 0; foreach (var by in Dims.List.Where(x => x.Key is not ("who" or "by" or "problem")).Where(x => Fits(x.Name, x.Key, rest) == rest.Length).Take(3))
-            yield return new(50, -i++, () => Hit(Everywhere(d, Place.Explore, "own") with { M = m.Key, By = by.Key }, PlaceIcon(Place.Explore), Plain.Mark($"{m.Name} by {Say.Low(by.Name)}", words), null, "Explore"));
+            yield return new(50, -i++, () => Hit(Everywhere(d, Place.Explore, "own") with { M = m.Key, By = by.Key }, PlaceIcon(Place.Explore), Plain.Mark($"{m.Name} by {ExplorePlace.Low(by)}", words), null, "Explore"));
     }
 
     // ---- before anything is typed ----

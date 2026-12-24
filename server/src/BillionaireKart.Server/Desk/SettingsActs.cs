@@ -21,7 +21,7 @@ public static partial class SettingsActs
         var (raw, field, wrong) = a.Form.ContainsKey("raw") ? (a.Form["raw"].ToString(), "value", null) : Read(s, a, service.ValueOf(id));
         if (wrong != null) return No(field, wrong);
         var (value, error) = s.Normalize(raw); if (error != null) return No(field, Friendly(s, error));
-        if (value == was) return Done.No($"Nothing changed: {s.Label} was {Low(s, was)} already.");
+        if (value == was) return Done.No("Nothing changed.");
         if (Loses(a.Book, s, value!) is { } loss && a["agree"] != value) return No("value", loss, value);
         var errors = await service.SaveAsync(new Dictionary<string, string> { [id] = value! }, CancellationToken.None); if (errors.Count > 0) return No(field, errors.Values.First());
 

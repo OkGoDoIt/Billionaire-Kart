@@ -79,9 +79,10 @@ public sealed class AdminAnswerTests(TestApp app)
             Assert.Matches("value=\"Europe/Stockholm\" selected", saved);
             Assert.DoesNotContain("It was Los Angeles", await admin.GetStringAsync("/admin/settings/all/AdminTimeZone"));   // said once
             var refused = await Save("TrackMinRaceSeconds", ("track:davos", "9999"), ("track:mars-colony", "61"));
-            Assert.Contains("Davos Circuit: enter seconds from 0 to 3,600.", refused);
+            Assert.Contains("Enter seconds from 0 to 3,600.", refused);
             Assert.Matches("name=\"track:davos\"[^>]* value=\"9999\" aria-invalid=\"true\"", refused);
             Assert.Contains("value=\"61\"", refused);
+            Assert.Matches("for=\"t-davos\"(?:(?!class=\"rr\").)*?id=\"set-say\"", refused);   // in the row of the field that is wrong
             Assert.Contains("Pick one of the places.", await Save("AdminTimeZone", ("value", "Mars/Olympus_Mons")));
             Assert.Equal("Europe/Stockholm", app.Settings.Current.AdminTimeZone.Id);
         }

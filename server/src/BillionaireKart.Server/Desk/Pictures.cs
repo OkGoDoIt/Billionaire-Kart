@@ -25,9 +25,9 @@ public static class Pictures
     /// <summary>Who knows whom.</summary>
     public static readonly Picture Map = Kept("map", PeopleMap.Says, PeopleMap.Small, PeopleMap.Large);
 
-    /// <summary>The row in the library is on the screen with every picture, so it is worked out once for each book, period, and set of filters.</summary>
+    /// <summary>The row in the library is on the screen with every picture, so it is worked out once for each book, period, set of filters, and choice inside the picture.</summary>
     static Picture Kept(string key, Func<View, Markup> says, Func<View, Markup> small, Func<View, Markup> large) =>
-        new(v => v.Book.Keep($"says:{key}:{v.Room.Mid}:{KeyOf(v)}", () => says(v)), v => v.Book.Keep($"small:{key}:{KeyOf(v)}", () => small(v)), large);
+        new(v => v.Book.Keep($"says:{key}:{v.Room.Mid}:{v.Ask.And}:{KeyOf(v)}", () => says(v)), v => v.Book.Keep($"small:{key}:{v.Ask.And}:{KeyOf(v)}", () => small(v)), large);
     /// <summary>Everything that figures depend on.</summary>
     public static string KeyOf(View v) => $"{v.Span.Key}:{v.You}:{string.Join('&', v.F.Select(f => f.Key + "=" + f.Value))}";
 

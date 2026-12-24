@@ -294,7 +294,8 @@ public static class Measures
         return m.Unit switch
         {
             Unit.Count => Say.Num(v), Unit.Share => Say.Share(f.Hit ?? 0, f.N) is { Length: > 0 } s ? s : $"{Say.Num(f.Hit ?? 0)} of {Say.Num(f.N)}",
-            Unit.Minutes => v < 1 ? $"{Round(v * 60)} s" : v < 10 ? $"{Round(v, 1).ToString("0.0", us)} min" : Round(v) is var t && t < 60 ? $"{t} min" : t < 6000 ? $"{Say.Num(Math.Floor(t / 60))} h {t % 60} min" : $"{Say.Num(Round(t / 60))} h",
+            // what is usual is short, so a tenth of a minute counts; of a sum it does not
+            Unit.Minutes => Round(v * 60) < 60 ? $"{Round(v * 60)} s" : m.Key == "stay" && Round(v, 1) < 10 ? $"{Round(v, 1).ToString("0.#", us)} min" : Round(v) < 6000 ? Say.Minutes(v) : $"{Say.Num(Round(v / 60))} h",
             Unit.Seconds => Round(v, 1).ToString("0.0", us) + " s", Unit.Clock => Say.Lap(v), Unit.Place => Round(v, 1).ToString("0.0", us), Unit.Frames => Say.Num(Round(v)), _ => throw new ArgumentOutOfRangeException(nameof(m)),
         };
     }

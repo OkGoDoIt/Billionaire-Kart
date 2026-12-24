@@ -24,11 +24,11 @@ public static class Finder
         var groups = new List<(string Name, IReadOnlyList<Found> Hits)>
         {
             ("People", folk), ("Lists", Best(FinderLists(d, words), 5)), ("Tracks", Best(Tracks(d, words), 4)), ("Racers", Best(Racers(d, words), 4)), ("Devices", Best(Devices(d, words), 4)), ("Problems", Best(Problems(d, words), 4)),
-            ("Links you posted", Best(Links(d, words), 4)), ("Shared pictures", Best(Shares(d, words), 3)), ("Rooms", Best(Rooms(d, q.Trim()), 4)), ("Visits and races", Best(ById(d, q.Trim()), 4)), ("Explore", Best(Explore(d, words), 4)), ("Settings", Best(Settings(d, words), 4)), ("Do", Best(Does(d, words), 2)),
+            ("Growth", Best(Ways(d, words), 4)), ("Links you posted", Best(Links(d, words), 4)), ("Shared pictures", Best(Shares(d, words), 3)), ("Rooms", Best(Rooms(d, q.Trim()), 4)), ("Visits and races", Best(ById(d, q.Trim()), 4)), ("Explore", Best(Explore(d, words), 4)), ("Settings", Best(Settings(d, words), 4)), ("Do", Best(Does(d, words), 2)),
         }.Where(g => g.Hits.Count > 0).ToList();
         if (groups.Count == 0) return Nothing("Nothing like that.");
-        // once something goes by that name, what only has the words somewhere in it is left out
-        if (groups.Max(g => g.Hits[0].Fit) >= 60) groups = [.. groups.Select(g => (g.Name, Hits: (IReadOnlyList<Found>)[.. g.Hits.Where(h => h.Fit >= 20)])).Where(g => g.Hits.Count > 0)];
+        // once something goes by that name or by that word, what only has it in the middle of another one is left out
+        if (groups.Max(g => g.Hits[0].Fit) >= 25) groups = [.. groups.Select(g => (g.Name, Hits: (IReadOnlyList<Found>)[.. g.Hits.Where(h => h.Fit >= 20)])).Where(g => g.Hits.Count > 0)];
         // the group with the very name that was typed comes first; in between, they stand in their own order
         return Markup.Join(groups.OrderByDescending(g => g.Hits[0].Fit).Select(g => Group(g.Name, [.. g.Hits.Select(h => h.Draw())], g.Name == "People" && all > g.Hits.Count ? Markup.Of($"<a class=\"hit all\" role=\"option\" href=\"{Everywhere(d, Place.People, "all") with { Q = q.Trim() }}\"><span></span><span class=\"nm\">All {Say.Num(all)} people</span></a>") : null)));
     }
@@ -81,16 +81,23 @@ public static class Finder
         foreach (var place in Enum.GetValues<Place>())
         {
             var name = Shell.NameOf(place); var lists = Lists.In(place);
-            yield return new(Plain.Fit(words, Plain.Of(name), "go to"), 3, () => Hit(Everywhere(d, place), PlaceIcon(place), Plain.Mark(name, words)));
-            if (lists.Count > 1 && place != Place.Explore) foreach (var l in lists) yield return new(Plain.Fit(words, Plain.Of(l.Name), Plain.Of($"go to {name}")), 2, () => Hit(Everywhere(d, place, l.Key), PlaceIcon(place), Plain.Mark(l.Name, words), null, name));
+            yield return new(Plain.Fit(words, Plain.Of(name), lists.Count == 1 ? "go to " + FinderBook.Other(lists[0]) : "go to"), 3, () => Hit(Everywhere(d, place), PlaceIcon(place), Plain.Mark(name, words)));
+            if (lists.Count > 1 && place != Place.Explore) foreach (var l in lists) yield return new(Plain.Fit(words, Plain.Of(l.Name), Plain.Of($"go to {name} {FinderBook.Other(l)}")), 2, () => Hit(Everywhere(d, place, l.Key), PlaceIcon(place), Plain.Mark(l.Name, words), null, name));
         }
+        if (DeskClock.Today.AddDays(-1) is var before && before >= d.Book.Begins) yield return new(Plain.Fit(words, "yesterday", Plain.Of(Say.DayHead(before))), 3, () => Hit(Everywhere(d, Place.Today) with { In = Span.Key1(before) }, PlaceIcon(Place.Today), Plain.Mark("Yesterday", words), null, "Today"));
         foreach (var c in FinderBook.Common(d.Book, d.Ask.You)) yield return new(Plain.Fit(words, c.Plain, c.More), Math.Min(.99, c.N / 1e5), () => Hit(Everywhere(d, Place.People, "all", [new(c.Dim, c.Key)]), Glyphs.Of(d.Book, c.Dim, c.Key) is { IsEmpty: false } g ? g : PlaceIcon(Place.People), Markup.Of($"Everyone {Plain.Mark(c.Phrase, words)}"), null, Say.People(c.N)));
     }
 
     // ---- things ----
     static IEnumerable<Found> Tracks(Screen d, string[] words) => FinderBook.Raced(d.Book, d.Ask.You, r => r.Track, "track", SettingDef.AllTracks).Select(t => new Found(Plain.Fit(words, Plain.Of(Names.Track(t.Id)), "track"), t.N, () => Hit(d.ToTrack(t.Id) with { In = null }, Draw.TrackPicture(t.Id), Plain.Mark(Names.Track(t.Id), words), null, Say.Races(t.N))));
     static IEnumerable<Found> Racers(Screen d, string[] words) => FinderBook.Raced(d.Book, d.Ask.You, r => r.Racer, "racer", SettingDef.SplitList(SettingDef.ByKey["Racers"].Default)).Select(t => new Found(Plain.Fit(words, Plain.Of(Names.Racer(t.Id)), "racer"), t.N, () => Hit(Everywhere(d, Place.Racing, "all", [new("racer", t.Id)]), Draw.RacerPicture(t.Id), Markup.Of($"Races as {Plain.Mark(Names.Racer(t.Id), words)}"), null, Say.Races(t.N))));
-    static IEnumerable<Found> Devices(Screen d, string[] words) => FinderBook.Models(d.Book, d.Ask.You).Select(m => new Found(Plain.Fit(words, Plain.Of(m.Name), "device"), m.N, () => Hit(d.ToDevice(m.Name) with { In = null }, Glyphs.Of(d.Book, "model", m.Name), Plain.Mark(m.Name, words), null, Say.People(m.N))));
+    static IEnumerable<Found> Devices(Screen d, string[] words) => FinderBook.Models(d.Book, d.Ask.You).Select(m => new Found(Plain.Fit(words, Plain.Of(m.Name), "device"), m.N, () => Hit(d.ToDevice(m.Name) with { In = null }, Glyphs.Of(d.Book, "model", m.Name), Plain.Mark(m.Name, words), T("How it runs there"))));
+    /// <summary>The rows of Growth that have a page: "Google", "Android app", "TestFlight", "TV guide".</summary>
+    static IEnumerable<Found> Ways(Screen d, string[] words)
+    {
+        foreach (var (list, dim, key, name) in FinderBook.Ways(d.Book, d.Ask.You)) yield return new(Plain.Fit(words, Plain.Of(name)), 1, () => Hit(Everywhere(d, Place.Growth, list, id: key), list == "apps" ? AppPage.Glyph(d.Book, key) : Glyphs.Of(d.Book, dim, key) is { IsEmpty: false } g ? g : PlaceIcon(Place.Growth), Plain.Mark(name, words), null, Lists.Of(Place.Growth, list).Name));
+        yield return new(Plain.Fit(words, "testflight", "beta testers"), 2, () => Hit(Everywhere(d, Place.Growth, "apps", id: AppPage.Beta), Glyphs.Of(d.Book, "version", "iPhone"), Plain.Mark("TestFlight", words), null, "Our apps"));
+    }
     static string State(Trouble p) => p.Status switch { ProblemStatus.Open => "Open", ProblemStatus.Fixed => "Fixed", _ => "Put aside" };
     static IEnumerable<Found> Problems(Screen d, string[] words) => d.Book.Problems.Select(p => new Found(Plain.Fit(words, Plain.Of(p.Title), Plain.Of($"problem {Dims.KindWord(p.Group)} {State(p)} {p.Id}")) is var f && !p.Open ? f * 9 / 10 : f, (p.Last - DateTimeOffset.UnixEpoch).TotalDays,
         () => Hit(d.To(p) with { In = null }, Draw.Icon("problems", p.Open ? "bad" : ""), Plain.Mark(p.Title, words), T($"{State(p)} · last {Say.Said(p.Last)}"), Say.Many(d.Ask.You || ProblemsPlace.OnlyYours(p) ? p.Reports.Count : p.Reports.Count(r => r.P is not { You: true }), "report"))));
@@ -143,7 +150,8 @@ public static class Finder
     /// <summary>The ready ones by name, and "races by country" or "crash device" as the picture it asks for.</summary>
     static IEnumerable<Found> Explore(Screen d, string[] words)
     {
-        foreach (var l in Lists.In(Place.Explore)) yield return new(Plain.Fit(words, Plain.Of(l.Name), "explore"), 1, () => Hit(Everywhere(d, Place.Explore, l.Key), PlaceIcon(Place.Explore), Plain.Mark(l.Name, words), null, "Explore"));
+        foreach (var l in Lists.In(Place.Explore)) yield return new(Plain.Fit(words, Plain.Of(l.Name), "explore " + FinderBook.Other(l)), 1, () => Hit(Everywhere(d, Place.Explore, l.Key), PlaceIcon(Place.Explore), Plain.Mark(l.Name, words), null, "Explore"));
+        foreach (var k in d.Ready<Kept>()?.All ?? []) if (ExplorePlace.Read(k.Address) is { } to) yield return new(Plain.Fit(words, Plain.Of(k.Name), "explore kept picture"), 2, () => Hit(to with { You = d.Ask.You }, PlaceIcon(Place.Explore), Plain.Mark(k.Name, words), null, "Kept"));
         var ask = words.Where(w => w.Length > 2 && w is not ("each" or "per" or "the")).ToArray(); if (ask.Length < 2) yield break;
         bool In(string w, string name, string key) => Plain.Of($"{name} {Other.GetValueOrDefault(key)}").Split(' ').Any(x => x.StartsWith(w, StringComparison.Ordinal));
         int Fits(string name, string key, string[] of) => of.Count(w => In(w, name, key));

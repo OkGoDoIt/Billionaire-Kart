@@ -60,7 +60,7 @@ public static partial class SettingsActs
                 {
                     var typed = a["track:" + track]?.Trim() ?? ""; if (typed.Length == 0) { map.Remove(track); continue; }
                     var (v, bad) = Number(typed, "s"); if (bad == null && (!double.TryParse(v, NumberStyles.Float, Us, out var x) || x is < 0 or > 3600)) bad = "Enter seconds from 0 to 3,600.";
-                    if (bad != null) return ("", "track:" + track, $"{Names.Track(track)}: {Say.Low(bad)}");
+                    if (bad != null) return ("", "track:" + track, bad);
                     map[track] = v;
                 }
                 // in the game's own order, so that the same numbers are the same value

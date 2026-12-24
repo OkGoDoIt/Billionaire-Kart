@@ -52,14 +52,16 @@ public static class Returning
     public static Markup Large(View v)
     {
         var t = Of(v); if (t.All == 0) return None(v, "Nobody began then.", "Nobody has played yet.");
-        bool weeks = t.Step == 7, slim = v.Room.Sheet < 500; int first = weeks ? 0 : 1, label = slim ? weeks ? 78 : 74 : weeks ? 118 : 104, count = slim ? 46 : 64; double each = slim ? 38 : 44;
-        int most = (DeskClock.Today.DayNumber - t.Rows[^1].From.DayNumber) / t.Step - first + 1, n = Math.Clamp(Math.Min(most, (int)((v.Room.Sheet - label - 2 * count) / each)), 0, 14); var cols = Enumerable.Range(first, n).ToList();
+        int most = (DeskClock.Today.DayNumber - t.Rows[^1].From.DayNumber) / t.Step - (t.Step == 7 ? 0 : 1) + 1; if (most < 1) return Markup.Of($"<div class=\"none-here x-none\"><h2>Nobody can have come back yet.</h2><p>{Say.People(t.All)} first played today.</p></div>");
+        bool weeks = t.Step == 7, slim = v.Room.Sheet < 500; int first = weeks ? 0 : 1, label = slim ? weeks ? 78 : 74 : weeks ? 118 : 104, count = slim ? 46 : 64;
+        // as many as have room for what is written in them, the headings above them, and the gaps
+        int Room(int n) => t.Rows.SelectMany(c => Enumerable.Range(first, n).Select(x => At(t, c, x))).OfType<Cell>().Append(new(0, 0, true)).Max(c => Wide.Of(Shown(c.Hit, c.Of), 13)) + 6; int n = Math.Min(most, 14); while (n > 1 && n * Math.Max(slim ? 38 : 44, Room(n)) > v.Room.Sheet - label - 2 * count - 2) n--; var cols = Enumerable.Range(first, n).ToList();
         var known = t.Rows.SelectMany(c => cols.Select(x => At(t, c, x))).OfType<Cell>().ToList(); double top = Math.Max(.01, known.Where(c => c.Of > 4).Select(c => (double)c.Hit / c.Of).DefaultIfEmpty(1).Max());
-        string Shown(int hit, int of) => Say.Share(hit, of) is { Length: > 0 } s && s != "0%" ? s : Say.Num(hit);
+        string Shown(int hit, int of) => hit == 0 ? "0" : Say.Share(hit, of) is { Length: > 0 } s ? s : $"{Say.Num(hit)} of {Say.Num(of)}";
         Markup Draw1(Cell? cell, string tip, string who, Ask? to)
         {
             if (cell is not { Of: > 0 } c) return Markup.Raw("<td><span class=\"yet\"></span></td>"); var said = $"{Say.Num(c.Hit)} of {Say.Num(c.Of)} came back {tip}"; if (c.Hit == 0) return Markup.Of($"<td><span class=\"nil {(c.Over ? "" : "part")}\" {Draw.Tip(who, said)}>0</span></td>");
-            double a = Math.Min(1, (double)c.Hit / c.Of / top); var inner = Shown(c.Hit, c.Of); var attrs = Markup.Of($"style=\"--a:{N(.1 + a * .9)}\" data-deep=\"{(!c.Over || a < .65 ? "false" : a < .81 ? "half" : "true")}\" {Draw.Tip(who, said)}");
+            double a = Math.Min(1, (double)c.Hit / c.Of / top); var inner = Shown(c.Hit, c.Of); var attrs = Markup.Of($"style=\"--a:{N(.1 + a * .9)}\" {Draw.Tip(who, said)}");
             return to == null ? Markup.Of($"<td><span class=\"rt\" tabindex=\"0\" {attrs}>{inner}</span></td>") : Markup.Of($"<td><a class=\"{(c.Over ? "" : "part")}\" href=\"{to}\" {attrs} aria-label=\"{who}: {said}\">{inner}</a></td>");
         }
         // how far somebody got would be asked again of that day alone
@@ -80,7 +82,7 @@ public static class Returning
         return Markup.Of($"""
             <div class="gr-w ret"><table class="gr"><colgroup><col style="width:{label}px"><col style="width:{count}px"><col style="width:{count}px">{cols.Select(_ => Markup.Raw("<col>"))}</colgroup>
             <thead><tr><th scope="col">First played</th><th scope="col">People</th><th scope="col">Came back</th>{cols.Select(x => Markup.Of($"<th scope=\"col\">{Head(x)}</th>"))}</tr></thead>
-            <tbody><tr class="sum"><th scope="row">{everybody}</th><td class="n">{Say.Num(t.All)}</td><td class="n">{Shown(t.Back, t.All)}</td>{cols.Select(x => Draw1(Sum(x), weeks ? x == 0 ? "on another day of their first week" : x == 1 ? "the week after" : $"{x} weeks later" : x == 1 ? "the next day" : $"{x} days later", "Everybody", null))}</tr>{t.Rows.Select(Row)}</tbody></table></div>
+            <tbody><tr class="sum"><th scope="row">{everybody}</th><td class="n">{Say.Num(t.All)}</td><td class="n">{Say.Num(t.Back)}</td>{cols.Select(x => Draw1(Sum(x), weeks ? x == 0 ? "on another day of their first week" : x == 1 ? "the week after" : $"{x} weeks later" : x == 1 ? "the next day" : $"{x} days later", "Everybody", null))}</tr>{t.Rows.Select(Row)}</tbody></table></div>{(known.Exists(c => !c.Over) ? Markup.Raw("<div class=\"key\"><span><i class=\"sq part\"></i>Not over yet</span></div>") : null)}
             """);
     }
 }

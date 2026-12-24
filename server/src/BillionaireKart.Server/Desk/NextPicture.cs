@@ -36,12 +36,12 @@ public static class NextPicture
 
     public static Markup Says(View v)
     {
-        var rows = Rows(Of(v, true, ["finished"])); if (rows.Count == 0) return Markup.Of($"{Nothing}");
-        return Markup.Of($"After a finish: {Some(v, rows.Take(3).Select(r => (r.N, Say.Low(Name(r.Kind)))))}");
+        var (after, way) = Asked(v); var rows = Rows(Of(v, after, way)); if (rows.Count == 0) return Markup.Of($"{Nothing}");
+        return Markup.Of($"{(after && way is ["finished"] ? "After a finish" : $"{(after ? "After" : "Before")} they {Say.Low(Name(way[^1]))}")}: {Some(v, rows.Take(3).Select(r => (r.N, Say.Low(Name(r.Kind)))))}");
     }
     public static Markup Small(View v)
     {
-        var rows = Rows(Of(v, true, ["finished"])).Take(4).ToList(); double most = Math.Max(1, rows.Select(r => r.N).DefaultIfEmpty().Max());
+        var (after, way) = Asked(v); var rows = Rows(Of(v, after, way)).Take(4).ToList(); double most = Math.Max(1, rows.Select(r => r.N).DefaultIfEmpty().Max());
         return Thumb(rows.Select((r, i) => Box(8, i * 8.5 + 1, r.N / most * 80, 5.5, "var(--accent)", .75)).Append(rows.Count > 0 ? Markup.Of($"<path d=\"M2 3.7V{N((rows.Count - 1) * 8.5 + 3.7)}{rows.Select((_, i) => Markup.Of($"M2 {N(i * 8.5 + 3.7)}h4"))}\" fill=\"none\" stroke=\"var(--edge)\"/>") : Markup.Empty));
     }
 

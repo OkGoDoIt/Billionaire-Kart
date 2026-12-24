@@ -63,7 +63,7 @@ public static class ExplorePlace
     [
         ("People", [new("people", "People each day", And: "back"), new("most", "Who plays the most", "minutes", "who"), new("countries", "Countries", By: "where"), new("cities", "Cities", By: "city"), new("devices", "Devices", By: "model"), new("apps", "Apps and browsers", By: "app"),
             new("hours", "Hours of the week", By: "weekday", And: "hour", As: "grid"), new("stay", "Time in a visit", "stay"), new("map", "Who knows whom", Own: Pictures.Map)]),
-        ("Growth", [new("sources", "Where new people come from", "fresh", "came"), new("far", "How far they got", By: "far", And: "back"), new("return", "Coming back, day by day", Own: Pictures.Returning), new("days", "Days played", By: "days"), new("road", "The road", "found", Own: Pictures.Road),
+        ("Growth", [new("sources", "Where new people come from", "fresh", "came"), new("far", "How far they got", By: "far", And: "back"), new("return", "Coming back", Own: Pictures.Returning), new("days", "Days played", By: "days"), new("road", "The road", "found", Own: Pictures.Road),
             new("steps", "Steps you choose", Own: Pictures.Steps), new("next", "What they did next", Own: Pictures.Next)]),
         ("Racing", [new("races", "Races each day", "races", And: "end"), new("tracks", "Tracks", "races", "track"), new("ends", "Where races end", "races", Own: Pictures.Ends), new("hard", "Wins by track and difficulty", "won", "track", "skill", "grid"), new("racers", "Racers", "races", "racer"), new("controls", "Finished, by controls", "finished", "controls"), new("places", "Places", "races", "place")]),
         ("Problems", [new("broke", "Reports each day", "reports", And: "kind"), new("crashes", "Visits that crashed, by release", "crashed", "release"), new("frames", "Frames a second, by device", "fps", "model"), new("loading", "Loading time, by device", "load", "model"), new("where-broke", "What breaks on which device", "reports", "model", "kind", "grid"), new("patience", "Loading time and racing", By: "load", And: "far")]),
@@ -93,7 +93,7 @@ public static class ExplorePlace
 
     // ---- what was kept ----
     /// <summary>A kept picture's address, read again.</summary>
-    static Ask? Read(string address)
+    public static Ask? Read(string address)
     {
         if (!address.StartsWith("/admin/explore", StringComparison.Ordinal)) return null; int q = address.IndexOf('?'); var path = (q < 0 ? address : address[..q]).Split('/');
         var http = new DefaultHttpContext(); if (q >= 0) http.Request.QueryString = new(address[q..]); return Ask.Read(http.Request, "explore", path.Length > 3 ? Uri.UnescapeDataString(path[3]) : null, null);

@@ -24,7 +24,7 @@ public static class ExploreSheet
         var table = new ExploreTable(d, a, c); var how = How(a, c, d.Room.Sheet); var id = d.Ask.Id is { } i ? i.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase) : null; var (mine, part) = Pressed(c, id);
         // a split that nobody has a value for is no split
         var missing = a.And != null && c.Parts.Count == 0 ? Markup.Of($"<p class=\"m s x-cut\">{a.E!.Name}: not on record for any of these.</p>") : null; if (missing != null) c = c with { And = null };
-        var chosen = mine != null ? Behind.Chosen(d, a, mine, part) : id != null ? Markup.Of($"<section class=\"bh\" data-view><header><h2>This is not here any more.</h2><a class=\"ib\" href=\"{d.Ask with { Id = null }}\" data-close aria-label=\"Close\">{Draw.Icon("close")}</a></header></section>") : null;
+        var chosen = mine != null ? Behind.Chosen(d, a, mine, part, part == null && c.And != null && how != "grid" ? c.Once() : null) : id != null ? Markup.Of($"<section class=\"bh\" data-view><header><h2>This is not here any more.</h2><a class=\"ib\" href=\"{d.Ask with { Id = null }}\" data-close aria-label=\"Close\">{Draw.Icon("close")}</a></header></section>") : null;
         return Around(d, a, Switch(d, a, c, how), Markup.Of($"<div class=\"x-pic\">{Picture(d, a, c, how, table, mine, id)}{missing}</div>{chosen}{table.Drawn()}{(chosen == null ? Behind.All(d, a, c) : null)}"));
     }
     /// <summary>The pressed value: "US", or "US~phone" for one field of a grid.</summary>
@@ -61,7 +61,7 @@ public static class ExploreSheet
         Ask With(string m, string by, string? and) => ExplorePlace.To(d.Ask, m, by, Keep(m, by, and), Keep(m, by, and) == null && a.And != null ? null : d.Ask.As);
         Markup Things(Func<Dim, bool> ok, Func<string, Ask> to, string? on) => Markup.Join(Groups.Select(g => { var own = Dims.List.Where(x => x.Group == g && (x.Key == on || ok(x))).ToList(); return own.Count == 0 ? Markup.Empty : Markup.Of($"<optgroup label=\"{g}\">{own.Select(x => Opt(to(x.Key), x.Name, x.Key == on))}</optgroup>"); }));
         var figures = Markup.Join(Figures.Select(g => Markup.Of($"<optgroup label=\"{g.Name}\">{g.Keys.Select(k => { var by = Sense.Goes(k, a.By) ? a.By : Sense.First(k); return Opt(With(k, by, a.And), Measures.All[k].Name, k == a.M); })}</optgroup>")));
-        return Markup.Of($"<div class=\"ask\"><span>Show</span>{Pick("m", "Figure", figures)}<span>by</span>{Pick("by", "Arranged by", Things(x => Sense.Goes(a.M, x.Key), k => With(a.M, k, a.And), a.By))}<span>split by</span>{Pick("and", "Split by", Opt(With(a.M, a.By, null), "nothing", a.And == null) + Things(x => Sense.Goes(a.M, x.Key) && Sense.Splits(a.By, x.Key), k => With(a.M, a.By, k), a.And))}</div>");
+        return Markup.Of($"<div class=\"ask\"><span class=\"by2\"><span>Show</span>{Pick("m", "Figure", figures)}</span><span class=\"by2\"><span>by</span>{Pick("by", "Arranged by", Things(x => Sense.Goes(a.M, x.Key), k => With(a.M, k, a.And), a.By))}</span><span class=\"by2\"><span>split by</span>{Pick("and", "Split by", Opt(With(a.M, a.By, null), "nothing", a.And == null) + Things(x => Sense.Goes(a.M, x.Key) && Sense.Splits(a.By, x.Key), k => With(a.M, a.By, k), a.And))}</span></div>");
     }
 
     // ---- which kind of picture ----
@@ -91,7 +91,7 @@ public static class ExploreSheet
             var note = Markup.Empty; int fit = Math.Max(30, (int)(width / 3));
             if (c.Items.Count > fit) { note = Markup.Of($"<p class=\"m s x-cut\">The last {Say.Num(fit)} of {Say.Num(c.Items.Count)} days. <a class=\"lk\" href=\"{ExplorePlace.To(d.Ask, a.M, "week", a.And is { } e && Sense.Splits("week", e) ? e : null, d.Ask.As)}\">All of them by week</a></p>"); c = c with { Items = [.. c.Items.TakeLast(fit)] }; }
             double each = width / c.Items.Count;
-            Func<Slot, string>? label = a.By switch { "spot" => i => i.Key is "0" or "4" or "8" ? $"Lap {int.Parse(i.Key, System.Globalization.CultureInfo.InvariantCulture) / 4 + 1}" : "", "weekday" when each < 76 => i => i.Label[..3], "days" or "many" => i => i.Key.EndsWith('-') ? i.Key[..^1] + " or more" : i.Key == "0" ? "None" : i.Key.Replace("-", " to "), "load" when each < 76 => i => i.Label.Replace("Under", "<").Replace("Over", ">").Replace(" to ", "–"), "day" or "week" or "hour" or "first" => null, _ => i => i.Label };
+            Func<Slot, string>? label = a.By switch { "spot" => i => i.Key is "0" or "4" or "8" ? $"Lap {int.Parse(i.Key, System.Globalization.CultureInfo.InvariantCulture) / 4 + 1}" : "", "weekday" when each < 76 => i => i.Label[..3], "days" or "many" => i => i.Key.EndsWith('-') ? i.Key[..^1] + " or more" : i.Key == "0" ? "None" : i.Key.Replace("-", " to "), "load" when each < 76 => i => i.Label.Replace("Under", "<").Replace("Over", ">").Replace(" to ", "–"), "day" or "week" or "hour" or "first" or "began" => null, _ => i => i.Label };
             return Charts.Columns(c, width, press, height: 220, label: label) + note;
         }
         // rows stand in the order of the table, and those without anything are left out
@@ -99,25 +99,41 @@ public static class ExploreSheet
         var more = rows.Count <= most ? null : most < 100 ? Markup.Of($"<button type=\"button\" class=\"br-more\" data-tab=\"x-more:{table.Name}\" data-k=\"x-more\">{(rows.Count <= 100 ? "All" : "Show 100 of")} {Say.Num(rows.Count)}</button>") : Markup.Of($"<p class=\"m s x-cut\">The first 100 of {Say.Num(rows.Count)}. The table has the others.</p>");
         if (how == "grid")
         {
-            // hours fit side by side, as they have short names; the others as far as there is room for their words and figures
-            var ranked = c.And!.Time ? c.Parts.Reverse() : a.And == "release" ? c.Parts : c.Parts.OrderByDescending(p => p.Rows.Count); double room = width - (width > 480 ? 150 : 120) - (width > 480 ? c.M.Counts ? 56 : 84 : 0), least = c.M.Counts ? 40 : c.M.Unit == Unit.Minutes ? 74 : 64; int n = 0;
-            var fits = a.And is "hour" or "weekday" ? c.Parts.Select(p => p.Key).ToHashSet() : ranked.TakeWhile(p => (room -= Math.Max(least, p.Label.Split(' ').Max(w => w.Length) * 7 + 14)) >= 0 & n < 12 || n < 2).TakeWhile(_ => ++n > 0).Select(p => p.Key).ToHashSet(); var cols = c.Parts.Where(p => fits.Contains(p.Key)).ToList();
+            // hours fit side by side, as they have short names; the others as far as there is room for their words and figures, beside the names and, where the part is not narrow, what each row comes to
+            var shown = rows.Take(most).ToList(); bool sums = width > 480; int Most(IEnumerable<Slot> of, int least) => of.Where(p => p.F.N > 0).Select(p => Wide.Of(Measures.Write(c.M, p.F), 13)).Append(least).Max(); static int Word(string s, double size) => s.Split(' ').Max(w => Wide.Of(w, size));
+            int least = sums ? 122 : 98; double names = Math.Max(least, shown.Select(i => Word(i.Label, 14)).DefaultIfEmpty().Max() + 40), all1 = sums ? Math.Max(34, shown.Select(i => Wide.Of(Measures.Write(c.M, i.F), 14, true)).DefaultIfEmpty().Max()) + 14 : 0;
+            var ranked = c.And!.Time ? c.Parts.Reverse() : a.And == "release" ? c.Parts : c.Parts.OrderByDescending(p => p.Rows.Count); double room = width - Math.Min(names, width * .45) - all1 - 4; int n = 0;
+            double Need(Slot p) => 2 + Math.Max(Most(shown.Select(i => i.Part(p.Key)), 28) + 8, Wide.Fit(p.Label, 2, 13) + 14);
+            var fits = a.And is "hour" or "weekday" ? c.Parts.Select(p => p.Key).ToHashSet() : ranked.TakeWhile(p => (room -= Need(p)) >= 0 & n < 12 || n < 2).TakeWhile(_ => ++n > 0).Select(p => p.Key).ToHashSet(); var cols = c.Parts.Where(p => fits.Contains(p.Key)).ToList();
+            // what is left over goes to the names until each has a line of its own, and then to the fields, which are alike where that is enough for the widest
+            int gaps = sums ? 6 : 4; bool week = a.And == "weekday", brief = false, bare = false; int[]? wide = null;
+            if (week)
+            {
+                // the seven days always stand side by side: with short names where the whole ones do not fit, and without figures where those do not
+                double first = Math.Min(Math.Max(names, sums ? 136 : 98), width - all1 - gaps - 7 * 33), each = (width - all1 - gaps - first) / 7 - 2; brief = each < 78; bare = !shown.SelectMany(i => i.Parts).All(p => p.F.N == 0 || Fits(Measures.Write(c.M, p.F), each));
+                wide = [(int)first, .. cols.Select(_ => (int)each), .. sums ? new[] { (int)all1 } : []];
+            }
+            else if (a.And != "hour")
+            {
+                double most1 = width * .45, whole = Math.Clamp(shown.Select(i => Wide.Of(i.Label, 14) + 42).DefaultIfEmpty().Max(), Math.Min(names, most1), Math.Max(names, width * .4)), needs = cols.Select(Need).DefaultIfEmpty().Max(), left = width - all1 - gaps - cols.Sum(Need), first = Math.Clamp(left, Math.Min(names, most1), whole), more1 = (left - first) / Math.Max(1, cols.Count), same = (width - all1 - gaps - first) / Math.Max(1, cols.Count);
+                wide = [(int)first, .. cols.Select(p => (int)(same >= needs ? same : Need(p) + more1) - 2), .. sums ? new[] { (int)all1 } : []];
+            }
             var cut = cols.Count < c.Parts.Count ? Markup.Of($"<p class=\"m s x-cut\">{a.E!.Name}: the {(c.And!.Time || a.And == "release" ? "last" : "top")} {Say.Num(cols.Count)} of {Say.Num(c.Parts.Count)} are shown.</p>") : null;
-            // the seven days always stand side by side: with short names where the whole ones do not fit, and without figures where those do not
-            double each = (width - (width > 480 ? 230 : 100)) / 7; bool week = a.And == "weekday", brief = week && each < 78, bare = brief && !rows.Take(most).SelectMany(i => i.Parts).All(p => p.F.N == 0 || Fits(Measures.Write(c.M, p.F), each));
-            return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols, Items = [.. rows.Take(most)] }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, 24, id, lead, width < 520 ? 6 : 3, brief, bare)}{cut}{more}");
+            return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols, Items = shown }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, 24, id, lead, width < 520 ? 6 : 3, brief, bare, sums, wide)}{more}{cut}");
         }
         return c.And != null ? Markup.Of($"{Stacked(d, a, (all with { Items = [.. rows.Take(most)] }).Once(), press, lead)}{more}") : Charts.Rows(d.Book, all, press, most, more, lead);
     }
 
-    /// <summary>Whether a figure has room in a field of a grid, in one line or in two.</summary>
-    static bool Fits(string s, double width) => Wide.Of(s, 12) + 4 <= width || s.Contains(' ') && s.Split(' ').Max(w => Wide.Of(w, 12)) + 4 <= width && Wide.Of(s, 12) + 20 <= width * 2;
+    /// <summary>Whether a figure has room in a field of a grid: in one line, or in two as hours and minutes.</summary>
+    static bool Fits(string s, double width) => s.Replace(" h ", " h|").Split('|') is var parts && (Wide.Of(s, 13) + 5 <= width || parts.Length > 1 && parts.Max(p => Wide.Of(p, 13)) + 5 <= width);
 
     /// <summary>Named things split by another: one bar for each, in parts, on one scale.</summary>
     static Markup Stacked(Screen d, Shown a, Counted c, Press press, Func<Slot, Markup>? lead)
     {
         double max = Math.Max(1, c.Items.Max(i => i.Parts.Sum(p => p.F.V ?? 0))); var parts = c.Parts;
-        return Markup.Of($"<div class=\"stk\">{c.Items.Select(it => Markup.Of($"<a class=\"stk-r\" href=\"{press.To(it.Key)}\" data-k=\"sb-{it.Key}\" data-on=\"{(press.Chosen == it.Key ? "true" : "false")}\" {Draw.Tip([it.Label, .. parts.Where(p => it.Part(p.Key).F.V > 0).Select(p => $"{p.Label}: {Say.Num(it.Part(p.Key).F.V ?? 0)}")])} aria-label=\"{it.Label}: {Measures.Write(c.M, it.F)}\"><span class=\"nm\">{lead?.Invoke(it) ?? Glyphs.Of(d.Book, a.By, it.Key)}<span>{it.Label}</span></span><span class=\"bar2\">{parts.Select((p, i) => it.Part(p.Key).F.V is > 0 and var x ? Markup.Of($"<i style=\"width:{x / max * 100}%;background:{Colors.Of(a.And!, p.Key, i)}\"></i>") : Markup.Empty)}</span><span class=\"q n\">{Measures.Write(c.M, it.F)}</span></a>"))}</div>{Charts.Legend(parts, a.And!)}");
+        // the names have a line of their own where that leaves enough for the bars, and no word is ever broken
+        int lead1 = a.By == "track" ? 40 : 30; double names = Math.Clamp(c.Items.Max(i => Wide.Of(i.Label, 14)) + lead1, 0, Math.Max(d.Room.Sheet * .32, Math.Min(d.Room.Sheet * .5, c.Items.Max(i => i.Label.Split(' ').Max(w => Wide.Of(w, 14))) + lead1)));
+        return Markup.Of($"<div class=\"stk\" style=\"--n:{(int)Math.Max(names, 72)}px\">{c.Items.Select(it => Markup.Of($"<a class=\"stk-r\" href=\"{press.To(it.Key)}\" data-k=\"sb-{it.Key}\" data-on=\"{(press.Chosen == it.Key ? "true" : "false")}\" {Draw.Tip([it.Label, .. parts.Where(p => it.Part(p.Key).F.V > 0).Select(p => $"{p.Label}: {Say.Num(it.Part(p.Key).F.V ?? 0)}")])} aria-label=\"{Charts.Labeled(it.Label, parts.Where(p => it.Part(p.Key).F.V > 0).Select(p => $"{p.Label}: {Say.Num(it.Part(p.Key).F.V ?? 0)}"), Measures.Write(c.M, it.F))}\"><span class=\"nm\">{lead?.Invoke(it) ?? Glyphs.Of(d.Book, a.By, it.Key)}<span>{it.Label}</span></span><span class=\"bar2\">{parts.Select((p, i) => it.Part(p.Key).F.V is > 0 and var x ? Markup.Of($"<i style=\"width:{x / max * 100}%;background:{Colors.Of(a.And!, p.Key, i)}\"></i>") : Markup.Empty)}</span><span class=\"q n\">{Measures.Write(c.M, it.F)}</span></a>"))}</div>{Charts.Legend(parts, a.And!)}");
     }
 
     // ---- when there is nothing ----

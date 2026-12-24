@@ -108,10 +108,10 @@ public static class ExploreSheet
         if (how == "grid")
         {
             // hours fit side by side, as they have short names; the others as far as there is room for their words and figures
-            var ranked = c.And!.Time ? c.Parts.Reverse() : a.And == "release" ? c.Parts : c.Parts.OrderByDescending(p => p.Rows.Count); double room = width - 150 - (width > 480 ? c.M.Counts ? 56 : 84 : 0), least = c.M.Counts ? 40 : c.M.Unit == Unit.Minutes ? 74 : 64; int n = 0;
+            var ranked = c.And!.Time ? c.Parts.Reverse() : a.And == "release" ? c.Parts : c.Parts.OrderByDescending(p => p.Rows.Count); double room = width - (width > 480 ? 150 : 120) - (width > 480 ? c.M.Counts ? 56 : 84 : 0), least = c.M.Counts ? 40 : c.M.Unit == Unit.Minutes ? 74 : 64; int n = 0;
             var fits = a.And == "hour" ? c.Parts.Select(p => p.Key).ToHashSet() : ranked.TakeWhile(p => (room -= Math.Max(least, p.Label.Split(' ').Max(w => w.Length) * 7 + 14)) >= 0 & n < 12 || n < 2).TakeWhile(_ => ++n > 0).Select(p => p.Key).ToHashSet(); var cols = c.Parts.Where(p => fits.Contains(p.Key)).ToList();
             var cut = cols.Count < c.Parts.Count ? Markup.Of($"<p class=\"m s x-cut\">{a.E!.Name}: the {(c.And!.Time || a.And == "release" ? "last" : "top")} {Say.Num(cols.Count)} of {Say.Num(c.Parts.Count)} are shown.</p>") : null;
-            return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols, Items = [.. rows.Take(most)] }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, 24, id, lead)}{cut}{more}");
+            return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols, Items = [.. rows.Take(most)] }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, 24, id, lead, width < 520 ? 6 : 3)}{cut}{more}");
         }
         return c.And != null ? Markup.Of($"{Stacked(d, a, Fewer(all with { Items = [.. rows.Take(most)] }), press, lead)}{more}") : Charts.Rows(d.Book, all, press, most, more, lead);
     }

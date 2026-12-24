@@ -76,12 +76,12 @@ public static class Charts
     }
 
     /// <summary>Two things crossed. The shade is the figure, and the figure is written in it.</summary>
-    public static Markup Grid(DeskBook book, Counted c, Func<string, string, Ask?> to, int most = 24, int across = 12, string? chosen = null, Func<Slot, Markup>? lead = null)
+    public static Markup Grid(DeskBook book, Counted c, Func<string, string, Ask?> to, int most = 24, int across = 12, string? chosen = null, Func<Slot, Markup>? lead = null, int every = 3)
     {
         var m = c.M; var by = c.By!.Key; var and = c.And!.Key; var cols = c.Parts.Take(across).ToList(); bool share = m.Unit == Unit.Share, tight = cols.Count > 12;
         // a share of one or two cases is no strong color
         double Weight(Slot p) => (p.F.V ?? 0) * (share ? Math.Min(1, p.F.N / 5.0) : 1); double top = c.Items.SelectMany(i => i.Parts).Select(Weight).DefaultIfEmpty(0).Max(); if (top <= 0) top = 1;
-        string Head(Slot p) => tight && int.TryParse(p.Key, out int h) ? h % 3 != 0 ? "" : p.Label : p.Label;
+        string Head(Slot p) => tight && int.TryParse(p.Key, out int h) ? h % every != 0 ? "" : p.Label : p.Label;
         return Markup.Of($"<div class=\"gr-w\"><table class=\"gr {(tight ? "tight" : "")}\"><thead><tr><th></th>{cols.Select(p => Markup.Of($"<th scope=\"col\">{Head(p)}</th>"))}<th scope=\"col\" class=\"all\">All</th></tr></thead><tbody>{c.Items.Take(most).Select(it => Markup.Of($"<tr><th scope=\"row\"><span class=\"gn\">{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span>{it.Label}</span></span></th>{cols.Select(col =>
         {
             var p = it.Part(col.Key); if (p.F.N == 0) return Markup.Raw("<td><span></span></td>"); double a = Weight(p) / top; var said = Measures.Write(m, p.F);

@@ -202,7 +202,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/healthz", async (RoomManager rooms, RaceVersion version, Cities cities, ProblemBook.Word problems, IConfiguration c) =>
-    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month, problems = await problems.GetAsync() }));
+    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, racing = rooms.RacingCount, players = rooms.ConnectedCount, cities = cities.Month, problems = await problems.GetAsync() }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
 InviteApi.Map(app);

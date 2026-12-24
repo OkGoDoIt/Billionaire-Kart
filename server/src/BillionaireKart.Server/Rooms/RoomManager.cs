@@ -78,6 +78,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
     }
 
     bool AnyRacing => Rooms.Values.Any(r => r.Phase == Phase.Race);
+    /// <summary>Races going on now. /healthz says it, and the host's own updates wait for them (ops/updates).</summary>
+    public int RacingCount => Rooms.Values.Count(r => r.Phase == Phase.Race);
 
     /// <summary>Seconds until every socket is closed: 0 when nothing is racing.</summary>
     int ByeSeconds(long now) => AnyRacing ? (int)Math.Ceiling(Math.Max(0, Interlocked.Read(ref _drainDeadline) - now) / 1000.0) : 0;

@@ -32,12 +32,18 @@ if [[ $MODE == setup ]]; then
   "${SSH[@]}" 'bash -s' < ops/provision.sh
   scp -q -o BatchMode=yes ops/nginx/billionaire-kart.conf "$HOST:/etc/nginx/sites-available/$APP"
   scp -q -o BatchMode=yes ops/systemd/billionaire-kart.service "$HOST:/etc/systemd/system/$APP.service"
+  "${SSH[@]}" 'mkdir -p /etc/systemd/system/apt-daily-upgrade.service.d /etc/systemd/system/apt-daily-upgrade.timer.d'
+  scp -q -o BatchMode=yes ops/updates/wait-for-races.sh "$HOST:/usr/local/libexec/$APP-wait-for-races"
+  scp -q -o BatchMode=yes ops/updates/races.conf "$HOST:/etc/systemd/system/apt-daily-upgrade.service.d/$APP.conf"
+  scp -q -o BatchMode=yes ops/updates/quiet-hour.conf "$HOST:/etc/systemd/system/apt-daily-upgrade.timer.d/$APP.conf"
   "${SSH[@]}" "set -e
     test -e /srv/$APP/current || { mkdir -p /srv/$APP/releases/empty && ln -sfn /srv/$APP/releases/empty /srv/$APP/current; }
     ln -sf /etc/nginx/sites-available/$APP /etc/nginx/sites-enabled/$APP
     rm -f /etc/nginx/sites-enabled/$APP-bootstrap /etc/nginx/sites-available/$APP-bootstrap
     flock /run/lock/side-projects-nginx.lock sh -c 'nginx -t && systemctl reload nginx'
     systemctl daemon-reload
+    chmod 755 /usr/local/libexec/$APP-wait-for-races
+    systemctl restart apt-daily-upgrade.timer
     systemctl enable $APP.service >/dev/null 2>&1 || true
     echo 'setup done'"
   exit 0
@@ -79,6 +85,7 @@ if [[ $MODE == site ]]; then
 else
   node tools/keep-versions.mjs "$WORK/up/site" "$SHA"
 fi
+node tools/compress-site.mjs "$WORK/up/site"   # last: nothing may change a file after this
 LINKS=(); if [[ -d $WORK/up/site/v ]]; then LINKS=(-H); fi   # files they share with the site go up once
 if [[ $MODE == full ]]; then
   ( cd "$WORK/tree" && node tools/with-slot.mjs dotnet publish server/src/BillionaireKart.Server -c Release -o "$WORK/up/server" --nologo -v quiet )

@@ -281,6 +281,37 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.ToTable("analytics_visits", (string)null);
                 });
 
+            modelBuilder.Entity("BillionaireKart.Server.Data.KeptPicture", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)")
+                        .HasColumnName("address");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_kept_pictures");
+
+                    b.ToTable("kept_pictures", (string)null);
+                });
+
             modelBuilder.Entity("BillionaireKart.Server.Data.KnownPerson", b =>
                 {
                     b.Property<long>("Id")
@@ -289,6 +320,16 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("HomeCity")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("home_city");
+
+                    b.Property<string>("HomeCountry")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("home_country");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -425,6 +466,10 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("races");
 
+                    b.Property<DateTimeOffset?>("ResetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reset_at");
+
                     b.Property<double>("Sigma")
                         .HasColumnType("double precision")
                         .HasColumnName("sigma");
@@ -440,6 +485,53 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasDatabaseName("ix_players_handle_title_handle_number");
 
                     b.ToTable("players", (string)null);
+                });
+
+            modelBuilder.Entity("BillionaireKart.Server.Data.PostedLink", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("MadeAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("made_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("path");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Tag")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("tag");
+
+                    b.HasKey("Id")
+                        .HasName("pk_posted_links");
+
+                    b.HasIndex("Tag")
+                        .IsUnique()
+                        .HasDatabaseName("ix_posted_links_tag");
+
+                    b.ToTable("posted_links", (string)null);
                 });
 
             modelBuilder.Entity("BillionaireKart.Server.Data.Race", b =>

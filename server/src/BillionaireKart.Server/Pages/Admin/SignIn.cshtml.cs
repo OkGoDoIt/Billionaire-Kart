@@ -12,7 +12,12 @@ public sealed class SignInModel(AdminAuth auth, ILogger<SignInModel> log) : Page
     /// <summary>The admin page that asked for the sign-in, to go back to afterwards.</summary>
     public string? ReturnUrl { get; private set; }
 
-    public void OnGet(string? returnUrl) => ReturnUrl = returnUrl;
+    public IActionResult OnGet(string? returnUrl)
+    {
+        ReturnUrl = returnUrl;
+        return User.Identity?.IsAuthenticated == true ? Back(returnUrl) : Page();
+    }
+    LocalRedirectResult Back(string? to) => LocalRedirect(Url.IsLocalUrl(to) && to!.StartsWith("/admin", StringComparison.Ordinal) && !to.StartsWith("/admin/sign", StringComparison.Ordinal) ? to : "/admin");
 
     public async Task<IActionResult> OnPostAsync(string? token, string? returnUrl)
     {
@@ -33,6 +38,6 @@ public sealed class SignInModel(AdminAuth auth, ILogger<SignInModel> log) : Page
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "admin")], AdminAuth.Scheme);
         await HttpContext.SignInAsync(AdminAuth.Scheme, new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
         log.LogInformation("Admin signed in from {Address}", address);
-        return LocalRedirect(Url.IsLocalUrl(returnUrl) && returnUrl!.StartsWith("/admin", StringComparison.Ordinal) ? returnUrl : "/admin");
+        return Back(returnUrl);
     }
 }

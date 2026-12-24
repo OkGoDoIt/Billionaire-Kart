@@ -10,7 +10,7 @@ namespace BillionaireKart.Server.Web;
 
 /// <summary>
 /// The game's own analytics. The game (src/core/tally.js) posts batches of events with a description of the visit;
-/// this stores them as they are, for the admin's Analytics page and for whatever is asked of them later
+/// this stores them as they are, for the admin and for whatever is asked of them later
 /// (docs/analytics.md lists the events and has queries to start from). Best effort on both sides: the game never
 /// waits on this, and a batch sent twice is stored once.
 ///

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace BillionaireKart.Server.Analytics;
 
 /// <summary>
-/// What the game calls its tracks, racers, cups, and items, read from the game's own files (embedded at build, as the handle
+/// What the game calls its tracks, racers, and cups, read from the game's own files (embedded at build, as the handle
 /// titles are): the roster, the cups, and each track's share page. An id the build does not know is shown in words
 /// made from the id, so a new track reads sensibly until the server is next built.
 /// </summary>
@@ -13,7 +13,6 @@ public static partial class Names
     static readonly Dictionary<string, string> Tracks = LoadTracks();
     static readonly Dictionary<string, string> Racers = Load("racer-words.js", RacerPattern());
     static readonly Dictionary<string, string> Cups = Load("cups.js", CupPattern());
-    static readonly Dictionary<string, string> Items = Load("items.js", CupPattern());
 
     [GeneratedRegex(@"^  ([a-z0-9]+): \{\s*name: '((?:[^'\\]|\\.)+)'", RegexOptions.Multiline)]
     private static partial Regex RacerPattern();
@@ -25,12 +24,13 @@ public static partial class Names
     public static string Track(string id) => Tracks.GetValueOrDefault(id) ?? Words(id);
     public static string Racer(string id) => Racers.GetValueOrDefault(id) ?? Words(id);
     public static string Cup(string id) => Cups.GetValueOrDefault(id) ?? Words(id);
-    public static string Item(string id) => Items.GetValueOrDefault(id) ?? Words(id);
     public static bool IsTrack(string id) => Tracks.ContainsKey(id);
+    /// <summary>Every track, by its name.</summary>
+    public static IEnumerable<string> AllTracks => Tracks.OrderBy(t => t.Value, StringComparer.OrdinalIgnoreCase).Select(t => t.Key);
     public static bool IsRacer(string id) => Racers.ContainsKey(id);
 
     /// <summary>"mars-colony" as "Mars Colony".</summary>
-    static string Words(string id) =>
+    public static string Words(string id) =>
         string.Join(' ', id.Split('-', '_').Where(w => w.Length > 0).Select(w => char.ToUpper(w[0], CultureInfo.InvariantCulture) + w[1..]));
 
     static string? Read(string name)

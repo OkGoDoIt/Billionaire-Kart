@@ -13,6 +13,8 @@ public sealed class Player
     public double Sigma { get; set; }
     /// <summary>Rated races taken part in.</summary>
     public int Races { get; set; }
+    /// <summary>When the admin last put the rating back to where everybody begins. No race from before it says anything of the rating since (Desk/RacingActs.cs).</summary>
+    public DateTimeOffset? ResetAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public DateTimeOffset? BannedAt { get; set; }
@@ -202,7 +204,37 @@ public sealed class KnownPerson
     /// <summary>The browser (or app) it was given to, and the player it carried then.</summary>
     public Guid? VisitorId { get; set; }
     public Guid? PlayerId { get; set; }
+    /// <summary>Where they live, as the admin says: a person who travels is somewhere else than at home, and no address tells which is which.</summary>
+    public string? HomeCity { get; set; }
+    public string? HomeCountry { get; set; }
     public DateTimeOffset SetAt { get; set; }
+}
+
+/// <summary>A link to the site that the admin made to post somewhere: its tag tells later who came by it.</summary>
+public sealed class PostedLink
+{
+    /// <summary>Room for the site and the note that a name is made of, 40 letters each, and for a number behind them.</summary>
+    public const int Longest = 100;
+    public long Id { get; set; }
+    /// <summary>"Reddit, r/WebGames", for the admin's pages.</summary>
+    public string Name { get; set; } = "";
+    /// <summary>utm_campaign: each link has one of its own.</summary>
+    public string Tag { get; set; } = "";
+    /// <summary>utm_source: "reddit".</summary>
+    public string Source { get; set; } = "";
+    /// <summary>The page it opens: "/", "/play", or "/t/davos/".</summary>
+    public string Path { get; set; } = "/";
+    public DateTimeOffset MadeAt { get; set; }
+    public string Url(string site) => $"{site}{Path}?utm_source={Uri.EscapeDataString(Source)}&utm_campaign={Uri.EscapeDataString(Tag)}";
+}
+
+/// <summary>A picture of the admin's Explore that the owner kept: a name, and the address that makes it.</summary>
+public sealed class KeptPicture
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Address { get; set; } = "";
+    public DateTimeOffset At { get; set; }
 }
 
 /// <summary>The admin's own word on whether two visitors are one person. It outranks whatever the statistics say.</summary>
@@ -240,6 +272,8 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
     public DbSet<Problems.ProblemReport> ProblemReports => Set<Problems.ProblemReport>();
     public DbSet<Problems.SiteRelease> SiteReleases => Set<Problems.SiteRelease>();
     public DbSet<PersonLink> PersonLinks => Set<PersonLink>();
+    public DbSet<PostedLink> PostedLinks => Set<PostedLink>();
+    public DbSet<KeptPicture> KeptPictures => Set<KeptPicture>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -349,6 +383,23 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
         {
             e.ToTable("known_people");
             e.Property(x => x.Name).HasMaxLength(60);
+            e.Property(x => x.HomeCity).HasMaxLength(80);
+            e.Property(x => x.HomeCountry).HasMaxLength(2);
+        });
+        b.Entity<PostedLink>(e =>
+        {
+            e.ToTable("posted_links");
+            e.Property(x => x.Name).HasMaxLength(PostedLink.Longest);
+            e.Property(x => x.Tag).HasMaxLength(80);
+            e.Property(x => x.Source).HasMaxLength(80);
+            e.Property(x => x.Path).HasMaxLength(120);
+            e.HasIndex(x => x.Tag).IsUnique();
+        });
+        b.Entity<KeptPicture>(e =>
+        {
+            e.ToTable("kept_pictures");
+            e.Property(x => x.Name).HasMaxLength(160);
+            e.Property(x => x.Address).HasMaxLength(1500);
         });
         b.Entity<SettingRow>(e =>
         {

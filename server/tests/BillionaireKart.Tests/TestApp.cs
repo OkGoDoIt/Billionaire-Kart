@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using BillionaireKart.Server.Settings;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -72,13 +73,24 @@ public sealed class TestApp : IAsyncLifetime
         SiteRoot.Delete(true);
         await using var conn = new NpgsqlConnection($"{Server};Database=postgres");
         await conn.OpenAsync();
-        await Drop(conn);
+        await Drop(conn, Database);
     }
 
-    static async Task Drop(NpgsqlConnection conn)
+    static async Task Drop(NpgsqlConnection conn, string name)
     {
-        await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS {Database} WITH (FORCE)", conn);
+        await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS {name} WITH (FORCE)", conn);
         await drop.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Another copy of the server, on a database of its own with nothing in it, until it is disposed of.</summary>
+    public async Task<Empty> OnEmptyDatabase()
+    {
+        var name = $"{Database}_empty"; await using var conn = new NpgsqlConnection($"{Server};Database=postgres"); await conn.OpenAsync(); await using (var create = new NpgsqlCommand($"CREATE DATABASE {name}", conn)) await create.ExecuteNonQueryAsync();
+        return new(Factory.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Kart", $"{Server};Database={name}")), name);
+    }
+    public sealed record Empty(WebApplicationFactory<Program> Factory, string Name) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync() { await Factory.DisposeAsync(); await using var conn = new NpgsqlConnection($"{Server};Database=postgres"); await conn.OpenAsync(); await Drop(conn, Name); }
     }
 
     /// <summary>The folder the site would be served from. A deploy is a new race.txt.</summary>

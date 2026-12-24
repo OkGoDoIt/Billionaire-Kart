@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Desk;
 using BillionaireKart.Server.Rooms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,6 +43,7 @@ public sealed class SamePersonTests(TestApp app)
     }
     async Task<bool> Same(params Guid[] visitors) { await Do(SamePerson.RefreshAsync); return (await Db(db => db.AnalyticsVisits.Where(v => visitors.Contains(v.VisitorId)).Select(v => v.PersonId).Distinct().ToListAsync())).Count == 1; }
     Task<Network> Net() => Db(Network.Load);
+    static HashSet<Guid> Two(Likeness l) => [l.A, l.B];
 
     [Fact]
     public async Task What_is_certain_joins_and_what_only_looks_alike_does_not()
@@ -100,36 +102,27 @@ public sealed class SamePersonTests(TestApp app)
         Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid(), a2 = Guid.NewGuid();
         await Visit(a, 400, cookies: one.Cookie); await Visit(b, 300, new { screen = new[] { 1800, 1169 }, dpr = 2 }, cookies: two.Cookie); await Visit(c, 200, new { screen = new[] { 820, 1180 } });
         var admin = await app.Admin;
-        async Task<string> Page(string q) { var res = await admin.GetAsync("/admin/analytics" + q); var html = WebUtility.HtmlDecode(await res.Content.ReadAsStringAsync()); Assert.True(res.IsSuccessStatusCode, q + "\n" + html); return html; }
-        async Task Post(string path, params (string, string)[] fields)
-        {
-            var token = Regex.Match(await admin.GetStringAsync($"/admin/analytics/person?id={b}"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-            var res = await admin.PostAsync("/admin/analytics" + path, new FormUrlEncodedContent(fields.Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))));
-            Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
-            Assert.DoesNotContain("handler", res.Headers.Location!.ToString());
-        }
-        await Post("/person?handler=Name", ("id", b.ToString()), ("name", "Robin Teller"));
-        await Post("?days=7&view=people&handler=Combine", ("who", a.ToString()), ("who", b.ToString()), ("who", c.ToString()));
+        async Task Press(string act, params (string, Guid)[] who) => await admin.Press($"/admin/people/all/{b}", act, who.ToDictionary(w => w.Item1, w => w.Item2.ToString()));
+        await app.Book();
+        await admin.Press($"/admin/people/all/{b}", "name", new() { ["id"] = b.ToString(), ["name"] = "Robin Teller" });
+        await Press("same", ("a", a), ("b", b)); await Press("same", ("a", b), ("b", c));
         Assert.True(await Same(a, b, c));
-        // one person everywhere: one node with both players, one name, one row, one new visitor
-        var net = await Net(); var robin = net.Of(a)!;
-        Assert.Same(robin, net.Of(one.Id)); Assert.Same(robin, net.Of(two.Id)); Assert.Same(robin, net.Of(c));
-        Assert.Equal((3, "★ Robin Teller"), (robin.Visitors.Length, robin.Name));
+        // one person everywhere: with both online names, one name, one row, and one new visitor
+        var book = await app.Book(); var robin = book.Of(a);
+        foreach (var id in new[] { one.Id, two.Id, b, c }) Assert.Same(robin, book.Of(id));
+        Assert.Equal((3, 2, "Robin Teller", true), (robin.Devices.Count, robin.Online.Count, robin.Name, robin.Star));
         Assert.Equal(1, await Db(db => db.AnalyticsVisits.CountAsync(v => v.PersonId == robin.Id && !v.Back)));
-        var page = await Page($"/person?id={c}");
-        foreach (var shown in new[] { "Robin Teller", "The 3 browsers and apps they play in", "You combined them", "Also plays as", "Not them" }) Assert.Contains(shown, page);
-        Assert.Single(Regex.Matches(await Page("?days=7&view=people&order=first"), "<td class=\"name\"><a [^>]*><span>[^<]*</span><span>★ Robin Teller"));
+        Assert.Contains("<h1>Robin Teller", await admin.Read($"/admin/people/all/{c}")); Assert.Single(Regex.Matches(await admin.Read("/admin/people/all"), $"data-id=\"{robin.Key}\""));
 
         // taken back for one of them, the others stay together, though it was the one they hung on
-        await Post("/person?handler=Separate", ("id", b.ToString()), ("other", a.ToString()));
+        await Press("separate", ("id", a));
         Assert.True(await Same(b, c)); Assert.False(await Same(a, b));
         // and nothing that is otherwise certain joins them again
         await Visit(a2, 100, cookies: one.Cookie); await Visit(a, 90, cookies: two.Cookie);
         Assert.True(await Same(a, a2)); Assert.False(await Same(a, b)); Assert.False(await Same(a2, c));
         // until the admin says so
-        await Post($"/person?handler=Same", ("id", a.ToString()), ("other", c.ToString()));
+        await app.Book(); await Press("same", ("a", a), ("b", c));
         Assert.True(await Same(a, a2, b, c));
-        Assert.Equal(HttpStatusCode.Redirect, (await app.Http().PostAsync("/admin/analytics?handler=Combine", new FormUrlEncodedContent([KeyValuePair.Create("who", a.ToString())]))).StatusCode);
     }
 
     [Fact]
@@ -148,13 +141,13 @@ public sealed class SamePersonTests(TestApp app)
         Guid[] here = [safari, homeScreen, mac, bigPhone, nativeApp, meanwhile, farAway];
         await Do(db => db.AnalyticsVisits.Where(v => here.Contains(v.VisitorId)).ExecuteUpdateAsync(u => u.SetProperty(v => v.Country, "AU").SetProperty(v => v.City, "Likely Creek")));
         async Task<List<Likeness>> Found() { var net = await Net(); return await Db(db => Likeness.Best(db, net, 50)); }
-        bool Has(List<Likeness> all, Guid x, Guid y) => all.Any(l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().IsSupersetOf([x, y]));
+        bool Has(List<Likeness> all, Guid x, Guid y) => all.Any(l => Two(l).SetEquals([x, y]));
         var found = await Found();
-        Assert.DoesNotContain(found, l => l.A.Visitors.Contains(nativeApp) || l.B.Visitors.Contains(nativeApp));
-        var pair = Assert.Single(found, l => l.A.Visitors.Contains(safari) && l.B.Visitors.Contains(homeScreen) || l.A.Visitors.Contains(homeScreen) && l.B.Visitors.Contains(safari));
-        Assert.Contains("Left the browser and opened the installed game a minute later", pair.Reasons);
-        Assert.Contains("The same internet provider in Likely Creek", pair.Reasons);
-        Assert.Equal("Very likely", pair.Word);
+        Assert.DoesNotContain(found, l => Two(l).Contains(nativeApp));
+        var pair = Assert.Single(found, l => Two(l).SetEquals([safari, homeScreen]));
+        Assert.Contains("One left Safari, and the other opened the installed game a minute later", pair.Reasons[0]); Assert.True(pair.Strong);
+        Assert.StartsWith("Both have the same internet provider in Likely Creek", pair.Reasons[1]);
+        Assert.True(pair.Score >= 8);
         foreach (var (x, y) in new[] { (safari, mac), (safari, bigPhone), (homeScreen, nativeApp), (safari, meanwhile), (safari, farAway), (homeScreen, farAway) }) Assert.False(Has(found, x, y));
         Assert.False(await Same(safari, homeScreen));   // suggested is not joined
 
@@ -183,11 +176,11 @@ public sealed class SamePersonTests(TestApp app)
         async Task Place(Guid who, string city, string provider, string? connection) => await Do(db => db.AnalyticsVisits.Where(v => v.VisitorId == who).ExecuteUpdateAsync(u => u.SetProperty(v => v.Country, "US").SetProperty(v => v.City, city).SetProperty(v => v.Provider, provider).SetProperty(v => v.Connection, connection)));
         await Place(otherBrowser, "Bay Town", "Phone Company", "cellular"); await Place(safari, "Desert Town", "Phone Company", "cellular?"); await Place(elsewhere, "Boston", "Harbor Cable", "wifi");
         var net = await Net(); var found = await Db(db => Likeness.Best(db, net, 100));
-        var pair = Assert.Single(found, l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([otherBrowser, safari]));
-        Assert.Contains("Both on Phone Company", pair.Reasons);
+        var pair = Assert.Single(found, l => Two(l).SetEquals([otherBrowser, safari]));
+        Assert.Contains("Both are on Phone Company", pair.Reasons);
         // a home connection in another city does say something
         await Place(safari, "Desert Town", "Desert Cable", "wifi"); await Place(otherBrowser, "Bay Town", "Bay Cable", "wifi");
-        Assert.DoesNotContain(await Db(db => Likeness.Best(db, net, 100)), l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([otherBrowser, safari]));
+        Assert.DoesNotContain(await Db(db => Likeness.Best(db, net, 100)), l => Two(l).SetEquals([otherBrowser, safari]));
     }
 
     [Fact]
@@ -249,16 +242,11 @@ public sealed class SamePersonTests(TestApp app)
             Assert.True(test == Testing.Is(visit.RootElement, agent, network), $"{said} from {network}, {agent}");
         }
 
-        var admin = await app.Admin;
-        async Task Mark(Guid who, bool on)
-        {
-            var token = Regex.Match(await admin.GetStringAsync($"/admin/analytics/person?id={who}"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-            Assert.Equal(HttpStatusCode.Redirect, (await admin.PostAsync("/admin/analytics/person?handler=Testing", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = who.ToString(), ["on"] = on ? "true" : "false", ["__RequestVerificationToken"] = token }))).StatusCode);
-        }
+        async Task Mark(Guid who, bool on) { await app.Book(); await (await app.Admin).Press("/admin/people/not", on ? "leaveout" : "count", new() { ["id"] = who.ToString() }); }
+        async Task<string> Out() { await app.Book(); return await Read("/admin/people/not"); }
         await Mark(real, true); await Visit(real, 10, desk(), agent: Chrome);   // and whatever it does from now on
         Assert.True(await Left(real)); Assert.Null((await Net()).Of(real));
-        Assert.Contains("Left out as testing", await admin.GetStringAsync($"/admin/analytics/person?id={real}"));
-        Assert.Contains("The browser in Claude", await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
+        Assert.Contains((await app.Book()).LeftOut, l => l.Visitor == real && l.Why == Testing.You);
         await Mark(real, false);
         Assert.False(await Left(real)); Assert.NotNull((await Net()).Of(real));
 
@@ -266,24 +254,17 @@ public sealed class SamePersonTests(TestApp app)
         var guessed = Guid.NewGuid();
         await Visit(guessed, 50, new { cores = 8, prefs = new { p3 = true } });
         Assert.True(await Left(guessed)); Assert.Null((await Net()).Of(guessed));
-        var left = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
-        Assert.Contains($"person?id={guessed}", left);
-        foreach (string group in new[] { "Not players:", "Simulators", "Automated browsers", "Development builds" }) Assert.Contains(group, left);   // each with its reason
+        var reasons = await Out(); foreach (string group in new[] { "Simulators", "Automated browsers", "Development builds", "The browser in Claude" }) Assert.Contains(group, reasons);   // each with its reason
+        var one = (await app.Book()).LeftOut.Single(l => l.Visitor == guessed); Assert.Contains("Count them", await Read($"/admin/people/not/{one.Why}@{one.Key}"));
         Assert.Equal(["simulator"], await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == guessed).Select(v => v.LeftOut!).ToListAsync()));
         await Mark(guessed, false); await Visit(guessed, 10, new { cores = 8, prefs = new { p3 = true } });
         Assert.False(await Left(guessed)); Assert.NotNull((await Net()).Of(guessed));
     }
 
-    /// <summary>Presses one of the admin's buttons, on the page it is on.</summary>
-    async Task Press(string page, string handler, params (string, string)[] fields)
-    {
-        var admin = await app.Admin; string path = page.Split('?')[0];
-        var token = Regex.Match(await admin.GetStringAsync(page), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-        var res = await admin.PostAsync($"{path}?handler={handler}", new FormUrlEncodedContent(fields.Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))));
-        Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
-    }
-    static string Person(Guid visitor) => $"/admin/analytics/person?id={visitor}";
-    async Task<string> Read(string page) => WebUtility.HtmlDecode(await (await app.Admin).GetStringAsync(page));
+    /// <summary>Presses one of the admin's buttons on somebody's page.</summary>
+    async Task Press(Guid who, string act, params (string, string)[] with) { await app.Book(); await (await app.Admin).Press(act == "count" ? "/admin/people/not" : Person(who), act, new(with.Select(x => KeyValuePair.Create(x.Item1, x.Item2))) { ["id"] = who.ToString() }); }
+    static string Person(Guid visitor) => $"/admin/people/all/{visitor}";
+    async Task<string> Read(string page) => await (await app.Admin).Read(page);
 
     [Fact]
     public async Task Left_out_and_counted_are_said_of_the_person_and_last()
@@ -293,27 +274,28 @@ public sealed class SamePersonTests(TestApp app)
         Guid mac = Guid.NewGuid(), cleared = Guid.NewGuid(), phone = Guid.NewGuid(), stranger = Guid.NewGuid();
         Task<bool> Left(Guid who) => Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == who).AllAsync(v => v.Automated));
         var cookies = await Visit(mac, 500, cookies: gamer.Cookie); await Visit(stranger, 490);
-        await Press(Person(mac), "Name", ("id", mac.ToString()), ("name", "Test Pilot"));
-        await Press(Person(mac), "Testing", ("id", mac.ToString()), ("on", "true"));
+        await Press(mac, "name", ("name", "Test Pilot"));
+        await Press(mac, "leaveout");
         // the same browser after its storage was cleared, and a new phone with the same online name
         await Visit(cleared, 400, new { nth = 1 }, cookies!.Split("; ").Single(c => c.StartsWith("bk_browser="))); await Visit(phone, 300, cookies: gamer.Cookie);
         Assert.True(await Same(mac, cleared, phone));
         foreach (var who in new[] { mac, cleared, phone }) Assert.True(await Left(who));
         Assert.False(await Left(stranger)); Assert.Null((await Net()).Of(phone));
         // Somebody else's after all: counted, on its own, and the name stays where it was, though it was given to the one that leaves
-        await Press(Person(phone), "Separate", ("id", phone.ToString()), ("other", mac.ToString()));
+        await Do(db => SamePerson.SeparateAsync(db, mac));
         Assert.False(await Left(mac)); Assert.True(await Left(cleared)); Assert.True(await Left(phone));
-        Assert.Contains("★ Test Pilot", await Read(Person(phone))); Assert.DoesNotContain("★ Test Pilot", await Read(Person(mac)));
-        await Press(Person(mac), "Name", ("id", mac.ToString()), ("name", "Somebody Else"));   // who has played as the same player
-        Assert.Contains("★ Test Pilot", await Read(Person(phone)));
-        await Press(Person(phone), "Testing", ("id", phone.ToString()), ("on", "false"));
+        async Task<string?> Name(Guid who) { var b = await app.Book(); return b.Find(who.ToString())?.Name ?? b.LeftOut.Single(l => l.Visitor == who).Name; }
+        Assert.Equal("Test Pilot", await Name(phone)); Assert.NotEqual("Test Pilot", await Name(mac));
+        await Press(mac, "name", ("name", "Somebody Else"));   // who has played as the same player
+        Assert.Equal(("Test Pilot", "Somebody Else"), (await Name(phone), await Name(mac)));
+        await Press(phone, "count");
         Assert.False(await Left(cleared)); Assert.False(await Left(phone));
 
         // Counted against a rule, for good. A visit that says itself that it is driven stays out, and takes no other with it.
         var pane = Guid.NewGuid(); string claude = Safari + " Claude/19.28495.1";
         await Visit(pane, 200, agent: claude); await Visit(pane, 190, new { webdriver = true }, agent: claude);
         Assert.True(await Left(pane));
-        await Press(Person(pane), "Testing", ("id", pane.ToString()), ("on", "false"));
+        await Press(pane, "count");
         await Visit(pane, 100, agent: claude); await Visit(pane, 90, new { webdriver = true }); await Visit(pane, 80);
         await Do(SamePerson.RefreshAsync);
         Assert.Equal([false, true, false, true, false], await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == pane).OrderBy(v => v.StartedAt).Select(v => v.Automated).ToListAsync()));
@@ -332,10 +314,9 @@ public sealed class SamePersonTests(TestApp app)
         // a driven browser that has carried both of their records joins nobody
         await Visit(install, 380, new { webdriver = true }, one.Cookie); await Visit(install, 370, new { webdriver = true }, bystander.Cookie);
         await Do(db => SamePerson.CombineAsync(db, [phone, laptop]));
-        Assert.Contains("under both online names", await Read($"/admin/players?playerId={one.Id}"));
-        await Press($"/admin/players?playerId={one.Id}", "Ban", ("id", one.Id.ToString()));
+        Assert.Equal(2, (await app.Book()).Of(one.Id).Online.Count); await Press(one.Id, "ban");
         Assert.True(await Banned(one)); Assert.True(await Banned(two)); Assert.False(await Banned(bystander));
-        Assert.Contains("Banned</span>", await Read(Person(phone))); Assert.Contains("Banned</span>", await Read(Person(laptop)));
+        foreach (var who in new[] { phone, laptop }) Assert.Contains("Banned</span>", await Read(Person(who)));
 
         // back in the same browser, on a record made since; one from before the ban is for the admin to decide
         await using var fresh = await app.NewGamer();
@@ -348,7 +329,7 @@ public sealed class SamePersonTests(TestApp app)
         await Visit(mine, 40, cookies: next.Cookie); await Do(db => SamePerson.ApartAsync(db, mine, laptop)); await Visit(mine, 30, cookies: two.Cookie);
         await Do(SamePerson.RefreshAsync);
         Assert.False(await Same(mine, laptop)); Assert.False(await Banned(next));
-        await Press($"/admin/players?playerId={two.Id}", "Unban", ("id", one.Id.ToString()));
+        await Press(one.Id, "unban");
         await Do(SamePerson.RefreshAsync);
         foreach (var g in new[] { one, two, fresh }) Assert.False(await Banned(g));
     }
@@ -370,9 +351,9 @@ public sealed class SamePersonTests(TestApp app)
         // the same model on one carrier, a continent apart: that is half the country
         await Place(carrier1, null, "Bay Town", "Phone Company", "cellular", -33.9, 151.2); await Place(carrier2, null, "Desert Town", "Phone Company", "cellular", -31.9, 115.9);
         var net = await Net(); var found = await Db(db => Likeness.Best(db, net, 200));
-        Likeness? Pair(Guid x, Guid y) => found.SingleOrDefault(l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([x, y]));
-        Assert.Contains("The same internet provider in Traveler Bay", Pair(safari, copy)!.Reasons);
-        Assert.Contains("Last seen in different time zones", Pair(safari, copy)!.Reasons);
+        Likeness? Pair(Guid x, Guid y) => found.SingleOrDefault(l => Two(l).SetEquals([x, y]));
+        Assert.Contains("Both have the same internet provider in Traveler Bay, where only 3 people play", Pair(safari, copy)!.Reasons); Assert.False(Pair(safari, copy)!.Strong);   // nothing that To do would ask about
+        Assert.Contains("They were last seen in different time zones", Pair(safari, copy)!.Reasons);
         foreach (var (x, y) in new[] { (safari, abroad), (safari, atOnce), (carrier1, carrier2) }) Assert.Null(Pair(x, y));
         Assert.False(await Same(safari, copy));   // suggested is not joined
     }
@@ -393,11 +374,9 @@ public sealed class SamePersonTests(TestApp app)
             await db.SaveChangesAsync();
         });
         await Do(db => SamePerson.CombineAsync(db, [who, driven]));
-        var page = await Read(Person(who));
-        Assert.Contains("First came " + first.AddHours(1).ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture), page);
-        Assert.Contains("1,201", page); Assert.Contains("From</dt><dd>Lisbon, Portugal", page);
-        Assert.Contains("🇯🇵 Osaka, Japan", page);   // the flag of the place beside it
-        Assert.DoesNotContain("browsers and apps", page);   // the driven one is in neither count
+        var b = await app.Book(); var p = b.Of(who); Assert.Equal((1201, 1), (p.Visits.Count, p.Devices.Count));   // the driven one is in neither count
+        Assert.Equal((DeskClock.Day(first), "Lisbon, Portugal", "South Korea"), (p.FirstPlayed, p.Places[0].Full, p.Now!.Full));   // a visit without a city takes none from another one Assert.Equal(1201, b.About([who]).N("visits"));
+        var page = await Read(Person(who)); foreach (var shown in new[] { "1,201 visits", "South Korea", first.ToString("yyyy", System.Globalization.CultureInfo.InvariantCulture) }) Assert.Contains(shown, page);
         await Do(db => db.AnalyticsVisits.Where(v => v.PersonId == who).ExecuteDeleteAsync());
     }
 }

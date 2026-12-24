@@ -1,0 +1,35 @@
+@page "/admin/{place:regex(^(today|explore|people|racing|growth|problems|todo|settings)$)?}/{list?}/{id?}"
+@model DeskModel
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider Versions
+@inject IWebHostEnvironment Site
+@{
+  // the scripts name each other, and what a part of the page needs, by their plain addresses: here each gets its version
+  var scripts = Site.WebRootFileProvider.GetDirectoryContents("admin").Where(f => f.Name.EndsWith(".js")).Select(f => "/admin/" + f.Name).Order(StringComparer.Ordinal).ToDictionary(p => p, p => Versions.AddFileVersionToPath("", p));
+}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>@Model.Heading</title>
+  <link rel="icon" href="/assets/icons/icon-192.png">
+  <link rel="stylesheet" href="/admin/desk.css" asp-append-version="true">
+  <!script type="importmap">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new { imports = scripts }))</!script>
+  <script type="module" src="/admin/desk.js" asp-append-version="true"></script>
+</head>
+<body>
+  <a class="skip" href="#list">Skip to the list</a>
+  <a class="skip past" href="#sheet">Skip past the list</a>
+  <div id="desk" class="@(Model.Ask.Beside != null ? "two" : "")" data-part="@Model.Part" data-place="@Model.Ask.Place.ToString().ToLowerInvariant()" data-list="@Model.ListKey" data-revision="@Model.Revision" data-room="@Model.Room.Mid,@Model.Room.Sheet">
+    <nav id="side" aria-label="Places">@Model.Side</nav>
+    <section id="mid" tabindex="-1" data-key="@Model.MidKey">@Model.Mid</section>
+    <main id="sheet" tabindex="-1" data-key="@Model.SheetKey">@Model.Sheet</main>
+  </div>
+  <div id="undo" role="status" aria-live="polite">@Model.Bar</div>
+  <div id="pop" popover="manual" role="menu"></div>
+  <dialog id="find" aria-label="Search"></dialog>
+  <dialog id="ask" aria-labelledby="ask-q"></dialog>
+  <div id="tip" hidden></div>
+</body>
+</html>

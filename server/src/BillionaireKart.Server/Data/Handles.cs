@@ -37,6 +37,8 @@ public static class Handles
     }
 
     public static string? Title(int id) => Names.GetValueOrDefault(id);
+    /// <summary>"Seed Sultan #12": what a player is called online.</summary>
+    public static string Name(int title, int number) => $"{Title(title) ?? "Racer"} #{number}";
 
     public static Task<int[]> Taken(KartDb db, Guid owner, int title) =>
         db.Players.Where(p => p.HandleTitle == title && p.Id != owner).Select(p => p.HandleNumber).ToArrayAsync();

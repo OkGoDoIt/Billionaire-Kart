@@ -67,7 +67,7 @@ The gold shortcut to Main menu shows racer portraits and the current racer and t
 
 Normal `?race=` links, shared race links, and links delivered to an installed native app open the picker. OS link routing depends on the browser and installation. On Android, Chrome can also identify a related installed app. A failed handoff returns to the same web race. See [post-race.md](post-race.md) for the finish actions.
 
-A visit's referrer and campaign tags would stop at the front page, so `src/site/home.js` leaves them for `src/core/tally.js` to pick up when the game opens in the same tab. The page also reports its own visits (that it was opened, which link was pressed, and how far down the reader got), and the game carries the same visit on: [analytics.md](analytics.md#the-websites-front-page).
+A visit's referrer and campaign tags would stop at the front page, so `src/site/home.js` leaves them for `src/core/tally.js` to pick up when the game opens in the same tab. The page also reports its own visits (that it was opened, which link was pressed, and how far down the reader got), and the game carries the same visit on: [analytics.md](analytics.md#from-arrival-to-racing).
 
 ## The game, fetched ahead of time
 

@@ -4,9 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Analytics;
 
-/// <summary>Why two visitors are taken for one person, surest first.</summary>
-public enum SameBy { Admin, Player, Browser, Account }
-
 /// <summary>
 /// Which visitors are one person. A visitor is one browser or one app; a person can have several. Only what is certain
 /// joins them: the admin says so, they carry the same online player, the same browser (its cookie outlived its storage,
@@ -30,13 +27,18 @@ public static class SamePerson
     static readonly TimeSpan Keep = TimeSpan.FromSeconds(20);
     static DateTimeOffset _at;
 
+    /// <summary>Counts up whenever somebody turned out to be another person than was on record, so that the admin's book is made again (Desk/DeskBooks.cs).</summary>
+    public static int Changes => _changes;
+    static int _changes;
+
     /// <summary>The same as <see cref="RefreshAsync"/>, at most every few seconds: for pages that are about to read figures.</summary>
     public static Task CatchUpAsync(KartDb db) => DateTimeOffset.UtcNow - _at < Keep ? Task.CompletedTask : RefreshAsync(db);
 
     /// <summary>Works it out from everything on record, and writes down what changed.</summary>
-    public static async Task RefreshAsync(KartDb db)
+    public static Task RefreshAsync(KartDb db) => RefreshAsync(db, default);
+    public static async Task RefreshAsync(KartDb db, CancellationToken ct)
     {
-        await Gate.WaitAsync();
+        await Gate.WaitAsync(ct);
         try
         {
             var rows = await db.Database.SqlQuery<Row>($"""
@@ -44,11 +46,14 @@ public static class SamePerson
                        coalesce(array_agg(DISTINCT player_id) FILTER (WHERE player_id IS NOT NULL), array[]::uuid[]) AS "Players", coalesce(array_agg(DISTINCT browser_id) FILTER (WHERE browser_id IS NOT NULL), array[]::uuid[]) AS "Browsers",
                        coalesce(array_agg(DISTINCT context->'hw'->>'account') FILTER (WHERE length(context->'hw'->>'account') BETWEEN 16 AND 64), array[]::text[]) AS "Accounts"
                 FROM analytics_visits GROUP BY 1
-                """).ToListAsync();
-            var links = await db.PersonLinks.AsNoTracking().OrderBy(l => l.At).ThenBy(l => l.Id).ToListAsync();
+                """).ToListAsync(ct);
+            var links = await db.PersonLinks.AsNoTracking().OrderBy(l => l.At).ThenBy(l => l.Id).ToListAsync(ct);
             var word = links.Where(l => l.B == Testing.Word).GroupBy(l => l.A).ToDictionary(g => g.Key, g => g.Last());
+            // the owner is one person, however many browsers they and their agents test in (Desk/You.cs)
+            HashSet<Guid> mine = [.. links.Where(l => l.B == Desk.You.Visitor && l.Same).Select(l => l.A)], browsers = [.. links.Where(l => l.B == Desk.You.Browser && l.Same).Select(l => l.A)];
             foreach (var r in rows) r.Machine = r.Out && word.GetValueOrDefault(r.Visitor)?.Same != true;
-            var person = Work(rows, links.Where(l => l.B != Testing.Word).ToList());
+            bool Owner(Row r) => mine.Contains(r.Visitor) || r.Browsers.Any(browsers.Contains);
+            var person = Work(rows, links.Where(l => l.B != Testing.Word).ToList(), Owner);
 
             var wrong = rows.Where(r => r.Persons.Length != 1 || r.Persons[0] != person[r.Visitor]).ToList();
             if (wrong.Count > 0)
@@ -56,10 +61,10 @@ public static class SamePerson
                 var visitors = wrong.Select(r => r.Visitor).ToArray(); var persons = wrong.Select(r => person[r.Visitor]).ToArray();
                 await using var tx = await db.Database.BeginTransactionAsync();
                 await db.Database.ExecuteSqlAsync($"UPDATE analytics_visits v SET person_id = n.person FROM unnest({visitors}, {persons}) AS n(visitor, person) WHERE v.visitor_id = n.visitor AND v.person_id <> n.person");
-                await tx.CommitAsync();
+                await tx.CommitAsync(); _changes++;
             }
             if (word.Count > 0) await HandOnWord(db, rows, person, word);
-            await HandOnBans(db, rows, person);
+            await HandOnBans(db, rows, person, rows.Where(Owner).Select(r => person[r.Visitor]).ToHashSet());
             // Late arrivals and toggling testing can change the first real visit even
             // when an identity stayed the same. One ordered pass also settles timestamp ties.
             await db.Database.ExecuteSqlAsync($"""
@@ -67,7 +72,7 @@ public static class SamePerson
                     SELECT id, analytics_back(context) OR row_number() OVER (PARTITION BY person_id ORDER BY started_at, id) > 1 AS known
                     FROM analytics_visits WHERE opened AND NOT automated)
                 UPDATE analytics_visits v SET back = o.known FROM ordered o WHERE v.id = o.id AND v.back <> o.known
-                """);
+                """, ct);
             _at = DateTimeOffset.UtcNow;
         }
         finally { Gate.Release(); }
@@ -85,14 +90,15 @@ public static class SamePerson
     }
 
     /// <summary>Someone who was banned and comes back on a new online record is banned on that one too. Only a record made since, and only
-    /// where nobody else is touched: a record that two people have used (the admin said they are two) bans neither of them any further.</summary>
-    static async Task HandOnBans(KartDb db, List<Row> rows, Dictionary<Guid, Guid> person)
+    /// where nobody else is touched: a record that two people have used (the admin said they are two) bans neither of them any further. Nor does it reach the owner, who is
+    /// in the admin and bans nobody by saying "This is me".</summary>
+    static async Task HandOnBans(KartDb db, List<Row> rows, Dictionary<Guid, Guid> person, HashSet<Guid> owner)
     {
         var banned = await db.Players.Where(p => p.BannedAt != null).ToDictionaryAsync(p => p.Id, p => p.BannedAt!.Value);
         if (banned.Count == 0) return;
         var users = rows.Where(r => !r.Machine).SelectMany(r => r.Players.Select(p => (Player: p, Person: person[r.Visitor]))).Distinct().ToList();
         var shared = users.GroupBy(u => u.Player).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        foreach (var them in users.Where(u => !shared.Contains(u.Player)).GroupBy(u => u.Person, u => u.Player))
+        foreach (var them in users.Where(u => !shared.Contains(u.Player) && !owner.Contains(u.Person)).GroupBy(u => u.Person, u => u.Player))
         {
             if (!them.Any(banned.ContainsKey) || them.All(banned.ContainsKey)) continue;
             var (since, all, now) = (them.Where(banned.ContainsKey).Min(p => banned[p]), them.ToArray(), DateTimeOffset.UtcNow);
@@ -130,7 +136,7 @@ public static class SamePerson
         await RefreshAsync(db);
     }
 
-    static Dictionary<Guid, Guid> Work(List<Row> rows, List<PersonLink> links)
+    static Dictionary<Guid, Guid> Work(List<Row> rows, List<PersonLink> links, Func<Row, bool> owner)
     {
         var root = rows.ToDictionary(r => r.Visitor, r => r.Visitor); var members = rows.ToDictionary(r => r.Visitor, r => new List<Guid> { r.Visitor });
         Guid Find(Guid v) { while (root[v] != v) v = root[v] = root[root[v]]; return v; }
@@ -144,6 +150,7 @@ public static class SamePerson
         }
         // surest first: a "not the same" between two people stops whatever would have joined them later on
         foreach (var l in links.Where(l => l.Same && root.ContainsKey(l.A) && root.ContainsKey(l.B))) Join(l.A, l.B);
+        if (rows.Where(r => !r.Machine && owner(r)).OrderBy(r => r.First).ThenBy(r => r.Visitor).ToList() is { Count: > 1 } own) foreach (var r in own.Skip(1)) Join(own[0].Visitor, r.Visitor);
         void JoinAll<T>(Func<Row, T[]> what) where T : notnull
         {
             // A test install must not connect two real visitors through its player and browser.
@@ -178,25 +185,31 @@ public static class SamePerson
         await RefreshAsync(db);
     }
 
-    /// <summary>The admin says this visitor is somebody else than the rest of the person it was taken for. The rest stay together, and keep the
-    /// name and whatever else was said of the person: the one that leaves is on its own again.</summary>
+    /// <summary>The admin says this visitor is somebody else than the rest of the person it was taken for.</summary>
     public static async Task SeparateAsync(KartDb db, Guid visitor)
     {
         await RefreshAsync(db);
         var rest = (await PeopleOf(db, [visitor])).SelectMany(p => p).Where(v => v != visitor).ToList();
-        if (rest.Count == 0) return;
+        if (rest.Count > 0) await PartAsync(db, [visitor], rest);
+    }
+
+    /// <summary>One person becomes two. The rest stay together, and keep the name and whatever else was said of the person. Those that leave are one person as well.</summary>
+    /// <param name="since">For somebody taken for the owner: since when. See <see cref="NameBook.StayAsync"/>.</param>
+    public static async Task PartAsync(KartDb db, IReadOnlyList<Guid> leave, IReadOnlyList<Guid> rest, DateTimeOffset? since = null)
+    {
         var now = DateTimeOffset.UtcNow;
-        bool leftOut = await db.PersonLinks.AnyAsync(l => l.A == visitor && l.B == Testing.Word && l.Same);
-        await db.PersonLinks.Where(l => l.Same && (l.A == visitor || l.B == visitor)).ExecuteDeleteAsync();
-        for (int i = 1; i < rest.Count; i++) db.PersonLinks.Add(new PersonLink { A = rest[0], B = rest[i], Same = true, At = now });   // they may only have hung together through the one that leaves
-        foreach (var other in rest) db.PersonLinks.Add(new PersonLink { A = visitor, B = other, Same = false, At = now });
+        bool leftOut = await db.PersonLinks.AnyAsync(l => leave.Contains(l.A) && l.B == Testing.Word && l.Same);
+        await db.PersonLinks.Where(l => l.Same && leave.Contains(l.A) != leave.Contains(l.B)).ExecuteDeleteAsync();
+        // either may only have hung together through the other
+        foreach (var them in new[] { leave, rest }) db.PersonLinks.AddRange(them.Skip(1).Select(v => new PersonLink { A = them[0], B = v, Same = true, At = now }));
+        db.PersonLinks.AddRange(leave.SelectMany(v => rest.Select(o => new PersonLink { A = v, B = o, Same = false, At = now })));
         await db.SaveChangesAsync();
-        await NameBook.StayAsync(db, visitor, rest);
+        if (rest.Count > 0) await NameBook.StayAsync(db, leave, rest, since);
         if (leftOut)
         {
             // the rules decide again, and as ever one visit of testing is enough for all of them
-            await Count(db, [visitor], Testing.Is);
-            if (await db.AnalyticsVisits.AnyAsync(v => v.VisitorId == visitor && v.Automated)) await db.AnalyticsVisits.Where(v => v.VisitorId == visitor).ExecuteUpdateAsync(u => u.SetProperty(v => v.Automated, true));
+            await Count(db, [.. leave], Testing.Is);
+            if (await db.AnalyticsVisits.AnyAsync(v => leave.Contains(v.VisitorId) && v.Automated)) await db.AnalyticsVisits.Where(v => leave.Contains(v.VisitorId)).ExecuteUpdateAsync(u => u.SetProperty(v => v.Automated, true));
         }
         await RefreshAsync(db);
     }
@@ -255,9 +268,15 @@ public static class BrowserCookie
     {
         if (Web.OriginPolicy.IsApp(ctx.Request.Headers.Origin)) return null;
         if (Guid.TryParseExact(ctx.Request.Cookies[Name], "N", out var known)) return known;
+        Give(ctx, secure);
+        return null;   // counted from the next report on, which shows that the browser keeps it
+    }
+    /// <summary>A new id, for a browser that has none yet.</summary>
+    public static Guid Give(HttpContext ctx, bool secure)
+    {
         var id = Guid.NewGuid();
         ctx.Response.Cookies.Append(Name, id.ToString("N"), new CookieOptions { HttpOnly = true, Secure = secure, SameSite = SameSiteMode.Lax, MaxAge = TimeSpan.FromDays(400), Path = "/", IsEssential = true });
-        return null;   // counted from the next report on, which shows that the browser keeps it
+        return id;
     }
     public static Guid? Read(HttpRequest req) => Guid.TryParseExact(req.Cookies[Name], "N", out var id) ? id : null;
     public static void Clear(HttpContext ctx) => ctx.Response.Cookies.Delete(Name, new CookieOptions { Path = "/" });

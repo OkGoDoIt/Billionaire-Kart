@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Desk;
 using BillionaireKart.Server.Rooms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,44 +95,29 @@ public sealed class NetworkTests(TestApp app)
         });
         Assert.Equal("friend", await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == neighborAt).Select(v => v.Channel).SingleAsync()));
 
-        var net = await Load();
-        Node h = net.Of(host.Id)!, f = net.Of(friendAt)!, n = net.Of(neighborAt)!, r = net.Of(readerAt)!, x = net.Of(stranger.Id)!;
-        Assert.Equal((h, Told.Room, f, Told.Link, h, Told.Shared), (f.By, f.How, n.By, n.How, r.By, r.How));
-        Assert.Equal((null, 3, 2, 2, 2), (h.By, h.Reach, h.Brought.Count, h.Sent, h.SentOpened));
-        Assert.Equal([h, f, n], Network.Line(n));
-        var tie = net.Between(h, f)!;
-        Assert.Equal((1, 1, 1), (tie.Rooms, tie.Days, tie.Races));
-        Assert.True(tie.Closeness > net.Between(h, r)!.Closeness && tie.Closeness < 100);
-        Assert.Equal([n, f, h, r], net.Path(n, r)!);
-        Assert.False(net.Between(h, x)!.Real);
-        Assert.Null(net.Path(h, x));
+        var b = await app.Book(); Person h = b.Of(host.Id), f = b.Of(friendAt), n = b.Of(neighborAt), r = b.Of(readerAt), x = b.Of(stranger.Id);
+        Assert.Equal((h, Told.Room, f, Told.Link, h, Told.Shared), (f.By, f.ByHow, n.By, n.ByHow, r.By, r.ByHow));
+        Assert.Null(h.By); Assert.Equal(2, h.Brought.Count);
+        Tie With(Person one, Person other) => one.Bonds.Single(t => t.Who == other).Tie; var tie = With(h, f);
+        Assert.Equal((1, 1, 1, "1 day together, 1 race"), (tie.Rooms, tie.Days, tie.Races, string.Join(", ", tie.Why.Split(", ").Take(2))));
+        Assert.True(tie.Closeness > With(h, r).Closeness && tie.Closeness < 100); Assert.False(With(h, x).Real);
+        var net = b.Network; Assert.Equal([n.Id, f.Id, h.Id, r.Id], net.Path(net.Of(n.Id)!, net.Of(r.Id)!)!.Select(p => p.Id)); Assert.Null(net.Path(net.Of(h.Id)!, net.Of(x.Id)!));
+        var shared = b.Shares.Single(s => s.Id == share); Assert.Equal(h, shared.By); Assert.Equal([r], shared.Opened); Assert.Equal([r], shared.Brought); Assert.Equal(["WhatsApp"], shared.Sent);
 
-        // The admin's pages say so, and whatever is asked, they answer.
-        app.Factory.Services.GetRequiredService<Networks>().Forget();
+        // The admin's pages say so.
         var admin = await app.Admin;
-        async Task<string> Page(string q) { var res = await admin.GetAsync("/admin/analytics" + q); var html = WebUtility.HtmlDecode(await res.Content.ReadAsStringAsync()); Assert.True(res.IsSuccessStatusCode, q + "\n" + html); return html; }
-        var section = await Page("?days=7&view=network");
-        foreach (var shown in new[] { h.Name, f.Name, "WhatsApp", "A friend’s room", h.Id.ToString() }) Assert.Contains(shown, section);
-        var person = await Page($"/person?id={friendAt}");
-        foreach (var shown in new[] { "Brought by", h.Name, "Their circle", "The two of them" }) Assert.Contains(shown, person);
-        Assert.Contains("1 day together", await Page($"/pair?a={hostAt}&b={friendAt}"));
-        Assert.Contains("1 person stands between them", await Page($"/pair?a={hostAt}&b={neighborAt}"));
-        Assert.Contains("Nothing connects them", await Page($"/pair?a={hostAt}&b={strangerAt}"));
-        foreach (var q in new[] { $"/pair?a={hostAt}&b={hostAt}", $"/pair?a={hostAt}&b={Guid.NewGuid()}" }) Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/admin/analytics" + q)).StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, (await app.Http().GetAsync($"/admin/analytics/pair?a={hostAt}&b={friendAt}")).StatusCode);
+        foreach (var shown in new[] { h.Name, "together" }) Assert.Contains(shown, await admin.Read($"/admin/people/all/{h.Id}+{f.Id}".Replace("+", "%2B")));
+        Assert.Contains("Between them", await admin.Read($"/admin/people/all/{h.Id}%2B{n.Id}")); Assert.Contains("Never met", await admin.Read($"/admin/people/all/{f.Id}%2B{x.Id}"));
+        Assert.Contains("one person now", await admin.Read($"/admin/people/all/{h.Id}%2B{hostAt}")); Assert.Contains("not here any more", await admin.Read($"/admin/people/all/{h.Id}%2B{Guid.NewGuid()}"));
+        Assert.Contains(f.Name, await admin.Read("/admin/explore/map")); Assert.Contains("WhatsApp", await admin.Read("/admin/growth/shared/" + share));
 
         // The admin's own name for someone shows everywhere the admin looks, whichever of their browsers it is, and nowhere else.
-        async Task Call(Guid visitor, string name)
-        {
-            var token = System.Text.RegularExpressions.Regex.Match(await admin.GetStringAsync($"/admin/analytics/person?id={visitor}"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-            Assert.Equal(HttpStatusCode.Redirect, (await admin.PostAsync("/admin/analytics/person?handler=Name", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = visitor.ToString(), ["name"] = name, ["__RequestVerificationToken"] = token }))).StatusCode);
-        }
+        async Task Call(Guid visitor, string name) { await app.Book(); await admin.Press($"/admin/people/all/{visitor}", "name", new() { ["id"] = visitor.ToString(), [name.Length > 0 ? "name" : "clear"] = name.Length > 0 ? name : "yes" }); }
         await Call(friendAt, "  Dana   from climbing ");
         await Call(neighborAt, "Dana’s neighbor");
         await Visit(Guid.NewGuid(), friend.Cookie, 5, new { landing = "home", code = Code() });
-        foreach (var q in new[] { $"/person?player={friend.Id}", $"/pair?a={hostAt}&b={friendAt}", "?days=7&view=network", "?days=7&view=people", $"/person?id={hostAt}" }) Assert.Contains("Dana from climbing", await Page(q));
-        Assert.Contains("★ Dana from climbing", WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/players")));
-        Assert.Contains("Dana’s neighbor", await Page("?days=7&view=people"));
+        await app.Book(); foreach (var page in new[] { $"/admin/people/all/{friend.Id}", $"/admin/people/all/{h.Id}%2B{f.Id}", "/admin/explore/map", "/admin/people/all", $"/admin/people/all/{hostAt}" }) Assert.Contains("Dana from climbing", await admin.Read(page));
+        Assert.Contains("Dana’s neighbor", await admin.Read("/admin/people/all"));
         await using (var again = await app.NewGamer(friend.Cookie))
         {
             await again.Send(new { t = "create" });
@@ -140,8 +126,7 @@ public sealed class NetworkTests(TestApp app)
             // the names they type with friends are kept too: the one used most, and all of them on their page
             await again.Send(new { t = "name", name = "Danimal" });
             await again.Room(m => m.MemberOf(friend.Id).Str("name") == "Danimal");
-            Assert.Contains("as “Danimal”", await Page($"/person?id={friendAt}"));
-            Assert.Contains("as “Danimal”", WebUtility.HtmlDecode(await admin.GetStringAsync("/admin")));
+            await app.Book(); Assert.Contains("as “Danimal”", await admin.Read("/admin/racing/online"));
             await again.Send(new { t = "leave" });
         }
         await using (var again = await app.NewGamer(friend.Cookie))
@@ -155,17 +140,14 @@ public sealed class NetworkTests(TestApp app)
                 await Task.Delay(100);
             }
         await app.Factory.Services.GetRequiredService<RoomLog>().FlushAsync();
-        var named = await Page($"/person?id={friendAt}");
-        Assert.Matches("danimal</b> <span class=\"sub\">2 rooms.*Dee</b> <span class=\"sub\">1 room", named.ReplaceLineEndings(" "));
-        Assert.Contains("★ Dana from climbing", named);   // the admin's own name still comes first
-        await Call(friendAt, "");
-        Assert.Contains("“danimal”", await Page("?days=7&view=people"));
-        Assert.Contains("“danimal”", WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/players")));
+        b = await app.Book(); Assert.Equal(["danimal", "Dee"], b.Of(friendAt).Typed);   // the one used most first, however it is written
+        Assert.Equal(("Dana from climbing", NameKind.Mine), (b.Of(friendAt).Name, b.Of(friendAt).NameIs)); Assert.Contains("Dee", await admin.Read($"/admin/people/all/{friendAt}"));
+        await Call(friendAt, ""); b = await app.Book(); Assert.Equal(("danimal", NameKind.Typed), (b.Of(friendAt).Name, b.Of(friendAt).NameIs));
         // nothing the game reads has any of it
         Assert.DoesNotContain("animal", await app.Http().GetStringAsync("/api/stats"));
         await Call(friendAt, "Dana from climbing");
         await Call(neighborAt, "");
-        Assert.DoesNotContain("Dana’s neighbor", await Page("?days=7&view=people"));
+        Assert.DoesNotContain("Dana’s neighbor", await admin.Read("/admin/people/all"));
 
         // The friend deletes their data: nothing of it is left to tie them to anyone.
         var delete = new HttpRequestMessage(HttpMethod.Post, "/api/player/delete") { Content = new StringContent(JsonSerializer.Serialize(new { visitor = friendAt }), Encoding.UTF8, "application/json"), Headers = { { "Cookie", friend.Cookie }, { "Origin", TestApp.Origin } } };
@@ -176,11 +158,25 @@ public sealed class NetworkTests(TestApp app)
         await log.FlushAsync();
         Assert.False(await Db(db => db.RoomStays.AnyAsync(s => s.PlayerId == friend.Id)));
         Assert.False(await Db(db => db.KnownPeople.AnyAsync(k => k.PlayerId == friend.Id || k.VisitorId == friendAt)));
-        net = await Load();
-        Assert.Null(net.Of(friend.Id)); Assert.Null(net.Of(friendAt));
-        Assert.Null(net.Of(neighborAt)!.By);
-        Assert.Equal(1, net.Of(host.Id)!.Reach);
+        b = await app.Book();
+        Assert.Null(b.Find(friend.Id.ToString())); Assert.Null(b.Find(friendAt.ToString()));
+        Assert.Null(b.Of(neighborAt).By); Assert.Single(b.Of(host.Id).Brought);
         await app.UseSettings();
+    }
+
+    /// <summary>Everybody who was in a room at the same time, and nobody who came later.</summary>
+    [Fact]
+    public async Task A_time_in_a_room_is_a_part_of_the_visit_and_says_who_was_there()
+    {
+        await app.UseSettings(); await using var a = await app.NewGamer(); await using var c = await app.NewGamer(); await using var late = await app.NewGamer(); var now = DateTimeOffset.UtcNow; Guid[] who = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()]; var ids = new[] { a.Id, c.Id, late.Id };
+        await Db(async db =>
+        {
+            var room = Guid.NewGuid();
+            for (int i = 0; i < 3; i++) { db.AnalyticsVisits.Add(new AnalyticsVisit { Id = Guid.NewGuid(), VisitorId = who[i], PersonId = who[i], PlayerId = ids[i], StartedAt = now.AddMinutes(-60), LastSeenAt = now.AddMinutes(-10), Opened = true }); db.RoomStays.Add(new RoomStay { Id = Guid.NewGuid(), Room = room, Code = "RRRR", PlayerId = ids[i], JoinedAt = now.AddMinutes(i == 2 ? -20 : -50), LeftAt = now.AddMinutes(i == 2 ? -15 : -30) }); }
+            return await db.SaveChangesAsync();
+        });
+        var b = await app.Book(); var stay = Assert.Single(b.Of(who[0]).Visits.Single().Stays); Assert.Equal("RRRR", stay.Code); Assert.Equal([b.Of(who[1])], stay.With); Assert.Empty(b.Of(who[2]).Visits.Single().Stays.Single().With);
+        await Db(db => db.RoomStays.Where(s => s.Code == "RRRR").ExecuteDeleteAsync());
     }
 
     /// <summary>Two groups of friends who share one link stay two groups.</summary>
@@ -202,8 +198,6 @@ public sealed class NetworkTests(TestApp app)
         var net = await Load();
         var groups = ids.Select(i => net.Of(i)!.Group).ToArray();
         Assert.Single(groups[..4].Distinct()); Assert.Single(groups[4..].Distinct()); Assert.NotEqual(groups[0], groups[4]);
-        // the two who know each other hold the groups together
-        Assert.True(Math.Min(net.Of(ids[3])!.Bridge, net.Of(ids[4])!.Bridge) > net.Of(ids[0])!.Bridge);
         await Db(db => db.Players.Where(p => ids.Contains(p.Id)).ExecuteDeleteAsync());
         await Db(db => db.RoomStays.Where(s => ids.Contains(s.PlayerId)).ExecuteDeleteAsync());
         await Db(db => db.AnalyticsVisits.Where(v => v.PlayerId != null && ids.Contains(v.PlayerId.Value)).ExecuteDeleteAsync());

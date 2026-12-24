@@ -1,16 +1,29 @@
 @page "/admin/signin"
 @model SignInModel
-@{ ViewData["Title"] = "Sign in"; }
-<section class="signin">
-  <h1>Billionaire Kart admin</h1>
-  <form method="post">
-    @* There is one admin and one secret. The fixed name is here so a password manager files the secret under it
-       and offers it back with a touch or a glance. *@
-    <input class="visually-hidden" name="username" type="text" value="admin" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
-    <label for="token">Password</label>
-    <input id="token" name="token" type="password" autocomplete="current-password" required autofocus>
-    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
-    @if (Model.Error != null) { <p class="error">@Model.Error</p> }
-    <button type="submit">Sign in</button>
-  </form>
-</section>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Sign in · Billionaire Kart</title>
+  <link rel="icon" href="/assets/icons/icon-192.png">
+  <link rel="stylesheet" href="/admin/desk.css" asp-append-version="true">
+</head>
+<body class="lone">
+  <main>
+    <img class="logo" src="/assets/icons/icon-192.png" alt="" width="56" height="56">
+    <h1>Billionaire Kart</h1>
+    <form method="post">
+      @* There is one admin and one secret. The fixed name is here so a password manager files the secret under it
+         and offers it back with a touch or a glance. *@
+      <input class="vh" name="username" type="text" value="admin" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+      <label for="token">Password</label>
+      <input class="field" id="token" name="token" type="password" autocomplete="current-password" required autofocus aria-invalid="@(Model.Error != null ? "true" : null)" aria-describedby="@(Model.Error != null ? "wrong" : null)">
+      <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
+      @if (Model.Error != null) { <p class="set-bad" id="wrong" role="alert">@Model.Error</p> }
+      <button class="btn go" type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>

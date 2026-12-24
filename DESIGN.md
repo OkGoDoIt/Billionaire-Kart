@@ -36,3 +36,12 @@
 **Research.** `docs/research/` holds notes on how the reference games work mechanically, what players and reviewers praise and criticise, and a visual study of their composition, HUD, and track dressing.
 
 **Keyboard** (December 21). Keep the [assigned keys](screenshots/keyboard-clarity/desktop.png) white, with “or” between alternatives. The mint Add key button sits in a separate column or beside the action name on [portrait screens](screenshots/keyboard-clarity/phone.png). Hide it when the action has four keys. The [change prompt](screenshots/keyboard-clarity/change.png) names the action and shows the current key. Only alternate keys can be removed.
+
+**The admin** (December 23). Paper on the left, a white sheet on the right, and the picked row joins the two: a side bar with the places and their lists, the list in the middle, and what is picked on the right. On a phone it is one part at a time, with the places at the bottom. `server/.../wwwroot/admin/desk.css` has the tokens at its top: five sizes of type, three radii, one green accent for whatever can be pressed or is picked, red only for what broke, and a dark set of the same. Compose from its classes, and look at every place with `node tools/admin-demo.mjs --shots DIR` ([invented people only](tools/admin-demo.mjs)).
+
+- **It shows, and does not judge.** Plain true sentences and figures, no advice, and no tasks outside **To do**. Counts first, and a percent only from twenty things up.
+- **Everything in a picture can be pressed,** and narrows or opens. Whatever is on the screen is in the address.
+- **Navigation is in plain view.** Nothing important is behind a menu.
+- **A small picture** (a flag, a track, a racer, a device, a site) only where it tells something.
+- **Whoever does something can take it back** in the bar at the bottom. Only what is final asks first.
+- **Words:** plain American English. A button says what it does. A state is a heading and at most one line. A missing value is said or left out, and never shown as 0. Names are never cut off.

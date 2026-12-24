@@ -55,6 +55,8 @@ builder.Services.AddAuthentication(AdminAuth.Scheme).AddCookie(AdminAuth.Scheme,
     o.AccessDeniedPath = "/admin/signin";
 });
 builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery(o => o.Cookie.SecurePolicy = env.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
+builder.Services.AddMemoryCache();
 // The native apps run the game from the device, so their pages call this server from their own origins. No credentials:
 // they send the player's token in a header (PlayerCookie), never a cookie.
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.SetIsOriginAllowed(OriginPolicy.IsApp)
@@ -94,7 +96,10 @@ builder.Services.AddScoped<PlayerEraser>();
 builder.Services.AddSingleton<StatsService>();
 builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
-builder.Services.AddSingleton<Networks>();
+builder.Services.AddSingleton<BillionaireKart.Server.Desk.DeskBooks>();
+builder.Services.AddSingleton<BillionaireKart.Server.Desk.You>();
+builder.Services.AddSingleton<BillionaireKart.Server.Desk.Twins>();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<Nearby>();
 builder.Services.AddSingleton<RoomNews>();
@@ -106,6 +111,8 @@ builder.Services.AddHostedService<ShutdownDrain>();
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(SettingDef.MaxShutdownDrainSeconds + 3));
 
 var app = builder.Build();
+// Development only: the admin's clock held still, to look at a sample made earlier as it was then.
+if (env.IsDevelopment() && DateTimeOffset.TryParse(config["Kart:DeskNow"], out var held)) BillionaireKart.Server.Desk.DeskClock.Held = held;
 
 // ---------- database ----------
 
@@ -182,7 +189,11 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     // always asked for again, as nginx has it for code: a browser's own guess would mix files from before and after an edit
     app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types, OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
 }
-app.UseStaticFiles();
+// the admin's scripts and styles: always asked for again, so that a page never runs with some from before a deploy
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
+
+// A page of the admin that fails says so in the admin's own look (Pages/Admin/Lost.cshtml), and not as an empty one.
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/admin"), admin => admin.UseExceptionHandler("/admin/failed"));
 
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRouting();
@@ -200,6 +211,11 @@ ProblemApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);
 VoiceApi.Map(app);
+BillionaireKart.Server.Desk.You.Map(app);
+BillionaireKart.Server.Desk.Acts.Map(app);
+BillionaireKart.Server.Desk.Live.Map(app);
+BillionaireKart.Server.Desk.OldAddresses.Map(app);
+BillionaireKart.Server.Desk.VisitPage.Map(app);
 RoomNews.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers

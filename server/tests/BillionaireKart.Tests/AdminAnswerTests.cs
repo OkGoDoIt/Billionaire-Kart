@@ -1,6 +1,6 @@
 using System.Net;
-using System.Text.RegularExpressions;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Desk;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,12 +10,6 @@ namespace BillionaireKart.Tests;
 [Collection("app")]
 public sealed class AdminAnswerTests(TestApp app)
 {
-    static async Task<HttpResponseMessage> Post(HttpClient admin, string page, string handler, params (string Name, string Value)[] fields)
-    {
-        var token = Regex.Match(await admin.GetStringAsync(page), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-        return await admin.PostAsync(page + handler, new FormUrlEncodedContent(fields.Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))));
-    }
-
     [Fact]
     public async Task Voiding_a_race_gives_the_rating_back_past_a_later_race_that_was_not_rated()
     {
@@ -39,17 +33,35 @@ public sealed class AdminAnswerTests(TestApp app)
 
         var admin = await app.Admin;
         // the race they were too fast in changed nothing, so voiding it gives nothing back
-        Assert.Equal(HttpStatusCode.Redirect, (await Post(admin, "/admin/races", "?handler=Void", ("id", tooFast.Id.ToString()))).StatusCode);
+        Assert.Contains("No valuation changed.", (await admin.Press("/admin/racing/online", "void-race", new() { ["id"] = tooFast.Id.ToString() })).Says);
         Assert.Equal((27, 9, 1), await Rating());
         db.Races.Add(Raced(27, 27, true));
         await db.SaveChangesAsync();
-        Assert.Equal(HttpStatusCode.Redirect, (await Post(admin, "/admin/races", "?handler=Void", ("id", rated.Id.ToString()))).StatusCode);
-        Assert.Equal((24, 8, 0), await Rating());
-        var page = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/races"));
-        Assert.Matches($"id=\"race-{rated.Id}\"[\\s\\S]*?Voided the race and restored 1 rating\\.[\\s\\S]*?</section>", page);
-        Assert.Contains("Datacenter Dash", page);
-        Assert.DoesNotContain("datacenter-dash", page);
+        var done = await admin.Press("/admin/racing/online", "void-race", new() { ["id"] = rated.Id.ToString() });
+        Assert.Equal("Voided the race on Datacenter Dash. 1 valuation went back to what it was before it.", done.Says); Assert.Equal((24, 8, 0), await Rating());
+        // and its page no longer says what it gave
+        Assert.DoesNotContain("Valuation</th>", await admin.Read($"/admin/racing/rated/x{rated.Id}")); Assert.Contains("Count this race again", await admin.Read($"/admin/racing/rated/x{rated.Id}"));
+        // taken back it is as if nothing had been done, and never twice
+        await admin.Undo(done); Assert.Equal((27, 9, 1), await Rating()); await admin.Undo(done); Assert.Equal((27, 9, 1), await Rating());
         await db.Races.Where(r => r.RoomCode == "BCDF" && r.Results.Any(x => x.PlayerId == gamer.Id)).ExecuteDeleteAsync();
+    }
+
+    [Fact]
+    public async Task However_much_there_is_to_say_and_to_remember_the_bar_and_its_undo_are_there()
+    {
+        // a browser drops a cookie of more than 4,096 bytes, as this client does
+        var admin = await app.Admin; string name = new('\u00e9', 160), places = string.Join(',', Enumerable.Range(0, 400).Select(i => i % 2 == 0 ? "SE" : "DE")), page = "/admin/explore/own?m=people&by=where"; using var scope = app.Factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var kept = new KeptPicture { Name = name, Address = $"{page}&where={places}", At = DateTimeOffset.UtcNow }; db.KeptPictures.Add(kept); await db.SaveChangesAsync();
+        try
+        {
+            var books = app.Factory.Services.GetRequiredService<DeskBooks>(); var book = await app.Book(); var done = await admin.Press(page, "drop-picture", new() { ["id"] = kept.Id.ToString() }); Assert.Equal($"No longer kept: {name}.", done.Says); Assert.False(await db.KeptPictures.AnyAsync());
+            await admin.Undo(done); Assert.Equal(name, (await db.KeptPictures.AsNoTracking().SingleAsync()).Name); Assert.Same(book, await books.GetAsync());   // nothing that the book has was changed
+            Assert.Null((await admin.Press(page, "take-back", new() { ["key"] = "long gone" })).Undo); Assert.Same(book, await books.GetAsync());   // nor by a press that does nothing
+
+            // both fields filled to the end, as often as one likes
+            var link = new Dictionary<string, string> { ["other"] = new('S', 40), ["note"] = new('N', 40), ["opens"] = "front" }; foreach (var end in new[] { "", " (2)", " (3)" }) Assert.Equal($"Made: {link["other"]}, {link["note"]}{end}", (await admin.Press("/admin/growth/links", "post-link", link)).Says);
+        }
+        finally { await db.KeptPictures.ExecuteDeleteAsync(); await db.PostedLinks.Where(l => l.Name.StartsWith("SSSS")).ExecuteDeleteAsync(); }
     }
 
     [Fact]
@@ -57,21 +69,24 @@ public sealed class AdminAnswerTests(TestApp app)
     {
         await app.UseSettings();
         var admin = await app.Admin;
-        static string Form(string page, string key) => Regex.Match(page, $"<form [^>]*id=\"{key}\"[\\s\\S]*?</form>").Value;
+        async Task<string> Save(string key, params (string, string)[] fields)
+        {
+            var page = "/admin/settings/all/" + key;
+            return WebUtility.HtmlDecode((await admin.Press(page, "setting", new(fields.Select(f => KeyValuePair.Create(f.Item1, f.Item2))) { ["id"] = key })).Html);
+        }
         try
         {
-            await Post(admin, "/admin/settings", "", ("key", "AdminTimeZone"), ("value", "Europe/Stockholm"));
-            var page = await admin.GetStringAsync("/admin/settings");
-            Assert.Contains("Saved", Form(page, "AdminTimeZone"));
-            Assert.Matches("value=\"Europe/Stockholm\" selected", Form(page, "AdminTimeZone"));
-            Assert.DoesNotContain(">Saved<", await admin.GetStringAsync("/admin/settings"));   // said once
-            var refused = await Post(admin, "/admin/settings", "", ("key", "TrackMinRaceSeconds"), ("track:davos", "9999"), ("track:mars-colony", "61"));
-            var form = Form(await refused.Content.ReadAsStringAsync(), "TrackMinRaceSeconds");
-            Assert.Contains("Enter seconds from 0 to 3600 for Davos", form);
-            Assert.Contains("autofocus", form);
-            Assert.Contains("value=\"9999\"", form);
-            Assert.Contains("value=\"61\"", form);
-            Assert.Equal(HttpStatusCode.OK, (await Post(admin, "/admin/settings", "", ("key", "AdminTimeZone"), ("value", "Mars/Olympus_Mons"))).StatusCode);
+            var saved = await Save("AdminTimeZone", ("value", "Europe/Stockholm"));
+            Assert.Contains("Your time zone: Stockholm. It was Los Angeles.", saved);
+            Assert.Matches("value=\"Europe/Stockholm\" selected", saved);
+            Assert.DoesNotContain("It was Los Angeles", await admin.GetStringAsync("/admin/settings/all/AdminTimeZone"));   // said once
+            var refused = await Save("TrackMinRaceSeconds", ("track:davos", "9999"), ("track:mars-colony", "61"));
+            Assert.Contains("Enter a time, such as 1:52.0.", refused);
+            Assert.Matches("name=\"track:davos\"[^>]* value=\"9999\" aria-invalid=\"true\"", refused);
+            Assert.Contains("value=\"61\"", refused);
+            Assert.Matches("for=\"t-davos\"(?:(?!class=\"rr\").)*?id=\"set-say\"", refused);   // in the row of the field that is wrong
+            Assert.Contains("value=\"1:52.5\"", await Save("TrackMinRaceSeconds", ("track:davos", "1:52.5"), ("track:mars-colony", "61"))); Assert.Equal((112.5, 61), (app.Settings.Current.TrackMinRaceSeconds["davos"], app.Settings.Current.TrackMinRaceSeconds["mars-colony"]));
+            Assert.Contains("Pick one of the places.", await Save("AdminTimeZone", ("value", "Mars/Olympus_Mons")));
             Assert.Equal("Europe/Stockholm", app.Settings.Current.AdminTimeZone.Id);
         }
         finally { await app.UseSettings(); }

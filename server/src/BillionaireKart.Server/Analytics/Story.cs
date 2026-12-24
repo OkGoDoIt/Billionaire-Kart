@@ -11,18 +11,20 @@ public sealed record StoryLine(double At, string Text, string Kind = "", string?
 /// broke. Screens in a row are one line, a race is one line, and what says nothing to a reader (laps, heartbeats) is left out.</summary>
 public static class Story
 {
+    /// <summary>How the line of a race begins that nobody heard the end of.</summary>
+    internal const string LeftRace = "Left in the middle of a race on ";
     public static List<StoryLine> Tell(IReadOnlyList<AnalyticsEvent> events, DateTimeOffset started)
     {
         var lines = new List<StoryLine>();
         var screens = new List<string>(); double screensAt = 0;
-        var ends = new Dictionary<string, JsonElement>();
-        foreach (var e in events.Where(e => e.Name == "race_end")) { var p = Props(e); ends.TryAdd(Raw(p, "race"), p); }
-        // Whoever left between the line and the results has finished (Moment.AtTheLine).
+        var ends = new Dictionary<string, JsonElement>(); var until = new Dictionary<string, DateTimeOffset>();   // a race stands where it ended
+        foreach (var e in events.Where(e => e.Name == "race_end")) { var p = Props(e); if (ends.TryAdd(Raw(p, "race"), p)) until[Raw(p, "race")] = e.At; }
+        // Whoever left between the line and the results has finished (the view analytics_races).
         foreach (var e in events.Where(e => e.Name == "lap"))
         {
             var p = Props(e);
             if (Num(p, "lap") is double lap && lap == Num(p, "laps") && Num(p, "players") == 1)
-                ends.TryAdd(Raw(p, "race"), JsonSerializer.SerializeToElement(new { outcome = "finished", rank = Num(p, "rank"), time = Num(p, "at") }));
+                if (ends.TryAdd(Raw(p, "race"), JsonSerializer.SerializeToElement(new { outcome = "finished", rank = Num(p, "rank"), time = Num(p, "at") }))) until[Raw(p, "race")] = e.At;
         }
 
         // Include the last known distance when there is no result (for example, the tab closed).
@@ -76,7 +78,7 @@ public static class Story
                     if (screens.Count == 0) screensAt = at;
                     screens.Add(ScreenName(screen));
                     break;
-                case "race_start": Race(at, p, ends.GetValueOrDefault(Raw(p, "race"))); break;
+                case "race_start": Race(until.TryGetValue(Raw(p, "race"), out var over) ? Math.Max(at, (over - started).TotalSeconds) : at, p, ends.GetValueOrDefault(Raw(p, "race"))); break;
                 case "cup_start": Add(at, $"Started the {Names.Cup(Str(p, "cup") ?? "")}", "", CupDetail(p)); break;
                 case "cup_end": Add(at, $"Finished the {Names.Cup(Str(p, "cup") ?? "")}{(Num(p, "rank") is double cupRank ? " " + Ordinal((int)cupRank) : "")}", Num(p, "rank") is 1 ? "good" : ""); break;
                 case "track_share": Add(at, Str(p, "how") switch { "shared" => "Shared a track", "copied" => "Copied a track link", _ => "Tapped Share on a track" }); break;
@@ -95,11 +97,11 @@ public static class Story
                 case "tv_on": Add(at, Flag(p, "again") ? "The game was still on the TV" : "The game moved to the TV", "good", Str(p, "by") switch { "player" => "Asked for by the player", "auto" => "By itself", _ => null }); break;
                 case "tv_fail" when TvWords.Broke(Str(p, "why"), Num(p, "ms")): break;   // its tv_off has said so
                 case "tv_fail": Add(at, "The game did not move to the TV", "bad", First(TvWords.Failure(Str(p, "why")))); break;
-                case "tv_off": Add(at, $"The game left the TV{(Num(p, "seconds") is double there and >= 0 and < 1e9 ? $" after {Pages.Admin.Fmt.Duration(there)}" : "")}", Str(p, "why") is "controller" or "closed" || Str(p, "why") == "lost" && Flag(p, "racing") ? "bad" : "", TvWords.Ending(Str(p, "why")) + (Str(p, "why") == "lost" && Flag(p, "racing") ? " in the middle of a race" : "")); break;
+                case "tv_off": Add(at, $"The game left the TV{(Num(p, "seconds") is double there and >= 0 and < 1e9 ? $" after {Problems.Trail.Duration(there)}" : "")}", Str(p, "why") is "controller" or "closed" || Str(p, "why") == "lost" && Flag(p, "racing") ? "bad" : "", TvWords.Ending(Str(p, "why")) + (Str(p, "why") == "lost" && Flag(p, "racing") ? " in the middle of a race" : "")); break;
                 case "tv_idle": Add(at, "Nothing was pressed for 45 seconds, on the TV", "", Str(p, "screen") is { } waiting ? "On " + ScreenName(waiting) : null); break;
                 case "tv_drops": Add(at, "The TV was disconnected for the third time", "bad"); break;
                 case "tv_choice": Add(at, "Chose in the TV’s panel", "", TvWords.Choice(Str(p, "to") ?? "")); break;
-                case "guide_close": Add(at, $"Read the {(Str(p, "guide") == "together" ? "Play together" : "Play on TV")} guide{(Num(p, "seconds") is double read and >= 0 and < 1e9 ? $" for {Pages.Admin.Fmt.Duration(read)}" : "")}", "", List([.. Texts(p, "tabs").Select(TvWords.Tab).Distinct(), TvWords.Did(Str(p, "did") ?? "")], " · ")); break;
+                case "guide_close": Add(at, $"Read the {(Str(p, "guide") == "together" ? "Play together" : "Play on TV")} guide{(Num(p, "seconds") is double read and >= 0 and < 1e9 ? $" for {Problems.Trail.Duration(read)}" : "")}", "", List([.. Texts(p, "tabs").Select(TvWords.Tab).Distinct(), TvWords.Did(Str(p, "did") ?? "")], " · ")); break;
                 case "gamecenter_open": Add(at, Flag(p, "ok") ? "Opened Game Center" : "Game Center did not open", Flag(p, "ok") ? "" : "bad"); break;
                 case "guide_choice": Add(at, $"Opened {GuideWords.Choice(Str(p, "page") ?? "", Str(p, "choice") ?? "")} in the {GuideOf(p)}", "", Str(p, "step") is { } step ? GuideWords.Step(step) : null); break;
                 case "command_copy": Add(at, $"Copied a command from the {GuideOf(p)}", "", GuideWords.Choice(Str(p, "page") ?? "", Str(p, "choice") ?? "")); break;
@@ -112,7 +114,7 @@ public static class Story
             }
         }
         Flush();
-        return lines;
+        return [.. lines.OrderBy(l => l.At)];
 
         void Race(double at, JsonElement start, JsonElement end)
         {
@@ -121,21 +123,21 @@ public static class Story
             bool humansOnly = Num(start, "field") <= Num(start, "humans");
             var facts = new List<string>();
             if (start.TryGetProperty("racers", out var rs) && rs.ValueKind == JsonValueKind.Array && rs.GetArrayLength() > 0 && rs[0].ValueKind == JsonValueKind.String) facts.Add("As " + Names.Racer(rs[0].GetString()!));
-            if (Num(start, "cc") is double cc) facts.Add($"{cc:0}cc");
+            if (Num(start, "cc") is double cc) facts.Add($"{cc:0} cc");
             if (online) facts.Add(Num(start, "humans") is > 1 and var people ? $"online with {people - 1:0} other{(people > 2 ? "s" : "")}" : "online");
-            else if (trial) facts.Add("Time Trial");
-            else if (!humansOnly && Str(start, "level") is { } level) facts.Add(Dimension.ByKey["level"].NameOf(level) + " AI racers");
+            else if (trial) facts.Add("Time trial");
+            else if (!humansOnly && Str(start, "level") is { } level) facts.Add(Desk.Dims.Skill(level) + " AI racers");
             if (!over)
             {
                 if (progress.TryGetValue(Raw(start, "race"), out var percent)) facts.Add($"Last seen at {percent:0}%");
-                Add(at, $"Left in the middle of a race at {track}", "bad", List(facts, " · "), id);
+                Add(at, LeftRace + track, "bad", List(facts, " · "), id);
                 return;
             }
             if (Num(end, "time") is double time) facts.Add(Clock(time));
             if (Num(end, "rescues") is >= 1 and var falls) facts.Add(falls == 1 ? "1 fall" : $"{falls:0} falls");
             string outcome = Str(end, "outcome") ?? "";
-            if (outcome == "finished") Add(at, trial ? $"Finished a Time Trial at {track}" : $"Finished {(Num(end, "rank") is double rank ? Ordinal((int)rank) : "")} at {track}", !trial && Num(end, "rank") is 1 ? "good" : "race", List(facts, " · "), id);
-            else Add(at, $"{(outcome == "restart" ? "Restarted" : "Quit")} {track}{(Num(end, "progress") is double way ? $" {way * 100:0}% of the way round" : "")}", outcome == "restart" ? "race" : "bad", List(facts, " · "), id);
+            if (outcome == "finished") Add(at, trial ? $"Finished a time trial on {track}" : $"Finished {(Num(end, "rank") is double rank ? Ordinal((int)rank) + " " : "")}on {track}", !trial && Num(end, "rank") is 1 ? "good" : "race", List(facts, " · "), id);
+            else Add(at, $"{(outcome == "restart" ? "Started over" : "Gave up")} on {track}{(Num(end, "progress") is double way ? $", {way * 100:0}% of the way" : "")}", outcome == "restart" ? "race" : "bad", List(facts, " · "), id);
         }
     }
 
@@ -158,7 +160,7 @@ public static class Story
     {
         var age = Num(p, "page_age_ms") ?? Num(p, "ms");
         if (age is not (>= 0 and < 1e12)) return null;
-        var elapsed = age < 1000 ? $"{age:0} ms" : Pages.Admin.Fmt.Duration(age.Value / 1000);
+        var elapsed = age < 1000 ? $"{age:0} ms" : Problems.Trail.Duration(age.Value / 1000);
         return $"Previous page open for {elapsed}, including time away";
     }
 
@@ -170,7 +172,7 @@ public static class Story
 
     static string GuideOf(JsonElement p) => Str(p, "page") is "tv" or null ? "TV guide" : GuideWords.Page(Str(p, "page")!) + " download guide";
     static string First(string text) => char.ToUpperInvariant(text[0]) + text[1..];
-    static string? CupDetail(JsonElement p) => Num(p, "cc") is double cc ? $"{cc:0}cc" : null;
+    static string? CupDetail(JsonElement p) => Num(p, "cc") is double cc ? $"{cc:0} cc" : null;
     public static string Clock(double seconds) => TimeSpan.FromSeconds(Math.Clamp(seconds, 0, 86399)).ToString(@"m\:ss\.ff", CultureInfo.InvariantCulture);
     static string Minutes(double seconds) => seconds < 90 ? "a minute" : $"{Math.Round(seconds / 60):0} minutes";
     static string Ordinal(int n) => n switch { 1 => "1st", 2 => "2nd", 3 => "3rd", _ => n + "th" };

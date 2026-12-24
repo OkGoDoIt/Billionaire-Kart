@@ -156,7 +156,7 @@ try {
   assert.equal(cmd().status, 0, 'tests are separate');
   const check = cmd('--tests');
   assert.equal(check.status, 1);
-  assert.match(check.stdout, /\/admin\/problem\?id=/);
+  assert.match(check.stdout, /\/admin\/problems\/tests\/p\d+/);
   console.log('PASS local command and alert status');
 
   // A lost context during the title demo must not put the whole course back on the GPU in one task.
@@ -207,67 +207,42 @@ try {
   await title.close();
   console.log('PASS Capitol Hill title, interrupted recovery, and main menu');
 
+  await context.unrouteAll();   // a press of the admin outlives its page, and a filter on requests never gives it the answer
   const admin = await context.newPage(), errors = [];
   admin.on('pageerror', e => errors.push(e.message));
   admin.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await admin.goto(base + '/admin/problems?tests=true');
+  await admin.goto(base + '/admin/problems/tests');
   await admin.locator('#token').fill(token);
   await admin.getByRole('button', { name: 'Sign in' }).click();
-  await admin.waitForURL('**/admin/problems*');
-  // one crash of one player is no alarm: that takes several people (ProblemBook, and its own tests)
-  const checkNav = async () => assert.equal((await admin.locator('header nav a[href="/admin/problems"]').innerText()).replace(/\s+/g, ''), 'Problems');
+  await admin.waitForURL('**/admin/problems/tests');
+  // what only tests had is in no figure
   await admin.goto(base + '/admin/problems');
-  await checkNav();
-  const { problems } = await summary();
-  const id = problems.find(p => p.kind === 'Crash').id;
-  const detail = base + '/admin/problem?id=' + id + '&tests=true';
-  const online = problems.find(p => p.kind === 'Online').id;
+  assert((await admin.locator('#mid').innerText()).includes('Nothing is broken'), 'a problem that only tests had is not current');
+  const { problems } = await summary(), idOf = kind => problems.find(p => p.kind === kind).id, id = idOf('Crash');
   // The reports above are entirely synthetic. No screenshots of live records.
   for (const [width, height, colorScheme] of [[390, 844, 'light'], [820, 1180, 'dark'], [1280, 900, 'light']]) {
     await admin.setViewportSize({ width, height });
     await admin.emulateMedia({ colorScheme });
-    await admin.goto(base + '/admin/problem?id=' + online + '&tests=true');
-    await admin.locator('#report').waitFor();
-    assert((await admin.locator('.facts-list').innerText()).includes(String(loss.code_no)), 'the connection report shows the socket code');
-    assert(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'online report overflows at width ' + width);
-    if (shots) {
-      mkdirSync(shots, { recursive: true });
-      await admin.screenshot({ path: join(shots, 'online-' + width + '.png'), fullPage: true });
-    }
-    await admin.goto(base + '/admin/problems?tests=true');
-    for (const name of ['problems', 'detail']) {
-      if (name === 'detail') await admin.locator('a.problem[href*="id=' + id + '&"]').click();
-      await admin.locator(name === 'detail' ? '#report' : '.problems').waitFor();
-      if (name === 'problems') await checkNav();
-      if (width === 390) {
-        const scrolls = await admin.locator('.scroll.plain').last().evaluate(el => {
-          el.scrollLeft = el.scrollWidth;
-          const right = el.scrollLeft > 0 && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-          el.scrollLeft = 0;
-          return right;
-        });
-        assert(scrolls, name + ' table scrolls to the last column');
-      }
-      assert(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name + ' overflows at width ' + width);
-      if (shots) {
-        mkdirSync(shots, { recursive: true });
-        await admin.screenshot({ path: join(shots, name + '-' + width + '.png'), fullPage: true });
-      }
-      await admin.evaluate(() => window.scrollBy(0, innerHeight));
+    for (const [name, address] of [['problems', ''], ['online', '/p' + idOf('Online')], ['crash', '/p' + id]]) {
+      await admin.goto(base + '/admin/problems/tests' + address);
+      if (name === 'problems') { for (const p of problems) await admin.locator(`#r-p${p.id}`).waitFor(); }
+      else { await admin.locator('#code summary').click(); await admin.locator('#code .kv').waitFor(); }
+      if (name === 'online') assert((await admin.locator('#code').innerText()).includes(String(loss.code_no)), 'the connection report shows the socket code');
+      if (name === 'crash') assert.match(await admin.locator('#report').innerText(), /Loading the karts/, 'the crash says what the game was doing');
+      const wide = await admin.evaluate(() => Math.max(...[document.documentElement, document.getElementById('mid'), document.getElementById('sheet')].map(e => e.scrollWidth - e.clientWidth)));
+      assert(wide <= 1, `${name} is ${wide} px too wide at ${width}`);
+      if (shots) { mkdirSync(shots, { recursive: true }); await admin.screenshot({ path: join(shots, name + '-' + width + '.png') }); }
     }
   }
-  await admin.getByRole('button', { name: 'Mark as fixed' }).click();
+  const isOpen = async () => (await summary()).problems.some(p => p.id === id), press = async (name, then) => { await admin.locator('#sheet').getByRole('button', { name }).click(); await admin.locator('#undo').getByText(then).waitFor(); };
+  await press('Mark fixed', 'Marked fixed'); assert(!await isOpen());
+  await admin.locator('#undo').getByRole('button', { name: 'Undo' }).click(); await admin.locator('#undo').getByText('Open again').waitFor(); assert(await isOpen());
+  await press('Put aside', 'Put aside'); assert(!await isOpen());
+  await admin.reload(); await press('Open again', 'Open again'); assert(await isOpen());
+  await admin.goto(base + '/admin/settings/all/ProblemNewPeople');
+  await admin.locator('#v').fill('10'); await admin.locator('#v').press('Enter'); await admin.locator('#undo').getByText('10').waitFor();
   await admin.reload();
-  assert(!(await summary()).problems.some(p => p.id === id));
-  await admin.goto(detail);
-  await admin.getByRole('button', { name: 'Open again' }).click();
-  assert((await summary()).problems.some(p => p.id === id));
-  await admin.getByRole('link', { name: 'Limits' }).click();
-  const threshold = admin.locator('#v-ProblemNewPeople');
-  await threshold.fill('10');
-  await Promise.all([admin.waitForResponse(r => r.request().method() === 'POST'), admin.locator('#ProblemNewPeople button').click()]);   // it saves without a new page
-  await admin.reload();
-  assert.equal(await threshold.inputValue(), '10');
+  assert.equal(await admin.locator('#v').inputValue(), '10');
   assert.equal(cmd('--tests').status, 0, 'saved limit controls the alert');
   assert.deepEqual(errors, []);
   console.log('PASS admin pages at three widths and status changes across reload');

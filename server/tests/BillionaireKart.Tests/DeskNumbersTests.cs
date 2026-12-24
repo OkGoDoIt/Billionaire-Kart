@@ -30,7 +30,7 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
     }
     RaceRun Race(Visit v, DateTimeOffset at, string end = "finished", string track = "davos", int? place = 3, string mode = "race", string skill = "easy", Meet? meet = null)
     {
-        var r = new RaceRun { Id = ++_races, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, End = end, Place = end == "finished" && mode != "timetrial" ? place : null, Mode = mode, Skill = skill, Seconds = end == "finished" ? 90 : null, Ended = end is "finished" or "quit" ? at.AddMinutes(1.5) : null, Progress = end == "finished" ? 1 : .2, Online = meet != null, Fps = 30 + _races % 30 };
+        var r = new RaceRun { Id = ++_races, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, End = end, Place = end == "finished" && mode != "timetrial" ? place : null, Mode = mode, Skill = skill, Seconds = end == "finished" ? 90 : null, Ended = end is "finished" or "quit" ? at.AddMinutes(1.5) : null, Progress = end == "finished" ? 1 : .2, Online = meet != null, Fps = 30 + _races % 30, Walls = _races % 7, Falls = _races % 3, Steering = (_races % 4) switch { 0 => null, 1 => "classic", 2 => "smooth", _ => "grip" } };
         _book.Races.Add(r); v.Races.Add(r); v.P!.Races.Add(r); if (meet != null) { r.Meet = meet; if (meet.Runs.Count == 0) _book.Meets.Add(meet); meet.Runs.Add(r); } return r;
     }
     void Report(Visit v, ProblemKind kind, string? sure = null, ProblemStatus status = ProblemStatus.Open)
@@ -68,7 +68,7 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
         foreach (var v in _book.Visits) v.Races.Sort((a, b) => a.At.CompareTo(b.At)); foreach (var r in _book.Races) _book.RaceById[r.Id] = r; return Made();
     }
 
-    static readonly string[] Dimensions = ["day", "week", "hour", "weekday", "where", "on", "back", "far", "days", "many", "load", "track", "skill", "end", "place", "spot", "online", "mode", "kind", "problem", "state"];
+    static readonly string[] Dimensions = ["day", "week", "hour", "weekday", "where", "on", "back", "far", "days", "many", "load", "track", "skill", "end", "place", "spot", "online", "mode", "steering", "kind", "problem", "state"];
     static readonly string[] Counted = ["people", "found", "fresh", "back", "visits", "minutes", "races", "meets", "racers", "finished", "early", "won", "slow", "crashed", "reports", "hurt", "problems"];
     /// <summary>The scope that a press on one value leads to: a day is a period, and everything else a filter.</summary>
     static Scope Pressed(Scope s, string dim, string key) => dim is "day" or "week" ? s with { Span = s.Span.Cut(Dims.DayOf(key)!.Value, Dims.DayOf(key)!.Value.AddDays(dim == "week" ? 6 : 0)) } : s with { F = [.. s.F.Where(f => f.Key != dim), new(dim, key)] };

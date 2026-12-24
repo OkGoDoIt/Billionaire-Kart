@@ -8,7 +8,7 @@ public static class Behind
     {
         ["day"] = "hour", ["week"] = "day", ["hour"] = "weekday", ["weekday"] = "hour", ["where"] = "city", ["city"] = "who", ["language"] = "where", ["came"] = "where", ["landed"] = "came", ["back"] = "where", ["far"] = "where", ["first"] = "far", ["days"] = "where", ["many"] = "where", ["who"] = "day",
         ["on"] = "model", ["model"] = "system", ["system"] = "app", ["app"] = "version", ["version"] = "model", ["beta"] = "version", ["release"] = "kind", ["load"] = "model", ["connection"] = "provider", ["provider"] = "where",
-        ["track"] = "spot", ["racer"] = "track", ["skill"] = "track", ["cc"] = "track", ["end"] = "track", ["place"] = "track", ["spot"] = "track", ["online"] = "track", ["mode"] = "track", ["controls"] = "track", ["tv"] = "model", ["humans"] = "track", ["kind"] = "problem", ["problem"] = "model", ["place_on"] = "model",
+        ["track"] = "spot", ["racer"] = "track", ["skill"] = "track", ["cc"] = "track", ["end"] = "track", ["place"] = "track", ["spot"] = "track", ["online"] = "track", ["mode"] = "track", ["controls"] = "track", ["steering"] = "track", ["tv"] = "model", ["humans"] = "track", ["kind"] = "problem", ["problem"] = "model", ["place_on"] = "model",
     };
     static string Next(Ask ask, Shown a)
     {
@@ -98,12 +98,12 @@ public static class Behind
         var all = (a.M switch
         {
             "finished" => rows.Where(r => r.Finished), "early" => rows.Where(r => r.Early), "won" => rows.Where(r => r.Place == 1), "again" => rows.Where(r => r.Next != null), "slow" => rows.Where(r => r.Fps < Measures.SlowFps), "meets" => rows.Where(r => r.Meet != null).DistinctBy(r => r.Meet),
-            "fps" => rows.Where(r => r.Fps != null), "time" => rows.Where(r => r.Seconds != null), "place" => rows.Where(r => r.Place != null), _ => rows,
+            "fps" => rows.Where(r => r.Fps != null), "time" => rows.Where(r => r.Seconds != null), "place" => rows.Where(r => r.Place != null), "walls" => rows.Where(r => r is { Finished: true, Walls: not null }), "falls" => rows.Where(r => r is { Finished: true, Falls: not null }), _ => rows,
         }).OrderByDescending(r => r.At).ToList(); if (a.M == "races") all = [.. all.DistinctBy(r => r.Race)];
-        all = a.M switch { "fps" or "slow" => [.. all.OrderBy(r => r.Fps)], "time" => [.. all.OrderBy(r => r.Seconds)], "place" => [.. all.OrderBy(r => r.Place)], _ => all }; if (all.Count == 0) return (Markup.Of($"<p class=\"m bh-more\">None of these races</p>"), 0);
+        all = a.M switch { "fps" or "slow" => [.. all.OrderBy(r => r.Fps)], "time" => [.. all.OrderBy(r => r.Seconds)], "place" => [.. all.OrderBy(r => r.Place)], "walls" => [.. all.OrderByDescending(r => r.Walls)], "falls" => [.. all.OrderByDescending(r => r.Falls)], _ => all }; if (all.Count == 0) return (Markup.Of($"<p class=\"m bh-more\">None of these races</p>"), 0);
         return List(all.Take(most).Select(r => (a.M == "meets" || a.M == "races" && r.Meet?.Runs.Count > 1) && r.Meet is { } m
             ? Markup.Of($"<a class=\"rr who\" href=\"{d.To(m)}\">{Draw.Face(m.Runs[0].P, 26, flag: false)}<span><span class=\"nm\">{Say.List(m.Runs.Take(4).Select((x, i) => Draw.Name(x.P, i == 0)).Concat(m.Runs.Count > 4 ? [$"{Say.Num(m.Runs.Count - 4)} more"] : []))}</span> <span class=\"m s\">{Draw.Track(m.Track)}</span></span><span class=\"r m s\">{When(m.At, oneDay)}</span></a>")
-            : Markup.Of($"<a class=\"rr who\" href=\"{d.To(r)}\">{Draw.Face(r.P, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(r.P)}</span> <span class=\"m s\">{(a.By == "track" ? "" : Draw.Track(r.Track) + ", ")}{(a.M == "time" && r.Seconds is double s ? Say.Lap(s) : Draw.Ended(r))}{(a.M is "fps" or "slow" && r.Fps is double f ? $", {Say.Num(Math.Round(f))} frames a second" : "")}</span></span><span class=\"r m s\">{When(r.At, oneDay)}</span></a>")), all.Count, most, "bh-l");
+            : Markup.Of($"<a class=\"rr who\" href=\"{d.To(r)}\">{Draw.Face(r.P, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(r.P)}</span> <span class=\"m s\">{(a.By == "track" ? "" : Draw.Track(r.Track) + ", ")}{(a.M == "time" && r.Seconds is double s ? Say.Lap(s) : Draw.Ended(r))}{(a.M is "fps" or "slow" && r.Fps is double f ? $", {Say.Num(Math.Round(f))} frames a second" : a.M == "walls" ? ", " + Say.Many((int)r.Walls!, "wall hit") : a.M == "falls" ? ", " + Say.Many((int)r.Falls!, "fall") : "")}</span></span><span class=\"r m s\">{When(r.At, oneDay)}</span></a>")), all.Count, most, "bh-l");
     }
     static (Markup, int) People(Screen d, string m, IReadOnlyList<Fact> rows, int most, Scope s)
     {

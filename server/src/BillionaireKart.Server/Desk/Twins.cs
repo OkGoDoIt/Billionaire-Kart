@@ -18,7 +18,7 @@ public sealed record Twin(Person A, Person B, Likeness Like)
 /// done beside the pages, again after a rest, and a page never waits for more than a moment: it only suggests, and what it says is held against the book each time.</summary>
 public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
 {
-    internal TimeSpan AMoment { get; init; } = TimeSpan.FromMilliseconds(400);
+    internal TimeSpan AMoment { get; init; } = TimeSpan.FromMilliseconds(150);
     readonly Lock _gate = new();
     IReadOnlyList<Likeness> _found = []; DateTimeOffset _next; Task? _looking; int _asked;
 

@@ -125,10 +125,10 @@ public static class RacePage
             var best = p.Laps.Count > 1 ? p.Laps.Min() : -1; bool places = r.Mode != "timetrial" && p.Places.Count > 0;
             var table = p.Laps.Count == 0 ? null : Markup.Of($"<table class=\"tb laps\"><tr><th>Lap</th><th>Time</th>{(places ? Markup.Raw("<th>Place after it</th>") : null)}</tr>{p.Laps.Select((t, i) => Markup.Of($"<tr class=\"{(t == best ? "now" : "")}\"><td>{i + 1}{(t == best ? ", the fastest" : "")}</td><td>{Say.Lap(t)}</td>{(places ? Markup.Of($"<td>{(i < p.Places.Count ? Say.Ordinal(p.Places[i]) : "")}</td>") : null)}</tr>"))}</table>");
             var did = new List<string>(); void Add(int n, string one, string? more = null) { if (n > 0) did.Add(Say.Many(n, one, more)); }
-            if (!several) { did.Add(r.Rescues is > 0 and double f ? Say.Many((int)f, "rescue") : "no rescues"); did.Add(r.Walls is > 0 and double w ? $"{Say.Many((int)w, "wall")} hit" : "no walls hit"); }
+            if (!several) { did.Add(r.Falls is > 0 and double f ? Say.Many((int)f, "fall") : "no falls"); did.Add(r.Walls is > 0 and double w ? Say.Many((int)w, "wall hit") : "no wall hits"); }
             Add(p.Overtakes, "overtake"); Add(p.Items, "item"); if (p.Hit > 0) did.Add($"hit others {Say.Times(p.Hit)}"); if (p.WasHit > 0) did.Add($"was hit {Say.Times(p.WasHit)}");
             return Markup.Of($"{(several ? Markup.Of($"<p class=\"with\">{Draw.RacerPicture(p.Racer, "pc-face")}<b>{(p.Racer != null ? Names.Racer(p.Racer) : "A racer")}</b>{(p.Place is int n && r.Finished ? $", {Say.Ordinal(n)}" : "")}</p>") : null)}{table}{(did.Count > 0 ? Markup.Of($"<p class=\"did\">{Say.Cap(Say.List(did))}.</p>") : null)}");
-        })) + (several && (r.Rescues > 0 || r.Walls > 0) ? Markup.Of($"<p class=\"did\">Together {Say.Many((int)(r.Rescues ?? 0), "rescue")} and {Say.Many((int)(r.Walls ?? 0), "wall")} hit.</p>") : Markup.Empty);
+        })) + (several && (r.Falls > 0 || r.Walls > 0) ? Markup.Of($"<p class=\"did\">Together {Say.Many((int)(r.Falls ?? 0), "fall")} and {Say.Many((int)(r.Walls ?? 0), "wall hit")}.</p>") : Markup.Empty);
     }
 
     /// <summary>What they chose and what it ran on. Each value leads to all races like it.</summary>
@@ -138,6 +138,7 @@ public static class RacePage
         if (r.Skill != null) rows.Add(("AI racers", Filter(d, "skill", r.Skill)));
         if (r.Racer != null) rows.Add(("Racer", Markup.Of($"<a class=\"lk\" href=\"{d.Ask.Go(Place.Racing, "tracks", id: "racer:" + r.Racer)}\">{Names.Racer(r.Racer)}</a>")));
         if (r.Controls != null) { var all = (x?.Controls.Count > 0 ? x.Controls : [r.Controls]).GroupBy(c => c).ToList(); rows.Add(("Controls", Say.List(all.Select((c, i) => { var word = Dims.All["controls"].Label(d.Book, c.Key); return Filter(d, "controls", c.Key, c.Key == "phone" && c.Count() > 1 ? $"{Say.Cap(Say.Word(c.Count()))} phones as controllers" : i > 0 ? Say.Low(word) : word) + (c.Count() > 1 && c.Key != "phone" ? Markup.Of($" ({Say.Times(c.Count())})") : Markup.Empty); })))); }
+        if (r.Steering != null) rows.Add(("Steering", Filter(d, "steering", r.Steering)));
         if (r.V is { } v) rows.Add(("Device", Markup.Of($"<a class=\"lk\" href=\"{d.ToDevice(v.Model)}\">{v.Model}</a>{(v.System != null ? ", " + v.System : "")}, {(v.App == "our app" ? "in our app" : v.App == "Home Screen" ? "from the Home Screen" : Dims.All["app"].Say(d.Book, v.App))}")));
         if (r.OnTv) rows.Add(("Screen", Filter(d, "tv", "yes")));
         if (r.Fps is double f) rows.Add(("Picture", Markup.Of($"{Say.Many((int)Math.Round(f), "frame")} a second{(r.Slow is >= .01 and double slow ? $", {Math.Round(slow * 100)}% of them late" : "")}")));

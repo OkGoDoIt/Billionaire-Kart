@@ -23,7 +23,7 @@ public static class ProblemActs
         if (to == ProblemStatus.Fixed) { release = In(a, p.Id); say = release == null ? "Marked fixed in the next release" : $"Marked fixed in the release of {release.Name}"; }
         await a.Get<ProblemBook>().MarkAsync(p.Id, to, release?.Sha);
         static string When(DateTimeOffset? t) => t?.ToString("O", CultureInfo.InvariantCulture) ?? "";
-        return new($"{say}: {title}", new("problem-back", new() { ["id"] = p.Id.ToString(CultureInfo.InvariantCulture), ["status"] = p.Status.ToString(), ["from"] = When(p.FixedFrom), ["at"] = When(p.FixedAt), ["again"] = When(p.ReopenedAt) }));
+        return new($"{say}: {title}", new("problem-back", new() { ["id"] = p.Id.ToString(CultureInfo.InvariantCulture), ["status"] = p.Status.ToString(), ["from"] = When(p.FixedFrom), ["at"] = When(p.FixedAt), ["again"] = When(p.ReopenedAt) })) { Touched = Touched.Problems };
     }
     /// <summary>The release that was chosen; or, without a choice, the live one where nobody has had the problem on that yet, and else the next: a fix cannot be in a release that still has the problem.</summary>
     static Release? In(Act a, long id)
@@ -37,6 +37,6 @@ public static class ProblemActs
         if (await Of(a) is not { } p || !Enum.TryParse<ProblemStatus>(a["status"], out var status) || !Enum.IsDefined(status)) return Done.No("That problem is not here any more.");
         DateTimeOffset? When(string key) => DateTimeOffset.TryParse(a[key], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t) ? t : null; DateTimeOffset? from = When("from"), at = When("at"), again = When("again");
         await a.Db.Problems.Where(x => x.Id == p.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, status).SetProperty(x => x.FixedFrom, from).SetProperty(x => x.FixedAt, at).SetProperty(x => x.ReopenedAt, again));
-        return new($"{(status switch { ProblemStatus.Open => "Open again", ProblemStatus.Fixed => "Fixed again", ProblemStatus.Ignored => "Put aside again", _ => throw new InvalidOperationException() })}: {BookLoader.TroubleOf(p).Title}");
+        return new($"{(status switch { ProblemStatus.Open => "Open again", ProblemStatus.Fixed => "Fixed again", ProblemStatus.Ignored => "Put aside again", _ => throw new InvalidOperationException() })}: {BookLoader.TroubleOf(p).Title}") { Touched = Touched.Problems };
     }
 }

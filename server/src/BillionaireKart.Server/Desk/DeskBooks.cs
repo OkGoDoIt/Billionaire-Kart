@@ -62,6 +62,22 @@ public sealed class DeskBooks(IServiceScopeFactory scopes, Twins twins, IHostApp
     /// <summary>The owner changed something: the next page shows it.</summary>
     public void Forget() { lock (_gate) { _wanted++; _seen = ""; } }
 
+    readonly SemaphoreSlim _putting = new(1, 1);
+    /// <summary>The same, where only a small thing was changed: it is put into the book that is there. Two presses at once take turns, so that the later one leaves what is on record now.</summary>
+    public async Task PutAsync(Touched what)
+    {
+        await _putting.WaitAsync();
+        try
+        {
+            DeskBook? book;
+            // a load that goes on may have read it from before, and who is who may have changed with it
+            lock (_gate) book = what != Touched.Everything && _has == _wanted && _making is not { IsCompleted: false } && _book?.SameAsOf == SamePerson.Changes ? _book : null;
+            if (book == null) { Forget(); return; }
+            using var scope = scopes.CreateScope(); await ActivatorUtilities.CreateInstance<BookLoader>(scope.ServiceProvider, twins).PutAsync(book, what);
+        }
+        finally { _putting.Release(); }
+    }
+
     void Looked()
     {
         var now = DateTimeOffset.UtcNow; if (now - _looked > Stale) _wanted++;

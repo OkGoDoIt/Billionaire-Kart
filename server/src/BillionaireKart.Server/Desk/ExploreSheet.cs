@@ -8,7 +8,7 @@ public static class ExploreSheet
 {
     static readonly (string Name, string[] Keys)[] Figures =
     [
-        ("People", ["people", "fresh", "back", "visits", "minutes", "stay", "found"]), ("Races", ["races", "meets", "racers", "finished", "early", "won", "again", "place", "time"]), ("How it runs", ["fps", "slow", "load", "crashed", "problems", "reports", "hurt"]),
+        ("People", ["people", "fresh", "back", "visits", "minutes", "stay", "found"]), ("Races", ["races", "meets", "racers", "finished", "early", "won", "again", "place", "time", "walls", "falls"]), ("How it runs", ["fps", "slow", "load", "crashed", "problems", "reports", "hurt"]),
     ];
     static readonly string[] Groups = ["When", "Who", "Device", "Race", "Problem"];
 

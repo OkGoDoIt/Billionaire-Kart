@@ -171,7 +171,9 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     /// <summary>" in the United States on phones": what the list is narrowed to, in a sentence. The words that are typed count too.</summary>
     public Markup Phrase(params string[] except)
     {
-        var s = string.Join(' ', f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key)).OrderBy(x => Dims.At(x.Key)).Select(x => Dims.WantPhrase(Book, Dims.All[x.Key], x.Value)));
+        // a race is of people who came back, and does not come back itself. How a TV was tried is said of people as well
+        bool folk = list.Kind is Kind.People or Kind.Days || list.Key == "tv";
+        var s = string.Join(' ', f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key)).OrderBy(x => Dims.At(x.Key)).Select(x => { var d = Dims.All[x.Key]; var said = Dims.WantPhrase(Book, d, x.Value); if (folk || x.Key is "who" or "kind" or "problem" or "state" || d.At != Knows.Person && x.Key != "back") return said; folk = true; return "of people " + said; }));
         return Markup.Of($"{(s.Length > 0 ? " " + s : "")}{(q.Length > 0 && !list.Groups ? $" matching “{q}”" : "")}");
     }
     string[]? _words;

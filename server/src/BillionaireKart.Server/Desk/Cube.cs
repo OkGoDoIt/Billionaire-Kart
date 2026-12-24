@@ -61,7 +61,7 @@ public static class Dims
     /// <summary>What the things are called that have no value of this, where some have one.</summary>
     public static string Missing(string key) => key switch
     {
-        "version" => "No app version", "got" or "ours" => "Not in our app", "place" => "Without a place", "spot" => "Did not end early", "by" => "Nobody brought them", "skill" => "No AI racers", "days" => "Never played", "far" or "back" or "ever" => "Nobody we know",
+        "version" => "No app version", "got" or "ours" => "Not in our app", "place" => "Without a place", "spot" => "Did not end early", "by" => "Nobody brought them", "skill" => "No AI racers", "steering" => "Not by touch", "days" => "Never played",
         "kind" or "problem" or "state" or "place_on" => "Nothing broke", _ => "Not known",
     };
     public static string WeekdayOf(DateOnly d) => Week[((int)d.DayOfWeek + 6) % 7];
@@ -73,6 +73,8 @@ public static class Dims
 
     static string TrackName(string v) => Names.Track(v);
     public static string Page(string v) => v.Split(':') is ["guide", var track] ? $"{Names.Track(track)} guide" : v.Split(':') is ["download", var system] ? $"{Word(system, ("windows", "Windows"), ("linux", "Linux"), ("android", "Android"), ("ios", "iPhone and iPad"), ("mac", "Mac"), ("steam", "Steam Deck"))} download guide" : Entrance.Name(v);
+    /// <summary>The same in a sentence: "on the front page", "in our app".</summary>
+    public static string Began(string v) => v.Split(':') is ["guide", _] ? "on the " + Page(v) : v.Split(':') is ["download", _] ? "on the " + Page(v) : Entrance.Began(v);
     public static string OurApp(string v) => v == "other" ? "Unknown app" : BookLoader.EditionName(v) + " app";
     static string GotWord(string v) => Word(v, ("testflight", "TestFlight"), ("apple", "The App Store or TestFlight"), ("play", "Google Play"), ("amazon", "The Amazon Appstore"), ("steam", "Steam"), ("direct", "A download"), ("dev", "A test build"), ("other", "Somewhere else"));
     static string Release(DeskBook b, string v) => b.Releases.FirstOrDefault(r => r.Key == v)?.Name ?? v;
@@ -91,7 +93,7 @@ public static class Dims
         new("city", "City", Knows.Visit, f => f is Visit v ? CityKey(v) : null) { Group = "Who", Label = City, Phrase = (b, v) => "in " + City(b, v) },
         new("language", "Language", Knows.Visit, f => (f as Visit)?.Language) { Group = "Who", Label = (_, v) => Language(v), Phrase = (_, v) => $"with the game in {Language(v)}" },
         new("came", "Where they came from", Knows.Person, f => f.P?.Came.Label) { Short = "Source", Group = "Who", Phrase = (_, v) => v switch { "Our app" => "from our app", "Not known" => "from an unknown place", _ => "from " + (v.StartsWith("A ", StringComparison.Ordinal) ? "a" + v[1..] : v) } },
-        new("landed", "First page", Knows.Person, f => f.P?.Visits[0].Began) { Group = "Who", Label = (_, v) => Page(v), Phrase = (_, v) => $"who began on “{Page(v)}”" },
+        new("landed", "First page", Knows.Person, f => f.P?.Visits[0].Began) { Group = "Who", Label = (_, v) => Page(v), Phrase = (_, v) => "who began " + Began(v) },
         new("back", "New or came back", Knows.Visit, f => f is Visit v ? v.Back ? "back" : "new" : null) { Short = "New or back", Group = "Who", Order = Fixed("back", "new"), Label = (_, v) => v == "back" ? "Came back" : "New", Phrase = (_, v) => v == "back" ? "who came back" : "who are new" },
         // what they did in the visits that are counted, which only a scope knows (Scope.cs)
         new("far", "How far they got", Knows.Person, _ => null) { Short = "Step", Group = "Who", Order = Fixed(Steps), Label = (_, v) => FarWord(v), Phrase = (_, v) => Word(v, (FoundIt, "who only saw the website"), (Opened, "who did not race"), (Started, "who raced and did not finish"), (FinishedOne, "who finished one race and stopped"), (Again, "who finished a race and raced again")) },
@@ -105,7 +107,7 @@ public static class Dims
         new("on", "Kind of device", Knows.Visit, f => (f as Visit)?.Kind) { Short = "Kind", Group = "Device", Order = Fixed("phone", "computer", "tablet", "tv"), Label = (_, v) => Word(v, ("phone", "Phones"), ("computer", "Computers"), ("tablet", "Tablets"), ("tv", "TVs")), Phrase = (_, v) => "on " + Word(v, ("phone", "phones"), ("computer", "computers"), ("tablet", "tablets"), ("tv", "TVs")) },
         new("model", "Device", Knows.Visit, f => f switch { Visit v => v.Model, Report { V: null } x => x.Model, _ => null }) { Group = "Device", Phrase = (_, v) => "on " + v },
         new("system", "System", Knows.Visit, f => f switch { Visit v => v.System, Report { V: null } x => x.System, _ => null }) { Group = "Device", Phrase = (_, v) => "on " + v },
-        new("app", "App or browser", Knows.Visit, f => (f as Visit)?.App) { Short = "Plays in", Group = "Device", Label = (_, v) => v == "our app" ? "Our app" : v, Phrase = (_, v) => v switch { "our app" => "in our app", "Home Screen" => "from the Home Screen", "Another browser" => "in another browser", "Inside another app" => "inside another app", _ => "in " + v } },
+        new("app", "App or browser", Knows.Visit, f => (f as Visit)?.App) { Group = "Device", Label = (_, v) => v == "our app" ? "Our app" : v, Phrase = (_, v) => v switch { "our app" => "in our app", "Home Screen" => "from the Home Screen", "Another browser" => "in another browser", "Inside another app" => "inside another app", _ => "in " + v } },
         new("version", "App version", Knows.Visit, f => f switch { Visit v => v.Version, Report { V: null } x => x.Version, _ => null }) { Short = "Version", Group = "Device", Phrase = (_, v) => "on " + v },
         new("ours", "Which of our apps", Knows.Visit, f => f is Visit { App: "our app" } v ? v.Edition ?? "other" : null) { Short = "Our app", Group = "Device", Label = (_, v) => OurApp(v), Phrase = (_, v) => $"in {(v == "other" ? "an" : "the")} {(v == "other" ? "unknown app" : OurApp(v))}" },
         new("got", "Where the app is from", Knows.Visit, f => (f as Visit)?.Got) { Short = "App from", Group = "Device", Label = (_, v) => GotWord(v), Phrase = (_, v) => "with the app from " + Desk.Say.Low(GotWord(v)) },
@@ -124,9 +126,10 @@ public static class Dims
         new("place", "Place", Knows.Race, f => (f as RaceRun)?.Place?.ToString(CultureInfo.InvariantCulture)) { Group = "Race", Upright = true, Whole = true, Order = Fixed("1", "2", "3", "4", "5", "6", "7", "8"), Label = (_, v) => int.TryParse(v, out int n) ? Desk.Say.Ordinal(n) : v, Phrase = (_, v) => "finished " + (int.TryParse(v, out int n) ? Desk.Say.Ordinal(n) : v) },
         // three laps of four quarters each, however many laps the race had
         new("spot", "Where it ended", Knows.Race, f => f is RaceRun { Early: true } r ? Math.Min(11, (int)(r.Progress * 12)).ToString(CultureInfo.InvariantCulture) : null) { Short = "Where", Group = "Race", Upright = true, Whole = true, Order = Fixed([.. Enumerable.Range(0, 12).Select(i => i.ToString(CultureInfo.InvariantCulture))]), Label = (_, v) => Desk.Say.Cap(SpotWord(v)), Phrase = (_, v) => "ended in the " + SpotWord(v) },
-        new("online", "Online or alone", Knows.Race, f => f is RaceRun r ? r.Online ? "online" : "alone" : null) { Short = "Online", Group = "Race", Order = Fixed("online", "alone"), Label = (_, v) => v == "online" ? "Online" : "Not online", Phrase = (_, v) => v == "online" ? "online" : "not online" },
+        new("online", "Online or not", Knows.Race, f => f is RaceRun r ? r.Online ? "online" : "alone" : null) { Short = "Online", Group = "Race", Order = Fixed("online", "alone"), Label = (_, v) => v == "online" ? "Online" : "Not online", Phrase = (_, v) => v == "online" ? "online" : "not online" },
         new("mode", "Mode", Knows.Race, f => (f as RaceRun)?.Mode) { Group = "Race", Label = (_, v) => Word(v, ("race", "Single race"), ("cup", "Cup"), ("timetrial", "Time trial")), Phrase = (_, v) => "in " + Word(v, ("race", "single races"), ("cup", "cups"), ("timetrial", "time trials")) },
         new("controls", "Controls", Knows.Race, f => (f as RaceRun)?.Controls) { Group = "Race", Label = (_, v) => ControlWord(v), Phrase = (_, v) => "with " + (v is "pad" or "phone" or "keyboard" ? "a " : "") + ControlWord(v).ToLowerInvariant() },
+        new("steering", "Touch steering", Knows.Race, f => (f as RaceRun)?.Steering) { Short = "Steering", Group = "Race", Label = (_, v) => SteeringWord(v), Phrase = (_, v) => $"with {(v == "mixed" ? v : SteeringWord(v))} steering" },
         new("tv", "On a TV", Knows.Race, f => f switch { RaceRun r => r.OnTv ? "yes" : "no", Report x => x.OnTv ? "yes" : "no", _ => null }) { Group = "Race", Order = Fixed("yes", "no"), Label = (_, v) => v == "yes" ? "On a TV" : "Not on a TV", Phrase = (_, v) => v == "yes" ? "on a TV" : "not on a TV" },
         new("humans", "People in the race", Knows.Race, f => f is RaceRun r ? (r.Meet?.Runs.Count ?? Math.Max(1, r.Humans)).ToString(CultureInfo.InvariantCulture) : null) { Short = "People", Group = "Race", Order = Fixed("1", "2", "3", "4", "5", "6", "7", "8"), Label = (_, v) => v == "1" ? "Alone" : $"{v} people", Phrase = (_, v) => v == "1" ? "alone" : $"with {v} people" },
 
@@ -157,6 +160,7 @@ public static class Dims
     public static string Skill(string v) => Word(v, ("easy", "Relaxed"), ("normal", "Competitive"), ("hard", "Ruthless"));
     public static string EndWord(string v) => Word(v, ("finished", "Finished"), ("restarted", "Started over"), ("quit", "Gave up"), ("crashed", "Crashed"), ("closed", "Closed the game"), ("going", "Racing now"));
     static string ControlWord(string v) => Word(v, ("touch", "Touch"), ("keyboard", "Keyboard"), ("pad", "Controller"), ("phone", "Phone as controller"));
+    static string SteeringWord(string v) => v == "grip" ? "No drift" : Desk.Say.Cap(v);
     static readonly string[] Quarters = ["first", "second", "third", "last"];
     static string SpotWord(string v) => int.TryParse(v, out int n) ? $"{Quarters[n % 4]} quarter of lap {n / 4 + 1}" : v;
     public static string KindWord(string v) => Word(v, ("crash", "Crashes"), ("gone", "Disappeared"), ("start", "Did not start"), ("error", "Errors"), ("file", "Missing files"), ("picture", "Lost the picture"), ("freeze", "Stood still"), ("online", "Online"), ("app", "The app itself"), ("tv", "TV"));
@@ -199,12 +203,12 @@ public static class Dims
     public static string WantWord(DeskBook b, Dim d, string value)
     {
         var (not, any) = Want(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Word;
-        return (not ? "Not " : "") + Or(any.Select(v => d.Label(b, v)));
+        return (not ? "Not " : "") + Or(any.Select(v => d.Label(b, v))) + (d.Key == "steering" ? " steering" : "");   // "Classic" alone could be anything
     }
     public static string WantPhrase(DeskBook b, Dim d, string value)
     {
         var (not, any) = Want(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Phrase;
-        return (not ? "not " : "") + Or(any.Select(v => d.Say(b, v)));
+        var said = Or(any.Select(v => d.Say(b, v))); return !not ? said : said.StartsWith("who ", StringComparison.Ordinal) ? "other than those " + said : "not " + said;
     }
     /// <summary>Those of some values that a filter leaves: of everybody who raced, the ones who also raced again. Null when it leaves none.</summary>
     public static string? Both(Dim d, string? had, string value)
@@ -230,7 +234,7 @@ public readonly record struct Figure(double? V, int N, int? Hit = null)
     public static Figure Count(int n) => new(n, n);
 }
 public enum From { Visits, Races, Reports, Everything }
-public enum Unit { Count, Share, Minutes, Seconds, Clock, Place, Frames }
+public enum Unit { Count, Share, Minutes, Seconds, Clock, Average, Frames }
 
 /// <summary>Something that can be counted or measured, from visits, races, or reports.</summary>
 public sealed record Measure(string Key, string Name, From From, Unit Unit, Func<IReadOnlyList<Fact>, Figure> Of)
@@ -256,6 +260,7 @@ public static class Measures
     static double? Middle(IEnumerable<double> values) { var a = values.Order().ToArray(); return a.Length == 0 ? null : a.Length % 2 == 1 ? a[a.Length / 2] : (a[a.Length / 2 - 1] + a[a.Length / 2]) / 2; }
     static Figure Part(IEnumerable<Fact> rows, Func<Fact, bool> hit, Func<Fact, bool>? of = null) { int n = 0, k = 0; foreach (var r in rows) if (of == null || of(r)) { n++; if (hit(r)) k++; } return new(n > 0 ? (double)k / n : null, n, k); }
     static Figure Mid(IEnumerable<double?> values) { var a = values.OfType<double>().ToArray(); return new(Middle(a), a.Length); }
+    static Figure Average(IReadOnlyList<Fact> rows, Func<RaceRun, double?> of) { double sum = 0; int n = 0; foreach (RaceRun r in rows) if (of(r) is double v) { sum += v; n++; } return new(n > 0 ? sum / n : null, n); }
     /// <summary>A race that is still being driven has no end yet, and is in no share.</summary>
     static bool Over(Fact f) => f is RaceRun { Over: true };
 
@@ -275,8 +280,11 @@ public static class Measures
         new("early", "Ended early", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Early, Over)) { Bad = true },
         new("won", "Won", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Place == 1, r => r is RaceRun { Over: true, Mode: not "timetrial" })),
         new("again", "Raced again that day", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Next != null, Over)),
-        new("place", "Average place", From.Races, Unit.Place, rows => { var p = rows.Select(r => ((RaceRun)r).Place).OfType<int>().ToArray(); return new(p.Length > 0 ? p.Average() : null, p.Length); }),
+        new("place", "Average place", From.Races, Unit.Average, rows => Average(rows, r => r.Place)),
         new("time", "Race time", From.Races, Unit.Clock, rows => Mid(rows.Select(r => ((RaceRun)r).Seconds))),
+        // of finished ones, as one that was given up had less time for them
+        new("walls", "Wall hits in a race", From.Races, Unit.Average, rows => Average(rows, r => r.Finished ? r.Walls : null)) { Bad = true },
+        new("falls", "Falls in a race", From.Races, Unit.Average, rows => Average(rows, r => r.Finished ? r.Falls : null)) { Bad = true },
         new("fps", "Frames a second", From.Races, Unit.Frames, rows => Mid(rows.Select(r => ((RaceRun)r).Fps))),
         new("slow", "Slow races", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Fps < SlowFps, r => ((RaceRun)r).Fps != null)) { Bad = true },
         new("load", "Loading time", From.Visits, Unit.Seconds, rows => Mid(rows.Select(r => ((Visit)r).Load))),
@@ -295,7 +303,7 @@ public static class Measures
         {
             Unit.Count => Say.Num(v), Unit.Share => Say.Share(f.Hit ?? 0, f.N) is { Length: > 0 } s ? s : $"{Say.Num(f.Hit ?? 0)} of {Say.Num(f.N)}",
             Unit.Minutes => v < 1 ? $"{Round(v * 60)} s" : v < 10 ? $"{Round(v, 1).ToString("0.0", us)} min" : Round(v) is var t && t < 60 ? $"{t} min" : t < 6000 ? $"{Say.Num(Math.Floor(t / 60))} h {t % 60} min" : $"{Say.Num(Round(t / 60))} h",
-            Unit.Seconds => Round(v, 1).ToString("0.0", us) + " s", Unit.Clock => Say.Lap(v), Unit.Place => Round(v, 1).ToString("0.0", us), Unit.Frames => Say.Num(Round(v)), _ => throw new ArgumentOutOfRangeException(nameof(m)),
+            Unit.Seconds => Round(v, 1).ToString("0.0", us) + " s", Unit.Clock => Say.Lap(v), Unit.Average => Round(v, 1).ToString("0.0", us), Unit.Frames => Say.Num(Round(v)), _ => throw new ArgumentOutOfRangeException(nameof(m)),
         };
     }
 }

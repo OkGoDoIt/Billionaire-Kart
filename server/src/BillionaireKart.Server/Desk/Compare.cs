@@ -11,7 +11,7 @@ public static class Compare
     [
         (Place.People, "Phones and computers", ("all", "on", "phone"), ("all", "on", "computer")), (Place.People, "Our app and browsers", ("all", "app", "our app"), ("all", "app", "!our app")),
         (Place.People, "Came back and came on one day", ("all", "ever", "back"), ("all", "ever", "once")), (Place.People, "New this week and came back", ("new", null, null), ("back", null, null)),
-        (Place.Racing, "Phones and computers", ("all", "on", "phone"), ("all", "on", "computer")), (Place.Racing, "Relaxed and Competitive", ("all", "skill", "easy"), ("all", "skill", "normal")), (Place.Racing, "Competitive and Ruthless", ("all", "skill", "normal"), ("all", "skill", "hard")), (Place.Racing, "Online and not online", ("all", "online", "online"), ("all", "online", "alone")),
+        (Place.Racing, "Phones and computers", ("all", "on", "phone"), ("all", "on", "computer")), (Place.Racing, "Relaxed and Competitive", ("all", "skill", "easy"), ("all", "skill", "normal")), (Place.Racing, "Competitive and Ruthless", ("all", "skill", "normal"), ("all", "skill", "hard")), (Place.Racing, "Online and not online", ("all", "online", "online"), ("all", "online", "alone")), (Place.Racing, "Classic and Smooth steering", ("all", "steering", "classic"), ("all", "steering", "smooth")),
     ];
     static Kind? KindOf(Place p) => p switch { Place.People => Kind.People, Place.Racing => Kind.Races, _ => null };
     static IEnumerable<DeskList> ListsOf(Place p) => Lists.In(p).Where(l => l.Kind == KindOf(p) && !l.Groups);
@@ -61,7 +61,7 @@ public static class Compare
             return rows;
         }
         var all = scope.Rows(From.Races).Cast<RaceRun>().ToList(); int over = all.Count(r => r.Over); Row End(string name, string end) { int k = all.Count(r => r.End == end); return new(name, Say.Num(k), k, over); }
-        rows.AddRange([Of("Races", "races"), new("Starts", Say.Num(all.Count), all.Count), Of("People", "racers"), End("Finished", "finished"), End("Started over", "restarted"), End("Gave up", "quit"), End("Crashed", "crashed"), End("Closed the game", "closed"), Of("Won", "won"), Of("Raced again that day", "again"), Of("Average place", "place"), Of("Race time", "time"), Of("Slow races", "slow"), Of("Frames a second", "fps")]);
+        rows.AddRange([Of("Races", "races"), new("Starts", Say.Num(all.Count), all.Count), Of("People", "racers"), End("Finished", "finished"), End("Started over", "restarted"), End("Gave up", "quit"), End("Crashed", "crashed"), End("Closed the game", "closed"), Of("Won", "won"), Of("Raced again that day", "again"), Of("Average place", "place"), Of("Race time", "time"), Of("Wall hits in a race", "walls"), Of("Falls in a race", "falls"), Of("Slow races", "slow"), Of("Frames a second", "fps")]);
         return rows;
     }
     /// <summary>Far enough apart that chance alone would rarely do it.</summary>

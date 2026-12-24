@@ -10,8 +10,10 @@ const measure = () => { const w = (el, pad) => el.clientWidth ? el.clientWidth -
 const tell = () => { document.cookie = `bk_room=${measure().join('x')}; path=/admin; max-age=31536000; samesite=strict`; };
 
 /* ---- one screen for another ---- */
+/* How much of the list is there already: up to where the rest begins, or all of it. */
+const had = () => +(mid.querySelector('.more-rows')?.dataset.rows ?? mid.querySelectorAll('.row, .need').length + 60);
 /* What was seen before comes back at once when going back, and is brought up to date behind it. */
-const seen = new Map(), keep = () => { const key = history.state?.key; if (key == null) return; seen.set(key, { mid: mid.scrollTop, sheet: sheet.scrollTop, page: scrollY, rows: mid.querySelectorAll('.row, .need').length }); if (seen.size > 60) seen.delete(seen.keys().next().value); };
+const seen = new Map(), keep = () => { const key = history.state?.key; if (key == null) return; seen.set(key, { mid: mid.scrollTop, sheet: sheet.scrollTop, page: scrollY, rows: had() }); if (seen.size > 60) seen.delete(seen.keys().next().value); };
 let count = history.state?.key ?? 0; const next = () => ({ key: ++count, in: true });
 if (!history.state) history.replaceState({ key: count }, '');
 
@@ -40,7 +42,7 @@ function put(page, { back, held, quiet }) {
     if (now.dataset.key != null) el.dataset.key = now.dataset.key;
   }
   undo.replaceChildren(...page.getElementById('undo').childNodes); if (undo.firstChild) { clearTimeout(undo.timer); undo.timer = setTimeout(() => undo.replaceChildren(), 12000); }
-  if (phone.matches) { if (!quiet) scrollTo(0, back?.page ?? 0); } else { if (mid.dataset.key !== midWas) mid.scrollTop = back?.mid ?? 0; if (sheet.dataset.key !== sheetWas) sheet.scrollTop = back?.sheet ?? 0; }
+  if (phone.matches) { if (!quiet && !(part === 'mid' && desk.dataset.part === 'mid' && mid.dataset.key === midWas && !back)) scrollTo(0, back?.page ?? 0); } else { if (mid.dataset.key !== midWas) mid.scrollTop = back?.mid ?? 0; if (sheet.dataset.key !== sheetWas) sheet.scrollTop = back?.sheet ?? 0; }
   if (focus && !document.activeElement?.dataset?.k) { const el = document.querySelector(`[data-k="${CSS.escape(focus)}"]`); if (el?.offsetParent) { el.focus({ preventScroll: true }); if (el.id === 'q' && caret != null) el.setSelectionRange(caret, caret); } }
   if (!quiet) { hush(); if (held) menu(held); else shut(); if (part !== desk.dataset.part) sheet.focus?.({ preventScroll: true }); current(back == null); recall(); }
   dress();
@@ -56,7 +58,7 @@ async function load(el) {
   const t = document.createElement('template'); t.innerHTML = html; const heads = [...mid.querySelectorAll('.gh')], first = t.content.querySelector('.gh'); if (first && heads.at(-1)?.textContent === first.textContent) first.remove(); el.replaceWith(t.content); dress();
 }
 function dress() {
-  for (const el of mid.querySelectorAll('.more-rows')) more.observe(el);
+  for (const el of mid.querySelectorAll('.more-rows')) if (!phone.matches || !el.firstElementChild) more.observe(el);
   for (const el of document.querySelectorAll('kbd:empty')) el.textContent = mac ? '⌘K' : 'Ctrl K';
   for (const el of document.querySelectorAll('[data-module]:not([data-up])')) { el.dataset.up = ''; import(el.dataset.module).then(m => m.default(el, { go, part, say })); }
 }
@@ -92,6 +94,8 @@ find.addEventListener('input', e => seek(e.target.value));
 find.addEventListener('keydown', e => { const i = hits().findIndex(a => a.getAttribute('aria-selected') === 'true'); if (e.key === 'ArrowDown') { e.preventDefault(); mark(i + 1); } else if (e.key === 'ArrowUp') { e.preventDefault(); mark(i - 1); } else if (e.key === 'Enter') { e.preventDefault(); hits()[Math.max(0, i)]?.click(); } });
 
 /* ---- hands ---- */
+/* Which list an address has in the middle, whatever is picked in it: that list keeps all the rows it has got so far. */
+const listOf = a => { const p = a.pathname.split('/'); return `${p[2] || 'today'}/${p[3] || desk.dataset.list}${a.search}`; };
 const plain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button), row = () => mid.querySelector('.row[aria-current], .need[data-cur=true]');
 document.addEventListener('click', e => {
   const t = e.target; if (!(t instanceof Element)) return; if (t === find || t === ask) return t.close(); const b = t.closest('button, a, [data-menu]');
@@ -101,12 +105,13 @@ document.addEventListener('click', e => {
   if (b.dataset.menu) { e.preventDefault(); return from === b && !b.closest('#pop') ? shut() : void menu(b.dataset.menu, b); }
   if (b.dataset.tab) { const [k, v] = b.dataset.tab.split(':'), all = Object.fromEntries((document.cookie.match(/(?:^|; )bk_tabs=([^;]*)/)?.[1] ?? '').split('/').filter(Boolean).map(x => x.split(':'))); all[k] = v; document.cookie = `bk_tabs=${Object.entries(all).map(x => x.join(':')).join('/')}; path=/admin; max-age=31536000; samesite=strict`; return void go(here(), { as: null }); }
   if (b.dataset.copy != null) { navigator.clipboard?.writeText(b.dataset.copy).then(() => { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1800); }, () => say('Copy it by hand: ' + b.dataset.copy)); return; }
+  if (b.dataset.more != null) return void load(b.parentElement);
   if (b.dataset.want) return open({ what: b.dataset.want }); if (b.dataset.show) { const el = $(b.dataset.show); el.hidden = false; b.dataset.gone != null && (b.hidden = true); el.querySelector('input:not([type=hidden]), select')?.focus(); el.querySelector('input:not([type=hidden])')?.select?.(); return; } if (b.dataset.hide) { $(b.dataset.hide).hidden = true; document.querySelector(`[data-show="${b.dataset.hide}"]`)?.removeAttribute('hidden'); return; }
   if (b.tagName !== 'A' || !plain(e) || b.target || b.hasAttribute('download') || b.origin !== location.origin || !/^\/admin(\/|\?|$)/.test(b.pathname + '?') || b.dataset.whole != null) return;
   e.preventDefault(); if (find.open) find.close();
   if (b.dataset.back != null && history.state?.in) return history.back();
   // going through a list, or changing how a picture is drawn, is one step back and not twenty
-  const through = !phone.matches && b.matches('.row') && row() && location.pathname.split('/')[4]; go(b.href, { as: through || b.dataset.stay != null ? 'replace' : 'push', pop: b.dataset.keep ?? null });
+  const through = !phone.matches && b.matches('.row') && row() && location.pathname.split('/')[4]; go(b.href, { as: through || b.dataset.stay != null ? 'replace' : 'push', pop: b.dataset.keep ?? null, rows: listOf(b) === listOf(location) || b.dataset.stay != null && mid.contains(b) ? had() : 0 });
 });
 document.addEventListener('submit', e => {
   const f = e.target; if (f.method === 'dialog') return; e.preventDefault(); if (f.matches('.narrow')) return narrow(true); if (f.dataset.days) { const a = f.elements.from.value, b = f.elements.to.value; if (a && b) go(f.dataset.days + (f.dataset.days.includes('?') ? '&' : '?') + 'in=' + (a === b ? a : [a, b].sort().join('..'))); return; }
@@ -145,9 +150,9 @@ addEventListener('popstate', () => { const s = seen.get(history.state?.key); go(
 history.scrollRestoration = 'manual';
 let sized = 0; new ResizeObserver(() => { clearTimeout(sized); sized = setTimeout(fit, 120); }).observe(desk);
 /* The pictures were drawn for another width: again, for this one. */
-function fit() { const [a, b] = measure(), [x, y] = desk.dataset.room.split(',').map(Number); if (Math.abs(a - x) > 6 || Math.abs(b - y) > 6) go(here(), { as: null, quiet: true, rows: mid.querySelectorAll('.row').length }); }
+function fit() { const [a, b] = measure(), [x, y] = desk.dataset.room.split(',').map(Number); if (Math.abs(a - x) > 6 || Math.abs(b - y) > 6) go(here(), { as: null, quiet: true, rows: had() }); }
 const busy = () => document.hidden || asked || find.open || ask.open || pop.matches(':popover-open') || document.activeElement?.matches('input:not(#q), textarea, select') || typing && document.activeElement?.id === 'q' && Date.now() - stay < 4000;
-let due = false; const fresh = () => { if (busy()) { due = true; return; } due = false; go(here(), { as: null, quiet: true, rows: mid.querySelectorAll('.row').length }); };
+let due = false; const fresh = () => { if (busy()) { due = true; return; } due = false; go(here(), { as: null, quiet: true, rows: had() }); };
 mid.addEventListener('input', () => { stay = Date.now(); }); setInterval(() => { if (due) fresh(); }, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { listen(); if (due) fresh(); } else { live?.close(); live = null; } });
 let live = null; function listen() { if (live) return; live = new EventSource('/admin/live'); live.onmessage = e => { if (e.data !== desk.dataset.revision) fresh(); }; }
 tell(); dress(); fit(); recall(); if (!document.hidden) listen(); if (undo.firstChild) undo.timer = setTimeout(() => undo.replaceChildren(), 12000);

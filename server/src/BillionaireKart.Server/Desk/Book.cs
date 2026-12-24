@@ -65,11 +65,20 @@ public sealed class Visit : Fact
     public double? Load { get; init; }
     /// <summary>What was done besides racing, in order and each once: "page:front", "share", "tv_on". <see cref="Tale"/> puts it in words.</summary>
     public string[] Did { get; init; } = [];
+    /// <summary>The same with when it was and what it was about, and the moment the game was up.</summary>
+    public Deed[] Deeds { get; init; } = [];
     public List<RaceRun> Races { get; } = [];
     public List<Report> Reports { get; } = [];
     public List<Stay> Stays { get; } = [];
     /// <summary>Their app or page is heard of every half minute or so.</summary>
     public bool Here => (DeskClock.Now - Last).TotalSeconds < 150;
+}
+
+/// <summary>Something done on a visit besides racing: once for each thing it was about. That is how a result was shared ("copied"), how somebody was invited and
+/// through what ("shared Messages"), whose result was opened (the picture's id), which cup and its place ("dotcom 2"), or whose license was looked at.</summary>
+public sealed record Deed(string Key, DateTimeOffset At, string? About)
+{
+    public const string Loaded = "boot";
 }
 
 /// <summary>A time in an online room, and who else was there meanwhile.</summary>

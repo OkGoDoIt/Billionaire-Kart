@@ -99,7 +99,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
 
     async Task<Dictionary<Guid, Visit>> Visits(DeskBook book, CancellationToken ct)
     {
-        var load = new Dictionary<Guid, double>(); var did = new Dictionary<Guid, List<string>>();
+        var load = new Dictionary<Guid, double>(); var did = new Dictionary<Guid, List<Deed>>();
         // What was done, told by the events that say something about a person. Laps, heartbeats, and menus in passing do not.
         await Read("""
             SELECT e.visit_id, CASE e.name WHEN 'page' THEN 'page:' || coalesce(e.props->>'name', '') || coalesce(':' || (e.props->>'track'), ':' || (e.props->>'guide'), '')
@@ -107,18 +107,19 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
                      WHEN 'share' THEN CASE WHEN e.props->>'how' IN ('cancelled', 'failed', 'preparing') THEN NULL ELSE 'share:' || coalesce(e.props->>'via', '') END
                      WHEN 'invite' THEN CASE WHEN e.props->>'how' IN ('cancelled', 'menu') THEN NULL ELSE 'invite' END
                      WHEN 'guide_choice' THEN CASE WHEN e.props->>'step' IN ('apkFile', 'universal', 'download', 'x64', 'arm64') THEN 'download' END ELSE e.name END,
-                   CASE WHEN e.name = 'boot' THEN analytics_num(e.props->'ms')::float8 END
+                   CASE WHEN e.name = 'boot' THEN analytics_num(e.props->'ms')::float8 END, e.at,
+                   CASE e.name WHEN 'share' THEN e.props->>'how' WHEN 'invite' THEN concat_ws(' ', e.props->>'how', e.props->>'via') WHEN 'challenge_open' THEN e.props->>'id' WHEN 'cup_end' THEN concat_ws(' ', e.props->>'cup', e.props->>'rank') WHEN 'page' THEN e.props->>'racer' END
             FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated
             WHERE e.name IN ('page', 'section', 'preview', 'screen', 'share', 'invite', 'guide_choice', 'boot', 'challenge_open', 'cup_end', 'tv_on', 'tv_fail', 'tv_drops', 'install_open', 'pad_join', 'online_lost')
               AND (e.name <> 'screen' OR e.props->>'name' IN ('options', 'howto', 'items', 'records', 'tracks', 'racers', 'cups', 'online'))
             ORDER BY e.visit_id, e.seq
             """, r =>
         {
-            var visit = r.Id(); var what = r.Text(); var ms = r.Number();
+            var visit = r.Id(); var what = r.Text(); var ms = r.Number(); var at = r.Time(); var about = r.Text();
             if (ms is double m) load.TryAdd(visit, m / 1000);
-            if (what == null || what == "boot") return;
+            if (what == null) return;
             if (!did.TryGetValue(visit, out var list)) did[visit] = list = [];
-            if (!list.Contains(what)) list.Add(what);
+            if (!list.Exists(x => x.Key == what && x.About == about)) list.Add(new(what, at, about));
         }, ct);
 
         var releases = book.Releases.GroupBy(r => r.Sha).ToDictionary(g => g.Key, g => g.First());
@@ -142,7 +143,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
                 Model = name, Kind = KindOf(device), App = AppOf(browser, standalone), System = system, Edition = app, Version = ours && version is { Length: > 0 } ? $"{EditionName(app)} {version}" : null, Beta = installer == "testflight", Store = ours ? installer == "testflight" ? "testflight" : store ?? "other" : null, Quality = quality is { Length: > 0 } ? quality : null,
                 Release = build != null ? releases.GetValueOrDefault(build) : null, Country = country, Region = region, City = city, Roams = connection?.StartsWith("cellular", StringComparison.Ordinal) == true, Connection = connection, Provider = provider,
                 Language = language?.Split('-')[0].ToLowerInvariant(), Landed = landed is { Length: > 0 } ? landed : null, CameBy = CameBy(channel, source, medium, campaign, ours),
-                Load = load.TryGetValue(id, out var s) ? s : null, Did = did.TryGetValue(id, out var d) ? [.. d] : [],
+                Load = load.TryGetValue(id, out var s) ? s : null, Deeds = did.TryGetValue(id, out var d) ? [.. d] : [], Did = d == null ? [] : [.. d.Select(x => x.Key).Where(k => k != Deed.Loaded).Distinct()],
             };
             all[id] = v; book.Visits.Add(v); p.Visits.Add(v); if (opened) p.Days.Add(v.Day);
             if (city != null && country != null) book.CityCountry.TryAdd(Dims.CityKey(v)!, country);

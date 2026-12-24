@@ -7,7 +7,7 @@ public static class Shell
     public static readonly Place[] Main = [Place.Today, Place.Explore, Place.People, Place.Racing, Place.Growth, Place.Problems];
     public static string NameOf(Place p) => p == Place.Todo ? "To do" : p.ToString();
     static string TitleOf(DeskList l, Screen d) => l.Title?.Invoke(l.SpanOf(d.Ask.In)) ?? l.Name;
-    const int First = 60;   // rows at once; the others come as they are scrolled to
+    internal const int First = 60;   // rows at once; the others come as they are scrolled to
 
     /// <summary>Another list, with what was narrowed here as far as it means something there.</summary>
     static Ask Along(Screen d, Place place, string? list = null)
@@ -29,8 +29,8 @@ public static class Shell
             {Item(Place.Todo, "low")}<div class="side-end">{YouSwitch(d)}{Gear(d)}</div></div>
             """);
     }
-    static Markup YouSwitch(Screen d) => Markup.Of($"<a class=\"withyou\" href=\"{d.Ask with { You = !d.Ask.You }}\" data-k=\"you\" data-stay>{Markup.Raw(d.Ask.You ? "<span>With you ·</span> <b>Leave out</b>" : "<span>Without you ·</span> <b>Include</b>")}</a>");
-    static Markup Gear(Screen d) => Markup.Of($"<a class=\"ib\" href=\"{d.Ask.Go(Place.Settings)}\" aria-label=\"Settings\" title=\"Settings\"{(d.Ask.Place == Place.Settings ? Markup.Raw(" aria-current=\"page\"") : null)}>{Draw.Icon("settings")}</a>");
+    internal static Markup YouSwitch(Screen d, string key = "you") => Markup.Of($"<a class=\"withyou\" href=\"{d.Ask with { You = !d.Ask.You }}\" data-k=\"{key}\" data-stay>{Markup.Raw(d.Ask.You ? "<span>With you ·</span> <b>Leave out</b>" : "<span>Without you ·</span> <b>Include</b>")}</a>");
+    internal static Markup Gear(Screen d) => Markup.Of($"<a class=\"ib\" href=\"{d.Ask.Go(Place.Settings)}\" aria-label=\"Settings\" title=\"Settings\"{(d.Ask.Place == Place.Settings ? Markup.Raw(" aria-current=\"page\"") : null)}>{Draw.Icon("settings")}</a>");
 
     // ---- the middle ----
     public static Markup FindButton() => Markup.Of($"<button type=\"button\" class=\"ib only-phone\" data-find aria-label=\"Search everything\">{Draw.Icon("search")}</button>");
@@ -73,7 +73,7 @@ public static class Shell
     }
 
     /// <summary>The top of the middle on a phone, where there is no side bar: a title and the search.</summary>
-    public static Markup PhoneTop(string title, Markup? extra = null) => Markup.Of($"<div class=\"mid-top\"><div class=\"mid-head\"><h1>{title}</h1>{extra}{FindButton()}</div></div>");
+    public static Markup PhoneTop(string title, Markup? extra = null, string cls = "") => Markup.Of($"<div class=\"mid-top {cls}\"><div class=\"mid-head\"><h1>{title}</h1>{extra}{FindButton()}</div></div>");
 
     public static Markup Mid(Screen d, int rows)
     {
@@ -112,7 +112,7 @@ public static class Shell
             var it = items[i]; if (it.Head != null && (i == 0 || items[i - 1].Head != it.Head)) s.Add(Markup.Of($"<h2 class=\"gh\">{it.Head}</h2>"));
             s.Add(it.Plain ? it.Inner() : Row(it, it.Href ?? d.Ask with { Id = it.Id }, it.Id == picked));
         }
-        if (from + count < items.Count) s.Add(Markup.Of($"<div class=\"more-rows\" data-rows=\"{from + count}\"></div>")); else s.Add(Markup.Raw("<div style=\"height:24px\"></div>"));
+        if (from + count < items.Count) s.Add(Markup.Of($"<div class=\"more-rows\" data-rows=\"{from + count}\">{(d.List.More is { } more ? Markup.Of($"<button type=\"button\" class=\"quiet only-phone\" data-more>{more}</button>") : null)}</div>")); else s.Add(Markup.Raw("<div style=\"height:24px\"></div>"));
         return Markup.Join(s);
     }
     public static Markup Row(Item it, Ask href, bool current) => Markup.Of($"<a class=\"row {it.Cls}\" id=\"r-{it.Id}\" data-id=\"{it.Id}\" data-k=\"r-{it.Id}\" href=\"{href}\"{(current ? Markup.Raw(" aria-current=\"true\"") : null)}>{it.Inner()}</a>");

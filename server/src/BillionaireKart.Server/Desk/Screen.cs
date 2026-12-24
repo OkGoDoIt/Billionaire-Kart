@@ -50,6 +50,8 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     public bool Calm { get; init; }
     /// <summary>Stands above the things and below the sentence: a picture, or a button to make something new.</summary>
     public Func<View, Markup>? Above { get; init; }
+    /// <summary>On a phone more of it comes when this is pressed, and not by itself, so that what stands below the list can be reached.</summary>
+    public string? More { get; init; }
     /// <summary>Its things are groups (tracks, links, websites), not single people or races.</summary>
     public bool Groups { get; init; }
     public BoardKind? Figures => Kind switch { Kind.People => BoardKind.People, Kind.Races => BoardKind.Races, Kind.Online => BoardKind.Online, Kind.Problems or Kind.Devices => BoardKind.Problems, _ => null };
@@ -84,6 +86,8 @@ public sealed class Screen(DeskBook book, Ask ask, Room room, KartSettings setti
     public (string Name, string Value) Token { get; init; } = ("", "");
     /// <summary>Which side of a card is open, by the card, from the cookie that desk.js keeps: "people-where:city/people-far:days".</summary>
     public IReadOnlyDictionary<string, string> Tabs { get; init; } = new Dictionary<string, string>();
+    /// <summary>How many rows of the list were there already, when it is drawn again.</summary>
+    public int Rows { get; init; }
     View? _view;
     /// <summary>The open list, narrowed as the address says.</summary>
     public View View => _view ??= new(this, List, List.SpanOf(ask.In), ask.F, ask.Q, ask.You);

@@ -33,11 +33,13 @@ public static class Board
         var d = v.Screen; var ask = d.Ask with { Id = null }; var from = v.Span.From is { } f && f > v.Book.Begins ? f : v.Book.Begins; var to = v.Span.To ?? DeskClock.Today; int days = to.DayNumber - from.DayNumber;
         var by = days <= 0 ? "hour" : days > 100 ? "week" : "day"; var and = ask.And != null && Dims.All.ContainsKey(ask.And) ? ask.And : kind.Split; var c = v.Scope.Count(m, by, and);
         var press = by == "hour" ? Press.Filter(d, "hour") : new Press(dayHref ?? (k => ask with { In = by == "week" && Dims.DayOf(k) is { } w ? Span.Key2(w, w.AddDays(6)) : k }));
-        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{Measures.All[m].Name} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(d, "own", "Explore", x => x with { M = m, By = by, And = and })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
+        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{Measures.All[m].Name} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(v, "own", "Explore", x => x with { M = m, By = by, And = and })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
     }
-    static Markup ToExplore(Screen d, string list, string text, Func<Ask, Ask>? more = null)
+    /// <summary>The same things in Explore, in the period they are counted in here.</summary>
+    static Ask Along(View v, string list) => v.Ask.Go(Place.Explore, list, v.Ask.F) with { In = v.Span.IsAll ? null : v.Span.Key };
+    static Markup ToExplore(View v, string list, string text, Func<Ask, Ask>? more = null)
     {
-        var a = d.Ask.Go(Place.Explore, list, d.Ask.F); a = more?.Invoke(a) ?? a;
+        var a = Along(v, list); a = more?.Invoke(a) ?? a;
         return Markup.Of($"<a class=\"quiet\" href=\"{a}\">{(list == "own" ? Draw.Icon("explore") : null)}{text}</a>");
     }
 
@@ -47,11 +49,11 @@ public static class Board
         var d = v.Screen; var name = kind + "-" + card.Dims[0]; var by = d.Tabs.GetValueOrDefault(name) is { } t && card.Dims.Contains(t) ? t : card.Dims[0]; var dim = Dims.All[by];
         var c = v.Scope.Count(m, by, alone: true); if (dim.Order == null) c = c with { Items = [.. c.Items.Where(i => i.F.N > 0)] };
         if (!c.Items.Any(i => i.F.N > 0) && card.Dims.Length == 1) return Markup.Empty;
-        var way = by switch { "far" => ToExplore(d, "road", "The road"), "end" or "spot" => ToExplore(d, "ends", "Lap by lap"), "hour" => ToExplore(d, "hours", "By weekday"), _ => null };
+        var way = by switch { "far" => ToExplore(v, "road", "The road"), "end" or "spot" => ToExplore(v, "ends", "Lap by lap"), "hour" => ToExplore(v, "hours", "By weekday"), _ => null };
         var tabs = card.Dims.Length > 1 ? Markup.Of($"<div class=\"by\" role=\"group\" aria-label=\"{card.Name}\">{card.Dims.Select(k => Markup.Of($"<button type=\"button\" data-tab=\"{name}:{k}\" data-k=\"tab-{name}-{k}\" aria-pressed=\"{(k == by ? "true" : "false")}\">{Dims.All[k].Tab}</button>"))}</div>") : null;
         var press = Press.Filter(d, by);
         var body = Upright.Contains(by) ? Charts.Columns(c, 320, press, height: 84, dots: false, key: false, label: i => by switch { "weekday" => i.Label[..3], "spot" => i.Key is "0" or "4" or "8" ? $"Lap {int.Parse(i.Key) / 4 + 1}" : "", _ => i.Key is "0" or "6" or "12" or "18" ? i.Label : "" })
-            : Charts.Rows(v.Book, c, press, dim.Order != null ? 8 : 6, Markup.Of($"<a class=\"br-more\" href=\"{d.Ask.Go(Place.Explore, "own", d.Ask.F) with { M = m, By = by }}\" data-k=\"more-{name}\">All {Say.Num(c.Items.Count)}</a>"), by == "who" ? i => Draw.Face(v.Book.Find(i.Key), 22, flag: false, dot: false) : null);
+            : Charts.Rows(v.Book, c, press, dim.Order != null ? 8 : 6, Markup.Of($"<a class=\"br-more\" href=\"{Along(v, "own") with { M = m, By = by }}\" data-k=\"more-{name}\">All {Say.Num(c.Items.Count)}</a>"), by == "who" ? i => Draw.Face(v.Book.Find(i.Key), 22, flag: false, dot: false) : null);
         return Markup.Of($"<section class=\"bd-c\"><header><h2>{card.Name}</h2>{way}</header>{tabs}{body}</section>");
     }
 }

@@ -47,6 +47,8 @@ public static class GrowthPlace
 {
     /// <summary>Those who were here for the first time in the period.</summary>
     static Func<Fact, bool> New(View v, Func<Person, bool>? and = null) { var span = v.Span; return f => f.P is { } p && span.Has(p.FirstDay) && (and == null || and(p)); }
+    /// <summary>"Nobody in Japan came from “zz” today."</summary>
+    static Func<View, Markup> None(string did, string from, bool fresh = true) => v => Markup.Of($"Nobody{(fresh ? GrowthParts.New(v) : "")}{v.Phrase()}{(fresh ? v.Who(1) : "")} {(v.Q.Length > 0 ? $"{from} “{v.Q}”" : did)}{v.Within}.");
     static bool Website(string? page) => page != null && Entrance.IsWebsite(page.Split(':')[0]);
     static bool InApp(Fact f) => (f as Visit ?? f.V)?.App == "our app";
 
@@ -95,7 +97,7 @@ public static class GrowthPlace
         if (n > 0)
         {
             say = v.New.Length == 0 || v["far"] != null ? PeoplePlace.Crowd(v, n, v.New) : PeoplePlace.Crowd(v, n, v.New, "");
-            if (v["far"] == null && v["came"] == null && n > 1) say += Markup.Of($"{(app > 0 ? $" {Say.Num(app)} came by our app{(dark > 0 ? $", and for {Say.Num(dark)} nothing says how" : "")}." : dark > 0 ? $" For {Say.Num(dark)} nothing says how they came." : "")}");
+            if (v["far"] == null && v["came"] == null && n > 1) say += Markup.Of($"{(app > 0 ? $" {Say.Cap(Say.Word(app))} came by our app{(dark > 0 ? $", and it is not known how {Say.Mid(dark)} {(dark == 1 ? "other" : "others")} came" : "")}." : dark > 0 ? $" It is not known how {(dark == n ? "they" : $"{Say.Mid(dark)} of them")} came." : "")}");
         }
         else if (w.OnlyLooked > 0) say = Nobody(v);
         return new(n > 0 ? say + PeoplePlace.OnlyLooked(v, w) : say, [.. all.Select(g => Item(v, g, "small-face", () => Glyphs.Of(v.Book, "came", g.Key)))], n);
@@ -111,7 +113,7 @@ public static class GrowthPlace
     static string Brought(Group g)
     {
         var names = g.People.Where(s => s.Played || g.N == 0 || g.Looked).Select(s => Draw.Name(s.P, false)).ToList();
-        return "Brought " + (names.Count > 5 ? $"{string.Join(", ", names.Take(4))}, and {Say.Num(names.Count - 4)} more" : Say.List(names));
+        return "Brought " + Say.List(names.Count > 5 ? [.. names.Take(4), $"{Say.Num(names.Count - 4)} more"] : names);
     }
 
     static Gathered Pages(View v)
@@ -127,17 +129,17 @@ public static class GrowthPlace
         var items = all.Where(g => g.N > 0).Select(g => Item(v, g, "small-face", () => AppPage.Glyph(v.Book, g.Key), AppPage.Newest(g) is { } newest ? ["version " + newest] : [])).ToList();
         int testers = v.Scope.Rows(From.Visits).Cast<Visit>().Where(x => x.Beta).Select(x => x.P).Distinct().Count();
         if (v.Says("TestFlight") && (testers > 0 || v.F.Count == 0)) items.Add(new(AppPage.Beta, null, () => Row(Glyphs.Of(v.Book, "version", "iPhone"), "TestFlight", b == null ? ["never checked"] : [$"{Say.Num(b.SignedUp)} signed up", $"{Say.Num(b.Installed)} installed", $"checked {Say.Said(b.CheckedAt)}"], testers), "small-face"));
-        var say = n > 0 ? PeoplePlace.Crowd(v, n, did: "played in our apps") + Markup.Of($"{(b != null && v.Bare && v.Span.IsAll ? $" {Say.Num(b.SignedUp)} signed up for TestFlight, and {(b.Installed > 0 ? Say.Num(b.Installed) : "none")} installed it." : PeoplePlace.Both(v, Way.Of(PeoplePlace.Seen(v)), n))}") : items.Count > 0 ? Markup.Of($"<b>Nobody{v.Phrase()} played in our apps{v.When}.</b>") : Markup.Empty;
+        var say = n > 0 ? PeoplePlace.Crowd(v, n, did: "played in our apps") + Markup.Of($"{(b != null && v.Bare && v.Span.IsAll ? $" {Say.Cap(Say.Word(b.SignedUp))} signed up for TestFlight, and {(b.Installed > 0 ? Say.Mid(b.Installed) : "none")} installed it." : PeoplePlace.Both(v, Way.Of(PeoplePlace.Seen(v)), n))}") : items.Count > 0 ? Markup.Of($"<b>Nobody{v.Phrase()} played in our apps{v.When}.</b>") : Markup.Empty;
         return new(say, items, n);
     }
 
     public static readonly IReadOnlyList<DeskList> Lists =
     [
-        new(Place.Growth, "links", "Links you posted", Kind.People) { Groups = true, Cohort = true, Hint = "Link", Empty = "You have not posted a link yet.", NoneLike = "No link like that.", Only = ByLink.Only, Gather = Links, Sheet = LinkPage.Of, Above = LinkMaker.Of },
-        new(Place.Growth, "from", "Where they came from", Kind.People) { Groups = true, Cohort = true, Same = (v, _) => v.Span.IsAll ? v.F : v.With("began", v.Span.Key), Hint = "Website or way in", Empty = "Nobody has come yet.", NoneLike = "Nobody like that.", Only = BySource.Only, Gather = Sources, Sheet = SourcePage.Of },
-        new(Place.Growth, "friends", "Brought by a friend", Kind.People) { Groups = true, Cohort = true, Hint = "Who brought them", Empty = "Nobody was brought by a friend yet.", NoneLike = "Nobody like that was brought by a friend.", Only = ByFriend.Only, Gather = Friends, Sheet = BringerPage.Of },
+        new(Place.Growth, "links", "Links you posted", Kind.People) { Groups = true, Cohort = true, Hint = "Link", Says = ["came"], Empty = "You have not posted a link yet.", NoneLike = "No link like that.", Only = ByLink.Only, Gather = Links, Sheet = LinkPage.Of, Above = LinkMaker.Of },
+        new(Place.Growth, "from", "Where they came from", Kind.People) { Groups = true, Cohort = true, Same = (v, _) => v.Span.IsAll ? v.F : v.With("began", v.Span.Key), Hint = "Website or way in", Says = ["came"], Empty = "Nobody has come yet.", None = None("was here", "came from"), Only = BySource.Only, Gather = Sources, Sheet = SourcePage.Of },
+        new(Place.Growth, "friends", "Brought by a friend", Kind.People) { Groups = true, Cohort = true, Hint = "Who brought them", Says = ["by"], Empty = "Nobody was brought by a friend yet.", None = None("was brought by a friend", "was brought by"), Only = ByFriend.Only, Gather = Friends, Sheet = BringerPage.Of },
         SharedPage.List,
-        new(Place.Growth, "pages", "First page", Kind.People) { Groups = true, Cohort = true, Hint = "Page", Empty = "Nobody has begun on the website yet.", NoneLike = "Nobody like that began on the website.", Only = ByPage.Only, Gather = Pages, Sheet = StartPage.Of },
-        new(Place.Growth, "apps", "Our apps", Kind.People) { Groups = true, Same = (v, _) => v.With("app", "our app"), Hint = "App", Empty = "Nobody has played in our apps yet.", NoneLike = "Nobody like that played in our apps.", Only = ByApp.Only, Gather = Apps, Sheet = AppPage.Of },
+        new(Place.Growth, "pages", "First page", Kind.People) { Groups = true, Cohort = true, Hint = "Page", Says = ["landed"], Empty = "Nobody has begun on the website yet.", None = None("began on the website", "began on"), Only = ByPage.Only, Gather = Pages, Sheet = StartPage.Of },
+        new(Place.Growth, "apps", "Our apps", Kind.People) { Groups = true, Same = (v, _) => v.With("app", "our app"), Hint = "App", Says = ["ours", "app", "came", "landed"], Empty = "Nobody has played in our apps yet.", None = None("played in our apps", "played in", false), Only = ByApp.Only, Gather = Apps, Sheet = AppPage.Of },
     ];
 }

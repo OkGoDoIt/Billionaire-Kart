@@ -74,7 +74,7 @@ public static class Colors
     {
         ["kind"] = new() { ["crash"] = "var(--bad)", ["gone"] = "var(--q1)", ["error"] = "var(--s4)", ["freeze"] = "var(--s2)", ["start"] = "var(--s5)", ["picture"] = "var(--s1)", ["online"] = "var(--s3)", ["tv"] = "var(--q3)", ["file"] = "var(--s6)", ["app"] = "var(--other)" },
         ["far"] = new() { ["found"] = "var(--other)", ["opened"] = "var(--q1)", ["started"] = "var(--q2)", ["finished"] = "var(--q3)", ["again"] = "var(--accent)" },
-        ["back"] = new() { ["back"] = "var(--accent)", ["new"] = "var(--soft)" }, ["end"] = new() { ["finished"] = "var(--accent)", ["restarted"] = "var(--again)", ["quit"] = "var(--bad)", ["crashed"] = "var(--s5)", ["closed"] = "var(--other)", ["going"] = "var(--soft)" },
+        ["back"] = new() { ["back"] = "var(--accent)", ["new"] = "var(--soft)" }, ["end"] = new() { ["finished"] = "var(--accent)", ["restarted"] = "var(--again)", ["quit"] = "var(--bad)", ["crashed"] = "var(--s5)", ["closed"] = "var(--edge)", ["going"] = "var(--soft)" },
         ["on"] = new() { ["phone"] = "var(--s1)", ["computer"] = "var(--s2)", ["tablet"] = "var(--s3)", ["tv"] = "var(--s4)" }, ["online"] = new() { ["online"] = "var(--s1)", ["alone"] = "var(--other)" }, ["skill"] = new() { ["easy"] = "var(--q1)", ["normal"] = "var(--q2)", ["hard"] = "var(--q3)" },
         ["beta"] = new() { ["yes"] = "var(--s1)", ["no"] = "var(--other)" }, ["tv"] = new() { ["yes"] = "var(--s1)", ["no"] = "var(--other)" },
     };

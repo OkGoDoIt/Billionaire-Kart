@@ -2,13 +2,15 @@ using BillionaireKart.Server.Analytics;
 
 namespace BillionaireKart.Server.Desk;
 
-/// <summary>The pages of a part of all visits: one device, or one release. They ask the same questions, always about all of the time.</summary>
+/// <summary>The pages of a part of all visits: one device, or one release. They ask the same questions, in the period and as the list they are opened from is narrowed.</summary>
 static class PartPage
 {
     static readonly string[] Figures = ["visits", "people", "races", "fps", "load", "crashed"];
-    public static KeyValuePair<string, string>[] F(string key, string value) => [new(key, value)];
-    public static Scope Of(View v, IReadOnlyList<KeyValuePair<string, string>> f) => new(v.Book, Span.All, f, v.You);
-    static Ask Explore(View v, IReadOnlyList<KeyValuePair<string, string>> f, string m, string by) => v.Ask.Go(Place.Explore, "own", f) with { M = m, By = by, In = null };
+    public static IReadOnlyList<KeyValuePair<string, string>> F(View v, string key, string value) => [.. v.F.Where(f => f.Key != key), new(key, value)];
+    public static Scope Of(View v, IReadOnlyList<KeyValuePair<string, string>> f) => new(v.Book, v.Span, f, v.You);
+    /// <summary>"Visits in the United States today", below the title, as soon as the page is not about everything.</summary>
+    public static Markup Narrowed(View v, string own) => v.Phrase(Noun.Visits, own) is var how && how.IsEmpty && v.Span.IsAll ? Markup.Empty : Markup.Of($"<p class=\"pb-is\">Visits{how}{v.Within}</p>");
+    static Ask Explore(View v, IReadOnlyList<KeyValuePair<string, string>> f, string m, string by) => v.Ask.Go(Place.Explore, "own", f) with { M = m, By = by };
 
     /// <summary>The figures, with the same of something else below them.</summary>
     public static Markup Tiles(View v, IReadOnlyList<KeyValuePair<string, string>> f, IReadOnlyList<KeyValuePair<string, string>>? beside, string name)
@@ -20,12 +22,12 @@ static class PartPage
             return Markup.Of($"<a class=\"fg\" href=\"{Explore(v, f, k, "day")}\" data-k=\"tl-{k}\"><b class=\"n\">{Measures.Write(m, x)}</b><span>{m.Name}</span>{(note != null ? Markup.Of($"<span class=\"o n\">{note}</span>") : null)}{(o is { N: > 0 } y ? Markup.Of($"<span class=\"o n\">{name}: {Measures.Write(m, y)}</span>") : null)}</a>");
         })}</div>");
     }
-    public static Markup Card(View v, string name, string key, IReadOnlyList<KeyValuePair<string, string>> f, Func<string, Ask>? to = null, string m = "visits")
+    public static Markup Card(View v, string name, string key, IReadOnlyList<KeyValuePair<string, string>> f, Func<string, Ask>? to = null, string m = "people")
     {
         var c = Of(v, f).Count(m, key); c = c with { Items = [.. c.Items.Where(i => i.F.N > 0)] }; if (c.Items.Count == 0) return Markup.Empty;
-        return Markup.Of($"<section class=\"bd-c\"><header><h2>{name}</h2></header>{Charts.Rows(v.Book, c, new(to ?? (x => v.Ask.Go(Place.People, "all", [.. f, new(key, x)]) with { In = null })), 6, Markup.Of($"<a class=\"br-more\" href=\"{Explore(v, f, m, key)}\" data-k=\"more-{key}\">All {Say.Num(c.Items.Count)}</a>"))}</section>");
+        return Markup.Of($"<section class=\"bd-c\"><header><h2>{name}</h2><span class=\"m s\">{(m == "fps" ? "" : Measures.All[m].Name)}</span></header>{Charts.Rows(v.Book, c, new(to ?? (x => v.Ask.Go(Place.People, "all", [.. f, new(key, x)]))), 6, Markup.Of($"<a class=\"br-more\" href=\"{Explore(v, f, m, key)}\" data-k=\"more-{key}\">All {Say.Num(c.Items.Count)}</a>"))}</section>");
     }
-    public static Func<string, Ask> Races(View v, IReadOnlyList<KeyValuePair<string, string>> f, string key) => x => v.Ask.Go(Place.Racing, "all", [.. f, new(key, x)]) with { In = null };
+    public static Func<string, Ask> Races(View v, IReadOnlyList<KeyValuePair<string, string>> f, string key) => x => v.Ask.Go(Place.Racing, "all", [.. f, new(key, x)]);
 
     /// <summary>What went wrong there: every problem with how often it was there.</summary>
     public static Markup Broke(View v, IReadOnlyList<KeyValuePair<string, string>> f, Func<Hit, Markup?>? tag = null)
@@ -38,7 +40,7 @@ static class PartPage
     {
         const int Most = 10; var fps = Measures.All["fps"]; var all = Of(v, f).Rows(From.Visits).Cast<Visit>().GroupBy(x => x.P!).Select(g => (P: g.Key, N: g.Count(), Races: g.SelectMany(x => x.Races).ToList(), Last: g.Max(x => x.Last))).OrderByDescending(x => x.Races.Count).ThenByDescending(x => x.Last).ToList();
         string Right((Person P, int N, List<RaceRun> Races, DateTimeOffset Last) x) { if (x.Races.Count == 0) return Say.Many(x.N, "visit"); var s = fps.Of(x.Races); return Say.Races(RaceRun.Races(x.Races)) + (s.N > 0 ? $", {Measures.Write(fps, s)} frames a second" : ""); }
-        return all.Count == 0 ? Markup.Empty : Markup.Of($"<div class=\"fkl two\">{all.Take(Most).Select(x => Draw.PersonRow(v.Screen, x.P, Markup.Of($"{Draw.Spot(x.P)}"), Markup.Of($"{Right(x)}")))}</div>{(all.Count > Most ? Markup.Of($"<a class=\"br-more\" href=\"{v.Ask.Go(Place.People, "all", f) with { In = null }}\" data-k=\"who-more\">All {Say.Num(all.Count)}</a>") : null)}");
+        return all.Count == 0 ? Markup.Empty : Markup.Of($"<div class=\"fkl two\">{all.Take(Most).Select(x => Draw.PersonRow(v.Screen, x.P, Markup.Of($"{Draw.Spot(x.P)}"), Markup.Of($"{Right(x)}")))}</div>{(all.Count > Most ? Markup.Of($"<a class=\"br-more\" href=\"{v.Ask.Go(Place.People, "all", f)}\" data-k=\"who-more\">All {Say.Num(all.Count)}</a>") : null)}");
     }
 }
 
@@ -49,14 +51,13 @@ public static class DevicePage
     public static Page? Of(View v, string id)
     {
         var d = v.Screen; var visits = d.Book.Visits.Where(x => x.Model == id).ToList(); var reports = d.Book.Reports.Where(r => r.Model == id).ToList(); if (visits.Count == 0 && reports.Count == 0) return null;
-        var f = PartPage.F("model", id); var own = PartPage.Of(v, f); bool counted = own.Rows(From.Everything).Count > 0; var kind = visits.Count > 0 ? KindName(visits[^1].Kind) : "Device";
-        var top = Markup.Of($"<div class=\"pb-top\"><div><p class=\"kind\">{kind}</p><h1>{id}</h1></div></div>");
-        var none = counted ? null : Markup.Of($"<p class=\"pb-is\">{(visits.Count > 0 ? "Only you have used it." : "Nobody we know has used it.")}</p>");
+        var f = PartPage.F(v, "model", id); var own = PartPage.Of(v, f); bool counted = own.Rows(From.Everything).Count > 0; var kind = visits.Count > 0 ? KindName(visits[^1].Kind) : "Device";
+        var top = Markup.Of($"<div class=\"pb-top\"><div><p class=\"kind\">{kind}</p><h1>{id}</h1>{(counted ? PartPage.Narrowed(v, "model") : null)}</div></div>");
+        var none = counted ? null : Markup.Of($"<p class=\"pb-is\">{(visits.Count == 0 ? Markup.Of($"It is not known who used it.") : visits.All(x => x.P!.You) ? Markup.Of($"Only you have used it.") : Markup.Of($"Nobody{v.Phrase(Noun.People, "model")} used it{v.Within}."))}</p>");
         // a browser on an iPhone says only that it is one
         var plain = id is "iPhone" or "iPad" ? Markup.Of($"<p class=\"pb-is\">{(id == "iPhone" ? "Every iPhone" : "Every iPad")} that plays in a browser. Which one it is, only our app knows.</p>") : null;
-        var tiles = counted ? PartPage.Tiles(v, f, PartPage.F("model", "!" + id), "Others") + Speed.Line(own, ProblemPage.PageWidth(d.Room), d.ToDevice, id, Speed.Races(own.Rows(From.Races))) : Markup.Empty;
-        Ask Load(string x) => v.Ask.Go(Place.People, "all", [.. f, new("load", x)]) with { In = null };
-        var cards = Markup.Of($"<div class=\"bd-g\">{PartPage.Card(v, "System", "system", f)}{PartPage.Card(v, "Plays in", "app", f)}{PartPage.Card(v, "App version", "version", f)}{PartPage.Card(v, "Loading time", "load", f, Load)}{PartPage.Card(v, "Frames a second, by track", "track", f, PartPage.Races(v, f, "track"), "fps")}</div>");
-        return new(id, Markup.Of($"<div class=\"pb\">{top}{plain}{none}{tiles}{ProblemPage.Section("What broke on it", PartPage.Broke(v, f))}{(counted ? ProblemBoard.Releases(v, d.To, f: f) + cards + ProblemPage.Section("Who plays on it", PartPage.Played(v, f)) : null)}</div>"));
+        var tiles = counted ? PartPage.Tiles(v, f, PartPage.F(v, "model", "!" + id), "Others") + (own.Total("fps").N > 0 ? Speed.Line(own, ProblemPage.PageWidth(d.Room), m => d.Ask with { Id = m, At = null }, id, Speed.Races(own.Rows(From.Races))) : Markup.Empty) : Markup.Empty;
+        var cards = Markup.Of($"<div class=\"bd-g\">{PartPage.Card(v, "System", "system", f)}{PartPage.Card(v, "Plays in", "app", f)}{PartPage.Card(v, "App version", "version", f)}{PartPage.Card(v, "Loading time", "load", f)}{PartPage.Card(v, "Frames a second, by track", "track", f, PartPage.Races(v, f, "track"), "fps")}</div>");
+        return new(id, Markup.Of($"<div class=\"pb\">{top}{plain}{none}{tiles}{ProblemPage.Section("What broke on it", PartPage.Broke(v, f))}{(counted ? ProblemBoard.Releases(v, r => d.To(r) with { F = [.. f.Where(x => x.Key != "release")] }, f: f) + cards + ProblemPage.Section("Who plays on it", PartPage.Played(v, f)) : null)}</div>"));
     }
 }

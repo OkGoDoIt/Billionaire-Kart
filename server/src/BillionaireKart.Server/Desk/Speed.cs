@@ -58,23 +58,23 @@ public static class Speed
         Markup One(Dot d)
         {
             var races = d.S.Rows.Cast<RaceRun>().Where(r => r.Fps != null).ToList(); int slow = races.Count(r => r.Fps < Measures.SlowFps), people = races.Select(r => r.P).Distinct().Count(); var said = Say.Num(Math.Round(d.S.F.V!.Value, MidpointRounding.AwayFromZero)); bool here = on.Contains(d.S.Key);
-            var dot = Markup.Of($"<a class=\"sp-d {(d.Slow ? "bad" : "")} {(d.S.F.N < 5 ? "few" : "")}\" href=\"{to(d.S.Key)}\" data-k=\"sp-{d.S.Key}\" data-on=\"{(here ? "true" : "false")}\" data-dim=\"{(only && !here ? "true" : "false")}\" style=\"left:{N(d.X / w * 100)}%;top:{N(d.Y + up)}px;--d:{N(d.R * 2)}px\" {Draw.Tip(d.S.Label, $"{said} frames a second", $"{Say.Races(d.S.F.N)} by {Say.People(people)}", slow > 0 ? $"{Say.Num(slow)} under {Measures.SlowFps}" : null)} aria-label=\"{d.S.Label}: {said} frames a second, {Say.Races(d.S.F.N)}\"></a>");
+            var dot = Markup.Of($"<a class=\"sp-d {(d.Slow ? "bad" : "")}\" href=\"{to(d.S.Key)}\" data-k=\"sp-{d.S.Key}\" data-on=\"{(here ? "true" : "false")}\" data-dim=\"{(only && !here ? "true" : "false")}\" style=\"left:{N(d.X / w * 100)}%;top:{N(d.Y + up)}px;--d:{N(d.R * 2)}px\" {Draw.Tip(d.S.Label, $"{said} frames a second", $"{Say.Many(d.S.F.N, "start")} by {Say.People(people)}", slow > 0 ? $"{Say.Num(slow)} under {Measures.SlowFps}" : null)} aria-label=\"{d.S.Label}: {said} frames a second, {Say.Many(d.S.F.N, "start")}\"></a>");
             var lead = d.Lead is { } l ? Markup.Of($"<i class=\"sp-w\" style=\"left:{N(l.X / w * 100)}%;top:{N(l.Y + up)}px;width:{N(Math.Sqrt(Math.Pow(l.U - l.X, 2) + Math.Pow(l.V - l.Y, 2)))}px;rotate:{N(Math.Atan2(l.V - l.Y, l.U - l.X))}rad\"></i>") : null;
             // from its right end where it stands left of its dot, so that a guess at its width does not part the two
             var text = d.At is { } b ? b.X + b.W < d.X ? Markup.Of($"<span class=\"sp-n {(here ? "now" : "")}\" aria-hidden=\"true\" style=\"right:{N((w - b.X - b.W) / w * 100)}%;top:{N(b.Y + up)}px\">{d.S.Label}</span>") : Markup.Of($"<span class=\"sp-n {(here ? "now" : "")}\" aria-hidden=\"true\" style=\"left:{N(b.X / w * 100)}%;top:{N(b.Y + up)}px\">{d.S.Label}</span>") : null;
             return Markup.Of($"{dot}{lead}{text}");
         }
         int[] sizes = most < 10 ? [] : [.. new[] { most > 99 ? 100 : Math.Max(1, (int)Math.Round(most / 6.0)), most }.Distinct()];
-        var key = Markup.Of($"<div class=\"key\">{sizes.Select(n => Markup.Of($"<span><i class=\"sp-k\" style=\"--d:{N(Math.Max(6.4, 26 * Math.Sqrt((double)n / most)))}px\"></i>{Say.Races(n)}</span>"))}<span><i class=\"sp-k bad\" style=\"--d:9px\"></i>under {Measures.SlowFps}</span></div>");
+        var key = Markup.Of($"<div class=\"key\">{sizes.Select(n => Markup.Of($"<span><i class=\"sp-k\" style=\"--d:{N(Math.Max(6.4, 26 * Math.Sqrt((double)n / most)))}px\"></i>{Say.Many(n, "start")}</span>"))}<span><i class=\"sp-k bad\" style=\"--d:9px\"></i>under {Measures.SlowFps}</span></div>");
         var scale = Markup.Of($"<div class=\"sp-x\" aria-hidden=\"true\">{Enumerable.Range(0, 7).Select(i => Markup.Of($"<i style=\"left:{N(i / 6.0 * 100)}%\"><b>{i * 10}</b></i>"))}</div>");
         return Markup.Of($"<section class=\"dg sp-s\"><header><h2>{name}</h2>{key}</header><p class=\"m s sp-u\">Frames a second, in the middle of each device’s races</p><div class=\"sp\"><div class=\"sp-b\" style=\"height:{N(up + down)}px\" role=\"group\" aria-label=\"Devices by frames a second\"><i class=\"sp-l\" style=\"top:{N(up)}px\"></i>{dots.OrderBy(d => d.S.F.V).Select(One)}</div>{under}{scale}</div></section>");
     }
 
-    /// <summary>The races of one device or release on the same scale: how many ran at each speed.</summary>
+    /// <summary>The races of one device or release on the same scale: how many starts ran at each speed.</summary>
     public static Markup Races(IEnumerable<Fact> rows)
     {
         var bins = new int[12]; foreach (var r in rows) if (r is RaceRun { Fps: double f }) bins[Math.Clamp((int)(f / 5), 0, 11)]++; int max = bins.Max(); if (max == 0) return Markup.Empty;
         string At(int i) => i == 11 ? "55 or more" : $"{i * 5} to {i * 5 + 4}";
-        return Markup.Of($"<div class=\"sp-h\" role=\"img\" aria-label=\"{Say.List(bins.Select((n, i) => (n, i)).Where(b => b.n > 0).Select(b => $"{Say.Races(b.n)} at {At(b.i)}"))}\">{bins.Select((n, i) => n == 0 ? Markup.Empty : Markup.Of($"<span style=\"left:{N(i / 12.0 * 100)}%\" {Draw.Tip(At(i) + " frames a second", Say.Races(n))}><b class=\"n\">{Say.Num(n)}</b><i class=\"{(i < Measures.SlowFps / 5 ? "bad" : "")}\" style=\"height:{N(Math.Max(3, (double)n / max * 44))}px\"></i></span>"))}</div>");
+        return Markup.Of($"<div class=\"sp-h\" role=\"img\" aria-label=\"{Say.List(bins.Select((n, i) => (n, i)).Where(b => b.n > 0).Select(b => $"{Say.Many(b.n, "start")} at {At(b.i)}"))}\">{bins.Select((n, i) => n == 0 ? Markup.Empty : Markup.Of($"<span style=\"left:{N(i / 12.0 * 100)}%\" {Draw.Tip(At(i) + " frames a second", Say.Many(n, "start"))}><b class=\"n\">{Say.Num(n)}</b><i class=\"{(i < Measures.SlowFps / 5 ? "bad" : "")}\" style=\"height:{N(Math.Max(3, (double)n / max * 44))}px\"></i></span>"))}</div>");
     }
 }

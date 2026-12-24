@@ -13,9 +13,13 @@ namespace BillionaireKart.Server.Analytics;
 /// link. Being in two places within a time that nobody could travel does.
 /// </summary>
 /// <param name="A">The browser or app they were last seen in, as of <paramref name="B"/>.</param>
+/// <param name="Reasons">What speaks for it, each a sentence without its end, the strongest first.</param>
 public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<string> Reasons)
 {
-    /// <summary>Enough to ask. Two different devices in one home never get there: that is as likely two people as one.</summary>
+    /// <summary>One device was seen to go from one to the other: one of them ended where the other began, on the same small network or by the same
+    /// friend's link. Only this is worth a question. All else is as true of two friends with the same phone.</summary>
+    public bool Strong { get; init; }
+    /// <summary>Enough to suggest. Two different devices in one home never get there: that is as likely two people as one.</summary>
     const int Enough = 5;
     /// <summary>With more people than this on one provider in one city, being there together says nothing.</summary>
     const int Crowd = 25;
@@ -61,7 +65,7 @@ public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<s
     static string Family(Row r) => r.System?.Split(' ')[0] switch { "iPadOS" => "iPadOS", "iOS" => "iOS", "macOS" => "macOS", { Length: > 0 } s when char.IsLetter(s[0]) => s, _ => "" };
     /// <summary>An Apple computer's own id ("Mac17,9") means nothing to a reader, and an iPhone that can be one of four is an iPhone.</summary>
     static string Device(Row r) => r.Model!.StartsWith("Apple Mac", StringComparison.Ordinal) ? "Mac" : r.Model.Contains(" or ", StringComparison.Ordinal) ? r.Model.Split(' ')[0] : r.Model;
-    static string Where(Row r) => r.Browser == "app" ? "the app" : r.Standalone ? "the installed game" : "the browser";
+    static string Where(Row r) => r.Browser == "app" ? "the app" : r.Standalone ? "the installed game" : r.Browser switch { "chrome" => "Chrome", "safari" => "Safari", "firefox" => "Firefox", "edge" => "Edge", "inapp" => "a browser inside another app", _ => "a browser" };
 
     static async Task<List<Visited>> Read(KartDb db, Network net)
     {
@@ -98,7 +102,7 @@ public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<s
         return km > 300 && hours < km / 900;
     }
 
-    static (int Score, List<string> Reasons)? Compare(Visited a, Visited b, Func<(string?, string?, string?), int> around)
+    static (int Score, bool Strong, List<string> Reasons)? Compare(Visited a, Visited b, Func<(string?, string?, string?), int> around)
     {
         var (x, y) = (a.Device, b.Device);
         // another device, as most are: this comes first, as it takes the least
@@ -132,15 +136,15 @@ public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<s
         if (score < Enough) return null;
 
         string said = new[] { x, y }.Where(r => r.Model != null).OrderByDescending(r => r.Hw != null).Select(Device).FirstOrDefault() ?? "device";
-        var why = new List<string> { $"Both look like the same {said}{(system ? $" on {x.System}" : "")}" };
-        if (chip) why.Add($"The same {a.Gpu} chip");
-        if (shared) { why.Add($"The same internet provider in {place!.Value.City}"); if (near <= 4) why.Add(near <= 2 ? "Nobody else plays from there" : $"Only {near} people play from there"); }
-        if (town) why.Add($"Both in {city}");
-        if (phones) why.Add($"Both on {carrier}");
-        if (elsewhere) why.Add(zones ? "Last seen in different time zones" : "Never seen in the same city");
+        var why = new List<string>();
+        if (from != null) { int m = Math.Max(0, (int)least.TotalMinutes); string left = Where(from), opened = Where(to!); why.Add($"One left {left}, and the other opened {(left == opened ? "it" : opened)} {(m == 0 ? "within a minute" : m == 1 ? "a minute later" : $"{m} minutes later")}"); }
         if (link) why.Add("Both came by the very same link");
-        if (from != null) { int m = Math.Max(0, (int)least.TotalMinutes); why.Add($"Left {Where(from)} and opened {Where(to!)} {(m == 0 ? "within a minute" : m == 1 ? "a minute later" : $"{m} minutes later")}"); }
-        return (score, why);
+        if (shared) why.Add($"Both have the same internet provider in {place!.Value.City}{(near <= 2 ? ", where nobody else plays" : near <= 4 ? $", where only {near} people play" : "")}");
+        if (town) why.Add($"Both are in {city}");
+        if (phones) why.Add($"Both are on {carrier}");
+        why.Add($"Both look like the same {said}{(system ? $", on {x.System}" : "")}{(chip ? $", with the same {a.Gpu} chip" : "")}");
+        if (elsewhere) why.Add(zones ? "They were last seen in different time zones" : "They were never seen in the same city");
+        return (score, from != null && !elsewhere && (system || chip) && (shared || link), why);
     }
 
     /// <summary>The likeliest pairs first.</summary>
@@ -149,7 +153,7 @@ public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<s
         var all = await Read(db, net);
         var apart = (await db.PersonLinks.AsNoTracking().Where(l => !l.Same).ToListAsync()).SelectMany(l => net.Of(l.A) is { } x && net.Of(l.B) is { } y ? new[] { (x, y), (y, x) } : []).ToHashSet();
         var crowd = all.SelectMany(v => v.Places.Select(p => (p, v.Who))).GroupBy(x => x.p, x => x.Who).ToDictionary(g => g.Key, g => g.Distinct().Count());
-        var found = new Dictionary<(Node A, Node B), (int Score, List<string> Reasons)>();
+        var found = new Dictionary<(Node A, Node B), (int Score, bool Strong, List<string> Reasons)>();
         foreach (var alike in all.Where(v => v.Screen != null).GroupBy(v => v.Screen))
         {
             var them = alike.Take(400).ToList();
@@ -163,6 +167,6 @@ public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<s
             }
         }
         return found.OrderByDescending(l => l.Value.Score).ThenByDescending(l => l.Key.A.Last > l.Key.B.Last ? l.Key.A.Last : l.Key.B.Last).Take(most)
-            .Select(l => new Likeness(l.Key.A.Visitor, l.Key.B.Visitor, l.Value.Score, l.Value.Reasons)).ToList();
+            .Select(l => new Likeness(l.Key.A.Visitor, l.Key.B.Visitor, l.Value.Score, l.Value.Reasons) { Strong = l.Value.Strong }).ToList();
     }
 }

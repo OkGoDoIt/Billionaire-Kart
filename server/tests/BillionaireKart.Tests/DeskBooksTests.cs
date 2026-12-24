@@ -148,13 +148,13 @@ public sealed class DeskBooksTests(TestApp app)
         await app.UseSettings(); Guid safari = Guid.NewGuid(), copy = Guid.NewGuid(), a = Guid.NewGuid(), b = Guid.NewGuid();
         await Tell(safari, a, (1, "boot", new { ms = 900 })); await Tell(copy, b, (1, "boot", new { ms = 900 })); string[] screen = ["""{"screen": [377, 811], "dpr": 3, "gpu": "Adreno 750"}""", $"Pair Creek {safari}"];
         await Db(db => db.Database.ExecuteSqlAsync($"UPDATE analytics_visits SET context = context || {screen[0]}::jsonb, system = 'iOS 26.9', country = 'AU', city = {screen[1]}, provider = 'Pair Net' WHERE id IN ({a}, {b})"));
-        await Db(db => db.Database.ExecuteSqlAsync($"UPDATE analytics_visits SET started_at = started_at - interval '20 minutes', last_seen_at = last_seen_at - interval '19 minutes' WHERE id = {a}"));
+        await Db(db => db.Database.ExecuteSqlAsync($"UPDATE analytics_visits SET started_at = started_at - interval '6 minutes', last_seen_at = last_seen_at - interval '5 minutes' WHERE id = {a}"));
         bool Asks(DeskBook book) => book.Alike.Any(t => t.A == book.Of(safari) && t.B == book.Of(copy) || t.A == book.Of(copy) && t.B == book.Of(safari));
 
         var slow = new Slow(Get<IServiceScopeFactory>()); var twins = new Twins(slow, Get<ILogger<Twins>>()) { AMoment = TimeSpan.FromMilliseconds(50) }; using var books = Books(rest: 1_000_000, twins: twins);
-        var book = await books.GetAsync(); Assert.False(Asks(book)); int things = book.Keep("things", () => 1); long revision = book.Revision;
+        var book = await books.GetAsync(); Assert.False(Asks(book)); Assert.False(book.AlikeKnown); int things = book.Keep("things", () => 1); long revision = book.Revision;
         slow.Go.Set(); for (int i = 0; i < 100 && twins.Changes == 0; i++) await Task.Delay(100);
-        Assert.Same(book, await books.NewestAsync(default)); Assert.True(Asks(book)); Assert.NotEqual(revision, book.Revision); Assert.Equal(2, book.Keep("things", () => things + 1));
+        Assert.Same(book, await books.NewestAsync(default)); Assert.True(Asks(book)); Assert.True(book.AlikeKnown); Assert.NotEqual(revision, book.Revision); Assert.Equal(2, book.Keep("things", () => things + 1));
 
         // what a comparison finds that began before the owner said who is whom is not taken
         slow = new Slow(Get<IServiceScopeFactory>()); twins = new Twins(slow, Get<ILogger<Twins>>()) { AMoment = TimeSpan.FromSeconds(30) };

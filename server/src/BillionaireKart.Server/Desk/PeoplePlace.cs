@@ -54,7 +54,9 @@ public static class PeoplePlace
 
     // ---- the sentences ----
     /// <summary>"none", "8", or of so many that it is of "both" or "all".</summary>
-    internal static string Part(int n, int of) => n == 0 ? "none" : n < of ? Say.Num(n) : of == 2 ? "both" : "all";
+    internal static string Part(int n, int of) => n == 0 ? "none" : n < of ? Say.Mid(n) : of == 2 ? "both" : "all";
+    /// <summary>The same at the beginning of a sentence.</summary>
+    internal static string First(int n, int of) => Say.Cap(n > 0 && n < of ? Say.Word(n) : Part(n, of));
     static readonly Dictionary<string, string> Did = new()
     {
         [Dims.FoundIt] = "only saw the website", [Dims.Opened] = "opened the game and did not race", [Dims.Started] = "raced and did not finish", [Dims.FinishedOne] = "finished one race and stopped", [Dims.Again] = "finished a race and raced again",
@@ -80,9 +82,9 @@ public static class PeoplePlace
     public static string Both(View v, Way w, int n)
     {
         int raced = w.Raced, back = w.Returned; if (n == 0 || Lookers(v)) return ""; bool sides = v["back"] != null || v["ever"] != null;
-        if (v["far"] != null || sides) return n < 2 || sides ? "" : $" {Say.Cap(Part(back, n))} came back.";
+        if (v["far"] != null || sides) return n < 2 || sides ? "" : $" {First(back, n)} came back.";
         if (n == 1) return raced > 0 && back > 0 ? " They raced, and came back." : raced > 0 ? " They raced." : back > 0 ? " They came back, and did not race." : " They did not race.";
-        return raced + back == 0 ? " None raced or came back." : $" {Say.Cap(Part(raced, n))} raced, and {Part(back, n)} came back.";
+        return raced + back == 0 ? " None raced or came back." : $" {First(raced, n)} raced, and {Part(back, n)} came back.";
     }
     /// <summary>" Seven more only saw the website.", with a link to them.</summary>
     public static Markup OnlyLooked(View v, Way w) => v["far"] != null || w.OnlyLooked == 0 || v.List.Timeless ? Markup.Empty : Markup.Of($" <a class=\"lk m\" href=\"{v.Ask.With("far", Dims.FoundIt)}\">{Say.Cap(Say.Word(w.OnlyLooked))} more only saw the website.</a>");
@@ -117,7 +119,7 @@ public static class PeoplePlace
             {
                 if (v["far"] != null) return Crowd(v, n) + More(Both(v, w, n)); int fresh = all.Count(s => s.Visits.Any(x => x.Opened && !x.Back));
                 if (n == 1) return Crowd(v, n) + More(fresh == 0 ? Both(v, w, n) : $" They are new, and {(w.Raced > 0 ? "raced" : "did not race")}.");
-                return Crowd(v, n) + More($" {Say.Cap(Part(fresh, n))} {(fresh == 1 ? "is" : "are")} new, and {Part(w.Returned, n)} came back. {Say.Cap(Part(w.Raced, n))} raced.");
+                return Crowd(v, n) + More($" {First(fresh, n)} {(fresh == 1 ? "is" : "are")} new, and {Part(w.Returned, n)} came back. {First(w.Raced, n)} raced.");
             }),
         },
         new(Place.People, "new", "New this week", Kind.People)
@@ -128,7 +130,7 @@ public static class PeoplePlace
         new(Place.People, "back", "Came back", Kind.People)
         {
             Hint = Looks, Typed = Named, Empty = "Nobody has come back yet.", Only = _ => f => (f as Visit ?? f.V) is { Back: true, Opened: true }, Same = (v, _) => v.With("back", "back"), Sheet = PersonPage.Of,
-            Gather = v => People(v, (_, w, n) => Crowd(v, n, did: "came back") + More(v["far"] != null || Lookers(v) ? "" : n == 1 ? w.Raced > 0 ? " They raced." : " They did not race." : w.Raced == 0 || w.Raced == n ? $" {Say.Cap(Part(w.Raced, n))} raced." : $" {Say.Num(w.Raced)} of them raced{(Say.Share(w.Raced, n) is { Length: > 0 } s ? $" ({s})" : "")}, and {Say.Num(n - w.Raced)} did not.")),
+            Gather = v => People(v, (_, w, n) => Crowd(v, n, did: "came back") + More(v["far"] != null || Lookers(v) ? "" : n == 1 ? w.Raced > 0 ? " They raced." : " They did not race." : w.Raced == 0 || w.Raced == n ? $" {First(w.Raced, n)} raced." : $" {Say.Num(w.Raced)} of them raced{(Say.Share(w.Raced, n) is { Length: > 0 } s ? $" ({s})" : "")}, and {Say.Num(n - w.Raced)} did not.")),
         },
         new(Place.People, "friends", "Your friends", Kind.People)
         {

@@ -60,7 +60,7 @@ public static class Steps
         return [.. said.OrderByDescending(s => s.Item1)];
     }
     public static string Ago(double s) => s < .95 ? "under 1 s" : s < 99.5 ? $"{Math.Round(s)} s" : s < 5400 ? $"{Math.Round(s / 60)} min" : $"{Math.Round(s / 3600)} h";
-    static Markup List(string name, IEnumerable<(double Before, string Text, string? More)> steps, string? end) => Markup.Of($"<div><h3>{name}</h3><ol class=\"story trail\">{steps.Select(s => Markup.Of($"<li><span class=\"m\">{Ago(s.Before)}</span><span>{s.Text}{(s.More is { Length: > 0 } ? Markup.Of($" <span class=\"m s\">{Say.Cap(s.More)}</span>") : null)}</span></li>"))}{(end != null ? Markup.Of($"<li class=\"end\"><span class=\"m\"></span><span class=\"bang\">{end}</span></li>") : null)}</ol></div>");
+    static Markup List(string name, IEnumerable<(double Before, string Text, string? More)> steps, string? end) => Markup.Of($"<div><h3>{name}</h3><ol class=\"story trail\">{steps.Select(s => Markup.Of($"<li><span class=\"m\">{Ago(s.Before)}</span><span>{s.Text}{(s.More is { Length: > 0 } ? Markup.Of($"<br><span class=\"m s\">{Say.Cap(s.More)}</span>") : null)}</span></li>"))}{(end != null ? Markup.Of($"<li class=\"end\"><span class=\"m\"></span><span class=\"bang\">{end}</span></li>") : null)}</ol></div>");
 
     // ---- the last seconds ----
     sealed record Second(double Ago, double? Frames, double? Left, string? Heat, string? Quality);
@@ -82,7 +82,7 @@ public static class Steps
     public static Markup Of(Trouble p, ReportRow r)
     {
         var steps = Read(r.Props); var tv = Trail.Tv(r.Props).Select(s => (Math.Max(0, s.Before), s.Text, s.More)).ToList(); var last = LastSeconds(r.Props);
-        if (steps.Count == 0 && tv.Count == 0 && last.IsEmpty) return Markup.Raw("<p class=\"m\">It came without the steps before it.</p>");
+        if (steps.Count == 0 && tv.Count == 0 && last.IsEmpty) return Markup.Raw("<p class=\"m\">No steps were sent with this report.</p>");
         return Markup.Of($"<div class=\"rp-g\">{(steps.Count > 0 ? List("Just before", steps, p.Title) : null)}{(tv.Count > 0 ? List("What the app did with the TV", tv, steps.Count > 0 ? null : p.Title) : null)}{last}</div>");
     }
 

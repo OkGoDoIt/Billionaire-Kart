@@ -49,7 +49,7 @@ public static partial class ProblemPage
     {
         ProblemKind.Crash => "It closed by itself.", ProblemKind.Vanished => "It was never heard from again. It crashed, or they closed it.", ProblemKind.Start => "The game did not get to its title.", ProblemKind.Late => "They wanted to race, and a minute later they were not racing.",
         ProblemKind.Error => "Something in the game’s code failed. The game itself went on.", ProblemKind.Picture => "The device stopped drawing the game. The picture was gone until the game drew it again.", ProblemKind.Shader => "The device could not draw a part of the picture.", ProblemKind.File => "A picture, a sound, or a part of the game did not arrive.",
-        ProblemKind.Freeze => "The game was there, and nothing moved.", ProblemKind.Online => "They lost the server in the middle of a race.", ProblemKind.Refused => "Our server did not let them race online.", ProblemKind.App => "A part of our app stopped, outside the game.", ProblemKind.Tv => "The game went on in their hands.", _ => throw new ArgumentOutOfRangeException(nameof(p)),
+        ProblemKind.Freeze => "The game was there, and nothing moved.", ProblemKind.Online => "They lost the server in the middle of a race.", ProblemKind.Refused => "Our server did not let them race online.", ProblemKind.App => "A part of our app stopped, outside the game.", ProblemKind.Tv => "The game kept running on their own device.", _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
     // ---- whether it is dealt with ----
@@ -65,6 +65,8 @@ public static partial class ProblemPage
         var menu = Markup.Of($"<template id=\"m-fixed\"><h3>Fixed in</h3>{Choice("next", "The next release", now == null)}{d.Book.Releases.Take(8).Select(r => Choice(r.Key, r.Name + (r.Live ? ", live now" : ""), r == now))}</template>");
         return Markup.Of($"<p class=\"pb-st\"><b>Fixed{On(p.FixedAt)}</b>, in <button type=\"button\" class=\"lk pb-in\" data-menu=\"#m-fixed\" data-k=\"fixed-in\" aria-haspopup=\"menu\">{(now == null ? "the next release" : $"the release of {now.Name}")}{Draw.Icon("down")}</button>. If it is reported from that release or a later one, it opens again.{(since > 0 ? $" It was reported {Say.Times(since)} since, from older releases." : "")}</p>{menu}");
     }
+    /// <summary>"Dec 22, 2:57 PM" breaks after its comma, and nowhere else.</summary>
+    static string Whole(string s) => s.Replace(' ', '\u00a0').Replace(",\u00a0", ", ");
     static string Id(Trouble p) => p.Id.ToString(CultureInfo.InvariantCulture);
 
     public static Page? Of(View v, string id)
@@ -73,11 +75,11 @@ public static partial class ProblemPage
         var look = Look.Read(d.Ask.At); var all = Counted(d, p); var list = all.Where(look.Has).ToList(); if (list.Count == 0) { look = new(null, look.All, null, null); list = all; }
         var r = Shown(list, look); var told = d.Ready<AsSent>(); bool one = all.Count < 2, only = ProblemsPlace.OnlyYours(p); int yours = p.Reports.Count(x => x.P is { You: true }), people = all.Select(x => x.P).OfType<Person>().Distinct().Count(), tv = all.Count(x => x.OnTv);
         var act = p.Open ? Acts.Button(d, "fixed", "Mark fixed", new() { ["id"] = Id(p) }) + Acts.Button(d, "aside", "Put aside", new() { ["id"] = Id(p) }) : Acts.Button(d, "reopen", "Open again", new() { ["id"] = Id(p) });
-        var kind = string.Join(" · ", new[] { Dims.KindWord(p.Group), Say.Cap(ProblemsPlace.OnText(p) ?? "Everywhere") });
+        var kind = string.Join(" · ", new[] { Dims.KindOne(p.Group), ProblemsPlace.OnText(p) }.OfType<string>());
         var top = Markup.Of($"<div class=\"pb-top\"><div><p class=\"kind\">{kind}{ProblemsPlace.Tags(p, only)}{(tests ? Markup.Raw("<span class=\"tag\">Only our tests</span>") : null)}</p><h1>{p.Title}</h1></div><div class=\"do\">{act}</div></div><p class=\"pb-is\">{What(p)}</p>{State(d, p, all)}");
         if (r == null) return new(p.Title, Markup.Of($"<div class=\"pb\">{top}<p class=\"m\">No report of it is kept.</p></div>"));
-        static Markup Fact(string v, string n) => Markup.Of($"<div class=\"fg\"><b class=\"n\">{v}</b><span>{n}</span></div>");
-        var facts = Markup.Of($"<div class=\"fgs\">{Fact(Say.Num(all.Count), all.Count == 1 ? "Time" : "Times")}{(only ? Fact("Only you", "Had it") : people > 0 ? Fact(Say.Num(people), people == 1 ? "Person" : "People") : null)}{(one ? null : Fact(Say.WhenFull(all[^1].At), "First"))}{Fact(Say.WhenFull(all[0].At), one ? "When" : "Last")}{(tv > 0 ? Fact(Say.Num(tv), "On a TV") : null)}</div>");
+        static Markup Fact(string v, string n) => Markup.Of($"<div class=\"fg\"><b class=\"n\">{Whole(v)}</b><span>{n}</span></div>");
+        var facts = Markup.Of($"<div class=\"fgs\">{Fact(Say.Num(all.Count), all.Count == 1 ? "Report" : "Reports")}{(only ? Fact("Only you", "Had it") : people > 0 ? Fact(Say.Num(people), people == 1 ? "Person" : "People") : null)}{(one ? null : Fact(Say.WhenFull(all[^1].At), "First"))}{Fact(Say.WhenFull(all[0].At), one ? "When" : "Last")}{(tv > 0 ? Fact(Say.Num(tv), "On a TV") : null)}</div>");
         int ours = told?.OnTests ?? 0; var beside = new[] { !only && !d.Ask.You && yours > 0 ? $"You had it too, {Say.Times(yours)}." : "", !tests && ours > 0 ? $"Our test devices had it {Say.Times(ours)}." : "" }.Where(s => s.Length > 0).ToList();
         var body = Markup.Of($"{facts}{(beside.Count > 0 ? Markup.Of($"<p class=\"m s pb-by\">{string.Join(' ', beside)}</p>") : null)}{(one ? null : When(d, all, look) + Common(d, p, all, look))}{Section(one ? "The report" : "Reports", ReportOf(d, p, r, told?.Report, one, tests), Pager(d, list, r, look), "pb-rep", "report")}{(one || tests ? null : WhoHad(d, p, all))}{(one ? null : Table(d, list, all.Count, r, look, tests))}{Elsewhere(d, p)}");
         return new(p.Title, Markup.Of($"<div class=\"pb\">{top}{body}</div>"));
@@ -103,13 +105,13 @@ public static partial class ProblemPage
     {
         int dark = all.Count(r => r.V == null && !TestProblems.Of(d.Book).Contains(p));
         var blocks = Shared.Select(s => Block(s.Key, s.Name)).ToList(); if (blocks.All(b => b.IsEmpty)) return Markup.Empty;
-        return Section("What they have in common", Markup.Of($"<div class=\"cm-g\">{Markup.Join(blocks)}</div>{(dark > 0 && dark < all.Count ? Markup.Of($"<p class=\"m s cm-u\">Less is known of {(dark == 1 ? "one of them" : $"{Say.Num(dark)} of them")}, as the game never got far enough to say more.</p>") : null)}"), Markup.Raw("<div class=\"key\"><span><i class=\"k-bar\"></i>these reports</span><span><i class=\"k-us\"></i>all visits, or all races</span></div>"));
+        return Section("What they have in common", Markup.Of($"<div class=\"cm-g\">{Markup.Join(blocks)}</div>{(dark > 0 && dark < all.Count ? Markup.Of($"<p class=\"m s cm-u\">{(dark == 1 ? "One report says" : $"{Say.Num(dark)} reports say")} less, as the game had not loaded yet.</p>") : null)}"), Markup.Raw("<div class=\"key\"><span><i class=\"k-bar\"></i>these reports</span><span><i class=\"k-us\"></i>all visits, or all races</span></div>"));
 
         Markup Block(string key, string name)
         {
             var dim = Dims.All[key]; var rows = look.Dim == key ? all : [.. all.Where(look.Has)]; var known = rows.Select(r => Dims.Values(dim, r).ToList()).Where(l => l.Count > 0).ToList(); if (known.Count == 0) return Markup.Empty;
             var items = known.SelectMany(l => l).CountBy(v => v).OrderByDescending(i => i.Value).ThenBy(i => dim.Label(d.Book, i.Key), StringComparer.OrdinalIgnoreCase).ToList(); bool mine = look.Dim == key;
-            if (known.Count > 1 && items[0].Value == 1 && !mine) { var shown = items.Take(items.Count > 12 ? 10 : 12).Select((i, n) => Markup.Of($"{Glyphs.Of(d.Book, key, i.Key)}{(n > 0 && i.Key == "our app" ? i.Key : dim.Label(d.Book, i.Key))}")); return Markup.Of($"<div class=\"cm\"><h3>{name}<span>all different</span></h3><p>{(key == "release" ? Markup.Join(shown.Append(Markup.Of($"{(items.Count > 12 ? $"{Say.Num(items.Count - 10)} more" : "")}")).Select(s => Markup.Of($"<span class=\"ln3\">{s}</span>"))) : Say.List(items.Count > 12 ? shown.Append(Markup.Of($"{Say.Num(items.Count - 10)} more")) : shown))}</p></div>"); }
+            if (known.Count > 1 && items[0].Value == 1 && !mine) { var shown = items.Take(items.Count > 12 ? 10 : 12).Select((i, n) => Markup.Of($"<span class=\"gw\">{Glyphs.Of(d.Book, key, i.Key)}{(n > 0 && i.Key == "our app" ? i.Key : dim.Label(d.Book, i.Key))}</span>")); return Markup.Of($"<div class=\"cm\"><h3>{name}<span>all different</span></h3><p>{(key == "release" ? Markup.Join(shown.Append(Markup.Of($"{(items.Count > 12 ? $"{Say.Num(items.Count - 10)} more" : "")}")).Select(s => Markup.Of($"<span class=\"ln3\">{s}</span>"))) : Say.List(items.Count > 12 ? shown.Append(Markup.Of($"{Say.Num(items.Count - 10)} more")) : shown))}</p></div>"); }
             var usual = Usual(d, dim); int most = items.Count == 4 ? 4 : 3; bool picked = mine && items.FindIndex(i => i.Key == look.Value) >= most;
             Markup Row(KeyValuePair<string, int> i)
             {
@@ -140,9 +142,9 @@ public static partial class ProblemPage
     {
         static Markup Line(string k, Markup? v) => v is { IsEmpty: false } ? Markup.Of($"<div><dt>{k}</dt><dd>{v}</dd></div>") : Markup.Empty; static Markup? Words(string? s) => string.IsNullOrEmpty(s) ? null : Markup.Of($"{s}");
         var v = r.V; var (plain, code) = x != null ? Steps.Facts(p, x) : ([], []); double into = v != null ? (r.At - v.At).TotalMinutes : 0; var spot = r.P != null && Draw.Spot(r.P).Length > 0 ? v?.City ?? v?.Country switch { { } c => Countries.Name(c), _ => null } : null;
-        var who = r.P is { } q ? Markup.Of($"<a class=\"fk\" href=\"{d.To(q)}\" style=\"--f:36px\">{Draw.Face(q, 36, flag: false)}<span><span class=\"nm\">{Draw.Name(q)}</span>{Draw.Star(q)}{(spot != null ? Markup.Of($"<br><span class=\"m\">{spot}</span>") : null)}</span></a>") : Markup.Of($"<span class=\"m\">{(tests ? "One of our test devices" : "Nobody we know")}</span>");
+        var who = r.P is { } q ? Markup.Of($"<a class=\"fk\" href=\"{d.To(q)}\" style=\"--f:36px\">{Draw.Face(q, 36, flag: false)}<span><span class=\"nm\">{Draw.Name(q)}</span>{Draw.Star(q)}{(spot != null ? Markup.Of($"<br><span class=\"m\">{spot}</span>") : null)}</span></a>") : Markup.Of($"<span class=\"m\">{(tests ? "One of our test devices" : "Not known who")}</span>");
         var device = r.Model.Length > 0 ? Markup.Of($"{(d.Book.Visits.Exists(y => y.Model == r.Model) ? Markup.Of($"<a class=\"lk\" href=\"{d.ToDevice(r.Model)}\">{r.Model}</a>") : Markup.Of($"{r.Model}"))}{(r.System != null ? ", " + r.System : "")}") : Words(r.System);
-        var plays = v != null ? (v.App == "our app" ? "Our app" : v.App) + (r.Version != null ? ", " + r.Version : "") : r.Version ?? r.On; var release = (r.Release ?? v?.Release) is { } rel ? Markup.Of($"<a class=\"lk\" href=\"{d.To(rel)}\">{rel.Name}</a>{(rel.Live ? ", live now" : "")}") : null;
+        var plays = r.App is { } app ? Dims.All["app"].Label(d.Book, app) + (r.Version != null ? ", " + r.Version : "") : null; var release = r.OnRelease is { } rel ? Markup.Of($"<a class=\"lk\" href=\"{d.To(rel)}\">{rel.Name}</a>{(rel.Live ? ", live now" : "")}") : null;
         var track = r.Track is { } t ? Markup.Of($"{(Names.IsTrack(t) ? Markup.Of($"<a class=\"lk\" href=\"{d.ToTrack(t)}\">{Names.Track(t)}</a>") : Markup.Of($"{Names.Track(t)}"))}{(x?.Online == true ? ", online" : "")}") : null;
         return Markup.Of($"""
             <div class="rp"><div class="rp-h">{who}{(one ? null : Markup.Of($"<b class=\"rp-t\">{Say.WhenFull(r.At)}</b>"))}</div>
@@ -176,12 +178,12 @@ public static partial class ProblemPage
         // where it kept somebody from opening the game, they only saw the website
         var with = d.Ask.Go(Place.People, "all", [new("problem", Id(p))]) with { In = null }; if (all.Exists(r => r.V is { Opened: false })) with = with.With("far", Dims.Least(Dims.FoundIt));
         var more = folks.Count > Most ? Markup.Of($"<a class=\"br-more\" href=\"{with}\" data-k=\"who-more\">All {Say.Num(folks.Count)}</a>") : null;
-        return Section("Who had it", Markup.Of($"<div class=\"folk\">{folks.Take(Most).Select(g => Draw.PersonRow(d, g.Key, Markup.Of($"{(g.Count() > 1 ? Say.Times(g.Count()) : Draw.Spot(g.Key))}")))}</div>{more}{(unknown > 0 ? Markup.Of($"<p class=\"m s\">Nothing says who it was the other {(unknown == 1 ? "time" : Say.Times(unknown))}.</p>") : null)}"));
+        return Section("Who had it", Markup.Of($"<div class=\"folk\">{folks.Take(Most).Select(g => Draw.PersonRow(d, g.Key, Markup.Of($"{(g.Count() > 1 ? Say.Times(g.Count()) : Draw.Spot(g.Key))}")))}</div>{more}{(unknown > 0 ? Markup.Of($"<p class=\"m s\">It is not known who the other {(unknown == 1 ? "one was" : $"{Say.Num(unknown)} were")}.</p>") : null)}"));
     }
     static Markup Table(Screen d, List<Report> list, int all, Report shown, Look look, bool tests)
     {
-        const int Few = 12, Most = 500; int n = look.All ? Math.Min(list.Count, Most) : list.Count <= Few + 2 ? list.Count : Few; bool tracks = list.Exists(r => r.Track != null), apps = list.Exists(r => r.V != null);
-        Markup Row(Report r) => Markup.Of($"<tr{(r == shown ? Markup.Raw(" aria-current=\"true\"") : null)}><td><a href=\"{With(d, look with { Report = r == list[0] ? null : r.Id })}\" data-stay data-see=\"report\" data-k=\"rt-{r.Id}\">{Say.WhenFull(r.At)}</a></td>{(tests ? null : Markup.Of($"<td>{(r.P != null ? Draw.Name(r.P) : "Not known")}</td>"))}<td>{r.Model}{(r.System != null ? Markup.Of($"<br><span class=\"m s\">{r.System}</span>") : null)}</td>{(apps ? Markup.Of($"<td class=\"c-app\">{(r.V != null ? Dims.All["app"].Label(d.Book, r.V.App) : "")}{(r.Version != null ? Markup.Of($"<br><span class=\"m s\">{r.Version}</span>") : null)}</td>") : null)}<td class=\"c-rel\">{(r.Release ?? r.V?.Release)?.Name ?? "Not known"}</td>{(tracks ? Markup.Of($"<td>{(r.Track != null ? Names.Track(r.Track) : "")}</td>") : null)}</tr>");
+        const int Few = 12, Most = 500; int n = look.All ? Math.Min(list.Count, Most) : list.Count <= Few + 2 ? list.Count : Few; bool tracks = list.Exists(r => r.Track != null), apps = list.Exists(r => r.App != null);
+        Markup Row(Report r) => Markup.Of($"<tr{(r == shown ? Markup.Raw(" aria-current=\"true\"") : null)}><td><a href=\"{With(d, look with { Report = r == list[0] ? null : r.Id })}\" data-stay data-see=\"report\" data-k=\"rt-{r.Id}\">{Whole(Say.WhenFull(r.At))}</a></td>{(tests ? null : Markup.Of($"<td>{(r.P != null ? Draw.Name(r.P) : "Not known who")}</td>"))}<td>{r.Model}{(r.System != null ? Markup.Of($"<br><span class=\"m s\">{r.System}</span>") : null)}</td>{(apps ? Markup.Of($"<td class=\"c-app\">{(r.App is { } app ? Dims.All["app"].Label(d.Book, app) : "Not known")}{(r.Version != null ? Markup.Of($"<br><span class=\"m s\">{r.Version}</span>") : null)}</td>") : null)}<td class=\"c-rel\">{r.OnRelease?.Name ?? "Not known"}</td>{(tracks ? Markup.Of($"<td>{(r.Track != null ? Names.Track(r.Track) : "")}</td>") : null)}</tr>");
         var button = list.Count > Few + 2 ? Markup.Of($"<a class=\"br-more\" href=\"{With(d, look with { All = !look.All })}\" data-stay data-k=\"rt-all\">{(look.All ? "Fewer" : $"All {Say.Num(list.Count)}")}</a>{(look.All && list.Count > Most ? Markup.Of($"<p class=\"m s\">The latest {Say.Num(Most)}.</p>") : null)}") : null;
         return Section("All reports", Markup.Of($"<div class=\"tw\"><table class=\"tb rt\"><thead><tr><th>When</th>{(tests ? null : Markup.Raw("<th>Who</th>"))}<th>Device</th>{(apps ? Markup.Raw("<th class=\"c-app\">Plays in</th>") : null)}<th class=\"c-rel\">Release</th>{(tracks ? Markup.Raw("<th>Track</th>") : null)}</tr></thead><tbody>{list.Take(n).Select(Row)}</tbody></table></div>{button}"), look.Dim != null ? Markup.Of($"<span class=\"m s n\">{Say.Num(list.Count)} of {Say.Num(all)}</span>") : null);
     }
@@ -195,7 +197,7 @@ public static partial class ProblemPage
     /// <summary>A problem as a line on another page.</summary>
     internal static Markup HitLine(Screen d, Hit h, string? right, Markup? tag = null, bool status = true)
     {
-        var note = string.Join(" · ", new[] { Say.Cap(ProblemsPlace.OnText(h.P) ?? "Everywhere"), ProblemsPlace.Amount(h) });
+        var note = Say.Cap(string.Join(" · ", new[] { Dims.KindOne(h.P.Group), ProblemsPlace.Amount(h), ProblemsPlace.OnText(h.P) }.OfType<string>()));
         return Markup.Of($"<a class=\"rr pl\" href=\"{d.To(h.P)}\">{ProblemsPlace.Dot(h.P)}<span><span class=\"nm\">{h.P.Title}</span>{tag}{ProblemsPlace.Tags(h.P, h.OnlyYou, fresh: false, status)}<br><span class=\"m s\">{note}</span></span><span class=\"r m s\">{right}</span></a>");
     }
 }

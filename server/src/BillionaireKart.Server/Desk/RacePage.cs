@@ -31,12 +31,12 @@ public static class RacePage
     // ---- pieces for all pages of this place ----
     public static Markup Sec(string name, Markup? body) => body is not { IsEmpty: false } ? Markup.Empty : Markup.Of($"<section class=\"sec\"><h2>{name}</h2><div>{body}</div></section>");
     /// <summary>The track across the page, and its name as the title.</summary>
-    public static Markup Head(Screen d, string? track, string kind, Markup? does = null) => Markup.Of($"""
+    public static Markup Head(Screen d, string? track, string kind, Markup? does = null, bool voided = false) => Markup.Of($"""
         {(track != null && Names.IsTrack(track) ? Markup.Of($"<img class=\"banner\" src=\"/assets/tracks/{track}.webp\" alt=\"\">") : null)}
-        <div class="hd do-top race-hd"><div class="wide"><p class="kind">{kind}</p><h1>{(track != null ? Markup.Of($"<a href=\"{d.ToTrack(track)}\">{Names.Track(track)}</a>") : Markup.Of($"{Say.Cap(Draw.Track(null))}"))}</h1></div>{(does is { IsEmpty: false } ? Markup.Of($"<div class=\"do\">{does}</div>") : null)}</div>
+        <div class="hd do-top race-hd"><div class="wide"><p class="kind">{kind}{(voided ? Markup.Raw("<span class=\"tag now\">Voided</span>") : null)}</p><h1>{(track != null ? Markup.Of($"<a href=\"{d.ToTrack(track)}\">{Names.Track(track)}</a>") : Markup.Of($"{Say.Cap(Draw.Track(null))}"))}</h1></div>{(does is { IsEmpty: false } ? Markup.Of($"<div class=\"do\">{does}</div>") : null)}</div>
         """);
     /// <summary>A race as one line on another page, by the person in it.</summary>
-    public static Markup Line(Screen d, RaceRun r) => Markup.Of($"<a class=\"rr who\" href=\"{d.To(r)}\">{Draw.Face(r.P, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(r.P)}</span><br><span class=\"m s\">{Say.Cap(Draw.Ended(r))}{(r.Online ? ", online" : "")}</span></span><span class=\"r m s\">{Say.WhenFull(r.At)}</span></a>");
+    public static Markup Line(Screen d, RaceRun r) => Markup.Of($"<a class=\"rr who\" href=\"{d.To(r)}\">{Draw.Face(r.P, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(r.P)}</span><br><span class=\"m s\">{Draw.EndedAlone(r)}{(r.Online ? ", online" : "")}</span></span><span class=\"r m s\">{Say.WhenFull(r.At)}</span></a>");
     static string Gap(double minutes) { int m = Math.Max(1, (int)Math.Round(minutes)); return m < 60 ? Say.Many(m, "minute") : Say.Minutes(m); }
     static Markup Filter(Screen d, string dim, string? value, string? text = null) => value == null ? Markup.Empty : Markup.Of($"<a class=\"lk\" href=\"{d.Ask.Go(Place.Racing, "all", [new(dim, value)])}\">{text ?? Say.Cap(Dims.All[dim].Label(d.Book, value))}</a>");
 
@@ -59,7 +59,7 @@ public static class RacePage
         List<RaceRun> here = r.Track is not { } track ? [] : [.. new Scope(v.Book, Span.All, [new("track", track)], v.You).Rows(From.Races).Cast<RaceRun>().Where(o => o != r)]; var stopped = r.Finished || going ? [] : here.Where(o => o.Early).ToList();
         var room = r.Meet is { } m ? $", {OnlinePage.Kind(m)}" : "";
         return new($"{Draw.Name(p)} on {Draw.Track(r.Track)}", Markup.Of($"""
-            {Head(d, r.Track, Say.WhenFull(r.At) + room, r.Meet != null ? RacingActs.VoidButton(d, r.Meet) : null)}
+            {Head(d, r.Track, Say.WhenFull(r.At) + room, r.Meet != null ? RacingActs.VoidButton(d, r.Meet) : null, r.Meet?.Rated is { Voided: true })}
             <div class="driver">{Driver(d, r, nth, their)}</div>
             <p class="lead">{Lead(d, r, stopped)}</p>
             <div class="secs">{(r.Finished ? null : Sec("Where", Road(r, stopped)))}{Sec("What broke", Broke(d, r))}{Sec(r.Place != null && !r.Online ? "Finish" : "Who else", Others(d, r))}{Sec(you ? "Your time" : "Their time", Among(d, r, here, their))}{Sec("Lap by lap", Laps(r, x))}{Sec("Set up", SetUp(d, r, x))}{Sec("That day", ThatDay(d, r, their))}{(r.Meet != null ? OnlinePage.InRoom(d, r.Meet) : null)}</div>
@@ -77,20 +77,22 @@ public static class RacePage
     {
         if (r.Finished) return Markup.Of($"<b>{(r.Place == 1 ? "Won" : r.Place is int n ? $"Finished {Say.Ordinal(n)}" : "Finished")}{(r.Seconds is double s ? $" in {Say.Lap(s)}" : "")}.</b>");
         int part = (int)Math.Round(r.Progress * 100, MidpointRounding.AwayFromZero); var far = part < 1 ? "at the start" : $"{part}% of the way";
-        if (r.End == "going") return Markup.Of($"<b>Racing now, on lap {r.Lap}</b>, {far}."); var b = Markup.Of($"<b>{(r.End == "crashed" ? $"The game crashed on lap {r.Lap}" : Say.Cap(Draw.Ended(r)))}, {far}.</b>"); if (!r.Early || stopped.Count == 0) return b;
+        if (r.End == "going") return Markup.Of($"<b>Racing now, on lap {r.Lap}</b>, {far}."); var b = Markup.Of($"<b>{Draw.EndedAlone(r)}, {far}.</b>"); if (!r.Early || stopped.Count == 0) return b;
         int near = RaceRun.Races(stopped.Where(o => o.Race != r.Race && Spot(o) == Spot(r))); var to = d.Ask.Go(Place.Racing, "left", [new("track", r.Track!), new("spot", Spot(r))]) with { In = null };
         return b + (near == 0 ? Markup.Raw(" No other race here ended in this stretch.") : Markup.Of($" <a class=\"lk\" href=\"{to}\">{Say.Cap(Say.Word(near))} other {(near == 1 ? "race" : "races")}</a> here ended in the same stretch."));
     }
 
     static string Pc(double x) => Math.Round(Math.Clamp(x, 0, 1) * 100, 2).ToString(CultureInfo.InvariantCulture) + "%";
+    static readonly string[] Kinds = Dims.EndedEarly.Split('|');
     /// <summary>All laps as one road: how far this race got on it, and below, where the others on this track ended early.</summary>
     static Markup Road(RaceRun r, List<RaceRun> stopped)
     {
-        var at = r.Progress; var piles = stopped.GroupBy(o => (int)Math.Round(o.Progress * 60)).ToDictionary(g => g.Key, g => g.Count()); int deep = piles.Count > 0 ? piles.Values.Max() : 0; bool asDots = deep <= 9;
-        var them = piles.Count == 0 ? null : asDots ? Markup.Of($"<div class=\"them\" role=\"img\" aria-label=\"Where {Say.Num(stopped.Count)} other races here ended early\" style=\"--deep:{deep * 10}px\">{piles.SelectMany(g => Enumerable.Range(0, g.Value).Select(i => Markup.Of($"<i class=\"d x\" style=\"--c:var(--bad);left:{Pc(g.Key / 60.0)};top:{i * 10}px\"></i>")))}</div>")
-            : Markup.Of($"<div class=\"them bars\" role=\"img\" aria-label=\"Where {Say.Num(stopped.Count)} other races here ended early\">{piles.Select(g => Markup.Of($"<i style=\"left:{Pc(g.Key / 60.0)};height:{Math.Max(2, g.Value * 60 / deep)}px\"></i>"))}</div>");
-        var sign = r.End switch { "restarted" => Draw.Mark("gap", "var(--again)"), "going" => Draw.Mark("", "var(--good)"), _ => Draw.Mark("x", "var(--bad)") };
-        return Markup.Of($"<div class=\"road2\" style=\"--laps:{r.Laps}\"><div class=\"tar\">{Enumerable.Range(0, r.Laps).Select(i => Markup.Of($"<i style=\"--w:{Pc(at * r.Laps - i)}\"></i>"))}</div><span class=\"stop\" style=\"left:{Pc(at)}\">{sign}</span><div class=\"laps3\">{Enumerable.Range(1, r.Laps).Select(i => Markup.Of($"<span>{(r.Laps > 5 ? "" : "Lap ")}{i}</span>"))}</div>{them}</div>{(stopped.Count > 0 ? Markup.Of($"<div class=\"key\"><span>{(asDots ? Draw.Mark("x", "var(--bad)") : Draw.Mark("", "var(--bad)"))}{Say.Num(stopped.Count)} other {(stopped.Count == 1 ? "race" : "races")} here that ended early</span></div>") : null)}");
+        var at = r.Progress; var piles = stopped.OrderBy(o => Array.IndexOf(Kinds, o.End)).GroupBy(o => (int)Math.Round(o.Progress * 60)).ToDictionary(g => g.Key, g => g.Select(o => o.End).ToList()); int deep = piles.Count > 0 ? piles.Values.Max(p => p.Count) : 0; bool asDots = deep <= 9;
+        var them = piles.Count == 0 ? null : asDots ? Markup.Of($"<div class=\"them\" role=\"img\" aria-label=\"Where {Say.Num(stopped.Count)} other starts here ended early\" style=\"--deep:{deep * 10}px\">{piles.SelectMany(g => g.Value.Select((end, i) => Markup.Of($"<i class=\"d x\" style=\"--c:{Colors.Of("end", end, 0)};left:{Pc(g.Key / 60.0)};top:{i * 10}px\"></i>")))}</div>")
+            : Markup.Of($"<div class=\"them bars\" role=\"img\" aria-label=\"Where {Say.Num(stopped.Count)} other starts here ended early\">{piles.SelectMany(g => Bar(g.Key, g.Value))}</div>");
+        IEnumerable<Markup> Bar(int at, List<string> ends) { int top = 0; foreach (var (end, n) in ends.CountBy(e => e)) { int high = Math.Max(1, n * 60 / deep); yield return Markup.Of($"<i style=\"left:{Pc(at / 60.0)};top:{top}px;height:{high}px;background:{Colors.Of("end", end, 0)}\"></i>"); top += high; } }
+        var sign = r.End switch { "going" => Draw.Mark("", "var(--good)"), _ => Draw.Ending(r.End) };
+        return Markup.Of($"<div class=\"road2\" style=\"--laps:{r.Laps}\"><div class=\"tar\">{Enumerable.Range(0, r.Laps).Select(i => Markup.Of($"<i style=\"--w:{Pc(at * r.Laps - i)}\"></i>"))}</div><span class=\"stop\" style=\"left:{Pc(at)}\">{sign}</span><div class=\"laps3\">{Enumerable.Range(1, r.Laps).Select(i => Markup.Of($"<span>{(r.Laps > 5 ? "" : "Lap ")}{i}</span>"))}</div>{them}</div>{(stopped.Count > 0 ? Markup.Of($"<div class=\"key\"><span>{Say.Num(stopped.Count)} other {(stopped.Count == 1 ? "start" : "starts")} here ended early</span>{Kinds.Where(k => stopped.Exists(o => o.End == k)).Select(k => Markup.Of($"<span>{Draw.Mark(asDots ? "x" : "", Colors.Of("end", k, 0))}{Dims.EndWord(k)}</span>"))}</div>") : null)}");
     }
     static Markup Broke(Screen d, RaceRun r) { var all = Trouble(r).ToList(); return all.Count == 0 ? Markup.Empty : Markup.Of($"<div>{all.Select(x => TroubleRow(d, x, r))}</div>"); }
 
@@ -101,9 +103,9 @@ public static class RacePage
             var parts = OnlinePage.Parts(d.Book, m); return Markup.Of($"{(parts.Any(p => p.Place != null) ? OnlinePage.Finish(parts, Math.Max(r.Field, parts.Count), r) : null)}{OnlinePage.Standings(d, m, r)}<p class=\"s\"><a class=\"lk\" href=\"{d.To(m)}\">The whole race</a></p>");
         }
         var row = r.Place != null ? OnlinePage.Finish([new(r.P, Draw.Name(r.P), r, null)], r.Field, r) : Markup.Empty; int beside = r.Humans - 1, ai = r.Field - r.Humans;
-        var bots = r.Skill != null && ai > 0 ? $"{Say.Word(ai)} {Dims.Skill(r.Skill)} AI {(ai == 1 ? "racer" : "racers")}" : "";
+        var bots = r.Skill != null && ai > 0 ? $"{Say.Mid(ai)} {Dims.Skill(r.Skill)} AI {(ai == 1 ? "racer" : "racers")}" : "";
         if (bots.Length == 0 && beside < 1) return row;
-        return row + Markup.Of($"<p class=\"big\"><b>{(beside > 0 ? $"{Say.Cap(Say.Word(beside))} more {(beside == 1 ? "person" : "people")} on the same screen" : "Only AI racers")}</b>{(bots.Length == 0 ? "" : beside > 0 ? $" and {bots}" : $", {Say.Word(ai)} of them")}.</p>");
+        return row + Markup.Of($"<p class=\"big\"><b>{(beside > 0 ? $"{Say.Cap(Say.Word(beside))} more {(beside == 1 ? "person" : "people")} on the same screen" : "Only AI racers")}</b>{(bots.Length == 0 ? "" : beside > 0 ? $" and {bots}" : $", {Say.Mid(ai)} of them")}.</p>");
     }
 
     /// <summary>How this time stands among all others on the same track in the same engine class.</summary>
@@ -126,7 +128,7 @@ public static class RacePage
             var table = p.Laps.Count == 0 ? null : Markup.Of($"<table class=\"tb laps\"><tr><th>Lap</th><th>Time</th>{(places ? Markup.Raw("<th>Place after it</th>") : null)}</tr>{p.Laps.Select((t, i) => Markup.Of($"<tr class=\"{(t == best ? "now" : "")}\"><td>{i + 1}{(t == best ? ", the fastest" : "")}</td><td>{Say.Lap(t)}</td>{(places ? Markup.Of($"<td>{(i < p.Places.Count ? Say.Ordinal(p.Places[i]) : "")}</td>") : null)}</tr>"))}</table>");
             var did = new List<string>(); void Add(int n, string one, string? more = null) { if (n > 0) did.Add(Say.Many(n, one, more)); }
             if (!several) { did.Add(r.Rescues is > 0 and double f ? Say.Many((int)f, "rescue") : "no rescues"); did.Add(r.Walls is > 0 and double w ? $"{Say.Many((int)w, "wall")} hit" : "no walls hit"); }
-            Add(p.Overtakes, "overtake"); Add(p.Items, "item"); if (p.Hit > 0) did.Add($"hit others {Say.Times(p.Hit)}"); if (p.WasHit > 0) did.Add($"was hit {Say.Times(p.WasHit)}");
+            Add(p.Overtakes, "overtake"); Add(p.Items, "item"); static string Times(int n) => n == 1 ? "once" : $"{Say.Num(n)} times"; if (p.Hit > 0) did.Add($"hit others {Times(p.Hit)}"); if (p.WasHit > 0) did.Add($"was hit {Times(p.WasHit)}");
             return Markup.Of($"{(several ? Markup.Of($"<p class=\"with\">{Draw.RacerPicture(p.Racer, "pc-face")}<b>{(p.Racer != null ? Names.Racer(p.Racer) : "A racer")}</b>{(p.Place is int n && r.Finished ? $", {Say.Ordinal(n)}" : "")}</p>") : null)}{table}{(did.Count > 0 ? Markup.Of($"<p class=\"did\">{Say.Cap(Say.List(did))}.</p>") : null)}");
         })) + (several && (r.Rescues > 0 || r.Walls > 0) ? Markup.Of($"<p class=\"did\">Together {Say.Many((int)(r.Rescues ?? 0), "rescue")} and {Say.Many((int)(r.Walls ?? 0), "wall")} hit.</p>") : Markup.Empty);
     }
@@ -152,6 +154,6 @@ public static class RacePage
         var wait = r.Next is { } next ? (next.At - (r.Ended ?? r.At.AddSeconds(r.Seconds ?? 0))).TotalMinutes : 0; var all = d.Ask.Go(Place.Racing, "all", [new("who", p.Key)]) with { In = Dims.Day(r.Day), You = d.Ask.You || you }; int races = RaceRun.Races(that);
         var say = r.End == "going" ? Markup.Empty : r.Next is { } n ? Markup.Of($"<b>Raced again {(wait < 2 ? "right away" : $"{Gap(wait)} later")}</b>, on <a class=\"lk\" href=\"{d.To(n)}\">{Draw.Track(n.Track)}</a>, and {Draw.Ended(n)}.")
             : later is { } back ? Markup.Of($"<b>Stopped for the day</b>, and came back {Say.OnDay(back)}.") : today ? Markup.Of($"<b>{(p.Here ? "Still here" : "Has not raced again")}</b>{(p.Here ? $", and {(you ? "have" : "has")} not raced again" : "")}.") : Markup.Of($"<b>Stopped for the day</b>, and {(you ? "have" : "has")} not been back since.");
-        return Markup.Of($"{(say.IsEmpty ? null : Markup.Of($"<p class=\"big\">{say}</p>"))}{(that.Count > 1 ? Markup.Of($"<ol class=\"daylist\">{that.Skip(from).Take(13).Select(x => Markup.Of($"<li class=\"{(x == r ? "here" : "")}\"><a href=\"{d.To(x)}\"{(x == r ? Markup.Raw(" aria-current=\"true\"") : null)}><span class=\"n m\">{Say.Time(x.At)}</span><span class=\"nm\">{Say.Cap(Draw.Track(x.Track))}</span><span class=\"m\">{Draw.Ended(x)}</span></a></li>"))}</ol>") : null)}<p class=\"s more\">{(that.Count > 13 ? Markup.Of($"<a class=\"lk\" href=\"{all}\">All {Say.Races(races)} of that day</a>") : null)}<a class=\"lk\" href=\"{d.Ask.Go(Place.Today, "all", id: $"{p.Key}@{Dims.Day(r.Day)}") with { You = d.Ask.You || you }}\">{Say.Cap(their)} whole day</a></p>");
+        return Markup.Of($"{(say.IsEmpty ? null : Markup.Of($"<p class=\"big\">{say}</p>"))}{(that.Count > 1 ? Markup.Of($"<ol class=\"daylist\">{that.Skip(from).Take(13).Select(x => Markup.Of($"<li class=\"{(x == r ? "here" : "")}\"><a href=\"{d.To(x)}\"{(x == r ? Markup.Raw(" aria-current=\"true\"") : null)}><span class=\"n m\">{Say.Time(x.At)}</span><span class=\"nm\">{Say.Cap(Draw.Track(x.Track))}</span><span class=\"m\">{Say.Low(Draw.EndedAlone(x))}</span></a></li>"))}</ol>") : null)}<p class=\"s more\">{(that.Count > 13 ? Markup.Of($"<a class=\"lk\" href=\"{all}\">All {Say.Races(races)} of that day</a>") : null)}<a class=\"lk\" href=\"{d.Ask.Go(Place.Today, "all", id: $"{p.Key}@{Dims.Day(r.Day)}") with { You = d.Ask.You || you }}\">{Say.Cap(their)} whole day</a></p>");
     }
 }

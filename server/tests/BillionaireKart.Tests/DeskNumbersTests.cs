@@ -23,9 +23,9 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
 
     // ---- a book by hand ----
     Person Somebody(string country = "US") { var p = new Person { Id = Guid.NewGuid(), Name = $"Player {_book.People.Count + 1} from {country}", Came = Came.App }; _book.People.Add(p); _book.ById[p.Id] = _book.ByAny[p.Id] = p; return p; }
-    Visit Visit(Person p, DateTimeOffset at, double minutes, bool opened = true, string kind = "phone", string country = "US", double? load = null)
+    Visit Visit(Person p, DateTimeOffset at, double minutes, bool opened = true, string kind = "phone", string country = "US", double? load = null, Release? release = null)
     {
-        var v = new Visit { Id = Guid.NewGuid(), P = p, At = at, Last = at.AddMinutes(minutes), Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = minutes, Opened = opened, Kind = kind, Model = kind, App = "Safari", Country = country, Load = load };
+        var v = new Visit { Id = Guid.NewGuid(), P = p, At = at, Last = at.AddMinutes(minutes), Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = minutes, Opened = opened, Kind = kind, Model = kind, App = "Safari", Country = country, Load = load, Release = release };
         _book.Visits.Add(v); p.Visits.Add(v); return v;
     }
     RaceRun Race(Visit v, DateTimeOffset at, string end = "finished", string track = "davos", int? place = 3, string mode = "race", string skill = "easy", Meet? meet = null)
@@ -169,7 +169,7 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
         var b = await app.Book(); var p = b.Of(visitor); var race = Assert.Single(p.Races); Assert.Equal(("crashed", true), (race.End, race.Early)); var problem = Assert.Single(p.Visits[0].Reports).Problem; Assert.Equal(("The game crashed during a race", "crash"), (problem.Title, problem.Group)); Assert.Equal("crashed 1", b.About([visitor]).By("races", "end"));
         // the visit in full knows no less than the page before it, and nobody left a race that a crash ended
         var admin = await app.Admin; var visit = await admin.Read($"/admin/people/all/{p.Key}@visit-{p.Visits[0].Id}"); Assert.Contains("Started a race at Davos Circuit", visit); Assert.Contains("The game crashed during a race", visit); Assert.DoesNotContain("Left in the middle", visit);
-        Assert.Contains("The game crashed on lap 2", await admin.Read($"/admin/racing/all/r{race.Id}")); Assert.Contains("Crashed on lap 2", await admin.Read($"/admin/racing/left?who={p.Key}")); Assert.DoesNotContain("closed the game on lap", await admin.Read($"/admin/people/all/{visitor}"));
+        Assert.Contains("The game crashed on lap 2", await admin.Read($"/admin/racing/all/r{race.Id}")); Assert.Contains("The game crashed on lap 2", await admin.Read($"/admin/racing/left?who={p.Key}")); Assert.DoesNotContain("closed the game on lap", await admin.Read($"/admin/people/all/{visitor}"));
     }
 
     [Fact]
@@ -189,10 +189,10 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
     [Fact]
     public void Why_two_may_be_one_is_said_in_sentences()
     {
-        Assert.Equal("Both look like the same iPhone on iOS 27.2, with the same GeForce RTX 4060 chip and the same internet provider in Seattle. Nobody else plays from there. One left the browser, and the other opened the installed game 3 minutes later.",
-        Twin.Whole(new(Guid.Empty, Guid.Empty, 9, ["Both look like the same iPhone on iOS 27.2", "The same GeForce RTX 4060 chip", "The same internet provider in Seattle", "Nobody else plays from there", "Left the browser and opened the installed game 3 minutes later"])));
+        static string Why(params string[] reasons) => Twin.Whole(new(Guid.Empty, Guid.Empty, 9, reasons));
+        Assert.Equal("One left Safari, and the other opened the installed game 3 minutes later. Both look like the same iPhone, on iOS 27.2.", Why("One left Safari, and the other opened the installed game 3 minutes later", "Both look like the same iPhone, on iOS 27.2"));
         // a company's name can end with a period
-        Assert.Equal("Both look like the same Samsung Galaxy S25 on Android 16, with the same Adreno 830 chip. Both are on Bharti Airtel Ltd.", Twin.Whole(new(Guid.Empty, Guid.Empty, 9, ["Both look like the same Samsung Galaxy S25 on Android 16", "The same Adreno 830 chip", "Both on Bharti Airtel Ltd."])));
+        Assert.Equal("Both are on Bharti Airtel Ltd. Both look like the same Samsung Galaxy S25.", Why("Both are on Bharti Airtel Ltd.", "Both look like the same Samsung Galaxy S25"));
     }
 
     [Theory]

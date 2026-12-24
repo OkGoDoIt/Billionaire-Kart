@@ -39,6 +39,8 @@ public sealed class AdminAnswerTests(TestApp app)
         await db.SaveChangesAsync();
         var done = await admin.Press("/admin/racing/online", "void-race", new() { ["id"] = rated.Id.ToString() });
         Assert.Equal("Voided the race on Datacenter Dash. 1 valuation went back to what it was before it.", done.Says); Assert.Equal((24, 8, 0), await Rating());
+        // and its page no longer says what it gave
+        Assert.DoesNotContain("Valuation</th>", await admin.Read($"/admin/racing/rated/x{rated.Id}")); Assert.Contains("Count this race again", await admin.Read($"/admin/racing/rated/x{rated.Id}"));
         // taken back it is as if nothing had been done, and never twice
         await admin.Undo(done); Assert.Equal((27, 9, 1), await Rating()); await admin.Undo(done); Assert.Equal((27, 9, 1), await Rating());
         await db.Races.Where(r => r.RoomCode == "BCDF" && r.Results.Any(x => x.PlayerId == gamer.Id)).ExecuteDeleteAsync();

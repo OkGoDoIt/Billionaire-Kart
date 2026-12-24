@@ -24,17 +24,18 @@ static class GrowthParts
     static readonly string[] Steps = Dims.Steps;
     /// <summary>" new" behind "Nobody", where <see cref="View.New"/> says so.</summary>
     public static string New(View v) => v.New.Length > 0 ? " new" : "";
-    /// <summary>"4 people played. 2 raced, 2 raced again, and 2 came back. Two more only saw the website."</summary>
+    /// <summary>"4 people played. Two raced, 2 finished a race and raced again, and 2 came back. Two more only saw the website."</summary>
     /// <param name="way">How they came, where the page is about that: "began here".</param>
     public static Markup Lead(View v, Group g, string did = "played", string? way = null)
     {
-        var w = g.Way; int n = w.Played, web = w.OnlyLooked; string Of(int x) => x == 0 ? "none" : x == n ? n == 2 ? "both" : "all" : Say.Num(x);
+        var w = g.Way; int n = w.Played, web = w.OnlyLooked;
         var only = g.Pads ? web == 1 ? "only used their phone as a controller" : "only used their phones as controllers" : "only saw the website";
         var rest = web == 0 ? "" : n > 0 ? $" {Say.Cap(Say.Word(web))} more {only}." : $" {Say.Cap(Say.Word(web))} {(web == 1 ? "person" : "people")} {only}.";
+        if (n == 0 && v.Within.Length == 0) return Markup.Of($"<p class=\"lead\"><b>Nobody{v.Phrase(g.Kind.Dim)}{(way != null ? " who " + way : "")} has {did} yet.</b>{rest}</p>");
         var who = v.Who(n, way); if (way != null && who.Length == 0) did = $"{way} and {did}";
-        if (n == 0) return Markup.Of($"<p class=\"lead\"><b>Nobody{New(v)}{v.Phrase(g.Kind.Dim)}{who} {did}{v.Yet}.</b>{rest}</p>");
+        if (n == 0) return Markup.Of($"<p class=\"lead\"><b>Nobody{New(v)}{v.Phrase(g.Kind.Dim)}{who} {did}{v.When}.</b>{rest}</p>");
         int again = w.At[4], back = w.Returned; var facts = n == 1 ? $"They {(w.Raced == 0 ? "did not race" : again > 0 ? "finished a race, raced again" : "raced")}, and {(back > 0 ? "came back" : "have not come back")}."
-            : w.Raced == 0 ? $"None raced, and {Of(back)} came back." : $"{Say.Cap(Of(w.Raced))} raced, {Of(again)} finished a race and raced again, and {Of(back)} came back.";
+            : w.Raced == 0 ? $"None raced, and {PeoplePlace.Part(back, n)} came back." : $"{PeoplePlace.First(w.Raced, n)} raced, {PeoplePlace.Part(again, n)} finished a race and raced again, and {PeoplePlace.Part(back, n)} came back.";
         return Markup.Of($"<p class=\"lead\"><b>{Say.Num(n)} {v.New}{(n == 1 ? "person" : "people")}{v.Phrase(g.Kind.Dim)}{who} {did}{v.When}.</b> {facts}{rest}</p>");
     }
 
@@ -55,7 +56,7 @@ static class GrowthParts
         var by = days == 0 ? "hour" : days > 100 ? "week" : "day"; bool played = g.Way.Played > 0;
         // on each day everybody who ever came this way, also the ones from before the period, and the same in the list that a press opens
         var scope = g.Kind.Scope(v, g.Key); if (g.Kind.Dim is "came" or "by" or "landed") scope = scope with { Only = null };
-        var span = new Span(Span.Key2(from, to), from, to); var c = (scope with { Span = span }).Count(played ? "people" : "found", by, played ? "back" : null);
+        var span = new Span(Span.Key2(from, to), from, to); var c = (scope with { Span = span }).Count(played ? "people" : "found", by, "back");
         var press = new Press(k =>
         {
             var all = v.Ask.Go(Place.People, "all", [.. v.F.Where(f => f.Key != g.Kind.Dim && f.Key != "day"), new(g.Kind.Dim, Dims.Join(Dims.All[g.Kind.Dim], [g.Key], false))]) with { In = by == "hour" ? span.Key : Board.Days(span, by, k) };
@@ -81,7 +82,7 @@ static class GrowthParts
         return Section("Who", Markup.Join(g.People.GroupBy(s => s.Far).OrderByDescending(x => x.Key).Select(x =>
         {
             var all = x.ToList(); int shown = all.Count <= most + 2 ? all.Count : most;
-            return Markup.Of($"<div class=\"far-h\"><b>{(x.Key == 0 && g.Pads ? "Only used their phone as a controller" : Did[x.Key])}</b><span class=\"n\">{Say.Num(all.Count)}</span></div><div class=\"fkl\">{all.Take(shown).Select(s => One(d, s))}</div>{(all.Count > shown ? Markup.Of($"<p class=\"rest\"><a class=\"lk\" href=\"{Folk(v, g, ("far", Steps[x.Key]))}\">Show all of them</a></p>") : null)}");
+            return Markup.Of($"<div class=\"far-h\"><b>{(x.Key == 0 && g.Pads ? "Only used their phone as a controller" : Did[x.Key])}</b><span class=\"n\">{Say.Num(all.Count)}</span></div><div class=\"fkl\">{all.Take(shown).Select(s => One(d, s))}</div>{(all.Count > shown ? Markup.Of($"<p class=\"rest\"><a class=\"lk\" href=\"{Folk(v, g, ("far", Steps[x.Key]))}\">All {Say.Num(all.Count)}</a></p>") : null)}");
         })));
     }
     static Markup One(Screen d, Seen s)
@@ -102,6 +103,8 @@ static class GrowthParts
     public static string Amount(Person p) => p.Raced > 0 ? Say.Races(p.Raced) : p.FirstPlayed != null ? "never raced" : "only the website";
 
     /// <summary>An address as text, and a button that takes it along.</summary>
-    public static Markup Address(string url) => Section("Address", Markup.Of($"<div class=\"addr\"><p class=\"url\">{url}</p><button type=\"button\" class=\"btn\" data-copy=\"{url}\" data-k=\"copy-url\">Copy</button></div>"));
+    public static Markup Address(string url) => Section("Address", Markup.Of($"<div class=\"addr\"><p class=\"url\">{Broken(url)}</p><button type=\"button\" class=\"btn\" data-copy=\"{url}\" data-k=\"copy-url\">Copy</button></div>"));
+    /// <summary>With the places where a line of it may end: before each part, and not inside a word (admin/link.js does the same).</summary>
+    static Markup Broken(string url) => Markup.Join(System.Text.RegularExpressions.Regex.Split(url, "(?<=[^/:])(?=/)|(?=[?&])").Select((s, i) => i > 0 ? Markup.Raw("<wbr>") + Markup.Of($"{s}") : Markup.Of($"{s}")));
     public static Markup Body(params Markup[] sections) => Markup.Of($"<div class=\"secs\">{sections}</div>");
 }

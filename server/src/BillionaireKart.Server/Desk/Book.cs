@@ -110,7 +110,13 @@ public sealed record Note(string Key, DateTimeOffset At, string? About)
 }
 
 /// <summary>One try to get the game onto a TV: whether it got there, why not (TvWords.Failure), and how the TV was connected, where that is known.</summary>
-public sealed record TvTry(DateTimeOffset At, bool Worked, string? Why, string? Link);
+/// <param name="Seconds">How long it was there, and <paramref name="Ending"/> why it left (TvWords.Ending). Null while that is not known.</param>
+public sealed record TvTry(DateTimeOffset At, bool Worked, string? Why, string? Link, double? Seconds = null, string? Ending = null)
+{
+    /// <summary>It got there and was gone again within a minute, though nobody asked for that.</summary>
+    public bool CutOut => Worked && Seconds < 60 && Ending is "lost" or "closed" or "controller";
+    public bool Stayed => Worked && !CutOut;
+}
 
 /// <summary>A time in an online room, and who else was there meanwhile.</summary>
 public sealed record Stay(string Code, bool Public, DateTimeOffset From, DateTimeOffset? To, List<Person> With);
@@ -193,6 +199,10 @@ public sealed class Report : Fact
     public string? System { get; init; }
     public string? Version { get; init; }
     public string? On { get; init; }
+    /// <summary>What it was played in, as a visit says it: "our app", or the browser. A report without a visit says it by itself.</summary>
+    public string? App => V?.App ?? (On?.EndsWith(" app", StringComparison.Ordinal) == true ? "our app" : On?.Split(" on ")[0] is { Length: > 0 } browser ? browser : null);
+    /// <summary>The release it was on, or else the one that was live then.</summary>
+    public Release? OnRelease => Release ?? V?.Release;
     /// <summary>A crash that is certain or likely, as the watch counts it. An app tells of its own a second time, with what only it knows, and a page that was never heard of again may only have been closed.</summary>
     public bool Crash => Problem.Kind == ProblemKind.Crash && Sure is "certain" or "likely";
 }
@@ -373,12 +383,14 @@ public sealed class DeskBook
     /// <summary>What its visits, races, and reports have in common. The next book goes on with the same ones.</summary>
     internal Common Common { get; init; } = new();
     public Network Network { get; internal set; } = null!;
-    /// <summary>Two people who may be one, the likeliest first.</summary>
+    /// <summary>Two people who are most likely one, and whom To do asks about.</summary>
     public IReadOnlyList<Twin> Alike { get; private set; } = [];
     /// <summary>How many more pairs are asked about once those are answered.</summary>
     public int AlikeLater { get; private set; }
+    /// <summary>They have been looked for. Until then nobody can say how much there is to do.</summary>
+    public bool AlikeKnown { get; private set; }
     /// <summary>Others may be one person than was known when it was made. What was worked out from it is worked out again, and open pages hear of it.</summary>
-    internal void Suggest(IReadOnlyList<Twin> alike, int later) => (Alike, AlikeLater, _kept, Revision) = (alike, later, new(), DateTimeOffset.UtcNow.Ticks);
+    internal void Suggest(IReadOnlyList<Twin> alike, int later, bool known) => (Alike, AlikeLater, AlikeKnown, _kept, Revision) = (alike, later, known, new(), DateTimeOffset.UtcNow.Ticks);
     public TestFlightSnapshot? Beta { get; internal set; }
     public Dictionary<string, string> CityCountry { get; } = [];
     volatile System.Collections.Concurrent.ConcurrentDictionary<string, object> _kept = new();

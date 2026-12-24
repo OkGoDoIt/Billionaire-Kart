@@ -138,7 +138,7 @@ public sealed record SettingDef(
         new("AnalyticsEventsPerVisit", "Visits", "Most entries in one visit", "What comes after that is not kept. A long visit has a few hundred.", SettingKind.Integer, "5000", 100, 100000, Applies: Now),
         new("AnalyticsBatchesPerAddress", "Visits", "Most messages from one network in 10 minutes", "More are refused. One game sends about 10.", SettingKind.Integer, "1200", 10, 100000, Applies: Now),
 
-        new("ProblemCrashFreePercent", "Problems", "Visits without a crash, at least", "With fewer than this, the game counts as crashing, and its crashes stand in To do.", SettingKind.Number, "99", 0, 100, Unit: "percent", Applies: Now),
+        new("ProblemCrashFreePercent", "Problems", "Visits without a crash, at least", "With fewer than this, the game counts as crashing.", SettingKind.Number, "99", 0, 100, Unit: "percent", Applies: Now),
         new("ProblemVanishedPercent", "Problems", "Visits that end without a word, at most", "The page was open and was never heard of again. That can be a crash, a browser that was forced to quit, or an empty battery. More than this counts as a problem.", SettingKind.Number, "5", 0, 100, Unit: "percent", Applies: Now),
         new("ProblemMinVisits", "Problems", "Visits before these shares count", "Both are taken from the last 24 hours. With fewer visits than this, they are taken from the last 7 days, and with fewer in those too, they say nothing.", SettingKind.Integer, "20", 1, 100000, Applies: Now),
         new("ProblemMinHitVisits", "Problems", "Visits a problem has to hit", "In fewer visits than this, crashes are no alarm. A problem that hit this many in the last 7 days stands in To do until it is dealt with.", SettingKind.Integer, "3", 1, 1000, Applies: Now),

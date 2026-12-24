@@ -39,11 +39,11 @@ public static class OnlinePage
     public static string Names(DeskBook b, Meet m)
     {
         var all = Parts(b, m).GroupBy(p => p.P != null ? (object)p.P : p.Name == Part.Removed ? p : p.Name).Select((g, i) => (g.First(), N: g.Count(), I: i)).ToList();
-        return Say.List(all.Select(x => (x.I > 0 ? x.Item1.Inside : x.Item1.Name) + (x.N > 1 ? $" on {Say.Word(x.N)} devices" : "")));
+        return Say.List(all.Select(x => (x.I > 0 ? x.Item1.Inside : x.Item1.Name) + (x.N > 1 ? $" on {Say.Mid(x.N)} devices" : "")));
     }
     /// <summary>How many karts were in it.</summary>
     static int Field(IReadOnlyList<Part> parts, Meet m) => m.Rated?.Results.Count is > 0 and int n ? n : Math.Max(parts.Count, Math.Max(parts.Max(p => p.Place ?? 0), m.Runs.Count > 0 ? m.Runs.Max(r => r.Field) : 0));
-    public static string Kind(Meet m) => $"{(m.Public ? "in a public room" : "in a friends’ room")}{(m.Rated is { } r ? r.Voided ? ", rated and voided" : ", rated" : "")}";
+    public static string Kind(Meet m) => $"{(m.Public ? "in a public room" : "in a friends’ room")}{(m.Rated != null ? ", rated" : "")}";
 
     public static Page Of(View v, Meet m)
     {
@@ -52,9 +52,9 @@ public static class OnlinePage
         var lead = going.Count > 0 ? Markup.Of($"<b>Racing now, on lap {going.Max(r => r.Lap)}.</b>") : first == null ? Markup.Raw("<b>Nobody finished.</b>")
             : Markup.Of($"<b>{first.Name} {(first.Place == 1 ? "won" : $"finished {Say.Ordinal(first.Place!.Value)}")}</b>{(second != null && gap >= 0 ? $", {gap.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} seconds ahead of {(second.Inside)}" : "")}.");
         var skill = m.Rated?.Level is { } l ? Wire.Name(l) : m.Runs.FirstOrDefault(r => r.Skill != null)?.Skill;
-        lead += Markup.Of($" {(parts.Count == 1 ? "One person" : $"{Say.Cap(Say.Word(parts.Count))} people")}{(ai > 0 ? $" and {Say.Word(ai)} {(skill != null ? Dims.Skill(skill) + " " : "")}AI {(ai == 1 ? "racer" : "racers")}" : "")}{(cc != null ? $", at {cc} cc" : "")}.");
+        lead += Markup.Of($" {(parts.Count == 1 ? "One person" : $"{Say.Cap(Say.Word(parts.Count))} people")}{(ai > 0 ? $" and {Say.Mid(ai)} {(skill != null ? Dims.Skill(skill) + " " : "")}AI {(ai == 1 ? "racer" : "racers")}" : "")}{(cc != null ? $", at {cc} cc" : "")}.");
         return new($"Online race on {Draw.Track(m.Track)}", Markup.Of($"""
-            {RacePage.Head(d, m.Track, $"{Say.WhenFull(m.At)}, {Kind(m)}", RacingActs.VoidButton(d, m))}
+            {RacePage.Head(d, m.Track, $"{Say.WhenFull(m.At)}, {Kind(m)}", RacingActs.VoidButton(d, m), m.Rated is { Voided: true })}
             <p class="lead">{lead}</p>
             <div class="secs">{(placed.Count > 0 ? RacePage.Sec("Finish", Finish(parts, field)) : null)}{RacePage.Sec(going.Count > 0 ? "Who" : "Results", Standings(d, m))}{RacePage.Sec("What broke", Broke(d, m))}{InRoom(d, m)}</div>
             """));
@@ -70,13 +70,13 @@ public static class OnlinePage
         return Markup.Of($"<ol class=\"finish\">{Enumerable.Range(1, size).Select(i => { var p = at.GetValueOrDefault(i); return Markup.Of($"<li class=\"{(p != null ? "us" : "")} {(here != null && p?.Run == here ? "here" : "")}\">{(p != null ? Face(p, 36) : Markup.Raw("<span class=\"ai\" aria-hidden=\"true\"></span>"))}<span class=\"n\">{Say.Ordinal(i)}</span><span class=\"vh\">{(p != null ? p.Name : "An AI racer")}</span></li>"); })}</ol>");
     }
 
-    /// <summary>Everybody with their place and time. A rated race also has what it did to their valuation, and the AI racers among them.</summary>
+    /// <summary>Everybody with their place and time. A rated race that counts also has what it did to their valuation, and any rated one the AI racers among them.</summary>
     public static Markup Standings(Screen d, Meet m, RaceRun? here = null)
     {
-        var parts = Parts(d.Book, m); var rated = m.Rated; var best = parts.Select(p => p.Seconds).OfType<double>().DefaultIfEmpty(0).Min(); bool next = parts.Any(p => p.Run?.End is not (null or "going"));
+        var parts = Parts(d.Book, m); var rated = m.Rated; bool counts = rated is { Voided: false }; var best = parts.Select(p => p.Seconds).OfType<double>().DefaultIfEmpty(0).Min(); bool next = parts.Any(p => p.Run?.End is not (null or "going"));
         var rows = parts.Select(p => (Place: p.Place, Order: p.Result?.Rank ?? p.Place ?? 90, Row: Row(p))).ToList();
-        if (rated != null) rows.AddRange(rated.Results.Where(r => r.CpuLevel != null).Select(r => (Place: (int?)r.Rank, Order: r.Rank, Row: Markup.Of($"<tr class=\"cpu\"><td>{Say.Ordinal(r.Rank)}</td><td>{BillionaireKart.Server.Analytics.Names.Racer(r.Racer)}, an AI racer</td><td>{(r.TimeSeconds is double s && !r.Estimated ? Say.Lap(s) : "did not finish")}</td><td></td>{(next ? Markup.Raw("<td class=\"then\"></td>") : null)}</tr>"))));
-        return Markup.Of($"<table class=\"tb results\"><tr><th>Place</th><th>Who</th><th>Time</th>{(rated != null ? Markup.Raw("<th>Valuation</th>") : null)}{(next ? Markup.Raw("<th class=\"then\">Then</th>") : null)}</tr>{rows.OrderBy(r => r.Order).Select(r => r.Row)}</table>");
+        if (rated != null) rows.AddRange(rated.Results.Where(r => r.CpuLevel != null).Select(r => (Place: (int?)r.Rank, Order: r.Rank, Row: Markup.Of($"<tr class=\"cpu\"><td>{Say.Ordinal(r.Rank)}</td><td>{BillionaireKart.Server.Analytics.Names.Racer(r.Racer)}, an AI racer</td><td>{(r.TimeSeconds is double s && !r.Estimated ? Say.Lap(s) : "did not finish")}</td>{(counts ? Markup.Raw("<td></td>") : null)}{(next ? Markup.Raw("<td class=\"then\"></td>") : null)}</tr>"))));
+        return Markup.Of($"<table class=\"tb results\"><tr><th>Place</th><th>Who</th><th>Time</th>{(counts ? Markup.Raw("<th>Valuation</th>") : null)}{(next ? Markup.Raw("<th class=\"then\">Then</th>") : null)}</tr>{rows.OrderBy(r => r.Order).Select(r => r.Row)}</table>");
 
         Markup Row(Part p)
         {
@@ -85,7 +85,7 @@ public static class OnlinePage
             var who = p.P != null ? Draw.PersonRow(d, p.P, note) : Markup.Of($"<span class=\"fk\">{Face(p, 26)}<span><span class=\"nm\">{p.Name}</span> <span class=\"m\">{note}</span></span></span>");
             var time = p.Seconds is double s ? Markup.Of($"{(p.Run != null ? Markup.Of($"<a class=\"lk\" href=\"{d.To(p.Run)}\">{Say.Lap(s)}</a>") : Markup.Of($"{Say.Lap(s)}"))}{(s > best ? Markup.Of($"<br><span class=\"m s\">+{(s - best).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s</span>") : null)}")
                 : p.Run != null ? Markup.Of($"<a class=\"lk\" href=\"{d.To(p.Run)}\">on lap {p.Run.Lap}</a>") : Markup.Empty;
-            return Markup.Of($"<tr class=\"{(here != null && p.Run == here ? "now" : "")}\"><td>{(p.Place is int n ? Say.Ordinal(n) : end)}</td><td>{who}</td><td>{time}</td>{(rated != null ? Markup.Of($"<td>{Worth(p.Result)}</td>") : null)}{(next ? Markup.Of($"<td class=\"then m\">{(p.Run == null || p.Run.End == "going" ? "" : p.Run.Next != null ? "raced again" : "stopped")}</td>") : null)}</tr>");
+            return Markup.Of($"<tr class=\"{(here != null && p.Run == here ? "now" : "")}\"><td>{(p.Place is int n ? Say.Ordinal(n) : end)}</td><td>{who}</td><td>{time}</td>{(counts ? Markup.Of($"<td>{Worth(p.Result)}</td>") : null)}{(next ? Markup.Of($"<td class=\"then m\">{(p.Run == null || p.Run.End == "going" ? "" : p.Run.Next != null ? "raced again" : "stopped")}</td>") : null)}</tr>");
         }
     }
     static Markup Worth(RaceResult? r)

@@ -35,8 +35,8 @@ public static class ProblemBoard
 
     public static Markup Of(View v)
     {
-        if (Nothing(v)) return None; var k = BoardKind.Problems;
-        return Frame(Board.Figures(v, k, Note), Pictures(v, k), Releases(v, r => Bare(v).Toggle("release", r.Key), v["release"]), Line(v), Board.Cards(v, k, Board.Chosen(v, k), Cards));
+        if (Nothing(v)) return None; var k = BoardKind.Problems; bool any = v.Scope.Total(Board.Chosen(v, k)).N > 0;   // where nothing is new there is still how the game runs
+        return Frame(Board.Figures(v, k, Note), any ? Pictures(v, k) : Markup.Empty, Releases(v, r => Bare(v).Toggle("release", r.Key), v["release"]), Line(v), any ? Board.Cards(v, k, Board.Chosen(v, k), Cards) : Markup.Empty);
     }
     // how many visits crashed says nothing of what is fixed
     static readonly BoardKind Fixed = BoardKind.Problems with { Key = "fixed", Figures = ["reports", "hurt"] };
@@ -113,7 +113,7 @@ public static class ProblemBoard
         Markup Table()
         {
             const int Few = 8, Most = 300; var all = tries.OrderByDescending(t => t.T.At).ToList(); if (all.Count == 0) return Markup.Empty;
-            Markup Rows(IEnumerable<(Visit V, TvTry T)> some) => Markup.Join(some.Select(t => Markup.Of($"<a class=\"rr of-kind\" href=\"{VisitPage.To(d, t.V.P!, t.V.Id)}\"><span class=\"em\">{Draw.Mark(Kinds.First(k => k.Is(t.T)).Shape, Kinds.First(k => k.Is(t.T)).Color)}</span><span><span class=\"nm\">{Draw.Name(t.V.P)}</span><br><span class=\"m s\">{string.Join(" · ", How(t.V, t.T).Concat(new[] { App(t.V), Link(t.T) }.Where(x => x != "Not known")))}</span></span><span class=\"r m s\">{Say.WhenFull(t.T.At)}</span></a>")));
+            Markup Rows(IEnumerable<(Visit V, TvTry T)> some) => Markup.Join(some.Select(t => Markup.Of($"<a class=\"rr pl\" href=\"{VisitPage.To(d, t.V.P!, t.V.Id)}\">{Draw.Mark("gd " + Kinds.First(k => k.Is(t.T)).Shape, Kinds.First(k => k.Is(t.T)).Color)}<span><span class=\"nm\">{Draw.Name(t.V.P)}</span><br><span class=\"m s\">{string.Join(" · ", How(t.V, t.T).Concat(new[] { App(t.V), Link(t.T) }.Where(x => x != "Not known")))}</span></span><span class=\"r m s\">{Say.WhenFull(t.T.At)}</span></a>")));
             return ProblemPage.Section("Each try", Markup.Of($"<div>{Rows(all.Take(Few))}</div>{(all.Count > Few ? Markup.Of($"<details class=\"more\" id=\"tv-more\"><summary>All {Say.Num(all.Count)}</summary><div>{Rows(all.Skip(Few).Take(Most))}</div></details>") : null)}"));
         }
     }

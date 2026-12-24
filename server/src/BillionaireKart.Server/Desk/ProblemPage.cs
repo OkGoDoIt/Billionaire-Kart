@@ -195,7 +195,7 @@ public static partial class ProblemPage
     /// <summary>A problem as a line on another page.</summary>
     internal static Markup HitLine(Screen d, Hit h, string? right, Markup? tag = null, bool status = true)
     {
-        var note = Say.Cap(string.Join(" · ", new[] { Dims.KindOne(h.P.Group), ProblemsPlace.OnText(h.P), ProblemsPlace.Amount(h) }.OfType<string>()));
+        var note = Say.Cap(string.Join(" · ", new[] { Dims.KindOne(h.P.Group), ProblemsPlace.Amount(h), ProblemsPlace.OnText(h.P) }.OfType<string>()));
         return Markup.Of($"<a class=\"rr pl\" href=\"{d.To(h.P)}\">{ProblemsPlace.Dot(h.P)}<span><span class=\"nm\">{h.P.Title}</span>{tag}{ProblemsPlace.Tags(h.P, h.OnlyYou, fresh: false, status)}<br><span class=\"m s\">{note}</span></span><span class=\"r m s\">{right}</span></a>");
     }
 }

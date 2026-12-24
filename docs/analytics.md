@@ -198,6 +198,7 @@ The admin (**Problems → On a TV**) counts them like this:
 
 - **A move that worked** is a `tv_on` without a `tv_fail` of the same `nth`, and without `again`. **A move that failed** is a `tv_fail`.
 - **A controller that fails more than 35 seconds after the move began** is no failed move. The apps wait 32 seconds at most for a controller, so this one had worked: the game was thrown off the TV.
+- **It cut out** where the next `tv_off` came within a minute and its `why` is `lost`, `closed`, or `controller`. That is no move that worked.
 - **Races on a TV** are those with `tv` in any of their events, so also one that began on the phone.
 - **App version** is `app_version`, with `app_build` in brackets where the context has it.
 
@@ -219,7 +220,7 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 | **Racing** | Every race, those that ended early, online and rated races, and the tracks. |
 | **Growth** | Links you posted, where people came from, who brought whom, shared pictures, first pages, and our apps with TestFlight. |
 | **Problems** | See [Problem reports](problems.md). |
-| **To do** | What waits for an answer: new problems, and pairs who may be one person. |
+| **To do** | What waits for an answer: a problem that hit several people in the last week, a crash or a failed start that is new, one that is back after it was fixed, and two people who are all but certainly one. It grows only when something happens. |
 | **Settings** | Every [setting](../server/README.md), and the private link for agents. |
 
 Whatever is on the screen is in its address: the list, the period (`in`), the filters (`on=phone&track=davos`), the picked thing, and what stands beside it. So any view can be kept or sent. A value is one (`phone`), either of some (`phone|tablet`), or all others (`!phone`).
@@ -298,7 +299,7 @@ A **visitor** is one browser or one app. Figures about people count `person_id` 
 | The same iCloud account | `context.hw.account`, a random id of our own that the Apple apps may keep in the player's iCloud and send: the same on one person's iPhone, iPad, and Mac. It is never a Game Center id, hashed or not: App Review Guideline 4.5.3 forbids relating people by those. |
 | You say so | On a person's page, or in **To do**. Kept in `person_links`. |
 
-Everything else is a suggestion (`Analytics/Likeness.cs`), asked in **To do** and on the person's page with its reasons, and joins nothing until you say so. It needs a device that looks the same (screen, system, model, chip), and then counts the same provider or city, one ending where the other begins, and the same link opened. Two people who were in a room together, or played at the same moment, are never suggested. Neither are two that were in two places, or on the clocks of two time zones, within less time than the journey takes. Nor are two different devices in one home: they are as likely two people as one.
+Everything else is a suggestion (`Analytics/Likeness.cs`), on the person's page with its reasons, and joins nothing until you say so. **To do** asks only where one of them left and the other came within 15 minutes, on the same network or by the same link, and one of them was here in the last 30 days. It needs a device that looks the same (screen, system, model, chip), and then counts the same provider or city, one ending where the other begins, and the same link opened. Two people who were in a room together, or played at the same moment, are never suggested. Neither are two that were in two places, or on the clocks of two time zones, within less time than the journey takes. Nor are two different devices in one home: they are as likely two people as one.
 
 People travel. Another time zone or city rules a match out only when the two devices have nothing else in common: once they have shared a provider in one city, a carrier, or a link, it only counts against them. Half a country shares a carrier, so that alone is never enough across time zones.
 

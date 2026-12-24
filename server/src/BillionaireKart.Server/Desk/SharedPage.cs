@@ -20,7 +20,7 @@ public static class SharedPage
     {
         var all = All(v); int n = all.Count; if (n == 0) return new(Markup.Empty, [], 0);
         int by = all.Select(s => s.By).Distinct().Count(), opened = all.SelectMany(s => Of(v, s.Opened)).Distinct().Count(), brought = all.SelectMany(s => Of(v, s.Brought)).Distinct().Count(); var one = n == 1 ? "it" : "them";
-        return new(Markup.Of($"<b>{Say.Many(n, "picture")} shared by {Say.People(by)}{v.When}.</b> {(opened == 0 ? "Nobody has opened " + one + " yet." : $"{Say.People(opened)} opened {one}, and {(opened == 1 ? brought == 1 ? "was new" : "had been here before" : $"{(brought == 0 ? "none" : brought == opened ? opened == 2 ? "both" : "all" : Say.Num(brought))} {(brought == 1 ? "was" : "were")} new")}.")}"),
+        return new(Markup.Of($"<b>{Say.Many(n, "picture")} shared by {Say.People(by)}{v.When}.</b> {(opened == 0 ? "Nobody has opened " + one + " yet." : $"{Say.Cap(Say.Word(opened))} {(opened == 1 ? "person" : "people")} opened {one}, and {(opened == 1 ? brought == 1 ? "was new" : "had been here before" : $"{(brought == 0 ? "none" : brought == opened ? opened == 2 ? "both" : "all" : Say.Num(brought))} {(brought == 1 ? "was" : "were")} new")}.")}"),
             [.. all.Select(s => new Item(s.Id, Say.ListHead(DeskClock.Day(s.At)), () => Row(v, s), "wide-face"))], n);
     }
     public static readonly DeskList List = new(Place.Growth, "shared", "Shared pictures", Kind.Shares) { Hint = "Person, track, or cup", Empty = "Nobody has shared a picture yet.", NoneLike = "No picture like that.", Gather = Gather, Sheet = Of };

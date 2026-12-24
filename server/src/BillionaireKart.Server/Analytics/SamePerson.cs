@@ -47,8 +47,10 @@ public static class SamePerson
                 """).ToListAsync();
             var links = await db.PersonLinks.AsNoTracking().OrderBy(l => l.At).ThenBy(l => l.Id).ToListAsync();
             var word = links.Where(l => l.B == Testing.Word).GroupBy(l => l.A).ToDictionary(g => g.Key, g => g.Last());
+            // the owner is one person, however many browsers they and their agents test in (Desk/You.cs)
+            HashSet<Guid> mine = [.. links.Where(l => l.B == Desk.You.Visitor && l.Same).Select(l => l.A)], browsers = [.. links.Where(l => l.B == Desk.You.Browser && l.Same).Select(l => l.A)];
             foreach (var r in rows) r.Machine = r.Out && word.GetValueOrDefault(r.Visitor)?.Same != true;
-            var person = Work(rows, links.Where(l => l.B != Testing.Word).ToList());
+            var person = Work(rows, links.Where(l => l.B != Testing.Word).ToList(), r => mine.Contains(r.Visitor) || r.Browsers.Any(browsers.Contains));
 
             var wrong = rows.Where(r => r.Persons.Length != 1 || r.Persons[0] != person[r.Visitor]).ToList();
             if (wrong.Count > 0)
@@ -130,7 +132,7 @@ public static class SamePerson
         await RefreshAsync(db);
     }
 
-    static Dictionary<Guid, Guid> Work(List<Row> rows, List<PersonLink> links)
+    static Dictionary<Guid, Guid> Work(List<Row> rows, List<PersonLink> links, Func<Row, bool> owner)
     {
         var root = rows.ToDictionary(r => r.Visitor, r => r.Visitor); var members = rows.ToDictionary(r => r.Visitor, r => new List<Guid> { r.Visitor });
         Guid Find(Guid v) { while (root[v] != v) v = root[v] = root[root[v]]; return v; }
@@ -144,6 +146,7 @@ public static class SamePerson
         }
         // surest first: a "not the same" between two people stops whatever would have joined them later on
         foreach (var l in links.Where(l => l.Same && root.ContainsKey(l.A) && root.ContainsKey(l.B))) Join(l.A, l.B);
+        if (rows.Where(r => !r.Machine && owner(r)).OrderBy(r => r.First).ThenBy(r => r.Visitor).ToList() is { Count: > 1 } own) foreach (var r in own.Skip(1)) Join(own[0].Visitor, r.Visitor);
         void JoinAll<T>(Func<Row, T[]> what) where T : notnull
         {
             // A test install must not connect two real visitors through its player and browser.
@@ -255,9 +258,15 @@ public static class BrowserCookie
     {
         if (Web.OriginPolicy.IsApp(ctx.Request.Headers.Origin)) return null;
         if (Guid.TryParseExact(ctx.Request.Cookies[Name], "N", out var known)) return known;
+        Give(ctx, secure);
+        return null;   // counted from the next report on, which shows that the browser keeps it
+    }
+    /// <summary>A new id, for a browser that has none yet.</summary>
+    public static Guid Give(HttpContext ctx, bool secure)
+    {
         var id = Guid.NewGuid();
         ctx.Response.Cookies.Append(Name, id.ToString("N"), new CookieOptions { HttpOnly = true, Secure = secure, SameSite = SameSiteMode.Lax, MaxAge = TimeSpan.FromDays(400), Path = "/", IsEssential = true });
-        return null;   // counted from the next report on, which shows that the browser keeps it
+        return id;
     }
     public static Guid? Read(HttpRequest req) => Guid.TryParseExact(req.Cookies[Name], "N", out var id) ? id : null;
     public static void Clear(HttpContext ctx) => ctx.Response.Cookies.Delete(Name, new CookieOptions { Path = "/" });

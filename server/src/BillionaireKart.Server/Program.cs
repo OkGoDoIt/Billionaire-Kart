@@ -95,6 +95,8 @@ builder.Services.AddSingleton<StatsService>();
 builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddSingleton<Networks>();
+builder.Services.AddSingleton<BillionaireKart.Server.Desk.DeskBooks>();
+builder.Services.AddSingleton<BillionaireKart.Server.Desk.You>();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<Nearby>();
 builder.Services.AddSingleton<RoomNews>();
@@ -106,6 +108,8 @@ builder.Services.AddHostedService<ShutdownDrain>();
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(SettingDef.MaxShutdownDrainSeconds + 3));
 
 var app = builder.Build();
+// Development only: the admin's clock held still, to look at a sample made earlier as it was then.
+if (env.IsDevelopment() && DateTimeOffset.TryParse(config["Kart:DeskNow"], out var held)) BillionaireKart.Server.Desk.DeskClock.Held = held;
 
 // ---------- database ----------
 
@@ -200,6 +204,9 @@ ProblemApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);
 VoiceApi.Map(app);
+BillionaireKart.Server.Desk.You.Map(app);
+BillionaireKart.Server.Desk.Acts.Map(app);
+BillionaireKart.Server.Desk.Live.Map(app);
 RoomNews.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers

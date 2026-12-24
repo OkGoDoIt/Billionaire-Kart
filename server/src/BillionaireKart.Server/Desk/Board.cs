@@ -1,0 +1,57 @@
+namespace BillionaireKart.Server.Desk;
+
+public sealed record Card(string Name, params string[] Dims);
+/// <summary>The figures of one kind of list, what its picture over time is split by, and the cards below it.</summary>
+public sealed record BoardKind(string Key, string[] Figures, string? Split, params Card[] Cards)
+{
+    static readonly Card On = new("What they raced on", "on", "model", "system", "app"), Who = new("Who raced", "who", "where", "came", "back"), How = new("How it ended", "end", "spot", "place"), Racer = new("Racer", "racer"), When = new("When", "hour", "weekday");
+    public static readonly BoardKind
+        People = new("people", ["people", "fresh", "back", "visits", "minutes", "stay"], "back", new("Where they are", "where", "city", "language"), new("Where they came from", "came", "landed"), new("What they play on", "on", "model", "system", "app", "version"), new("How far they got", "far", "many", "days"), new("When they play", "hour", "weekday"), new("Which race", "track", "racer", "skill")),
+        Races = new("races", ["races", "racers", "finished", "early", "won", "again"], "end", new("Track", "track"), How, Racer, new("How it was set up", "skill", "cc", "online", "mode", "controls", "tv"), Who, On),
+        Online = new("online", ["meets", "racers", "finished", "early", "won", "again"], null, Who, new("Track", "track"), How, Racer, On, When),
+        Problems = new("problems", ["reports", "hurt", "crashed", "load", "fps", "slow"], "kind", new("What breaks", "kind", "problem"), new("What it breaks on", "model", "on", "system", "app", "version"), new("Release", "release"), new("Track", "track"), new("Who it breaks for", "who", "where", "back"), When);
+}
+
+/// <summary>The right side while nothing is picked: the same people, races, or problems as the list beside it, counted every way there is. Press a figure and the
+/// pictures show it. Press anything in a picture, and the list and all pictures narrow to it.</summary>
+public static class Board
+{
+    static readonly string[] Upright = ["hour", "weekday", "spot"];
+
+    /// <param name="top">Stands in place of the figures and the picture over time.</param>
+    /// <param name="dayHref">Where a column of the picture over time leads, when that is not this list on that day.</param>
+    public static Markup Of(View v, BoardKind kind, Markup? top = null, IReadOnlyList<Card>? cards = null, Func<string, Ask>? dayHref = null, Markup? after = null)
+    {
+        var d = v.Screen; var ask = d.Ask with { Id = null }; var m = kind.Figures.Contains(ask.M) ? ask.M! : kind.Figures[0]; var scope = v.Scope;
+        var figures = top != null ? Markup.Empty : Markup.Of($"<div class=\"fgs\">{kind.Figures.Select(k => { var x = Measures.All[k]; return Markup.Of($"<a class=\"fg\" href=\"{ask with { M = k == kind.Figures[0] ? null : k }}\" data-k=\"fg-{k}\"{(m == k ? Markup.Raw(" aria-current=\"true\"") : null)} data-stay><b class=\"n\">{Measures.Write(x, scope.Total(k))}</b><span>{x.Name}</span></a>"); })}</div>");
+        return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{figures}{top ?? OverTime(v, kind, m, dayHref)}<div class=\"bd-g\">{(cards ?? kind.Cards).Select(c => CardOf(v, kind.Key, m, c))}</div>{after}</div>");
+    }
+
+    /// <summary>One figure each day, each week for a long time, or by the hour for one day.</summary>
+    static Markup OverTime(View v, BoardKind kind, string m, Func<string, Ask>? dayHref)
+    {
+        var d = v.Screen; var ask = d.Ask with { Id = null }; var from = v.Span.From is { } f && f > v.Book.Begins ? f : v.Book.Begins; var to = v.Span.To ?? DeskClock.Today; int days = to.DayNumber - from.DayNumber;
+        var by = days <= 0 ? "hour" : days > 100 ? "week" : "day"; var and = ask.And != null && Dims.All.ContainsKey(ask.And) ? ask.And : kind.Split; var c = v.Scope.Count(m, by, and);
+        var press = by == "hour" ? Press.Filter(d, "hour") : new Press(dayHref ?? (k => ask with { In = by == "week" && Dims.DayOf(k) is { } w ? Span.Key2(w, w.AddDays(6)) : k }));
+        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{Measures.All[m].Name} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(d, "own", "Explore", x => x with { M = m, By = by, And = and })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
+    }
+    static Markup ToExplore(Screen d, string list, string text, Func<Ask, Ask>? more = null)
+    {
+        var a = d.Ask.Go(Place.Explore, list, d.Ask.F); a = more?.Invoke(a) ?? a;
+        return Markup.Of($"<a class=\"quiet\" href=\"{a}\">{(list == "own" ? Draw.Icon("explore") : null)}{text}</a>");
+    }
+
+    /// <summary>One card: a figure by one of a few things, which its tabs choose from. The chosen tab is kept in the browser (desk.js), so a card is asked for again by itself.</summary>
+    static Markup CardOf(View v, string kind, string m, Card card)
+    {
+        var d = v.Screen; var name = kind + "-" + card.Dims[0]; var by = d.Tabs.GetValueOrDefault(name) is { } t && card.Dims.Contains(t) ? t : card.Dims[0]; var dim = Dims.All[by];
+        var c = v.Scope.Count(m, by, alone: true); if (dim.Order == null) c = c with { Items = [.. c.Items.Where(i => i.F.N > 0)] };
+        if (!c.Items.Any(i => i.F.N > 0) && card.Dims.Length == 1) return Markup.Empty;
+        var way = by switch { "far" => ToExplore(d, "road", "The road"), "end" or "spot" => ToExplore(d, "ends", "Lap by lap"), "hour" => ToExplore(d, "hours", "By weekday"), _ => null };
+        var tabs = card.Dims.Length > 1 ? Markup.Of($"<div class=\"by\" role=\"group\" aria-label=\"{card.Name}\">{card.Dims.Select(k => Markup.Of($"<button type=\"button\" data-tab=\"{name}:{k}\" data-k=\"tab-{name}-{k}\" aria-pressed=\"{(k == by ? "true" : "false")}\">{Dims.All[k].Tab}</button>"))}</div>") : null;
+        var press = Press.Filter(d, by);
+        var body = Upright.Contains(by) ? Charts.Columns(c, 320, press, height: 84, dots: false, key: false, label: i => by switch { "weekday" => i.Label[..3], "spot" => i.Key is "0" or "4" or "8" ? $"Lap {int.Parse(i.Key) / 4 + 1}" : "", _ => i.Key is "0" or "6" or "12" or "18" ? i.Label : "" })
+            : Charts.Rows(v.Book, c, press, dim.Order != null ? 8 : 6, Markup.Of($"<a class=\"br-more\" href=\"{d.Ask.Go(Place.Explore, "own", d.Ask.F) with { M = m, By = by }}\" data-k=\"more-{name}\">All {Say.Num(c.Items.Count)}</a>"), by == "who" ? i => Draw.Face(v.Book.Find(i.Key), 22, flag: false, dot: false) : null);
+        return Markup.Of($"<section class=\"bd-c\"><header><h2>{card.Name}</h2>{way}</header>{tabs}{body}</section>");
+    }
+}

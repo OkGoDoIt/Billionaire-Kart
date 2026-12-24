@@ -1,0 +1,386 @@
+using System.Data;
+using System.Data.Common;
+using BillionaireKart.Server.Analytics;
+using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Pages.Admin;
+using BillionaireKart.Server.Problems;
+using BillionaireKart.Server.Settings;
+using Microsoft.EntityFrameworkCore;
+
+namespace BillionaireKart.Server.Desk;
+
+/// <summary>Reads everything on record into a <see cref="DeskBook"/>. What an app or a browser says is put into the admin's words here, once,
+/// so no page has to know that "desktop" is a computer or what a phone's maker calls it.</summary>
+public sealed class BookLoader(KartDb db, Networks networks, SettingsService settings)
+{
+    public const string Site = "https://billionaire-kart.okgodoit.com";
+    public async Task<DeskBook> LoadAsync(long revision, CancellationToken ct = default)
+    {
+        await SamePerson.CatchUpAsync(db);
+        var book = new DeskBook { Made = DeskClock.Now, Revision = revision };
+        await Releases(book, ct);
+        var visits = await Visits(book, ct);
+        await Races(book, visits, ct);
+        await Problems(book, visits, ct);
+        await Names(book, ct);
+        await Rooms(book, ct);
+        await Ties(book);
+        await Shares(book, ct);
+        await Links(book, ct);
+        book.Beta = await db.TestFlightSnapshots.AsNoTracking().OrderByDescending(s => s.CheckedAt).FirstOrDefaultAsync(ct);
+        return book;
+    }
+
+    /// <summary>Rows of a query without values from outside, one by one.</summary>
+    async Task Read(string sql, Action<Row> each, CancellationToken ct)
+    {
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await db.Database.OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand(); cmd.CommandText = sql; cmd.CommandTimeout = 60;
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var row = new Row(r);
+        while (await r.ReadAsync(ct)) { row.At = 0; each(row); }
+    }
+    /// <summary>The columns of one row, taken in their order.</summary>
+    sealed class Row(DbDataReader r)
+    {
+        public int At;
+        T? Next<T>() { int i = At++; return r.IsDBNull(i) ? default : r.GetFieldValue<T>(i); }
+        public Guid Id() => Next<Guid>();
+        public Guid? MaybeId() { int i = At++; return r.IsDBNull(i) ? null : r.GetFieldValue<Guid>(i); }
+        public string? Text() => Next<string>();
+        public DateTimeOffset Time() => Next<DateTimeOffset>();
+        public DateTimeOffset? MaybeTime() { int i = At++; return r.IsDBNull(i) ? null : r.GetFieldValue<DateTimeOffset>(i); }
+        public bool Flag() => Next<bool>();
+        public long Long() => Next<long>();
+        public int Int() => Next<int>();
+        public double? Number() { int i = At++; return r.IsDBNull(i) ? null : r.GetFieldValue<double>(i); }
+        public string[] Texts() => Next<string[]>() ?? [];
+    }
+
+    async Task Releases(DeskBook book, CancellationToken ct)
+    {
+        var all = await db.SiteReleases.AsNoTracking().OrderByDescending(r => r.SeenAt).ToListAsync(ct);
+        var used = new HashSet<string>();
+        for (int i = 0; i < all.Count; i++)
+        {
+            var name = $"{Say.Date(all[i].SeenAt)}, {Say.Time(all[i].SeenAt)}";
+            for (int n = 2; !used.Add(name); n++) name = $"{Say.Date(all[i].SeenAt)}, {Say.Time(all[i].SeenAt)} ({n})";
+            book.Releases.Add(new(all[i].Sha, all[i].SeenAt, i == 0, name));
+        }
+    }
+
+    // ---- what things are called ----
+    static readonly System.Text.RegularExpressions.Regex Chip = new(@" \(M\d+\w*\)$");
+    static string Clean(string model) => Chip.Replace(CleanName(model), "");
+    static string CleanName(string model) => model.StartsWith("Apple Mac", StringComparison.Ordinal) ? "Mac" : model.Replace("Samsung ", "").Replace("Google ", "").Replace("Valve Jupiter", "Steam Deck").Replace(" or iPad", "") switch { var m when m.EndsWith(" 5G", StringComparison.Ordinal) => m[..^3], var m => m };
+    static string ModelOf(string? model, string? device, string? platform, bool app) =>
+        platform == "ios" && !app ? device == "tablet" ? "iPad" : "iPhone" : model is { Length: > 0 } ? Clean(model) : device switch { "tablet" => "Tablet", "phone" => "Phone", "tv" => "TV", _ => "Computer" };
+    static string KindOf(string? device) => device switch { "phone" => "phone", "tablet" => "tablet", "tv" => "tv", _ => "computer" };
+    static string AppOf(string? browser, bool standalone) => browser == "app" ? "our app" : standalone ? "Home Screen" : browser switch { "chrome" => "Chrome", "safari" => "Safari", "firefox" => "Firefox", "edge" => "Edge", "inapp" => "Inside another app", _ => "Another browser" };
+    public static string EditionName(string? app) => app switch { "ios" => "iPhone", "ipados" => "iPad", "macos" => "Mac", "android" => "Android", "windows" => "Windows", "linux" => "Linux", "tvos" => "Apple TV", null => "", _ => Say.Cap(app) };
+    /// <summary>What a new person is labeled by: "iPhone", and not which one, since it stays with them.</summary>
+    static string Plain(string model) => model.StartsWith("iPhone", StringComparison.Ordinal) ? "iPhone" : model.StartsWith("iPad", StringComparison.Ordinal) ? "iPad" : model;
+
+    static Came CameBy(string? channel, string? source, string? medium, string? campaign, bool app) => channel switch
+    {
+        "campaign" => new(LinkName(campaign, source), "link", campaign ?? source ?? "link"),
+        "invite" => new("A friend’s room", "room"), "share" => new("A friend’s shared result", "shared"), "friend" => new("A friend’s link", "friend"), "pad" => new("A friend’s screen", "screen"),
+        "app" => Came.App, "search" => new(source ?? "A search engine", "search"), "social" => new(source ?? "Social media", "social"),
+        "chat" or "assistant" or "portal" or "site" => new(source ?? "Another website", "website"),
+        _ => app ? Came.App : Came.Unknown,
+    };
+    /// <summary>"show-hn" from Hacker News as "Hacker News, show hn", until the owner names the link.</summary>
+    internal static string LinkName(string? campaign, string? source)
+    {
+        var words = (campaign ?? "").Replace('-', ' ').Replace('_', ' ').Trim(); if (words.StartsWith("r ", StringComparison.Ordinal)) words = "r/" + words[2..];
+        return source is { Length: > 0 } s && words.Length > 0 && !words.Contains(s, StringComparison.OrdinalIgnoreCase) ? $"{Say.Cap(s)}, {words}" : words.Length > 0 ? Say.Cap(words) : Say.Cap(source ?? "A tagged link");
+    }
+
+    async Task<Dictionary<Guid, Visit>> Visits(DeskBook book, CancellationToken ct)
+    {
+        var load = new Dictionary<Guid, double>(); var did = new Dictionary<Guid, List<string>>();
+        // What was done, told by the events that say something about a person. Laps, heartbeats, and menus in passing do not.
+        await Read("""
+            SELECT e.visit_id, CASE e.name WHEN 'page' THEN 'page:' || coalesce(e.props->>'name', '') || coalesce(':' || (e.props->>'track'), ':' || (e.props->>'guide'), '')
+                     WHEN 'section' THEN 'section:' || coalesce(e.props->>'part', '') WHEN 'preview' THEN 'preview:' || coalesce(e.props->>'track', '') WHEN 'screen' THEN 'screen:' || coalesce(e.props->>'name', '')
+                     WHEN 'share' THEN CASE WHEN e.props->>'how' IN ('cancelled', 'failed', 'preparing') THEN NULL ELSE 'share:' || coalesce(e.props->>'via', '') END
+                     WHEN 'invite' THEN CASE WHEN e.props->>'how' IN ('cancelled', 'menu') THEN NULL ELSE 'invite' END
+                     WHEN 'guide_choice' THEN CASE WHEN e.props->>'step' IN ('apkFile', 'universal', 'download', 'x64', 'arm64') THEN 'download' END ELSE e.name END,
+                   CASE WHEN e.name = 'boot' THEN analytics_num(e.props->'ms')::float8 END
+            FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated
+            WHERE e.name IN ('page', 'section', 'preview', 'screen', 'share', 'invite', 'guide_choice', 'boot', 'challenge_open', 'cup_end', 'tv_on', 'tv_fail', 'tv_drops', 'install_open', 'pad_join', 'online_lost')
+              AND (e.name <> 'screen' OR e.props->>'name' IN ('options', 'howto', 'items', 'records', 'tracks', 'racers', 'cups', 'online'))
+            ORDER BY e.visit_id, e.seq
+            """, r =>
+        {
+            var visit = r.Id(); var what = r.Text(); var ms = r.Number();
+            if (ms is double m) load.TryAdd(visit, m / 1000);
+            if (what == null || what == "boot") return;
+            if (!did.TryGetValue(visit, out var list)) did[visit] = list = [];
+            if (!list.Contains(what)) list.Add(what);
+        }, ct);
+
+        var releases = book.Releases.GroupBy(r => r.Sha).ToDictionary(g => g.Key, g => g.First());
+        var all = new Dictionary<Guid, Visit>();
+        await Read($"""
+            SELECT v.id, v.visitor_id, v.person_id, v.player_id, v.started_at, v.last_seen_at, v.active_seconds, v.opened, v.standalone, v.build, v.platform, v.browser, v.device, v.landing,
+                   v.channel, {Sources.Sql}, v.utm_medium, v.utm_campaign, v.country, v.region, v.city, v.connection, v.provider, v.language, v.model, v.system,
+                   v.context->>'app', {Dimension.AppVersion}, v.context->'hw'->>'installer', {Entrance.FirstStop}
+            FROM analytics_visits v WHERE NOT v.automated ORDER BY v.started_at, v.id
+            """, r =>
+        {
+            Guid id = r.Id(), visitor = r.Id(), who = r.Id(); var player = r.MaybeId();
+            DateTimeOffset at = r.Time(), last = r.Time(); int seconds = r.Int(); bool opened = r.Flag(), standalone = r.Flag();
+            string? build = r.Text(), platform = r.Text(), browser = r.Text(), device = r.Text(), landing = r.Text(), channel = r.Text(), source = r.Text(), medium = r.Text(), campaign = r.Text(),
+                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), landed = r.Text();
+            if (!book.ById.TryGetValue(who, out var p)) { book.ById[who] = p = new Person { Id = who }; book.People.Add(p); }
+            bool ours = browser == "app"; var name = ModelOf(model, device, platform, ours);
+            var v = new Visit
+            {
+                Id = id, Visitor = visitor, Player = player, P = p, At = at, Last = last, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = seconds / 60.0, Opened = opened, Resumed = landing == "resume",
+                Model = name, Kind = KindOf(device), App = AppOf(browser, standalone), System = system, Edition = app, Version = ours && version is { Length: > 0 } ? $"{EditionName(app)} {version}" : null, Beta = installer == "testflight",
+                Release = build != null ? releases.GetValueOrDefault(build) : null, Country = country, Region = region, City = city, Roams = connection?.StartsWith("cellular", StringComparison.Ordinal) == true, Connection = connection, Provider = provider,
+                Language = language?.Split('-')[0].ToLowerInvariant(), Landed = landed is { Length: > 0 } ? landed : null, CameBy = CameBy(channel, source, medium, campaign, ours),
+                Load = load.TryGetValue(id, out var s) ? s : null, Did = did.TryGetValue(id, out var d) ? [.. d] : [],
+            };
+            all[id] = v; book.Visits.Add(v); p.Visits.Add(v); if (opened) p.Days.Add(v.Day);
+            if (city != null && country != null) book.CityCountry.TryAdd(Dims.CityKey(v)!, country);
+        }, ct);
+        book.Begins = book.Visits.Count > 0 ? book.Visits[0].Day : DeskClock.Today;
+        return all;
+    }
+
+    async Task Races(DeskBook book, Dictionary<Guid, Visit> visits, CancellationToken ct)
+    {
+        // how far a race got that nobody heard the end of
+        var far = new Dictionary<(Guid, double), double>();
+        await Read("""
+            SELECT e.visit_id, analytics_num(e.props->'race')::float8, max(CASE WHEN e.name = 'away' THEN analytics_num(e.props->'progress') ELSE analytics_num(e.props->'percent') / 100 END)::float8
+            FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated WHERE e.name IN ('race_progress', 'away') AND e.props->'race' IS NOT NULL GROUP BY 1, 2
+            """, r => { var v = r.Id(); if (r.Number() is double n && r.Number() is double p) far[(v, n)] = p; }, ct);
+        await Read($"""
+            SELECT r.id, r.visit_id, r.at, r.track, r.racer, r.mode, r.online, r.cc, CASE WHEN {Dimension.WithAi} THEN r.level END, r.room, r.controls, r.humans::float8, r.field::float8, r.laps::float8, r.outcome, r.place::float8, r.seconds::float8,
+                   r.progress::float8, r.fps::float8, r.slow::float8, r.rescues::float8, r.walls::float8, r.race_no::float8, s.props->>'tv' = 'true'
+            FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id AND NOT v.automated JOIN analytics_events s ON s.id = r.id ORDER BY r.at, r.id
+            """, r =>
+        {
+            long id = r.Long(); if (!visits.TryGetValue(r.Id(), out var v)) return; var at = r.Time();
+            string? track = r.Text(), racer = r.Text(); string mode = r.Text() ?? "race"; bool online = r.Text() == "yes"; string? cc = r.Text(), level = r.Text(), room = r.Text(), controls = r.Text();
+            double? humans = r.Number(), field = r.Number(), laps = r.Number(); var end = r.Text() switch { "restart" => "restarted", var o => o ?? "closed" };
+            double? place = r.Number(), seconds = r.Number(), progress = r.Number(), fps = r.Number(), slow = r.Number(), rescues = r.Number(), walls = r.Number(), no = r.Number(); bool tv = r.Flag(), trial = mode == "timetrial";
+            var got = end == "finished" ? 1 : Math.Clamp(Math.Max(progress ?? 0, no is double n && far.TryGetValue((v.Id, n), out var f) ? f : 0), 0, 1);
+            var run = new RaceRun
+            {
+                Id = id, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, Racer = racer, Mode = mode, Online = online, Cc = cc, Skill = trial ? null : level, Room = room, Controls = controls, OnTv = tv,
+                Humans = (int)(humans ?? 1), Field = (int)(field ?? 8), Laps = Math.Clamp((int)(laps ?? 3), 1, 20), End = end, Place = end == "finished" && !trial && place is >= 1 and <= 8 ? (int)place : null, Seconds = end == "finished" ? seconds : null, Progress = got, Fps = fps, Slow = slow, Rescues = rescues, Walls = walls,
+            };
+            book.Races.Add(run); v.Races.Add(run); v.P!.Races.Add(run);
+        }, ct);
+        // the latest race of somebody who is still here has not ended yet
+        for (int i = 0; i < book.Races.Count; i++) if (book.Races[i] is { End: "closed" } r && r.V!.Races[^1] == r && (DeskClock.Now - r.V.Last).TotalMinutes < 5) book.Races[i] = Going(r);
+        foreach (var r in book.Races) book.RaceById[r.Id] = r;
+        foreach (var p in book.People)
+            for (int i = 0; i < p.Races.Count; i++) { var r = p.Races[i]; r.First = i == 0; if (i + 1 < p.Races.Count && p.Races[i + 1].Day == r.Day) r.Next = p.Races[i + 1]; }
+
+        // Who drove against each other: the same room and track, off the grid within a minute.
+        foreach (var same in book.Races.Where(r => r.Online).GroupBy(r => (r.Room, r.Track)))
+        {
+            Meet? m = null;
+            foreach (var r in same)
+            {
+                if (m == null || (r.At - m.At).TotalSeconds > 60) book.Meets.Add(m = new Meet { Id = book.Meets.Count + 1, At = r.At, Day = r.Day, Room = r.Room ?? "", Track = r.Track });
+                m.Runs.Add(r); r.Meet = m;
+            }
+        }
+        var rated = await db.Races.AsNoTracking().Include(r => r.Results).ToListAsync(ct);
+        foreach (var x in rated)
+        {
+            var m = book.Meets.FirstOrDefault(m => m.Room == x.RoomCode && m.Track == x.TrackId && m.At >= x.StartedAt.AddSeconds(-15) && m.At <= x.EndedAt);
+            var r = new Rated(x.Id, x.StartedAt, x.EndedAt, x.VoidedAt != null, x.Results);
+            if (m != null) { m.Rated = r; m.Public = true; }
+        }
+        book.Meets.Sort((a, b) => b.At.CompareTo(a.At));
+    }
+    static RaceRun Going(RaceRun r)
+    {
+        var now = new RaceRun { Id = r.Id, V = r.V, P = r.P, At = r.At, Day = r.Day, Hour = r.Hour, Track = r.Track, Racer = r.Racer, Mode = r.Mode, Online = r.Online, Cc = r.Cc, Skill = r.Skill, Room = r.Room, Controls = r.Controls, OnTv = r.OnTv, Humans = r.Humans, Field = r.Field, Laps = r.Laps, End = "going", Progress = r.Progress };
+        r.V!.Races[^1] = now; r.P!.Races[r.P.Races.IndexOf(r)] = now; return now;
+    }
+
+    async Task Problems(DeskBook book, Dictionary<Guid, Visit> visits, CancellationToken ct)
+    {
+        var all = (await db.Problems.AsNoTracking().ToListAsync(ct)).ToDictionary(p => p.Id, p => new Trouble { Id = p.Id, Kind = p.Kind, Title = Title(p), Where = p.Place, Status = p.Status, FixedAt = p.FixedAt, ReopenedAt = p.ReopenedAt });
+        var releases = book.Releases.GroupBy(r => r.Sha).ToDictionary(g => g.Key, g => g.First());
+        await Read("""
+            SELECT f.id, f.problem_id, f.visit_id, f.at, f.received_at, f.build, f.app_version, f.model, f.device, f.system, f.on_what, f.country, f.track, f.sure, f.in_race, coalesce(f.props->>'tv', 'false') <> 'false'
+            FROM problem_facts f WHERE NOT f.automated ORDER BY f.at, f.id
+            """, r =>
+        {
+            long id = r.Long(); if (!all.TryGetValue(r.Long(), out var p)) return; var vid = r.MaybeId(); DateTimeOffset at = r.Time(), got = r.Time();
+            string? build = r.Text(), version = r.Text(), model = r.Text(), device = r.Text(), system = r.Text(), on = r.Text(), country = r.Text(), track = r.Text(), sure = r.Text(); bool racing = r.Flag(), tv = r.Flag();
+            var v = vid is Guid g ? visits.GetValueOrDefault(g) : null;
+            var x = new Report
+            {
+                Id = id, Problem = p, V = v, P = v?.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Release = build != null ? releases.GetValueOrDefault(build) : null, Track = track is { Length: > 0 } ? track : null, OnTv = tv, InRace = racing, Sure = sure,
+                Model = v?.Model ?? ModelOf(model, device, null, true), System = v?.System ?? system, Version = v?.Version ?? (version != null && on?.EndsWith(" app", StringComparison.Ordinal) == true ? $"{on[..^4]} {version}" : null), On = on, Country = v?.Country ?? country,
+            };
+            book.Reports.Add(x); p.Reports.Add(x); v?.Reports.Add(x); if (got < p.Arrived) p.Arrived = got;
+        }, ct);
+        var fresh = DeskClock.Now.AddHours(-settings.Current.ProblemNewHours);
+        foreach (var p in all.Values.Where(p => p.Reports.Count > 0)) { p.IsNew = p.Open && (p.ReopenedAt ?? p.Arrived) >= fresh; book.Problems.Add(p); }
+        book.Problems.Sort((a, b) => b.Last.CompareTo(a.Last));
+    }
+    /// <summary>What happened, without what only the code says of it. That stands on the problem's page.</summary>
+    static string Title(Problem p) => p.Kind switch
+    {
+        ProblemKind.Error => $"Something broke in the game: {p.Title}",
+        ProblemKind.File when p.Title.EndsWith(" did not load", StringComparison.Ordinal) => p.Title[(p.Title.LastIndexOf('/') + 1)..],
+        _ => Codes.Replace(p.Title, "").Replace("because WebGL 2 was unavailable", "because the browser has no 3D graphics").Replace("The game was gone", "The game disappeared"),
+    };
+    static readonly System.Text.RegularExpressions.Regex Codes = new(@": (no app\.boot in \d+ s|session \d+|EXC_\w.*|SIG[A-Z]+.*|ERROR: \d+:\d+.*)$");
+
+    /// <summary>What people are called, and which of them is the owner.</summary>
+    async Task Names(DeskBook book, CancellationToken ct)
+    {
+        var names = await NameBook.Load(db); var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id, ct); var you = await You.OfAsync(db, ct);
+        var homes = (await db.KnownPeople.AsNoTracking().Where(k => k.HomeCountry != null || k.HomeCity != null).OrderBy(k => k.SetAt).ToListAsync(ct)).Where(k => k.VisitorId != null).GroupBy(k => k.VisitorId!.Value).ToDictionary(g => g.Key, g => (g.Last().HomeCity, g.Last().HomeCountry));
+        var taken = new Dictionary<string, int>();
+        foreach (var p in book.People.OrderBy(p => p.First).ThenBy(p => p.Id))
+        {
+            var last = p.Visits.MaxBy(v => v.At)!; p.Visitor = last.Visitor; p.Last = p.Visits.Max(v => v.Last); p.Minutes = p.Visits.Sum(v => v.Minutes); p.Here = p.Visits.Any(v => v.Here);
+            // where and on what they first came: it stays with them, wherever they go
+            var first = p.Visits.FirstOrDefault(v => v.City != null && !v.Roams) ?? p.Visits.FirstOrDefault(v => v.City != null) ?? p.Visits.FirstOrDefault(v => v.Country != null) ?? p.Visits[0];
+            var where = first.City ?? (first.Country is { } c ? Countries.Name(c) : null); var label = where != null ? $"{where}, {Plain(p.Visits[0].Model)}" : Plain(p.Visits[0].Model);
+            int n = taken[label] = taken.GetValueOrDefault(label) + 1; p.Label = n > 1 ? $"{label} ({n})" : label;
+
+            var own = p.Visits.Where(v => v.Player != null).GroupBy(v => v.Player!.Value).Where(g => players.ContainsKey(g.Key)).OrderByDescending(g => g.Max(v => v.Last)).Select(g => players[g.Key]).ToList();
+            p.Online = [.. own.Select(x => new OnlineName(x.Id, Fmt.Handle(x.HandleTitle, x.HandleNumber), x.Mu, x.Sigma, x.Races, x.BannedAt != null, x.LastSeenAt))];
+            p.Typed = [.. own.SelectMany(x => names.Typed(x.Id)).GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Sum(t => t.Rooms)).Select(g => g.First().Name)];
+            var mine = p.Visits.Select(v => v.Visitor).Distinct().Select(v => names.Of(null, v)).FirstOrDefault(s => s.Mine);
+            (p.Name, p.NameIs) = mine.Mine ? (mine.Name, NameKind.Mine) : p.Typed.Count > 0 ? (p.Typed[0], NameKind.Typed) : p.Online.Count > 0 ? (p.Online[0].Name, NameKind.Online) : (p.Label, NameKind.Label);
+
+            p.Face = p.Races.Where(r => r.Racer != null).GroupBy(r => r.Racer!).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(r => r.At)).FirstOrDefault()?.Key;
+            foreach (var v in p.Visits.Where(v => v.City != null || v.Country != null))
+            {
+                // a phone carrier's address can be placed cities away, but not in another country
+                if (v.Roams && p.Places.Count > 0 && p.Places[^1].Country == v.Country) { p.Places[^1] = p.Places[^1] with { To = v.Last }; continue; }
+                if (p.Places.Count > 0 && p.Places[^1] is var here && here.City == v.City && here.Country == v.Country) p.Places[^1] = here with { To = v.Last }; else p.Places.Add(new(v.City, v.Region, v.Country, v.At, v.Last));
+            }
+            p.Now = p.Places.Count > 0 ? p.Places[^1] : null;
+            foreach (var v in p.Visits) if (homes.TryGetValue(v.Visitor, out var home)) p.Home = home;
+            p.Devices = [.. p.Visits.GroupBy(v => v.Visitor).Select(g => { var l = g.MaxBy(v => v.At)!; return new Device(g.Key, l.Model, l.Kind, l.App, l.System, g.Any(v => v.Beta), g.Max(v => v.Last), g.Count(), g.Sum(v => v.Races.Count)); }).OrderByDescending(d => d.Last)];
+            p.Came = p.Visits[0].Came; p.You = p.Visits.Any(v => you.Contains(v.Visitor)); if (p.You) book.You ??= p;
+            book.ByAny[p.Id] = p; foreach (var v in p.Visits) { book.ByAny[v.Visitor] = p; if (v.Player is Guid pl) book.ByAny[pl] = p; }
+        }
+    }
+
+    /// <summary>Who was in a room with whom, on each visit.</summary>
+    async Task Rooms(DeskBook book, CancellationToken ct)
+    {
+        var stays = await db.RoomStays.AsNoTracking().ToListAsync(ct); var now = DeskClock.Now;
+        var byPlayer = book.Visits.Where(v => v.Player != null).ToLookup(v => v.Player!.Value);
+        var codes = new Dictionary<string, bool>();
+        foreach (var room in stays.GroupBy(s => s.Room))
+        {
+            var them = room.Select(s => (Stay: s, Who: book.ByAny.GetValueOrDefault(s.PlayerId))).Where(x => x.Who != null).ToList();
+            foreach (var (s, who) in them)
+            {
+                var until = s.LeftAt ?? now;
+                var v = byPlayer[s.PlayerId].LastOrDefault(v => v.At <= until && v.Last.AddMinutes(5) >= s.JoinedAt); if (v == null) continue;
+                var with = them.Where(o => o.Who != who && o.Stay.JoinedAt < until && (o.Stay.LeftAt ?? now) > s.JoinedAt).Select(o => o.Who!).Distinct().ToList();
+                v.Stays.Add(new(s.Code, s.Public, s.Host, s.JoinedAt, s.LeftAt, with));
+            }
+        }
+        var opens = stays.Where(s => s.Public).ToLookup(s => s.Code);
+        foreach (var m in book.Meets) if (opens[m.Room].Any(s => s.JoinedAt <= m.At.AddMinutes(1) && (s.LeftAt ?? now) >= m.At.AddMinutes(-1))) m.Public = true;
+    }
+
+    async Task Ties(DeskBook book)
+    {
+        var net = book.Network = await networks.GetAsync();
+        foreach (var n in net.People)
+        {
+            if (!book.ById.TryGetValue(n.Id, out var p)) continue;
+            if (n.By is { } by && book.ById.TryGetValue(by.Id, out var from) && from != p && n.How != Told.Maybe) { p.By = from; p.ByHow = n.How; from.Brought.Add(p); }
+            foreach (var t in n.Ties) if (book.ById.TryGetValue(t.Other(n).Id, out var o) && o != p) p.Bonds.Add(new(o, t));
+            p.Bonds.Sort((a, b) => b.Tie.Closeness.CompareTo(a.Tie.Closeness));
+        }
+        foreach (var p in book.People) p.Friend = !p.You && (p.Star || book.You != null && (p.By == book.You || p.Bonds.Any(b => b.Who == book.You && b.Together && b.Tie.Days > 1)));
+    }
+
+    async Task Shares(DeskBook book, CancellationToken ct)
+    {
+        var opened = new Dictionary<string, List<Person>>();
+        await Read("SELECT context->>'share', person_id FROM analytics_visits WHERE NOT automated AND coalesce(context->>'share', '') <> '' ORDER BY started_at", r => { var id = r.Text()!; if (book.ById.TryGetValue(r.Id(), out var p)) { if (!opened.TryGetValue(id, out var l)) opened[id] = l = []; if (!l.Contains(p)) l.Add(p); } }, ct);
+        foreach (var s in await db.Shares.AsNoTracking().OrderByDescending(s => s.CreatedAt).Select(s => new { s.Id, s.PlayerId, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank, Bytes = s.Image.Length }).ToListAsync(ct))
+        {
+            var by = book.ByAny.GetValueOrDefault(s.PlayerId); var who = opened.GetValueOrDefault(s.Id)?.Where(p => p != by).ToList() ?? [];
+            book.Shares.Add(new(s.Id, by, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank, s.Bytes, who, [.. who.Where(p => p.By == by && by != null)]));
+        }
+    }
+
+    async Task Links(DeskBook book, CancellationToken ct)
+    {
+        var made = await db.PostedLinks.AsNoTracking().OrderByDescending(l => l.MadeAt).ToListAsync(ct); var tags = made.Select(l => l.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var l in made) book.Links.Add(new(l.Tag, l.Name, l.Url(Site), l.MadeAt, true, l.Id));
+        foreach (var g in book.Visits.Where(v => v.Came.Link != null && !tags.Contains(v.Came.Link)).GroupBy(v => v.Came.Link!, StringComparer.OrdinalIgnoreCase)) book.Links.Add(new(g.Key, g.First().Came.Label, $"{Site}/?utm_campaign={Uri.EscapeDataString(g.Key)}", g.Min(v => v.At), false, null));
+        // a link's own name is its name everywhere
+        var names = made.ToDictionary(l => l.Tag, l => l.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var v in book.Visits) if (v.Came.Link is { } t && names.TryGetValue(t, out var name)) v.Rename(name);
+        foreach (var p in book.People) p.Came = p.Visits[0].Came;
+        book.Links.Sort((a, b) => b.At.CompareTo(a.At));
+    }
+}
+
+/// <summary>The one <see cref="DeskBook"/> that every page reads. It is made again when something happened since, at most every few seconds, and
+/// a page never waits for that unless what it would show is a minute old or the owner just changed something.</summary>
+public sealed class DeskBooks(IServiceScopeFactory scopes, ILogger<DeskBooks> log)
+{
+    static readonly TimeSpan Fresh = TimeSpan.FromSeconds(8), Stale = TimeSpan.FromSeconds(60);
+    readonly SemaphoreSlim _gate = new(1, 1);
+    DeskBook? _book; long _revision; DateTimeOffset _at; volatile bool _changed; string _seen = "";
+
+    public async Task<DeskBook> GetAsync(CancellationToken ct = default)
+    {
+        var age = DateTimeOffset.UtcNow - _at;
+        if (_book is { } b && !_changed && age < Stale) { if (age > Fresh) _ = Task.Run(() => MakeAsync(false)); return b; }
+        return await MakeAsync(true) ?? _book!;
+    }
+
+    /// <summary>As of now: for a page that watches.</summary>
+    public async Task<DeskBook> FreshAsync() => await MakeAsync(true) ?? _book!;
+
+    /// <summary>The owner changed something: the next page shows it.</summary>
+    public void Forget() => _changed = true;
+    public long Revision => _revision;
+
+    async Task<DeskBook?> MakeAsync(bool wait)
+    {
+        if (!await _gate.WaitAsync(wait ? Timeout.InfiniteTimeSpan : TimeSpan.Zero)) return null;
+        try
+        {
+            if (_book is { } made && !_changed && DateTimeOffset.UtcNow - _at < Fresh) return made;
+            using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+            bool asked = _changed; _changed = false;
+            try
+            {
+                // nothing new was heard, and nobody who was here has gone: the book is still right
+                var seen = await SeenAsync(db);
+                if (!asked && _book is { } same && seen == _seen && same.Made > DeskClock.Now.AddMinutes(-3) && DeskClock.Day(same.Made) == DeskClock.Today) { _at = DateTimeOffset.UtcNow; return same; }
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                _book = await ActivatorUtilities.CreateInstance<BookLoader>(scope.ServiceProvider).LoadAsync(++_revision);
+                _seen = seen; _at = DateTimeOffset.UtcNow;
+                if (watch.ElapsedMilliseconds > 2000) log.LogInformation("The admin's book took {Ms} ms for {Visits} visits", watch.ElapsedMilliseconds, _book.Visits.Count);
+                return _book;
+            }
+            catch { _changed |= asked; if (wait) throw; return null; }
+        }
+        catch (Exception e) when (!wait) { log.LogWarning(e, "The admin's book could not be made again"); return null; }
+        finally { _gate.Release(); }
+    }
+
+    static async Task<string> SeenAsync(KartDb db) => await db.Database.SqlQuery<string>($"""
+        SELECT concat_ws('|', (SELECT max(id) FROM analytics_events), (SELECT max(last_seen_at) FROM analytics_visits), (SELECT count(*) FROM analytics_visits), (SELECT max(id) FROM problem_reports), (SELECT max(id) FROM person_links), (SELECT count(*) FROM room_stays), (SELECT count(*) FROM shares), (SELECT max(seen_at) FROM site_releases)) AS "Value"
+        """).FirstAsync();
+}

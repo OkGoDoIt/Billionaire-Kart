@@ -1,0 +1,276 @@
+using System.Data.Common;
+using System.Text.Json;
+using BillionaireKart.Server.Analytics;
+using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Problems;
+using BillionaireKart.Server.Settings;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace BillionaireKart.Server.Desk;
+
+/// <summary>Something that happened at a moment: a visit, a race, or a problem's report. A race knows its visit, a report too where it has one, and
+/// a visit its person, so anything known of one can narrow or arrange the others (Cube.cs).</summary>
+public abstract class Fact
+{
+    public DateTimeOffset At { get; init; }
+    /// <summary>On the owner's clock.</summary>
+    public DateOnly Day { get; init; }
+    public int Hour { get; init; }
+    public Visit? V { get; init; }
+    public Person? P { get; init; }
+}
+
+public sealed class Visit : Fact
+{
+    public Guid Id { get; init; }
+    public Guid Visitor { get; init; }
+    public Guid? Player { get; init; }
+    public DateTimeOffset Last { get; init; }
+    public double Minutes { get; init; }
+    public bool Opened { get; init; }
+    public bool Resumed { get; init; }
+    /// <summary>"iPhone 16 Pro", "Windows PC": what it is called everywhere. In Safari every iPhone says only "iPhone".</summary>
+    public string Model { get; init; } = "";
+    /// <summary>phone, tablet, computer, or tv.</summary>
+    public string Kind { get; init; } = "computer";
+    /// <summary>"our app", "Home Screen", or the browser's name.</summary>
+    public string App { get; init; } = "";
+    public string? System { get; init; }
+    /// <summary>Of our app: "iPhone 1.0.0 (3140)".</summary>
+    public string? Version { get; init; }
+    /// <summary>ios, ipados, macos, android, windows, or linux.</summary>
+    public string? Edition { get; init; }
+    public bool Beta { get; init; }
+    /// <summary>The release it ran, where that is on record.</summary>
+    public Release? Release { get; init; }
+    public string? Country { get; init; }
+    public string? Region { get; init; }
+    public string? City { get; init; }
+    public bool Roams { get; init; }
+    public string? Provider { get; init; }
+    public string? Connection { get; init; }
+    public string? Language { get; init; }
+    /// <summary>The page of the website it began on.</summary>
+    public string? Landed { get; init; }
+    /// <summary>How this visit came, as <see cref="Person.Came"/> says it of the first.</summary>
+    public Came Came { get; private set; } = Came.Unknown;
+    public Came CameBy { init => Came = value; }
+    internal void Rename(string link) => Came = Came with { Label = link };
+    /// <summary>Seconds until the title was up, and what was fetched for it.</summary>
+    public double? Load { get; init; }
+    /// <summary>What was done besides racing, in order and each once: "page:front", "share", "tv_on". <see cref="Tale"/> puts it in words.</summary>
+    public string[] Did { get; init; } = [];
+    public List<RaceRun> Races { get; } = [];
+    public List<Report> Reports { get; } = [];
+    public List<Stay> Stays { get; } = [];
+    /// <summary>Their app or page is heard of every half minute or so.</summary>
+    public bool Here => (DeskClock.Now - Last).TotalSeconds < 150;
+}
+
+/// <summary>A time in an online room, and who else was there meanwhile.</summary>
+public sealed record Stay(string Code, bool Public, bool Host, DateTimeOffset From, DateTimeOffset? To, List<Person> With);
+
+public sealed class RaceRun : Fact
+{
+    public long Id { get; init; }
+    public string? Track { get; init; }
+    public string? Racer { get; init; }
+    /// <summary>race, cup, or timetrial.</summary>
+    public string Mode { get; init; } = "race";
+    public string? Cc { get; init; }
+    /// <summary>easy, normal, or hard, where there were AI racers.</summary>
+    public string? Skill { get; init; }
+    public bool Online { get; init; }
+    public string? Room { get; init; }
+    public string? Controls { get; init; }
+    public bool OnTv { get; init; }
+    public int Humans { get; init; } = 1;
+    public int Field { get; init; } = 8;
+    public int Laps { get; init; } = 3;
+    /// <summary>finished, restarted, quit, closed (no end was heard of), or going (still being driven).</summary>
+    public string End { get; init; } = "closed";
+    public int? Place { get; init; }
+    public double? Seconds { get; init; }
+    /// <summary>How far it got, 0 to 1.</summary>
+    public double Progress { get; init; }
+    public double? Fps { get; init; }
+    public double? Slow { get; init; }
+    public double? Rescues { get; init; }
+    public double? Walls { get; init; }
+    public bool Finished => End == "finished";
+    /// <summary>Given up, or the game was closed.</summary>
+    public bool Early => End is "quit" or "closed";
+    public int Lap => Math.Min(Laps, (int)(Progress * Laps) + 1);
+    /// <summary>The person's next race, when it was on the same day.</summary>
+    public RaceRun? Next { get; internal set; }
+    /// <summary>The person's first race of all.</summary>
+    public bool First { get; internal set; }
+    /// <summary>The race online that this was one person's part of.</summary>
+    public Meet? Meet { get; internal set; }
+}
+
+/// <summary>One race online, with everyone who drove in it, and the rated race on record that it was.</summary>
+public sealed class Meet
+{
+    public int Id { get; init; }
+    public DateTimeOffset At { get; init; }
+    public DateOnly Day { get; init; }
+    public string Room { get; init; } = "";
+    public string? Track { get; init; }
+    public bool Public { get; internal set; }
+    public List<RaceRun> Runs { get; } = [];
+    public Rated? Rated { get; internal set; }
+    /// <summary>The address's name for it: the first of its runs.</summary>
+    public string Key => "o" + Runs[0].Id;
+}
+public sealed record Rated(long Id, DateTimeOffset Started, DateTimeOffset Ended, bool Voided, List<RaceResult> Results);
+
+public sealed class Report : Fact
+{
+    public long Id { get; init; }
+    public required Trouble Problem { get; init; }
+    public Release? Release { get; init; }
+    public string? Track { get; init; }
+    public bool OnTv { get; init; }
+    public bool InRace { get; init; }
+    public string? Sure { get; init; }
+    public string Model { get; init; } = "";
+    public string? System { get; init; }
+    public string? Version { get; init; }
+    public string? On { get; init; }
+    public string? Country { get; init; }
+}
+
+/// <summary>A problem, with its reports from people (tests are apart, in <see cref="ProblemBook"/>).</summary>
+public sealed class Trouble
+{
+    public long Id { get; init; }
+    public ProblemKind Kind { get; init; }
+    public string Title { get; init; } = "";
+    public string? Where { get; init; }
+    public ProblemStatus Status { get; init; }
+    public DateTimeOffset? FixedAt { get; init; }
+    public DateTimeOffset? ReopenedAt { get; init; }
+    public DateTimeOffset Arrived { get; internal set; } = DateTimeOffset.MaxValue;
+    public List<Report> Reports { get; } = [];
+    public DateTimeOffset First => Reports[0].At;
+    public DateTimeOffset Last => Reports[^1].At;
+    /// <summary>crash, start, error, file, picture, freeze, online, app, or tv: how the admin groups them.</summary>
+    public string Group => Kind switch
+    {
+        ProblemKind.Crash or ProblemKind.Vanished => "crash", ProblemKind.Start or ProblemKind.Late => "start", ProblemKind.Error => "error", ProblemKind.File => "file", ProblemKind.Picture or ProblemKind.Shader => "picture",
+        ProblemKind.Freeze => "freeze", ProblemKind.Online or ProblemKind.Refused => "online", ProblemKind.App => "app", ProblemKind.Tv => "tv", _ => throw new ArgumentOutOfRangeException(nameof(Kind)),
+    };
+    public bool IsNew { get; internal set; }
+    public bool Open => Status == ProblemStatus.Open;
+}
+
+/// <summary>A version of the site and when it went live. People know it by that time.</summary>
+public sealed record Release(string Sha, DateTimeOffset At, bool Live, string Name)
+{
+    /// <summary>What the address calls it.</summary>
+    public string Key => Sha.Length > 7 ? Sha[..7] : Sha;
+}
+
+/// <summary>How somebody came: a label that is the same everywhere, what kind of way it is, and the tag of a link that the owner posted.</summary>
+public sealed record Came(string Label, string How, string? Link = null)
+{
+    public static readonly Came Unknown = new("Not known", "unknown"), App = new("Our app", "app");
+}
+
+public enum NameKind { Mine, Typed, Online, Label }
+public sealed record OnlineName(Guid Id, string Name, double Mu, double Sigma, int Rated, bool Banned, DateTimeOffset LastSeen);
+public sealed record Device(Guid Visitor, string Label, string Kind, string App, string? System, bool Beta, DateTimeOffset Last, int Visits, int Races);
+public sealed record Spot(string? City, string? Region, string? Country, DateTimeOffset From, DateTimeOffset To)
+{
+    public string CountryName => Country is { } c ? Countries.Name(c) : "";
+    /// <summary>"Seattle, United States", as far as it is known.</summary>
+    public string Full => string.Join(", ", new[] { City, CountryName }.Where(x => !string.IsNullOrEmpty(x)));
+}
+
+/// <summary>One human, with every device and online name known to be theirs (SamePerson.cs).</summary>
+public sealed class Person
+{
+    public Guid Id { get; init; }
+    /// <summary>The browser or app they were last seen in, by which the admin's own words about them are kept.</summary>
+    public Guid Visitor { get; internal set; }
+    /// <summary>What they are called everywhere: the owner's own name for them, the one they type with friends, their online name, or where and on what they first came. That last one never changes.</summary>
+    public string Name { get; internal set; } = "";
+    public NameKind NameIs { get; internal set; }
+    public string Label { get; internal set; } = "";
+    public bool Star => NameIs == NameKind.Mine;
+    public IReadOnlyList<string> Typed { get; internal set; } = [];
+    public IReadOnlyList<OnlineName> Online { get; internal set; } = [];
+    public bool You { get; internal set; }
+    public bool Banned => Online.Any(o => o.Banned);
+    /// <summary>The racer they drive most.</summary>
+    public string? Face { get; internal set; }
+    /// <summary>Where the owner says they live.</summary>
+    public (string? City, string? Country)? Home { get; internal set; }
+    /// <summary>Where they are, and since when.</summary>
+    public Spot? Now { get; internal set; }
+    /// <summary>Where they have played, in order.</summary>
+    public List<Spot> Places { get; } = [];
+    public IReadOnlyList<Device> Devices { get; internal set; } = [];
+    public List<Visit> Visits { get; } = [];
+    public List<RaceRun> Races { get; } = [];
+    public DateTimeOffset First => Visits[0].At;
+    public DateTimeOffset Last { get; internal set; }
+    /// <summary>The days on which they opened the game.</summary>
+    public SortedSet<DateOnly> Days { get; } = [];
+    public DateOnly? FirstPlayed => Days.Count > 0 ? Days.Min : null;
+    public DateOnly FirstDay => FirstPlayed ?? Visits[0].Day;
+    public bool Here { get; internal set; }
+    public Came Came { get; internal set; } = Came.Unknown;
+    public Person? By { get; internal set; }
+    public Told ByHow { get; internal set; }
+    public List<Person> Brought { get; } = [];
+    public List<Bond> Bonds { get; } = [];
+    public double Minutes { get; internal set; }
+    /// <summary>A friend of the owner's: named by them, brought by them, or on two days in a room with them.</summary>
+    public bool Friend { get; internal set; }
+    public string Key => Id.ToString();
+}
+/// <summary>Somebody they know from the game, and how.</summary>
+public sealed record Bond(Person Who, Tie Tie)
+{
+    public bool Together => Tie.Together;
+    /// <summary>Only a guess: the same city and provider.</summary>
+    public bool Maybe => Tie.Maybe && !Tie.Real;
+}
+
+public sealed record SharedPicture(string Id, Person? By, DateTimeOffset At, string Title, string? Track, string? Cup, int? Rank, int Bytes, List<Person> Opened, List<Person> Brought);
+/// <summary>A link of the owner's: what they made in the admin, or a tag that visits came with.</summary>
+public sealed record PostedLink(string Tag, string Name, string Url, DateTimeOffset At, bool Made, long? Id);
+
+/// <summary>Everything on record at one moment, in memory. Every figure, list, and picture of the admin is counted from one of these, so they always agree.</summary>
+public sealed class DeskBook
+{
+    public DateTimeOffset Made { get; init; }
+    public long Revision { get; init; }
+    public DateOnly Begins { get; internal set; }
+    public List<Person> People { get; } = [];
+    public Dictionary<Guid, Person> ById { get; } = [];
+    /// <summary>By person, browser or app, and online name.</summary>
+    public Dictionary<Guid, Person> ByAny { get; } = [];
+    public List<Visit> Visits { get; } = [];
+    public List<RaceRun> Races { get; } = [];
+    public Dictionary<long, RaceRun> RaceById { get; } = [];
+    public List<Meet> Meets { get; } = [];
+    public List<Report> Reports { get; } = [];
+    public List<Trouble> Problems { get; } = [];
+    /// <summary>The latest first.</summary>
+    public List<Release> Releases { get; } = [];
+    public Release? Live => Releases.Count > 0 ? Releases[0] : null;
+    public List<SharedPicture> Shares { get; } = [];
+    public List<PostedLink> Links { get; } = [];
+    public Person? You { get; internal set; }
+    public Network Network { get; internal set; } = null!;
+    public TestFlightSnapshot? Beta { get; internal set; }
+    public Dictionary<string, string> CityCountry { get; } = [];
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _kept = new();
+    /// <summary>Something worked out from this book, kept as long as the book is.</summary>
+    public T Keep<T>(string key, Func<T> make) where T : notnull => (T)_kept.GetOrAdd(key, _ => make());
+    public Person? Find(string? id) => Guid.TryParse(id, out var g) ? ByAny.GetValueOrDefault(g) : null;
+}

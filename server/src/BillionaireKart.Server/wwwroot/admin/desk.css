@@ -450,11 +450,14 @@ span.ch-c { cursor: default; }
 
 
 /* ==== added for today ==== */
-
-
-
-
-
+.row.tale .hurt { color: var(--bad); } .tn { font-weight: 550; overflow-wrap: anywhere; } a.fold { display: block; } .fold b { white-space: nowrap; }
+.t-foot { display: flex; align-items: center; gap: 4px; margin-top: 6px; min-height: 28px; } .t-foot .key { margin: 0 auto 0 0; } .t-foot .quiet { min-height: 28px; padding: 0 6px; margin: 0 -6px 0 6px; gap: 3px; } .t-foot .quiet .i { width: 14px; height: 14px; }
+.chips.t-chips { padding: 12px 20px 0; margin: 0; } .t-chips .tok:first-child { margin-left: 0; }
+.key.t-key { margin: 0; } .bd-ch header:has(.t-key) { flex-wrap: wrap; gap: 2px 16px; }
+.tl .tl-h, .tl .tl-r { grid-template-columns: var(--who) minmax(0, 1fr); } .tl .tl-h .tl-x { container-type: normal; } .tl-h i.last b { transform: translateX(-100%); } .tl .vis .seg { max-width: none; } .key .boom { width: 11px; height: 11px; border-radius: 0; box-shadow: none; -webkit-mask: var(--m) center / 100% no-repeat; mask: var(--m) center / 100% no-repeat; --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1.2 1.2l5.6 5.6M6.8 1.2L1.2 6.8' stroke='%23000' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.t-none { padding: 20px; } .bd-ch > .m { padding: 4px 0 12px; }
+@media (pointer: coarse), (max-width: 1179px) { .t-foot .quiet { min-height: 44px; margin-top: -8px; margin-bottom: -8px; } }
+@media (max-width: 899px) { .t-h1 { display: none; } .strip.today-say { padding-top: 12px; } .t-none { padding: 20px 16px; } .chips.t-chips { padding: 12px 16px 0; } .more-rows:has(button) { height: auto; padding: 8px 16px 16px 64px; } .more-rows .quiet { border: 1px solid var(--edge); color: var(--ink); } .tl .tl-r { min-height: 44px; } }
 
 /* ==== added for person ==== */
 

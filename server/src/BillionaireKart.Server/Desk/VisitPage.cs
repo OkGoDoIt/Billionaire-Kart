@@ -76,7 +76,7 @@ public static class VisitPage
     {
         JsonValueKind.Object => e.EnumerateObject().SelectMany(p => Flat(p.Value, at.Length > 0 ? $"{at} {p.Name}" : p.Name)),
         JsonValueKind.Array when e.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.Object) => e.EnumerateArray().SelectMany((x, i) => Flat(x, e.GetArrayLength() > 1 ? $"{at} {i + 1}" : at)),
-        JsonValueKind.Array => [(at, string.Join(", ", e.EnumerateArray().Select(x => x.ToString())))], JsonValueKind.Null or JsonValueKind.Undefined => [], JsonValueKind.True => [(at, "yes")], JsonValueKind.False => [(at, "no")], _ => [(at, e.ToString())],
+        JsonValueKind.Array => [(at, string.Join(", ", e.EnumerateArray().Select(x => x.ToString()).Where(x => x.Length > 0)))], JsonValueKind.Null or JsonValueKind.Undefined => [], JsonValueKind.True => [(at, "yes")], JsonValueKind.False => [(at, "no")], _ => [(at, e.ToString())],
     };
 
     /// <summary>The visit as a file: what is known of it, and every event as the game sent it.</summary>

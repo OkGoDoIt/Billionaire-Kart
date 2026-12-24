@@ -19,8 +19,12 @@ public static class NotPlayers
         _ => Testing.Reasons.TryGetValue(why, out var r) ? (r.Name, r.Known + ".") : ("Other", "Left out before reasons were kept."),
     };
     static string KeyOf(string why) => why.Length > 0 ? why : "other";
-    /// <summary>What they are together: people where the owner said it, and otherwise browsers and apps.</summary>
-    static string Many(string why, int n) => why == Testing.You ? Say.People(n) : Say.Many(n, why == Testing.Simulator ? "simulator" : why == Testing.GitHub ? "machine" : "browser or app", why is Testing.Simulator or Testing.GitHub ? null : "browsers and apps");
+    /// <summary>What they are together: "423 browsers", "2 people".</summary>
+    static string Many(string why, int n) => why switch
+    {
+        Testing.You => Say.People(n), Testing.Simulator => Say.Many(n, "simulator"), Testing.GitHub => Say.Many(n, "machine"), Testing.Crawler => Say.Many(n, "crawler"), Testing.Driven or Testing.Claude or Testing.Rented => Say.Many(n, "browser"),
+        Testing.Review => Say.Many(n, "device"), Testing.Development => Say.Many(n, "app"), _ => Say.Many(n, "browser or app", "browsers and apps"),
+    };
     public static Ask To(Screen d, LeftOut l) => d.Ask.Go(Place.People, List.Key, id: $"{KeyOf(l.Why)}@{l.Key}");
 
     static IEnumerable<LeftOut> All(View v) => v.Book.LeftOut.Where(l => v.Says([l.Name, l.Model, l.App, l.City, l.Country is { } c ? Countries.Name(c) : null, Reason(l.Why).Name]));

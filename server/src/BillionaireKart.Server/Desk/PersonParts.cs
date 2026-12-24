@@ -40,18 +40,22 @@ public static partial class PersonPage
 
     // ---- visits ----
     /// <summary>"on iPhone in Safari, for 11 min, in Osaka": what a visit was, besides when.</summary>
-    static string About(Person? p, Visit v, string on = "on ", string time = "for ") => string.Join(", ", new[] { $"{on}{v.Model} {InApp(v.App)}", !v.Opened || v.Minutes < .5 ? null : time + Say.Minutes(v.Minutes), v.City is { } c && !v.Roams && p?.Places.Count > 1 ? "in " + c : null }.OfType<string>());
+    static string About(Person? p, Visit v, string on = "on ", string time = "for ") => string.Join(", ", new[] { $"{on}{(v.Model is "Computer" or "Phone" or "Tablet" or "TV" ? "a " + Say.Low(v.Model) : v.Model)} {InApp(v.App)}", !v.Opened || v.Minutes < .5 ? null : time + Say.Minutes(v.Minutes), v.City is { } c && !v.Roams && p?.Places.Count > 1 ? "in " + c : null }.OfType<string>());
     static Markup OneVisit(Screen d, Person p, Visit v) => Markup.Of($"""
         <p class="big"><b>{Say.Cap(Say.WhenFull(v.At))}</b>, {About(p, v)}</p>{Did(d, v, 14)}
         <p class="s"><a class="lk m" href="{VisitPage.To(d, p, v.Id)}">This visit step by step</a></p>
         """);
     /// <summary>The visits of one day, the latest first and the others below it. A press on the time shows one step by step.</summary>
-    static Markup VisitsOf(Screen d, Person p, List<Visit> visits) => Markup.Of($"{visits.Take(12).Select((v, i) => Markup.Of($"<p class=\"{(i == 0 ? "big" : "vis-h")}\"><a class=\"lk\" href=\"{VisitPage.To(d, p, v.Id)}\"><b>{Say.Time(v.At)}</b></a>, {About(p, v)}</p>{Did(d, v, 14)}"))}{(visits.Count > 12 ? Markup.Of($"<p class=\"m s\" style=\"padding-top:12px\">{Say.Many(visits.Count - 12, "earlier visit")} that day, under “Every visit”</p>") : null)}");
+    static Markup VisitsOf(Screen d, Person p, List<Visit> visits)
+    {
+        Markup One(Visit v, int i) => Markup.Of($"<p class=\"{(i == 0 ? "big" : "vis-h")}\"><a class=\"lk\" href=\"{VisitPage.To(d, p, v.Id)}\"><b>{Say.Time(v.At)}</b></a>, {About(p, v)}</p>{Did(d, v, 14)}");
+        const int most = 12; return Markup.Of($"{visits.Take(most).Select(One)}{(visits.Count > most ? Markup.Of($"<details class=\"in-sec day\" data-k=\"f-day\"><summary>{Say.Many(visits.Count - most, "earlier visit")} that day{Draw.Icon("down")}</summary><div>{visits.Skip(most).Select((v, i) => One(v, i + most))}</div></details>") : null)}");
+    }
 
     /// <summary>What was done on a visit: first what has no moment of its own, then each race and each problem in order. (Trouble that leads to a problem's page is one of those.)</summary>
     static Markup Did(Screen d, Visit v, int most = int.MaxValue)
     {
-        var told = Tale.Story(d, v).Where(t => !t.Trouble || !t.Text.ToString().Contains("<a ", StringComparison.Ordinal)).ToList();
+        var told = Tale.Story(d, v).Where(t => !t.Trouble || !t.Text.ToString().Contains("<a ", StringComparison.Ordinal)).DistinctBy(t => t.Text.ToString()).ToList();
         var steps = v.Races.Select(r => (r.At, Line: RaceLine(d, r))).Concat(v.Reports.GroupBy(r => r.Problem).Select(g => (At: g.Min(r => r.At), Line: TroubleLine(d, g)))).OrderBy(x => x.At).ToList();
         var left = steps.Count - most; if (left == 1) left = 0;
         if (told.Count == 0 && steps.Count == 0) return Markup.Of($"<p class=\"m nothing\">{(v.Opened ? "Opened the game and did not race" : "Saw the website and left")}</p>");
@@ -121,11 +125,14 @@ public static partial class PersonPage
         d.Put(new More(twins, why, rated, here));
     });
 
+    /// <summary>"8 minutes ago", "Today, 2:14 PM", and further back only the day.</summary>
+    static string Used(DateTimeOffset t) => DeskClock.Day(t) == DeskClock.Today ? Say.When(t) : Say.DayName(t);
+
     static Markup Devices(Screen d, Person p)
     {
         if (p.Devices.Count == 1 && p.Visits.Count == 1) return Markup.Empty;
         var more = d.Ready<More>(); bool several = p.Devices.Count > 1;
-        Markup Row(Device x) => Markup.Of($"<tr><td><span class=\"gn\">{Glyphs.Of(d.Book, "model", x.Label)}<span><a class=\"hv\" href=\"{d.ToDevice(x.Label)}\">{x.Label}</a>{(x.System != null ? Markup.Of($"<br><span class=\"m s\">{x.System}</span>") : null)}{(more?.Why.GetValueOrDefault(x.Visitor) is { } why ? Markup.Of($"<br><span class=\"m s\">{why}</span>") : null)}</span></span></td><td>{Dims.All["app"].Label(d.Book, x.App)}{(x.Beta ? Markup.Raw("<br><span class=\"m s\">TestFlight</span>") : null)}</td><td class=\"xtra\">{Say.Num(x.Visits)}</td><td>{Say.When(x.Last)}{(x.Visitor == more?.ThisBrowser ? Markup.Raw("<br><span class=\"m s\">This browser</span>") : null)}</td>{(several ? Markup.Of($"<td class=\"do\">{(x.Visitor == more?.ThisBrowser ? null : p.You ? Acts.Button(d, "notmine", "Not mine", new() { ["id"] = x.Visitor.ToString() }, "lk") : Acts.Button(d, "separate", "Not theirs", new() { ["id"] = x.Visitor.ToString() }, "lk"))}</td>") : null)}</tr>");
+        Markup Row(Device x) => Markup.Of($"<tr><td><span class=\"gn\">{Glyphs.Of(d.Book, "model", x.Label)}<span><a class=\"hv\" href=\"{d.ToDevice(x.Label)}\">{x.Label}</a>{(x.System != null ? Markup.Of($"<br><span class=\"m s\">{x.System}</span>") : null)}{(more?.Why.GetValueOrDefault(x.Visitor) is { } why ? Markup.Of($"<br><span class=\"m s\">{why}</span>") : null)}</span></span></td><td>{Dims.All["app"].Label(d.Book, x.App)}{(x.Beta ? Markup.Raw("<br><span class=\"m s\">TestFlight</span>") : null)}</td><td class=\"xtra\">{Say.Num(x.Visits)}</td><td>{Used(x.Last)}{(x.Visitor == more?.ThisBrowser ? Markup.Raw("<br><span class=\"m s\">This browser</span>") : null)}</td>{(several ? Markup.Of($"<td class=\"do\">{(x.Visitor == more?.ThisBrowser ? null : p.You ? Acts.Button(d, "notmine", "Not mine", new() { ["id"] = x.Visitor.ToString() }, "lk") : Acts.Button(d, "separate", "Not theirs", new() { ["id"] = x.Visitor.ToString() }, "lk"))}</td>") : null)}</tr>");
         Markup Table(IEnumerable<Device> all) => Markup.Of($"<table class=\"tb mid devs\"><thead><tr><th>Device</th><th>Plays in</th><th class=\"xtra\">Visits</th><th>Last used</th>{(several ? Markup.Raw("<th><span class=\"vh\">Whose it is</span></th>") : null)}</tr></thead><tbody>{all.Select(Row)}</tbody></table>");
         return Fold("devices", p.You ? "Your browsers and apps" : "Devices", p.Devices.Count, Markup.Of($"{Table(p.Devices.Take(20))}{(p.Devices.Count > 20 ? Markup.Of($"<details class=\"in-sec\" data-k=\"f-devs\"><summary>{Say.Num(p.Devices.Count - 20)} more{Draw.Icon("down")}</summary>{Table(p.Devices.Skip(20).Take(500))}</details>") : null)}"));
     }
@@ -133,11 +140,11 @@ public static partial class PersonPage
     static Markup OnlineNames(Screen d, Person p)
     {
         if (p.Online.Count == 0) return Markup.Empty; var rated = d.Ready<More>()?.Rated ?? [];
-        var names = Markup.Of($"<table class=\"tb mid\"><thead><tr><th>Name</th><th>Valuation</th><th>Rated races</th><th>Last used</th></tr></thead><tbody>{p.Online.Take(100).Select(o => Markup.Of($"<tr><td><b>{o.Name}</b>{(o.Banned ? Markup.Raw("<span class=\"tag bad\">Banned</span>") : null)}</td><td>{Say.Money(d.Settings.Valuation(o.Mu, o.Sigma))}</td><td>{Say.Num(o.Rated)}</td><td>{Say.When(o.LastSeen)}</td></tr>"))}</tbody></table>");
+        var names = Markup.Of($"<table class=\"tb mid\"><thead><tr><th>Name</th><th>Valuation</th><th>Rated races</th><th>Last used</th></tr></thead><tbody>{p.Online.Take(100).Select(o => Markup.Of($"<tr><td><b>{o.Name}</b>{(o.Banned ? Markup.Raw("<span class=\"tag bad\">Banned</span>") : null)}</td><td>{Say.Money(d.Settings.Valuation(o.Mu, o.Sigma))}</td><td>{Say.Num(o.Rated)}</td><td>{Used(o.LastSeen)}</td></tr>"))}</tbody></table>");
         if (rated.Count == 0) return Fold("names", "Online names", p.Online.Count, names);
         Markup Change(RatedRace r) => r is { Voided: true } ? Markup.Raw("<span class=\"m\">Voided</span>") : r is { Before: long a, After: long b } && a != b ? Markup.Of($"<span class=\"{(b > a ? "up" : "bad")}\">{(b > a ? "+" : "−")}{Say.Money(Math.Abs(b - a))}</span>") : Markup.Raw("<span class=\"m\">no change</span>");
         Markup Race(RatedRace r) => d.Book.Meets.FirstOrDefault(m => m.Rated?.Id == r.Id) is { } m ? Markup.Of($"<a class=\"gn\" href=\"{d.To(m)}\">{Glyphs.Of(d.Book, "track", r.Track)}<span>{Names.Track(r.Track)}</span></a>") : Markup.Of($"<span class=\"gn\">{Glyphs.Of(d.Book, "track", r.Track)}<span>{Names.Track(r.Track)}</span></span>");
-        return Fold("names", "Online names and rated races", p.Online.Count, Markup.Of($"{names}<h3 class=\"vd\">Rated races{(rated.Count == 60 ? ", the latest 60" : "")}</h3>{Line(rated)}<table class=\"tb mid\"><thead><tr><th>Track</th><th>Place</th><th>Change</th><th>Valuation after</th><th>When</th></tr></thead><tbody>{rated.Select(r => Markup.Of($"<tr><td>{Race(r)}</td><td>{Say.Ordinal(r.Rank)}</td><td>{Change(r)}</td><td>{Say.Money(r.After ?? 0)}</td><td>{Say.When(r.At)}</td></tr>"))}</tbody></table>"));
+        return Fold("names", "Online names and rated races", p.Online.Count, Markup.Of($"{names}<h3 class=\"vd\">Rated races{(rated.Count == 60 ? ", the latest 60" : "")}</h3>{Line(rated)}<table class=\"tb mid\"><thead><tr><th>Track</th><th>Place</th><th>Change</th><th>Valuation after</th><th>When</th></tr></thead><tbody>{rated.Select(r => Markup.Of($"<tr><td>{Race(r)}</td><td>{Say.Ordinal(r.Rank)}</td><td>{Change(r)}</td><td>{Say.Money(r.After ?? 0)}</td><td>{Used(r.At)}</td></tr>"))}</tbody></table>"));
     }
     /// <summary>Their valuation after each rated race, as a line.</summary>
     static Markup Line(IReadOnlyList<RatedRace> rated)

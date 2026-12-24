@@ -99,7 +99,7 @@ public static class Shell
         if (g.Items.Count == 0)
         {
             bool narrowed = d.Ask.Q.Length > 0 || d.Ask.F.Count > 0 || d.Ask.In != null && !l.Timeless && l.Fixed == null;
-            return Markup.Of($"{say}{above}<div id=\"list\"><div class=\"none-here\">{(l.Calm && !narrowed ? Draw.Icon("check", "tick") : null)}<h2>{l.Empty}</h2>{(narrowed ? Markup.Of($"<p><a class=\"lk\" href=\"{d.Ask with { Q = "", F = [], In = null, Id = null }}\">Show the whole list</a></p>") : null)}</div></div>");
+            return Markup.Of($"{say}{above}<div id=\"list\"><div class=\"none-here\">{(l.Calm && !narrowed ? Draw.Icon("check", "tick") : null)}<h2>{(narrowed ? l.NoneLike ?? l.Empty : l.Empty)}</h2>{(narrowed ? Markup.Of($"<p><a class=\"lk\" href=\"{d.Ask with { Q = "", F = [], In = null, Id = null }}\">Show the whole list</a></p>") : null)}</div></div>");
         }
         return Markup.Of($"{say}{above}<div id=\"list\">{Rows(d, 0, Math.Max(First, rows))}</div>");
     }

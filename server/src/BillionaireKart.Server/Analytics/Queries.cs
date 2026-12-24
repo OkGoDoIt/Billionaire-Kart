@@ -155,6 +155,7 @@ public static class Sources
     static string Plain(string name) => string.Concat(name.ToLowerInvariant().Where(c => c is not (' ' or '.' or '-' or '_')));
 
     public static string Name(string source) => Known.GetValueOrDefault(Plain(source), source);
+    public static bool Is(string name) => Known.ContainsKey(Plain(name));
     /// <summary>The same in SQL, for the visit v.</summary>
     public static readonly string Sql = $"CASE regexp_replace(lower(v.source), '[ ._-]', '', 'g') {string.Join(' ', Known.Select(k => $"WHEN '{k.Key}' THEN '{k.Value}'"))} ELSE v.source END";
 }

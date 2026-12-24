@@ -36,6 +36,9 @@ public sealed record Ask
     public IReadOnlyList<KeyValuePair<string, string>> F { get; init; } = [];
 
     public static string First(Place p) => p switch { Place.Explore => "people", Place.Growth => "links", Place.Problems => "current", _ => "all" };
+    /// <summary>"by" says what Explore arranges by, so the filter on who brought somebody stands in the address as "through".</summary>
+    const string Through = "through";
+    static string Named(string key) => key == Through ? "by" : key;
     static readonly HashSet<string> Own = ["q", "in", "by", "and", "m", "sort", "as", "beside", "you", "part", "dim", "rows", "find"];
 
     public static Ask Read(HttpRequest req, string? place, string? list, string? id)
@@ -44,9 +47,9 @@ public sealed record Ask
         return new()
         {
             Place = Enum.TryParse<Place>(place ?? "today", true, out var p) && !int.TryParse(place, out _) ? p : Place.Today,
-            ListKey = string.IsNullOrEmpty(list) ? null : list, Id = string.IsNullOrEmpty(id) ? null : id,
+            ListKey = string.IsNullOrEmpty(list) ? null : list, Id = string.IsNullOrEmpty(id) ? null : id.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase),   // the one character that a route leaves as it was written
             Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = Of("beside"), You = Of("you") != null,
-            F = [.. req.Query.Where(q => !Own.Contains(q.Key) && Dims.All.ContainsKey(q.Key) && q.Value.ToString().Length is > 0 and <= 600).Select(q => KeyValuePair.Create(q.Key, q.Value.ToString())).Take(12)],
+            F = [.. req.Query.Where(q => !Own.Contains(q.Key) && Dims.All.ContainsKey(Named(q.Key)) && q.Value.ToString().Length is > 0 and <= 600).Select(q => KeyValuePair.Create(Named(q.Key), q.Value.ToString())).Take(12)],
         };
     }
 
@@ -80,7 +83,7 @@ public sealed record Ask
             if (Id != null) s.Append('/').Append(Uri.EscapeDataString(Id));
         }
         var q = new List<KeyValuePair<string, string?>>();
-        foreach (var f in F) q.Add(new(f.Key, f.Value));
+        foreach (var f in F) q.Add(new(f.Key == "by" ? Through : f.Key, f.Value));
         void Add(string k, string? v) { if (!string.IsNullOrEmpty(v)) q.Add(new(k, v)); }
         Add("q", Q); Add("in", In); Add("m", M); Add("by", By); Add("and", And); Add("sort", Sort); Add("as", As); Add("beside", Beside); if (You) Add("you", "in");
         return QueryHelpers.AddQueryString(s.ToString(), q!);

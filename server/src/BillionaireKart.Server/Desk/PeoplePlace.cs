@@ -44,7 +44,7 @@ public static class PeoplePlace
     // ---- the sentences ----
     static string None(int n, string does) => n == 0 ? "none " + does : $"{Say.Num(n)} {does}";
     static readonly string[] Did = ["only saw the website", "opened the game and did not race", "raced and did not finish", "finished one race and stopped", "raced again"];
-    static string? DidOf(View v) => v["far"] switch
+    internal static string? DidOf(View v) => v["far"] switch
     {
         null => null, var f when Dims.WantPhrase(v.Book, Dims.All["far"], f) is var s && s.StartsWith("who raced", StringComparison.Ordinal) && f.Contains('|') => "raced", $"{Dims.FinishedOne}|{Dims.Again}" => "finished a race",
         var f when !f.StartsWith('!') && !f.Contains('|') && Array.IndexOf(Dims.Steps, f) is >= 0 and var i => Did[i], _ => null,
@@ -59,9 +59,9 @@ public static class PeoplePlace
     public static string Both(View v, Way w, int n)
     {
         int raced = w.Raced, back = w.Returned; if (n == 0 || v["far"] == Dims.FoundIt) return "";
-        if (v["far"] != null || v["back"] != null) return n < 2 || v["back"] != null ? "" : $" {(back == n ? "All" : back > 0 ? Say.Num(back) : "None")} came back.";
+        if (v["far"] != null || v["back"] != null) return n < 2 || v["back"] != null ? "" : $" {(back == n ? n == 2 ? "Both" : "All" : back > 0 ? Say.Num(back) : "None")} came back.";
         if (n == 1) return raced > 0 && back > 0 ? " They raced, and came back." : raced > 0 ? " They raced." : back > 0 ? " They came back, and did not race." : " They did not race.";
-        if (raced == n) return $" All raced, and {(back == n ? "all" : back > 0 ? Say.Num(back) : "none")} came back.";
+        if (raced == n) return $" {(n == 2 ? "Both" : "All")} raced, and {(back == n ? n == 2 ? "both" : "all" : back > 0 ? Say.Num(back) : "none")} came back.";
         return raced > 0 ? $" {Say.Num(raced)} raced, and {(back > 0 ? Say.Num(back) : "none")} came back." : back > 0 ? $" None raced, and {Say.Num(back)} came back." : " None raced or came back.";
     }
     /// <summary>" Seven more only saw the website.", with a link to them.</summary>

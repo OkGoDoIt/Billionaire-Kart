@@ -27,9 +27,9 @@ public static partial class Names
     public static string Cup(string id) => Cups.GetValueOrDefault(id) ?? Words(id);
     public static string Item(string id) => Items.GetValueOrDefault(id) ?? Words(id);
     public static bool IsTrack(string id) => Tracks.ContainsKey(id);
+    /// <summary>Every track, by its name.</summary>
+    public static IEnumerable<string> AllTracks => Tracks.OrderBy(t => t.Value, StringComparer.OrdinalIgnoreCase).Select(t => t.Key);
     public static bool IsRacer(string id) => Racers.ContainsKey(id);
-    /// <summary>Every track that the game has now, also those nobody has raced.</summary>
-    public static IReadOnlyCollection<string> AllTracks => Tracks.Keys;
 
     /// <summary>"mars-colony" as "Mars Colony".</summary>
     static string Words(string id) =>

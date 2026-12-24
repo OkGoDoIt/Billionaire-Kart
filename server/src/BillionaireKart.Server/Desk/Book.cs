@@ -42,8 +42,6 @@ public sealed class Visit : Fact
     /// <summary>ios, ipados, macos, android, windows, or linux.</summary>
     public string? Edition { get; init; }
     public bool Beta { get; init; }
-    /// <summary>Where our app is from: testflight, appstore, play, steam, amazon, direct, dev, or other.</summary>
-    public string? Store { get; init; }
     /// <summary>How finely the game was drawn: ultra, high, medium, or low.</summary>
     public string? Quality { get; init; }
     /// <summary>The release it ran, where that is on record.</summary>
@@ -57,6 +55,10 @@ public sealed class Visit : Fact
     public string? Language { get; init; }
     /// <summary>The page of the website it began on.</summary>
     public string? Landed { get; init; }
+    /// <summary>The same, with which guide it was: "guide:davos", "download:mac".</summary>
+    public string? Began { get; init; }
+    /// <summary>Where the copy of our app came from: testflight, apple (either of the two, which older ones do not say), play, amazon, steam, direct, dev, or other.</summary>
+    public string? Got { get; init; }
     /// <summary>How this visit came, as <see cref="Person.Came"/> says it of the first.</summary>
     public Came Came { get; private set; } = Came.Unknown;
     public Came CameBy { init => Came = value; }
@@ -256,9 +258,15 @@ public sealed record Bond(Person Who, Tie Tie)
     public bool Maybe => Tie.Maybe && !Tie.Real;
 }
 
-public sealed record SharedPicture(string Id, Person? By, DateTimeOffset At, string Title, string? Track, string? Cup, int? Rank, int Bytes, List<Person> Opened, List<Person> Brought);
+/// <param name="Opened">Everybody else who opened it.</param>
+/// <param name="Brought">Those of them who had never been here before.</param>
+/// <param name="Sent">The apps it was sent in, as far as they asked for its preview.</param>
+public sealed record SharedPicture(string Id, Person? By, DateTimeOffset At, string Title, string? Track, string? Cup, int? Rank, int Bytes, List<Person> Opened, List<Person> Brought, IReadOnlyList<string> Sent);
 /// <summary>A link of the owner's: what they made in the admin, or a tag that visits came with.</summary>
-public sealed record PostedLink(string Tag, string Name, string Url, DateTimeOffset At, bool Made, long? Id);
+/// <param name="Label">What <see cref="Came"/> calls it: its name, unless a website or another link has that one.</param>
+/// <param name="Site">Where it stands: "Reddit".</param>
+/// <param name="At">When it was made, or first used.</param>
+public sealed record PostedLink(string Tag, string Name, string Label, string Site, string Path, string Url, DateTimeOffset At, bool Made, long? Id);
 
 /// <summary>A machine, a test, or somebody the owner left out: in no figure, and no <see cref="Person"/>. All that is kept of one here is what the list of them says.</summary>
 /// <param name="Why">A reason of Analytics/Testing.cs; "" from before reasons were kept.</param>
@@ -297,6 +305,8 @@ public sealed class DeskBook
     public List<PostedLink> Links { get; } = [];
     /// <summary>What is in no figure (NotPlayers.cs), the latest first.</summary>
     public List<LeftOut> LeftOut { get; } = [];
+    /// <summary>The website that a posted link stands on, by the link's label, for its small picture.</summary>
+    public Dictionary<string, string> LinkSites { get; } = [];
     public Person? You { get; internal set; }
     public Network Network { get; internal set; } = null!;
     public TestFlightSnapshot? Beta { get; internal set; }

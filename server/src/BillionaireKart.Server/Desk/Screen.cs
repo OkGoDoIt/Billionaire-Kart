@@ -46,6 +46,8 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     /// <summary>What the field above the list looks for: "Name, city, country, or device".</summary>
     public string Hint { get; init; } = "Narrow this list";
     public string Empty { get; init; } = "Nothing here.";
+    /// <summary>Said in its place while the list is narrowed, where that would not be true then.</summary>
+    public string? NoneLike { get; init; }
     /// <summary>That it is empty is good news, and gets a tick.</summary>
     public bool Calm { get; init; }
     /// <summary>Stands above the things and below the sentence: a picture, or a button to make something new.</summary>

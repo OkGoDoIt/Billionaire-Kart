@@ -77,7 +77,7 @@ public static class Shell
 
     public static Markup Mid(Screen d, int rows)
     {
-        var l = d.List; var v = d.View; if (d.Ask.Beside != null && l.Kind is Kind.People or Kind.Races && !l.Groups && d.Ask.Beside != null) return Compare.Middle(v);
+        var l = d.List; var v = d.View; if (d.Ask.Beside != null) return Compare.Middle(v);
         if (l.Middle != null) return l.Middle(v);
         var ask = d.Ask; var lists = Lists.In(ask.Place); var title = TitleOf(l, d); bool several = lists.Count > 1, can = Dims.List.Any(x => Dims.Fits(l.Kind, x.Key));
         // where the side bar has no room for them, all lists stand at the top, in plain view (desk.css decides)
@@ -133,7 +133,7 @@ public static class Shell
 
     public static (string Title, Markup Body) Sheet(Screen d)
     {
-        var l = d.List; var v = d.View; var place = NameOf(d.Ask.Place); var name = TitleOf(l, d); var here = name == place ? place : $"{name}, {place}";
+        var l = d.List; var v = d.View; var place = NameOf(d.Ask.Place); var name = TitleOf(l, d); var here = l.Window != null ? $"{l.Window(v)}, {place}" : name == place ? place : $"{name}, {place}";
         if (d.Ask.Beside != null) return ("Side by side", Markup.Empty);
         var id = Picked(d); var home = d.Ask with { Id = null }; var back = home with { ListKey = d.Ask.Place is Place.Today or Place.Explore ? null : home.ListKey };
         // where the middle is no list, what is picked stands inside the board

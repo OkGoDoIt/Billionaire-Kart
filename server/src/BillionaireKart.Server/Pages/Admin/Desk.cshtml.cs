@@ -39,7 +39,7 @@ public sealed class DeskModel(DeskBooks books, You you, SettingsService settings
         ListKey = desk.List.Key; Revision = book.Revision; Part = Shell.Part(desk); Side = Shell.Side(desk); Mid = Shell.Mid(desk, rows is > 0 and < 5000 ? rows : 0); (Heading, Sheet) = Shell.Sheet(desk);
         MidKey = (Ask with { Id = null, M = null }).ToString(); SheetKey = $"{Ask.Place}/{ListKey}/{Shell.Picked(desk)}";
         // the library stays where it is while its pictures are opened, and a picture while something in it is pressed
-        if (Ask.Place == Place.Explore) (MidKey, SheetKey) = ("explore", $"explore/{ListKey}/{Ask.M}/{Ask.By}/{Ask.And}");
+        if (Ask.Place == Place.Explore) (MidKey, SheetKey) = ("explore", $"explore/{ListKey}/{(ExplorePlace.Asked(Ask).Own == null ? $"{Ask.M}/{Ask.By}/{Ask.And}" : "")}");
         Bar = Acts.Bar(desk, Acts.Read(HttpContext));
         return Page();
     }

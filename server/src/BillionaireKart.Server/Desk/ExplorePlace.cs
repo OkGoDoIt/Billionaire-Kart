@@ -64,7 +64,7 @@ public static class ExplorePlace
         ("Diagnostics", [new("broke", "Faults each day", "reports", And: "kind"), new("crashes", "Visits that crashed, by release", "crashed", "release"), new("frames", "Frames a second, by device", "fps", "model"), new("loading", "Loading time, by device", "load", "model"), new("where-broke", "What breaks on which device", "reports", "model", "kind", "grid"), new("patience", "Loading time and racing", By: "load", And: "far")]),
     ];
     static readonly Dictionary<string, Ready> ByKey = Library.SelectMany(g => g.All).ToDictionary(r => r.Key);
-    static DeskList Make(string key, string name, string measure) => new(Place.Explore, key, name, Kind.Free) { Measure = measure, Middle = Middle, Board = v => ExploreSheet.Of(v.Screen) };
+    static DeskList Make(string key, string name, string measure) => new(Place.Explore, key, name, Kind.Free) { Measure = measure, Middle = Middle, Window = v => KeptAs(v.Screen)?.Name ?? Asked(v.Ask).Title, Board = v => ExploreSheet.Of(v.Screen) };
     public static readonly IReadOnlyList<DeskList> Lists = [.. ByKey.Values.Select(r => Make(r.Key, r.Name, r.M)), Make("own", "Your own", "people")];
 
     /// <summary>The name of a thing inside a title.</summary>

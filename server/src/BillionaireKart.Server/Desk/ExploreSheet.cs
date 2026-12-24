@@ -17,7 +17,7 @@ public static class ExploreSheet
         var a = ExplorePlace.Asked(d.Ask); var v = d.View; if (a.Own is { } own) return Around(d, a, null, own.Large(v));
         if (Sense.Wrong(a) is { } wrong) return Around(d, a, null, Nothing(wrong, []));
         // a filter that a figure knows nothing of leaves nothing, and says so
-        if (d.Ask.F.Where(f => !Sense.Known(a.M, f.Key)).Select(f => f.Key).FirstOrDefault() is { } deaf && !Dims.Want(d.Ask[deaf]!).Not) return Around(d, a, null, Nothing($"{a.Measure.Name} cannot be narrowed by {ExplorePlace.Low(Dims.All[deaf])}.", [($"Drop {Dims.WantWord(d.Book, Dims.All[deaf], d.Ask[deaf]!)}", d.Ask.With(deaf, null))]));
+        if (d.Ask.F.Where(f => !Sense.Known(a.M, f.Key)).Select(f => f.Key).FirstOrDefault() is { } deaf && !Dims.Want(d.Ask[deaf]!).Not) return Around(d, a, null, Nothing($"{a.Measure.Name} cannot be narrowed by {ExplorePlace.Low(Dims.All[deaf])}.", [("Drop the filter", d.Ask.With(deaf, null))]));
         var c = v.Scope.Count(a.M, a.By, a.And); if (c.Rows.Count == 0) return Around(d, a, null, Nothing(d.Ask.F.Count > 0 ? "Nothing like that." : "Nothing here.", WaysOut(d)));
         if (c.Total.N == 0) return Around(d, a, null, Nothing($"{a.Measure.Name}: not on record for any of these.", WaysOut(d))); if (!c.Items.Any(i => i.F.N > 0)) return Around(d, a, null, Nothing($"{a.D.Name}: not on record for any of these.", WaysOut(d)));
 
@@ -107,19 +107,20 @@ public static class ExploreSheet
         var more = rows.Count <= most ? null : most < 100 ? Markup.Of($"<button type=\"button\" class=\"br-more\" data-tab=\"x-more:{table.Name}\" data-k=\"x-more\">{(rows.Count <= 100 ? "All" : "Show 100 of")} {Say.Num(rows.Count)}</button>") : Markup.Of($"<p class=\"m s x-cut\">The first 100 of {Say.Num(rows.Count)}. The table has the others.</p>");
         if (how == "grid")
         {
-            // hours fit side by side, as they have short names; the others as far as there is room
-            int across = a.And == "hour" ? 24 : Math.Clamp((int)((width - 130) / (c.M.Counts ? 58 : 66)), 2, 12); var cols = c.Parts.Count <= across ? c.Parts : c.And!.Time ? [.. c.Parts.TakeLast(across)] : a.And == "release" ? [.. c.Parts.Take(across)] : c.Parts.OrderByDescending(p => p.Rows.Count).Take(across).Select(p => p.Key).ToHashSet() is var top ? [.. c.Parts.Where(p => top.Contains(p.Key))] : c.Parts;
+            // hours fit side by side, as they have short names; the others as far as there is room for their words and figures
+            var ranked = c.And!.Time ? c.Parts.Reverse() : a.And == "release" ? c.Parts : c.Parts.OrderByDescending(p => p.Rows.Count); double room = width - 150 - (width > 480 ? c.M.Counts ? 56 : 84 : 0), least = c.M.Counts ? 40 : c.M.Unit == Unit.Minutes ? 74 : 64; int n = 0;
+            var fits = a.And == "hour" ? c.Parts.Select(p => p.Key).ToHashSet() : ranked.TakeWhile(p => (room -= Math.Max(least, p.Label.Split(' ').Max(w => w.Length) * 7 + 14)) >= 0 & n < 12 || n < 2).TakeWhile(_ => ++n > 0).Select(p => p.Key).ToHashSet(); var cols = c.Parts.Where(p => fits.Contains(p.Key)).ToList();
             var cut = cols.Count < c.Parts.Count ? Markup.Of($"<p class=\"m s x-cut\">{a.E!.Name}: the {(c.And!.Time || a.And == "release" ? "last" : "top")} {Say.Num(cols.Count)} of {Say.Num(c.Parts.Count)} are shown.</p>") : null;
-            return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, across, id, lead)}{cut}{more}");
+            return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols, Items = [.. rows.Take(most)] }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, 24, id, lead)}{cut}{more}");
         }
-        return c.And != null ? Markup.Of($"{Stacked(d, a, Fewer(all), press, most, lead)}{more}") : Charts.Rows(d.Book, all, press, most, more, lead);
+        return c.And != null ? Markup.Of($"{Stacked(d, a, Fewer(all with { Items = [.. rows.Take(most)] }), press, lead)}{more}") : Charts.Rows(d.Book, all, press, most, more, lead);
     }
 
     /// <summary>Named things split by another: one bar for each, in parts, on one scale.</summary>
-    static Markup Stacked(Screen d, Shown a, Counted c, Press press, int most, Func<Slot, Markup>? lead)
+    static Markup Stacked(Screen d, Shown a, Counted c, Press press, Func<Slot, Markup>? lead)
     {
         double max = Math.Max(1, c.Items.Max(i => i.Parts.Sum(p => p.F.V ?? 0))); var parts = c.Parts;
-        return Markup.Of($"<div class=\"stk\">{c.Items.Take(most).Select(it => Markup.Of($"<a class=\"stk-r\" href=\"{press.To(it.Key)}\" data-k=\"sb-{it.Key}\" data-on=\"{(press.Chosen == it.Key ? "true" : "false")}\" {Draw.Tip([it.Label, .. parts.Where(p => it.Part(p.Key).F.V > 0).Select(p => $"{p.Label}: {Say.Num(it.Part(p.Key).F.V ?? 0)}")])} aria-label=\"{it.Label}: {Measures.Write(c.M, it.F)}\"><span class=\"nm\">{lead?.Invoke(it) ?? Glyphs.Of(d.Book, a.By, it.Key)}<span>{it.Label}</span></span><span class=\"bar2\">{parts.Select((p, i) => it.Part(p.Key).F.V is > 0 and var x ? Markup.Of($"<i style=\"width:{x / max * 100}%;background:{Colors.Of(a.And!, p.Key, i)}\"></i>") : Markup.Empty)}</span><span class=\"q n\">{Measures.Write(c.M, it.F)}</span></a>"))}</div>{Charts.Legend(parts, a.And!)}");
+        return Markup.Of($"<div class=\"stk\">{c.Items.Select(it => Markup.Of($"<a class=\"stk-r\" href=\"{press.To(it.Key)}\" data-k=\"sb-{it.Key}\" data-on=\"{(press.Chosen == it.Key ? "true" : "false")}\" {Draw.Tip([it.Label, .. parts.Where(p => it.Part(p.Key).F.V > 0).Select(p => $"{p.Label}: {Say.Num(it.Part(p.Key).F.V ?? 0)}")])} aria-label=\"{it.Label}: {Measures.Write(c.M, it.F)}\"><span class=\"nm\">{lead?.Invoke(it) ?? Glyphs.Of(d.Book, a.By, it.Key)}<span>{it.Label}</span></span><span class=\"bar2\">{parts.Select((p, i) => it.Part(p.Key).F.V is > 0 and var x ? Markup.Of($"<i style=\"width:{x / max * 100}%;background:{Colors.Of(a.And!, p.Key, i)}\"></i>") : Markup.Empty)}</span><span class=\"q n\">{Measures.Write(c.M, it.F)}</span></a>"))}</div>{Charts.Legend(parts, a.And!)}");
     }
 
     // ---- when there is nothing ----

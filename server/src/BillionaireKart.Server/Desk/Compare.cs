@@ -92,7 +92,7 @@ public static class Compare
     static Markup Cell(Row r, string side, bool more)
     {
         if (r.Said == null) return Markup.Of($"<div class=\"{side}\"><span class=\"m s\">not on record</span></div>"); double part = r.Of is > 0 and int n ? r.Value / n : 0;
-        return Markup.Of($"<div class=\"{side} {(more ? "more-of" : "")}\"><span class=\"v\">{r.Said}</span>{(r.Of is int of ? Markup.Of($"<span class=\"of n nw\">{(Say.Share((int)r.Value, of) is { Length: > 0 } s ? s : $"of {Say.Num(of)}")}</span><span class=\"b\">{(part > 0 ? Markup.Of($"<i style=\"width:{part * 100}%\"></i>") : null)}</span>") : null)}</div>");
+        return Markup.Of($"<div class=\"{side} {(more ? "more-of" : "")}\"><span class=\"v\">{r.Said}</span>{(r.Of is int of ? Markup.Of($"<span class=\"of n nw\">{(Say.Share((int)r.Value, of) is { Length: > 0 } s ? s : of > 0 ? $"of {Say.Num(of)}" : "")}</span><span class=\"b\">{(part > 0 ? Markup.Of($"<i style=\"width:{part * 100}%\"></i>") : null)}</span>") : null)}</div>");
     }
 
     /// <summary>One side can be any list, or anybody with one value. What both sides share stays.</summary>
@@ -110,7 +110,7 @@ public static class Compare
             var items = d.Book.Keep($"side:{measure}:{x.Key}:{all.Span.Key}:{all.You}:{Ask.Side("", shared)}", () => all.Count(measure, x.Key).Items.Where(i => i.F.N > 0).Take(14).Select(i => i with { Rows = [] }).ToList()); return items.Count == 0 ? Markup.Empty : Markup.Of($"<optgroup label=\"{x.Name}\">{items.Select(i => Opt("all", Put(shared, x.Key, i.Key), i.Label))}</optgroup>");
         }).ToList();
         var own = found ? null : Opt(me.L.Key, me.F, Name(me, both));
-        return Markup.Of($"<select data-go data-k=\"side-{(first ? "a" : "b")}\" aria-label=\"{(first ? "First" : "Second")} group\">{own}<optgroup label=\"Lists\">{lists}</optgroup>{groups}</select>");
+        return Markup.Of($"<label class=\"bs-n\"><span aria-hidden=\"true\">{Name(me, both)}{Draw.Icon("down")}</span><select data-go data-k=\"side-{(first ? "a" : "b")}\" aria-label=\"{(first ? "First" : "Second")} group\">{own}<optgroup label=\"Lists\">{lists}</optgroup>{groups}</select></label>");
     }
 
     /// <summary>Who is on both sides, as one person can have a phone and a computer.</summary>

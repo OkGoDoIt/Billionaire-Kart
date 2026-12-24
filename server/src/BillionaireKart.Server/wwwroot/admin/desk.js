@@ -6,7 +6,7 @@ const here = () => location.pathname + location.search;
 let asked = null, stay = null, typing = 0;
 
 /* ---- how much room each part has: a picture fits the part it is in ---- */
-const measure = () => { const w = (el, pad) => el.clientWidth ? el.clientWidth - pad : 0, small = innerWidth < 900; return [w(mid, 40) || innerWidth - 32, Math.min(w(sheet, small ? 32 : innerWidth < 1180 ? 56 : 80) || innerWidth - 32, 1160)]; };
+const measure = () => { const w = (el, pad) => el.clientWidth ? el.clientWidth - pad : 0, small = innerWidth < 900; return [Math.min(w(mid, 40) || innerWidth - 32, 1200), Math.min(w(sheet, small ? 32 : innerWidth < 1180 ? 56 : 80) || innerWidth - 32, 1160)]; };
 const tell = () => { document.cookie = `bk_room=${measure().join('x')}; path=/admin; max-age=31536000; samesite=strict`; };
 
 /* ---- one screen for another ---- */

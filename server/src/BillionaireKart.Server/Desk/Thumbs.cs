@@ -44,6 +44,7 @@ public static class Thumbs
             case "day":
                 var last = c.Items[^1]; var prev = c.Items.Count > 1 ? c.Items[^2] : null; var top = most.First(); string On(Slot i) => Dims.DayOf(i.Key) is { } x ? Say.OnDay(x) : i.Label;
                 if (!m.Counts && m.Unit != Unit.Minutes || m.Key == "stay") return Some(d, new[] { (Measures.Write(m, c.Total), m.Unit == Unit.Share ? "in all" : "usually", (string?)null, (Markup?)null) }.Concat(prev != null && last.F.N > 0 ? [One(last, On(last))] : []));
+                if (last.F.N == 0 && prev?.F.N is null or 0) return Some(d, [One(top, On(top), c.Items.Count(i => i.F.N > 0) > 1 ? "most" : null)]);
                 return Some(d, new[] { One(last, On(last)) }.Concat(prev != null ? [One(prev, On(prev))] : []).Concat(top.Key != last.Key && top.Key != prev?.Key ? [One(top, On(top), "most")] : []));
             case "weekday" when a.And == "hour" && m.Counts:
                 var (day, cell) = has.SelectMany(i => i.Parts.Select(p => (i, p))).MaxBy(x => x.p.F.V ?? 0); int n = (int)(cell.F.V ?? 0);

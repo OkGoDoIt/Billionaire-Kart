@@ -256,6 +256,15 @@ public static class Measures
 
 /// <summary>One value of what a figure is arranged by, with the figure, the things behind it, and its parts when it is split.</summary>
 public sealed record Slot(string Key, string Label, Figure F, IReadOnlyList<Fact> Rows) { public IReadOnlyList<Slot> Parts { get; init; } = []; public Slot Part(string key) => Parts.FirstOrDefault(p => p.Key == key) ?? new(key, "", new(0, 0), []); }
+/// <summary>The parts of a slot, made when they are first asked for.</summary>
+sealed class Later(Func<IReadOnlyList<Slot>> make) : IReadOnlyList<Slot>
+{
+    readonly Lazy<IReadOnlyList<Slot>> _all = new(make);
+    public Slot this[int index] => _all.Value[index];
+    public int Count => _all.Value.Count;
+    public IEnumerator<Slot> GetEnumerator() => _all.Value.GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
 public sealed record Counted(Measure M, Dim? By, Dim? And, Figure Total, IReadOnlyList<Fact> Rows, IReadOnlyList<Slot> Items, IReadOnlyList<Slot> Parts);
 
 /// <summary>What the figures of a page are counted from: the book, the period, the filters, whether You are in, and what the open list holds.</summary>
@@ -284,7 +293,8 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
         if (e == null) return new(m, d, null, total, rows, items, []);
         var all = Group(e, rows); var parts = Keys(e, all).Select(k => Make(e, k, all)).ToList();
         if (e.Order == null && !e.Time) parts = [.. parts.OrderByDescending(p => p.Rows.Count).ThenBy(p => p.Label, StringComparer.OrdinalIgnoreCase)];
-        items = [.. items.Select(i => { var inner = Group(e, i.Rows); return i with { Parts = [.. parts.Select(p => Make(e, p.Key, inner))] }; })];
+        // thousands of people by a hundred cities are worked out only for the ones that are looked at
+        var none = m.Of([]); items = [.. items.Select(i => i with { Parts = new Later(() => { var inner = Group(e, i.Rows); return [.. parts.Select(p => inner.TryGetValue(p.Key, out var l) ? new Slot(p.Key, p.Label, m.Of(l), l) : new(p.Key, p.Label, none, []))]; }) })];
         return new(m, d, e, total, rows, items, parts);
 
         Slot Make(Dim dim, string key, Dictionary<string, List<Fact>> g) { IReadOnlyList<Fact> list = g.TryGetValue(key, out var l) ? l : []; return new(key, dim.Label(Book, key), m.Of(list), list); }

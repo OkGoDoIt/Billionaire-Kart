@@ -9,7 +9,7 @@ public sealed class ExploreTable
     const int First = 20, Days = 14, Step = 500;
     static readonly string[] People = ["people", "fresh", "back", "racers", "races", "minutes"], Races = ["races", "racers", "finished", "early", "won", "again"], Faults = ["reports", "hurt", "crashed", "visits"], Runs = ["races", "fps", "slow", "load", "crashed", "people"], OfPerson = ["minutes", "visits", "races", "finished", "won"];
     // where a value can be missing though everybody has one
-    static readonly HashSet<string> Missing = ["where", "city", "language", "system", "release", "connection", "provider", "load"];
+    static readonly Dictionary<string, string> Missing = new() { ["where"] = "Not known", ["city"] = "Not known", ["language"] = "Not known", ["system"] = "Not known", ["release"] = "Not known", ["connection"] = "Not known", ["provider"] = "Not known", ["load"] = "Not known", ["version"] = "No app version" };
 
     readonly Screen _d; readonly Shown _a; readonly Counted _c; readonly string[] _figures; readonly Dictionary<string, Dictionary<string, Slot>> _at = []; readonly Dictionary<string, Figure> _total = [], _unknown = [];
     readonly List<(string Key, string Label)> _rows; readonly string? _sort; readonly bool _up; readonly int _unknowns;
@@ -30,7 +30,7 @@ public sealed class ExploreTable
         foreach (var k in _figures)
         {
             var m = Measures.All[k]; if (!groups.TryGetValue(m.From, out var g)) groups[m.From] = g = scope.Count(k, a.By); _at[k] = g.Items.Where(i => i.Rows.Count > 0 || i.F.N > 0).ToDictionary(i => i.Key, i => i with { F = m == g.M ? i.F : m.Of(i.Rows) }); _total[k] = m == g.M ? g.Total : m.Of(g.Rows);
-            if (Missing.Contains(a.By)) { var none = g.Rows.Where(r => !Dims.Values(a.D, r).Any()).ToList(); _unknown[k] = m.Of(none); _unknowns += none.Count; }
+            if (Missing.ContainsKey(a.By)) { var none = g.Rows.Where(r => !Dims.Values(a.D, r).Any()).ToList(); _unknown[k] = m.Of(none); _unknowns += none.Count; }
         }
         // a value that the picture's own figure does not have, but another one does
         var labels = new Dictionary<string, string>(); foreach (var i in c.Items.Concat(groups.Values.SelectMany(g => g.Items))) labels.TryAdd(i.Key, i.Label);
@@ -65,7 +65,7 @@ public sealed class ExploreTable
         var file = _d.Ask with { Id = null }; var href = file + (file.ToString().Contains('?') ? "&" : "?") + "part=csv";
         return Markup.Of($"""
             <section class="x-t" aria-label="Figures"><table class="tb big"><thead><tr>{Head("name", _a.D.Name, false)}{figures.Select(m => Head(m, Measures.All[m].Name, m == _a.M))}</tr></thead>
-            <tbody>{_rows.Take(open).Select(r => Markup.Of($"<tr data-on=\"{(id == r.Key ? "true" : "false")}\"><td><a href=\"{_d.Ask with { Id = id == r.Key ? null : r.Key }}\" data-k=\"tr-{r.Key}\">{Lead(r.Key)}<span>{r.Label}</span></a></td>{Cells(m => At(m, r.Key))}</tr>"))}{(_unknowns > 0 && all <= open ? Markup.Of($"<tr class=\"m\"><td>Not known</td>{Cells(m => _unknown[m])}</tr>") : null)}</tbody>
+            <tbody>{_rows.Take(open).Select(r => Markup.Of($"<tr data-on=\"{(id == r.Key ? "true" : "false")}\"><td><a href=\"{_d.Ask with { Id = id == r.Key ? null : r.Key }}\" data-k=\"tr-{r.Key}\">{Lead(r.Key)}<span>{r.Label}</span></a></td>{Cells(m => At(m, r.Key))}</tr>"))}{(_unknowns > 0 && all <= open ? Markup.Of($"<tr class=\"m\"><td>{Missing[_a.By]}</td>{Cells(m => _unknown[m])}</tr>") : null)}</tbody>
             <tfoot><tr><td>All</td>{figures.Select(m => Markup.Of($"<td>{Measures.Write(Measures.All[m], _total[m]) switch { "–" => "", var x => x }}</td>"))}</tr></tfoot></table>
             <div class="x-foot">{(all > open ? Markup.Of($"<button type=\"button\" class=\"br-more\" data-tab=\"x-all:{Name}.{next}\" data-k=\"x-all\">{(all <= next ? $"All {Say.Num(all)}" : $"Show {Say.Num(next)} of {Say.Num(all)}")}</button>") : null)}<a class="quiet" href="{href}" download data-k="csv">Download as CSV</a></div></section>
             """);
@@ -85,7 +85,7 @@ public sealed class ExploreTable
         var s = new StringBuilder(); void Line(IEnumerable<string> cells) => s.AppendJoin(',', cells.Select(Quote)).Append("\r\n"); var own = _c.Items.ToDictionary(i => i.Key); var parts = _c.And == null ? [] : _c.Parts;
         Line([_a.D.Name, .. _figures.SelectMany(m => Heads(Measures.All[m])), .. parts.SelectMany(p => Heads(_c.M).Select(h => $"{h}: {PartName(p)}"))]);
         foreach (var r in _rows) Line([_a.D.Time ? r.Key : r.Label, .. _figures.SelectMany(m => Plain(Measures.All[m], At(m, r.Key))), .. parts.SelectMany(p => Plain(_c.M, own.TryGetValue(r.Key, out var i) ? i.Part(p.Key).F : null))]);
-        if (_unknowns > 0) Line(["Not known", .. _figures.SelectMany(m => Plain(Measures.All[m], _unknown[m])), .. parts.SelectMany(p => Plain(_c.M, _c.M.Of([.. p.Rows.Where(r => !Dims.Values(_a.D, r).Any())])))]);
+        if (_unknowns > 0) Line([Missing[_a.By], .. _figures.SelectMany(m => Plain(Measures.All[m], _unknown[m])), .. parts.SelectMany(p => Plain(_c.M, _c.M.Of([.. p.Rows.Where(r => !Dims.Values(_a.D, r).Any())])))]);
         Line(["All", .. _figures.SelectMany(m => Plain(Measures.All[m], _total[m])), .. parts.SelectMany(p => Plain(_c.M, p.F))]); return s.ToString();
     }
     string PartName(Slot p) => _a.E is { Time: true } ? p.Key : p.Label;

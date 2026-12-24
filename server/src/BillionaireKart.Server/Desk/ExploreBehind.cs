@@ -6,14 +6,14 @@ public static class Behind
     /// <summary>One step closer: from a country to its cities, from a day to its hours.</summary>
     static readonly Dictionary<string, string> Closer = new()
     {
-        ["day"] = "hour", ["week"] = "day", ["hour"] = "who", ["weekday"] = "hour", ["where"] = "city", ["city"] = "who", ["language"] = "where", ["came"] = "where", ["landed"] = "came", ["back"] = "where", ["far"] = "where", ["first"] = "far", ["days"] = "where", ["many"] = "where", ["who"] = "day",
+        ["day"] = "hour", ["week"] = "day", ["hour"] = "weekday", ["weekday"] = "hour", ["where"] = "city", ["city"] = "who", ["language"] = "where", ["came"] = "where", ["landed"] = "came", ["back"] = "where", ["far"] = "where", ["first"] = "far", ["days"] = "where", ["many"] = "where", ["who"] = "day",
         ["on"] = "model", ["model"] = "system", ["system"] = "app", ["app"] = "version", ["version"] = "model", ["beta"] = "version", ["release"] = "kind", ["load"] = "model", ["connection"] = "provider", ["provider"] = "where",
         ["track"] = "spot", ["racer"] = "track", ["skill"] = "track", ["cc"] = "track", ["end"] = "track", ["place"] = "track", ["spot"] = "track", ["online"] = "track", ["mode"] = "track", ["controls"] = "track", ["tv"] = "model", ["humans"] = "track", ["kind"] = "problem", ["problem"] = "model", ["place_on"] = "model",
     };
     static string Next(Ask ask, Shown a)
     {
         bool Fits(string k) => k != a.By && Sense.Goes(a.M, k) && ask[k] == null && !(k == "day" && (a.By == "day" || Span.Of(ask.In).IsOneDay));
-        return new[] { Closer.GetValueOrDefault(a.By, "day"), a.Measure.From == From.Reports ? "kind" : "track", "model", "day" }.FirstOrDefault(Fits) ?? "hour";
+        return new[] { Closer.GetValueOrDefault(a.By, "day"), a.Measure.From switch { From.Reports => "kind", From.Races => "track", _ => "model" }, "day", "where" }.FirstOrDefault(Fits) ?? "hour";
     }
 
     /// <summary>Behind the value that was pressed.</summary>
@@ -40,6 +40,7 @@ public static class Behind
     /// <summary>Behind all of it, below the table.</summary>
     public static Markup All(Screen d, Shown a, Counted c)
     {
+        if (a.By == "who" && a.Measure.From == From.Visits) return Markup.Empty;   // the picture has the people themselves
         var (rows, n) = Rows(d, a, c.Rows, 12, d.View.Span.IsOneDay); if (n == 0) return Markup.Empty; var list = ListOf(a, d.Ask with { Id = null, Sort = null, As = null });
         return Markup.Of($"<section class=\"bh-all\"><header><h2>Behind it</h2>{(list != null ? Markup.Of($"<a class=\"quiet\" href=\"{list}\">Open the list</a>") : null)}</header>{rows}</section>");
     }

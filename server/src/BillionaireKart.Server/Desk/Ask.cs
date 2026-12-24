@@ -45,7 +45,7 @@ public sealed record Ask
         {
             Place = Enum.TryParse<Place>(place ?? "today", true, out var p) && !int.TryParse(place, out _) ? p : Place.Today,
             ListKey = string.IsNullOrEmpty(list) ? null : list, Id = string.IsNullOrEmpty(id) ? null : id,
-            Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = Of("beside"), You = Of("you") != null,
+            Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = place?.ToLowerInvariant() is "people" or "racing" ? Of("beside") : null, You = Of("you") != null,
             F = [.. req.Query.Where(q => !Own.Contains(q.Key) && Dims.All.ContainsKey(q.Key) && q.Value.ToString().Length is > 0 and <= 600).Select(q => KeyValuePair.Create(q.Key, q.Value.ToString())).Take(12)],
         };
     }

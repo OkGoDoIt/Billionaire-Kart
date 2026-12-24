@@ -24,6 +24,17 @@ node ../../tools/with-slot.mjs ./gradlew :app:assembleDirectDebug -PbkLiveUrl=ht
 $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/direct/debug/app-direct-debug.apk
 ```
 
+To see what the app does without a picture, run this in the page (`chrome://inspect`). The app starts itself again after eight seconds. A second
+time within ten minutes it shows Try again.
+
+```js
+const gl = BK.gfx.renderer.getContext(), lose = gl.getExtension('WEBGL_lose_context');
+lose.restoreContext = () => {};   // the page asks for the picture back
+lose.loseContext();
+```
+
+For a start without WebGL, put `_ --disable-webgl --disable-webgl2` in `/data/local/tmp/webview-command-line` on the emulator, and remove the file afterwards.
+
 Emulators, debug switches, logs, signing, and releasing: [docs/native-apps.md](../../docs/native-apps.md).
 
 ## Google Play Games achievements

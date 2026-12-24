@@ -13,6 +13,9 @@ package com.okgodoit.billionairekart
  * player presses Reload (amendment 4). Coming back, or the page asking for a version, starts that count over. This also decides when to look
  * for a newer version: never during a race.
  *
+ * A page without a picture is nobody's fault here, and no other page or version would have one: the app starts again in a new
+ * process ([noPicture]).
+ *
  * Plain Kotlin with every side effect behind [Effects], so the JVM tests drive it with a fake clock.
  */
 class Shell(private val versions: GameVersions, private val startPath: String, private val fx: Effects) {
@@ -25,9 +28,14 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         fun after(ms: Long, fn: () -> Unit): () -> Unit
         /** Repeated crashes: nothing loads by itself any more, show the screen with Reload (true); starting again (false). */
         fun stopped(on: Boolean)
+        /** Start the app again in a new process ([RestartActivity]). False: it did so moments ago ([Restarts]), and only the
+            player may have it done now ([asked]). */
+        fun restart(asked: Boolean): Boolean
+        /** The player is in the app at this moment. Android says that the app has left the screen only a second or two after they left it. */
+        val front: Boolean
         fun log(message: String)
         /** For the list that reaches the server ([ProblemLog]). */
-        fun problem(kind: String, message: String) {}
+        fun problem(kind: String, message: String, reason: String? = null) {}
     }
 
     enum class Phase { IDLE, LOADING, BOOTING, READY, STOPPED }
@@ -54,6 +62,11 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     /** The app is off the screen, and the renderer died there. */
     private var away = false
     private var goneWhileAway = false
+    /** The page has no picture ([noPicture]). */
+    var blind = false
+        private set
+    /** And the player sees the screen that says so. */
+    private var told = false
 
     private val starting get() = phase == Phase.LOADING || phase == Phase.BOOTING
 
@@ -64,6 +77,7 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         versions.loading(v)
         phase = Phase.LOADING
         goneWhileAway = false
+        blind = false
         lastScreen = null
         fx.log("$reason: ${if (v.downloaded) "downloaded" else "shipped"} version ${v.sha.take(7)}")
         if (away) versions.left()
@@ -92,6 +106,24 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         return true
     }
 
+    /**
+     * The picture is lost for good, or there was none to begin with, and no other page in this process would get one. That
+     * says nothing about the version. The app starts again, or asks the player when it did so moments ago. Without
+     * the player it waits for [onFront], because nothing may come to the front by itself.
+     */
+    private fun noPicture() {
+        watch?.invoke()
+        watch = null
+        if (starting && !away) versions.left()
+        phase = Phase.STOPPED
+        blind = true
+        if (!fx.front || fx.restart(asked = false) || told) return
+        told = true
+        fx.log("no picture, and the app has just started again for that: not until Try again")
+        fx.problem("stopped", "", "webgl")
+        fx.stopped(true)
+    }
+
     /** A core message from the page. */
     fun onMessage(cmd: String, detail: String = "") {
         when (cmd) {
@@ -99,7 +131,9 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
                 phase = Phase.BOOTING
                 expect()
             }
-            "app.bootFailed" -> bootFailed("app.bootFailed $detail", broken = detail.startsWith("module")) // the page's word for a script that failed
+            "app.bootFailed" -> if (detail.startsWith("webgl")) { if (!blind) noPicture() }
+                else bootFailed("app.bootFailed $detail", broken = detail.startsWith("module")) // the page's word for a script that failed
+            "app.graphicsLost" -> if (!blind) noPicture()
             "app.ready" -> if (starting) {
                 watch?.invoke()
                 watch = null
@@ -127,6 +161,10 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
      * nothing loads until [onForeground], Reload, or a relaunch.
      */
     fun onRendererGone(crashed: Boolean = true): Boolean {
+        if (blind) {
+            if (told) fx.stopped(true) // over the fresh WebView
+            return false
+        }
         if (away) {
             goneWhileAway = true
             return true
@@ -153,7 +191,7 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     fun onForeground(awayMs: Long) {
         val wasAway = away
         away = false
-        if (restartAfterStop("foreground")) return
+        if (blind || restartAfterStop("foreground")) return
         forgetCrashes()
         if (goneWhileAway) return start("the page ended while the app was away")
         if (wasAway && starting) {
@@ -164,9 +202,13 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         check()
     }
 
+    /** The player is in the app again, also after a dialog over it. */
+    fun onFront() { if (blind) noPicture() }
+
     /** Reload pressed on the stopped screen, the same as coming back to the foreground. False when it was not stopped. */
     fun restartAfterStop(why: String): Boolean {
         if (phase != Phase.STOPPED) return false
+        if (blind) return fx.restart(asked = true)
         forgetCrashes()
         fx.stopped(false)
         start("$why after repeated crashes")

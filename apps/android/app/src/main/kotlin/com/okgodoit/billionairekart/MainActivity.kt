@@ -123,6 +123,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** The save's file writes, one at a time in order, off the UI thread. */
     private val saveWriter = Executors.newSingleThreadExecutor()
     private var destroyed = false
+    private val restarts by lazy { Restarts(noBackupFilesDir) }
+    /** The app is going to start again in a new process ([startAgain]). */
+    private var again = false
     /** A snapshot refresh skipped while racing; done at the next screen change. */
     private var scriptStale = false
     private var keepSplash = true
@@ -572,7 +575,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     // ---- Bridge host ------------------------------------------------------------------------------------------------
 
     private fun caps(): JSONArray {
-        val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake").put("deviceInfo").put("problems")
+        val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake").put("deviceInfo").put("problems").put("graphicsLost")
         if (versions.enabled) caps.put("updates").put("updates.kept")
         if (form != "tv") {
             caps.put("openExternal").put("cameraAccess").put("share").put("chrome").put("firstName").put("qrPhoto")
@@ -664,6 +667,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                     power.tell()
                     tv?.hello()
                 }
+            }
+            "app.graphicsLost" -> {
+                Log.i(TAG, "$cmd from $origin")
+                shell.onMessage(cmd)
             }
             "app.state" -> {
                 shell.lastScreen = args.optString("screen").ifEmpty { null }
@@ -923,7 +930,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     private fun deliverLink(link: Links.Link) {
         if (destroyed || webView == null) return
-        if (bridge.helloSeen || committed) {
+        if (!shell.blind && (bridge.helloSeen || committed)) { // a page without a picture is not coming back
             Log.i(TAG, "link: link.open to the page${if (bridge.helloSeen) "" else " (after its hello)"}")
             bridge.event("link.open", JSONObject().put("url", link.url).put("source", link.source))
         } else {
@@ -1120,12 +1127,39 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             main.postDelayed(r, ms)
             return { main.removeCallbacks(r) }
         }
+        override val front get() = foreground
+        override fun restart(asked: Boolean): Boolean {
+            if (!again) {
+                if (!asked && !restarts.may()) return false
+                again = true
+                problem("reloaded", "", "webgl")
+                problems.restarting()
+            }
+            // once everything the game has saved is on the disk, unless the player has left meanwhile: then when they are back
+            saveWriter.execute { main.post { if (foreground && !destroyed) startAgain() } }
+            return true
+        }
         override fun stopped(on: Boolean) {
+            if (on && committed) { // a page that has only lost its picture still plays its music
+                tv?.pageEnded()
+                webView?.loadUrl("about:blank")
+            }
             showStopped(on)
             if (on) problems.send() // no page is coming to take them
         }
-        override fun problem(kind: String, message: String) = problems.note(kind, JSONObject().put("message", message).put("ran", versions.running.sha).put("copy", DeviceInfo.copy(versions)))
+        override fun problem(kind: String, message: String, reason: String?) = problems.note(kind, JSONObject().put("message", message).put("reason", reason).put("ran", versions.running.sha).put("copy", DeviceInfo.copy(versions)))
         override fun log(message: String) { Log.i(TAG, "load: $message") }
+    }
+
+    /** Ends this process for a new one, where the picture works again. A link that no page has taken goes along, or else the
+        friends' room the player is in. */
+    private fun startAgain() {
+        val link = launchUrl ?: rooms.room?.let { roomLink(it.code) }
+        Log.i(TAG, "no picture: starting the app again${if (link != null) ", with a link" else ""}")
+        haptics.stop("starting again")
+        pads.stopAll("starting again")
+        tv?.close()
+        startActivity(RestartActivity.intent(this, link, cfg.liveOrigin))
     }
 
     private fun watchNetwork(): Boolean {
@@ -1195,6 +1229,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onResume() {
         super.onResume()
         foreground = true
+        if (::shell.isInitialized) shell.onFront()
         finishCameraRequest()
         if (::qr.isInitialized) qr.resume()
         if (::power.isInitialized) power.resumed()
@@ -1259,6 +1294,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action != Intent.ACTION_VIEW) return // the app's icon: a link that is still waiting for the engine stays
         setIntent(intent)
         takeLink(intent, warm = true) // consumes the link: the activity's intent keeps no VIEW data
     }

@@ -1,5 +1,6 @@
 package com.okgodoit.billionairekart
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +67,27 @@ class ProblemLogTest {
         assertTrue(posts.isEmpty())
         assertEquals(emptyList<String>(), kinds(start()))
         assertNull(start().lastTrail)
+    }
+
+    @Test fun aRestartOfTheAppsOwnIsNoCrash() {
+        val killed = Exits.read(4_000, 2, 9, visible = true, emptyMap())
+        for (recorded in listOf(true, false)) {
+            val a = start()
+            a.state("active")
+            a.note("reloaded", JSONObject().put("message", "").put("reason", "webgl"))
+            a.restarting()
+            a.state("inactive"); a.state("background"); a.state("active") // left and come back on the way out
+            val b = start()
+            b.lookBack(null, recorded) // Android may write its record later
+            assertEquals(listOf("reloaded", "page_ended away"), kinds(b))
+            assertEquals("webgl", b.pending().getJSONObject(0).getString("reason"))
+            b.onCommand("problems.taken", JSONObject().put("ids", JSONArray(listOf(0, 1).map { b.pending().getJSONObject(it).getString("id") })))
+            b.state("active")
+            val c = start()
+            c.lookBack(killed.takeIf { recorded }, recorded)
+            assertEquals("the next end counts again, that one never", if (recorded) emptyList() else listOf("page_ended"), kinds(c))
+            c.onCommand("problems.sharing", JSONObject().put("on", false)); c.onCommand("problems.sharing", JSONObject().put("on", true))
+        }
     }
 
     @Test fun originalRaceAndBuildSurviveAnUpdateAndRetryWithoutErrorText() {

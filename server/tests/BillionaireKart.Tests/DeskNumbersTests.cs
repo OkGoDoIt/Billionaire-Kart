@@ -13,7 +13,7 @@ namespace BillionaireKart.Tests;
 /// <summary>What the figures of the admin mean (docs/analytics.md, "What the figures say"), on books that are made here: that a number is what its link opens, that the parts of a bar add up to it,
 /// and how a visit over midnight, a race of several people, and "raced again" are counted.</summary>
 [Collection("app")]
-public sealed class DeskNumbersTests(TestApp app) : IDisposable
+public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
 {
     static readonly DateOnly Today = new(2026, 12, 22);
     static DateTimeOffset At(int day, double hour) => DeskClock.Begins(new DateOnly(2026, 12, day)).AddHours(hour);
@@ -64,7 +64,8 @@ public sealed class DeskNumbersTests(TestApp app) : IDisposable
             }
         }
         foreach (var m in meets) foreach (var p in _book.People.OrderBy(_ => luck.Next()).Take(1 + luck.Next(4)).ToList()) Race(Visit(p, m.At.AddMinutes(-1), 8), m.At.AddSeconds(luck.Next(30)), One("finished", "finished", "quit", "crashed"), m.Track!, 1 + luck.Next(8), meet: m);
-        foreach (var v in _book.Visits) v.Races.Sort((a, b) => a.At.CompareTo(b.At)); return Made();
+        var from = new Random(3); foreach (var p in _book.People) if (from.Next(3) > 0) { p.Came = from.Next(2) == 0 ? Came.Unknown : new("Reddit", "social"); if (from.Next(3) == 0 && _book.People[from.Next(_book.People.Count)] is var by && by != p) { p.By = by; by.Brought.Add(p); } }
+        foreach (var v in _book.Visits) v.Races.Sort((a, b) => a.At.CompareTo(b.At)); foreach (var r in _book.Races) _book.RaceById[r.Id] = r; return Made();
     }
 
     static readonly string[] Dimensions = ["day", "week", "hour", "weekday", "where", "on", "back", "far", "days", "many", "load", "track", "skill", "end", "place", "spot", "online", "mode", "kind", "problem", "state"];
@@ -77,13 +78,14 @@ public sealed class DeskNumbersTests(TestApp app) : IDisposable
     public void Every_number_is_the_length_of_what_its_link_opens()
     {
         var b = Hold(At(22, .2)).Many(); Assert.Contains(b.Visits, v => v.Days.Length > 1); Assert.Contains(b.Meets, m => m.Runs.Count > 2);
-        foreach (var s in new[] { Of(b), Of(b, "7", "on:phone"), Of(b, "2026-12-18"), Of(b, "2026-12-16..2026-12-19", "track:davos"), Of(b, "7", "far:again"), Of(b, null, "end:quit|crashed", "skill:!easy"), Of(b, null, "back:back", "far:!opened"), Of(b, null, "kind:!crash"), Of(b, "30", "ever:back") })
-            foreach (var m in Counted) foreach (var by in Dimensions.Where(d => Sense.Known(m, d)))
+        foreach (var s in new[] { Of(b), Of(b, "7", "on:phone"), Of(b, "2026-12-18"), Of(b, "2026-12-16..2026-12-19", "track:davos"), Of(b, "7", "far:again"), Of(b, null, "end:quit|crashed", "skill:!easy"), Of(b, null, "back:back", "far:!opened"), Of(b, null, "kind:!crash"), Of(b, "30", "ever:back"),
+            Of(b, null, "weekday:Friday"), Of(b, "7", "weekday:!Friday|Saturday", "track:davos"), Of(b, null, "hour:0"), Of(b, "7", "hour:23", "far:again"), Of(b, null, "day:!2026-12-18"), Of(b, null, "week:2026-12-14", "ever:!back"), Of(b, "7", "began:!2026-12-17"), Of(b, "30", "began:7", "far:!found") })
+            foreach (var m in s.F.Any(f => f.Key is "hour" or "weekday" or "day" or "week" or "began") ? ["people", "back", "minutes", "races", "finished"] : Counted) foreach (var by in Dimensions.Where(d => Sense.Known(m, d)))
             {
                 var said = $"{m} by {by}, {s.Span.Key} {string.Join(' ', s.F.Select(f => $"{f.Key}={f.Value}"))}"; bool free = s.F.All(f => f.Key != by); if (!free) continue;
                 foreach (var i in s.Count(m, by).Items) Same($"{said}, {i.Key}", i.F, Pressed(s, by, i.Key).Total(m));
                 // and every field of a grid
-                foreach (var and in new[] { "day", "far", "hour", "track", "on" }.Where(d => m is "people" or "back" or "minutes" or "races" or "finished" && d != by && Sense.Known(m, d) && Sense.Splits(by, d) && s.F.All(f => f.Key != d)))
+                foreach (var and in new[] { "day", "far", "hour", "weekday", "track", "on" }.Where(d => m is "people" or "back" or "minutes" or "races" or "finished" && d != by && Sense.Known(m, d) && Sense.Splits(by, d) && s.F.All(f => f.Key != d)))
                     foreach (var i in s.Count(m, by, and).Items) foreach (var p in i.Parts) Same($"{said} and {and}, {i.Key} {p.Key}", p.F, Pressed(Pressed(s, and, p.Key), by, i.Key).Total(m));
             }
     }
@@ -123,6 +125,8 @@ public sealed class DeskNumbersTests(TestApp app) : IDisposable
         var b = Made(); string Far(string? span, params string[] f) => Of(b, span, f).By("found", "far");
         Assert.Equal("again 1, finished 1, found 1", Far(null)); Assert.Equal("found 1, opened 1", Far("today")); Assert.Equal("finished 1", Far("2026-12-21")); Assert.Equal("started 1", Far("2026-12-20"));   // a finish that comes last is no race after a finish
         Assert.Equal(0, Of(b, "today", "far:" + Dims.Least(Dims.Started)).Total("people").N); Assert.Equal(Of(b, "7").Total("racers").N, Of(b, "7", "far:" + Dims.Least(Dims.Started)).Total("people").N);
+        // "not" is of those who played, as whoever only saw the website did none of it
+        Assert.Equal((1, 1, 1), (Of(b, null, "far:!again").Total("found").N, Of(b, null, "far:!again").Total("people").N, Of(b, null, "far:!opened|started|finished|again").Total("found").N)); Assert.Equal((2, 0), (Of(b, null, "far:!found").Total("found").N, Of(b, null, "far:!found|opened|started|finished|again").Total("found").N));
         // and so says the list
         Assert.Equal(4, Seen.In(Of(b)).Single(s => s.P == p).Far); Assert.Equal(1, Seen.In(Of(b, "today")).Single(s => s.P == p).Far);
     }
@@ -133,6 +137,8 @@ public sealed class DeskNumbersTests(TestApp app) : IDisposable
         Hold(At(22, .1)); var p = Somebody(); var v = Visit(p, At(21, 23.5), 35); Race(v, At(21, 23.6)); Race(v, At(22, .02), "going"); var back = Somebody(); Visit(back, At(20, 12), 5); Visit(back, At(21, 23), 20); var here = Somebody(); Visit(here, At(21, 23.9), 11.5);   // heard of a minute ago, or just before midnight
         var b = Made(); Assert.Equal(2, v.Days.Length); Assert.Equal((2, 2, 0, 1), (Of(b, "today").Total("people").N, Of(b, "today").Total("fresh").N, Of(b, "today").Total("back").N, Of(b, "today").Total("racers").N)); Assert.Equal((3, 1), (Of(b, "2026-12-21").Total("people").N, Of(b, "2026-12-21").Total("back").N));
         Assert.Equal(0, Of(b, null, "back:back").Total("races").N); Assert.Single(p.Days); Assert.Equal("0 2", Of(b, "today").By("people", "hour"));
+        // by the hour and by the day of the week too: until midnight on Monday, and from midnight on Tuesday
+        Assert.Equal((3, 2), (Of(b, null, "weekday:Monday").Total("people").N, Of(b, null, "weekday:Tuesday").Total("people").N)); Assert.Equal(Of(b, null, "weekday:Tuesday").Total("racers").N, Of(b, null, "weekday:Tuesday", "far:" + Dims.Least(Dims.Started)).Total("people").N); Assert.Equal((2, 0), (Of(b, null, "hour:0").Total("people").N, Of(b, "2026-12-21", "hour:0").Total("people").N));
         // its time is parted by the clock, and is there once in all
         double before = Of(b, "2026-12-21", "who:" + p.Key).Total("minutes").V!.Value, after = Of(b, "today", "who:" + p.Key).Total("minutes").V!.Value; Assert.Equal((30, 5), (Math.Round(before, 6), Math.Round(after, 6))); Assert.Equal(35, Of(b, null, "who:" + p.Key).Total("minutes").V);
         Assert.Equal(1, Of(b, "today", "track:davos").Total("races").N); Assert.Equal(1, Of(b, "2026-12-21", "track:davos").Total("races").N);

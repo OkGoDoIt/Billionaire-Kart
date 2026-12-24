@@ -47,6 +47,8 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     public Func<View, Gathered> Gather { get; init; } = _ => new(Markup.Empty, [], 0);
     /// <summary>The right side for one thing of it.</summary>
     public Func<View, string, Page?>? Sheet { get; init; }
+    /// <summary>The rows that an open thing can stand in, where it has none of its own: one person's start in a race online is in the row of that race.</summary>
+    public Func<View, string, IEnumerable<string>>? RowOf { get; init; }
     /// <summary>The right side while nothing is picked. Null: the figures of its kind, or else its first thing.</summary>
     public Func<View, Markup>? Board { get; init; }
     /// <summary>The whole middle, where that is not a list.</summary>
@@ -158,8 +160,8 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     public Scope Wide => _wide ??= new(Book, span, f, you, list.Only?.Invoke(this));
     /// <summary>Takes over what another view has counted already, where both are narrowed alike.</summary>
     internal View Beside(View o) { if (o.Span == span && o.You == you && list.Only == null && o.List.Only == null && o.F.SequenceEqual(f)) _wide = o.Wide; return this; }
-    /// <summary>The filters with another one, unless that would take the place of one.</summary>
-    public IReadOnlyList<KeyValuePair<string, string>>? With(string dim, string value) => this[dim] is { } had && had != value ? null : [.. f.Where(x => x.Key != dim), new(dim, value)];
+    /// <summary>The filters with another one, or with what it and the one that is there have in common. Null when that is nothing.</summary>
+    public IReadOnlyList<KeyValuePair<string, string>>? With(string dim, string value) => Dims.Both(Dims.All[dim], this[dim], value) is { } both ? [.. f.Where(x => x.Key != dim), new(dim, both)] : null;
     /// <summary>The same with another filter in its place, or without one.</summary>
     public Scope ScopeWith(string dim, string? value) => Scope with { F = [.. f.Where(x => x.Key != dim), .. value == null ? Array.Empty<KeyValuePair<string, string>>() : [new(dim, value)]] };
 

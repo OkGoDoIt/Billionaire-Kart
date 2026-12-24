@@ -98,13 +98,17 @@ public static class RacingPlace
     }
 
     // ---- the pages ----
+    static (RaceRun? Run, Meet? Meet) Named(DeskBook b, string id)
+    {
+        if (id.Length < 2 || !long.TryParse(id.AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long n)) return default;
+        return id[0] switch { 'r' => (b.RaceById.GetValueOrDefault(n), null), 'o' => (null, b.RaceById.GetValueOrDefault(n)?.Meet), 'x' => (null, b.Unseen.FirstOrDefault(m => m.Rated!.Id == n) ?? b.Meets.FirstOrDefault(m => m.Rated?.Id == n)), _ => default };
+    }
+    /// <summary>A race online is one row by its own name, or by the one start in it that the list holds.</summary>
+    static IEnumerable<string> RowOf(View v, string id) { var (run, meet) = Named(v.Book, id); return run?.Meet is { } m ? [m.Key] : meet != null ? meet.Runs.Select(r => "r" + r.Id).Prepend(meet.Key) : []; }
     /// <summary>The page of anything here: a race ("r12"), a race online ("o12", or "x3" by its rated record), a racer ("racer:trump"), or a track.</summary>
     public static Page? Open(View v, string id)
     {
-        var b = v.Book; var n = id.Length > 1 && long.TryParse(id.AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long x) ? x : -1;
-        if (n >= 0 && id[0] == 'r') return b.RaceById.GetValueOrDefault(n) is { } r ? RacePage.Of(v, r) : null;
-        if (n >= 0 && id[0] == 'o') return b.RaceById.GetValueOrDefault(n)?.Meet is { } m ? OnlinePage.Of(v, m) : null;
-        if (n >= 0 && id[0] == 'x') return (b.Unseen.FirstOrDefault(m => m.Rated!.Id == n) ?? b.Meets.FirstOrDefault(m => m.Rated?.Id == n)) is { } m ? OnlinePage.Of(v, m) : null;
+        var (run, meet) = Named(v.Book, id); if (run != null) return RacePage.Of(v, run); if (meet != null) return OnlinePage.Of(v, meet);
         return id.StartsWith("racer:", StringComparison.Ordinal) ? TrackPage.Racer(v, id[6..]) : TrackPage.Of(v, id);
     }
 
@@ -117,10 +121,10 @@ public static class RacingPlace
 
     public static readonly IReadOnlyList<DeskList> Lists =
     [
-        new(Place.Racing, "all", "All races", Kind.Races) { Hint = "Person, track, or device", Empty = "No races.", Typed = Typed(Named), Sheet = Open, Gather = v => Races(v, (races, all) => Markup.Of($"<b>{Say.Races(races.Count)}{v.Phrase()}{(v["end"] == "going" ? "" : v.When)}</b>{By(v, Folk(all))}{Starts(all.Count, races.Count)}.")) },
-        new(Place.Racing, "left", "Ended early", Kind.Races) { Hint = "Person, track, or device", Empty = "No race ended early.", Sheet = Open, Typed = Typed(Named), Only = _ => Race(r => r.Early), Same = (v, _) => v.With("end", Dims.EndedEarly), Gather = v => Races(v, (races, all) => Early(v, races, all)), Board = v => Board.Of(v, Left) },
-        new(Place.Racing, "online", "Online", Kind.Online) { Hint = "Person or track", Empty = "No online races.", Sheet = Open, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet != null), Same = (v, _) => v.With("online", "online"), Gather = v => Meets(v, false), Above = RoomsNow.Draw },
-        new(Place.Racing, "rated", "Rated", Kind.Online) { Hint = "Person or track", Empty = "No rated races.", Sheet = Open, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet?.Rated != null), Gather = v => Meets(v, true) },
-        new(Place.Racing, "tracks", "By track", Kind.Races) { Hint = "Track", Empty = "No races.", Groups = true, Typed = Typed((v, r) => r.Track != null && v.Says(Dims.All["track"].Label(v.Book, r.Track))), Sheet = Open, Gather = Tracks },
+        new(Place.Racing, "all", "All races", Kind.Races) { Hint = "Person, track, or device", Empty = "No races.", Typed = Typed(Named), Sheet = Open, RowOf = RowOf, Gather = v => Races(v, (races, all) => Markup.Of($"<b>{Say.Races(races.Count)}{v.Phrase()}{(v["end"] == "going" ? "" : v.When)}</b>{By(v, Folk(all))}{Starts(all.Count, races.Count)}.")) },
+        new(Place.Racing, "left", "Ended early", Kind.Races) { Hint = "Person, track, or device", Empty = "No race ended early.", Sheet = Open, RowOf = RowOf, Typed = Typed(Named), Only = _ => Race(r => r.Early), Same = (v, _) => v.With("end", Dims.EndedEarly), Gather = v => Races(v, (races, all) => Early(v, races, all)), Board = v => Board.Of(v, Left) },
+        new(Place.Racing, "online", "Online", Kind.Online) { Hint = "Person or track", Empty = "No online races.", Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet != null), Same = (v, _) => v.With("online", "online"), Gather = v => Meets(v, false), Above = RoomsNow.Draw },
+        new(Place.Racing, "rated", "Rated", Kind.Online) { Hint = "Person or track", Empty = "No rated races.", Sheet = Open, RowOf = RowOf, Typed = Typed((v, r) => r.Meet != null && Named(v, r.Meet)), Only = _ => Race(r => r.Meet?.Rated != null), Gather = v => Meets(v, true) },
+        new(Place.Racing, "tracks", "By track", Kind.Races) { Hint = "Track", Empty = "No races.", Groups = true, Typed = Typed((v, r) => r.Track != null && v.Says(Dims.All["track"].Label(v.Book, r.Track))), Sheet = Open, RowOf = RowOf, Gather = Tracks },
     ];
 }

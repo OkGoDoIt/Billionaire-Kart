@@ -67,7 +67,7 @@ public static class Pictures
     public static Ask Races(View v, params (string Dim, string? Value)[] more) => To(v, Place.Racing, more);
     static Ask To(View v, Place place, (string Dim, string? Value)[] more)
     {
-        var ask = v.Ask.Go(place, "all", v.F); foreach (var (dim, value) in more) ask = ask.With(dim, value != null && v[dim] is { } had ? Dims.Both(Dims.All[dim], had, value) : value); return ask;
+        var ask = v.Ask.Go(place, "all", v.F); foreach (var (dim, value) in more) ask = ask.With(dim, value == null ? null : Dims.Both(Dims.All[dim], v[dim], value) ?? value); return ask;
     }
     /// <summary>Some people, each a way to their page, and more of them each time that is asked for.</summary>
     public static Markup Folk(View v, IReadOnlyList<Person> people, Func<int, Ask> more, int asked = 0, Func<Person, string?>? note = null)

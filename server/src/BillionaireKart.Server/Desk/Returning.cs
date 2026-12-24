@@ -67,7 +67,8 @@ public static class Returning
         string Head(int x) => weeks ? x == 0 ? "Same week" : $"Week {x}" : x == 1 ? "Next day" : $"Day {x}";
         // in the sum are only those whose day is over
         Cell? Sum(int x) { var all = t.Rows.Select(c => At(t, c, x)).OfType<Cell>().Where(c => c.Over).ToList(); return all.Count == 0 ? null : new(all.Sum(c => c.Hit), all.Sum(c => c.Of), true); }
-        Ask New(Cohort c) => People(v, (weeks ? "first" : "began", Dims.Day(c.From))) with { In = null };
+        // a week that the period cuts is only of those who began in the part of it that is in the period
+        Ask New(Cohort c) { var part = Board.Days(v.Span, weeks ? "week" : "day", Dims.Day(c.From)); return People(v, weeks && part == Span.Key2(c.From, c.From.AddDays(6)) ? ("first", Dims.Day(c.From)) : ("began", part)) with { In = null }; }
         Ask Then(Cohort c, int x) { var from = c.From.AddDays(x * t.Step); return New(c).With("back", "back") with { In = Span.Key2(from, from.AddDays(t.Step - 1)) }; }
         Markup Row(Cohort c)
         {
@@ -75,7 +76,7 @@ public static class Returning
             if (c.People.Count == 0) return Markup.Of($"<tr><th scope=\"row\" class=\"m\">{name}</th><td class=\"n m\">0</td><td></td>{cols.Select(_ => Markup.Raw("<td></td>"))}</tr>");
             return Markup.Of($"<tr><th scope=\"row\"><a class=\"lk\" href=\"{New(c)}\">{name}</a></th><td class=\"n\">{Say.Num(c.People.Count)}</td><td class=\"n\">{(back > 0 && leads ? Markup.Of($"<a class=\"plain\" href=\"{New(c).With("back", "back")}\" aria-label=\"{name}: {Say.Num(back)} came back\">{Say.Num(back)}</a>") : back > 0 ? Markup.Of($"{Say.Num(back)}") : Markup.Raw("<i>0</i>"))}</td>{cols.Select(x => Draw1(At(t, c, x), Later(t, c, x), $"First here {(weeks ? "in the week of " + Say.Date(c.From) : Say.OnDay(c.From))}", leads ? Then(c, x) : null))}</tr>");
         }
-        var everybody = Markup.Of($"<a class=\"lk\" href=\"{(v.Span.IsAll || v["began"] != null ? People(v) : People(v, ("began", v.Span.Key)) with { In = null })}\">Everybody</a>");
+        var everybody = Markup.Of($"<a class=\"lk\" href=\"{(v.Span.IsAll ? People(v) : People(v, ("began", v.Span.Key)) with { In = null })}\">Everybody</a>");
         return Markup.Of($"""
             <div class="gr-w ret"><table class="gr"><colgroup><col style="width:{label}px"><col style="width:{count}px"><col style="width:{count}px">{cols.Select(_ => Markup.Raw("<col>"))}</colgroup>
             <thead><tr><th scope="col">First played</th><th scope="col">People</th><th scope="col">Came back</th>{cols.Select(x => Markup.Of($"<th scope=\"col\">{Head(x)}</th>"))}</tr></thead>

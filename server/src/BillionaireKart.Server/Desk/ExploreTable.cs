@@ -26,9 +26,9 @@ public sealed class ExploreTable
         (_d, _a, _c, _figures) = (d, a, c, FiguresOf(a)); var scope = d.View.Scope; var groups = new Dictionary<From, Counted> { [c.M.From] = c };
         foreach (var k in _figures)
         {
-            var m = Measures.All[k]; if (!groups.TryGetValue(m.From, out var g)) groups[m.From] = g = scope.Count(k, a.By); _at[k] = g.Items.Where(i => i.Rows.Count > 0 || i.F.N > 0).ToDictionary(i => i.Key, i => i with { F = m == g.M ? i.F : m.In(i.Rows, i.At) }); _total[k] = m == g.M ? g.Total : m.In(g.Rows, g.At);
+            var m = Measures.All[k]; if (!groups.TryGetValue(m.From, out var g)) groups[m.From] = g = scope.Count(k, a.By); _at[k] = g.Items.Where(i => i.Rows.Count > 0 || i.F.N > 0).ToDictionary(i => i.Key, i => i with { F = m == g.M ? i.F : m.In(i.Rows, i.There) }); _total[k] = m == g.M ? g.Total : m.In(g.Rows, g.There);
             // what has no value of this has a row of its own, below the others
-            var none = g.Rows.Where(r => !scope.Has(a.D, r)).ToList(); _unknown[k] = m.In(none, g.At); if (m.Thing != null ? _unknown[k].N > 0 : none.Count > 0) _unknowns++;
+            var none = g.Rows.Where(r => !scope.Has(a.D, r)).ToList(); _unknown[k] = m.In(none, g.There); if (m.Thing != null ? _unknown[k].N > 0 : none.Count > 0) _unknowns++;
         }
         // a value that the picture's own figure does not have, but another one does
         var labels = new Dictionary<string, string>(); foreach (var i in c.Items.Concat(groups.Values.SelectMany(g => g.Items))) labels.TryAdd(i.Key, i.Label);

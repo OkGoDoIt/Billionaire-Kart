@@ -30,7 +30,7 @@ public sealed record Dim(string Key, string Name, Knows At, Func<Fact, string?> 
 
 public static class Dims
 {
-    static readonly string[] Hours = [.. Enumerable.Range(0, 24).Select(h => h.ToString(CultureInfo.InvariantCulture))], Week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    internal static readonly string[] Hours = [.. Enumerable.Range(0, 24).Select(h => h.ToString(CultureInfo.InvariantCulture))], Week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     static Func<DeskBook, IReadOnlyList<string>> Fixed(params string[] all) => _ => all;
     static string Word(string v, params (string, string)[] words) => words.FirstOrDefault(w => w.Item1 == v).Item2 ?? v;
     static string Clock(string h) => int.TryParse(h, out int n) ? n switch { 0 => "12 AM", < 12 => $"{n} AM", 12 => "12 PM", _ => $"{n - 12} PM" } : h;
@@ -135,8 +135,9 @@ public static class Dims
         new("place_on", "App or website", Knows.Report, f => (f as Report)?.On) { Short = "Where", Group = "Problem", Phrase = (_, v) => "in " + (v.EndsWith(" app", StringComparison.Ordinal) ? "the " : "") + v },
         new("state", "Open or fixed", Knows.Report, f => (f as Report)?.Problem.Status switch { null => null, Problems.ProblemStatus.Open => "open", Problems.ProblemStatus.Fixed => "fixed", _ => "aside" }) { Group = "Problem", Order = Fixed("open", "fixed", "aside"), Label = (_, v) => Word(v, ("open", "Open"), ("fixed", "Fixed"), ("aside", "Put aside")), Phrase = (_, v) => Word(v, ("open", "with an open problem"), ("fixed", "with a fixed problem"), ("aside", "with a problem that was put aside")) },
     ];
+    static readonly string[] Sides = ["back", "once"];
     /// <summary>Whether somebody came back in the visits that are counted, for the links of the pictures that draw both sides. "New or came back" is of each visit, and offered instead.</summary>
-    static readonly Dim Ever = new("ever", "Came back or not", Knows.Person, _ => null) { Group = "Who", Order = Fixed("back", "once"), Label = (_, v) => v == "back" ? "Came back" : "First day only", Phrase = (_, v) => v == "back" ? "who came back" : "who have not come back" };
+    static readonly Dim Ever = new("ever", "Came back or not", Knows.Person, _ => null) { Group = "Who", Order = Fixed(Sides), Label = (_, v) => v == "back" ? "Came back" : "First day only", Phrase = (_, v) => v == "back" ? "who came back" : "who have not come back" };
     public static readonly IReadOnlyDictionary<string, Dim> All = List.Append(Ever).ToDictionary(d => d.Key);
 
     static readonly Dictionary<string, int> Places = List.Select((d, i) => (d.Key, i)).ToDictionary(x => x.Key, x => x.i), Spoken = new() { ["far"] = -4, ["back"] = -3, ["ever"] = -2, ["where"] = -1 };
@@ -148,7 +149,8 @@ public static class Dims
         if (!All.TryGetValue(key, out var d) || key == "state" && kind != Kind.Free) return false;
         return kind switch
         {
-            Kind.People or Kind.Days => d.At != Knows.Report || key == "kind", Kind.Races or Kind.Online => d.At != Knows.Report,
+            // the first page has a day of its own
+            Kind.People or Kind.Days => (d.At != Knows.Report || key == "kind") && !(kind == Kind.Days && key is "day" or "week"), Kind.Races or Kind.Online => d.At != Knows.Report,
             Kind.Problems or Kind.Devices => d.Group != "Race" && key != "load" || key is "track" or "tv", Kind.Free => true, _ => false,
         };
     }
@@ -175,7 +177,12 @@ public static class Dims
 
     public static (bool Not, string[] Any) Want(string value) => (value.StartsWith('!'), value.TrimStart('!').Split('|', StringSplitOptions.RemoveEmptyEntries));
     /// <summary>A filter reads "phone", "phone|tablet" for either, and "!phone" for all others. A city's own key has bars in it, so its values are parted by "||".</summary>
-    public static (bool Not, string[] Any) Want(Dim d, string value) => d.Key is not ("city" or "region") ? Want(value) : (value.StartsWith('!'), value.TrimStart('!').Split("||", StringSplitOptions.RemoveEmptyEntries));
+    public static (bool Not, string[] Any) Want(Dim d, string value)
+    {
+        var (not, any) = d.Key is not ("city" or "region") ? Want(value) : (value.StartsWith('!'), value.TrimStart('!').Split("||", StringSplitOptions.RemoveEmptyEntries)); if (!not || d.Key is not ("far" or "ever")) return (not, any);
+        // The others by how far they got are others who played: whoever only saw the website is asked for by name, or is all that is left.
+        string[] rest = [.. (d.Key == "far" ? Steps[1..] : Sides).Except(any)]; return (false, rest.Length > 0 || d.Key != "far" || any.Contains(FoundIt) ? rest : [FoundIt]);
+    }
     public static string Join(Dim d, IEnumerable<string> any, bool not) => (not ? "!" : "") + string.Join(d.Key is "city" or "region" ? "||" : "|", any);
 
     /// <summary>Everybody who got at least so far, as a filter.</summary>
@@ -191,17 +198,30 @@ public static class Dims
     /// <summary>What a filter says on its button: "Phones or Tablets", "Not Phones", and "Raced" for everybody who got at least so far.</summary>
     public static string WantWord(DeskBook b, Dim d, string value)
     {
-        if (Together.TryGetValue(d.Key + ":" + value, out var all)) return all.Word; var (not, any) = Want(d, value);
+        var (not, any) = Want(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Word;
         return (not ? "Not " : "") + Or(any.Select(v => d.Label(b, v)));
     }
     public static string WantPhrase(DeskBook b, Dim d, string value)
     {
-        if (Together.TryGetValue(d.Key + ":" + value, out var all)) return all.Phrase; var (not, any) = Want(d, value);
+        var (not, any) = Want(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Phrase;
         return (not ? "not " : "") + Or(any.Select(v => d.Say(b, v)));
     }
-    /// <summary>Those of some values that a filter leaves: of everybody who raced, the ones who also raced again.</summary>
-    public static string Both(Dim d, string had, string value) { var (not, any) = Want(d, had); return Join(d, Want(d, value).Any.Where(v => any.Contains(v) != not || any.Any(a => a.Length != 10 && d.Key == "began")), false) is { Length: > 0 } s ? s : value; }
-    static string Or(IEnumerable<string> items) => items.ToList() switch { [] => "", [var a] => a, [var a, var c] => $"{a} or {c}", [.. var most, var last] => $"{string.Join(", ", most)}, or {last}" };
+    /// <summary>Those of some values that a filter leaves: of everybody who raced, the ones who also raced again. Null when it leaves none.</summary>
+    public static string? Both(Dim d, string? had, string value)
+    {
+        if (had == null) return value; var (not, any) = Want(d, had);
+        return d.Key == "began" ? BothDays(not, any, value) : Join(d, Want(d, value).Any.Where(v => any.Contains(v) != not), false) is { Length: > 0 } s ? s : null;
+    }
+    /// <summary>First days are days or periods, and what two of them have in common is a period again.</summary>
+    static string? BothDays(bool not, string[] any, string value)
+    {
+        static (DateOnly From, DateOnly To)? Range(string v) => Span.Days(v) ?? (Span.IsOne(v) ? Span.Of(v) is { From: { } f, To: { } t } ? (f, t) : (new(2000, 1, 1), new(3000, 1, 1)) : null); static DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b; static DateOnly Sooner(DateOnly a, DateOnly b) => a < b ? a : b;
+        if (Range(value) is not { } all) return null; var had = any.Select(a => (Key: a, Days: Range(a))).Where(x => x.Days != null).Select(x => (x.Key, Days: x.Days!.Value)).ToList(); List<(DateOnly From, DateOnly To)> left = [all];
+        if (not) foreach (var (_, x) in had) left = [.. left.SelectMany(l => new[] { (l.From, Sooner(l.To, x.From.AddDays(-1))), (Later(l.From, x.To.AddDays(1)), l.To) }).Where(l => l.Item1 <= l.Item2)];
+        else left = [.. had.Select(x => (From: Later(x.Days.From, all.From), To: Sooner(x.Days.To, all.To))).Where(l => l.From <= l.To).Distinct()];
+        return left.Count == 0 ? null : string.Join('|', left.Select(l => l == all ? value : had.Find(x => x.Days == l).Key ?? Span.Key2(l.From, l.To)));
+    }
+    internal static string Or(IEnumerable<string> items) => items.ToList() switch { [] => "", [var a] => a, [var a, var c] => $"{a} or {c}", [.. var most, var last] => $"{string.Join(", ", most)}, or {last}" };
 }
 
 /// <summary>One figure: its value, how many cases it is taken from, and for a share how many of them it is about.</summary>
@@ -217,9 +237,9 @@ public sealed record Measure(string Key, string Name, From From, Unit Unit, Func
 {
     /// <summary>What is counted, for a number of things: the person, the race, or the visit that a row is of. Each is counted once. Null for a row that does not count.</summary>
     public Func<Fact, object?>? Thing { get; init; }
-    /// <summary>For what is a part of a day, as time is: how much there was in some days.</summary>
-    public Func<IReadOnlyList<Fact>, Span, Figure>? During { get; init; }
-    public Figure In(IReadOnlyList<Fact> rows, Span days) => During?.Invoke(rows, days) ?? Of(rows);
+    /// <summary>For what is a part of a visit, as time is: how much there was on the days on which it counts.</summary>
+    internal Func<IReadOnlyList<Fact>, Func<Visit, DateOnly, bool>, Figure>? During { get; init; }
+    internal Figure In(IReadOnlyList<Fact> rows, Func<Visit, DateOnly, bool> there) => During?.Invoke(rows, there) ?? Of(rows);
     /// <summary>More of it is worse.</summary>
     public bool Bad { get; init; }
     /// <summary>A number of things, which can be drawn one by one and split into parts.</summary>
@@ -245,7 +265,7 @@ public static class Measures
         Number("fresh", "New people", From.Visits, r => r is Visit { Back: false } v ? v.P : null),
         Number("back", "Came back", From.Visits, r => r is Visit { Back: true } v ? v.P : null),
         Number("visits", "Visits", From.Visits, r => r),
-        new("minutes", "Time played", From.Visits, Unit.Minutes, rows => new(rows.Sum(r => ((Visit)r).Minutes), rows.Count)) { During = (rows, days) => new(rows.Sum(r => ((Visit)r).MinutesIn(days)), rows.Count) },
+        new("minutes", "Time played", From.Visits, Unit.Minutes, rows => new(rows.Sum(r => ((Visit)r).Minutes), rows.Count)) { During = (rows, there) => new(rows.Sum(r => ((Visit)r).MinutesIn(there)), rows.Count) },
         new("stay", "Time in a visit", From.Visits, Unit.Minutes, rows => new(Middle(rows.Select(r => ((Visit)r).Minutes)), rows.Count)),
         Number("found", "Found the game", From.Everything, r => r.P),
         Number("races", "Races", From.Races, r => ((RaceRun)r).Race),

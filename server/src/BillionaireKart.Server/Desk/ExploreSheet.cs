@@ -103,10 +103,15 @@ public static class ExploreSheet
             var ranked = c.And!.Time ? c.Parts.Reverse() : a.And == "release" ? c.Parts : c.Parts.OrderByDescending(p => p.Rows.Count); double room = width - (width > 480 ? 150 : 120) - (width > 480 ? c.M.Counts ? 56 : 84 : 0), least = c.M.Counts ? 40 : c.M.Unit == Unit.Minutes ? 74 : 64; int n = 0;
             var fits = a.And is "hour" or "weekday" ? c.Parts.Select(p => p.Key).ToHashSet() : ranked.TakeWhile(p => (room -= Math.Max(least, p.Label.Split(' ').Max(w => w.Length) * 7 + 14)) >= 0 & n < 12 || n < 2).TakeWhile(_ => ++n > 0).Select(p => p.Key).ToHashSet(); var cols = c.Parts.Where(p => fits.Contains(p.Key)).ToList();
             var cut = cols.Count < c.Parts.Count ? Markup.Of($"<p class=\"m s x-cut\">{a.E!.Name}: the {(c.And!.Time || a.And == "release" ? "last" : "top")} {Say.Num(cols.Count)} of {Say.Num(c.Parts.Count)} are shown.</p>") : null;
-            return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols, Items = [.. rows.Take(most)] }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, 24, id, lead, width < 520 ? 6 : 3)}{cut}{more}");
+            // the seven days always stand side by side: with short names where the whole ones do not fit, and without figures where those do not
+            double each = (width - (width > 480 ? 230 : 100)) / 7; bool week = a.And == "weekday", brief = week && each < 78, bare = brief && !rows.Take(most).SelectMany(i => i.Parts).All(p => p.F.N == 0 || Fits(Measures.Write(c.M, p.F), each));
+            return Markup.Of($"{Charts.Grid(d.Book, all with { Parts = cols, Items = [.. rows.Take(most)] }, (x, y) => d.Ask with { Id = id == $"{x}~{y}" ? null : $"{x}~{y}" }, most, 24, id, lead, width < 520 ? 6 : 3, brief, bare)}{cut}{more}");
         }
         return c.And != null ? Markup.Of($"{Stacked(d, a, (all with { Items = [.. rows.Take(most)] }).Once(), press, lead)}{more}") : Charts.Rows(d.Book, all, press, most, more, lead);
     }
+
+    /// <summary>Whether a figure has room in a field of a grid, in one line or in two.</summary>
+    static bool Fits(string s, double width) => Wide.Of(s, 12) + 4 <= width || s.Contains(' ') && s.Split(' ').Max(w => Wide.Of(w, 12)) + 4 <= width && Wide.Of(s, 12) + 20 <= width * 2;
 
     /// <summary>Named things split by another: one bar for each, in parts, on one scale.</summary>
     static Markup Stacked(Screen d, Shown a, Counted c, Press press, Func<Slot, Markup>? lead)

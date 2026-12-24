@@ -53,9 +53,11 @@ public static class PeoplePlace
         [Dims.FoundIt] = "only saw the website", [Dims.Opened] = "opened the game and did not race", [Dims.Started] = "raced and did not finish", [Dims.FinishedOne] = "finished one race and stopped", [Dims.Again] = "finished a race and raced again",
         [Dims.Least(Dims.FoundIt)] = "found the game", [Dims.Least(Dims.Opened)] = "played", [Dims.Least(Dims.Started)] = "raced", [Dims.Least(Dims.FinishedOne)] = "finished a race",
     };
-    internal static string? DidOf(View v) => v["far"] is { } f ? Did.GetValueOrDefault(f) : null;
+    static string[]? Steps(View v) => v["far"] is { } f ? Dims.Want(Dims.All["far"], f).Any : null;
+    /// <summary>What the people did that the list is narrowed to: "raced", or "opened the game and did not race or finished one race and stopped".</summary>
+    internal static string? DidOf(View v) => Steps(v) is not { Length: > 0 } any ? null : Did.GetValueOrDefault(string.Join('|', any)) ?? (any.All(Did.ContainsKey) ? Dims.Or(any.Select(s => Did[s])) : null);
     /// <summary>The list is also of people who only saw the website.</summary>
-    internal static bool Lookers(View v) => v["far"] is { } f && Dims.Want(f) is (var not, var any) && any.Contains(Dims.FoundIt) != not;
+    internal static bool Lookers(View v) => Steps(v)?.Contains(Dims.FoundIt) == true;
     /// <summary>"28 people in the United States played since Dec 15."</summary>
     public static Markup Crowd(View v, int n, string adjective = "", string did = "played")
     {

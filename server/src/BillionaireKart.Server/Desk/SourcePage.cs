@@ -39,7 +39,7 @@ public static class BringerPage
         Markup Branch(Person q, int deep)
         {
             var next = q.Brought.Where(k => fits.Contains(k) && drawn.Add(k)).OrderByDescending(k => k.Brought.Count).ThenBy(k => k.First).ToList();
-            var rest = next.Count > Most ? Markup.Of($"<p class=\"rest\" style=\"--in:{deep + 1}\"><a class=\"lk\" href=\"{v.Ask.Go(Place.People, "all", [.. v.F.Where(f => f.Key != "by"), new("by", q.Key), .. v.Span.IsAll || v["began"] != null ? Array.Empty<KeyValuePair<string, string>>() : [new("began", v.Span.Key)], .. v["far"] != null ? Array.Empty<KeyValuePair<string, string>>() : [new("far", Dims.Least(Dims.FoundIt))]])}\">All {Say.Num(next.Count)} that {(q.You ? "you" : q.Name)} brought</a></p>") : null;
+            var rest = next.Count > Most ? Markup.Of($"<p class=\"rest\" style=\"--in:{deep + 1}\"><a class=\"lk\" href=\"{GrowthParts.Fresh(v, v.Ask.Go(Place.People, "all", v.F.Where(f => f.Key != "by"))).With("by", q.Key).With("far", v["far"] ?? Dims.Least(Dims.FoundIt))}\">All {Say.Num(next.Count)} that {(q.You ? "you" : q.Name)} brought</a></p>") : null;
             return Markup.Of($"<div style=\"--in:{deep}\">{Draw.PersonRow(d, q, Markup.Of($"{(deep == 0 ? "" : How(q))}"), Markup.Of($"{GrowthParts.Amount(q)}"))}</div>{(deep < Deep ? Markup.Of($"{next.Take(Most).Select(k => Branch(k, deep + 1))}{rest}") : null)}");
         }
         var button = Markup.Of($"<a class=\"btn\" href=\"{d.To(p)}\">Open {(p.You ? "your" : "their")} page</a>");

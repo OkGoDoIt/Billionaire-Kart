@@ -27,14 +27,14 @@ public static class TodayPlace
         /// <summary>Nothing is lost when they are folded away: they opened the game, and that was all.</summary>
         public bool Quiet => !P.Star && !P.You && !Here && Visits.TrueForAll(v => !v.Races.Exists(r => r.Day == Day) && v.Stays.Count == 0 && v.Reports.Count == 0);
     }
-    static IEnumerable<IGrouping<DateOnly, There>> ByDay(View v) => v.Scope.Rows(From.Everything).Cast<Visit>().SelectMany(x => x.Days.Where(v.Span.Has).Select(d => (Day: d, X: x))).GroupBy(x => (x.Day, x.X.P!)).Select(g => new There(g.Key.Item2, g.Key.Day, [.. g.Select(x => x.X)])).GroupBy(t => t.Day).OrderByDescending(g => g.Key);
+    static IEnumerable<IGrouping<DateOnly, There>> ByDay(View v) => v.Scope.Rows(From.Everything).Cast<Visit>().SelectMany(x => v.Scope.DaysOf(x).Select(d => (Day: d, X: x))).GroupBy(x => (x.Day, x.X.P!)).Select(g => new There(g.Key.Item2, g.Key.Day, [.. g.Select(x => x.X)])).GroupBy(t => t.Day).OrderByDescending(g => g.Key);
 
     /// <summary>What was unfolded, in the address: "web.2026-12-20~quiet.2026-12-19".</summary>
     static HashSet<string> Open(Ask ask) => [.. (ask.As ?? "").Split('~', StringSplitOptions.RemoveEmptyEntries)];
 
     static List<Item> Stream(View v)
     {
-        var d = v.Screen; var open = Open(d.Ask); var all = new List<Item>(); var today = DeskClock.Today; bool looking = v["far"] == Dims.FoundIt, any = !v.Span.IsOneDay || v.Span.To == today;
+        var d = v.Screen; var open = Open(d.Ask); var all = new List<Item>(); var today = DeskClock.Today; bool looking = PeoplePlace.Lookers(v), any = !v.Span.IsOneDay || v.Span.To == today;
         var days = ByDay(v).ToList(); if (any) all.AddRange(days.SelectMany(g => g).Where(t => t.Here && t.Played).DistinctBy(t => t.P).OrderByDescending(t => t.Last).Select(t => Person(t, "Here now")));
         foreach (var g in days)
         {
@@ -86,7 +86,7 @@ public static class TodayPlace
     {
         var d = v.Screen; var one = Of(v, day); bool today = day == DeskClock.Today; var visits = one.Scope.Rows(From.Everything).Cast<Visit>().ToList(); var f = Count(visits); int found = visits.Select(x => x.P!).Distinct().Count(), looked = found - f.People, races = one.Scope.Total("races").N;
         if (day < v.Book.Begins) return Markup.Of($"<b>Nothing is on record for {Say.Date(day)}.</b> The record begins on {Say.Date(v.Book.Begins)}.");
-        if (v["far"] == Dims.FoundIt) return found == 0 ? Markup.Of($"<b>Nobody{v.Phrase("far")} only saw the website {Say.OnDay(day)}.</b>") : PeoplePlace.Crowd(one, found);
+        if (PeoplePlace.Lookers(v)) return found == 0 ? Markup.Of($"<b>Nobody{v.Phrase("far")} {PeoplePlace.DidOf(v)} {Say.OnDay(day)}.</b>") : PeoplePlace.Crowd(one, found);
         var web = looked == 0 ? null : Markup.Of($" <span class=\"m\">{(f.People > 0 ? $"{Say.Cap(Say.Word(looked))} more" : looked == 1 ? "One person" : $"{Say.Cap(Say.Word(looked))} people")} only saw the website.</span>");
         if (f.People == 0)
         {
@@ -99,18 +99,20 @@ public static class TodayPlace
         return Markup.Of($"{PeoplePlace.Crowd(one, n)}{(who == null ? null : Markup.Of($" {who}."))} {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
 
         static Markup T(string s) => Markup.Of($"{s}");
-        Markup To(Place place, string list, string text) { var kind = Desk.Lists.Of(place, list).Kind; return Markup.Of($"<a class=\"lk\" href=\"{d.Ask.Go(place, list, v.F.Where(x => Dims.Fits(kind, x.Key))) with { In = one.Span.Key }}\">{text}</a>"); }
+        // where the other list cannot be narrowed like this one, it has other things in it, and nothing leads there
+        Markup To(Place place, string list, string text) { var kind = Desk.Lists.Of(place, list).Kind; return v.F.All(x => Dims.Fits(kind, x.Key)) ? Markup.Of($"<a class=\"lk\" href=\"{d.Ask.Go(place, list, v.F) with { In = one.Span.Key }}\">{text}</a>") : T(text); }
     }
 
     /// <summary>The fourteen days that the one on the screen is among, counted back from today, so that they stay in place while one after another is pressed.</summary>
     static Markup Fortnight(View v, DateOnly day)
     {
         var d = v.Screen; var today = DeskClock.Today; var begins = v.Book.Begins; var at = day < begins ? begins : day > today ? today : day; var to = today.AddDays(-(today.DayNumber - at.DayNumber) / Days * Days); var from = to.AddDays(1 - Days); if (from < begins) from = begins;
-        var by = new Scope(v.Book, new Span("", from, to), v.F, v.You).Count("people", "day").Items.ToDictionary(i => i.Key, i => i.Rows.Cast<Visit>()); int n = to.DayNumber - from.DayNumber + 1; if (n < 2) return Markup.Empty;
-        var parts = Enumerable.Range(0, n).Select(i => from.AddDays(i)).Select(x => { var f = Count(by[Span.Key1(x)]); return new Charts.Pair(Span.Key1(x), n > 9 ? x.Day.ToString(CultureInfo.InvariantCulture) : x == today ? "Today" : Say.Weekday(x)[..3], Say.DayHead(x), f.People, f.Back); }).ToList();
+        // those who only saw the website are neither new nor back
+        bool looking = PeoplePlace.Lookers(v); var by = new Scope(v.Book, new Span("", from, to), v.F, v.You).Count(looking ? "found" : "people", "day").Items.ToDictionary(i => i.Key); int n = to.DayNumber - from.DayNumber + 1; if (n < 2) return Markup.Empty;
+        var parts = Enumerable.Range(0, n).Select(i => from.AddDays(i)).Select(x => { var on = by.GetValueOrDefault(Span.Key1(x)); return new Charts.Pair(Span.Key1(x), n > 9 ? x.Day.ToString(CultureInfo.InvariantCulture) : x == today ? "Today" : Say.Weekday(x)[..3], Say.DayHead(x), on?.F.N ?? 0, looking ? null : Count(on?.Rows.Cast<Visit>() ?? []).Back); }).ToList();
         var press = new Press(k => Dims.DayOf(k) is { } x ? ToDay(d, x == day ? today : x) : null, day == today ? null : Span.Key1(day)) { Always = true };
         var older = from > begins ? Markup.Of($"<a class=\"quiet\" href=\"{ToDay(d, from.AddDays(-1))}\" data-k=\"older\">{Draw.Icon("back")}Earlier</a>") : null; var newer = to < today ? Markup.Of($"<a class=\"quiet\" href=\"{ToDay(d, to.AddDays(1))}\" data-k=\"newer\">Later{Draw.Icon("next")}</a>") : null;
-        return Markup.Of($"{Charts.SmallColumns(parts, d.Room.Mid, press, "day")}<div class=\"t-foot\">{Charts.SmallKey(parts, d.Room.Mid, "came back", "new")}{older}{newer}</div>");
+        var foot = looking && older == null && newer == null ? null : Markup.Of($"<div class=\"t-foot\">{(looking ? null : Charts.SmallKey(parts, d.Room.Mid, "came back", "new"))}{older}{newer}</div>"); return Markup.Of($"{Charts.SmallColumns(parts, d.Room.Mid, press, "day")}{foot}");
     }
 
     static Markup Middle(View v)

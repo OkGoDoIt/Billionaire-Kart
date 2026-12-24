@@ -9,7 +9,7 @@ public static class DayLines
 
     public static Markup Board(View v)
     {
-        var day = TodayPlace.TheDay(v); var one = TodayPlace.Of(v, day); bool any = one.Scope.Rows(From.Visits).Count > 0;
+        var day = TodayPlace.TheDay(v); var one = TodayPlace.Of(v, day); bool any = one.Scope.Rows(PeoplePlace.Lookers(v) ? From.Everything : From.Visits).Count > 0;
         return Desk.Board.Of(one, BoardKind.People, Hours(one, day), any ? Cards : []);
     }
 
@@ -19,10 +19,10 @@ public static class DayLines
 
     static Markup Hours(View v, DateOnly day)
     {
-        var d = v.Screen; var head = Say.DayHead(day); var here = v.Scope.Rows(From.Visits).Cast<Visit>().GroupBy(x => x.P!).ToList(); bool today = day == DeskClock.Today;
+        var d = v.Screen; var head = Say.DayHead(day); bool looking = PeoplePlace.Lookers(v); var here = v.Scope.Rows(looking ? From.Everything : From.Visits).Cast<Visit>().GroupBy(x => x.P!).ToList(); bool today = day == DeskClock.Today;
         if (here.Count == 0 && v["hour"] == null) return Markup.Of($"<section class=\"bd-ch\"><header><h2>{head}</h2></header><p class=\"m\">{(day < v.Book.Begins ? "Nothing is on record." : v.F.Count > 0 ? "Nobody like that." : TodayPlace.OnlyYou(v, day) ? $"Only you {(today ? "have played" : "played")}." : today ? "Nobody has played yet." : "Nobody played.")}</p></section>");
         // narrowed to an hour, the others stay to be pressed
-        if (here.Count > Most || v["hour"] != null) return Markup.Of($"<section class=\"bd-ch\"><header><h2>{head}, by the hour</h2></header>{Charts.Columns(v.Scope.Count("people", "hour", "back", alone: true), d.Room.Sheet, Press.Filter(d, "hour"))}</section>");
+        if (here.Count > Most || v["hour"] != null) return Markup.Of($"<section class=\"bd-ch\"><header><h2>{head}, by the hour</h2></header>{Charts.Columns(v.Scope.Count(looking ? "found" : "people", "hour", looking ? null : "back", alone: true), d.Room.Sheet, Press.Filter(d, "hour"))}</section>");
 
         // the hours that are shown: from the first one with somebody in it, to now or the end of the day
         double now = At(DeskClock.Now, day); int from = Math.Clamp((int)here.Min(g => g.Min(x => At(x.At, day))), 0, 18), to = today ? Math.Clamp((int)Math.Ceiling(now), from + 6, 24) : 24, names = d.Room.Sheet >= 560 ? 196 : d.Room.Sheet >= 400 ? 140 : 108;

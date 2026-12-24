@@ -13,7 +13,10 @@ public static class Shell
     static Ask Along(Screen d, Place place, string? list = null)
     {
         var l = Lists.Of(place, list); var a = d.Ask.Go(place, list, d.Ask.F.Where(f => Dims.Fits(l.Kind, f.Key)));
-        return place is Place.Today or Place.Todo or Place.Settings ? a with { In = null } : a;
+        if (place is Place.Today or Place.Todo or Place.Settings) return a with { In = null };
+        // where a day is the period, the one that is chosen becomes that
+        if (!l.Cohort && !l.Timeless) foreach (var key in (string[])["day", "week"]) if (a[key] is { } on && Dims.DayOf(on) is { } day && Span.Of(a.In).Cut(day, key == "week" ? day.AddDays(6) : day) is var span && span.From <= span.To) a = a.With(key, null) with { In = span.Key };
+        return a;
     }
 
     // ---- the left side ----
@@ -105,7 +108,7 @@ public static class Shell
     /// <summary>Some rows of the open list, under their headings.</summary>
     public static Markup Rows(Screen d, int from, int count = First)
     {
-        var items = d.View.Gather().Items; var picked = Picked(d); if (picked?.IndexOfAny(['@', '+']) is > 0 and var part && items.All(i => i.Id != picked)) picked = picked[..part]; var s = new List<Markup>(); if (picked != null && from == 0) { int at = items.TakeWhile(i => i.Id != picked).Count(); if (at < items.Count) count = Math.Max(count, at + 10); }
+        var items = d.View.Gather().Items; var picked = Picked(d); if (picked != null && items.All(i => i.Id != picked)) picked = d.List.RowOf?.Invoke(d.View, picked).FirstOrDefault(x => items.Any(i => i.Id == x)) ?? (picked.IndexOfAny(['@', '+']) is > 0 and var part ? picked[..part] : picked); var s = new List<Markup>(); if (picked != null && from == 0) { int at = items.TakeWhile(i => i.Id != picked).Count(); if (at < items.Count) count = Math.Max(count, at + 10); }
         for (int i = from; i < Math.Min(items.Count, from + count); i++)
         {
             var it = items[i]; if (it.Head != null && (i == 0 || items[i - 1].Head != it.Head)) s.Add(Markup.Of($"<h2 class=\"gh\">{it.Head}</h2>"));

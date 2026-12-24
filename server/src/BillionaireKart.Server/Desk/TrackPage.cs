@@ -97,8 +97,9 @@ public static class TrackPage
 
     static Markup Who(About a)
     {
+        // a person is found by the hour at which their visit began, and not by that of the race, so at an hour no list has the same people
         var by = a.Runs.Where(r => r.P != null).GroupBy(r => r.P!).Select(g => (P: g.Key, N: RaceRun.Races(g), Won: g.Count(r => r.Place == 1), Last: g.Max(r => r.At))).OrderByDescending(x => x.N).ThenByDescending(x => x.Last).ToList(); if (by.Count == 0) return Markup.Empty;
-        return Markup.Of($"<div class=\"fkl\">{by.Take(6).Select(x => Draw.PersonRow(a.D, x.P, Markup.Of($"{(x.Won > 0 ? $"won {(x.Won == x.N && x.N > 1 ? "every one" : x.N == 1 ? "it" : Say.Word(x.Won))}" : "")}"), Markup.Of($"{Say.Races(x.N)}")))}</div>{(by.Count > 6 ? Markup.Of($"<p class=\"s more\"><a class=\"lk\" href=\"{a.D.Ask.Go(Place.People, "all", [new(a.Dim, a.Id), .. a.F])}\">All {Say.Num(by.Count)} people</a></p>") : null)}");
+        return Markup.Of($"<div class=\"fkl\">{by.Take(6).Select(x => Draw.PersonRow(a.D, x.P, Markup.Of($"{(x.Won > 0 ? $"won {(x.Won == x.N && x.N > 1 ? "every one" : x.N == 1 ? "it" : Say.Word(x.Won))}" : "")}"), Markup.Of($"{Say.Races(x.N)}")))}</div>{(by.Count <= 6 ? null : a.F.Any(f => f.Key == "hour") ? Markup.Of($"<p class=\"m s more\">And {Say.Num(by.Count - 6)} more</p>") : Markup.Of($"<p class=\"s more\"><a class=\"lk\" href=\"{a.D.Ask.Go(Place.People, "all", [new(a.Dim, a.Id), .. a.F])}\">All {Say.Num(by.Count)} people</a></p>"))}");
     }
 
     static Markup Latest(About a, string more) => Markup.Of($"<div>{a.Runs.Take(5).Select(r => RacePage.Line(a.D, r))}</div>{(a.Runs.Count > 5 ? a.More("all", more) : null)}");

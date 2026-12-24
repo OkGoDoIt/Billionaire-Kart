@@ -33,11 +33,11 @@ public sealed class Visit : Fact
     public DateOnly[] Days { get; internal set; } = [];
     public bool On(DateOnly day) => Days.Length == 1 ? Days[0] == day : Array.IndexOf(Days, day) >= 0;
     public bool On(Span span) { foreach (var d in Days) if (span.Has(d)) return true; return false; }
-    /// <summary>How much of its time was in these days. What is known is the time in all, so a visit over midnight is parted as the clock parts it.</summary>
-    public double MinutesIn(Span span)
+    /// <summary>How much of its time was on the days on which it counts. What is known is the time in all, so a visit over midnight is parted as the clock parts it.</summary>
+    internal double MinutesIn(Func<Visit, DateOnly, bool> there)
     {
-        if (Days.Length == 1 || span.IsAll) return Minutes; double all = (Last - At).TotalMinutes, part = 0; if (all <= 0) return span.Has(Day) ? Minutes : 0;
-        foreach (var d in Days) if (span.Has(d)) { DateTimeOffset from = DeskClock.Begins(d), to = DeskClock.Begins(d.AddDays(1)); part += Math.Max(0, ((to < Last ? to : Last) - (from > At ? from : At)).TotalMinutes); }
+        if (Days.Length == 1) return Minutes; double all = (Last - At).TotalMinutes, part = 0; if (all <= 0) return there(this, Day) ? Minutes : 0;
+        foreach (var d in Days) if (there(this, d)) { DateTimeOffset from = DeskClock.Begins(d), to = DeskClock.Begins(d.AddDays(1)); part += Math.Max(0, ((to < Last ? to : Last) - (from > At ? from : At)).TotalMinutes); }
         return Minutes * Math.Min(1, part / all);
     }
     /// <summary>It began on a later day than the first on which its person opened the game. All others are new, also one that goes on after midnight.</summary>

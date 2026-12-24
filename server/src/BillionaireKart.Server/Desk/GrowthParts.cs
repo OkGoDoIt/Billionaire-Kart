@@ -14,9 +14,12 @@ static class GrowthParts
     public static Ask Folk(View v, Group g, params (string Dim, string Value)[] more)
     {
         // for a period, only the people who were new in it, as this one is, with all that they did in it; the others are all who were here
-        bool fresh = g.Kind.Dim is "came" or "by" or "landed" && !v.Span.IsAll; var a = v.Ask.Go(Place.People, "all", v.F.Where(f => f.Key != g.Kind.Dim).Append(new(g.Kind.Dim, Dims.Join(Dims.All[g.Kind.Dim], [g.Key], false)))); if (fresh && v["began"] == null) a = a.With("began", v.Span.Key);
+        var a = v.Ask.Go(Place.People, "all", v.F.Where(f => f.Key != g.Kind.Dim).Append(new(g.Kind.Dim, Dims.Join(Dims.All[g.Kind.Dim], [g.Key], false)))); if (g.Kind.Dim is "came" or "by" or "landed") a = Fresh(v, a);
         foreach (var (dim, value) in more) a = a.With(dim, value); return a;
     }
+
+    /// <summary>Only those who were new in the open period.</summary>
+    public static Ask Fresh(View v, Ask a) => v.Span.IsAll ? a : a.With("began", Dims.Both(Dims.All["began"], a["began"], v.Span.Key) ?? a["began"]);
 
     static readonly string[] Steps = Dims.Steps;
     /// <summary>"4 people played. 2 raced, 2 raced again, and 2 came back. Two more only saw the website."</summary>

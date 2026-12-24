@@ -19,7 +19,7 @@ public static class LinkPage
         return Found(b, l) ? $"{site ?? "Link you posted"}, first used {day}" : site != null ? $"{site}, posted {day}" : $"Link you posted {day}";
     }
     /// <summary>People who opened it and had come to the game some other way before.</summary>
-    public static List<Person> Again(View v, PostedLink l) => [.. Uses(v.Book, l).Where(x => v.Span.Has(x.Day) && (v.You || !x.P!.You) && x.P!.Came.Link?.Equals(l.Tag, StringComparison.OrdinalIgnoreCase) != true).OrderByDescending(x => x.At).Select(x => x.P!).Distinct()];
+    public static List<Person> Again(View v, PostedLink l) => [.. Uses(v.Book, l).Where(x => x.On(v.Span) && (v.You || !x.P!.You) && x.P!.Came.Link?.Equals(l.Tag, StringComparison.OrdinalIgnoreCase) != true).OrderByDescending(x => x.At).Select(x => x.P!).Distinct()];
     /// <summary>Whether somebody else ever opened it. Then it stays, as they did come by it.</summary>
     public static bool Used(DeskBook b, PostedLink l) => Uses(b, l).Any(x => !x.P!.You);
 

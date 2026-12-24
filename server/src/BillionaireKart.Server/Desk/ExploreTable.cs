@@ -7,10 +7,7 @@ namespace BillionaireKart.Server.Desk;
 public sealed class ExploreTable
 {
     const int First = 20, Days = 14, Step = 500;
-    static readonly string[] People = ["people", "fresh", "back", "racers", "races", "minutes"], Races = ["races", "racers", "finished", "early", "won", "again"], Faults = ["reports", "hurt", "crashed", "visits"], Runs = ["races", "fps", "slow", "load", "crashed", "people"], OfPerson = ["minutes", "visits", "races", "finished", "won"];
-    // where a value can be missing though everybody has one
-    static readonly Dictionary<string, string> Missing = new() { ["where"] = "Not known", ["city"] = "Not known", ["language"] = "Not known", ["system"] = "Not known", ["release"] = "Not known", ["connection"] = "Not known", ["provider"] = "Not known", ["load"] = "Not known", ["version"] = "No app version" };
-
+    static readonly string[] People = ["people", "fresh", "back", "racers", "races", "minutes"], Races = ["races", "racers", "finished", "early", "won", "again"], Broken = ["problems", "reports", "hurt", "crashed", "visits"], Runs = ["races", "fps", "slow", "load", "crashed", "people"], OfPerson = ["minutes", "visits", "races", "finished", "won"];
     readonly Screen _d; readonly Shown _a; readonly Counted _c; readonly string[] _figures; readonly Dictionary<string, Dictionary<string, Slot>> _at = []; readonly Dictionary<string, Figure> _total = [], _unknown = [];
     readonly List<(string Key, string Label)> _rows; readonly string? _sort; readonly bool _up; readonly int _unknowns;
     /// <summary>What the browser remembers that all of it is open by.</summary>
@@ -20,7 +17,7 @@ public sealed class ExploreTable
 
     static string[] FiguresOf(Shown a)
     {
-        if (a.By == "who") return [.. OfPerson.Prepend(a.M).Distinct().Take(6)]; var all = a.M is "fps" or "slow" or "load" or "crashed" ? Runs : a.Measure.From switch { From.Races => Races, From.Reports => Faults, _ => People };
+        if (a.By == "who") return [.. OfPerson.Prepend(a.M).Distinct().Take(6)]; var all = a.M is "fps" or "slow" or "load" or "crashed" ? Runs : a.Measure.From switch { From.Races => Races, From.Reports => Broken, _ => People };
         return [.. (all.Contains(a.M) ? all : all.Take(5).Prepend(a.M)).Where(m => m == a.M || Sense.Goes(m, a.By))];
     }
 
@@ -29,8 +26,9 @@ public sealed class ExploreTable
         (_d, _a, _c, _figures) = (d, a, c, FiguresOf(a)); var scope = d.View.Scope; var groups = new Dictionary<From, Counted> { [c.M.From] = c };
         foreach (var k in _figures)
         {
-            var m = Measures.All[k]; if (!groups.TryGetValue(m.From, out var g)) groups[m.From] = g = scope.Count(k, a.By); _at[k] = g.Items.Where(i => i.Rows.Count > 0 || i.F.N > 0).ToDictionary(i => i.Key, i => i with { F = m == g.M ? i.F : m.Of(i.Rows) }); _total[k] = m == g.M ? g.Total : m.Of(g.Rows);
-            if (Missing.ContainsKey(a.By)) { var none = g.Rows.Where(r => !Dims.Values(a.D, r).Any()).ToList(); _unknown[k] = m.Of(none); _unknowns += none.Count; }
+            var m = Measures.All[k]; if (!groups.TryGetValue(m.From, out var g)) groups[m.From] = g = scope.Count(k, a.By); _at[k] = g.Items.Where(i => i.Rows.Count > 0 || i.F.N > 0).ToDictionary(i => i.Key, i => i with { F = m == g.M ? i.F : m.In(i.Rows, i.There) }); _total[k] = m == g.M ? g.Total : m.In(g.Rows, g.There);
+            // what has no value of this has a row of its own, below the others
+            var none = g.Rows.Where(r => !scope.Has(a.D, r)).ToList(); _unknown[k] = m.In(none, g.There); if (m.Thing != null ? _unknown[k].N > 0 : none.Count > 0) _unknowns++;
         }
         // a value that the picture's own figure does not have, but another one does
         var labels = new Dictionary<string, string>(); foreach (var i in c.Items.Concat(groups.Values.SelectMany(g => g.Items))) labels.TryAdd(i.Key, i.Label);
@@ -62,10 +60,11 @@ public sealed class ExploreTable
         }
         Markup Lead(string k) => _a.By is "who" or "by" ? Draw.Face(_d.Book.Find(k), 22, flag: false, dot: false) : Glyphs.Of(_d.Book, _a.By, k); var id = _d.Ask.Id?.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
         Markup Cells(Func<string, Figure?> of) => Markup.Join(figures.Select(m => { var f = of(m); return Markup.Of($"<td class=\"{(m == _a.M ? "mine" : "")}{(f is not { V: > 0 } ? " m" : "")}\">{Cell(Measures.All[m], f)}</td>"); }));
-        var file = _d.Ask with { Id = null }; var href = file + (file.ToString().Contains('?') ? "&" : "?") + "part=csv";
+        // what only another figure has is not in the picture, and nothing is behind it
+        var shown = _c.Items.Where(i => i.Rows.Count > 0).Select(i => i.Key).ToHashSet(); var file = _d.Ask with { Id = null }; var href = file + (file.ToString().Contains('?') ? "&" : "?") + "part=csv";
         return Markup.Of($"""
             <section class="x-t" aria-label="Figures"><table class="tb big"><thead><tr>{Head("name", _a.D.Name, false)}{figures.Select(m => Head(m, Measures.All[m].Name, m == _a.M))}</tr></thead>
-            <tbody>{_rows.Take(open).Select(r => Markup.Of($"<tr data-on=\"{(id == r.Key ? "true" : "false")}\"><td><a href=\"{_d.Ask with { Id = id == r.Key ? null : r.Key }}\" data-k=\"tr-{r.Key}\">{Lead(r.Key)}<span>{r.Label}</span></a></td>{Cells(m => At(m, r.Key))}</tr>"))}{(_unknowns > 0 && all <= open ? Markup.Of($"<tr class=\"m\"><td>{Missing[_a.By]}</td>{Cells(m => _unknown[m])}</tr>") : null)}</tbody>
+            <tbody>{_rows.Take(open).Select(r => Markup.Of($"<tr data-on=\"{(id == r.Key ? "true" : "false")}\"><td>{(shown.Contains(r.Key) ? Markup.Of($"<a href=\"{_d.Ask with { Id = id == r.Key ? null : r.Key }}\" data-k=\"tr-{r.Key}\">{Lead(r.Key)}<span>{r.Label}</span></a>") : Markup.Of($"<span class=\"gn\">{Lead(r.Key)}<span>{r.Label}</span></span>"))}</td>{Cells(m => At(m, r.Key))}</tr>"))}{(_unknowns > 0 && all <= open ? Markup.Of($"<tr class=\"m\"><td>{Dims.Missing(_a.By)}</td>{Cells(m => _unknown[m])}</tr>") : null)}</tbody>
             <tfoot><tr><td>All</td>{figures.Select(m => Markup.Of($"<td>{Measures.Write(Measures.All[m], _total[m]) switch { "–" => "", var x => x }}</td>"))}</tr></tfoot></table>
             <div class="x-foot">{(all > open ? Markup.Of($"<button type=\"button\" class=\"br-more\" data-tab=\"x-all:{Name}.{next}\" data-k=\"x-all\">{(all <= next ? $"All {Say.Num(all)}" : $"Show {Say.Num(next)} of {Say.Num(all)}")}</button>") : null)}<a class="quiet" href="{href}" download data-k="csv">Download as CSV</a></div></section>
             """);
@@ -76,16 +75,18 @@ public sealed class ExploreTable
     public static (string Name, byte[] Bytes)? File(Screen d)
     {
         if (d.Ask.Place != Place.Explore) return null; var a = ExplorePlace.Asked(d.Ask); if (a.Own != null || Sense.Wrong(a) != null) return null;
-        var t = new ExploreTable(d, a, d.View.Scope.Count(a.M, a.By, a.And)); var name = new string([.. a.Title.ToLowerInvariant().Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : '-')]); while (name.Contains("--")) name = name.Replace("--", "-");
+        // the parts are those of the picture: one for each in a bar, and every field by itself in a grid
+        var c = d.View.Scope.Count(a.M, a.By, a.And); var t = new ExploreTable(d, a, c); var name = new string([.. a.Title.ToLowerInvariant().Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : '-')]); while (name.Contains("--")) name = name.Replace("--", "-");
         // the mark at the beginning tells Excel that names have letters of all kinds
-        return ($"{name.Trim('-')}.csv", [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(t.Csv())]);
+        return ($"{name.Trim('-')}.csv", [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(t.Csv(ExploreSheet.How(a, c, d.Room.Sheet) != "grid"))]);
     }
-    string Csv()
+    string Csv(bool once)
     {
-        var s = new StringBuilder(); void Line(IEnumerable<string> cells) => s.AppendJoin(',', cells.Select(Quote)).Append("\r\n"); var own = _c.Items.ToDictionary(i => i.Key); var parts = _c.And == null ? [] : _c.Parts;
+        const int all = 6000; var c = once ? _c.Once(all) : _c; var none = _c.And == null || _unknowns == 0 ? null : _c with { Items = [], Rows = [.. _c.Rows.Where(r => !_d.View.Scope.Has(_a.D, r))] }; var rest = once ? none?.Once(all).Parts : none?.Parts.Select(p => new Slot(p.Key, p.Label, _c.M.Of([.. p.Rows.Where(r => !_d.View.Scope.Has(_a.D, r))]), [])).ToList();
+        var s = new StringBuilder(); void Line(IEnumerable<string> cells) => s.AppendJoin(',', cells.Select(Quote)).Append("\r\n"); var own = c.Items.ToDictionary(i => i.Key); var parts = c.And == null ? [] : c.Parts;
         Line([_a.D.Name, .. _figures.SelectMany(m => Heads(Measures.All[m])), .. parts.SelectMany(p => Heads(_c.M).Select(h => $"{h}: {PartName(p)}"))]);
         foreach (var r in _rows) Line([_a.D.Time ? r.Key : r.Label, .. _figures.SelectMany(m => Plain(Measures.All[m], At(m, r.Key))), .. parts.SelectMany(p => Plain(_c.M, own.TryGetValue(r.Key, out var i) ? i.Part(p.Key).F : null))]);
-        if (_unknowns > 0) Line([Missing[_a.By], .. _figures.SelectMany(m => Plain(Measures.All[m], _unknown[m])), .. parts.SelectMany(p => Plain(_c.M, _c.M.Of([.. p.Rows.Where(r => !Dims.Values(_a.D, r).Any())])))]);
+        if (_unknowns > 0) Line([Dims.Missing(_a.By), .. _figures.SelectMany(m => Plain(Measures.All[m], _unknown[m])), .. parts.SelectMany(p => Plain(_c.M, rest?.FirstOrDefault(x => x.Key == p.Key)?.F))]);
         Line(["All", .. _figures.SelectMany(m => Plain(Measures.All[m], _total[m])), .. parts.SelectMany(p => Plain(_c.M, p.F))]); return s.ToString();
     }
     string PartName(Slot p) => _a.E is { Time: true } ? p.Key : p.Label;

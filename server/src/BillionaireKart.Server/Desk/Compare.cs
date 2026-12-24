@@ -10,7 +10,7 @@ public static class Compare
     static readonly (Place Place, string Name, (string List, string? Dim, string? Value) A, (string List, string? Dim, string? Value) B)[] Ready =
     [
         (Place.People, "Phones and computers", ("all", "on", "phone"), ("all", "on", "computer")), (Place.People, "Our app and browsers", ("all", "app", "our app"), ("all", "app", "!our app")),
-        (Place.People, "Came back and came on one day", ("all", "days", "!1"), ("all", "days", "1")), (Place.People, "New this week and came back", ("new", null, null), ("back", null, null)),
+        (Place.People, "Came back and came on one day", ("all", "ever", "back"), ("all", "ever", "once")), (Place.People, "New this week and came back", ("new", null, null), ("back", null, null)),
         (Place.Racing, "Phones and computers", ("all", "on", "phone"), ("all", "on", "computer")), (Place.Racing, "Relaxed and Competitive", ("all", "skill", "easy"), ("all", "skill", "normal")), (Place.Racing, "Competitive and Ruthless", ("all", "skill", "normal"), ("all", "skill", "hard")), (Place.Racing, "Online and not online", ("all", "online", "online"), ("all", "online", "alone")),
     ];
     static Kind? KindOf(Place p) => p switch { Place.People => Kind.People, Place.Racing => Kind.Races, _ => null };
@@ -55,13 +55,13 @@ public static class Compare
         Row Of(string name, string measure) { var m = Measures.All[measure]; var f = scope.Total(measure); return m.Unit == Unit.Share ? new(name, Say.Num(f.Hit ?? 0), f.Hit ?? 0, f.N) : new(name, m.Counts || f.N > 0 && f.V != null ? Measures.Write(m, f) : null, f.V ?? 0); }
         if (people != null)
         {
-            var w = Way.Of(people); int n = w.Played, races = people.Sum(p => p.Races); Row Part(string name, int k) => new(name, Say.Num(k), k, n);
-            rows.AddRange([new("People who played", Say.Num(n), n), new("Only saw the website", Say.Num(w.OnlyLooked), w.OnlyLooked), Part("Started a race", w.Raced), Part("Finished a race", w.At[3]), Part("Raced again", w.At[4]), Part("Came back another day", w.Returned),
-                new("Races", Say.Num(races), races), new("Races for each who raced", w.Raced > 0 ? ((double)races / w.Raced).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : null, 0), Of("Time in a visit", "stay"), Of("Visits that crashed", "crashed"), Of("Loading time", "load"), Of("Frames a second", "fps")]);
+            var w = Way.Of(people); int n = w.Played, races = (int)(scope.Total("races").V ?? 0); Row Part(string name, int k) => new(name, Say.Num(k), k, n);
+            rows.AddRange([new("People who played", Say.Num(n), n), new("Only saw the website", Say.Num(w.OnlyLooked), w.OnlyLooked), Part("Started a race", w.Raced), Part("Finished a race", w.At[3]), Part("Finished, and raced again", w.At[4]), Part("Came back another day", w.Returned),
+                new("Races", Say.Num(races), races), new("Races for each who raced", w.Raced > 0 ? ((double)people.Sum(p => p.Races) / w.Raced).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : null, 0), Of("Time in a visit", "stay"), Of("Visits that crashed", "crashed"), Of("Loading time", "load"), Of("Frames a second", "fps")]);
             return rows;
         }
-        var all = scope.Rows(From.Races).Cast<RaceRun>().ToList(); int over = all.Count(r => r.End != "going"); Row End(string name, string end) { int k = all.Count(r => r.End == end); return new(name, Say.Num(k), k, over); }
-        rows.AddRange([Of("Races", "races"), Of("People", "racers"), End("Finished", "finished"), End("Started over", "restarted"), End("Gave up", "quit"), End("Closed the game", "closed"), Of("Won", "won"), Of("Raced again that day", "again"), Of("Average place", "place"), Of("Race time", "time"), Of("Slow races", "slow"), Of("Frames a second", "fps")]);
+        var all = scope.Rows(From.Races).Cast<RaceRun>().ToList(); int over = all.Count(r => r.Over); Row End(string name, string end) { int k = all.Count(r => r.End == end); return new(name, Say.Num(k), k, over); }
+        rows.AddRange([Of("Races", "races"), new("Starts", Say.Num(all.Count), all.Count), Of("People", "racers"), End("Finished", "finished"), End("Started over", "restarted"), End("Gave up", "quit"), End("Crashed", "crashed"), End("Closed the game", "closed"), Of("Won", "won"), Of("Raced again that day", "again"), Of("Average place", "place"), Of("Race time", "time"), Of("Slow races", "slow"), Of("Frames a second", "fps")]);
         return rows;
     }
     /// <summary>Far enough apart that chance alone would rarely do it.</summary>
@@ -75,7 +75,7 @@ public static class Compare
         var both = a.F.Where(x => b.F.Any(y => y.Key == x.Key && y.Value == x.Value)).Select(x => x.Key).ToHashSet(); string nameA = Name(a, both), nameB = Name(b, both);
         var seenA = folk ? PeoplePlace.Seen(a.V) : null; var seenB = folk ? PeoplePlace.Seen(b.V) : null; var rowsA = Figures(a, seenA); var rowsB = Figures(b, seenB); var ask = d.Ask with { Id = null, Q = "" };
         // nobody needs to be told that of those who came back all came back
-        bool Told(string dim) => a.F.Concat(b.F).Any(x => x.Key == dim && !both.Contains(dim)); bool Plain(string row) => row switch { "Came back another day" => Told("back") || Told("days") || a.L.Key == "back" || b.L.Key == "back", "Started a race" or "Finished a race" or "Raced again" => Told("far") || Told("many"), "Finished" or "Gave up" or "Started over" or "Closed the game" => Told("end") || Told("spot") || Told("place"), "Won" => Told("place"), _ => false };
+        bool Told(string dim) => a.F.Concat(b.F).Any(x => x.Key == dim && !both.Contains(dim)); bool Plain(string row) => row switch { "Came back another day" => Told("back") || Told("ever") || Told("days") || a.L.Key == "back" || b.L.Key == "back", "Started a race" or "Finished a race" or "Finished, and raced again" => Told("far") || Told("many"), "Finished" or "Gave up" or "Started over" or "Crashed" or "Closed the game" => Told("end") || Told("spot") || Told("place"), "Won" => Told("place"), _ => false };
         var lines = rowsA.Zip(rowsB).Where(x => x.First.Said != null || x.Second.Said != null).Select(x => { bool wide = Wide(x.First, x.Second) && !Plain(x.First.Name); double gap = wide ? x.First.Value / x.First.Of!.Value - x.Second.Value / x.Second.Of!.Value : 0; return (x.First, x.Second, Gap: gap); }).ToList();
         var shared = a.F.Where(x => both.Contains(x.Key)).Select(x => { var word = Dims.WantWord(d.Book, Dims.All[x.Key], x.Value); return Markup.Of($"<span class=\"tok\"><span>{(Dims.Want(Dims.All[x.Key], x.Value) is (false, var any) ? Markup.Join(any.Take(3).Select(k => Glyphs.Of(d.Book, x.Key, k))) : null)}{word}</span><a href=\"{ask with { F = [.. d.Ask.F.Where(y => y.Key != x.Key)], Beside = Ask.Side(b.L.Key, b.F.Where(y => y.Key != x.Key)) }}\" aria-label=\"Remove {word}\">{Draw.Icon("close")}</a></span>"); }).ToList();
         var swap = ask with { ListKey = b.L.Key, F = b.F, Beside = Ask.Side(a.L.Key, a.F) }; bool dated = a.L.Fixed == null && !a.L.Timeless, apart = !dated || a.V.Span != b.V.Span || b.L.Timeless;
@@ -120,7 +120,7 @@ public static class Compare
     }
     static List<(Person P, string Amount)> Folk(One s, IReadOnlyList<Seen>? seen) => seen != null
         ? [.. seen.Where(x => x.Played).OrderByDescending(x => x.Races).ThenByDescending(x => x.Last).Select(x => (x.P, PeoplePlace.Amount(x, s.V.Span.IsAll)))]
-        : [.. s.V.Scope.Rows(From.Races).Where(r => r.P != null).GroupBy(r => r.P!).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(r => r.At)).Select(g => (g.Key, Say.Races(g.Count())))];
+        : [.. s.V.Scope.Rows(From.Races).Where(r => r.P != null).GroupBy(r => r.P!).Select(g => (g.Key, N: RaceRun.Races(g.Cast<RaceRun>()), Last: g.Max(r => r.At))).OrderByDescending(x => x.N).ThenByDescending(x => x.Last).Select(x => (x.Key, Say.Races(x.N)))];
     static Markup Who(Screen d, One s, string name, IReadOnlyList<Seen>? seen)
     {
         var all = Folk(s, seen); var list = d.Ask.Go(d.Ask.Place, s.L.Key, s.F);

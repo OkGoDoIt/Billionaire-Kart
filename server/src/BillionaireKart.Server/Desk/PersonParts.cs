@@ -13,8 +13,8 @@ public static partial class PersonPage
     /// <summary>A box for each day while there are few, and then a square for each day of each week, as many weeks side by side as there is room for. Press one to see that day.</summary>
     static Markup Calendar(Screen d, Person p, DateOnly? day)
     {
-        var today = DeskClock.Today; var visits = p.Visits.ToLookup(v => v.Day); var races = p.Races.ToLookup(r => r.Day); int all = today.DayNumber - d.Book.Begins.DayNumber + 1, own = today.DayNumber - p.Visits[0].Day.DayNumber + 1;
-        string Did(DateOnly x) => races[x].Any() ? Say.Races(races[x].Count()) : visits[x].Any(v => v.Opened) ? "Played, no race" : visits[x].Any() ? "Only the website" : "Not here";
+        var today = DeskClock.Today; var visits = p.Visits.SelectMany(v => v.Days.Select(x => (Day: x, V: v))).ToLookup(x => x.Day, x => x.V); var races = p.Races.ToLookup(r => r.Day); int all = today.DayNumber - d.Book.Begins.DayNumber + 1, own = today.DayNumber - p.Visits[0].Day.DayNumber + 1;
+        string Did(DateOnly x) => races[x].Any() ? Say.Races(RaceRun.Races(races[x])) : visits[x].Any(v => v.Opened) ? "Played, no race" : visits[x].Any() ? "Only the website" : "Not here";
         Markup Tip(DateOnly x) => Draw.Tip(Say.DayHead(x), Did(x), visits[x].Any() ? $"{Say.Many(visits[x].Count(), "visit")}{(visits[x].Sum(v => v.Minutes) is >= 1 and var m ? ", " + Say.Minutes(m) : "")}" : null);
         if (all <= 16 || own <= 14)
         {
@@ -64,7 +64,7 @@ public static partial class PersonPage
     /// <summary>"Finished 3rd on Davos Circuit", "Gave up on lap 2 of Davos Circuit".</summary>
     public static Markup RaceLine(Screen d, RaceRun r)
     {
-        var how = Say.Cap(Draw.Ended(r)); bool lap = r.End is "restarted" or "quit" or "closed" or "going";
+        var how = Say.Cap(Draw.Ended(r)); bool lap = !r.Finished;
         var notes = new[] { r.End == "finished" && r.Place != null && r.Seconds is double s ? Say.Lap(s) : null, r.Online ? r.Meet is { Runs.Count: > 1 } m ? $"online with {Say.People(m.Runs.Count - 1).Replace("people", "others").Replace("person", "other")}" : "online" : null }.OfType<string>();
         return Markup.Of($"<li class=\"st\"><a href=\"{d.To(r)}\">{Glyphs.Of(d.Book, "track", r.Track)}<span><span class=\"nm\">{how} {(lap ? "of" : "on")} {Draw.Track(r.Track)}</span>{string.Concat(notes.Select(n => ", " + n))}</span></a><span class=\"m s n\">{Say.Time(r.At)}</span></li>");
     }
@@ -91,7 +91,7 @@ public static partial class PersonPage
         return Fold("tracks", "Races by track", tracks.Count, Markup.Of($"<table class=\"tb mid tracks\"><thead><tr><th>Track</th><th>Races</th><th>Won</th><th>Ended early</th><th class=\"xtra\">Usual place</th><th>Best time</th></tr></thead><tbody>{tracks.Select(g =>
         {
             var placed = g.Where(r => r.Place != null).Select(r => (double)r.Place!.Value).ToList(); var best = g.Where(r => r.Seconds != null).MinBy(r => r.Seconds);
-            return Markup.Of($"<tr><td><a class=\"gn\" href=\"{d.ToTrack(g.Key)}\">{Glyphs.Of(d.Book, "track", g.Key)}<span>{Names.Track(g.Key)}</span></a></td><td><a class=\"lk\" href=\"{RacesOf(d, p).With("track", g.Key)}\">{Say.Num(g.Count())}</a></td><td>{Num(g.Count(r => r.Place == 1))}</td><td>{Num(g.Count(r => r.Early))}</td><td class=\"xtra\">{(placed.Count > 0 ? Markup.Of($"{Say.Ordinal((int)Math.Round(placed.Average(), MidpointRounding.AwayFromZero))}") : null)}</td><td>{(best != null ? Markup.Of($"<a class=\"lk\" href=\"{d.To(best)}\">{Say.Lap(best.Seconds)}</a>") : Markup.Raw("<span class=\"m\">none</span>"))}</td></tr>");
+            return Markup.Of($"<tr><td><a class=\"gn\" href=\"{d.ToTrack(g.Key)}\">{Glyphs.Of(d.Book, "track", g.Key)}<span>{Names.Track(g.Key)}</span></a></td><td><a class=\"lk\" href=\"{RacesOf(d, p).With("track", g.Key)}\">{Say.Num(RaceRun.Races(g))}</a></td><td>{Num(g.Count(r => r.Place == 1))}</td><td>{Num(g.Count(r => r.Early))}</td><td class=\"xtra\">{(placed.Count > 0 ? Markup.Of($"{Say.Ordinal((int)Math.Round(placed.Average(), MidpointRounding.AwayFromZero))}") : null)}</td><td>{(best != null ? Markup.Of($"<a class=\"lk\" href=\"{d.To(best)}\">{Say.Lap(best.Seconds)}</a>") : Markup.Raw("<span class=\"m\">none</span>"))}</td></tr>");
         })}</tbody></table>"));
     }
 

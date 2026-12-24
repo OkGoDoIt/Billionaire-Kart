@@ -52,7 +52,7 @@ public static class Glyphs
     /// <summary>What kind of thing a device is, from the visits themselves.</summary>
     static string KindOfModel(DeskBook b, string model) => b.Keep("kinds", () => b.Visits.GroupBy(v => v.Model).ToDictionary(g => g.Key, g => g.First().Kind)).GetValueOrDefault(model, "computer");
 
-    public static Markup Of(DeskBook b, string dim, string? v) => v is null or "+" ? Markup.Empty : dim switch
+    public static Markup Of(DeskBook b, string dim, string? v) => v is null or Counted.Others or Counted.Without ? Markup.Empty : dim switch
     {
         "where" => Draw.FlagGlyph(v), "city" => Draw.FlagGlyph(b.CityCountry.GetValueOrDefault(v)), "region" => Draw.FlagGlyph(v[(v.LastIndexOf('|') + 1)..]), "came" => Way(b.LinkSites.GetValueOrDefault(v, v)),
         "track" => Names.IsTrack(v) ? Picture($"/assets/tracks/{v}.webp", "tr") : Markup.Empty, "racer" => Names.IsRacer(v) ? Picture($"/assets/portraits/{v}.webp", "sq") : Markup.Empty,
@@ -72,11 +72,11 @@ public static class Colors
 {
     static readonly Dictionary<string, Dictionary<string, string>> Own = new()
     {
-        ["kind"] = new() { ["crash"] = "var(--bad)", ["error"] = "var(--s4)", ["freeze"] = "var(--s2)", ["start"] = "var(--s5)", ["picture"] = "var(--s1)", ["online"] = "var(--s3)", ["tv"] = "var(--q3)", ["file"] = "var(--s6)", ["app"] = "var(--other)" },
+        ["kind"] = new() { ["crash"] = "var(--bad)", ["gone"] = "var(--q1)", ["error"] = "var(--s4)", ["freeze"] = "var(--s2)", ["start"] = "var(--s5)", ["picture"] = "var(--s1)", ["online"] = "var(--s3)", ["tv"] = "var(--q3)", ["file"] = "var(--s6)", ["app"] = "var(--other)" },
         ["far"] = new() { ["found"] = "var(--other)", ["opened"] = "var(--q1)", ["started"] = "var(--q2)", ["finished"] = "var(--q3)", ["again"] = "var(--accent)" },
-        ["back"] = new() { ["back"] = "var(--accent)", ["new"] = "var(--soft)" }, ["end"] = new() { ["finished"] = "var(--accent)", ["restarted"] = "var(--again)", ["quit"] = "var(--bad)", ["closed"] = "var(--other)", ["going"] = "var(--soft)" },
+        ["back"] = new() { ["back"] = "var(--accent)", ["new"] = "var(--soft)" }, ["end"] = new() { ["finished"] = "var(--accent)", ["restarted"] = "var(--again)", ["quit"] = "var(--bad)", ["crashed"] = "var(--s5)", ["closed"] = "var(--other)", ["going"] = "var(--soft)" },
         ["on"] = new() { ["phone"] = "var(--s1)", ["computer"] = "var(--s2)", ["tablet"] = "var(--s3)", ["tv"] = "var(--s4)" }, ["online"] = new() { ["online"] = "var(--s1)", ["alone"] = "var(--other)" }, ["skill"] = new() { ["easy"] = "var(--q1)", ["normal"] = "var(--q2)", ["hard"] = "var(--q3)" },
         ["beta"] = new() { ["yes"] = "var(--s1)", ["no"] = "var(--other)" }, ["tv"] = new() { ["yes"] = "var(--s1)", ["no"] = "var(--other)" },
     };
-    public static string Of(string dim, string v, int i) => Own.TryGetValue(dim, out var own) && own.TryGetValue(v, out var c) ? c : i < 6 ? $"var(--s{i + 1})" : "var(--other)";
+    public static string Of(string dim, string v, int i) => v is Counted.Without ? "var(--base)" : v is Counted.Others ? "var(--other)" : Own.TryGetValue(dim, out var own) && own.TryGetValue(v, out var c) ? c : i < 6 ? $"var(--s{i + 1})" : "var(--other)";
 }

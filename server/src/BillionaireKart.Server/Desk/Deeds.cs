@@ -40,7 +40,7 @@ public static class Deeds
             var v = p.Visits[i]; int first = all.Count;
             if (i > 0) { var was = p.Visits[i - 1]; if (v.At >= was.Last) all.Add(new(v.Day == was.Day ? Later : Another, v.At, v)); }
             Within(v, all);
-            var last = all.Count > first ? all.Skip(first).Max(d => d.At) : v.At; if (v.Last > last) last = v.Last; bool closed = v.Races.Count > 0 && v.Races[^1].End == "closed";
+            var last = all.Count > first ? all.Skip(first).Max(d => d.At) : v.At; if (v.Last > last) last = v.Last; bool closed = v.Races.Count > 0 && v.Races[^1].End is "closed" or "crashed";
             if (v.Here) { if (i == p.Visits.Count - 1) all.Add(new(Now, last, v)); continue; }
             if (!closed) all.Add(new(Left, last, v)); if (i == p.Visits.Count - 1) all.Add(new(Never, last, v));
         }
@@ -58,12 +58,13 @@ public static class Deeds
             if (kind != before) all.Add(new(kind, at, v)); before = kind;   // a page that was loaded again is one page
         }
         foreach (var s in v.Stays) all.Add(new("room", s.From, v));
-        foreach (var r in v.Reports) if (Measures.Crash(r)) all.Add(new("crash", r.At, v));
+        foreach (var r in v.Reports) if (r.Crash) all.Add(new("crash", r.At, v));
         for (int i = 0; i < v.Races.Count; i++)
         {
             var r = v.Races[i]; var until = i + 1 < v.Races.Count ? v.Races[i + 1].At : DateTimeOffset.MaxValue; var end = v.Moments.Where(m => m.What == "end" && m.At >= r.At && m.At <= until).Select(m => (DateTimeOffset?)m.At).FirstOrDefault() ?? (r.Seconds is double s ? r.At.AddSeconds(s) : v.Last > r.At && v.Last < until ? v.Last : r.At);
             all.Add(new("started", r.At, v, r)); foreach (var (kind, at) in Parts) if (r.Progress >= at) all.Add(new(kind, r.At + (end - r.At) * Math.Min(1, at / Math.Max(at, r.Progress)), v, r));
-            if (r.End != "going") all.Add(new(r.End, end, v, r));
+            // the crash itself is one of the reports above
+            if (r.End is not ("going" or "crashed")) all.Add(new(r.End, end, v, r));
         }
     }
     static readonly (string Kind, double At)[] Parts = [("quarter", .25), ("half", .5), ("most", .75)];

@@ -17,7 +17,7 @@ public static class Tale
     /// It has no links, as it stands in a row that is one. The visits are theirs on that day, in order.</summary>
     public static Markup Day(Screen d, Person p, IReadOnlyList<Visit> visits, DateOnly day)
     {
-        var now = Now(visits); var parts = new List<Part>(); var races = visits.SelectMany(v => v.Races).Where(r => r.End != "going").OrderBy(r => r.At).ToList(); bool raced = races.Count > 0 || visits.Any(v => v.Races.Count > 0);
+        var now = day == DeskClock.Today ? Now(visits) : null; var parts = new List<Part>(); var races = visits.SelectMany(v => v.Races).Where(r => r.Over && r.Day == day).OrderBy(r => r.At).ToList(); bool raced = races.Count > 0 || visits.Any(v => v.Races.Exists(r => r.Day == day));
         var stays = visits.SelectMany(v => v.Stays).ToList(); var met = Rooms(stays, races, now != null); parts.AddRange(met); if (races.Count > 0) parts.Add(Raced(races, stays.Count > 0, visits));
         parts.AddRange(Besides(d, visits, raced));
         if (!raced && stays.Count == 0) parts = Idle(visits, parts);
@@ -57,7 +57,7 @@ public static class Tale
 
     static Markup OnTrack(RaceRun r) => r.Track == null ? T(r.Mode == "timetrial" ? "a time trial" : "a race") : Markup.Of($"{(r.Mode == "timetrial" ? "a time trial on " : "")}<b>{Draw.Track(r.Track)}</b>");
     /// <summary>The crash or the disappearance that ended a race: the last one of its visit, and nothing was heard after it.</summary>
-    static Report? EndOf(RaceRun r) => r.End == "closed" && r.V!.Races[^1] == r ? r.V.Reports.LastOrDefault(x => x.Problem.Kind is ProblemKind.Crash or ProblemKind.Vanished && x.At >= r.At && (x.InRace || x.Track == r.Track)) : null;
+    static Report? EndOf(RaceRun r) => r.End is "crashed" or "closed" && r.V!.Races[^1] == r ? r.V.Reports.LastOrDefault(x => x.Problem.Kind is ProblemKind.Crash or ProblemKind.Vanished && x.At >= r.At && (x.InRace || x.Track == r.Track)) : null;
 
     static Part Raced(List<RaceRun> all, bool room, IReadOnlyList<Visit> visits)
     {
@@ -70,7 +70,7 @@ public static class Tale
                 "finished" when trial => P($"drove {on}{(one.Seconds is double s ? $" in {Say.Lap(s)}" : "")}"),
                 "finished" => one.Place switch { 1 => P($"won {on}{online}"), int n => P($"finished {Say.Ordinal(n)} on {on}{online}"), null => P($"finished {on}{online}") },
                 "restarted" => P($"started over on lap {one.Lap} of {on}{online}"), "quit" => P($"gave up on lap {one.Lap} of {on}{online}"),
-                _ => EndOf(one) != null ? trial ? P($"drove {on}") : one.Track == null ? P($"raced once{online}") : P($"raced on {on}{online}") : P($"closed the game on lap {one.Lap} of {on}{online}"),
+                _ => one.End == "crashed" || EndOf(one) != null ? trial ? P($"drove {on}") : one.Track == null ? P($"raced once{online}") : P($"raced on {on}{online}") : P($"closed the game on lap {one.Lap} of {on}{online}"),
             };
         }
         int count = all.Count, done = all.Count(r => r.Finished), wins = all.Count(r => r.Place == 1), early = all.Count(r => r.Early); var placed = all.Where(r => r.Place != null).OrderBy(r => r.Place).ToList(); bool trials = all.TrueForAll(r => r.Mode == "timetrial"), same = all[0].Track != null && all.TrueForAll(r => r.Track == all[0].Track);
@@ -175,7 +175,7 @@ public static class Tale
         if (game.Count > 0) rest.Insert(0, Markup.Of($"the game {Say.List(game)}")); return Join(rest.Select(Sentence));
     }
     /// <summary>An app tells of its own crash a second time, with what only it knows. That is no second one.</summary>
-    static int Crashes(IReadOnlyList<Report> all) => all.Count(Measures.Crash) is > 0 and var n ? n : all.Any(x => x.Problem.Kind == ProblemKind.Crash) ? 1 : 0;
+    static int Crashes(IReadOnlyList<Report> all) => all.Count(x => x.Crash) is > 0 and var n ? n : all.Any(x => x.Problem.Kind == ProblemKind.Crash) ? 1 : 0;
 
     // ---- sentences ----
     /// <summary>Every text here begins with a small letter of its own, never with a name or a tag.</summary>
@@ -211,7 +211,7 @@ public static class Tale
             bool now = v.Here && Still(s); var with = now ? s.With.Where(o => There(o, s.Code)).ToList() : s.With; var room = s.Public ? "a public room" : "a room"; var stayed = now ? "" : Long((s.To ?? v.Last) - s.From); bool company = with.Count > 0 || v.Races.Exists(r => r.Online && r.At >= s.From && (s.To == null || r.At <= s.To));
             Add(s.From, with.Count > 0 ? Markup.Of($"{(now ? "is" : "was")} in {room} with {Say.List(with.OrderByDescending(o => o.You).ThenByDescending(o => o.Star).Select(o => Draw.NameLink(d, o, false)))}{stayed}") : company ? Markup.Of($"{(now ? "is" : "was")} in {room}{stayed}") : now ? T($"is alone in {room}") : T($"waited alone in {room}{stayed}"));
         }
-        foreach (var g in v.Reports.Where(x => x.Sure != null || x.Problem.Kind != ProblemKind.Crash || !v.Reports.Exists(Measures.Crash)).GroupBy(x => x.Problem))
+        foreach (var g in v.Reports.Where(x => x.Sure != null || x.Problem.Kind != ProblemKind.Crash || !v.Reports.Exists(x => x.Crash)).GroupBy(x => x.Problem))
         {
             var end = g.Count() == 1 ? v.Races.FirstOrDefault(r => EndOf(r) == g.First()) : null;
             Add(g.First().At, Markup.Of($"<a class=\"lk\" href=\"{d.To(g.Key)}\">{Cap(T(Fault(g.Key)))}</a>{(end != null ? $" on lap {end.Lap}" : g.Count() > 1 ? " " + Say.Times(g.Count()) : "")}"), true);

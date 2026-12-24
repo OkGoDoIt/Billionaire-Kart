@@ -46,12 +46,13 @@ public sealed record Ask
     public static Ask Read(HttpRequest req, string? place, string? list, string? id)
     {
         string? Of(string key) => req.Query[key].ToString() is { Length: > 0 and <= 300 } v ? v : null;
+        var at = Enum.TryParse<Place>(place ?? "today", true, out var p) && !int.TryParse(place, out _) ? p : Place.Today;
         return new()
         {
-            Place = Enum.TryParse<Place>(place ?? "today", true, out var p) && !int.TryParse(place, out _) ? p : Place.Today,
+            Place = at,
             ListKey = string.IsNullOrEmpty(list) ? null : list, Id = string.IsNullOrEmpty(id) ? null : id.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase),   // the one character that a route leaves as it was written
             Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = place?.ToLowerInvariant() is "people" or "racing" ? Of("beside") : null, At = Of("at"), You = Of("you") != null,
-            F = [.. req.Query.Where(q => !Own.Contains(q.Key) && Dims.All.ContainsKey(Named(q.Key)) && q.Value.ToString().Length is > 0 and <= 600).Select(q => KeyValuePair.Create(Named(q.Key), q.Value.ToString())).Take(12)],
+            F = [.. req.Query.Where(q => !Own.Contains(q.Key) && Dims.All.ContainsKey(Named(q.Key)) && (at != Place.Today || Dims.Fits(Kind.Days, Named(q.Key))) && q.Value.ToString().Length is > 0 and <= 600).Select(q => KeyValuePair.Create(Named(q.Key), q.Value.ToString())).Take(12)],
         };
     }
 
@@ -117,6 +118,11 @@ public sealed record Span(string Key, DateOnly? From, DateOnly? To)
     }
     public static Span Day(DateOnly d) => new(Key1(d), d, d);
 
+    /// <summary>The part of it from one day to another.</summary>
+    public Span Cut(DateOnly from, DateOnly to)
+    {
+        if (From is { } f && f > from) from = f; if (To is { } t && t < to) to = t; return from == From && to == To ? this : new(Key2(from, to), from, to);
+    }
     public bool Has(DateOnly d) => (From is not { } f || d >= f) && (To is not { } t || d <= t);
     public bool IsAll => From == null && To == null;
     public bool IsOneDay => From != null && From == To;

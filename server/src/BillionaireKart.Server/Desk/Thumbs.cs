@@ -15,7 +15,7 @@ public static class Thumbs
         var s = d.Book.Keep(key, () =>
         {
             // under its own address: a kept picture has its own filters and period
-            var v = ask == d.Ask ? d.View : new Screen(d.Book, ask, d.Room, d.Settings, d.Services) { Tabs = d.Tabs }.View;
+            var v = ask == d.Ask ? d.View : new Screen(d.Book, ask, d.Room, d.Settings, d.Services) { Tabs = d.Tabs }.View.Beside(d.View);
             if (a.Own is { } own) return new Small(own.Says(v), own.Small(v)); if (Sense.Wrong(a) != null) return new(Markup.Empty, Markup.Empty);
             var c = v.Scope.Count(a.M, a.By, a.And); return new(Says(d, a, c), Drawn(d, a, c));
         });
@@ -76,7 +76,7 @@ public static class Thumbs
             var rows = a.By == "weekday" ? c.Items : [.. c.Items.Where(i => i.F.N > 0).Take(6)]; var cols = c.Parts.Take(24).ToList(); double At(Slot p) => (p.F.V ?? 0) * (m.Unit == Unit.Share ? Math.Min(1, p.F.N / 5.0) : 1); double high = Math.Max(1e-9, rows.SelectMany(i => i.Parts).Select(At).DefaultIfEmpty(0).Max()), w1 = (double)W / Math.Max(1, cols.Count), h1 = (double)H / rows.Count;
             return Svg(rows.SelectMany((i, y) => cols.Select((q, x) => { double v = At(i.Part(q.Key)) / high; return Box(x * w1, y * h1, w1 - (w1 > 6 ? 1.2 : .7), h1 - 1, v > 0 ? main : "var(--base)", v > 0 ? .2 + v * .8 : .35, .8); })));
         }
-        bool split = a.And != null && m.Counts; if (split) c = ExploreSheet.Fewer(c); double Sum(Slot i) => Math.Max(i.F.V ?? 0, split ? i.Parts.Sum(p => p.F.V ?? 0) : 0); string Color(Slot p, int n) => Colors.Of(a.And!, p.Key, n);
+        bool split = a.And != null && m.Counts; if (split) c = c.Once(); double Sum(Slot i) => Math.Max(i.F.V ?? 0, split ? i.Parts.Sum(p => p.F.V ?? 0) : 0); string Color(Slot p, int n) => Colors.Of(a.And!, p.Key, n);
         if (how != "columns" && a.By != "release" || a.By == "days")
         {
             var its = (m.Key == "fps" ? c.Items.Where(i => i.F.V > 0).OrderBy(i => i.F.V) : c.Items.Where(i => i.F.V > 0).OrderByDescending(i => m.Counts || m.Unit != Unit.Share ? i.F.V : i.F.N)).Take(4).ToList(); double wide = its.Max(Sum); const double H1 = H / 4.0;

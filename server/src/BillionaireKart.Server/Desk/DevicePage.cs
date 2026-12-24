@@ -37,7 +37,7 @@ static class PartPage
     public static Markup Played(View v, IReadOnlyList<KeyValuePair<string, string>> f)
     {
         const int Most = 10; var fps = Measures.All["fps"]; var all = Of(v, f).Rows(From.Visits).Cast<Visit>().GroupBy(x => x.P!).Select(g => (P: g.Key, N: g.Count(), Races: g.SelectMany(x => x.Races).ToList(), Last: g.Max(x => x.Last))).OrderByDescending(x => x.Races.Count).ThenByDescending(x => x.Last).ToList();
-        string Right((Person P, int N, List<RaceRun> Races, DateTimeOffset Last) x) { if (x.Races.Count == 0) return Say.Many(x.N, "visit"); var s = fps.Of(x.Races); return Say.Races(x.Races.Count) + (s.N > 0 ? $", {Measures.Write(fps, s)} frames a second" : ""); }
+        string Right((Person P, int N, List<RaceRun> Races, DateTimeOffset Last) x) { if (x.Races.Count == 0) return Say.Many(x.N, "visit"); var s = fps.Of(x.Races); return Say.Races(RaceRun.Races(x.Races)) + (s.N > 0 ? $", {Measures.Write(fps, s)} frames a second" : ""); }
         return all.Count == 0 ? Markup.Empty : Markup.Of($"<div class=\"fkl two\">{all.Take(Most).Select(x => Draw.PersonRow(v.Screen, x.P, Markup.Of($"{Draw.Spot(x.P)}"), Markup.Of($"{Right(x)}")))}</div>{(all.Count > Most ? Markup.Of($"<a class=\"br-more\" href=\"{v.Ask.Go(Place.People, "all", f) with { In = null }}\" data-k=\"who-more\">All {Say.Num(all.Count)}</a>") : null)}");
     }
 }

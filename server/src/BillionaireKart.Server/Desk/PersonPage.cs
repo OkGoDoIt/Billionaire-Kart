@@ -15,7 +15,7 @@ public static partial class PersonPage
         if (id.Contains(VisitPage.Mark, StringComparison.Ordinal)) return VisitPage.Of(v, id);
         if (id.Split('+') is [var a, var b]) return PairPage.Of(v, a, b);
         var at = id.Split('@'); if (v.Book.Find(at[0]) is not { } p) return Gone(v.Screen, at[0]);
-        DateOnly? day = at.Length > 1 && Dims.DayOf(at[1]) is { } asked && p.Visits.Any(x => x.Day == asked) ? asked : null;
+        DateOnly? day = at.Length > 1 && Dims.DayOf(at[1]) is { } asked && p.Visits.Any(x => x.On(asked)) ? asked : null;
         return new(Draw.Name(p), Markup.Of($"{Head(v.Screen, p)}{Body(v.Screen, p, day)}"));
     }
     static Page Gone(Screen d, string id)
@@ -32,7 +32,7 @@ public static partial class PersonPage
     static string Low(string when) => when.StartsWith("Today", StringComparison.Ordinal) || when.StartsWith("Yesterday", StringComparison.Ordinal) || when == "Just now" ? char.ToLowerInvariant(when[0]) + when[1..] : when;
     public static string SinceDay(DateTimeOffset t) => "since " + Low(Say.DayName(t));
     public static string InApp(string app) => Dims.All["app"].Say(null!, app);
-    static Ask RacesOf(Screen d, Person p) => d.Ask.Go(Place.Racing, "all", [new("who", p.Key)]) with { In = null };
+    static Ask RacesOf(Screen d, Person p) => d.Ask.Go(Place.Racing, "all", [new("who", p.Key)]) with { In = null, You = d.Ask.You || p.You };
     /// <summary>The same page with this day first.</summary>
     static Ask OnDay(Screen d, Person p, DateOnly day) => d.Ask with { Id = $"{p.Key}@{Dims.Day(day)}" };
 
@@ -76,7 +76,7 @@ public static partial class PersonPage
     static Markup Body(Screen d, Person p, DateOnly? day)
     {
         bool once = p.Visits.Count == 1; var latest = p.Visits[^1]; var twins = d.Ready<More>()?.Twins ?? [];
-        var first = day is { } on ? Sec(Say.DayName(on), VisitsOf(d, p, p.Visits.Where(v => v.Day == on).OrderByDescending(v => v.At).ToList())) : Markup.Empty;
+        var first = day is { } on ? Sec(Say.DayName(on), VisitsOf(d, p, p.Visits.Where(v => v.On(on)).OrderByDescending(v => v.At).ToList())) : Markup.Empty;
         return Markup.Of($"""
             <p class="lead">{Lead(d, p)}</p>
             <div class="secs">{first}{(day == null ? twins.Select(t => OnePerson(d, p, t)) : [])}
@@ -84,7 +84,7 @@ public static partial class PersonPage
             {(p.Races.Count > 0 && !once ? Sec(p.Races.Count > 20 ? "Latest races" : "Races", Form(d, p)) : null)}
             {(p.You ? null : Sec("How they came", Markup.Of($"<p class=\"big\">{CameBy(d, p)}.</p>")))}
             {Sec(p.You ? "You play with" : "Plays with", PlaysWith(d, p))}{MayKnow(d, p, twins)}
-            {(day == null || latest.Day != day ? Sec(p.Here ? "This visit" : once ? "The visit" : "Last visit", OneVisit(d, p, latest)) : null)}
+            {(day is not { } shown || !latest.On(shown) ? Sec(p.Here ? "This visit" : once ? "The visit" : "Last visit", OneVisit(d, p, latest)) : null)}
             {(once ? null : Sec("What broke", Broke(d, p)))}{Sec("Shared", Shared(d, p))}{(p.You ? Yours(d, p) : null)}
             </div><div class="folds">{(once ? null : Fold("visits", "Every visit", p.Visits.Count, Markup.Of($"<div data-hold=\"visits-{p.Key}-{p.Visits.Count}\">{Older(d, p, 0)}</div>")))}
             {ByTrack(d, p)}{Devices(d, p)}{OnlineNames(d, p)}{Places(d, p)}</div>
@@ -93,7 +93,7 @@ public static partial class PersonPage
 
     static Markup Lead(Screen d, Person p)
     {
-        int n = p.Races.Count, days = p.Races.Select(r => r.Day).Distinct().Count(), wins = p.Races.Count(r => r.Place == 1), online = p.Races.Count(r => r.Online); var placed = p.Races.Where(r => r.Place != null).Select(r => r.Place!.Value).Order().ToList(); bool opened = p.Days.Count > 0;
+        int n = p.Raced, days = p.Races.Select(r => r.Day).Distinct().Count(), wins = RaceRun.Races(p.Races.Where(r => r.Place == 1)), online = RaceRun.Races(p.Races.Where(r => r.Online)); var placed = p.Races.Where(r => r.Place != null).Select(r => r.Place!.Value).Order().ToList(); bool opened = p.Days.Count > 0;
         var bits = new List<string>();
         if (n > 0) { if (wins > 0) bits.Add(wins == n && n > 1 ? "all of them won" : n == 1 ? "won" : $"{Say.Num(wins)} won"); else if (placed.Count > 0) bits.Add(n == 1 ? $"finished {Say.Ordinal(placed[0])}" : "no win yet"); if (placed.Count > 2 && wins < n) bits.Add($"usually {Say.Ordinal((int)Math.Round(placed.Average(), MidpointRounding.AwayFromZero))}"); if (online > 0) bits.Add(n == 1 ? "online" : online == n ? "all online" : $"{Say.Num(online)} online"); }
         var races = n > 0 ? Markup.Of($"<b><a href=\"{RacesOf(d, p)}\">{Say.Races(n)}</a>{(n > 1 ? $" on {Say.Many(days, "day")}" : "")}</b>{string.Concat(bits.Select(b => ", " + b))}.") : opened ? Markup.Raw("<b>Never raced.</b>") : Markup.Raw("<b>Only saw the website.</b>");
@@ -107,7 +107,7 @@ public static partial class PersonPage
         var last = p.Races.TakeLast(20).ToList(); int lost = last.Count(r => r.Early), again = last.Count(r => r.End == "restarted");
         Markup Mark(RaceRun r) => r.End == "restarted" ? Draw.Ending(r.End) : Markup.Of($"{r.Place?.ToString(CultureInfo.InvariantCulture) ?? r.End switch { "finished" => "–", "going" => "…", _ => "×" }}");
         var ends = string.Join(", and ", new[] { lost > 0 ? $"{Say.Word(lost)} ended early" : null, again > 0 ? $"{Say.Word(again)} {(again == 1 ? "was" : "were")} started over" : null }.OfType<string>());
-        return Markup.Of($"<div class=\"form\">{last.Select(r => Markup.Of($"<a class=\"{(r.Place == 1 ? "win" : r.Finished ? "" : "out")}\" href=\"{d.To(r)}\" {Draw.Tip(Draw.Track(r.Track), Say.Cap(Draw.Ended(r)), Say.WhenFull(r.At))} aria-label=\"{Draw.Track(r.Track)}: {Draw.Ended(r)}\">{Mark(r)}</a>"))}</div>{(ends.Length > 0 ? Markup.Of($"<p class=\"m s below\">{Say.Cap(ends)}</p>") : null)}{Habits(d, p)}{(p.Races.Count > last.Count ? Markup.Of($"<p class=\"s below\"><a class=\"lk\" href=\"{RacesOf(d, p)}\">All {Say.Races(p.Races.Count)}</a></p>") : null)}");
+        return Markup.Of($"<div class=\"form\">{last.Select(r => Markup.Of($"<a class=\"{(r.Place == 1 ? "win" : r.Finished ? "" : "out")}\" href=\"{d.To(r)}\" {Draw.Tip(Draw.Track(r.Track), Say.Cap(Draw.Ended(r)), Say.WhenFull(r.At))} aria-label=\"{Draw.Track(r.Track)}: {Draw.Ended(r)}\">{Mark(r)}</a>"))}</div>{(ends.Length > 0 ? Markup.Of($"<p class=\"m s below\">{Say.Cap(ends)}</p>") : null)}{Habits(d, p)}{(p.Races.Count > last.Count ? Markup.Of($"<p class=\"s below\"><a class=\"lk\" href=\"{RacesOf(d, p)}\">All {Say.Races(p.Raced)}</a></p>") : null)}");
     }
     /// <summary>What they choose, from three races up and where it is most of them.</summary>
     static Markup Habits(Screen d, Person p)
@@ -138,12 +138,13 @@ public static partial class PersonPage
     static Markup PlaysWith(Screen d, Person p)
     {
         var real = p.Bonds.Where(b => b.Tie.Real).ToList(); var with = real.Select(b => b.Who).Concat(p.Brought).Distinct().ToList(); if (with.Count == 0) return p.Races.Count > 0 && p.Visits.Count > 1 && !p.You ? Markup.Raw("<p class=\"big m\">Nobody yet</p>") : Markup.Empty;
-        int n = p.Brought.Count, raced = p.Brought.Count(q => q.Races.Count > 0); var brought = n == 0 ? Markup.Empty : Markup.Of($"<p class=\"big\"><b>Brought <a class=\"lk\" href=\"{d.Ask.Go(Place.People, "all", [new("by", p.Key)]) with { In = null }}\">{Say.People(n)}</a></b>{(n == 1 ? raced == 1 ? ", who raced" : ", who has not raced" : $", and {(raced == n ? n == 2 ? "both" : "all" : raced == 0 ? "none" : Say.Num(raced))} raced")}.</p>");
+        // the list that it opens has also those who only looked, and You only where you are asked in
+        var kids = p.Brought.Where(q => d.Ask.You || p.You || !q.You).ToList(); int n = kids.Count, raced = kids.Count(q => q.Raced > 0); (string, string)[] looked = kids.Exists(q => q.FirstPlayed == null) ? [("far", Dims.Least(Dims.FoundIt))] : []; var brought = n == 0 ? Markup.Empty : Markup.Of($"<p class=\"big\"><b>Brought <a class=\"lk\" href=\"{d.Ask.Go(Place.People, "all", [new("by", p.Key), .. looked.Select(x => KeyValuePair.Create(x.Item1, x.Item2))]) with { In = null, You = d.Ask.You || p.You }}\">{Say.People(n)}</a></b>{(n == 1 ? raced == 1 ? ", who raced" : ", who has not raced" : $", and {(raced == n ? n == 2 ? "both" : "all" : raced == 0 ? "none" : Say.Num(raced))} raced")}.</p>");
         Markup Row(Person q)
         {
             var t = real.FirstOrDefault(b => b.Who == q)?.Tie; bool by = p.Brought.Contains(q);
             var (races, days) = PairPage.Raced(p, q); var did = t == null ? "" : races > 0 ? $"{Say.Races(races)} on {Say.Many(days, "day")}" : t.Together ? $"together on {Say.Many(Math.Max(1, t.Days), "day")}" : t.Links > 0 && !by ? "opened a link" : t.Challenges > 0 ? "took on a result" : "";
-            return Markup.Of($"<div class=\"fk pr\"><a href=\"{d.To(q)}\">{Draw.Face(q, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(q)}</span>{Draw.Star(q)}{(by && with.Count > n ? Markup.Of($" <span class=\"m\">brought by {(p.You ? "you" : "them")}</span>") : null)}</span></a>{(did.Length > 0 ? Markup.Of($"<a class=\"r m n lk\" href=\"{PairPage.To(d, p, q)}\" aria-label=\"{Draw.Name(p)} and {Draw.Name(q, false)}: {did}\">{did}</a>") : Markup.Of($"<span class=\"r m n\">{(q.Races.Count > 0 ? Say.Races(q.Races.Count) : q.Days.Count > 0 ? "never raced" : "only the website")}</span>"))}</div>");
+            return Markup.Of($"<div class=\"fk pr\"><a href=\"{d.To(q)}\">{Draw.Face(q, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(q)}</span>{Draw.Star(q)}{(by && with.Count > n ? Markup.Of($" <span class=\"m\">brought by {(p.You ? "you" : "them")}</span>") : null)}</span></a>{(did.Length > 0 ? Markup.Of($"<a class=\"r m n lk\" href=\"{PairPage.To(d, p, q)}\" aria-label=\"{Draw.Name(p)} and {Draw.Name(q, false)}: {did}\">{did}</a>") : Markup.Of($"<span class=\"r m n\">{(q.Raced > 0 ? Say.Races(q.Raced) : q.Days.Count > 0 ? "never raced" : "only the website")}</span>"))}</div>");
         }
         return Markup.Of($"{brought}<div class=\"fkl\">{with.Take(8).Select(Row)}</div>{(with.Count > 8 ? Markup.Of($"<details class=\"in-sec\" data-k=\"f-with\"><summary>{Say.Num(with.Count - 8)} more{Draw.Icon("down")}</summary><div class=\"fkl\">{with.Skip(8).Take(300).Select(Row)}</div></details>") : null)}");
     }

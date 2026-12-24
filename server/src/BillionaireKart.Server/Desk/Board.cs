@@ -22,11 +22,12 @@ public static class Board
     static readonly string[] Upright = ["hour", "weekday", "spot"];
 
     /// <param name="top">Stands in place of the figures and the picture over time.</param>
-    /// <param name="dayHref">Where a column of the picture over time leads, when that is not this list on that day.</param>
-    public static Markup Of(View v, BoardKind kind, Markup? top = null, IReadOnlyList<Card>? cards = null, Func<string, Ask>? dayHref = null, Markup? after = null)
+    public static Markup Of(View v, BoardKind kind, Markup? top = null, IReadOnlyList<Card>? cards = null, Markup? after = null)
     {
+        // a list with people who only saw the website is counted with them
+        if (kind.Figures[0] == "people" && PeoplePlace.Lookers(v)) kind = kind with { Figures = v["far"] == Dims.FoundIt ? ["found"] : ["found", .. kind.Figures] };
         var m = Chosen(v, kind);
-        return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{(top != null ? null : Figures(v, kind))}{top ?? OverTime(v, kind, m, dayHref)}{Cards(v, kind, m, cards)}{after}</div>");
+        return Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{(top != null ? null : Figures(v, kind))}{top ?? OverTime(v, kind, m)}{Cards(v, kind, m, cards)}{after}</div>");
     }
     // The pieces, for a board that has something of its own between them (ProblemBoard.cs).
     /// <summary>The figure that the pictures show.</summary>
@@ -40,18 +41,21 @@ public static class Board
     internal static Markup Cards(View v, BoardKind kind, string m, IReadOnlyList<Card>? cards = null) => Markup.Of($"<div class=\"bd-g\">{(cards ?? kind.Cards).Select(c => CardOf(v, kind.Key, m, c))}</div>");
 
     /// <summary>One figure each day, each week for a long time, or by the hour for one day.</summary>
-    internal static Markup OverTime(View v, BoardKind kind, string m, Func<string, Ask>? dayHref = null)
+    internal static Markup OverTime(View v, BoardKind kind, string m)
     {
         var d = v.Screen; var ask = d.Ask with { Id = null }; var from = v.Span.From is { } f && f > v.Book.Begins ? f : v.Book.Begins; var to = v.Span.To ?? DeskClock.Today; int days = to.DayNumber - from.DayNumber;
-        var by = days <= 0 ? "hour" : days > 100 ? "week" : "day"; var and = ask.And != null && Dims.All.ContainsKey(ask.And) ? ask.And : kind.Split; var c = v.Scope.Count(m, by, and);
-        var press = by == "hour" ? Press.Filter(d, "hour") : new Press(dayHref ?? (k => ask with { In = by == "week" && Dims.DayOf(k) is { } w ? Span.Key2(w, w.AddDays(6)) : k }));
-        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{Measures.All[m].Name} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(v, "own", "Explore", x => x with { M = m, By = by, And = and })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
+        var by = days <= 0 ? "hour" : days > 100 ? "week" : "day"; var and = ask.And != null && Dims.All.ContainsKey(ask.And) ? ask.And : kind.Split; var c = v.Scope.Count(m, by, and, alone: true);
+        // where the period says who belongs in the list, or says nothing, a day is a filter, and so it is where one is a filter already; anywhere else it is the period
+        var press = by == "hour" || v.List.Cohort || v.List.Timeless || ask[by] != null ? Press.Filter(d, by) : new Press(k => ask with { In = Days(v.Span, by, k) });
+        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{Measures.All[m].Name} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(v, Measures.All[m], "own", "Explore", x => x with { M = m, By = by, And = and != null && Sense.Goes(m, and) && Sense.Splits(by, and) && x[and] == null ? and : null })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
     }
-    /// <summary>The same things in Explore, in the period they are counted in here.</summary>
-    static Ask Along(View v, string list) => v.Ask.Go(Place.Explore, list, v.Ask.F) with { In = v.Span.IsAll ? null : v.Span.Key };
-    static Markup ToExplore(View v, string list, string text, Func<Ask, Ask>? more = null)
+    /// <summary>A day or a week as a period, as far as it is in the open one.</summary>
+    internal static string Days(Span span, string by, string key) => Dims.DayOf(key) is { } day ? span.Cut(day, by == "week" ? day.AddDays(6) : day).Key : key;
+    /// <summary>The same things in Explore, in the period they are counted in here. Null where no filter says what the open list holds.</summary>
+    static Ask? Along(View v, Measure m, string list) => v.Q.Length == 0 && (v.List.Same != null ? v.List.Same(v, m) : v.List.Only == null ? v.F : null) is { } f ? v.Ask.Go(Place.Explore, list, f) with { In = v.Span.IsAll ? null : v.Span.Key } : null;
+    static Markup ToExplore(View v, Measure m, string list, string text, Func<Ask, Ask>? more = null)
     {
-        var a = Along(v, list); a = more?.Invoke(a) ?? a;
+        if (Along(v, m, list) is not { } a) return Markup.Empty; a = more?.Invoke(a) ?? a;
         return Markup.Of($"<a class=\"quiet\" href=\"{a}\">{(list == "own" ? Draw.Icon("explore") : null)}{text}</a>");
     }
 
@@ -61,11 +65,11 @@ public static class Board
         var d = v.Screen; var name = kind + "-" + card.Dims[0]; var by = d.Tabs.GetValueOrDefault(name) is { } t && card.Dims.Contains(t) ? t : card.Dims[0]; var dim = Dims.All[by];
         var c = v.Scope.Count(m, by, alone: true); if (dim.Order == null) c = c with { Items = [.. c.Items.Where(i => i.F.N > 0)] };
         if (!c.Items.Any(i => i.F.N > 0) && card.Dims.Length == 1) return Markup.Empty;
-        var way = by switch { "far" => ToExplore(v, "road", "The road"), "end" or "spot" => ToExplore(v, "ends", "Lap by lap"), "hour" => ToExplore(v, "hours", "By weekday"), _ => null };
+        var way = by switch { "far" => ToExplore(v, Measures.All["found"], "road", "The road"), "end" or "spot" => ToExplore(v, Measures.All["races"], "ends", "Lap by lap"), "hour" => ToExplore(v, Measures.All["people"], "hours", "By weekday"), _ => null };
         var tabs = card.Dims.Length > 1 ? Markup.Of($"<div class=\"by\" role=\"group\" aria-label=\"{card.Name}\">{card.Dims.Select(k => Markup.Of($"<button type=\"button\" data-tab=\"{name}:{k}\" data-k=\"tab-{name}-{k}\" aria-pressed=\"{(k == by ? "true" : "false")}\">{Dims.All[k].Tab}</button>"))}</div>") : null;
-        var press = Press.Filter(d, by);
+        var press = Press.Filter(d, by); var more = Along(v, c.M, "own") is { } all ? Markup.Of($"<a class=\"br-more\" href=\"{all with { M = m, By = by }}\" data-k=\"more-{name}\">All {Say.Num(c.Items.Count)}</a>") : Markup.Of($"<button type=\"button\" class=\"br-more\" data-menu=\"part:values:{by}\" data-k=\"more-{name}\" aria-haspopup=\"menu\">All {Say.Num(c.Items.Count)}</button>");
         var body = Upright.Contains(by) ? Charts.Columns(c, 320, press, height: 84, dots: false, key: false, label: i => by switch { "weekday" => i.Label[..3], "spot" => i.Key is "0" or "4" or "8" ? $"Lap {int.Parse(i.Key) / 4 + 1}" : "", _ => i.Key is "0" or "6" or "12" or "18" ? i.Label : "" })
-            : Charts.Rows(v.Book, c, press, dim.Order != null ? 8 : 6, Markup.Of($"<a class=\"br-more\" href=\"{Along(v, "own") with { M = m, By = by }}\" data-k=\"more-{name}\">All {Say.Num(c.Items.Count)}</a>"), by == "who" ? i => Draw.Face(v.Book.Find(i.Key), 22, flag: false, dot: false) : null);
+            : Charts.Rows(v.Book, c, press, dim.Order != null ? 8 : 6, more, by == "who" ? i => Draw.Face(v.Book.Find(i.Key), 22, flag: false, dot: false) : null);
         return Markup.Of($"<section class=\"bd-c\"><header><h2>{card.Name}</h2>{way}</header>{tabs}{body}</section>");
     }
 }

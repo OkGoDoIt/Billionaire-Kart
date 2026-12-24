@@ -19,20 +19,19 @@ public sealed record Gathering(string Dim, Func<View, Func<Fact, bool>> Of)
     {
         var d = Dims.All[Dim]; var by = new Dictionary<string, List<Visit>>();
         foreach (var x in v.Scope.Rows(From.Everything).Cast<Visit>()) foreach (var k in Dims.Values(d, x)) { if (!by.TryGetValue(k, out var l)) by[k] = l = []; l.Add(x); }
-        return [.. by.Select(g => Group.Of(this, v, g.Key, g.Value)).OrderByDescending(g => g.N).ThenByDescending(g => g.Web).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)];
+        return [.. by.Select(g => Group.Of(this, v, v.Scope, g.Key, g.Value)).OrderByDescending(g => g.N).ThenByDescending(g => g.Web).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)];
     }
     /// <summary>What the page of one is counted from: the list's filters and period, whatever is typed.</summary>
-    public Scope Scope(View v, string key) => v.ScopeWith(Dim, Dims.Join(Dims.All[Dim], [key], false)) with { Only = Of(v) };
-    public Group One(View v, string key) => Group.Of(this, v, key, [.. Scope(v, key).Rows(From.Everything).Cast<Visit>()]);
+    public Scope Scope(View v, string key) => new(v.Book, v.Span, [.. v.F.Where(x => x.Key != Dim), new(Dim, Dims.Join(Dims.All[Dim], [key], false))], v.You, Of(v));
+    public Group One(View v, string key) { var s = Scope(v, key); return Group.Of(this, v, s, key, s.Rows(From.Everything).Cast<Visit>()); }
 }
 
 /// <summary>One of them, with its people.</summary>
 public sealed record Group(Gathering Kind, string Key, string Name, IReadOnlyList<Seen> People, Way Way, bool Looked)
 {
-    public static Group Of(Gathering kind, View v, string key, IReadOnlyList<Visit> visits)
+    public static Group Of(Gathering kind, View v, Scope s, string key, IEnumerable<Visit> visits)
     {
-        IReadOnlyList<Seen> people = [.. visits.GroupBy(x => x.P!).Select(g => new Seen(g.Key, [.. g])).OrderByDescending(s => s.P.Here).ThenByDescending(s => s.Last)];
-        return new(kind, key, Dims.All[kind.Dim].Label(v.Book, key), people, Way.Of(people), v["far"] == Dims.FoundIt);
+        var people = Seen.Of(s, visits); return new(kind, key, Dims.All[kind.Dim].Label(v.Book, key), people, Way.Of(people), PeoplePlace.Lookers(v));
     }
     /// <summary>Its number in the list: who played, or in a list of those who only looked, who did that.</summary>
     public int N => Looked ? Way.Found : Way.Played;
@@ -59,7 +58,7 @@ public static class GrowthPlace
     static Item Item(View v, Group g, string cls, Func<Markup?> lead, params IEnumerable<string> after) => new(g.Key, null, () => Row(lead(), g.Name, [.. g.Bits(v), .. after], g.N), cls);
     /// <summary>Everybody in the list, once, however many of its groups they are in.</summary>
     static Way All(View v) => Way.Of(PeoplePlace.Seen(v));
-    static int Shown(View v, Way w) => v["far"] == Dims.FoundIt ? w.Found : w.Played;
+    static int Shown(View v, Way w) => PeoplePlace.Lookers(v) ? w.Found : w.Played;
 
     // ---- links ----
     /// <summary>The links that belong in the list: all of them, and in a period or with a filter only the ones it says something of.</summary>
@@ -115,7 +114,7 @@ public static class GrowthPlace
     static Gathered Pages(View v)
     {
         var all = ByPage.Groups(v); var w = All(v); int n = Shown(v, w);
-        var say = n > 0 ? PeoplePlace.Crowd(v, n, v.Span.IsAll ? "" : "new ", "began on the website and played") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "began on the website and played") : Markup.Empty;
+        var say = n > 0 ? PeoplePlace.Crowd(v, n, v.Span.IsAll ? "" : "new ", v["far"] == null ? "began on the website and played" : "began on the website") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "began on the website and played") : Markup.Empty;
         return new(say, [.. all.Select(g => Item(v, g, "none-face", () => null))], n);
     }
 
@@ -131,11 +130,11 @@ public static class GrowthPlace
 
     public static readonly IReadOnlyList<DeskList> Lists =
     [
-        new(Place.Growth, "links", "Links you posted", Kind.People) { Groups = true, Hint = "Link", Empty = "You have not posted a link yet.", NoneLike = "No link like that.", Only = ByLink.Only, Gather = Links, Sheet = LinkPage.Of, Above = LinkMaker.Of },
-        new(Place.Growth, "from", "Where they came from", Kind.People) { Groups = true, Hint = "Website or way in", Empty = "Nobody has come yet.", NoneLike = "Nobody like that.", Only = BySource.Only, Gather = Sources, Sheet = SourcePage.Of },
-        new(Place.Growth, "friends", "Brought by a friend", Kind.People) { Groups = true, Hint = "Who brought them", Empty = "Nobody was brought by a friend yet.", NoneLike = "Nobody like that was brought by a friend.", Only = ByFriend.Only, Gather = Friends, Sheet = BringerPage.Of },
+        new(Place.Growth, "links", "Links you posted", Kind.People) { Groups = true, Cohort = true, Hint = "Link", Empty = "You have not posted a link yet.", NoneLike = "No link like that.", Only = ByLink.Only, Gather = Links, Sheet = LinkPage.Of, Above = LinkMaker.Of },
+        new(Place.Growth, "from", "Where they came from", Kind.People) { Groups = true, Cohort = true, Same = (v, _) => v.Span.IsAll ? v.F : v.With("began", v.Span.Key), Hint = "Website or way in", Empty = "Nobody has come yet.", NoneLike = "Nobody like that.", Only = BySource.Only, Gather = Sources, Sheet = SourcePage.Of },
+        new(Place.Growth, "friends", "Brought by a friend", Kind.People) { Groups = true, Cohort = true, Hint = "Who brought them", Empty = "Nobody was brought by a friend yet.", NoneLike = "Nobody like that was brought by a friend.", Only = ByFriend.Only, Gather = Friends, Sheet = BringerPage.Of },
         SharedPage.List,
-        new(Place.Growth, "pages", "First page", Kind.People) { Groups = true, Hint = "Page", Empty = "Nobody has begun on the website yet.", NoneLike = "Nobody like that began on the website.", Only = ByPage.Only, Gather = Pages, Sheet = StartPage.Of },
-        new(Place.Growth, "apps", "Our apps", Kind.People) { Groups = true, Hint = "App", Empty = "Nobody has played in our apps yet.", NoneLike = "Nobody like that played in our apps.", Only = ByApp.Only, Gather = Apps, Sheet = AppPage.Of },
+        new(Place.Growth, "pages", "First page", Kind.People) { Groups = true, Cohort = true, Hint = "Page", Empty = "Nobody has begun on the website yet.", NoneLike = "Nobody like that began on the website.", Only = ByPage.Only, Gather = Pages, Sheet = StartPage.Of },
+        new(Place.Growth, "apps", "Our apps", Kind.People) { Groups = true, Same = (v, _) => v.With("app", "our app"), Hint = "App", Empty = "Nobody has played in our apps yet.", NoneLike = "Nobody like that played in our apps.", Only = ByApp.Only, Gather = Apps, Sheet = AppPage.Of },
     ];
 }

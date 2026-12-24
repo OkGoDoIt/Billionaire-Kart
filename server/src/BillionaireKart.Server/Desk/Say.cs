@@ -10,6 +10,8 @@ public static class DeskClock
     public static DateTimeOffset Now => Held ?? DateTimeOffset.UtcNow;
     public static DateOnly Today => Day(Now);
     public static DateOnly Day(DateTimeOffset t) => DateOnly.FromDateTime(OwnerTime.Of(t));
+    /// <summary>When a day begins, which in some places is not at midnight when the clocks change.</summary>
+    public static DateTimeOffset Begins(DateOnly day) { var zone = OwnerTime.Zone; var t = day.ToDateTime(TimeOnly.MinValue); while (zone.IsInvalidTime(t)) t = t.AddMinutes(30); return new(t, zone.GetUtcOffset(t)); }
 }
 
 /// <summary>How the admin says numbers, people, and times: the way a person would, on the owner's clock.</summary>

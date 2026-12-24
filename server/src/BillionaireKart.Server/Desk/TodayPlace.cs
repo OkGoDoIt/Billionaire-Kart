@@ -15,24 +15,27 @@ public static class TodayPlace
     static Ask ToDay(Screen d, DateOnly day) => d.Ask with { ListKey = null, Id = null, As = null, In = day == DeskClock.Today ? null : Span.Key1(day) };
 
     // ---- who was here ----
-    /// <summary>Somebody on one day, with their visits of that day in order.</summary>
+    /// <summary>Somebody on one day, with the visits that count on it in order.</summary>
     sealed record There(Person P, DateOnly Day, List<Visit> Visits)
     {
         public bool Played { get; } = Visits.Exists(v => v.Opened);
-        public bool Here { get; } = Visits.Exists(v => v.Here);
-        public DateTimeOffset Last { get; } = Visits.Max(v => v.Last);
+        public bool Here { get; } = Visits.Exists(v => v.Here) && Day == DeskClock.Today;
+        /// <summary>The last that was heard of them on that day. What went on after midnight is said on the next one.</summary>
+        public DateTimeOffset Last { get; } = Visits.Max(v => v.Last) is var last && DeskClock.Day(last) > Day ? DeskClock.Begins(Day.AddDays(1)).AddMinutes(-1) : last;
+        /// <summary>Whether they came back that day, or were new.</summary>
+        public bool Back { get; } = Visits.Exists(v => v.Opened && v.Back);
         /// <summary>Nothing is lost when they are folded away: they opened the game, and that was all.</summary>
-        public bool Quiet => !P.Star && !P.You && !Here && Visits.TrueForAll(v => v.Races.Count == 0 && v.Stays.Count == 0 && v.Reports.Count == 0);
+        public bool Quiet => !P.Star && !P.You && !Here && Visits.TrueForAll(v => !v.Races.Exists(r => r.Day == Day) && v.Stays.Count == 0 && v.Reports.Count == 0);
     }
-    static IEnumerable<IGrouping<DateOnly, There>> ByDay(View v) => v.Scope.Rows(From.Everything).Cast<Visit>().GroupBy(x => (x.Day, x.P!)).Select(g => new There(g.Key.Item2, g.Key.Day, [.. g])).GroupBy(t => t.Day).OrderByDescending(g => g.Key);
+    static IEnumerable<IGrouping<DateOnly, There>> ByDay(View v) => v.Scope.Rows(From.Everything).Cast<Visit>().SelectMany(x => v.Scope.DaysOf(x).Select(d => (Day: d, X: x))).GroupBy(x => (x.Day, x.X.P!)).Select(g => new There(g.Key.Item2, g.Key.Day, [.. g.Select(x => x.X)])).GroupBy(t => t.Day).OrderByDescending(g => g.Key);
 
     /// <summary>What was unfolded, in the address: "web.2026-12-20~quiet.2026-12-19".</summary>
     static HashSet<string> Open(Ask ask) => [.. (ask.As ?? "").Split('~', StringSplitOptions.RemoveEmptyEntries)];
 
     static List<Item> Stream(View v)
     {
-        var d = v.Screen; var open = Open(d.Ask); var all = new List<Item>(); var today = DeskClock.Today; bool looking = v["far"] == Dims.FoundIt, any = !v.Span.IsOneDay || v.Span.To == today;
-        var days = ByDay(v).ToList(); if (any) all.AddRange(days.SelectMany(g => g).Where(t => t.Here && t.Played).OrderByDescending(t => t.Last).Select(t => Person(t, "Here now")));
+        var d = v.Screen; var open = Open(d.Ask); var all = new List<Item>(); var today = DeskClock.Today; bool looking = PeoplePlace.Lookers(v), any = !v.Span.IsOneDay || v.Span.To == today;
+        var days = ByDay(v).ToList(); if (any) all.AddRange(days.SelectMany(g => g).Where(t => t.Here && t.Played).DistinctBy(t => t.P).OrderByDescending(t => t.Last).Select(t => Person(t, "Here now")));
         foreach (var g in days)
         {
             var head = Say.DayHead(g.Key); var people = g.Where(t => !(any && t.Here && t.Played)).OrderByDescending(t => t.Last).ToList(); var played = people.Where(t => t.Played).ToList(); var web = people.Where(t => !t.Played).ToList();
@@ -66,53 +69,55 @@ public static class TodayPlace
         if (!(label && (p.Name + " ").Contains(v.Model + " ", StringComparison.Ordinal))) yield return v.Model;
         if (p.You) yield break;
         // somebody who had looked at the website before is new on the day they first play
-        if (t.Day == p.FirstDay) yield return "New" + (p.Came.How switch { "unknown" => "", "app" => ", in our app", _ => ", from " + (p.Came.Label.StartsWith("A f", StringComparison.Ordinal) ? "a" + p.Came.Label[1..] : p.Came.Label) });
+        if (!t.Back && t.Visits.TrueForAll(x => !x.Back)) yield return "New" + (p.Came.How switch { "unknown" => "", "app" => ", in our app", _ => ", from " + (p.Came.Label.StartsWith("A f", StringComparison.Ordinal) ? "a" + p.Came.Label[1..] : p.Came.Label) });
         else if (t.Played) yield return $"{Say.Ordinal(p.Days.Count(x => x <= t.Day))} day here";
     }
 
     // ---- above them ----
     /// <summary>One day in figures: who played, and how many of them had been here before.</summary>
-    readonly record struct Figures(int People, int Back) { public int New => People - Back; }
-    static Figures Count(IEnumerable<Visit> visits, DateOnly day) { var all = visits.Where(v => v.Opened).Select(v => v.P!).Distinct().ToList(); return new(all.Count, all.Count(p => day > p.FirstPlayed)); }
+    readonly record struct Figures(int People, int Back, int New);
+    static Figures Count(IEnumerable<Visit> visits) { var all = visits.Where(v => v.Opened).ToList(); return new(all.Select(v => v.P).Distinct().Count(), all.Where(v => v.Back).Select(v => v.P).Distinct().Count(), all.Where(v => !v.Back).Select(v => v.P).Distinct().Count()); }
 
     /// <summary>The owner was there that day, is in no figure, and nobody else came.</summary>
-    internal static bool OnlyYou(View v, DateOnly day) => v is { You: false, Bare: true, Book.You: { } you } && you.Days.Contains(day);
+    internal static bool OnlyYou(View v, DateOnly day) => v is { You: false, Bare: true, Book.You: { } you } && you.Visits.Exists(x => x.Opened && x.On(day));
 
     /// <summary>"15 people played today. 8 are new, and 7 came back. 8 races. Two more only saw the website."</summary>
     static Markup Said(View v, DateOnly day)
     {
-        var d = v.Screen; var one = Of(v, day); bool today = day == DeskClock.Today; var visits = one.Scope.Rows(From.Everything).Cast<Visit>().ToList(); var f = Count(visits, day); int found = visits.Select(x => x.P!).Distinct().Count(), looked = found - f.People, races = one.Scope.Rows(From.Races).Count;
+        var d = v.Screen; var one = Of(v, day); bool today = day == DeskClock.Today; var visits = one.Scope.Rows(From.Everything).Cast<Visit>().ToList(); var f = Count(visits); int found = visits.Select(x => x.P!).Distinct().Count(), looked = found - f.People, races = one.Scope.Total("races").N;
         if (day < v.Book.Begins) return Markup.Of($"<b>Nothing is on record for {Say.Date(day)}.</b> The record begins on {Say.Date(v.Book.Begins)}.");
-        if (v["far"] == Dims.FoundIt) return found == 0 ? Markup.Of($"<b>Nobody{v.Phrase("far")} only saw the website {Say.OnDay(day)}.</b>") : PeoplePlace.Crowd(one, found);
+        if (PeoplePlace.Lookers(v)) return found == 0 ? Markup.Of($"<b>Nobody{v.Phrase("far")} {PeoplePlace.DidOf(v)} {Say.OnDay(day)}.</b>") : PeoplePlace.Crowd(one, found);
         var web = looked == 0 ? null : Markup.Of($" <span class=\"m\">{(f.People > 0 ? $"{Say.Cap(Say.Word(looked))} more" : looked == 1 ? "One person" : $"{Say.Cap(Say.Word(looked))} people")} only saw the website.</span>");
         if (f.People == 0)
         {
-            bool me = OnlyYou(v, day); var night = races > 0 ? Markup.Of($" {To(Place.Racing, "all", Say.Races(races))} after midnight, in a visit from the day before.") : null;
-            return Markup.Of($"<b>{(me ? "Nobody but you" : "Nobody")}{v.Phrase()} {(today ? me ? "has played today" : "has played yet today" : "played " + Say.OnDay(day))}.</b>{night}{web}");
+            bool me = OnlyYou(v, day);
+            return Markup.Of($"<b>{(me ? "Nobody but you" : "Nobody")}{v.Phrase()} {(today ? me ? "has played today" : "has played yet today" : "played " + Say.OnDay(day))}.</b>{web}");
         }
         int fresh = f.New, back = f.Back, n = f.People; string are = today ? "are" : "were", all = n == 2 ? "Both" : "All"; Markup New(string s) => To(Place.People, "new", s); Markup Back(string s) => To(Place.People, "back", s);
-        var who = v["back"] != null ? null : n == 1 ? fresh == 1 ? New($"They {are} new") : Back("They came back") : fresh == n ? New($"{all} {are} new") : back == n ? Back($"{all} came back") : Markup.Of($"{New($"{Say.Num(fresh)} {(fresh == 1 ? today ? "is" : "was" : are)} new")}, and {Back($"{Say.Num(back)} came back")}");
+        var who = v["back"] != null ? null : n == 1 ? back == 0 ? New($"They {are} new") : Back("They came back") : back == 0 ? New($"{all} {are} new") : fresh == 0 ? Back($"{all} came back") : Markup.Of($"{New($"{Say.Num(fresh)} {(fresh == 1 ? today ? "is" : "was" : are)} new")}, and {Back($"{Say.Num(back)} came back")}");
         if (n == 1 && visits.Exists(x => x.Opened && x.P!.You)) return Markup.Of($"<b>Only you {(today ? "have played today" : "played " + Say.OnDay(day))}.</b> {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
         return Markup.Of($"{PeoplePlace.Crowd(one, n)}{(who == null ? null : Markup.Of($" {who}."))} {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
 
         static Markup T(string s) => Markup.Of($"{s}");
-        Markup To(Place place, string list, string text) { var kind = Desk.Lists.Of(place, list).Kind; return Markup.Of($"<a class=\"lk\" href=\"{d.Ask.Go(place, list, v.F.Where(x => Dims.Fits(kind, x.Key))) with { In = one.Span.Key }}\">{text}</a>"); }
+        // where the other list cannot be narrowed like this one, it has other things in it, and nothing leads there
+        Markup To(Place place, string list, string text) { var kind = Desk.Lists.Of(place, list).Kind; return v.F.All(x => Dims.Fits(kind, x.Key)) ? Markup.Of($"<a class=\"lk\" href=\"{d.Ask.Go(place, list, v.F) with { In = one.Span.Key }}\">{text}</a>") : T(text); }
     }
 
     /// <summary>The fourteen days that the one on the screen is among, counted back from today, so that they stay in place while one after another is pressed.</summary>
     static Markup Fortnight(View v, DateOnly day)
     {
         var d = v.Screen; var today = DeskClock.Today; var begins = v.Book.Begins; var at = day < begins ? begins : day > today ? today : day; var to = today.AddDays(-(today.DayNumber - at.DayNumber) / Days * Days); var from = to.AddDays(1 - Days); if (from < begins) from = begins;
-        var by = new Scope(v.Book, new Span("", from, to), v.F, v.You).Rows(From.Visits).Cast<Visit>().ToLookup(x => x.Day); int n = to.DayNumber - from.DayNumber + 1; if (n < 2) return Markup.Empty;
-        var parts = Enumerable.Range(0, n).Select(i => from.AddDays(i)).Select(x => { var f = Count(by[x], x); return new Charts.Pair(Span.Key1(x), n > 9 ? x.Day.ToString(CultureInfo.InvariantCulture) : x == today ? "Today" : Say.Weekday(x)[..3], Say.DayHead(x), f.People, f.Back); }).ToList();
-        var press = new Press(k => Dims.DayOf(k) is { } x ? ToDay(d, x == day ? today : x) : null, day == today ? null : Span.Key1(day));
+        // those who only saw the website are neither new nor back
+        bool looking = PeoplePlace.Lookers(v); var by = new Scope(v.Book, new Span("", from, to), v.F, v.You).Count(looking ? "found" : "people", "day").Items.ToDictionary(i => i.Key); int n = to.DayNumber - from.DayNumber + 1; if (n < 2) return Markup.Empty;
+        var parts = Enumerable.Range(0, n).Select(i => from.AddDays(i)).Select(x => { var on = by.GetValueOrDefault(Span.Key1(x)); return new Charts.Pair(Span.Key1(x), n > 9 ? x.Day.ToString(CultureInfo.InvariantCulture) : x == today ? "Today" : Say.Weekday(x)[..3], Say.DayHead(x), on?.F.N ?? 0, looking ? null : Count(on?.Rows.Cast<Visit>() ?? []).Back); }).ToList();
+        var press = new Press(k => Dims.DayOf(k) is { } x ? ToDay(d, x == day ? today : x) : null, day == today ? null : Span.Key1(day)) { Always = true };
         var older = from > begins ? Markup.Of($"<a class=\"quiet\" href=\"{ToDay(d, from.AddDays(-1))}\" data-k=\"older\">{Draw.Icon("back")}Earlier</a>") : null; var newer = to < today ? Markup.Of($"<a class=\"quiet\" href=\"{ToDay(d, to.AddDays(1))}\" data-k=\"newer\">Later{Draw.Icon("next")}</a>") : null;
-        return Markup.Of($"{Charts.SmallColumns(parts, d.Room.Mid, press, "day")}<div class=\"t-foot\">{Charts.SmallKey(parts, d.Room.Mid, "came back", "new")}{older}{newer}</div>");
+        var foot = looking && older == null && newer == null ? null : Markup.Of($"<div class=\"t-foot\">{(looking ? null : Charts.SmallKey(parts, d.Room.Mid, "came back", "new"))}{older}{newer}</div>"); return Markup.Of($"{Charts.SmallColumns(parts, d.Room.Mid, press, "day")}{foot}");
     }
 
     static Markup Middle(View v)
     {
-        var d = v.Screen; var day = TheDay(v); int todo = d.CountOf(Desk.Lists.In(Place.Todo)[0]); var items = v.Gather().Items;
+        var d = v.Screen; var day = TheDay(v); int todo = d.CountOf(d.Ask.Go(Place.Todo)); var items = v.Gather().Items;
         // the sentence above has said that nobody was here
         var way = items.Count > 0 ? null : v.F.Count > 0 ? Markup.Of($"<a class=\"lk\" href=\"{d.Ask with { F = [], Id = null }}\">Show everybody</a>") : OnlyYou(v, day) ? Markup.Of($"<a class=\"lk\" href=\"{d.Ask with { You = true, Id = null }}\">Show what you did</a>") : null;
         return Markup.Of($"""

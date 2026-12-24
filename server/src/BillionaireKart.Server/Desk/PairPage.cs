@@ -6,7 +6,7 @@ namespace BillionaireKart.Server.Desk;
 /// <summary>Two people: how they know each other, and every race and room they were in together.</summary>
 public static class PairPage
 {
-    public static Ask To(Screen d, Person a, Person b) => d.Ask.Go(Place.People, "all", id: $"{a.Key}+{b.Key}") with { In = null };
+    public static Ask To(Screen d, Person a, Person b) => d.Ask.Go(Place.People, "all", id: $"{a.Key}+{b.Key}") with { In = null, You = d.Ask.You || a.You || b.You };
 
     /// <summary>The races both were in, and on how many days.</summary>
     public static (int Races, int Days) Raced(Person a, Person b) { var all = Meets(a, b); return (all.Count, all.Select(m => m.Day).Distinct().Count()); }
@@ -67,7 +67,7 @@ public static class PairPage
     static Markup Races(Screen d, Person a, Person b, List<Meet> meets)
     {
         if (meets.Count == 0) return Markup.Empty;
-        string Of(Person p, RaceRun r) => $"{Draw.Name(p)} {r.End switch { "finished" when r.Place is int n => Say.Ordinal(n), "finished" => "finished", "restarted" => "started over", "quit" => "gave up", "going" => "is racing", _ => "left early" }}";
+        string Of(Person p, RaceRun r) => $"{Draw.Name(p)} {r.End switch { "finished" when r.Place is int n => Say.Ordinal(n), "finished" => "finished", "restarted" => "started over", "quit" => "gave up", "crashed" => "crashed", "going" => "is racing", _ => "left early" }}";
         Markup Row(Meet m)
         {
             var (x, y) = Runs(m, a, b)!.Value; var first = (y.Place ?? 99) < (x.Place ?? 99) ? $"{Of(b, y)}, {Of(a, x)}" : $"{Of(a, x)}, {Of(b, y)}"; int others = m.Runs.Count - 2;

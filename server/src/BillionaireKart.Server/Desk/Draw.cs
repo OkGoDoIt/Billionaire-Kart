@@ -57,12 +57,12 @@ public static class Draw
     // Marks. A dot is a person, or a race that was finished: solid when they came back for more, open when not. A race that ended early is a
     // cross, and one started over is a ring with a gap, so that the shape alone tells them apart.
     public static Markup Mark(string kind = "", string? color = null) => Markup.Of($"<i class=\"d {kind}\"{(color != null ? Markup.Of($" style=\"--c:{color}\"") : null)}></i>");
-    public static Markup Ending(string? end) => end switch { "restarted" => Mark("gap", "var(--again)"), "quit" => Mark("x", "var(--bad)"), "closed" => Mark("x", "var(--edge)"), "lost" => Mark("x", "var(--bad)"), _ => Mark() };
+    public static Markup Ending(string? end) => end switch { "restarted" => Mark("gap", "var(--again)"), "quit" => Mark("x", "var(--bad)"), "crashed" => Mark("x", "var(--s5)"), "closed" => Mark("x", "var(--edge)"), "lost" => Mark("x", "var(--bad)"), _ => Mark() };
     /// <summary>How a race went, after the person's name: "won", "finished 3rd", "gave up on lap 2".</summary>
     public static string Ended(RaceRun r) => r.End switch
     {
         "finished" => r.Place == 1 ? "won" : r.Place is int p ? "finished " + Say.Ordinal(p) : r.Seconds is double s ? "drove " + Say.Lap(s) : "finished",
-        "restarted" => $"started over on lap {r.Lap}", "quit" => $"gave up on lap {r.Lap}", "going" => $"{(r.P is { You: true } ? "are" : "is")} on lap {r.Lap}", _ => $"closed the game on lap {r.Lap}",
+        "restarted" => $"started over on lap {r.Lap}", "quit" => $"gave up on lap {r.Lap}", "crashed" => $"crashed on lap {r.Lap}", "going" => $"{(r.P is { You: true } ? "are" : "is")} on lap {r.Lap}", _ => $"closed the game on lap {r.Lap}",
     };
     public static Markup Key(string solid, string open) => Markup.Of($"<div class=\"key\"><span><i class=\"d\"></i>{solid}</span><span><i class=\"d o\"></i>{open}</span></div>");
     /// <summary>What a small note beside the pointer says (desk.js): a heading and lines.</summary>

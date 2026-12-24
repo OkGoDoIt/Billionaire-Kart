@@ -173,7 +173,9 @@ public static partial class ProblemPage
     static Markup WhoHad(Screen d, Trouble p, List<Report> all)
     {
         const int Most = 16; var folks = all.Where(r => r.P != null).GroupBy(r => r.P!).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(r => r.At)).ToList(); int unknown = all.Count(r => r.P == null); if (folks.Count == 0) return Markup.Empty;
-        var more = folks.Count > Most ? Markup.Of($"<a class=\"br-more\" href=\"{d.Ask.Go(Place.People, "all", [new("problem", Id(p))]) with { In = null }}\" data-k=\"who-more\">All {Say.Num(folks.Count)}</a>") : null;
+        // where it kept somebody from opening the game, they only saw the website
+        var with = d.Ask.Go(Place.People, "all", [new("problem", Id(p))]) with { In = null }; if (all.Exists(r => r.V is { Opened: false })) with = with.With("far", Dims.Least(Dims.FoundIt));
+        var more = folks.Count > Most ? Markup.Of($"<a class=\"br-more\" href=\"{with}\" data-k=\"who-more\">All {Say.Num(folks.Count)}</a>") : null;
         return Section("Who had it", Markup.Of($"<div class=\"folk\">{folks.Take(Most).Select(g => Draw.PersonRow(d, g.Key, Markup.Of($"{(g.Count() > 1 ? Say.Times(g.Count()) : Draw.Spot(g.Key))}")))}</div>{more}{(unknown > 0 ? Markup.Of($"<p class=\"m s\">Nothing says who it was the other {(unknown == 1 ? "time" : Say.Times(unknown))}.</p>") : null)}"));
     }
     static Markup Table(Screen d, List<Report> list, int all, Report shown, Look look, bool tests)

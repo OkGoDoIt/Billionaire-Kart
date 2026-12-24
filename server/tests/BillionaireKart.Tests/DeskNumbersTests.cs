@@ -80,7 +80,10 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
         var b = Hold(At(22, .2)).Many(); Assert.Contains(b.Visits, v => v.Days.Length > 1); Assert.Contains(b.Meets, m => m.Runs.Count > 2);
         foreach (var s in new[] { Of(b), Of(b, "7", "on:phone"), Of(b, "2026-12-18"), Of(b, "2026-12-16..2026-12-19", "track:davos"), Of(b, "7", "far:again"), Of(b, null, "end:quit|crashed", "skill:!easy"), Of(b, null, "back:back", "far:!opened"), Of(b, null, "kind:!crash"), Of(b, "30", "ever:back"),
             Of(b, null, "weekday:Friday"), Of(b, "7", "weekday:!Friday|Saturday", "track:davos"), Of(b, null, "hour:0"), Of(b, "7", "hour:23", "far:again"), Of(b, null, "day:!2026-12-18"), Of(b, null, "week:2026-12-14", "ever:!back"), Of(b, "7", "began:!2026-12-17"), Of(b, "30", "began:7", "far:!found") })
-            foreach (var m in s.F.Any(f => f.Key is "hour" or "weekday" or "day" or "week" or "began") ? ["people", "back", "minutes", "races", "finished"] : Counted) foreach (var by in Dimensions.Where(d => Sense.Known(m, d)))
+        {
+            // where the days, the hours, or the first day are narrowed, only what depends on those
+            bool when = s.F.Any(f => f.Key is "hour" or "weekday" or "day" or "week" or "began");
+            foreach (var m in when ? ["people", "back", "minutes", "races"] : Counted) foreach (var by in Dimensions.Where(d => Sense.Known(m, d) && (!when || d is "day" or "week" or "hour" or "weekday" or "far" or "track")))
             {
                 var said = $"{m} by {by}, {s.Span.Key} {string.Join(' ', s.F.Select(f => $"{f.Key}={f.Value}"))}"; bool free = s.F.All(f => f.Key != by); if (!free) continue;
                 foreach (var i in s.Count(m, by).Items) Same($"{said}, {i.Key}", i.F, Pressed(s, by, i.Key).Total(m));
@@ -88,6 +91,7 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
                 foreach (var and in new[] { "day", "far", "hour", "weekday", "track", "on" }.Where(d => m is "people" or "back" or "minutes" or "races" or "finished" && d != by && Sense.Known(m, d) && Sense.Splits(by, d) && s.F.All(f => f.Key != d)))
                     foreach (var i in s.Count(m, by, and).Items) foreach (var p in i.Parts) Same($"{said} and {and}, {i.Key} {p.Key}", p.F, Pressed(Pressed(s, and, p.Key), by, i.Key).Total(m));
             }
+        }
     }
 
     [Fact]

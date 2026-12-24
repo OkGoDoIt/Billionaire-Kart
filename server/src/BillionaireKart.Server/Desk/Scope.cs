@@ -112,7 +112,7 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
         // one day, or one week, is a shorter period
         foreach (var x in all) if (x is { Not: false, Any.Count: 1, D.Key: "day" or "week" }) at = Times.Within(x.D, x.Any.First(), at);
         Test[] days = [.. all.Where(x => Times.IsDay(x.D))], hours = [.. all.Where(x => x.D.Key == "hour")];
-        var when = new Times(at, x => at.Has(x) && Array.TrueForAll(days, o => o.Fits(o.D.Key switch { "day" => Dims.Day(x), "week" => Dims.Day(Dims.Monday(x)), _ => Dims.WeekdayOf(x) })), h => Array.TrueForAll(hours, o => o.Fits(h)));
+        var when = new Times(at, days.Length == 0 ? at.Has : x => at.Has(x) && Array.TrueForAll(days, o => o.Fits(o.D.Key switch { "day" => Dims.Day(x), "week" => Dims.Day(Dims.Monday(x)), _ => Dims.WeekdayOf(x) })), hours.Length == 0 ? _ => true : h => Array.TrueForAll(hours, o => o.Fits(h)));
         return _tests[without ?? ""] = new([.. all.Where(x => !IsFar(x.D) && !Times.Is(x.D) && x.D.At is not (Knows.Race or Knows.Report))], [.. all.Where(x => x.D.At == Knows.Race)], [.. all.Where(x => x.D.At == Knows.Report)], [.. all.Where(x => IsFar(x.D))], when, hours.Length > 0);
     }
 
@@ -125,7 +125,7 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
         return t.Report.Length == 0 || (f is Report p ? Array.TrueForAll(t.Report, o => o.Fits(Dims.Values(o.D, p))) : Broke(f as Visit ?? f.V!, t));
     }
     /// <summary>One of the races of a visit that are counted with it.</summary>
-    bool Drove(RaceRun r, Tests t) => t.When.There(r.V!, r.Day) && Listed(r) && Array.TrueForAll(t.Race, o => o.Fits(Dims.Values(o.D, r)));
+    bool Drove(RaceRun r, Tests t) => t.When.There(r.V!, r.Day) && Listed(r) && (t.Race.Length == 0 || Array.TrueForAll(t.Race, o => o.Fits(Dims.Values(o.D, r))));
     /// <summary>A visit fits what breaks when one of its reports is all of that, and none is what is left out.</summary>
     static bool Broke(Visit v, Tests t) => !v.Reports.Exists(r => Array.Exists(t.Report, o => o.Not && !o.Fits(Dims.Values(o.D, r)))) && (Array.TrueForAll(t.Report, o => o.Not) || v.Reports.Exists(r => Reported(r, t)));
     static bool Reported(Report r, Tests t) => Array.TrueForAll(t.Report, o => o.Fits(Dims.Values(o.D, r)));

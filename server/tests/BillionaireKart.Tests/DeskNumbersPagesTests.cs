@@ -73,7 +73,7 @@ public sealed partial class DeskNumbersTests
             }
         }
         // the first page: its sentence, and its days
-        foreach (var n in narrowed)
+        foreach (var n in narrowed.Concat(["in=2026-12-18", "kind=crash&in=2026-12-18", "far=!again&in=2026-12-17", "track=davos&in=2026-12-19"]))
         {
             var from = Address("", n).Replace("/admin/", "/admin"); var d = Page(from); var mid = Shell.Mid(d, 0); Shell.Sheet(d); int people = 0;
             foreach (var l in LinksOf(mid).Where(l => !l.On && l.Key.StartsWith("day-", StringComparison.Ordinal))) { var said = Regex.Match(Shell.Mid(Page(l.To), 0).ToString()!, "<p class=\"say\"><b>(Nobody|[\\d,]+)").Groups[1].Value; Same(from, l, l.Labeled, said == "Nobody" ? 0 : int.Parse(said, CultureInfo.InvariantCulture)); people += l.Labeled ?? 0; }
@@ -87,7 +87,10 @@ public sealed partial class DeskNumbersTests
     public void A_list_that_is_narrowed_to_nothing_says_that_and_an_open_thing_is_marked_in_its_row()
     {
         var b = Hold(At(22, 19)).Many(); string Mid(string address) => Shell.Mid(Page(address), 0).ToString()!;
-        foreach (var page in Pages.Where(p => !p.StartsWith("growth/", StringComparison.Ordinal))) { var html = Mid(Address(page, "where=ZZ")); Assert.Matches("<h2>(Nobody|No race|No problem) like that\\.</h2>", html); }
+        foreach (var page in Pages) foreach (var nothing in new[] { "where=ZZ", "q=zzz" })
+        {
+            var from = Address(page, nothing); Assert.Matches("<h2>(Nobody|No race|No problem) like that[^<]*\\.</h2>", Mid(from)); var d = Page(from); foreach (var m in d.List.Figures!.Figures) Assert.True(d.View.Scope.Total(m).N == 0, $"{from}: {m}");
+        }
         // one person's start in a race with others stands in the row of that race, and the race itself in the row of its one start in a narrowed list
         var meet = b.Meets.First(m => m.Runs.Count > 2); var other = meet.Runs[1]; Assert.Contains($"data-id=\"{meet.Key}\" data-k=\"r-{meet.Key}\" href=\"/admin/racing/all/{meet.Key}\" aria-current=\"true\"", Mid($"/admin/racing/all/r{other.Id}"));
         Assert.Contains($"data-id=\"r{other.Id}\" data-k=\"r-r{other.Id}\" href=\"/admin/racing/all/r{other.Id}?who={other.P!.Key}\" aria-current=\"true\"", Mid($"/admin/racing/all/{meet.Key}?who={other.P.Key}"));

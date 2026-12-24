@@ -53,12 +53,12 @@ public static class PeoplePlace
     /// <summary>The list in the order that the owner chose. Those who have none of what it is about stand below the others, the ones seen last first.</summary>
     static IReadOnlyList<Item> Sorted(View v, List<Seen> shown)
     {
-        var by = PeopleSort.Chosen(v.Screen);
+        var by = (PeopleSort)Orders.Chosen(v.List, v.Screen.Ask.Sort);
         if (by.Key is PeopleSort.Last) return [.. shown.Select(s => Item(s, v))];
         if (by.Key is PeopleSort.First) return [.. shown.OrderByDescending(s => s.P.First).Select(s => Item(s, v, byFirst: true))];
         if (by.Key == "name") return [.. shown.OrderBy(s => Draw.Name(s.P), StringComparer.OrdinalIgnoreCase).Select(s => new Item(s.P.Key, null, () => Row(s, v, "", 0)))];
-        var all = shown.Select(s => (S: s, N: by.Of(s, v))).ToList(); double most = Math.Max(1e-9, all.Max(x => x.N) ?? 0);
-        return [.. all.Where(x => x.N != null).OrderByDescending(x => x.N).ThenByDescending(x => x.S.Last).Select(x => new Item(x.S.P.Key, null, () => Row(x.S, v, by.Text(x.N!.Value, x.S), by.Bar ? x.N.Value / most : 0))),
+        var all = shown.Select(s => (S: s, N: by.Amount(s, v))).ToList(); double most = Math.Max(1e-9, all.Max(x => x.N) ?? 0);
+        return [.. all.Where(x => x.N != null).OrderByDescending(x => x.N).ThenByDescending(x => x.S.Last).Select(x => new Item(x.S.P.Key, null, () => Row(x.S, v, by.Says(x.N!.Value, x.S), by.Line ? x.N.Value / most : 0))),
             .. all.Where(x => x.N == null).Select(x => new Item(x.S.P.Key, by.None, () => Row(x.S, v, "", 0)))];
     }
     /// <summary>Why somebody is one of the owner's friends (BookLoader has the rule).</summary>

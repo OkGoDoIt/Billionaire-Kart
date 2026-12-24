@@ -1,13 +1,13 @@
 namespace BillionaireKart.Server.Desk;
 
 /// <summary>One way to put people in order: what of them is compared, and how it reads at the right of their row.</summary>
-/// <param name="Of">What is compared, the largest first, in the visits that the list counts. Null for somebody who has none of it: they stand below the others.</param>
-/// <param name="Text">How that reads.</param>
+/// <param name="Amount">What is compared, the largest first, in the visits that the list counts. Null for somebody who has none of it: they stand below the others.</param>
+/// <param name="Says">How that reads.</param>
 /// <param name="None">What is said above those who have none of it.</param>
-public sealed record PeopleSort(string Key, string Name, string Group, Func<Seen, View, double?> Of, Func<double, Seen, string> Text, string None = "")
+public sealed record PeopleSort(string Key, string Name, string Group, Func<Seen, View, double?> Amount, Func<double, Seen, string> Says, string None = "") : Order(Key, Name, Group, None: None)
 {
     /// <summary>More of it is a longer bar. A date, or a game that runs slowly, is no amount.</summary>
-    public bool Bar { get; init; } = true;
+    public bool Line { get; init; } = true;
 
     static double? Some(double n) => n > 0 ? n : null;
     static double? Middle(IEnumerable<double?> all) { var x = all.OfType<double>().Order().ToList(); return x.Count == 0 ? null : x.Count % 2 == 1 ? x[x.Count / 2] : (x[x.Count / 2 - 1] + x[x.Count / 2]) / 2; }
@@ -20,7 +20,7 @@ public sealed record PeopleSort(string Key, string Name, string Group, Func<Seen
     public static readonly IReadOnlyList<PeopleSort> All =
     [
         new(Last, "Last here", "When", (_, _) => null, (_, _) => ""), new(First, "Newest", "When", (_, _) => null, (_, _) => ""),
-        new("oldest", "Here the longest", "When", (s, _) => -s.P.First.ToUnixTimeSeconds(), (_, s) => "since " + Say.Date(s.P.First)) { Bar = false },
+        new("oldest", "Here the longest", "When", (s, _) => -s.P.First.ToUnixTimeSeconds(), (_, s) => "since " + Say.Date(s.P.First)) { Line = false },
 
         new("time", "Most time played", "How much", (s, _) => Some(s.Visits.Where(v => v.Opened).Sum(v => v.Minutes)), (n, _) => Say.Minutes(n), "Did not play"),
         new("races", "Most races", "How much", (s, _) => Some(s.Races), (n, _) => Say.Races((int)n), "Did not race"),
@@ -37,20 +37,11 @@ public sealed record PeopleSort(string Key, string Name, string Group, Func<Seen
 
         new("quiet", "Regulars who went quiet", "Worth a look", (s, _) => s.P.Days.Count > 1 && !s.P.Here && DeskClock.Today.DayNumber - DeskClock.Day(s.P.Last).DayNumber >= Quiet ? s.P.Days.Count : null, (n, _) => Say.Many((int)n, "day"), "Here lately, or on one day only"),
         new("problems", "Ran into the most problems", "Worth a look", (s, _) => Some(s.Visits.SelectMany(v => v.Reports).Select(r => r.Problem).Distinct().Count()), (n, _) => Say.Many((int)n, "problem"), "No problems"),
-        new("slow", "Slowest game", "Worth a look", (s, _) => -Middle(s.Starts.Select(r => r.Fps)), (n, _) => $"{Say.Num(Math.Round(-n))} frames a second", "Not known how fast") { Bar = false },
+        new("slow", "Slowest game", "Worth a look", (s, _) => -Middle(s.Starts.Select(r => r.Fps)), (n, _) => $"{Say.Num(Math.Round(-n))} frames a second", "Not known how fast") { Line = false },
         new("load", "Longest loading", "Worth a look", (s, _) => Middle(s.Visits.Select(v => v.Load)), (n, _) => n.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s", "Not known how long"),
         new("places", "Most cities", "Worth a look", (s, _) => s.P.Places.Where(p => p.City != null).Select(p => (p.City, p.Country)).Distinct().Count() is > 1 and var n ? n : null, (n, _) => Say.Many((int)n, "city", "cities"), "One city, or none known"),
         new("name", "Name, A to Z", "Name", (_, _) => null, (_, _) => ""),
     ];
     /// <summary>What the list itself is ordered by, unless the owner chooses.</summary>
     public static string Own(DeskList l) => l.Key == "new" ? First : Last;
-    /// <summary>A list of single people can be put in another order.</summary>
-    public static bool Fits(DeskList l) => l is { Place: Place.People, Kind: Kind.People, Groups: false };
-    public static PeopleSort Chosen(Screen d) => All.FirstOrDefault(s => s.Key == d.Ask.Sort) ?? All.First(s => s.Key == Own(d.List));
-
-    public static Markup Button(Screen d)
-    {
-        var now = Chosen(d); bool own = now.Key == Own(d.List); Ask To(PeopleSort s) => d.Ask with { Sort = s.Key == Own(d.List) ? null : s.Key };
-        return Markup.Of($"<button type=\"button\" class=\"quiet sort {(own ? "" : "set")}\" data-menu=\"#m-sort\" data-k=\"sort\" aria-haspopup=\"menu\" aria-label=\"Order: {now.Name}\">{Draw.Icon("sort")}{now.Name}</button><template id=\"m-sort\">{All.GroupBy(s => s.Group).Select(g => Markup.Of($"<h3>{g.Key}</h3>{g.Select(s => Markup.Of($"<a href=\"{To(s)}\" role=\"menuitemradio\" aria-checked=\"{(s == now ? "true" : "false")}\">{(s == now ? Markup.Of($"<b>{s.Name}</b>") : Markup.Of($"{s.Name}"))}</a>"))}"))}</template>");
-    }
 }

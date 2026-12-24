@@ -16,13 +16,13 @@ public static class RacingPlace
     {
         bool going = r.End == "going", track = One(v, "track"), who = One(v, "who"); var name = Draw.Name(r.P); var more = (r.Online ? ", online" : "") + (r.Mode == "timetrial" && v["mode"] != "timetrial" ? ", time trial" : ""); var end = Draw.Ended(r) + more; var alone = (going ? $"On lap {r.Lap}" : Draw.EndedAlone(r)) + more;
         return new("r" + r.Id, Head(going, r.Day), () => track && !who ? Markup.Of($"{Draw.Face(r.P, 32)}<span><span class=\"nm\">{name}</span><br><span class=\"sb\">{Sign(r)}{alone}</span></span>{When(going, r.At)}")
-            : Markup.Of($"{Draw.TrackPicture(r.Track)}<span><span class=\"nm\">{Say.Cap(Draw.Track(r.Track))}</span><br><span class=\"sb\">{Sign(r)}{(who ? alone : $"{name} {end}")}</span></span>{When(going, r.At)}"), track && !who ? "" : "wide-face");
+            : Markup.Of($"{Draw.TrackPicture(r.Track)}<span><span class=\"nm\">{Say.Cap(Draw.Track(r.Track))}</span><br><span class=\"sb\">{Sign(r)}{(who ? alone : $"{name} {end}")}</span></span>{When(going, r.At)}"), track && !who ? "" : "wide-face") { Of = new List<RaceRun> { r } };
     }
     static bool One(View v, string dim) => v[dim] is { } f && !f.StartsWith('!') && !f.Contains('|');
     static Item Item(Meet m, View v)
     {
         bool going = m.Runs.Any(r => r.End == "going");
-        return new(m.Key, m.Runs.Count == 0 ? "Known only from the result" : Head(going, m.Day), () => Markup.Of($"{Draw.TrackPicture(m.Track)}<span><span class=\"nm\">{OnlinePage.Names(v.Book, m)}</span><br><span class=\"sb\">{(going ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : null)}{Say.Cap(Draw.Track(m.Track))}{(v.List.Key == "rated" ? "" : $" · {(m.Public ? "public room" : "friends’ room")}{(m.Rated != null ? " · rated" : "")}")}{(m.Rated is { Voided: true } ? v.List.Key == "rated" ? " · voided" : ", voided" : "")}</span></span>{(m.Runs.Count == 0 ? Markup.Of($"<span class=\"tm\">{Say.DayName(m.At)}</span>") : When(going, m.At))}"), "wide-face");
+        return new(m.Key, m.Runs.Count == 0 ? "Known only from the result" : Head(going, m.Day), () => Markup.Of($"{Draw.TrackPicture(m.Track)}<span><span class=\"nm\">{OnlinePage.Names(v.Book, m)}</span><br><span class=\"sb\">{(going ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : null)}{Say.Cap(Draw.Track(m.Track))}{(v.List.Key == "rated" ? "" : $" · {(m.Public ? "public room" : "friends’ room")}{(m.Rated != null ? " · rated" : "")}")}{(m.Rated is { Voided: true } ? v.List.Key == "rated" ? " · voided" : ", voided" : "")}</span></span>{(m.Runs.Count == 0 ? Markup.Of($"<span class=\"tm\">{Say.DayName(m.At)}</span>") : When(going, m.At))}"), "wide-face") { Of = m.Runs };
     }
 
     // ---- what is in the lists ----
@@ -69,7 +69,7 @@ public static class RacingPlace
     {
         var m = together[0].Meet!; bool going = together.Exists(r => r.End == "going"); var best = together.Where(r => r.Place != null).MinBy(r => r.Place); var folk = Folk(together).OrderByDescending(p => p.You).ToList(); var names = Say.List(folk.Select((p, i) => Draw.Name(p, i == 0)));
         var how = going ? $"on lap {together.Max(r => r.Lap)}" : best != null ? $"{Draw.Name(best.P)} {Draw.Ended(best)}" : together.TrueForAll(r => r.Early) ? together.Count == 2 ? "both ended early" : "all ended early" : "nobody finished";
-        return new(m.Key, Head(going, together[0].Day), () => Markup.Of($"{Draw.TrackPicture(m.Track)}<span><span class=\"nm\">{Say.Cap(Draw.Track(m.Track))}</span><br><span class=\"sb\">{(going ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : null)}{names} online, {how}</span></span>{When(going, together[0].At)}"), "wide-face");
+        return new(m.Key, Head(going, together[0].Day), () => Markup.Of($"{Draw.TrackPicture(m.Track)}<span><span class=\"nm\">{Say.Cap(Draw.Track(m.Track))}</span><br><span class=\"sb\">{(going ? Markup.Raw("<span class=\"em\"><i class=\"on\"></i></span>") : null)}{names} online, {how}</span></span>{When(going, together[0].At)}"), "wide-face") { Of = together };
     }
     static Markup Early(View v, List<List<RaceRun>> races, List<RaceRun> all)
     {
@@ -117,7 +117,7 @@ public static class RacingPlace
         var none = v.F.Count > 0 || !v.Span.IsAll ? [] : Names.AllTracks.Where(t => all.All(a => a.Key != t) && v.Says(Names.Track(t))).OrderBy(Names.Track, StringComparer.OrdinalIgnoreCase).ToList();
         var whose = Phrases.Of(v.Book, Noun.Races, v.F.Where(f => f.Key == "who" || Phrases.Folk.Contains(f.Key)), v.Span.IsAll ? null : v.Span.Key);
         var say = races > 0 ? Markup.Of($"<b>{Say.Races(races)}{v.Phrase([.. Phrases.Ends, .. Phrases.Folk, "who"])}{(v["track"] != null ? "" : " on " + Say.Many(all.Count, "track"))}{(whose.Length > 0 ? " " + whose : "")}{Phrases.Ended(v, races)}{v.When}.</b>") : none.Count > 0 && v.Q.Length == 0 ? Markup.Of($"<b>No races yet.</b>") : Markup.Empty;
-        return new(say, [.. all.Select(t => Track(t.Key, t.Runs)), .. none.Select(t => Track(t, []))], all.Count);
+        return new(say, [.. all.Select(t => Track(t.Key, t.Runs) with { Of = t.Runs }), .. none.Select(t => Track(t, []) with { Of = new List<RaceRun>() })], all.Count);
     }
 
     // ---- the pages ----

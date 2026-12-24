@@ -66,6 +66,22 @@ public sealed partial class DeskNumbersTests
     }
 
     [Fact]
+    public void Every_list_keeps_its_rows_in_every_order_that_it_offers()
+    {
+        var b = Hold(At(22, 19)).Many(); int orders = 0;
+        foreach (var list in new[] { Place.Racing, Place.Growth, Place.Problems }.SelectMany(Lists.In)) foreach (var order in Orders.For(list))
+        {
+            View usualView() => new Screen(b, new Ask { Place = list.Place, ListKey = list.Key }, Room.Usual, app.Settings.Current, app.Factory.Services).View;
+            Gathered In(string? sort) => new Screen(b, new Ask { Place = list.Place, ListKey = list.Key, Sort = sort }, Room.Usual, app.Settings.Current, app.Factory.Services).View.Gather(); var (usual, g) = (In(null), In(order.Key));
+            Assert.Equal(usual.Items.Select(i => i.Id).Order(), g.Items.Select(i => i.Id).Order()); Assert.Equal(usual.Say.ToString(), System.Text.RegularExpressions.Regex.Replace(g.Say.ToString(), @"(&amp;|\?)sort=\w+", ""));
+            foreach (var i in g.Items.Take(40)) { var row = i.Inner().ToString(); if (order.Text != null && i.Of != null && order.Of!(i.Of, usualView()) is double n && order.Text(n, i.Of) is { Length: > 0 } amount) Assert.Contains($"<b>{Markup.Of($"{amount}")}</b>", row); Assert.DoesNotContain("NaN", row); Assert.Equal(System.Text.RegularExpressions.Regex.Count(row, "<span"), System.Text.RegularExpressions.Regex.Count(row, "</span>")); }
+            if (order.Of is { } of && g.Items.Count > 0) { var v = usualView(); var all = g.Items.Select(i => i.Of == null ? null : of(i.Of, v) ).ToList(); Assert.Equal(all.OrderByDescending(n => n ?? double.MinValue), all); }
+            orders++;
+        }
+        Assert.True(orders > 80, $"{orders} orders");
+    }
+
+    [Fact]
     public void A_first_day_says_nothing_of_coming_back()
     {
         var v = new Screen(Hold(At(22, 19)).Many(), new Ask { Place = Place.People, ListKey = "new" }, Room.Usual, app.Settings.Current, app.Factory.Services).View; var say = v.List.Gather!(v).Say.ToString();

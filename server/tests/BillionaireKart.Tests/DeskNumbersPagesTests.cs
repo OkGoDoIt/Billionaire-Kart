@@ -36,7 +36,7 @@ public sealed partial class DeskNumbersTests
         {
             var from = Address(page, narrowed); var d = Page(from); var side = Shell.Side(d); var mid = Shell.Mid(d, 0); var sheet = Shell.Sheet(d).Body;
             foreach (var l in LinksOf(side).Where(l => l.Key.StartsWith("li-", StringComparison.Ordinal))) Same(from, l, l.Last, Count(Page(l.To)));
-            foreach (var l in LinksOf(mid).Where(l => l.Text.Contains("only saw the website"))) Same(from, l, Say.Word(Count(Page(l.To))) is var word && l.Text.StartsWith(word, StringComparison.OrdinalIgnoreCase) ? Count(Page(l.To)) : l.Last, Count(Page(l.To)));
+            foreach (var l in LinksOf(mid).Where(l => l.Text.Contains("only saw the website") && !l.To.Contains("sort="))) Same(from, l, Say.Word(Count(Page(l.To))) is var word && l.Text.StartsWith(word, StringComparison.OrdinalIgnoreCase) ? Count(Page(l.To)) : l.Last, Count(Page(l.To)));
             foreach (var l in LinksOf(Shell.SpanButton(d)).Where(l => l.Last != null)) Same(from, l, l.Last, Count(Page(l.To)));
             // the pictures: the figure that is shown, on the page of the pressed part, also where nothing fits and a card offers what a filter can be changed to
             foreach (var l in LinksOf(sheet).Where(l => !l.On && Regex.IsMatch(l.Key, "^(ch|br|s)-")).GroupBy(l => l.Key[..(l.Key.IndexOf('-', 3) + 1)]).SelectMany(g => g.Take(3)))

@@ -12,6 +12,8 @@ public enum Kind { People, Races, Online, Problems, Shares, Devices, Settings, T
 /// <param name="Href">Where a press leads, where that is not its own page.</param>
 public sealed record Item(string Id, string? Head, Func<Markup> Inner, string Cls = "", Ask? Href = null)
 {
+    /// <summary>What the row is of, by which the list can be put in another order (Orders.cs).</summary>
+    public object? Of { get; init; }
     /// <summary>Something else than a row that can be picked: drawn as it is.</summary>
     public bool Plain { get; init; }
     /// <summary>It can be picked, and draws its whole row by itself, as it has buttons in it (a "need", see desk.js).</summary>
@@ -233,5 +235,5 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
         return Plain.Fit(_words, Plain.Of(string.Join("  ", texts.Where(t => !string.IsNullOrEmpty(t))))) > 0;
     }
     Gathered? _got;
-    public Gathered Gather() => _got ??= list.Gather(this);
+    public Gathered Gather() => _got ??= Orders.Put(this, list.Gather(this));
 }

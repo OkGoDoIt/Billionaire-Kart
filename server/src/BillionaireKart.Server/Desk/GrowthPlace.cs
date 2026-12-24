@@ -57,7 +57,7 @@ public static class GrowthPlace
         ByApp = new("ours", _ => InApp), ByPage = new("landed", v => New(v, p => Website(p.Visits[0].Began)));
 
     static Markup Row(Markup? lead, string name, IEnumerable<string> bits, int n) => Markup.Of($"{lead}<span><span class=\"nm\">{name}</span><br><span class=\"sb\">{string.Join(" · ", bits)}</span></span><span class=\"tm n\"><b>{Say.Num(n)}</b></span>");
-    static Item Item(View v, Group g, string cls, Func<Markup?> lead, params IEnumerable<string> after) => new(g.Key, null, () => Row(lead(), g.Name, [.. g.Bits(v), .. after], g.N), cls);
+    static Item Item(View v, Group g, string cls, Func<Markup?> lead, params IEnumerable<string> after) => new(g.Key, null, () => Row(lead(), g.Name, [.. g.Bits(v), .. after], g.N), cls) { Of = g };
     /// <summary>Everybody in the list, once, however many of its groups they are in.</summary>
     static Way All(View v) => Way.Of(PeoplePlace.Seen(v));
     static int Shown(View v, Way w) => PeoplePlace.Lookers(v) ? w.Found : w.Played;
@@ -72,7 +72,7 @@ public static class GrowthPlace
     static Item LinkItem(View v, PostedLink l, Group g)
     {
         int again = g.N + g.Web > 0 ? 0 : LinkPage.Again(v, l).Count;
-        return new(l.Tag, null, () => Row(Glyphs.Of(v.Book, "came", l.Label), l.Name, [LinkPage.Posted(v.Book, l), .. g.Bits(v), .. g.N + g.Web > 0 ? [] : again > 0 ? [$"{Say.Num(again)} who had been here before"] : new[] { "nobody yet" }], g.N), "small-face");
+        return new(l.Tag, null, () => Row(Glyphs.Of(v.Book, "came", l.Label), l.Name, [LinkPage.Posted(v.Book, l), .. g.Bits(v), .. g.N + g.Web > 0 ? [] : again > 0 ? [$"{Say.Num(again)} who had been here before"] : new[] { "nobody yet" }], g.N), "small-face") { Of = g };
     }
     static Gathered Links(View v)
     {
@@ -108,7 +108,7 @@ public static class GrowthPlace
     {
         var all = ByFriend.Groups(v); var w = All(v); int n = Shown(v, w);
         var say = n > 0 ? PeoplePlace.Crowd(v, n, v.New, way: n == 1 ? "was brought by a friend" : "were brought by a friend") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w) : w.OnlyLooked > 0 ? Nobody(v, "was brought by a friend") : Markup.Empty;
-        return new(say, [.. all.Select(g => { var by = v.Book.Find(g.Key); return new Item(g.Key, null, () => Row(Draw.Face(by, 32), Draw.Name(by), g.Web > 0 && g.N > 0 ? [Brought(g), $"{Say.Num(g.Web)} only the website"] : [Brought(g)], g.N)); })], n);
+        return new(say, [.. all.Select(g => { var by = v.Book.Find(g.Key); return new Item(g.Key, null, () => Row(Draw.Face(by, 32), Draw.Name(by), g.Web > 0 && g.N > 0 ? [Brought(g), $"{Say.Num(g.Web)} only the website"] : [Brought(g)], g.N)) { Of = g }; })], n);
     }
     static string Brought(Group g)
     {

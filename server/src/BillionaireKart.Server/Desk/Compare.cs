@@ -6,7 +6,7 @@ public static class Compare
 {
     sealed record One(View V, DeskList L, IReadOnlyList<KeyValuePair<string, string>> F);
     /// <summary>One figure of one side. With <paramref name="Of"/> it is a part of so many.</summary>
-    sealed record Row(string Name, string? Said, double Value, int? Of = null, bool Bad = false);
+    sealed record Row(string Name, string? Said, double Value, int? Of = null);
     static readonly (Place Place, string Name, (string List, string? Dim, string? Value) A, (string List, string? Dim, string? Value) B)[] Ready =
     [
         (Place.People, "Phones and computers", ("all", "on", "phone"), ("all", "on", "computer")), (Place.People, "Our app and browsers", ("all", "app", "our app"), ("all", "app", "!our app")),
@@ -52,7 +52,7 @@ public static class Compare
     static List<Row> Figures(One s, IReadOnlyList<Seen>? people)
     {
         var scope = s.V.Scope; var rows = new List<Row>();
-        Row Of(string name, string measure) { var m = Measures.All[measure]; var f = scope.Total(measure); return m.Unit == Unit.Share ? new(name, Say.Num(f.Hit ?? 0), f.Hit ?? 0, f.N, m.Bad) : new(name, m.Counts || f.N > 0 && f.V != null ? Measures.Write(m, f) : null, f.V ?? 0); }
+        Row Of(string name, string measure) { var m = Measures.All[measure]; var f = scope.Total(measure); return m.Unit == Unit.Share ? new(name, Say.Num(f.Hit ?? 0), f.Hit ?? 0, f.N) : new(name, m.Counts || f.N > 0 && f.V != null ? Measures.Write(m, f) : null, f.V ?? 0); }
         if (people != null)
         {
             var w = Way.Of(people); int n = w.Played, races = people.Sum(p => p.Races); Row Part(string name, int k) => new(name, Say.Num(k), k, n);
@@ -60,8 +60,8 @@ public static class Compare
                 new("Races", Say.Num(races), races), new("Races for each who raced", w.Raced > 0 ? ((double)races / w.Raced).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : null, 0), Of("Time in a visit", "stay"), Of("Visits that crashed", "crashed"), Of("Loading time", "load"), Of("Frames a second", "fps")]);
             return rows;
         }
-        var all = scope.Rows(From.Races).Cast<RaceRun>().ToList(); int over = all.Count(r => r.End != "going"); Row End(string name, string end, bool bad = false) { int k = all.Count(r => r.End == end); return new(name, Say.Num(k), k, over, bad); }
-        rows.AddRange([Of("Races", "races"), Of("People", "racers"), End("Finished", "finished"), End("Started over", "restarted", true), End("Gave up", "quit", true), End("Closed the game", "closed", true), Of("Won", "won"), Of("Raced again that day", "again"), Of("Average place", "place"), Of("Race time", "time"), Of("Slow races", "slow"), Of("Frames a second", "fps")]);
+        var all = scope.Rows(From.Races).Cast<RaceRun>().ToList(); int over = all.Count(r => r.End != "going"); Row End(string name, string end) { int k = all.Count(r => r.End == end); return new(name, Say.Num(k), k, over); }
+        rows.AddRange([Of("Races", "races"), Of("People", "racers"), End("Finished", "finished"), End("Started over", "restarted"), End("Gave up", "quit"), End("Closed the game", "closed"), Of("Won", "won"), Of("Raced again that day", "again"), Of("Average place", "place"), Of("Race time", "time"), Of("Slow races", "slow"), Of("Frames a second", "fps")]);
         return rows;
     }
     /// <summary>Far enough apart that chance alone would rarely do it.</summary>

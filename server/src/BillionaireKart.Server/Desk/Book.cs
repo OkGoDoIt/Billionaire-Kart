@@ -90,7 +90,7 @@ public sealed record Note(string Key, DateTimeOffset At, string? About)
 public sealed record TvTry(DateTimeOffset At, bool Worked, string? Why, string? Link);
 
 /// <summary>A time in an online room, and who else was there meanwhile.</summary>
-public sealed record Stay(string Code, bool Public, bool Host, DateTimeOffset From, DateTimeOffset? To, List<Person> With);
+public sealed record Stay(string Code, bool Public, DateTimeOffset From, DateTimeOffset? To, List<Person> With);
 
 public sealed class RaceRun : Fact
 {
@@ -137,7 +137,6 @@ public sealed class RaceRun : Fact
 /// <summary>One race online, with everyone who drove in it, and the rated race on record that it was.</summary>
 public sealed class Meet
 {
-    public int Id { get; init; }
     public DateTimeOffset At { get; init; }
     public DateOnly Day { get; init; }
     public string Room { get; init; } = "";
@@ -148,7 +147,7 @@ public sealed class Meet
     /// <summary>The address's name for it: the first of its runs, or the rated race where no run is on record.</summary>
     public string Key => Runs.Count > 0 ? "o" + Runs[0].Id : "x" + Rated!.Id;
 }
-public sealed record Rated(long Id, DateTimeOffset Started, DateTimeOffset Ended, bool Voided, List<RaceResult> Results) { public int Cc { get; init; } public Rooms.CpuLevel Level { get; init; } }
+public sealed record Rated(long Id, bool Voided, List<RaceResult> Results) { public int Cc { get; init; } public Rooms.CpuLevel Level { get; init; } }
 
 public sealed class Report : Fact
 {
@@ -163,7 +162,6 @@ public sealed class Report : Fact
     public string? System { get; init; }
     public string? Version { get; init; }
     public string? On { get; init; }
-    public string? Country { get; init; }
 }
 
 /// <summary>A problem, with its reports from people (tests are apart, in <see cref="ProblemBook"/>).</summary>
@@ -207,8 +205,8 @@ public sealed record Came(string Label, string How, string? Link = null)
 
 public enum NameKind { Mine, Typed, Online, Label }
 public sealed record OnlineName(Guid Id, string Name, double Mu, double Sigma, int Rated, bool Banned, DateTimeOffset LastSeen);
-public sealed record Device(Guid Visitor, string Label, string Kind, string App, string? System, bool Beta, DateTimeOffset Last, int Visits, int Races);
-public sealed record Spot(string? City, string? Region, string? Country, DateTimeOffset From, DateTimeOffset To)
+public sealed record Device(Guid Visitor, string Label, string Kind, string App, string? System, bool Beta, DateTimeOffset Last, int Visits);
+public sealed record Spot(string? City, string? Country, DateTimeOffset From, DateTimeOffset To)
 {
     public string CountryName => Country is { } c ? Countries.Name(c) : "";
     /// <summary>"Seattle, United States", as far as it is known.</summary>
@@ -269,17 +267,17 @@ public sealed record Bond(Person Who, Tie Tie)
 /// <param name="Opened">Everybody else who opened it.</param>
 /// <param name="Brought">Those of them who had never been here before.</param>
 /// <param name="Sent">The apps it was sent in, as far as they asked for its preview.</param>
-public sealed record SharedPicture(string Id, Person? By, DateTimeOffset At, string Title, string? Track, string? Cup, int? Rank, int Bytes, List<Person> Opened, List<Person> Brought, IReadOnlyList<string> Sent);
+public sealed record SharedPicture(string Id, Person? By, DateTimeOffset At, string Title, string? Track, string? Cup, int? Rank, List<Person> Opened, List<Person> Brought, IReadOnlyList<string> Sent);
 /// <summary>A link of the owner's: what they made in the admin, or a tag that visits came with.</summary>
 /// <param name="Label">What <see cref="Came"/> calls it: its name, unless a website or another link has that one.</param>
 /// <param name="Site">Where it stands: "Reddit".</param>
 /// <param name="At">When it was made, or first used.</param>
-public sealed record PostedLink(string Tag, string Name, string Label, string Site, string Path, string Url, DateTimeOffset At, bool Made, long? Id);
+public sealed record PostedLink(string Tag, string Name, string Label, string Site, string Path, string Url, DateTimeOffset At, bool Made);
 
 /// <summary>A machine, a test, or somebody the owner left out: in no figure, and no <see cref="Person"/>. All that is kept of one here is what the list of them says.</summary>
 /// <param name="Why">A reason of Analytics/Testing.cs; "" from before reasons were kept.</param>
 /// <param name="Name">What they are called, where there is a name for them.</param>
-public sealed record LeftOut(Guid Id, Guid Visitor, string Why, int Visits, int Devices, DateTimeOffset First, DateTimeOffset Last, string Model, string Kind, string App, string? City, string? Country, string? Name, bool Star, string? Bot = null)
+public sealed record LeftOut(Guid Id, Guid Visitor, string Why, int Visits, int Devices, DateTimeOffset Last, string Model, string Kind, string App, string? City, string? Country, string? Name, bool Star, string? Bot = null)
 {
     public string Key => Id.ToString();
     /// <summary>"Mac, Chrome", or what a crawler calls itself.</summary>

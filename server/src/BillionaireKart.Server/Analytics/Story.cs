@@ -17,7 +17,7 @@ public static class Story
         var screens = new List<string>(); double screensAt = 0;
         var ends = new Dictionary<string, JsonElement>();
         foreach (var e in events.Where(e => e.Name == "race_end")) { var p = Props(e); ends.TryAdd(Raw(p, "race"), p); }
-        // Whoever left between the line and the results has finished (Moment.AtTheLine).
+        // Whoever left between the line and the results has finished (the view analytics_races).
         foreach (var e in events.Where(e => e.Name == "lap"))
         {
             var p = Props(e);
@@ -95,11 +95,11 @@ public static class Story
                 case "tv_on": Add(at, Flag(p, "again") ? "The game was still on the TV" : "The game moved to the TV", "good", Str(p, "by") switch { "player" => "Asked for by the player", "auto" => "By itself", _ => null }); break;
                 case "tv_fail" when TvWords.Broke(Str(p, "why"), Num(p, "ms")): break;   // its tv_off has said so
                 case "tv_fail": Add(at, "The game did not move to the TV", "bad", First(TvWords.Failure(Str(p, "why")))); break;
-                case "tv_off": Add(at, $"The game left the TV{(Num(p, "seconds") is double there and >= 0 and < 1e9 ? $" after {Pages.Admin.Fmt.Duration(there)}" : "")}", Str(p, "why") is "controller" or "closed" || Str(p, "why") == "lost" && Flag(p, "racing") ? "bad" : "", TvWords.Ending(Str(p, "why")) + (Str(p, "why") == "lost" && Flag(p, "racing") ? " in the middle of a race" : "")); break;
+                case "tv_off": Add(at, $"The game left the TV{(Num(p, "seconds") is double there and >= 0 and < 1e9 ? $" after {Problems.Trail.Duration(there)}" : "")}", Str(p, "why") is "controller" or "closed" || Str(p, "why") == "lost" && Flag(p, "racing") ? "bad" : "", TvWords.Ending(Str(p, "why")) + (Str(p, "why") == "lost" && Flag(p, "racing") ? " in the middle of a race" : "")); break;
                 case "tv_idle": Add(at, "Nothing was pressed for 45 seconds, on the TV", "", Str(p, "screen") is { } waiting ? "On " + ScreenName(waiting) : null); break;
                 case "tv_drops": Add(at, "The TV was disconnected for the third time", "bad"); break;
                 case "tv_choice": Add(at, "Chose in the TV’s panel", "", TvWords.Choice(Str(p, "to") ?? "")); break;
-                case "guide_close": Add(at, $"Read the {(Str(p, "guide") == "together" ? "Play together" : "Play on TV")} guide{(Num(p, "seconds") is double read and >= 0 and < 1e9 ? $" for {Pages.Admin.Fmt.Duration(read)}" : "")}", "", List([.. Texts(p, "tabs").Select(TvWords.Tab).Distinct(), TvWords.Did(Str(p, "did") ?? "")], " · ")); break;
+                case "guide_close": Add(at, $"Read the {(Str(p, "guide") == "together" ? "Play together" : "Play on TV")} guide{(Num(p, "seconds") is double read and >= 0 and < 1e9 ? $" for {Problems.Trail.Duration(read)}" : "")}", "", List([.. Texts(p, "tabs").Select(TvWords.Tab).Distinct(), TvWords.Did(Str(p, "did") ?? "")], " · ")); break;
                 case "gamecenter_open": Add(at, Flag(p, "ok") ? "Opened Game Center" : "Game Center did not open", Flag(p, "ok") ? "" : "bad"); break;
                 case "guide_choice": Add(at, $"Opened {GuideWords.Choice(Str(p, "page") ?? "", Str(p, "choice") ?? "")} in the {GuideOf(p)}", "", Str(p, "step") is { } step ? GuideWords.Step(step) : null); break;
                 case "command_copy": Add(at, $"Copied a command from the {GuideOf(p)}", "", GuideWords.Choice(Str(p, "page") ?? "", Str(p, "choice") ?? "")); break;
@@ -124,7 +124,7 @@ public static class Story
             if (Num(start, "cc") is double cc) facts.Add($"{cc:0}cc");
             if (online) facts.Add(Num(start, "humans") is > 1 and var people ? $"online with {people - 1:0} other{(people > 2 ? "s" : "")}" : "online");
             else if (trial) facts.Add("Time Trial");
-            else if (!humansOnly && Str(start, "level") is { } level) facts.Add(Dimension.ByKey["level"].NameOf(level) + " AI racers");
+            else if (!humansOnly && Str(start, "level") is { } level) facts.Add(Desk.Dims.Skill(level) + " AI racers");
             if (!over)
             {
                 if (progress.TryGetValue(Raw(start, "race"), out var percent)) facts.Add($"Last seen at {percent:0}%");
@@ -155,7 +155,7 @@ public static class Story
     {
         var age = Num(p, "page_age_ms") ?? Num(p, "ms");
         if (age is not (>= 0 and < 1e12)) return null;
-        var elapsed = age < 1000 ? $"{age:0} ms" : Pages.Admin.Fmt.Duration(age.Value / 1000);
+        var elapsed = age < 1000 ? $"{age:0} ms" : Problems.Trail.Duration(age.Value / 1000);
         return $"Previous page open for {elapsed}, including time away";
     }
 

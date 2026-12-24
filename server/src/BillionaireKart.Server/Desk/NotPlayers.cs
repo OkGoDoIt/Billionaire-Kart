@@ -54,13 +54,13 @@ public static class NotPlayers
     public static Markup More(Screen d, int from) => d.Ask.Id is { } id && ByReason(d.View).FirstOrDefault(g => KeyOf(g.Why) == id).All is { } all ? Rows(d, all, from) : Markup.Empty;
     static Markup Rows(Screen d, List<LeftOut> all, int from) => Markup.Of($"{all.Skip(from).Take(AtOnce).Select(l => Markup.Of($"<a class=\"fk\" href=\"{d.Ask with { Id = $"{KeyOf(l.Why)}@{l.Key}" }}\">{Glyphs.Of(d.Book, "on", l.Kind)}<span><span class=\"nm\">{l.Name ?? l.What}</span>{(l.Star ? Draw.Icon("star", "star") : null)} <span class=\"m\">{string.Join(", ", new[] { l.Name != null ? l.What : null, l.City ?? (l.Country is { } c ? Countries.Name(c) : null), l.Visits > 1 ? Say.Many(l.Visits, "visit") : null }.OfType<string>())}</span></span><span class=\"r m n\">{Say.When(l.Last)}</span></a>"))}{(from + AtOnce < all.Count ? Markup.Of($"<div class=\"more-rows\" data-part=\"left\" data-rows=\"{from + AtOnce}\"></div>") : null)}");
 
-    sealed record Own(Guid Id, List<AnalyticsVisit> Visits, bool Countable);
+    sealed record Own(List<AnalyticsVisit> Visits, bool Countable);
     public static void Prepare() => Preparations.Add(async d =>
     {
         if (d.Ask is not { Place: Place.People, ListKey: "not", Id: { } id } || !Guid.TryParse(id.Split('@')[^1], out var one) || d.Book.LeftOut.FirstOrDefault(l => l.Id == one || l.Visitor == one) is not { } left) return;
         var all = await d.Get<KartDb>().AnalyticsVisits.AsNoTracking().Where(v => v.PersonId == left.Id && v.Automated).OrderByDescending(v => v.StartedAt).Take(400).ToListAsync();
         // a browser that says it is driven, a simulator, and a development build stay out whatever is said of them
-        d.Put(new Own(left.Id, all, all.Any(v => { using var said = JsonDocument.Parse(v.Context); return !Testing.Surely(said.RootElement, v.UserAgent ?? ""); })));
+        d.Put(new Own(all, all.Any(v => { using var said = JsonDocument.Parse(v.Context); return !Testing.Surely(said.RootElement, v.UserAgent ?? ""); })));
     });
 
     static Page One(Screen d, LeftOut l)

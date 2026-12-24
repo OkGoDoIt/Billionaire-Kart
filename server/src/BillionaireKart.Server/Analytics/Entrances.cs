@@ -1,22 +1,11 @@
-using BillionaireKart.Server.Data;
-using Microsoft.EntityFrameworkCore;
-
 namespace BillionaireKart.Server.Analytics;
 
-/// <summary>One row per first destination. A visit can leave the website and come back several times.</summary>
-public sealed class Entrance
+/// <summary>Where a visit began: a page of the website, a link, or the game itself.</summary>
+public static class Entrance
 {
-    public string Route { get; set; } = "";
-    public int Visits { get; set; }
-    public int Browsed { get; set; }
-    public int Pressed { get; set; }
-    public int Opened { get; set; }
-    public int Started { get; set; }
-    public int Finished { get; set; }
-    public int Again { get; set; }
-    public bool Website => Route is "front" or "directory" or "guide" or "quiz" or "license" or "support" or "bench" or "tvguide" or "download";
     /// <summary>The website's pages, by the names that src/site/visits.js gives them.</summary>
-    public const string Pages = "'front','directory','guide','quiz','license','support','bench','tvguide','download'";
+    const string Pages = "'front','directory','guide','quiz','license','support','bench','tvguide','download'";
+    public static bool IsWebsite(string route) => Pages.Contains($"'{route}'", StringComparison.Ordinal);
     public static string Name(string route) => route switch
     {
         "front" => "Front page", "directory" => "Track directory", "guide" => "Track guide",
@@ -46,38 +35,4 @@ public sealed class Entrance
             CASE WHEN v.browser = 'app' THEN 'app' WHEN v.standalone THEN 'installed' WHEN v.landing = 'track-page' THEN 'tracklink' ELSE 'unknown' END)
         END
         """;
-}
-
-public sealed partial class Slice
-{
-    // One scan of the steps per eligible visit. Only count browsing and Play
-    // before the first game activity. A replay here starts after a finish.
-#pragma warning disable EF1002 // FirstStop, ArrivalWhere, and EventTime are constant SQL with parameterized filters
-    public Task<List<Entrance>> Entrances(KartDb db) => db.Database.SqlQueryRaw<Entrance>($"""
-        WITH visits AS (
-            SELECT v.id, v.opened, {Entrance.FirstStop} AS route FROM analytics_visits v WHERE {ArrivalWhere}
-        ), events AS (
-            SELECT e.visit_id, e.seq, e.name, e.props FROM analytics_events e JOIN visits v ON v.id = e.visit_id
-            WHERE {EventTime} AND e.name IN ('page','press','game_open','boot','screen','race_start','race_end','lap')
-        ), counts AS (
-            SELECT visit_id, min(seq) FILTER (WHERE name IN ('game_open','boot','screen','race_start')) AS opening,
-                   min(seq) FILTER (WHERE name = 'press' AND props->>'play' = 'true') AS play,
-                   min(seq) FILTER (WHERE name = 'race_start') AS first_start, max(seq) FILTER (WHERE name = 'race_start') AS last_start,
-                   min(seq) FILTER (WHERE {Moment.Finish}) AS finish
-            FROM events e GROUP BY visit_id
-        ), pages AS (
-            SELECT e.visit_id, count(*) AS n FROM events e JOIN counts c USING (visit_id)
-            WHERE e.name = 'page' AND (c.opening IS NULL OR e.seq < c.opening) GROUP BY e.visit_id
-        )
-        SELECT v.route AS "Route", count(*)::int AS "Visits",
-               count(*) FILTER (WHERE p.n > 1)::int AS "Browsed",
-               count(*) FILTER (WHERE c.play IS NOT NULL AND (c.opening IS NULL OR c.play < c.opening))::int AS "Pressed",
-               count(*) FILTER (WHERE v.opened)::int AS "Opened",
-               count(*) FILTER (WHERE v.opened AND c.first_start IS NOT NULL)::int AS "Started",
-               count(*) FILTER (WHERE v.opened AND c.finish > c.first_start)::int AS "Finished",
-               count(*) FILTER (WHERE v.opened AND c.finish > c.first_start AND c.last_start > c.finish)::int AS "Again"
-        FROM visits v LEFT JOIN counts c ON c.visit_id = v.id LEFT JOIN pages p ON p.visit_id = v.id
-        GROUP BY v.route ORDER BY 2 DESC, 1
-        """, Params()).ToListAsync();
-#pragma warning restore EF1002
 }

@@ -266,15 +266,4 @@ public static class Countries
         var p = key.Split('|');
         return p.Length > 2 && p[1] != p[0] ? $"{p[0]}, {p[1]}" : p[0];
     }
-
-    /// <summary>The flag of the country such a key ends with.</summary>
-    public static string PlaceFlag(string key) => key.Contains('|') ? Flag(key[(key.LastIndexOf('|') + 1)..]) : "";
-
-    public static string Place(string key) => $"{PlaceFlag(key)} {PlaceName(key)}".Trim();
-
-    /// <summary>The country's flag: two regional-indicator letters, which every current system draws as the flag.</summary>
-    public static string Flag(string code) =>
-        code.Length == 2 && char.IsAsciiLetter(code[0]) && char.IsAsciiLetter(code[1])
-            ? char.ConvertFromUtf32(0x1F1E6 + char.ToUpperInvariant(code[0]) - 'A') + char.ConvertFromUtf32(0x1F1E6 + char.ToUpperInvariant(code[1]) - 'A')
-            : "";
 }

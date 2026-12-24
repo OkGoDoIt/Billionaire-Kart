@@ -5,9 +5,9 @@ using BillionaireKart.Server.Analytics;
 namespace BillionaireKart.Server.Problems;
 
 /// <summary>One step of what the game was doing (src/core/flight.js), in words, and how many seconds before the end it began.</summary>
-public sealed record TrailStep(double Before, string Text, string? More, bool Last = false);
+public sealed record TrailStep(double Before, string Text, string? More);
 
-/// <summary>A report's details told for a person, on the admin's page and by the command.</summary>
+/// <summary>A report's details told for a person.</summary>
 public static class Trail
 {
     public static List<TrailStep> Read(string props)
@@ -21,7 +21,6 @@ public static class Trail
             var (text, more) = Say(s[1].GetString()!, s.GetArrayLength() > 2 && s[2].ValueKind == JsonValueKind.Object ? s[2] : null);
             told.Add(new(-s[0].GetDouble(), text, more));
         }
-        if (told.Count > 0) told[^1] = told[^1] with { Last = true };
         return told;
     }
 
@@ -31,7 +30,7 @@ public static class Trail
         using var doc = JsonDocument.Parse(props);
         if (!doc.RootElement.TryGetProperty("tv_steps", out var steps) || steps.ValueKind != JsonValueKind.Array) return [];
         return steps.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.Array && s.GetArrayLength() == 2 && s[0].ValueKind == JsonValueKind.Number && s[1].ValueKind == JsonValueKind.String)
-            .Select(s => new TrailStep(s[0].GetDouble() / 1000, TvWords.Step(s[1].GetString()!), null, s[1].GetString() is "gone" or "timeout" or "refused" or "controller")).ToList();
+            .Select(s => new TrailStep(s[0].GetDouble() / 1000, TvWords.Step(s[1].GetString()!), null)).ToList();
     }
 
     /// <summary>The TV the game was on when it happened, as far as it is known. Null when it was on none.</summary>
@@ -111,10 +110,18 @@ public static class Trail
         };
     }
 
+    /// <summary>"45 s", "12 min", "1 h 5 min", and from two days up "3 days".</summary>
+    internal static string Duration(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, Math.Round(seconds)));
+        return t < TimeSpan.FromMinutes(1) ? $"{t.Seconds} s" : t < TimeSpan.FromHours(1) ? $"{(int)Math.Round(t.TotalMinutes)} min" : t.TotalDays >= 2 ? $"{Math.Round(t.TotalDays):0} days" : $"{(int)t.TotalHours} h {t.Minutes} min";
+    }
+
     // A crash forwarded by the next game nests the native record. A standalone report and a live stall do not.
     static JsonElement Device(JsonElement p) =>
         p.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.Object ? app : p;
 
+    /// <summary>The last readings of a phone's game, one a second: how fast it drew, and which timers ran late.</summary>
     public static List<TrailStep> Frames(string props)
     {
         using var doc = JsonDocument.Parse(props);
@@ -137,8 +144,7 @@ public static class Trail
             if (Text("thermal") is string heat) detail.Add($"heat {heat}");
             if (s.TryGetProperty("lowPower", out var power) && power.ValueKind == JsonValueKind.True) detail.Add("Low Power Mode");
             if (N("left_mb") is int left) detail.Add($"{left} MB left for the app");
-            rows.Add(new(age / 1000d, string.Join(" · ", fields), string.Join(", ", detail),
-                N("idle") >= 5000 || N("gap") >= 5000 || N("main_ms") >= 3000 || N("span") >= 6000));
+            rows.Add(new(age / 1000d, string.Join(" · ", fields), string.Join(", ", detail)));
         }
         return rows;
     }
@@ -166,7 +172,7 @@ public static class Trail
         if (T(p, "times") is { } times)
         {
             if (T(p, "link") != null) f.Add(("The TV", Screen(p)));
-            f.Add(("Lost", $"{times} times" + (double.TryParse(T(p, "seconds"), CultureInfo.InvariantCulture, out var within) && within is >= 0 and < 1e9 ? $" in {Pages.Admin.Fmt.Duration(within)}" : "")));
+            f.Add(("Lost", $"{times} times" + (double.TryParse(T(p, "seconds"), CultureInfo.InvariantCulture, out var within) && within is >= 0 and < 1e9 ? $" in {Duration(within)}" : "")));
         }
         var app = Device(p);
         if (p.TryGetProperty("app", out _) || T(app, "by") == "web_process")
@@ -211,8 +217,8 @@ public static class Trail
                 if (T(last, key) is string n) resources.Add(T(history[0], key) is string first && first != n ? $"{first} → {n} {key}" : $"{n} {key}");
             if (resources.Count > 0) f.Add(("Graphics over time", string.Join(" · ", resources)));
         }
-        if (double.TryParse(T(p, "lived"), CultureInfo.InvariantCulture, out var lived) && lived is >= 0 and < 1e9) f.Add(("The page had been open", Pages.Admin.Fmt.Duration(lived)));
-        if (double.TryParse(T(p, "gap"), CultureInfo.InvariantCulture, out var gap) && gap is >= 0 and < 1e9) f.Add(("Opened again after", Pages.Admin.Fmt.Duration(gap)));
+        if (double.TryParse(T(p, "lived"), CultureInfo.InvariantCulture, out var lived) && lived is >= 0 and < 1e9) f.Add(("The page had been open", Duration(lived)));
+        if (double.TryParse(T(p, "gap"), CultureInfo.InvariantCulture, out var gap) && gap is >= 0 and < 1e9) f.Add(("Opened again after", Duration(gap)));
         string? Memory(string key) => p.TryGetProperty(key, out var m) && m.ValueKind == JsonValueKind.Object
             ? string.Join(", ", m.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.Number).Select(x => x.Name == "heap" ? $"{x.Value.GetRawText()} MB of script memory" : $"{x.Value.GetRawText()} {x.Name}")) : null;
         if (Memory("mem") is { Length: > 0 } at) f.Add(("Held at the last step", at));
@@ -221,7 +227,7 @@ public static class Trail
         if (double.TryParse(r.ReconnectedAfter, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 0 and < 1e9)
             f.Add(("Connected again", seconds == 0 ? "Under a second" : seconds.ToString("0.###", CultureInfo.InvariantCulture) + " s later"));
         if (T(p, "why") is { } reason && double.TryParse(T(p, "ms"), CultureInfo.InvariantCulture, out var took) && took is >= 0 and < 1e12)
-            f.Add((TvWords.Broke(reason, took) ? "It failed after" : "The try took", took < 90_000 ? (took / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " s" : Pages.Admin.Fmt.Duration(took / 1000)));
+            f.Add((TvWords.Broke(reason, took) ? "It failed after" : "The try took", took < 90_000 ? (took / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " s" : Duration(took / 1000)));
         else if (T(p, "ms") is { } ms) f.Add((T(p, "kind") switch
         {
             "start_failed" or "stopped" => "Startup attempt lasted",

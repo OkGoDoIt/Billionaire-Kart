@@ -204,8 +204,6 @@ public sealed record Measure(string Key, string Name, From From, Unit Unit, Func
 {
     /// <summary>More of it is worse.</summary>
     public bool Bad { get; init; }
-    /// <summary>Its parts add up to the whole. People do not: one can be in two countries.</summary>
-    public bool Adds { get; init; }
     /// <summary>A number of things, which can be drawn one by one and split into parts.</summary>
     public bool Counts => Unit == Unit.Count;
     /// <summary>What its cases are called: "of 12 races".</summary>
@@ -226,11 +224,11 @@ public static class Measures
         new("people", "People", From.Visits, Unit.Count, rows => Figure.Count(Folk(rows))),
         new("fresh", "New people", From.Visits, Unit.Count, rows => Figure.Count(Folk(rows.Where(v => v.Day == v.P!.FirstPlayed)))),
         new("back", "Came back", From.Visits, Unit.Count, rows => Figure.Count(Folk(rows.Where(v => v.Day > v.P!.FirstPlayed)))),
-        new("visits", "Visits", From.Visits, Unit.Count, rows => Figure.Count(rows.Count)) { Adds = true },
-        new("minutes", "Time played", From.Visits, Unit.Minutes, rows => new(rows.Sum(r => ((Visit)r).Minutes), rows.Count)) { Adds = true },
+        new("visits", "Visits", From.Visits, Unit.Count, rows => Figure.Count(rows.Count)),
+        new("minutes", "Time played", From.Visits, Unit.Minutes, rows => new(rows.Sum(r => ((Visit)r).Minutes), rows.Count)),
         new("stay", "Time in a visit", From.Visits, Unit.Minutes, rows => new(Middle(rows.Select(r => ((Visit)r).Minutes)), rows.Count)),
         new("found", "Found the game", From.Everything, Unit.Count, rows => Figure.Count(Folk(rows))),
-        new("races", "Races", From.Races, Unit.Count, rows => Figure.Count(rows.Count)) { Adds = true },
+        new("races", "Races", From.Races, Unit.Count, rows => Figure.Count(rows.Count)),
         new("meets", "Online races", From.Races, Unit.Count, rows => Figure.Count(rows.Select(r => ((RaceRun)r).Meet).OfType<Meet>().Distinct().Count())),
         new("racers", "People who raced", From.Races, Unit.Count, rows => Figure.Count(Folk(rows))),
         new("finished", "Finished", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Finished, Over)),
@@ -243,7 +241,7 @@ public static class Measures
         new("slow", "Slow races", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Fps < 30, r => ((RaceRun)r).Fps != null)) { Bad = true },
         new("load", "Loading time", From.Visits, Unit.Seconds, rows => Mid(rows.Select(r => ((Visit)r).Load))),
         new("crashed", "Visits that crashed", From.Visits, Unit.Share, rows => Part(rows, r => ((Visit)r).Reports.Any(Crash))) { Bad = true },
-        new("reports", "Faults", From.Reports, Unit.Count, rows => Figure.Count(rows.Count)) { Adds = true, Bad = true },
+        new("reports", "Faults", From.Reports, Unit.Count, rows => Figure.Count(rows.Count)) { Bad = true },
         new("hurt", "People affected", From.Reports, Unit.Count, rows => Figure.Count(Folk(rows))) { Bad = true },
     ];
     public static readonly IReadOnlyDictionary<string, Measure> All = List.ToDictionary(m => m.Key);

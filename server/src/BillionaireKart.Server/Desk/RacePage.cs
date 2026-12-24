@@ -7,17 +7,17 @@ using Microsoft.EntityFrameworkCore;
 namespace BillionaireKart.Server.Desk;
 
 /// <summary>What only the race itself says: each lap, what they did in it, and how many shared the screen. Asked for when its page is opened.</summary>
-public sealed record RaceDetail(IReadOnlyList<RaceDetail.Driver> Drivers, IReadOnlyList<string> Controls, int? Pauses, string? Quality)
+public sealed record RaceDetail(IReadOnlyList<RaceDetail.Driver> Drivers, IReadOnlyList<string> Controls)
 {
     public sealed record Driver(string? Racer, IReadOnlyList<double> Laps, IReadOnlyList<int> Places, int? Place, int Overtakes, int Items, int Hit, int WasHit);
-    public sealed record Stored(string? Detail, string? Controls, double? Pauses, string? Quality);
+    public sealed record Stored(string? Detail, string? Controls);
 
     public static async Task Ask(Screen d)
     {
         if (d.Ask is not { Place: Place.Racing, Id: ['r', .. var n] } || !long.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out long id) || !d.Book.RaceById.ContainsKey(id)) return;
-        var x = await d.Get<KartDb>().Database.SqlQuery<Stored>($"SELECT r.detail::text AS detail, (s.props->'controls')::text AS controls, r.pauses, r.quality FROM analytics_races r JOIN analytics_events s ON s.id = r.id WHERE r.id = {id}").ToListAsync() is [var one, ..] ? one : null; if (x == null) return;
+        var x = await d.Get<KartDb>().Database.SqlQuery<Stored>($"SELECT r.detail::text AS detail, (s.props->'controls')::text AS controls FROM analytics_races r JOIN analytics_events s ON s.id = r.id WHERE r.id = {id}").ToListAsync() is [var one, ..] ? one : null; if (x == null) return;
         d.Put(new RaceDetail([.. Array(x.Detail).Where(p => p.ValueKind == JsonValueKind.Object).Select(p => new Driver(p.TryGetProperty("racer", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null, [.. Numbers(p, "lap_times")], [.. Numbers(p, "ranks").Select(v => (int)v)], (int?)Number(p, "rank"), Count(p, "overtakes"), Count(p, "items"), Count(p, "hits_given"), Count(p, "hits_taken")))],
-            [.. Array(x.Controls).Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!)], (int?)x.Pauses, x.Quality));
+            [.. Array(x.Controls).Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!)]));
     }
     static IEnumerable<JsonElement> Array(string? json) { if (json == null) return []; var e = JsonDocument.Parse(json).RootElement; return e.ValueKind == JsonValueKind.Array ? e.EnumerateArray() : []; }
     static double? Number(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out double v) && Math.Abs(v) < 1e6 ? v : null;

@@ -4,9 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Analytics;
 
-/// <summary>Why two visitors are taken for one person, surest first.</summary>
-public enum SameBy { Admin, Player, Browser, Account }
-
 /// <summary>
 /// Which visitors are one person. A visitor is one browser or one app; a person can have several. Only what is certain
 /// joins them: the admin says so, they carry the same online player, the same browser (its cookie outlived its storage,

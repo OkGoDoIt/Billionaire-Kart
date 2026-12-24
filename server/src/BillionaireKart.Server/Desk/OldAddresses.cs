@@ -7,7 +7,7 @@ namespace BillionaireKart.Server.Desk;
 /// <summary>The admin's addresses before December 2026, for bookmarks, for links in old notes, and for tools/problems.mjs: each leads to where the same thing is now.</summary>
 public static class OldAddresses
 {
-    /// <summary>A filter of the old Analytics, by what it is called now. Values that were written differently are put right in <see cref="Value"/>.</summary>
+    /// <summary>A filter as Analytics called it, by what it is called now. Values that were written differently are put right in <see cref="Value"/>.</summary>
     static readonly Dictionary<string, string> Filters = new()
     {
         ["track"] = "track", ["racer"] = "racer", ["mode"] = "mode", ["online"] = "online", ["cc"] = "cc", ["level"] = "skill", ["players"] = "humans", ["controls"] = "controls", ["ontv"] = "tv", ["device"] = "on", ["model"] = "model", ["os"] = "system", ["connection"] = "connection", ["provider"] = "provider",

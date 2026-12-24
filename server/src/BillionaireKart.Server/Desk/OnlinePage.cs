@@ -1,6 +1,5 @@
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
-using BillionaireKart.Server.Pages.Admin;
 using BillionaireKart.Server.Rooms;
 using Microsoft.EntityFrameworkCore;
 
@@ -92,7 +91,7 @@ public static class OnlinePage
     static Markup Worth(RaceResult? r)
     {
         if (r is { Voided: true }) return Markup.Raw("Too fast<br><span class=\"m s\">not rated</span>"); if (r?.ValuationAfter is not long after) return Markup.Empty;
-        long by = after - (r.ValuationBefore ?? after); return Markup.Of($"{Fmt.Money(after)}<br><span class=\"s {(by > 0 ? "up" : by < 0 ? "down" : "m")}\">{(by == 0 ? "no change" : Fmt.Signed(by))}</span>");
+        long by = after - (r.ValuationBefore ?? after); return Markup.Of($"${Say.Num(after)}<br><span class=\"s {(by > 0 ? "up" : by < 0 ? "down" : "m")}\">{(by == 0 ? "no change" : $"{(by > 0 ? "+" : "−")}${Say.Num(Math.Abs(by))}")}</span>");
     }
 
     static Markup Broke(Screen d, Meet m)
@@ -112,8 +111,8 @@ public static class OnlinePage
 /// <summary>The rooms that are open at this moment, as the server that holds them says.</summary>
 public sealed record RoomsNow(IReadOnlyList<RoomsNow.One> Rooms)
 {
-    public sealed record Seat(Guid Id, string? Typed, string? Racer, bool Away, bool Beside, bool Screen);
-    public sealed record One(string Code, bool Public, Phase Phase, string? Track, bool Random, (int At, int Of)? Cup, IReadOnlyList<Seat> Seats);
+    public sealed record Seat(Guid Id, string? Typed, bool Away, bool Beside, bool Screen);
+    public sealed record One(string Code, bool Public, Phase Phase, string? Track, (int At, int Of)? Cup, IReadOnlyList<Seat> Seats);
 
     /// <summary>Asked for before the list of races online is drawn. A room of our own tests alone is not one of them.</summary>
     public static async Task Ask(Screen d)
@@ -121,8 +120,8 @@ public sealed record RoomsNow(IReadOnlyList<RoomsNow.One> Rooms)
         if (d.Ask.Place != Place.Racing || d.List.Key != "online") return; var all = new List<One>();
         foreach (var room in d.Get<RoomManager>().Rooms.Values.OrderByDescending(r => r.IsPublic).ThenBy(r => r.Code)) await RoomManager.WithRoom(room, r =>
         {
-            if (!r.Closed && r.Members.Count > 0) all.Add(new(r.Code, r.IsPublic, r.Phase, r.Phase == Phase.Race ? r.Race?.TrackId : r.Phase == Phase.Results ? r.Last?.TrackId : null, r.Race?.RandomPick == true, r.Phase != Phase.Lobby && r.Cup is { Tracks.Count: > 0 } c ? (c.Index + 1, c.Tracks.Count) : null,
-                [.. r.Members.Select(m => new Seat(m.Device, r.IsPublic ? null : m.Name, m.Racer, !m.Connected && m.LocalTo == null, m.LocalTo != null, m.DisplayOnly))]));
+            if (!r.Closed && r.Members.Count > 0) all.Add(new(r.Code, r.IsPublic, r.Phase, r.Phase == Phase.Race ? r.Race?.TrackId : r.Phase == Phase.Results ? r.Last?.TrackId : null, r.Phase != Phase.Lobby && r.Cup is { Tracks.Count: > 0 } c ? (c.Index + 1, c.Tracks.Count) : null,
+                [.. r.Members.Select(m => new Seat(m.Device, r.IsPublic ? null : m.Name, !m.Connected && m.LocalTo == null, m.LocalTo != null, m.DisplayOnly))]));
             return Task.CompletedTask;
         });
         if (all.Count == 0) return;

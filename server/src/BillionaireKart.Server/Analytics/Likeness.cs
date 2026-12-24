@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BillionaireKart.Server.Data;
-using BillionaireKart.Server.Pages.Admin;
 using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Analytics;
@@ -13,15 +12,12 @@ namespace BillionaireKart.Server.Analytics;
 /// People travel, so where two devices were last does not tell them apart once they have shared a place, a carrier, or a
 /// link. Being in two places within a time that nobody could travel does.
 /// </summary>
-public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<string> Reasons, string OnA, string OnB)
+public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<string> Reasons)
 {
-    /// <summary>Which of somebody's devices it is about: "Mac, in Chrome, Dec 16".</summary>
-    public string On(Node n) => n == A ? OnA : OnB;
     /// <summary>Enough to ask. Two different devices in one home never get there: that is as likely two people as one.</summary>
     const int Enough = 5;
     /// <summary>With more people than this on one provider in one city, being there together says nothing.</summary>
     const int Crowd = 25;
-    public string Word => Score >= 8 ? "Very likely" : Score >= 6 ? "Likely" : "Possibly";
 
     sealed class Row
     {
@@ -47,15 +43,14 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
     static string? Gpu(Row r) => r.Gpu != null && Chip().Match(r.Gpu) is { Success: true } m ? m.Value : null;
     static string Family(Row r) => r.System?.Split(' ')[0] switch { "iPadOS" => "iPadOS", "iOS" => "iOS", "macOS" => "macOS", { Length: > 0 } s when char.IsLetter(s[0]) => s, _ => "" };
     /// <summary>An Apple computer's own id ("Mac17,9") means nothing to a reader.</summary>
-    static string Device(Row r) => r.Model is not { } m ? (r.Kind != null ? Dimension.ByKey["device"].NameOf(r.Kind) : "Unknown device") : m.StartsWith("Apple Mac", StringComparison.Ordinal) ? "Mac" : m;
-    static string Describe(Visited v) => $"{Device(v.Device)}, {(v.Device.Browser == "app" ? "the app" : v.Device.Standalone ? "the installed game" : Dimension.ByKey["browser"].NameOf(v.Device.Browser ?? ""))}, {Fmt.When(v.Visits[0].Last)}";
+    static string Device(Row r) => r.Model!.StartsWith("Apple Mac", StringComparison.Ordinal) ? "Mac" : r.Model;
     static string Where(Row r) => r.Browser == "app" ? "the app" : r.Standalone ? "the installed game" : "the browser";
 
     static async Task<List<Visited>> Read(KartDb db, Network net)
     {
         // Device details from an app are for diagnostics, never for inferring who is playing.
         // Filter before grouping so even one app visit cannot contribute to a browser profile.
-        var rows = await net.Window.NetworkQuery<Row>(db, """
+        var rows = await Network.Ask<Row>(db, """
             SELECT visitor_id AS "Visitor", started_at AS "At", last_seen_at AS "Last", active_seconds AS "Active", country AS "Country", city AS "City", provider AS "Provider", model AS "Model", system AS "System", browser AS "Browser", standalone AS "Standalone",
                    context->>'screen' AS "Screen", context->>'dpr' AS "Dpr", context->>'gpu' AS "Gpu", context->>'tz' AS "Tz", context->>'lang' AS "Lang", nullif(context->>'via', '') AS "Via", context->'hw'->>'model' AS "Hw", context->>'cores' AS "Cores", device AS "Kind", context->>'view' AS "View", connection AS "Connection", latitude AS "Lat", longitude AS "Long"
             FROM visits
@@ -125,8 +120,8 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
         return (score, why);
     }
 
-    /// <summary>Everyone, or only <paramref name="one"/>'s side of it, likeliest first.</summary>
-    static async Task<List<Likeness>> Find(KartDb db, Network net, Node? one)
+    /// <summary>The likeliest pairs first.</summary>
+    public static async Task<List<Likeness>> Best(KartDb db, Network net, int most)
     {
         var all = await Read(db, net);
         var apart = (await db.PersonLinks.AsNoTracking().Where(l => !l.Same).ToListAsync()).SelectMany(l => net.Of(l.A) is { } x && net.Of(l.B) is { } y ? new[] { (x, y), (y, x) } : []).ToHashSet();
@@ -138,22 +133,12 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
             for (int i = 0; i < them.Count; i++) for (int j = i + 1; j < them.Count; j++)
             {
                 var (a, b) = (them[i], them[j]);
-                if (a.Who == b.Who || one != null && a.Who != one && b.Who != one || apart.Contains((a.Who, b.Who)) || net.Between(a.Who, b.Who) is { } t && (t.Together || t.PublicRaces > 0)) continue;
+                if (a.Who == b.Who || apart.Contains((a.Who, b.Who)) || net.Between(a.Who, b.Who) is { } t && (t.Together || t.PublicRaces > 0)) continue;
                 if (Compare(a, b, p => crowd.GetValueOrDefault(p)) is not { } c || c.Score < Enough) continue;
                 var key = a.Who.Id.CompareTo(b.Who.Id) < 0 ? (a.Who, b.Who) : (b.Who, a.Who);
-                if (!found.TryGetValue(key, out var was) || was.Score < c.Score) found[key] = key.Item1 == a.Who ? new(a.Who, b.Who, c.Score, c.Reasons, Describe(a), Describe(b)) : new(b.Who, a.Who, c.Score, c.Reasons, Describe(b), Describe(a));
+                if (!found.TryGetValue(key, out var was) || was.Score < c.Score) found[key] = new(key.Item1, key.Item2, c.Score, c.Reasons);
             }
         }
-        return found.Values.OrderByDescending(l => l.Score).ThenByDescending(l => l.A.Last > l.B.Last ? l.A.Last : l.B.Last).ToList();
+        return found.Values.OrderByDescending(l => l.Score).ThenByDescending(l => l.A.Last > l.B.Last ? l.A.Last : l.B.Last).Take(most).ToList();
     }
-
-    /// <summary>The likeliest pairs, for the top of the People list.</summary>
-    public static async Task<List<Likeness>> Best(KartDb db, Network net, int most) => (await Find(db, net, null)).Take(most).ToList();
-    public static async Task<List<Likeness>> For(KartDb db, Network net, Node who) => (await Find(db, net, who)).Take(6).ToList();
-    public Node Other(Node n) => n == A ? B : A;
-
-    /// <summary>Everyone somebody could be combined with by hand: the ones the admin named first, then those from the same city, then whoever was here last.</summary>
-    public static List<(Node Who, string Label)> Choices(Network net, Node me) =>
-        net.People.Where(p => p != me).OrderByDescending(p => p.Shown.Mine).ThenByDescending(p => p.City != null && p.City == me.City).ThenByDescending(p => p.Last).Take(300)
-            .Select(p => (p, $"{p.Name}{(p.Player == null && !p.Shown.Mine ? " " + Pages.Admin.Who.Code(p.Visitor) : "")}{(p.Device is { } d ? ", " + d : "")}, {Fmt.When(p.Last)}")).ToList();
 }

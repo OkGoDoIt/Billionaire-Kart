@@ -1,6 +1,6 @@
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
-using BillionaireKart.Server.Pages.Admin;
+using BillionaireKart.Server.Desk;
 using BillionaireKart.Server.Rooms;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,7 +55,7 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stat
     public sealed record Everything(int Devices, int Names, int Visits)
     {
         /// <summary>"3 devices, 2 online names, and 41 visits".</summary>
-        public override string ToString() => Who.List(new[] { (Devices, "device"), (Names, "online name"), (Visits, "visit") }.Where(x => x.Item1 > 0).Select(x => $"{Fmt.Count(x.Item1)} {x.Item2}{(x.Item1 == 1 ? "" : "s")}"));
+        public override string ToString() => Say.List(new[] { (Devices, "device"), (Names, "online name"), (Visits, "visit") }.Where(x => x.Item1 > 0).Select(x => Say.Many(x.Item1, x.Item2)));
     }
 
     public async Task<Everything> CountAsync(Whole whole) => new(await whole.Visits(db).Select(v => v.VisitorId).Distinct().CountAsync(), whole.Own.Length, await whole.Visits(db).CountAsync());

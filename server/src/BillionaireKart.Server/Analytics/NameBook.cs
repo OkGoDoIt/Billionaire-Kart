@@ -1,19 +1,10 @@
 using BillionaireKart.Server.Data;
-using BillionaireKart.Server.Pages.Admin;
 using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Analytics;
 
-/// <summary>What the admin calls somebody: the name it gave them, or the one they type with friends, or their player name, or where they play from.
-/// <paramref name="Also"/> is what they go by otherwise, when one of the first two stands in front.</summary>
-public readonly record struct Shown(string Name, string? Also, bool Mine, bool Typed = false)
-{
-    /// <summary>A star marks the names the admin gave, and quotes the ones people typed themselves.</summary>
-    public string Text => Mine ? "★ " + Name : Typed ? $"“{Name}”" : Name;
-}
-
 /// <summary>A name somebody typed in friends' rooms, and how often.</summary>
-public sealed record TypedName(string Name, int Rooms, DateTimeOffset Last);
+public sealed record TypedName(string Name, int Rooms);
 
 /// <summary>The admin's own names for people it knows (known_people), and the ones people type in friends' rooms. Both are for the admin's pages only: nothing the
 /// game or the website reads has them.</summary>
@@ -31,11 +22,10 @@ public sealed class NameBook
     {
         var book = new NameBook();
         foreach (var r in await db.Database.SqlQuery<Row>($"""
-            SELECT x.id AS "Id", k.name AS "Name" FROM known_people k
-            LEFT JOIN LATERAL (SELECT w.person_id AS id FROM analytics_visits w WHERE w.visitor_id = k.visitor_id OR w.player_id = k.player_id
-                               ORDER BY (w.visitor_id = k.visitor_id) DESC NULLS LAST, w.started_at DESC LIMIT 1) who ON true
-            CROSS JOIN LATERAL (SELECT unnest(array[v.visitor_id, v.player_id]) AS id FROM analytics_visits v WHERE v.person_id = who.id UNION SELECT k.player_id WHERE who.id IS NULL) x
-            WHERE x.id IS NOT NULL AND k.name <> '' ORDER BY k.set_at
+            SELECT DISTINCT v.visitor_id AS "Id", k.name AS "Name", k.set_at FROM known_people k
+            CROSS JOIN LATERAL (SELECT w.person_id AS id FROM analytics_visits w WHERE w.visitor_id = k.visitor_id OR w.player_id = k.player_id
+                                ORDER BY (w.visitor_id = k.visitor_id) DESC NULLS LAST, w.started_at DESC LIMIT 1) who
+            JOIN analytics_visits v ON v.person_id = who.id WHERE k.name <> '' ORDER BY k.set_at
             """).ToListAsync()) book._mine[r.Id] = r.Name;
         // "dan" and "Dan" are one name, spelled as it was last
         foreach (var who in (await db.Database.SqlQuery<TypedRow>($"""
@@ -43,21 +33,14 @@ public sealed class NameBook
             SELECT w.player_id AS "Id", (array_agg(s.name ORDER BY s.joined_at DESC))[1] AS "Name", count(DISTINCT s.room)::int AS "Rooms", max(s.joined_at) AS "Last"
             FROM room_stays s JOIN who t ON t.player_id = s.player_id JOIN who w ON w.person_id = t.person_id WHERE s.name IS NOT NULL AND NOT s.public GROUP BY w.player_id, lower(s.name)
             """).ToListAsync()).GroupBy(t => t.Id))
-            book._typed[who.Key] = who.OrderByDescending(t => t.Rooms).ThenByDescending(t => t.Last).Select(t => new TypedName(t.Name, t.Rooms, t.Last)).ToList();
+            book._typed[who.Key] = who.OrderByDescending(t => t.Rooms).ThenByDescending(t => t.Last).Select(t => new TypedName(t.Name, t.Rooms)).ToList();
         return book;
     }
 
+    /// <summary>The admin's name for whoever plays in this browser or app. Two people the admin told apart can both have played as one player, so a player alone does not say it.</summary>
+    public string? Mine(Guid visitor) => _mine.GetValueOrDefault(visitor);
     /// <summary>Every name they have typed, the usual one first.</summary>
-    public IReadOnlyList<TypedName> Typed(Guid? player) => player is Guid p ? _typed.GetValueOrDefault(p) ?? [] : [];
-
-    public Shown Of(Player? player, Guid? visitor = null, string? city = null, string? country = null)
-    {
-        var own = Who.Name(player, city, country);
-        // two people the admin told apart can both have played as one player: the browser says which of them it is
-        var mine = visitor is Guid v ? _mine.GetValueOrDefault(v) : player != null ? _mine.GetValueOrDefault(player.Id) : null;
-        if (mine != null) return new(mine, own, true);
-        return Typed(player?.Id) is [var usual, ..] ? new(usual.Name, own, false, true) : new(own, null, false);
-    }
+    public IReadOnlyList<TypedName> Typed(Guid player) => _typed.GetValueOrDefault(player) ?? [];
 
     /// <summary>Gives a person a name, in place of any they had; an empty one takes it away. Where they live stays.</summary>
     public static async Task Set(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers, string? name)

@@ -48,7 +48,7 @@ public static class GrowthPlace
 {
     /// <summary>Those who were here for the first time in the period.</summary>
     static Func<Fact, bool> New(View v, Func<Person, bool>? and = null) { var span = v.Span; return f => f.P is { } p && span.Has(p.FirstDay) && (and == null || and(p)); }
-    static bool Website(string? page) => page != null && new Entrance { Route = page.Split(':')[0] }.Website;
+    static bool Website(string? page) => page != null && Entrance.IsWebsite(page.Split(':')[0]);
     static bool InApp(Fact f) => (f as Visit ?? f.V)?.App == "our app";
 
     public static readonly Gathering

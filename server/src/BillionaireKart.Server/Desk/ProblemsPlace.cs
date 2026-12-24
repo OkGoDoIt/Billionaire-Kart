@@ -99,12 +99,12 @@ public static class ProblemsPlace
     }
 
     // ---- devices ----
-    public sealed record Pace(string Model, int People, int Races, double? Fps, int Slow, int Timed);
+    public sealed record Pace(string Model, int People, int Races, double? Fps);
     /// <summary>Every device in this scope, with how smoothly the game ran on it.</summary>
     static IReadOnlyList<Pace> Speeds(View v) => v.Book.Keep("speeds:" + KeyOf(v), () => Speeds(new Scope(v.Book, v.Span, v.F, v.You)));
     static IReadOnlyList<Pace> Speeds(Scope all)
     { var fps = all.Count("fps", "model").Items.ToDictionary(i => i.Key); var races = all.Count("races", "model").Items.ToDictionary(i => i.Key, i => i.F.N);
-        return [.. all.Count("people", "model").Items.Select(i => { var f = fps.GetValueOrDefault(i.Key); return new Pace(i.Key, i.F.N, races.GetValueOrDefault(i.Key), f?.F.V, f?.Rows.Count(r => ((RaceRun)r).Fps < 30) ?? 0, f?.F.N ?? 0); })];
+        return [.. all.Count("people", "model").Items.Select(i => { var f = fps.GetValueOrDefault(i.Key); return new Pace(i.Key, i.F.N, races.GetValueOrDefault(i.Key), f?.F.V); })];
     }
     static string KeyOf(View v) => $"{v.Span.Key}:{v.You}:{string.Join('&', v.F.Select(f => f.Key + "=" + f.Value))}";
     public static bool IsSlow(double? fps) => fps < SlowFps;

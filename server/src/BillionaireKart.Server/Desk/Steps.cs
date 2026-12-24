@@ -17,8 +17,7 @@ public static class Steps
     {
         int tests = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM problem_facts f WHERE f.problem_id = {p.Id} AND f.automated""").FirstAsync(); if (shown == null) return new(null, tests);
         return new(await db.Database.SqlQuery<ReportRow>($"""
-            SELECT f.id AS "Id", f.visit_id AS "VisitId", f.person AS "Person", f.player_id AS "PlayerId", f.at AS "At", f.received_at AS "ReceivedAt", f.build AS "Build", f.app_version AS "AppVersion", f.edition AS "Edition",
-                   f.on_what AS "On", f.device AS "Device", f.model AS "Model", f.system AS "System", f.city AS "City", f.country AS "Country", f.sure AS "Sure", f.track AS "Track", f.online AS "Online", f.in_race AS "InRace", f.message AS "Message", f.stack AS "Stack", f.props::text AS "Props",
+            SELECT f.build AS "Build", f.app_version AS "AppVersion", f.edition AS "Edition", f.sure AS "Sure", f.online AS "Online", f.message AS "Message", f.stack AS "Stack", f.props::text AS "Props",
                    (SELECT e.name = 'gl_back' FROM analytics_events e WHERE {p.Kind == ProblemKind.Picture} AND e.visit_id = f.visit_id AND e.seq > f.seq AND e.name IN ('gl_back', 'gl_lost') ORDER BY e.seq LIMIT 1) IS TRUE AS "CameBack",
                    (SELECT CASE WHEN e.name = 'online_back' THEN e.props->>'after' END FROM analytics_events e WHERE {p.Kind == ProblemKind.Online} AND e.visit_id = f.visit_id AND e.seq > f.seq AND e.name IN ('online_back', 'online_lost', 'online_connect') ORDER BY e.seq LIMIT 1) AS "ReconnectedAfter"
             FROM problem_facts f WHERE f.id = {shown.Id} AND f.problem_id = {p.Id}
@@ -109,6 +108,8 @@ public static class Steps
         var plain = new List<(string, string)>(); var code = new List<(string, string)>(); using var doc = JsonDocument.Parse(r.Props); if (doc.RootElement.ValueKind != JsonValueKind.Object) return (plain, code);
         if (p.Kind == ProblemKind.Freeze && Num(doc.RootElement, "ms") is double ms) plain.Add(("Stood still", "For " + Long(ms)));
         foreach (var (label, value) in Trail.Facts(r)) if (label is not ("How sure" or "Opened again after") && value.Length > 0) { if (Plain.TryGetValue(label, out var word)) plain.Add((word, value)); else code.Add((label, value)); }
+        // every reading of the last seconds in full: which of the timers ran late says where to look (docs/problems.md)
+        foreach (var s in Trail.Frames(r.Props)) code.Add((s.Before < .05 ? "At the end" : s.Before.ToString("0.0", CultureInfo.InvariantCulture) + " s before", string.Join(" · ", new[] { s.Text, s.More }.Where(x => !string.IsNullOrEmpty(x)))));
         return (plain, code);
     }
 }

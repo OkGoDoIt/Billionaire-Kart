@@ -2,7 +2,6 @@ using System.Data;
 using System.Data.Common;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
-using BillionaireKart.Server.Pages.Admin;
 using BillionaireKart.Server.Problems;
 using BillionaireKart.Server.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -56,7 +55,6 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         public long Long() => Next<long>();
         public int Int() => Next<int>();
         public double? Number() { int i = At++; return r.IsDBNull(i) ? null : r.GetFieldValue<double>(i); }
-        public string[] Texts() => Next<string[]>() ?? [];
     }
 
     async Task Releases(DeskBook book, CancellationToken ct)
@@ -107,6 +105,9 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         return source is { Length: > 0 } s && words.Length > 0 && !words.Contains(s, StringComparison.OrdinalIgnoreCase) ? $"{Say.Cap(s)}, {words}" : words.Length > 0 ? Say.Cap(words) : Say.Cap(source ?? "A tagged link");
     }
 
+    /// <summary>"1.0.0 (3090)". The number in brackets tells one build of an app from the next. An app whose game does not say it has the version alone.</summary>
+    const string AppVersion = "left(v.context->>'app_version' || coalesce(' (' || (v.context->>'app_build') || ')', ''), 24)";
+
     async Task<Dictionary<Guid, Visit>> Visits(DeskBook book, CancellationToken ct)
     {
         var load = new Dictionary<Guid, double>(); var did = new Dictionary<Guid, List<Note>>(); var moments = new Dictionary<Guid, List<(string, DateTimeOffset)>>(); var words = new Dictionary<string, string>();
@@ -142,7 +143,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         await Read($"""
             SELECT v.id, v.visitor_id, v.person_id, v.player_id, v.started_at, v.last_seen_at, v.active_seconds, v.opened, v.standalone, v.build, v.platform, v.browser, v.device, v.landing,
                    v.channel, {Sources.Sql}, v.utm_medium, v.utm_campaign, v.country, v.region, v.city, v.connection, v.provider, v.language, v.model, v.system,
-                   v.context->>'app', {Dimension.AppVersion}, v.context->'hw'->>'installer', v.context->>'app_store', v.context->>'quality', {Entrance.FirstStop}, v.utm_source
+                   v.context->>'app', {AppVersion}, v.context->'hw'->>'installer', v.context->>'app_store', v.context->>'quality', {Entrance.FirstStop}, v.utm_source
             FROM analytics_visits v WHERE NOT v.automated ORDER BY v.started_at, v.id
             """, r =>
         {
@@ -171,6 +172,9 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
     /// <summary>Which guide, where it was one: the first page of its kind that was read.</summary>
     static string? Began(string? landed, IEnumerable<string>? did) => landed is "guide" or "download" ? did?.FirstOrDefault(x => x.StartsWith($"page:{landed}:", StringComparison.Ordinal))?[5..] ?? landed : string.IsNullOrEmpty(landed) ? null : landed;
 
+    /// <summary>Older games did not say how many were in a race. Only one that is known to have had no AI racers is said to have had none.</summary>
+    const string WithAi = "r.mode <> 'timetrial' AND coalesce(r.field > r.humans, true)";
+
     async Task Races(DeskBook book, Dictionary<Guid, Visit> visits, CancellationToken ct)
     {
         // how far a race got that nobody heard the end of, and whether it went to a TV or came from one while it was driven
@@ -181,7 +185,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated WHERE e.name IN ('race_progress', 'away', 'lap', 'race_end') AND e.props->'race' IS NOT NULL GROUP BY 1, 2
             """, r => { var v = r.Id(); double? n = r.Number(), p = r.Number(); if (n is not double race) return; if (p is double got) far[(v, race)] = got; if (r.Flag()) onTv.Add((v, race)); }, ct);
         await Read($"""
-            SELECT r.id, r.visit_id, r.at, r.track, r.racer, r.mode, r.online, r.cc, CASE WHEN {Dimension.WithAi} THEN r.level END, r.room, r.controls, r.humans::float8, r.field::float8, r.laps::float8, r.outcome, r.place::float8, r.seconds::float8,
+            SELECT r.id, r.visit_id, r.at, r.track, r.racer, r.mode, r.online, r.cc, CASE WHEN {WithAi} THEN r.level END, r.room, r.controls, r.humans::float8, r.field::float8, r.laps::float8, r.outcome, r.place::float8, r.seconds::float8,
                    r.progress::float8, r.fps::float8, r.slow::float8, r.rescues::float8, r.walls::float8, r.race_no::float8, s.props->>'tv' = 'true', r.ended_at
             FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id AND NOT v.automated JOIN analytics_events s ON s.id = r.id ORDER BY r.at, r.id
             """, r =>
@@ -210,7 +214,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             Meet? m = null;
             foreach (var r in same)
             {
-                if (m == null || (r.At - m.At).TotalSeconds > 60) book.Meets.Add(m = new Meet { Id = book.Meets.Count + 1, At = r.At, Day = r.Day, Room = r.Room ?? "", Track = r.Track });
+                if (m == null || (r.At - m.At).TotalSeconds > 60) book.Meets.Add(m = new Meet { At = r.At, Day = r.Day, Room = r.Room ?? "", Track = r.Track });
                 m.Runs.Add(r); r.Meet = m;
             }
         }
@@ -218,9 +222,9 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         foreach (var x in rated)
         {
             var m = book.Meets.FirstOrDefault(m => m.Room == x.RoomCode && m.Track == x.TrackId && m.At >= x.StartedAt.AddSeconds(-15) && m.At <= x.EndedAt);
-            var r = new Rated(x.Id, x.StartedAt, x.EndedAt, x.VoidedAt != null, x.Results) { Cc = x.Cc, Level = x.Level };
+            var r = new Rated(x.Id, x.VoidedAt != null, x.Results) { Cc = x.Cc, Level = x.Level };
             if (m != null) { m.Rated = r; m.Public = true; }
-            else book.Unseen.Add(new Meet { Id = -(int)x.Id, At = x.StartedAt, Day = DeskClock.Day(x.StartedAt), Room = x.RoomCode, Track = x.TrackId, Public = true, Rated = r });
+            else book.Unseen.Add(new Meet { At = x.StartedAt, Day = DeskClock.Day(x.StartedAt), Room = x.RoomCode, Track = x.TrackId, Public = true, Rated = r });
         }
         book.Meets.Sort((a, b) => b.At.CompareTo(a.At)); book.Unseen.Sort((a, b) => b.At.CompareTo(a.At));
     }
@@ -235,17 +239,17 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         var all = (await db.Problems.AsNoTracking().ToListAsync(ct)).ToDictionary(p => p.Id, TroubleOf);
         var releases = book.Releases.GroupBy(r => r.Sha).ToDictionary(g => g.Key, g => g.First());
         await Read("""
-            SELECT f.id, f.problem_id, f.visit_id, f.at, f.received_at, f.build, f.app_version, f.model, f.device, f.system, f.on_what, f.country, f.track, f.sure, f.in_race, coalesce(f.props->>'tv', 'false') <> 'false'
+            SELECT f.id, f.problem_id, f.visit_id, f.at, f.received_at, f.build, f.app_version, f.model, f.device, f.system, f.on_what, f.track, f.sure, f.in_race, coalesce(f.props->>'tv', 'false') <> 'false'
             FROM problem_facts f WHERE NOT f.automated ORDER BY f.at, f.id
             """, r =>
         {
             long id = r.Long(); if (!all.TryGetValue(r.Long(), out var p)) return; var vid = r.MaybeId(); DateTimeOffset at = r.Time(), got = r.Time();
-            string? build = r.Text(), version = r.Text(), model = r.Text(), device = r.Text(), system = r.Text(), on = r.Text(), country = r.Text(), track = r.Text(), sure = r.Text(); bool racing = r.Flag(), tv = r.Flag();
+            string? build = r.Text(), version = r.Text(), model = r.Text(), device = r.Text(), system = r.Text(), on = r.Text(), track = r.Text(), sure = r.Text(); bool racing = r.Flag(), tv = r.Flag();
             var v = vid is Guid g ? visits.GetValueOrDefault(g) : null;
             var x = new Report
             {
                 Id = id, Problem = p, V = v, P = v?.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Release = build != null ? releases.GetValueOrDefault(build) : null, Track = track is { Length: > 0 } ? track : null, OnTv = tv, InRace = racing, Sure = sure,
-                Model = v?.Model ?? ModelOf(model, device, null, true), System = v?.System ?? system, Version = v?.Version ?? (version != null && on?.EndsWith(" app", StringComparison.Ordinal) == true ? $"{on[..^4]} {version}" : null), On = on, Country = v?.Country ?? country,
+                Model = v?.Model ?? ModelOf(model, device, null, true), System = v?.System ?? system, Version = v?.Version ?? (version != null && on?.EndsWith(" app", StringComparison.Ordinal) == true ? $"{on[..^4]} {version}" : null), On = on,
             };
             book.Reports.Add(x); p.Reports.Add(x); v?.Reports.Add(x); if (got < p.Arrived) p.Arrived = got;
         }, ct);
@@ -255,7 +259,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
     }
     internal static Trouble TroubleOf(Problem p) => new() { Id = p.Id, Kind = p.Kind, Title = Title(p), Where = p.Place, Status = p.Status, FixedFrom = p.FixedFrom, FixedAt = p.FixedAt, ReopenedAt = p.ReopenedAt };
 
-    /// <summary>Tries to get onto a TV, counted as Analytics/Tv.cs does: a game that is loaded again while it is there is no try, and one whose controller never came up is one try that failed.</summary>
+    /// <summary>Tries to get onto a TV, each counted once: a game that is loaded again while it is there is no try, and one whose controller never came up is one try that failed.</summary>
     async Task Tvs(Dictionary<Guid, Visit> visits, CancellationToken ct) => await Read($"""
         SELECT e.visit_id, e.at, e.name = 'tv_on', e.props->>'why', coalesce(e.props->>'link', (SELECT o.props->>'link' FROM analytics_events o WHERE o.visit_id = e.visit_id AND o.name = 'tv_off' AND o.seq > e.seq ORDER BY o.seq LIMIT 1))
         FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated
@@ -289,21 +293,21 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             int n = taken[label] = taken.GetValueOrDefault(label) + 1; p.Label = n > 1 ? $"{label} ({n})" : label;
 
             var own = p.Visits.Where(v => v.Player != null).GroupBy(v => v.Player!.Value).Where(g => players.ContainsKey(g.Key)).OrderByDescending(g => g.Max(v => v.Last)).Select(g => players[g.Key]).ToList();
-            p.Online = [.. own.Select(x => new OnlineName(x.Id, Fmt.Handle(x.HandleTitle, x.HandleNumber), x.Mu, x.Sigma, x.Races, x.BannedAt != null, x.LastSeenAt))];
+            p.Online = [.. own.Select(x => new OnlineName(x.Id, Handles.Name(x.HandleTitle, x.HandleNumber), x.Mu, x.Sigma, x.Races, x.BannedAt != null, x.LastSeenAt))];
             p.Typed = [.. own.SelectMany(x => names.Typed(x.Id)).GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Sum(t => t.Rooms)).Select(g => g.First().Name)];
-            var mine = p.Visits.Select(v => v.Visitor).Distinct().Select(v => names.Of(null, v)).FirstOrDefault(s => s.Mine);
-            (p.Name, p.NameIs) = mine.Mine ? (mine.Name, NameKind.Mine) : p.Typed.Count > 0 ? (p.Typed[0], NameKind.Typed) : p.Online.Count > 0 ? (p.Online[0].Name, NameKind.Online) : (p.Label, NameKind.Label);
+            var mine = p.Visits.Select(v => v.Visitor).Distinct().Select(names.Mine).FirstOrDefault(n => n != null);
+            (p.Name, p.NameIs) = mine != null ? (mine, NameKind.Mine) : p.Typed.Count > 0 ? (p.Typed[0], NameKind.Typed) : p.Online.Count > 0 ? (p.Online[0].Name, NameKind.Online) : (p.Label, NameKind.Label);
 
             p.Face = p.Races.Where(r => r.Racer != null).GroupBy(r => r.Racer!).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(r => r.At)).FirstOrDefault()?.Key;
             foreach (var v in p.Visits.Where(v => v.City != null || v.Country != null))
             {
                 // a phone carrier's address can be placed cities away, but not in another country
                 if (v.Roams && p.Places.Count > 0 && p.Places[^1].Country == v.Country) { p.Places[^1] = p.Places[^1] with { To = v.Last }; continue; }
-                if (p.Places.Count > 0 && p.Places[^1] is var here && here.City == v.City && here.Country == v.Country) p.Places[^1] = here with { To = v.Last }; else p.Places.Add(new(v.City, v.Region, v.Country, v.At, v.Last));
+                if (p.Places.Count > 0 && p.Places[^1] is var here && here.City == v.City && here.Country == v.Country) p.Places[^1] = here with { To = v.Last }; else p.Places.Add(new(v.City, v.Country, v.At, v.Last));
             }
             p.Now = p.Places.Count > 0 ? p.Places[^1] : null;
             foreach (var v in p.Visits) if (homes.TryGetValue(v.Visitor, out var home)) p.Home = home;
-            p.Devices = [.. p.Visits.GroupBy(v => v.Visitor).Select(g => { var l = g.MaxBy(v => v.At)!; return new Device(g.Key, l.Model, l.Kind, l.App, l.System, g.Any(v => v.Beta), g.Max(v => v.Last), g.Count(), g.Sum(v => v.Races.Count)); }).OrderByDescending(d => d.Last)];
+            p.Devices = [.. p.Visits.GroupBy(v => v.Visitor).Select(g => { var l = g.MaxBy(v => v.At)!; return new Device(g.Key, l.Model, l.Kind, l.App, l.System, g.Any(v => v.Beta), g.Max(v => v.Last), g.Count()); }).OrderByDescending(d => d.Last)];
             p.Came = p.Visits[0].Came; p.You = p.Visits.Any(v => you.Contains(v.Visitor)); if (p.You) book.You ??= p;
             book.ByAny[p.Id] = p; foreach (var v in p.Visits) { book.ByAny[v.Visitor] = p; if (v.Player is Guid pl) book.ByAny[pl] = p; }
         }
@@ -317,7 +321,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         var unknown = book.Meets.Concat(book.Unseen).Where(m => m.Rated != null).SelectMany(m => m.Rated!.Results).Select(r => r.PlayerId).OfType<Guid>().Where(id => !book.ByAny.ContainsKey(id)).ToHashSet();
         if (unknown.Count == 0) return;
         var tests = (await db.AnalyticsVisits.Where(v => v.Automated && v.PlayerId != null && unknown.Contains(v.PlayerId.Value)).Select(v => v.PlayerId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
-        foreach (var id in unknown) if (players.TryGetValue(id, out var x)) book.Strangers[id] = (Fmt.Handle(x.HandleTitle, x.HandleNumber), tests.Contains(id));
+        foreach (var id in unknown) if (players.TryGetValue(id, out var x)) book.Strangers[id] = (Handles.Name(x.HandleTitle, x.HandleNumber), tests.Contains(id));
         book.Unseen.RemoveAll(m => m.Rated!.Results.Where(r => r.CpuLevel == null).All(r => r.PlayerId is Guid id && tests.Contains(id)));
     }
 
@@ -329,17 +333,17 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
     async Task LeftOut(DeskBook book, NameBook names, Dictionary<Guid, Player> players, CancellationToken ct)
     {
         await Read($"""
-            WITH g AS (SELECT person_id, count(*)::int AS visits, count(DISTINCT visitor_id)::int AS devices, min(started_at) AS first, max(last_seen_at) AS last, (array_agg(id ORDER BY last_seen_at DESC))[1] AS latest, coalesce(max(left_out), '') AS why
+            WITH g AS (SELECT person_id, count(*)::int AS visits, count(DISTINCT visitor_id)::int AS devices, max(last_seen_at) AS last, (array_agg(id ORDER BY last_seen_at DESC))[1] AS latest, coalesce(max(left_out), '') AS why
                        FROM analytics_visits WHERE automated GROUP BY person_id),
                  said AS (SELECT DISTINCT v.person_id FROM person_links l JOIN analytics_visits v ON v.visitor_id = l.a WHERE l.b = '{Testing.Word}' AND l.same)
-            SELECT g.person_id, v.visitor_id, v.player_id, CASE WHEN said.person_id IS NOT NULL THEN '{Testing.You}' ELSE g.why END, g.visits, g.devices, g.first, g.last, v.model, v.device, v.platform, v.browser, v.standalone, v.city, v.country, v.user_agent
+            SELECT g.person_id, v.visitor_id, v.player_id, CASE WHEN said.person_id IS NOT NULL THEN '{Testing.You}' ELSE g.why END, g.visits, g.devices, g.last, v.model, v.device, v.platform, v.browser, v.standalone, v.city, v.country, v.user_agent
             FROM g JOIN analytics_visits v ON v.id = g.latest LEFT JOIN said ON said.person_id = g.person_id ORDER BY g.last DESC, g.person_id
             """, r =>
         {
-            Guid id = r.Id(), visitor = r.Id(); var player = r.MaybeId(); var why = r.Text() ?? ""; int visits = r.Int(), devices = r.Int(); DateTimeOffset first = r.Time(), last = r.Time();
+            Guid id = r.Id(), visitor = r.Id(); var player = r.MaybeId(); var why = r.Text() ?? ""; int visits = r.Int(), devices = r.Int(); var last = r.Time();
             string? model = r.Text(), device = r.Text(), platform = r.Text(), browser = r.Text(); bool standalone = r.Flag(); string? city = r.Text(), country = r.Text(), agent = r.Text(); if (book.ById.ContainsKey(id)) return;
-            var called = names.Of(player is Guid p ? players.GetValueOrDefault(p) : null, visitor); bool named = called.Mine || called.Typed || player is Guid q && players.ContainsKey(q);
-            book.LeftOut.Add(new(id, visitor, why, visits, devices, first, last, ModelOf(model, device, platform, browser == "app"), KindOf(device), AppOf(browser, standalone), city, country, named ? called.Name : null, called.Mine, why == Testing.Crawler ? BotOf(agent) : null));
+            var mine = names.Mine(visitor); var x = player is Guid p ? players.GetValueOrDefault(p) : null; var called = mine ?? (x == null ? null : names.Typed(x.Id) is [var usual, ..] ? usual.Name : Handles.Name(x.HandleTitle, x.HandleNumber));
+            book.LeftOut.Add(new(id, visitor, why, visits, devices, last, ModelOf(model, device, platform, browser == "app"), KindOf(device), AppOf(browser, standalone), city, country, called, mine != null, why == Testing.Crawler ? BotOf(agent) : null));
         }, ct);
     }
 
@@ -357,7 +361,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
                 var until = s.LeftAt ?? now;
                 var v = byPlayer[s.PlayerId].LastOrDefault(v => v.At <= until && v.Last.AddMinutes(5) >= s.JoinedAt); if (v == null) continue;
                 var with = them.Where(o => o.Who != who && o.Stay.JoinedAt < until && (o.Stay.LeftAt ?? now) > s.JoinedAt).Select(o => o.Who!).Distinct().ToList();
-                v.Stays.Add(new(s.Code, s.Public, s.Host, s.JoinedAt, s.LeftAt, with));
+                v.Stays.Add(new(s.Code, s.Public, s.JoinedAt, s.LeftAt, with));
             }
         }
         var opens = stays.Where(s => s.Public).ToLookup(s => s.Code);
@@ -392,11 +396,11 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         }, ct);
         await Read("SELECT share_id, app FROM link_views WHERE share_id IS NOT NULL AND app IS NOT NULL GROUP BY 1, 2 ORDER BY min(at)", r => { var id = r.Text()!; if (!sent.TryGetValue(id, out var l)) sent[id] = l = []; l.Add(r.Text()!); }, ct);
         await Read("SELECT DISTINCT player_id FROM analytics_visits WHERE automated AND player_id IS NOT NULL", r => tests.Add(r.Id()), ct);
-        foreach (var s in await db.Shares.AsNoTracking().OrderByDescending(s => s.CreatedAt).Select(s => new { s.Id, s.PlayerId, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank, Bytes = s.Image.Length }).ToListAsync(ct))
+        foreach (var s in await db.Shares.AsNoTracking().OrderByDescending(s => s.CreatedAt).Select(s => new { s.Id, s.PlayerId, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank }).ToListAsync(ct))
         {
             var by = book.ByAny.GetValueOrDefault(s.PlayerId); if (by == null && tests.Contains(s.PlayerId)) continue;
             var who = opened.GetValueOrDefault(s.Id)?.Where(x => x.P != by).ToList() ?? [];
-            book.Shares.Add(new(s.Id, by, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank, s.Bytes, [.. who.Select(x => x.P)], [.. who.Where(x => x.First).Select(x => x.P)], sent.GetValueOrDefault(s.Id) ?? []));
+            book.Shares.Add(new(s.Id, by, s.CreatedAt, s.Title, s.TrackId, s.CupId, s.Rank, [.. who.Select(x => x.P)], [.. who.Where(x => x.First).Select(x => x.P)], sent.GetValueOrDefault(s.Id) ?? []));
         }
     }
 
@@ -410,12 +414,12 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         string Label(string name) { var l = Plainly(name); if (Sources.Is(l) || taken.Contains(l)) l += ", your link"; var one = l; for (int n = 2; !taken.Add(l); n++) l = $"{one} ({n})"; return l; }
         void Add(PostedLink l) { book.Links.Add(l); book.LinkSites[l.Label] = l.Site; foreach (var v in visits[l.Tag]) v.Rename(l.Label); }
 
-        foreach (var l in made) Add(new(l.Tag, l.Name, Label(l.Name), SiteName(l.Source), l.Path, l.Url(Site), l.MadeAt, true, l.Id));
+        foreach (var l in made) Add(new(l.Tag, l.Name, Label(l.Name), SiteName(l.Source), l.Path, l.Url(Site), l.MadeAt, true));
         foreach (var g in visits.Where(g => !tags.Contains(g.Key)).OrderBy(g => g.First().At))
         {
             var (site, source, medium) = _tagged[g.Key]; var first = g.First(); var path = first.Began?.Split(':') switch { ["guide", var track] when Analytics.Names.IsTrack(track) => $"/tracks/{track}/", ["play"] => "/play", _ => "/" };
             var url = $"{Site}{path}?{string.Join('&', new[] { ("utm_source", source), ("utm_medium", medium), ("utm_campaign", first.Came.Link) }.Where(x => x.Item2 != null).Select(x => $"{x.Item1}={Uri.EscapeDataString(x.Item2!)}"))}";
-            var label = Label(first.Came.Label); Add(new(first.Came.Link!, label, label, site != null ? SiteName(site) : "", path, url, first.At, false, null));
+            var label = Label(first.Came.Label); Add(new(first.Came.Link!, label, label, site != null ? SiteName(site) : "", path, url, first.At, false));
         }
         foreach (var p in book.People) p.Came = p.Visits[0].Came;
         book.Links.Sort((a, b) => b.At.CompareTo(a.At));
@@ -442,7 +446,6 @@ public sealed class DeskBooks(IServiceScopeFactory scopes, ILogger<DeskBooks> lo
 
     /// <summary>The owner changed something: the next page shows it.</summary>
     public void Forget() => _changed = true;
-    public long Revision => _revision;
 
     async Task<DeskBook?> MakeAsync(bool wait)
     {

@@ -176,8 +176,9 @@ A race must never wait on the graphics card, and must give back what it took. Ev
 - **Signs painted before the fonts arrive:** use `whenFontsArrive(repaint)` from `textures.js`, not `document.fonts.ready`. It repaints only if a font was still loading.
 - **Nothing new mid-race:** do not build meshes, materials, or textures in an `anim` callback. Build them in `decorate`, hide them (`visible = false`), and show them when their moment comes. A hidden object is still drawn once behind the wipe.
 - **Textures you swap in and out** (frames of a blinking panel, a second horizon): only the one on the material when the race ends is found and freed. Name the others with `ctx.view.own(...textures)`.
-- **Free what you bake:** a render target you create (a baked sky, a mirror) needs its own `dispose()`; hang it on an object under `ctx.group` as `userData.dispose`, or pass it to `ctx.view.own()`.
-- **Bake it again if the card forgets it:** a phone short of memory can take the graphics context away mid-race and hand back an empty one. Textures and meshes come back by themselves; a picture you drew on the card (that baked sky) does not. Add a function to `ctx.gfx.restoreHooks` that bakes it again, and remove it in your `dispose`. Bliss Hills's sky is the example.
+- **Never keep the graphics card busy with one job for long:** Qualcomm's driver ends a job of more than two seconds and takes the picture away with it. What always comes out the same is painted ahead of time and ships as a picture, like Bliss Hills's sky (`tools/bliss-sky.mjs`). Anything heavy that has to be drawn on the player's device is drawn in small pieces, with a pause between them.
+- **Free what you bake:** a render target you create (a mirror) needs its own `dispose()`; hang it on an object under `ctx.group` as `userData.dispose`, or pass it to `ctx.view.own()`.
+- **Bake it again if the card forgets it:** a phone short of memory can take the graphics context away mid-race and hand back an empty one. Textures and meshes come back by themselves; a picture you drew on the card does not. Add a function to `ctx.gfx.restoreHooks` that bakes it again, and remove it in your `dispose`.
 
 Check with these two, and read "Before you open a pull request" in `CONTRIBUTING.md` for what they must print:
 
@@ -256,4 +257,4 @@ Pass `solid: <radius in metres>` to `sc.place` or `sc.instances` to make karts b
 - `skyOverrides.clearSky: [bearing, halfWidth]` in degrees: a wedge of sky the procedural clouds keep out of, for a track that hangs its own (see `src/render/cloudcard.js`).
 - `tunnelShell: false`: no arched shell over tunnel sections, for a track that builds its own interior.
 
-Bliss Hills opens on a view matched to a reference photograph. The match is data in `src/content/bliss-wallpaper.js` (hill shape, ground colors, sky colors, cloud cover), measured from the photograph and calibrated against renders; the photograph itself is not part of the game.
+Bliss Hills opens on a view matched to a reference photograph. The match is data in `src/content/bliss-wallpaper.js` (hill shape, ground colors) and `tools/bliss-sky.js` (sky colors, cloud cover), measured from the photograph and calibrated against renders; the photograph itself is not part of the game.

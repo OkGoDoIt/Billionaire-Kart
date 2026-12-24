@@ -10,8 +10,9 @@ const GONE_MS = 10000;   // report a long interruption even if the picture event
 
 export function watchPicture(app, canvas) {
   const { renderer } = app.gfx, racing = () => ({ racing: !!app.session && !app.attract, track: app.attract ? undefined : app.session?.config.trackId, quality: app.gfx.qualityName });
-  let lostAt = 0, gone = 0;
+  let lostAt = 0, gone = 0, failed = [];
   canvas.addEventListener('webglcontextlost', () => {
+    failed.forEach(clearTimeout); failed = [];
     lostAt = Date.now(); track('gl_lost', racing());
     if (!app.session?.net) app._pauseRacing();
     if (app.attract && app.session?.def.thumb) app.gfx.preview(app.session.def.thumb);
@@ -22,7 +23,9 @@ export function watchPicture(app, canvas) {
     if (gl.isContextLost()) return;   // nothing builds on a surface that is gone
     const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)].filter(Boolean).join(' | ').trim();
     console.error('shader:', log);
-    track('shader_fail', { ...racing(), message: log.slice(0, 600) || 'no word from the driver', where: (/#define SHADER_NAME (\S+)/.exec(gl.getShaderSource(fragment) || '') || [])[1] });
+    const said = { ...racing(), message: log.slice(0, 600) || 'no word from the driver', where: (/#define SHADER_TYPE (\S+)/.exec(gl.getShaderSource(fragment) || '') || [])[1] };
+    // When the driver has just given up, whatever is being built fails a moment before the page hears that the picture is lost
+    failed.push(setTimeout(() => track('shader_fail', said), 1000));
   };
   THREE.DefaultLoadingManager.onError = url => missingFile(url, 'loader');
   measureWith(() => {

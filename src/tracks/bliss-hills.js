@@ -14,8 +14,8 @@ import * as B from '../models/props-bliss-hills.js';
 import * as S from '../models/props-silicon-valley.js';   // the sign kit: canvas atlas, baker, text fitting
 import { joinSolids } from '../render/solids.js';
 import { plastic } from '../models/build.js';
-import { bakeSkyDome, farHills } from '../render/cloudcard.js';
-import { VIEW, HILL, SKY, CLOUD_COVER, FAR_HILLS, dipRadius, wallpaperHeight, wallpaperWeight, wallpaperPaint, toPicture } from '../content/bliss-wallpaper.js';
+import { showWallpaperSky, farHills } from '../render/cloudcard.js';
+import { VIEW, HILL, FAR_HILLS, dipRadius, wallpaperHeight, wallpaperWeight, wallpaperPaint, toPicture } from '../content/bliss-wallpaper.js';
 
 const LAKE = { x: -62, z: 42, r: 34 };
 const MEADOW = { x: -20, z: 136, r: 40 };
@@ -252,13 +252,8 @@ export default {
 
     // the wallpaper's sky, continued over the whole dome so it has no edge, and the far hills that show over the right shoulder
     {
-      const small = (ctx.gfx.q?.pixels || 2e6) < 1.2e6 || matchMedia('(pointer: coarse)').matches, exposure = ctx.gfx.renderer.toneMappingExposure, eye = [VIEW.x, VIEW.eye, VIEW.z];
-      const sky = ctx.gfx.sky, bake = () => { const d = bakeSkyDome(ctx.gfx.renderer, { sky: SKY, cover: CLOUD_COVER, fov: VIEW.fov, small, staged: view.staged }); sky.setDome(d); view.skyReady = d.ready; return d; };
-      let dome = bake();
-      // the sky is a picture drawn on the graphics card: if the browser takes the card's memory away, draw it again
-      const again = () => { dome.dispose(); dome = bake(); return dome.ready; };
-      ctx.gfx.restoreHooks?.add(again);
-      const keeper = new THREE.Object3D(); keeper.userData.dispose = () => { dome.dispose(); ctx.gfx.restoreHooks?.delete(again); }; ctx.group.add(keeper);
+      const exposure = ctx.gfx.renderer.toneMappingExposure, eye = [VIEW.x, VIEW.eye, VIEW.z], sky = ctx.gfx.sky;
+      view.skyReady = showWallpaperSky(sky, () => ctx.gfx.sky === sky);
       // Keep the eastern sky clear from the road as well. Taper each end of the distant ridge
       // below the horizon, since a moving kart can see outside the original picture.
       const points = [[1220, 625], [1320, 558], [1460, 523], ...FAR_HILLS, [2250, 514], [2360, 563], [2470, 625]];

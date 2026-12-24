@@ -25,6 +25,7 @@ export const QUALITY = {
 const onTV = () => P.display.using === 'external' || P.form === 'tv';
 
 const STEP_BYTES = 4 * 1024 * 1024, STEP_MESHES = 48;   // warmScene(): one large mesh can exceed the byte budget
+const ASK_BACK_MS = 5000;   // a lost picture: how often the page asks for it
 const FEW_SHADERS = 4;   // warmScene() behind a menu: this many of the demo's may be unfinished at a time
 const STEP_PIXELS = 1024 * 1024;   // sendTextures(): how much goes to the graphics card between two pauses
 /** Let the browser finish what it has on hand, and take back what is no longer used. */
@@ -214,7 +215,13 @@ export class Gfx {
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
     this.contextLost = false;
     this.restoring = null;
+    /* A browser tries by itself to hand the picture back, but Chrome and Android's web view stop for good when they have
+       blocked the graphics for two minutes, which one reset by the driver can bring about. So the page goes on asking. */
+    const gl = renderer.getContext(), back = gl.getExtension('WEBGL_lose_context');
+    let asking = 0;
     canvas.addEventListener('webglcontextlost', () => {
+      clearInterval(asking);
+      asking = setInterval(() => { if (gl.isContextLost()) back?.restoreContext(); }, ASK_BACK_MS);
       this.contextLost = true; this.restoring = null;
       // Drop three.js's old disposal listeners while the old context is still current. Otherwise a later
       // rebake, resize or scene change tries to delete the old handles from the replacement context.
@@ -229,7 +236,7 @@ export class Gfx {
         if (o.isInstancedMesh) o.dispose();
       });
     });
-    canvas.addEventListener('webglcontextrestored', () => this._restored());
+    canvas.addEventListener('webglcontextrestored', () => { clearInterval(asking); this._restored(); });
     this.time = 0; this._vsync = 16.7;
     this._beat = 0; this._early = 0;   // see beat()
     this._resetScale();

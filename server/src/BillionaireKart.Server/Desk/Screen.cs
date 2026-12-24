@@ -57,6 +57,10 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     /// <summary>Its things are groups (tracks, links, websites), not single people or races.</summary>
     public bool Groups { get; init; }
     public BoardKind? Figures => Kind switch { Kind.People => BoardKind.People, Kind.Races => BoardKind.Races, Kind.Online => BoardKind.Online, Kind.Problems => BoardKind.Problems, Kind.Devices => BoardKind.Devices, _ => null };
+    /// <summary>What the window is called, where the list's own name does not say what is open.</summary>
+    public Func<View, string>? Window { get; init; }
+    /// <summary>What the values of a filter are counted by, where that is not the first figure of its kind.</summary>
+    public string? Measure { get; init; }
     /// <summary>Its first thing is open by itself.</summary>
     public bool OpensFirst => Board == null && Figures == null;
     public Span SpanOf(string? asked) => Timeless ? Span.All : Span.Of(Fixed ?? asked ?? Default);

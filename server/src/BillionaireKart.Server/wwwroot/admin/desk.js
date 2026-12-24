@@ -6,7 +6,7 @@ const here = () => location.pathname + location.search;
 let asked = null, stay = null, typing = 0;
 
 /* ---- how much room each part has: a picture fits the part it is in ---- */
-const measure = () => { const w = (el, pad) => el.clientWidth ? el.clientWidth - pad : 0, small = innerWidth < 900; return [w(mid, 40) || innerWidth - 32, Math.min(w(sheet, small ? 32 : innerWidth < 1180 ? 56 : 80) || innerWidth - 32, 1160)]; };
+const measure = () => { const w = (el, pad) => el.clientWidth ? el.clientWidth - pad : 0, small = innerWidth < 900; return [Math.min(w(mid, 40) || innerWidth - 32, 1200), Math.min(w(sheet, small ? 32 : innerWidth < 1180 ? 56 : 80) || innerWidth - 32, 1160)]; };
 const tell = () => { document.cookie = `bk_room=${measure().join('x')}; path=/admin; max-age=31536000; samesite=strict`; };
 
 /* ---- one screen for another ---- */
@@ -35,7 +35,7 @@ async function go(url, { as = 'push', back = null, quiet = false, body = null, r
 /* As the server drew it, whatever was unfolded here since. */
 const plainly = el => el.innerHTML.replaceAll(' open=""', '');
 function put(page, { back, held, quiet }) {
-  const active = document.activeElement, focus = active?.dataset?.k, caret = active?.selectionStart, from = page.getElementById('desk'), part = desk.dataset.part, midWas = mid.dataset.key, sheetWas = sheet.dataset.key;
+  const active = document.activeElement, focus = active?.dataset?.k, caret = active?.selectionStart, from = page.getElementById('desk'), part = desk.dataset.part, midWas = mid.dataset.key, sheetWas = sheet.dataset.key, viewWas = sheet.querySelector('[data-view]')?.textContent;
   document.title = page.title; desk.className = from.className; for (const k of ['part', 'place', 'list', 'revision', 'room']) desk.dataset[k] = from.dataset[k];
   for (const el of PARTS) {
     const now = page.getElementById(el.id), top = el.scrollTop; if (plainly(el) !== plainly(now)) {
@@ -49,7 +49,10 @@ function put(page, { back, held, quiet }) {
   }
   /* a page that brought itself up to date has no word on what was done, and leaves the bar */
   const bar = page.getElementById('undo'); if (!quiet || bar.firstChild) undo.replaceChildren(...bar.childNodes); if (undo.firstChild && !quiet) { clearTimeout(undo.timer); undo.timer = setTimeout(() => undo.replaceChildren(), 12000); }
-  if (phone.matches) { if (!quiet && !(part === 'mid' && desk.dataset.part === 'mid' && mid.dataset.key === midWas && !back)) scrollTo(0, back?.page ?? 0); } else { if (mid.dataset.key !== midWas) mid.scrollTop = back?.mid ?? 0; if (sheet.dataset.key !== sheetWas) sheet.scrollTop = back?.sheet ?? 0; }
+  const same = part === desk.dataset.part && (part === 'sheet' ? sheet.dataset.key === sheetWas : mid.dataset.key === midWas);
+  if (phone.matches) { if (!quiet && (back || !same)) scrollTo(0, back?.page ?? 0); } else { if (mid.dataset.key !== midWas) mid.scrollTop = back?.mid ?? 0; if (sheet.dataset.key !== sheetWas) sheet.scrollTop = back?.sheet ?? 0; }
+  // what a press opened inside a page comes into view
+  if (!quiet && !back) { const v = sheet.querySelector('[data-view]'); if (v && v.textContent !== viewWas) v.scrollIntoView({ block: 'nearest' }); }
   if (focus && !document.activeElement?.dataset?.k) { const el = document.querySelector(`[data-k="${CSS.escape(focus)}"]`); if (el?.offsetParent) { el.focus({ preventScroll: true }); if (el.id === 'q' && caret != null) el.setSelectionRange(caret, caret); } }
   if (!quiet) { hush(); if (held) menu(held); else shut(); if (part !== desk.dataset.part) sheet.focus?.({ preventScroll: true }); current(back == null); recall(); }
   dress();
@@ -137,7 +140,7 @@ mid.addEventListener('scroll', () => mid.querySelector('.mid-top')?.classList.to
 
 /* The one above or below in the list. Quick steps wait for the last one. */
 let stepping = 0;
-function step(n) { const all = [...mid.querySelectorAll('.row[data-id], .need[data-id]')]; if (!all.length) return; const was = row(), i = all.indexOf(was), el = all[Math.max(0, Math.min(all.length - 1, i + n))]; if (!el || el === was) return; const link = el.matches('a') ? el : el.querySelector('a.nm'); was?.removeAttribute('aria-current'); if (was?.dataset.cur) was.dataset.cur = 'false'; if (el.matches('.need')) el.dataset.cur = 'true'; else el.setAttribute('aria-current', 'true'); current(); if (i + n <= 0) mid.scrollTop = 0; clearTimeout(stepping); stepping = setTimeout(() => go(link.href, { as: location.pathname.split('/')[4] ? 'replace' : 'push' }), 60); }
+function step(n) { const all = [...mid.querySelectorAll('.row[data-id], .need[data-id]')]; if (!all.length) return; const was = row(), i = all.indexOf(was), el = all[Math.max(0, Math.min(all.length - 1, i + n))]; if (!el || el === was) return; const link = el.matches('a') ? el : el.querySelector('a.nm'); was?.removeAttribute('aria-current'); if (was?.dataset.cur) was.dataset.cur = 'false'; if (el.matches('.need')) el.dataset.cur = 'true'; else el.setAttribute('aria-current', 'true'); current(); if (i + n <= 0) mid.scrollTop = 0; clearTimeout(stepping); stepping = setTimeout(() => go(link.href, { as: location.pathname.split('/')[desk.dataset.place === 'explore' ? 3 : 4] ? 'replace' : 'push' }), 60); }
 addEventListener('keydown', e => {
   const at = e.target, types = at.matches?.('input, textarea, select'), k = e.key; if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); return open(); } if (find.open || ask.open) return;
   if (k === 'Escape') { if (pop.matches(':popover-open')) { const b = from; shut(); return b?.focus(); } if (types) { const h = at.closest('[id]:not(input)')?.querySelector('[data-hide]'); if (h) return h.click(); return at.blur(); } const x = document.querySelector('[data-close]'); return x?.click(); }

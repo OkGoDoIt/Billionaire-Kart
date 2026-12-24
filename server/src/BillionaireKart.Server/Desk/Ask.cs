@@ -50,7 +50,7 @@ public sealed record Ask
         {
             Place = Enum.TryParse<Place>(place ?? "today", true, out var p) && !int.TryParse(place, out _) ? p : Place.Today,
             ListKey = string.IsNullOrEmpty(list) ? null : list, Id = string.IsNullOrEmpty(id) ? null : id.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase),   // the one character that a route leaves as it was written
-            Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = Of("beside"), At = Of("at"), You = Of("you") != null,
+            Q = Of("q")?.Trim() ?? "", In = Of("in") is { } i && (Span.IsOne(i) || Span.Days(i) != null) ? i : null, By = Of("by"), And = Of("and"), M = Of("m"), Sort = Of("sort"), As = Of("as"), Beside = place?.ToLowerInvariant() is "people" or "racing" ? Of("beside") : null, At = Of("at"), You = Of("you") != null,
             F = [.. req.Query.Where(q => !Own.Contains(q.Key) && Dims.All.ContainsKey(Named(q.Key)) && q.Value.ToString().Length is > 0 and <= 600).Select(q => KeyValuePair.Create(Named(q.Key), q.Value.ToString())).Take(12)],
         };
     }
@@ -68,11 +68,11 @@ public sealed record Ask
     /// <summary>Another list. The period and You come along, and the filters where they are given.</summary>
     public Ask Go(Place place, string? list = null, IEnumerable<KeyValuePair<string, string>>? f = null, string? id = null) => new() { Place = place, ListKey = list ?? (id != null ? First(place) : null), Id = id, F = f?.ToList() ?? [], In = In, You = You };
     /// <summary>One side of two, for <see cref="Beside"/>.</summary>
-    public static string Side(string list, IEnumerable<KeyValuePair<string, string>> f) => string.Join('~', f.Select(x => $"{x.Key}:{x.Value}").Prepend(list));
+    public static string Side(string list, IEnumerable<KeyValuePair<string, string>> f) => string.Join('~', f.Select(x => $"{x.Key}:{x.Value.Replace("~", "%7E")}").Prepend(list));
     public static (string List, List<KeyValuePair<string, string>> F) Unside(string s)
     {
         var parts = s.Split('~');
-        return (parts[0], [.. parts.Skip(1).Select(p => (p, i: p.IndexOf(':'))).Where(x => x.i > 0 && Dims.All.ContainsKey(x.p[..x.i])).Select(x => KeyValuePair.Create(x.p[..x.i], x.p[(x.i + 1)..]))]);
+        return (parts[0], [.. parts.Skip(1).Select(p => (p, i: p.IndexOf(':'))).Where(x => x.i > 0 && Dims.All.ContainsKey(x.p[..x.i])).Select(x => KeyValuePair.Create(x.p[..x.i], x.p[(x.i + 1)..].Replace("%7E", "~")))]);
     }
 
     public override string ToString()

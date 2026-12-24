@@ -63,6 +63,13 @@ namespace BillionaireKart.Server.Data.Migrations
                 table: "posted_links",
                 column: "tag",
                 unique: true);
+
+            // the owner could only say who they are by a name: "Me", or "Me (...)". From now on that is a mark (Desk/You.cs), and all that was joined with it is theirs too
+            migrationBuilder.Sql("""
+                INSERT INTO person_links (a, b, same, at)
+                SELECT DISTINCT ON (visitor_id) visitor_id, '0e0e0e0e-0001-4000-8000-000000000000'::uuid, true, set_at FROM known_people
+                WHERE visitor_id IS NOT NULL AND name ~* '^\s*me\s*(\(.*\))?\s*$' ORDER BY visitor_id, set_at DESC;
+                """);
         }
 
         /// <inheritdoc />

@@ -47,8 +47,9 @@ function choose(tab) {
   go(shown.address, { as: null, rows: had() });
 }
 function copy(b) {
-  const was = b.dataset.was ??= b.textContent, byHand = () => say('Copy it by hand: ' + b.dataset.copy); if (!navigator.clipboard) return byHand();
-  navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1800); }, byHand);
+  const from = b.dataset.from ? $(b.dataset.from) : null, was = b.dataset.was ??= b.textContent;
+  const byHand = () => { if (!from) return say('Copy it by hand: ' + b.dataset.copy); from.focus(); from.select(); say('Press ⌘C or Ctrl+C to copy it.'); }; if (!navigator.clipboard) return byHand();
+  navigator.clipboard.writeText(from?.value ?? b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1800); }, byHand);
 }
 /* A form that is hidden until it is asked for. */
 function show(b) {

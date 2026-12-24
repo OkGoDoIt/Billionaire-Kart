@@ -21,7 +21,7 @@ public sealed record Done(string Say, Undo? Undo = null, string? GoTo = null)
 }
 /// <summary>What a press changed. A small thing is put into the book that is there, and for everything else there is a new one.</summary>
 /// <remarks><see cref="Names"/> are names, where somebody lives, and who is banned. <see cref="Problems"/> is whether a problem is open, fixed, or put aside.</remarks>
-public enum Touched { Everything, Names, Problems }
+public enum Touched { Everything, Names, Problems, Questions }
 public sealed record Undo(string Act, Dictionary<string, string> With);
 /// <param name="Form">Which form, by what it is about.</param>
 /// <param name="Field">The field in it that is wrong.</param>

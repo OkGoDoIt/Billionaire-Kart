@@ -67,7 +67,7 @@ public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
     /// <param name="wait">For how long at most, where that is not a moment: To do waits until it knows what to ask.</param>
     public async Task AskAsync(DeskBook book, KartDb db, TimeSpan? wait = null)
     {
-        var (found, changes, known) = await FoundAsync(book.Network, wait); var (ask, later) = ToAsk(await In(book, db, found));
+        var (found, changes, known) = await FoundAsync(book.Network, wait); var (ask, later) = ToAsk(await Open(book, db, await In(book, db, found)));
         if (later != book.AlikeLater || !ask.Select(Said).SequenceEqual(book.Alike.Select(Said)) || known != book.AlikeKnown) book.Suggest(ask, later, known);
         book.AlikeAsOf = changes;
         static (Person, Person, string) Said(Twin t) => (t.A, t.B, t.Why);
@@ -85,11 +85,24 @@ public sealed class Twins(IServiceScopeFactory scopes, ILogger<Twins> log)
         lock (_gate) return (_found, Changes, _looked);
     }
 
+    /// <summary>Without those of whom the owner said "I don't know".</summary>
+    static async Task<IReadOnlyList<Twin>> Open(DeskBook book, KartDb db, IReadOnlyList<Twin> all)
+    {
+        if (all.Count == 0) return all; var unsure = Pairs(book, (await db.UnsurePairs.AsNoTracking().ToListAsync()).Select(l => (l.A, l.B)));
+        return [.. all.Where(t => !unsure.Contains((t.A, t.B)))];
+    }
+    /// <summary>Who they are by now, both ways round.</summary>
+    static HashSet<(Person, Person)> Pairs(DeskBook book, IEnumerable<(Guid A, Guid B)> links)
+    {
+        var all = new HashSet<(Person, Person)>();
+        foreach (var l in links) if (book.ByAny.GetValueOrDefault(l.A) is { } a && book.ByAny.GetValueOrDefault(l.B) is { } b) { all.Add((a, b)); all.Add((b, a)); }
+        return all;
+    }
+
     static async Task<IReadOnlyList<Twin>> In(DeskBook book, KartDb db, IReadOnlyList<Likeness> found)
     {
         if (found.Count == 0) return [];
-        var links = await db.PersonLinks.AsNoTracking().Where(l => !l.Same).Select(l => new { l.A, l.B }).ToListAsync(); var apart = new HashSet<(Person, Person)>();
-        foreach (var l in links) if (book.ByAny.GetValueOrDefault(l.A) is { } a && book.ByAny.GetValueOrDefault(l.B) is { } b) { apart.Add((a, b)); apart.Add((b, a)); }
+        var apart = Pairs(book, (await db.PersonLinks.AsNoTracking().Where(l => !l.Same).ToListAsync()).Select(l => (l.A, l.B)));
         var all = new List<Twin>();
         foreach (var l in found) if (book.ByAny.GetValueOrDefault(l.A) is { } a && book.ByAny.GetValueOrDefault(l.B) is { } b && a != b && !apart.Contains((a, b))) all.Add(new(a, b, l));
         return [.. all.DistinctBy(t => (t.A, t.B))];

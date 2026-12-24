@@ -151,6 +151,13 @@ public sealed class SamePersonTests(TestApp app)
         foreach (var (x, y) in new[] { (safari, mac), (safari, bigPhone), (homeScreen, nativeApp), (safari, meanwhile), (safari, farAway), (homeScreen, farAway) }) Assert.False(Has(found, x, y));
         Assert.False(await Same(safari, homeScreen));   // suggested is not joined
 
+        // "I don't know" ends the question in To do, says nothing of the two, and can be taken back
+        var admin = await app.Admin; const string todo = "/admin/todo"; app.Factory.Services.GetRequiredService<Twins>().Forget(); for (int i = 0; i < 40 && !(await app.Book()).Alike.Any(t => here.Contains(t.A.Visitor)); i++) await Task.Delay(100);
+        var asked = (await app.Book()).Alike.First(t => here.Contains(t.A.Visitor)); string one = asked.A.Key, other = asked.B.Key; async Task<bool> Asked() { await app.Book(); return (await admin.Read(todo)).Contains($"{one}_{other}") || (await admin.Read(todo)).Contains($"{other}_{one}"); }
+        Assert.True(await Asked()); var unsure = await admin.Press(todo, "unsure", new() { ["a"] = one, ["b"] = other }); Assert.Contains("You will not be asked this again.", unsure.Html);
+        Assert.False(await Asked()); Assert.False(await Same(asked.A.Visitor, asked.B.Visitor)); Assert.Contains("One person?", await admin.Read($"/admin/people/all/{one}"));
+        await admin.Undo(unsure); Assert.True(await Asked());
+
         // who shares a room is two people
         await Visit(safari, 20, cookies: host.Cookie); await Visit(homeScreen, 10, new { standalone = true }, cookies: guest.Cookie);
         var at = DateTimeOffset.UtcNow.AddMinutes(-15);

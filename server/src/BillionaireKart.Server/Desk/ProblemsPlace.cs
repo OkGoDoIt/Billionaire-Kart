@@ -58,7 +58,7 @@ public static class ProblemsPlace
     }
 
     static Markup Row(Hit h, Func<Hit, string> when, bool fresh = true, bool status = false) => Markup.Of($"{Dot(h.P)}<span><span class=\"nm\">{h.P.Title}</span>{Tags(h.P, h.OnlyYou, fresh, status)}<br><span class=\"sb\">{Say.Cap(string.Join(" · ", new[] { What(h.P), Amount(h), OnWhat(h.P, h.Reports) }.Where(x => x.Length > 0)))}</span></span><span class=\"tm\">{when(h)}</span>");
-    static Item Item(Hit h, string? head, Func<Hit, string>? when = null, bool fresh = true, bool status = false) => new("p" + h.P.Id, head, () => Row(h, when ?? (x => Say.Listed(x.Last)), fresh, status), "small-face dotted");
+    static Item Item(Hit h, string? head, Func<Hit, string>? when = null, bool fresh = true, bool status = false) => new("p" + h.P.Id, head, () => Row(h, when ?? (x => Say.Listed(x.Last)), fresh, status), "small-face dotted") { Of = h };
     static string Head(Hit h) => Say.ListHead(DeskClock.Day(h.Last));
 
     // ---- the sentences ----
@@ -121,7 +121,7 @@ public static class ProblemsPlace
         int fine = others.Count(d => d.Fps != null), still = others.Count(d => d.Races == 0);
         var rest = (slow.Count == 0 || fine == 0 ? "" : fine == 1 ? " One other is not." : $" {Say.Cap(Say.Word(fine))} others are not.") + (still == 0 ? "" : still == 1 ? " One has not been raced on." : $" {Say.Cap(Say.Word(still))} have not been raced on.");
         var say = Markup.Of($"<b>{(slow.Count == 0 ? "No device" : Say.Many(slow.Count, "device"))}{v.Phrase()} {(slow.Count > 1 ? "are" : "is")} under {SlowFps} frames a second{v.Within}.</b>{rest}");
-        Item It(Pace d, string? head) => new(d.Model, head, () => Markup.Of($"{Glyphs.Of(v.Book, "model", d.Model)}<span><span class=\"nm\">{d.Model}</span><br><span class=\"sb\">{Say.People(d.People)}, {(d.Races > 0 ? Say.Races(d.Races) : "no races")}</span></span><span class=\"tm\">{(d.Fps is double f ? Markup.Of($"<b>{Say.Num(Math.Round(f))}</b><br>frames a second") : null)}</span>"), "small-face");
+        Item It(Pace d, string? head) => new(d.Model, head, () => Markup.Of($"{Glyphs.Of(v.Book, "model", d.Model)}<span><span class=\"nm\">{d.Model}</span><br><span class=\"sb\">{Say.People(d.People)}, {(d.Races > 0 ? Say.Races(d.Races) : "no races")}</span></span><span class=\"tm\">{(d.Fps is double f ? Markup.Of($"<b>{Say.Num(Math.Round(f))}</b><br>frames a second") : null)}</span>"), "small-face") { Of = d };
         return new(say, [.. slow.Select(d => It(d, others.Count > 0 ? "Slow" : null)), .. others.Select(d => It(d, d.Races == 0 && fine > 0 ? "Not raced on" : slow.Count > 0 ? "The others" : null))], slow.Count);
     }
 
@@ -130,7 +130,7 @@ public static class ProblemsPlace
     {
         var all = ReleaseRow.All(v).Where(r => (r.Visits.N > 0 || r.Fresh > 0 || v.Bare && v.Span.Has(DeskClock.Day(r.R.At))) && v.Says(r.R.Name, r.R.Sha, Say.DayName(r.R.At))).ToList(); if (all.Count == 0) return new(Markup.Empty, [], 0);
         var say = Markup.Of($"<b>{Say.Many(all.Count, "release")}{v.Phrase("release")}{v.Within}.</b>{(v.Book.Live is { } live && v.Bare && v.Span.IsAll ? $" The latest went live {Say.Said(live.At)}." : "")}");
-        return new(say, [.. all.Select(r => new Item(r.R.Key, Say.ListHead(DeskClock.Day(r.R.At)), () => Markup.Of($"<span><span class=\"nm\">{r.R.Name}</span>{(r.R.Live ? Markup.Raw("<span class=\"tag now\">Live</span>") : null)}<br><span class=\"sb\">{Sub(r)}</span></span><span class=\"tm\">{ReleasePage.LiveFor(v.Book, r.R)}</span>"), "none-face"))], all.Count);
+        return new(say, [.. all.Select(r => new Item(r.R.Key, Say.ListHead(DeskClock.Day(r.R.At)), () => Markup.Of($"<span><span class=\"nm\">{r.R.Name}</span>{(r.R.Live ? Markup.Raw("<span class=\"tag now\">Live</span>") : null)}<br><span class=\"sb\">{Sub(r)}</span></span><span class=\"tm\">{ReleasePage.LiveFor(v.Book, r.R)}</span>"), "none-face") { Of = r })], all.Count);
         static string Sub(ReleaseRow r) => string.Join(" · ", new[] { r.Visits.N == 0 ? "No visits" : Say.Many(r.Visits.N, "visit"), r.Visits.N == 0 ? "" : r.Crashed.Hit is > 0 and int k ? $"{Say.Num(k)} crashed" : "none crashed", r.Fresh > 0 ? Say.Many(r.Fresh, "new problem") : "" }.Where(x => x.Length > 0));
     }
 

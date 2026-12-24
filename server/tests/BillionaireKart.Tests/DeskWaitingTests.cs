@@ -55,6 +55,33 @@ public sealed partial class DeskNumbersTests
     public void An_empty_list_says_in_a_whole_sentence_what_there_is_none_of(string address, string said) { Hold(At(22, 19)); Visit(Somebody(), At(20, 12), 5); Made(); var v = Page("/admin/" + address).View; Assert.Equal(said, v.List.None!(v).ToString()); }
 
     [Fact]
+    public void People_stand_in_the_order_that_was_chosen()
+    {
+        var b = Hold(At(22, 19)).Many(); Gathered In(string? sort) { var v = new Screen(b, new Ask { Place = Place.People, ListKey = "all", Sort = sort }, Room.Usual, app.Settings.Current, app.Factory.Services).View; return v.List.Gather!(v); }
+        var usual = In(null); var seen = Seen.In(Of(b)).Where(s => s.Played).ToDictionary(s => s.P.Key);
+        foreach (var sort in PeopleSort.All) { var g = In(sort.Key); Assert.Equal(usual.Items.Select(i => i.Id).Order(), g.Items.Select(i => i.Id).Order()); foreach (var i in g.Items) Assert.DoesNotContain("NaN", i.Inner().ToString()); }   // an order hides nobody
+        void Falls(string sort, Func<Seen, double> of) { var all = In(sort).Items.Select(i => of(seen[i.Id])).ToList(); Assert.True(all[0] > all[^1]); Assert.Equal(all.OrderDescending(), all); }
+        Falls("time", s => s.Visits.Where(v => v.Opened).Sum(v => v.Minutes)); Falls("races", s => s.Races); Falls("days", s => s.Visits.Where(v => v.Opened).Select(v => v.Day).Distinct().Count()); Falls("wins", s => s.Starts.Count(r => r.Place == 1));
+        Assert.Equal(usual.Items.Select(i => i.Id), In("nonsense").Items.Select(i => i.Id));
+    }
+
+    [Fact]
+    public void Every_list_keeps_its_rows_in_every_order_that_it_offers()
+    {
+        var b = Hold(At(22, 19)).Many(); int orders = 0;
+        foreach (var list in new[] { Place.Racing, Place.Growth, Place.Problems }.SelectMany(Lists.In)) foreach (var order in Orders.For(list))
+        {
+            View usualView() => new Screen(b, new Ask { Place = list.Place, ListKey = list.Key }, Room.Usual, app.Settings.Current, app.Factory.Services).View;
+            Gathered In(string? sort) => new Screen(b, new Ask { Place = list.Place, ListKey = list.Key, Sort = sort }, Room.Usual, app.Settings.Current, app.Factory.Services).View.Gather(); var (usual, g) = (In(null), In(order.Key));
+            Assert.Equal(usual.Items.Select(i => i.Id).Order(), g.Items.Select(i => i.Id).Order()); Assert.Equal(usual.Say.ToString(), System.Text.RegularExpressions.Regex.Replace(g.Say.ToString(), @"(&amp;|\?)sort=\w+", ""));
+            foreach (var i in g.Items.Take(40)) { var row = i.Inner().ToString(); if (order.Text != null && i.Of != null && order.Of!(i.Of, usualView()) is double n && order.Text(n, i.Of) is { Length: > 0 } amount) Assert.Contains($"<b>{Markup.Of($"{amount}")}</b>", row); Assert.DoesNotContain("NaN", row); Assert.Equal(System.Text.RegularExpressions.Regex.Count(row, "<span"), System.Text.RegularExpressions.Regex.Count(row, "</span>")); }
+            if (order.Of is { } of && g.Items.Count > 0) { var v = usualView(); var all = g.Items.Select(i => i.Of == null ? null : of(i.Of, v) ).ToList(); Assert.Equal(all.OrderByDescending(n => n ?? double.MinValue), all); }
+            orders++;
+        }
+        Assert.True(orders > 80, $"{orders} orders");
+    }
+
+    [Fact]
     public void A_first_day_says_nothing_of_coming_back()
     {
         var v = new Screen(Hold(At(22, 19)).Many(), new Ask { Place = Place.People, ListKey = "new" }, Room.Usual, app.Settings.Current, app.Factory.Services).View; var say = v.List.Gather!(v).Say.ToString();

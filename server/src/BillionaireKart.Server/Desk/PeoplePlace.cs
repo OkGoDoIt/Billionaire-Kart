@@ -44,6 +44,23 @@ public static class PeoplePlace
         var p = s.P; string?[] bits = v.List.Key == "friends" ? [Known(v.Book, p)] : p.NameIs == NameKind.Label ? [Draw.Spot(p), Say.Cap(WayIn(p)), Amount(s, v.Span.IsAll)] : [p.Now?.City ?? p.Now?.CountryName, p.Devices[0].Label, Amount(s, v.Span.IsAll)];
         return Markup.Of($"{Draw.Face(p, 32)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}<br><span class=\"sb\">{string.Join(" · ", bits.Where(b => !string.IsNullOrEmpty(b)))}</span></span><span class=\"tm\">{(p.Here && !byFirst ? "now" : Say.Listed(byFirst ? p.First : s.Last))}</span>");
     }
+    /// <summary>In an order by some amount: that amount at the right, with when they were last here below it, and a line as long as it is.</summary>
+    static Markup Row(Seen s, View v, string amount, double part)
+    {
+        var p = s.P; string?[] bits = [p.NameIs == NameKind.Label ? Draw.Spot(p) : p.Now?.City ?? p.Now?.CountryName, p.NameIs == NameKind.Label ? Say.Cap(WayIn(p)) : p.Devices[0].Label];
+        return Markup.Of($"{Draw.Face(p, 32)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}<br><span class=\"sb\">{string.Join(" · ", bits.Where(b => !string.IsNullOrEmpty(b)))}</span>{(part > 0 ? Markup.Of($"<i class=\"amt\" style=\"width:{(part * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}%\"></i>") : null)}</span><span class=\"tm\">{(amount.Length > 0 ? Markup.Of($"<b>{amount}</b><br>") : null)}{(p.Here ? "now" : Say.Brief(s.Last))}</span>");
+    }
+    /// <summary>The list in the order that the owner chose. Those who have none of what it is about stand below the others, the ones seen last first.</summary>
+    static IReadOnlyList<Item> Sorted(View v, List<Seen> shown)
+    {
+        var by = (PeopleSort)Orders.Chosen(v.List, v.Screen.Ask.Sort);
+        if (by.Key is PeopleSort.Last) return [.. shown.Select(s => Item(s, v))];
+        if (by.Key is PeopleSort.First) return [.. shown.OrderByDescending(s => s.P.First).Select(s => Item(s, v, byFirst: true))];
+        if (by.Key == "name") return [.. shown.OrderBy(s => Draw.Name(s.P), StringComparer.OrdinalIgnoreCase).Select(s => new Item(s.P.Key, null, () => Row(s, v, "", 0)))];
+        var all = shown.Select(s => (S: s, N: by.Amount(s, v))).ToList(); double most = Math.Max(1e-9, all.Max(x => x.N) ?? 0);
+        return [.. all.Where(x => x.N != null).OrderByDescending(x => x.N).ThenByDescending(x => x.S.Last).Select(x => new Item(x.S.P.Key, null, () => Row(x.S, v, by.Says(x.N!.Value, x.S), by.Line ? x.N.Value / most : 0))),
+            .. all.Where(x => x.N == null).Select(x => new Item(x.S.P.Key, by.None, () => Row(x.S, v, "", 0)))];
+    }
     /// <summary>Why somebody is one of the owner's friends (BookLoader has the rule).</summary>
     static string Known(DeskBook b, Person p)
     {
@@ -92,12 +109,11 @@ public static class PeoplePlace
     /// <summary>" Seven more only saw the website.", with a link to them.</summary>
     public static Markup OnlyLooked(View v, Way w) => v["far"] != null || w.OnlyLooked == 0 || v.List.Timeless ? Markup.Empty : Markup.Of($" <a class=\"lk m\" href=\"{v.Ask.With("far", Dims.FoundIt)}\">{Say.Cap(Say.Word(w.OnlyLooked))} more only saw the website.</a>");
 
-    static Gathered People(View v, Func<IReadOnlyList<Seen>, Way, int, Markup> say, bool byFirst = false)
+    static Gathered People(View v, Func<IReadOnlyList<Seen>, Way, int, Markup> say)
     {
         var all = Seen(v).ToList(); var w = Way.Of(all); var shown = Lookers(v) ? all : [.. all.Where(s => s.Played)];
-        if (byFirst) shown = [.. shown.OrderByDescending(s => s.P.First)];
         var text = shown.Count > 0 ? say(shown, w, shown.Count) + OnlyLooked(v, w) : w.OnlyLooked > 0 ? Markup.Of($"<b>Nobody{v.Phrase()} played{v.When}.</b>") + OnlyLooked(v, w) : Markup.Empty;
-        return new(text, [.. shown.Select(s => Item(s, v, byFirst))], shown.Count);
+        return new(text, Sorted(v, [.. shown]), shown.Count);
     }
     static Func<View, Markup> Nobody(string did) => v => Markup.Of($"Nobody{v.Phrase("far")} {DidOf(v) ?? did}{v.Within}.");
     static Markup More(string text) => Markup.Of($"{text}");
@@ -131,7 +147,7 @@ public static class PeoplePlace
         new(Place.People, "new", "New this week", Kind.People)
         {
             Title = s => s.Key switch { "today" => "New today", "yesterday" => "New yesterday", "7" => "New this week", "30" => "New in 30 days", "90" => "New in 90 days", _ => "New" }, Default = "7", Hint = Looks, Typed = Named, Empty = "Nobody new.", None = v => Markup.Of($"Nobody new{v.Phrase("back")}{v.Within}."), Sheet = PersonPage.Of,
-            Only = _ => f => (f as Visit ?? f.V) is { Back: false }, Same = (v, _) => v.With("back", "new"), Gather = v => People(v, (_, w, n) => Crowd(v, n, "new ", "") + More(Both(v, w, n)), byFirst: true),
+            Only = _ => f => (f as Visit ?? f.V) is { Back: false }, Same = (v, _) => v.With("back", "new"), Gather = v => People(v, (_, w, n) => Crowd(v, n, "new ", "") + More(Both(v, w, n))),
         },
         new(Place.People, "back", "Came back", Kind.People)
         {

@@ -83,9 +83,10 @@ public static partial class PersonPage
             <div class="secs">{(p.You ? null : Sec("How they came", Markup.Of($"<p class=\"big\">{CameBy(d, p)}.</p>")))}
             {(once ? null : Sec("Days", Calendar(d, p, day)))}{did}
             {(p.Races.Count > 0 && !once ? Sec(p.Races.Count > 20 ? "Latest races" : "Races", Form(d, p)) : null)}
+            {Sec(p.You ? "How you play" : "How they play", HowTheyPlay(d, p))}{Sec(p.You ? "You play on" : "Plays on", PlaysOn(d, p))}
             {Sec(p.You ? "You play with" : "Plays with", PlaysWith(d, p))}{MayKnow(d, p, twins)}{OnePerson(d, p, twins)}
             {(once ? null : Sec("What broke", Broke(d, p)))}{Sec("Shared", Shared(d, p))}{(p.You ? Yours(d, p) : null)}
-            </div><div class="folds">{(once ? null : Fold("visits", "Every visit", p.Visits.Count, Markup.Of($"<div data-hold=\"visits-{p.Key}-{p.Visits.Count}\">{Older(d, p, 0)}</div>")))}
+            </div><div class="folds">{(once ? null : Fold("visits", "Every visit", p.Visits.Count, Markup.Of($"<div data-hold=\"visits-{p.Key}-{p.Visits.Count}-{Dims.Day(DeskClock.Today)}\">{Older(d, p, 0)}</div>")))}
             {ByTrack(d, p)}{Devices(d, p)}{OnlineNames(d, p)}{Places(d, p)}</div>
             """);
     }
@@ -109,18 +110,8 @@ public static partial class PersonPage
         var last = p.Races.TakeLast(20).ToList(); int lost = last.Count(r => r.Early), again = last.Count(r => r.End == "restarted");
         Markup Mark(RaceRun r) => r.End == "restarted" ? Draw.Ending(r.End) : Markup.Of($"{r.Place?.ToString(CultureInfo.InvariantCulture) ?? r.End switch { "finished" => "–", "going" => "…", _ => "×" }}");
         var ends = string.Join(", and ", new[] { lost > 0 ? $"{Say.Word(lost)} ended early" : null, again > 0 ? $"{Say.Word(again)} {(again == 1 ? "was" : "were")} started over" : null }.OfType<string>());
-        return Markup.Of($"<div class=\"form\">{last.Select(r => Markup.Of($"<a class=\"{(r.Place == 1 ? "win" : r.Finished ? "" : "out")}\" href=\"{d.To(r)}\" {Draw.Tip(Draw.Track(r.Track), Say.Cap(Draw.Ended(r)), Say.WhenFull(r.At))} aria-label=\"{Draw.Track(r.Track)}: {Draw.Ended(r)}\">{Mark(r)}</a>"))}</div>{(ends.Length > 0 ? Markup.Of($"<p class=\"m s below\">{Say.Cap(ends)}</p>") : null)}{Habits(d, p)}{(p.Races.Count > last.Count ? Markup.Of($"<p class=\"s below\"><a class=\"lk\" href=\"{RacesOf(d, p)}\">All {Say.Races(p.Raced)}</a></p>") : null)}");
+        return Markup.Of($"<div class=\"form\">{last.Select(r => Markup.Of($"<a class=\"{(r.Place == 1 ? "win" : r.Finished ? "" : "out")}\" href=\"{d.To(r)}\" {Draw.Tip(Draw.Track(r.Track), Say.Cap(Draw.Ended(r)), Say.WhenFull(r.At))} aria-label=\"{Draw.Track(r.Track)}: {Draw.Ended(r)}\">{Mark(r)}</a>"))}</div>{(ends.Length > 0 ? Markup.Of($"<p class=\"m s below\">{Say.Cap(ends)}</p>") : null)}{(p.Races.Count > last.Count ? Markup.Of($"<p class=\"s below\"><a class=\"lk\" href=\"{RacesOf(d, p)}\">All {Say.Races(p.Raced)}</a></p>") : null)}");
     }
-    /// <summary>What they choose, from three races up and where it is most of them.</summary>
-    static Markup Habits(Screen d, Person p)
-    {
-        if (p.Races.Count < 3) return Markup.Empty;
-        string? Most(Func<RaceRun, string?> what) => p.Races.Select(what).OfType<string>().GroupBy(x => x).OrderByDescending(g => g.Count()).FirstOrDefault() is { } g && g.Count() * 2 > p.Races.Count ? g.Key : null;
-        string? Said(string dim, Func<RaceRun, string?> what) => Most(what) is { } x ? Dims.All[dim].Say(d.Book, x) : null;
-        var all = new[] { p.Face is { } f && Most(r => r.Racer) == f ? "as " + Names.Racer(f) : null, Said("cc", r => r.Cc), Said("skill", r => r.Skill), Said("controls", r => r.Controls), Most(r => r.OnTv ? "yes" : "no") == "yes" ? "on a TV" : null }.OfType<string>().ToList();
-        return all.Count == 0 ? Markup.Empty : Markup.Of($"<p class=\"below\">Mostly {Say.List(all)}.</p>");
-    }
-
     static Markup CameBy(Screen d, Person p)
     {
         var on = Say.OnDay(DeskClock.Day(p.First)); var c = p.Came;

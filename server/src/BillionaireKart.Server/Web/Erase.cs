@@ -75,6 +75,7 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stat
             gone = await CountAsync(whole); if (gone == new Everything(0, 0, 0)) return null;   // the same was asked for twice, and the other one did it
             var devices = await whole.Visits(db).Select(v => v.VisitorId).Distinct().ToArrayAsync();
             await db.PersonLinks.Where(l => devices.Contains(l.A) || devices.Contains(l.B)).ExecuteDeleteAsync();
+            await db.UnsurePairs.Where(l => devices.Contains(l.A) || devices.Contains(l.B)).ExecuteDeleteAsync();
             // a name given to a browser that is long gone hangs on the player alone
             await db.Database.ExecuteSqlAsync($"""
                 DELETE FROM known_people k WHERE k.visitor_id = ANY({devices})

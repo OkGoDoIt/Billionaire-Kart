@@ -219,7 +219,7 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 | **Racing** | Every race, those that ended early, online and rated races, and the tracks. |
 | **Growth** | Links you posted, where people came from, who brought whom, shared results, first pages, and our apps with TestFlight. |
 | **Problems** | See [Problem reports](problems.md). |
-| **To do** | What waits for an answer: a problem that hit several people in the last week, a crash or a failed start that is new, one that is back after it was fixed, and two people who are all but certainly one. It grows only when something happens. |
+| **To do** | What waits for an answer: a problem that hit several people in the last week, a crash or a failed start that is new, one that is back after it was fixed, and two people who are all but certainly one. It grows only when something happens. "I don’t know" puts such a question away for good (`unsure_pairs`): it says nothing of the two, who stay as they are, and their own pages still offer the answer. |
 | **Settings** | Every [setting](../server/README.md), and the private link for agents. |
 
 Whatever is on the screen is in its address: the list, the period (`in`), the filters (`on=phone&track=davos`), the picked thing, and what stands beside it. So any view can be kept or sent. A value is one (`phone`), either of some (`phone|tablet`), or all others (`!phone`).

@@ -1,5 +1,9 @@
 {
  "same": {
+  "src/content/bliss-wallpaper.js": [
+   "8d0214bd8105",
+   "2e2ec4789acd"
+  ],
   "src/game/session.js": [
    "28154e2256dc",
    "e3aa5eeb2763"
@@ -28,12 +32,16 @@
    "987752805976",
    "9d36273613f6"
   ],
+  "src/render/cloudcard.js": [
+   "ff0d191196a9",
+   "0ce5ee0f64c7"
+  ],
   "src/render/sign-text.js": [
    "992220ebf9b7",
    "0651a324fb91"
   ],
   "src/tracks/bliss-hills.js": [
-   "542e30dd4d5e",
+   "aab159dbe20e",
    "f93d2bc0e9ba"
   ],
   "src/tracks/davos.js": [
@@ -55,6 +63,10 @@
   "src/ui/online.js": [
    "e543696a0813",
    "acc0cbafc904"
+  ],
+  "vendor/three/addons/postprocessing/Pass.js": [
+   null,
+   "47b4d4af1bb3"
   ]
  }
 }

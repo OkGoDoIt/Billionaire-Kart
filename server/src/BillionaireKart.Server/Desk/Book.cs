@@ -147,7 +147,7 @@ public sealed class Meet
     /// <summary>The address's name for it: the first of its runs, or the rated race where no run is on record.</summary>
     public string Key => Runs.Count > 0 ? "o" + Runs[0].Id : "x" + Rated!.Id;
 }
-public sealed record Rated(long Id, bool Voided, List<RaceResult> Results) { public int Cc { get; init; } public Rooms.CpuLevel Level { get; init; } }
+public sealed record Rated(long Id, bool Voided, List<RaceResult> Results) { public int Cc { get; init; } public Rooms.CpuLevel Level { get; init; } public DateTimeOffset Ended { get; init; } }
 
 public sealed class Report : Fact
 {
@@ -204,7 +204,7 @@ public sealed record Came(string Label, string How, string? Link = null)
 }
 
 public enum NameKind { Mine, Typed, Online, Label }
-public sealed record OnlineName(Guid Id, string Name, double Mu, double Sigma, int Rated, bool Banned, DateTimeOffset LastSeen);
+public sealed record OnlineName(Guid Id, string Name, double Mu, double Sigma, int Rated, DateTimeOffset Made, DateTimeOffset? BannedAt, DateTimeOffset LastSeen) { public bool Banned => BannedAt != null; }
 public sealed record Device(Guid Visitor, string Label, string Kind, string App, string? System, bool Beta, DateTimeOffset Last, int Visits);
 public sealed record Spot(string? City, string? Country, DateTimeOffset From, DateTimeOffset To)
 {
@@ -302,6 +302,8 @@ public sealed class DeskBook
     public List<Meet> Unseen { get; } = [];
     /// <summary>What players in rated races are called who have no visit on record, and whether they are one of our tests.</summary>
     public Dictionary<Guid, (string Name, bool Test)> Strangers { get; } = [];
+    /// <summary>When the owner last reset somebody's valuation, by online name.</summary>
+    public Dictionary<Guid, DateTimeOffset> Resets { get; } = [];
     public List<Report> Reports { get; } = [];
     public List<Trouble> Problems { get; } = [];
     /// <summary>The latest first.</summary>

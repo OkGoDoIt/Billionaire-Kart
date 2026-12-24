@@ -13,6 +13,8 @@ public sealed class Player
     public double Sigma { get; set; }
     /// <summary>Rated races taken part in.</summary>
     public int Races { get; set; }
+    /// <summary>When the admin last put the rating back to where everybody begins. No race from before it says anything of the rating since (Desk/RacingActs.cs).</summary>
+    public DateTimeOffset? ResetAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public DateTimeOffset? BannedAt { get; set; }
@@ -211,6 +213,8 @@ public sealed class KnownPerson
 /// <summary>A link to the site that the admin made to post somewhere: its tag tells later who came by it.</summary>
 public sealed class PostedLink
 {
+    /// <summary>Room for the site and the note that a name is made of, 40 letters each, and for a number behind them.</summary>
+    public const int Longest = 100;
     public long Id { get; set; }
     /// <summary>"Reddit, r/WebGames", for the admin's pages.</summary>
     public string Name { get; set; } = "";
@@ -385,7 +389,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
         b.Entity<PostedLink>(e =>
         {
             e.ToTable("posted_links");
-            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Name).HasMaxLength(PostedLink.Longest);
             e.Property(x => x.Tag).HasMaxLength(80);
             e.Property(x => x.Source).HasMaxLength(80);
             e.Property(x => x.Path).HasMaxLength(120);

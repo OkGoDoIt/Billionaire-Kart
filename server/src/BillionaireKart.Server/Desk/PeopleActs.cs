@@ -59,7 +59,7 @@ public static partial class PeopleActs
         Acts.Add("reset", async a =>
         {
             if (a.Person() is not { } p || await Whole.OfAsync(a.Db, p.Visitor) is not { } whole) return Nobody;
-            await a.Db.Players.Where(x => whole.Own.Contains(x.Id)).ExecuteUpdateAsync(u => u.SetProperty(x => x.Mu, OpenSkill.Mu).SetProperty(x => x.Sigma, OpenSkill.Sigma));
+            await a.Db.Players.Where(x => whole.Own.Contains(x.Id)).ExecuteUpdateAsync(u => u.SetProperty(x => x.Mu, OpenSkill.Mu).SetProperty(x => x.Sigma, OpenSkill.Sigma).SetProperty(x => x.ResetAt, DateTimeOffset.UtcNow));
             return new($"Reset the valuation of {Draw.Name(p)}.");
         }, final: true);
         Acts.Add("remove", async a =>

@@ -18,7 +18,7 @@ import { Input } from '../core/input.js';
 import { TouchControls } from '../ui/touch.js';
 import { RelayLink, onWake } from './link.js';
 import { Sender, FLAG } from './wire.js';
-import { Haptics, vibrate } from '../platform/haptics.js';
+import { Haptics, rumbleOn, vibrate, vibrateStop } from '../platform/haptics.js';
 import { has } from '../platform/bridge.js';
 import P from '../platform/platform.js';
 
@@ -143,7 +143,7 @@ export class PadPhone {
 
   /* ---------- feeling it ----------
      Inside our app, the app's own effects; elsewhere the browser's vibration, which Safari on iPhone does not have. */
-  feel(fx, k, hard) { if (has('haptics')) this.haptics.play(fx, k, hard); else vibrate(fx, k, hard); }
+  feel(fx, k, hard) { if (has('haptics')) this.haptics.play(fx, k, hard); else if (rumbleOn(this.haptics.app)) vibrate(fx, k, hard); }
   /** An effect by name, from the screen. */
   _told(fx, k, hard) {
     this.toldAt = performance.now();
@@ -159,8 +159,9 @@ export class PadPhone {
     return !edge;
   }
   buzz(strong, weak, ms) {
-    if (ms && performance.now() - this.toldAt < SAME_MS) return;   // the same moment, already felt by its name
+    if (performance.now() - this.toldAt < SAME_MS) return;   // the same moment, already felt by its name. (Over the line, the old rumble ends as the finish is felt)
     if (has('haptics')) { if (ms) this.haptics.play(effect(strong, weak, ms), Math.max(strong, weak)); return; }
+    if (!ms) return vibrateStop();
     // a phone's motor has one strength: a lighter rumble is a shorter one
     try { navigator.vibrate?.(Math.round(ms * Math.min(1, Math.max(strong, weak * 0.6)))); } catch { /* not allowed here */ }
   }

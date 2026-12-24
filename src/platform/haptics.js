@@ -79,6 +79,8 @@ export function vibrate(fx, k = UI[fx] ?? 1, hard = false) {
   buzzing = t + ms;
   try { g.navigator.vibrate(pulses); } catch { /* not allowed here */ }
 }
+/** End whatever the browser's vibration is still doing. */
+export function vibrateStop() { buzzing = 0; try { g?.navigator?.vibrate?.(0); } catch { /* not allowed here */ } }
 
 /** One per game (app.haptics): turns race and menu moments into named effects for the app. */
 export class Haptics {

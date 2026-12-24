@@ -82,6 +82,10 @@ export async function swiping(browser, base, ok) {
     // the names of a race, and the rumble that comes along with them for phones that know no names
     const hits = await after(() => page.evaluate(() => { BKPad._heard({ t: 'fx', m: { h: ['hit', 1] } }); BKPad._heard({ t: 'fx', m: { r: [1, 1, 520] } }); BKPad._heard({ t: 'fx', m: { h: ['bump', 0.2] } }); }));
     ok(hits.felt === '320', `felt: a hit is felt once, and a bump does not cut it short (${hits.felt})`);
+    const line2 = await after(() => page.evaluate(() => { BKPad._heard({ t: 'fx', m: { h: ['finish', 1] } }); BKPad._heard({ t: 'fx', m: { r: [0, 0, 0] } }); }));
+    ok(line2.felt === '25,125,25,125,75', `felt: the finish is not cut off by the end of the race's rumble (${line2.felt})`);
+    const paused = await after(async () => { await page.evaluate(() => BKPad._heard({ t: 'fx', m: { h: ['hit', 1] } })); await sleep(90); await page.evaluate(() => { BKPad._heard({ t: 'fx', m: { r: [0, 0, 0] } }); BKPad.feel('uiMove'); BKPad.haptics.app = { save: { settings: { rumble: false } } }; BKPad.feel('hit'); BKPad.haptics.app = null; }); });
+    ok(paused.felt === '320 0 8', `felt: a pause ends a rumble, and Vibration off means off (${paused.felt})`);
     const names = await after(() => page.evaluate(() => { for (const h of [['nothing'], ['constructor', 1], ['warning', 'x'], [null]]) BKPad._heard({ t: 'fx', m: { h } }); }));
     ok(names.felt === '20,60,20', `felt: a name this copy does not know is passed over (${names.felt})`);
   } finally { await ctx.close(); }

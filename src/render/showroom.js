@@ -9,10 +9,6 @@ import { damp } from '../core/util.js';
 export class Showroom {
   constructor(gfx) {
     this.gfx = gfx; this.root = new THREE.Group(); this.root.name = 'showroom'; gfx.scene.add(this.root);
-    gfx.setSky('studio');
-    // Only the shadow pass aims the sun (gfx.focusShadow), and Low has none: there the light came from straight overhead,
-    // which left every face dark. Aimed here for every tier, and put back on leaving so a race looks as it did.
-    this.sunWas = gfx.sun.position.clone(); gfx.sun.position.copy(gfx.sunTarget.position).add(gfx._sunOffset);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshStandardMaterial({ color: 0x1b2040, roughness: 0.35, metalness: 0.4, envMapIntensity: 0.9 }));
     floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; this.root.add(floor);
     this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 800);
@@ -22,6 +18,23 @@ export class Showroom {
     // what to frame (a box in the world) and where on screen to put it (a rectangle the menu leaves free)
     this.subject = { y: 1.2, w: 5, h: 3 }; this.stage = { cx: 0.5, cy: 0.5, w: 1, h: 1 }; this.stageNow = null;
     gfx.setViews([{ camera: this.camera, rect: [0, 0, 1, 1], focus: this.focus, onBeforeRender: () => this.fx.setViewport(gfx.renderHeight, this.camera.fov) }]);
+    this._open();
+  }
+
+  /** The studio's sky and floor, once their shaders are ready. Drawn at once, they waited for every shader of the demo
+      that was still being made: a tap that opened the racers stood still for five seconds and more on an iPhone. */
+  _open() {
+    const { gfx } = this;
+    gfx.hold(async pass => {
+      this.holding = pass;
+      await gfx.prepareSky('studio');
+      if (this.gone) return;
+      const sky = gfx.setSky('studio');
+      // Only the shadow pass aims the sun (gfx.focusShadow), and Low has none: there the light came from straight overhead,
+      // which left every face dark. Aimed here for every tier, and put back on leaving so a race looks as it did.
+      this.sunWas = gfx.sun.position.clone(); gfx.sun.position.copy(gfx.sunTarget.position).add(gfx._sunOffset);
+      await Promise.all([gfx.ready(this.root), gfx.ready(sky.mesh)]);
+    });
   }
 
   _plinth(x, z, h = 0.25, r = 2.1, color = 0x2a3160) {
@@ -140,7 +153,8 @@ export class Showroom {
   }
 
   dispose() {
-    this.gfx.scene.remove(this.root); this.gfx.setViews([]); this.gfx.sun.position.copy(this.sunWas);
+    this.gone = true; this.gfx.letGo(this.holding);
+    this.gfx.scene.remove(this.root); this.gfx.setViews([]); if (this.sunWas) this.gfx.sun.position.copy(this.sunWas);
     // three.js frees nothing by itself: give back every mesh and texture, on the turntables and put away
     const all = new THREE.Group(); all.add(this.root); for (const made of this.rigs.values()) for (const rig of made) if (!rig.root.parent) all.add(rig.root);
     all.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) o.geometry?.dispose?.(); if (o.isSkinnedMesh) o.skeleton?.dispose(); });

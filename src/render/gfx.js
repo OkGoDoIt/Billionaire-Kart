@@ -24,7 +24,7 @@ export const QUALITY = {
 /** On a TV: the game on a second screen (Play on TV), or an app on the TV itself. */
 const onTV = () => P.display.using === 'external' || P.form === 'tv';
 
-const STEP_BYTES = 4 * 1024 * 1024, STEP_MESHES = 48;   // warmScene(): one large mesh can exceed the byte budget
+const STEP_BYTES = 4 * 1024 * 1024, STEP_MESHES = 48, LIVE_MESHES = 16;   // warmScene(): one large mesh can exceed the byte budget; fewer at a time behind a menu
 const ASK_BACK_MS = 5000;   // a lost picture: how often the page asks for it
 const FEW_SHADERS = 4;   // warmScene() behind a menu: this many of the demo's may be unfinished at a time
 const STEP_PIXELS = 1024 * 1024;   // sendTextures(): how much goes to the graphics card between two pauses
@@ -285,13 +285,12 @@ export class Gfx {
       - a smaller canvas waits for the card. Live, the canvas stays and the race is drawn smaller into the same
         buffers, the way dynamic resolution does it (resize).
       What a live step does change is what costs the most: the number of pixels, bloom, and the shadow pass. */
-  applyQuality(name, { live = false } = {}) {
-    const had = this.q.shadow > 0;
+  applyQuality(name, { live = false, later = false } = {}) {
     this.qualityName = name; this.q = QUALITY[name];
     const q = this.q, r = this.renderer;
     if (live) {
-      if (had && !q.shadow && r.shadowMap.enabled) { this.sun.shadow.intensity = 0; r.shadowMap.autoUpdate = false; }
-      if (!q.bloom) this.bloom.enabled = false;
+      if (r.shadowMap.enabled) { this.sun.shadow.intensity = q.shadow ? 1 : 0; r.shadowMap.autoUpdate = !!q.shadow; }
+      this.bloom.enabled = q.bloom && this.built.bloom && !this.thrifty && !this.performanceMode;
       this.resize();
       return;
     }
@@ -305,9 +304,28 @@ export class Gfx {
       this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.06; this.sun.shadow.radius = 2.2;
     }
     this._buildComposer();
-    this.width = 0; this.renderWidth = 0; this.resize();
+    this.width = 0; this.renderWidth = 0;
+    if (later) this.resizePending = true; else this.resize();   // a new size clears the canvas: not before there is a picture to put on it
     this.scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
   }
+  /** The player chose another quality with a scene on the screen. All of its shaders made in the next frame held an
+      iPhone 11 Pro Max up for 25 seconds. A tier that asks for no more than the scene was set up for is a live step,
+      down or back up. A higher one is prepared with `warm` while the last picture stays and the menu goes on. */
+  async changeQuality(name, warm) {
+    const q = QUALITY[name], b = this.built;
+    if (['shadow', 'msaa', 'maxPixelRatio', 'pixels'].every(k => q[k] <= b[k]) && (b.bloom || !q.bloom)) return this.applyQuality(name, { live: true });
+    this.applyQuality(name, { later: true });
+    await this.hold(async () => { await Promise.all([this._prepareSky(new Sky(), true), warm()]); this.dropPreviewPrograms?.(); });   // (Low has no glow, whose shaders are new)
+  }
+
+  /** Draw nothing until `work` is done: the canvas keeps its last picture, and the game and the menus go on.
+      A newer hold takes over from an older one, and letGo() ends one early. */
+  async hold(work) {
+    const pass = this.restoring = {};
+    try { await work(pass); } finally { this.letGo(pass); }
+  }
+  letGo(pass) { if (pass && this.restoring === pass) { this.restoring = null; this._stillDrawn = 0; } }
+
   /** Under heat or battery pressure, draw six tenths of the pixels without bloom. Performance mode
       keeps full resolution and spends the bloom budget on frames. Neither needs a new composer. */
   thrift(on, performanceMode = false) {
@@ -360,8 +378,14 @@ export class Gfx {
       first menu. Ask the same generator for the programs without drawing its six faces at every mip.
       Keep the materials alive until the real bake has acquired those programs. */
   async prepareTitle() {
+    await this._prepareSky(new Sky(), true);
+  }
+  /** The shaders that setSky(preset) needs, asked for without waiting. They stay until the reflections are baked. */
+  prepareSky(preset) { return this._prepareSky(new Sky(preset)); }
+  async _prepareSky(sky, passes = false) {
     const r = this.renderer;
-    if (!r.extensions.has('KHR_parallel_shader_compile')) return;
+    if (!r.extensions.has('KHR_parallel_shader_compile')) return sky.dispose();
+    this.dropPreviewPrograms?.();
     const pending = [], seen = new Set(), probe = Object.create(r);
     probe.setRenderTarget = probe.clear = probe.setClearColor = () => {};
     probe.render = (object, camera) => {
@@ -370,7 +394,7 @@ export class Gfx {
       seen.add(key);
       pending.push(r.compileAsync(object, camera));
     };
-    const sky = new Sky(), scene = new THREE.Scene(), generator = new THREE.PMREMGenerator(probe);
+    const scene = new THREE.Scene(), generator = new THREE.PMREMGenerator(probe);
     scene.add(sky.mesh);
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
     this.dropPreviewPrograms = () => {
@@ -382,10 +406,10 @@ export class Gfx {
       generator.fromScene(scene, 0.035, 0.1, 200).dispose();
       // Use the actual postprocessing triangles. Missing vertex attributes give three.js a
       // different program key, making the first visible frame compile all the shaders again.
-      if (this.bloom.enabled) this.bloom.render(probe, target, target);
-      this.grade.render(probe, target, target);
+      if (passes && this.bloom.enabled) this.bloom.render(probe, target, target);
+      if (passes) this.grade.render(probe, target, target);
     } finally { r.setRenderTarget(null); }
-    this.output.render(probe, null, target);
+    if (passes) this.output.render(probe, null, target);
     await Promise.all(pending);
   }
 
@@ -440,13 +464,10 @@ export class Gfx {
     this.contextLost = false;
     // A normal draw would upload every visible texture before the next batch gets a chance to run.
     // Keep the game and the network ticking. A second loss cancels this pass, even if its work finishes later.
-    const pass = this.restoring = {};
-    try {
+    await this.hold(async pass => {
       await Promise.all([...this.restoreHooks].map(hook => hook()));
       if (this.restoring === pass && this.sky) this._bakeEnvironment();
-    } finally {
-      if (this.restoring === pass) { this.restoring = null; this._stillDrawn = 0; }
-    }
+    });
   }
 
   /** Reflections follow the sky: bake them again, and free the last bake (the whole render target: freeing only its texture leaves it on the card). */
@@ -513,7 +534,7 @@ export class Gfx {
         seen.add(g);
         for (const a of [...Object.values(g.attributes), g.index]) bytes += a?.array?.byteLength || 0;
       }
-      if (bytes < STEP_BYTES && i + 1 - start < STEP_MESHES && i + 1 < meshes.length) continue;
+      if (bytes < STEP_BYTES && i + 1 - start < (live ? LIVE_MESHES : STEP_MESHES) && i + 1 < meshes.length) continue;
       const batch = meshes.slice(start, i + 1);
       batches.push(batch);
       start = i + 1; bytes = 0;
@@ -542,7 +563,9 @@ export class Gfx {
     for (const batch of batches) {
       if (gone()) return;
       this.prewarm(null, batch);
-      r.getContext().flush();
+      // WebKit keeps what it was sent in a line, and the next question waits for all of it. Behind a menu, ask after
+      // every few meshes: a tap then waits for those and not for the whole demo.
+      if (live) r.getContext().getError(); else r.getContext().flush();
       globalThis.BKBoot?.progress?.();
       await breath();
     }

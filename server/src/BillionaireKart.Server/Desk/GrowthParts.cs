@@ -22,12 +22,12 @@ static class GrowthParts
     /// <summary>"4 people played. 2 raced, 2 raced again, and 2 came back. Two more only saw the website."</summary>
     public static Markup Lead(View v, Group g, string did = "played")
     {
-        var w = g.Way; var fresh = g.Kind.Dim is "came" or "by" or "landed" && !v.Span.IsAll ? "new " : ""; int n = w.Played, web = w.OnlyLooked; string None(int x) => x > 0 ? Say.Num(x) : "none";
+        var w = g.Way; var fresh = g.Kind.Dim is "came" or "by" or "landed" && !v.Span.IsAll ? "new " : ""; int n = w.Played, web = w.OnlyLooked; string Of(int x) => x == 0 ? "none" : x == n ? n == 2 ? "both" : "all" : Say.Num(x);
         var only = g.Pads ? web == 1 ? "only used their phone as a controller" : "only used their phones as controllers" : "only saw the website";
         var rest = web == 0 ? "" : n > 0 ? $" {Say.Cap(Say.Word(web))} more {only}." : $" {Say.Cap(Say.Word(web))} {(web == 1 ? "person" : "people")} {only}.";
         if (n == 0) return Markup.Of($"<p class=\"lead\"><b>Nobody{(fresh.Length > 0 ? " new" : "")}{v.Phrase(g.Kind.Dim)} {did}{(v.Span.IsAll ? " yet" : v.When)}.</b>{rest}</p>");
         int again = w.At[4], back = w.Returned; var facts = n == 1 ? $"They {(w.Raced == 0 ? "did not race" : again > 0 ? "raced, raced again" : "raced")}, and {(back > 0 ? "came back" : "have not come back")}."
-            : w.Raced == 0 ? $"None raced, and {None(back)} came back." : $"{(w.Raced == n ? n == 2 ? "Both" : "All" : Say.Num(w.Raced))} raced, {None(again)} raced again, and {None(back)} came back.";
+            : w.Raced == 0 ? $"None raced, and {Of(back)} came back." : $"{Say.Cap(Of(w.Raced))} raced, {Of(again)} raced again, and {Of(back)} came back.";
         return Markup.Of($"<p class=\"lead\"><b>{Say.Num(n)} {fresh}{(n == 1 ? "person" : "people")}{v.Phrase(g.Kind.Dim)} {did}{v.When}.</b> {facts}{rest}</p>");
     }
 
@@ -46,7 +46,9 @@ static class GrowthParts
         var begins = since ?? g.People.Min(s => s.Visits.Min(x => x.Day)); var first = g.People.Min(s => s.Visits.Min(x => x.Day)); if (first < begins) begins = first;
         var from = v.Span.From is { } f && f > begins ? f : begins; var to = v.Span.To is { } t && t < DeskClock.Today ? t : DeskClock.Today; if (from > to) from = to; int days = to.DayNumber - from.DayNumber;
         var by = days == 0 ? "hour" : days > 100 ? "week" : "day"; bool played = g.Way.Played > 0;
-        var c = (g.Kind.Scope(v, g.Key) with { Span = new(Span.Key2(from, to), from, to) }).Count(played ? "people" : "found", by, played ? "back" : null);
+        // on each day everybody who ever came this way, also the ones from before the period
+        var scope = g.Kind.Scope(v, g.Key); if (g.Kind.Dim is "came" or "by" or "landed") scope = scope with { Only = null };
+        var c = (scope with { Span = new(Span.Key2(from, to), from, to) }).Count(played ? "people" : "found", by, played ? "back" : null);
         var press = new Press(k => by == "hour" ? Folk(v, g, played ? [("hour", k)] : [("hour", k), ("far", Dims.FoundIt)]) : Folk(v, g, played ? [] : [("far", Dims.FoundIt)]) with { ListKey = "all", In = by == "week" && Dims.DayOf(k) is { } w ? Span.Key2(w, w.AddDays(6)) : k });
         return Section(by switch { "hour" => "By the hour", "week" => "Each week", _ => "Each day" }, Charts.Columns(c, Wide(v.Screen), press, height: 104, label: by == "hour" ? i => i.Key is "0" or "6" or "12" or "18" ? i.Label : "" : null));
     }

@@ -62,12 +62,12 @@ public static class AppPage
     /// <summary>Those who installed it, and above them those who only signed up.</summary>
     static Markup OverTime(Screen d)
     {
-        if (d.Ready<Counts>() is not { Days: { Count: > 1 } days }) return Markup.Empty; var by = days.ToDictionary(x => x.Day); var from = days[0].Day; int count = DeskClock.Today.DayNumber - from.DayNumber + 1; int step = count > 100 ? 7 : 1;
+        if (d.Ready<Counts>() is not { Days: { Count: > 1 } days }) return Markup.Empty; var by = days.ToDictionary(x => x.Day); var from = days[0].Day; int count = days[^1].Day.DayNumber - from.DayNumber + 1; int step = count > 100 ? 7 : 1;
         // a week is said by its last check
         var slots = Enumerable.Range(0, (count + step - 1) / step).Select(i =>
         {
             var first = from.AddDays(i * step); var last = Enumerable.Range(0, step).Select(k => first.AddDays(k)).Where(by.ContainsKey).Select(k => by[k]).LastOrDefault(); bool any = last.Day != default;
-            return new Slot(Dims.Day(first), any ? (step == 1 ? Say.DayName(first) : "Week of " + Say.Date(first)) : $"{Say.DayName(first)}, not checked", any ? Figure.Count(last.SignedUp) : new(null, 0), []) { Parts = [new("back", "Installed", Figure.Count(last.Installed), []), new("new", "Not installed", Figure.Count(last.SignedUp - last.Installed), [])] };
+            return new Slot(Dims.Day(first), step == 1 ? Say.DayName(first) : "Week of " + Say.Date(first), any ? Figure.Count(last.SignedUp) : new(null, 0), []) { Parts = [new("back", "Installed", Figure.Count(last.Installed), []), new("new", "Not installed", Figure.Count(last.SignedUp - last.Installed), [])] };
         }).ToList();
         var c = new Counted(new("signed", "Signed up", From.Everything, Unit.Count, _ => default), Dims.All[step == 1 ? "day" : "week"], Dims.All["back"], Figure.Count(days[^1].SignedUp), [], slots, [new("back", "Installed", default, []), new("new", "Signed up, not installed", default, [])]);
         return GrowthParts.Section("Over time", Charts.Columns(c, GrowthParts.Wide(d), new(_ => null), height: 104));

@@ -29,7 +29,7 @@ public static class SharedPage
     {
         var d = v.Screen; if (v.Book.Shares.FirstOrDefault(s => s.Id == id) is not { } s) return null;
         var url = $"{BookLoader.Site}/s/{s.Id}"; var opened = Of(v, s.Opened); var brought = Of(v, s.Brought);
-        var delete = Acts.Button(d, "delete-share", "Delete", new() { ["id"] = s.Id }, "btn bad", new Sure("Delete this picture?", "Its link stops working, also where it was sent already. This cannot be undone.", "Delete"));
+        var delete = Acts.Button(d, "delete-share", "Delete", new() { ["id"] = s.Id }, "btn bad", new Sure("Delete this picture?", "Its link will open the front page instead, also where it was already sent. This cannot be undone.", "Delete"));
         var who = opened.Count == 0 ? Markup.Of($"<p class=\"big\"><b>By nobody yet</b></p>") : Markup.Of($"<p class=\"big\"><b>By {Say.People(opened.Count)}</b>{(opened.Count == 1 ? brought.Count == 1 ? ", who was new" : ", who had been here before" : $", {(brought.Count == 0 ? "none" : brought.Count == opened.Count ? "all" : Say.Num(brought.Count))} of them new")}</p><div class=\"fkl\">{opened.OrderByDescending(brought.Contains).Take(24).Select(p => Draw.PersonRow(d, p, Markup.Of($"{(opened.Count > 1 && brought.Contains(p) ? "new" : "")}"), Markup.Of($"{GrowthParts.Amount(p)}")))}</div>{(opened.Count > 24 ? Markup.Of($"<p class=\"m s\">And {Say.Num(opened.Count - 24)} more</p>") : null)}");
         return new(s.Title, GrowthParts.Head($"Shared {Say.Said(s.At)}", s.Title, delete)
             + Markup.Of($"<a class=\"shot-a\" href=\"{Picture(s)}\" target=\"_blank\" rel=\"noopener\" title=\"Open the picture\"><img class=\"shot\" src=\"{Picture(s)}\" width=\"1200\" height=\"630\" alt=\"The shared picture: {s.Title}\"></a>")

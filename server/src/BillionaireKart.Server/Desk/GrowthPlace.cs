@@ -76,7 +76,7 @@ public static class GrowthPlace
     static Gathered Links(View v)
     {
         var all = LinksOf(v); if (all.Count == 0) return new(Markup.Empty, [], 0);
-        var w = All(v); int n = Shown(v, w), web = w.OnlyLooked; bool one = all.Count == 1, looked = v["far"] == Dims.FoundIt; var yours = !v.Bare || !v.Span.IsAll ? Say.Many(all.Count, "link") : one ? "Your link" : $"Your {Say.Num(all.Count)} links"; var fresh = v.Span.IsAll ? "" : "new ";
+        var w = All(v); int n = Shown(v, w), web = w.OnlyLooked; bool one = all.Count == 1; var yours = !v.Bare || !v.Span.IsAll ? Say.Many(all.Count, "link") : one ? "Your link" : $"Your {Say.Num(all.Count)} links"; var fresh = v.Span.IsAll ? "" : "new ";
         Markup say;
         if (n > 0) say = Markup.Of($"<b>{yours} brought {Say.Num(n)} {fresh}{(n == 1 ? "person" : "people")}{v.Phrase("far")} who {PeoplePlace.DidOf(v) ?? "played"}{v.When}.</b>") + Markup.Of($"{PeoplePlace.Both(v, w, n)}") + PeoplePlace.OnlyLooked(v, w);
         else if (web > 0) say = Markup.Of($"<b>{yours} brought nobody{v.Phrase("far")} who played{v.When}.</b> <a class=\"lk m\" href=\"{v.Ask.With("far", Dims.FoundIt)}\">{Say.Cap(Say.Word(web))} {(web == 1 ? "person" : "people")} only saw the website.</a>");
@@ -124,7 +124,7 @@ public static class GrowthPlace
         var all = ByApp.Groups(v); int n = Shown(v, All(v)); var b = v.Book.Beta;
         var items = all.Where(g => g.N > 0).Select(g => Item(v, g, "small-face", () => AppPage.Glyph(v.Book, g.Key), AppPage.Newest(g) is { } newest ? ["version " + newest] : [])).ToList();
         int testers = v.Scope.Rows(From.Visits).Cast<Visit>().Where(x => x.Beta).Select(x => x.P).Distinct().Count();
-        if (v.Says("TestFlight") && (testers > 0 || v.F.Count == 0)) items.Add(new(AppPage.Beta, null, () => Row(Glyphs.Of(v.Book, "version", "iPhone"), "TestFlight", b == null ? ["never checked"] : [$"{Say.Num(b.SignedUp)} signed up", $"{Say.Num(b.Installed)} installed", $"checked {Say.Low(Say.When(b.CheckedAt))}"], testers), "small-face"));
+        if (v.Says("TestFlight") && (testers > 0 || v.F.Count == 0)) items.Add(new(AppPage.Beta, null, () => Row(Glyphs.Of(v.Book, "version", "iPhone"), "TestFlight", b == null ? ["never checked"] : [$"{Say.Num(b.SignedUp)} signed up", $"{Say.Num(b.Installed)} installed", $"checked {Say.Said(b.CheckedAt)}"], testers), "small-face"));
         var say = n > 0 ? PeoplePlace.Crowd(v, n, did: "played in our apps") + Markup.Of($"{(b != null && v.Bare && v.Span.IsAll ? $" {Say.Num(b.SignedUp)} signed up for TestFlight, and {(b.Installed > 0 ? Say.Num(b.Installed) : "none")} installed it." : PeoplePlace.Both(v, Way.Of(PeoplePlace.Seen(v)), n))}") : items.Count > 0 ? Markup.Of($"<b>Nobody{v.Phrase()} played in our apps{v.When}.</b>") : Markup.Empty;
         return new(say, items, n);
     }

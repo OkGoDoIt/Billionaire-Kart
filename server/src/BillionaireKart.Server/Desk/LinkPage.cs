@@ -5,7 +5,7 @@ namespace BillionaireKart.Server.Desk;
 /// <summary>One link that the owner posted: who came by it, how far they got, and the link itself.</summary>
 public static class LinkPage
 {
-    public static PostedLink? Find(DeskBook b, string? tag) => tag == null ? null : b.Links.FirstOrDefault(l => l.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase)) ?? (tag.Contains("%2F", StringComparison.OrdinalIgnoreCase) ? Find(b, tag.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase)) : null);
+    public static PostedLink? Find(DeskBook b, string? tag) => tag == null ? null : b.Links.FirstOrDefault(l => l.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase));
 
     static IEnumerable<Visit> Uses(DeskBook b, PostedLink l) => b.Keep("link-uses", () => b.Visits.Where(v => v.Came.Link != null).ToLookup(v => v.Came.Link!, StringComparer.OrdinalIgnoreCase))[l.Tag];
     /// <summary>A link that was only seen in visits has no day on which it was posted, but one on which it was first used, also after it got a name.</summary>

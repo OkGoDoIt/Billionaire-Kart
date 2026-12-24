@@ -39,7 +39,8 @@ function put(page, { back, held, quiet }) {
     }
     if (now.dataset.key != null) el.dataset.key = now.dataset.key;
   }
-  undo.replaceChildren(...page.getElementById('undo').childNodes); if (undo.firstChild) { clearTimeout(undo.timer); undo.timer = setTimeout(() => undo.replaceChildren(), 12000); }
+  /* a page that brought itself up to date has no word on what was done, and leaves the bar */
+  const bar = page.getElementById('undo'); if (!quiet || bar.firstChild) undo.replaceChildren(...bar.childNodes); if (undo.firstChild && !quiet) { clearTimeout(undo.timer); undo.timer = setTimeout(() => undo.replaceChildren(), 12000); }
   if (phone.matches) { if (!quiet) scrollTo(0, back?.page ?? 0); } else { if (mid.dataset.key !== midWas) mid.scrollTop = back?.mid ?? 0; if (sheet.dataset.key !== sheetWas) sheet.scrollTop = back?.sheet ?? 0; }
   if (focus && !document.activeElement?.dataset?.k) { const el = document.querySelector(`[data-k="${CSS.escape(focus)}"]`); if (el?.offsetParent) { el.focus({ preventScroll: true }); if (el.id === 'q' && caret != null) el.setSelectionRange(caret, caret); } }
   if (!quiet) { hush(); if (held) menu(held); else shut(); if (part !== desk.dataset.part) sheet.focus?.({ preventScroll: true }); current(back == null); recall(); }

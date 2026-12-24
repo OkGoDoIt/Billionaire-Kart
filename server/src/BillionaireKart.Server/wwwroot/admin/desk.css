@@ -482,8 +482,9 @@ span.ch-c { cursor: default; }
 .tree > div { padding-left: calc(var(--in, 0) * 26px); } .tree > div + div { border-top: 1px solid var(--line); } .tree .fk { border-top: 0; } .tree > .rest { padding-left: calc(var(--in) * 26px + 36px); }
 .shot-a { display: block; margin-top: 28px; border-radius: var(--r2); } .shot-a .shot { max-width: none; height: auto; margin: 0; background: var(--grid); } .row .pic { background: var(--grid); }
 @media (pointer: coarse), (max-width: 1179px) { .pill { min-height: 40px; } .maker .field { min-height: 44px; font-size: 16px; } }
+@container sheet (max-width: 640px) { .hd:has(> .wide) .do { grid-column: 1 / -1; grid-row: 2; margin: 14px 0 0; justify-content: flex-start; } }
 @media (max-width: 1179px) { .maker { padding-left: 16px; padding-right: 16px; } }
-@media (max-width: 899px) { .maker { margin-right: 0; } .hd.do-top .do { justify-content: flex-start; } .tree > div { padding-left: calc(var(--in, 0) * 16px); } }
+@media (max-width: 899px) { .maker { margin-right: 0; } .tree > div { padding-left: calc(var(--in, 0) * 16px); } }
 
 
 

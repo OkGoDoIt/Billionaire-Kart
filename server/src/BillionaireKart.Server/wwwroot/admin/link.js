@@ -10,7 +10,7 @@ export default function maker(el, { say }) {
   const sites = [...f.site].map(r => r.value); let address = '';
   const show = () => {
     const other = words(f.other.value), site = other ? sites.find(s => s.toLowerCase() === other.toLowerCase()) ?? other : f.site.value, note = words(f.note.value); save.disabled = made.hidden = !site; address = ''; f.note.placeholder = HINTS[site] ?? 'What it is about'; if (!site) return;
-    const source = slug(site.replace(/[ .]/g, '')) || 'link', called = `${site}, ${note || known.day}`, first = slug(note), base = first && !known.tags.includes(first) ? first : `${source}-${first || slug(known.day)}`, tag = free(known.tags, base, n => `${base}-${n}`);
+    const source = slug(site.replace(/[ .]/g, '')) || 'link', called = `${site}, ${note || known.day}`, first = slug(note), base = (first && !known.tags.includes(first) ? first : `${source}-${first || slug(known.day)}`).slice(0, 76).replace(/-$/, ''), tag = free(known.tags, base, n => `${base}-${n}`);
     const path = { game: '/play', race: `/t/${f.track.value}/`, track: `/tracks/${f.track.value}/` }[f.opens.value] ?? '/';
     address = `${known.site}${path}?utm_source=${source}&utm_campaign=${tag}`; made.querySelector('b').textContent = free(known.names, called, n => `${called} (${n})`); made.querySelector('.url').textContent = address;
   };

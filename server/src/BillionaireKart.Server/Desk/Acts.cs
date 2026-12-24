@@ -1,7 +1,7 @@
-using System.Text.Json;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Web;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace BillionaireKart.Server.Desk;
 
@@ -15,7 +15,7 @@ public sealed record Done(string Say, Undo? Undo = null, string? GoTo = null)
     /// <summary>Nothing that is on record was changed, so the book need not be made again.</summary>
     public bool Light { get; init; }
     /// <summary>Nothing was done, and this is why.</summary>
-    public static Done No(string why) => new(why);
+    public static Done No(string why) => new(why) { Light = true };
 }
 public sealed record Undo(string Act, Dictionary<string, string> With);
 /// <param name="Form">Which form, by what it is about.</param>
@@ -45,8 +45,7 @@ public static class Acts
     /// <param name="final">It cannot be taken back, so the button asks first, and nothing happens without the answer.</param>
     public static void Add(string name, Func<Act, Task<Done>> act, bool final = false) { All[name] = act; if (final) Final.Add(name); }
 
-    static readonly string Said = "bk_said";
-    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    const string Said = "bk_said";
 
     public static void Map(WebApplication app)
     {
@@ -58,16 +57,20 @@ public static class Acts
             if (!await guard.IsRequestValidAsync(http)) return Results.BadRequest();
             var form = await http.Request.ReadFormAsync(); if (Final.Contains(name) && form["sure"] != "yes") return Results.BadRequest();
             var done = await act(new(http, form, await books.GetAsync(http.RequestAborted))); if (done is { Wrong: null, Light: false }) books.Forget(); log.LogInformation("Admin: {Act}", name);
-            http.Response.Cookies.Append(Said, Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(done with { GoTo = null }, Json)), new() { Path = "/admin", HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = http.Request.IsHttps, MaxAge = TimeSpan.FromSeconds(30) });
+            // the page that comes next says it. It waits here, as a browser drops a cookie that is longer than 4,096 bytes
+            http.Response.Cookies.Append(Said, Keep(http, done, TimeSpan.FromMinutes(1)), new() { Path = "/admin", HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = http.Request.IsHttps, MaxAge = TimeSpan.FromSeconds(30) });
             var back = done.GoTo ?? form["back"].ToString(); return Results.LocalRedirect(back.StartsWith("/admin", StringComparison.Ordinal) && !back.StartsWith("/admin/do", StringComparison.Ordinal) ? back : "/admin");
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(AdminAuth.Scheme).RequireAuthenticatedUser());
     }
+
+    /// <summary>Keeps something for a while under a key that nobody can guess.</summary>
+    public static string Keep<T>(HttpContext http, T what, TimeSpan time) { var key = Guid.NewGuid().ToString("N"); http.RequestServices.GetRequiredService<IMemoryCache>().Set(key, what, time); return key; }
 
     /// <summary>What the last press did, once.</summary>
     public static Done? Read(HttpContext http)
     {
         if (http.Request.Cookies[Said] is not { Length: > 0 } s) return null; http.Response.Cookies.Delete(Said, new() { Path = "/admin" });
-        try { return JsonSerializer.Deserialize<Done>(Convert.FromBase64String(s), Json); } catch (Exception e) when (e is JsonException or FormatException) { return null; }
+        return http.RequestServices.GetRequiredService<IMemoryCache>().Get(s) as Done;
     }
     public static Markup Bar(Screen d, Done? done) => done is null or { Wrong: not null } ? Markup.Empty : Markup.Of($"<div><span>{done.Say}</span>{(done.Undo is { } u ? Form(d, u.Act, u.With, Markup.Of($"<button class=\"undo\" data-undo>Undo</button>")) : null)}</div>");
 

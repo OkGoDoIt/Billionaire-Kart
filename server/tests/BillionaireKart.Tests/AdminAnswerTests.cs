@@ -1,5 +1,6 @@
 using System.Net;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Desk;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -41,6 +42,23 @@ public sealed class AdminAnswerTests(TestApp app)
         // taken back it is as if nothing had been done, and never twice
         await admin.Undo(done); Assert.Equal((27, 9, 1), await Rating()); await admin.Undo(done); Assert.Equal((27, 9, 1), await Rating());
         await db.Races.Where(r => r.RoomCode == "BCDF" && r.Results.Any(x => x.PlayerId == gamer.Id)).ExecuteDeleteAsync();
+    }
+
+    [Fact]
+    public async Task However_much_there_is_to_say_and_to_remember_the_bar_and_its_undo_are_there()
+    {
+        // a browser drops a cookie of more than 4,096 bytes, as this client does
+        var admin = await app.Admin; string name = new('\u00e9', 160), places = string.Join(',', Enumerable.Range(0, 400).Select(i => i % 2 == 0 ? "SE" : "DE")), page = "/admin/explore/own?m=people&by=where"; using var scope = app.Factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var kept = new KeptPicture { Name = name, Address = $"{page}&where={places}", At = DateTimeOffset.UtcNow }; db.KeptPictures.Add(kept); await db.SaveChangesAsync();
+        try
+        {
+            var books = app.Factory.Services.GetRequiredService<DeskBooks>(); var book = await app.Book(); var done = await admin.Press(page, "drop-picture", new() { ["id"] = kept.Id.ToString() }); Assert.Equal($"No longer kept: {name}.", done.Says); Assert.False(await db.KeptPictures.AnyAsync());
+            await admin.Undo(done); Assert.Equal(name, (await db.KeptPictures.AsNoTracking().SingleAsync()).Name); Assert.Same(book, await books.GetAsync());   // nothing that the book has was changed
+
+            // both fields filled to the end, as often as one likes
+            var link = new Dictionary<string, string> { ["other"] = new('S', 40), ["note"] = new('N', 40), ["opens"] = "front" }; foreach (var end in new[] { "", " (2)", " (3)" }) Assert.Equal($"Made: {link["other"]}, {link["note"]}{end}", (await admin.Press("/admin/growth/links", "post-link", link)).Says);
+        }
+        finally { await db.KeptPictures.ExecuteDeleteAsync(); await db.PostedLinks.Where(l => l.Name.StartsWith("SSSS")).ExecuteDeleteAsync(); }
     }
 
     [Fact]

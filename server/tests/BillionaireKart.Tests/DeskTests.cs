@@ -95,15 +95,26 @@ public sealed class DeskTests(TestApp app)
     [Fact]
     public async Task Addresses_from_before_lead_to_where_the_same_thing_is()
     {
-        await app.UseSettings(); var who = Guid.NewGuid(); var visit = await Visit(app.Http(), who); await app.Book(); var admin = await app.Admin;
+        await app.UseSettings(); var who = Guid.NewGuid(); var visit = await Visit(app.Http(), who); await Db(db => db.AnalyticsVisits.Where(v => v.Id == visit).ExecuteUpdateAsync(u => u.SetProperty(v => v.Model, "Google Pixel 7").SetProperty(v => v.Language, "en-US"))); await app.Book(); var admin = await app.Admin;
         foreach (var (was, now) in new[]
         {
             ("/admin/players", "/admin/people/all"), ($"/admin/players?playerId={who}", $"/admin/people/all/{who}"), ("/admin/players?number=12", "/admin/people/all?q=%2312"), ("/admin/races", "/admin/racing/online"), ("/admin/shares", "/admin/growth/shared"), ("/admin/problem?id=7", "/admin/problems/current/p7"),
             ($"/admin/analytics/person?id={who}", $"/admin/people/all/{who}"), ($"/admin/analytics/pair?a={who}&b=x", $"/admin/people/all/{who}%2Bx"), ($"/admin/analytics/visit?id={visit}", $"/admin/people/all/{who}%40visit-{visit}"),
             ("/admin/analytics", "/admin/explore/people"), ("/admin/analytics?view=network&days=7", "/admin/explore/map?in=7"), ("/admin/analytics?view=racing&days=30&track=davos&device=desktop", "/admin/racing/all?in=30&track=davos&on=computer"), ("/admin/analytics?view=nonsense&country=SE", "/admin/explore/people?where=SE"),
+            // what has another name or other values now
+            ("/admin/analytics?view=people&model=Google%20Pixel%207&language=en-US", "/admin/people/all?model=Pixel%207&language=en"), ("/admin/analytics?view=people&via=testflight", "/admin/people/all?beta=yes"), ("/admin/analytics?view=people&app=ios&browser=safari", "/admin/people/all?ours=ios&app=Safari"), ("/admin/analytics?view=people&installed=no", "/admin/people/all?app=!our%20app%7CHome%20Screen"),
+            // and what is nothing at all
+            ("/admin/problem?id=abc", "/admin/problems/current/pabc"), ("/admin/problem?id=", "/admin/problems"), ("/admin/analytics/visit?id=nonsense", "/admin/people/all/nonsense"), ("/admin/analytics/visit", "/admin/people/all/"),
         })
         {
             using var res = await admin.GetAsync(was); Assert.Equal((was, HttpStatusCode.Redirect, now), (was, res.StatusCode, res.Headers.Location?.ToString())); await admin.Read(now);
+        }
+        Assert.Contains($"data-id=\"{who}\"", await admin.Read("/admin/people/all?model=Pixel%207&language=en"));
+
+        // the address of Problems is the same, and what stood behind it is not
+        foreach (var (was, period, list) in new[] { ("days=7", "Last 7 days", "current"), ("days=30&all=true", "Last 30 days", "fixed"), ("tests=true", null, "tests"), ("days=4-7", "Since ", "current") })
+        {
+            var html = await admin.Read("/admin/problems?" + was); if (period != null) Assert.Contains("Period: " + period, html); Assert.Matches($"data-k=\"ls-{list}\" aria-current", html); Assert.Equal(was == "days=4-7", html.Contains("data-k=\"x-days\""));
         }
     }
 
@@ -134,6 +145,22 @@ public sealed class DeskTests(TestApp app)
             Assert.True(told > 10, $"{told} pages say it");
         }
         finally { await Db(async db => { await db.PostedLinks.ExecuteDeleteAsync(); await db.KeptPictures.ExecuteDeleteAsync(); await db.KnownPeople.Where(k => k.VisitorId == who).ExecuteDeleteAsync(); await db.Players.Where(p => p.Id == gamer.Id).ExecuteDeleteAsync(); await db.RoomStays.Where(s => s.PlayerId == gamer.Id).ExecuteDeleteAsync(); await db.AnalyticsVisits.Where(v => v.VisitorId == who).ExecuteDeleteAsync(); return await db.ProblemReports.CountAsync(); }); }
+    }
+
+    [Fact]
+    public async Task How_a_race_was_steered_and_who_got_into_online_play_is_read_from_what_the_game_says()
+    {
+        await app.UseSettings(); Guid who = Guid.NewGuid(), stranger = Guid.NewGuid(); object Start(int race, string controls, string? setting) => new { race, track = "davos", mode = "race", controls = new[] { controls }, settings = new { steering = setting } };
+        object End(int race, string? steered, int walls, string outcome = "finished") => new { race, outcome, rank = 2, time = 90, walls, rescues = 1, p = new[] { new { steering = steered } } };
+        await Visit(app.Http(), who, events: [("boot", new { ms = 900 }), ("race_start", Start(1, "touch", "classic")), ("race_end", End(1, "smooth", 4)), ("race_start", Start(2, "touch", "smooth")), ("race_end", End(2, null, 2)), ("race_start", Start(3, "touch", "classic")), ("race_end", End(3, "classic", 9, "quit")), ("race_start", Start(4, "keyboard", null)), ("race_end", End(4, "other", 0)),
+            ("online_connect", new { ok = true, ms = 300 }), ("online_connect", new { ok = false, was = "connecting", why = "timeout", ms = 9000 }), ("online_connect", new { ok = false, was = "ready", in_room = true })]);
+        var b = await app.Book(); var s = b.About([who]);
+        // what steered it, or else the setting it began with. Falls and wall hits are of finished races, as one that was given up had less time for them
+        Assert.Equal("classic 1, smooth 2", s.By("races", "steering")); Assert.Equal((3, 2), (b.About([who], "steering:smooth").N("walls"), s.N("walls"))); Assert.Equal(1, s.N("falls"));
+        // a connection that was lost is no try
+        Assert.Equal([false, true], b.OnlineTries.Where(t => t.V.P == b.Of(who)).Select(t => t.Worked).Order()); var admin = await app.Admin;
+        Assert.Contains("2 tries to get into online play, and 1 failed.", System.Text.RegularExpressions.Regex.Replace(await admin.Read($"/admin/racing/online?who={who}"), "<[^>]+>", "")); Assert.DoesNotContain("to get into online play", await admin.Read($"/admin/racing/online?who={who}&track=davos"));
+        Assert.Contains("steering=smooth", await admin.Read($"/admin/racing/all/r{b.Of(who).Races[0].Id}"));
     }
 
     /// <summary>One visit with one race, by whatever this browser is. Its second report brings the cookie that the first one was given.</summary>

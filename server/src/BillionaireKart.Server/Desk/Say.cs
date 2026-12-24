@@ -81,7 +81,7 @@ public static class Say
     /// <summary>"under a minute", "11 min", "1 h 5 min".</summary>
     public static string Minutes(double m) { int n = (int)Math.Round(m, MidpointRounding.AwayFromZero); return n < 1 ? "under a minute" : n < 60 ? $"{n} min" : n % 60 == 0 ? $"{Num(n / 60)} h" : $"{Num(n / 60)} h {n % 60} min"; }
     /// <summary>A race's time: "2:18.6".</summary>
-    public static string Lap(double? s) => s is double v ? $"{(int)(v / 60)}:{(v % 60).ToString("00.0", Us)}" : "–";
+    public static string Lap(double? s) => s is double x && Math.Round(x, 1, MidpointRounding.AwayFromZero) is var v ? $"{(int)(v / 60)}:{(v % 60).ToString("00.0", Us)}" : "–";
     /// <summary>"$1.0M".</summary>
     public static string Money(double n) => "$" + (n >= 1e12 ? (n / 1e12).ToString("0.0", Us) + "T" : n >= 1e9 ? (n / 1e9).ToString("0.0", Us) + "B" : n >= 1e6 ? (n / 1e6).ToString("0.0", Us) + "M" : Num(n));
 }

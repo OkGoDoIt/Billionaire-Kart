@@ -20,19 +20,19 @@ public static class SharedPage
     {
         var all = All(v); int n = all.Count; if (n == 0) return new(Markup.Empty, [], 0);
         int by = all.Select(s => s.By).Distinct().Count(), opened = all.SelectMany(s => Of(v, s.Opened)).Distinct().Count(), brought = all.SelectMany(s => Of(v, s.Brought)).Distinct().Count(); var one = n == 1 ? "it" : "them";
-        return new(Markup.Of($"<b>{Say.Many(n, "picture")} shared by {Say.People(by)}{v.When}.</b> {(opened == 0 ? "Nobody has opened " + one + " yet." : $"{Say.People(opened)} opened {one}, and {(opened == 1 ? brought == 1 ? "was new" : "had been here before" : $"{(brought == 0 ? "none" : brought == opened ? opened == 2 ? "both" : "all" : Say.Num(brought))} {(brought == 1 ? "was" : "were")} new")}.")}"),
+        return new(Markup.Of($"<b>{Say.Many(n, "result")} shared by {Say.People(by)}{v.When}.</b> {(opened == 0 ? "Nobody has opened " + one + " yet." : $"{Say.People(opened)} opened {one}, and {(opened == 1 ? brought == 1 ? "was new" : "had been here before" : $"{(brought == 0 ? "none" : brought == opened ? opened == 2 ? "both" : "all" : Say.Num(brought))} {(brought == 1 ? "was" : "were")} new")}.")}"),
             [.. all.Select(s => new Item(s.Id, Say.ListHead(DeskClock.Day(s.At)), () => Row(v, s), "wide-face"))], n);
     }
-    public static readonly DeskList List = new(Place.Growth, "shared", "Shared pictures", Kind.Shares) { Hint = "Person, track, or cup", Empty = "Nobody has shared a picture yet.", NoneLike = "No picture like that.", Gather = Gather, Sheet = Of };
+    public static readonly DeskList List = new(Place.Growth, "shared", "Shared results", Kind.Shares) { Hint = "Person, track, or cup", Empty = "Nobody has shared a result yet.", NoneLike = "No shared result like that.", Gather = Gather, Sheet = Of };
 
     static Page? Of(View v, string id)
     {
         var d = v.Screen; if (v.Book.Shares.FirstOrDefault(s => s.Id == id) is not { } s) return null;
         var url = $"{BookLoader.Site}/s/{s.Id}"; var opened = Of(v, s.Opened); var brought = Of(v, s.Brought);
-        var delete = Acts.Button(d, "delete-share", "Delete", new() { ["id"] = s.Id }, "btn bad", new Sure("Delete this picture?", "Its link will open the front page instead, also where it was already sent. This cannot be undone.", "Delete"));
+        var delete = Acts.Button(d, "delete-share", "Delete", new() { ["id"] = s.Id }, "btn bad", new Sure("Delete this shared result?", "Its link will open the front page instead, also where it was already sent. This cannot be undone.", "Delete"));
         var who = opened.Count == 0 ? Markup.Of($"<p class=\"big\"><b>By nobody yet</b></p>") : Markup.Of($"<p class=\"big\"><b>By {Say.People(opened.Count)}</b>{(opened.Count == 1 ? brought.Count == 1 ? ", who was new" : ", who had been here before" : $", {(brought.Count == 0 ? "none" : brought.Count == opened.Count ? "all" : Say.Num(brought.Count))} of them new")}</p><div class=\"fkl\">{opened.OrderByDescending(brought.Contains).Take(24).Select(p => Draw.PersonRow(d, p, Markup.Of($"{(opened.Count > 1 && brought.Contains(p) ? "new" : "")}"), Markup.Of($"{GrowthParts.Amount(p)}")))}</div>{(opened.Count > 24 ? Markup.Of($"<p class=\"m s\">And {Say.Num(opened.Count - 24)} more</p>") : null)}");
         return new(s.Title, GrowthParts.Head($"Shared {Say.Said(s.At)}", s.Title, delete)
-            + Markup.Of($"<a class=\"shot-a\" href=\"{Picture(s)}\" target=\"_blank\" rel=\"noopener\" title=\"Open the picture\"><img class=\"shot\" src=\"{Picture(s)}\" width=\"1200\" height=\"630\" alt=\"The shared picture: {s.Title}\"></a>")
+            + Markup.Of($"<a class=\"shot-a\" href=\"{Picture(s)}\" target=\"_blank\" rel=\"noopener\" title=\"Open the picture\"><img class=\"shot\" src=\"{Picture(s)}\" width=\"1200\" height=\"630\" alt=\"The picture of the shared result: {s.Title}\"></a>")
             + GrowthParts.Body(GrowthParts.Section("Shared by", s.By is { } by ? Markup.Of($"<div class=\"fkl\">{Draw.PersonRow(d, by, null, Markup.Of($"{GrowthParts.Amount(by)}"))}</div>") : Markup.Of($"<p class=\"big\">Somebody removed</p>")),
                 GrowthParts.Section("Opened", who), s.Sent.Count > 0 ? GrowthParts.Section("Sent in", Markup.Of($"<p class=\"big\">{Say.List(s.Sent)}</p>")) : Markup.Empty,
                 s.Track != null ? GrowthParts.Section("Track", Markup.Of($"<p class=\"big\"><a class=\"lk\" href=\"{d.ToTrack(s.Track)}\">{Names.Track(s.Track)}</a>{(s.Rank is int r ? $", finished {Say.Ordinal(r)}" : "")}</p>")) : s.Cup != null ? GrowthParts.Section("Cup", Markup.Of($"<p class=\"big\">{Names.Cup(s.Cup)}{(s.Rank is int c ? $", finished {Say.Ordinal(c)}" : "")}</p>")) : Markup.Empty,

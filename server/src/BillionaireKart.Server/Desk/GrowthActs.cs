@@ -79,6 +79,6 @@ public static class GrowthActs
     static async Task<Done> DeleteShare(Act a)
     {
         var id = a["id"]; int n = await a.Db.Shares.Where(s => s.Id == id).ExecuteDeleteAsync();
-        return new(n > 0 ? "Deleted the picture. Its link opens the front page now." : "This picture was deleted already.", GoTo: "/admin/growth/shared");
+        return new(n > 0 ? "Deleted the shared result. Its link opens the front page now." : "This shared result was deleted already.", GoTo: "/admin/growth/shared");
     }
 }

@@ -15,7 +15,7 @@ public static class NotPlayers
     /// <summary>A reason in the admin's words, and how such a thing is known.</summary>
     public static (string Name, string Known) Reason(string why) => why switch
     {
-        Testing.You => ("Left out by you", "You said on their page that they are no player."), Testing.Claude => ("The browser in Claude", "Where the game is built and tried."), Testing.GitHub => ("GitHub’s machines", "Our apps, tried after a change."),
+        Testing.You => ("Left out by you", "You said on their page that they are not a player."), Testing.Claude => ("The browser in Claude", "Where the game is built and tried."), Testing.GitHub => ("GitHub’s machines", "Our apps, tried after a change."),
         _ => Testing.Reasons.TryGetValue(why, out var r) ? (r.Name, r.Known + ".") : ("Other", "Left out before reasons were kept."),
     };
     static string KeyOf(string why) => why.Length > 0 ? why : "other";

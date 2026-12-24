@@ -48,9 +48,10 @@ public static class ProblemsPlace
     public static Markup Tags(Trouble p, bool onlyYou, bool fresh = true, bool status = false) => Markup.Of($"{(!fresh || !p.Open ? null : p.IsBack ? Back : p.IsNew ? New : null)}{(onlyYou ? Markup.Raw("<span class=\"tag\">Only you</span>") : null)}{(status && !p.Open ? Markup.Of($"<span class=\"tag\">{(p.Status == ProblemStatus.Fixed ? "Fixed" : "Put aside")}</span>") : null)}");
     public static string Amount(Hit h)
     {
-        var times = h.Times > Math.Max(1, h.People) ? Say.Many(h.Times, "time") : "";
-        return h.OnlyYou ? h.Times == 1 ? "once" : Say.Times(h.Times) : (h.People > 0 ? Say.People(h.People) : "Nobody we know") + (times.Length > 0 ? ", " + times : "");
+        return h.OnlyYou ? h.Times == 1 ? "once" : Say.Times(h.Times) : h.People == 0 ? ByStrangers(h.Times) : Say.People(h.People) + (h.Times > h.People ? ", " + Say.Many(h.Times, "time") : "");
     }
+    /// <summary>For reports that no visit goes with.</summary>
+    public static string ByStrangers(int times) => times == 1 ? "once, by somebody without a record" : $"{Say.Many(times, "time")}, by people without a record";
 
     static Markup Row(Hit h, Func<Hit, string> when, bool fresh = true, bool status = false) => Markup.Of($"{Dot(h.P)}<span><span class=\"nm\">{h.P.Title}</span>{Tags(h.P, h.OnlyYou, fresh, status)}<br><span class=\"sb\">{Say.Cap(string.Join(" · ", new[] { Amount(h), OnWhat(h.P, h.Reports) }.Where(x => x.Length > 0)))}</span></span><span class=\"tm\">{when(h)}</span>");
     static Item Item(Hit h, string? head, Func<Hit, string>? when = null, bool fresh = true, bool status = false) => new("p" + h.P.Id, head, () => Row(h, when ?? (x => Say.Brief(x.Last)), fresh, status), "small-face dotted");
@@ -162,7 +163,7 @@ public static class ProblemsPlace
         {
             Hint = "Device", Empty = "No devices.", Groups = true, Measure = "people", Typed = v => f => Says(v, ModelOf(f)), Sheet = DevicePage.Of, Board = ProblemBoard.OfDevices, Gather = Devices,
         },
-        new(Place.Problems, "releases", "Releases", Kind.Problems) { Hint = "Date or version", Empty = "No releases.", Groups = true, Measure = "visits", Typed = v => f => (f as Report)?.Release is var r && (r ?? (f as Visit ?? f.V)?.Release) is { } on && v.Says(on.Name, on.Sha, Say.DayName(on.At)), Sheet = ReleasePage.Of, Board = ProblemBoard.OfReleases, Gather = Releases },
+        new(Place.Problems, "releases", "Releases", Kind.Problems) { Hint = "Date", Empty = "No releases.", Groups = true, Measure = "visits", Typed = v => f => (f as Report)?.Release is var r && (r ?? (f as Visit ?? f.V)?.Release) is { } on && v.Says(on.Name, on.Sha, Say.DayName(on.At)), Sheet = ReleasePage.Of, Board = ProblemBoard.OfReleases, Gather = Releases },
         new(Place.Problems, "fixed", "Fixed", Kind.Problems) { Hint = Looks, Empty = "Nothing fixed.", Typed = Typed, Measure = "problems", Counted = Listed, Only = Reports(p => !p.Open), Same = State(Dims.DealtWith), Sheet = ProblemPage.Of, Board = ProblemBoard.OfFixed, Gather = Done },
         // no figures and no filters: tests are in no count
         new(Place.Problems, "tests", "On our test devices", Kind.Todo) { Timeless = true, Hint = "Problem or device", Empty = "Nothing that only our tests had.", Sheet = ProblemPage.Of, Gather = Tests },

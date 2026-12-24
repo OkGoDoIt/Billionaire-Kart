@@ -50,7 +50,7 @@ public static class VisitPage
         var place = string.Join(", ", new[] { row.City, row.Region != row.City ? row.Region : null, row.Country is { } c ? Countries.Name(c) : null }.OfType<string>());
         var net = row.Connection != null || row.Provider != null ? string.Join(" ", new[] { row.Connection != null ? Say.Cap(Dims.All["connection"].Label(d.Book, row.Connection)) : null, row.Provider != null ? (row.Connection != null ? "from " : "Through ") + row.Provider : null }.OfType<string>()) : null;
         var came = v?.Came ?? BookLoader.CameBy(row.Channel, row.Source, row.UtmMedium, row.UtmCampaign, row.Browser == "app"); var way = came.How switch { "unknown" => "Nothing says what brought them", "app" => "Opened our app", _ => "Came from " + (came.Label.StartsWith("A ", StringComparison.Ordinal) ? "a" + came.Label[1..] : came.Label) };
-        return Markup.Of($"{(place.Length > 0 ? Markup.Of($"<p class=\"big\"><b>{place}</b> {Draw.Flag(row.Country)}</p>") : null)}<p class=\"m\">{string.Join(". ", new[] { net?.TrimEnd('.'), way + (v?.Landed is { } first ? $", and began on “{Entrance.Name(first)}”" : "") }.OfType<string>())}.</p>{(row is { Referrer: { Length: > 0 } link, ReferrerHost: not null } ? Markup.Of($"<p class=\"m s url\">{link}</p>") : null)}");
+        return Markup.Of($"{(place.Length > 0 ? Markup.Of($"<p class=\"big\"><b>{place}</b> {Draw.Flag(row.Country)}</p>") : null)}<p class=\"m\">{string.Join(". ", new[] { net?.TrimEnd('.'), way + (v?.Began is { } first and not ("app" or "unknown") ? ", and began " + Dims.Began(first) : "") }.OfType<string>())}.</p>{(row is { Referrer: { Length: > 0 } link, ReferrerHost: not null } ? Markup.Of($"<p class=\"m s url\">{link}</p>") : null)}");
     }
 
     /// <summary>What happened, in words, with the time since the beginning. A race leads to its page.</summary>
@@ -60,7 +60,7 @@ public static class VisitPage
         var races = new Queue<long>(full.Events.Where(e => e.Name == "race_start").Select(e => e.Id));   // each has one line that names its track
         return Markup.Of($"<ol class=\"story trail\">{lines.Select(l =>
         {
-            var r = l.Track != null && races.TryDequeue(out var n) ? d.Book.RaceById.GetValueOrDefault(n) : null; var text = Markup.Of($"{l.Text}");
+            var r = l.Track != null && races.TryDequeue(out var n) ? d.Book.RaceById.GetValueOrDefault(n) : null; var text = Markup.Of($"{(r?.End switch { "going" => $"Racing on {Draw.Track(r.Track)}", "crashed" => $"The game crashed in a race on {Draw.Track(r.Track)}", "closed" => $"Closed the game in a race on {Draw.Track(r.Track)}", _ => l.Text })}");
             return Markup.Of($"<li class=\"{(l.Kind == "bad" ? "bang" : "")}\"><span class=\"m\">{Clock(l.At)}</span><span>{(l.Track != null ? Glyphs.Of(d.Book, "track", l.Track) : null)}{(r != null ? Markup.Of($"<a class=\"lk\" href=\"{d.To(r)}\">{text}</a>") : text)}{(string.IsNullOrEmpty(l.Detail) ? null : Markup.Of($" <span class=\"m s\">{l.Detail}</span>"))}</span></li>");
         })}</ol>");
     }

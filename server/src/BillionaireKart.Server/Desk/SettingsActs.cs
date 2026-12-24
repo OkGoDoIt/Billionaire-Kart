@@ -59,7 +59,7 @@ public static partial class SettingsActs
                 foreach (var track in Named("track:").Where(SettingDef.IsId))
                 {
                     var typed = a["track:" + track]?.Trim() ?? ""; if (typed.Length == 0) { map.Remove(track); continue; }
-                    var (v, bad) = Number(typed, "s"); if (bad == null && (!double.TryParse(v, NumberStyles.Float, Us, out var x) || x is < 0 or > 3600)) bad = "Enter seconds from 0 to 3,600.";
+                    var (v, bad) = Clock().Match(typed) is { Success: true } m ? ((60 * int.Parse(m.Groups[1].Value, Us) + decimal.Parse(m.Groups[2].Value, Us)).ToString(Us), null) : Number(typed, "s"); if (bad == null && (!double.TryParse(v, NumberStyles.Float, Us, out var x) || x is < 0 or > 3600)) bad = "Enter a time, such as 1:52.0.";
                     if (bad != null) return ("", "track:" + track, $"{Names.Track(track)}: {Say.Low(bad)}");
                     map[track] = v;
                 }
@@ -70,6 +70,7 @@ public static partial class SettingsActs
     }
 
     [GeneratedRegex(@"^-?\d{1,3}(,\d{3})+(\.\d+)?$")] private static partial Regex Grouped();
+    [GeneratedRegex(@"^(\d{1,2}):([0-5]\d(?:\.\d+)?)$")] private static partial Regex Clock();
     /// <summary>A number as people write them: "1,000", "$500", "30 seconds". A comma that is not between thousands could mean either, so it is asked about.</summary>
     static (string Value, string? Wrong) Number(string typed, string unit)
     {
@@ -86,7 +87,7 @@ public static partial class SettingsActs
     {
         if (s.Key is not ("AnalyticsKeepDays" or "ShareKeepDays" or "ProblemKeepDays") || !int.TryParse(value, out int days)) return null;
         var old = DeskClock.Now.AddDays(-days);
-        var (n, one) = s.Key switch { "AnalyticsKeepDays" => (b.Visits.Count(v => v.Last < old), "visit"), "ShareKeepDays" => (b.Shares.Count(x => x.At < old), "picture"), _ => (b.Reports.Count(r => r.At < old), "report") };
+        var (n, one) = s.Key switch { "AnalyticsKeepDays" => (b.Visits.Count(v => v.Last < old), "visit"), "ShareKeepDays" => (b.Shares.Count(x => x.At < old), "shared result"), _ => (b.Reports.Count(r => r.At < old), "report") };
         return n == 0 ? null : $"{Say.Many(n, one)} from before {Say.Date(old)} would be deleted for good.";
     }
 }

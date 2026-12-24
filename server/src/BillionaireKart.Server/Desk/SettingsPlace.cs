@@ -104,7 +104,7 @@ public static class SettingsPlace
             case "FrontPageTotalsFrom": return d.Book.Races.Count(r => r.Finished) is var f && f == 1 ? "1 race is finished." : $"{(f == 0 ? "No" : Say.Num(f))} races are finished.";
             case "AdminTimeZone": return $"It is {Say.Time(DeskClock.Now)} on {Say.Weekday(DeskClock.Today)} there.";
             case "AnalyticsKeepDays": return d.Book.Visits.Count == 0 ? "No visits yet." : $"{Say.Many(d.Book.Visits.Count, "visit")}, the oldest from {Say.Date(d.Book.Begins)}.";
-            case "ShareKeepDays": return d.Book.Shares.Count == 0 ? "No pictures." : $"{Say.Many(d.Book.Shares.Count, "picture")}, the oldest from {Say.Date(d.Book.Shares.Min(x => x.At))}.";
+            case "ShareKeepDays": return d.Book.Shares.Count == 0 ? "No shared results." : $"{Say.Many(d.Book.Shares.Count, "shared result")}, the oldest from {Say.Date(d.Book.Shares.Min(x => x.At))}.";
             case "ProblemKeepDays": return d.Book.Reports.Count == 0 ? "No reports." : $"{Say.Many(d.Book.Reports.Count, "report")}, the oldest from {Say.Date(d.Book.Reports[0].At)}.";
             default: return null;
         }
@@ -140,7 +140,7 @@ public static class SettingsPlace
                 break;
             case SettingKind.TrackSeconds:
                 var set = SettingDef.ParseMap(value, out _); var fastest = d.Book.Keep("set:fastest", () => d.Book.Races.Where(r => r.Online && r.Mode != "timetrial" && r.Seconds > 0 && r.Track != null).GroupBy(r => r.Track!).ToDictionary(g => g.Key, g => g.Min(r => r.Seconds!.Value)));
-                inner = Markup.Of($"<div class=\"set-secs\">{SettingDef.AllTracks.Union(set.Keys).Select(t => Markup.Of($"<div class=\"rr\">{Draw.TrackPicture(t)}<label for=\"t-{t}\"><span class=\"nm\">{Names.Track(t)}</span>{(fastest.TryGetValue(t, out var f) ? Markup.Of($"<br><span class=\"m s\">Fastest online so far: {f.ToString("0.0", Us)} s</span>") : null)}</label><span class=\"set-in\"><input class=\"field\" id=\"t-{t}\" name=\"track:{t}\" inputmode=\"decimal\" autocomplete=\"off\" value=\"{Typed("track:" + t, set.TryGetValue(t, out var x) ? x[0] : "")}\"{Bad("track:" + t)}><span class=\"set-u\">s</span></span></div>"))}</div>{why}<div class=\"acts\">{save}</div>");
+                inner = Markup.Of($"<div class=\"set-secs\">{SettingDef.AllTracks.Union(set.Keys).Select(t => Markup.Of($"<div class=\"rr\">{Draw.TrackPicture(t)}<label for=\"t-{t}\"><span class=\"nm\">{Names.Track(t)}</span>{(fastest.TryGetValue(t, out var f) ? Markup.Of($"<br><span class=\"m s\">Fastest online so far: {Say.Lap(f)}</span>") : null)}</label><span class=\"set-in\"><input class=\"field\" id=\"t-{t}\" name=\"track:{t}\" autocomplete=\"off\" placeholder=\"0:00.0\" value=\"{Typed("track:" + t, set.TryGetValue(t, out var x) ? Say.Lap(Num(x[0])) : "")}\"{Bad("track:" + t)}></span></div>"))}</div>{why}<div class=\"acts\">{save}</div>");
                 break;
             default: throw new ArgumentOutOfRangeException(nameof(s));
         }

@@ -51,12 +51,12 @@ public static class DevicePage
         var d = v.Screen; var visits = d.Book.Visits.Where(x => x.Model == id).ToList(); var reports = d.Book.Reports.Where(r => r.Model == id).ToList(); if (visits.Count == 0 && reports.Count == 0) return null;
         var f = PartPage.F("model", id); var own = PartPage.Of(v, f); bool counted = own.Rows(From.Everything).Count > 0; var kind = visits.Count > 0 ? KindName(visits[^1].Kind) : "Device";
         var top = Markup.Of($"<div class=\"pb-top\"><div><p class=\"kind\">{kind}</p><h1>{id}</h1></div></div>");
-        var none = counted ? null : Markup.Of($"<p class=\"pb-is\">{(visits.Count > 0 ? "Only you have used it." : "Nobody we know has used it.")}</p>");
+        var none = counted ? null : Markup.Of($"<p class=\"pb-is\">{(visits.Count > 0 ? "Only you have used it." : "Known only from what broke on it.")}</p>");
         // a browser on an iPhone says only that it is one
         var plain = id is "iPhone" or "iPad" ? Markup.Of($"<p class=\"pb-is\">{(id == "iPhone" ? "Every iPhone" : "Every iPad")} that plays in a browser. Which one it is, only our app knows.</p>") : null;
         var tiles = counted ? PartPage.Tiles(v, f, PartPage.F("model", "!" + id), "Others") + Speed.Line(own, ProblemPage.PageWidth(d.Room), d.ToDevice, id, Speed.Races(own.Rows(From.Races))) : Markup.Empty;
         Ask Load(string x) => v.Ask.Go(Place.People, "all", [.. f, new("load", x)]) with { In = null };
-        var cards = Markup.Of($"<div class=\"bd-g\">{PartPage.Card(v, "System", "system", f)}{PartPage.Card(v, "Plays in", "app", f)}{PartPage.Card(v, "App version", "version", f)}{PartPage.Card(v, "Loading time", "load", f, Load)}{PartPage.Card(v, "Frames a second, by track", "track", f, PartPage.Races(v, f, "track"), "fps")}</div>");
+        var cards = Markup.Of($"<div class=\"bd-g\">{PartPage.Card(v, "System", "system", f)}{PartPage.Card(v, "App or browser", "app", f)}{PartPage.Card(v, "App version", "version", f)}{PartPage.Card(v, "Loading time", "load", f, Load)}{PartPage.Card(v, "Frames a second, by track", "track", f, PartPage.Races(v, f, "track"), "fps")}</div>");
         return new(id, Markup.Of($"<div class=\"pb\">{top}{plain}{none}{tiles}{ProblemPage.Section("What broke on it", PartPage.Broke(v, f))}{(counted ? ProblemBoard.Releases(v, d.To, f: f) + cards + ProblemPage.Section("Who plays on it", PartPage.Played(v, f)) : null)}</div>"));
     }
 }

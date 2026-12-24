@@ -45,7 +45,7 @@ public static partial class PersonPage
         var o = t.Other(p); var with = new Dictionary<string, string> { ["a"] = p.Key, ["b"] = o.Key };
         return Sec("One person?", Markup.Of($"""
             <p class="big"><b>Is this {Draw.NameLink(d, o)} as well?</b></p><p class="m">{t.Why}.</p>
-            <div class="acts tight">{Acts.Button(d, "same", p.You ? "Yes, also me" : "Same person", with, "btn go", PeopleActs.SureSame(p, o), key: o.Key)}{Acts.Button(d, "apart", p.You ? "Somebody else" : "Two people", with, key: o.Key)}</div>
+            <div class="acts tight">{Acts.Button(d, "same", p.You ? "Yes, also me" : "Same person", with, "btn go", PeopleActs.SureSame(d.Book, p, o), key: o.Key)}{Acts.Button(d, "apart", p.You ? "Somebody else" : "Two people", with, key: o.Key)}</div>
             """));
     }
 

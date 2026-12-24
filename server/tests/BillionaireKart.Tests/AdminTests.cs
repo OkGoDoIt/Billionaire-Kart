@@ -29,6 +29,13 @@ public sealed class AdminTests(TestApp app)
             Assert.Equal(HttpStatusCode.NotFound, (await noToken.CreateClient().GetAsync("/admin/signin")).StatusCode);
         }
 
+        // outside of development every cookie of the admin's goes over https only
+        await using (var live = app.Factory.WithWebHostBuilder(b => b.UseEnvironment("Staging")))
+        {
+            var form = await live.CreateClient(new() { BaseAddress = new("https://localhost") }).GetAsync("/admin/signin");
+            Assert.Contains(form.Headers.GetValues("Set-Cookie"), c => c.Contains("Antiforgery")); Assert.All(form.Headers.GetValues("Set-Cookie"), c => Assert.Contains("; secure", c));
+        }
+
         var anon = app.Http();
         var redirect = await anon.GetAsync("/admin/settings");
         Assert.Equal(HttpStatusCode.Redirect, redirect.StatusCode);

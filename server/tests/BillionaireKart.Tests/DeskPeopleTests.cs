@@ -108,4 +108,58 @@ public sealed class DeskPeopleTests(TestApp app)
         }
         finally { await Db(async db => { await db.PersonLinks.Where(l => all.Contains(l.A) || all.Contains(l.B)).ExecuteDeleteAsync(); await db.KnownPeople.Where(k => k.VisitorId != null && all.Contains(k.VisitorId.Value)).ExecuteDeleteAsync(); await db.AnalyticsVisits.Where(v => all.Contains(v.VisitorId)).ExecuteDeleteAsync(); await SamePerson.RefreshAsync(db); return true; }); }
     }
+
+    /// <summary>Gives out scopes, but for the first time.</summary>
+    sealed class DownAtFirst(IServiceScopeFactory real) : IServiceScopeFactory { bool _was; public IServiceScope CreateScope() { if (_was) return real.CreateScope(); _was = true; throw new TimeoutException("the database is away"); } }
+
+    [Fact]
+    public async Task Whoever_is_let_go_leaves_as_who_they_were_and_the_browser_the_admin_is_open_in_stays_the_owners()
+    {
+        await app.UseSettings(); await using var bad = await app.NewGamer(); await using var shared = await app.NewGamer();
+        Guid me = Guid.NewGuid(), phone = Guid.NewGuid(), laptop = Guid.NewGuid(), tablet = Guid.NewGuid(), banned = Guid.NewGuid(), one = Guid.NewGuid(), two = Guid.NewGuid(), browser = Guid.NewGuid(); Guid[] all = [me, phone, laptop, tablet, banned, one, two]; string cookie = $"{BrowserCookie.Name}={browser:N}";
+        await Visit(me); await Visit(phone); await Visit(laptop, cookie); await Visit(tablet); await Visit(banned, bad.Cookie); await Visit(one, shared.Cookie); await Visit(two); await app.Book(); var admin = await app.Admin;
+        static string Page(Guid of) => $"/admin/people/all/{of}"; static Dictionary<string, string> Id(Guid of) => new() { ["id"] = of.ToString() }; static Dictionary<string, string> Pair(Guid a, Guid b) => new() { ["a"] = a.ToString(), ["b"] = b.ToString() };
+        Task<Guid> Person(Guid of) => Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == of).Select(v => v.PersonId).FirstAsync()); static Guid[][] Offered(string page) => [.. System.Text.RegularExpressions.Regex.Matches(page, "name=\"ids\" value=\"([^\"]+)\"").Select(m => m.Groups[1].Value.Split(',').Select(Guid.Parse).ToArray())];
+        try
+        {
+            // "Yes, also me" of somebody with a name and three devices is taken back of all of them at once. Their name goes along, and where the owner lives stays
+            await admin.Press(Page(me), "me", Id(me)); await admin.Press(Page(phone), "name", new(Id(phone)) { ["name"] = "Marlowe" }); await admin.Press(Page(phone), "same", Pair(phone, laptop)); await admin.Press(Page(phone), "same", Pair(phone, tablet)); var who = await Person(phone);
+            await admin.Press(Page(me), "same", Pair(me, phone)); Assert.Equal(await Person(me), await Person(tablet)); await admin.Press(Page(me), "home", new(Id(me)) { ["place"] = "other", ["country"] = "PT", ["city"] = "Lisbon" });
+            var group = Assert.Single(Offered(await admin.GetStringAsync(Page(me))), g => g.Contains(phone)); Assert.Equal(new[] { phone, laptop, tablet }.Order(), group.Order()); var gone = await admin.Press(Page(me), "notmine", new() { ["ids"] = string.Join(',', group) });
+            foreach (var x in group) Assert.Equal(who, await Person(x)); var theirs = await admin.GetStringAsync(Page(phone)); Assert.Contains("<h1>Marlowe", theirs); Assert.DoesNotContain("Lisbon", theirs); Assert.Contains("Lisbon", await admin.GetStringAsync(Page(me))); await admin.Undo(gone);
+
+            // the admin is opened in one of those browsers: that one is the owner's, and only the others can be let go
+            admin.DefaultRequestHeaders.Add("Cookie", cookie);
+            try
+            {
+                await admin.GetStringAsync("/admin"); group = Assert.Single(Offered(await admin.GetStringAsync(Page(me))), g => g.Contains(phone)); Assert.Equal(new[] { phone, tablet }.Order(), group.Order());
+                var was = await Record(all, []); foreach (var with in new Dictionary<string, string>[] { new() { ["ids"] = $"{phone},{laptop}" }, Id(laptop) }) Assert.Null((await admin.Press(Page(me), "notmine", with)).Undo); Assert.Equal(was, await Record(all, []));
+                await admin.Press(Page(me), "notmine", new() { ["ids"] = string.Join(',', group) }); await admin.GetStringAsync("/admin"); Assert.Equal(await Person(phone), await Person(tablet)); Assert.NotEqual(await Person(me), await Person(phone)); Assert.Equal(await Person(me), await Person(laptop));
+            }
+            finally { admin.DefaultRequestHeaders.Remove("Cookie"); }
+
+            // let go from elsewhere, and then opened again by the private link: one You, and an Undo after that says nothing twice
+            var you = app.Factory.Services.GetRequiredService<You>(); var left = await admin.Press(Page(me), "notmine", Id(laptop)); Assert.NotEqual(await Person(me), await Person(laptop));
+            var open = new HttpRequestMessage(HttpMethod.Get, you.Path); open.Headers.Add("Cookie", cookie); Assert.Equal(HttpStatusCode.Redirect, (await app.Http().SendAsync(open)).StatusCode); Assert.Equal(await Person(me), await Person(laptop)); Assert.Single((await app.Book()).People, p => p.You);
+            await admin.Undo(left); Assert.Equal(1, await Db(db => db.PersonLinks.CountAsync(l => l.A == browser))); Assert.Equal(await Person(me), await Person(laptop));
+
+            // a browser is known only once it is on record: when that failed, the next page tries again
+            var fresh = Guid.NewGuid(); all = [.. all, fresh]; var http = new Microsoft.AspNetCore.Http.DefaultHttpContext(); http.Request.Headers.Cookie = $"{BrowserCookie.Name}={fresh:N}"; var services = app.Factory.Services;
+            var again = new You(services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), new DownAtFirst(services.GetRequiredService<IServiceScopeFactory>()), services.GetRequiredService<DeskBooks>());
+            await Assert.ThrowsAsync<TimeoutException>(() => again.NoteAsync(http)); await again.NoteAsync(http); await again.NoteAsync(http); Assert.Equal(1, await Db(db => db.PersonLinks.CountAsync(l => l.A == fresh && l.B == You.Browser)));
+
+            // an online name that two people have used is not banned with either of them, and the question does not say so
+            await admin.Press(Page(one), "apart", Pair(one, two)); await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == two).ExecuteUpdateAsync(u => u.SetProperty(v => v.PlayerId, shared.Id))); await admin.Press(Page(banned), "ban", Id(banned));
+            await Db(db => db.Players.Where(p => p.Id == shared.Id).ExecuteUpdateAsync(u => u.SetProperty(p => p.CreatedAt, DateTimeOffset.UtcNow.AddSeconds(5)))); await admin.Press(Page(one), "name", new(Id(one)) { ["name"] = "Bertram" }); await app.Book();
+            var ask = await admin.GetStringAsync($"{Page(banned)}?part=find&dim=same:{banned}&find=Bertram"); Assert.Contains("become one person", ask); Assert.DoesNotContain("will be banned", ask);
+            await admin.Undo(await admin.Press(Page(banned), "same", Pair(banned, one))); Assert.Null(await Db(db => db.Players.Where(p => p.Id == shared.Id).Select(p => p.BannedAt).SingleAsync()));
+
+            // two presses at the same moment are two: the Undo of one leaves the other. And pressed twice, an Undo says twice that it was done
+            await admin.Press(Page(banned), "unban", Id(banned)); var first = admin.Press(Page(phone), "leaveout", Id(phone));
+            await Db(db => Change.InTurnAsync(() => Change.OfAsync(db, () => db.Players.Where(p => p.Id == bad.Id).ExecuteUpdateAsync(u => u.SetProperty(p => p.BannedAt, DateTimeOffset.UtcNow))))); var done = await first; Assert.Contains("not counted", done.Says);
+            var (act, key) = done.Undo!.Value; var said = new List<string>(); foreach (var _ in new[] { 1, 2 }) said.Add((await admin.Press(done.Address, act, key)).Says);
+            Assert.Equal(["Marlowe counts as a player again.", "Marlowe counts as a player again."], said); Assert.NotNull(await Db(db => db.Players.Where(p => p.Id == bad.Id).Select(p => p.BannedAt).SingleAsync()));
+        }
+        finally { await Db(async db => { await db.PersonLinks.Where(l => all.Contains(l.A) || all.Contains(l.B) || l.A == browser).ExecuteDeleteAsync(); await db.KnownPeople.Where(k => k.VisitorId != null && all.Contains(k.VisitorId.Value)).ExecuteDeleteAsync(); await db.AnalyticsVisits.Where(v => all.Contains(v.VisitorId)).ExecuteDeleteAsync(); await SamePerson.RefreshAsync(db); return true; }); }
+    }
 }

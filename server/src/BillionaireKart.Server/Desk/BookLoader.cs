@@ -282,7 +282,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
     async Task Names(DeskBook book, CancellationToken ct)
     {
         var names = await NameBook.Load(db); var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id, ct); var you = await You.OfAsync(db, ct);
-        var homes = (await db.KnownPeople.AsNoTracking().Where(k => k.HomeCountry != null || k.HomeCity != null).OrderBy(k => k.SetAt).ToListAsync(ct)).Where(k => k.VisitorId != null).GroupBy(k => k.VisitorId!.Value).ToDictionary(g => g.Key, g => (g.Last().HomeCity, g.Last().HomeCountry));
+        var homes = (await db.KnownPeople.AsNoTracking().Where(k => k.HomeCountry != null || k.HomeCity != null).OrderBy(k => k.SetAt).ToListAsync(ct)).Where(k => k.VisitorId != null).GroupBy(k => k.VisitorId!.Value).ToDictionary(g => g.Key, g => (g.Last().HomeCity, g.Last().HomeCountry, g.Last().SetAt));
         foreach (var x in players.Values) if (x.ResetAt is { } reset) book.Resets[x.Id] = reset;
         var taken = new Dictionary<string, int>();
         foreach (var p in book.People.OrderBy(p => p.First).ThenBy(p => p.Id))
@@ -307,7 +307,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
                 if (p.Places.Count > 0 && p.Places[^1] is var here && here.City == v.City && here.Country == v.Country) p.Places[^1] = here with { To = v.Last }; else p.Places.Add(new(v.City, v.Country, v.At, v.Last));
             }
             p.Now = p.Places.Count > 0 ? p.Places[^1] : null;
-            foreach (var v in p.Visits) if (homes.TryGetValue(v.Visitor, out var home)) p.Home = home;
+            foreach (var home in p.Visits.Select(v => v.Visitor).Distinct().Where(homes.ContainsKey).Select(v => homes[v]).OrderBy(h => h.SetAt)) p.Home = (home.HomeCity, home.HomeCountry);   // the latest word
             p.Devices = [.. p.Visits.GroupBy(v => v.Visitor).Select(g => { var l = g.MaxBy(v => v.At)!; return new Device(g.Key, l.Model, l.Kind, l.App, l.System, g.Any(v => v.Beta), g.Max(v => v.Last), g.Count()); }).OrderByDescending(d => d.Last)];
             p.Came = p.Visits[0].Came; p.You = p.Visits.Any(v => you.Contains(v.Visitor)); if (p.You) book.You ??= p;
             book.ByAny[p.Id] = p; foreach (var v in p.Visits) { book.ByAny[v.Visitor] = p; if (v.Player is Guid pl) book.ByAny[pl] = p; }

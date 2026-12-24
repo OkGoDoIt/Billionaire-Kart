@@ -54,6 +54,7 @@ public sealed class AdminAnswerTests(TestApp app)
         {
             var books = app.Factory.Services.GetRequiredService<DeskBooks>(); var book = await app.Book(); var done = await admin.Press(page, "drop-picture", new() { ["id"] = kept.Id.ToString() }); Assert.Equal($"No longer kept: {name}.", done.Says); Assert.False(await db.KeptPictures.AnyAsync());
             await admin.Undo(done); Assert.Equal(name, (await db.KeptPictures.AsNoTracking().SingleAsync()).Name); Assert.Same(book, await books.GetAsync());   // nothing that the book has was changed
+            Assert.Null((await admin.Press(page, "take-back", new() { ["key"] = "long gone" })).Undo); Assert.Same(book, await books.GetAsync());   // nor by a press that does nothing
 
             // both fields filled to the end, as often as one likes
             var link = new Dictionary<string, string> { ["other"] = new('S', 40), ["note"] = new('N', 40), ["opens"] = "front" }; foreach (var end in new[] { "", " (2)", " (3)" }) Assert.Equal($"Made: {link["other"]}, {link["note"]}{end}", (await admin.Press("/admin/growth/links", "post-link", link)).Says);

@@ -64,7 +64,7 @@ public static class TodoPlace
         var (icon, title, more, yes, no) = n.Problem is { } p ? (Draw.Icon("problems"), p.Title, Where(p, d.Ask.You), ("fixed", "Mark fixed"), ("aside", "Put aside")) : (Draw.Icon("people"), Question(n), Best(n.Pair!), ("same", "Same person"), ("apart", "Two people"));
         return Markup.Of($"""
             <div class="need" id="r-{n.Id}" data-id="{n.Id}" data-cur="{(open ? "true" : "false")}"><span class="mk {(n.Problem == null ? "ok" : "")}">{icon}</span><div><a class="nm" href="{d.Ask with { Id = n.Id }}" data-k="r-{n.Id}"{(open ? Markup.Raw(" aria-current=\"true\"") : null)}>{title}</a><p class="sb">{more}</p>
-            <div class="does">{Acts.Button(d, yes.Item1, yes.Item2, with, sure: n.Problem == null ? PeopleActs.SureSame(n.A, n.B) : null, key: n.Id, back: back)}{Acts.Button(d, no.Item1, no.Item2, with, key: n.Id, back: back)}</div></div></div>
+            <div class="does">{Acts.Button(d, yes.Item1, yes.Item2, with, sure: n.Problem == null ? PeopleActs.SureSame(d.Book, n.A, n.B) : null, key: n.Id, back: back)}{Acts.Button(d, no.Item1, no.Item2, with, key: n.Id, back: back)}</div></div></div>
             """);
     }
     static Dictionary<string, string> With(Need n) => n.Problem is { } p ? new() { ["id"] = p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) } : new() { ["a"] = n.A.Key, ["b"] = n.B.Key };
@@ -116,7 +116,7 @@ public static class TodoPlace
         static Markup Devices(Person p) => Markup.Of($"{p.Devices.Take(3).Select(Device)}{(p.Devices.Count > 3 ? Markup.Of($"<p class=\"m\">{Say.Num(p.Devices.Count - 3)} more</p>") : null)}");
         return Markup.Of($"""
             <h1 class="set-h">{(n.A.You ? "Is this you?" : "Is this the same person?")}</h1><p class="set-t">{string.Join(' ', why)}</p>
-            <div class="acts">{Acts.Button(d, "same", n.A.You ? "Yes, me" : "Same person", With(n), "btn go", PeopleActs.SureSame(n.A, n.B), key: "sheet", back: back)}{Acts.Button(d, "apart", n.A.You ? "Somebody else" : "Two people", With(n), key: "sheet", back: back)}</div>
+            <div class="acts">{Acts.Button(d, "same", n.A.You ? "Yes, me" : "Same person", With(n), "btn go", PeopleActs.SureSame(d.Book, n.A, n.B), key: "sheet", back: back)}{Acts.Button(d, "apart", n.A.You ? "Somebody else" : "Two people", With(n), key: "sheet", back: back)}</div>
             <table class="tb pairs"><thead><tr><td></td>{two.Select(p => Markup.Of($"<th scope=\"col\"><a href=\"{d.To(p)}\">{Draw.Face(p, 44)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}</span></a></th>"))}</tr></thead><tbody>
             {Line("Plays from", p => T(p.Now?.Full is { Length: > 0 } s ? s : "Not known"))}{Line("On", Devices)}{Line("First here", p => T(Say.WhenFull(p.First)))}{Line("Last here", p => T(p.Here ? "Here now" : Say.WhenFull(p.Last)))}
             {Line("Visits", p => T(Say.Num(p.Visits.Count)))}{Line("Races", p => T(p.Races.Count == 0 ? "None" : Say.Num(p.Races.Count)))}{Line("Came from", p => T(p.Came.Label))}

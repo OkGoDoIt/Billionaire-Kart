@@ -45,7 +45,8 @@ public sealed class NameBook
     /// <summary>Gives a person a name, in place of any they had; an empty one takes it away. Where they live stays.</summary>
     public static async Task Set(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers, string? name)
     {
-        var clean = Clean(name); await Keep(db, visitor, player, browsers, was => (clean, was.City, was.Country));
+        var rows = Rows(db, visitor, player, browsers); var home = await rows.AsNoTracking().Where(k => k.HomeCity != null || k.HomeCountry != null).OrderByDescending(k => k.SetAt).FirstOrDefaultAsync();
+        await rows.ExecuteDeleteAsync(); await Add(db, visitor, player, Clean(name), home?.HomeCity, home?.HomeCountry);
     }
     /// <summary>A name as it is kept: one space between words, and no longer than there is room for.</summary>
     public static string Clean(string? name)
@@ -54,28 +55,30 @@ public sealed class NameBook
         return name.Length <= MaxLength ? name : name[..(char.IsHighSurrogate(name[MaxLength - 1]) ? MaxLength - 1 : MaxLength)].TrimEnd();
     }
 
-    /// <summary>Where a person lives, as the admin says; nothing takes it away. Their name stays, and one without a name of the admin's gets none.</summary>
-    public static Task SetHome(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers, string? city, string? country) => Keep(db, visitor, player, browsers, was => (was.Name, city, country));
-
-    /// <summary>One row for each person, in place of whatever was said of any of their browsers.</summary>
-    static async Task Keep(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers, Func<(string Name, string? City, string? Country), (string Name, string? City, string? Country)> say)
+    /// <summary>Where a person lives, as the admin says; nothing takes it away. It has a row of its own: every name stays with whom it was given to, who may turn out to be somebody else.</summary>
+    public static async Task SetHome(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers, string? city, string? country)
     {
-        var rows = db.KnownPeople.Where(k => k.VisitorId == visitor || (k.VisitorId != null && browsers.Contains(k.VisitorId.Value)) || (player != null && k.PlayerId == player && !db.AnalyticsVisits.Any(v => v.VisitorId == k.VisitorId)));
-        var old = await rows.AsNoTracking().OrderBy(k => k.SetAt).ToListAsync(); var home = old.LastOrDefault(k => k.HomeCity != null || k.HomeCountry != null);
-        var (name, city, country) = say((old.LastOrDefault(k => k.Name.Length > 0)?.Name ?? "", home?.HomeCity, home?.HomeCountry));
-        await rows.ExecuteDeleteAsync();
+        var rows = Rows(db, visitor, player, browsers); await rows.Where(k => k.Name == "").ExecuteDeleteAsync();
+        await rows.ExecuteUpdateAsync(u => u.SetProperty(k => k.HomeCity, (string?)null).SetProperty(k => k.HomeCountry, (string?)null)); await Add(db, visitor, player, "", city, country);
+    }
+
+    /// <summary>Whatever was said of any of a person's browsers.</summary>
+    static IQueryable<KnownPerson> Rows(KartDb db, Guid visitor, Guid? player, IReadOnlyCollection<Guid> browsers) =>
+        db.KnownPeople.Where(k => k.VisitorId == visitor || (k.VisitorId != null && browsers.Contains(k.VisitorId.Value)) || (player != null && k.PlayerId == player && !db.AnalyticsVisits.Any(v => v.VisitorId == k.VisitorId)));
+    static async Task Add(KartDb db, Guid visitor, Guid? player, string name, string? city, string? country)
+    {
         if (name.Length == 0 && city == null && country == null) return;
-        db.KnownPeople.Add(new KnownPerson { Name = name, VisitorId = visitor, PlayerId = player, HomeCity = city, HomeCountry = country, SetAt = DateTimeOffset.UtcNow });
-        await db.SaveChangesAsync();
+        db.KnownPeople.Add(new KnownPerson { Name = name, VisitorId = visitor, PlayerId = player, HomeCity = city, HomeCountry = country, SetAt = DateTimeOffset.UtcNow }); await db.SaveChangesAsync();
     }
 
     /// <summary>Some browsers turned out to be somebody else's. The name was given to the person, so it stays with the rest of them, also when it was given to one of
-    /// those that leave. Two who each had a name before they were combined get their own back, and so does whoever had one before <paramref name="since"/>.</summary>
-    public static async Task StayAsync(KartDb db, IReadOnlyList<Guid> leave, IReadOnlyList<Guid> rest, DateTimeOffset since = default)
+    /// those that leave, and so does where they live. Two who each had their own before they were combined get it back.</summary>
+    /// <param name="since">Those that leave were taken for the owner since then. The owner is given no name, so theirs goes with them, and so does a home from before.</param>
+    public static async Task StayAsync(KartDb db, IReadOnlyList<Guid> leave, IReadOnlyList<Guid> rest, DateTimeOffset? since = null)
     {
-        if (await db.KnownPeople.AnyAsync(k => k.VisitorId != null && rest.Contains(k.VisitorId.Value))) return;
-        var stay = rest[0];
+        var said = await db.KnownPeople.AsNoTracking().Where(k => k.VisitorId != null && rest.Contains(k.VisitorId.Value)).ToListAsync(); var stay = rest[0];
+        bool named = since != null || said.Any(k => k.Name.Length > 0), housed = said.Any(k => k.HomeCity != null || k.HomeCountry != null); var from = since ?? default;
         var player = await db.AnalyticsVisits.Where(v => rest.Contains(v.VisitorId) && v.PlayerId != null).OrderByDescending(v => v.StartedAt).Select(v => v.PlayerId).FirstOrDefaultAsync();
-        await db.KnownPeople.Where(k => k.VisitorId != null && leave.Contains(k.VisitorId.Value) && k.SetAt >= since).ExecuteUpdateAsync(u => u.SetProperty(k => k.VisitorId, stay).SetProperty(k => k.PlayerId, player));
+        await db.KnownPeople.Where(k => k.VisitorId != null && leave.Contains(k.VisitorId.Value) && (k.Name != "" ? !named : !housed && k.SetAt >= from)).ExecuteUpdateAsync(u => u.SetProperty(k => k.VisitorId, stay).SetProperty(k => k.PlayerId, player));
     }
 }

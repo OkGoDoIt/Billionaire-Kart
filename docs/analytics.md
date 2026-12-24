@@ -231,7 +231,7 @@ The server reads everything on record into memory (`Desk/BookLoader.cs`) and dra
 - **To add something to filter or arrange by**, add a line to `Dims.List` in `Desk/Cube.cs`. **To add a figure**, add one to `Measures.List`. Both are then in Explore, in the filters, and in the tables at once.
 - **All numbers come from `Scope`** (`Desk/Cube.cs`): the period, the filters, whether you are in, and what the list holds. Never count anything beside it, or two places will disagree.
 - **A place** is a file with its lists (`Desk/PeoplePlace.cs`), and what is picked has a page of its own (`Desk/PersonPage.cs`).
-- **A change** is an act (`Desk/Acts.cs`). It says what it did, and has an Undo. One that cannot be taken back asks first. A change to people reaches further than its button says (a ban, or being left out, holds for whoever turns out to be them), so `Desk/Change.cs` compares what is on record before and after, and Undo puts exactly that back.
+- **A change** is an act (`Desk/Acts.cs`). It says what it did, and has an Undo. One that cannot be taken back asks first. A change to people reaches further than its button says (a ban, or being left out, holds for whoever turns out to be them), so `Desk/Change.cs` compares what is on record before and after, and Undo puts exactly that back. Such changes wait for each other, so that none is taken for a part of another.
 - **Text goes through `Markup.Of`**, which encodes everything that came from a person or a device.
 - A detail that only one page needs is fetched for that page (`Desk/Preparations.cs`).
 
@@ -257,7 +257,7 @@ A browser or an app is yours when
 - it has opened the **private link** once, which is on your own page and in Settings, or
 - you pressed **This is me** on its page.
 
-Whatever joins one of these later (see **Who is one person**) is yours as well. **Not mine** lets go of one. Where **This is me** was said of somebody with several, **None of these are mine** lets go of all of them at once, and they are the person they were. **This is me** outranks an earlier **Not mine** or **Somebody else**: you are always one person. A ban on one of your online names stays on that name. The marks are rows of `person_links`, with fixed ids in place of a second visitor (`Desk/You.cs`).
+Whatever joins one of these later (see **Who is one person**) is yours as well. **Not mine** lets go of one. Where **This is me** (or **Yes, also me**) was said of somebody with several, **None of these are mine** lets go of all of them at once, and they are the person they were, with their name. The browser that the admin is open in is always yours, so it is not offered. **This is me** outranks an earlier **Not mine** or **Somebody else**: you are always one person. A ban on one of your online names stays on that name. The marks are rows of `person_links`, with fixed ids in place of a second visitor (`Desk/You.cs`).
 
 An agent who tries the live site in a real browser opens the private link in it first. The link is made from the admin's secret. It never goes into a file, a commit, an issue, or a pull request.
 

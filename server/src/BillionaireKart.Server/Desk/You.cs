@@ -34,6 +34,10 @@ public sealed class You(IConfiguration config, IServiceScopeFactory scopes, Desk
 
     async Task RememberAsync(Guid browser)
     {
+        if (!_known.ContainsKey(browser)) await Change.InTurnAsync(async () => { await PutAsync(browser); return true; });
+    }
+    async Task PutAsync(Guid browser)
+    {
         if (_known.ContainsKey(browser)) return;
         using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<KartDb>();
         if (!await db.PersonLinks.AnyAsync(l => l.A == browser && l.B == Browser))
@@ -65,6 +69,10 @@ public sealed class You(IConfiguration config, IServiceScopeFactory scopes, Desk
     public static async Task<IReadOnlyList<(DateTimeOffset At, Guid[] All)>> TogetherAsync(KartDb db) =>
         [.. (await db.PersonLinks.AsNoTracking().Where(l => l.B == Visitor && l.Same).ToListAsync()).GroupBy(l => l.At).Where(g => g.Count() > 1).OrderByDescending(g => g.Key).Select(g => (g.Key, g.Select(l => l.A).ToArray()))];
 
+    /// <summary>Whatever this browser has been here as. The admin is open in it, so none of that can be somebody else's: the next page would make it the owner's again.</summary>
+    public static async Task<HashSet<Guid>> HereAsync(KartDb db, HttpContext? http) =>
+        http != null && BrowserCookie.Read(http.Request) is { } cookie ? (await db.AnalyticsVisits.Where(v => v.BrowserId == cookie).Select(v => v.VisitorId).Distinct().ToListAsync()).ToHashSet() : [];
+
     /// <summary>"Not mine", said of some of the owner's browsers and apps: they are somebody else's, one person's, and the rest stay the owner's.</summary>
     public async Task LetGoAsync(KartDb db, Guid[] leave)
     {
@@ -77,7 +85,7 @@ public sealed class You(IConfiguration config, IServiceScopeFactory scopes, Desk
         db.PersonLinks.AddRange(by.Except(marks.Where(l => l.B == Visitor).Select(l => l.A)).Select((v, i) => new PersonLink { A = v, B = Visitor, Same = true, At = now.AddMilliseconds(i) })); await db.SaveChangesAsync();
         await db.PersonLinks.Where(l => l.B == Visitor && leave.Contains(l.A) || l.B == Browser && browsers.Contains(l.A)).ExecuteDeleteAsync();
         foreach (var b in browsers) _known.TryRemove(b, out _);
-        // a name they had before they were taken for the owner goes with them
+        // the owner is given no name, so one that they have is from before they were taken for the owner, and goes with them
         await SamePerson.PartAsync(db, leave, rest, marks.Where(l => leave.Contains(l.A) || browsers.Contains(l.A)).Select(l => l.At).DefaultIfEmpty().Min()); books.Forget();
     }
 

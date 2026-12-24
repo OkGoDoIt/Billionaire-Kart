@@ -27,7 +27,8 @@ namespace BillionaireKart.Server.Data.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
-            // valuations that were reset before this was kept: a race that began with a new player's rating after one that counts, or somebody who has that rating now
+            // valuations that were reset before this was kept: a race that began with a new player's rating after one that counts, or somebody who has that rating now.
+            // Nothing else can have done it: every rated race changes the rating, and until this release a voided race could not be counted again
             migrationBuilder.Sql("""
                 UPDATE players p SET reset_at = w.at FROM (
                     SELECT x.player_id, max(r.started_at) AS at FROM race_results x JOIN races r ON r.id = x.race_id

@@ -188,9 +188,9 @@ public static class SamePerson
         if (rest.Count > 0) await PartAsync(db, [visitor], rest);
     }
 
-    /// <summary>One person becomes two. The rest stay together, and keep the name and whatever else was said of the person, unless it was said before
-    /// <paramref name="since"/>: from when on they were taken for one. Those that leave are one person as well.</summary>
-    public static async Task PartAsync(KartDb db, IReadOnlyList<Guid> leave, IReadOnlyList<Guid> rest, DateTimeOffset since = default)
+    /// <summary>One person becomes two. The rest stay together, and keep the name and whatever else was said of the person. Those that leave are one person as well.</summary>
+    /// <param name="since">For somebody taken for the owner: since when. See <see cref="NameBook.StayAsync"/>.</param>
+    public static async Task PartAsync(KartDb db, IReadOnlyList<Guid> leave, IReadOnlyList<Guid> rest, DateTimeOffset? since = null)
     {
         var now = DateTimeOffset.UtcNow;
         bool leftOut = await db.PersonLinks.AnyAsync(l => leave.Contains(l.A) && l.B == Testing.Word && l.Same);

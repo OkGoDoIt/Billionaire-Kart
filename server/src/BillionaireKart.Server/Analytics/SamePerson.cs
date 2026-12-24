@@ -47,7 +47,8 @@ public static class SamePerson
             // the owner is one person, however many browsers they and their agents test in (Desk/You.cs)
             HashSet<Guid> mine = [.. links.Where(l => l.B == Desk.You.Visitor && l.Same).Select(l => l.A)], browsers = [.. links.Where(l => l.B == Desk.You.Browser && l.Same).Select(l => l.A)];
             foreach (var r in rows) r.Machine = r.Out && word.GetValueOrDefault(r.Visitor)?.Same != true;
-            var person = Work(rows, links.Where(l => l.B != Testing.Word).ToList(), r => mine.Contains(r.Visitor) || r.Browsers.Any(browsers.Contains));
+            bool Owner(Row r) => mine.Contains(r.Visitor) || r.Browsers.Any(browsers.Contains);
+            var person = Work(rows, links.Where(l => l.B != Testing.Word).ToList(), Owner);
 
             var wrong = rows.Where(r => r.Persons.Length != 1 || r.Persons[0] != person[r.Visitor]).ToList();
             if (wrong.Count > 0)
@@ -58,7 +59,7 @@ public static class SamePerson
                 await tx.CommitAsync();
             }
             if (word.Count > 0) await HandOnWord(db, rows, person, word);
-            await HandOnBans(db, rows, person);
+            await HandOnBans(db, rows, person, rows.Where(Owner).Select(r => person[r.Visitor]).ToHashSet());
             // Late arrivals and toggling testing can change the first real visit even
             // when an identity stayed the same. One ordered pass also settles timestamp ties.
             await db.Database.ExecuteSqlAsync($"""
@@ -84,14 +85,15 @@ public static class SamePerson
     }
 
     /// <summary>Someone who was banned and comes back on a new online record is banned on that one too. Only a record made since, and only
-    /// where nobody else is touched: a record that two people have used (the admin said they are two) bans neither of them any further.</summary>
-    static async Task HandOnBans(KartDb db, List<Row> rows, Dictionary<Guid, Guid> person)
+    /// where nobody else is touched: a record that two people have used (the admin said they are two) bans neither of them any further. Nor does it reach the owner, who is
+    /// in the admin and bans nobody by saying "This is me".</summary>
+    static async Task HandOnBans(KartDb db, List<Row> rows, Dictionary<Guid, Guid> person, HashSet<Guid> owner)
     {
         var banned = await db.Players.Where(p => p.BannedAt != null).ToDictionaryAsync(p => p.Id, p => p.BannedAt!.Value);
         if (banned.Count == 0) return;
         var users = rows.Where(r => !r.Machine).SelectMany(r => r.Players.Select(p => (Player: p, Person: person[r.Visitor]))).Distinct().ToList();
         var shared = users.GroupBy(u => u.Player).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        foreach (var them in users.Where(u => !shared.Contains(u.Player)).GroupBy(u => u.Person, u => u.Player))
+        foreach (var them in users.Where(u => !shared.Contains(u.Player) && !owner.Contains(u.Person)).GroupBy(u => u.Person, u => u.Player))
         {
             if (!them.Any(banned.ContainsKey) || them.All(banned.ContainsKey)) continue;
             var (since, all, now) = (them.Where(banned.ContainsKey).Min(p => banned[p]), them.ToArray(), DateTimeOffset.UtcNow);
@@ -178,25 +180,31 @@ public static class SamePerson
         await RefreshAsync(db);
     }
 
-    /// <summary>The admin says this visitor is somebody else than the rest of the person it was taken for. The rest stay together, and keep the
-    /// name and whatever else was said of the person: the one that leaves is on its own again.</summary>
+    /// <summary>The admin says this visitor is somebody else than the rest of the person it was taken for.</summary>
     public static async Task SeparateAsync(KartDb db, Guid visitor)
     {
         await RefreshAsync(db);
         var rest = (await PeopleOf(db, [visitor])).SelectMany(p => p).Where(v => v != visitor).ToList();
-        if (rest.Count == 0) return;
+        if (rest.Count > 0) await PartAsync(db, [visitor], rest);
+    }
+
+    /// <summary>One person becomes two. The rest stay together, and keep the name and whatever else was said of the person, unless it was said before
+    /// <paramref name="since"/>: from when on they were taken for one. Those that leave are one person as well.</summary>
+    public static async Task PartAsync(KartDb db, IReadOnlyList<Guid> leave, IReadOnlyList<Guid> rest, DateTimeOffset since = default)
+    {
         var now = DateTimeOffset.UtcNow;
-        bool leftOut = await db.PersonLinks.AnyAsync(l => l.A == visitor && l.B == Testing.Word && l.Same);
-        await db.PersonLinks.Where(l => l.Same && (l.A == visitor || l.B == visitor)).ExecuteDeleteAsync();
-        for (int i = 1; i < rest.Count; i++) db.PersonLinks.Add(new PersonLink { A = rest[0], B = rest[i], Same = true, At = now });   // they may only have hung together through the one that leaves
-        foreach (var other in rest) db.PersonLinks.Add(new PersonLink { A = visitor, B = other, Same = false, At = now });
+        bool leftOut = await db.PersonLinks.AnyAsync(l => leave.Contains(l.A) && l.B == Testing.Word && l.Same);
+        await db.PersonLinks.Where(l => l.Same && leave.Contains(l.A) != leave.Contains(l.B)).ExecuteDeleteAsync();
+        // either may only have hung together through the other
+        foreach (var them in new[] { leave, rest }) db.PersonLinks.AddRange(them.Skip(1).Select(v => new PersonLink { A = them[0], B = v, Same = true, At = now }));
+        db.PersonLinks.AddRange(leave.SelectMany(v => rest.Select(o => new PersonLink { A = v, B = o, Same = false, At = now })));
         await db.SaveChangesAsync();
-        await NameBook.StayAsync(db, visitor, rest);
+        if (rest.Count > 0) await NameBook.StayAsync(db, leave, rest, since);
         if (leftOut)
         {
             // the rules decide again, and as ever one visit of testing is enough for all of them
-            await Count(db, [visitor], Testing.Is);
-            if (await db.AnalyticsVisits.AnyAsync(v => v.VisitorId == visitor && v.Automated)) await db.AnalyticsVisits.Where(v => v.VisitorId == visitor).ExecuteUpdateAsync(u => u.SetProperty(v => v.Automated, true));
+            await Count(db, [.. leave], Testing.Is);
+            if (await db.AnalyticsVisits.AnyAsync(v => leave.Contains(v.VisitorId) && v.Automated)) await db.AnalyticsVisits.Where(v => leave.Contains(v.VisitorId)).ExecuteUpdateAsync(u => u.SetProperty(v => v.Automated, true));
         }
         await RefreshAsync(db);
     }

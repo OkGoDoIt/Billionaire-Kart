@@ -71,7 +71,7 @@ public static class Finder
         List<(Person P, double Fit)> found = words.Length == 0 ? [.. d.Book.People.Where(p => p != a).Select(p => (p, Near(p)))] : [.. FinderBook.People(d.Book).Where(x => x.P != a).Select(x => (x.P, Fit: (double)Plain.Fit(words, x.Name, x.More))).Where(x => x.Fit > 0).Select(x => (x.P, x.Fit + Near(x.P)))];
         if (found.Count == 0) return Nothing(words.Length > 0 ? "Nobody like that." : "Nobody else is here yet.");
         return Group(words.Length > 0 ? "People" : "Likely first", [.. found.OrderByDescending(x => x.Fit).ThenByDescending(x => x.P.Last).Take(12).Select(x => Acts.Form(d, "same", new() { ["a"] = a.Key, ["b"] = x.P.Key }, Markup.Of($"<button class=\"hit\" role=\"option\">{Inner(Draw.Face(x.P, 28), Name(x.P, words), About(x.P, words), Seen(x.P))}</button>"),
-            new Sure("Is this the same person?", $"{Draw.Name(a)} and {Draw.Name(x.P, false)} become one person, with the visits, races, and names of both.", "Same person", Harmless: true)))]);
+            PeopleActs.SureSame(a, x.P, $"{Draw.Name(a)} and {Draw.Name(x.P, false)} become one person, with the visits, races, and names of both.")))]);
     }
 
     // ---- lists: the ready ones, and everybody with something in common ----

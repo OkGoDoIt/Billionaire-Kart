@@ -34,38 +34,51 @@ public sealed class You(IConfiguration config, IServiceScopeFactory scopes, Desk
 
     async Task RememberAsync(Guid browser)
     {
-        if (!_known.TryAdd(browser, true)) return;
+        if (_known.ContainsKey(browser)) return;
         using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<KartDb>();
-        if (await db.PersonLinks.AnyAsync(l => l.A == browser && l.B == Browser)) return;
-        db.PersonLinks.Add(new PersonLink { A = browser, B = Browser, Same = true, At = DateTimeOffset.UtcNow });
-        await db.SaveChangesAsync(); await SamePerson.RefreshAsync(db); books.Forget();
+        if (!await db.PersonLinks.AnyAsync(l => l.A == browser && l.B == Browser))
+        {
+            db.PersonLinks.Add(new PersonLink { A = browser, B = Browser, Same = true, At = DateTimeOffset.UtcNow }); await db.SaveChangesAsync();
+            await OneAsync(db); await SamePerson.RefreshAsync(db); books.Forget();
+        }
+        _known.TryAdd(browser, true);   // only once it is on record: until then every page tries again
     }
 
-    /// <summary>"This is me", said of a person, and taken back of one.</summary>
-    public async Task MarkAsync(KartDb db, Guid visitor, bool me)
+    /// <summary>The owner is one person. That outranks an earlier "Not mine" or "Somebody else" between what is theirs now, which would keep them two.</summary>
+    static async Task OneAsync(KartDb db)
     {
-        await SamePerson.RefreshAsync(db);
-        var all = (await SamePerson.PeopleOf(db, [visitor])).SelectMany(p => p).ToArray(); if (all.Length == 0) return;
-        var browsers = await db.AnalyticsVisits.Where(v => all.Contains(v.VisitorId) && v.BrowserId != null).Select(v => v.BrowserId!.Value).Distinct().ToArrayAsync();
-        await db.PersonLinks.Where(l => l.B == Visitor && all.Contains(l.A) || l.B == Browser && browsers.Contains(l.A) && !me).ExecuteDeleteAsync();
-        if (me) { db.PersonLinks.AddRange(all.Select(v => new PersonLink { A = v, B = Visitor, Same = true, At = DateTimeOffset.UtcNow })); await db.SaveChangesAsync(); }
-        foreach (var b in browsers) _known.TryRemove(b, out _);
-        await SamePerson.RefreshAsync(db); books.Forget();
+        var all = (await SamePerson.PeopleOf(db, await OfAsync(db))).SelectMany(p => p).ToArray();
+        await db.PersonLinks.Where(l => !l.Same && all.Contains(l.A) && all.Contains(l.B)).ExecuteDeleteAsync();
     }
 
-    /// <summary>"Not mine", said of one of the owner's browsers or apps: it is somebody else's, and the rest stay the owner's.</summary>
-    public async Task LetGoAsync(KartDb db, Guid visitor)
+    /// <summary>"This is me", said of a person. All that is theirs is marked at one moment, by which it is known later what was said together (<see cref="TogetherAsync"/>).</summary>
+    public async Task MarkAsync(KartDb db, Guid visitor)
     {
         await SamePerson.RefreshAsync(db);
-        var rest = (await SamePerson.PeopleOf(db, [visitor])).SelectMany(p => p).Where(v => v != visitor).ToArray(); if (rest.Length == 0) return;
-        var browsers = await db.AnalyticsVisits.Where(v => v.VisitorId == visitor && v.BrowserId != null).Select(v => v.BrowserId!.Value).Distinct().ToArrayAsync();
-        // what was the owner's by the same cookie stays theirs by name
-        var known = await db.PersonLinks.Where(l => l.B == Visitor && l.Same).Select(l => l.A).ToListAsync(); var now = DateTimeOffset.UtcNow;
+        var all = (await SamePerson.PeopleOf(db, [visitor])).SelectMany(p => p).ToArray(); if (all.Length == 0) return; var now = DateTimeOffset.UtcNow;
+        await db.PersonLinks.Where(l => l.B == Visitor && all.Contains(l.A)).ExecuteDeleteAsync();
+        db.PersonLinks.AddRange(all.Select(v => new PersonLink { A = v, B = Visitor, Same = true, At = now })); await db.SaveChangesAsync();
+        await OneAsync(db); await SamePerson.RefreshAsync(db); books.Forget();
+    }
+
+    /// <summary>What "This is me" was said of at once, where it was several browsers and apps, and when.</summary>
+    public static async Task<IReadOnlyList<(DateTimeOffset At, Guid[] All)>> TogetherAsync(KartDb db) =>
+        [.. (await db.PersonLinks.AsNoTracking().Where(l => l.B == Visitor && l.Same).ToListAsync()).GroupBy(l => l.At).Where(g => g.Count() > 1).OrderByDescending(g => g.Key).Select(g => (g.Key, g.Select(l => l.A).ToArray()))];
+
+    /// <summary>"Not mine", said of some of the owner's browsers and apps: they are somebody else's, one person's, and the rest stay the owner's.</summary>
+    public async Task LetGoAsync(KartDb db, Guid[] leave)
+    {
+        await SamePerson.RefreshAsync(db);
+        var rest = (await SamePerson.PeopleOf(db, leave)).SelectMany(p => p).Except(leave).ToArray();
+        var browsers = await db.AnalyticsVisits.Where(v => leave.Contains(v.VisitorId) && v.BrowserId != null).Select(v => v.BrowserId!.Value).Distinct().ToArrayAsync();
+        var marks = await db.PersonLinks.AsNoTracking().Where(l => l.Same && (l.B == Visitor || l.B == Browser)).ToListAsync(); var now = DateTimeOffset.UtcNow;
+        // what was the owner's by the same cookie stays theirs by name, each with a moment of its own
         var by = await db.AnalyticsVisits.Where(v => rest.Contains(v.VisitorId) && v.BrowserId != null && browsers.Contains(v.BrowserId.Value)).Select(v => v.VisitorId).Distinct().ToListAsync();
-        db.PersonLinks.AddRange(by.Except(known).Select(v => new PersonLink { A = v, B = Visitor, Same = true, At = now })); await db.SaveChangesAsync();
-        await db.PersonLinks.Where(l => l.B == Visitor && l.A == visitor || l.B == Browser && browsers.Contains(l.A)).ExecuteDeleteAsync();
+        db.PersonLinks.AddRange(by.Except(marks.Where(l => l.B == Visitor).Select(l => l.A)).Select((v, i) => new PersonLink { A = v, B = Visitor, Same = true, At = now.AddMilliseconds(i) })); await db.SaveChangesAsync();
+        await db.PersonLinks.Where(l => l.B == Visitor && leave.Contains(l.A) || l.B == Browser && browsers.Contains(l.A)).ExecuteDeleteAsync();
         foreach (var b in browsers) _known.TryRemove(b, out _);
-        await SamePerson.SeparateAsync(db, visitor); books.Forget();
+        // a name they had before they were taken for the owner goes with them
+        await SamePerson.PartAsync(db, leave, rest, marks.Where(l => leave.Contains(l.A) || browsers.Contains(l.A)).Select(l => l.At).DefaultIfEmpty().Min()); books.Forget();
     }
 
     /// <summary>A link that only the owner knows, made from the admin's own secret: opened once in a browser, that browser is theirs from then on. For agents

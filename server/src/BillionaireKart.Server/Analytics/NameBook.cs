@@ -69,13 +69,13 @@ public sealed class NameBook
         await db.SaveChangesAsync();
     }
 
-    /// <summary>One browser turned out to be somebody else's. The name was given to the person, so it stays with the rest of them, also when that
-    /// browser was the one it was given to. Two who each had a name before they were combined get their own back.</summary>
-    public static async Task StayAsync(KartDb db, Guid leaves, List<Guid> rest)
+    /// <summary>Some browsers turned out to be somebody else's. The name was given to the person, so it stays with the rest of them, also when it was given to one of
+    /// those that leave. Two who each had a name before they were combined get their own back, and so does whoever had one before <paramref name="since"/>.</summary>
+    public static async Task StayAsync(KartDb db, IReadOnlyList<Guid> leave, IReadOnlyList<Guid> rest, DateTimeOffset since = default)
     {
         if (await db.KnownPeople.AnyAsync(k => k.VisitorId != null && rest.Contains(k.VisitorId.Value))) return;
         var stay = rest[0];
         var player = await db.AnalyticsVisits.Where(v => rest.Contains(v.VisitorId) && v.PlayerId != null).OrderByDescending(v => v.StartedAt).Select(v => v.PlayerId).FirstOrDefaultAsync();
-        await db.KnownPeople.Where(k => k.VisitorId == leaves).ExecuteUpdateAsync(u => u.SetProperty(k => k.VisitorId, stay).SetProperty(k => k.PlayerId, player));
+        await db.KnownPeople.Where(k => k.VisitorId != null && leave.Contains(k.VisitorId.Value) && k.SetAt >= since).ExecuteUpdateAsync(u => u.SetProperty(k => k.VisitorId, stay).SetProperty(k => k.PlayerId, player));
     }
 }

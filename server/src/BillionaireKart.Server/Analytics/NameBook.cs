@@ -18,7 +18,7 @@ public sealed class NameBook
 
     /// <summary>A name belongs to a person, so it holds for every browser, app, and player of theirs. Two people with names who turn out to be one go by the newer name.
     /// The person is the one behind the browser it was given to, or whoever plays as that player once that browser is long gone.</summary>
-    public static async Task<NameBook> Load(KartDb db)
+    public static async Task<NameBook> Load(KartDb db, CancellationToken ct = default)
     {
         var book = new NameBook();
         foreach (var r in await db.Database.SqlQuery<Row>($"""
@@ -26,13 +26,13 @@ public sealed class NameBook
             CROSS JOIN LATERAL (SELECT w.person_id AS id FROM analytics_visits w WHERE w.visitor_id = k.visitor_id OR w.player_id = k.player_id
                                 ORDER BY (w.visitor_id = k.visitor_id) DESC NULLS LAST, w.started_at DESC LIMIT 1) who
             JOIN analytics_visits v ON v.person_id = who.id WHERE k.name <> '' ORDER BY k.set_at
-            """).ToListAsync()) book._mine[r.Id] = r.Name;
+            """).ToListAsync(ct)) book._mine[r.Id] = r.Name;
         // "dan" and "Dan" are one name, spelled as it was last
         foreach (var who in (await db.Database.SqlQuery<TypedRow>($"""
             WITH who AS (SELECT DISTINCT person_id, player_id FROM analytics_visits WHERE player_id IS NOT NULL UNION SELECT DISTINCT player_id, player_id FROM room_stays WHERE name IS NOT NULL)
             SELECT w.player_id AS "Id", (array_agg(s.name ORDER BY s.joined_at DESC))[1] AS "Name", count(DISTINCT s.room)::int AS "Rooms", max(s.joined_at) AS "Last"
             FROM room_stays s JOIN who t ON t.player_id = s.player_id JOIN who w ON w.person_id = t.person_id WHERE s.name IS NOT NULL AND NOT s.public GROUP BY w.player_id, lower(s.name)
-            """).ToListAsync()).GroupBy(t => t.Id))
+            """).ToListAsync(ct)).GroupBy(t => t.Id))
             book._typed[who.Key] = who.OrderByDescending(t => t.Rooms).ThenByDescending(t => t.Last).Select(t => new TypedName(t.Name, t.Rooms)).ToList();
         return book;
     }

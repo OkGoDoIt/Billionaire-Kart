@@ -46,7 +46,7 @@ public static partial class AdminHand
     public static async Task<DeskBook> Book(this TestApp app)
     {
         var s = app.Factory.Services; using (var scope = s.CreateScope()) await SamePerson.RefreshAsync(scope.ServiceProvider.GetRequiredService<KartDb>());
-        s.GetRequiredService<Networks>().Forget(); s.GetRequiredService<DeskBooks>().Forget(); return await s.GetRequiredService<DeskBooks>().GetAsync();
+        s.GetRequiredService<DeskBooks>().Forget(); return await s.GetRequiredService<DeskBooks>().GetAsync();
     }
     public static Person Of(this DeskBook b, Guid visitorOrPlayer) => b.Find(visitorOrPlayer.ToString()) ?? throw new InvalidOperationException($"nobody has {visitorOrPlayer}");
     /// <summary>The figures of these people alone, as the tests share one database. Filters read "on:phone".</summary>

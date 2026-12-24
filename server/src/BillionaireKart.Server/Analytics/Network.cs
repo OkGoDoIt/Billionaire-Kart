@@ -131,9 +131,11 @@ public sealed class Network
     sealed class HostRow { public string Code { get; set; } = ""; public Guid PlayerId { get; set; } public DateTimeOffset JoinedAt { get; set; } }
     sealed class PairRow { public Guid A { get; set; } public Guid B { get; set; } public int N { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } }
 
-    public static async Task<Network> Load(KartDb db)
+    public static async Task<Network> Load(KartDb db) { await SamePerson.RefreshAsync(db); return await Read(db); }
+
+    /// <summary>The same, for whoever has just seen to it that everybody is one person (Desk/BookLoader.cs).</summary>
+    public static async Task<Network> Read(KartDb db, CancellationToken ct = default)
     {
-        await SamePerson.RefreshAsync(db);
         var net = new Network();
         foreach (var r in await Ask<PersonRow>(db, $"""
             SELECT v.person_id AS "Person", (array_agg(v.visitor_id ORDER BY v.started_at DESC))[1] AS "Visitor", array_agg(DISTINCT v.visitor_id) AS "Visitors",
@@ -141,29 +143,29 @@ public sealed class Network
                    min(v.started_at) AS "First", max(v.last_seen_at) AS "Last", bool_or(v.opened) AS "Opened", bool_or(v.opened AND NOT v.back) AS "New",
                    (array_agg(v.channel ORDER BY v.started_at))[1] AS "Channel"
             FROM visits v GROUP BY v.person_id ORDER BY max(v.last_seen_at) DESC LIMIT {MostPeople}
-            """).ToListAsync())
+            """).ToListAsync(ct))
         {
             var n = new Node { Id = r.Person, Visitor = r.Visitor, First = r.First, Last = r.Last, Opened = r.Opened, New = r.New, Channel = r.Channel };
             net.People.Add(n); net.ById[n.Id] = n;
             foreach (var v in r.Visitors.Concat(r.Players)) net._byVisitor[v] = n;
         }
         if (net.People.Count == 0) return net;
-        await net.Played(db);
-        await net.Came(db);
-        await net.Guess(db);
+        await net.Played(db, ct);
+        await net.Came(db, ct);
+        await net.Guess(db, ct);
         net.Gather();
         return net;
     }
 
     /// <summary>Time in rooms together, and on one screen.</summary>
-    async Task Played(KartDb db)
+    async Task Played(KartDb db, CancellationToken ct)
     {
         var pairs = await Ask<StayPair>(db, $"""
             SELECT a.player_id AS "A", b.player_id AS "B", a.public AS "Public", a.room AS "Room", greatest(a.joined_at, b.joined_at) AS "First", least(a.left_at, b.left_at, now()) AS "Last",
                    (extract(epoch FROM least(a.left_at, b.left_at, now()) - greatest(a.joined_at, b.joined_at)) / 60)::float8 AS "Minutes",
                    (SELECT count(*) FROM (SELECT unnest(a.races) INTERSECT SELECT unnest(b.races)) x)::int AS "Races"
             FROM stays a JOIN stays b ON b.room = a.room AND a.player_id < b.player_id AND a.joined_at < coalesce(b.left_at, now()) AND b.joined_at < coalesce(a.left_at, now())
-            """).ToListAsync();
+            """).ToListAsync(ct);
         foreach (var two in pairs.GroupBy(p => (p.A, p.B)))
         {
             if (Of(two.Key.A) is not { } a || Of(two.Key.B) is not { } b || a == b) continue;
@@ -179,34 +181,34 @@ public sealed class Network
             SELECT s.visitor_id AS "A", p.visitor_id AS "B", count(DISTINCT s.visit_id)::int AS "N", min(s.at) AS "First", max(s.at) AS "Last"
             FROM events s JOIN events p ON p.name = 'page' AND p.props->>'pad' = s.props->>'pad' AND p.at BETWEEN s.at - interval '10 minutes' AND s.at + interval '6 hours'
             WHERE s.name = 'pad_join' AND s.visitor_id <> p.visitor_id GROUP BY 1, 2
-            """).ToListAsync();
+            """).ToListAsync(ct);
         foreach (var p in couch) if (Of(p.A) is { } a && Of(p.B) is { } b && a != b) { var t = TieOf(a, b); t.Couch += p.N; t.Saw(p.First); t.Saw(p.Last); _pads.Add((a, b, p.First)); }
     }
 
     /// <summary>Whose link each visit came by, and so who brought whom.</summary>
-    async Task Came(KartDb db)
+    async Task Came(KartDb db, CancellationToken ct)
     {
         // a code is one person's copy of the address, or one time they sent a link
         var owners = new Dictionary<string, Node>();
         foreach (var o in await Ask<OwnerRow>(db, $"""
             SELECT DISTINCT ON (v.context->>'code') v.context->>'code' AS "Key", v.visitor_id AS "Who" FROM visits v WHERE NOT v.automated AND v.context->>'code' IS NOT NULL
             UNION ALL SELECT e.props->>'code', e.visitor_id FROM events e WHERE e.name IN ('share', 'invite', 'qr') AND e.props->>'code' IS NOT NULL
-            """).ToListAsync())
+            """).ToListAsync(ct))
             if (Of(o.Who) is { } who) owners[o.Key] = who;
         var sharers = new Dictionary<string, Node>();
         foreach (var o in await Ask<OwnerRow>(db, $"""
             SELECT s.id AS "Key", s.player_id AS "Who" FROM shares s WHERE s.player_id IN (SELECT player_id FROM visits)
             UNION ALL SELECT e.props->>'id', e.visitor_id FROM events e WHERE e.name = 'share' AND e.props->>'id' IS NOT NULL
-            """).ToListAsync())
+            """).ToListAsync(ct))
             if (Of(o.Who) is { } who) sharers.TryAdd(o.Key, who);
-        var hosts = (await Ask<HostRow>(db, $"""SELECT code AS "Code", player_id AS "PlayerId", joined_at AS "JoinedAt" FROM stays WHERE host AND NOT public""").ToListAsync()).ToLookup(h => h.Code);
+        var hosts = (await Ask<HostRow>(db, $"""SELECT code AS "Code", player_id AS "PlayerId", joined_at AS "JoinedAt" FROM stays WHERE host AND NOT public""").ToListAsync(ct)).ToLookup(h => h.Code);
 
         var came = await Ask<CameRow>(db, $"""
             SELECT v.visitor_id AS "Visitor", v.started_at AS "At", v.context->>'via' AS "Via", v.context->>'share' AS "Share", v.context->>'room' AS "Room" FROM visits v
             WHERE NOT v.automated AND (v.context->>'via' <> '' OR v.context->>'share' <> '' OR v.context->>'room' <> '')
             UNION ALL SELECT e.visitor_id, e.at, e.props->>'code', e.props->>'share', e.props->>'room' FROM events e JOIN visits v ON v.id = e.visit_id WHERE NOT v.automated AND (e.name = 'link_open' OR (e.name = 'room_enter' AND e.props->>'by' = 'join' AND e.props->>'public' = 'false'))
             ORDER BY 2
-            """).ToListAsync();
+            """).ToListAsync(ct);
         foreach (var c in came)
         {
             if (Of(c.Visitor) is not { } n) continue;
@@ -227,7 +229,7 @@ public sealed class Network
         foreach (var p in await Ask<PairRow>(db, $"""
             SELECT s.player_id AS "A", e.visitor_id AS "B", count(*)::int AS "N", min(e.at) AS "First", max(e.at) AS "Last" FROM events e JOIN shares s ON s.id = e.props->>'challenge'
             WHERE e.name = 'race_start' GROUP BY 1, 2
-            """).ToListAsync())
+            """).ToListAsync(ct))
             if (Of(p.A) is { } a && Of(p.B) is { } b && a != b) { var t = TieOf(a, b); t.Challenges += p.N; t.Saw(p.First); t.Saw(p.Last); }
     }
 
@@ -244,7 +246,7 @@ public sealed class Network
     /// <summary>People who came with no link, and first played from a city and provider where somebody had played in the two
     /// days before, and hardly anyone else ever has: word of mouth, probably. Where that friend is now, or has played since,
     /// changes nothing. A phone carrier is left out: half a country can share one. Marked as a guess everywhere it shows.</summary>
-    async Task Guess(KartDb db)
+    async Task Guess(KartDb db, CancellationToken ct)
     {
         var seen = await Ask<SeenRow>(db, """
             WITH p AS (SELECT person_id, visitor_id, started_at, last_seen_at, country, city, provider, row_number() OVER (PARTITION BY person_id ORDER BY started_at, id) = 1 AS first
@@ -252,7 +254,7 @@ public sealed class Network
                  few AS (SELECT country, city, provider FROM p GROUP BY 1, 2, 3 HAVING count(DISTINCT person_id) BETWEEN 2 AND 4)
             SELECT p.visitor_id AS "Visitor", p.started_at AS "At", p.last_seen_at AS "Last", p.country AS "Country", p.city AS "City", p.provider AS "Provider", p.first AS "First"
             FROM p JOIN few ON few.city = p.city AND few.provider = p.provider AND few.country IS NOT DISTINCT FROM p.country
-            """).ToListAsync();
+            """).ToListAsync(ct);
         var there = seen.Where(s => Of(s.Visitor) != null).ToLookup(s => (s.Country, s.City, s.Provider));
         foreach (var came in seen.Where(s => s.First).Select(s => (Who: Of(s.Visitor), Where: (s.Country, s.City, s.Provider))).OrderBy(x => x.Who?.First))
         {
@@ -321,28 +323,4 @@ public sealed class Network
         return path;
     }
 
-}
-
-/// <summary>The network as of a minute ago at most: working it out reads everyone, and several pages ask for it.</summary>
-public sealed class Networks(IServiceScopeFactory scopes)
-{
-    static readonly TimeSpan Keep = TimeSpan.FromMinutes(1);
-    readonly SemaphoreSlim _gate = new(1, 1);
-    Network? _last;
-
-    public async Task<Network> GetAsync()
-    {
-        if (_last is { } n && DateTimeOffset.UtcNow - n.Made < Keep) return n;
-        await _gate.WaitAsync();
-        try
-        {
-            if (_last is { } made && DateTimeOffset.UtcNow - made.Made < Keep) return made;
-            using var scope = scopes.CreateScope();
-            return _last = await Network.Load(scope.ServiceProvider.GetRequiredService<KartDb>());
-        }
-        finally { _gate.Release(); }
-    }
-
-    /// <summary>Worked out afresh next time: someone deleted their data.</summary>
-    public void Forget() => _last = null;
 }

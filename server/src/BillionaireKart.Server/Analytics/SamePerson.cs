@@ -27,13 +27,18 @@ public static class SamePerson
     static readonly TimeSpan Keep = TimeSpan.FromSeconds(20);
     static DateTimeOffset _at;
 
+    /// <summary>Counts up whenever somebody turned out to be another person than was on record, so that the admin's book is made again (Desk/DeskBooks.cs).</summary>
+    public static int Changes => _changes;
+    static int _changes;
+
     /// <summary>The same as <see cref="RefreshAsync"/>, at most every few seconds: for pages that are about to read figures.</summary>
     public static Task CatchUpAsync(KartDb db) => DateTimeOffset.UtcNow - _at < Keep ? Task.CompletedTask : RefreshAsync(db);
 
     /// <summary>Works it out from everything on record, and writes down what changed.</summary>
-    public static async Task RefreshAsync(KartDb db)
+    public static Task RefreshAsync(KartDb db) => RefreshAsync(db, default);
+    public static async Task RefreshAsync(KartDb db, CancellationToken ct)
     {
-        await Gate.WaitAsync();
+        await Gate.WaitAsync(ct);
         try
         {
             var rows = await db.Database.SqlQuery<Row>($"""
@@ -41,8 +46,8 @@ public static class SamePerson
                        coalesce(array_agg(DISTINCT player_id) FILTER (WHERE player_id IS NOT NULL), array[]::uuid[]) AS "Players", coalesce(array_agg(DISTINCT browser_id) FILTER (WHERE browser_id IS NOT NULL), array[]::uuid[]) AS "Browsers",
                        coalesce(array_agg(DISTINCT context->'hw'->>'account') FILTER (WHERE length(context->'hw'->>'account') BETWEEN 16 AND 64), array[]::text[]) AS "Accounts"
                 FROM analytics_visits GROUP BY 1
-                """).ToListAsync();
-            var links = await db.PersonLinks.AsNoTracking().OrderBy(l => l.At).ThenBy(l => l.Id).ToListAsync();
+                """).ToListAsync(ct);
+            var links = await db.PersonLinks.AsNoTracking().OrderBy(l => l.At).ThenBy(l => l.Id).ToListAsync(ct);
             var word = links.Where(l => l.B == Testing.Word).GroupBy(l => l.A).ToDictionary(g => g.Key, g => g.Last());
             // the owner is one person, however many browsers they and their agents test in (Desk/You.cs)
             HashSet<Guid> mine = [.. links.Where(l => l.B == Desk.You.Visitor && l.Same).Select(l => l.A)], browsers = [.. links.Where(l => l.B == Desk.You.Browser && l.Same).Select(l => l.A)];
@@ -56,7 +61,7 @@ public static class SamePerson
                 var visitors = wrong.Select(r => r.Visitor).ToArray(); var persons = wrong.Select(r => person[r.Visitor]).ToArray();
                 await using var tx = await db.Database.BeginTransactionAsync();
                 await db.Database.ExecuteSqlAsync($"UPDATE analytics_visits v SET person_id = n.person FROM unnest({visitors}, {persons}) AS n(visitor, person) WHERE v.visitor_id = n.visitor AND v.person_id <> n.person");
-                await tx.CommitAsync();
+                await tx.CommitAsync(); _changes++;
             }
             if (word.Count > 0) await HandOnWord(db, rows, person, word);
             await HandOnBans(db, rows, person, rows.Where(Owner).Select(r => person[r.Visitor]).ToHashSet());
@@ -67,7 +72,7 @@ public static class SamePerson
                     SELECT id, analytics_back(context) OR row_number() OVER (PARTITION BY person_id ORDER BY started_at, id) > 1 AS known
                     FROM analytics_visits WHERE opened AND NOT automated)
                 UPDATE analytics_visits v SET back = o.known FROM ordered o WHERE v.id = o.id AND v.back <> o.known
-                """);
+                """, ct);
             _at = DateTimeOffset.UtcNow;
         }
         finally { Gate.Release(); }

@@ -876,6 +876,33 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.ToTable("testflight_snapshots", (string)null);
                 });
 
+            modelBuilder.Entity("BillionaireKart.Server.Data.UnsurePair", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("A")
+                        .HasColumnType("uuid")
+                        .HasColumnName("a");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("B")
+                        .HasColumnType("uuid")
+                        .HasColumnName("b");
+
+                    b.HasKey("Id")
+                        .HasName("pk_unsure_pairs");
+
+                    b.ToTable("unsure_pairs", (string)null);
+                });
+
             modelBuilder.Entity("BillionaireKart.Server.Problems.Problem", b =>
                 {
                     b.Property<long>("Id")

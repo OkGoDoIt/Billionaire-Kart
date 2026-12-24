@@ -248,6 +248,15 @@ public sealed class PersonLink
     public DateTimeOffset At { get; set; }
 }
 
+/// <summary>Whether these two are one person, the owner does not know. To do does not ask it again, and it stays open on their pages.</summary>
+public sealed class UnsurePair
+{
+    public long Id { get; set; }
+    public Guid A { get; set; }
+    public Guid B { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+
 public sealed class SettingRow
 {
     public string Key { get; set; } = "";
@@ -272,6 +281,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
     public DbSet<Problems.ProblemReport> ProblemReports => Set<Problems.ProblemReport>();
     public DbSet<Problems.SiteRelease> SiteReleases => Set<Problems.SiteRelease>();
     public DbSet<PersonLink> PersonLinks => Set<PersonLink>();
+    public DbSet<UnsurePair> UnsurePairs => Set<UnsurePair>();
     public DbSet<PostedLink> PostedLinks => Set<PostedLink>();
     public DbSet<KeptPicture> KeptPictures => Set<KeptPicture>();
 
@@ -351,6 +361,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.HasIndex(x => x.BrowserId);
         });
         b.Entity<PersonLink>(e => e.ToTable("person_links"));
+        b.Entity<UnsurePair>(e => e.ToTable("unsure_pairs"));
         b.Entity<AnalyticsEvent>(e =>
         {
             e.ToTable("analytics_events");

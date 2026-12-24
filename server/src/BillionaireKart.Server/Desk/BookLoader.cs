@@ -344,6 +344,7 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
         {
             case Touched.Names: var said = await Said(ct); foreach (var p in book.People) Call(p, said); Friends(book); break;
             case Touched.Problems: var rows = await db.Problems.AsNoTracking().ToDictionaryAsync(p => p.Id, ct); foreach (var p in book.Problems) if (rows.TryGetValue(p.Id, out var row)) Since(State(p, row), book.Live); break;
+            case Touched.Questions: await twins.AskAsync(book, db); break;
             default: throw new ArgumentOutOfRangeException(nameof(what));
         }
         book.Anew();

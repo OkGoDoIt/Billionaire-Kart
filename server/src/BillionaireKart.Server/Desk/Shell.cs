@@ -13,6 +13,8 @@ public static class Shell
     static Ask Along(Screen d, Place place, string? list = null)
     {
         var l = Lists.Of(place, list); var a = d.Ask.Go(place, list, d.Ask.F.Where(f => Dims.Fits(l.Kind, f.Key) && !l.Deaf.Contains(f.Key)));
+        // the order that was chosen holds for all lists of people
+        if (PeopleSort.Fits(l) && PeopleSort.Fits(d.List) && d.Ask.Sort is { } sort) a = a with { Sort = sort };
         if (place is Place.Today or Place.Todo or Place.Settings) return a with { In = null };
         // where a day is the period, the one that is chosen becomes that
         if (!l.Cohort && !l.Timeless) foreach (var key in (string[])["day", "week"]) if (a[key] is { } on && Dims.DayOf(on) is { } day && Span.Of(a.In).Cut(day, key == "week" ? day.AddDays(6) : day) is var span && span.From <= span.To) a = a.With(key, null) with { In = span.Key };
@@ -54,7 +56,7 @@ public static class Shell
     {
         var span = d.View.Span; var l = d.List; var name = span.Name(d.Book.Begins);
         // a list that is one period, such as "Played today", becomes everyone in another one
-        Ask To(string key) => l.Fixed == null ? d.Ask with { In = key == (l.Default ?? "all") ? null : key, Id = null } : key == l.Fixed ? d.Ask with { In = null, Id = null } : d.Ask.Go(l.Place, "all", d.Ask.F) with { In = key };
+        Ask To(string key) => l.Fixed == null ? d.Ask with { In = key == (l.Default ?? "all") ? null : key, Id = null } : key == l.Fixed ? d.Ask with { In = null, Id = null } : d.Ask.Go(l.Place, "all", d.Ask.F) with { In = key, Sort = d.Ask.Sort };
         // a period that is longer than the record says the same as "Everything"
         var ready = Span.Ready.Where(r => r.Key == span.Key || r.Key == l.Fixed || Span.Of(r.Key) is var s && (s.IsAll || (s.IsOneDay ? s.To >= d.Book.Begins : s.From > d.Book.Begins)));
         return Markup.Of($"<button type=\"button\" class=\"quiet span {(span.IsAll ? "" : "set")}\" data-menu=\"#m-span\" data-k=\"span\" aria-haspopup=\"menu\" aria-label=\"Period: {name}\">{name}{Draw.Icon("down")}</button><template id=\"m-span\">{ready.Select(r => Markup.Of($"<a href=\"{To(r.Key)}\" role=\"menuitemradio\" aria-checked=\"{(span.Key == r.Key ? "true" : "false")}\">{(span.Key == r.Key ? Markup.Of($"<b>{r.Name}</b>") : Markup.Of($"{r.Name}"))}{(counts ? Markup.Of($"<span class=\"n\">{Say.Num(d.CountOf(To(r.Key)))}</span>") : null)}</a>"))}{Dates(d, span)}</template>");
@@ -88,7 +90,7 @@ public static class Shell
         var tabs = several ? Markup.Of($"<nav class=\"lists\" aria-label=\"{NameOf(ask.Place)}\">{lists.Select(x => Markup.Of($"<a href=\"{Along(d, ask.Place, x.Key)}\" data-k=\"ls-{x.Key}\"{(x == l ? Markup.Raw(" aria-current=\"page\"") : null)}>{TitleOf(x, d)}<span class=\"n\">{Say.Num(d.CountOf(Along(d, ask.Place, x.Key)))}</span></a>"))}</nav>") : null;
         var pairs = Compare.Pairs(d) is { IsEmpty: false } p ? Markup.Of($"<button type=\"button\" class=\"quiet beside-btn\" data-menu=\"#m-pairs\" data-k=\"pairs\" aria-haspopup=\"menu\" aria-label=\"Side by side\">{Draw.Icon("beside")}<span>Side by side</span></button><template id=\"m-pairs\">{p}</template>") : null;
         var figures = l.Board != null || l.Figures != null ? Markup.Of($"<a class=\"quiet figs only-phone\" href=\"{ask with { Id = "figures" }}\" data-k=\"figs\">{Draw.Icon("explore")}<span>Figures</span></a>") : null;
-        var chips = l.Timeless && !can ? null : Markup.Of($"<div class=\"chips\">{Chips(d)}{(can ? FilterButton(d) : null)}{(l.Timeless || l.Fixed != null && !can ? null : SpanButton(d))}</div>");
+        var chips = l.Timeless && !can ? null : Markup.Of($"<div class=\"chips\">{Chips(d)}{(can ? FilterButton(d) : null)}{(PeopleSort.Fits(l) ? PeopleSort.Button(d) : null)}{(l.Timeless || l.Fixed != null && !can ? null : SpanButton(d))}</div>");
         return Markup.Of($"""
             <div class="mid-top"><div class="mid-head"><h1>{(several ? Markup.Of($"<span class=\"not-narrow\">{title}</span><span class=\"only-narrow\">{NameOf(ask.Place)}</span>") : Markup.Of($"{title}"))}</h1>{pairs}{figures}{FindButton()}</div>{tabs}
             {(l.Hint.Length == 0 ? null : Markup.Of($"<form class=\"narrow\" role=\"search\">{Draw.Icon("search")}<input type=\"search\" id=\"q\" name=\"q\" data-k=\"q\" value=\"{ask.Q}\" placeholder=\"{l.Hint}\" aria-label=\"Narrow this list\" autocomplete=\"off\" spellcheck=\"false\" enterkeyhint=\"search\"></form>"))}

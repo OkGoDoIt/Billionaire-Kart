@@ -50,7 +50,9 @@ public static class Glyphs
     static string? SystemOf(string k) => k.StartsWith("iOS", StringComparison.Ordinal) || k.StartsWith("iP", StringComparison.Ordinal) || k.StartsWith("Mac", StringComparison.OrdinalIgnoreCase) || k.StartsWith("Apple", StringComparison.Ordinal) || k.StartsWith("tvOS", StringComparison.Ordinal) ? "apple" : k.StartsWith("Android", StringComparison.Ordinal) ? "android" : k.StartsWith("Windows", StringComparison.Ordinal) ? "windows" : k.StartsWith("Linux", StringComparison.Ordinal) || k.StartsWith("SteamOS", StringComparison.Ordinal) || k.StartsWith("Ubuntu", StringComparison.Ordinal) ? "linux" : null;
 
     /// <summary>What kind of thing a device is, from the visits themselves.</summary>
-    static string KindOfModel(DeskBook b, string model) => b.Keep("kinds", () => b.Visits.GroupBy(v => v.Model).ToDictionary(g => g.Key, g => g.First().Kind)).GetValueOrDefault(model, "computer");
+    static string KindOfModel(DeskBook b, string model) => b.Keep("kinds", () => b.Visits.GroupBy(v => v.Model).ToDictionary(g => g.Key, g => g.First().Kind)).GetValueOrDefault(model) ?? KindAlone(b, model);
+    /// <summary>For a device that no visit is known of, only reports.</summary>
+    static string KindAlone(DeskBook b, string model) => b.Keep("kinds:" + model, () => model.StartsWith("iPad", StringComparison.Ordinal) || model.Contains(" Tab ", StringComparison.Ordinal) ? "tablet" : model.StartsWith("iPhone", StringComparison.Ordinal) || b.Reports.Exists(r => r.Model == model && (r.System?.StartsWith("Android", StringComparison.Ordinal) == true || r.System?.StartsWith("iOS", StringComparison.Ordinal) == true)) ? "phone" : "computer");
 
     public static Markup Of(DeskBook b, string dim, string? v) => v is null or Counted.Others or Counted.Without ? Markup.Empty : dim switch
     {

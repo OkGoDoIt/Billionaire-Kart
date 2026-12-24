@@ -41,9 +41,10 @@ public static partial class ProblemPage
     public static async Task Prepare(Screen d)
     {
         if (d.Ask.Place is not (Place.Problems or Place.Todo)) return; await TestProblems.ReadyAsync(d); if (d.List.Kind == Kind.Devices || d.List.Key == "releases" || Find(d.Book, Shell.Picked(d)) is not { } p) return;
-        var look = Look.Read(d.Ask.At); d.Put(await Steps.LoadAsync(d.Get<KartDb>(), p, Shown([.. Counted(d, p).Where(look.Has)], look)));
+        var look = Look.Read(d.Ask.At); var all = Counted(d, p); var shown = Shown([.. all.Where(look.Has)], look) ?? all.FirstOrDefault(); d.Put(await Steps.LoadAsync(d.Get<KartDb>(), p, shown)); if (shown != null) d.Put(new Told(await Handoff.LoadAsync(d.Get<KartDb>(), p, all, shown)));
     }
 
+    sealed record Told(IReadOnlyList<Told1> Reports);
     /// <summary>What a problem of this kind is.</summary>
     static string What(Trouble p) => p.Kind switch
     {
@@ -76,15 +77,19 @@ public static partial class ProblemPage
         var r = Shown(list, look); var told = d.Ready<AsSent>(); bool one = all.Count < 2, only = ProblemsPlace.OnlyYours(p); int yours = p.Reports.Count(x => x.P is { You: true }), people = all.Select(x => x.P).OfType<Person>().Distinct().Count(), tv = all.Count(x => x.OnTv);
         var act = p.Open ? Acts.Button(d, "fixed", "Mark fixed", new() { ["id"] = Id(p) }) + Acts.Button(d, "aside", "Put aside", new() { ["id"] = Id(p) }) : Acts.Button(d, "reopen", "Open again", new() { ["id"] = Id(p) });
         var kind = string.Join(" · ", new[] { Dims.KindOne(p.Group), ProblemsPlace.OnText(p) }.OfType<string>());
-        var top = Markup.Of($"<div class=\"pb-top\"><div><p class=\"kind\">{kind}{ProblemsPlace.Tags(p, only)}{(tests ? Markup.Raw("<span class=\"tag\">Only our tests</span>") : null)}</p><h1>{p.Title}</h1></div><div class=\"do\">{act}</div></div><p class=\"pb-is\">{What(p)}</p>{State(d, p, all)}");
+        var top = Markup.Of($"<div class=\"pb-top\"><div><p class=\"kind\">{kind}{ProblemsPlace.Tags(p, only)}{(tests ? Markup.Raw("<span class=\"tag\">Only our tests</span>") : null)}</p><h1>{p.Title}</h1></div><div class=\"do\">{act}{(r != null && d.Ready<Told>() != null ? CopyAll : null)}</div></div><p class=\"pb-is\">{What(p)}</p>{State(d, p, all)}");
         if (r == null) return new(p.Title, Markup.Of($"<div class=\"pb\">{top}<p class=\"m\">No report of it is kept.</p></div>"));
         static Markup Fact(string v, string n) => Markup.Of($"<div class=\"fg\"><b class=\"n\">{Whole(v)}</b><span>{n}</span></div>");
         var facts = Markup.Of($"<div class=\"fgs\">{Fact(Say.Num(all.Count), all.Count == 1 ? "Report" : "Reports")}{(only ? Fact("Only you", "Had it") : people > 0 ? Fact(Say.Num(people), people == 1 ? "Person" : "People") : null)}{(one ? null : Fact(Say.WhenFull(all[^1].At), "First"))}{Fact(Say.WhenFull(all[0].At), one ? "When" : "Last")}{(tv > 0 ? Fact(Say.Num(tv), "On a TV") : null)}</div>");
         int ours = told?.OnTests ?? 0; var beside = new[] { !only && !d.Ask.You && yours > 0 ? $"You had it too, {Say.Times(yours)}." : "", !tests && ours > 0 ? $"Our test devices had it {Say.Times(ours)}." : "" }.Where(s => s.Length > 0).ToList();
-        var body = Markup.Of($"{facts}{(beside.Count > 0 ? Markup.Of($"<p class=\"m s pb-by\">{string.Join(' ', beside)}</p>") : null)}{(one ? null : When(d, all, look) + Common(d, p, all, look))}{Section(one ? "The report" : "Reports", ReportOf(d, p, r, told?.Report, one, tests), Pager(d, list, r, look), "pb-rep", "report")}{(one || tests ? null : WhoHad(d, p, all))}{(one ? null : Table(d, list, all.Count, r, look, tests))}{Elsewhere(d, p)}");
+        var body = Markup.Of($"{facts}{(beside.Count > 0 ? Markup.Of($"<p class=\"m s pb-by\">{string.Join(' ', beside)}</p>") : null)}{(one ? null : When(d, all, look) + Common(d, p, all, look))}{Section(one ? "The report" : "Reports", ReportOf(d, p, r, told?.Report, one, tests), Pager(d, list, r, look), "pb-rep", "report")}{(d.Ready<Told>() is { } full ? Agent(Handoff.Write(d, p, all, full.Reports, What(p), tests)) : null)}{(one || tests ? null : WhoHad(d, p, all))}{(one ? null : Table(d, list, all.Count, r, look, tests))}{Elsewhere(d, p)}");
         return new(p.Title, Markup.Of($"<div class=\"pb\">{top}{body}</div>"));
     }
     internal static Markup Section(string name, Markup body, Markup? right = null, string cls = "", string? id = null) => body.IsEmpty ? body : Markup.Of($"<section class=\"dg {cls}\"{(id != null ? Markup.Of($" id=\"{id}\"") : null)}><header><h2>{name}</h2>{right}</header>{body}</section>");
+
+    static readonly Markup CopyAll = Markup.Raw("<button type=\"button\" class=\"btn\" data-copy data-from=\"agent\" data-k=\"copy-agent\">Copy for AI</button>");
+    /// <summary>All of it in one text, to be pasted into an agent that finds the cause.</summary>
+    static Markup Agent(string text) => Section("For an AI agent", Markup.Of($"<textarea id=\"agent\" class=\"field agent\" readonly rows=\"12\" spellcheck=\"false\" aria-label=\"The problem, written up for an AI agent\">{"\n" + text}</textarea>"), Markup.Raw("<button type=\"button\" class=\"btn go\" data-copy data-from=\"agent\" data-k=\"copy-agent-2\">Copy</button>"), "pb-ai", "for-agent");
 
     // ---- when ----
     static Markup When(Screen d, List<Report> all, Look look)
@@ -98,9 +103,9 @@ public static partial class ProblemPage
     internal static double PageWidth(Room room) => Math.Min(1000, room.Sheet - 16);
 
     // ---- what they have in common ----
-    static readonly (string Key, string Name)[] Shared = [("model", "Device"), ("system", "System"), ("app", "App or browser"), ("version", "App version"), ("release", "Release"), ("track", "Track"), ("where", "Country"), ("back", "New or back")];
+    internal static readonly (string Key, string Name)[] Shared = [("model", "Device"), ("system", "System"), ("app", "App or browser"), ("version", "App version"), ("release", "Release"), ("track", "Track"), ("where", "Country"), ("back", "New or back")];
     /// <summary>How common each value is among all visits, or all races, so that "5 of 6 on an iPhone" can be read beside it.</summary>
-    static (int N, Dictionary<string, int> Of) Usual(Screen d, Dim dim) => d.Book.Keep($"usual:{dim.Key}:{d.Ask.You}", () => { var rows = new Scope(d.Book, Span.All, [], d.Ask.You).Rows(dim.At == Knows.Race ? From.Races : From.Visits).Select(r => Dims.Values(dim, r).ToList()).Where(l => l.Count > 0).ToList(); return Tuple.Create(rows.Count, rows.SelectMany(l => l).CountBy(v => v).ToDictionary()); }).ToValueTuple();
+    internal static (int N, Dictionary<string, int> Of) Usual(Screen d, Dim dim) => d.Book.Keep($"usual:{dim.Key}:{d.Ask.You}", () => { var rows = new Scope(d.Book, Span.All, [], d.Ask.You).Rows(dim.At == Knows.Race ? From.Races : From.Visits).Select(r => Dims.Values(dim, r).ToList()).Where(l => l.Count > 0).ToList(); return Tuple.Create(rows.Count, rows.SelectMany(l => l).CountBy(v => v).ToDictionary()); }).ToValueTuple();
     static Markup Common(Screen d, Trouble p, List<Report> all, Look look)
     {
         int dark = all.Count(r => r.V == null && !TestProblems.Of(d.Book).Contains(p));
@@ -167,8 +172,7 @@ public static partial class ProblemPage
     {
         var place = ProblemsPlace.CodePlace(p); var stack = x.Stack?.Split('\n', StringSplitOptions.RemoveEmptyEntries) ?? []; var facts = new List<(string Name, string Value)>(); if (place != null) facts.Add(("Where", place)); if (x.Message is { Length: > 0 } m) facts.Add(("Message", m));
         if (x.Build is { Length: > 0 } b) facts.Add(("Version", b[..Math.Min(7, b.Length)] + (x.AppVersion != null ? $", app {x.AppVersion}" : "") + (x.Edition is { Length: > 0 } e ? $", {e} edition" : ""))); facts.AddRange(more); if (facts.Count == 0 && stack.Length == 0) return Markup.Empty;
-        var copy = string.Join('\n', new[] { p.Title, $"{r.At.ToUniversalTime():yyyy-MM-dd HH:mm:ss} UTC, {string.Join(", ", new[] { r.Model, r.System, r.On }.Where(s => !string.IsNullOrEmpty(s)))}" }.Concat(facts.Select(f => $"{f.Name}: {f.Value}")).Concat(stack.Length > 0 ? ["Stack:", .. stack] : []));
-        return Markup.Of($"<details class=\"cd\" id=\"code\"><summary>In the code’s own words{Draw.Icon("down")}</summary><div class=\"in\"><dl class=\"kv\">{facts.Select(f => Markup.Of($"<dt>{f.Name}</dt><dd>{f.Value}</dd>"))}</dl>{(stack.Length > 0 ? Markup.Of($"<pre tabindex=\"0\" aria-label=\"Stack\">{Markup.Join(stack.Select((l, i) => Markup.Of($"{(i > 0 ? "\n" : "")}{CodeLine(l, x.Build)}")))}</pre>") : null)}<button type=\"button\" class=\"btn\" data-copy=\"{copy}\">Copy</button></div></details>");
+        return Markup.Of($"<details class=\"cd\" id=\"code\"><summary>In the code’s own words{Draw.Icon("down")}</summary><div class=\"in\"><dl class=\"kv\">{facts.Select(f => Markup.Of($"<dt>{f.Name}</dt><dd>{f.Value}</dd>"))}</dl>{(stack.Length > 0 ? Markup.Of($"<pre tabindex=\"0\" aria-label=\"Stack\">{Markup.Join(stack.Select((l, i) => Markup.Of($"{(i > 0 ? "\n" : "")}{CodeLine(l, x.Build)}")))}</pre>") : null)}</div></details>");
     }
 
     // ---- who, and every report ----

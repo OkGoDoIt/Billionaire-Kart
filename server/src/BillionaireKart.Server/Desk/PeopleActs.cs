@@ -112,6 +112,18 @@ public static partial class PeopleActs
             if (a.Book.Find(a["a"]) is not { } x || a.Book.Find(a["b"]) is not { } y) return Done.No("One of them is not here any more."); if (x == y) return Done.No("They are one person already.");
             var (_, undo) = await Press(a, () => SamePerson.ApartAsync(a.Db, x.Visitor, y.Visitor), "It is open again whether they are one person.", null); return new($"{Draw.Name(x)} and {Draw.Name(y, false)} stay two people.", undo);
         });
+        // says nothing of them: To do only stops asking
+        Acts.Add("unsure", async a =>
+        {
+            if (a.Book.Find(a["a"]) is not { } x || a.Book.Find(a["b"]) is not { } y) return Done.No("One of them is not here any more."); if (x == y) return Done.No("They are one person already.");
+            a.Db.UnsurePairs.Add(new() { A = x.Visitor, B = y.Visitor, At = DateTimeOffset.UtcNow }); await a.Db.SaveChangesAsync();
+            return new("You will not be asked this again.", new("ask-again", new() { ["a"] = x.Visitor.ToString(), ["b"] = y.Visitor.ToString() })) { Touched = Touched.Questions };
+        });
+        Acts.Add("ask-again", async a =>
+        {
+            if (!Guid.TryParse(a["a"], out var x) || !Guid.TryParse(a["b"], out var y)) return Nobody;
+            await a.Db.UnsurePairs.Where(l => l.A == x && l.B == y).ExecuteDeleteAsync(); return new("The question is back in To do.") { Touched = Touched.Questions };
+        });
         // one device of somebody's, also of somebody who is left out
         Acts.Add("separate", async a =>
         {

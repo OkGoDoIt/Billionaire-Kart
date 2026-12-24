@@ -51,6 +51,8 @@ public static class Steps
             _ => Known.Contains(name) ? (told.Text, told.More) : null,
         };
     }
+    /// <summary>What was done before it, and what the app did with the TV.</summary>
+    public static List<(double Before, string Text, string? More)> Said(ReportRow r) => [.. Read(r.Props).Concat(Trail.Tv(r.Props).Select(s => (Math.Max(0, s.Before), s.Text, s.More))).OrderByDescending(s => s.Item1)];
     static List<(double Before, string Text, string? More)> Read(string props)
     {
         var said = new List<(double, string, string?)>(); using var doc = JsonDocument.Parse(props); if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array) return said;

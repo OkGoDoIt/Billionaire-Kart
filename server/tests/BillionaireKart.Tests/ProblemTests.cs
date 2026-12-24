@@ -378,6 +378,9 @@ public sealed class ProblemTests(TestApp app)
         var three = all.Visits.Where(v => phone.Concat(tablet).Append(late).Any(x => x.Report.VisitId == v.Id)).ToList(); Assert.Equal((3, 0), (three.Count, three.Count(v => v.Reports.Any(x => x.Crash))));
         Assert.Contains(overview.Why, w => w.EndsWith("problem " + phone[0].Problem.Id));
         var admin = await app.Admin;
+        // written up for an agent: what happened in full, and nobody's name or city
+        var text = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(await admin.Read($"/admin/problems/current/p{phone[0].Problem.Id}"), "<textarea id=\"agent\"[^>]*>(.*?)</textarea>", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value);
+        Assert.StartsWith("# Billionaire Kart: ", text.TrimStart()); foreach (var part in new[] { "docs/problems.md", "## What the reports have in common", "The report as it was sent:", "```" }) Assert.Contains(part, text);
         long id = phone[0].Problem.Id; string page = $"/admin/problems/current/p{id}"; Assert.Contains("What the app did with the TV", await admin.Read("/admin/todo/all/p" + id)); var html = await admin.Read(page);
         Assert.Contains("What the app did with the TV", html);
         Assert.Contains("tried a TV", await admin.Read("/admin/problems/tv"));

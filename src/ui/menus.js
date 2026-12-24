@@ -25,7 +25,7 @@ import { newCode } from '../core/links.js';
 import P from '../platform/platform.js';
 import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
-import { canVibrate, padCanRumble } from '../platform/haptics.js';
+import { canVibrate } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 import { namePicker } from './name-picker.js';
 import { localChoice, seatName } from '../game/local-names.js';
@@ -1288,7 +1288,7 @@ export class Menus {
       const change = (d, symbol) => h('button', { 'data-f': true, 'aria-label': translate(d < 0 ? 'Decrease {setting}' : 'Increase {setting}', { setting: locale === 'en' ? label.toLowerCase() : translate(label) }), onclick: () => set(S[key] + d * step) }, symbol);
       return h('div', { class: 'opt volume' }, h('span', {}, label, meter), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
     };
-    const cycle = (label, key, options, values = S) => {
+    const cycle = (label, key, options, values = S, then = null) => {
       const val = h('b', {}, options.find(o => o[0] === values[key])?.[1] || '');
       const set = d => {
         const i = options.findIndex(o => o[0] === values[key]);
@@ -1296,7 +1296,7 @@ export class Menus {
         values[key] = value; val.textContent = name;
         if (options === onoff) row.setAttribute('aria-pressed', String(value));
         if (values === S) A.save.write();
-        A.applySettings(); A.audio?.ui('move');
+        A.applySettings(); A.audio?.ui('move'); then?.(value);
       };
       const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, val));
       if (options === onoff) row.setAttribute('aria-pressed', String(values[key]));
@@ -1323,10 +1323,8 @@ export class Menus {
       return row;
     };
     /* rows that come and go with what is connected while Options is open: Controller, Keyboard (a phone or a tablet has one
-       once a key is pressed), Vibration (6.1: only where it does something now; in a browser, only for a controller that can
-       rumble), and the current TV connection. */
-    const vibShown = () => P.native ? canVibrate(A.input) : padCanRumble();
-    const vibRow = cycle('Vibration', 'rumble', onoff);
+       once a key is pressed), Vibration (6.1: only where it does something now), and the current TV connection. */
+    const vibRow = cycle('Vibration', 'rumble', onoff, S, on => { if (on) A.haptics.sample(); else A.input.stopRumble(); });
     // the key and button mappings live on their own screens (below); these rows are the doors
     const door = (label, what, screen) => h('button', { class: screen === 'phoneOptions' ? 'opt pj-pair' : 'opt', 'data-f': true, onclick: () => {
       // Only ask which screen to use on a phone or tablet. Paired phones still need Disconnect.
@@ -1342,7 +1340,7 @@ export class Menus {
     const live = () => {
       keyRow.hidden = !hasKeyboard(); padRow.hidden = !A.input.hasPad();
       tricksRow.hidden = touch && !flicks && !A.input.hasPad();
-      vibRow.hidden = !vibShown();
+      vibRow.hidden = !canVibrate();
       if (tvRow) tvRow.querySelector('b').textContent = using === 'external' ? 'On' : P.display.external ? 'Ready' : 'Set up';
       if (this.screen?.spec.name === 'options' && this.focusEl?.hidden) this.focus(this.screen.el.querySelector('[data-f]:not(.back)'), false);
     };

@@ -21,7 +21,6 @@ import { makeRng } from '../core/util.js';
 import { RouteCues } from './route-cues.js';
 import { RaceTally } from './race-tally.js';
 import { hasKeyboard, hasTouchScreen } from '../platform/device.js';
-import { kartEffect } from '../platform/haptics.js';
 import P from '../platform/platform.js';
 
 /* Online, the stand-in that drives a kart while its player has the pause menu up keeps it in the race without
@@ -314,8 +313,7 @@ export class RaceSession {
       }
       if (hud && kart.isPlayer) {
         const p = kart.playerIndex;
-        if (app.haptics?.native) app.haptics.kart(p, e, kart);
-        app.input.phones?.feel(p, kartEffect(e, kart, this.config.mode === 'timetrial'));
+        app.haptics?.kart(p, e, kart);
         const guide = !this.autopilots && this.guides[p];
         if (guide) {
           if (e.type === 'itemReady') guide.itemReady();
@@ -324,22 +322,13 @@ export class RaceSession {
           if (e.type === 'miniTurbo') guide.learned('release');
           if (e.type === 'trick' && !kart.autoTrick) guide.learned('trick');
         }
-        if (e.type === 'finish') { app.input.stopRumble(p); this._slowMo(); }
-        else if (!kart.finished) {
-          if (e.type === 'hit') { const big = e.data.kind === 'tumble'; app.input.rumble(p, 1, big ? 1 : 0.8, big ? 520 : 380); this._hitStop(big ? 0.11 : e.data.kind === 'zap' ? 0.06 : 0.08); }
-          else if (e.type === 'miniTurbo') app.input.rumble(p, 0.2 + e.data * 0.15, 0.5, 90 + e.data * 40, { right: 0.25 + e.data * 0.2 });
-          else if (e.type === 'wall') app.input.rumble(p, Math.min(1, e.data.v / 14), 0.3, 140, { left: Math.min(1, e.data.v / 14) });
-          else if (e.type === 'land' && e.data > 9) app.input.rumble(p, 0.5, 0.2, 110);
-          else if (e.type === 'boost') app.input.rumble(p, 0.25, 0.6, 180, { right: 0.6 });
-          else if (e.type === 'bump') app.input.rumble(p, 0.4, 0.3, 90);
-          else if (e.type === 'driftTier' && e.data > 0) app.input.rumble(p, 0.1, 0.5, 70, { right: 0.15 + e.data * 0.1 });
-        }
+        if (e.type === 'finish') this._slowMo();
+        else if (e.type === 'hit' && !kart.finished) this._hitStop(e.data.kind === 'tumble' ? 0.11 : e.data.kind === 'zap' ? 0.06 : 0.08);
       }
       const heard = !this.menuOpen && this.routeCues?.kartEvent(e, kart);
       if (!heard) app.audio?.kartEvent(e, kart, !!hud && kart.isPlayer);
     } else {
-      if (app.haptics?.native) app.haptics.race(e);
-      app.input.phones?.feelRace(e);
+      app.haptics?.race(e);
       if (e.type === 'count') {
         for (const h of this.huds) h.countdown(e.data);
         // on the first count, whoever starts on pole says their piece
@@ -458,7 +447,7 @@ export class RaceSession {
   _brakeFeel(inputs) {
     this.race.players.forEach((k, i) => {
       const hard = (inputs[i]?.brake || 0) > 0.6, was = this.braked?.[i];
-      if (hard && !was && k.grounded && !k.finished && k.speed > k.baseTop * 0.6) this.app.input.rumble(i, 0, 0, 160, { left: 0.45 }, true);
+      if (hard && !was && k.grounded && !k.finished && k.speed > k.baseTop * 0.6) { const on = this.app.input.feltOn(i); if (on?.startsWith('pad')) this.app.input.rumblePad(+on.slice(3), i, 0, 0, 160, { left: 0.45 }, true); }
       (this.braked ||= [])[i] = hard;
     });
   }

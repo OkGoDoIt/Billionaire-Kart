@@ -14,15 +14,13 @@ import { shell } from '../platform/bridge.js';
 import { hasTouchScreen, handheldWord as deviceWord } from '../platform/device.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-/* A short buzz under the thumb: the app's tap effect, or the browser's own vibration (app.haptics.tap); nothing with Vibration off. */
-const browserBuzz = ms => { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* not allowed here */ } } };
-
 const TAP_MS = 230, TAP_MOVE = 12;      // a tap is shorter and stiller than this; until a touch is clearly not a tap, it does not steer
 /* When the finger touched and lifted, from the events themselves: a busy frame that delays the handlers
    must not stretch a quick tap past TAP_MS (#374). Falls back to the handler's clock where a browser stamps nothing. */
 const stamp = e => e.timeStamp > 0 ? e.timeStamp : performance.now();
 const BRAKE_PULL = 26;                  // px the pedal thumb must drop to brake
 const FLICK_UP = 44, FLICK_MS = 260;    // px upward within this long fires the item
+const FLICK_HOME = 10, FLICK_AWAY = 24; // px above where it came down: a thumb is back on the gas within the first, and has left it beyond the second
 const FLICK_AGAIN = 0.4;                // seconds before the same thumb can flick a second item
 const GAS_GRACE = 0.22;                 // seconds the throttle holds after the thumb lifts, so re-gripping does not stall the kart
 const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, CLASSIC_HOLD = 0.28, DRIFT_KEEP = 0.12;
@@ -60,7 +58,9 @@ export function watchFlyoverTaps(canvas, ready, skip) {
 
 export class TouchControls {
   constructor(parent, input, kart, { onPause, autoGo = false, gasLeft = false, handling, flickReady = () => false, haptics = null, icon = null, keepLabel = false, practice = null } = {}) {
-    const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
+    // what the thumbs do is felt: 'gas', 'brake', and 'item' (Haptics.control). `homed`: a flick is back on the gas, for the TV's controller to pass on
+    const feel = this.feel = kind => haptics?.control(kind);
+    this.homed = false;
     this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; this.icon = icon; const t = this.t = input.touch;
     t.active = true; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0;
     this.practice = practice;
@@ -158,7 +158,7 @@ export class TouchControls {
 
     // ---- the pedal
     // Measure every pull from touchdown, even after a long flick and return.
-    let pid = null, py = 0, hist = [], flickAt = -1e9;
+    let pid = null, py = 0, hist = [], flickAt = -1e9, away = false;
     // keepLabel: never lower than where the stylesheet rests it, which leaves room for the word under it
     const placePedal = (x, y) => {
       if (practice) return;
@@ -174,17 +174,20 @@ export class TouchControls {
         s.setProperty('--thumb-y', Math.max(60, y - r.top) + 'px');
       }
     };
-    const setBrake = on => { if (on === this.braking) return; this.braking = on; $.pedal.classList.toggle('braking', on); $.footLabel.textContent = on ? 'BRAKE' : 'GO'; if (on) buzz(30); };
+    const setBrake = on => { if (on === this.braking) return; this.braking = on; $.pedal.classList.toggle('braking', on); $.footLabel.textContent = on ? 'BRAKE' : 'GO'; if (on) feel('brake'); else if (this.pedal) feel('gas'); };
     $.pedalZone.addEventListener('pointerdown', e => {
       if (pid != null) return; this.input.lastDevice = 'touch';
       pid = e.pointerId; py = e.clientY; hist = [{ t: stamp(e), y: py }]; flickAt = -1e9;
       try { $.pedalZone.setPointerCapture(pid); } catch { /* pointer already gone */ }
-      this.pedal = true; setBrake(false); placePedal(e.clientX, e.clientY); $.pedalZone.classList.add('on'); buzz(8); e.preventDefault();
+      setBrake(false); this.pedal = true; away = false; placePedal(e.clientX, e.clientY); $.pedalZone.classList.add('on'); feel('gas'); e.preventDefault();
     });
     $.pedalZone.addEventListener('pointermove', e => {
       if (e.pointerId !== pid) return;
       const dy = e.clientY - py, now = stamp(e);
       setBrake(dy > BRAKE_PULL);
+      // back from a flick: the eyes are on the road, so the thumb is told where the gas is, and only then that it went on to the brake
+      if (dy < -FLICK_AWAY) away = true;
+      else if (away && dy > -FLICK_HOME) { away = false; if (!this.braking) { this.homed = true; feel('gas'); } }
       const travel = practice ? clamp(dy, -16, 16) : clamp(dy, -FLICK_UP, BRAKE_PULL * 1.6);
       $.foot.style.transform = `translate(-50%, calc(-50% + ${travel}px))`;
       // A stationary thumb sends no moves. After a hold the first move may
@@ -200,14 +203,14 @@ export class TouchControls {
       if (now - flickAt > FLICK_AGAIN * 1000 && hist.length && hist[0].y - e.clientY >= FLICK_UP) { flickAt = now; hist = []; this.useItem($.pedalZone); $.pedal.classList.add('flick'); setTimeout(() => $.pedal.classList.remove('flick'), 220); }
     });
     const endPedal = e => {
-      if (e.pointerId !== pid) return; pid = null; this.pedal = false; setBrake(false);
+      if (e.pointerId !== pid) return; pid = null; this.pedal = away = false; setBrake(false);
       $.foot.style.transform = 'translate(-50%, -50%)'; $.pedalZone.classList.remove('on');
       if (keepLabel || e.type === 'pointercancel') this.rest($.pedal);
     };
     $.pedalZone.addEventListener('pointerup', endPedal); $.pedalZone.addEventListener('pointercancel', endPedal);
     // hidden while a thumb was down, the controls may never hear it lift: the next touch is a new one
     this._forget = () => {
-      sid = pid = null; $.steerZone.classList.remove('on'); $.pedalZone.classList.remove('on');
+      sid = pid = null; away = false; $.steerZone.classList.remove('on'); $.pedalZone.classList.remove('on');
       setBrake(false); $.knob.style.transform = $.foot.style.transform = '';
     };
 
@@ -255,8 +258,8 @@ export class TouchControls {
       this.t.steer = 0; this.t.drift = false; this.t.center = true; this.centerT = 0.12;
     }
     const gas = d.gas === true, brake = d.brake === true;
-    if (brake && !this.braking) this.buzz(30);
-    else if (gas && !this.pedal) this.buzz(8);
+    if (brake && !this.braking) this.feel('brake');
+    else if (gas && !brake && (!this.pedal || this.braking || d.home === true)) this.feel('gas');
     this.pedal = gas; this.braking = brake;
     if (d.fire === true) this.useItem(this.$.steerZone);
   }
@@ -271,7 +274,7 @@ export class TouchControls {
   useItem(zone) {
     if (this.practice) this.practice(zone);
     else this.itemT = 0.09;
-    if (this.practice || this.kart.item) this.buzz(12);
+    if (this.practice || this.kart.item) this.feel('item');
   }
 
   /** Once per frame: turn thumbs into driving input, and reflect the kart's state in the controls. */

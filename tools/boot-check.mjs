@@ -182,7 +182,7 @@ check: try {
     const { TouchControls } = await import('./src/ui/touch.js');
     let uses = 0;
     const controls = new TouchControls(document.body, { touch: {}, motion: {}, tilt: {} }, { item: 'boost' },
-      { practice: () => uses++, haptics: { tap() {} } });
+      { practice: () => uses++, haptics: { control() {} } });
     const send = (time, y, type = 'pointermove') => {
       const e = new PointerEvent(type, { pointerId: 1, clientY: y, pointerType: 'touch' });
       Object.defineProperty(e, 'timeStamp', { value: time });

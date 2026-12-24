@@ -18,7 +18,7 @@ import { Input } from '../core/input.js';
 import { TouchControls } from '../ui/touch.js';
 import { RelayLink, onWake } from './link.js';
 import { Sender, FLAG } from './wire.js';
-import { Haptics, rumbleOn, vibrate, vibrateStop } from '../platform/haptics.js';
+import { Haptics, hapticStop, vibrateStop } from '../platform/haptics.js';
 import { has } from '../platform/bridge.js';
 import P from '../platform/platform.js';
 
@@ -28,7 +28,6 @@ const RATE_MS = 1000 / 60 - 1, KEEP_MS = 150;   // at most 60 a second, and this
 const FOLLOW = 3;
 const PAIR_MS = 10000;                          // one deadline through the first usable picture from the screen
 const BACK_MS = 25000;                          // how long a phone that had a place tries to get it back: longer than a server update takes
-const SAME_MS = 60;                             // a rumble this soon after a named effect is the same event, for phones that know no names
 const EDGE_MS = 700;                            // how long the end of a list is remembered after the screen last said so
 const STORE = 'bk-pad';
 const CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
@@ -143,11 +142,10 @@ export class PadPhone {
 
   /* ---------- feeling it ----------
      Inside our app, the app's own effects; elsewhere the browser's vibration, which Safari on iPhone does not have. */
-  feel(fx, k, hard) { if (has('haptics')) this.haptics.play(fx, k, hard); else if (rumbleOn(this.haptics.app)) vibrate(fx, k, hard); }
+  feel(fx, k, hard) { this.haptics.here(fx, k, hard); }
   /** An effect by name, from the screen. */
   _told(fx, k, hard) {
-    this.toldAt = performance.now();
-    if (fx === 'uiEdge') this.edge = { dir: this.moved, until: this.toldAt + EDGE_MS };
+    if (fx === 'uiEdge') this.edge = { dir: this.moved, until: performance.now() + EDGE_MS };
     this.feel(fx, k, hard);
   }
   /** One step through the menus. It is felt at once, not when the screen has answered. Once the screen has said that there is
@@ -158,12 +156,10 @@ export class PadPhone {
     this.moved = dir; this.press(dir);
     return !edge;
   }
+  /** A rumble in numbers, from a screen that is older than the names; and from any screen its end (no ms). */
   buzz(strong, weak, ms) {
-    if (performance.now() - this.toldAt < SAME_MS) return;   // the same moment, already felt by its name. (Over the line, the old rumble ends as the finish is felt)
-    if (has('haptics')) { if (ms) this.haptics.play(effect(strong, weak, ms), Math.max(strong, weak)); return; }
-    if (!ms) return vibrateStop();
-    // a phone's motor has one strength: a lighter rumble is a shorter one
-    try { navigator.vibrate?.(Math.round(ms * Math.min(1, Math.max(strong, weak * 0.6)))); } catch { /* not allowed here */ }
+    if (!ms) return has('haptics') ? hapticStop() : vibrateStop();
+    this.feel(effect(strong, weak, ms), Math.max(strong, weak));
   }
 
   /* ---------- controls ---------- */

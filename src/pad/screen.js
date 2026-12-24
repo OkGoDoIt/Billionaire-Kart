@@ -23,7 +23,7 @@ import { qrSvg } from '../ui/qr.js';
 import P from '../platform/platform.js';
 import { has, notify } from '../platform/bridge.js';
 import { hasKeyboard } from '../platform/device.js';
-import { raceEffect, rumbleOn } from '../platform/haptics.js';
+import { motors, rumbleOn } from '../platform/haptics.js';
 import { RelayLink, onWake } from './link.js';
 import { Receiver, FLAG } from './wire.js';
 
@@ -42,7 +42,7 @@ const isPhone = d => typeof d === 'string' && d.startsWith('phone');
 
 class Seat {
   constructor(i) {
-    this.device = 'phone' + i; this.i = i; this.rx = new Receiver(); this.now = null; this.silent = 0; this.presses = []; this.pulses = []; this.t = 0; this.shown = ''; this.felt = 0; this.hard = 0; this.fxAt = 0; this.fxK = 0;
+    this.device = 'phone' + i; this.i = i; this.rx = new Receiver(); this.now = null; this.silent = 0; this.presses = []; this.pulses = []; this.t = 0; this.shown = ''; this.felt = 0; this.hard = 0;
     this.racer = null; this.chosen = false;   // the racer held for this phone, and whether its player has picked one
     this.name = '';                           // what its player is called, typed on the phone
     this.guest = false;                       // came mid-race: in the next race, and drives nothing until then
@@ -271,7 +271,7 @@ export class Phones {
         if (p === 'pause') this.pausedBy = s.device;
         this.app.input.onAnyInput?.(); this.app.input._menu(p, s.device);
         // the phone has already felt the press itself. Only the screen knows that there was nothing there
-        if (this.app.menus.visible && this.app.menus.felt === 'uiEdge') this._feel(s, ['uiEdge', 0]);
+        if (this.app.menus.visible && this.app.menus.felt === 'uiEdge') this.feel(s.device, ['uiEdge', 0]);
       }
       if (s.t > -GAP) s.t -= dt; else if (s.pulses.length) { s.press = s.pulses.shift(); s.t = PULSE; }
     }
@@ -294,25 +294,19 @@ export class Phones {
       else if (press) { out.trick = true; out.trickDir = press === 'trickLeft' ? -1 : press === 'trickRight' ? 1 : 0; }
     }
   }
-  /** A controller's rumble, sent to the phone that drives this player ('any': solo play, the phone last used). */
-  rumble(device, strong, weak, ms) {
-    const s = this.seat(device === 'any' ? this.app.input.lastDevice : device);
-    if (!s || (ms && this.clock - s.felt < 1 / RUMBLES && strong <= s.hard)) return;   // (a hit right after a bump is still felt)
-    if (ms) { s.felt = this.clock; s.hard = strong; } else if (this.clock - s.felt > 1) return;   // nothing is still rumbling
-    this.relay.text({ t: 'fx', seat: s.i, m: { r: [+strong.toFixed(2), +weak.toFixed(2), Math.round(ms)] } });
+  /** What the driver at this phone feels, by name (src/platform/haptics.js): the phone plays it its own way. A phone that is
+      older than the names plays the rumble that goes along. */
+  feel(device, felt) {
+    const s = this.seat(device), [fx, k = 1, hard] = felt;
+    if (!s || s.guest || !rumbleOn(this.app) || (this.clock - s.felt < 1 / RUMBLES && k <= s.hard)) return;   // (a hit right after a bump is still felt)
+    const old = motors(fx, k, hard);
+    s.felt = this.clock; s.hard = k;
+    this.relay.text({ t: 'fx', seat: s.i, m: { h: [fx, +k.toFixed(2), hard || undefined], r: old?.slice(0, 3).map(v => +v.toFixed(2)) } });
   }
-
-  /** What the driver of player p feels, by name (kartEffect in src/platform/haptics.js): the phone plays it its own way. A
-      phone that does not know the names has the rumble above, which goes out as well. */
-  feel(p, felt) {
-    const d = this.app.input.assign[p];
-    if (felt) this._feel(this.seat(d === 'any' ? this.app.input.lastDevice : d), felt);
-  }
-  feelRace(e) { this.app.input.assign.forEach((d, p) => this.feel(p, raceEffect(e, p))); }
-  _feel(s, felt) {
-    if (!s || s.guest || !rumbleOn(this.app) || (this.clock - s.fxAt < 1 / RUMBLES && felt[1] <= s.fxK)) return;
-    s.fxAt = this.clock; s.fxK = felt[1];
-    this.relay.text({ t: 'fx', seat: s.i, m: { h: [felt[0], +felt[1].toFixed(2), felt[2] || undefined] } });
+  /** Nothing goes on being felt there: a pause, or the race is left. */
+  still(device) {
+    const s = device && this.seat(device);
+    if (s && this.clock - s.felt <= 1) this.relay.text({ t: 'fx', seat: s.i, m: { r: [0, 0, 0] } });
   }
 
   /* ---------- the race ---------- */

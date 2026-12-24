@@ -79,12 +79,25 @@ export async function swiping(browser, base, ok) {
     clock = Date.now();
     await send('touchStart', [[200, 250]]); await wait(20); await send('touchStart', [[200, 250], [650, 200]]); await wait(50); await send('touchEnd', [[200, 250]]); await wait(50); await send('touchEnd', []);
     ok(await page.evaluate(() => pressed.join() === 'confirm'), `swipe: two thumbs that tap together choose once (${await page.evaluate(() => pressed.join(' '))})`);
+    // the gas thumb in a race: where it is, without a look (8: on the gas, 18: the item is away, 28: on the brake)
+    await show({ phase: 'race', nav: false, item: 'boost', img: 'boost', say: 'Funding Round', ready: true }); await page.waitForSelector('.pad.road .tc-foot');
+    const x = 650, home = 250, to = y => [x, y], up = [to(235), to(215), to(195), to(185)];
+    const thumb = async (points, what, expected) => { const got = await after(() => drag([to(home), ...points], { ms: 12, rest: 40 }), 120); ok(got.felt === expected, `pedal: ${what} (${got.felt})`); };
+    await thumb([...up, to(215), to(232), to(246), to(252)], 'a flick uses the item, and back on the gas is felt', '8 18 8');
+    await thumb([...up, to(215), to(245), to(262), to(285)], 'too far, onto the brake, is felt as that', '8 18 8 28');
+    await thumb([...up, to(290)], 'also in one go', '8 18 28');
+    await thumb([to(262), to(285), to(262), to(250)], 'and so is the way back from the brake', '8 28 8');
+    await thumb([to(244), to(256), to(243), to(251)], 'a thumb that only drives is left in peace', '8');
+    await page.evaluate(() => BKPad._game({ ...BKPad.state.game, item: null, img: null, say: null }));
+    await thumb([...up, to(215), to(246)], 'with no item a flick is no click, and the gas is still found', '8 8');
+    await show({});
+
     // the names of a race, and the rumble that comes along with them for phones that know no names
-    const hits = await after(() => page.evaluate(() => { BKPad._heard({ t: 'fx', m: { h: ['hit', 1] } }); BKPad._heard({ t: 'fx', m: { r: [1, 1, 520] } }); BKPad._heard({ t: 'fx', m: { h: ['bump', 0.2] } }); }));
+    const hits = await after(() => page.evaluate(() => { BKPad._heard({ t: 'fx', m: { h: ['hit', 1], r: [1, 1, 520] } }); BKPad._heard({ t: 'fx', m: { h: ['bump', 0.2] } }); }));
     ok(hits.felt === '320', `felt: a hit is felt once, and a bump does not cut it short (${hits.felt})`);
-    const line2 = await after(() => page.evaluate(() => { BKPad._heard({ t: 'fx', m: { h: ['finish', 1] } }); BKPad._heard({ t: 'fx', m: { r: [0, 0, 0] } }); }));
-    ok(line2.felt === '25,125,25,125,75', `felt: the finish is not cut off by the end of the race's rumble (${line2.felt})`);
-    const paused = await after(async () => { await page.evaluate(() => BKPad._heard({ t: 'fx', m: { h: ['hit', 1] } })); await sleep(90); await page.evaluate(() => { BKPad._heard({ t: 'fx', m: { r: [0, 0, 0] } }); BKPad.feel('uiMove'); BKPad.haptics.app = { save: { settings: { rumble: false } } }; BKPad.feel('hit'); BKPad.haptics.app = null; }); });
+    const older = await after(() => page.evaluate(() => BKPad._heard({ t: 'fx', m: { r: [1, 0.8, 380] } })));
+    ok(older.felt === '320', `felt: a screen from before the names still rumbles (${older.felt})`);
+    const paused = await after(async () => { await page.evaluate(() => BKPad._heard({ t: 'fx', m: { h: ['hit', 1] } })); await page.evaluate(() => { BKPad._heard({ t: 'fx', m: { r: [0, 0, 0] } }); BKPad.feel('uiMove'); BKPad.haptics.app = { save: { settings: { rumble: false } } }; BKPad.feel('hit'); BKPad.haptics.app = null; }); });
     ok(paused.felt === '320 0 8', `felt: a pause ends a rumble, and Vibration off means off (${paused.felt})`);
     const names = await after(() => page.evaluate(() => { for (const h of [['nothing'], ['constructor', 1], ['warning', 'x'], [null]]) BKPad._heard({ t: 'fx', m: { h } }); }));
     ok(names.felt === '20,60,20', `felt: a name this copy does not know is passed over (${names.felt})`);

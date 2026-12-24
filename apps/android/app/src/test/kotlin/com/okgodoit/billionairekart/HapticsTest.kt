@@ -66,7 +66,7 @@ class HapticsTest {
         assertTrue(e("finish", 0.3).intensity < e("finish", 1.0).intensity)
         assertEquals(UiFeedback.CLOCK_TICK, e("uiMove", 0.3).ui)
         assertEquals(UiFeedback.CONFIRM, e("uiConfirm", 0.5).ui)
-        assertEquals(UiFeedback.REJECT, e("uiBack", 0.4).ui)
+        assertEquals(UiFeedback.RELEASE, e("uiBack", 0.4).ui)
     }
 
     @Test fun kIsClampedAndNaNIsZero() {

@@ -235,10 +235,10 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
       window.__pad(0, 'Xbox Wireless Controller', { vibrationActuator: act(0, ['dual-rumble', 'trigger-rumble']) }); window.__pad(1, 'DualSense', { vibrationActuator: act(1, ['dual-rumble']) });
       const I = BK.app.input; I.rumbleFocused = true; I.assign = ['pad0', 'pad1'];
       const all = [0, 1];
-      for (const p of all) I.rumble(p, 0.25, 0.6, 30, { right: 0.6 }); await new Promise(r => setTimeout(r, 80));
-      for (const p of all) I.rumble(p, 1, 0.3, 30, { left: 1 }); await new Promise(r => setTimeout(r, 80));
-      for (const p of all) I.rumble(p, 1, 1, 30); await new Promise(r => setTimeout(r, 80));
-      for (const p of all) I.rumble(p, 0, 0, 30, { left: 0.45 }, true);
+      for (const p of all) I.rumblePad(p, p, 0.25, 0.6, 30, { right: 0.6 }); await new Promise(r => setTimeout(r, 80));
+      for (const p of all) I.rumblePad(p, p, 1, 0.3, 30, { left: 1 }); await new Promise(r => setTimeout(r, 80));
+      for (const p of all) I.rumblePad(p, p, 1, 1, 30); await new Promise(r => setTimeout(r, 80));
+      for (const p of all) I.rumblePad(p, p, 0, 0, 30, { left: 0.45 }, true);
       return played;
     });
     ok(JSON.stringify(felt) === JSON.stringify([[['trigger-rumble', 0, 0.6, 0.25], ['trigger-rumble', 1, 0, 1], ['dual-rumble', null, null, 1], ['trigger-rumble', 0.45, 0, 0]], [['dual-rumble', null, null, 0.25], ['dual-rumble', null, null, 1], ['dual-rumble', null, null, 1]]]), 'triggers: ' + JSON.stringify(felt));

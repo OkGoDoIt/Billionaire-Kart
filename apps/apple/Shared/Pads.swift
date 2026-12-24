@@ -81,6 +81,8 @@ protocol PadRumbler: AnyObject {
     var dual: Bool { get }
     /// Replaces whatever is playing (as the Gamepad API's playEffect does).
     func rumble(_ parts: [PadRumblePlan.Part], ms: Int)
+    /// Start the engines ahead of the first rumble, which would otherwise come late.
+    func prepare()
     func stop()
     /// Stop the engines too (background, disconnect); they start again with the next rumble.
     func shutdown()
@@ -113,6 +115,10 @@ final class ControllerRumbler: PadRumbler {
     }
 
     var canRumble: Bool { haptics != nil && !localities.isEmpty }
+
+    func prepare() {
+        for loc in localities { _ = startedEngine(loc) }
+    }
 
     func rumble(_ parts: [PadRumblePlan.Part], ms: Int) {
         stop()
@@ -203,6 +209,8 @@ final class LogRumbler: PadRumbler {
         BKLog.say("pads: [pretend] slot \(slot()) stopped")
     }
 
+    func prepare() {}
+
     func shutdown() {
         stop()
     }
@@ -291,6 +299,7 @@ final class Pads {
         }
         batteries.watch(controller, slot: slot)
         pads[key] = Pad(name: name, label: label, family: family, rumbler: rumbler)
+        rumbler.prepare()
         BKLog.say("pads: \(label) connected in slot \(slot) (\(family), \(rumbler.canRumble ? "rumble" : "no rumble"))")
         sendTable()
     }

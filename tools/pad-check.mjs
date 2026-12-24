@@ -387,7 +387,7 @@ async function run() {
   await tv.waitForFunction(i => {
     const input = BK.app.input, phones = input.phones, seat = phones.seat(input.assign[i]);
     if (!seat || phones.clock - seat.felt < 0.05) return false;
-    input.rumble(i, 1, 1, 400);
+    phones.feel(seat.device, ['hit', 1]);
     return true;
   }, left);
   ok(await until(E, () => window.__posts.some(m => m.cmd === 'haptic.play' && m.args.fx === 'hit')), 'in the app, a hit plays the app\'s own effect');
@@ -474,7 +474,7 @@ async function run() {
   await race(3); await racing();
   await A.gas(false); await A.gas(true); await B.steer(null); await B.steer(0.6); await tv.evaluate(() => { __pad.buttons[0] = { pressed: true, value: 1 }; __pad.axes[0] = -0.8; });
   ok(await inputIs(0, 'v.throttle === 1 && Math.abs(v.steer) < 0.05') && await inputIs(1, 'v.throttle === 1 && v.steer < -0.4') && await inputIs(2, 'v.throttle === 0 && v.steer > 0.3'), 'each drives its own kart');
-  await tv.evaluate(() => { window.__rumbled = 0; BK.app.input.rumble(1, 1, 1, 100); });
+  await tv.evaluate(() => { window.__rumbled = 0; BK.app.input.rumblePad(0, 1, 1, 1, 100); });
   ok(await tv.evaluate(() => window.__rumbled === 1), 'the controller rumbles for its own player');
   await tv.evaluate(() => { window.__pads = []; });
   ok(await until(tv, () => BK.app.session.paused && BK.app.padNotice()?.[0] === 'Player 2’s controller disconnected'), 'a controller that disconnects still pauses the race');

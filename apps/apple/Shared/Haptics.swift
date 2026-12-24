@@ -239,6 +239,7 @@ final class Haptics {
             let g = selection ?? UISelectionFeedbackGenerator()
             selection = g
             g.selectionChanged()
+            g.prepare()   // a swipe through a menu ticks again at once
         case .light:
             let g = light ?? UIImpactFeedbackGenerator(style: .light)
             light = g

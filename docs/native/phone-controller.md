@@ -114,7 +114,8 @@ An effect answers a question that the eyes on the big screen cannot. Anything th
 | Do I have an item? Is something coming at me? | Two quick ticks; a warning |
 | Is my drift charged? | A tick for each stage, and the release |
 | What did I hit, and how hard? | Bumps, walls, landings, and hits, by strength |
-| Am I on the brake? | Duller than the tap of the pedal |
+| Is my thumb on the gas, or too far and on the brake? | A tap whenever it is on the gas: pressed, back from a flick, back from the brake. The brake is duller |
+| Did the flick use the item? | A crisp click |
 
 The effects are the game's own names ([architecture 6.2](architecture.md#62-device-effects-hapticplay-fx-k)): `kartEffect` and `raceEffect` in
 `src/platform/haptics.js` choose them for a player who holds the game in their hands and for one with a phone alike. Our apps play

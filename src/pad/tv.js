@@ -11,7 +11,7 @@ const roster = RACERS.map(r => [r.id, r.name, '#' + r.color.toString(16).padStar
 const phone = {
   state: { link: 'on', screen: true, roster, rolls: [], game: {} },
   // Only the display needs thumb feedback. The game owns motion, haptics, and driving physics.
-  input: { touch: {}, motion: { seq: 0 }, tilt: {} }, haptics: { tap() {} },
+  input: { touch: {}, motion: { seq: 0 }, tilt: {} }, haptics: { control() {} },
   kart: { race: { frozen: true } },
   press(action) { send({ action }); },
   // The game answers each press with its own haptics (src/platform/tv-controller.js): it knows whether anything moved.
@@ -33,10 +33,11 @@ function change(e) {
   const t = phone.controls;
   if (!t || !t.root.contains(e.target)) return;
   const fire = t.itemT > 0;
-  t.itemT = 0;
+  const home = t.homed;
+  t.itemT = 0; t.homed = false;
   if (phone.state.game.phase === 'intro' && t.$.pedalZone.contains(e.target) && e.type === 'pointerdown') phone.press('pause');
   send({ steer: t.raw ? t.axis : 0, pastStop: !!t.pastStop, gas: t.pedal, brake: t.braking,
-    lifted: t.$.steerZone.contains(e.target) && !t.tapWatch, fire });
+    lifted: t.$.steerZone.contains(e.target) && !t.tapWatch, fire, home });
 }
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) document.addEventListener(type, change);
 function release() {

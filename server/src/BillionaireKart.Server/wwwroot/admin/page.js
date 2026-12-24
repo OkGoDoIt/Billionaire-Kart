@@ -85,15 +85,19 @@ function writing() {
   const at = document.activeElement; if (!at || !desk.contains(at)) return false;
   return at.id === 'q' || at.matches('select') ? Date.now() - touched < 4000 : at.matches('input, textarea');
 }
-function wait(after = 250) { const t = setTimeout(() => { desk.dataset.busy = ''; }, after); return () => { clearTimeout(t); if (!asked && !underway.size) delete desk.dataset.busy; }; }
+/* A sign that something is on its way, where it takes a moment: the pointer, and what was pressed. */
+function wait(pressed = null) {
+  const t = setTimeout(() => { desk.dataset.busy = ''; if (pressed) pressed.dataset.going = ''; }, 250);
+  return () => { clearTimeout(t); if (pressed) delete pressed.dataset.going; if (!asked && !underway.size) delete desk.dataset.busy; };
+}
 
 /* as: 'push', 'replace', or null while the address stays; back: where it was scrolled to; rows: how many of the list are wanted; held: a menu that stays open;
-   see: what to bring into view; enter: the keyboard goes along; quiet: nothing was pressed; again: it was gone back to, and did not come the first time. Says how it went: ok, stopped, failed, or signedout. */
+   see: what to bring into view; enter: the keyboard goes along; by: what was pressed; quiet: nothing was pressed; again: it was gone back to, and did not come the first time. Says how it went: ok, stopped, failed, or signedout. */
 export async function go(url, how = {}) {
-  const { as = 'push', back = null, rows: many = 0, held = null, see = null, enter = false, quiet = false, again = false } = how;
+  const { as = 'push', back = null, rows: many = 0, held = null, see = null, enter = false, by = null, quiet = false, again = false } = how;
   const to = new URL(url, location.href), wanted = new URL(to), mine = new AbortController(); to.hash = wanted.hash = ''; if (many > 60) wanted.searchParams.set('rows', many);
   asked?.abort(); asked = mine; Object.assign(mine, { quiet, as }); due = false; if (!quiet) presses++; tell(); if (as === 'push') keep();
-  const rest = quiet ? () => {} : wait();
+  const rest = quiet ? () => {} : wait(by);
   let answer, page;
   try {
     // what the last press did is said once, and not to a page that only brings itself up to date

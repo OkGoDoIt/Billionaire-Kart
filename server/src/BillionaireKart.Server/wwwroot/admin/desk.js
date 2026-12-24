@@ -19,7 +19,7 @@ function follow(a) {
   // going through a list, or changing how a picture is drawn, is one step back and not twenty
   const through = !phone.matches && a.matches('.row') && row() && something(), stays = a.dataset.stay != null;
   const sameList = listOf(a) === listOf(location) || stays && mid.contains(a);
-  go(a.href, { as: through || stays ? 'replace' : 'push', held: a.dataset.keep ?? null, rows: sameList ? had() : 0, see: a.dataset.see ?? null, enter: found });
+  go(a.href, { as: through || stays ? 'replace' : 'push', held: a.dataset.keep ?? null, rows: sameList ? had() : 0, see: a.dataset.see ?? null, enter: found, by: a });
 }
 /* "Skip to the list" goes to the row that is open, or to the first one. */
 function skip(to) {

@@ -434,7 +434,7 @@ a.rd-h:hover span, .rd-s:hover span, .rd-t:hover b, .rd-c:hover span, .rd-e a:ho
 #pop { position: fixed; inset: auto; margin: 0; }
 #desk[data-busy], #desk[data-busy] :is(a, button) { cursor: progress; }
 /* pressed, and the answer is on its way */
-[data-sending] button, .need:has([data-sending]), .hd:has([data-sending]) .do { opacity: .5; }
+[data-going], [data-sending] button, .need:has([data-sending]), .hd:has([data-sending]) .do { opacity: .5; }
 #find-q { font-size: var(--t2); line-height: 20px; padding: 16px 20px 0; overflow-wrap: anywhere; }
 .more-rows[data-failed] { height: auto; padding: 8px 20px; }
 .only-narrow, #mid nav.lists { display: none; }

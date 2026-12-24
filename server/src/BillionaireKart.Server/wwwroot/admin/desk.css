@@ -464,6 +464,19 @@ span.ch-c { cursor: default; }
 
 
 /* ==== added for racing ==== */
+/* rows */
+.row .em .on { width: 8px; height: 8px; } .row .bits.whole { flex-wrap: nowrap; width: 100%; max-width: 230px; } .bits.whole i { height: 8px; min-width: 2px; border-radius: 2px; background: var(--c); }
+.row .pic, .room .pic { display: block; background-color: var(--grid); } .rr.plain { grid-template-columns: minmax(0, 1fr) auto; } .rr.plain .nm { overflow-wrap: anywhere; }
+.rooms { border-bottom: 1px solid var(--line); margin-right: 1px; padding-bottom: 10px; } .room { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 8px 16px 8px 20px; } .room .pic { width: 48px; height: 32px; object-fit: cover; border-radius: var(--r1); } .room span.pic { display: grid; place-items: center; } .room .nm { font-weight: 550; overflow-wrap: anywhere; } .room .nm .m { font-weight: 400; font-size: var(--t1); } .room .sb { font-size: var(--t1); line-height: 18px; color: var(--muted); } .room .sb .on { width: 8px; height: 8px; margin-right: 6px; }
+/* a race, a track, a racer */
+.race-hd .wide { grid-column: span 2; } .race-hd h1 a:focus-visible { outline-offset: 0; } .sec .more { padding-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 20px; } .sec .results + .s { padding-top: 10px; }
+.tar, .laps3 { grid-template-columns: repeat(var(--laps, 3), minmax(0, 1fr)); } .them.bars { height: 62px; } .them.bars i { position: absolute; top: 0; width: 6px; margin-left: -3px; border-radius: 0 0 2px 2px; background: var(--bad); } .key .d.x { margin: 0; }
+.fgs.own { margin: 24px -10px 0; justify-content: start; grid-template-columns: none; grid-auto-flow: column; gap: 4px 18px; } .hd.bare { grid-template-columns: minmax(0, 1fr); } .hd .racer { width: 96px; height: 96px; border-radius: var(--r3); object-fit: cover; background: var(--grid); }
+.tb.best td, .tb.best td:nth-child(2) { text-align: left; vertical-align: middle; padding-top: 4px; padding-bottom: 4px; } .tb.best td:nth-child(n + 3) { text-align: right; white-space: nowrap; } .tb.best tr:not(.top) td:first-child { border-top-color: transparent; } .tb.best tr:first-child td { border-top: 0; } .tb.best td:first-child { width: 64px; white-space: nowrap; } .tb.best .fk { min-height: 32px; }
+.results td:first-child { width: 84px; } .results .cpu td { color: var(--muted); padding-top: 5px; padding-bottom: 5px; } .results .fk { text-align: left; } .results .up { color: var(--accent); } .results .down { color: var(--bad); } .results .now .m { font-weight: 400; }
+.laps { max-width: 420px; } .did { padding-top: 10px; } .did:first-child { padding-top: 2px; } .with { display: flex; align-items: center; gap: 0; padding: 4px 0; } .with + .did { padding-top: 0; } .did + .with { margin-top: 16px; } .with .pc-face { width: 26px; height: 26px; border-radius: var(--r3); margin-right: 10px; }
+@container sheet (max-width: 640px) { .fgs.own { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); justify-content: stretch; } }
+@container sheet (max-width: 540px) { .results .then, .tb.best .day { display: none; } .results td:first-child { width: 68px; } }
 
 
 

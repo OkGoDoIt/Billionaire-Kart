@@ -161,19 +161,19 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             """, r => { var v = r.Id(); if (r.Number() is double n && r.Number() is double p) far[(v, n)] = p; }, ct);
         await Read($"""
             SELECT r.id, r.visit_id, r.at, r.track, r.racer, r.mode, r.online, r.cc, CASE WHEN {Dimension.WithAi} THEN r.level END, r.room, r.controls, r.humans::float8, r.field::float8, r.laps::float8, r.outcome, r.place::float8, r.seconds::float8,
-                   r.progress::float8, r.fps::float8, r.slow::float8, r.rescues::float8, r.walls::float8, r.race_no::float8, s.props->>'tv' = 'true'
+                   r.progress::float8, r.fps::float8, r.slow::float8, r.rescues::float8, r.walls::float8, r.race_no::float8, s.props->>'tv' = 'true', r.ended_at
             FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id AND NOT v.automated JOIN analytics_events s ON s.id = r.id ORDER BY r.at, r.id
             """, r =>
         {
             long id = r.Long(); if (!visits.TryGetValue(r.Id(), out var v)) return; var at = r.Time();
             string? track = r.Text(), racer = r.Text(); string mode = r.Text() ?? "race"; bool online = r.Text() == "yes"; string? cc = r.Text(), level = r.Text(), room = r.Text(), controls = r.Text();
             double? humans = r.Number(), field = r.Number(), laps = r.Number(); var end = r.Text() switch { "restart" => "restarted", var o => o ?? "closed" };
-            double? place = r.Number(), seconds = r.Number(), progress = r.Number(), fps = r.Number(), slow = r.Number(), rescues = r.Number(), walls = r.Number(), no = r.Number(); bool tv = r.Flag(), trial = mode == "timetrial";
+            double? place = r.Number(), seconds = r.Number(), progress = r.Number(), fps = r.Number(), slow = r.Number(), rescues = r.Number(), walls = r.Number(), no = r.Number(); bool tv = r.Flag(), trial = mode == "timetrial"; var over = r.MaybeTime();
             var got = end == "finished" ? 1 : Math.Clamp(Math.Max(progress ?? 0, no is double n && far.TryGetValue((v.Id, n), out var f) ? f : 0), 0, 1);
             var run = new RaceRun
             {
                 Id = id, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, Racer = racer, Mode = mode, Online = online, Cc = cc, Skill = trial ? null : level, Room = room, Controls = controls, OnTv = tv,
-                Humans = (int)(humans ?? 1), Field = (int)(field ?? 8), Laps = Math.Clamp((int)(laps ?? 3), 1, 20), End = end, Place = end == "finished" && !trial && place is >= 1 and <= 8 ? (int)place : null, Seconds = end == "finished" ? seconds : null, Progress = got, Fps = fps, Slow = slow, Rescues = rescues, Walls = walls,
+                Humans = (int)(humans ?? 1), Field = (int)(field ?? 8), Laps = Math.Clamp((int)(laps ?? 3), 1, 20), End = end, Place = end == "finished" && !trial && place is >= 1 and <= 8 ? (int)place : null, Seconds = end == "finished" ? seconds : null, Progress = got, Fps = fps, Slow = slow, Rescues = rescues, Walls = walls, Ended = over,
             };
             book.Races.Add(run); v.Races.Add(run); v.P!.Races.Add(run);
         }, ct);
@@ -197,10 +197,11 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         foreach (var x in rated)
         {
             var m = book.Meets.FirstOrDefault(m => m.Room == x.RoomCode && m.Track == x.TrackId && m.At >= x.StartedAt.AddSeconds(-15) && m.At <= x.EndedAt);
-            var r = new Rated(x.Id, x.StartedAt, x.EndedAt, x.VoidedAt != null, x.Results);
+            var r = new Rated(x.Id, x.StartedAt, x.EndedAt, x.VoidedAt != null, x.Results) { Cc = x.Cc, Level = x.Level };
             if (m != null) { m.Rated = r; m.Public = true; }
+            else book.Unseen.Add(new Meet { Id = -(int)x.Id, At = x.StartedAt, Day = DeskClock.Day(x.StartedAt), Room = x.RoomCode, Track = x.TrackId, Public = true, Rated = r });
         }
-        book.Meets.Sort((a, b) => b.At.CompareTo(a.At));
+        book.Meets.Sort((a, b) => b.At.CompareTo(a.At)); book.Unseen.Sort((a, b) => b.At.CompareTo(a.At));
     }
     static RaceRun Going(RaceRun r)
     {
@@ -273,6 +274,13 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             p.Came = p.Visits[0].Came; p.You = p.Visits.Any(v => you.Contains(v.Visitor)); if (p.You) book.You ??= p;
             book.ByAny[p.Id] = p; foreach (var v in p.Visits) { book.ByAny[v.Visitor] = p; if (v.Player is Guid pl) book.ByAny[pl] = p; }
         }
+
+        // rated races also have players without a visit here, and our own tests. A race of tests alone is nobody's.
+        var unknown = book.Meets.Concat(book.Unseen).Where(m => m.Rated != null).SelectMany(m => m.Rated!.Results).Select(r => r.PlayerId).OfType<Guid>().Where(id => !book.ByAny.ContainsKey(id)).ToHashSet();
+        if (unknown.Count == 0) return;
+        var tests = (await db.AnalyticsVisits.Where(v => v.Automated && v.PlayerId != null && unknown.Contains(v.PlayerId.Value)).Select(v => v.PlayerId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        foreach (var id in unknown) if (players.TryGetValue(id, out var x)) book.Strangers[id] = (Fmt.Handle(x.HandleTitle, x.HandleNumber), tests.Contains(id));
+        book.Unseen.RemoveAll(m => m.Rated!.Results.Where(r => r.CpuLevel == null).All(r => r.PlayerId is Guid id && tests.Contains(id)));
     }
 
     /// <summary>Who was in a room with whom, on each visit.</summary>

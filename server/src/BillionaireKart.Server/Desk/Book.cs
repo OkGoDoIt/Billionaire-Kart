@@ -85,6 +85,7 @@ public sealed class RaceRun : Fact
     public string? Room { get; init; }
     public string? Controls { get; init; }
     public bool OnTv { get; init; }
+    /// <summary>People in the race, with those who share a screen or are in the room.</summary>
     public int Humans { get; init; } = 1;
     public int Field { get; init; } = 8;
     public int Laps { get; init; } = 3;
@@ -98,6 +99,8 @@ public sealed class RaceRun : Fact
     public double? Slow { get; init; }
     public double? Rescues { get; init; }
     public double? Walls { get; init; }
+    /// <summary>When its end was heard of.</summary>
+    public DateTimeOffset? Ended { get; init; }
     public bool Finished => End == "finished";
     /// <summary>Given up, or the game was closed.</summary>
     public bool Early => End is "quit" or "closed";
@@ -121,10 +124,10 @@ public sealed class Meet
     public bool Public { get; internal set; }
     public List<RaceRun> Runs { get; } = [];
     public Rated? Rated { get; internal set; }
-    /// <summary>The address's name for it: the first of its runs.</summary>
-    public string Key => "o" + Runs[0].Id;
+    /// <summary>The address's name for it: the first of its runs, or the rated race where no run is on record.</summary>
+    public string Key => Runs.Count > 0 ? "o" + Runs[0].Id : "x" + Rated!.Id;
 }
-public sealed record Rated(long Id, DateTimeOffset Started, DateTimeOffset Ended, bool Voided, List<RaceResult> Results);
+public sealed record Rated(long Id, DateTimeOffset Started, DateTimeOffset Ended, bool Voided, List<RaceResult> Results) { public int Cc { get; init; } public Rooms.CpuLevel Level { get; init; } }
 
 public sealed class Report : Fact
 {
@@ -258,6 +261,10 @@ public sealed class DeskBook
     public List<RaceRun> Races { get; } = [];
     public Dictionary<long, RaceRun> RaceById { get; } = [];
     public List<Meet> Meets { get; } = [];
+    /// <summary>Rated races that no visit on record drove in: only their results are known, and they have no runs. The latest first.</summary>
+    public List<Meet> Unseen { get; } = [];
+    /// <summary>What players in rated races are called who have no visit on record, and whether they are one of our tests.</summary>
+    public Dictionary<Guid, (string Name, bool Test)> Strangers { get; } = [];
     public List<Report> Reports { get; } = [];
     public List<Trouble> Problems { get; } = [];
     /// <summary>The latest first.</summary>

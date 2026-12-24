@@ -28,6 +28,8 @@ public static partial class Names
     public static string Item(string id) => Items.GetValueOrDefault(id) ?? Words(id);
     public static bool IsTrack(string id) => Tracks.ContainsKey(id);
     public static bool IsRacer(string id) => Racers.ContainsKey(id);
+    /// <summary>Every track that the game has now, also those nobody has raced.</summary>
+    public static IReadOnlyCollection<string> AllTracks => Tracks.Keys;
 
     /// <summary>"mars-colony" as "Mars Colony".</summary>
     static string Words(string id) =>

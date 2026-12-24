@@ -280,7 +280,7 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
 {
     IEnumerable<Fact> Source(From from) => from switch { From.Races => Book.Races, From.Reports => Book.Reports, From.Visits => Book.Visits.Where(v => v.Opened), From.Everything => Book.Visits, _ => throw new ArgumentOutOfRangeException(nameof(from)) };
 
-    /// <summary>Everything behind a figure. In no figure are You, unless asked. A fault of yours is a real one, and counts.</summary>
+    /// <summary>Everything behind a figure. In no figure are You, unless asked.</summary>
     public IReadOnlyList<Fact> Rows(From from, string? without = null)
     {
         var tests = F.Where(f => f.Key != without && Dims.All.ContainsKey(f.Key)).Select(f => { var d = Dims.All[f.Key]; var (not, any) = Dims.Want(d, f.Value); var set = any.ToHashSet(); return (d, not, set); }).ToList();

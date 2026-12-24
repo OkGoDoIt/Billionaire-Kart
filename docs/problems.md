@@ -1,14 +1,26 @@
 # Problem reports
 
-Open **Problems** in the admin to see what started going wrong, how often, who was affected, and what the game was doing when it happened. The default view covers seven days of players. Choose **Test devices** to inspect a local run, a simulator, or a person marked as testing. A report follows that person's testing status and is removed with its visit.
+**Problems** in the admin says what is going wrong, how often, for whom, and what the game was doing when it happened. The list on the left has a problem for each symptom and location; the right side has its page.
 
-A row groups reports with the same symptom and location. Open it for the last 50 examples, including a timeline, hardware, the release, and links to the source when a mapping exists. Put an issue aside to keep it out of the open list. Mark a fix in a specific release, or in the next one. A player reporting it on a release at or after that point opens it again. A repeat from an older build does not.
+| List | What is in it |
+|---|---|
+| **Current** | Everything that is open. |
+| **New since the release** | What began with the version that is live now. |
+| **On a TV** | See [below](#on-a-tv). |
+| **Slow devices** | How smoothly the game runs on each. |
+| **Releases** | What each version brought, and how many visits to it crashed. |
+| **Fixed** | Fixed and put aside. |
+| **On our test devices** | What only simulators, emulators, and test browsers had. It is in no figure. |
+
+The page of a problem has when it happened, what the reports have in common beside how common that is among everybody, and each report: who, on what, the steps just before it, the last seconds, and the code's own words, with links to the source where a mapping exists. A report goes with its visit: left out when the person is no player, and deleted with their data. One of your own is a real one: a problem that only you had is on the list, and says **Only you**.
+
+**Mark fixed** means the live release, if nobody has had it there yet, and otherwise the next one; the page lets you choose another. A report from that release or a later one opens the problem again. A repeat from an older version does not. **Put aside** keeps it out of the list for good.
 
 ## Checking on a release
 
-Run `node tools/problems.mjs` beside the service, or forward its loopback port over SSH and use `--port` with the local port. The service accepts the summary request on loopback only. The command lists grouped problems and admin links, and omits the individual reports. Choose `--days 1`, `--all`, or `--tests` as needed.
+Run `node tools/problems.mjs` beside the service, or forward its loopback port over SSH and use `--port` with the local port. The service accepts the summary request on loopback only. The command lists the problems with their addresses in the admin, and no single reports. Choose `--days 1`, `--all`, or `--tests` as needed.
 
-For a scheduled check use `node tools/problems.mjs --check`. It exits 0 for no alert, 1 for an alert, or 2 if the check itself failed. The public health endpoint adds a cached status word only. These checks use the **Problems** limits in admin settings. By default a new or recurring problem affecting one person is flagged for 24 hours. The game counts as crashing when fewer than 99% of visits in the last 24 hours were free of crashes, and at least three visits by at least two people crashed. The same goes for more than 5% disappearing pages. A day with fewer than 20 visits is judged by the last seven days, and with fewer than 20 in those too there is no such alert. One crash is therefore a new problem and never the game crashing. While the game counts as crashing, a new crash is part of that alert and gets none of its own. The card at the top of the page is about now, whatever range the list shows, and says which days it went by.
+For a scheduled check use `node tools/problems.mjs --check`. It exits 0 for no alert, 1 for an alert, or 2 if the check itself failed. The public health endpoint adds a cached status word only. These checks use the **Problems** limits in admin settings. By default a new or recurring problem affecting one person is flagged for 24 hours. The game counts as crashing when fewer than 99% of visits in the last 24 hours were free of crashes, and at least three visits by at least two people crashed. The same goes for more than 5% disappearing pages. A day with fewer than 20 visits is judged by the last seven days, and with fewer than 20 in those too there is no such alert. One crash is therefore a new problem and never the game crashing. While the game counts as crashing, a new crash is part of that alert and gets none of its own.
 
 ## What the game records
 
@@ -28,13 +40,11 @@ The first boot event and reports go out after a quarter second, ahead of the usu
 
 A move to a TV that fails (`tv_fail`) and a TV lost for the third time in one visit (`tv_drops`) are problems of the kind **TV**. Each reason in each app is one problem: the system gave no second screen in time, it refused the window, the game could not be put there, the controller did not work, the TV went away, or there was no TV ready or the game was still loading. An app from before there were reasons gives none, and its problem says so. A controller that fails long after the move is a problem of its own, because the game was on the TV by then. The game goes on in the player’s hands, so a TV problem is no crash: it does not count toward the crash-free rate or the **crashing** state. A new one is flagged like any other new problem.
 
-The detail page shows the app’s own steps in words, beside the trail of what the player was doing. The report has the TV’s size, how it was connected, whether the player or the app started the move, how long it took, and which try it was. **The whole visit** tells everything before and after it in words, too.
+The page of the problem shows the app’s own steps in words, beside what the player was doing. The report has the TV’s size, how it was connected, whether the player or the app started the move, how long it took, and which try it was.
 
-Any other report from a game that was on a TV at that moment says **On a TV**, with the size and connection. The list says how many of a problem’s reports came from one, which tells a problem of the game from a problem of playing on a TV.
+Any other report from a game that was on a TV at that moment says **On a TV**, with the size and connection. The page says how many of a problem’s reports came from one, which tells a problem of the game from a problem of playing on a TV. **Problems → On a TV** puts all of them beside every try to get onto one.
 
 The server keeps sizes, numbers, and known codes only. The name of a TV is never sent, and would be dropped here if it were.
-
-[Analytics → On a TV](https://billionaire-kart.okgodoit.com/admin/analytics?view=tv) puts these beside how often it works, and links back here.
 
 ## From the apps
 
@@ -48,7 +58,7 @@ The app keeps a report until the game acknowledges delivery. If the page never c
 
 With statistics on, a compatible iOS app keeps up to six recent game samples in memory. The game sends one summary per second to the app. Only a foreground WebKit exit or a detected stall attaches these readings to a report. The history resets on a pause, page change, or opt-out. A report from an older version or an early launch may have no readings.
 
-In **Problems**, compare **Before the interruption** with the action trail. Each row ends at the indicated time before the observation. Frame rate covers that sample interval. The other timings are maxima within it, in milliseconds. Drawing is part of frame work and includes any time the CPU waited for WebGL. These times overlap. A frame gap measures time between game callbacks, which includes time when no JavaScript ran.
+Compare **The last seconds** with the steps beside them. Every reading in full is under **In the code’s own words**. Each ends at the indicated time before the observation. Frame rate covers that sample interval. The other timings are maxima within it, in milliseconds. Drawing is part of frame work and includes any time the CPU waited for WebGL. These times overlap. A frame gap measures time between game callbacks, which includes time when no JavaScript ran.
 
 - A **main timer** delay of at least three seconds means the native main run loop was late. Look for a matching Apple hang report. Use the report window and build to narrow the search. Match the app image UUID to the archive’s dSYM before resolving offsets. An unattributed stack cannot establish which thread was blocked.
 - A **page update** late by five seconds or more with a responsive native timer points to the game page or message delivery. Compare slow drawing, menu creation, and scene construction with the last screen and loading step.
@@ -63,4 +73,4 @@ The Store edition checks **Share diagnostics** before sending reports. On iPhone
 
 - `node tools/tally-check.mjs` covers the clock, retries, opt-out, hidden tabs, and crashes with and without native storage.
 - `dotnet test server` covers report intake, release mapping, grouping, deletion, and reopen behavior. The native test suites exercise the app queues.
-- `node tools/problem-check.mjs --shots screenshots/pr-problems` builds committed HEAD and starts its own local service, PostgreSQL database, and headless browser. It checks an online race, script failure, WebGL loss, network loss, a renderer crash during loading, the next launch, the command, and the admin on three screen sizes. All data is synthetic. Keep the pictures local.
+- `node tools/problem-check.mjs --shots screenshots/pr-problems` builds committed HEAD and starts its own local service, PostgreSQL database, and headless browser. It checks an online race, script failure, WebGL loss, network loss, a renderer crash during loading, the next launch, the command, and Problems in the admin on three screen sizes, with its buttons. All data is synthetic. Keep the pictures local.

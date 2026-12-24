@@ -31,7 +31,7 @@ public sealed class RatedRaceTests(TestApp app)
         var start = await Now(); long first = await Race("VOIDA", a.Id, b.Id); var one = await Now(); long second = await Race("VOIDB", b.Id); var two = await Now();
         Assert.NotEqual(start[a.Id], one[a.Id]); Assert.NotEqual(one[b.Id], two[b.Id]);
 
-        var admin = await app.Admin; var page = await admin.GetStringAsync("/admin/racing/rated/x" + first); Assert.Contains("Void this race", page);
+        var admin = await app.Admin; await app.Book(); var page = await admin.GetStringAsync("/admin/racing/rated/x" + first); Assert.Contains("Void this race", page);
         var field = Regex.Match(page, "name=\"(__RequestVerificationToken)\" value=\"([^\"]+)\"");
         async Task Do(string act, long race, bool token = true)
         {

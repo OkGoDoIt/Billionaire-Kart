@@ -14,7 +14,8 @@ Kart__AdminToken=pick-one dotnet run                  # http://localhost:5105
 
 Development migrates on start, serves the game from the repo root (`Kart:StaticRoot` in
 `appsettings.Development.json`), and allows `http://localhost:*` origins. The admin is at `/admin`
-and exists only when `Kart__AdminToken` is set. Set `Kart__KeyDirectory` if you want cookies to
+and exists only when `Kart__AdminToken` is set; its code is in `Desk/`, and [The admin](../docs/analytics.md#the-admin)
+says how it is made. `node tools/admin-demo.mjs --fill --serve` runs it on invented people. Set `Kart__KeyDirectory` if you want cookies to
 survive restarts locally.
 
 Production settings: `ConnectionStrings__Kart`, `Kart__KeyDirectory`, `Kart__AllowedOrigins`
@@ -23,7 +24,7 @@ Production settings: `ConnectionStrings__Kart`, `Kart__KeyDirectory`, `Kart__All
 
 ## Test
 
-From the repo root (needs local Postgres; the run drops and recreates `billionaire_kart_test`):
+From the repo root (needs local Postgres; each run makes a database of its own and drops it):
 
 ```sh
 node tools/with-slot.mjs dotnet test server
@@ -39,4 +40,4 @@ ConnectionStrings__Kart="Host=localhost;Database=billionaire_kart_dev" \
   --project src/BillionaireKart.Server --output-dir Data/Migrations
 ```
 
-Business numbers are typed settings (`Settings/KartSettings.cs`), edited in `/admin/settings`.
+Business numbers are typed settings (`Settings/KartSettings.cs`), edited in the admin under **Settings**.

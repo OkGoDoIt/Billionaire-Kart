@@ -22,6 +22,12 @@ This repo is built by Roger and a team of AI agents. These are the working rules
 
 On a shared machine, never run more than four builds, browser tests, or simulation runs at once, counting everyone's. Too many at once crashed Roger's computer. The tools below take a slot before they start (`tools/slot.mjs`) and wait when four are already running, so run them as they are and never bypass the slot. A script that opens a browser must close it, including when it fails.
 
+## Trying the live site
+
+Machines are left out of the statistics, but a real browser that an agent drives looks like a player. Open the owner's private link in it first: that browser is the owner's from then on, and in no figure. The link is in the admin, on the owner's own page and in Settings. It is made from the admin's secret, so never write it into a file, a commit, an issue, a pull request, or a screenshot. An app that you try by hand is marked with **This is me** on its page. See [You](docs/analytics.md#you).
+
+Pictures of the admin show invented people only: `node tools/admin-demo.mjs`.
+
 ## Screenshots players see
 
 When you change a screen or control, check the [website screenshot list](docs/website.md#screenshots-players-see). Run `node tools/support-shots.mjs --check` to see which support pictures need a look. Update the picture and its answer together when the controls, labels, or layout change.

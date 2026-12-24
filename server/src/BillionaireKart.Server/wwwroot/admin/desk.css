@@ -2,7 +2,7 @@
    The parts of one place (Explore, Problems, the road) stand at the end. */
 
 /* ==== tokens ==== */
-/* The admin's own tokens (wwwroot/admin/admin.css), as they are today. Field and quiet-button edges use --edge, which passes 3:1. */
+/* Field and quiet-button edges use --edge, which passes 3:1. */
 :root {
   --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1f; --muted: #64646a; --line: #e3e1da; --edge: #8f8d85;
   --accent: #1f6f50; --accent-ink: #ffffff; --wash: #eef4f0; --notice: #e8f3ee;

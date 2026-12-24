@@ -233,11 +233,11 @@ try {
       if (shots) { mkdirSync(shots, { recursive: true }); await admin.screenshot({ path: join(shots, name + '-' + width + '.png') }); }
     }
   }
-  const open = async () => (await summary()).problems.some(p => p.id === id), press = async (name, then) => { await admin.locator('#sheet').getByRole('button', { name }).click(); await admin.locator('#undo').getByText(then).waitFor(); };
-  await press('Mark fixed', 'Marked fixed'); assert(!await open());
-  await admin.locator('#undo').getByRole('button', { name: 'Undo' }).click(); await admin.locator('#undo').getByText('Open again').waitFor(); assert(await open());
-  await press('Put aside', 'Put aside'); assert(!await open());
-  await admin.reload(); await press('Open again', 'Open again'); assert(await open());
+  const isOpen = async () => (await summary()).problems.some(p => p.id === id), press = async (name, then) => { await admin.locator('#sheet').getByRole('button', { name }).click(); await admin.locator('#undo').getByText(then).waitFor(); };
+  await press('Mark fixed', 'Marked fixed'); assert(!await isOpen());
+  await admin.locator('#undo').getByRole('button', { name: 'Undo' }).click(); await admin.locator('#undo').getByText('Open again').waitFor(); assert(await isOpen());
+  await press('Put aside', 'Put aside'); assert(!await isOpen());
+  await admin.reload(); await press('Open again', 'Open again'); assert(await isOpen());
   await admin.goto(base + '/admin/settings/all/ProblemNewPeople');
   await admin.locator('#v').fill('10'); await admin.locator('#v').press('Enter'); await admin.locator('#undo').getByText('10').waitFor();
   await admin.reload();

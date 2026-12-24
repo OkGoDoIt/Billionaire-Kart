@@ -25,7 +25,8 @@ async function go(url, { as = 'push', back = null, quiet = false, body = null, r
     if (end.pathname.endsWith('/signin')) return location.reload(); if (!r.ok || !r.headers.get('content-type')?.includes('html')) throw new Error(r.status);
     page = new DOMParser().parseFromString(await r.text(), 'text/html'); if (!page.getElementById('desk')) return location.assign(end);
   } catch (e) { if (e.name === 'AbortError') return; if (!quiet) say(navigator.onLine === false ? 'No connection.' : 'That did not work. Try again.'); return; } finally { clearTimeout(late); if (asked === mine) { asked = null; delete desk.dataset.busy; } }
-  if (asked) return; end.searchParams.delete('rows'); const address = end.pathname + end.search;
+  if (asked) return; if (quiet && busy()) { due = true; return; }   // something was opened or typed meanwhile, and is not taken away
+  end.searchParams.delete('rows'); const address = end.pathname + end.search;
   if (as === 'push' && address !== here()) history.pushState(next(), '', address); else if (as) history.replaceState(history.state ?? next(), '', address);
   put(page, { back, held, quiet });
 }
@@ -104,7 +105,7 @@ document.addEventListener('click', e => {
   if (b.dataset.menu) { e.preventDefault(); return from === b && !b.closest('#pop') ? shut() : void menu(b.dataset.menu, b); }
   if (b.dataset.tab) { const [k, v] = b.dataset.tab.split(':'), all = Object.fromEntries((document.cookie.match(/(?:^|; )bk_tabs=([^;]*)/)?.[1] ?? '').split('/').filter(Boolean).map(x => x.split(':'))); all[k] = v; document.cookie = `bk_tabs=${Object.entries(all).map(x => x.join(':')).join('/')}; path=/admin; max-age=31536000; samesite=strict`; return void go(here(), { as: null }); }
   if (b.dataset.copy != null) { navigator.clipboard?.writeText(b.dataset.copy).then(() => { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1800); }, () => say('Copy it by hand: ' + b.dataset.copy)); return; }
-  if (b.dataset.want) return open({ what: b.dataset.want }); if (b.dataset.show) { const el = $(b.dataset.show); if (b.closest('#pop')) shut(); el.hidden = false; el.dataset.open = ''; b.dataset.gone != null && (b.hidden = true); el.querySelector('input:not([type=hidden]), select')?.focus(); el.querySelector('input:not([type=hidden])')?.select?.(); return; } if (b.dataset.hide) { const el = $(b.dataset.hide); el.hidden = true; delete el.dataset.open; document.querySelector(`[data-show="${b.dataset.hide}"]`)?.removeAttribute('hidden'); return; }
+  if (b.dataset.want) return open({ what: b.dataset.want }); if (b.dataset.show) { const el = $(b.dataset.show); if (b.closest('#pop')) shut(); el.hidden = false; el.dataset.open = ''; b.dataset.gone != null && (b.hidden = true); el.querySelector('input:not([type=hidden]), select')?.focus(); el.querySelector('input:not([type=hidden])')?.select?.(); return; } if (b.dataset.hide) { const el = $(b.dataset.hide); el.hidden = true; delete el.dataset.open; const opens = document.querySelector(`[data-show="${b.dataset.hide}"]`); opens?.removeAttribute('hidden'); (opens ?? sheet.querySelector('[data-menu]'))?.focus({ focusVisible: false }); return; }
   if (b.tagName !== 'A' || !plain(e) || b.target || b.hasAttribute('download') || b.origin !== location.origin || !/^\/admin(\/|\?|$)/.test(b.pathname + '?') || b.dataset.whole != null) return;
   e.preventDefault(); if (find.open) find.close();
   if (b.dataset.back != null && history.state?.in) return history.back();

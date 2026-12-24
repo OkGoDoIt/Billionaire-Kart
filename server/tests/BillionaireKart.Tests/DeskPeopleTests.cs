@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Desk;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -42,6 +43,7 @@ public sealed class DeskPeopleTests(TestApp app)
     {
         await app.UseSettings(); await using var one = await app.NewGamer(); await using var two = await app.NewGamer(); await using var other = await app.NewGamer();
         Guid phone = Guid.NewGuid(), tablet = Guid.NewGuid(), stranger = Guid.NewGuid(); await Visit(phone, one.Cookie); await Visit(tablet, two.Cookie); await Visit(stranger, other.Cookie);
+        app.Factory.Services.GetRequiredService<DeskBooks>().Forget();   // it is up to a minute old otherwise
         var admin = await app.Admin; string page = $"/admin/people/all/{phone}";
         Task<List<Guid>> People(params Guid[] visitors) => Db(db => db.AnalyticsVisits.Where(v => visitors.Contains(v.VisitorId)).Select(v => v.PersonId).Distinct().ToListAsync());
         Task<int> Banned() => Db(db => db.Players.CountAsync(p => (p.Id == one.Id || p.Id == two.Id || p.Id == other.Id) && p.BannedAt != null));

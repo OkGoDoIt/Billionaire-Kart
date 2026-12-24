@@ -29,7 +29,7 @@ public static class TrackPage
         var lost = a.Runs.Where(r => r.Early).ToList();
         return new(a.Name, Markup.Of($"""
             {Head(a, picture, "Track")}<p class="lead">{Lead(a, lost)}</p>{Figures(a)}
-            <div class="secs">{(lost.Count > 0 ? RacePage.Sec("Where", Charts.Laps(a.Scope.Count("races", "spot"), new Press(x => a.To("left", ("spot", x))))) : null)}{RacePage.Sec("Who stopped", Stopped(a, lost))}{RacePage.Sec("How it ends", Endings(a))}{RacePage.Sec("How hard", Hard(a))}{RacePage.Sec("Best times", Best(a))}{RacePage.Sec("Who races it", Who(a))}{RacePage.Sec("Latest", Latest(a, "All races here"))}{RacePage.Sec("Problems", Problems(a))}</div>
+            <div class="secs">{(lost.Count > 0 ? RacePage.Sec("Where", Charts.Laps(a.Scope.Count("races", "spot", "end"), new Press(x => a.To("left", ("spot", x))))) : null)}{RacePage.Sec("Who stopped", Stopped(a, lost))}{RacePage.Sec("How it ends", Endings(a))}{RacePage.Sec("How hard", Hard(a))}{RacePage.Sec("Best times", Best(a))}{RacePage.Sec("Who races it", Who(a))}{RacePage.Sec("Latest", Latest(a, "All races here"))}{RacePage.Sec("Problems", Problems(a))}</div>
             """));
     }
 
@@ -47,8 +47,7 @@ public static class TrackPage
 
     static Markup Head(About a, Markup picture, string kind)
     {
-        var narrowed = new View(a.D, a.V.List, a.V.Span, [.. a.F], "", a.V.You).Phrase(); var folk = a.Runs.Select(r => r.P).Distinct().Count();
-        var under = a.Runs.Count == 0 ? Markup.Of($"Nobody {(a.Dim == "track" ? "raced here" : "drove them")}{narrowed}{(a.V.Span.IsAll ? " yet" : a.V.Span.Tail(a.V.Book.Begins))}.") : Markup.Of($"{Say.Races(a.Races)}{narrowed} by {Say.People(folk)}{(a.V.Span.IsAll ? "" : a.V.Span.Tail(a.V.Book.Begins))}");
+        var under = RacingPlace.Under(new(a.D, a.V.List, a.V.Span, [.. a.F], "", a.V.You), a.Runs, a.Dim == "track" ? "here" : "with them");
         return Markup.Of($"<div class=\"hd {(picture.IsEmpty ? "bare" : a.Dim == "track" ? "pic" : "")}\">{picture}<div><p class=\"kind\">{kind}</p><h1>{a.Name}</h1><p class=\"un\">{under}</p></div></div>");
     }
 
@@ -73,7 +72,7 @@ public static class TrackPage
         string[] ends = ["finished", "restarted", "quit", "crashed", "closed"]; var by = a.Scope.Count("races", "end").Items.ToDictionary(i => i.Key, i => i.Rows.Cast<RaceRun>().ToList()); var of = ends.Select(e => (End: e, All: by.GetValueOrDefault(e) ?? [])).ToList(); int max = Math.Max(1, of.Max(e => e.All.Count)); double width = Math.Min(a.D.Room.Sheet, 712) - 136; int across = Math.Max(1, (int)((width / ends.Length - 10) / 9)); bool asDots = max <= across * 9, open = asDots && of[0].All.Any(r => r.Next == null), solid = asDots && of[0].All.Any(r => r.Next != null);
         return Markup.Of($"<div class=\"cols one\" role=\"group\">{of.Select(e =>
         {
-            int n = e.All.Count, next = e.All.Count(r => r.Next != null); var color = e.End switch { "finished" => "var(--accent)", "restarted" => "var(--again)", "quit" => "var(--bad)", "crashed" => "var(--s5)", _ => "var(--edge)" };
+            int n = e.All.Count, next = e.All.Count(r => r.Next != null); var color = Colors.Of("end", e.End, 0);
             var stack = asDots ? Markup.Of($"<span class=\"stack\">{(e.End == "finished" ? Enumerable.Repeat(Draw.Mark(), next).Concat(Enumerable.Repeat(Draw.Mark("o"), n - next)) : Enumerable.Repeat(Draw.Ending(e.End), n))}</span>")
                 : Markup.Of($"<span class=\"stack tall\">{(n > 0 ? Markup.Of($"<i class=\"{(e.End == "finished" ? "" : "hatch")}\" style=\"height:{Math.Max(2, n * 60 / max)}px;--c:{color};background:{color}\"></i>") : null)}</span>");
             return Charts.Link(n > 0 ? a.To("all", ("end", e.End)) : null, Markup.Of($"class=\"col\" {Draw.Tip(Dims.EndWord(e.End), Say.Many(n, "start"), n > 0 ? $"{Say.Num(next)} followed by another that day" : null)} aria-label=\"{Dims.EndWord(e.End)}: {Say.Many(n, "start")}\""), Markup.Of($"<span class=\"up\"><span class=\"q n {(n > 0 ? "" : "zero")}\">{Say.Num(n)}</span>{stack}</span><span class=\"lb\">{Dims.EndWord(e.End)}</span>"));
@@ -107,7 +106,7 @@ public static class TrackPage
     /// <summary>What broke in races here, the most people first.</summary>
     static Markup Problems(About a)
     {
-        var by = a.Scope.Rows(From.Reports).Cast<Report>().GroupBy(x => x.Problem).Select(g => (T: g.Key, Folk: g.Select(x => x.P).OfType<Person>().Distinct().Count(), N: g.Count(), Last: g.Max(x => x.At), On: g.GroupBy(x => x.Model).OrderByDescending(m => m.Count()).Take(3).Select(m => m.Key))).OrderByDescending(x => x.T.Open).ThenByDescending(x => x.Folk).ThenByDescending(x => x.Last).ToList(); if (by.Count == 0) return Markup.Empty;
-        return Markup.Of($"<div>{by.Take(6).Select(x => Markup.Of($"<a class=\"rr plain\" href=\"{a.D.To(x.T)}\"><span><span class=\"nm\">{x.T.Title}</span><br><span class=\"m s\">{(x.Folk > 0 ? Say.People(x.Folk) : "Not known who")}{(x.N > x.Folk && x.Folk > 0 ? $", {Say.Times(x.N)}" : "")} · {Say.List(x.On)}{(x.T.Open ? "" : x.T.Status == BillionaireKart.Server.Problems.ProblemStatus.Fixed ? ", fixed" : ", put aside")}</span></span><span class=\"r m s\">{Say.DayName(x.Last)}</span></a>"))}</div>{(by.Count > 6 && a.D.Ask.Go(Place.Problems, "current", [new(a.Dim, a.Id), .. a.F.Where(f => Dims.Fits(Kind.Problems, f.Key))]) is var all && a.D.CountOf(all) is > 0 and var n ? Markup.Of($"<p class=\"s more\"><a class=\"lk\" href=\"{all}\">All {Say.Many(n, "open problem")}</a></p>") : null)}");
+        var by = a.Scope.Rows(From.Reports).Cast<Report>().GroupBy(x => x.Problem).Select(g => (T: g.Key, Hit: new Hit(g.Key, [.. g], false), Folk: g.Select(x => x.P).OfType<Person>().Distinct().Count(), Last: g.Max(x => x.At), On: g.GroupBy(x => x.Model).OrderByDescending(m => m.Count()).Take(3).Select(m => m.Key))).OrderByDescending(x => x.T.Open).ThenByDescending(x => x.Folk).ThenByDescending(x => x.Last).ToList(); if (by.Count == 0) return Markup.Empty;
+        return Markup.Of($"<div>{by.Take(6).Select(x => Markup.Of($"<a class=\"rr plain\" href=\"{a.D.To(x.T)}\"><span><span class=\"nm\">{x.T.Title}</span><br><span class=\"m s\">{Say.Cap(ProblemsPlace.Amount(x.Hit))} · {Say.List(x.On)}{(x.T.Open ? "" : x.T.Status == BillionaireKart.Server.Problems.ProblemStatus.Fixed ? ", fixed" : ", put aside")}</span></span><span class=\"r m s\">{Say.DayName(x.Last)}</span></a>"))}</div>{(by.Count > 6 && a.D.Ask.Go(Place.Problems, "current", [new(a.Dim, a.Id), .. a.F.Where(f => Dims.Fits(Kind.Problems, f.Key))]) is var all && a.D.CountOf(all) is > 0 and var n ? Markup.Of($"<p class=\"s more\"><a class=\"lk\" href=\"{all}\">All {Say.Many(n, "open problem")}</a></p>") : null)}");
     }
 }

@@ -92,7 +92,7 @@ public static class Dims
         new("language", "Language", Knows.Visit, f => (f as Visit)?.Language) { Group = "Who", Label = (_, v) => Language(v), Phrase = (_, v) => $"with the game in {Language(v)}" },
         new("came", "Where they came from", Knows.Person, f => f.P?.Came.Label) { Short = "Source", Group = "Who", Phrase = (_, v) => v switch { "Our app" => "from our app", "Not known" => "from an unknown place", _ => "from " + (v.StartsWith("A ", StringComparison.Ordinal) ? "a" + v[1..] : v) } },
         new("landed", "First page", Knows.Person, f => f.P?.Visits[0].Began) { Group = "Who", Label = (_, v) => Page(v), Phrase = (_, v) => $"who began on “{Page(v)}”" },
-        new("back", "New or came back", Knows.Visit, f => f is Visit v ? v.Back ? "back" : "new" : null) { Short = "New or back", Group = "Who", Order = Fixed("back", "new"), Label = (_, v) => v == "back" ? "Came back" : "New", Phrase = (_, v) => v == "back" ? "who came back" : "who are new" },
+        new("back", "New or came back", Knows.Visit, f => f is Visit v ? v.Back ? "back" : "new" : null) { Short = "New or back", Group = "Who", Order = Fixed("back", "new"), Label = (_, v) => v == "back" ? "Came back" : "New", Phrase = (_, v) => v == "back" ? "who came back" : "here for the first time" },
         // what they did in the visits that are counted, which only a scope knows (Scope.cs)
         new("far", "How far they got", Knows.Person, _ => null) { Short = "Step", Group = "Who", Order = Fixed(Steps), Label = (_, v) => FarWord(v), Phrase = (_, v) => Word(v, (FoundIt, "who only saw the website"), (Opened, "who did not race"), (Started, "who raced and did not finish"), (FinishedOne, "who finished one race and stopped"), (Again, "who finished a race and raced again")) },
         new("began", "First day", Knows.Person, f => f.P is { } p ? Day(p.FirstDay) : null) { Group = "Who", Time = true, Label = (b, v) => DayOf(v) is { } d ? Desk.Say.DayName(d) : IsSpan(v) ? "New" + Span.Of(v).Tail(b.Begins) : v, Phrase = (b, v) => "first here" + (IsSpan(v) ? Span.Of(v).Tail(b.Begins) : " " + v) },
@@ -137,7 +137,7 @@ public static class Dims
     ];
     static readonly string[] Sides = ["back", "once"];
     /// <summary>Whether somebody came back in the visits that are counted, for the links of the pictures that draw both sides. "New or came back" is of each visit, and offered instead.</summary>
-    static readonly Dim Ever = new("ever", "Came back or not", Knows.Person, _ => null) { Group = "Who", Order = Fixed(Sides), Label = (_, v) => v == "back" ? "Came back" : "First day only", Phrase = (_, v) => v == "back" ? "who came back" : "who have not come back" };
+    static readonly Dim Ever = new("ever", "Came back or not", Knows.Person, _ => null) { Group = "Who", Order = Fixed(Sides), Label = (_, v) => v == "back" ? "Came back" : "First day only", Phrase = (_, v) => v == "back" ? "who came back" : "who did not come back" };
     public static readonly IReadOnlyDictionary<string, Dim> All = List.Append(Ever).ToDictionary(d => d.Key);
 
     static readonly Dictionary<string, int> Places = List.Select((d, i) => (d.Key, i)).ToDictionary(x => x.Key, x => x.i), Spoken = new() { ["far"] = -4, ["back"] = -3, ["ever"] = -2, ["where"] = -1 };

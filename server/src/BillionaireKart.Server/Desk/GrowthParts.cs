@@ -26,7 +26,7 @@ static class GrowthParts
     /// <param name="none">What follows "Nobody" while there is nobody at all: "has played".</param>
     public static Markup Lead(View v, Group g, string did = "played", string? none = null)
     {
-        var w = g.Way; var fresh = g.Kind.Dim is "came" or "by" or "landed" && !v.Span.IsAll ? "new " : ""; int n = w.Played, web = w.OnlyLooked; string Of(int x) => x == 0 ? "none" : x == n ? n == 2 ? "both" : "all" : Say.Mid(x);
+        var w = g.Way; var fresh = g.Kind.Dim is "came" or "by" or "landed" ? GrowthPlace.Fresh(v) : ""; int n = w.Played, web = w.OnlyLooked; string Of(int x) => x == 0 ? "none" : x == n ? n == 2 ? "both" : "all" : Say.Mid(x);
         var only = g.Pads ? web == 1 ? "only used their phone as a controller" : "only used their phones as controllers" : "only saw the website";
         var rest = web == 0 ? "" : n > 0 ? $" {Say.Cap(Say.Word(web))} more {only}." : $" {Say.Cap(Say.Word(web))} {(web == 1 ? "person" : "people")} {only}.";
         if (n == 0) return Markup.Of($"<p class=\"lead\"><b>Nobody{(fresh.Length > 0 ? " new" : "")}{v.Phrase(g.Kind.Dim)} {(v.Span.IsAll ? none ?? "has " + did : did)}{(v.Span.IsAll ? " yet" : v.When)}.</b>{rest}</p>");

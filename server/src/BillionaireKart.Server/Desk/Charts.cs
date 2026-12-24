@@ -93,16 +93,16 @@ public static class Charts
         })}<td class=\"all n\">{Measures.Write(m, it.F)}</td></tr>"))}</tbody></table></div>");
     }
 
-    /// <summary>Three laps of four quarters each: where races ended early.</summary>
-    public static Markup Laps(Counted spots, Press press)
+    /// <summary>Three laps of four quarters each: where races ended early, and how.</summary>
+    public static Markup Laps(Counted split, Press press)
     {
-        double max = Math.Max(1, spots.Items.Max(i => i.F.V ?? 0)); bool asDots = max <= 18;
+        var spots = split.Once(); var ways = spots.Parts.Where(p => spots.Items.Any(t => t.Part(p.Key).F.N > 0)).ToList(); double max = Math.Max(1, spots.Items.Max(i => i.F.V ?? 0)); bool asDots = max <= 18;
         return Markup.Of($"<div class=\"where\">{spots.Items.Select(t =>
         {
-            int n = (int)(t.F.V ?? 0); var stack = asDots ? Markup.Of($"<span class=\"stack\">{Enumerable.Repeat(Draw.Ending("lost"), n)}</span>") : Markup.Of($"<span class=\"stack tall\">{(n > 0 ? Markup.Of($"<i style=\"height:{N(Math.Max(2, n / max * 56))}px;--c:var(--bad)\" class=\"hatch\"></i>") : null)}</span>");
-            var attrs = Markup.Of($"class=\"col\" data-k=\"s-{t.Key}\" data-on=\"{(press.Chosen == t.Key ? "true" : "false")}\" data-dim=\"{(press.Chosen != null && press.Chosen != t.Key ? "true" : "false")}\" {Draw.Tip(t.Label, Say.Races(n))} aria-label=\"{t.Label}: {Say.Races(n)}\"");
+            int n = (int)(t.F.V ?? 0); var stack = asDots ? Markup.Of($"<span class=\"stack\">{t.Parts.SelectMany(p => Enumerable.Repeat(Draw.Ending(p.Key), p.F.N))}</span>") : Markup.Of($"<span class=\"stack tall\">{t.Parts.Where(p => p.F.N > 0).Reverse().Select(p => Markup.Of($"<i style=\"height:{N(Math.Max(2, p.F.N / max * 56))}px;--c:{Colors.Of("end", p.Key, 0)}\" class=\"hatch\"></i>"))}</span>");
+            var attrs = Markup.Of($"class=\"col\" data-k=\"s-{t.Key}\" data-on=\"{(press.Chosen == t.Key ? "true" : "false")}\" data-dim=\"{(press.Chosen != null && press.Chosen != t.Key ? "true" : "false")}\" {Draw.Tip([t.Label, Say.Races(n), .. t.Parts.Where(p => p.F.N > 0 && p.F.N < n).Select(p => $"{p.Label}: {Say.Num(p.F.N)}")])} aria-label=\"{t.Label}: {Say.Races(n)}\"");
             return Link(press.At(t.Key, n > 0), attrs, Markup.Of($"<span class=\"q n {(n == 0 ? "zero" : "")}\">{(n > 0 ? Markup.Of($"{Say.Num(n)}") : Markup.Raw("&nbsp;"))}</span>{stack}"));
-        })}</div><div class=\"where-laps\"><span>Lap 1</span><span>Lap 2</span><span>Lap 3</span></div>");
+        })}</div><div class=\"where-laps\"><span>Lap 1</span><span>Lap 2</span><span>Lap 3</span></div>{(ways.Count > 1 ? Legend(ways, "end", asDots) : null)}");
     }
 
     /// <param name="Solid">How many of them came back. Null where they are of one kind.</param>

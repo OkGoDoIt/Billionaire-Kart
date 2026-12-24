@@ -63,7 +63,7 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     /// <summary>The same with what it is narrowed to, where a list can say that: "No online races on Dec 1."</summary>
     public Func<View, Markup>? None { get; init; }
     /// <summary>"No problems" with the filters, the words that are typed, and the period.</summary>
-    public static Func<View, Markup> No(string what, string did = "") => v => Markup.Of($"{what}{v.Phrase()}{(v.List.Groups && v.Q.Length > 0 ? $" matching “{v.Q}”" : "")}{did}{(v.Span.IsAll ? "" : v.When)}.");
+    public static Func<View, Markup> No(string what) => v => Markup.Of($"{what}{v.Phrase()}{(v.List.Groups && v.Q.Length > 0 ? $" matching “{v.Q}”" : "")}{(v.Span.IsAll ? "" : v.When)}.");
     /// <summary>That it is empty is good news, and gets a tick.</summary>
     public bool Calm { get; init; }
     /// <summary>Stands above the things and below the sentence: a picture, or a button to make something new.</summary>
@@ -74,6 +74,9 @@ public sealed record DeskList(Place Place, string Key, string Name, Kind Kind)
     public IReadOnlyList<string> Says { get; init; } = [];
     /// <summary>Its things are groups (tracks, links, websites), not single people or races.</summary>
     public bool Groups { get; init; }
+    /// <summary>What its sentence counts, where its kind does not say it.</summary>
+    public Noun? Counts { get; init; }
+    public Noun Noun => Counts ?? Kind switch { Kind.Races or Kind.Online => Noun.Races, Kind.Problems => Noun.Problems, Kind.Devices => Noun.Devices, _ => Noun.People };
     public BoardKind? Figures => Kind switch { Kind.People => BoardKind.People, Kind.Races => BoardKind.Races, Kind.Online => BoardKind.Online, Kind.Problems => BoardKind.Problems, Kind.Devices => BoardKind.Devices, _ => null };
     /// <summary>What the window is called, where the list's own name does not say what is open.</summary>
     public Func<View, string>? Window { get; init; }
@@ -175,9 +178,11 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     /// <summary>" since Dec 15", or " in the last 7 days".</summary>
     public string When => list.Timeless ? "" : span.Tail(Book.Begins);
     /// <summary>" in the United States on phones": what the list is narrowed to, in a sentence. The words that are typed count too.</summary>
-    public Markup Phrase(params string[] except)
+    public Markup Phrase(params string[] except) => Phrase(list.Noun, except);
+    /// <summary>The same behind something else than the list is of.</summary>
+    public Markup Phrase(Noun noun, params string[] except)
     {
-        var s = string.Join(' ', f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key)).OrderBy(x => Dims.At(x.Key)).Select(x => Dims.WantPhrase(Book, Dims.All[x.Key], x.Value)));
+        var s = Phrases.Of(Book, noun, f.Where(x => !except.Contains(x.Key)));
         return Markup.Of($"{(s.Length > 0 ? " " + s : "")}{(q.Length > 0 && !list.Groups ? $" matching “{q}”" : "")}");
     }
     string[]? _words;

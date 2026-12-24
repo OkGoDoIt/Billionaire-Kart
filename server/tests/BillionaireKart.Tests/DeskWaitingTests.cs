@@ -36,6 +36,49 @@ public sealed partial class DeskNumbersTests
         Assert.Equal(kind, new TvTry(At(22, 1), there, null, null, seconds, why) is var t && t.CutOut ? "cut" : t.Stayed ? "stayed" : "never");
 
     [Fact]
+    public void Whatever_is_pressed_on_the_page_of_a_release_or_a_device_keeps_what_it_is_narrowed_to()
+    {
+        Hold(At(22, 19)); Release live = new("bbbbbbb", At(14, 0), true, "Dec 14"); _book.Releases.Add(live); foreach (var kind in new[] { "phone", "tablet" }) { var v = Visit(Somebody(), At(22, 12), 5, kind: kind, release: live); Race(v, At(22, 12)); } Made();
+        string Href(string address, string key) => System.Text.RegularExpressions.Regex.Match(Shell.Sheet(Page(address)).Body.ToString().Replace("&amp;", "&"), $"href=\"([^\"]*)\" data-k=\"{key}\"").Groups[1].Value;
+        void Has(string href, params string[] parts) { foreach (var x in parts) Assert.Contains(x, href); }
+        Has(Href("/admin/problems/releases/bbbbbbb?in=today&where=US", "sp-tablet"), "/devices/tablet?", "in=today", "where=US", "release=bbbbbbb");
+        Has(Href("/admin/problems/devices?in=today&where=US", "sp-tablet"), "/devices/tablet?", "in=today", "where=US");
+        Has(Href("/admin/problems/devices/tablet?in=today&where=US", "rl-bbbbbbb"), "/releases/bbbbbbb?", "in=today", "where=US", "model=tablet");
+        Has(Href("/admin/problems/releases?in=today&where=US", "rl-bbbbbbb"), "/releases/bbbbbbb?", "where=US"); Has(Href("/admin/problems/current?in=today&where=US", "ro-bbbbbbb"), "/releases/bbbbbbb?", "where=US");
+    }
+
+    [Theory]
+    [InlineData("racing/left?end=quit&track=apple-park", "No race on Apple Park was given up.")] [InlineData("racing/left?end=quit&spot=6&in=today", "No race was given up in the third quarter of lap 2 today.")] [InlineData("racing/left?spot=!6", "No race ended, but not in the third quarter of lap 2.")]
+    [InlineData("racing/all?back=back&where=JP", "No races in Japan by people who came back.")] [InlineData("racing/online?place=1", "No online race finished 1st.")]
+    [InlineData("problems/current?back=new&in=2026-12-14", "No problems that hit people here for the first time on Dec 14.")] [InlineData("problems/devices?back=back", "No devices of people who came back.")]
+    [InlineData("growth/from?q=zz", "Nobody came from “zz”.")] [InlineData("growth/friends?back=new&where=JP&in=today", "Nobody here for the first time in Japan was brought by a friend today.")] [InlineData("growth/from?in=2026-12-01", "Nobody new was here on Dec 1.")]
+    public void An_empty_list_says_in_a_whole_sentence_what_there_is_none_of(string address, string said) { Hold(At(22, 19)); Visit(Somebody(), At(20, 12), 5); Made(); var v = Page("/admin/" + address).View; Assert.Equal(said, v.List.None!(v).ToString()); }
+
+    [Fact]
+    public void Filters_on_people_and_on_races_fit_what_is_counted()
+    {
+        Hold(At(22, 19)); var p = Somebody(); Visit(p, At(20, 12), 5); var v = Visit(p, At(22, 12), 5); Race(v, At(22, 12), "quit"); Report(v, ProblemKind.Error); Made(); string Say(string address) => Page("/admin/" + address).View.Gather().Say.ToString();
+        Assert.StartsWith("<b>1 race was given up since Dec 20</b>, by Player 1 from US, who came back.", Say("racing/all?end=quit&back=back")); Assert.StartsWith("<b>1 person with a race on Davos Circuit given up played", Say("people/all?end=quit&track=davos"));
+        Assert.Contains("1 problem that hit people who came back", Say("problems/current?back=back")); Assert.Contains("Nobody tried a TV yesterday.", Say("problems/tv?in=2026-12-21")); Assert.Contains("has tried a TV today.", Say("problems/tv?in=today"));
+    }
+
+    [Fact]
+    public void Reports_of_nobody_known_are_counted_apart_from_the_people()
+    {
+        Hold(At(22, 19)); var v = Visit(Somebody(), At(20, 12), 5); Report(v, ProblemKind.Error); var p = _book.Problems[0]; string Said() => ProblemsPlace.Amount(new(p, [.. p.Reports], false)); Assert.Equal("1 person", Said());
+        void Lost() => p.Reports.Add(new Report { Id = 90 + p.Reports.Count, Problem = p, At = At(21, 1), Model = "" }); Lost(); Lost(); Assert.Equal("1 person, and 2 not known", Said());
+        Report(v, ProblemKind.Error); Assert.Equal("1 person, 2 times, and 2 not known", Said()); p.Reports.RemoveAll(r => r.P != null); Assert.Equal("not known who, 2 times", Said());
+    }
+
+    [Fact]
+    public void Beside_a_valuation_stand_the_rated_races_of_the_open_period()
+    {
+        Hold(At(22, 19)); var p = Somebody(); p.Online = [new(Guid.NewGuid(), "One", 30, 2, 2, At(20, 1), null, At(22, 1))];
+        foreach (int day in new[] { 20, 22 }) Race(Visit(p, At(day, 12), 5), At(day, 12), meet: new Meet { At = At(day, 12), Day = new(2026, 12, day), Room = "R" + day, Track = "davos", Public = true, Rated = new(day, false, []) }); Made();
+        string Row(string address) => Standings.Of(Page(address).View).ToString(); Assert.Contains(">2 races<", Row("/admin/racing/rated")); Assert.Contains(">1 race<", Row("/admin/racing/rated?in=today"));
+    }
+
+    [Fact]
     public void Names_with_commas_in_them_stay_apart()
     {
         Assert.Equal("Frieda; Jonas, my old flatmate; and emre_42", Say.List(new[] { "Frieda", "Jonas, my old flatmate", "emre_42" })); Assert.Equal("a, b, and c", Say.List(new[] { "a", "b", "c" })); Assert.Equal("a and b, c", Say.List(new[] { "a", "b, c" }));

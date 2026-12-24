@@ -8,8 +8,8 @@ static class PartPage
     static readonly string[] Figures = ["visits", "people", "races", "fps", "load", "crashed"];
     public static IReadOnlyList<KeyValuePair<string, string>> F(View v, string key, string value) => [.. v.F.Where(f => f.Key != key), new(key, value)];
     public static Scope Of(View v, IReadOnlyList<KeyValuePair<string, string>> f) => new(v.Book, v.Span, f, v.You);
-    /// <summary>"In the United States today", below the title, as soon as the page is not about everything.</summary>
-    public static Markup Narrowed(View v, string own) => v.Phrase(own) is var how && how.IsEmpty && v.Span.IsAll ? Markup.Empty : Markup.Of($"<p class=\"pb-is cap\">{how}{(v.Span.IsAll ? "" : v.When)}</p>");
+    /// <summary>"Visits in the United States today", below the title, as soon as the page is not about everything.</summary>
+    public static Markup Narrowed(View v, string own) => v.Phrase(Noun.Visits, own) is var how && how.IsEmpty && v.Span.IsAll ? Markup.Empty : Markup.Of($"<p class=\"pb-is\">Visits{how}{(v.Span.IsAll ? "" : v.When)}</p>");
     static Ask Explore(View v, IReadOnlyList<KeyValuePair<string, string>> f, string m, string by) => v.Ask.Go(Place.Explore, "own", f) with { M = m, By = by };
 
     /// <summary>The figures, with the same of something else below them.</summary>
@@ -52,12 +52,12 @@ public static class DevicePage
     {
         var d = v.Screen; var visits = d.Book.Visits.Where(x => x.Model == id).ToList(); var reports = d.Book.Reports.Where(r => r.Model == id).ToList(); if (visits.Count == 0 && reports.Count == 0) return null;
         var f = PartPage.F(v, "model", id); var own = PartPage.Of(v, f); bool counted = own.Rows(From.Everything).Count > 0; var kind = visits.Count > 0 ? KindName(visits[^1].Kind) : "Device";
-        var top = Markup.Of($"<div class=\"pb-top\"><div><p class=\"kind\">{kind}</p><h1>{id}</h1>{PartPage.Narrowed(v, "model")}</div></div>");
-        var none = counted ? null : Markup.Of($"<p class=\"pb-is\">{(visits.Count == 0 ? Markup.Of($"It is not known who used it.") : visits.All(x => x.P!.You) ? Markup.Of($"Only you have used it.") : Markup.Of($"Nobody{v.Phrase("model")} used it{(v.Span.IsAll ? "" : v.When)}."))}</p>");
+        var top = Markup.Of($"<div class=\"pb-top\"><div><p class=\"kind\">{kind}</p><h1>{id}</h1>{(counted ? PartPage.Narrowed(v, "model") : null)}</div></div>");
+        var none = counted ? null : Markup.Of($"<p class=\"pb-is\">{(visits.Count == 0 ? Markup.Of($"It is not known who used it.") : visits.All(x => x.P!.You) ? Markup.Of($"Only you have used it.") : Markup.Of($"Nobody{v.Phrase(Noun.People, "model")} used it{(v.Span.IsAll ? "" : v.When)}."))}</p>");
         // a browser on an iPhone says only that it is one
         var plain = id is "iPhone" or "iPad" ? Markup.Of($"<p class=\"pb-is\">{(id == "iPhone" ? "Every iPhone" : "Every iPad")} that plays in a browser. Which one it is, only our app knows.</p>") : null;
         var tiles = counted ? PartPage.Tiles(v, f, PartPage.F(v, "model", "!" + id), "Others") + (own.Total("fps").N > 0 ? Speed.Line(own, ProblemPage.PageWidth(d.Room), m => d.Ask with { Id = m, At = null }, id, Speed.Races(own.Rows(From.Races))) : Markup.Empty) : Markup.Empty;
         var cards = Markup.Of($"<div class=\"bd-g\">{PartPage.Card(v, "System", "system", f)}{PartPage.Card(v, "Plays in", "app", f)}{PartPage.Card(v, "App version", "version", f)}{PartPage.Card(v, "Loading time", "load", f)}{PartPage.Card(v, "Frames a second, by track", "track", f, PartPage.Races(v, f, "track"), "fps")}</div>");
-        return new(id, Markup.Of($"<div class=\"pb\">{top}{plain}{none}{tiles}{ProblemPage.Section("What broke on it", PartPage.Broke(v, f))}{(counted ? ProblemBoard.Releases(v, r => d.To(r) with { F = [.. v.F.Where(x => x.Key != "release")] }, f: f) + cards + ProblemPage.Section("Who plays on it", PartPage.Played(v, f)) : null)}</div>"));
+        return new(id, Markup.Of($"<div class=\"pb\">{top}{plain}{none}{tiles}{ProblemPage.Section("What broke on it", PartPage.Broke(v, f))}{(counted ? ProblemBoard.Releases(v, r => d.To(r) with { F = [.. f.Where(x => x.Key != "release")] }, f: f) + cards + ProblemPage.Section("Who plays on it", PartPage.Played(v, f)) : null)}</div>"));
     }
 }

@@ -23,9 +23,9 @@ public sealed partial class DeskNumbersTests(TestApp app) : IDisposable
 
     // ---- a book by hand ----
     Person Somebody(string country = "US") { var p = new Person { Id = Guid.NewGuid(), Name = $"Player {_book.People.Count + 1} from {country}", Came = Came.App }; _book.People.Add(p); _book.ById[p.Id] = _book.ByAny[p.Id] = p; return p; }
-    Visit Visit(Person p, DateTimeOffset at, double minutes, bool opened = true, string kind = "phone", string country = "US", double? load = null)
+    Visit Visit(Person p, DateTimeOffset at, double minutes, bool opened = true, string kind = "phone", string country = "US", double? load = null, Release? release = null)
     {
-        var v = new Visit { Id = Guid.NewGuid(), P = p, At = at, Last = at.AddMinutes(minutes), Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = minutes, Opened = opened, Kind = kind, Model = kind, App = "Safari", Country = country, Load = load };
+        var v = new Visit { Id = Guid.NewGuid(), P = p, At = at, Last = at.AddMinutes(minutes), Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = minutes, Opened = opened, Kind = kind, Model = kind, App = "Safari", Country = country, Load = load, Release = release };
         _book.Visits.Add(v); p.Visits.Add(v); return v;
     }
     RaceRun Race(Visit v, DateTimeOffset at, string end = "finished", string track = "davos", int? place = 3, string mode = "race", string skill = "easy", Meet? meet = null)

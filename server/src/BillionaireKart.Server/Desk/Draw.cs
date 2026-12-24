@@ -59,7 +59,7 @@ public static class Draw
     public static Markup Mark(string kind = "", string? color = null) => Markup.Of($"<i class=\"d {kind}\"{(color != null ? Markup.Of($" style=\"--c:{color}\"") : null)}></i>");
     /// <summary>Its shape alone, for pictures with colors of their own.</summary>
     internal static string EndingShape(string end) => end switch { "restarted" => "gap", "quit" or "crashed" or "closed" => "x", "going" => "o", _ => "" };
-    public static Markup Ending(string? end) => end switch { "restarted" => Mark("gap", "var(--again)"), "quit" => Mark("x", "var(--bad)"), "crashed" => Mark("x", "var(--s5)"), "closed" => Mark("x", "var(--edge)"), "lost" => Mark("x", "var(--bad)"), _ => Mark() };
+    public static Markup Ending(string? end) => end is "restarted" or "quit" or "crashed" or "closed" ? Mark(EndingShape(end), Colors.Of("end", end, 0)) : Mark();
     /// <summary>How a race went, after the person's name: "won", "finished 3rd", "gave up on lap 2".</summary>
     public static string Ended(RaceRun r) => r.End switch
     {

@@ -44,12 +44,12 @@ public static class ProblemBoard
     public static Markup OfReleases(View v)
     {
         if (Nothing(v)) return None; var k = BoardKind.Problems;
-        return Frame(Board.Figures(v, k, Note), Pictures(v, k), Releases(v, v.Screen.To, v["release"], all: true), Board.Cards(v, k, Board.Chosen(v, k), Cards));
+        return Frame(Board.Figures(v, k, Note), Pictures(v, k), Releases(v, r => v.Ask with { Id = r.Key, At = null }, v["release"], all: true), Board.Cards(v, k, Board.Chosen(v, k), Cards));
     }
     public static Markup OfDevices(View v)
     {
         if (Nothing(v)) return None; var k = BoardKind.Devices;
-        return Frame(Board.Figures(v, k, Note), Line(v, v.Screen.ToDevice), Pictures(v, k), Releases(v, r => Bare(v).Toggle("release", r.Key), v["release"]), Board.Cards(v, k, Board.Chosen(v, k)));
+        return Frame(Board.Figures(v, k, Note), Line(v, m => v.Ask with { Id = m, At = null }), Pictures(v, k), Releases(v, r => Bare(v).Toggle("release", r.Key), v["release"]), Board.Cards(v, k, Board.Chosen(v, k)));
     }
 
     // ---- releases beside each other ----
@@ -75,9 +75,9 @@ public static class ProblemBoard
         }
         Markup Row(ReleaseRow r)
         {
-            var tip = Draw.Tip(r.R.Name, r.Visits.N == 0 ? "No visits" : $"{Say.Many(r.Visits.N, "visit")}{(r.Crashed.Hit > 0 ? $", {Say.Num(r.Crashed.Hit.Value)} crashed" : "")}", r.Load.N > 0 ? $"Loading time: {Said(r, "load")} ({Say.Many(r.Load.N, "visit")})" : null, r.Fps.N > 0 ? $"Frames a second: {Said(r, "fps")} ({Say.Races(r.Fps.N)})" : null);
+            var tip = Draw.Tip(r.R.Name, r.Visits.N == 0 ? "No visits" : $"{Say.Many(r.Visits.N, "visit")}{(r.Crashed.Hit > 0 ? $", {Say.Num(r.Crashed.Hit.Value)} crashed" : "")}", r.Load.N > 0 ? $"Loading time: {Said(r, "load")} ({Say.Many(r.Load.N, "visit")})" : null, r.Fps.N > 0 ? $"Frames a second: {Said(r, "fps")} ({Say.Many(r.Fps.N, "start")})" : null);
             var said = string.Join(", ", Columns.Select(c => $"{c.Name} {(Said(r, c.Key) is "–" ? "not known" : Said(r, c.Key))}"));
-            var arrow = self ? null : Markup.Of($"<a class=\"ib\" href=\"{v.Screen.To(r.R)}\" data-k=\"ro-{r.R.Key}\" aria-label=\"Open the release of {r.R.Name}\" title=\"Open\">{Draw.Icon("next")}</a>");
+            var arrow = self ? null : Markup.Of($"<a class=\"ib\" href=\"{v.Screen.To(r.R) with { F = [.. v.F.Where(x => x.Key != "release")] }}\" data-k=\"ro-{r.R.Key}\" aria-label=\"Open the release of {r.R.Name}\" title=\"Open\">{Draw.Icon("next")}</a>");
             return Markup.Of($"<div class=\"rl-w\" data-on=\"{(on.Contains(r.R.Key) ? "true" : "false")}\"><a class=\"rl-r\" href=\"{press(r.R)}\" data-k=\"rl-{r.R.Key}\" {tip} aria-label=\"{r.R.Name}{(r.R.Live ? ", live" : "")}: {said}\"><span class=\"nm\"><span class=\"nw\">{r.R.Name}</span> {(r.R.Live ? Markup.Raw("<span class=\"tag now\">Live</span>") : null)}</span>{Columns.Select(c => Cell(r, c.Key))}</a>{arrow}</div>");
         }
     }

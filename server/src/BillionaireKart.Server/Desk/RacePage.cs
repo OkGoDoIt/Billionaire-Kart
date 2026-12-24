@@ -83,14 +83,16 @@ public static class RacePage
     }
 
     static string Pc(double x) => Math.Round(Math.Clamp(x, 0, 1) * 100, 2).ToString(CultureInfo.InvariantCulture) + "%";
+    static readonly string[] Kinds = Dims.EndedEarly.Split('|');
     /// <summary>All laps as one road: how far this race got on it, and below, where the others on this track ended early.</summary>
     static Markup Road(RaceRun r, List<RaceRun> stopped)
     {
-        var at = r.Progress; var piles = stopped.GroupBy(o => (int)Math.Round(o.Progress * 60)).ToDictionary(g => g.Key, g => g.Count()); int deep = piles.Count > 0 ? piles.Values.Max() : 0; bool asDots = deep <= 9;
-        var them = piles.Count == 0 ? null : asDots ? Markup.Of($"<div class=\"them\" role=\"img\" aria-label=\"Where {Say.Num(stopped.Count)} other races here ended early\" style=\"--deep:{deep * 10}px\">{piles.SelectMany(g => Enumerable.Range(0, g.Value).Select(i => Markup.Of($"<i class=\"d x\" style=\"--c:var(--bad);left:{Pc(g.Key / 60.0)};top:{i * 10}px\"></i>")))}</div>")
-            : Markup.Of($"<div class=\"them bars\" role=\"img\" aria-label=\"Where {Say.Num(stopped.Count)} other races here ended early\">{piles.Select(g => Markup.Of($"<i style=\"left:{Pc(g.Key / 60.0)};height:{Math.Max(2, g.Value * 60 / deep)}px\"></i>"))}</div>");
-        var sign = r.End switch { "restarted" => Draw.Mark("gap", "var(--again)"), "going" => Draw.Mark("", "var(--good)"), _ => Draw.Mark("x", "var(--bad)") };
-        return Markup.Of($"<div class=\"road2\" style=\"--laps:{r.Laps}\"><div class=\"tar\">{Enumerable.Range(0, r.Laps).Select(i => Markup.Of($"<i style=\"--w:{Pc(at * r.Laps - i)}\"></i>"))}</div><span class=\"stop\" style=\"left:{Pc(at)}\">{sign}</span><div class=\"laps3\">{Enumerable.Range(1, r.Laps).Select(i => Markup.Of($"<span>{(r.Laps > 5 ? "" : "Lap ")}{i}</span>"))}</div>{them}</div>{(stopped.Count > 0 ? Markup.Of($"<div class=\"key\"><span>{(asDots ? Draw.Mark("x", "var(--bad)") : Draw.Mark("", "var(--bad)"))}{Say.Num(stopped.Count)} other {(stopped.Count == 1 ? "race" : "races")} here that ended early</span></div>") : null)}");
+        var at = r.Progress; var piles = stopped.OrderBy(o => Array.IndexOf(Kinds, o.End)).GroupBy(o => (int)Math.Round(o.Progress * 60)).ToDictionary(g => g.Key, g => g.Select(o => o.End).ToList()); int deep = piles.Count > 0 ? piles.Values.Max(p => p.Count) : 0; bool asDots = deep <= 9;
+        var them = piles.Count == 0 ? null : asDots ? Markup.Of($"<div class=\"them\" role=\"img\" aria-label=\"Where {Say.Num(stopped.Count)} other starts here ended early\" style=\"--deep:{deep * 10}px\">{piles.SelectMany(g => g.Value.Select((end, i) => Markup.Of($"<i class=\"d x\" style=\"--c:{Colors.Of("end", end, 0)};left:{Pc(g.Key / 60.0)};top:{i * 10}px\"></i>")))}</div>")
+            : Markup.Of($"<div class=\"them bars\" role=\"img\" aria-label=\"Where {Say.Num(stopped.Count)} other starts here ended early\">{piles.SelectMany(g => Bar(g.Key, g.Value))}</div>");
+        IEnumerable<Markup> Bar(int at, List<string> ends) { int top = 0; foreach (var (end, n) in ends.CountBy(e => e)) { int high = Math.Max(1, n * 60 / deep); yield return Markup.Of($"<i style=\"left:{Pc(at / 60.0)};top:{top}px;height:{high}px;background:{Colors.Of("end", end, 0)}\"></i>"); top += high; } }
+        var sign = r.End switch { "going" => Draw.Mark("", "var(--good)"), _ => Draw.Ending(r.End) };
+        return Markup.Of($"<div class=\"road2\" style=\"--laps:{r.Laps}\"><div class=\"tar\">{Enumerable.Range(0, r.Laps).Select(i => Markup.Of($"<i style=\"--w:{Pc(at * r.Laps - i)}\"></i>"))}</div><span class=\"stop\" style=\"left:{Pc(at)}\">{sign}</span><div class=\"laps3\">{Enumerable.Range(1, r.Laps).Select(i => Markup.Of($"<span>{(r.Laps > 5 ? "" : "Lap ")}{i}</span>"))}</div>{them}</div>{(stopped.Count > 0 ? Markup.Of($"<div class=\"key\"><span>{Say.Num(stopped.Count)} other {(stopped.Count == 1 ? "start" : "starts")} here ended early</span>{Kinds.Where(k => stopped.Exists(o => o.End == k)).Select(k => Markup.Of($"<span>{Draw.Mark(asDots ? "x" : "", Colors.Of("end", k, 0))}{Dims.EndWord(k)}</span>"))}</div>") : null)}");
     }
     static Markup Broke(Screen d, RaceRun r) { var all = Trouble(r).ToList(); return all.Count == 0 ? Markup.Empty : Markup.Of($"<div>{all.Select(x => TroubleRow(d, x, r))}</div>"); }
 

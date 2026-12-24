@@ -20,7 +20,7 @@ public static class Returning
     static Table Of(View v) => v.Book.Keep("return:" + KeyOf(v), () =>
     {
         // the period says who began in it; what they did later counts whenever it was
-        var rows = (v.Scope with { Span = Span.All }).Rows(From.Visits).Where(r => r.P!.FirstPlayed is { } f && v.Span.Has(f)).GroupBy(r => r.P!).Select(g => (P: g.Key, Days: (IReadOnlySet<DateOnly>)g.Cast<Visit>().Where(x => x.Back).SelectMany(x => x.Days).ToHashSet())).ToList();
+        var ever = v.Scope with { Span = Span.All }; var rows = ever.Rows(From.Visits).Where(r => r.P!.FirstPlayed is { } f && v.Span.Has(f)).GroupBy(r => r.P!).Select(g => (P: g.Key, Days: (IReadOnlySet<DateOnly>)g.Cast<Visit>().Where(x => x.Back).SelectMany(ever.DaysOf).ToHashSet())).ToList();
         if (rows.Count == 0) return new Table(1, []);
         DateOnly from = v.Span.From is { } f && f > v.Book.Begins ? f : v.Book.Begins, to = v.Span.To is { } t && t < DeskClock.Today ? t : DeskClock.Today; int step = to.DayNumber - from.DayNumber > 21 ? 7 : 1;
         DateOnly Key(DateOnly d) => step == 7 ? Dims.Monday(d) : d; var by = rows.GroupBy(r => Key(r.P.FirstPlayed!.Value)).ToDictionary(g => g.Key, g => g.ToList()); var all = new List<Cohort>();

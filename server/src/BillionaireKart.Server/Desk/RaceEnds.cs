@@ -13,7 +13,6 @@ public static class RaceEnds
     {
         /// <summary>A line is a start. An online race has one for each person in it.</summary>
         public int N => All.Count;
-        public int Races { get; } = RaceRun.Races(All);
         public int Going { get; } = All.Count(r => r.End == "going");
         public int Done { get; } = All.Count(r => r.Finished);
         public int Won { get; } = All.Count(r => r.Place == 1);
@@ -108,7 +107,7 @@ public static class RaceEnds
             if (slim && tally.Count > 2) tally = [.. new[] { t.Done > 0 ? tally[0] : null, Line(t.Early, "ended early", "early", "end", Dims.EndedEarly) }.OfType<Markup>()];
             double words = Math.Max(Math.Max(tally.Count, 1 + Wide.Lines(t.Name, x0 - 70, 14, true)), 2) * 18; y = Math.Ceiling(slim ? low + 16 : Math.Max(low + 12, top + 10 + words + 10));
             lines.Add(Markup.Of($"<path class=\"row\" d=\"M0 {N(Road.Crisp(y - 1))}H{width}\"/>")); if (slim) lines.AddRange(Enumerable.Range(0, 4).Select(q => Road.Rule(Math.Min(X(q / 3.0), width - 1), road - 2, low + 5)));
-            var inner = Markup.Of($"{Draw.TrackPicture(here, "rd-pic")}<span><b>{t.Name}</b><i>{Say.Races(t.Races)}{(t.N > t.Races ? $", {Say.Num(t.N)} starts" : "")}</i></span>"); var style = Road.At(0, top + 10, slim ? width - 120 : x0 - 12);
+            var inner = Markup.Of($"{Draw.TrackPicture(here, "rd-pic")}<span><b>{t.Name}</b><i>{Say.Many(t.N, "start")}</i></span>"); var style = Road.At(0, top + 10, slim ? width - 120 : x0 - 12);
             items.Add(Markup.Of($"<li>{(here == null || !leads ? Markup.Of($"<div class=\"rd-t\" style=\"{style}\">{inner}</div>") : Markup.Of($"<a class=\"rd-t\" href=\"{Races(v, ("track", here))}\" data-k=\"rd-{tag}\" data-l=\"{tag}\" style=\"{style}\">{inner}</a>"))}<div class=\"rd-e\" style=\"{(slim ? Markup.Of($"right:0;top:{N(top + 10)}px") : Road.At(xf + 12, top + 10))}\">{tally}</div>{marks}</li>"));
         }
         int height = (int)Math.Ceiling(y);

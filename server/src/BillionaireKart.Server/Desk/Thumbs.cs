@@ -15,7 +15,7 @@ public static class Thumbs
         var s = d.Book.Keep(key, () =>
         {
             // under its own address: a kept picture has its own filters and period
-            var v = ask == d.Ask ? d.View : new Screen(d.Book, ask, d.Room, d.Settings, d.Services) { Tabs = d.Tabs }.View;
+            var v = ask == d.Ask ? d.View : new Screen(d.Book, ask, d.Room, d.Settings, d.Services) { Tabs = d.Tabs }.View.Beside(d.View);
             if (a.Own is { } own) return new Small(own.Says(v), own.Small(v)); if (Sense.Wrong(a) != null) return new(Markup.Empty, Markup.Empty);
             var c = v.Scope.Count(a.M, a.By, a.And); return new(Says(d, a, c), Drawn(d, a, c));
         });

@@ -95,7 +95,7 @@ public static class Dims
         new("back", "New or came back", Knows.Visit, f => f is Visit v ? v.Back ? "back" : "new" : null) { Short = "New or back", Group = "Who", Order = Fixed("back", "new"), Label = (_, v) => v == "back" ? "Came back" : "New", Phrase = (_, v) => v == "back" ? "who came back" : "who are new" },
         // what they did in the visits that are counted, which only a scope knows (Scope.cs)
         new("far", "How far they got", Knows.Person, _ => null) { Short = "Step", Group = "Who", Order = Fixed(Steps), Label = (_, v) => FarWord(v), Phrase = (_, v) => Word(v, (FoundIt, "who only saw the website"), (Opened, "who did not race"), (Started, "who raced and did not finish"), (FinishedOne, "who finished one race and stopped"), (Again, "who finished a race and raced again")) },
-        new("began", "First day", Knows.Person, f => f.P is { } p ? Day(p.FirstDay) : null) { Group = "Who", Time = true, Label = (b, v) => DayOf(v) is { } d ? Desk.Say.DayName(d) : IsSpan(v) ? "New " + Desk.Say.Low(Span.Of(v).Name(b.Begins)) : v, Phrase = (b, v) => "first here" + (IsSpan(v) ? Span.Of(v).Tail(b.Begins) : " " + v) },
+        new("began", "First day", Knows.Person, f => f.P is { } p ? Day(p.FirstDay) : null) { Group = "Who", Time = true, Label = (b, v) => DayOf(v) is { } d ? Desk.Say.DayName(d) : IsSpan(v) ? "New" + Span.Of(v).Tail(b.Begins) : v, Phrase = (b, v) => "first here" + (IsSpan(v) ? Span.Of(v).Tail(b.Begins) : " " + v) },
         new("first", "First week", Knows.Person, f => f.P is { } p ? Day(Monday(p.FirstDay)) : null) { Group = "Who", Time = true, Label = (_, v) => WeekOf(v), Phrase = (_, v) => "first here in the w" + WeekOf(v)[1..] },
         new("days", "Days played", Knows.Person, f => f.P is { Days.Count: > 0 } p ? Among(p.Days.Count, ManyDays) : null) { Group = "Who", Order = Fixed([.. ManyDays.Select(x => x.Item1)]), Label = (_, v) => v == "1" ? "1 day" : Range(v, " days"), Phrase = (_, v) => "who played on " + (v == "1" ? "one day" : Range(v, " days").ToLowerInvariant()) },
         new("many", "Races so far", Knows.Person, f => f.P is { } p ? Among(p.Raced, ManyRaces) : null) { Group = "Who", Order = Fixed([.. ManyRaces.Select(x => x.Item1)]), Label = (_, v) => v == "0" ? "None" : Range(v, ""), Phrase = (_, v) => v switch { "0" => "with no races", "1" => "with one race", _ => $"with {Range(v, " races").ToLowerInvariant()}" } },
@@ -217,6 +217,9 @@ public sealed record Measure(string Key, string Name, From From, Unit Unit, Func
 {
     /// <summary>What is counted, for a number of things: the person, the race, or the visit that a row is of. Each is counted once. Null for a row that does not count.</summary>
     public Func<Fact, object?>? Thing { get; init; }
+    /// <summary>For what is a part of a day, as time is: how much there was in some days.</summary>
+    public Func<IReadOnlyList<Fact>, Span, Figure>? During { get; init; }
+    public Figure In(IReadOnlyList<Fact> rows, Span days) => During?.Invoke(rows, days) ?? Of(rows);
     /// <summary>More of it is worse.</summary>
     public bool Bad { get; init; }
     /// <summary>A number of things, which can be drawn one by one and split into parts.</summary>
@@ -242,7 +245,7 @@ public static class Measures
         Number("fresh", "New people", From.Visits, r => r is Visit { Back: false } v ? v.P : null),
         Number("back", "Came back", From.Visits, r => r is Visit { Back: true } v ? v.P : null),
         Number("visits", "Visits", From.Visits, r => r),
-        new("minutes", "Time played", From.Visits, Unit.Minutes, rows => new(rows.Sum(r => ((Visit)r).Minutes), rows.Count)),
+        new("minutes", "Time played", From.Visits, Unit.Minutes, rows => new(rows.Sum(r => ((Visit)r).Minutes), rows.Count)) { During = (rows, days) => new(rows.Sum(r => ((Visit)r).MinutesIn(days)), rows.Count) },
         new("stay", "Time in a visit", From.Visits, Unit.Minutes, rows => new(Middle(rows.Select(r => ((Visit)r).Minutes)), rows.Count)),
         Number("found", "Found the game", From.Everything, r => r.P),
         Number("races", "Races", From.Races, r => ((RaceRun)r).Race),

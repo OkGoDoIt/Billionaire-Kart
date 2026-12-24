@@ -6,6 +6,8 @@ public sealed record Slot(string Key, string Label, Figure F, IReadOnlyList<Fact
 {
     public IReadOnlyList<Slot> Parts { get; init; } = [];
     public Slot Part(string key) => Parts.FirstOrDefault(p => p.Key == key) ?? new(key, "", new(0, 0), []);
+    /// <summary>The days it is about.</summary>
+    internal Span At { get; init; } = Span.All;
     /// <summary>Which of the parts one of its things belongs to.</summary>
     internal Func<Fact, IEnumerable<string>>? In { get; init; }
 }
@@ -23,6 +25,7 @@ public sealed record Counted(Measure M, Dim? By, Dim? And, Figure Total, IReadOn
     /// <summary>What a part is called that holds the smaller ones, and the ones without a value.</summary>
     public const string Others = "+", Without = "?";
     internal Func<Fact, IEnumerable<string>>? In { get; init; }
+    internal Span At { get; init; } = Span.All;
     /// <summary>For a bar or a column in parts: at most seven of them, the largest six in their own order or the latest six days, and the others as one. Whatever could be in several stands in the
     /// first that fits, and what is in none has a part of its own, so that the parts add up to the number.</summary>
     public Counted Once(int most = 6)
@@ -47,15 +50,16 @@ public sealed record Counted(Measure M, Dim? By, Dim? And, Figure Total, IReadOn
 /// <summary>How far somebody got in the visits that are counted, 0 to 4 as in <see cref="Dims.Steps"/>, and whether they came back in them.</summary>
 public readonly record struct Reach(int Far, bool Back)
 {
-    /// <param name="starts">What they raced in them.</param>
-    public static Reach Of(IEnumerable<Visit> visits, IEnumerable<RaceRun> starts)
+    /// <summary>Worked out while the visits and races of somebody go by, in any order.</summary>
+    internal sealed class Sum
     {
-        bool opened = false, back = false, raced = false; DateTimeOffset done = DateTimeOffset.MaxValue, last = DateTimeOffset.MinValue;
-        foreach (var v in visits) if (v.Opened) { opened = true; back |= v.Back; }
-        foreach (var r in starts) { raced = true; if (r.At > last) last = r.At; if (r.Finished && r.Until < done) done = r.Until; }
+        bool _opened, _back, _raced; DateTimeOffset _done = DateTimeOffset.MaxValue, _last = DateTimeOffset.MinValue;
+        public void Add(Visit v) { if (v.Opened) { _opened = true; _back |= v.Back; } }
+        public void Add(RaceRun r) { _raced = true; if (r.At > _last) _last = r.At; if (r.Finished && r.Until < _done) _done = r.Until; }
         // raced again is a race started after a finish
-        return new(!raced ? opened ? 1 : 0 : done == DateTimeOffset.MaxValue ? 2 : last > done ? 4 : 3, back);
+        public Reach Reach => new(!_raced ? _opened ? 1 : 0 : _done == DateTimeOffset.MaxValue ? 2 : _last > _done ? 4 : 3, _back);
     }
+    public static Reach Of(IEnumerable<Visit> visits, IEnumerable<RaceRun> starts) { var s = new Sum(); foreach (var v in visits) s.Add(v); foreach (var r in starts) s.Add(r); return s.Reach; }
     public string Step => Dims.Steps[Far];
     /// <summary>Nothing for somebody who only saw the website.</summary>
     public string? Side => Far == 0 ? null : Back ? "back" : "once";
@@ -82,8 +86,10 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
     static bool IsFar(Dim d) => d.Key is "far" or "ever";
     /// <summary>A visit has the hour at which it began, and a race its own.</summary>
     static bool ByStart(Dim d) => d.Key is "hour" or "weekday";
+    bool Filtered(string? by) => by != null && F.Any(f => f.Key == by);
     Tests For(string? without)
     {
+        if (!Filtered(without)) without = null;
         if (_tests.TryGetValue(without ?? "", out var t)) return t;
         var all = F.Where(f => f.Key != without && Dims.All.ContainsKey(f.Key)).Select(f => { var d = Dims.All[f.Key]; var (not, any) = Dims.Want(d, f.Value); return new Test(d, not, [.. any]); }).ToList(); var at = Span;
         // one day, or one week, is a shorter period
@@ -121,13 +127,13 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
         public Func<RaceRun, bool> Drove => drove;
         readonly Lazy<IReadOnlyList<Visit>> _visits = new(visits);
         public IReadOnlyList<Visit> Visits => _visits.Value;
-        readonly Lazy<Dictionary<Person, Reach>> _reach = new(reach ?? (Func<Dictionary<Person, Reach>>)(() => { var by = new Dictionary<Person, List<Visit>>(); foreach (var v in visits()) { if (!by.TryGetValue(v.P!, out var l)) by[v.P!] = l = []; l.Add(v); } return by.ToDictionary(x => x.Key, x => Reach.Of(x.Value, x.Value.SelectMany(v => v.Races).Where(drove))); }));
+        readonly Lazy<Dictionary<Person, Reach>> _reach = new(reach ?? (Func<Dictionary<Person, Reach>>)(() => { var by = new Dictionary<Person, Reach.Sum>(); foreach (var v in visits()) { if (!by.TryGetValue(v.P!, out var sum)) by[v.P!] = sum = new(); sum.Add(v); foreach (var r in v.Races) if (drove(r)) sum.Add(r); } return by.ToDictionary(x => x.Key, x => x.Value.Reach); }));
         public Dictionary<Person, Reach> Far => _reach.Value;
     }
     IEnumerable<Fact> Source(From from) => from switch { From.Races => Book.Races, From.Reports => Book.Reports, From.Visits => Book.Visits.Where(v => v.Opened), From.Everything => Book.Visits, _ => throw new ArgumentOutOfRangeException(nameof(from)) };
     Cut Root(From from, string? without = null)
     {
-        if (_cuts.TryGetValue((from, without ?? ""), out var c)) return c; var t = For(without); IReadOnlyList<Fact> rows = [.. Source(from).Where(r => Counts(r, t))];
+        if (!Filtered(without)) without = null; if (_cuts.TryGetValue((from, without ?? ""), out var c)) return c; var t = For(without); IReadOnlyList<Fact> rows = [.. Source(from).Where(r => Counts(r, t))];
         // races in some hours are of visits that began in others
         if (t.Hours && from is (From.Races or From.Reports)) c = OfRows(rows, t.At);
         else c = new(rows, t.At, r => Drove(r, t), () => from == From.Everything ? [.. rows.Cast<Visit>()] : Root(From.Everything, without).Visits);
@@ -139,6 +145,8 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
 
     /// <summary>The values that a row has among what is counted: a visit has the tracks of those of its races that fit.</summary>
     static IEnumerable<string> Values(Dim d, Fact f, Cut c, Tests t) => IsFar(d) ? FarOf(d, f, c)
+        // with a filter on races it is there on the days on which one of those was
+        : t.Race.Length > 0 && d.Key is ("day" or "week") && f is Visit { Days.Length: > 1 } x ? x.Races.Where(c.Drove).SelectMany(r => Dims.Values(d, r)).Distinct()
         : f is Visit v && d.At == Knows.Race ? v.Races.Where(c.Drove).SelectMany(r => Dims.Values(d, r)).Distinct()
         : f is not Report && d.At == Knows.Report ? (f as Visit ?? f.V)!.Reports.Where(r => Reported(r, t)).SelectMany(r => Dims.Values(d, r)).Distinct() : Known(d, f, c.At);
     static Dictionary<string, List<T>> Group<T>(IEnumerable<T> rows, Func<T, IEnumerable<string>> of) where T : Fact
@@ -160,9 +168,11 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
 
     /// <summary>Everything behind a figure. In no figure are You, unless asked.</summary>
     public IReadOnlyList<Fact> Rows(From from, string? without = null) => Held(Root(from, without), For(without));
-    public Figure Total(string measure) { var m = Measures.All[measure]; return m.Of(Rows(m.From)); }
+    public Figure Total(string measure) { var m = Measures.All[measure]; return m.In(Rows(m.From), For(null).At); }
     /// <summary>The races of a visit that fit, which are the ones that somebody in a narrowed list raced.</summary>
     public IEnumerable<RaceRun> RacesOf(Visit v) => v.Races.Where(r => Drove(r, For(null)));
+    /// <summary>The days on which a visit counts as it is narrowed: with a filter on races, those on which one of them was.</summary>
+    public IEnumerable<DateOnly> DaysOf(Visit v) => For(null) is { Race.Length: > 0 } ? RacesOf(v).Select(r => r.Day).Distinct() : v.Days;
     /// <summary>Whether a row has any value of this, as somebody can have been brought by nobody.</summary>
     public bool Has(Dim d, Fact f) => Values(d, f, Root(f is RaceRun ? From.Races : f is Report ? From.Reports : From.Everything), For(null)).Any();
 
@@ -170,12 +180,12 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
     /// list of countries narrowed to one still shows the others.</summary>
     public Counted Count(string measure, string? by = null, string? and = null, bool alone = false)
     {
-        var m = Measures.All[measure]; var t = For(alone ? by : null); var root = Root(m.From, alone ? by : null); var rows = Held(root, t); var total = m.Of(rows);
-        if (by == null) return new(m, null, null, total, rows, [], []);
+        var m = Measures.All[measure]; var t = For(alone ? by : null); var root = Root(m.From, alone ? by : null); var rows = Held(root, t); var total = m.In(rows, t.At);
+        if (by == null) return new(m, null, null, total, rows, [], []) { At = t.At };
         Dim d = Dims.All[by]; var e = and != null && and != by ? Dims.All.GetValueOrDefault(and) : null; var cuts = Split(root, d, t);
         var items = Keys(d, cuts.Keys, t.At).Select(k => Make(d, k, cuts)).ToList();
         if (d.Order == null && !d.Time) items = [.. items.OrderByDescending(i => m.Unit is Unit.Count or Unit.Minutes ? i.F.V ?? 0 : i.F.N).ThenBy(i => i.Label, StringComparer.OrdinalIgnoreCase)];
-        if (e == null) return new(m, d, null, total, rows, items, []);
+        if (e == null) return new(m, d, null, total, rows, items, []) { At = t.At };
 
         // the parts are worked out only where they are looked at, as thousands of people by a hundred cities take a while
         var inner = new Dictionary<string, Dictionary<string, Cut>>(); Dictionary<string, Cut> Inner(string k) => inner.TryGetValue(k, out var x) ? x : inner[k] = cuts.TryGetValue(k, out var c) ? Split(c, e, t) : [];
@@ -183,11 +193,11 @@ public sealed record Scope(DeskBook Book, Span Span, IReadOnlyList<KeyValuePair<
         var parts = Keys(e, [.. known], t.At).Select(k => Make(e, k, all)).ToList(); if (e.Order == null && !e.Time) parts = [.. parts.OrderByDescending(p => p.Rows.Count).ThenBy(p => p.Label, StringComparer.OrdinalIgnoreCase)];
         // How far somebody got on a day, and the hour at which they were there on it, are asked of that day. So the day is taken first, whichever of the two it is.
         bool turned = IsFar(d) || e.Key is "day" or "week"; var across = new Lazy<Dictionary<string, Dictionary<string, Cut>>>(() => all.ToDictionary(x => x.Key, x => Split(x.Value, d, t)));
-        Slot Cell(string k, Slot p) { var c = turned ? across.Value.GetValueOrDefault(p.Key)?.GetValueOrDefault(k) : Inner(k).GetValueOrDefault(p.Key); IReadOnlyList<Fact> l = c == null ? [] : Held(c, t); return new(p.Key, p.Label, m.Of(l), l); }
+        Slot Cell(string k, Slot p) { var c = turned ? across.Value.GetValueOrDefault(p.Key)?.GetValueOrDefault(k) : Inner(k).GetValueOrDefault(p.Key); IReadOnlyList<Fact> l = c == null ? [] : Held(c, t); return new(p.Key, p.Label, m.In(l, c?.At ?? t.At), l); }
         items = [.. items.Select(i => i with { Parts = new Later(() => [.. parts.Select(p => Cell(i.Key, p))]), In = cuts.TryGetValue(i.Key, out var c) ? f => Values(e, f, c, t) : null })];
-        return new(m, d, e, total, rows, items, parts) { In = f => Values(e, f, root, t) };
+        return new(m, d, e, total, rows, items, parts) { At = t.At, In = f => Values(e, f, root, t) };
 
-        Slot Make(Dim dim, string key, Dictionary<string, Cut> g) { IReadOnlyList<Fact> list = g.TryGetValue(key, out var l) ? Held(l, t) : []; return new(key, dim.Label(Book, key), m.Of(list), list); }
+        Slot Make(Dim dim, string key, Dictionary<string, Cut> g) { var c = g.GetValueOrDefault(key); IReadOnlyList<Fact> list = c != null ? Held(c, t) : []; var at = c?.At ?? t.At; return new(key, dim.Label(Book, key), m.In(list, at), list) { At = at }; }
     }
     IEnumerable<string> Keys(Dim d, IReadOnlyCollection<string> there, Span span)
     {

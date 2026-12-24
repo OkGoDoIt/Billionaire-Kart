@@ -235,7 +235,7 @@ public sealed class BookLoader(KartDb db, Networks networks, ReleaseWatch watch,
         book.Meets.Sort((a, b) => b.At.CompareTo(a.At)); book.Unseen.Sort((a, b) => b.At.CompareTo(a.At));
     }
     /// <summary>From the day it began to the last one on which it was heard of or a race was started. Somebody who is here now is here today.</summary>
-    static DateOnly[] DaysOf(Visit v)
+    internal static DateOnly[] DaysOf(Visit v)
     {
         var last = v.Here ? DeskClock.Today : DeskClock.Day(v.Last); if (v.Races.Count > 0 && v.Races[^1].Day > last) last = v.Races[^1].Day;
         return last > v.Day ? [.. Enumerable.Range(0, last.DayNumber - v.Day.DayNumber + 1).Select(v.Day.AddDays)] : [v.Day];
@@ -287,7 +287,7 @@ public sealed class BookLoader(KartDb db, Networks networks, ReleaseWatch watch,
     {
         ProblemKind.Error => $"Something broke in the game: {p.Title}",
         ProblemKind.File when p.Title.EndsWith(" did not load", StringComparison.Ordinal) => p.Title[(p.Title.LastIndexOf('/') + 1)..],
-        _ => Codes.Replace(p.Kind == ProblemKind.Crash ? Ended.Replace(p.Title, "$1 crashed") : p.Title, "").Replace("because WebGL 2 was unavailable", "because the browser has no 3D graphics").Replace("The game was gone", "The game disappeared"),
+        _ => Codes.Replace(p.Kind == ProblemKind.Crash ? Ended.Replace(p.Title, "$1 crashed") : p.Kind == ProblemKind.Vanished ? p.Title.Replace(" was gone", " disappeared") : p.Title, "").Replace("because WebGL 2 was unavailable", "because the browser has no 3D graphics"),
     };
     /// <summary>A crash is on record as an end: "The game ended during a race".</summary>
     static readonly System.Text.RegularExpressions.Regex Ended = new("^(The game|The front page|The phone controller) ended");

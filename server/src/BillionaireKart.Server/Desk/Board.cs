@@ -48,7 +48,7 @@ public static class Board
         var d = v.Screen; var ask = d.Ask with { Id = null }; bool filter = v.List.Cohort || v.List.Timeless; var from = v.Span.From is { } f && f > v.Book.Begins ? f : v.Book.Begins; var to = v.Span.To ?? DeskClock.Today; int days = to.DayNumber - from.DayNumber;
         var by = days <= 0 ? "hour" : days > 100 ? "week" : "day"; var and = ask.And != null && Dims.All.ContainsKey(ask.And) ? ask.And : kind.Split; var c = v.Scope.Count(m, by, and, alone: true);
         var press = by == "hour" || filter && dayHref == null ? Press.Filter(d, by) : new Press(dayHref ?? (k => ask with { In = Days(v.Span, by, k) }));
-        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{Measures.All[m].Name} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(v, Measures.All[m], "own", "Explore", x => x with { M = m, By = by, And = and != null && Sense.Goes(m, and) && Sense.Splits(by, and) ? and : null })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
+        return Markup.Of($"<section class=\"bd-ch\"><header><h2>{Measures.All[m].Name} {(by == "hour" ? "by the hour" : by == "week" ? "each week" : "each day")}</h2>{ToExplore(v, Measures.All[m], "own", "Explore", x => x with { M = m, By = by, And = and != null && Sense.Goes(m, and) && Sense.Splits(by, and) && x[and] == null ? and : null })}</header>{Charts.Columns(c, d.Room.Sheet, press)}</section>");
     }
     /// <summary>A day or a week as a period, as far as it is in the open one.</summary>
     internal static string Days(Span span, string by, string key) => Dims.DayOf(key) is { } day ? span.Cut(day, by == "week" ? day.AddDays(6) : day).Key : key;

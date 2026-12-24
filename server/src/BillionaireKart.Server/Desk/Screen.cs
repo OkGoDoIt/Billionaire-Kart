@@ -156,6 +156,8 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     public Scope Scope => _scope ??= q.Length > 0 && list.Typed is { } typed ? Wide with { Typed = typed(this) } : Wide;
     /// <summary>The same whatever is typed.</summary>
     public Scope Wide => _wide ??= new(Book, span, f, you, list.Only?.Invoke(this));
+    /// <summary>Takes over what another view has counted already, where both are narrowed alike.</summary>
+    internal View Beside(View o) { if (o.Span == span && o.You == you && list.Only == null && o.List.Only == null && o.F.SequenceEqual(f)) _wide = o.Wide; return this; }
     /// <summary>The filters with another one, unless that would take the place of one.</summary>
     public IReadOnlyList<KeyValuePair<string, string>>? With(string dim, string value) => this[dim] is { } had && had != value ? null : [.. f.Where(x => x.Key != dim), new(dim, value)];
     /// <summary>The same with another filter in its place, or without one.</summary>

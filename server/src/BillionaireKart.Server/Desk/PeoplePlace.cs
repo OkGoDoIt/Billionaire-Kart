@@ -94,7 +94,8 @@ public static class PeoplePlace
             Timeless = true, Hint = Looks, Typed = Named, Empty = "Nobody is here now.", Only = _ => Who(p => p.Here), Sheet = PersonPage.Of,
             Gather = v => People(v, (all, w, n) =>
             {
-                var b = Markup.Of($"<b>{Say.People(n)} {(n == 1 ? "is" : "are")} here now{v.Phrase()}.</b>"); if (n < 2 || v["far"] != null) return b;
+                string[] then = ["day", "week"]; var day = then.FirstOrDefault(k => v[k] != null);
+                var b = Markup.Of($"<b>{Say.People(n)} {(n == 1 ? "is" : "are")} here now{v.Phrase(then)}{(day == null ? "" : $", and {(n == 1 ? "was" : "were")} here {Dims.WantPhrase(v.Book, Dims.All[day], v[day]!)}")}.</b>"); if (n < 2 || v["far"] != null || day != null) return b;
                 return b + More($" {(w.Raced == n ? "All of them have raced" : w.Raced > 0 ? $"{Say.Cap(Say.Word(w.Raced))} {(w.Raced == 1 ? "has" : "have")} raced" : "Nobody has raced yet")}, and {(w.Returned == n ? "all have been here before" : w.Returned > 0 ? $"{Say.Word(w.Returned)} {(w.Returned == 1 ? "has" : "have")} been here before" : "all are new")}.");
             }),
         },

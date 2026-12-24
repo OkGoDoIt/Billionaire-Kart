@@ -61,7 +61,7 @@ public static class Shell
     public static Markup Values(Screen d, string key)
     {
         if (!Dims.All.TryGetValue(key, out var dim)) return Markup.Empty;
-        var v = d.View; var measure = d.List.Place != Place.Explore ? d.List.Measure ?? d.List.Figures?.Figures[0] ?? "people" : d.Ask.M is { } own && Measures.All.ContainsKey(own) ? own : d.List.Measure ?? "people"; var c = (d.List.Counted?.Invoke(v) ?? v.Scope).Count(measure, key, alone: true);
+        var v = d.View; var measure = d.List.Place != Place.Explore ? d.List.Measure ?? d.List.Figures?.Figures[0] ?? "people" : d.Ask.M is { } own && Measures.All.ContainsKey(own) ? own : d.List.Measure ?? "people"; if (measure == "people" && PeoplePlace.Lookers(v)) measure = "found"; var c = (d.List.Counted?.Invoke(v) ?? v.Scope).Count(measure, key, alone: true);
         var (not, any) = Dims.Want(dim, d.Ask[key] ?? ""); var items = c.Items.Where(i => i.F.N > 0 || any.Contains(i.Key)).ToList(); foreach (var gone in any.Where(a => items.All(i => i.Key != a))) items.Insert(0, new(gone, dim.Label(d.Book, gone), new(0, 0), []));
         Ask Toggle(string x) => d.Ask.With(key, any.Contains(x) ? any.Length == 1 ? null : Dims.Join(dim, any.Where(a => a != x), not) : Dims.Join(dim, [.. any, x], not));
         return Markup.Of($"""

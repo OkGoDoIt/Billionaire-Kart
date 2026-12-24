@@ -23,7 +23,7 @@ public static class Behind
         // a day is a period, and everything else a filter. Who brought somebody is only looked at.
         Ask In(Ask x, string dim, string key) => dim switch { "day" => x with { In = key }, "week" => x with { In = Board.Days(d.View.Span, dim, key) }, "by" => x, _ => x.With(dim, key) };
         var narrow = In(ask, a.By, it.Key); if (part != null) narrow = In(narrow, a.And!, part.Key); var next = Next(narrow, a); bool can = a.By != "by" && (part == null || a.And != "by");
-        var (rows, _) = Rows(d, a, fig.Rows, 8, Span.Of(narrow.In).IsOneDay); var lists = can ? ListsOf(d, a, narrow, fig.Rows) : [];
+        var (rows, _) = Rows(d, a, fig.Rows, 8, Span.Of(narrow.In)); var lists = can ? ListsOf(d, a, narrow, fig.Rows) : [];
         var others = part == null && a.By is not ("day" or "week" or "by" or "who") && Compare.With(d, a.Measure.From == From.Races ? Place.Racing : Place.People, narrow, a.By) is { } pair && a.Measure.From != From.Reports ? pair : null; var own = PageOf(d, a.By, it.Key);
         return Markup.Of($"""
             <section class="bh" data-view><header><h2>{it.Label}{(part != null ? $", {part.Label}" : "")} <span class="m n">{Said(a.Measure, fig.F)}</span></h2><a class="ib" href="{d.Ask with { Id = null }}" data-close aria-label="Close" title="Close (Esc)">{Draw.Icon("close")}</a></header>{rows}
@@ -42,7 +42,7 @@ public static class Behind
     {
         if (a.By == "who" && a.Measure.From == From.Visits) return Markup.Empty;   // the picture has the people themselves
         // only what is in the picture: a race that was not finished has no place in the one by places
-        var shown = c.Rows.Where(r => d.View.Scope.Has(a.D, r)).ToList(); var (rows, n) = Rows(d, a, shown, 12, d.View.Span.IsOneDay); if (n == 0) return Markup.Empty; var lists = shown.Count == c.Rows.Count ? ListsOf(d, a, d.Ask with { Id = null, Sort = null, As = null }, c.Rows) : [];
+        var shown = c.Rows.Where(r => d.View.Scope.Has(a.D, r)).ToList(); var (rows, n) = Rows(d, a, shown, 12, d.View.Span); if (n == 0) return Markup.Empty; var lists = shown.Count == c.Rows.Count ? ListsOf(d, a, d.Ask with { Id = null, Sort = null, As = null }, c.Rows) : [];
         return Markup.Of($"<section class=\"bh-all\"><header><h2>Behind it</h2>{lists.Select(l => Markup.Of($"<a class=\"quiet\" href=\"{l.To}\">{l.Text}</a>"))}</header>{rows}</section>");
     }
 
@@ -72,7 +72,7 @@ public static class Behind
         if (place == Place.Problems)
         {
             var state = ask["state"]; var to = ask.With("state", null); if (to.F.Any(f => !Dims.Fits(Kind.Problems, f.Key))) return [];
-            (Ask, string)? One(string key, string one, bool open) => rows.Any(r => ((Report)r).Problem.Open == open) && d.CountOf(to.Go(place, key, to.F)) is > 0 and var n ? (to.Go(place, key, to.F), Say.Many(n, one)) : null;
+            (Ask, string)? One(string key, string one, bool open) => rows.Any(r => ((Report)r).Problem.Open == open) && d.CountOf(to.Go(place, key, to.F)) is > 0 and var n ? (to.Go(place, key, to.F), Say.Many(n, one, one.Replace("problem", "problems"))) : null;
             return [.. new[] { One("current", "open problem", true), state is null or Dims.DealtWith ? One("fixed", "problem dealt with", false) : null }.OfType<(Ask, string)>()];
         }
         var kind = Lists.Of(place, list).Kind; if (ask.F.Any(f => !Dims.Fits(kind, f.Key))) return []; var open = ask.Go(place, list, ask.F);
@@ -87,7 +87,7 @@ public static class Behind
     }
 
     // ---- the things themselves ----
-    static (Markup Rows, int N) Rows(Screen d, Shown a, IReadOnlyList<Fact> rows, int most, bool oneDay) => a.M == "reports" ? Problems(d, rows, most) : a.Measure.From == From.Races && a.M != "racers" ? Races(d, a, rows.Cast<RaceRun>(), most, oneDay) : People(d, a.M, rows, most, oneDay);
+    static (Markup Rows, int N) Rows(Screen d, Shown a, IReadOnlyList<Fact> rows, int most, Span days) => a.M == "reports" ? Problems(d, rows, most) : a.Measure.From == From.Races && a.M != "racers" ? Races(d, a, rows.Cast<RaceRun>(), most, days.IsOneDay) : People(d, a.M, rows, most, days);
     /// <summary>On one day the day says nothing.</summary>
     static string When(DateTimeOffset t, bool oneDay) => oneDay ? Say.Time(t) : Say.When(t);
     static (Markup, int) List(IEnumerable<Markup> rows, int n, int most, string cls) => (Markup.Of($"<div class=\"{cls}\">{rows}</div>{(n > most ? Markup.Of($"<p class=\"m s bh-more\">And {Say.Num(n - most)} more</p>") : n == 0 ? Markup.Of($"<p class=\"m bh-more\">Nobody</p>") : null)}"), n);
@@ -105,10 +105,11 @@ public static class Behind
             ? Markup.Of($"<a class=\"rr who\" href=\"{d.To(m)}\">{Draw.Face(m.Runs[0].P, 26, flag: false)}<span><span class=\"nm\">{Say.List(m.Runs.Take(4).Select((x, i) => Draw.Name(x.P, i == 0)).Concat(m.Runs.Count > 4 ? [$"{Say.Num(m.Runs.Count - 4)} more"] : []))}</span> <span class=\"m s\">{Draw.Track(m.Track)}</span></span><span class=\"r m s\">{When(m.At, oneDay)}</span></a>")
             : Markup.Of($"<a class=\"rr who\" href=\"{d.To(r)}\">{Draw.Face(r.P, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(r.P)}</span> <span class=\"m s\">{(a.By == "track" ? "" : Draw.Track(r.Track) + ", ")}{(a.M == "time" && r.Seconds is double s ? Say.Lap(s) : Draw.Ended(r))}{(a.M is "fps" or "slow" && r.Fps is double f ? $", {Say.Num(Math.Round(f))} frames a second" : "")}</span></span><span class=\"r m s\">{When(r.At, oneDay)}</span></a>")), all.Count, most, "bh-l");
     }
-    static (Markup, int) People(Screen d, string m, IReadOnlyList<Fact> rows, int most, bool oneDay)
+    static (Markup, int) People(Screen d, string m, IReadOnlyList<Fact> rows, int most, Span days)
     {
+        bool oneDay = days.IsOneDay;
         var of = rows.Where(r => r.P != null && m switch { "fresh" => !((Visit)r).Back, "back" => ((Visit)r).Back, "crashed" => ((Visit)r).Reports.Exists(x => x.Crash), "load" => ((Visit)r).Load != null, _ => true }).GroupBy(r => r.P!).Select(g => (P: g.Key, All: g.ToList(), Last: g.Max(r => r is Visit v ? v.Last : r.At)));
-        double Much((Person P, List<Fact> All, DateTimeOffset Last) x) => m switch { "minutes" => x.All.Sum(r => ((Visit)r).Minutes), "stay" => x.All.Max(r => ((Visit)r).Minutes), "load" => x.All.Max(r => ((Visit)r).Load ?? 0), "visits" or "crashed" or "racers" or "hurt" => x.All.Count, _ => 0 };
+        double Much((Person P, List<Fact> All, DateTimeOffset Last) x) => m switch { "minutes" => x.All.Sum(r => ((Visit)r).MinutesIn(days)), "stay" => x.All.Max(r => ((Visit)r).Minutes), "load" => x.All.Max(r => ((Visit)r).Load ?? 0), "visits" or "crashed" or "racers" or "hurt" => x.All.Count, _ => 0 };
         string Amount((Person P, List<Fact> All, DateTimeOffset Last) x) => m switch { "minutes" or "stay" or "load" => Measures.Write(Measures.All[m], new(Much(x), 1)), "visits" => Say.Many(x.All.Count, "visit"), "crashed" => $"crashed {Say.Times(x.All.Count)}", "racers" => Say.Races(RaceRun.Races(x.All.Cast<RaceRun>())), "hurt" => Say.Times(x.All.Count), _ => x.P.Here && x.Last == x.P.Last ? "now" : When(x.Last, oneDay) };
         var all = of.OrderByDescending(Much).ThenByDescending(x => x.Last).ToList(); return List(all.Take(most).Select(x => Draw.PersonRow(d, x.P, right: Markup.Of($"{Amount(x)}"))), all.Count, most, "fkl bh-p");
     }

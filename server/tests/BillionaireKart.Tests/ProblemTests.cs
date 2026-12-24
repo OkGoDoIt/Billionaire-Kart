@@ -374,7 +374,7 @@ public sealed class ProblemTests(TestApp app)
 
         var overview = await book.OverviewAsync(new(7)); var all = await app.Book();
         Assert.Equal((1, 1), all.Problems.Where(p => p.Id == phone[4].Problem.Id).Select(p => (p.Reports.Count, p.Reports.Count(r => r.OnTv))).Single());
-        var three = all.Visits.Where(v => phone.Concat(tablet).Append(late).Any(x => x.Report.VisitId == v.Id)).ToList(); Assert.Equal((3, 0), (three.Count, three.Count(v => v.Reports.Any(Measures.Crash))));
+        var three = all.Visits.Where(v => phone.Concat(tablet).Append(late).Any(x => x.Report.VisitId == v.Id)).ToList(); Assert.Equal((3, 0), (three.Count, three.Count(v => v.Reports.Any(x => x.Crash))));
         Assert.Contains(overview.Why, w => w.EndsWith("problem " + phone[0].Problem.Id));
         var admin = await app.Admin;
         long id = phone[0].Problem.Id; string page = $"/admin/problems/current/p{id}"; Assert.Contains("What the app did with the TV", await admin.Read("/admin/todo/all/p" + id)); var html = await admin.Read(page);

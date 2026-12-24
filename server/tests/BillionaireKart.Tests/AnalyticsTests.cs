@@ -174,7 +174,7 @@ public sealed class AnalyticsTests(TestApp app)
 
         Assert.Contains("demis", await Db(db => db.AnalyticsVisits.Where(x => x.Id == v.visit).Select(x => x.Context).SingleAsync()));
         var b = await app.Book(); var p = b.Of(visitor); var first = p.Visits[0];
-        Assert.True(first.Opened); Assert.Equal((2, 2, "again"), (p.Visits.Count, p.Days.Count, Dims.Steps[Dims.Far(p.Visits)]));
+        Assert.True(first.Opened); Assert.Equal((2, 2, "again"), (p.Visits.Count, p.Days.Count, Dims.Steps[Reach.Of(p.Visits, p.Races).Far]));
         Assert.Equal(["page:front", "play", "boot", "end", "share:"], first.Moments.Select(m => m.What)); Assert.Equal((0.9, "Home Screen"), (first.Load, p.Visits[1].App));
         Assert.True(first.Races[0].First); Assert.Same(first.Races[1], first.Races[0].Next);
     }
@@ -501,10 +501,10 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal(("Samsung Galaxy S25 Ultra", "Android 16", "cellular"), (app_visit.Model, app_visit.System, app_visit.Connection));
 
         var admin = await app.Admin; var b = await app.Book(); Person Ann = b.Of(ann), Bob = b.Of(bob), Cat = b.Of(cat);
-        Assert.Same(Ann, b.Of(gamer.Id)); Assert.Equal((2, 2, 2), (Ann.Visits.Count, Ann.Days.Count, Ann.Races.Count)); Assert.Equal(["again", "found", "opened"], new[] { Ann, Bob, Cat }.Select(p => Dims.Steps[Dims.Far(p.Visits)]));
+        Assert.Same(Ann, b.Of(gamer.Id)); Assert.Equal((2, 2, 2), (Ann.Visits.Count, Ann.Days.Count, Ann.Races.Count)); Assert.Equal(["again", "found", "opened"], new[] { Ann, Bob, Cat }.Select(p => Dims.Steps[Reach.Of(p.Visits, p.Races).Far]));
         Assert.Equal((Ann, Told.Shared), (Cat.By, Cat.ByHow)); Assert.Equal([Cat], Ann.Brought);
         var all = b.About([ann, bob, cat, simulated]); Assert.Equal((3, 2, 1, 1), (all.N("found"), all.N("people"), all.N("racers"), all.N("back"))); Assert.Null(b.Find(simulated.ToString()));
-        Assert.Equal((1, 2), all.Share("finished")); Assert.Equal((1, 1), all.Share("won"));
+        Assert.Equal((1, 2), all.Share("finished")); Assert.Equal((1, 2), all.Share("won"));   // who gave up did not win either
 
         // Ann's page, by her browser and by her online name: how she came, her racing, her public name, and whom she brought
         var player = await Db(db => db.Players.AsNoTracking().SingleAsync(p => p.Id == gamer.Id));
@@ -610,11 +610,11 @@ public sealed class AnalyticsTests(TestApp app)
 
         var b = await app.Book(); var all = b.About(them); double N(string measure, params string[] f) => b.About(them, f).N(measure);
         Assert.Equal((4, 1, 1), (N("found", "came:Reddit"), N("people", "came:Reddit"), N("racers", "came:Reddit")));   // the tag says "reddit": the same place as a visit from there without one
-        Assert.Equal((2, 4, 6), (N("meets"), N("racers", "online:online"), N("races", "online:online"))); Assert.Equal("2 2, 4 4", b.About(them, "online:online").By("races", "humans"));
-        Assert.Equal((10, (7, 9), (2, 9)), (N("races"), all.Share("finished"), all.Share("early")));   // the race going on now is neither over nor lost
+        Assert.Equal((2, 4, 2), (N("meets"), N("racers", "online:online"), N("races", "online:online"))); Assert.Equal("2 1, 4 1", b.About(them, "online:online").By("races", "humans"));
+        Assert.Equal((6, (7, 9), (2, 9)), (N("races"), all.Share("finished"), all.Share("early")));   // the shares are of ten starts, and the one going on now is neither over nor lost
         Assert.Equal(((1, 3), (2, 3)), (b.About(them, "online:alone", "skill:hard").Share("finished"), b.About(them, "online:alone", "cc:200", "skill:hard", "end:!going").Share("early")));
         Assert.Equal("0-2 2", all.By("visits", "load"));   // a game that was still open loads nothing
-        // a fault belongs to the track it was on, and to no other one the visit raced
+        // a report belongs to the track it was on, and to no other one the visit raced
         Assert.Equal((2, 0, 2), (N("reports"), N("reports", "track:davos"), N("reports", "track:datacenter-dash"))); Assert.Equal((0, 7), all.Share("crashed"));
     }
 

@@ -21,15 +21,13 @@ public static class TodayPlace
         public bool Played { get; } = Visits.Exists(v => v.Opened);
         public bool Here { get; } = Visits.Exists(v => v.Here) && Day == DeskClock.Today;
         /// <summary>The last that was heard of them on that day. What went on after midnight is said on the next one.</summary>
-        public DateTimeOffset Last { get; } = Visits.Max(v => v.Last) is var last && DeskClock.Day(last) > Day ? Midnight(Day.AddDays(1)).AddMinutes(-1) : last;
+        public DateTimeOffset Last { get; } = Visits.Max(v => v.Last) is var last && DeskClock.Day(last) > Day ? DeskClock.Begins(Day.AddDays(1)).AddMinutes(-1) : last;
         /// <summary>Whether they came back that day, or were new.</summary>
         public bool Back { get; } = Visits.Exists(v => v.Opened && v.Back);
         /// <summary>Nothing is lost when they are folded away: they opened the game, and that was all.</summary>
         public bool Quiet => !P.Star && !P.You && !Here && Visits.TrueForAll(v => !v.Races.Exists(r => r.Day == Day) && v.Stays.Count == 0 && v.Reports.Count == 0);
     }
     static IEnumerable<IGrouping<DateOnly, There>> ByDay(View v) => v.Scope.Rows(From.Everything).Cast<Visit>().SelectMany(x => x.Days.Where(v.Span.Has).Select(d => (Day: d, X: x))).GroupBy(x => (x.Day, x.X.P!)).Select(g => new There(g.Key.Item2, g.Key.Day, [.. g.Select(x => x.X)])).GroupBy(t => t.Day).OrderByDescending(g => g.Key);
-    /// <summary>When a day begins on the owner's clock.</summary>
-    static DateTimeOffset Midnight(DateOnly day) { var zone = Settings.OwnerTime.Zone; var t = day.ToDateTime(TimeOnly.MinValue); while (zone.IsInvalidTime(t)) t = t.AddMinutes(30); return new(t, zone.GetUtcOffset(t)); }
 
     /// <summary>What was unfolded, in the address: "web.2026-12-20~quiet.2026-12-19".</summary>
     static HashSet<string> Open(Ask ask) => [.. (ask.As ?? "").Split('~', StringSplitOptions.RemoveEmptyEntries)];

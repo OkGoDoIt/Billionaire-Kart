@@ -229,7 +229,7 @@ Whatever is on the screen is in its address: the list, the period (`in`), the fi
 The server reads everything on record into memory (`Desk/BookLoader.cs`) and draws every page from that one **book**. It is made again when something was heard since, a few seconds later at most, and right after you change something. An open page hears of it (`/admin/live`) and brings itself up to date.
 
 - **To add something to filter or arrange by**, add a line to `Dims.List` in `Desk/Cube.cs`. **To add a figure**, add one to `Measures.List`. Both are then in Explore, in the filters, and in the tables at once.
-- **All numbers come from `Scope`** (`Desk/Cube.cs`): the period, the filters, whether you are in, and what the list holds. Never count anything beside it, or two places will disagree.
+- **All numbers come from `Scope`** (`Desk/Scope.cs`): the period, the filters, whether you are in, what the list holds, and what is typed. Never count anything beside it, or two places will disagree. `DeskNumbersTests` checks every figure by every thing against what its link opens.
 - **A place** is a file with its lists (`Desk/PeoplePlace.cs`), and what is picked has a page of its own (`Desk/PersonPage.cs`).
 - **A change** is an act (`Desk/Acts.cs`). It says what it did, and has an Undo. One that cannot be taken back asks first.
 - **Text goes through `Markup.Of`**, which encodes everything that came from a person or a device.
@@ -237,15 +237,22 @@ The server reads everything on record into memory (`Desk/BookLoader.cs`) and dra
 
 ### What the figures say
 
+**A number beside a link is what the link opens**: in the side bar, in the menus, on a column, and in a sentence. It is counted with the period and the filters that the link takes along. What is typed above a list narrows its figures too.
+
 - **Days** go from midnight to midnight on your clock (**Your time zone** in Settings), and so does every time. A day on which the clocks change has 23 or 25 hours.
+- **A period** counts what happened in it. A visit counts on the day it began, and also on a later one if it still went on then, so whoever plays after midnight has played that day. Its time is parted between the two. **Days played** and **Races so far** are about all of the time.
 - **People** opened the game in the period. Those who only read the website are counted apart, as **only saw the website**.
-- **New** is somebody on their first day, and **came back** somebody on a later one. In one period a person can be both.
-- **Raced again** is another race on the same day.
-- **Finished** and **ended early** are out of the races that are over. **Won** is out of the races that were finished with a place.
-- **Online races** count once, though every player's device tells of its own: starts in one room, on one track, within a minute of each other.
+- **New** is a visit that began on the first day on which its person ever opened the game, and any later visit **came back**. A race or a report has this from its visit. In one period a person can be both. A visit that goes on after midnight is no return.
+- **How far they got** is about the visits that are counted: found the website, opened the game, started a race, finished one, and raced again. **Raced again** here is a race started after a finish. The road, the steps, the filter, and the card all mean the same. **Raced again that day** is a figure of its own: any other race on the same day.
+- **Races** are counted once, also online, where every player's device tells of its own: starts in one room, on one track, within a minute of each other. What people did in a race is counted for each of them, and those cases are called **starts**: one race with four people has four.
+- **Finished** and **ended early** are out of the starts that are over. **Won** is too, without time trials.
+- **How a race ended**: finished, started over, gave up, crashed (a crash is on record for it), or closed the game, which is also what is said when nothing more was heard. **Ended early** is one of the last three.
+- **Several filters on races are about one race**: **Gave up** with **Davos Circuit** finds who gave up there. **Not** Davos finds a race on another track. A person's races in such a list are the ones that fit.
+- **In a bar or a column with parts**, everybody stands in the first part that fits, so that the parts add up to the number. In a grid every field is counted by itself.
+- **A crash** is one that is certain or likely. A page that was never heard of again may only have been closed: that is **Disappeared**, everywhere. What an app tells afterwards of its own crash is under **The app itself**, and is no second crash.
+- **A problem** is what is wrong, and **a report** is one time it happened. A problem is **new** when it was first seen in the live release, and **back again** when it was reported once more after a fix.
+- **Slow** is under 40 frames a second: a race in the middle of it, and a device in the middle of its races.
 - **Loading time** leaves out a visit that came back to an open game.
-- **A crash** is one that is certain or likely. A page that was never heard of again may only have been closed.
-- A track, a racer, or any other filter on races also narrows people and visits: to those who had such a race.
 
 ### You
 

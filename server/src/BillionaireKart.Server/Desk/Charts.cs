@@ -66,7 +66,8 @@ public static class Charts
     public static Markup Rows(DeskBook book, Counted c, Press press, int most = 6, Markup? more = null, Func<Slot, Markup>? lead = null)
     {
         var m = c.M; var by = c.By?.Key ?? ""; var on = c.By != null && press.Chosen is { } ch ? Dims.Want(c.By, ch).Any.ToHashSet() : []; var items = c.Items; double max = items.Count > 0 ? items.Max(i => i.F.V ?? 0) : 0; if (max <= 0) max = 1;
-        int all = m.Counts ? c.Total.N : 0;
+        // how a race ended is of each start in it, and its share stands among the figures; a second one, of the races, would say something else by the same word
+        int all = m.Counts && !(m.From == From.Races && by is ("end" or "place")) ? c.Total.N : 0;
         return Markup.Of($"<div class=\"br {(m.Bad ? "badly" : "")}\">{items.Take(most).Select(it =>
         {
             var said = Measures.Write(m, it.F); var pc = m.Counts ? Say.Share(it.F.N, all) : m.Unit != Unit.Minutes && it.F.N > 0 ? Say.Num(it.F.N) : ""; var to = press.At(it.Key, it.F.N > 0);

@@ -65,6 +65,8 @@ public static class Draw
         "restarted" => $"started over on lap {r.Lap}", "quit" => $"gave up on lap {r.Lap}", "crashed" => $"crashed on lap {r.Lap}", "going" => $"{(r.P is { You: true } ? "are" : "is")} on lap {r.Lap}", _ => $"closed the game on lap {r.Lap}",
     };
     public static Markup Key(string solid, string open) => Markup.Of($"<div class=\"key\"><span><i class=\"d\"></i>{solid}</span><span><i class=\"d o\"></i>{open}</span></div>");
+    /// <summary>A name that ends a line at the dot of an address rather than in the middle of a word.</summary>
+    public static Markup Broken(string name) => Markup.Join(Wide.Pieces(name).Select((x, i) => i > 0 && x[0] != ' ' ? Markup.Of($"<wbr>{x}") : Markup.Of($"{x}")));
     /// <summary>What a small note beside the pointer says (desk.js): a heading and lines.</summary>
     public static Markup Tip(params IEnumerable<string?> lines) => Markup.Of($"data-tip=\"{string.Join('|', lines.Where(l => !string.IsNullOrEmpty(l)).Select(l => l!.Replace('|', '/')))}\"");
 }

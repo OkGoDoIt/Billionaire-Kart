@@ -89,8 +89,10 @@ public static class RaceEnds
                 }
                 for (int q = 0; q < 12; q++)
                 {
-                    var ended = t.Stops.Where(r => r.Early && Math.Min(11, (int)(r.Progress * 12)) == q).ToList(); int n = ended.Count; if (n == 0) continue; string[] how = [.. Ways.Select(w => (w.End, N: ended.Count(r => r.End == w.End))).Where(x => x.N > 0).Select(x => $"{Dims.EndWord(x.End)}: {Say.Num(x.N)}")]; var spot = Dims.All["spot"].Label(v.Book, q.ToString());
-                    marks.Add(Markup.Of($"<a class=\"rd-q\" {(here == null || !leads ? null : Markup.Of($"href=\"{Races(v, ("track", here), ("spot", q.ToString()))}\""))} data-k=\"rd-{tag}-{q}\" data-in=\"{tag}\" tabindex=\"{(marks.Count > 0 ? -1 : 0)}\" style=\"{Road.At(X(q / 12.0), foot, (xf - x0) / 12.0)};height:31px\" {Draw.Tip([t.Name, spot, .. how])} aria-label=\"{t.Name}, {Say.Low(spot)}: {string.Join(", ", how)}\"></a>"));
+                    var ended = t.Stops.Where(r => r.End != "going" && Math.Min(11, (int)(r.Progress * 12)) == q).ToList(); if (ended.Count == 0) continue; int n = ended.Count(r => r.Early);
+                    // how many a press opens, of which kinds they are, and who only began again
+                    string[] how = [.. n > 0 ? new[] { $"{Say.Num(n)} ended early" } : [], .. Ways.Select(w => (w.End, N: ended.Count(r => r.End == w.End))).Where(x => x.N > 0).Select(x => $"{Dims.EndWord(x.End)}: {Say.Num(x.N)}")]; var spot = Dims.All["spot"].Label(v.Book, q.ToString());
+                    marks.Add(Markup.Of($"<a class=\"rd-q\" {(here == null || !leads || n == 0 ? Markup.Raw("role=\"img\"") : Markup.Of($"href=\"{Races(v, ("track", here), ("spot", q.ToString()))}\""))} data-k=\"rd-{tag}-{q}\" data-in=\"{tag}\" tabindex=\"{(marks.Count > 0 ? -1 : 0)}\" style=\"{Road.At(X(q / 12.0), foot, (xf - x0) / 12.0)};height:31px\" {Draw.Tip([t.Name, spot, .. how])} aria-label=\"{t.Name}, {Say.Low(spot)}: {string.Join(", ", how)}\"></a>"));
                 }
                 low = foot + 32;
             }

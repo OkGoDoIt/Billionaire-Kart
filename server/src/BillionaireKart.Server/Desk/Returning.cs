@@ -53,9 +53,9 @@ public static class Returning
     {
         var t = Of(v); if (t.All == 0) return None(v, "Nobody began then.", "Nobody has played yet.");
         int most = (DeskClock.Today.DayNumber - t.Rows[^1].From.DayNumber) / t.Step - (t.Step == 7 ? 0 : 1) + 1; if (most < 1) return Markup.Of($"<div class=\"none-here x-none\"><h2>Nobody can have come back yet.</h2><p>{Say.People(t.All)} first played today.</p></div>");
-        bool weeks = t.Step == 7, slim = v.Room.Sheet < 500; int first = weeks ? 0 : 1, label = slim ? weeks ? 78 : 74 : weeks ? 118 : 104, count = slim ? 46 : 64;
+        bool weeks = t.Step == 7, slim = v.Room.Sheet < 500; int first = weeks ? 0 : 1, label = slim ? weeks ? 60 : 74 : weeks ? 118 : 104, count = slim ? 46 : 64;
         // as many as have room for what is written in them, the headings above them, and the gaps
-        int Room(int n) => t.Rows.SelectMany(c => Enumerable.Range(first, n).Select(x => At(t, c, x))).OfType<Cell>().Append(new(0, 0, true)).Max(c => Wide.Of(Shown(c.Hit, c.Of), 13)) + 6; int n = Math.Min(most, 14); while (n > 1 && n * Math.Max(slim ? 38 : 44, Room(n)) > v.Room.Sheet - label - 2 * count - 2) n--; var cols = Enumerable.Range(first, n).ToList();
+        int Room(int n) => t.Rows.SelectMany(c => Enumerable.Range(first, n).Select(x => At(t, c, x))).OfType<Cell>().Append(new(0, 0, true)).Max(c => Wide.Figure(Shown(c.Hit, c.Of), 13)) + 6; int n = Math.Min(most, 14); while (n > 1 && n * Math.Max(slim ? 42 : 44, Room(n)) > v.Room.Sheet - label - 2 * count - 2) n--; var cols = Enumerable.Range(first, n).ToList();
         var known = t.Rows.SelectMany(c => cols.Select(x => At(t, c, x))).OfType<Cell>().ToList(); double top = Math.Max(.01, known.Where(c => c.Of > 4).Select(c => (double)c.Hit / c.Of).DefaultIfEmpty(1).Max());
         string Shown(int hit, int of) => hit == 0 ? "0" : Say.Share(hit, of) is { Length: > 0 } s ? s : $"{Say.Num(hit)} of {Say.Num(of)}";
         Markup Draw1(Cell? cell, string tip, string who, Ask? to)
@@ -78,7 +78,7 @@ public static class Returning
             if (c.People.Count == 0) return Markup.Of($"<tr><th scope=\"row\" class=\"m\">{name}</th><td class=\"n m\">0</td><td></td>{cols.Select(_ => Markup.Raw("<td></td>"))}</tr>");
             return Markup.Of($"<tr><th scope=\"row\"><a class=\"lk\" href=\"{New(c)}\">{name}</a></th><td class=\"n\">{Say.Num(c.People.Count)}</td><td class=\"n\">{(back > 0 && leads ? Markup.Of($"<a class=\"plain\" href=\"{New(c).With("back", "back")}\" aria-label=\"{name}: {Say.Num(back)} came back\">{Say.Num(back)}</a>") : back > 0 ? Markup.Of($"{Say.Num(back)}") : Markup.Raw("<i>0</i>"))}</td>{cols.Select(x => Draw1(At(t, c, x), Later(t, c, x), $"First here {(weeks ? "in the week of " + Say.Date(c.From) : Say.OnDay(c.From))}", leads ? Then(c, x) : null))}</tr>");
         }
-        var everybody = Markup.Of($"<a class=\"lk\" href=\"{(v.Span.IsAll ? People(v) : People(v, ("began", v.Span.Key)) with { In = null })}\">Everybody</a>");
+        var everybody = Markup.Of($"<a class=\"lk\" href=\"{(v.Span.IsAll ? People(v) : People(v, ("began", v.Span.Key)) with { In = null })}\">{(slim ? "All" : "Everybody")}</a>");
         return Markup.Of($"""
             <div class="gr-w ret"><table class="gr"><colgroup><col style="width:{label}px"><col style="width:{count}px"><col style="width:{count}px">{cols.Select(_ => Markup.Raw("<col>"))}</colgroup>
             <thead><tr><th scope="col">First played</th><th scope="col">People</th><th scope="col">Came back</th>{cols.Select(x => Markup.Of($"<th scope=\"col\">{Head(x)}</th>"))}</tr></thead>

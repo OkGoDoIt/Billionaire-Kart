@@ -43,6 +43,9 @@ static class FinderBook
             return b.Visits.Where(v => (you || !v.P!.You) && of(v)).SelectMany(v => Dims.Values(d, v)).Distinct().Select(k => (x.Item1, d.Key, k, d.Label(b, k)));
         })]);
 
+    /// <summary>What else an app is called: by its system, and an iPad's is an iOS app to most.</summary>
+    public static string[] AlsoApp(string edition) => edition == "ipados" ? ["ipados app", "ios app"] : [$"{edition} app"];
+
     /// <summary>What else people call the lists and pictures.</summary>
     static readonly Dictionary<string, string> Others = new()
     {

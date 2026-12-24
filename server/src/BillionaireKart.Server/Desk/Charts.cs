@@ -13,7 +13,7 @@ public sealed record Press(Func<string, Ask?> To, string? Chosen = null)
     public static Press Filter(Screen d, string dim) => new(v => d.Ask.Toggle(dim, v), d.Ask[dim]);
 }
 
-/// <summary>The pictures every page shares. Things in time stand in columns, things with a name lie in rows, and two things crossed make a grid. Everything in
+/// <summary>The pictures every page shares. Things in time stand in columns, and things with a name lie in rows. Everything in
 /// them can be pressed, and everything they show in a note beside the pointer is in their label too. They fit the part of the page they are in.</summary>
 public static class Charts
 {
@@ -35,7 +35,7 @@ public static class Charts
         int n = items.Count; if (n == 0) return Markup.Raw("<p class=\"br-none\">Nothing here</p>");
         // the figures stand on their columns where the longest has room, and else there is a scale at the side
         double wide = width / n, max = items.Max(i => Math.Max(i.F.V ?? 0, split ? i.Parts.Sum(p => p.F.V ?? 0) : 0)); int across = Math.Clamp((int)((wide - 10) / 10), 1, 6), most = height / 10;
-        bool asDots = dots && m.Counts && wide >= 20 && n <= 24 && max <= across * most && max <= 60, written = asDots || height > 100 && n <= 16 && items.Max(i => i.F.V > 0 ? Wide.Of(Measures.Write(m, i.F), 13, true) : 0) + 4 <= wide, scale = !written && height >= 100;
+        bool asDots = dots && m.Counts && wide >= 20 && n <= 24 && max <= across * most && max <= 60, written = asDots || height > 100 && n <= 16 && items.Max(i => i.F.V > 0 ? Wide.Figure(Measures.Write(m, i.F), 13, true) : 0) + 4 <= wide, scale = !written && height >= 100;
         var bad = m.Bad ? "var(--bad)" : "var(--accent)"; var (top, step) = Axis(m, max); if (written && max > 0) top = max; if (scale) wide = (width - 44) / n;
         double H(double v) => v > 0 ? Math.Max(2, v / top * height) : 0;
         string Name(Slot i) => label?.Invoke(i) ?? (by is "week" or "first" ? Dims.DayOf(i.Key) is { } w ? Say.Date(w) : i.Label : by == "day" && i.Label == "Yesterday" && wide < 68 && Dims.DayOf(i.Key) is { } d ? Say.Date(d) : i.Label);
@@ -46,7 +46,7 @@ public static class Charts
         {
             Markup stack; double v = it.F.V ?? 0; var said = Measures.Write(m, it.F); var figure = written && v > 0 && !asDots ? Markup.Of($"<b class=\"ch-q n\">{said}</b>") : null;
             if (asDots) stack = Markup.Of($"<span class=\"cdots\" style=\"--across:{across}\">{(split ? parts.SelectMany(p => Enumerable.Repeat(Markup.Of($"<i style=\"--c:{color[p.Key]}\"{(hollow && p.Key == "new" ? Markup.Raw(" class=\"o\"") : null)}></i>"), (int)(it.Part(p.Key).F.V ?? 0))) : Enumerable.Repeat(Markup.Of($"<i style=\"--c:{bad}\"></i>"), (int)v))}</span>");
-            else if (split) stack = Markup.Of($"<span class=\"cbar\">{figure}{parts.Reverse().Select(p => it.Part(p.Key).F.V is > 0 and var x ? Markup.Of($"<i style=\"height:{N(H(x))}px;background:{color[p.Key]}\"></i>") : Markup.Empty)}</span>");
+            else if (split) stack = Markup.Of($"<span class=\"cbar\">{figure}<span class=\"parts\" style=\"height:{N(H(it.Parts.Sum(p => p.F.V ?? 0)))}px\">{parts.Reverse().Select(p => it.Part(p.Key).F.V is > 0 and var x ? Markup.Of($"<i style=\"flex-grow:{N(x / it.Parts.Sum(q => q.F.V ?? 0) * 100)};--c:{color[p.Key]}\"></i>") : Markup.Empty)}</span></span>");
             else stack = Markup.Of($"<span class=\"cbar\">{figure}{(v > 0 ? Markup.Of($"<i class=\"{(!m.Counts && m.Unit != Unit.Minutes && it.F.N < 5 ? "few" : "")}\" style=\"height:{N(H(v))}px;background:{bad}\"></i>") : null)}</span>");
             var to = press.At(it.Key, it.F.N > 0); bool cases = !m.Counts && m.Unit != Unit.Minutes && it.F.N > 0;
             string[] of = cases ? [$"{Say.Num(it.F.N)} {m.Cases(it.F.N)}"] : split ? [.. it.Parts.Where(p => p.F.V > 0).Select(p => $"{parts.FirstOrDefault(q => q.Key == p.Key)?.Label}: {Say.Num(p.F.V!.Value)}")] : [];
@@ -88,27 +88,9 @@ public static class Charts
         {
             var said = Measures.Write(m, it.F); // what the figure is taken from, unless it says so itself, as "3 of 7" does
             var pc = m.Counts ? Say.Share(it.F.N, all) : m.Unit == Unit.Minutes || it.F.N == 0 || m.Unit == Unit.Share && it.F.N < Say.EnoughForShare ? "" : $"{Say.Num(it.F.N)} {m.Cases(it.F.N)}"; bool few = !m.Counts && m.Unit != Unit.Minutes && it.F.N < 5; var to = press.At(it.Key, it.F.N > 0);
-            var inner = Markup.Of($"{(it.F.V > 0 ? Markup.Of($"<i class=\"bar{(few ? " few" : "")}\" style=\"width:{N(it.F.V.Value / max * 100)}%\"></i>") : null)}{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span class=\"nm\">{it.Label}</span><span class=\"pc n\">{pc}</span><span class=\"q n\">{said}</span>");
+            var inner = Markup.Of($"{(it.F.V > 0 ? Markup.Of($"<i class=\"bar{(few ? " few" : "")}\" style=\"width:{N(it.F.V.Value / max * 100)}%\"></i>") : null)}{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span class=\"nm\">{Draw.Broken(it.Label)}</span><span class=\"pc n\">{pc}</span><span class=\"q n\">{said}</span>");
             return to != null ? Markup.Of($"<a class=\"br-r\" href=\"{to}\" data-k=\"br-{by}-{it.Key}\" data-on=\"{(on.Contains(it.Key) ? "true" : "false")}\" aria-label=\"{Labeled(it.Label, !m.Counts && pc.Length > 0 ? [pc] : [], said)}\">{inner}</a>") : Markup.Of($"<div class=\"br-r\">{inner}</div>");
         })}{(items.Count == 0 ? Markup.Raw("<p class=\"br-none\">Nothing here</p>") : null)}{(items.Count > most ? more : null)}</div>");
-    }
-
-    /// <summary>Two things crossed. The shade is the figure, and the figure is written in it.</summary>
-    /// <param name="brief">The headings are cut to three letters, as Mon for Monday.</param>
-    /// <param name="all">What each row comes to stands at its end.</param>
-    /// <param name="wide">How wide the names, each field, and what a row comes to are. Without it the browser finds out.</param>
-    /// <param name="bare">No figures are written in it, as there is no room for them.</param>
-    public static Markup Grid(DeskBook book, Counted c, Func<string, string, Ask?> to, int most = 24, int across = 12, string? chosen = null, Func<Slot, Markup>? lead = null, int every = 3, bool brief = false, bool bare = false, bool all = true, IReadOnlyList<int>? wide = null)
-    {
-        var m = c.M; var by = c.By!.Key; var and = c.And!.Key; var cols = c.Parts.Take(across).ToList(); bool share = m.Unit == Unit.Share, tight = cols.Count > 12;
-        // a share of one or two cases is no strong color
-        double Weight(Slot p) => (p.F.V ?? 0) * (share ? Math.Min(1, p.F.N / 5.0) : 1); double top = c.Items.SelectMany(i => i.Parts).Select(Weight).DefaultIfEmpty(0).Max(); if (top <= 0) top = 1;
-        string Head(Slot p) => brief ? p.Label[..3] : tight && int.TryParse(p.Key, out int h) ? h % every != 0 ? "" : p.Label : p.Label;
-        return Markup.Of($"<div class=\"gr-w\"><table class=\"gr{(brief ? " brief" : "")}{(tight ? " tight" : wide != null ? " set" : "")}\">{(wide == null ? null : Markup.Of($"<colgroup>{wide.Select(w => Markup.Of($"<col style=\"width:{w}px\">"))}</colgroup>"))}<thead><tr><th></th>{cols.Select(p => Markup.Of($"<th scope=\"col\"{(brief ? Markup.Of($" aria-label=\"{p.Label}\"") : null)}>{Head(p)}</th>"))}{(all ? Markup.Raw("<th scope=\"col\" class=\"all\">All</th>") : null)}</tr></thead><tbody>{c.Items.Take(most).Select(it => Markup.Of($"<tr><th scope=\"row\"><span class=\"gn\">{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span>{it.Label}</span></span></th>{cols.Select(col =>
-        {
-            var p = it.Part(col.Key); if (p.F.N == 0) return Markup.Raw("<td><span></span></td>"); double a = Weight(p) / top; var said = Measures.Write(m, p.F);
-            return Markup.Of($"<td><a href=\"{to(it.Key, col.Key)}\" data-k=\"gr-{it.Key}~{col.Key}\" style=\"--a:{N(.1 + a * .9)}\"{(chosen == $"{it.Key}~{col.Key}" ? Markup.Raw(" data-on=\"true\"") : null)} class=\"{(m.Bad ? "badly" : "")}\" {Draw.Tip($"{it.Label}, {col.Label}", $"{m.Name}: {said}")} aria-label=\"{it.Label}, {col.Label}: {said}\">{(tight || bare ? "" : said.Replace(" min", "\u00a0min").Replace(" h", "\u00a0h"))}</a></td>");
-        })}{(all ? Markup.Of($"<td class=\"all n\">{Measures.Write(m, it.F)}</td>") : null)}</tr>"))}</tbody></table></div>");
     }
 
     /// <summary>Three laps of four quarters each: where races ended early.</summary>

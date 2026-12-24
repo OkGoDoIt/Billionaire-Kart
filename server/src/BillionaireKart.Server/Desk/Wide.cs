@@ -13,6 +13,16 @@ public static class Wide
         foreach (var r in text.EnumerateRunes()) n += r.Value is >= 32 and < 127 ? table[r.Value - 32] : r.Value is >= 0x1100 and < 0x1200 or >= 0x2E80 and < 0xFE00 and not (>= 0xFB1D and < 0xFE00) or >= 0xFF00 and < 0xFF61 ? 1000 : r.Value > 0x1F000 ? 1300 : r.Value is 0x2019 or 0xB7 ? 300 : 680;
         return (int)Math.Ceiling(n / 1000 * size * 1.015) + 1;
     }
+    /// <summary>A figure, where all digits are as wide as each other so that they stand below one another.</summary>
+    public static int Figure(string text, double size, bool bold = false) => Of(string.Create(text.Length, text, (to, s) => { for (int i = 0; i < s.Length; i++) to[i] = char.IsAsciiDigit(s[i]) ? '3' : s[i]; }), size, bold);
+    /// <summary>The longest part of a text that is never broken: a word, or the piece of an address up to its dot.</summary>
+    public static int Word(string text, double size, bool bold = false) => Pieces(text).Max(w => Of(w.Trim(), size, bold));
+    /// <summary>A text in pieces between which a line may end.</summary>
+    public static IEnumerable<string> Pieces(string text)
+    {
+        int from = 0; for (int i = 1; i < text.Length; i++) if (text[i] == ' ' && i > from || i > from + 2 && i < text.Length - 2 && text[i] is '.' or '/' or '_' && text[i - 1] != ' ' && text[i + 1] != ' ') { yield return text[from..i]; from = i; }
+        yield return text[from..];
+    }
     /// <summary>The least width that holds a text in one line, or in two. A long one without a space is broken in the middle.</summary>
     public static int Fit(string text, int lines, double size, bool bold = false)
     {

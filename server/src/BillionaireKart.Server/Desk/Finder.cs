@@ -95,7 +95,7 @@ public static class Finder
     /// <summary>The rows of Growth that have a page: "Google", "Android app", "TestFlight", "TV guide".</summary>
     static IEnumerable<Found> Ways(Screen d, string[] words)
     {
-        foreach (var (list, dim, key, name) in FinderBook.Ways(d.Book, d.Ask.You)) yield return new(Plain.Fit(words, Plain.Of(name)), 1, () => Hit(Everywhere(d, Place.Growth, list, id: key), list == "apps" ? AppPage.Glyph(d.Book, key) : Glyphs.Of(d.Book, dim, key) is { IsEmpty: false } g ? g : PlaceIcon(Place.Growth), Plain.Mark(name, words), null, Lists.Of(Place.Growth, list).Name));
+        foreach (var (list, dim, key, name) in FinderBook.Ways(d.Book, d.Ask.You)) yield return new((list == "apps" ? FinderBook.AlsoApp(key) : []).Select(x => Plain.Fit(words, x) * 9 / 10).Append(Plain.Fit(words, Plain.Of(name))).Max(), 1, () => Hit(Everywhere(d, Place.Growth, list, id: key), list == "apps" ? AppPage.Glyph(d.Book, key) : Glyphs.Of(d.Book, dim, key) is { IsEmpty: false } g ? g : PlaceIcon(Place.Growth), Plain.Mark(name, words), null, Lists.Of(Place.Growth, list).Name));
         yield return new(Plain.Fit(words, "testflight", "beta testers"), 2, () => Hit(Everywhere(d, Place.Growth, "apps", id: AppPage.Beta), Glyphs.Of(d.Book, "version", "iPhone"), Plain.Mark("TestFlight", words), null, "Our apps"));
     }
     static string State(Trouble p) => p.Status switch { ProblemStatus.Open => "Open", ProblemStatus.Fixed => "Fixed", _ => "Put aside" };

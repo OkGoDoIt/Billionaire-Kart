@@ -42,10 +42,8 @@ public static class PeoplePlace
     static Markup Row(Seen s, View v, bool byFirst)
     {
         var p = s.P; string?[] bits = v.List.Key == "friends" ? [Known(v.Book, p)] : p.NameIs == NameKind.Label ? [Draw.Spot(p), Say.Cap(WayIn(p)), Amount(s, v.Span.IsAll)] : [p.Now?.City ?? p.Now?.CountryName, p.Devices[0].Label, Amount(s, v.Span.IsAll)];
-        return Markup.Of($"{Draw.Face(p, 32)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}<br><span class=\"sb\">{string.Join(" · ", bits.Where(b => !string.IsNullOrEmpty(b)))}</span></span><span class=\"tm\">{(p.Here && !byFirst ? "now" : At(byFirst ? p.First : s.Last))}</span>");
+        return Markup.Of($"{Draw.Face(p, 32)}<span><span class=\"nm\">{Draw.Name(p)}</span>{Draw.Star(p)}{Draw.Tags(p)}<br><span class=\"sb\">{string.Join(" · ", bits.Where(b => !string.IsNullOrEmpty(b)))}</span></span><span class=\"tm\">{(p.Here && !byFirst ? "now" : Say.Listed(byFirst ? p.First : s.Last))}</span>");
     }
-    /// <summary>The heading above it has said the day of the last week, and the time is left to say.</summary>
-    static string At(DateTimeOffset t) => DeskClock.Day(t) is var d && d < DeskClock.Today && Say.ListHead(d) == Say.DayHead(d) ? Say.Time(t) : Say.Brief(t);
     /// <summary>Why somebody is one of the owner's friends (BookLoader has the rule).</summary>
     static string Known(DeskBook b, Person p)
     {

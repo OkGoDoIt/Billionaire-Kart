@@ -53,7 +53,7 @@ public static class ProblemsPlace
     }
 
     static Markup Row(Hit h, Func<Hit, string> when, bool fresh = true, bool status = false) => Markup.Of($"{Dot(h.P)}<span><span class=\"nm\">{h.P.Title}</span>{Tags(h.P, h.OnlyYou, fresh, status)}<br><span class=\"sb\">{Say.Cap(string.Join(" · ", new[] { Amount(h), OnWhat(h.P, h.Reports) }.Where(x => x.Length > 0)))}</span></span><span class=\"tm\">{when(h)}</span>");
-    static Item Item(Hit h, string? head, Func<Hit, string>? when = null, bool fresh = true, bool status = false) => new("p" + h.P.Id, head, () => Row(h, when ?? (x => Say.Brief(x.Last)), fresh, status), "small-face dotted");
+    static Item Item(Hit h, string? head, Func<Hit, string>? when = null, bool fresh = true, bool status = false) => new("p" + h.P.Id, head, () => Row(h, when ?? (x => Say.Listed(x.Last)), fresh, status), "small-face dotted");
     static string Head(Hit h) => Say.ListHead(DeskClock.Day(h.Last));
 
     // ---- the sentences ----

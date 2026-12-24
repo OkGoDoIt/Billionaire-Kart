@@ -380,8 +380,26 @@ public sealed class ProblemTests(TestApp app)
         Assert.Equal((3, 0), overview.Versions.Where(v => v.Build == build).Select(v => (v.Visits, v.CrashedVisits)).Single());
         Assert.Contains(overview.Why, w => w.EndsWith("problem " + phone[0].Problem.Id));
         var admin = await app.Admin;
-        Assert.Contains("What the app did with the TV", await admin.GetStringAsync("/admin/problem?id=" + phone[0].Problem.Id));
-        Assert.Contains("on a TV", await admin.GetStringAsync("/admin/problems?days=1"));
+        long id = phone[0].Problem.Id; string page = $"/admin/problems/current/p{id}", html = await admin.GetStringAsync(page);
+        Assert.Contains("What the app did with the TV", html);
+        Assert.Contains("tried a TV", await admin.GetStringAsync("/admin/problems/tv"));
+
+        // fixed from its page, and taken back: it is what it was before, also that it had come back
+        var again = DateTimeOffset.UtcNow.AddHours(-1); await db.Problems.Where(p => p.Id == id).ExecuteUpdateAsync(u => u.SetProperty(p => p.ReopenedAt, again));
+        var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        async Task<string> Press(string act, params (string Key, string Value)[] with)
+        {
+            using var res = await admin.PostAsync("/admin/do/" + act, new FormUrlEncodedContent(with.Append(("back", page)).Append(("__RequestVerificationToken", token)).Select(x => KeyValuePair.Create(x.Item1, x.Item2))));
+            return res.StatusCode == HttpStatusCode.Redirect ? await admin.GetStringAsync(page) : await res.Content.ReadAsStringAsync();
+        }
+        Task<Problem> Now() => db.Problems.AsNoTracking().SingleAsync(p => p.Id == id);
+        var bar = await Press("fixed", ("id", id.ToString())); var done = await Now();
+        Assert.Equal((ProblemStatus.Fixed, null), (done.Status, done.ReopenedAt));
+        var undo = System.Text.RegularExpressions.Regex.Match(bar, "action=\"/admin/do/problem-back\".*?</form>", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+        await Press("problem-back", [.. System.Text.RegularExpressions.Regex.Matches(undo, "name=\"(id|status|from|at|again)\" value=\"([^\"]*)\"").Select(m => (m.Groups[1].Value, WebUtility.HtmlDecode(m.Groups[2].Value)))]);
+        var back = await Now();
+        Assert.Equal((ProblemStatus.Open, null, null), (back.Status, back.FixedFrom, back.FixedAt));
+        Assert.True((back.ReopenedAt!.Value - again).Duration() < TimeSpan.FromMilliseconds(1));
     }
 
     [Fact]

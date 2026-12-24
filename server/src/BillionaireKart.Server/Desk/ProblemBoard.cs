@@ -6,7 +6,9 @@ namespace BillionaireKart.Server.Desk;
 public sealed record ReleaseRow(Release R, Figure Visits, Figure Crashed, int Fresh, Figure Load, Figure Fps)
 {
     /// <summary>All releases, counted as the open list is narrowed; a filter on the release itself is left out, so that the others stand beside it.</summary>
-    public static IReadOnlyList<ReleaseRow> All(View v, IReadOnlyList<KeyValuePair<string, string>>? f = null)
+    public static IReadOnlyList<ReleaseRow> All(View v, IReadOnlyList<KeyValuePair<string, string>>? f = null) =>
+        v.Book.Keep($"releases:{(f != null ? "all" : v.List.Key == "devices" ? "slow " + v.Span.Key : v.Span.Key)}:{v.You}:{string.Join('&', (f ?? v.F).Where(x => x.Key != "release" || v.List.Key == "devices").Select(x => x.Key + "=" + x.Value))}", () => Count(v, f));
+    static IReadOnlyList<ReleaseRow> Count(View v, IReadOnlyList<KeyValuePair<string, string>>? f)
     {
         var rest = (f ?? v.F).Where(x => x.Key != "release").ToList(); var scope = new Scope(v.Book, f == null ? v.Span : Span.All, rest, v.You, f == null && v.List.Key == "devices" ? v.List.Only?.Invoke(v) : null); var none = new Figure(null, 0);
         Dictionary<string, Figure> By(string m) => scope.Count(m, "release").Items.ToDictionary(i => i.Key, i => i.F); var visits = By("visits"); var crashed = By("crashed"); var load = By("load"); var fps = By("fps");
@@ -20,10 +22,10 @@ public static class ProblemBoard
 {
     static Ask Bare(View v) => v.Ask with { Id = null };
     static Markup Frame(params IEnumerable<Markup> parts) => Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{parts}</div>");
-    /// <summary>A share says of how many visits it is, here and wherever crashes are told.</summary>
     /// <summary>A period or a filter with nothing in it has no pictures either.</summary>
     static bool Nothing(View v) => (v.Scope with { Only = null }) is var s && s.Rows(From.Reports).Count == 0 && s.Rows(From.Everything).Count == 0;
     static Markup None => Frame(Markup.Raw("<p class=\"m\">Nobody was here, and nothing broke.</p>"));
+    /// <summary>A share says of how many visits it is, here and wherever crashes are told.</summary>
     static string? Note(string m, Figure f) => m == "crashed" && Say.Share(f.Hit ?? 0, f.N).Length > 0 ? $"{Say.Num(f.Hit ?? 0)} of {Say.Num(f.N)}" : null;
     static Markup Pictures(View v, BoardKind kind) => Board.OverTime(v, kind, Board.Chosen(v, kind));
     static Markup Line(View v, Func<string, Ask>? to = null) => Speed.Line(v.Scope with { Only = v.List.Key == "new" ? v.List.Only?.Invoke(v) : null }, v.Room.Sheet, to ?? (m => Bare(v).Toggle("model", m)), v["model"]);

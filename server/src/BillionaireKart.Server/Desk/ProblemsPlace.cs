@@ -101,18 +101,18 @@ public static class ProblemsPlace
     // ---- devices ----
     public sealed record Pace(string Model, int People, int Races, double? Fps, int Slow, int Timed);
     /// <summary>Every device in this scope, with how smoothly the game ran on it.</summary>
-    public static IReadOnlyList<Pace> Speeds(Scope s)
-    {
-        var all = s with { Only = null }; var fps = all.Count("fps", "model").Items.ToDictionary(i => i.Key); var races = all.Count("races", "model").Items.ToDictionary(i => i.Key, i => i.F.N);
+    static IReadOnlyList<Pace> Speeds(View v) => v.Book.Keep("speeds:" + KeyOf(v), () => Speeds(new Scope(v.Book, v.Span, v.F, v.You)));
+    static IReadOnlyList<Pace> Speeds(Scope all)
+    { var fps = all.Count("fps", "model").Items.ToDictionary(i => i.Key); var races = all.Count("races", "model").Items.ToDictionary(i => i.Key, i => i.F.N);
         return [.. all.Count("people", "model").Items.Select(i => { var f = fps.GetValueOrDefault(i.Key); return new Pace(i.Key, i.F.N, races.GetValueOrDefault(i.Key), f?.F.V, f?.Rows.Count(r => ((RaceRun)r).Fps < 30) ?? 0, f?.F.N ?? 0); })];
     }
     static string KeyOf(View v) => $"{v.Span.Key}:{v.You}:{string.Join('&', v.F.Select(f => f.Key + "=" + f.Value))}";
     public static bool IsSlow(double? fps) => fps < SlowFps;
-    static HashSet<string> SlowOnes(View v) => v.Book.Keep("slow:" + KeyOf(v), () => Speeds(new(v.Book, v.Span, v.F, v.You)).Where(d => IsSlow(d.Fps)).Select(d => d.Model).ToHashSet());
+    static HashSet<string> SlowOnes(View v) => v.Book.Keep("slow:" + KeyOf(v), () => Speeds(v).Where(d => IsSlow(d.Fps)).Select(d => d.Model).ToHashSet());
     static string? ModelOf(Fact f) => f switch { Visit x => x.Model, Report x => x.Model, _ => f.V?.Model };
     static Gathered Devices(View v)
     {
-        var all = Speeds(v.Scope).Where(d => v.Says(d.Model)).ToList(); var slow = all.Where(d => IsSlow(d.Fps)).OrderBy(d => d.Fps).ToList(); var others = all.Except(slow).OrderByDescending(d => d.Races).ThenByDescending(d => d.People).ToList();
+        var all = Speeds(v).Where(d => v.Says(d.Model)).ToList(); var slow = all.Where(d => IsSlow(d.Fps)).OrderBy(d => d.Fps).ToList(); var others = all.Except(slow).OrderByDescending(d => d.Races).ThenByDescending(d => d.People).ToList();
         if (all.Count == 0) return new(Markup.Empty, [], 0);
         int fine = others.Count(d => d.Fps != null), still = others.Count(d => d.Races == 0);
         var rest = (slow.Count == 0 || fine == 0 ? "" : fine == 1 ? " One other is not." : $" {Say.Num(fine)} others are not.") + (still == 0 ? "" : still == 1 ? " One has not been raced on." : $" {Say.Num(still)} have not been raced on.");

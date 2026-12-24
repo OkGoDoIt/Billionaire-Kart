@@ -12,7 +12,8 @@ namespace BillionaireKart.Server.Analytics;
 /// People travel, so where two devices were last does not tell them apart once they have shared a place, a carrier, or a
 /// link. Being in two places within a time that nobody could travel does.
 /// </summary>
-public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<string> Reasons)
+/// <param name="A">The browser or app they were last seen in, as of <paramref name="B"/>.</param>
+public sealed partial record Likeness(Guid A, Guid B, int Score, IReadOnlyList<string> Reasons)
 {
     /// <summary>Enough to ask. Two different devices in one home never get there: that is as likely two people as one.</summary>
     const int Enough = 5;
@@ -26,7 +27,16 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
         /// <summary>Hours ahead of UTC on the device's clock, by the name of its time zone.</summary>
         public double? Ahead;
     }
-    sealed record Visited(Node Who, List<Row> Visits, Row Device, HashSet<(string?, string?, string?)> Places, HashSet<string> Via);
+    sealed record Visited(Node Who, List<Row> Visits, Row Device, HashSet<(string?, string?, string?)> Places, HashSet<string> Via)
+    {
+        // read out once, as everybody is compared with hundreds of others
+        public string? Screen { get; } = Likeness.Screen(Device);
+        public string Family { get; } = Likeness.Family(Device);
+        public string? Gpu { get; } = Likeness.Gpu(Device);
+        public (string?, string?)[] Cities { get; } = [.. Places.Select(p => (p.Item1, p.Item2)).Distinct()];
+        /// <summary>The phone carriers they were on: whose network it is, and not where the phone is.</summary>
+        public string[] Carriers { get; } = [.. Visits.Where(Roams).Select(r => r.Provider).OfType<string>().Distinct()];
+    }
 
     [GeneratedRegex(@"Apple M\d\w*(?: (?:Pro|Max|Ultra))?|GeForce[^,)]*|Radeon[^,)]*|Adreno[^,)]*|Mali[^,)]*|Intel[^,)]*Graphics[^,)]*")]
     private static partial Regex Chip();
@@ -83,40 +93,46 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
 
     static (int Score, List<string> Reasons)? Compare(Visited a, Visited b, Func<(string?, string?, string?), int> around)
     {
-        var (x, y) = (a.Device, b.Device); var why = new List<string>(); int score = 0;
-        // played at the same moment: two people, or one with two devices in hand, which no one can tell
-        foreach (var v in a.Visits.Where(v => v.Active > 20)) foreach (var w in b.Visits.Where(w => w.Active > 20)) if ((v.Last < w.Last ? v.Last : w.Last) - (v.At > w.At ? v.At : w.At) > TimeSpan.FromSeconds(45)) return null;
-        if (a.Visits.Any(v => b.Visits.Any(w => TooFar(v, w)))) return null;
+        var (x, y) = (a.Device, b.Device);
+        // another device, as most are: this comes first, as it takes the least
+        if (a.Family != b.Family && a.Family != "" && b.Family != "" || x.Hw != null && y.Hw != null && x.Hw != y.Hw || a.Gpu != null && b.Gpu != null && a.Gpu != b.Gpu) return null;
+        foreach (var v in a.Visits) foreach (var w in b.Visits)
+        {
+            // played at the same moment: two people, or one with two devices in hand, which no one can tell
+            if (v.Active > 20 && w.Active > 20 && (v.Last < w.Last ? v.Last : w.Last) - (v.At > w.At ? v.At : w.At) > TimeSpan.FromSeconds(45)) return null;
+            if (TooFar(v, w)) return null;
+        }
 
-        bool likeDevice = Screen(x) != null && Screen(x) == Screen(y) && (Family(x) == "" || Family(y) == "" || Family(x) == Family(y)) && !(x.Hw != null && y.Hw != null && x.Hw != y.Hw) && !(Gpu(x) != null && Gpu(y) != null && Gpu(x) != Gpu(y));
-        if (!likeDevice) return null;
-        score += 3;
-        string said = new[] { x, y }.Where(r => r.Model != null).OrderByDescending(r => r.Hw != null).Select(Device).FirstOrDefault() ?? "device";
-        if (x.System != null && x.System == y.System && x.System.Any(char.IsDigit)) { score++; why.Add($"Both look like the same {said}, on {x.System}"); } else why.Add($"Both look like the same {said}");
-        if (Gpu(x) is { } chip && chip == Gpu(y)) { score++; why.Add($"The same {chip} chip"); }
-
-        var together = a.Places.Where(p => p.Item3 != null && b.Places.Contains(p)).OrderBy(around).ToList();
-        bool shared = together.Count > 0 && around(together[0]) <= Crowd, link = a.Via.Overlaps(b.Via);
-        string? city = a.Places.Select(p => (p.Item1, p.Item2)).Intersect(b.Places.Select(p => (p.Item1, p.Item2))).FirstOrDefault().Item2;
-        // a carrier's addresses say whose network it is, and not where the phone is
-        string? carrier = a.Visits.Where(Roams).Select(r => r.Provider).OfType<string>().Intersect(b.Visits.Where(Roams).Select(r => r.Provider).OfType<string>()).FirstOrDefault();
+        // the place they share where the fewest others play
+        (string?, string? City, string?)? place = null; int near = 0;
+        foreach (var p in a.Places) if (p.Item3 != null && b.Places.Contains(p) && around(p) is var n && (place == null || n < near)) (place, near) = (p, n);
+        bool shared = place != null && near <= Crowd, link = a.Via.Overlaps(b.Via);
+        string? city = a.Cities.FirstOrDefault(c => Array.IndexOf(b.Cities, c) >= 0).Item2, carrier = a.Carriers.FirstOrDefault(c => Array.IndexOf(b.Carriers, c) >= 0);
         // Elsewhere: somebody else, or the same one on a journey. Only what they share speaks for the second. Half a country shares a
         // carrier, so that keeps the question open and counts for nothing: something else has to answer it.
         bool zones = x.Tz != null && y.Tz != null && x.Tz != y.Tz, elsewhere = zones || city == null && a.Places.Count > 0 && b.Places.Count > 0 && !a.Visits.Any(Roams) && !b.Visits.Any(Roams);
         if (elsewhere && !shared && carrier == null && !link) return null;
-        if (shared)
-        {
-            int n = around(together[0]);
-            score += 2; why.Add($"The same internet provider in {together[0].Item2}"); if (n <= 4) { score++; why.Add(n <= 2 ? "Nobody else plays from there" : $"Only {n} people play from there"); }
-        }
-        else if (together.Count == 0 && city != null) { score++; why.Add($"Both in {city}"); }
-        else if (together.Count == 0 && carrier != null) { if (!zones) score++; why.Add($"Both on {carrier}"); }
-        if (elsewhere) { score--; why.Add(zones ? "Last seen in different time zones" : "Never seen in the same city"); }
-
-        if (link) { score += 2; why.Add("Both came by the very same link"); }
         // one ends where the other begins
-        var next = (from v in a.Visits from w in b.Visits let gap = v.At > w.At ? v.At - w.Last : w.At - v.Last where gap > TimeSpan.FromMinutes(-2) && gap < TimeSpan.FromMinutes(15) orderby gap select (gap, From: v.At > w.At ? w : v, To: v.At > w.At ? v : w)).FirstOrDefault();
-        if (next.From != null) { score += 2; int m = Math.Max(0, (int)next.gap.TotalMinutes); why.Add($"Left {Where(next.From)} and opened {Where(next.To)} {(m == 0 ? "within a minute" : m == 1 ? "a minute later" : $"{m} minutes later")}"); }
+        var least = TimeSpan.FromMinutes(15); Row? from = null, to = null;
+        foreach (var v in a.Visits) foreach (var w in b.Visits)
+        {
+            var (first, then) = v.At > w.At ? (w, v) : (v, w);
+            if (then.At - first.Last is var gap && gap > TimeSpan.FromMinutes(-2) && gap < least) (least, from, to) = (gap, first, then);
+        }
+
+        bool system = x.System != null && x.System == y.System && x.System.Any(char.IsDigit), chip = a.Gpu != null && a.Gpu == b.Gpu, town = place == null && city != null, phones = place == null && city == null && carrier != null;
+        int score = 3 + (system ? 1 : 0) + (chip ? 1 : 0) + (shared ? near <= 4 ? 3 : 2 : 0) + (town || phones && !zones ? 1 : 0) - (elsewhere ? 1 : 0) + (link ? 2 : 0) + (from != null ? 2 : 0);
+        if (score < Enough) return null;
+
+        string said = new[] { x, y }.Where(r => r.Model != null).OrderByDescending(r => r.Hw != null).Select(Device).FirstOrDefault() ?? "device";
+        var why = new List<string> { $"Both look like the same {said}{(system ? $", on {x.System}" : "")}" };
+        if (chip) why.Add($"The same {a.Gpu} chip");
+        if (shared) { why.Add($"The same internet provider in {place!.Value.City}"); if (near <= 4) why.Add(near <= 2 ? "Nobody else plays from there" : $"Only {near} people play from there"); }
+        if (town) why.Add($"Both in {city}");
+        if (phones) why.Add($"Both on {carrier}");
+        if (elsewhere) why.Add(zones ? "Last seen in different time zones" : "Never seen in the same city");
+        if (link) why.Add("Both came by the very same link");
+        if (from != null) { int m = Math.Max(0, (int)least.TotalMinutes); why.Add($"Left {Where(from)} and opened {Where(to!)} {(m == 0 ? "within a minute" : m == 1 ? "a minute later" : $"{m} minutes later")}"); }
         return (score, why);
     }
 
@@ -126,19 +142,20 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
         var all = await Read(db, net);
         var apart = (await db.PersonLinks.AsNoTracking().Where(l => !l.Same).ToListAsync()).SelectMany(l => net.Of(l.A) is { } x && net.Of(l.B) is { } y ? new[] { (x, y), (y, x) } : []).ToHashSet();
         var crowd = all.SelectMany(v => v.Places.Select(p => (p, v.Who))).GroupBy(x => x.p, x => x.Who).ToDictionary(g => g.Key, g => g.Distinct().Count());
-        var found = new Dictionary<(Node, Node), Likeness>();
-        foreach (var alike in all.Where(v => Screen(v.Device) != null).GroupBy(v => Screen(v.Device)))
+        var found = new Dictionary<(Node A, Node B), (int Score, List<string> Reasons)>();
+        foreach (var alike in all.Where(v => v.Screen != null).GroupBy(v => v.Screen))
         {
             var them = alike.Take(400).ToList();
             for (int i = 0; i < them.Count; i++) for (int j = i + 1; j < them.Count; j++)
             {
                 var (a, b) = (them[i], them[j]);
                 if (a.Who == b.Who || apart.Contains((a.Who, b.Who)) || net.Between(a.Who, b.Who) is { } t && (t.Together || t.PublicRaces > 0)) continue;
-                if (Compare(a, b, p => crowd.GetValueOrDefault(p)) is not { } c || c.Score < Enough) continue;
+                if (Compare(a, b, p => crowd.GetValueOrDefault(p)) is not { } c) continue;
                 var key = a.Who.Id.CompareTo(b.Who.Id) < 0 ? (a.Who, b.Who) : (b.Who, a.Who);
-                if (!found.TryGetValue(key, out var was) || was.Score < c.Score) found[key] = new(key.Item1, key.Item2, c.Score, c.Reasons);
+                if (!found.TryGetValue(key, out var was) || was.Score < c.Score) found[key] = c;
             }
         }
-        return found.Values.OrderByDescending(l => l.Score).ThenByDescending(l => l.A.Last > l.B.Last ? l.A.Last : l.B.Last).Take(most).ToList();
+        return found.OrderByDescending(l => l.Value.Score).ThenByDescending(l => l.Key.A.Last > l.Key.B.Last ? l.Key.A.Last : l.Key.B.Last).Take(most)
+            .Select(l => new Likeness(l.Key.A.Visitor, l.Key.B.Visitor, l.Value.Score, l.Value.Reasons)).ToList();
     }
 }

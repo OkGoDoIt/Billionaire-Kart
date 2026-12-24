@@ -15,7 +15,7 @@ public static partial class PeopleActs
     static Guid[] Visitors(Person p) => [.. p.Devices.Select(d => d.Visitor)];
     static Guid[] Ids(string? all) => [.. (all ?? "").Split(',').Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
     /// <summary>Who knows whom, and who may be one person, is worked out again.</summary>
-    static void Fresh(Act a) { a.Get<Networks>().Forget(); a.Get<Twins>().Forget(); }
+    static void Fresh(Act a) => a.Get<Twins>().Forget();
     static string Join(IEnumerable<Guid> ids) => string.Join(',', ids);
     static string Label(string name) => name.Length > 0 ? name : "They";
 

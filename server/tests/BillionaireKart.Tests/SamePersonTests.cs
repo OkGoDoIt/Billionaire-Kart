@@ -43,7 +43,7 @@ public sealed class SamePersonTests(TestApp app)
     }
     async Task<bool> Same(params Guid[] visitors) { await Do(SamePerson.RefreshAsync); return (await Db(db => db.AnalyticsVisits.Where(v => visitors.Contains(v.VisitorId)).Select(v => v.PersonId).Distinct().ToListAsync())).Count == 1; }
     Task<Network> Net() => Db(Network.Load);
-    static HashSet<Guid> Two(Likeness l) => [l.A.Visitor, l.B.Visitor];
+    static HashSet<Guid> Two(Likeness l) => [l.A, l.B];
 
     [Fact]
     public async Task What_is_certain_joins_and_what_only_looks_alike_does_not()

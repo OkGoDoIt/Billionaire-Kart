@@ -16,5 +16,9 @@ public static class Pieces
     static readonly Dictionary<string, Func<Screen, int, Markup>> All = [];
     /// <param name="draw">Gets the screen, prepared like the whole page, and data-rows.</param>
     public static void Add(string name, Func<Screen, int, Markup> draw) => All[name] = draw;
-    public static async Task<Markup> OfAsync(string name, Screen d, int from) { if (!All.TryGetValue(name, out var draw)) return Markup.Empty; await Preparations.RunAsync(d); return draw(d, from); }
+    public static async Task<Markup> OfAsync(string name, Screen d, int from)
+    {
+        if (!All.TryGetValue(name, out var draw)) return Markup.Empty;
+        await Preparations.RunAsync(d); return draw(d, from);
+    }
 }

@@ -27,6 +27,10 @@ public static class SamePerson
     static readonly TimeSpan Keep = TimeSpan.FromSeconds(20);
     static DateTimeOffset _at;
 
+    /// <summary>Counts up whenever somebody turned out to be another person than was on record, so that the admin's book is made again (Desk/DeskBooks.cs).</summary>
+    public static int Changes => _changes;
+    static int _changes;
+
     /// <summary>The same as <see cref="RefreshAsync"/>, at most every few seconds: for pages that are about to read figures.</summary>
     public static Task CatchUpAsync(KartDb db) => DateTimeOffset.UtcNow - _at < Keep ? Task.CompletedTask : RefreshAsync(db);
 
@@ -55,7 +59,7 @@ public static class SamePerson
                 var visitors = wrong.Select(r => r.Visitor).ToArray(); var persons = wrong.Select(r => person[r.Visitor]).ToArray();
                 await using var tx = await db.Database.BeginTransactionAsync();
                 await db.Database.ExecuteSqlAsync($"UPDATE analytics_visits v SET person_id = n.person FROM unnest({visitors}, {persons}) AS n(visitor, person) WHERE v.visitor_id = n.visitor AND v.person_id <> n.person");
-                await tx.CommitAsync();
+                await tx.CommitAsync(); _changes++;
             }
             if (word.Count > 0) await HandOnWord(db, rows, person, word);
             await HandOnBans(db, rows, person);

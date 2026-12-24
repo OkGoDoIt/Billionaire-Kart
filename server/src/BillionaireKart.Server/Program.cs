@@ -94,7 +94,6 @@ builder.Services.AddScoped<PlayerEraser>();
 builder.Services.AddSingleton<StatsService>();
 builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
-builder.Services.AddSingleton<Networks>();
 builder.Services.AddSingleton<BillionaireKart.Server.Desk.DeskBooks>();
 builder.Services.AddSingleton<BillionaireKart.Server.Desk.You>();
 builder.Services.AddSingleton<BillionaireKart.Server.Desk.Twins>();

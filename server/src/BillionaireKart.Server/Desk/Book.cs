@@ -56,28 +56,38 @@ public sealed class Visit : Fact
     /// <summary>The page of the website it began on.</summary>
     public string? Landed { get; init; }
     /// <summary>The same, with which guide it was: "guide:davos", "download:mac".</summary>
-    public string? Began { get; init; }
+    public string? Began { get; internal set; }
     /// <summary>Where the copy of our app came from: testflight, apple (either of the two, which older ones do not say), play, amazon, steam, direct, dev, or other.</summary>
     public string? Got { get; init; }
     /// <summary>How this visit came, as <see cref="Person.Came"/> says it of the first.</summary>
     public Came Came { get; private set; } = Came.Unknown;
     public Came CameBy { init => Came = value; }
     internal void Rename(string link) => Came = Came with { Label = link };
-    /// <summary>Seconds until the title was up, and what was fetched for it.</summary>
-    public double? Load { get; init; }
-    /// <summary>What was done besides racing, in order and each once: "page:front", "share", "tv_on". <see cref="Tale"/> puts it in words.</summary>
-    public string[] Did { get; init; } = [];
+    /// <summary>Seconds until the title was up.</summary>
+    public double? Load { get; internal set; }
+    /// <summary>How many events are on record for it. While that stays, so does everything they tell.</summary>
+    public int Events { get; init; }
+    /// <summary>All that was done, in order, as the events tell it. This is most of what is on record, so it is kept once and small, and everything below is read from it.</summary>
+    internal Moment[] Done { get; set; } = [];
+    /// <summary>What was done besides racing, in order: "page:front", "share", "tv_on". <see cref="Tale"/> puts it in words.</summary>
+    public IEnumerable<string> Did => Done.Where(m => !m.Of.Passing && m.Of.Key != Note.Loaded).Select(m => m.Of.Key).Distinct();
     /// <summary>The same with when it was and what it was about, and the moment the game was up.</summary>
-    public Note[] Notes { get; init; } = [];
-    /// <summary>The same with its time and every time it was done, and a few things that only matter in their order: "play", "menu", "end" (a race's), "cup". <see cref="Deeds"/> reads them.</summary>
-    public (string What, DateTimeOffset At)[] Moments { get; init; } = [];
+    public IReadOnlyList<Note> Notes => [.. Done.Where(m => !m.Of.Passing).DistinctBy(m => m.Of).Select(m => new Note(m.Of.Key, m.At, m.Of.About))];
+    /// <summary>The same with every time it was done, and a few things that only matter in their order: "play", "menu", "end" (a race's), "cup". <see cref="Deeds"/> reads them.</summary>
+    public IEnumerable<(string What, DateTimeOffset At)> Moments => Done.Select(m => (m.Of.Key, (DateTimeOffset)m.At));
     public List<RaceRun> Races { get; } = [];
     public List<Report> Reports { get; } = [];
     public List<Stay> Stays { get; } = [];
     public List<TvTry> TvTries { get; } = [];
-    /// <summary>Their app or page is heard of every half minute or so.</summary>
-    public bool Here => (DeskClock.Now - Last).TotalSeconds < 150;
+    /// <summary>Their app or page was heard of just now, when the book was made. It is made again when somebody comes or goes (<see cref="DeskBooks"/>).</summary>
+    public bool Here { get; init; }
 }
+
+/// <summary>Something that can be done, and about what. All visits share these, as there are few different ones.</summary>
+/// <param name="Passing">It says little by itself, and only matters in the order of things.</param>
+public sealed record Doing(string Key, string? About, bool Passing);
+/// <summary>One time that something was done.</summary>
+public readonly record struct Moment(Doing Of, DateTime At);
 
 /// <summary>Something done on a visit besides racing: once for each thing it was about. That is how a result was shared ("copied"), how somebody was invited and
 /// through what ("shared Messages"), whose result was opened (the picture's id), which cup and its place ("dotcom 2"), or whose license was looked at.</summary>
@@ -287,14 +297,20 @@ public sealed record LeftOut(Guid Id, Guid Visitor, string Why, int Visits, int 
 /// <summary>Everything on record at one moment, in memory. Every figure, list, and picture of the admin is counted from one of these, so they always agree.</summary>
 public sealed class DeskBook
 {
+    /// <summary>Everybody who was heard of for the last time less than this ago is here now: a game or a page is heard of every half minute or so.</summary>
+    public static readonly TimeSpan HereFor = TimeSpan.FromSeconds(150);
+    /// <summary>A race that nobody heard the end of goes on for as long as this after its visit was heard of.</summary>
+    public static readonly TimeSpan GoingFor = TimeSpan.FromMinutes(5);
     public DateTimeOffset Made { get; init; }
-    public long Revision { get; init; }
+    /// <summary>Another number for every book, also after the server was started again: an open page knows by it that there is a newer one.</summary>
+    public long Revision { get; } = DateTimeOffset.UtcNow.Ticks;
     public DateOnly Begins { get; internal set; }
     public List<Person> People { get; } = [];
     public Dictionary<Guid, Person> ById { get; } = [];
     /// <summary>By person, browser or app, and online name.</summary>
     public Dictionary<Guid, Person> ByAny { get; } = [];
     public List<Visit> Visits { get; } = [];
+    public Dictionary<Guid, Visit> VisitById { get; } = [];
     public List<RaceRun> Races { get; } = [];
     public Dictionary<long, RaceRun> RaceById { get; } = [];
     public List<Meet> Meets { get; } = [];
@@ -314,6 +330,10 @@ public sealed class DeskBook
     /// <summary>The website that a posted link stands on, by the link's label, for its small picture.</summary>
     public Dictionary<string, string> LinkSites { get; } = [];
     public Person? You { get; internal set; }
+    /// <summary>Which of the server's own findings it has: who is one person, and who may be (<see cref="DeskBooks"/>).</summary>
+    internal (int Same, int Alike) AsOf { get; set; }
+    /// <summary>What its visits, races, and reports have in common. The next book goes on with the same ones.</summary>
+    internal Common Common { get; init; } = new();
     public Network Network { get; internal set; } = null!;
     /// <summary>Two people who may be one, the likeliest first.</summary>
     public IReadOnlyList<Twin> Alike { get; internal set; } = [];
@@ -323,4 +343,14 @@ public sealed class DeskBook
     /// <summary>Something worked out from this book, kept as long as the book is.</summary>
     public T Keep<T>(string key, Func<T> make) where T : notnull => (T)_kept.GetOrAdd(key, _ => make());
     public Person? Find(string? id) => Guid.TryParse(id, out var g) ? ByAny.GetValueOrDefault(g) : null;
+}
+
+/// <summary>Thousands of visits say "iPhone 16 Pro", "Seattle", or "page:front": each such thing is in memory once.</summary>
+sealed class Common
+{
+    readonly Dictionary<string, string> _words = []; readonly Dictionary<Doing, Doing> _doings = []; readonly Dictionary<Came, Came> _ways = [];
+    public string Word(string s) => One(_words, s);
+    public Doing Doing(string key, string? about, bool passing) => One(_doings, new(key, about, passing));
+    public Came Way(Came way) => One(_ways, way);
+    static T One<T>(Dictionary<T, T> all, T x) where T : notnull { if (all.TryGetValue(x, out var one)) return one; all[x] = x; return x; }
 }

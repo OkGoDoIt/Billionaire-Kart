@@ -8,6 +8,10 @@
     <RootNamespace>BillionaireKart.Server</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- One small host for everything: the kind of garbage collection that is made for servers takes several times the memory here, and pauses the races no less. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- The races tick on the same threads that draw the admin. With two processors there would be two at first, and a page that is hard to draw would hold up a race. -->
+    <ThreadPoolMinThreads>8</ThreadPoolMinThreads>
   </PropertyGroup>
 
   <!-- what is deployed is for the host alone (Linux, x64): otherwise it would carry SkiaSharp's library for every system there is -->

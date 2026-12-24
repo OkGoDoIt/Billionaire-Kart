@@ -16,8 +16,8 @@ public static class Phrases
     /// <summary>What is said with "who" is one phrase ("who came back and began on the front page"), and what is not so comes last, or it would be read as true of what follows.</summary>
     static string Words(DeskBook b, IEnumerable<KeyValuePair<string, string>> f)
     {
-        const string Who = "who ", Not = "not "; List<string> said = [.. f.Select(x => Dims.WantPhrase(b, Dims.All[x.Key], x.Value))], not = [.. said.Where(s => s.StartsWith(Not, StringComparison.Ordinal))]; string[] who = [.. said.Where(s => s.StartsWith(Who, StringComparison.Ordinal)).Select(s => s[Who.Length..])];
-        return string.Join(' ', [.. who.Length == 0 ? Array.Empty<string>() : [Who + (who.Length == 2 && who[0].Contains(" and ", StringComparison.Ordinal) ? $"{who[0]}, and {who[1]}" : Say.List(who))], .. said.Where(s => !s.StartsWith(Who, StringComparison.Ordinal) && !s.StartsWith(Not, StringComparison.Ordinal)), .. not.Count > 0 ? [Say.List(not)] : Array.Empty<string>()]);
+        const string Who = "who ", Not = "not ", New = "here "; List<string> said = [.. f.Select(x => Dims.WantPhrase(b, Dims.All[x.Key], x.Value))], not = [.. said.Where(s => s.StartsWith(Not, StringComparison.Ordinal))]; string[] who = [.. said.Where(s => s.StartsWith(Who, StringComparison.Ordinal)).Select(s => s[Who.Length..])];
+        return string.Join(' ', [.. said.Where(s => s.StartsWith(New, StringComparison.Ordinal)), .. who.Length == 0 ? Array.Empty<string>() : [Who + (who.Length == 2 && who[0].Contains(" and ", StringComparison.Ordinal) ? $"{who[0]}, and {who[1]}" : Say.List(who))], .. said.Where(s => !Array.Exists([Who, Not, New], x => s.StartsWith(x, StringComparison.Ordinal))), .. not.Count > 0 ? [Say.List(not)] : Array.Empty<string>()]);
     }
     /// <summary>"in the United States on phones", for people the way they are said first, for anything else what it is itself and then whose.</summary>
     public static string Of(DeskBook b, Noun noun, IEnumerable<KeyValuePair<string, string>> filters)

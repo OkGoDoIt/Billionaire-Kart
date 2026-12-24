@@ -209,8 +209,8 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     public string Within => span.IsAll && !Timed ? "" : When;
     /// <summary>For what never happened: " yet", or in which time it did not.</summary>
     public string Yet => Within is { Length: > 0 } s ? s : " yet";
-    /// <summary>"new " before the people of such a list, where the period is all that says when.</summary>
-    public string New => Newcomers && !Timed ? "new " : "";
+    /// <summary>"new " before the people of such a list, where the period is all that says when, and no filter has said so.</summary>
+    public string New => Newcomers && !Timed && this["back"] != "new" ? "new " : "";
     /// <summary>Such a list, narrowed to the same people once more, which nobody needs to hear.</summary>
     public bool NewTwice => Newcomers && this["began"] == span.Key;
     /// <summary>"were new in the last 7 days".</summary>

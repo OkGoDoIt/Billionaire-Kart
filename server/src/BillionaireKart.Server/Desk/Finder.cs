@@ -27,6 +27,8 @@ public static class Finder
             ("Links you posted", Best(Links(d, words), 4)), ("Shared pictures", Best(Shares(d, words), 3)), ("Rooms", Best(Rooms(d, q.Trim()), 4)), ("Visits and races", Best(ById(d, q.Trim()), 4)), ("Explore", Best(Explore(d, words), 4)), ("Settings", Best(Settings(d, words), 4)), ("Do", Best(Does(d, words), 2)),
         }.Where(g => g.Hits.Count > 0).ToList();
         if (groups.Count == 0) return Nothing("Nothing like that.");
+        // once something goes by that name, what only has the words somewhere in it is left out
+        if (groups.Max(g => g.Hits[0].Fit) >= 60) groups = [.. groups.Select(g => (g.Name, Hits: (IReadOnlyList<Found>)[.. g.Hits.Where(h => h.Fit >= 20)])).Where(g => g.Hits.Count > 0)];
         // the group with the very name that was typed comes first; in between, they stand in their own order
         return Markup.Join(groups.OrderByDescending(g => g.Hits[0].Fit).Select(g => Group(g.Name, [.. g.Hits.Select(h => h.Draw())], g.Name == "People" && all > g.Hits.Count ? Markup.Of($"<a class=\"hit all\" role=\"option\" href=\"{Everywhere(d, Place.People, "all") with { Q = q.Trim() }}\"><span></span><span class=\"nm\">All {Say.Num(all)} people</span></a>") : null)));
     }

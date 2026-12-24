@@ -145,8 +145,8 @@ public sealed class SamePersonTests(TestApp app)
         var found = await Found();
         Assert.DoesNotContain(found, l => Two(l).Contains(nativeApp));
         var pair = Assert.Single(found, l => Two(l).SetEquals([safari, homeScreen]));
-        Assert.Contains("Left the browser and opened the installed game a minute later", pair.Reasons);
-        Assert.Contains("The same internet provider in Likely Creek", pair.Reasons);
+        Assert.Contains("One left Safari, and the other opened the installed game a minute later", pair.Reasons[0]); Assert.True(pair.Strong);
+        Assert.StartsWith("Both have the same internet provider in Likely Creek", pair.Reasons[1]);
         Assert.True(pair.Score >= 8);
         foreach (var (x, y) in new[] { (safari, mac), (safari, bigPhone), (homeScreen, nativeApp), (safari, meanwhile), (safari, farAway), (homeScreen, farAway) }) Assert.False(Has(found, x, y));
         Assert.False(await Same(safari, homeScreen));   // suggested is not joined
@@ -177,7 +177,7 @@ public sealed class SamePersonTests(TestApp app)
         await Place(otherBrowser, "Bay Town", "Phone Company", "cellular"); await Place(safari, "Desert Town", "Phone Company", "cellular?"); await Place(elsewhere, "Boston", "Harbor Cable", "wifi");
         var net = await Net(); var found = await Db(db => Likeness.Best(db, net, 100));
         var pair = Assert.Single(found, l => Two(l).SetEquals([otherBrowser, safari]));
-        Assert.Contains("Both on Phone Company", pair.Reasons);
+        Assert.Contains("Both are on Phone Company", pair.Reasons);
         // a home connection in another city does say something
         await Place(safari, "Desert Town", "Desert Cable", "wifi"); await Place(otherBrowser, "Bay Town", "Bay Cable", "wifi");
         Assert.DoesNotContain(await Db(db => Likeness.Best(db, net, 100)), l => Two(l).SetEquals([otherBrowser, safari]));
@@ -352,8 +352,8 @@ public sealed class SamePersonTests(TestApp app)
         await Place(carrier1, null, "Bay Town", "Phone Company", "cellular", -33.9, 151.2); await Place(carrier2, null, "Desert Town", "Phone Company", "cellular", -31.9, 115.9);
         var net = await Net(); var found = await Db(db => Likeness.Best(db, net, 200));
         Likeness? Pair(Guid x, Guid y) => found.SingleOrDefault(l => Two(l).SetEquals([x, y]));
-        Assert.Contains("The same internet provider in Traveler Bay", Pair(safari, copy)!.Reasons);
-        Assert.Contains("Last seen in different time zones", Pair(safari, copy)!.Reasons);
+        Assert.Contains("Both have the same internet provider in Traveler Bay, where only 3 people play", Pair(safari, copy)!.Reasons); Assert.False(Pair(safari, copy)!.Strong);   // nothing that To do would ask about
+        Assert.Contains("They were last seen in different time zones", Pair(safari, copy)!.Reasons);
         foreach (var (x, y) in new[] { (safari, abroad), (safari, atOnce), (carrier1, carrier2) }) Assert.Null(Pair(x, y));
         Assert.False(await Same(safari, copy));   // suggested is not joined
     }

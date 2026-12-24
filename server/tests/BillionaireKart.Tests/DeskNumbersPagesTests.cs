@@ -89,7 +89,7 @@ public sealed partial class DeskNumbersTests
         var b = Hold(At(22, 19)).Many(); string Mid(string address) => Shell.Mid(Page(address), 0).ToString()!;
         foreach (var page in Pages) foreach (var nothing in new[] { "where=ZZ", "q=zzz" })
         {
-            var from = Address(page, nothing); Assert.Matches("<h2>(Nobody|No race|No problem) like that[^<]*\\.</h2>", Mid(from)); var d = Page(from); foreach (var m in d.List.Figures!.Figures) Assert.True(d.View.Scope.Total(m).N == 0, $"{from}: {m}");
+            var from = Address(page, nothing); Assert.Matches("<h2>(Nobody|No [a-z]+) [^<]*\\.</h2>", Mid(from)); var d = Page(from); foreach (var m in d.List.Figures!.Figures) Assert.True(d.View.Scope.Total(m).N == 0, $"{from}: {m}");
         }
         // one person's start in a race with others stands in the row of that race, and the race itself in the row of its one start in a narrowed list
         var meet = b.Meets.First(m => m.Runs.Count > 2); var other = meet.Runs[1]; Assert.Contains($"data-id=\"{meet.Key}\" data-k=\"r-{meet.Key}\" href=\"/admin/racing/all/{meet.Key}\" aria-current=\"true\"", Mid($"/admin/racing/all/r{other.Id}"));

@@ -123,8 +123,8 @@ public static class ProblemsPlace
     // ---- releases ----
     static Gathered Releases(View v)
     {
-        var all = ReleaseRow.All(v).Where(r => (r.Visits.N > 0 || r.Fresh > 0 || v.Bare && v.Span.Has(DeskClock.Day(r.R.At)) || v.Bare && r.R.Live) && v.Says(r.R.Name, r.R.Sha, Say.DayName(r.R.At))).ToList(); if (all.Count == 0) return new(Markup.Empty, [], 0);
-        var say = Markup.Of($"<b>{Say.Many(all.Count, "release")}{v.Phrase()}{(v.Span.IsAll ? "" : v.When)}.</b>{(v.Book.Live is { } live && v.Bare ? $" The latest went live {Say.Said(live.At)}." : "")}");
+        var all = ReleaseRow.All(v).Where(r => (r.Visits.N > 0 || r.Fresh > 0 || v.Bare && v.Span.Has(DeskClock.Day(r.R.At))) && v.Says(r.R.Name, r.R.Sha, Say.DayName(r.R.At))).ToList(); if (all.Count == 0) return new(Markup.Empty, [], 0);
+        var say = Markup.Of($"<b>{Say.Many(all.Count, "release")}{v.Phrase()}{(v.Span.IsAll ? "" : v.When)}.</b>{(v.Book.Live is { } live && v.Bare && v.Span.IsAll ? $" The latest went live {Say.Said(live.At)}." : "")}");
         return new(say, [.. all.Select(r => new Item(r.R.Key, Say.ListHead(DeskClock.Day(r.R.At)), () => Markup.Of($"<span><span class=\"nm\">{r.R.Name}</span>{(r.R.Live ? Markup.Raw("<span class=\"tag now\">Live</span>") : null)}<br><span class=\"sb\">{Sub(r)}</span></span><span class=\"tm\">{ReleasePage.LiveFor(v.Book, r.R)}</span>"), "none-face"))], all.Count);
         static string Sub(ReleaseRow r) => string.Join(" · ", new[] { r.Visits.N == 0 ? "No visits" : Say.Many(r.Visits.N, "visit"), r.Visits.N == 0 ? "" : r.Crashed.Hit is > 0 and int k ? $"{Say.Num(k)} crashed" : "none crashed", r.Fresh > 0 ? Say.Many(r.Fresh, "new problem") : "" }.Where(x => x.Length > 0));
     }
@@ -160,11 +160,11 @@ public static class ProblemsPlace
         new(Place.Problems, "tv", "On a TV", Kind.Problems) { Hint = Looks, Empty = "No problem on a TV.", Calm = true, Only = _ => f => f is not Report r || OnTv(r), Sheet = ProblemPage.Of, Board = ProblemBoard.OfTv, Gather = Tv },
         new(Place.Problems, "devices", "Slow devices", Kind.Devices)
         {
-            Hint = "Device", Empty = "No device like that.", Groups = true, Sheet = DevicePage.Of, Board = ProblemBoard.OfDevices, Gather = Devices,
+            Hint = "Device", Empty = "No devices.", Groups = true, Sheet = DevicePage.Of, Board = ProblemBoard.OfDevices, Gather = Devices,
             Only = v => { var slow = SlowOnes(v); return slow.Count == 0 ? null : f => ModelOf(f) is { } m && slow.Contains(m); },
         },
-        new(Place.Problems, "releases", "Releases", Kind.Problems) { Hint = "Date or version", Empty = "No release like that.", Groups = true, Sheet = ReleasePage.Of, Board = ProblemBoard.OfReleases, Gather = Releases },
-        new(Place.Problems, "fixed", "Fixed", Kind.Problems) { Hint = Looks, Empty = "Nothing is fixed yet.", Only = Reports(p => !p.Open), Sheet = ProblemPage.Of, Board = ProblemBoard.OfFixed, Gather = Done },
+        new(Place.Problems, "releases", "Releases", Kind.Problems) { Hint = "Date or version", Empty = "No releases.", Groups = true, Sheet = ReleasePage.Of, Board = ProblemBoard.OfReleases, Gather = Releases },
+        new(Place.Problems, "fixed", "Fixed", Kind.Problems) { Hint = Looks, Empty = "Nothing fixed.", Only = Reports(p => !p.Open), Sheet = ProblemPage.Of, Board = ProblemBoard.OfFixed, Gather = Done },
         // no figures and no filters: tests are in no count
         new(Place.Problems, "tests", "On our test devices", Kind.Todo) { Timeless = true, Hint = "Problem or device", Empty = "Nothing that only our tests had.", Sheet = ProblemPage.Of, Gather = Tests },
     ];

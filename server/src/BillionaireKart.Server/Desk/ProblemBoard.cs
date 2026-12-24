@@ -21,6 +21,9 @@ public static class ProblemBoard
     static Ask Bare(View v) => v.Ask with { Id = null };
     static Markup Frame(params IEnumerable<Markup> parts) => Markup.Of($"<div class=\"board\"><h1 class=\"vh\">Figures</h1>{parts}</div>");
     /// <summary>A share says of how many visits it is, here and wherever crashes are told.</summary>
+    /// <summary>A period or a filter with nothing in it has no pictures either.</summary>
+    static bool Nothing(View v) => (v.Scope with { Only = null }) is var s && s.Rows(From.Reports).Count == 0 && s.Rows(From.Everything).Count == 0;
+    static Markup None => Frame(Markup.Raw("<p class=\"m\">Nobody was here, and nothing broke.</p>"));
     static string? Note(string m, Figure f) => m == "crashed" && Say.Share(f.Hit ?? 0, f.N).Length > 0 ? $"{Say.Num(f.Hit ?? 0)} of {Say.Num(f.N)}" : null;
     static Markup Pictures(View v, BoardKind kind) => Board.OverTime(v, kind, Board.Chosen(v, kind));
     static Markup Line(View v, Func<string, Ask>? to = null) => Speed.Line(v.Scope with { Only = v.List.Key == "new" ? v.List.Only?.Invoke(v) : null }, v.Room.Sheet, to ?? (m => Bare(v).Toggle("model", m)), v["model"]);
@@ -28,20 +31,20 @@ public static class ProblemBoard
 
     public static Markup Of(View v)
     {
-        var k = BoardKind.Problems;
+        if (Nothing(v)) return None; var k = BoardKind.Problems;
         return Frame(Board.Figures(v, k, Note), Pictures(v, k), Releases(v, r => Bare(v).Toggle("release", r.Key), v["release"]), Line(v), Board.Cards(v, k, Board.Chosen(v, k), Cards));
     }
     // how many visits crashed says nothing of what is fixed
     static readonly BoardKind Fixed = BoardKind.Problems with { Key = "fixed", Figures = ["reports", "hurt"] };
-    public static Markup OfFixed(View v) => Frame(Board.Figures(v, Fixed), Pictures(v, Fixed), Board.Cards(v, Fixed, Board.Chosen(v, Fixed)));
+    public static Markup OfFixed(View v) => v.Scope.Rows(From.Reports).Count == 0 ? Frame(Markup.Raw("<p class=\"m\">Nothing fixed.</p>")) : Frame(Board.Figures(v, Fixed), Pictures(v, Fixed), Board.Cards(v, Fixed, Board.Chosen(v, Fixed)));
     public static Markup OfReleases(View v)
     {
-        var k = BoardKind.Problems;
+        if (Nothing(v)) return None; var k = BoardKind.Problems;
         return Frame(Board.Figures(v, k, Note), Pictures(v, k), Releases(v, v.Screen.To, v["release"], all: true), Board.Cards(v, k, Board.Chosen(v, k), Cards));
     }
     public static Markup OfDevices(View v)
     {
-        var k = BoardKind.Devices;
+        if (Nothing(v)) return None; var k = BoardKind.Devices;
         return Frame(Board.Figures(v, k, Note), Line(v, v.Screen.ToDevice), Pictures(v, k), Releases(v, r => Bare(v).Toggle("release", r.Key), v["release"]), Board.Cards(v, k, Board.Chosen(v, k)));
     }
 
@@ -71,7 +74,7 @@ public static class ProblemBoard
             var tip = Draw.Tip(r.R.Name, r.Visits.N == 0 ? "No visits" : $"{Say.Many(r.Visits.N, "visit")}{(r.Crashed.Hit > 0 ? $", {Say.Num(r.Crashed.Hit.Value)} crashed" : "")}", r.Load.N > 0 ? $"Loading time: {Said(r, "load")} ({Say.Many(r.Load.N, "visit")})" : null, r.Fps.N > 0 ? $"Frames a second: {Said(r, "fps")} ({Say.Races(r.Fps.N)})" : null);
             var said = string.Join(", ", Columns.Select(c => $"{c.Name} {(Said(r, c.Key) is "–" ? "not known" : Said(r, c.Key))}"));
             var arrow = self ? null : Markup.Of($"<a class=\"ib\" href=\"{v.Screen.To(r.R)}\" data-k=\"ro-{r.R.Key}\" aria-label=\"Open the release of {r.R.Name}\" title=\"Open\">{Draw.Icon("next")}</a>");
-            return Markup.Of($"<div class=\"rl-w\" data-on=\"{(on.Contains(r.R.Key) ? "true" : "false")}\"><a class=\"rl-r\" href=\"{press(r.R)}\" data-k=\"rl-{r.R.Key}\" {tip} aria-label=\"{r.R.Name}{(r.R.Live ? ", live" : "")}: {said}\"><span class=\"nm\"><span class=\"nw\">{r.R.Name}</span>{(r.R.Live ? Markup.Raw("<span class=\"tag now\">Live</span>") : null)}</span>{Columns.Select(c => Cell(r, c.Key))}</a>{arrow}</div>");
+            return Markup.Of($"<div class=\"rl-w\" data-on=\"{(on.Contains(r.R.Key) ? "true" : "false")}\"><a class=\"rl-r\" href=\"{press(r.R)}\" data-k=\"rl-{r.R.Key}\" {tip} aria-label=\"{r.R.Name}{(r.R.Live ? ", live" : "")}: {said}\"><span class=\"nm\"><span class=\"nw\">{r.R.Name}</span> {(r.R.Live ? Markup.Raw("<span class=\"tag now\">Live</span>") : null)}</span>{Columns.Select(c => Cell(r, c.Key))}</a>{arrow}</div>");
         }
     }
 

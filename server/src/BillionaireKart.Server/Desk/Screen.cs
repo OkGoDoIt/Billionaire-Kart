@@ -164,16 +164,54 @@ public sealed class View(Screen screen, DeskList list, Span span, IReadOnlyList<
     public Scope ScopeWith(string dim, string? value) => Scope with { F = [.. f.Where(x => x.Key != dim), .. value == null ? Array.Empty<KeyValuePair<string, string>>() : [new(dim, value)]] };
 
     // ---- words for the sentence above the list ----
-    static readonly string[] Hours = ["hour", "weekday"], Days = ["day", "week"];
-    string? Said(string[] dims) => string.Join(' ', f.Where(x => dims.Contains(x.Key)).Select(x => Dims.WantPhrase(Book, Dims.All[x.Key], x.Value))) is { Length: > 0 } s ? " " + s : null;
-    /// <summary>" since Dec 15", " in the last 7 days", or " around noon since Dec 15". Where a day or a week is chosen, " on Dec 19", as the period around it does not matter then.</summary>
-    public string When => list.Timeless ? "" : Said(Hours) + (Said(Days) ?? span.Tail(Book.Begins));
+    static readonly string[] Whens = ["hour", "weekday", "day", "week"];
+    /// <summary>What the filters say of when, besides the period: hours, a day that is part of the period and stands in its place, and what is left out.</summary>
+    (string Hours, string? Day, string But)? _whens;
+    (string Hours, string? Day, string But) SayWhen()
+    {
+        string hours = "", rest = ""; string? day = null; var today = DeskClock.Today; Span Real(Span s) => s.Cut(Book.Begins, today); var left = Real(span);
+        foreach (var (key, value) in f.Where(x => Whens.Contains(x.Key)).OrderBy(x => Dims.At(x.Key)))
+        {
+            var said = Dims.WantPhrase(Book, Dims.All[key], value); var (not, any) = Dims.Want(value);
+            if (any.Length == 0) continue; if (not) rest += ", " + said;
+            else if (key is "hour" or "weekday") hours += " " + said;
+            else if (any.Select(Dims.DayOf).ToList() is var days && days.Contains(null)) rest += ", " + said;
+            else
+            {
+                var all = days.Select(x => Real(key == "week" ? new("", x, x!.Value.AddDays(6)) : new("", x, x))).ToList(); bool Holds(Span a, Span b) => a.From <= b.From && b.To <= a.To;
+                if (all.Count == 1 && Holds(all[0], left) && !(day == null && span.IsAll)) continue;   // no less than the period
+                if (list.Cohort || all.TrueForAll(x => Holds(left, x))) { day = " " + said; if (all.Count == 1) left = all[0]; }
+                else if (all.Count == 1 && left.Cut(all[0].From!.Value, all[0].To!.Value) is { } both && both.From <= both.To) { day = both.Tail(DateOnly.MinValue); left = both; }
+                else rest += ", " + said;
+            }
+        }
+        return (hours, day, rest);
+    }
+    (string Hours, string? Day, string But) Said => _whens ??= SayWhen();
+    /// <summary>Something besides the period says when.</summary>
+    bool Timed => Said is not ("", null, "");
+    /// <summary>The list is of those who were new in the period. What they did is about a day or an hour of its own where <see cref="Timed"/>.</summary>
+    bool Newcomers => list.Cohort && !span.IsAll;
+    /// <summary>What the filters say of when, without the period: " around noon", " on Dec 19", ", not counting Dec 19".</summary>
+    public string Besides => list.Timeless ? "" : Said.Hours + Said.Day + Said.But;
+    /// <summary>" since Dec 15", " in the last 7 days", or " around noon since Dec 15". A day that is part of the period is said in its place, and one that is left out after it: " in the last 7 days, not counting Dec 19".</summary>
+    public string When => list.Timeless ? "" : Newcomers && Timed ? Besides : Said.Hours + (Said.Day ?? span.Tail(Book.Begins)) + Said.But;
     /// <summary>The same, and nothing where it is about everything on record.</summary>
-    public string Within => span.IsAll && Said([.. Hours, .. Days]) == null ? "" : When;
+    public string Within => span.IsAll && !Timed ? "" : When;
+    /// <summary>For what never happened: " yet", or in which time it did not.</summary>
+    public string Yet => Within is { Length: > 0 } s ? s : " yet";
+    /// <summary>"new " before the people of such a list, where the period is all that says when.</summary>
+    public string New => Newcomers && !Timed ? "new " : "";
+    /// <summary>Such a list, narrowed to the same people once more, which nobody needs to hear.</summary>
+    public bool NewTwice => Newcomers && this["began"] == span.Key;
+    /// <summary>"were new in the last 7 days".</summary>
+    public string Newly(int n) => $"{(n > 1 ? "were" : "was")} new{span.Tail(Book.Begins)}";
+    /// <summary>What is said behind them where a day or an hour is chosen, as they were not all new then: " who came through a friend and were new in the last 7 days".</summary>
+    public string Who(int n, string? way = null) => !Timed || way == null && !Newcomers ? "" : " who " + string.Join(" and ", new[] { way, Newcomers ? Newly(n) : null }.OfType<string>());
     /// <summary>" in the United States on phones": what the list is narrowed to, in a sentence that has <see cref="When"/> as well. The words that are typed count too.</summary>
     public Markup Phrase(params string[] except)
     {
-        var s = string.Join(' ', f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key) && (list.Timeless || !Hours.Contains(x.Key) && !Days.Contains(x.Key))).OrderBy(x => Dims.At(x.Key)).Select(x => Dims.WantPhrase(Book, Dims.All[x.Key], x.Value)));
+        var s = string.Join(' ', f.Where(x => Dims.All.ContainsKey(x.Key) && !except.Contains(x.Key) && (list.Timeless || !Whens.Contains(x.Key))).OrderBy(x => Dims.At(x.Key)).Select(x => Dims.WantPhrase(Book, Dims.All[x.Key], x.Value)));
         return Markup.Of($"{(s.Length > 0 ? " " + s : "")}{(q.Length > 0 && !list.Groups ? $" matching “{q}”" : "")}");
     }
     string[]? _words;

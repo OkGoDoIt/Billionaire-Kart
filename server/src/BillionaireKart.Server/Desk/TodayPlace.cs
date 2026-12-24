@@ -86,16 +86,16 @@ public static class TodayPlace
     {
         var d = v.Screen; var one = Of(v, day); bool today = day == DeskClock.Today; var visits = one.Scope.Rows(From.Everything).Cast<Visit>().ToList(); var f = Count(visits); int found = visits.Select(x => x.P!).Distinct().Count(), looked = found - f.People, races = one.Scope.Total("races").N;
         if (day < v.Book.Begins) return Markup.Of($"<b>Nothing is on record for {Say.Date(day)}.</b> The record begins on {Say.Date(v.Book.Begins)}.");
-        if (PeoplePlace.Lookers(v)) return found == 0 ? Markup.Of($"<b>Nobody{v.Phrase("far")} {PeoplePlace.DidOf(v)} {Say.OnDay(day)}.</b>") : PeoplePlace.Crowd(one, found);
+        if (PeoplePlace.Lookers(v)) return found == 0 ? Markup.Of($"<b>Nobody{v.Phrase("far")} {PeoplePlace.DidOf(v)}{one.When}.</b>") : PeoplePlace.Crowd(one, found);
         var web = looked == 0 ? null : Markup.Of($" <span class=\"m\">{(f.People > 0 ? $"{Say.Cap(Say.Word(looked))} more" : looked == 1 ? "One person" : $"{Say.Cap(Say.Word(looked))} people")} only saw the website.</span>");
         if (f.People == 0)
         {
             bool me = OnlyYou(v, day);
-            return Markup.Of($"<b>{(me ? "Nobody but you" : "Nobody")}{v.Phrase()} {(today ? me ? "has played today" : "has played yet today" : "played " + Say.OnDay(day))}.</b>{web}");
+            return Markup.Of($"<b>{(me ? "Nobody but you" : "Nobody")}{v.Phrase()} {(!today || one.Besides.Length > 0 ? "played" + one.When : me ? "has played today" : "has played yet today")}.</b>{web}");
         }
         int fresh = f.New, back = f.Back, n = f.People; string are = today ? "are" : "were", all = n == 2 ? "Both" : "All"; Markup New(string s) => To(Place.People, "new", s); Markup Back(string s) => To(Place.People, "back", s);
         var who = v["back"] != null ? null : n == 1 ? back == 0 ? New($"They {are} new") : Back("They came back") : back == 0 ? New($"{all} {are} new") : fresh == 0 ? Back($"{all} came back") : Markup.Of($"{New($"{Say.Num(fresh)} {(fresh == 1 ? today ? "is" : "was" : are)} new")}, and {Back($"{Say.Num(back)} came back")}");
-        if (n == 1 && visits.Exists(x => x.Opened && x.P!.You)) return Markup.Of($"<b>Only you {(today ? "have played today" : "played " + Say.OnDay(day))}.</b> {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
+        if (n == 1 && visits.Exists(x => x.Opened && x.P!.You)) return Markup.Of($"<b>Only you {(!today || one.Besides.Length > 0 ? "played" + one.When : "have played today")}.</b> {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
         return Markup.Of($"{PeoplePlace.Crowd(one, n)}{(who == null ? null : Markup.Of($" {who}."))} {(races == 0 ? T("No races") : To(Place.Racing, "all", Say.Races(races)))}.{web}");
 
         static Markup T(string s) => Markup.Of($"{s}");

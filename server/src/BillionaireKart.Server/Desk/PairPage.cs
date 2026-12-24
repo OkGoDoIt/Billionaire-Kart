@@ -10,6 +10,12 @@ public static class PairPage
 
     /// <summary>The races both were in, and on how many days.</summary>
     public static (int Races, int Days) Raced(Person a, Person b) { var all = Meets(a, b); return (all.Count, all.Select(m => m.Day).Distinct().Count()); }
+    /// <summary>"8 races on 4 days", or "together on 2 days" where they were only in the same rooms. The same words wherever two people are said.</summary>
+    /// <param name="with">What makes clear that the races are of both, where only one of them is named.</param>
+    public static string? Shared(Person a, Person b, string with = "")
+    {
+        var (races, days) = Raced(a, b); return races > 0 ? $"{Say.Races(races)}{with} on {Say.Many(days, "day")}" : a.Bonds.Find(x => x.Who == b) is { Together: true } t ? $"together on {Say.Many(Math.Max(1, t.Tie.Days), "day")}" : null;
+    }
     static List<Meet> Meets(Person a, Person b) => [.. a.Races.Select(r => r.Meet).OfType<Meet>().Where(m => m.Runs.Any(r => r.P == b)).Distinct().OrderByDescending(m => m.At)];
 
     /// <summary>A time in one room with each other.</summary>

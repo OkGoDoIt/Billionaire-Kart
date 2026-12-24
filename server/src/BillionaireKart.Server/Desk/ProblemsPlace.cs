@@ -129,7 +129,7 @@ public static class ProblemsPlace
     // ---- dealt with ----
     static Gathered Done(View v)
     {
-        var all = Hits(v.Scope); var done = all.Where(h => h.P.Status == ProblemStatus.Fixed).ToList(); var aside = all.Where(h => h.P.Status == ProblemStatus.Ignored).ToList(); if (all.Count == 0) return new(Markup.Empty, [], 0); var seen = v.Span.IsAll ? "" : ", last seen" + v.When;
+        var all = Hits(v.Scope); var done = all.Where(h => h.P.Status == ProblemStatus.Fixed).ToList(); var aside = all.Where(h => h.P.Status == ProblemStatus.Ignored).ToList(); if (all.Count == 0) return new(Markup.Empty, [], 0); var seen = v.Within.Length == 0 ? "" : ", last seen" + v.When;
         var say = Markup.Of($"<b>{(done.Count > 0 ? $"{Say.Many(done.Count, "problem")} fixed" : $"{Say.Many(aside.Count, "problem")} put aside")}{v.Phrase()}{seen}.</b>{(done.Count > 0 && aside.Count > 0 ? $" {Say.Cap(Say.Word(aside.Count))} put aside." : "")}");
         static string When(Hit h) => Say.DayName(h.P.FixedAt ?? h.Last); static IEnumerable<Hit> Latest(IEnumerable<Hit> all) => all.OrderByDescending(h => h.P.FixedAt ?? h.Last);
         return new(say, [.. Latest(done).Select(h => Item(h, aside.Count > 0 ? "Fixed" : null, When)), .. Latest(aside).Select(h => Item(h, done.Count > 0 ? "Put aside" : null, When))], all.Count);

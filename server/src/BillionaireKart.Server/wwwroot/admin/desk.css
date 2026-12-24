@@ -496,7 +496,10 @@ details.in-sec.day { margin-top: 14px; } .rr.pl .nm { overflow-wrap: anywhere; }
   .chips .quiet, .chips .span, .chips .tok, .mid-top .lists a, .br-r, .br-more, .bd-c header .quiet { min-height: 40px; } .chips .tok > a { width: 36px; } .chips .tok > a .i { width: 16px; height: 16px; } .chips .tok > button { padding-left: 10px; }
   #pop .days { grid-template-columns: minmax(0, 1fr); } #pop .days input { height: 44px; font-size: 16px; }
   .fkl .fk.pr { padding: 0; } .fk.pr > a, .fk.pr > a:first-child { min-height: 44px; padding: 6px 0; } .fk.pr > a.r { display: grid; align-items: center; } .sec > div > .fkl:first-child > .rr:first-child, .sec > div > div > .rr:first-child { min-height: 44px; } .story li.ev { padding: 0; align-items: center; } .ev > a { min-height: 40px; padding: 4px 0; align-items: center; }
-  .below .lk, .story + .s .lk, .nothing + .s .lk, .vs p > .lk:first-child, .vis-h > .lk, .tb.mid td :is(a, button) { display: inline-block; padding: 11px 0; margin: -11px 0; } .tb.mid td a.gn { display: flex; }
+  .below .lk, .story + .s .lk, .nothing + .s .lk, .vs p > .lk:first-child, .vis-h > .lk, .tb.mid td :is(a, button), .notc .lk { display: inline-block; padding: 11px 0; margin: -11px 0; } .tb.mid td a.gn { display: flex; }
+  .fk.two a.nm { display: inline-block; padding: 12px 0; margin: -12px 0; }
+  /* a word in a sentence: the lines stay where they are */
+  h1 > a { padding: 5px 0; } .say a, .lead a, .big > a, .big b > a, .story li:not(.ev) a.lk { padding: 12px 0; }
 }
 
 /* ==== added for racing ==== */

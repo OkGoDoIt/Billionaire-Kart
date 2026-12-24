@@ -145,7 +145,7 @@ public static partial class PersonPage
         Markup Row(Person q)
         {
             var t = real.FirstOrDefault(b => b.Who == q)?.Tie; bool by = p.Brought.Contains(q);
-            var (races, days) = PairPage.Raced(p, q); var did = t == null ? "" : races > 0 ? $"{Say.Races(races)} on {Say.Many(days, "day")}" : t.Together ? $"together on {Say.Many(Math.Max(1, t.Days), "day")}" : t.Links > 0 && !by ? "opened a link" : t.Challenges > 0 ? "took on a result" : "";
+            var did = t == null ? "" : PairPage.Shared(p, q) is { } shared ? shared : t.Links > 0 && !by ? "opened a link" : t.Challenges > 0 ? "took on a result" : "";
             return Markup.Of($"<div class=\"fk pr\"><a href=\"{d.To(q)}\">{Draw.Face(q, 26, flag: false)}<span><span class=\"nm\">{Draw.Name(q)}</span>{Draw.Star(q)}{(by && with.Count > n ? Markup.Of($" <span class=\"m\">brought by {(p.You ? "you" : "them")}</span>") : null)}</span></a>{(did.Length > 0 ? Markup.Of($"<a class=\"r m n lk\" href=\"{PairPage.To(d, p, q)}\" aria-label=\"{Draw.Name(p)} and {Draw.Name(q, false)}: {did}\">{did}</a>") : Markup.Of($"<span class=\"r m n\">{(q.Raced > 0 ? Say.Races(q.Raced) : q.Days.Count > 0 ? "never raced" : "only the website")}</span>"))}</div>");
         }
         return Markup.Of($"{brought}<div class=\"fkl\">{with.Take(8).Select(Row)}</div>{(with.Count > 8 ? Markup.Of($"<details class=\"in-sec\" data-k=\"f-with\"><summary>{Say.Num(with.Count - 8)} more{Draw.Icon("down")}</summary><div class=\"fkl\">{with.Skip(8).Take(300).Select(Row)}</div></details>") : null)}");

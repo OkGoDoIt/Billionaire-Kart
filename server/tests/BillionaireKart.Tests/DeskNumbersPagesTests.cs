@@ -99,4 +99,19 @@ public sealed partial class DeskNumbersTests
         // and its sentence says that day, and not the period around it
         foreach (var page in new[] { "people/all", "people/new", "racing/all" }) { var say = Mid($"/admin/{page}?day=2026-12-18"); Assert.Contains(" on Dec 18", say[say.IndexOf("class=\"say\"", StringComparison.Ordinal)..]); Assert.DoesNotContain("since Dec", Regex.Match(say, "class=\"say\">(.*?)</p>", RegexOptions.Singleline).Value); }
     }
+
+    [Fact]
+    public void A_sentence_says_which_days_its_number_is_of()
+    {
+        Hold(At(22, 19)); var old = Somebody(); Race(Visit(old, At(10, 12), 9), At(10, 12.1)); Race(Visit(old, At(19, 12), 9), At(19, 12.1)); var kid = Somebody("DE"); Race(Visit(kid, At(18, 9), 9), At(18, 9.1)); var meet = new Meet { At = At(19, 9), Room = "BCDF", Track = "davos" }; Race(Visit(kid, At(19, 9), 9), meet.At, meet: meet); Visit(Somebody(), At(19, 15), 9); Visit(Somebody(), At(20, 15), 9);
+        var me = Somebody(); me.You = true; Race(Visit(me, At(19, 9), 9), meet.At, meet: meet); kid.By = me; me.Brought.Add(kid); kid.Friend = true; Made().You = me; string Text(Markup m) => System.Net.WebUtility.HtmlDecode(Regex.Replace(m.ToString()!, "<[^>]+>", "")).Replace('\u00a0', ' '); string Say(string address) => Text(Page(address).View.Gather().Say); string Phone(string address) => Text(Markup.Raw(Regex.Match(Shell.Sheet(Page(address)).Body.ToString()!, "fig-of\">(.*?)</p>").Groups[1].Value));
+        // new in the period and here on a day of it are two things, and somebody new on the 18th was here on the 19th
+        Assert.StartsWith("3 new people in the last 7 days.", Say("/admin/growth/from?in=7")); Assert.StartsWith("2 people who were new in the last 7 days played on Dec 19.", Say("/admin/growth/from?in=7&day=2026-12-19")); Assert.StartsWith("3 people played on Dec 19.", Say("/admin/growth/from?day=2026-12-19")); Assert.StartsWith("1 new person on Dec 19.", Say("/admin/growth/from?in=2026-12-19&day=2026-12-19"));
+        Assert.StartsWith("1 person who came through a friend and was new in the last 7 days played on Dec 19.", Say("/admin/growth/friends?in=7&day=2026-12-19")); Assert.StartsWith("1 new person came through a friend in the last 7 days.", Say("/admin/growth/friends?in=7")); Assert.StartsWith("2 people who were new in the last 7 days played on Dec 19.", Say("/admin/people/all?began=7&in=7&day=2026-12-19")); Assert.StartsWith("1 new person on Dec 19.", Say("/admin/people/new?in=7&day=2026-12-19"));
+        // a day that is left out does not say when, and a week that is only partly in the period is only partly counted
+        Assert.StartsWith("2 people played in the last 7 days, not counting Dec 19.", Say("/admin/people/all?in=7&day=!2026-12-19")); Assert.StartsWith("2 people who were new in the last 7 days played, not counting Dec 19.", Say("/admin/growth/from?in=7&day=!2026-12-19")); Assert.StartsWith("3 people played on Dec 19.", Say("/admin/people/all?in=2026-12-19&week=2026-12-14")); Assert.StartsWith("4 people played from Dec 16 to Dec 20.", Say("/admin/people/all?in=7&week=2026-12-14")); Assert.StartsWith("1 person played around noon since Dec 10, not counting Dec 10.", Say("/admin/people/all?hour=12&day=!2026-12-10"));
+        // on a phone the figures say it too, where the name of the list does not
+        Assert.Equal("New this week, around 9 AM", Phone("/admin/people/new/figures?hour=9")); Assert.Equal("New, in the United States on Dec 19", Phone("/admin/people/new/figures?in=2026-12-19&where=US")); Assert.Equal("Everyone, in the last 7 days, not counting Dec 19", Phone("/admin/people/all/figures?in=7&day=!2026-12-19"));
+        Assert.EndsWith("came back since Dec 10. Both raced.", Say("/admin/people/back")); Assert.Contains("You brought them, 1 race together on 1 day", Text(Shell.Mid(Page("/admin/people/friends"), 0)));
+    }
 }

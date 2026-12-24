@@ -50,7 +50,7 @@ public static class AppPage
     {
         var d = v.Screen; var open = Markup.Of($"<a class=\"btn\" href=\"{Connect}\" target=\"_blank\" rel=\"noopener\">App Store Connect</a>"); var head = GrowthParts.Head("Our apps", "TestFlight", open);
         var g = new Gathering("beta", _ => f => (f as Visit ?? f.V)?.Beta == true).One(v, "yes");
-        var who = g.People.Count == 0 ? GrowthParts.Section("Who played", Markup.Of($"<p class=\"big m\">Nobody{v.Phrase()}{(v.Span.IsAll ? " yet" : v.When)}</p>")) : GrowthParts.HowFar(v, g) + GrowthParts.Who(v, g);
+        var who = g.People.Count == 0 ? GrowthParts.Section("Who played", Markup.Of($"<p class=\"big m\">Nobody{v.Phrase()}{v.Yet}</p>")) : GrowthParts.HowFar(v, g) + GrowthParts.Who(v, g);
         if (v.Book.Beta is not { } b) return new("TestFlight", head + Markup.Of($"<p class=\"lead\"><b>TestFlight was never checked.</b> The numbers come once your Mac has asked App Store Connect.</p>") + GrowthParts.Body(who));
 
         bool old = b.CheckedAt < DeskClock.Now.AddDays(-2); int limit = Math.Min(b.LinkLimit ?? TestFlightSnapshot.ExternalLimit, TestFlightSnapshot.ExternalLimit);

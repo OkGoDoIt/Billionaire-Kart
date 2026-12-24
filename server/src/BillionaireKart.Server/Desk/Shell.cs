@@ -151,12 +151,13 @@ public static class Shell
     /// <summary>What the figures are of, on a phone, where the list with its filters is not beside them: "Everyone, in the United States since Dec 15".</summary>
     static Markup OnlyPhone(View v, string name)
     {
-        var did = v.List.Kind is Kind.People or Kind.Days ? PeoplePlace.DidOf(v) : null; var of = did != null ? v.Phrase("far") : v.Phrase();
+        var did = v.List.Kind is Kind.People or Kind.Days ? PeoplePlace.DidOf(v) : null; bool fresh = v.List.Key == "all" && v.List.Kind == Kind.People && PeoplePlace.Began(v); if (fresh) name += " new" + v.Span.Tail(v.Book.Begins); var of = v.Phrase([.. did != null ? ["far"] : Array.Empty<string>(), .. fresh || v.NewTwice ? ["began"] : Array.Empty<string>()]);
         // a day has its heading already
-        if (v.List.Kind == Kind.Days) return of.IsEmpty && did == null ? Markup.Empty : Markup.Of($"<p class=\"only-phone fig-of\"><b>Everyone</b>{of}{(did != null ? " who " + did : "")}</p>");
-        // some names say their period
-        var when = v.List.Fixed != null || v.List.Title != null && v["day"] == null && v["week"] == null ? "" : v.When;
-        return v.List.Middle != null ? Markup.Empty : Markup.Of($"<p class=\"only-phone fig-of\"><b>{name}</b>{(did != null ? " who " + did : "")}{(of.IsEmpty && when.Length == 0 ? "" : ",")}{of}{when}</p>");
+        if (v.List.Kind == Kind.Days) return of.IsEmpty && did == null && v.Besides.Length == 0 ? Markup.Empty : Markup.Of($"<p class=\"only-phone fig-of\"><b>Everyone</b>{of}{v.Besides}{(did != null ? " who " + did : "")}</p>");
+        // "Played today" and "New this week" say their period, "New" does not
+        bool named = v.List.Fixed != null || v.List.Title != null && !v.Span.IsAll && Span.IsOne(v.Span.Key);
+        var when = named || fresh ? v.Besides : v.Who(2) is { Length: > 0 } ? $", for people new{v.Span.Tail(v.Book.Begins)}{(v.Besides[0] == ',' ? "" : ",")}{v.Besides}" : v.When;
+        return v.List.Middle != null ? Markup.Empty : Markup.Of($"<p class=\"only-phone fig-of\"><b>{name}</b>{(did != null ? " who " + did : "")}{(of.IsEmpty && (when.Length == 0 || when[0] == ',') ? "" : ",")}{of}{when}</p>");
     }
     /// <summary>On a phone one part is shown at a time. This one.</summary>
     public static string Part(Screen d) => d.Ask.Beside == null && (d.Ask.Id != null || d.Ask.Place == Place.Explore && d.Ask.ListKey != null) ? "sheet" : "mid";

@@ -37,7 +37,7 @@ public static class Dims
     /// <summary>An hour as every picture and sentence says it: "9 AM", "Noon", "5 PM".</summary>
     public static string Clock(int h) => h switch { 0 or 24 => "12 AM", < 12 => $"{h} AM", 12 => "Noon", _ => $"{h - 12} PM" };
     public static string Day(DateOnly d) => Span.Key1(d);
-    public static DateOnly? DayOf(string v) => DateOnly.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+    public static DateOnly? DayOf(string v) => DateOnly.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && d.Year is > 1000 and < 9000 ? d : null;   // a week around it is a date too
     public static DateOnly Monday(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
     static string WeekOf(string v) => DayOf(v) is { } d ? "Week of " + Desk.Say.Date(d) : v;
     static readonly HashSet<string> The = ["US", "GB", "NL", "PH", "AE", "DO", "MV", "BS", "KY", "FK", "SC", "SB", "MH", "CF", "CD", "CG", "GM", "CC", "CK", "FO", "VG", "VI", "TC"];
@@ -206,6 +206,7 @@ public static class Dims
     public static string WantPhrase(DeskBook b, Dim d, string value)
     {
         var (not, any) = Want(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Phrase;
+        if (not && Times.Is(d)) return "not counting " + Or(any.Select(v => d.Say(b, v) is var s && s.StartsWith("around ", StringComparison.Ordinal) ? "the hour " + s : s[(s.IndexOf(' ') is var at && s[..Math.Max(0, at)] is "on" or "in" ? at + 1 : 0)..]));
         return (not ? "not " : "") + Or(any.Select(v => d.Say(b, v)));
     }
     /// <summary>Those of some values that a filter leaves: of everybody who raced, the ones who also raced again. Null when it leaves none.</summary>

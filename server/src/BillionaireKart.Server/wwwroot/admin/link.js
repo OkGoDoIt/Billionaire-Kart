@@ -1,5 +1,6 @@
 /* "New link": shows the address while it is made, and takes it along when it is saved. The server makes the same one (Desk/GrowthActs.cs). */
-const slug = s => s.normalize('NFD').toLowerCase().replace(/[\p{Mn}'’]/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '');
+const LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', ŀ: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i', ħ: 'h', ŧ: 't', ŋ: 'n', ĳ: 'ij', ĸ: 'k', ŉ: 'n', ſ: 's' };   // the ones that are no letter with an accent
+const slug = s => s.normalize('NFD').toLowerCase().replace(/[\p{Mn}'’]/gu, '').replace(/[^\x00-\x7f]/g, c => LETTERS[c] ?? c).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '');
 const words = s => s.trim().replace(/\s+/g, ' '), free = (all, one, more) => { let s = one; for (let n = 2; all.includes(s.toLowerCase()); n++) s = more(n); return s; };
 const HINTS = { Reddit: 'r/WebGames', 'Hacker News': 'Show HN', Discord: 'Indie racers', Newsletter: 'December', YouTube: 'Trailer', TikTok: 'Trailer' };
 /* The parts are drawn again when something happens. What was filled in stays. */

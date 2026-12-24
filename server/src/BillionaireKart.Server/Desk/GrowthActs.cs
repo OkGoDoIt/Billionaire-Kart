@@ -21,8 +21,7 @@ public static class GrowthActs
     /// <summary>"r/WebGames" as "r-webgames": short, and good to read in an address. admin/link.js does the same.</summary>
     public static string Tag(string text)
     {
-        var s = new StringBuilder();
-        foreach (var c in text.Normalize(NormalizationForm.FormD).ToLowerInvariant()) if (char.IsAsciiLetterOrDigit(c)) s.Append(c); else if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark && c is not ('\'' or '’') && s.Length > 0 && s[^1] != '-') s.Append('-');
+        var s = new StringBuilder(); foreach (var c in Plain.Of(text)) if (char.IsAsciiLetterOrDigit(c)) s.Append(c); else if (s.Length > 0 && s[^1] != '-') s.Append('-');
         var t = s.ToString().Trim('-'); return t.Length > 40 ? t[..40].TrimEnd('-') : t;
     }
     static string PathOf(string? opens, string? track) => opens switch { "game" => "/play", "race" when track != null && Names.IsTrack(track) => $"/t/{track}/", "track" when track != null && Names.IsTrack(track) => $"/tracks/{track}/", _ => "/" };

@@ -33,7 +33,7 @@ public static class NotPlayers
     static Gathered Gather(View v)
     {
         var groups = ByReason(v); int n = groups.Sum(g => g.All.Count);
-        var say = n == 0 ? Markup.Empty : Markup.Of($"<b>{Say.Num(n)}{(v.Q.Length > 0 ? $" matching “{v.Q}”" : "")} {(n == 1 ? "is" : "are")} not counted.</b> {Say.Cap(Say.Many(groups.Sum(g => g.All.Sum(l => l.Visits)), "visit"))}, the last one {Say.Said(groups.Max(g => g.All[0].Last))}.");
+        var say = n == 0 ? Markup.Empty : Markup.Of($"<b>{Say.Num(n)}{(v.Q.Length > 0 ? $" matching “{v.Q}”" : "")} {(n == 1 ? "is" : "are")} not counted.</b> {(groups.Sum(g => g.All.Sum(l => l.Visits)) is var visits && visits > n ? $"They made {Say.Num(visits)} visits, the last one" : "The last visit was")} {Say.Said(groups.Max(g => g.All[0].Last))}.");
         return new(say, [.. groups.Select(g => new Item(KeyOf(g.Why), null, () => Markup.Of($"<span><span class=\"nm\">{Reason(g.Why).Name}</span><br><span class=\"sb\">{Reason(g.Why).Known}</span></span><span class=\"tm\"><b class=\"n\">{Say.Num(g.All.Count)}</b><br>{Say.Brief(g.All[0].Last)}</span>"), "none-face"))], n);
     }
 

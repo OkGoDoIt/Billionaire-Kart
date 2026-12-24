@@ -481,6 +481,6 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             var label = Label(first.Came.Label); Add(new(first.Came.Link!, label, label, site != null ? SiteName(site) : "", path, url, first.At, false));
         }
         foreach (var p in book.People) p.Came = p.Visits[0].Came;
-        book.Links.Sort((a, b) => b.At.CompareTo(a.At));
+        book.Links.Sort((a, b) => (b.At, a.Tag).CompareTo((a.At, b.Tag)));
     }
 }

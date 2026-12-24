@@ -126,20 +126,20 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
         await Read($"""
             SELECT v.id, v.visitor_id, v.person_id, v.player_id, v.started_at, v.last_seen_at, v.active_seconds, v.opened, v.standalone, v.build, v.platform, v.browser, v.device, v.landing,
                    v.channel, {Sources.Sql}, v.utm_medium, v.utm_campaign, v.country, v.region, v.city, v.connection, v.provider, v.language, v.model, v.system,
-                   v.context->>'app', {Dimension.AppVersion}, v.context->'hw'->>'installer', {Entrance.FirstStop}
+                   v.context->>'app', {Dimension.AppVersion}, v.context->'hw'->>'installer', v.context->>'app_store', v.context->>'quality', {Entrance.FirstStop}
             FROM analytics_visits v WHERE NOT v.automated ORDER BY v.started_at, v.id
             """, r =>
         {
             Guid id = r.Id(), visitor = r.Id(), who = r.Id(); var player = r.MaybeId();
             DateTimeOffset at = r.Time(), last = r.Time(); int seconds = r.Int(); bool opened = r.Flag(), standalone = r.Flag();
             string? build = r.Text(), platform = r.Text(), browser = r.Text(), device = r.Text(), landing = r.Text(), channel = r.Text(), source = r.Text(), medium = r.Text(), campaign = r.Text(),
-                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), landed = r.Text();
+                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), store = r.Text(), quality = r.Text(), landed = r.Text();
             if (!book.ById.TryGetValue(who, out var p)) { book.ById[who] = p = new Person { Id = who }; book.People.Add(p); }
             bool ours = browser == "app"; var name = ModelOf(model, device, platform, ours);
             var v = new Visit
             {
                 Id = id, Visitor = visitor, Player = player, P = p, At = at, Last = last, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = seconds / 60.0, Opened = opened, Resumed = landing == "resume",
-                Model = name, Kind = KindOf(device), App = AppOf(browser, standalone), System = system, Edition = app, Version = ours && version is { Length: > 0 } ? $"{EditionName(app)} {version}" : null, Beta = installer == "testflight",
+                Model = name, Kind = KindOf(device), App = AppOf(browser, standalone), System = system, Edition = app, Version = ours && version is { Length: > 0 } ? $"{EditionName(app)} {version}" : null, Beta = installer == "testflight", Store = ours ? installer == "testflight" ? "testflight" : store ?? "other" : null, Quality = quality is { Length: > 0 } ? quality : null,
                 Release = build != null ? releases.GetValueOrDefault(build) : null, Country = country, Region = region, City = city, Roams = connection?.StartsWith("cellular", StringComparison.Ordinal) == true, Connection = connection, Provider = provider,
                 Language = language?.Split('-')[0].ToLowerInvariant(), Landed = landed is { Length: > 0 } ? landed : null, CameBy = CameBy(channel, source, medium, campaign, ours),
                 Load = load.TryGetValue(id, out var s) ? s : null, Did = did.TryGetValue(id, out var d) ? [.. d] : [],
@@ -153,12 +153,13 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
 
     async Task Races(DeskBook book, Dictionary<Guid, Visit> visits, CancellationToken ct)
     {
-        // how far a race got that nobody heard the end of
-        var far = new Dictionary<(Guid, double), double>();
+        // how far a race got that nobody heard the end of, and whether it went to a TV or came from one while it was driven
+        var far = new Dictionary<(Guid, double), double>(); var onTv = new HashSet<(Guid, double)>();
         await Read("""
-            SELECT e.visit_id, analytics_num(e.props->'race')::float8, max(CASE WHEN e.name = 'away' THEN analytics_num(e.props->'progress') ELSE analytics_num(e.props->'percent') / 100 END)::float8
-            FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated WHERE e.name IN ('race_progress', 'away') AND e.props->'race' IS NOT NULL GROUP BY 1, 2
-            """, r => { var v = r.Id(); if (r.Number() is double n && r.Number() is double p) far[(v, n)] = p; }, ct);
+            SELECT e.visit_id, analytics_num(e.props->'race')::float8, max(CASE WHEN e.name = 'away' THEN analytics_num(e.props->'progress') ELSE analytics_num(e.props->'percent') / 100 END)::float8,
+                   bool_or(coalesce(e.props->>'tv', '') = 'true')
+            FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated WHERE e.name IN ('race_progress', 'away', 'lap', 'race_end') AND e.props->'race' IS NOT NULL GROUP BY 1, 2
+            """, r => { var v = r.Id(); double? n = r.Number(), p = r.Number(); if (n is not double race) return; if (p is double got) far[(v, race)] = got; if (r.Flag()) onTv.Add((v, race)); }, ct);
         await Read($"""
             SELECT r.id, r.visit_id, r.at, r.track, r.racer, r.mode, r.online, r.cc, CASE WHEN {Dimension.WithAi} THEN r.level END, r.room, r.controls, r.humans::float8, r.field::float8, r.laps::float8, r.outcome, r.place::float8, r.seconds::float8,
                    r.progress::float8, r.fps::float8, r.slow::float8, r.rescues::float8, r.walls::float8, r.race_no::float8, s.props->>'tv' = 'true'
@@ -172,7 +173,7 @@ public sealed class BookLoader(KartDb db, Networks networks, SettingsService set
             var got = end == "finished" ? 1 : Math.Clamp(Math.Max(progress ?? 0, no is double n && far.TryGetValue((v.Id, n), out var f) ? f : 0), 0, 1);
             var run = new RaceRun
             {
-                Id = id, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, Racer = racer, Mode = mode, Online = online, Cc = cc, Skill = trial ? null : level, Room = room, Controls = controls, OnTv = tv,
+                Id = id, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, Racer = racer, Mode = mode, Online = online, Cc = cc, Skill = trial ? null : level, Room = room, Controls = controls, OnTv = tv || no is double race && onTv.Contains((v.Id, race)),
                 Humans = (int)(humans ?? 1), Field = (int)(field ?? 8), Laps = Math.Clamp((int)(laps ?? 3), 1, 20), End = end, Place = end == "finished" && !trial && place is >= 1 and <= 8 ? (int)place : null, Seconds = end == "finished" ? seconds : null, Progress = got, Fps = fps, Slow = slow, Rescues = rescues, Walls = walls,
             };
             book.Races.Add(run); v.Races.Add(run); v.P!.Races.Add(run);

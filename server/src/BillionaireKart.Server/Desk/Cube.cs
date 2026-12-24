@@ -84,6 +84,7 @@ public static class Dims
         new("weekday", "Day of the week", Knows.Row, f => Week[((int)f.Day.DayOfWeek + 6) % 7]) { Short = "Weekday", Upright = true, Whole = true, Order = Fixed(Week), Phrase = (_, v) => $"on {v}s" },
 
         new("where", "Country", Knows.Visit, f => (f as Visit)?.Country) { Group = "Who", Label = (_, v) => Countries.Name(v), Phrase = (_, v) => $"in {(The.Contains(v) ? "the " : "")}{Countries.Name(v)}" },
+        new("region", "State or region", Knows.Visit, f => f is Visit { Region: not null } v ? $"{v.Region}|{v.Country}" : null) { Short = "Region", Group = "Who", Label = (_, v) => Countries.PlaceName(v), Phrase = (_, v) => "in " + Countries.PlaceName(v) },
         new("city", "City", Knows.Visit, f => f is Visit v ? CityKey(v) : null) { Group = "Who", Label = City, Phrase = (b, v) => "in " + City(b, v) },
         new("language", "Language", Knows.Visit, f => (f as Visit)?.Language) { Group = "Who", Label = (_, v) => Language(v), Phrase = (_, v) => $"with the game in {Language(v)}" },
         new("came", "Where they came from", Knows.Person, f => f.P?.Came.Label) { Short = "Source", Group = "Who", Phrase = (_, v) => v switch { "Our app" => "from our app", "Not known" => "from an unknown place", _ => "from " + (v.StartsWith("A ", StringComparison.Ordinal) ? "a" + v[1..] : v) } },
@@ -102,6 +103,8 @@ public static class Dims
         new("app", "App or browser", Knows.Visit, f => (f as Visit)?.App) { Short = "Plays in", Group = "Device", Label = (_, v) => v == "our app" ? "Our app" : v, Phrase = (_, v) => v switch { "our app" => "in our app", "Home Screen" => "from the Home Screen", "Another browser" => "in another browser", "Inside another app" => "inside another app", _ => "in " + v } },
         new("version", "App version", Knows.Visit, f => f switch { Visit v => v.Version, Report { V: null } x => x.Version, _ => null }) { Short = "Version", Group = "Device", Phrase = (_, v) => "on " + v },
         new("beta", "TestFlight", Knows.Visit, f => f is Visit v ? v.Beta ? "yes" : "no" : null) { Group = "Device", Order = Fixed("yes", "no"), Label = (_, v) => v == "yes" ? "TestFlight" : "Not TestFlight", Phrase = (_, v) => v == "yes" ? "in TestFlight" : "not in TestFlight" },
+        new("store", "Our app from", Knows.Visit, f => (f as Visit)?.Store) { Short = "Store", Group = "Device", Label = (_, v) => StoreWord(v), Phrase = (_, v) => v switch { "direct" => "with our app from a download", "dev" => "in a test build", "other" => "with our app from elsewhere", _ => "with our app from " + StoreWord(v) } },
+        new("quality", "Picture quality", Knows.Visit, f => (f as Visit)?.Quality) { Short = "Quality", Group = "Device", Order = Fixed("ultra", "high", "medium", "low"), Label = (_, v) => Desk.Say.Cap(v), Phrase = (_, v) => $"at {v} picture quality" },
         new("release", "Release", Knows.Visit, f => f switch { Visit v => v.Release?.Key, Report x => x.Release?.Key, _ => null }) { Group = "Device", Order = b => [.. b.Releases.Select(r => r.Key)], Label = Release, Phrase = (b, v) => "on the release of " + Release(b, v) },
         new("load", "Loading time", Knows.Visit, f => f is Visit { Load: double s } ? Among(s, Loads) : null) { Group = "Device", Upright = true, Order = Fixed([.. Loads.Select(x => x.Item1)]), Label = (_, v) => LoadWord(v), Phrase = (_, v) => "loading in " + Desk.Say.Low(LoadWord(v)) },
         new("connection", "Connection", Knows.Visit, f => (f as Visit)?.Connection) { Group = "Device", Label = (_, v) => Word(v, ("wifi", "Wi-Fi"), ("cellular", "Mobile data"), ("cellular?", "Probably mobile data"), ("wired", "Wired")), Phrase = (_, v) => "on " + Word(v, ("wifi", "Wi-Fi"), ("cellular", "mobile data"), ("cellular?", "what is probably mobile data"), ("wired", "a wire")) },
@@ -142,6 +145,7 @@ public static class Dims
     }
     public static string Skill(string v) => Word(v, ("easy", "Relaxed"), ("normal", "Competitive"), ("hard", "Ruthless"));
     public static string EndWord(string v) => Word(v, ("finished", "Finished"), ("restarted", "Started over"), ("quit", "Gave up"), ("closed", "Closed the game"), ("going", "Racing now"));
+    static string StoreWord(string v) => Word(v, ("testflight", "TestFlight"), ("appstore", "the App Store"), ("play", "Google Play"), ("steam", "Steam"), ("amazon", "Amazon"), ("direct", "A download"), ("dev", "A test build"), ("other", "Somewhere else"));
     static string ControlWord(string v) => Word(v, ("touch", "Touch"), ("keyboard", "Keyboard"), ("pad", "Controller"), ("phone", "Phone as controller"));
     static readonly string[] Quarters = ["first", "second", "third", "last"];
     static string SpotWord(string v) => int.TryParse(v, out int n) ? $"{Quarters[n % 4]} quarter of lap {n / 4 + 1}" : v;
@@ -163,8 +167,8 @@ public static class Dims
 
     public static (bool Not, string[] Any) Want(string value) => (value.StartsWith('!'), value.TrimStart('!').Split('|', StringSplitOptions.RemoveEmptyEntries));
     /// <summary>A filter reads "phone", "phone|tablet" for either, and "!phone" for all others. A city's own key has bars in it, so its values are parted by "||".</summary>
-    public static (bool Not, string[] Any) Want(Dim d, string value) => d.Key != "city" ? Want(value) : (value.StartsWith('!'), value.TrimStart('!').Split("||", StringSplitOptions.RemoveEmptyEntries));
-    public static string Join(Dim d, IEnumerable<string> any, bool not) => (not ? "!" : "") + string.Join(d.Key == "city" ? "||" : "|", any);
+    public static (bool Not, string[] Any) Want(Dim d, string value) => d.Key is not ("city" or "region") ? Want(value) : (value.StartsWith('!'), value.TrimStart('!').Split("||", StringSplitOptions.RemoveEmptyEntries));
+    public static string Join(Dim d, IEnumerable<string> any, bool not) => (not ? "!" : "") + string.Join(d.Key is "city" or "region" ? "||" : "|", any);
 
     static readonly Dictionary<string, string> AtLeast = new() { [$"{Started}|{FinishedOne}|{Again}"] = "Raced", [$"{FinishedOne}|{Again}"] = "Finished a race" };
     /// <summary>What a filter says on its button: "Phones or Tablets", "Not Phones", and "Raced" for everybody who got at least so far.</summary>

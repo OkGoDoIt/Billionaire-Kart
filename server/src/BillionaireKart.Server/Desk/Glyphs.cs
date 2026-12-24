@@ -54,7 +54,7 @@ public static class Glyphs
 
     public static Markup Of(DeskBook b, string dim, string? v) => v is null or "+" ? Markup.Empty : dim switch
     {
-        "where" => Draw.FlagGlyph(v), "city" => Draw.FlagGlyph(b.CityCountry.GetValueOrDefault(v)), "came" => Way(v),
+        "where" => Draw.FlagGlyph(v), "city" => Draw.FlagGlyph(b.CityCountry.GetValueOrDefault(v)), "region" => Draw.FlagGlyph(v[(v.LastIndexOf('|') + 1)..]), "came" => Way(v),
         "track" => Names.IsTrack(v) ? Picture($"/assets/tracks/{v}.webp", "tr") : Markup.Empty, "racer" => Names.IsRacer(v) ? Picture($"/assets/portraits/{v}.webp", "sq") : Markup.Empty,
         "on" => KindIcon(v), "model" => v.StartsWith("Steam Deck", StringComparison.Ordinal) ? Line("pad") : KindIcon(KindOfModel(b, v)), "system" => SystemOf(v) is { } s ? Filled(s) : Line("unknown"), "version" => SystemOf(v) is { } s ? Filled(s) : Markup.Empty,
         "app" => v switch { "our app" => Game, "Chrome" => Line("chrome"), "Safari" => Line("safari"), "Firefox" => Line("firefox"), "Edge" => Line("edge"), "Home Screen" => Line("home"), _ => Line("globe") },

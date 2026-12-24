@@ -207,6 +207,7 @@ VoiceApi.Map(app);
 BillionaireKart.Server.Desk.You.Map(app);
 BillionaireKart.Server.Desk.Acts.Map(app);
 BillionaireKart.Server.Desk.Live.Map(app);
+BillionaireKart.Server.Desk.OldAddresses.Map(app);
 RoomNews.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers

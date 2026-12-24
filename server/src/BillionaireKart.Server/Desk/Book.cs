@@ -42,6 +42,10 @@ public sealed class Visit : Fact
     /// <summary>ios, ipados, macos, android, windows, or linux.</summary>
     public string? Edition { get; init; }
     public bool Beta { get; init; }
+    /// <summary>Where our app is from: testflight, appstore, play, steam, amazon, direct, dev, or other.</summary>
+    public string? Store { get; init; }
+    /// <summary>How finely the game was drawn: ultra, high, medium, or low.</summary>
+    public string? Quality { get; init; }
     /// <summary>The release it ran, where that is on record.</summary>
     public Release? Release { get; init; }
     public string? Country { get; init; }

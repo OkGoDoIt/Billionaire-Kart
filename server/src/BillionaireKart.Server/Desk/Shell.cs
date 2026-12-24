@@ -1,7 +1,7 @@
 namespace BillionaireKart.Server.Desk;
 
 /// <summary>The three parts of the admin: the places on the left, the list in the middle, and on the right the one thing that is picked, or the figures of the whole list.
-/// All of it is drawn here from the address; desk.js only swaps the parts that changed.</summary>
+/// All of it is drawn here from the address; page.js only swaps the parts that changed.</summary>
 public static class Shell
 {
     public static readonly Place[] Main = [Place.Today, Place.Explore, Place.People, Place.Racing, Place.Growth, Place.Problems];

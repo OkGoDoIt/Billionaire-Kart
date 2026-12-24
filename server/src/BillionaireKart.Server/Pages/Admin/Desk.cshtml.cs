@@ -32,7 +32,7 @@ public sealed class DeskModel(DeskBooks books, You you, SettingsService settings
         var token = guard.GetAndStoreTokens(HttpContext);
         var tabs = (Request.Cookies["bk_tabs"] ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split(':')).Where(t => t.Length == 2).GroupBy(t => t[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
         var desk = new Screen(book, Ask, Room, settings.Current, HttpContext.RequestServices) { Token = (token.FormFieldName, token.RequestToken ?? ""), Tabs = tabs, Rows = rows is > 0 and < 5000 ? rows : 0 };
-        if (part is null or "rows") await Preparations.RunAsync(desk);
+        if (part is null or "rows") await Preparations.RunAsync(desk); else if (part == "find") await ExploreActs.KeptAsync(desk);
         if (part == "csv") return ExploreTable.File(desk) is { } file ? File(file.Bytes, "text/csv; charset=utf-8", file.Name) : NotFound();
         if (part != null) return Content((part switch { "values" => Shell.Values(desk, dim ?? ""), "rows" => Shell.Rows(desk, Math.Max(0, rows)), "find" => Finder.Of(desk, find ?? "", dim), _ => await Pieces.OfAsync(part, desk, Math.Max(0, rows)) }).ToString(), "text/html", Encoding.UTF8);
 

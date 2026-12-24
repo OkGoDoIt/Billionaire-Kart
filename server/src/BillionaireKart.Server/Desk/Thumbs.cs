@@ -52,7 +52,7 @@ public static class Thumbs
             case "release": return Some(d, has.Take(2).Select(i => One(i, i.Key == d.Book.Live?.Key ? "on the live one" : "on the one of " + i.Label)));
             case "who": return Markup.Of($"{most.First().Label} <b>{F(most.First())}</b>");
             // a flag says the country by itself, which leaves room for more of them
-            case "where" when m.Counts: double room = d.Room.Mid - 104; return Markup.Join(most.TakeWhile((i, n) => (room -= 33 + 7.6 * F(i).Length) > 0 && n < 7 || n == 0).Select(i => Markup.Of($"<span class=\"fl\" title=\"{i.Label}\">{Glyphs.Of(d.Book, "where", i.Key)}<span class=\"vh\">{i.Label}</span> <b>{F(i)}</b></span>")));
+            case "where" when m.Counts: double room = d.Room.Mid - 104; return Markup.Join(most.TakeWhile((i, n) => (room -= 38 + 8 * F(i).Length) > 0 && n < 7 || n == 0).Select(i => Markup.Of($"<span class=\"fl\" title=\"{i.Label}\">{Glyphs.Of(d.Book, "where", i.Key)}<span class=\"vh\">{i.Label}</span> <b>{F(i)}</b></span>")));
         }
         if (m.Key is "fps" or "load") return Some(d, (m.Key == "fps" ? has.OrderBy(i => i.F.V) : most).Select((i, n) => One(i, before: n == 0 ? "Slowest" : null)));
         if (!m.Counts && m.Unit != Unit.Minutes) return Some(d, new[] { (Measures.Write(m, c.Total), "in all", (string?)null, (Markup?)null) }.Concat(has.Select(i => One(i))));

@@ -9,12 +9,14 @@ public static class ExploreActs
 {
     const int Longest = 160;
     static string Name(string? typed, string address) => (typed?.Trim() is { Length: > 0 } n ? n : ExplorePlace.Lists.First(l => address.Split('?')[0].EndsWith("/" + l.Key, StringComparison.Ordinal)).Name) is var s && s.Length > Longest ? s[..(char.IsHighSurrogate(s[Longest - 1]) ? Longest - 1 : Longest)] : s;
+    /// <summary>The pictures the owner kept, for Explore and for the search.</summary>
+    public static async Task KeptAsync(Screen d) => d.Put(new Kept(await d.Get<KartDb>().KeptPictures.AsNoTracking().OrderBy(k => k.At).ThenBy(k => k.Id).ToListAsync()));
     static Task<KeptPicture?> Find(Act a) => long.TryParse(a["id"], NumberStyles.None, CultureInfo.InvariantCulture, out long id) ? a.Db.KeptPictures.FirstOrDefaultAsync(k => k.Id == id) : Task.FromResult<KeptPicture?>(null);
     static readonly Done Gone = Done.No("That picture is not kept any more.");
 
     public static void Add()
     {
-        Preparations.Add(async d => { if (d.Ask.Place == Place.Explore) d.Put(new Kept(await d.Get<KartDb>().KeptPictures.AsNoTracking().OrderBy(k => k.At).ThenBy(k => k.Id).ToListAsync())); });
+        Preparations.Add(d => d.Ask.Place == Place.Explore ? KeptAsync(d) : Task.CompletedTask);
 
         Acts.Add("keep-picture", async a =>
         {

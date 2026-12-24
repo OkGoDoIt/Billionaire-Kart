@@ -49,9 +49,13 @@ public sealed class ExploreTable
 
     public Markup Drawn()
     {
-        // as many figures as there is room for; the one that was asked for is always there
-        int fit = Math.Clamp((int)((_d.Room.Sheet - 130) / 64.0), 2, 6); var figures = _figures.Take(fit).ToArray(); if (!figures.Contains(_a.M)) figures[^1] = _a.M;
         int first = _a.D.Time ? Days : First, open = _d.Tabs.GetValueOrDefault("x-all")?.Split('.') is [var name, var n] && name == Name && int.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out int many) ? Math.Clamp(many, first, 5000) : first, next = open == first ? Step : open + Step, all = _rows.Count;
+        // as many figures as there is room for beside the names; the one that was asked for is always there
+        var seen = _rows.Take(open).ToList(); int lead = _a.By == "track" ? 40 : 30; var words = seen.Select(r => r.Label).ToList(); int none = _unknowns > 0 && all <= open ? Wide.Of(Dims.Missing(_a.By), 14) : 0; double names = Math.Clamp(words.Select(r => Wide.Word(r, 14) + lead).DefaultIfEmpty().Max(), _d.Room.Sheet > 480 ? 152 : 122, _d.Room.Sheet * .45);
+        double Needs(string m) { var x = Measures.All[m]; bool own = m == _a.M; return 14 + Math.Max(Wide.Fit(x.Name, 2, 13, own) + (_sort == m ? 15 : 0), seen.Select(r => Cell(x, At(m, r.Key))).Append(Measures.Write(x, _total[m])).Max(s => Wide.Figure(s, 14, own))); }
+        double room = _d.Room.Sheet - names - Needs(_a.M); var fits = new HashSet<string> { _a.M }; foreach (var m in _figures.Where(m => m != _a.M).Take(5)) { if ((room -= Needs(m)) < 0) break; fits.Add(m); } double whole = Math.Min(words.Select(r => Wide.Of(r, 14) + lead).Append(Wide.Of(_a.D.Name, 13) + 15).Append(none).Max(), names + Math.Max(0, _d.Room.Sheet - names - fits.Sum(Needs)));
+        // each column gets what it needs, and what is left over is shared out among the figures
+        var figures = _figures.Where(fits.Contains).ToArray(); double over = Math.Max(0, _d.Room.Sheet - whole - figures.Sum(Needs)) / figures.Length; var cols = Markup.Of($"<colgroup><col style=\"width:{(int)whole}px\">{figures.Select(m => Markup.Of($"<col style=\"width:{(int)(Needs(m) + over)}px\">"))}</colgroup>");
         Markup Head(string key, string text, bool own)
         {
             // numbers start with the most, and names with the first
@@ -63,9 +67,9 @@ public sealed class ExploreTable
         // what only another figure has is not in the picture, and nothing is behind it
         var shown = _c.Items.Where(i => i.Rows.Count > 0).Select(i => i.Key).ToHashSet(); var file = _d.Ask with { Id = null }; var href = file + (file.ToString().Contains('?') ? "&" : "?") + "part=csv";
         return Markup.Of($"""
-            <section class="x-t" aria-label="Figures"><table class="tb big"><thead><tr>{Head("name", _a.D.Name, false)}{figures.Select(m => Head(m, Measures.All[m].Name, m == _a.M))}</tr></thead>
-            <tbody>{_rows.Take(open).Select(r => Markup.Of($"<tr data-on=\"{(id == r.Key ? "true" : "false")}\"><td>{(shown.Contains(r.Key) ? Markup.Of($"<a href=\"{_d.Ask with { Id = id == r.Key ? null : r.Key }}\" data-k=\"tr-{r.Key}\">{Lead(r.Key)}<span>{r.Label}</span></a>") : Markup.Of($"<span class=\"gn\">{Lead(r.Key)}<span>{r.Label}</span></span>"))}</td>{Cells(m => At(m, r.Key))}</tr>"))}{(_unknowns > 0 && all <= open ? Markup.Of($"<tr class=\"m\"><td>{Dims.Missing(_a.By)}</td>{Cells(m => _unknown[m])}</tr>") : null)}</tbody>
-            <tfoot><tr><td>All</td>{figures.Select(m => Markup.Of($"<td>{Measures.Write(Measures.All[m], _total[m]) switch { "–" => "", var x => x }}</td>"))}</tr></tfoot></table>
+            <section class="x-t" aria-label="Figures"><table class="tb big">{cols}<thead><tr>{Head("name", _a.D.Name, false)}{figures.Select(m => Head(m, Measures.All[m].Name, m == _a.M))}</tr></thead>
+            <tbody>{seen.Select(r => Markup.Of($"<tr data-on=\"{(id == r.Key ? "true" : "false")}\"><td>{(shown.Contains(r.Key) ? Markup.Of($"<a href=\"{_d.Ask with { Id = id == r.Key ? null : r.Key }}\" data-k=\"tr-{r.Key}\">{Lead(r.Key)}<span>{Draw.Broken(r.Label)}</span></a>") : Markup.Of($"<span class=\"gn\">{Lead(r.Key)}<span>{Draw.Broken(r.Label)}</span></span>"))}</td>{Cells(m => At(m, r.Key))}</tr>"))}{(_unknowns > 0 && all <= open ? Markup.Of($"<tr class=\"m\"><td>{Dims.Missing(_a.By)}</td>{Cells(m => _unknown[m])}</tr>") : null)}</tbody>
+            {(all + _unknowns == 1 ? null : Markup.Of($"<tfoot><tr><td>All</td>{figures.Select(m => Markup.Of($"<td>{Measures.Write(Measures.All[m], _total[m]) switch { "–" => "", var x => x }}</td>"))}</tr></tfoot>"))}</table>
             <div class="x-foot">{(all > open ? Markup.Of($"<button type=\"button\" class=\"br-more\" data-tab=\"x-all:{Name}.{next}\" data-k=\"x-all\">{(all <= next ? $"All {Say.Num(all)}" : $"Show {Say.Num(next)} of {Say.Num(all)}")}</button>") : null)}<a class="quiet" href="{href}" download data-k="csv">Download as CSV</a></div></section>
             """);
     }

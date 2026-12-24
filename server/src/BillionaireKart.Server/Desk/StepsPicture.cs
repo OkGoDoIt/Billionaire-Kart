@@ -65,12 +65,15 @@ public static class StepsPicture
         return all;
     });
 
-    static string[] First => Ready[0].Steps.Split('.');
-    public static Markup Says(View v) { var all = Of(v, First); return all.Count == 0 ? Markup.Of($"{Nothing}") : Markup.Of($"<b>{Say.Num(all.Count(w => w.Did.Count == First.Length))}</b> of {Say.Num(all.Count)} raced, finished, and raced again"); }
+    public static Markup Says(View v)
+    {
+        var steps = Asked(v).Steps; var all = Of(v, steps); if (all.Count == 0) return Markup.Of($"{Nothing}"); var n = Say.Num(all.Count(w => w.Did.Count == steps.Length));
+        return Markup.Of($"<b>{n}</b> of {Say.Num(all.Count)} {(string.Join('.', steps) == Ready[0].Steps ? "raced, finished, and raced again" : Say.Low(Name(steps, steps.Length - 1)))}");
+    }
     public static Markup Small(View v)
     {
-        var all = Of(v, First); double most = Math.Max(1, all.Count), h = 34.0 / First.Length;
-        return Thumb(First.Select((_, i) => Box(0, i * h + .8, 88, h - 2.2, "var(--base)", .35) + Box(0, i * h + .8, all.Count(w => w.Did.Count > i) / most * 88, h - 2.2, "var(--accent)")));
+        var steps = Asked(v).Steps; var all = Of(v, steps); double most = Math.Max(1, all.Count), h = 34.0 / steps.Length;
+        return Thumb(steps.Select((_, i) => Box(0, i * h + .8, 88, h - 2.2, "var(--base)", .35) + Box(0, i * h + .8, all.Count(w => w.Did.Count > i) / most * 88, h - 2.2, "var(--accent)")));
     }
 
     static string Name(string[] steps, int i) => ByKey[steps[i]].Name + (steps.Take(i).Contains(steps[i]) ? ", again" : "");

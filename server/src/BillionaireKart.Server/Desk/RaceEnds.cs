@@ -6,6 +6,8 @@ namespace BillionaireKart.Server.Desk;
 /// races is one band that gets thinner, and below it hangs how many ended in each part.</summary>
 public static class RaceEnds
 {
+    /// <summary>The ways in which a race stops before its finish, in the order in which they lie below each other, each in one color.</summary>
+    static readonly (string End, string Color)[] Ways = [("quit", "var(--bad)"), ("crashed", "var(--s5)"), ("closed", "var(--edge)"), ("restarted", "var(--again)")];
     static readonly string[] Heads = ["Start", "Lap 2", "Lap 3", "Finish"];
     static readonly Dictionary<string, string> Shape = new() { ["quit"] = "M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2", ["crashed"] = "M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2", ["closed"] = "M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2", ["restarted"] = "M3.95.75A4 4 0 1 1 1.95-3.5", ["going"] = "M-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0" };
 
@@ -36,7 +38,10 @@ public static class RaceEnds
         var all = Of(v); if (all.Count == 0) return None(v, "No races like that.", "Nobody has raced yet.");
         var tracks = all.GroupBy(r => r.Track ?? "").Select(g => new Track(g.Key, g.Key == "" ? "Unknown track" : Draw.Track(g.Key), [.. g])).OrderByDescending(t => t.N).ThenBy(t => t.Name, StringComparer.Ordinal).ToList();
         int width = v.Room.Sheet; var (height, inner) = Laps(v, tracks, Still(all), all.Count - all.Count(r => r.End == "going"), width);
-        return Markup.Of($"<div class=\"rd {(width < 600 ? "slim" : "")}\" role=\"group\" aria-label=\"Where races end on every track, lap by lap\" style=\"height:{height}px\" data-module=\"/admin/road.js\">{inner}</div>");
+        // crosses and rings where races are drawn one by one, and only their colors where all of them are bands
+        bool marks = tracks.Any(t => !Banded(tracks, t) && t.Stops.Count > 0);
+        var key = Markup.Of($"<div class=\"key rd-k\">{Ways.Where(w => all.Any(r => r.End == w.End)).Select(w => Markup.Of($"<span>{(marks ? Draw.Ending(w.End) : Draw.Mark("", w.Color))}{Dims.EndWord(w.End)}</span>"))}</div>");
+        return Markup.Of($"{key}<div class=\"rd {(width < 600 ? "slim" : "")}\" role=\"group\" aria-label=\"Where races end on every track, lap by lap\" style=\"height:{height}px\" data-module=\"/admin/road.js\">{inner}</div>");
     }
 
     /// <summary>Marks that would touch move apart, each group around the place where it is.</summary>
@@ -49,14 +54,15 @@ public static class RaceEnds
         return put;
     }
 
+    static bool Banded(List<Track> tracks, Track t) => tracks[0].N > 60 && t.N >= 20;
+
     static (int, Markup) Laps(View v, List<Track> tracks, int[] still, int over, int width)
     {
         // how far somebody got would be asked again of those races alone, so no list has the same ones
-        const int Bins = 36; bool leads = v["far"] == null && v["ever"] == null; bool slim = width < 600, dense = tracks[0].N > 60; int x0 = slim ? 0 : width < 900 ? 164 : 206, right = slim ? 0 : width < 900 ? 142 : 160, xf = width - right - (slim ? 1 : 0); double X(double p) => x0 + (xf - x0) * p;
-        bool Banded(Track t) => dense && t.N >= 20;
+        const int Bins = 36; bool leads = v["far"] == null && v["ever"] == null; bool slim = width < 600; int x0 = slim ? 0 : width < 900 ? 164 : 206, right = slim ? 0 : width < 900 ? 142 : 160, xf = width - right - (slim ? 1 : 0); double X(double p) => x0 + (xf - x0) * p;
         // of all races on a track, how many ended in each twelfth of a lap; the worst one on any track is the scale of what hangs below a band
-        var bins = tracks.Where(Banded).ToDictionary(t => t.Id, t => { var b = new (int Bad, int Again)[Bins]; foreach (var r in t.Stops) { int i = Math.Min(Bins - 1, (int)(r.Progress * Bins)); if (r.Early) b[i].Bad++; else if (r.End == "restarted") b[i].Again++; } return b; });
-        double worst = Math.Max(.001, tracks.Where(Banded).SelectMany(t => bins[t.Id].Select(b => (double)(b.Bad + b.Again) / t.N)).DefaultIfEmpty(0).Max());
+        var bins = tracks.Where(t => Banded(tracks, t)).ToDictionary(t => t.Id, t => { var b = new int[Bins, Ways.Length]; foreach (var r in t.Stops) if (Array.FindIndex(Ways, w => w.End == r.End) is >= 0 and var k) b[Math.Min(Bins - 1, (int)(r.Progress * Bins)), k]++; return b; });
+        double worst = Math.Max(.001, tracks.Where(t => Banded(tracks, t)).SelectMany(t => Enumerable.Range(0, Bins).Select(i => (double)Enumerable.Range(0, Ways.Length).Sum(k => bins[t.Id][i, k]) / t.N)).DefaultIfEmpty(0).Max());
         double y = slim ? 48 : 62; var lines = new List<Markup>(); var items = new List<Markup>();
 
         var heads = Heads.Select((name, k) =>
@@ -70,7 +76,7 @@ public static class RaceEnds
         for (int at = 0; at < tracks.Count; at++)
         {
             var t = tracks[at]; var tag = "t" + at; double top = y, road = top + (slim ? 32 + 18 * Wide.Lines(t.Name, width - 58 - 120, 14, true) : 14), low = road; var marks = new List<Markup>(); var here = t.Id == "" ? null : t.Id;
-            if (Banded(t))
+            if (Banded(tracks, t))
             {
                 const int H = 34; double foot = road + H; int left = t.N; var b = bins[t.Id]; double w = (xf - x0) / (double)Bins; var edge = new List<(double X, double Y)>();
                 var drop = t.Stops.GroupBy(r => Math.Min(Bins - 1, (int)(r.Progress * Bins))).ToDictionary(g => g.Key, g => g.Count());
@@ -78,13 +84,15 @@ public static class RaceEnds
                 lines.Add(Markup.Of($"<path class=\"lost\" d=\"M{x0} {N(road)}H{xf}V{N(foot)}H{x0}Z\"/><path class=\"still\" data-g=\"finished {tag} {tag}-finished\" d=\"M{x0} {N(road)}H{xf}V{N(edge[^1].Y)}{edge.SkipLast(1).Reverse().Select(p => Markup.Of($"L{N(p.X)} {N(p.Y)}"))}L{x0} {N(foot)}Z\"/>"));
                 for (int i = 0; i < Bins; i++)
                 {
-                    double Tall(int n) => (double)n / t.N / worst * 26; double bad = Tall(b[i].Bad), again = Tall(b[i].Again), bx = X(i / (double)Bins) + 1;
-                    if (bad > 0) lines.Add(Markup.Of($"<path class=\"bad\" data-g=\"{tag} {tag}-early\" d=\"M{N(bx)} {N(foot + 3)}h{N(w - 2)}v{N(bad)}h{N(2 - w)}z\"/>")); if (again > 0) lines.Add(Markup.Of($"<path class=\"over\" data-g=\"{tag} {tag}-over\" d=\"M{N(bx)} {N(foot + 3 + bad + (bad > 0 ? 1 : 0))}h{N(w - 2)}v{N(again)}h{N(2 - w)}z\"/>"));
+                    double by = foot + 3, bx = X(i / (double)Bins) + 1;
+                    for (int k = 0; k < Ways.Length; k++) if (b[i, k] > 0) { double tall = (double)b[i, k] / t.N / worst * 26; lines.Add(Markup.Of($"<path class=\"fall\" style=\"fill:{Ways[k].Color}\" data-g=\"{tag} {tag}-{(Ways[k].End == "restarted" ? "over" : "early")}\" d=\"M{N(bx)} {N(by)}h{N(w - 2)}v{N(tall)}h{N(2 - w)}z\"/>")); by += tall; }
                 }
                 for (int q = 0; q < 12; q++)
                 {
-                    int n = t.Stops.Count(r => r.Early && Math.Min(11, (int)(r.Progress * 12)) == q); if (n == 0) continue; var spot = Dims.All["spot"].Label(v.Book, q.ToString());
-                    marks.Add(Markup.Of($"<a class=\"rd-q\" {(here == null || !leads ? null : Markup.Of($"href=\"{Races(v, ("track", here), ("spot", q.ToString()))}\""))} data-k=\"rd-{tag}-{q}\" data-in=\"{tag}\" tabindex=\"{(marks.Count > 0 ? -1 : 0)}\" style=\"{Road.At(X(q / 12.0), foot, (xf - x0) / 12.0)};height:31px\" {Draw.Tip(t.Name, spot, $"{Say.Num(n)} ended early")} aria-label=\"{t.Name}, {Say.Low(spot)}: {Say.Num(n)} ended early\"></a>"));
+                    var ended = t.Stops.Where(r => r.End != "going" && Math.Min(11, (int)(r.Progress * 12)) == q).ToList(); if (ended.Count == 0) continue; int n = ended.Count(r => r.Early);
+                    // how many a press opens, of which kinds they are, and who only began again
+                    string[] how = [.. n > 0 ? new[] { $"{Say.Num(n)} ended early" } : [], .. Ways.Select(w => (w.End, N: ended.Count(r => r.End == w.End))).Where(x => x.N > 0).Select(x => $"{Dims.EndWord(x.End)}: {Say.Num(x.N)}")]; var spot = Dims.All["spot"].Label(v.Book, q.ToString());
+                    marks.Add(Markup.Of($"<a class=\"rd-q\" {(here == null || !leads || n == 0 ? Markup.Raw("role=\"img\"") : Markup.Of($"href=\"{Races(v, ("track", here), ("spot", q.ToString()))}\""))} data-k=\"rd-{tag}-{q}\" data-in=\"{tag}\" tabindex=\"{(marks.Count > 0 ? -1 : 0)}\" style=\"{Road.At(X(q / 12.0), foot, (xf - x0) / 12.0)};height:31px\" {Draw.Tip([t.Name, spot, .. how])} aria-label=\"{t.Name}, {Say.Low(spot)}: {string.Join(", ", how)}\"></a>"));
                 }
                 low = foot + 32;
             }

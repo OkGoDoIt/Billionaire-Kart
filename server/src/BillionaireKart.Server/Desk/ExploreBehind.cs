@@ -16,8 +16,8 @@ public static class Behind
         return new[] { Closer.GetValueOrDefault(a.By, "day"), a.Measure.From switch { From.Reports => "kind", From.Races => "track", _ => "model" }, "day", "where" }.FirstOrDefault(Fits) ?? "hour";
     }
 
-    /// <summary>Behind the value that was pressed.</summary>
-    public static Markup Chosen(Screen d, Shown a, Slot it, Slot? part)
+    /// <summary>Behind the value that was pressed. Of a column or a bar in parts, what they are stands first.</summary>
+    public static Markup Chosen(Screen d, Shown a, Slot it, Slot? part, Counted? once = null)
     {
         var fig = part ?? it; var ask = d.Ask with { Id = null, Sort = null, As = null };
         // a day is a period, and everything else a filter. Who brought somebody is only looked at.
@@ -26,10 +26,11 @@ public static class Behind
         var (rows, _) = Rows(d, a, fig.Rows, 8, new(d.Book, Span.Of(narrow.In), narrow.F, d.Ask.You)); var lists = can ? ListsOf(d, a, narrow, fig.Rows) : [];
         var others = part == null && a.By is not ("day" or "week" or "by" or "who") && Compare.With(d, a.Measure.From == From.Races ? Place.Racing : Place.People, narrow, a.By) is { } pair && a.Measure.From != From.Reports ? pair : null; var own = PageOf(d, a.By, it.Key);
         return Markup.Of($"""
-            <section class="bh" data-view><header><h2>{it.Label}{(part != null ? $", {part.Label}" : "")} <span class="m n">{Said(a.Measure, fig.F)}</span></h2><a class="ib" href="{d.Ask with { Id = null }}" data-close aria-label="Close" title="Close (Esc)">{Draw.Icon("close")}</a></header>{rows}
+            <section class="bh" data-view><header><h2>{it.Label}{(part != null ? $", {part.Label}" : "")} <span class="m n">{Said(a.Measure, fig.F)}</span></h2><a class="ib" href="{d.Ask with { Id = null }}" data-close aria-label="Close" title="Close (Esc)">{Draw.Icon("close")}</a></header>{(once != null ? Parts(once, it.Key) : null)}{rows}
             <div class="acts">{(can ? Markup.Of($"<a class=\"btn\" href=\"{ExplorePlace.To(narrow, a.M, next)}\">See it by {ExplorePlace.Low(Dims.All[next])}</a>") : null)}{(own != null ? Markup.Of($"<a class=\"btn\" href=\"{own.Value.To}\">{own.Value.Text}</a>") : null)}{lists.Select(l => Markup.Of($"<a class=\"btn\" href=\"{l.To}\">{l.Text}</a>"))}{(others != null ? Markup.Of($"<a class=\"btn\" href=\"{others}\">Compare with the others</a>") : null)}{(part == null && can && a.By is not ("day" or "week") ? Markup.Of($"<a class=\"btn\" href=\"{Without(d.Ask with { Id = null }, a, it.Key)}\">Leave it out</a>") : null)}</div></section>
             """);
     }
+    static Markup Parts(Counted c, string key) => Markup.Of($"<div class=\"key bh-k\">{c.Parts.Select((p, i) => (p, i, N: c.Items.FirstOrDefault(x => x.Key == key)?.Part(p.Key).F.V ?? 0)).Where(x => x.N > 0).Select(x => Markup.Of($"<span>{Draw.Mark("", Colors.Of(c.And!.Key, x.p.Key, x.i))}{x.p.Label} <b class=\"n\">{Say.Num(x.N)}</b></span>"))}</div>");
     /// <summary>The figure with what it is of: "19 people", "Finished: 86% of 37 races".</summary>
     static string Said(Measure m, Figure f)
     {

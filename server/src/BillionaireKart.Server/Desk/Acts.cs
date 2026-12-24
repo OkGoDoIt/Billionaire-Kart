@@ -84,6 +84,7 @@ public static class Acts
     /// <summary>The same with fields of its own inside: <paramref name="inner"/> has them and the button.</summary>
     public static Markup Form(Screen d, string act, Dictionary<string, string> with, Markup inner, Sure? sure = null, string cls = "act", Ask? back = null)
     {
+        System.Diagnostics.Debug.Assert(All.Count == 0 || All.ContainsKey(act), $"Nothing answers to “{act}”.");
         var asks = sure == null ? null : Markup.Of($" data-sure=\"{sure.Title}\" data-sure-text=\"{sure.Text}\" data-sure-button=\"{sure.Button}\"{(sure.Harmless ? Markup.Raw(" data-harmless") : null)}");
         return Markup.Of($"<form method=\"post\" action=\"/admin/do/{act}\" class=\"{cls}\"{asks}>{with.Select(x => Markup.Of($"<input type=\"hidden\" name=\"{x.Key}\" value=\"{x.Value}\">"))}<input type=\"hidden\" name=\"back\" value=\"{back ?? d.Ask}\"><input type=\"hidden\" name=\"{d.Token.Name}\" value=\"{d.Token.Value}\">{inner}</form>");
     }

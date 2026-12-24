@@ -45,6 +45,7 @@ thumbs -> src/pad/phone.js -> /ws/pad on our server -> src/pad/screen.js -> src/
 | `src/pad/wire.js` | The 16 bytes a phone sends, and what makes a press count once |
 | `src/pad/link.js` | The way there and back. The only file that knows it is a relay; another way would be another class with the same five calls. |
 | `src/pad/phone.js` | `PadPhone`: joining, sending, coming back, wake lock, vibration. No markup. |
+| `src/pad/swipe.js` | The phone as a trackpad for the menus of the other screen |
 | `src/pad/page.js`, `styles/pad.css` | What the phone shows: one view for each thing the screen says is going on |
 | `pad/index.html`, `src/pad/main.js` | The page the QR code opens, around it |
 | `src/pad/app.js` | The same screen inside our own app, over the game ([amendments-couch.md](amendments-couch.md)) |
@@ -64,7 +65,7 @@ sends it, of which 32 KB is code and 47 KB the two fonts. The portraits, 196 KB,
 **Who decides what.** The screen has the last word on everything. It sends each phone a picture of what to show
 (`_picture`), and the phone shows that. Names come from the screen, so both editions show their own.
 
-- Player 1's phone presses Start, works the menus with arrows and OK, and after a race has the results screen's own first
+- Player 1's phone presses Start, works the menus as a trackpad ([below](#the-menus-without-looking-down)), and after a race has the results screen's own first
   two buttons (Race again and Change track). If Player 1 holds a controller, that does all this, and every phone waits.
 - The other phones wait. Between races, but not within a cup, everyone can change their racer, also on the results.
 - Any phone can pause, resume, and leave. Leaving gives up the place, and the race goes on. The pause ignores presses for its
@@ -88,6 +89,40 @@ nor while the picker is open. Until then the card is the player number alone (`s
 The phone uses its own **Options → Driving → Gas pedal** setting. Left moves steering to the right and keeps
 the item over the steering thumb. The phone sends its choice in the driving frame so its pane on the shared
 screen teaches the right gestures. An older phone defaults to gas on the right.
+
+## The menus without looking down
+
+The player looks at the big screen, so nothing on the phone has to be found first. This is the same for a paired phone and for Play on TV.
+
+- **Swipe anywhere to move.** A flick is one step, however fast it is: there is a wide gap (`FLICK`) before the second. A longer swipe
+  takes the choice along in even notches, and a long one that ends fast glides up to three steps further. A touch stops the glide,
+  and so does the end of the list. A thumb that rests moves nothing.
+- **Tap anywhere for OK.** On the OK button a slow press counts too. A tap close to Back, Leave, or the TV panel does nothing.
+- **A setting changes once per swipe** (`SWIPE_MS` in `src/ui/menus.js`), so a long one does not turn it on, off, and on again.
+- A screen reader keeps swipes for itself. It finds the four directions as buttons, which are drawn nowhere.
+
+### What the phone lets its player feel
+
+An effect answers a question that the eyes on the big screen cannot. Anything that would only decorate is left out.
+
+| The question | What is felt |
+|---|---|
+| Did it move? | A light tick for each step, at once |
+| Is that the end? | A dull thud, once, and no tick for going on |
+| Did OK count? Back? | A click, and a softer one |
+| Is the race starting? | The countdown and the start |
+| Do I have an item? Is something coming at me? | Two quick ticks; a warning |
+| Is my drift charged? | A tick for each stage, and the release |
+| What did I hit, and how hard? | Bumps, walls, landings, and hits, by strength |
+| Am I on the brake? | Duller than the tap of the pedal |
+
+The effects are the game's own names ([architecture 6.2](architecture.md#62-device-effects-hapticplay-fx-k)): `kartEffect` and `raceEffect` in
+`src/platform/haptics.js` choose them for a player who holds the game in their hands and for one with a phone alike. Our apps play
+them their own way. In an Android browser each has a pattern of its own (`PULSES`), where stronger is longer. Vibration off
+on the big screen, or in the app on the phone, silences them.
+
+Paired, the phone plays the tick and the click itself, because the way to the screen and back would be felt as a delay. Only
+the screen knows where a list ends, and says so.
 
 ## When something drops
 
@@ -115,7 +150,7 @@ One WebSocket each, `/ws/pad`, from the same origins as `/ws`, with no player co
 | phone | 16 bytes | What the thumbs are doing (`wire.js`). The server writes the seat into it. |
 | phone | `{t:"say", m}` → `{t:"say", seat, m}` | A choice: `{racer}`, `{act}` (one of the buttons it was shown), `{resume}`, or `{name}` |
 | screen | `{t:"to", seat, m}` → `{t:"game", m}` | Everything the phone may show: `_picture` in `screen.js`. Only the newest is kept. |
-| screen | `{t:"fx", seat, m}` → `{t:"fx", m}` | `{r:[strong, weak, ms]}`, a rumble, or `{roster}`, the racers and their names |
+| screen | `{t:"fx", seat, m}` → `{t:"fx", m}` | `{h:[name, strength, hard?]}`, an effect by name; `{r:[strong, weak, ms]}`, the rumble that goes along for a phone that knows no names; or `{roster}`, the racers and their names |
 | screen | `{t:"open", on, limit?}`, `{t:"drop", seat}`, `{t:"end"}` | Take new phones or not, remove one, close. The limit counts phone places after other devices take their seats. Reconnecting with a valid key keeps a place. |
 | phone | `{t:"leave"}` | Give the place up |
 | server | `{t:"err", code}` | `no_code`, `room_code`, `full`, `closed`, `tries`, `gone`, `dropped`, `ended`, `expired`, `busy`. Then it closes. |
@@ -149,7 +184,9 @@ The settings are in `/admin`. The code is in the address after `#`, so it is in 
 
 ## What phones cannot do
 
-- **An iPhone in Safari cannot vibrate.** There is no API for it. Android vibrates, and our own app plays its haptics.
+- **An iPhone in Safari cannot vibrate.** There is no API for it. Android vibrates, and our own app plays its haptics. The one thing
+  that ticks there is a finger on a real switch (`<input type="checkbox" switch>`), so an invisible one lies over OK. Presses made
+  by a script ticked as well until iOS 26.5, so swipes and the race cannot be felt.
 - **On an iPhone, flicks do no tricks.** Motion needs a permission prompt there, and the page does not ask, so tricks come by
   themselves.
 - The wake lock and motion need a secure address. They work on the live site, not at `http://192.168…`.

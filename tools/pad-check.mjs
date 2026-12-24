@@ -32,6 +32,7 @@ import { webkit } from 'playwright';
 import { launchBrowser } from './browser.mjs';
 import { takeSlot } from './slot.mjs';
 import { Sender, Receiver } from '../src/pad/wire.js';
+import { swiping } from './pad-swipe.mjs';
 import { looks } from './pad-looks.mjs';
 
 await takeSlot('phone controller check');
@@ -113,7 +114,7 @@ async function pairing(browser, base) {
     await page.waitForFunction(() => sockets.at(-1).sent.some(m => m.t === 'phone' && m.code === 'KMRT'));
     await reply({ ...seat, code: 'KMRT' }, game, roster);
     await waitForScreen();
-    ok(await page.evaluate(() => BKPad.state.code === 'KMRT' && !BKPad.link.closed && document.querySelectorAll('.pad-keys button').length === 4), 'a fresh code pairs in either message order and keeps all four arrows past the deadline');
+    ok(await page.evaluate(() => BKPad.state.code === 'KMRT' && !BKPad.link.closed && document.querySelectorAll('.pad-keys button').length === 4), 'a fresh code pairs in either message order and keeps all four directions past the deadline');
     await page.evaluate(() => { BKPad.leave(); BKPad.join('BCDF'); BKPad.leave(); });
     await page.clock.fastForward(11000);
     ok(await page.evaluate(() => BKPad.state.why === 'left' && BKPad.link.closed), 'leaving during pairing cancels the deadline');
@@ -180,7 +181,7 @@ async function run() {
   // scene can take longer than a button press. Keep drawing for pictures and latency measurements.
   browser = await launchBrowser({ draw: !QUICK || args.includes('--shots') });
   if (!LANGUAGES) {
-    if (!LOOKS) await pairing(browser, `http://localhost:${PORT}/`);
+    if (!LOOKS) await Promise.all([pairing(browser, `http://localhost:${PORT}/`), swiping(browser, `http://localhost:${PORT}/`, ok)]);
     if (!args.includes('--no-looks')) await looks(browser, `http://localhost:${PORT}/`, { out: join(out, 'looks'), ok, shots: args.includes('--shots') });
     safari = await webkit.launch().catch(() => null);
     if (safari && !args.includes('--no-looks')) await looks(safari, `http://localhost:${PORT}/`, { out: join(out, 'looks-safari'), ok, only: 'phone', shots: args.includes('--shots'), engine: 'Safari’s engine, ' });
@@ -281,7 +282,7 @@ async function run() {
   await E.evaluate(c => BKPad.join(c), code);
   ok(await E.ended('full') && await E.sees(/No open spots/i), 'a fifth phone is told the seats are taken');
   const weigh = files.filter(([p]) => !/portraits/.test(p)), weight = weigh.reduce((n, [, b]) => n + b.length, 0), zipped = weigh.reduce((n, [p, b]) => n + (/\.(js|css|html)$|\/$/.test(p) ? gzipSync(b).length : b.length), 0);
-  ok(!files.some(([p]) => /three|\/src\/(race|render|track|tracks|models|audio|game)\//.test(p)) && zipped < 170 * 1024, `the phone's page is ${weigh.length} files, ${Math.round(weight / 1024)} KB, ${Math.round(zipped / 1024)} KB compressed, and none of the 3D game`);
+  ok(!files.some(([p]) => /three|\/src\/(race|render|track|tracks|models|audio|game)\//.test(p)) && zipped < 175 * 1024, `the phone's page is ${weigh.length} files, ${Math.round(weight / 1024)} KB, ${Math.round(zipped / 1024)} KB compressed, and none of the 3D game`);
   ok(await A.evaluate(() => window.__awake > 0) && await E.evaluate(() => window.__posts.some(m => m.cmd === 'screen.keepAwake' && m.args.on)), 'a phone keeps its screen on, in a browser and in the app');
 
   /* ---------- racers, and Player 1's start ---------- */
@@ -304,8 +305,11 @@ async function run() {
   await byPlayer[0].press('OK'); await sleep(300); await byPlayer[0].press('OK');
   ok(await on('tracks'), 'OK works the menus');
   const focused = () => tv.evaluate(() => BK.app.menus.focusEl?.textContent);
-  const was = await focused(); await byPlayer[0].evaluate(() => { const b = document.querySelector('[data-k="right"]'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); }); await sleep(300);
-  ok(await focused() !== was, 'and an arrow moves the choice');
+  const was = await focused(); await byPlayer[0].evaluate(() => { window.__felt.length = 0; document.querySelector('[data-k="right"]').click(); }); await sleep(300);
+  ok(await focused() !== was, 'and a step moves the choice');
+  for (let i = 0; i < 12; i++) { await byPlayer[0].evaluate(() => document.querySelector('[data-k="up"]').click()); await sleep(60); }
+  if (byPlayer[0].chrome) ok(await until(byPlayer[0], () => window.__felt.filter(ms => String(ms) === '36').length === 1 && String(window.__felt.at(-1)) === '36', null, 3000), `the top of a list is felt on the phone, once (${(await byPlayer[0].evaluate(() => window.__felt)).join(' ')})`);
+  await tv.evaluate(() => BK.app.menus.focus(document.querySelector('.menu-screen [data-f][data-default]') || document.querySelector('.menu-screen [data-f]:not(.back)'), false));
   await byPlayer[0].press('OK');
   ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.app.session.race.players.length === 4) && await byPlayer[3].evaluate(() => new Promise(r => { const t = setInterval(() => { if (document.querySelector('.pad.road .tc-foot')) { clearInterval(t); r(true); } }, 50); setTimeout(() => r(false), 8000); })), 'the race is on, and the controls are on the phones');
 
@@ -332,6 +336,8 @@ async function run() {
   for (const y of [240, 222, 204, 186, 100, 250, 270]) { await me.up(y); await sleep(16); }
   ok(await until(me, () => BKPad.input.touch.throttle === 1 && !BKPad.input.touch.brake), 'returning a little below the original gas position after a long flick keeps driving');
   ok(await until(tv, i => !BK.race.players[i].item, mine, 2000), 'and a flick up of the other thumb the last');
+  await tv.evaluate(i => { const k = BK.race.players[i]; k.emit('incoming', { type: 'red', x: k.x, z: k.z }); }, mine);
+  ok(await until(me, () => window.__felt.some(p => String(p) === '20,60,20'), null, 4000), 'what is coming at this kart is felt on its phone');
   ok(await until(me, () => window.__felt.some(ms => ms > 20)) , `the boost is felt on that phone (${(await me.evaluate(() => window.__felt)).join(', ')} ms)`);
   await tv.screenshot({ path: join(out, 'four-phones.png') }); await A.screenshot({ path: join(out, 'phone-chromium.png') }); await C.screenshot({ path: join(out, 'phone-webkit.png') });
   await tv.evaluate(() => { const A = BK.app, was = A.onMenu.bind(A); window.__paused = 0; A.input.onMenu = (a, d) => { if (a === 'pause') window.__paused++; return was(a, d); }; });

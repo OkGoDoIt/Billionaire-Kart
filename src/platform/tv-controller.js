@@ -26,11 +26,12 @@ export function tvController(app) {
       app.input.lastDevice = 'touch';
     }
     if (d.action) {
-      if (d.action === 'back' && driving()) return app.onMenu('pause', 'touch');
+      if ((d.action === 'back' || d.action === 'pause') && driving()) { app.haptics.ui('uiConfirm'); return app.onMenu('pause', 'touch'); }
       if (app.menus.visible && ['up', 'down', 'left', 'right', 'confirm', 'back'].includes(d.action)) {
         app.input.onAnyInput?.();
         app.onMenu(d.action, 'touch');
-      } else if (d.action === 'pause' && driving()) app.onMenu('pause', 'touch');
+        if (app.menus.felt) app.haptics.ui(app.menus.felt);   // eyes are on the TV: the phone says whether the choice moved
+      }
       return;
     }
     const touch = controls();
@@ -43,6 +44,7 @@ export function tvController(app) {
   });
   P.on('display', () => {
     last = null;
+    P.chrome(!!app._racing || P.display.handset);   // swipes over the menus go to the edges, as the thumbs do in a race
     // The first OK must have a visible target, even if transfer was started by tapping.
     if (P.display.using === 'external') {
       app.menus.layer.classList.remove('tapping');

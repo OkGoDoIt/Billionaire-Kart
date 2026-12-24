@@ -18,7 +18,7 @@ import { Input } from '../core/input.js';
 import { TouchControls } from '../ui/touch.js';
 import { RelayLink, onWake } from './link.js';
 import { Sender, FLAG } from './wire.js';
-import { Haptics } from '../platform/haptics.js';
+import { Haptics, vibrate } from '../platform/haptics.js';
 import { has } from '../platform/bridge.js';
 import P from '../platform/platform.js';
 
@@ -28,6 +28,8 @@ const RATE_MS = 1000 / 60 - 1, KEEP_MS = 150;   // at most 60 a second, and this
 const FOLLOW = 3;
 const PAIR_MS = 10000;                          // one deadline through the first usable picture from the screen
 const BACK_MS = 25000;                          // how long a phone that had a place tries to get it back: longer than a server update takes
+const SAME_MS = 60;                             // a rumble this soon after a named effect is the same event, for phones that know no names
+const EDGE_MS = 700;                            // how long the end of a list is remembered after the screen last said so
 const STORE = 'bk-pad';
 const CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 /** The code in what was typed or scanned ("kmrt", or the whole address), or null. */
@@ -118,7 +120,7 @@ export class PadPhone {
       this.sender.sent = ''; this.frame(); this._tellName();
     } else if (m.t === 'screen') { this._set({ screen: m.on }); this._tellName(); }
     else if (m.t === 'game' && m.m?.phase) this._game(m.m);
-    else if (m.t === 'fx' && m.m) { if (m.m.r) this.buzz(...m.m.r); if (Array.isArray(m.m.roster) && m.m.roster.length) this._set({ roster: m.m.roster, rolls: m.m.rolls || [], store: !!m.m.store }); }
+    else if (m.t === 'fx' && m.m) { if (Array.isArray(m.m.h)) this._told(...m.m.h); else if (m.m.r) this.buzz(...m.m.r); if (Array.isArray(m.m.roster) && m.m.roster.length) this._set({ roster: m.m.roster, rolls: m.m.rolls || [], store: !!m.m.store }); }
     else if (m.t === 'err') {
       // the server is restarting, or has and the screen is not back yet: the link asks again by itself
       if (m.code === 'busy') return;
@@ -141,7 +143,23 @@ export class PadPhone {
 
   /* ---------- feeling it ----------
      Inside our app, the app's own effects; elsewhere the browser's vibration, which Safari on iPhone does not have. */
+  feel(fx, k, hard) { if (has('haptics')) this.haptics.play(fx, k, hard); else vibrate(fx, k, hard); }
+  /** An effect by name, from the screen. */
+  _told(fx, k, hard) {
+    this.toldAt = performance.now();
+    if (fx === 'uiEdge') this.edge = { dir: this.moved, until: this.toldAt + EDGE_MS };
+    this.feel(fx, k, hard);
+  }
+  /** One step through the menus. It is felt at once, not when the screen has answered. Once the screen has said that there is
+      nothing that way, going on is not felt as a move, and a glide ends (false). */
+  step(dir) {
+    const now = performance.now(), edge = this.edge?.dir === dir && now < this.edge.until;
+    if (edge) this.edge.until = now + EDGE_MS; else { this.edge = null; this.feel('uiMove'); }
+    this.moved = dir; this.press(dir);
+    return !edge;
+  }
   buzz(strong, weak, ms) {
+    if (ms && performance.now() - this.toldAt < SAME_MS) return;   // the same moment, already felt by its name
     if (has('haptics')) { if (ms) this.haptics.play(effect(strong, weak, ms), Math.max(strong, weak)); return; }
     // a phone's motor has one strength: a lighter rumble is a shorter one
     try { navigator.vibrate?.(Math.round(ms * Math.min(1, Math.max(strong, weak * 0.6)))); } catch { /* not allowed here */ }

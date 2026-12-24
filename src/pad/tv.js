@@ -14,6 +14,8 @@ const phone = {
   input: { touch: {}, motion: { seq: 0 }, tilt: {} }, haptics: { tap() {} },
   kart: { race: { frozen: true } },
   press(action) { send({ action }); },
+  // The game answers each press with its own haptics (src/platform/tv-controller.js): it knows whether anything moved.
+  step(dir) { send({ action: dir }); }, feel() {},
   drive(root) {
     mountControls(this, root);
     // The game's item button stops pointerdown before it reaches the wheel or

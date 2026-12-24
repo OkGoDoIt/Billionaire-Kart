@@ -21,6 +21,7 @@ import { makeRng } from '../core/util.js';
 import { RouteCues } from './route-cues.js';
 import { RaceTally } from './race-tally.js';
 import { hasKeyboard, hasTouchScreen } from '../platform/device.js';
+import { kartEffect } from '../platform/haptics.js';
 import P from '../platform/platform.js';
 
 /* Online, the stand-in that drives a kart while its player has the pause menu up keeps it in the race without
@@ -314,6 +315,7 @@ export class RaceSession {
       if (hud && kart.isPlayer) {
         const p = kart.playerIndex;
         if (app.haptics?.native) app.haptics.kart(p, e, kart);
+        app.input.phones?.feel(p, kartEffect(e, kart, this.config.mode === 'timetrial'));
         const guide = !this.autopilots && this.guides[p];
         if (guide) {
           if (e.type === 'itemReady') guide.itemReady();
@@ -337,6 +339,7 @@ export class RaceSession {
       if (!heard) app.audio?.kartEvent(e, kart, !!hud && kart.isPlayer);
     } else {
       if (app.haptics?.native) app.haptics.race(e);
+      app.input.phones?.feelRace(e);
       if (e.type === 'count') {
         for (const h of this.huds) h.countdown(e.data);
         // on the first count, whoever starts on pole says their piece

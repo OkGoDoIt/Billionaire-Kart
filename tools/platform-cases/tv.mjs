@@ -107,7 +107,7 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
         await pad.setViewportSize({ width, height });
         const fits = await pad.evaluate(() => {
           const panel = document.querySelector('.pad-tv').getBoundingClientRect();
-          const free = [...document.querySelectorAll('.tc-up,.pad-keys,.pad-card,.pad-item,.pad-ok,.tc-foot')].every(e => {
+          const free = [...document.querySelectorAll('.tc-up,.pad-swipe,.pad-card,.pad-item,.pad-ok,.tc-foot')].every(e => {
             const b = e.getBoundingClientRect();
             return b.bottom <= panel.top || b.top >= panel.bottom || b.right <= panel.left || b.left >= panel.right;
           });
@@ -156,7 +156,7 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
 
   // The handset shows the racer that was picked on the TV, and nobody before that.
   {
-    const c = await open({ phone: true, shell: { caps: [...caps, 'display.controller', 'display.automatic'] }, init: pads, initArg: 0, query: '?go=options', first: ['options'] });
+    const c = await open({ phone: true, shell: { caps: [...caps, 'display.controller', 'display.automatic', 'haptics'] }, init: pads, initArg: 0, query: '?go=options', first: ['options'] });
     const { page } = c;
     const shows = (id, what) => page.waitForFunction(id => __posts.findLast(m => m.cmd === 'display.controls')?.args.racer === id, id, { timeout: 5000 })
       .then(() => ok(true, 'TV: ' + what), async () => ok(false, `TV: ${what} (${await page.evaluate(() => __posts.findLast(m => m.cmd === 'display.controls')?.args.racer)})`));
@@ -190,6 +190,28 @@ export async function tvCases({ open, ok, wait, posts, clean, pads }) {
     ok(await pad.locator('.pad-card.nobody').isVisible() && !await pad.locator('.pad-face').count() && await pad.locator('.pad-ok').isVisible(), 'TV: without a racer the handset has the player number and the menu buttons');
     await pad.evaluate(d => window.tvPad(d), { ...data, racer: id });
     ok((await pad.locator('.pad-face').getAttribute('src')).endsWith(`/${id}.webp`), 'TV: and the face once there is one');
+
+    // the phone as a trackpad, and what its player feels of the menus on the TV
+    const box = await pad.locator('.pad-swipe').boundingBox();
+    await pad.evaluate(() => { input.length = 0; });
+    await pad.mouse.move(box.x + 60, box.y + 60); await pad.mouse.down(); await pad.mouse.move(box.x + 95, box.y + 62, { steps: 3 }); await pad.mouse.up();
+    await pad.locator('.pad-ok').tap();
+    ok(await pad.evaluate(() => JSON.stringify(input.filter(m => m.action))) === '[{"action":"right"},{"action":"confirm"}]', 'TV: a flick over the handset is one step, and a tap is OK');
+    const felt = async act => {
+      const n = (await posts(page)).length; await act();
+      return (await posts(page)).slice(n).filter(m => m.cmd === 'haptic.play').map(m => m.args.fx + (m.args.fx === 'land' ? m.args.k : '')).join(' ');
+    };
+    const several = async (name, n) => { for (let i = 0; i < n; i++) await action(page, name); };
+    await page.evaluate(() => BK.app.menus.reset('options')); await at(page, 'options'); await wait(page, 500);
+    ok(await felt(() => several('down', 2)) === 'uiMove uiMove', 'TV: each step through the menu is felt');
+    const up = await felt(() => several('up', 9));
+    ok(/^(uiMove )+land0$/.test(up), `TV: the top is a thud, once however far the swipe goes on (${up})`);
+    await page.evaluate(() => { const M = BK.app.menus; const row = [...M.screen.el.querySelectorAll('[data-adjust]')].find(e => e.offsetParent); row.parentElement.style.display = 'block'; M.focus(row); });   // (a list, where left and right change a value: in a grid they move)
+    const value = () => page.evaluate(() => BK.app.menus.focusEl.querySelector('b').textContent), before = await value();
+    const turned = await felt(() => several('right', 4));
+    ok(await value() !== before && turned === 'uiMove', `TV: one long swipe over a setting changes it once (${before} to ${await value()}, ${turned})`);
+    await wait(page, 400); await action(page, 'left');
+    ok(await value() === before, 'TV: and the next one changes it back');
     await clean(c, 'TV racer on the handset');
   }
 

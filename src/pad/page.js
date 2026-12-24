@@ -6,14 +6,16 @@ import { t, locale, trackInSentence } from '../i18n/index.js';
 import { validHandle } from '../content/handles.js';
 import { handleName } from '../i18n/handles.js';
 import { PadPhone, codeFrom } from './phone.js';
+import { trackpad } from './swipe.js';
 import { thumbTravel } from '../ui/touch.js';
+import { has } from '../platform/bridge.js';
 import { ordinalSuffix } from '../core/util.js';
 import P from '../platform/platform.js';
 
 const COLORS = ['#ff4d6d', '#38b6ff', '#ffd23c', '#2ee6a6'];   // PLAYER_COLORS in src/ui/menus.js
 const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat(9)) if (k != null && k !== false) e.append(k); return e; };
 const svg = d => { const s = document.createElement('i'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`; return s.firstChild; };
-const CHEVRON = { up: 'M4.5 15 12 7.5l7.5 7.5', down: 'M4.5 9 12 16.5 19.5 9', left: 'M15 4.5 7.5 12l7.5 7.5', right: 'M9 4.5 16.5 12 9 19.5' };
+const CHEVRON = { left: 'M15 4.5 7.5 12l7.5 7.5' };
 const long = text => (text.length > 9 ? ' long' : '');
 const out = text => h('h1', 'pad-out', text);
 const btn = (label, act, cls = '') => { const b = h('button', 'btn ' + cls, h('span', 'btn-label', label)); b.onclick = act; return b; };
@@ -163,9 +165,8 @@ const VIEWS = {
   },
   paused: () => beside(out('Paused'), btn('Resume', () => phone.say({ resume: 1 }), 'go'), btn('Leave race', askLeave, 'danger')),
   leave: () => beside(out('Leave the race?'), btn('Leave', () => { leaving = false; phone.leave(); }, 'danger'), btn('Cancel', () => { leaving = false; draw(); })),
-  nav: () => pad('nav', card(), local ? tvPanel(false) : [back(() => phone.press('back')), named(h('button', 'pad-disconnect', 'Leave'), 'Leave', askLeave)],
-    h('div', 'pad-keys', ['up', 'left', 'right', 'down'].map(k => { const b = named(h('button', '', svg(CHEVRON[k])), k[0].toUpperCase() + k.slice(1), () => {}); b.dataset.k = k; hold(b, k); return b; })),
-    (() => { const b = h('button', 'pad-ok', h('b', 'pad-out', 'OK')); b.onclick = () => { phone.haptics.tap(8); phone.press('confirm'); }; return b; })()),
+  nav: () => swiped(pad('nav', card(), local ? tvPanel(false) : [back(() => phone.press('back')), named(h('button', 'pad-disconnect', 'Leave'), 'Leave', askLeave)],
+    h('div', 'pad-swipe', h('i', 'pad-knob'), h('b', '', t('SWIPE'))), arrows(), h('button', 'pad-ok', h('b', 'pad-out', 'OK')))),
   road: () => {
     const e = pad('road', card(), slot(), local ? tvPanel(true) : named(h('button', 'pad-pause', 'II'), 'Pause', () => phone.press('pause')));
     phone.drive(e);
@@ -173,11 +174,23 @@ const VIEWS = {
     return e;
   },
 };
-/** An arrow goes once when pressed, and again and again while held, as a controller's does (Input._padMenus). */
-function hold(b, name) {
-  let t = 0; const stop = () => clearTimeout(t), go = ms => { if (!b.isConnected) return; phone.press(name); t = setTimeout(() => go(120), ms); };
-  b.addEventListener('pointerdown', e => { e.preventDefault(); stop(); phone.haptics.tap(8); go(380); });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) b.addEventListener(ev, stop);
+const pressOk = () => { phone.feel('uiConfirm'); phone.edge = null; phone.press('confirm'); };
+/** For a screen reader, which keeps swipes for itself: the four directions as buttons nobody sees. */
+const arrows = () => h('div', 'pad-keys', ['up', 'left', 'right', 'down'].map(k => { const b = named(h('button'), k[0].toUpperCase() + k.slice(1), () => phone.step(k)); b.dataset.k = k; return b; }));
+/** The view with the menus of the other screen in it, as a trackpad (swipe.js). */
+function swiped(e) {
+  const q = s => e.querySelector(s), ok = q('.pad-ok'), knob = q('.pad-knob');
+  // pointers are the trackpad's; what is left is a key, a screen reader, or a script
+  ok.onclick = c => { if (!c.detail) pressOk(); };
+  /* An iPhone's browser has no vibration. A finger that presses a switch of its own is the one thing that ticks there
+     (iOS 26.5 ended it for presses made by a script), so an invisible one lies over OK. */
+  if (!has('haptics') && !navigator.vibrate && 'switch' in HTMLInputElement.prototype) {
+    const tick = h('input', 'pad-tick'); tick.type = 'checkbox'; tick.setAttribute('switch', ''); tick.tabIndex = -1; tick.setAttribute('aria-hidden', 'true');
+    e.append(tick);
+  }
+  trackpad(e, { ok, others: () => [...e.querySelectorAll('button:not(.pad-ok):not([data-k]), .pad-tv')], move: k => phone.step(k), choose: pressOk,
+    feel: at => { const far = at ? Math.min(1, 30 / Math.hypot(at.x, at.y)) : 0; knob.style.transform = at ? `translate(${at.x * far}px, ${at.y * far}px)` : ''; e.classList.toggle('swiping', !!at); } });
+  return e;
 }
 
 /** Only a race that is running has anything drive the kart: not a paused one, and not one whose screen has gone. */
@@ -209,7 +222,7 @@ function draw(s = phone.state) {
   if (key !== view || (name === 'pick' && roster !== s.roster)) {
     clearTimeout(nextLine);
     view = key; roster = s.roster;
-    P.chrome(name === 'road' && !front);
+    P.chrome((name === 'road' || name === 'nav') && !front);   // the thumbs go to the edges in both
     if (name !== 'road') phone.drive(null);
     const keep = name === 'road' && el.classList.contains('road') && el.dataset.who === r.p + r.id ? el : null;   // only the card changes: the thumbs keep their controls
     const next = keep || (VIEWS[name] || ENDED[name])(g);
@@ -289,6 +302,13 @@ const root = document.documentElement.style, size = () => { root.setProperty('--
 addEventListener('resize', size); size();
 const still = e => e.preventDefault();
 document.addEventListener('contextmenu', still);
+/** The phone's own buttons. OK and the thumbs' controls answer for themselves. */
+const pressed = e => {
+  const b = e.target.closest?.('button');
+  if (!b || b.disabled || b.closest('.tc') || b.matches('.pad-ok, [data-k]') || !(el.contains(b) || ahead?.contains(b))) return;
+  phone.feel(b.matches('.racer-tile') ? 'uiMove' : b.closest('.pad-back') ? 'uiBack' : 'uiConfirm');
+};
+document.addEventListener('click', pressed, true);
 function go(code, until) { onCode(code); picking = leaving = naming = false; looking = null; phone.join(code, until); }
 /** The device's own Back, inside an app: what the button on the view does, and in a race a pause. */
 function backOut() {
@@ -309,6 +329,6 @@ return {
   phone, join: c => { if (c !== phone.state.code || phone.state.link === 'ended') go(c); }, back: backOut,
   /** The code is gone from the address: ask for one, unless a place is held. */
   ended() { const s = phone.state; if (s.pairing) phone.leave('code'); else if (s.link === 'ended') { s.why = 'code'; draw(); } },
-  close() { removeEventListener('resize', size); document.removeEventListener('contextmenu', still); clearInterval(rolling); clearTimeout(nextLine); phone.dispose(); ahead?.remove(); return el; },
+  close() { removeEventListener('resize', size); document.removeEventListener('contextmenu', still); document.removeEventListener('click', pressed, true); clearInterval(rolling); clearTimeout(nextLine); phone.dispose(); ahead?.remove(); return el; },
 };
 }

@@ -5395,6 +5395,9 @@
   "SPOT · $COVE": [
     "tracks/crypto-cove/index.html"
   ],
+  "SWIPE": [
+    "src/pad/page.js"
+  ],
   "Safari": [
     "download/mac/mac.js"
   ],

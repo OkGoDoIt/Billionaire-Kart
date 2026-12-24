@@ -970,12 +970,14 @@ Today there is none (`ops/nginx/billionaire-kart.conf` sends only `X-Content-Typ
 - Shell coalescing: while an effect with higher intensity is playing, a weaker one arriving within its duration is
   dropped; max 30 per second.
 - Not mapped: coins, item use, hop, rank changes, lap, rescue, menu focus moves on pads.
+- A player whose phone is the controller of another screen feels the same effects on that phone
+  ([phone-controller.md](phone-controller.md#what-the-phone-lets-its-player-feel)).
 
 ### 6.2 Device effects (`haptic.play {fx, k}`)
 
 | fx | Trigger (in `RaceSession._onEvent` unless noted) | k | iOS Core Haptics (intensity / sharpness / duration) | Android (primitive, scale; fallback one-shot ms/amp) | Browser fallback `navigator.vibrate` |
 |---|---|---|---|---|---|
-| `tap` | touch pedal down, item tap, brake (`touch.js:74/79/103`) | 0.5 | transient .35/.9 | `PRIMITIVE_TICK` .5; 10 ms/80 | 8-30 ms (today's) |
+| `tap` | touch pedal down, item tap (the brake is `bump` with k 0) | 0.5 | transient .35/.9 | `PRIMITIVE_TICK` .5; 10 ms/80 | 8-30 ms (today's) |
 | `count` | race `count` 3/2/1 | 0.4 | transient .4/.6 | `PRIMITIVE_CLICK` .4; 20 ms/90 | none |
 | `go` | race `go` | 1 | transient 1/.7 + continuous .5/.3 120 ms | `PRIMITIVE_CLICK` 1 + `QUICK_FALL` .6; 60 ms/200 | 40 ms |
 | `itemGet` | kart `itemReady` | 0.6 | 2 transients .5/1, 70 ms apart | `PRIMITIVE_TICK` .6 ×2 (70 ms); 15 ms×2 | none |
@@ -988,7 +990,8 @@ Today there is none (`ops/nginx/billionaire-kart.conf` sends only `X-Content-Typ
 | `hit` | kart `hit` | 1 tumble/squash, .7 spin, .4 zap | transient 1/.5, then continuous .8k/.2 for 380 ms (520 tumble), decaying | `PRIMITIVE_THUD` 1 + waveform 300 ms falling | 60 ms (today) |
 | `warning` | kart `incoming`; race `blueArrive`/`blueStrike` for own kart | 0.5 (strike 1) | 2 transients .45/1 120 ms apart (strike: 3, 80 ms) | `PRIMITIVE_TICK` .7 ×2; 20,60,20 pattern | 20,60,20 |
 | `finish` | kart `finish` (own) | 1 win (not TT), .6 podium, .3 else | 3 rising transients .4, .6, .9k over 300 ms | `PRIMITIVE_CLICK` ×3 rising | win 30,60,30 |
-| `uiMove` | menu focus move (touch only) | 0.3 | `UISelectionFeedbackGenerator` | `HapticFeedbackConstants.CLOCK_TICK` | none |
+| `land` k 0 | a menu press from the phone that found nothing to move to (`uiEdge`) | 0 | as above | as above | 36 ms (paired phone) |
+| `uiMove` | menu focus move from a phone that works the menus of another screen | 0.3 | `UISelectionFeedbackGenerator` | `HapticFeedbackConstants.CLOCK_TICK` | none |
 | `uiConfirm` | menu confirm (touch only) | 0.5 | `UIImpactFeedbackGenerator(.light)` | `CONFIRM` | none |
 | `uiBack` | menu back (touch only) | 0.4 | `UIImpactFeedbackGenerator(.soft)` | `REJECT` | none |
 

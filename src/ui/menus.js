@@ -255,6 +255,8 @@ function nextFocus(from, all, dir) {
   return row && nearest(way.filter(b => inRow(row.q, b.q)), ({ q }) => Math.max(0, q.left - cx, cx - q.right)).e;
 }
 
+const WALL_MS = 400, SWIPE_MS = 260;   // presses that come closer together than this are one swipe over a phone
+
 export class Menus {
   constructor(app) {
     this.app = app; this.layer = h('div', { class: 'menu-layer' }); app.ui.appendChild(this.layer);
@@ -366,8 +368,17 @@ export class Menus {
     this.focusEl?.classList.remove('focus'); this.focusEl = el;
     if (el) { el.focus({ preventScroll: true }); el.classList.add('focus'); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); el.dispatchEvent(new CustomEvent('menufocus')); if (sound) this.app.audio?.ui('move'); }
   }
-  /** Input from keyboard or controller. */
+  /** Input from keyboard or controller. Afterwards `felt` says what it came to, for a player who works these menus from a
+      phone and looks elsewhere (src/platform/haptics.js): 'uiMove', 'uiEdge' where there was nothing to move to or to
+      choose, or null. OK and Back are felt as the buttons they press. */
   handle(action, device) {
+    this.felt = ['up', 'down', 'left', 'right'].includes(action) ? 'uiMove' : null;
+    const handled = this._handle(action, device), wall = this.wall, now = performance.now();
+    this.wall = this.felt === 'uiEdge' ? { action, at: now } : null;
+    if (this.wall && wall?.action === action && now - wall.at < WALL_MS) this.felt = null;   // a long swipe hits the end of a list once
+    return handled;
+  }
+  _handle(action, device) {
     const s = this.screen; if (!s) return false;
     this.layer.classList.remove('tapping');
     if (this.cover) { if (['confirm', 'back', 'pause'].includes(action)) this.cover.close(); return true; }
@@ -379,8 +390,8 @@ export class Menus {
       this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack');   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
       return true;
     }
-    if (action === 'confirm') { if (this.focusEl) { this.app.audio?.ui('select'); this.keyClick = true; try { this.focusEl.click(); } finally { this.keyClick = false; } } return true; }
-    if (['up', 'down', 'left', 'right'].includes(action)) { this._move(action); return true; }
+    if (action === 'confirm') { if (!this.focusEl) this.felt = 'uiEdge'; else { this.app.audio?.ui('select'); this.keyClick = true; try { this.focusEl.click(); } finally { this.keyClick = false; } } return true; }
+    if (['up', 'down', 'left', 'right'].includes(action)) { this._move(action, device); return true; }
     return false;
   }
   /** Back on a screen of results, which nothing lies behind (def.leaveBy: { button, ask }). It is answered only in the
@@ -392,18 +403,24 @@ export class Menus {
     if (ask) return this.focus(button);
     this.app.audio?.ui('back'); button.click();
   }
-  _move(dir) {
+  _move(dir, device = '') {
     const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled && !e.closest('[inert]'));
-    if (!all.length) return;
+    if (!all.length) { this.felt = 'uiEdge'; return; }
     if (!this.focusEl || !all.includes(this.focusEl)) return this.focus(all[0]);
     // value controls respond to left/right themselves
-    if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') { this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 })); return; }
+    if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') {
+      // one swipe over the phone changes a value once, however far it goes
+      const now = performance.now(), swiped = device === 'touch' || device.startsWith('phone'), again = swiped && this.adjusted?.dir === dir && now - this.adjusted.at < SWIPE_MS;
+      if (swiped) this.adjusted = { dir, at: now };
+      if (again) this.felt = null; else this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 }));
+      return;
+    }
     const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0, from = this.focusEl, r = from.getBoundingClientRect();
     // straight back the way the ring just came: to the button it came from
     const was = this.lastMove?.to === from && this.lastMove.dir === OPPOSITE[dir] && all.includes(this.lastMove.from) ? this.lastMove.from : null;
     const best = was || nextFocus(from, all, dir);
     if (dy && this._scrollFor(dy, r, best)) return;
-    if (best) { this.focus(best); this.lastMove = { from, to: best, dir }; }
+    if (!best) this.felt = 'uiEdge'; else { this.focus(best); this.lastMove = { from, to: best, dir }; }
   }
   /* Up and down read a list that has nothing to focus in it (Records, How to play, the results, the Rich List) with
      a controller, a D-pad, or the keys: a list with more rows that way scrolls before the focus moves past it, then the

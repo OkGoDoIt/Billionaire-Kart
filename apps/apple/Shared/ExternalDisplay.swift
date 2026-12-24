@@ -777,9 +777,7 @@ final class PlayingOnTVView: WKWebView, WKNavigationDelegate {
                 pointer(t.$.steerZone, 'pointerdown', 2);
                 pointer(t.$.steerZone, 'pointermove', 2, name === 'steerRight' ? 250 : -50);
             } else {
-                const b = document.querySelector('[data-k="' + name + '"]');
-                pointer(b, 'pointerdown', 1);
-                pointer(b, 'pointerup', 1);
+                document.querySelector('[data-k="' + name + '"]').click();
             }
             """, arguments: ["name": name], in: nil, in: .page, completionHandler: nil)
     }

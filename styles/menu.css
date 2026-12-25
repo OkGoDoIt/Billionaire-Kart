@@ -440,9 +440,10 @@
 .ctl { border-collapse: collapse; font-size: calc(var(--u) * 1.8); min-width: calc(var(--u) * 34); }
 .ctl th, .ctl td { text-align: left; padding: calc(var(--u) * 0.22) calc(var(--u) * 2.4) calc(var(--u) * 0.22) 0; height: calc(var(--u) * 2.6); }   /* nine rows, Rescue included, under the header on a 16:9 screen */
 .ctl tr > :last-child { padding-right: 0; }
+.ctl td { line-height: 1.44; }   /* keys on two lines do not touch, and one line is no taller than its row */
 .ctl th { font-weight: 700; }
 .ctl-how { display: inline-flex; align-items: center; gap: 0.4em; }
-kbd { display: inline-block; white-space: nowrap; margin-block: .08em; font-family: var(--body); font-weight: 700; background: #fff; color: var(--ink); border-radius: 0.4em; padding: 0.05em 0.5em; border-bottom: 0.2em solid #b8bed0; margin-right: 0.2em; }
+kbd { white-space: nowrap; font-family: var(--body); font-weight: 700; background: #fff; color: var(--ink); border-radius: 0.4em; padding: 0.05em 0.5em; border-bottom: 0.2em solid #b8bed0; margin-right: 0.2em; }
 .keys kbd:last-child { margin-right: 0; }
 .tips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.6); font-size: calc(var(--u) * 1.8); line-height: 1.28; }
 .tips b { display: block; color: var(--gold); font-weight: 700; }

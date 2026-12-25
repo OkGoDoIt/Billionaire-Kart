@@ -13,7 +13,7 @@
    one of them asks again. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +36,8 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
 /** Each race file of a built copy: what it counts as (`as`) and what it is (`own`), and the copy's race version. */
 function read(dir) {
   const as = JSON.parse(readFileSync(join(dir, 'src/core/race-files.js'), 'utf8').match(/\{[\s\S]*\}/)[0]), own = {};
-  for (const p of Object.keys(as)) own[p] = createHash('sha256').update(readFileSync(join(dir, p), 'utf8').replace(/\n;\(globalThis\.BKR\?\?=\{\}\)[^\n]*\n$/, '')).digest('hex').slice(0, 12);
+  for (const p of Object.keys(as)) if (existsSync(join(dir, p))) own[p] =   // one that is gone can still be counted, as before it was renamed
+    createHash('sha256').update(readFileSync(join(dir, p), 'utf8').replace(/\n;\(globalThis\.BKR\?\?=\{\}\)[^\n]*\n$/, '')).digest('hex').slice(0, 12);
   return { as, own, race: readFileSync(join(dir, 'race.txt'), 'utf8').trim() };
 }
 const here = join(scratch, 'here');

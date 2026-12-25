@@ -10,7 +10,7 @@ import { ChaseCam, IntroCam, TvCam } from './chasecam.js';
 import { Particles, rgbOf } from './particles.js';
 import { loadTexture, skylineTexture } from './textures.js';
 import { releaseCanvases } from './canvasmem.js';
-import { pace } from './uploads.js';
+import { pace } from './paint-queue.js';
 import { buildItemBoxes, itemModel, coinGeometry, coinMaterial } from '../models/items.js';
 import { OBSTACLE_MODELS } from '../models/props.js';
 import { buildKart } from '../models/kart.js';
@@ -156,7 +156,7 @@ export class RaceView {
   /** Before the lights go out, draw once everything this race can put on screen, so nothing is made mid-race
       (see Gfx.prewarm). The track and the field are already in the scene, and so are one spare of every item
       model and an antitrust target ring. What a race shows later and has not built yet is the ghost a rescued
-      kart becomes. From here on, repainted signs are sent to the graphics card a few at a time (uploads.js).
+      kart becomes. From here on, repainted signs are sent to the graphics card a few at a time (paint-queue.js).
       Safe to call again mid-race (a lost graphics context comes back empty). */
   prewarm() {
     step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });

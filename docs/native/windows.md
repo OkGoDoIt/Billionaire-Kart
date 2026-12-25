@@ -62,7 +62,7 @@ Microsoft describes [first-run prompts](https://learn.microsoft.com/en-us/window
 1. Match all three artifacts to the release commit and test on clean Windows PCs with SmartScreen on. Confirm the game reaches online play. Run a cup, save a replay, upgrade over a running previous build, relaunch, uninstall with progress retained, and confirm the cup and replay after reinstall. Hosted runner tests deliberately isolate the live server. They cannot verify browser or SmartScreen behavior.
 2. Keep the existing setup identity `{48EA019C-F836-435E-887C-77957E43C146}` for both architectures. Each unsigned standalone download needs its actual public URL, hash, and unsigned disclosure.
 3. For signed releases, sign and timestamp the final app binaries and native helper before packaging. Sign the uninstaller during Inno compilation, then each completed installer, including Universal. Check the trusted publisher, timestamp, architecture, and version on the installed files. Re-run the upgrade tests with the signed artifacts.
-4. The first signed version reaches unsigned copies by the same record. From then on every version has to be signed by the same publisher, because a signed copy takes nothing else. Before that, teach `windows-artifact.ps1`, `tools/windows-publish.mjs`, and `src/site/windows-downloads.js` the signed state. They accept only unsigned files today.
+4. The first signed version reaches unsigned copies by the same record. From then on every version has to be signed by the same publisher, because a signed copy takes nothing else. Before that, teach `windows-artifact.ps1`, `tools/windows-publish.mjs`, and `src/site/windows-builds.js` the signed state. They accept only unsigned files today.
 
 ## The Microsoft Store
 

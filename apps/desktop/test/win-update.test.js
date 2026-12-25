@@ -35,7 +35,7 @@ const entry = data => ({ size: data.length, sha256: createHash('sha256').update(
 const record = more => ({ build: 3200, shell: 3180, commit: COMMIT, version: '1.0.0', signature: 'unsigned', files: { universal: entry('u'), x64: entry('x64 app'), arm64: entry('arm64 app') }, ...more });
 
 test('the record of GitHub Actions is the release for this processor, at the address the website offers', async () => {
-  const site = await import('../../../src/site/windows-downloads.js'), { manifest } = await import('../../../tools/windows-publish.mjs');
+  const site = await import('../../../src/site/windows-builds.js'), { manifest } = await import('../../../tools/windows-publish.mjs');
   assert.equal(RECORD, site.manifestURL);
   const offered = site.releaseAssets(record());
   assert.deepEqual(manifest(offered, 3180), record(), 'what the publisher writes');

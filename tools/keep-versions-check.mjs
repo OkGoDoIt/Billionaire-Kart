@@ -122,3 +122,21 @@ assert.deepEqual(keepsStore(sold(190)), ['macappstore 1.0.0', 'appstore 1.0.1'],
 assert.deepEqual(keepsStore([e('appstore', '1.0.0', 1), e('appstore', '1.0.1', 2, { at: 5 })]), ['appstore 1.0.0', 'appstore 1.0.1'], 'sent is not on sale');
 assert.ok(above('1.0.10', '1.0.9') && above('1.1', '1.0.9') && !above('1.0', '1.0.0'));
 process.stdout.write('keep-versions: Snap and store list checks passed\n');
+
+// ---------- finished builds, kept for the next deploy ----------
+{
+  const { fromCache, toCache, tidyCache } = await import('./keep-versions.mjs'), { createHash } = await import('node:crypto'), { existsSync, readFileSync, readdirSync } = await import('node:fs');
+  const cache = join(dir, 'cache'), out = join(dir, 'made'), sha = commit(7), back = n => join(dir, 'back', String(n));
+  mkdirSync(join(out, 'src'), { recursive: true });
+  const text = { 'src/a.js': 'a', 'src/b.js': 'b', 'index.html': 'a' }, hash = s => createHash('sha256').update(s).digest('hex');
+  for (const [p, s] of Object.entries(text)) writeFileSync(join(out, p), s);
+  writeFileSync(join(out, 'race.txt'), race(7)); writeFileSync(join(out, 'bundle.json'), JSON.stringify({ sha, race: race(7), files: Object.fromEntries(Object.entries(text).map(([p, s]) => [p, [hash(s), 1]])) }));
+  assert.ok(!fromCache(sha, back(1), cache)); toCache(sha, out, cache);
+  assert.equal(readdirSync(join(cache, 'files')).length, 2, 'the same file is there once');
+  assert.ok(fromCache(sha, back(2), cache)); for (const [p, s] of Object.entries(text)) assert.equal(readFileSync(join(back(2), p), 'utf8'), s);
+  tidyCache(new Set([sha]), cache); assert.ok(fromCache(sha, back(3), cache), 'what was used stays');
+  // a file that is not what it should be, or is gone, makes it build again
+  rmSync(join(cache, 'files', hash('b'))); writeFileSync(join(cache, 'files', hash('b')), 'x'); assert.ok(!fromCache(sha, back(4), cache) && !existsSync(back(4)));
+  rmSync(join(cache, 'files', hash('b'))); assert.ok(!fromCache(sha, back(5), cache));
+  tidyCache(new Set(), cache); assert.equal(readdirSync(join(cache, 'files')).length + readdirSync(join(cache, 'builds')).length, 0, 'and what was not used goes');
+}

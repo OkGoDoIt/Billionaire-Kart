@@ -162,7 +162,7 @@ const dust = ({ flyby, route, map, notes, story, clip, poster, next }) => `
     <div>
       <div class="playa-watch"><h2>Live from the dust</h2>${clip}
       <p>Watch three men with a combined net worth of several countries try to fit through a hoop.</p></div>
-      <aside><img src="/assets/ads/burning-circuit/ad-4.webp" alt="Art Car Valet" loading="lazy" width="1024" height="512">
+      <aside><img src="/assets/boards/burning-circuit/ad-4.webp" alt="Art Car Valet" loading="lazy" width="1024" height="512">
       <h3>Lost your art car?</h3><p>Text a description to the valet. “A giant metal octopus that breathes fire” narrows it down to nine.</p></aside>
     </div>
   </div>

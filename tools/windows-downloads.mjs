@@ -9,7 +9,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { architectures, releaseAssets } from '../src/site/windows-downloads.js';
+import { architectures, releaseAssets } from '../src/site/windows-builds.js';
 
 const labels = {
   universal: ['Universal', 'Any 64-bit PC'],

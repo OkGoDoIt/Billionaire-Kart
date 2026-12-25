@@ -43,7 +43,7 @@ Apple Park and Datacenter Dash are under 1.5 GB, but not comfortably.
 ## What was done, and why
 
 1. **The old scene goes first** (`src/render/raceview.js`, `gfx.js`, `src/ui/online.js`, `src/ui/wipe.js`), and its memory is waited for. Alone this did not lower the peak: 1,350 to 828 MB before the build, but still about 2.4 GB during it. The new race by itself needed 1.5 GB.
-2. **Textures go to the graphics card in steps** (`src/render/uploads.js`).
+2. **Textures go to the graphics card in steps** (`src/render/paint-queue.js`).
 3. **A canvas is given up (width 0) once it is on the card, and painted again if it is needed** (`src/render/canvasmem.js`, `textures.js`). This is what brought the peak down: each 2048 x 2048 sign sheet kept about 50 MB beside its copy on the card.
 4. **One 256-pixel texture on Datacenter Dash** no longer makes about 250 MB of garbage.
 

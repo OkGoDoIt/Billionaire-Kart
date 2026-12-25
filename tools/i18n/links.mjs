@@ -1,5 +1,6 @@
 // Browser and native URLs should select a pack for one launch, independently
 // of the recipient's stored preference and without abandoning an active race.
+import './need-packs.mjs';
 import assert from 'node:assert/strict';
 import { resolve,join } from 'node:path';
 import { mkdir } from 'node:fs/promises';

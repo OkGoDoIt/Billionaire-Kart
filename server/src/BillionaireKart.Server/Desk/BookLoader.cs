@@ -310,7 +310,6 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
     static string Title(Problem p) => p.Kind switch
     {
         ProblemKind.Error => $"Something broke in the game: {p.Title}",
-        ProblemKind.File when p.Title.EndsWith(" did not load", StringComparison.Ordinal) => p.Title[(p.Title.LastIndexOf('/') + 1)..],
         _ => Codes.Replace(Plainer.Aggregate(p.Kind == ProblemKind.Crash ? Ended.Replace(p.Title, "$1 crashed") : p.Kind == ProblemKind.Vanished ? p.Title.Replace(" was gone", " disappeared") : p.Title, (t, x) => t.Replace(x.Code, x.Said)), ""),
     };
     /// <summary>Titles that say it as the code does.</summary>

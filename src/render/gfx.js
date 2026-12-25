@@ -6,7 +6,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sky, SKY_PRESETS } from './sky.js';
-import { drain } from './uploads.js';
+import { drain } from './paint-queue.js';
 import { sceneTextures, sendAndLetGo } from './canvasmem.js';
 import { clamp } from '../core/util.js';
 import P from '../platform/platform.js';
@@ -214,7 +214,7 @@ export class Gfx {
     this._stillDrawn = 0; this._stillAt = 0;   // see still()
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
     this.contextLost = false;
-    this.restoring = null;
+    this.holds = new Set();   // what the picture waits for: hold()
     /* A browser tries by itself to hand the picture back, but Chrome and Android's web view stop for good when they have
        blocked the graphics for two minutes, which one reset by the driver can bring about. So the page goes on asking. */
     const gl = renderer.getContext(), back = gl.getExtension('WEBGL_lose_context');
@@ -222,7 +222,7 @@ export class Gfx {
     canvas.addEventListener('webglcontextlost', () => {
       clearInterval(asking);
       asking = setInterval(() => { if (gl.isContextLost()) back?.restoreContext(); }, ASK_BACK_MS);
-      this.contextLost = true; this.restoring = null;
+      this.contextLost = true; this.holds.clear();
       // Drop three.js's old disposal listeners while the old context is still current. Otherwise a later
       // rebake, resize or scene change tries to delete the old handles from the replacement context.
       this.dropPreviewPrograms?.();
@@ -291,7 +291,7 @@ export class Gfx {
     if (live) {
       if (r.shadowMap.enabled) { this.sun.shadow.intensity = q.shadow ? 1 : 0; r.shadowMap.autoUpdate = !!q.shadow; }
       this.bloom.enabled = q.bloom && this.built.bloom && !this.thrifty && !this.performanceMode;
-      this.resize();
+      if (this.restoring) this.resizePending = true; else this.resize();   // a held picture stays until the next one is drawn
       return;
     }
     this.built = q;
@@ -319,12 +319,14 @@ export class Gfx {
   }
 
   /** Draw nothing until `work` is done: the canvas keeps its last picture, and the game and the menus go on.
-      A newer hold takes over from an older one, and letGo() ends one early. */
+      With several at once (the quality changed while the racers open), the last one to finish lets the picture go on.
+      letGo() ends one early. */
   async hold(work) {
-    const pass = this.restoring = {};
+    const pass = {}; this.holds.add(pass);
     try { await work(pass); } finally { this.letGo(pass); }
   }
-  letGo(pass) { if (pass && this.restoring === pass) { this.restoring = null; this._stillDrawn = 0; } }
+  letGo(pass) { if (this.holds.delete(pass) && !this.holds.size) this._stillDrawn = 0; }
+  get restoring() { return this.holds.size > 0; }
 
   /** Under heat or battery pressure, draw six tenths of the pixels without bloom. Performance mode
       keeps full resolution and spends the bloom budget on frames. Neither needs a new composer. */
@@ -466,7 +468,7 @@ export class Gfx {
     // Keep the game and the network ticking. A second loss cancels this pass, even if its work finishes later.
     await this.hold(async pass => {
       await Promise.all([...this.restoreHooks].map(hook => hook()));
-      if (this.restoring === pass && this.sky) this._bakeEnvironment();
+      if (this.holds.has(pass) && this.sky) this._bakeEnvironment();
     });
   }
 

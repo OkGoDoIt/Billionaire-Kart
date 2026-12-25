@@ -158,13 +158,14 @@ const STARTUP = (() => {
   const track = ids.includes(q.get('track')) && q.get('track') || ids.includes(guide) && guide || (ids.includes(next) ? next : q.has('go') && ids.includes(last) ? last : ids[Math.floor(Math.random() * ids.length)]);
   try { sessionStorage.setItem(LAST, track); } catch {}
   const later = p => /^src\/(tracks\/|models\/props-)/.test(p) && p !== `src/tracks/${track}.js` && !p.startsWith(`src/models/props-${track}`);
-  const ask = list => Promise.all(list.filter(path => path.endsWith('.js')).map(path => new Promise(done => document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: path, onload: done, onerror: done })))));
+  const lost = [];   // files that were asked for and did not come
+  const ask = list => Promise.all(list.filter(path => path.endsWith('.js')).map(path => new Promise(done => document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: path, onload: done, onerror: () => { lost.push(path); done(); } })))));
   // The browser already ran moved.js as a classic script. Share and QR code are loaded on demand.
   // All four stay in the offline cache. A bundled app can read the scenery for later races locally.
   const lazy = new Set(['src/moved.js', 'src/ui/share.js', 'src/ui/qr.js', 'src/content/snark.js']);
   const files = all.filter(p => !later(p) && !lazy.has(p));
   ask(files);
-  return { track, files, more: () => ask(all.filter(p => later(p) && (window.BKShell?.mode !== 'bundled' || p.startsWith('src/tracks/')))) };
+  return { track, files, lost, more: () => ask(all.filter(p => later(p) && (window.BKShell?.mode !== 'bundled' || p.startsWith('src/tracks/')))) };
 })();
 /* Loading screen progress. The first three lights follow the download of the startup files (the same list the
    service worker keeps for offline play); main.js lights the fourth when the title's drivers and track are in and the fifth once the
@@ -253,8 +254,21 @@ window.BKBoot = (() => {
     const count = list => { if (list.length) news(); for (const e of list) if (want.has(e.name)) got.add(e.name); if (total) step(1 + Math.floor(got.size / total * 2.999)); };
     count(performance.getEntriesByType('resource')); new PerformanceObserver(l => count(l.getEntries())).observe({ type: 'resource', buffered: true });
   } catch {}
+  /* One file lost on the way stops the whole game, and pressing Reload is what brings it back. So the page does that by itself,
+     once a minute at most, and only after what was missing has come: a reload cannot help when a blocker holds it back. */
+  let trying = false;
+  function again() {
+    if (window.BKShell || kept || trying) return false;
+    try { if (Date.now() - sessionStorage.getItem('bk-boot-again') < 60000) return false; sessionStorage.setItem('bk-boot-again', Date.now()); } catch { return false; }
+    trying = true;
+    const late = new Promise(r => setTimeout(r, 8000, false));
+    const came = Promise.all(STARTUP.lost.map(p => fetch(p, { cache: 'reload' }).then(r => r.ok))).then(all => all.every(Boolean), () => false);
+    Promise.race([came, late]).then(ok => { if (ok && navigator.onLine !== false) location.reload(); else { trying = false; fail('module'); } });
+    return true;
+  }
   function fail(reason, detail = '') {
-    if (over) return; clearInterval(watch);
+    if (over || trying) return; clearInterval(watch);
+    if (reason === 'module' && again()) return;
     if (kept) { let way = ''; try { sessionStorage.setItem('bk-moved-to', 'failed:' + kept); way = location.search; } catch {} location.replace('/play' + way); return; }
     root.classList.add('failed');
     // A progress bar hides its descendants from assistive technology, including the retry button.
@@ -277,11 +291,11 @@ window.BKBoot = (() => {
     try {
       const key = 'billionaire-kart-tally:boot', was = JSON.parse(localStorage.getItem(key)) || { id: Math.random().toString(36).slice(2, 12) + Date.now().toString(36), again: 0 };
       const at = Date.now();
-      Object.assign(was, { reason: reason || 'script', at });
+      Object.assign(was, { reason: reason || 'script', at, src: STARTUP.lost[0] });
       localStorage.setItem(key, JSON.stringify(was));
       root.querySelector('.boot-fail button').addEventListener('click', () => { was.again++; try { localStorage.setItem(key, JSON.stringify(was)); } catch {} });
       if (/^(billionaire-kart\.okgodoit\.com|(localhost|127\.0\.0\.1):52\d\d)$/.test(location.host)) fetch('/api/problem', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ sent: at, list: [{ id: was.id, n: 'boot_fail', t: at, p: { reason: was.reason, again: was.again || undefined, step: lit, online: navigator.onLine, on: 'start' } }] }) }).catch(() => {});
+        body: JSON.stringify({ sent: at, list: [{ id: was.id, n: 'boot_fail', t: at, p: { reason: was.reason, src: was.src, again: was.again || undefined, step: lit, online: navigator.onLine, on: 'start' } }] }) }).catch(() => {});
     } catch {}
   }
   return {

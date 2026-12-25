@@ -11,7 +11,7 @@ const { createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { setTimeout: sleep } = require('node:timers/promises');
 
-const REPOSITORY = 'OkGoDoIt/Billionaire-Kart';   // these two and the names below as in src/site/windows-downloads.js
+const REPOSITORY = 'OkGoDoIt/Billionaire-Kart';   // these two and the names below as in src/site/windows-builds.js
 const RECORD = `https://raw.githubusercontent.com/${REPOSITORY}/refs/heads/codex/windows-downloads/current.json`;
 const QUIET = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/FORCECLOSEAPPLICATIONS'];
 const nameOf = build => `Billionaire-Kart-Setup-${build}.exe`;

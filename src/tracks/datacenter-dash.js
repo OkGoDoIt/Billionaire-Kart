@@ -439,7 +439,7 @@ function makeAtlas(THREE, group, S = 2048, cutout = false) {   // cutout: for pa
       const { p } = r; p.q.panel(c, yaw, w, h, [r.x / S, 1 - (r.y + r.h) / S, (r.x + r.w) / S, 1 - r.y / S], tilt);
       if (back) { const b = api._back, bp = b.p, o = 0.04; bp.q.panel([c[0] - Math.sin(yaw) * o, c[1], c[2] - Math.cos(yaw) * o], yaw + Math.PI, w, h, [(b.x + 2) / S, 1 - (b.y + 6) / S, (b.x + 6) / S, 1 - (b.y + 2) / S], -tilt); }
     },
-    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    /** Paint every page again. Mid-race the pages are done one a frame (paint-queue.js): all at once is a stall. */
     paint() { for (const p of pages) p.sheet.paint(); },
     flush() {
       api.paint();

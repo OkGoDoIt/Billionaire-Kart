@@ -4,7 +4,7 @@ import { translatedSign } from './sign-text.js';
 import { slogans } from './sponsor-copy.js';
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
-import { later, send } from './uploads.js';
+import { later, send } from './paint-queue.js';
 import { canGo } from './canvasmem.js';
 import { fontsReady, fontsLoaded } from './fonts.js';
 
@@ -89,7 +89,7 @@ export class Sheet {
     const g = c.getContext('2d');
     for (const r of items) { g.save(); g.translate(r.x, r.y); g.beginPath(); g.rect(0, 0, r.w, r.h); g.clip(); g.clearRect(0, 0, r.w, r.h); r.draw(g, r.w, r.h); g.restore(); }
   }
-  /** Paint it all again. Mid-race the sheets are done one a frame (uploads.js): all at once is a stall. Before that, each is
+  /** Paint it all again. Mid-race the sheets are done one a frame (paint-queue.js): all at once is a stall. Before that, each is
       painted as it goes to the graphics card, so that there is never more than one canvas. */
   paint() { later(now => { this._drop(); if (!now) this._draw(); this.tex.needsUpdate = true; }); }
   /** Paint only the live panels again, if there are any. */
@@ -377,11 +377,11 @@ export function posterTexture(id) {
   });
 }
 
-/** Number of illustrated sponsor boards in assets/ads (ad-01.webp ...). */
+/** Number of illustrated sponsor boards in assets/boards (ad-01.webp ...). */
 export const AD_IMAGES = 24;
 const adImageCache = new Map(), adImageReady = new Map();   // the request for each advert, and the picture once it has arrived (null if it failed)
-const adSrc = (n, set = '') => set ? `assets/ads/${set}/ad-${n}.webp` : `assets/ads/ad-${String(n).padStart(2, '0')}.webp`;
-/** Tracks with their own set of boards in assets/ads/<track id>/ (ad-1.webp ...), and how many each has. */
+const adSrc = (n, set = '') => set ? `assets/boards/${set}/ad-${n}.webp` : `assets/boards/ad-${String(n).padStart(2, '0')}.webp`;
+/** Tracks with their own set of boards in assets/boards/<track id>/ (ad-1.webp ...), and how many each has. */
 export const AD_SETS = { 'silicon-valley': 8, 'bliss-hills': 8, 'crypto-cove': 8, 'datacenter-dash': 8, 'capitol-hill': 8, 'burning-circuit': 8, 'mars-colony': 8, 'singularity-speedway': 8, 'boring-tunnel': 8, 'international-waters': 8, 'wework-memorial': 8, 'davos': 8 };
 export function sponsorKey(set, n) {
   const key = slogans[set]?.[n - 1];
@@ -397,7 +397,7 @@ function adImage(n, set = '') {
 /**
  * Sponsor strip: four 2:1 boards side by side (so set repeat.x = 0.25 to show one).
  * Boards alternate between the track's own slogans, drawn as text, and the
- * illustrated sponsor boards in assets/ads, which load in a moment after.
+ * illustrated sponsor boards in assets/boards, which load in a moment after.
  * A track with no slogans of its own gets illustrated boards only.
  * Pass { set: trackId } for a strip made of that track's own boards instead:
  * all of them, in a shuffled order (tex.userData.boards says how many).

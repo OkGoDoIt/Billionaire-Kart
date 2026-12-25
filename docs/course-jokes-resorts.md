@@ -6,7 +6,7 @@ The original SVG masthead, canine beneficiary, ski lift, festival sun, realty lo
 
 ## International Waters • the offshore newspaper
 
-Sources are [the harbor](../src/tracks/international-waters.js), [the props](../src/models/props-international-waters.js), and [the ad inventory](../assets/ads/international-waters/README.md).
+Sources are [the harbor](../src/tracks/international-waters.js), [the props](../src/models/props-international-waters.js), and [the ad inventory](../assets/boards/international-waters/README.md).
 
 | Where | What to look for | On the page |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Sources are [the harbor](../src/tracks/international-waters.js), [the props](../
 
 ## Davos Circuit • the delegate program
 
-Sources are [the mountain](../src/tracks/davos.js), [the props](../src/models/props-davos.js), and [the ad inventory](../assets/ads/davos/README.md).
+Sources are [the mountain](../src/tracks/davos.js), [the props](../src/models/props-davos.js), and [the ad inventory](../assets/boards/davos/README.md).
 
 | Where | What to look for | On the page |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Sources are [the mountain](../src/tracks/davos.js), [the props](../src/models/pr
 
 ## Burning Circuit • the handbill and merch tent
 
-Sources are [the playa](../src/tracks/burning-circuit.js), [the props](../src/models/props-burning-circuit.js), and [the ad inventory](../assets/ads/burning-circuit/README.md).
+Sources are [the playa](../src/tracks/burning-circuit.js), [the props](../src/models/props-burning-circuit.js), and [the ad inventory](../assets/boards/burning-circuit/README.md).
 
 | Where | What to look for | On the page |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ Sources are [the playa](../src/tracks/burning-circuit.js), [the props](../src/mo
 
 ## Mars Colony • the home listing
 
-Sources are [the colony](../src/tracks/mars-colony.js), [the props](../src/models/props-mars-colony.js), and [the ad inventory](../assets/ads/mars-colony/README.md).
+Sources are [the colony](../src/tracks/mars-colony.js), [the props](../src/models/props-mars-colony.js), and [the ad inventory](../assets/boards/mars-colony/README.md).
 
 | Where | What to look for | On the page |
 | --- | --- | --- |

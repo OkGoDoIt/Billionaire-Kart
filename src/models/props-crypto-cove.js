@@ -540,7 +540,7 @@ export function makeAtlas(group, S = 2048, { emissive = 0.3, cutout = false } = 
       const fx = Math.sin(yaw) * gap, fz = Math.cos(yaw) * gap;
       api.place(r, [c[0] + fx, c[1], c[2] + fz], yaw, w, h); api.place(r, [c[0] - fx, c[1], c[2] - fz], yaw + Math.PI, w, h);
     },
-    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    /** Paint every page again. Mid-race the pages are done one a frame (paint-queue.js): all at once is a stall. */
     paint() { for (const p of pages) p.sheet.paint(); },
     /** Paint the live panels again, and send only the pages they are on: one changed sign should not cost every page. */
     repaint() { for (const p of pages) p.sheet.repaint(); },

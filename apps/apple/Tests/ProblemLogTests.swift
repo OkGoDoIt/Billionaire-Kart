@@ -177,6 +177,14 @@ final class ProblemLogTests: XCTestCase {
         XCTAssertEqual(Diagnostics.name(type: 1, signal: 11), "EXC_BAD_ACCESS SIGSEGV")
     }
 
+    func testAHangIsReadFromTheMainThreadEvenWhenAWorkerIsMarked() {
+        let json = #"{"callStackPerThread":true,"callStacks":[{"threadAttributed":true,"callStackRootFrames":[{"binaryName":"libsystem_pthread.dylib","subFrames":[{"binaryName":"BillionaireKart","offsetIntoBinaryTextSegment":7}]}]},{"threadAttributed":false,"callStackRootFrames":[{"binaryName":"dyld","offsetIntoBinaryTextSegment":2,"subFrames":[{"binaryName":"UIKitCore","offsetIntoBinaryTextSegment":9}]}]}]}"#
+        var context: [String: Any] = [:]
+        XCTAssertEqual(Diagnostics.lines(Data(json.utf8), context: &context, hang: true), ["dyld +2", "UIKitCore +9"])
+        XCTAssertEqual(context["main_thread"] as? Bool, true)
+        XCTAssertEqual(Diagnostics.lines(Data(json.utf8), context: &context), ["libsystem_pthread.dylib +0", "BillionaireKart +7"])
+    }
+
     func testSampledHangReportsFallbackAndUsesMostSampledBranch() {
         let json = #"{"callStackTree":{"callStackPerThread":false,"callStacks":[{"callStackRootFrames":[{"binaryName":"root","subFrames":[{"binaryName":"first","sampleCount":1},{"binaryName":"busy","sampleCount":9}]}]}]}}"#
         var context: [String: Any] = [:]

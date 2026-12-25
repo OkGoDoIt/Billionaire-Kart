@@ -19,6 +19,9 @@
                                                                              before it goes to the store. The next deploy keeps it
      node tools/keep-versions.mjs --check                                    builds everything on the list, and keeps nothing
 
+   A build comes out the same every time, and each takes 9 to 17 seconds. With BK_KEPT_CACHE=<folder> the finished ones stay
+   there, every file once and by its content, so that a deploy builds only what is new (#711).
+
    Each app in a store has a name of its own on the list, also when two have the same version: appstore (iPhone and iPad),
    macappstore, googleplay, steam. Store builds cannot move, so compare their race rules when keeping their exact files. */
 import { execFileSync } from 'node:child_process';
@@ -29,7 +32,7 @@ import { raceFingerprint } from '../src/core/version.js';
 import { snapVersions, warn } from './snap-versions.mjs';
 import { registered, counting, add } from './store-list.mjs';
 import { tmpdir } from 'node:os';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -158,8 +161,52 @@ export async function checkControllers(entries, ref) {
   console.log(`keep-versions: checked ${count} controller frames in both directions`);
 }
 
+const CACHE = process.env.BK_KEPT_CACHE && resolve(process.env.BK_KEPT_CACHE), used = new Set();
+/** A build from the cache as if it had just been made, or false: also when anything in it is missing or not what it should be. */
+export function fromCache(commit, out, cache = CACHE) {
+  const at = join(cache, 'builds', commit);
+  try {
+    const { files, sha } = JSON.parse(readFileSync(join(at, 'bundle.json'), 'utf8'));
+    if (sha !== commit) return false;
+    for (const [path, [hash]] of Object.entries(files)) {
+      const from = join(cache, 'files', hash), dest = join(out, path);
+      if (!/^[0-9a-f]{64}$/.test(hash) || !dest.startsWith(out + sep) || sha256(from) !== hash) throw new Error(path);
+      mkdirSync(dirname(dest), { recursive: true });
+      try { linkSync(from, dest); } catch { copyFileSync(from, dest); }
+    }
+    for (const f of ['bundle.json', 'race.txt']) copyFileSync(join(at, f), join(out, f));
+    return true;
+  } catch { rmSync(out, { recursive: true, force: true }); return false; }
+}
+export function toCache(commit, out, cache = CACHE) {
+  const at = join(cache, 'builds', commit);
+  mkdirSync(at, { recursive: true }); mkdirSync(join(cache, 'files'), { recursive: true });
+  for (const [path, [hash]] of Object.entries(JSON.parse(readFileSync(join(out, 'bundle.json'), 'utf8')).files)) copyFileSync(join(out, path), join(cache, 'files', hash));
+  for (const f of ['race.txt', 'bundle.json']) copyFileSync(join(out, f), join(at, f));   // the list last: without it there is no build
+}
+/** Only what this deploy used stays. */
+export function tidyCache(commits, cache = CACHE) {
+  const keep = new Set();
+  for (const c of existsSync(join(cache, 'builds')) ? readdirSync(join(cache, 'builds')) : []) {
+    const list = join(cache, 'builds', c, 'bundle.json');
+    if (commits.has(c) && existsSync(list)) for (const [hash] of Object.values(JSON.parse(readFileSync(list, 'utf8')).files)) keep.add(hash);
+    else rmSync(join(cache, 'builds', c), { recursive: true, force: true });
+  }
+  for (const f of existsSync(join(cache, 'files')) ? readdirSync(join(cache, 'files')) : []) if (!keep.has(f)) rmSync(join(cache, 'files', f));
+}
+
 /** Build the archived commit with its own tools and lockfile. */
 export function build(commit, scratch, edition = false) {
+  if (CACHE && !edition) {
+    used.add(commit);
+    const out = join(scratch, commit, 'site');
+    if (fromCache(commit, out)) return out;
+    toCache(commit, make(commit, scratch));
+    return out;
+  }
+  return make(commit, scratch, edition);
+}
+function make(commit, scratch, edition = false) {
   ensureCommit(commit);
   const tree = join(scratch, commit, 'tree'), out = join(scratch, commit, 'site');
   mkdirSync(tree, { recursive: true });
@@ -235,6 +282,7 @@ async function main(args) {
         warn(`${named(e)} is not kept, so its players cannot race online until their next update: ${why.message}`);
       }
     }
+    if (CACHE && site) tidyCache(used);
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 

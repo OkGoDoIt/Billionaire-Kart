@@ -27,14 +27,14 @@ export class Showroom {
     const { gfx } = this;
     gfx.hold(async pass => {
       this.holding = pass;
-      await gfx.prepareSky('studio');
+      await gfx.prepareSky('studio').catch(() => {});   // not prepared: it is made as it is drawn
       if (this.gone) return;
       const sky = gfx.setSky('studio');
       // Only the shadow pass aims the sun (gfx.focusShadow), and Low has none: there the light came from straight overhead,
       // which left every face dark. Aimed here for every tier, and put back on leaving so a race looks as it did.
       this.sunWas = gfx.sun.position.clone(); gfx.sun.position.copy(gfx.sunTarget.position).add(gfx._sunOffset);
       await Promise.all([gfx.ready(this.root), gfx.ready(sky.mesh)]);
-    });
+    }).catch(e => console.warn('showroom:', e));
   }
 
   _plinth(x, z, h = 0.25, r = 2.1, color = 0x2a3160) {

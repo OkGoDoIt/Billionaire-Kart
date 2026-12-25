@@ -104,7 +104,7 @@ public static partial class ReportData
             }
             if (field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
             {
-                if (k is "online" or "racing" or "tv" or "ok" or "in_room" or "lowPower" or "kept" or "away" or "low" or "attributed" or "per_thread" or "clean" or "timeout") result[k] = field.Value.GetBoolean();
+                if (k is "online" or "racing" or "tv" or "ok" or "in_room" or "lowPower" or "kept" or "away" or "low" or "attributed" or "main_thread" or "per_thread" or "clean" or "timeout") result[k] = field.Value.GetBoolean();
                 continue;
             }
             if (field.Value.ValueKind != JsonValueKind.String || field.Value.GetString() is not { Length: > 0 and <= 120 } s) continue;

@@ -384,6 +384,7 @@ function missing(el) {
   // What the front page fetches ahead (src/site/warm.js) is asked for again when it is needed, and leaving the page ends it.
   if (!src || el.rel === 'prefetch') return;
   if (!/^(source|video|audio)$/.test(tag)) return missingFile(src, tag);
+  if (tag === 'source' && el.type && !el.parentElement?.canPlayType?.(el.type)) return;   // a kind of film this browser does not play: it goes on to the next
   setTimeout(() => { if (pagesLeft === was) missingFile(src, tag); }, 1000);
 }
 /** The same for what the game's loaders ask for themselves (src/game/app.js). */
@@ -432,7 +433,7 @@ async function findEnded() {
   }
   if (taken.length) { save(); P.problems = []; P.lastTrail = null; }
   const boot = load(BOOT);
-  if (boot) { store(BOOT, null); track('boot_fail', { reason: short(boot.reason, 40), again: boot.again || undefined, uid: short(boot.id, 40), on: 'start' }, boot.at); }
+  if (boot) { store(BOOT, null); track('boot_fail', { reason: short(boot.reason, 40), src: gameFile(boot.src) || undefined, again: boot.again || undefined, uid: short(boot.id, 40), on: 'start' }, boot.at); }
 }
 
 /** Seconds the game has been on screen this visit. */

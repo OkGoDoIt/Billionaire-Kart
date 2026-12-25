@@ -8,7 +8,7 @@ import { qrSvg } from '../../src/ui/qr.js';
 import { guideMessages, guideParts, guideText } from '../../src/site/guide-copy.js';
 import { guideSupportURL, translateGuide } from '../../src/site/guide-localize.js';
 import { systemLabels, systemPaths } from '../../src/site/system-labels.js';
-import { manifestURL } from '../../src/site/windows-downloads.js';
+import { manifestURL } from '../../src/site/windows-builds.js';
 import { filmPath } from '../../src/site/films.js';
 import { downloadGuides } from './download-guides.mjs';
 

@@ -476,7 +476,7 @@ the store. The iPhone and iPad app is `appstore` and the Mac app `macappstore`: 
 commit for all stores. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it again. When a line
 no longer counts, its players are told to update.
 
-A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` after it has built the site:
+A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` after it has built the site. CI keeps the finished builds from one deploy to the next (`BK_KEPT_CACHE`), checks every file against its hash, and builds only what is new or damaged:
 
 - It builds every commit on the list from nothing but that commit, and stops the deploy if one no longer comes out with the
   race version the list names.

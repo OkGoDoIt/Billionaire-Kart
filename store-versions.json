@@ -5,5 +5,6 @@
   {"store":"testflight","version":"1.0.0-3202","commit":"ba356522de2cf45d246185c5e24483969fd33677","race":"09c965257ce548","at":1798077809},
   {"store":"testflight","version":"1.0.0-3300","commit":"c4ba7f409ef7160a17cc2ac219f4a696262cdb91","race":"09c965257ce548","at":1798100465},
   {"store":"testflight","version":"1.0.0-3309","commit":"b1f8acc90f0cf4e79e81c967f9866fb87e542f85","race":"09c965257ce548","at":1798103801},
-  {"store":"testflight","version":"1.0.0-3312","commit":"3eeac4c95960cca120b0178bff1ba59882174d2d","race":"09c965257ce548","at":1798139013}
+  {"store":"testflight","version":"1.0.0-3312","commit":"3eeac4c95960cca120b0178bff1ba59882174d2d","race":"09c965257ce548","at":1798139013},
+  {"store":"testflight","version":"1.0.0-3316","commit":"e12f1f46fc32d9fadbce43b90dc4a6ee8ed857c9","race":"09c965257ce548","at":1798239960}
 ]

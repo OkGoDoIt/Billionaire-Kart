@@ -20,6 +20,10 @@
    "06a1d23f32bf",
    "244e35107f4e"
   ],
+  "src/models/props-international-waters.js": [
+   "1a957f7d04db",
+   "afa9df1d099d"
+  ],
   "src/models/props-silicon-valley.js": [
    "16cf353eeb15",
    "4200830d3a9c"
@@ -36,9 +40,21 @@
    "ff0d191196a9",
    "0ce5ee0f64c7"
   ],
+  "src/render/paint-queue.js": [
+   "e8c1daf9b3d7",
+   null
+  ],
   "src/render/sign-text.js": [
    "992220ebf9b7",
    "0651a324fb91"
+  ],
+  "src/render/textures.js": [
+   "034ff3b07435",
+   "08767f39025d"
+  ],
+  "src/render/uploads.js": [
+   null,
+   "17becda08069"
   ],
   "src/tracks/bliss-hills.js": [
    "aab159dbe20e",

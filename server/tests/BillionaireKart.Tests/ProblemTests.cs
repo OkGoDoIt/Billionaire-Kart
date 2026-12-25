@@ -189,6 +189,28 @@ public sealed class ProblemTests(TestApp app)
     }
 
     [Fact]
+    public async Task Lost_files_are_one_problem_and_a_failed_start_names_its_file()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var visit = Guid.NewGuid();
+        object[] front = [new object[] { -16, "page", new { name = "front" } }, new object[] { -1, "away" }];
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), build = "aa12345", site = true },
+            e = new object[] { new { s = 1, n = "load_fail", p = new { tag = "link", src = "/src/audio/audio.js", online = true } }, new { s = 2, n = "load_fail", p = new { tag = "img", src = "/assets/tracks/davos.webp", online = true } },
+                        new { s = 3, n = "vanished", p = new { doing = "starting", steps = front } }, new { s = 4, n = "boot_fail", p = new { reason = "module", src = "src/render/paint-queue.js" } }, new { s = 5, n = "boot_fail", p = new { reason = "module" } } }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Http().PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        var got = await (from r in db.ProblemReports join p in db.Problems on r.ProblemId equals p.Id where r.VisitId == visit orderby r.Seq select new { r.Seq, r.ProblemId, r.Message, p.Title, p.Signature }).ToListAsync();
+        Assert.Equal([1, 2, 4, 5], got.Select(r => r.Seq!.Value));   // a closed tab of the website is no problem
+        Assert.Equal(got[0].ProblemId, got[1].ProblemId); Assert.Equal(("Files did not load", "edd0da6f5922ddddb2e35e2474441295"), (got[0].Title, got[0].Signature));   // the migration OneProblemForFiles says the same
+        Assert.EndsWith("davos.webp", got[1].Message);
+        Assert.Equal(got[2].ProblemId, got[3].ProblemId); Assert.Equal("src/render/paint-queue.js did not come", got[2].Message); Assert.Null(got[3].Message);
+    }
+
+    [Fact]
     public async Task A_fallback_and_a_full_trail_are_one_report_from_the_original_build()
     {
         await app.UseSettings();

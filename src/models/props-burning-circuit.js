@@ -557,7 +557,7 @@ export function makeAtlas(group, { S = 2048, glow: gi = 0.32, around = null } = 
     both(r, c, yaw, w, h, depth) { api.place(r, c, yaw, w, h); api.place(r, [c[0] - Math.sin(yaw) * depth, c[1], c[2] - Math.cos(yaw) * depth], yaw + Math.PI, w, h); },
     /** Place a region on an arbitrary quad: a, b, c, d are bottom-left, bottom-right, top-right, top-left as seen from the front. */
     quad(r, a, b, c, d) { if (hold(r, a, () => api.quad(r, a, b, c, d))) return; r.p.q.quad(a, b, c, d, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H]); },
-    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    /** Paint every page again. Mid-race the pages are done one a frame (paint-queue.js): all at once is a stall. */
     paint() { for (const p of pages) p.sheet.paint(); },
     /** Paint the live panels again, and send only the pages they are on: one changed sign should not cost every page. */
     repaint() { for (const p of pages) p.sheet.repaint(); },

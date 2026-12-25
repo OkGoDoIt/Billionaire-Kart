@@ -94,6 +94,6 @@ assert.equal(ballroomRoofLetters().children.length, 1, 'English keeps its origin
 assert.equal(sponsorKey('international-waters', 1), null);
 const strip = bannerTexture(null, 27, { set: 'davos' });
 assert.equal(requests.length, AD_SETS.davos);
-assert.ok(requests.every(path => path.includes('assets/ads/davos/')));
+assert.ok(requests.every(path => path.includes('assets/boards/davos/')));
 strip.dispose();
 console.log('scenery-check: ok');

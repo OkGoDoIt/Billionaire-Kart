@@ -151,6 +151,15 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # The versions kept for store builds, each built once (tools/keep-versions.mjs). Without them a deploy only takes longer.
+      - name: Get the kept versions of the last deploy
+        id: kept
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/kept-versions
+          key: kept-versions-${{ github.sha }}
+          restore-keys: kept-versions-
+
       - name: Deploy to billionaire-kart.okgodoit.com
         env:
           DEPLOY_KEY: ${{ secrets.OKGODOIT_DEPLOY_KEY }}
@@ -168,7 +177,7 @@ jobs:
           node tools/i18n/publish.mjs _upload/site
           node tools/i18n/published-check.mjs _upload/site
           # the versions that store builds carry, under /v/ (tools/store-list.mjs, and the Snaps that are out)
-          node tools/keep-versions.mjs _upload/site
+          BK_KEPT_CACHE=~/kept-versions node tools/keep-versions.mjs _upload/site
           node tools/compress-site.mjs _upload/site   # last: nothing may change a file after this
           links=""; if [ -d _upload/site/v ]; then links="-H"; fi   # files they share with the site go up once
           # The server ships only when what it is built from changed since the commit it reports, because a restart
@@ -206,3 +215,10 @@ jobs:
             sleep 5
           done
           echo "::error::the site reports ${live:-nothing}${server:+ and the server reports ${health:-nothing}} instead of $SHA"; exit 1
+
+      - name: Keep them for the next deploy
+        if: success() && steps.kept.outputs.cache-hit != 'true' && hashFiles('_upload/site/version.txt') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ~/kept-versions
+          key: kept-versions-${{ github.sha }}

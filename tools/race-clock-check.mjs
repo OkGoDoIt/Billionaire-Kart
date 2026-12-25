@@ -82,7 +82,7 @@ function sample(fps) {
   const lost = race.time;
   app.gfx.contextLost = true;
   next(from + 35000);
-  app.gfx.contextLost = false; app.gfx.restoring = {};
+  app.gfx.contextLost = false; app.gfx.restoring = true;
   next(from + 36000);
   assert.equal(race.time, lost, 'no local time charged during loss or texture restoration');
   app.gfx.restoring = null;

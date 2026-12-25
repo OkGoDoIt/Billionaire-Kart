@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { releaseAssets } from '../src/site/windows-downloads.js';
+import { releaseAssets } from '../src/site/windows-builds.js';
 import { releaseFiles, verifyDownloads } from './windows-downloads.mjs';
 import { due, manifest, notes, publishSet, shellBuild } from './windows-publish.mjs';
 

@@ -1,4 +1,4 @@
-import { refreshWindowsDownloads } from '../../src/site/windows-downloads.js';
+import { refreshWindowsDownloads } from '../../src/site/windows-builds.js';
 import { chose } from '../../src/site/visits.js';
 
 const by = id => document.getElementById(id);

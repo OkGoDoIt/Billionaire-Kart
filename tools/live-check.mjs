@@ -309,7 +309,7 @@ async function wholeGame() {
   const renamed = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k === joke ? better : k, v]));
   repo.commit('A better end', { 'src/content/lobby.js': code.replace(joke, better), 'i18n/sources/game.json': sources.map(l => (l === joke ? better : l)), 'editions/store/reworded.json': { [joke]: better },
     ...Object.fromEntries(locales.filter(f => Object.hasOwn(json(f), joke)).map(f => [f, renamed(json(f))])) });
-  const seen = json('editions/store/seen.json'), kind = p => picture(readFileSync(join(dir, p))), ads = Object.keys(seen).filter(p => p.startsWith('assets/ads/') && existsSync(join(dir, p)) && !existsSync(join(dir, 'editions/store/files', p)));
+  const seen = json('editions/store/seen.json'), kind = p => picture(readFileSync(join(dir, p))), ads = Object.keys(seen).filter(p => p.startsWith('assets/boards/') && existsSync(join(dir, p)) && !existsSync(join(dir, 'editions/store/files', p)));
   const other = ads.find(p => p !== ads[0] && kind(p) === kind(ads[0]) && seen[p] !== seen[ads[0]]);
   repo.commit('Another picture', { [ads[0]]: readFileSync(join(dir, other)), 'editions/store/seen.json': { ...seen, [ads[0]]: seen[other] } });
 

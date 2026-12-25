@@ -103,7 +103,7 @@ export function makeAtlas(group, { S = 2048, emissive = 0.3, cutout = false } = 
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? u1 : u0, uv.getY(i) ? v1 : v0);
       return new THREE.Mesh(g, mat || r.p.mat);
     },
-    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    /** Paint every page again. Mid-race the pages are done one a frame (paint-queue.js): all at once is a stall. */
     paint() { for (const p of pages) p.sheet.paint(); },
     flush() {
       api.paint();

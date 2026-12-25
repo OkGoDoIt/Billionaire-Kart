@@ -5,6 +5,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private var game: GameViewController?
     private var backgroundedAt: Date?
+    /// On the way to the front, and not there yet.
+    private var returning: DispatchWorkItem?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
@@ -43,20 +45,35 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
-        backgroundedAt = Date()
+        returning?.cancel()
+        returning = nil
+        if backgroundedAt == nil { backgroundedAt = Date() }
         RoomCall.shared.left()
         game?.lifecycle(pause: true, reason: "background")
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
+        game?.lifecycle(pause: false, reason: "background")
+        // Something in front of the game (a call, an alert) can keep it from becoming active: then it goes on as well.
+        let w = DispatchWorkItem { [weak self] in self?.returned() }
+        returning = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: w)
+    }
+
+    /// The game is really in front. A page that iOS ended meanwhile loads again only now: one that began to load while the
+    /// app was still on its way, and could go straight back, came up and was never given another frame (#701).
+    private func returned() {
+        guard let w = returning else { return }
+        w.cancel()
+        returning = nil
         let away = backgroundedAt.map { Date().timeIntervalSince($0) } ?? 0
         backgroundedAt = nil
-        game?.lifecycle(pause: false, reason: "background")
         game?.cameToForeground(after: away)
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         game?.lifecycle(pause: false, reason: "inactive")
+        returned()
         RoomCall.shared.back()
     }
 }

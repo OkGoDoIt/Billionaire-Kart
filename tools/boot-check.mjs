@@ -126,6 +126,26 @@ check: try {
   if (await page.evaluate(() => requests.slice(0, 2).join() !== 'high-performance,default' || BK.gfx.renderer.getContext().isContextLost()))
     throw Error('The game did not retry on the default GPU');
   console.log('boot-check: unavailable graphics and retry with the default GPU');
+  // One lost file stops a game made of modules. The page gets it and begins again by itself, once; a file that is held back
+  // for good (an ad blocker) shows Reload at once, with its name in the report (#713).
+  for (const [times, what] of [[2, 'a file lost on the way'], [99, 'a file that a blocker holds back']]) {
+    const own = await browser.newContext({ serviceWorkers: 'block' }), p = await own.newPage(), told = [];
+    let left = times, loads = 0;
+    await p.route('**/src/render/paint-queue.js', r => left-- > 0 ? r.abort() : r.continue());
+    await p.route('**/api/problem', r => { told.push(r.request().postDataJSON()); return r.fulfill({ status: 204 }); });
+    p.on('load', () => loads++);
+    await p.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
+    await p.goto(base, { waitUntil: 'commit', timeout: 120000 });
+    if (times === 2) await p.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 }).catch(() => { throw Error('the page did not begin again after ' + what); });
+    else {
+      await p.locator('#boot.failed button').waitFor({ timeout: 30000 });
+      const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('billionaire-kart-tally:boot')));
+      if (kept?.src !== 'src/render/paint-queue.js' || kept.reason !== 'module') throw Error('the report does not say which file is missing: ' + JSON.stringify(kept));
+      if (loads > 1) throw Error('the page loaded again although the file cannot come');
+    }
+    await own.close();
+    console.log('boot-check: ' + what);
+  }
   const t0 = Date.now();
   // A bookmark from another version still boots and never requests missing game files.
   await page.goto(base + '?track=retired-track&r=retired-racer&racer=constructor', { waitUntil: 'load', timeout: 120000 });

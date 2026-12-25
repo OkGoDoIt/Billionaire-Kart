@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { releaseFiles, verifyDownloads } from './windows-downloads.mjs';
-import { repository, channel, releaseAssets } from '../src/site/windows-downloads.js';
+import { repository, channel, releaseAssets } from '../src/site/windows-builds.js';
 import { languages } from '../src/i18n/index.js';
 
 const ref = 'heads/' + channel;

@@ -97,6 +97,8 @@ const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/
 /* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the service
    worker, the association file, alternate portraits, and source maps. Both halves of phone pairing ship in the app. */
 const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'tracks/', 'quiz/', 'privacy/', 'support/', 'download/', 'src/site/', 'assets/site/', 'assets/tracks/og/', '.well-known/', 'editions/'];
+/* Names that ad blockers hold back, whatever is in the file (#713): a script that ends in "ads.js" kept the whole game from starting. */
+const BLOCKED = /(^|\/)(ads?|adverts?|advertising|banners?|sponsors?|analytics|tracking|tracker|popups?)\/|(ads|advert|advertising|banner|analytics|tracking|tracker|popup)\.js$/i;
 const NOT_IN_APP = p => p.startsWith('i18n/packs/voices/') || p.endsWith('.site.json') || p.endsWith('.pad.json') || p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
@@ -183,8 +185,10 @@ async function assemble(edition) {
       await writeFile(page, id === 'ios' || id === 'android' ? withMobileQr(html) : html);
     }
   }
+  const all = await list(), held = all.filter(p => BLOCKED.test(p));
+  if (held.length) throw new Error(`ad blockers would hold back ${held.join(', ')}: give it another name (#713)`);
   let before = 0, after = 0;
-  for (const f of await list()) {
+  for (const f of all) {
     if (!/\.(js|css)$/.test(f)) continue;
     const path = join(OUT, f), code = await readFile(path, 'utf8'), css = f.endsWith('.css');
     const define = sha && (f === 'src/core/tally.js' || f === 'sw.js') ? { __BK_BUILD__: JSON.stringify(sha) } : {};

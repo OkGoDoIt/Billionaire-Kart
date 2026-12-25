@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installerFiles, checkPayload, makeInstaller } from './installer.mjs';
-import { manifestURL, releaseAssets } from '../../../src/site/windows-downloads.js';
+import { manifestURL, releaseAssets } from '../../../src/site/windows-builds.js';
 
 if (process.platform !== 'win32' || !process.env.CI) { console.error('windows-check: for GitHub’s Windows runners (CI=true)'); process.exit(2); }
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), '..'), OUT = process.env.OUT || join(DESKTOP, 'out', 'check');

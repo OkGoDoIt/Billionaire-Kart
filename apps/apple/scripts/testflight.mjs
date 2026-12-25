@@ -19,8 +19,8 @@ import { checkArchive, checkUploadedLanguages } from './check-archive.mjs';
 import { testNotes, addNotes } from './testflight-notes.mjs';
 import { pages } from './pages.mjs';
 import { nextVersion } from './next-version.mjs';
-import { registered, buildNumber } from '../../../tools/store-list.mjs';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { registered, counting, buildNumber } from '../../../tools/store-list.mjs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +57,16 @@ const listed = () => {
   return { line: lines.find(e => e.version === version), lines };
 };
 let kept = listed().line;
+/** Keep a build's symbols, and those of every build that somebody can still have, with the newest five. Nothing here may stop an upload. */
+function keepSymbols(from, app) {
+  const folder = join(homedir(), 'Library/Developer/Xcode/Archives/Billionaire Kart symbols');
+  try {
+    cpSync(from, join(folder, `${app} ${number}`), { recursive: true });
+    const out = new Set(counting(registered()).map(e => git('rev-list', '--count', e.commit)));
+    const mine = readdirSync(folder).filter(f => new RegExp(`^${app} \\d+$`).test(f)).sort((a, b) => b.split(' ')[1] - a.split(' ')[1]);
+    for (const f of mine.slice(5)) if (!out.has(f.split(' ')[1])) rmSync(join(folder, f), { recursive: true });
+  } catch (e) { say(`${app}: could not look after the symbols of build ${number}: ${e.message}`); }
+}
 // Xcode can shorten /private/var or /private/tmp to a symlink. Earlier
 // locale compilers silently skipped a CLI invocation under that alias.
 const scratch = mkdtempSync(join(homedir(), 'Library/Caches/bk-testflight-')), tree = join(scratch, 'tree');
@@ -95,11 +105,12 @@ try {
         });
         say(`${app}: the live server has race ${race}`);
       }
+      // A report of an app that stood still or ended names places in this very build: keep what turns them into code. Before
+      // the upload, because Apple may have the build even when this stops afterwards, and then nothing makes these again.
+      if (!dry) keepSymbols(join(archive, 'dSYMs'), app);
       // Apple's own rsync, not Homebrew's, or the export stops with "Copy failed"
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', '-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
       say(`${app}: ${dry ? 'signed, and not sent (--dry)' : 'sent to Apple'}`);
-      // A report of an app that stood still or ended names places in this very build: keep what turns them into code
-      if (!dry) cpSync(join(archive, 'dSYMs'), join(homedir(), 'Library/Developer/Xcode/Archives/Billionaire Kart symbols', `${app} ${number}`), { recursive: true });
     }
   }
   if (!dry) for (const app of [...todo, ...there]) {

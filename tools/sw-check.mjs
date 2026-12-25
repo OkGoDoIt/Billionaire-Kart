@@ -24,6 +24,7 @@
    device, a file that differs and one that the list does not know come from the network, and none of it is kept.
    The fixture serves changed bytes from memory. Source assets are untouched.
    Usage: node tools/sw-check.mjs [--out dir] */
+import './i18n/need-packs.mjs';
 import http from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';

@@ -299,7 +299,9 @@ export class App {
     const want = S.quality === 'auto' ? (this.menuQuality || this.autoQuality || detectQuality()) : S.quality;
     if (!initial && want !== this.gfx.qualityName) {
       const { session, showroom } = this;
-      if (session || showroom) this.gfx.changeQuality(want, () => session ? session.view.warm(true) : this.gfx.ready(showroom.root));
+      // an online race goes on while its picture is held: there a higher quality begins with the next race
+      if (session?.net && !this.attract) this.gfx.applyQuality(want, { live: true });
+      else if (session || showroom) this.gfx.changeQuality(want, () => session ? session.view.warm(true) : this.gfx.ready(showroom.root)).catch(e => console.warn('quality:', e));
       else this.gfx.applyQuality(want);
     }
     this.input.setPadBindings(S.padBinds, S.padSteer);

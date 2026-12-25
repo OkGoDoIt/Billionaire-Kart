@@ -191,7 +191,7 @@ export function flagShop() {
 
 /* ---------- pontoon sponsor hoardings ---------- */
 /** A sponsor board standing on its own pontoon, showing the merged board art
-    from assets/ads/international-waters/ with a painted placeholder until the
+    from assets/boards/international-waters/ with a painted placeholder until the
     image loads (the same late-load pattern as the engine's banner textures). */
 export function adBoard(n) {
   const grp = new THREE.Group(), b = new ModelBuilder();
@@ -206,7 +206,7 @@ export function adBoard(n) {
   if (!key && typeof Image !== 'undefined') {
     const img = new Image();
     img.onload = () => { const c = tex.image, g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height); tex.needsUpdate = true; };
-    img.src = `assets/ads/international-waters/ad-${n}.webp`;
+    img.src = `assets/boards/international-waters/ad-${n}.webp`;
   }
   const face = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 5.25), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }));
   face.position.set(0, 6.7, 0.13); grp.add(face);
@@ -902,7 +902,7 @@ export function makeAtlas(group, S = 2048, { emissive = 0.25, cutout = false } =
       const fx = Math.sin(yaw) * gap, fz = Math.cos(yaw) * gap;
       api.place(r, [c[0] + fx, c[1], c[2] + fz], yaw, w, h); api.place(r, [c[0] - fx, c[1], c[2] - fz], yaw + Math.PI, w, h);
     },
-    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    /** Paint every page again. Mid-race the pages are done one a frame (paint-queue.js): all at once is a stall. */
     paint() { for (const p of pages) p.sheet.paint(); },
     flush() {
       api.paint();

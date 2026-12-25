@@ -141,7 +141,8 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
             case "crash":
                 return Interruption(ProblemKind.Crash, "ended", Text(p, "sure") ?? "likely");
             case "vanished":
-                return Interruption(ProblemKind.Vanished, "was gone", "possible");
+                // somebody closed the website's tab: nothing of the game had begun
+                return doing == "starting" && PageInTrail(p) == "front" ? null : Interruption(ProblemKind.Vanished, "was gone", "possible");
             case "error":
             {
                 // Chrome and its relatives say "Uncaught TypeError: …" where the others only say the rest
@@ -156,14 +157,15 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
             {
                 if (p.TryGetProperty("online", out var online) && online.ValueKind == JsonValueKind.False) return null;   // no connection, no files
                 var file = Text(p, "src") ?? "a file";
-                return Make(ProblemKind.File, $"{file} did not load", file, Plain(file));
+                // one bad moment of a connection loses many files: they are one problem, and each report says which file it was
+                return Make(ProblemKind.File, "Files did not load", null, "files") with { Message = file };
             }
             case "boot_fail":
                 var why = Text(p, "reason") ?? "";
                 if (why == "webgl") return Make(ProblemKind.Start, "The game could not start because WebGL 2 was unavailable", from.Family, $"webgl|{from.Family}");
                 return why == "silence"
                     ? Make(ProblemKind.Start, "The game did not finish loading: nothing came for 20 seconds", from.Family, "silence")
-                    : Make(ProblemKind.Start, message.Length > 0 ? $"The game did not start: {message}" : "The game did not start: one of its files did not load or did not run", from.Family, "script|" + Plain(message));
+                    : Make(ProblemKind.Start, message.Length > 0 ? $"The game did not start: {message}" : "The game did not start: one of its files did not load or did not run", from.Family, "script|" + Plain(message)) with { Message = message.Length > 0 ? message : Text(p, "src") is { } lost ? $"{lost} did not come" : null };
             case "gl_lost": return Make(ProblemKind.Picture, $"The device took the picture away {While(doing)}", from.Family, $"lost|{from.Family}|{Group(doing)}");
             case "gl_gone": return Make(ProblemKind.Picture, $"The picture was gone for at least 10 seconds {While(doing)}", from.Family, $"gone|{from.Family}|{Group(doing)}");
             case "shader_fail": return Make(ProblemKind.Shader, "A shader would not build" + (message.Length > 0 ? ": " + message.Split('\n')[0] : ""), Text(p, "where"), $"{Text(p, "where")}|{Plain(message)}");

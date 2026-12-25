@@ -776,7 +776,7 @@ function makeAtlas(THREE, group, S = 2048) {
     /** live: this panel's picture changes during a race (it reads a variable); repaint() redraws only those. */
     add(w, h, draw, live = false) { const r = alloc(w, h, live); r.draw = draw; r.live = live; r.p.items.push(r); return r; },
     place(r, c, yaw, w, h) { r.p.q.panel(c, yaw, w, h, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H]); },
-    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    /** Paint every page again. Mid-race the pages are done one a frame (paint-queue.js): all at once is a stall. */
     paint() { for (const p of pages) p.sheet.paint(); },
     /** Paint the live panels again, and send only the pages they are on: one changed sign should not cost every page. */
     repaint() { for (const p of pages) p.sheet.repaint(); },

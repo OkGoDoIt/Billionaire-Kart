@@ -8,7 +8,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import { availableGuides, withGuidePicker } from './home-downloads.mjs';
 import { takeSlot } from './slot.mjs';
-import { manifestURL } from '../src/site/windows-downloads.js';
+import { manifestURL } from '../src/site/windows-builds.js';
 
 const root = resolve(process.argv[2] || '.'), shots = process.argv[3];
 const origin = 'https://guide.test', path = '/download/windows/';

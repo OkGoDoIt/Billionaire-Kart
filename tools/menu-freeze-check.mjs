@@ -8,7 +8,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser.mjs';
 import { takeSlot } from './slot.mjs';
 
 await takeSlot('menu freeze check');
@@ -24,7 +24,7 @@ const server = http.createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end('not found'); }
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchBrowser();
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) fails++; console[cond ? 'log' : 'error'](`${cond ? 'ok  ' : 'FAIL'} ${msg}`); };
 
@@ -95,6 +95,30 @@ const cases = {
       await result(page, `quality changed to ${to} in Options`);
       ok(await page.evaluate(to => BK.gfx.qualityName === to && !!BK.app.session && BK.gfx.shadowsOn === (to !== 'low'), to), `  ${to} is on, and the demo is there`);
     }
+  },
+  // several changes on top of one another (#710)
+  async changes() {
+    const page = await open('low');
+    await page.waitForFunction(() => window.BK?.app?.session && !BK.app.staging, null, { polling: 50, timeout: 60000 });
+    const r = await page.evaluate(async () => {
+      const A = BK.app, g = BK.gfx, turn = ms => new Promise(r => setTimeout(r, ms)), to = q => { A.save.settings.quality = q; A.applySettings(); };
+      A.menus.reset('main'); A.menus.open('options');
+      // in an online race the picture is never held
+      const attract = A.attract, net = A.session.net; A.attract = false; A.session.net = {}; to('high');
+      const online = { held: g.restoring, name: g.qualityName, later: g.built !== g.q }; A.session.net = net; A.attract = attract; to('low');
+      // up, and down again before the higher one is there: the canvas is not cleared while the picture is held
+      __slow.on = true; to('high'); const size = [g.canvas.width, g.canvas.height].join(); to('low');
+      const lowered = { held: g.restoring, kept: size === [g.canvas.width, g.canvas.height].join() };
+      // one that ends does not let go what another still holds, and neither does one that fails
+      let end; const slow = g.hold(() => new Promise(r => { end = r; })); await g.hold(async () => { throw new Error('test'); }).catch(() => {});
+      const both = g.restoring; end(); await slow;
+      return { online, lowered, both };
+    });
+    ok(!r.online.held && r.online.name === 'high' && r.online.later, 'an online race keeps its picture when the quality is raised, and has it from the next race on');
+    ok(r.lowered.held && r.lowered.kept, 'raised and lowered at once, the canvas keeps its picture');
+    ok(r.both, 'the picture waits for everything that holds it');
+    await quiet(page);
+    ok(await page.evaluate(() => BK.gfx.qualityName === 'low' && !!BK.app.session), '  and goes on in the quality chosen last');
   },
   // from Low, a higher tier needs every lit shader again
   async up() {

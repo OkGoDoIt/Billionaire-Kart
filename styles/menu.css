@@ -286,10 +286,11 @@
 .opt-group .section-title { margin-bottom: .15em; }
 .opt {
   min-height: max(44px, var(--u) * 4.9); display: flex; justify-content: space-between; align-items: center;
-  gap: .65em; font-size: max(14px, var(--u) * 1.95); font-weight: 600; padding: .28em .76em;
+  flex-wrap: wrap; gap: .1em .65em; font-size: max(14px, var(--u) * 1.95); font-weight: 600; padding: .28em .76em;
   background: var(--surface); border-radius: calc(var(--u) * 1.4); box-shadow: var(--lift); cursor: pointer;
 }
-.opt > span { min-width: 0; }
+.opt > span { width: min-content; flex: 1 1 auto; text-align: start; overflow-wrap: normal; }   /* as narrow as its longest word: past that, the setting goes under it */
+.opt > .opt-ctl { width: auto; flex: 0 1 auto; margin-inline-start: auto; text-align: end; }
 .opt .diagnostics { text-align: left; }
 .opt .diagnostics small { display: block; text-wrap: balance; color: var(--muted); font-size: max(12px, .82em); font-weight: 500; }
 .opt-ctl { display: flex; align-items: center; gap: .55em; }
@@ -431,18 +432,17 @@
 .pad-note { font-size: calc(var(--u) * 1.9); line-height: 1.35; opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) { .bind-name.listening { animation: none; } }
 
-.howto { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: calc(var(--u) * 2.2); align-self: stretch; }
+.howto { display: grid; grid-template-columns: fit-content(64%) minmax(0, 1fr); gap: calc(var(--u) * 2.2); align-self: stretch; }
 .howto .panel { padding: calc(var(--u) * 1.8) calc(var(--u) * 2.8); }
 .howto h3 { font-size: calc(var(--u) * 2.6); margin-bottom: calc(var(--u) * 0.6); }
 .howto-head .chips { margin: 0 0 calc(var(--u) * 0.7); }
 .howto-head .chips { gap: calc(var(--u) * 0.8); } .howto-head .chip { font-size: calc(var(--u) * 1.6); padding: calc(var(--u) * 0.5) calc(var(--u) * 1.6); border-width: calc(var(--u) * 0.3); box-shadow: 0 calc(var(--u) * 0.4) 0 rgba(0,0,0,0.4); }
 .ctl { border-collapse: collapse; font-size: calc(var(--u) * 1.8); min-width: calc(var(--u) * 34); }
-.ctl th, .ctl td { text-align: left; padding: calc(var(--u) * 0.22) calc(var(--u) * 2.4) calc(var(--u) * 0.22) 0; white-space: nowrap; height: calc(var(--u) * 2.6); }   /* nine rows, Rescue included, under the header on a 16:9 screen */
+.ctl th, .ctl td { text-align: left; padding: calc(var(--u) * 0.22) calc(var(--u) * 2.4) calc(var(--u) * 0.22) 0; height: calc(var(--u) * 2.6); }   /* nine rows, Rescue included, under the header on a 16:9 screen */
 .ctl tr > :last-child { padding-right: 0; }
-.howto.touch .ctl td { white-space: normal; }   /* half the screen: a long button name takes two lines */
 .ctl th { font-weight: 700; }
 .ctl-how { display: inline-flex; align-items: center; gap: 0.4em; }
-kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(--ink); border-radius: 0.4em; padding: 0.05em 0.5em; border-bottom: 0.2em solid #b8bed0; margin-right: 0.2em; }
+kbd { display: inline-block; white-space: nowrap; margin-block: .08em; font-family: var(--body); font-weight: 700; background: #fff; color: var(--ink); border-radius: 0.4em; padding: 0.05em 0.5em; border-bottom: 0.2em solid #b8bed0; margin-right: 0.2em; }
 .keys kbd:last-child { margin-right: 0; }
 .tips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.6); font-size: calc(var(--u) * 1.8); line-height: 1.28; }
 .tips b { display: block; color: var(--gold); font-weight: 700; }
@@ -642,7 +642,7 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
 .screen-setup .trial-classes { margin-block: auto; }
 
 button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; text-align: left; }
-.opt.volume, .opt.address { cursor: default; } .opt.address { grid-column: 1 / -1; gap: calc(var(--u) * 2); }
+.opt.volume, .opt.address { cursor: default; } .opt.address { grid-column: 1 / -1; gap: .1em calc(var(--u) * 2); }
 
 /* Keyboard layout editor. Only assigned keys get a raised keycap. */
 .menu-screen.screen-keyboard {

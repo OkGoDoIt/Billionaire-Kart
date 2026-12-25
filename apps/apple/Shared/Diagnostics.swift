@@ -28,7 +28,7 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
             for h in p.hangDiagnostics ?? [] {
                 var context: [String: Any] = ["ms": Int(h.hangDuration.converted(to: .milliseconds).value),
                                               "since": ProblemLog.ms(p.timeStampBegin)]
-                let stack = Diagnostics.lines(h.callStackTree.jsonRepresentation(), context: &context)
+                let stack = Diagnostics.lines(h.callStackTree.jsonRepresentation(), context: &context, hang: true)
                 add("app_hang", at: p.timeStampEnd, message: "", stack: stack, meta: h.metaData, more: context)
             }
         }
@@ -93,9 +93,10 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
         return lines(json, context: &ignored)
     }
 
-    /// A sampled hang can be a tree across the entire process. Keep attribution explicit:
-    /// the first stack is a fallback, and even the busiest path need not be the main thread.
-    static func lines(_ json: Data, context: inout [String: Any]) -> [String] {
+    /// A sampled hang can be a tree across the entire process. Keep attribution explicit: the first stack is a fallback.
+    /// A hang is the main thread's, and MetricKit has marked a worker instead (#704). `hang` prefers the thread that
+    /// began in dyld, as only the main one does, and `main_thread` says that it was found.
+    static func lines(_ json: Data, context: inout [String: Any], hang: Bool = false) -> [String] {
         guard var tree = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else { return [] }
         if let inner = tree["callStackTree"] as? [String: Any] { tree = inner }
         let stacks = tree["callStacks"] as? [[String: Any]] ?? []
@@ -103,7 +104,9 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
         context["per_thread"] = tree["callStackPerThread"] as? Bool
         let attributed = stacks.first { $0["threadAttributed"] as? Bool == true }
         context["attributed"] = attributed != nil
-        guard let stack = attributed ?? stacks.first else { return [] }
+        let main = !hang ? nil : stacks.first { (($0["callStackRootFrames"] as? [[String: Any]])?.first?["binaryName"] as? String) == "dyld" }
+        if hang { context["main_thread"] = main != nil }
+        guard let stack = main ?? attributed ?? stacks.first else { return [] }
         var out: [String] = [], level = stack["callStackRootFrames"] as? [[String: Any]] ?? []
         var branches = 0
         func samples(_ frame: [String: Any]) -> Int { frame["sampleCount"] as? Int ?? 0 }

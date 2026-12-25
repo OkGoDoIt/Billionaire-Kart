@@ -281,7 +281,7 @@ jobs:
 
   # JVM unit tests and a debug APK. The Gradle build assembles the bundled game itself (task buildSite runs
   # tools/build-site.mjs --stamp). The releases of both flavors are built too, so R8 minification and lintVital run on
-  # every change, and the edition for Google Play passes its quick check; with no keystore configured they are unsigned
+  # every change; with no keystore configured they are unsigned
   # and not uploaded. No emulator.
   android:
     name: Android

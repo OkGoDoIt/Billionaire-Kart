@@ -125,7 +125,7 @@ host.set('speedUnit', 'mph');
 ok(new Save().settings.touchHandling === 'smooth' && cleanSave({ settings: { touchHandling: 'unknown' } }).settings.touchHandling === 'classic', 'Touch handling persists and unknown choices fall back to Classic');
 {
   // every new player is given a steering at random, once, and what they were given stays on record when they choose another
-  const { giveSteering } = await import('../src/game/steering-test.js'), { HANDLING } = await import('../src/core/steering.js');
+  const { giveSteering } = await import('../src/game/steering-given.js'), { HANDLING } = await import('../src/core/steering.js');
   const kept = store.get(KEY), nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), browser = webdriver => Object.defineProperty(globalThis, 'navigator', { value: { webdriver }, configurable: true });
   const newcomer = (pick, cookie = '') => { store.clear(); globalThis.document = { cookie }; const s = new Save(); giveSteering(s, () => pick); return s; };
   browser(false);

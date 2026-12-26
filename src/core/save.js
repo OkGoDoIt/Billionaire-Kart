@@ -93,7 +93,7 @@ function cleanSettings(raw) {
   out.padSteer = oneOf(PAD_STEERS, r.padSteer, d.padSteer);
   if (isObj(r.padBinds)) out.padBinds = r.padBinds;
   if (isObj(r.keyBinds)) out.keyBinds = r.keyBinds;
-  if (HANDLING.includes(r.steeringGiven)) out.steeringGiven = r.steeringGiven;   // what a new player started with (src/game/steering-test.js)
+  if (HANDLING.includes(r.steeringGiven)) out.steeringGiven = r.steeringGiven;   // what a new player started with (src/game/steering-given.js)
   return Object.assign(unknown(r, SETTING_NAMES, setting), out);
 }
 function cleanLast(raw) {

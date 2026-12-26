@@ -75,7 +75,7 @@ for (const mode of ['reject', 'throw', 'ok']) {
   const root = new Group(), tilt = new Group(), map = new Texture();
   let disposed = false;
   map.addEventListener('dispose', () => { disposed = true; });
-  const gfx = { scene: new Scene(), setViews() {}, q: { shadow: 0 }, post: {}, setShadows() {} };
+  const gfx = { scene: new Scene(), setViews() {}, q: { shadow: 0 }, post: {}, setShadows() {}, forget() {} };
   gfx.scene.add(root); root.add(tilt); tilt.add(new Mesh(undefined, new MeshBasicMaterial({ map })));
   const kart = Object.assign(Object.create(KartView.prototype), { rig: { tilt } });
   kart._ghost(true);
@@ -116,7 +116,7 @@ for (const mode of ['reject', 'throw', 'ok']) {
   const released = [];
   for (const m of materials) m.addEventListener('dispose', () => released.push(m));
   scene.add(new Mesh(undefined, pad), new Mesh(undefined, pad));
-  const gfx = { scene: new Scene(), setViews() {}, q: { shadow: 0 }, post: {}, setShadows() {} };
+  const gfx = { scene: new Scene(), setViews() {}, q: { shadow: 0 }, post: {}, setShadows() {}, forget() {} };
   const view = Object.assign(Object.create(RaceView.prototype), { root: scene, gfx, owned: [], karts: [] });
   await view.dispose();
   sky.dispose();

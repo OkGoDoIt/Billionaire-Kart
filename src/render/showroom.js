@@ -157,7 +157,9 @@ export class Showroom {
     this.gfx.scene.remove(this.root); this.gfx.setViews([]); if (this.sunWas) this.gfx.sun.position.copy(this.sunWas);
     // three.js frees nothing by itself: give back every mesh and texture, on the turntables and put away
     const all = new THREE.Group(); all.add(this.root); for (const made of this.rigs.values()) for (const rig of made) if (!rig.root.parent) all.add(rig.root);
-    all.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) o.geometry?.dispose?.(); if (o.isSkinnedMesh) o.skeleton?.dispose(); });
+    const materials = new Set();
+    all.traverse(o => { for (const m of [o.material].flat()) if (m) materials.add(m); if (o.isMesh || o.isPoints || o.isSprite || o.isLine) o.geometry?.dispose?.(); if (o.isSkinnedMesh) o.skeleton?.dispose(); });
+    this.gfx.forget(materials);
     return releaseCanvases(all);
   }
 }

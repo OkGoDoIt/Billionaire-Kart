@@ -218,6 +218,7 @@ public sealed class SamePersonTests(TestApp app)
 
         // Machines that say nothing of themselves, each beside the players it must not be taken for.
         const string iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1", Linux = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36", Windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+        const string OldWeChat = "Mozilla/5.0 (iPhone; CPU iPhone OS 6_1_3 like Mac OS X) AppleWebKit/536.26 (KHTML, like Gecko) Mobile/10B329 MicroMessenger/5.0.1";
         const string Rented = "ANGLE (NVIDIA Corporation, NVIDIA L40S-3Q/PCI/SSE2, OpenGL 4.5.0)";
         static string Tab(string gpu, int bars) => JsonSerializer.Serialize(new { gpu, screen = new[] { 1280, 800 }, view = new[] { 1280, 800 - bars } });
         foreach (var (test, said, agent, network) in new (bool, string, string, string?)[]
@@ -242,6 +243,8 @@ public sealed class SamePersonTests(TestApp app)
             (false, """{"platform":"ios","cores":18,"mem":32,"ua":{"platform":"macOS"}}""", Chrome, null), (false, """{"platform":"ios","cores":4}""", Chrome.Replace("Chrome/", "CriOS/"), null),
             // Facebook's looks at a link, and people who work there
             (true, """{"cores":4,"mem":32}""", iPhone, "Facebook, Inc."), (true, """{"ua":{"platform":"Linux"}}""", Windows, "Facebook, Inc."), (false, """{"ua":{"platform":"Windows"}}""", Windows, "Facebook, Inc."), (false, """{"ua":{"platform":"Linux"}}""", Linux, "Facebook, Inc."),
+            // Tencent's look at a link shared in WeChat, a member of WeChat on that network, and that old phone's name anywhere else
+            (true, "{}", OldWeChat, "Shenzhen Tencent Computer Systems Company Limited"), (false, "{}", iPhone + " MicroMessenger/8.0.60", "Shenzhen Tencent Computer Systems Company Limited"), (false, "{}", OldWeChat, "CHINA UNICOM China169 Backbone"),
             (false, """{"app":"linux","app_store":"snap","gpu":"ANGLE (Mesa, llvmpipe (LLVM 20.1.2 128 bits))"}""", Linux, null),   // a computer without a graphics driver
         })
         {

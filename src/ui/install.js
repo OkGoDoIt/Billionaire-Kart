@@ -12,7 +12,7 @@
    - On Android an installed game (a WebAPK) opens links from other apps itself, and shares storage
      with Chrome.
    - Element fullscreen does not exist on iPhone Safari, so on an iPhone installing IS the fullscreen
-     answer. In-app browsers (Messenger, Instagram, …) cannot install at all.
+     answer. In-app browsers (Messenger, Threads, …) cannot install at all.
 
    So, for a room link (?room=CODE) opened in a phone browser, the room is remembered three ways for
    half an hour at most, and the installed game takes it (once) when it opens or comes back to the front:
@@ -29,7 +29,7 @@ import { languageButton } from '../i18n/dom.js';
 import { track } from '../core/tally.js';
 import { api, roomIn, screenIn, SITE } from '../core/server.js';
 import P from '../platform/platform.js';
-import { device, installed, markInstalled } from '../platform/browser.js';
+import { device, inAppBrowser, installed, markInstalled } from '../platform/browser.js';
 
 const ROOM_KEY = 'bk-room', ROOM_MS = 30 * 60 * 1000, SEEN_KEY = 'bk-sheet-seen', APP_KEY = 'bk-app-seen', APP_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -144,7 +144,7 @@ export function installContext() {
   const ua = navigator.userAgent || '';
   const standalone = launchedStandalone;
   const here = device();
-  const inApp = /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\//.test(ua);
+  const inApp = !standalone && !P.native && inAppBrowser(ua);   // (the game on an iPhone's Home Screen leaves out "Safari/" too)
   const browser = inApp ? 'inapp'
     : /EdgiOS|EdgA|Edg\//.test(ua) ? 'edge'
     : /FxiOS|Firefox\//.test(ua) ? 'firefox'

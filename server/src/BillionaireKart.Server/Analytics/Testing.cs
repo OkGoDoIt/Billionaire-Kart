@@ -49,6 +49,10 @@ public static partial class Testing
     [GeneratedRegex(@"\bNVIDIA L40S-\d+Q\b")]
     private static partial Regex RentedCard();
 
+    /// <summary>An iPhone or iPad before iOS 10, which knows no modules, and all our scripts are modules.</summary>
+    [GeneratedRegex(@"\b(?:iPhone )?OS [3-9]_\d+(?:_\d+)* like Mac OS X")]
+    private static partial Regex OldPhone();
+
     static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.True;
     static double Number(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetDouble() : 0;
     static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
@@ -102,6 +106,9 @@ public static partial class Testing
         // Facebook looks at posted links with browsers that contradict themselves: an iPhone that tells its memory, which no Safari does (27.2),
         // or Windows by name and Linux when asked. Its members, and the people who work there, have one or the other.
         if (app == null && From("Facebook") && (Agent("iPhone") && visit.TryGetProperty("mem", out _) || Agent("Windows NT") && Inner(visit, "ua") is { } ua && Text(ua, "platform") == "Linux")) return Crawler;
+        // Tencent looks at links shared in WeChat with an iPhone of 2013 (iOS 6), which could not run a module and so could not send a visit.
+        // Members have WeChat on phones that can, and may be on the same network.
+        if (app == null && From("Shenzhen Tencent") && OldPhone().IsMatch(userAgent)) return Crawler;
         // GitHub's machines try the apps on every change, from Microsoft's network. A browser there may be somebody at work.
         return app != null && (From("Microsoft Corp") || From("GitHub")) ? GitHub : null;
     }

@@ -512,6 +512,17 @@ const before = new Map(store);   // the checks after these two go on with the br
   clock += 8000; await page.pass(10);
   ok(page.sent.flatMap(x => x.e).filter(e => e.n === 'freeze').at(-1)?.p.ms === 8000,
     'a new foreground freeze after resuming is still measured');
+
+  // Play pressed while the scripts were loading: the browser has said goodbye before the tally could hear it
+  const pressed = async (to, then) => {
+    for (const k of trail()) store.delete(k); held.clear(); tab.clear();
+    const front = await visit({ locks, site: true }); front.track('page', { name: 'front' }); front.track('press', { on: 'front', to, play: to.startsWith('/play') || undefined }); then?.(front);
+    held.clear(); clock += 1000;
+    const game = await visit({ died: true, locks }); await settle(); await settle(); await game.page.pass(5);
+    return game.page.sent.some(x => x.e.some(e => e.n === 'crash'));
+  };
+  ok(!await pressed('/play?race=davos'), 'a page left through its own link is no crash, though it never said goodbye');
+  ok(await pressed('store.example.com') && await pressed('/#tracks') && await pressed('/play', p => p.track('section', { part: 'racers' })), 'a press that leads nowhere else, or something after it, does not hide one');
 }
 
 // A bundled app may have nothing left of WebKit's storage. Its disk copy stays until a successful POST.

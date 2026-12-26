@@ -49,8 +49,9 @@ if (now.race === old.race) { console.log(`race-same: ok, race version ${now.race
 const changed = [...new Set([...Object.keys(old.as), ...Object.keys(now.as)])].filter(p => old.as[p] !== now.as[p]).sort();
 console.log(`race-same: main has race version ${old.race}, and this has ${now.race}. What changed:\n  ${changed.join('\n  ')}`);
 if (same) {
-  // a line about a file that has changed again is of no use any more
-  for (const [p, [own]] of Object.entries(said.same)) if (own && own !== now.own[p]) delete said.same[p];
+  // A line about a file that has changed again is of no use any more. A new file that does not count is not among the race
+  // files, so it has no hash here, and its line is what keeps it out.
+  for (const [p, [own]] of Object.entries(said.same)) if (own && now.own[p] && own !== now.own[p]) delete said.same[p];
   const as = { ...now.as };
   for (const p of changed) { said.same[p] = [now.own[p] ?? null, old.as[p] ?? null]; if (old.as[p]) as[p] = old.as[p]; else delete as[p]; }
   if (raceFingerprint(as) !== old.race) stop('the race version would still be different: a bug in this tool');

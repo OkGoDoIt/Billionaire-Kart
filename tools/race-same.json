@@ -40,6 +40,10 @@
    "ff0d191196a9",
    "0ce5ee0f64c7"
   ],
+  "src/render/paint-queue.js": [
+   "e8c1daf9b3d7",
+   null
+  ],
   "src/render/sign-text.js": [
    "992220ebf9b7",
    "0651a324fb91"
@@ -73,7 +77,7 @@
    "488603b09ae1"
   ],
   "src/ui/online.js": [
-   "2d75cc89520b",
+   "e543696a0813",
    "acc0cbafc904"
   ],
   "vendor/three/addons/postprocessing/Pass.js": [

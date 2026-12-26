@@ -124,4 +124,5 @@ export function batchKart(rig, paint, shadow) {
     mesh.userData.dispose = () => { geometry.dispose(); material.dispose(); skeleton.dispose(); };
     rig.tilt.add(mesh);
   }
+  groups.clear(); removed.length = 0;   // the function above lives as long as the kart, and would keep every loose part with it
 }

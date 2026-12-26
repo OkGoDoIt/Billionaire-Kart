@@ -630,15 +630,16 @@ export class RaceView {
     for (const kart of this.karts) kart._ghost(false);
     // Three's shader cache keeps custom materials and their uniform textures alive
     // until disposal. Many track meshes can share one shader.
-    const shaders = new Set();
+    const shaders = new Set(), others = new Set();
     this.root.traverse(o => {
-      if (o.material?.isShaderMaterial) shaders.add(o.material);
-      else if (Array.isArray(o.material)) for (const m of o.material) if (m?.isShaderMaterial) shaders.add(m);
+      for (const m of [o.material].flat()) if (m) (m.isShaderMaterial ? shaders : others).add(m);
       if (o.userData?.dispose) o.userData.dispose(); else if (o.isMesh || o.isPoints || o.isSprite || o.isLine) { o.geometry?.dispose?.(); }
       if (o.isInstancedMesh) o.dispose();     // its per-instance buffers
       if (o.isSkinnedMesh) o.skeleton?.dispose();
     });
     for (const shader of shaders) shader.dispose();
+    this.gfx.forget(others);
+    if (this.race?.track) this.race.track.cameraCeiling = null;   // the track is kept for its next race, and this holds the whole scenery
     for (const thing of this.owned) thing.dispose?.();
     this.gfx.setViews([]);
     this.gfx.post.blur = 0; this.gfx.post.flash = 0; this.gfx.post.lines = 0; this.gfx.post.edge = 0; if (this._grade) { Object.assign(this.gfx.post, this._grade); this._grade = null; }

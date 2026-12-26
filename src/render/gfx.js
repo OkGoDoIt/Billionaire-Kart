@@ -277,6 +277,14 @@ export class Gfx {
     c.renderTarget1 = c.writeBuffer = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, depthBuffer: false });
   }
 
+  /** Let go of the materials of a scene that was taken down. three.js holds on to each until it is disposed, with its
+      pictures and through them often the whole race it was made for: a tour of the tracks left over 200 MB behind. But
+      disposing one also throws its shader away if nothing else uses it, and the next race would compile it again. A
+      shader is small and slow to make, so those stay: a material that has forgotten its shaders cannot take them along. */
+  forget(materials) {
+    for (const m of materials) { this.renderer.properties.get(m).programs = undefined; m.dispose(); }
+  }
+
   /** Real shadows on or off for what is drawn next. Off whatever the tier while `contactOnly` is set (a race for
       three or four: one shadow pass per pane is too much, the karts get contact shadows instead). It gives every
       lit material a different shader, so it is for when a scene is being built, never mid-race. */

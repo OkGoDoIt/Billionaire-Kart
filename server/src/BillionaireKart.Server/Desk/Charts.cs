@@ -88,7 +88,7 @@ public static class Charts
         {
             var said = Measures.Write(m, it.F); // what the figure is taken from, unless it says so itself, as "3 of 7" does
             var pc = m.Counts ? Say.Share(it.F.N, all) : m.Unit == Unit.Minutes || it.F.N == 0 || m.Unit == Unit.Share && it.F.N < Say.EnoughForShare ? "" : $"{(m.Unit == Unit.Share ? "of " : "")}{Say.Num(it.F.N)} {m.Cases(it.F.N)}"; bool few = !m.Counts && m.Unit != Unit.Minutes && it.F.N < 5; var to = press.At(it.Key, it.F.N > 0);
-            var inner = Markup.Of($"{(it.F.V > 0 ? Markup.Of($"<i class=\"bar{(few ? " few" : "")}\" style=\"width:{N(it.F.V.Value / max * 100)}%\"></i>") : null)}{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span class=\"nm\">{Draw.Broken(it.Label)}</span><span class=\"pc n\">{pc}</span><span class=\"q n\">{said}</span>");
+            var inner = Markup.Of($"{(it.F.V > 0 ? Markup.Of($"<i class=\"bar{(few ? " few" : "")}\" style=\"width:{N(it.F.V.Value / max * 100)}%{(by == "racer" && !m.Bad && Analytics.Names.Paint(it.Key) is { } paint ? Markup.Of($";--c:{paint}") : null)}\"></i>") : null)}{(lead != null ? lead(it) : Glyphs.Of(book, by, it.Key))}<span class=\"nm\">{Draw.Broken(it.Label)}</span><span class=\"pc n\">{pc}</span><span class=\"q n\">{said}</span>");
             return to != null ? Markup.Of($"<a class=\"br-r\" href=\"{to}\" data-k=\"br-{by}-{it.Key}\" data-on=\"{(on.Contains(it.Key) ? "true" : "false")}\" aria-label=\"{Labeled(it.Label, !m.Counts && pc.Length > 0 ? [pc] : [], said)}\">{inner}</a>") : Markup.Of($"<div class=\"br-r\">{inner}</div>");
         })}{(items.Count == 0 ? Markup.Raw("<p class=\"br-none\">Nothing here</p>") : null)}{(items.Count > most ? more : null)}</div>");
     }

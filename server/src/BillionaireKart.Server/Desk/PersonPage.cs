@@ -100,7 +100,7 @@ public static partial class PersonPage
         // a visit is one to the game, here as in every figure; the ones that were only to the website are said apart
         int web = p.Visits.Count - p.Played, came = p.Visits.Select(v => v.Day).Distinct().Count(); string On(int on) => on > 1 ? $" on {Say.Num(on)} days" : " on one day";
         if (!opened) return Markup.Of($"<b>Only saw the website{(web > 1 ? $" {Say.Times(web)}" : "")}</b>{(web > 1 ? On(came) : "")}.");
-        var time = p.Minutes >= .5 ? $", {Say.Minutes(p.Minutes).Replace(' ', '\u00a0')}{(p.Played > 1 ? " in all" : "")}" : "";
+        var time = p.Minutes * 60 >= 1 ? $", {Say.Minutes(p.Minutes).Replace(' ', '\u00a0')}{(p.Played > 1 ? " in all" : "")}" : "";
         return Markup.Of($"{races} {(p.Played == 1 ? "One visit" : $"{Say.Num(p.Played)} visits{On(p.Days.Count)}")}{time}.{(web > 0 ? Markup.Of($" <span class=\"m\">{Say.Cap(Say.Word(web))} more only to the website.</span>") : null)}");
     }
 

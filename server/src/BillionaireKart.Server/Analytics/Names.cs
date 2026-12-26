@@ -12,10 +12,13 @@ public static partial class Names
 {
     static readonly Dictionary<string, string> Tracks = LoadTracks();
     static readonly Dictionary<string, string> Racers = Load("racer-words.js", RacerPattern());
+    static readonly Dictionary<string, string> Paints = Load("racers.js", PaintPattern());
     static readonly Dictionary<string, string> Cups = Load("cups.js", CupPattern());
 
     [GeneratedRegex(@"^  ([a-z0-9]+): \{\s*name: '((?:[^'\\]|\\.)+)'", RegexOptions.Multiline)]
     private static partial Regex RacerPattern();
+    [GeneratedRegex(@"^  R\('([a-z0-9]+)', \[[^\]]*\], \[0x([0-9a-f]{6})\b", RegexOptions.Multiline)]
+    private static partial Regex PaintPattern();
     [GeneratedRegex(@"id:\s*'([a-z0-9-]+)',\s*name:\s*'((?:[^'\\]|\\.)+)'")]
     private static partial Regex CupPattern();
     [GeneratedRegex(@"<title>[^<]*?—\s*([^<]+)</title>")]
@@ -27,6 +30,8 @@ public static partial class Names
     public static bool IsTrack(string id) => Tracks.ContainsKey(id);
     /// <summary>Every track, by its name.</summary>
     public static IEnumerable<string> AllTracks => Tracks.OrderBy(t => t.Value, StringComparer.OrdinalIgnoreCase).Select(t => t.Key);
+    /// <summary>The racer's own color, the one the game gives them: "#d8322a".</summary>
+    public static string? Paint(string id) => Paints.TryGetValue(id, out var c) ? "#" + c : null;
     public static bool IsRacer(string id) => Racers.ContainsKey(id);
 
     /// <summary>"mars-colony" as "Mars Colony".</summary>

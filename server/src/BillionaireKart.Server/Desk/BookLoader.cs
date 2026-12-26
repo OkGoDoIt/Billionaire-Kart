@@ -126,20 +126,22 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
         await Read($"""
             SELECT v.id, v.visitor_id, v.person_id, v.player_id, v.started_at, v.last_seen_at, v.active_seconds, v.opened, v.standalone, v.build, v.platform, v.browser, v.device, v.landing,
                    v.channel, {Sources.Sql}, v.utm_medium, v.utm_campaign, v.country, v.region, v.city, v.connection, v.provider, v.language, v.model, v.system,
-                   v.context->>'app', {AppVersion}, v.context->'hw'->>'installer', v.context->>'app_store', v.context->>'quality', {Entrance.FirstStop}, v.utm_source, v.events, left(v.context->>'steering_given', 16)
+                   v.context->>'app', {AppVersion}, v.context->'hw'->>'installer', v.context->>'app_store', v.context->>'quality', {Entrance.FirstStop}, v.utm_source, v.events,
+                   CASE WHEN v.opened THEN 0 ELSE extract(epoch FROM v.last_seen_at - v.started_at) - coalesce((SELECT sum(analytics_num(e.props->'after')) FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'back'), 0) END::float8,
+                   left(v.context->>'steering_given', 16)
             FROM analytics_visits v WHERE NOT v.automated ORDER BY v.started_at, v.id
             """, r =>
         {
             Guid id = r.Id(), visitor = r.Id(), who = r.Id(); var player = r.MaybeId();
             DateTimeOffset at = r.Time(), last = r.Time(); int seconds = r.Int(); bool opened = r.Flag(), standalone = r.Flag();
             string? build = r.Text(), platform = r.Text(), browser = r.Text(), device = r.Text(), landing = r.Text(), channel = r.Text(), source = r.Text(), medium = r.Text(), campaign = r.Text(),
-                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), store = r.Text(), quality = r.Text(), landed = r.Text(), tag = r.Text(); int events = r.Int(); var given = r.Text();
+                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), store = r.Text(), quality = r.Text(), landed = r.Text(), tag = r.Text(); int events = r.Int(); double reading = Math.Max(0, r.Number() ?? 0); var given = r.Text();
             if (!book.ById.TryGetValue(who, out var p)) { book.ById[who] = p = new Person { Id = who }; book.People.Add(p); }
             bool ours = browser == "app"; var name = _common.Word(ModelOf(model, device, platform, ours));
             if (channel == "campaign" && campaign != null) _tagged.TryAdd(campaign, (source, tag, medium));
             var v = new Visit
             {
-                Id = id, Visitor = visitor, Player = player, P = p, At = at, Last = last, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = seconds / 60.0, Opened = opened, Resumed = landing == "resume", Here = last > here, Events = events,
+                Id = id, Visitor = visitor, Player = player, P = p, At = at, Last = last, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = seconds / 60.0, Reading = reading / 60, Opened = opened, Resumed = landing == "resume", Here = last > here, Events = events,
                 Model = name, Kind = KindOf(device), App = AppOf(browser, standalone), System = system, Edition = app, Version = ours && version is { Length: > 0 } ? _common.Word($"{EditionName(app)} {version}") : null, Beta = installer == "testflight", Quality = quality is { Length: > 0 } ? quality : null,
                 Release = build != null ? releases.GetValueOrDefault(build) : null, Country = country, Region = region, City = city, Roams = connection?.StartsWith("cellular", StringComparison.Ordinal) == true, Connection = connection, Provider = provider,
                 Language = language != null ? _common.Word(language.Split('-')[0].ToLowerInvariant()) : null, Landed = landed is { Length: > 0 } ? landed : null, Given = Dims.Handling.Contains(given) ? given : null, Got = ours ? installer == "testflight" ? "testflight" : store switch { "appstore" => "apple", "play" or "amazon" or "steam" or "direct" or "dev" => store, _ => "other" } : null, CameBy = _common.Way(CameBy(channel, source, medium, campaign, ours)),
@@ -200,12 +202,15 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
     async Task Races(DeskBook book, Dictionary<Guid, Visit> visits, CancellationToken ct)
     {
         // how far a race got that nobody heard the end of, and whether it went to a TV or came from one while it was driven
-        var far = new Dictionary<(Guid, double), double>(); var onTv = new HashSet<(Guid, double)>();
+        var far = new Dictionary<(Guid, double), double>(); var onTv = new HashSet<(Guid, double)>(); var clock = new Dictionary<(Guid, double), (double At, bool All)>();
         await Read("""
             SELECT e.visit_id, analytics_num(e.props->'race')::float8, max(CASE WHEN e.name = 'away' THEN analytics_num(e.props->'progress') ELSE analytics_num(e.props->'percent') / 100 END)::float8,
-                   bool_or(coalesce(e.props->>'tv', '') = 'true')
-            FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated WHERE e.name IN ('race_progress', 'away', 'lap', 'race_end') AND e.props->'race' IS NOT NULL GROUP BY 1, 2
-            """, r => { var v = r.Id(); double? n = r.Number(), p = r.Number(); if (n is not double race) return; if (p is double got) far[(v, race)] = got; if (r.Flag()) onTv.Add((v, race)); }, ct);
+                   bool_or(coalesce(e.props->>'tv', '') = 'true'),
+                   max(coalesce(analytics_num(e.props->'race_time'), CASE WHEN e.name = 'lap' THEN analytics_num(e.props->'at') END))::float8,
+                   -- the clock's last word is the end itself: the race told of it, or the game was left and nobody came back
+                   coalesce(bool_or(e.name = 'race_end' AND e.props->'race_time' IS NOT NULL) OR max(e.seq) FILTER (WHERE e.name = 'away' AND e.props->'race_time' IS NOT NULL) = greatest(max(e.seq), max(b.seq)), false)
+            FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id AND NOT v.automated LEFT JOIN (SELECT visit_id, max(seq) AS seq FROM analytics_events WHERE name = 'back' GROUP BY 1) b ON b.visit_id = e.visit_id WHERE e.name IN ('race_progress', 'away', 'lap', 'race_end') AND e.props->'race' IS NOT NULL GROUP BY 1, 2
+            """, r => { var v = r.Id(); double? n = r.Number(), p = r.Number(); if (n is not double race) return; if (p is double got) far[(v, race)] = got; if (r.Flag()) onTv.Add((v, race)); if (r.Number() is double at) clock[(v, race)] = (at, r.Flag()); }, ct);
         await Read($"""
             SELECT r.id, r.visit_id, r.at, r.track, r.racer, r.mode, r.online, r.cc, CASE WHEN {WithAi} THEN r.level END, r.room, r.controls, r.humans::float8, r.field::float8, r.laps::float8, r.outcome, r.place::float8, r.seconds::float8,
                    r.progress::float8, r.fps::float8, r.slow::float8, r.rescues::float8, r.walls::float8, r.race_no::float8, s.props->>'tv' = 'true', r.ended_at,
@@ -218,10 +223,11 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             double? humans = r.Number(), field = r.Number(), laps = r.Number(); var end = r.Text() switch { "restart" => "restarted", var o => o ?? "closed" };
             double? place = r.Number(), seconds = r.Number(), progress = r.Number(), fps = r.Number(), slow = r.Number(), falls = r.Number(), walls = r.Number(), no = r.Number(); bool tv = r.Flag(), trial = mode == "timetrial"; var over = r.MaybeTime(); var steering = r.Text();   // what steered it, or the setting where nothing was heard of its end
             var got = end == "finished" ? 1 : Math.Clamp(Math.Max(progress ?? 0, no is double n && far.TryGetValue((v.Id, n), out var f) ? f : 0), 0, 1);
+            (double At, bool All)? drove = no is double k && clock.TryGetValue((v.Id, k), out var c) ? c : null;
             var run = new RaceRun
             {
                 Id = id, V = v, P = v.P, At = at, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Track = track, Racer = racer, Mode = mode, Online = online, Cc = cc, Skill = trial ? null : level, Room = room, Controls = controls, OnTv = tv || no is double race && onTv.Contains((v.Id, race)),
-                Humans = (int)(humans ?? 1), Field = (int)(field ?? 8), Laps = Math.Clamp((int)(laps ?? 3), 1, 20), End = end, Place = end == "finished" && !trial && place is >= 1 and <= 8 ? (int)place : null, Seconds = end == "finished" ? seconds : null, Progress = got, Fps = fps, Slow = slow, Falls = falls, Walls = walls, Ended = over, Steering = controls is "touch" or "phone" ? steering : null,
+                Humans = (int)(humans ?? 1), Field = (int)(field ?? 8), Laps = Math.Clamp((int)(laps ?? 3), 1, 20), End = end, Place = end == "finished" && !trial && place is >= 1 and <= 8 ? (int)place : null, Seconds = end == "finished" ? seconds : null, Drove = drove?.At, DroveAll = drove?.All == true, Progress = got, Fps = fps, Slow = slow, Falls = falls, Walls = walls, Ended = over, Steering = controls is "touch" or "phone" ? steering : null,
             };
             book.Races.Add(run); v.Races.Add(run); v.P!.Races.Add(run);
         }, ct);

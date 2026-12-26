@@ -141,7 +141,7 @@ public static partial class ProblemPage
     {
         if (x != null && Steps.Again(x) is { } gap) return $"Opened the game again after {Spell(gap)}";
         if (r.V == null || r.P == null) return null; double over = (r.V.Last - r.At).TotalMinutes; var next = r.P.Visits.Where(v => v.At > r.At).MinBy(v => v.At);
-        return r.V.Here ? "Still here" : over >= .5 ? $"Stayed for {Spell(over)} more" : next != null ? $"Here again {Spell((next.At - r.At).TotalMinutes)} later" : "Not here since";
+        return r.V.Here ? "Still here" : over >= .5 ? $"Stayed for {(over < Say.Exact ? Say.Minutes(over) : Spell(over))} more" : next != null ? $"Here again {Spell((next.At - r.At).TotalMinutes)} later" : "Not here since";
     }
     static Markup ReportOf(Screen d, Trouble p, Report r, ReportRow? x, bool one, bool tests)
     {

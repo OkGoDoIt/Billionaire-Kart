@@ -28,12 +28,19 @@ public static class Story
         }
 
         // Include the last known distance when there is no result (for example, the tab closed).
-        var progress = new Dictionary<string, double>();
+        var progress = new Dictionary<string, double>(); var drove = new Dictionary<string, (double At, bool All)>();
         foreach (var e in events.Where(e => e.Name is "away" or "race_progress"))
         {
             var p = Props(e);
             if ((Num(p, "percent") ?? Num(p, "progress") * 100) is double percent && percent is >= 0 and <= 100)
                 progress[Raw(p, "race")] = percent;
+            if (Num(p, "race_time") is double clock) drove[Raw(p, "race")] = (clock, e.Name == "away");
+        }
+        // what they came back from was not the end
+        if (events.LastOrDefault(e => e.Name is "away" or "back") is { Name: "back" }) foreach (var race in drove.Keys.ToList()) drove[race] = (drove[race].At, false);
+        foreach (var e in events.Where(e => e.Name == "lap"))
+        {
+            var p = Props(e); if (Num(p, "at") is double clock && clock > drove.GetValueOrDefault(Raw(p, "race")).At) drove[Raw(p, "race")] = (clock, false);
         }
 
         void Flush()
@@ -129,6 +136,7 @@ public static class Story
             else if (!humansOnly && Str(start, "level") is { } level) facts.Add(Desk.Dims.Skill(level) + " AI racers");
             if (!over)
             {
+                if (drove.TryGetValue(Raw(start, "race"), out var d) && d.At >= .05) facts.Add($"Drove for {(d.All ? "" : "at least ")}{Desk.Say.Seconds(d.At)}");
                 if (progress.TryGetValue(Raw(start, "race"), out var percent)) facts.Add($"Last seen at {percent:0}%");
                 Add(at, LeftRace + track, "bad", List(facts, " · "), id);
                 return;
@@ -136,6 +144,7 @@ public static class Story
             if (Num(end, "time") is double time) facts.Add(Clock(time));
             if (Num(end, "rescues") is >= 1 and var falls) facts.Add(falls == 1 ? "1 fall" : $"{falls:0} falls");
             string outcome = Str(end, "outcome") ?? "";
+            if (outcome != "finished" && Num(end, "race_time") is >= .05 and var driven) facts.Add($"Drove for {Desk.Say.Seconds(driven)}");
             if (outcome == "finished") Add(at, trial ? $"Finished a time trial on {track}" : $"Finished {(Num(end, "rank") is double rank ? Ordinal((int)rank) + " " : "")}on {track}", !trial && Num(end, "rank") is 1 ? "good" : "race", List(facts, " · "), id);
             else Add(at, $"{(outcome == "restart" ? "Started over" : "Gave up")} on {track}{(Num(end, "progress") is double way ? $", {way * 100:0}% of the way" : "")}", outcome == "restart" ? "race" : "bad", List(facts, " · "), id);
         }

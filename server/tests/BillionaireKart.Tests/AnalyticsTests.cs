@@ -122,6 +122,33 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal((5, (3, 5), (2, 5)), (all.N("races"), all.Share("finished"), all.Share("early")));
         Assert.Contains("Finished 5th", await (await app.Admin).Read($"/admin/people/all/{Run(crossed).P!.Key}@visit-{crossed}"));
     }
+
+    [Fact]
+    public async Task A_short_visit_and_a_race_left_early_are_told_to_the_second()
+    {
+        long sent = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), started = sent - 600_000;
+        async Task<string> Page(int active, bool site, params (string N, object P)[] did)
+        {
+            Guid visitor = Guid.NewGuid(), visit = Guid.NewGuid(); var e = did.Select((x, i) => new { n = x.N, s = i + 1, t = started + (i + 1) * 10_000, p = x.P }).ToList();
+            Assert.Equal(HttpStatusCode.NoContent, (await app.Http().SendAsync(Batch(new { v = new { visitor, visit, started, landing = "home", device = "desktop", site }, sent, active, e }))).StatusCode);
+            var b = await app.Book(); var admin = await app.Admin; return System.Net.WebUtility.HtmlDecode(Regex.Replace(await admin.Read($"/admin/people/all/{b.Of(visitor).Key}") + await admin.Read($"/admin/people/all/{b.Of(visitor).Key}@visit-{visit}"), "<[^>]+>", ""));
+        }
+        (string, object) start = ("race_start", new { race = 1, track = "davos", mode = "race", laps = 3, players = 1 }), go = ("race_progress", new { race = 1, percent = 5, race_time = 9.2 }), away = ("away", new { race = 1, racing = true, progress = .2, race_time = 38.4 }), back = ("back", new { after = 5 });
+        var closed = await Page(72, false, start, go, away); Assert.Contains("for 1 min 12 s", closed); Assert.Contains("1 min 12 s in the game", closed); Assert.Contains("Closed the game on lap 1 of Davos Circuit, after 38 s", closed); Assert.Contains("Drove for 38 s", closed);
+        // who came back drove on, and nobody knows for how long
+        var lost = await Page(12, false, start, go, away, back); Assert.Contains("for 12 s", lost); Assert.Contains("after at least 38 s", lost); Assert.Contains("Drove for at least 38 s", lost);
+        // given up, with a look away before and after
+        var quit = await Page(200, false, start, go, away, back, ("race_end", new { race = 1, outcome = "quit", progress = .4, race_time = 95.6 }), ("away", new { }), back); Assert.Contains("for 3 min 20 s", quit); Assert.Contains("Gave up on lap 2 of Davos Circuit, after 1 min 36 s", quit); Assert.Contains("Drove for 1 min 36 s", quit);
+        Assert.Contains("before the start", await Page(5, false, start, ("away", new { race = 1, progress = 0, race_time = 0 })));
+        // of the website, without the time they were away from it
+        var read = await Page(0, true, ("page", new { name = "front" }), ("away", new { }), back, ("away", new { })); Assert.Contains("for 35 s", read); Assert.Contains("Only saw the website for 35 s", read);
+    }
+
+    [Fact]
+    public void Every_racer_has_the_color_that_the_game_gives_them()
+    {
+        Assert.All(SettingDef.SplitList(SettingDef.ByKey["Racers"].Default), id => Assert.Matches("^#[0-9a-f]{6}$", Colors.Of("racer", id, 0))); Assert.Equal("#d8322a", Colors.Of("racer", "elon", 3)); Assert.Equal("var(--other)", Colors.Of("racer", Counted.Others, 0));
+    }
     sealed record Ended(string Outcome, double? Place, double? Seconds, double? Progress);
 
     [Fact]

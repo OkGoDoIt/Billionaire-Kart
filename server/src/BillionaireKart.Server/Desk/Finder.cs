@@ -146,7 +146,7 @@ public static class Finder
     static readonly Dictionary<string, string> Other = new()
     {
         ["people"] = "players users visitors", ["fps"] = "frame rate fps performance smooth", ["slow"] = "lag laggy", ["load"] = "speed startup", ["crashed"] = "crash crashes", ["reports"] = "errors problems bugs", ["where"] = "countries nation", ["on"] = "phone computer tablet mobile desktop", ["model"] = "devices", ["app"] = "browsers chrome safari",
-        ["came"] = "source referrer link", ["racer"] = "characters", ["skill"] = "ai hard easy", ["steering"] = "handling settings", ["release"] = "deploy versions", ["minutes"] = "playtime", ["back"] = "returning retention",
+        ["came"] = "source referrer link", ["racer"] = "characters", ["skill"] = "ai hard easy", ["steering"] = "handling settings", ["given"] = "steering test experiment handling", ["stayed"] = "retention returning came back", ["each"] = "average", ["release"] = "deploy versions", ["minutes"] = "playtime", ["back"] = "returning retention",
     };
     /// <summary>The ready ones by name, and "races by country" or "crash device" as the picture it asks for.</summary>
     static IEnumerable<Found> Explore(Screen d, string[] words)

@@ -126,14 +126,14 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
         await Read($"""
             SELECT v.id, v.visitor_id, v.person_id, v.player_id, v.started_at, v.last_seen_at, v.active_seconds, v.opened, v.standalone, v.build, v.platform, v.browser, v.device, v.landing,
                    v.channel, {Sources.Sql}, v.utm_medium, v.utm_campaign, v.country, v.region, v.city, v.connection, v.provider, v.language, v.model, v.system,
-                   v.context->>'app', {AppVersion}, v.context->'hw'->>'installer', v.context->>'app_store', v.context->>'quality', {Entrance.FirstStop}, v.utm_source, v.events
+                   v.context->>'app', {AppVersion}, v.context->'hw'->>'installer', v.context->>'app_store', v.context->>'quality', {Entrance.FirstStop}, v.utm_source, v.events, left(v.context->>'steering_given', 16)
             FROM analytics_visits v WHERE NOT v.automated ORDER BY v.started_at, v.id
             """, r =>
         {
             Guid id = r.Id(), visitor = r.Id(), who = r.Id(); var player = r.MaybeId();
             DateTimeOffset at = r.Time(), last = r.Time(); int seconds = r.Int(); bool opened = r.Flag(), standalone = r.Flag();
             string? build = r.Text(), platform = r.Text(), browser = r.Text(), device = r.Text(), landing = r.Text(), channel = r.Text(), source = r.Text(), medium = r.Text(), campaign = r.Text(),
-                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), store = r.Text(), quality = r.Text(), landed = r.Text(), tag = r.Text(); int events = r.Int();
+                country = r.Text(), region = r.Text(), city = r.Text(), connection = r.Text(), provider = r.Text(), language = r.Text(), model = r.Text(), system = r.Text(), app = r.Text(), version = r.Text(), installer = r.Text(), store = r.Text(), quality = r.Text(), landed = r.Text(), tag = r.Text(); int events = r.Int(); var given = r.Text();
             if (!book.ById.TryGetValue(who, out var p)) { book.ById[who] = p = new Person { Id = who }; book.People.Add(p); }
             bool ours = browser == "app"; var name = _common.Word(ModelOf(model, device, platform, ours));
             if (channel == "campaign" && campaign != null) _tagged.TryAdd(campaign, (source, tag, medium));
@@ -142,7 +142,7 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
                 Id = id, Visitor = visitor, Player = player, P = p, At = at, Last = last, Day = DeskClock.Day(at), Hour = OwnerTime.Of(at).Hour, Minutes = seconds / 60.0, Opened = opened, Resumed = landing == "resume", Here = last > here, Events = events,
                 Model = name, Kind = KindOf(device), App = AppOf(browser, standalone), System = system, Edition = app, Version = ours && version is { Length: > 0 } ? _common.Word($"{EditionName(app)} {version}") : null, Beta = installer == "testflight", Quality = quality is { Length: > 0 } ? quality : null,
                 Release = build != null ? releases.GetValueOrDefault(build) : null, Country = country, Region = region, City = city, Roams = connection?.StartsWith("cellular", StringComparison.Ordinal) == true, Connection = connection, Provider = provider,
-                Language = language != null ? _common.Word(language.Split('-')[0].ToLowerInvariant()) : null, Landed = landed is { Length: > 0 } ? landed : null, Got = ours ? installer == "testflight" ? "testflight" : store switch { "appstore" => "apple", "play" or "amazon" or "steam" or "direct" or "dev" => store, _ => "other" } : null, CameBy = _common.Way(CameBy(channel, source, medium, campaign, ours)),
+                Language = language != null ? _common.Word(language.Split('-')[0].ToLowerInvariant()) : null, Landed = landed is { Length: > 0 } ? landed : null, Given = Dims.Handling.Contains(given) ? given : null, Got = ours ? installer == "testflight" ? "testflight" : store switch { "appstore" => "apple", "play" or "amazon" or "steam" or "direct" or "dev" => store, _ => "other" } : null, CameBy = _common.Way(CameBy(channel, source, medium, campaign, ours)),
             };
             all[id] = v; book.Visits.Add(v); p.Visits.Add(v); if (opened) { p.Days.Add(v.Day); p.FirstPlayed ??= v.Day; }
             if (city != null && country != null) book.CityCountry.TryAdd(Dims.CityKey(v)!, country);
@@ -252,9 +252,11 @@ public sealed class BookLoader(KartDb db, ReleaseWatch watch, Twins twins)
             if (m != null) { m.Rated = r; m.Public = true; }
             else book.Unseen.Add(new Meet { At = x.StartedAt, Day = DeskClock.Day(x.StartedAt), Room = x.RoomCode, Track = x.TrackId, Public = true, Rated = r });
         }
-        foreach (var p in book.People) p.Raced = RaceRun.Races(p.Races);
+        foreach (var p in book.People) { p.Raced = RaceRun.Races(p.Races); p.Given = GivenTo(p); }
         book.Meets.Sort((a, b) => b.At.CompareTo(a.At)); book.Unseen.Sort((a, b) => b.At.CompareTo(a.At));
     }
+    /// <summary>What the first race by touch was driven with. A second device may have been given something else, and somebody who raced by touch before is not new to it.</summary>
+    internal static string? GivenTo(Person p) => p.Races.Find(r => r.Controls == "touch")?.V?.Given;
     /// <summary>From the day it began to the last one on which it was heard of or a race was started. Somebody who is here now is here today.</summary>
     internal static DateOnly[] DaysOf(Visit v)
     {

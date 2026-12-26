@@ -123,6 +123,22 @@ host.set('gasLeft', true);
 host.set('touchHandling', 'smooth');
 host.set('speedUnit', 'mph');
 ok(new Save().settings.touchHandling === 'smooth' && cleanSave({ settings: { touchHandling: 'unknown' } }).settings.touchHandling === 'classic', 'Touch handling persists and unknown choices fall back to Classic');
+{
+  // every new player is given a steering at random, once, and what they were given stays on record when they choose another
+  const { giveSteering } = await import('../src/game/steering-test.js'), { HANDLING } = await import('../src/core/steering.js');
+  const kept = store.get(KEY), nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), browser = webdriver => Object.defineProperty(globalThis, 'navigator', { value: { webdriver }, configurable: true });
+  const newcomer = (pick, cookie = '') => { store.clear(); globalThis.document = { cookie }; const s = new Save(); giveSteering(s, () => pick); return s; };
+  browser(false);
+  ok(HANDLING.every((mode, i) => { const { settings } = newcomer((i + .5) / HANDLING.length); return settings.touchHandling === mode && settings.steeringGiven === mode; }), 'A new player can be given each of the steerings');
+  newcomer(.99).set('touchHandling', 'smooth');
+  const later = new Save(); giveSteering(later, () => 0);
+  ok(later.settings.touchHandling === 'smooth' && later.settings.steeringGiven === 'grip', 'Whoever has played keeps their choice, and what they were given stays on record');
+  ok(newcomer(0, 'a=1; bk_steering=fixed').settings.touchHandling === 'fixed' && newcomer(0, 'bk_steering=toString').settings.touchHandling === 'classic', 'A browser that forgot the save gives the same steering again');
+  store.clear(); store.set(KEY, '{"stats":{"races":4}}'); const old = new Save(); giveSteering(old, () => .99);
+  ok(old.settings.touchHandling === 'classic' && !('steeringGiven' in old.settings), 'Players from before the test are left alone');
+  browser(true); ok(!('steeringGiven' in newcomer(.99).settings), 'An automated browser keeps the default');
+  delete globalThis.document; if (nav) Object.defineProperty(globalThis, 'navigator', nav); store.clear(); store.set(KEY, kept);
+}
 ok(host.settings.touchSteer && !host.settings.smartSteer, 'Only touch steering is assisted by default');
 host.set('touchSteer', false);
 host.set('smartSteer', true);

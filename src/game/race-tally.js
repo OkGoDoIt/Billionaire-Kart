@@ -1,7 +1,7 @@
 /* What one race tells the tally (src/core/tally.js): a race_start when it begins, a lap as each local player
    completes one, and a race_end with how it went. A race that is neither finished nor left (the tab was closed)
    has no race_end; its checkpoints and last away event say how far it got. The fields are listed in docs/analytics.md. */
-import { nextRaceNumber, track } from '../core/tally.js';
+import { context, nextRaceNumber, track } from '../core/tally.js';
 import { step } from '../core/flight.js';
 import { onTV, raceBegan, raceEnded } from './tv-tally.js';
 
@@ -37,6 +37,8 @@ export class RaceTally {
     };
     // online: the other people in the race, by the ids the room gives its members
     const me = app.online?.you, others = net ? (net.room.members || []).map(m => m.id).filter(id => id && id !== me).slice(0, 7) : undefined;
+    const touch = solo && session.touch && app.input.touch?.active && !app.input.phones;
+    if (touch && S.steeringGiven) context({ steering_given: S.steeringGiven });   // only who really steers by touch is in the test
     track('race_start', {
       ...this.base,
       action: cfg.quickAction,
@@ -44,7 +46,7 @@ export class RaceTally {
       humans: net ? race.karts.filter(k => k.isPlayer || k.human).length : race.players.length,
       with: others, host: net ? net.room.host === me : undefined,
       career: app.save?.data?.stats?.races,   // races this save had finished before this one
-      controls: solo ? [session.touch && app.input.touch?.active && !app.input.phones ? 'touch' : pad(app.input.lastDevice)] : cfg.players.map(p => pad(p.device)),
+      controls: solo ? [touch ? 'touch' : pad(app.input.lastDevice)] : cfg.players.map(p => pad(p.device)),
       settings: { quality: app.gfx.qualityName, steering: app.input.touch?.active ? session.touch?.handling : undefined, tilt: !!S.tilt, auto_go: !!S.autoGo, flick: !!app.flickReady?.(), smart_steer: race.players.some(k => !!k.assist?.steer), auto_trick: !!S.autoTrick, shake: S.shake !== false, map: S.hudMap !== false, portrait: innerHeight > innerWidth },
       tv: onTV(),
     });

@@ -33,6 +33,7 @@ import { HANDLE_TITLES } from '../src/content/handles.js';
 import { RACERS } from '../src/content/racers.js';
 import { TRACKS } from '../src/content/tracks.js';
 import { ITEMS } from '../src/race/items.js';
+import { HANDLING } from '../src/core/steering.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), PROJECT = join(ROOT, 'server/src/BillionaireKart.Server');
 const opt = {}, args = process.argv.slice(2);
@@ -269,6 +270,8 @@ function person(spec = {}) {
   const homes = place.land.homes, own = new Dice('city', place.city).int(0, homes.length - 1);
   const p = { i, r, place, home: homes[r.is(.7) ? own : r.int(0, homes.length - 1)], carrier: r.of(place.land.carriers), skill: r.in(.05, .75), raced: 0, devices: [], visits: [], busy: [], player: null,
     likes: r.shuffle(RACERS.map(x => x.id)).slice(0, 3), steering: r.by({ smooth: 5, classic: 3, linear: 1, fixed: 1, instant: 1, grip: 1 }), ...spec };
+  // what a new player is given at random, and most keep; some played before that began
+  const test = new Dice('steering', i); if (test.is(.85)) { p.given = test.of(HANDLING); p.steering = spec.steering || (test.is(.8) ? p.given : test.of(HANDLING)); }
   p.devices = (spec.on || [r.by(KINDS)]).map(k => (typeof k === 'string' ? device(r, k) : k));
   // an app on a phone and on a tablet of one iCloud account; a browser and an app that went online as the same player
   const apple = p.devices.filter(d => ['ios', 'ipados', 'macos'].includes(d.app)); if (apple.length > 1) { const account = r.hex(32); for (const d of apple) d.hw.account = account; }
@@ -856,7 +859,7 @@ function context(v, p, place) {
   const { d } = v, app = d.app ? appAt(v.start) : null, net = v.roams ? 'cellular' : d.form === 'desktop' ? 'wired' : 'wifi', land = p.place?.land;
   return { visitor: d.visitor, visit: v.id, started: v.start, first: v.first, nth: v.nth, game: v.opened || undefined, site: v.opened ? undefined : true, landing: v.landing, first_page: v.first_page, entry: v.entry, ref: v.ref, share: v.landing === 'challenge' ? v.share.id : undefined, room: v.room, via: v.via, code: d.code,
     utm_source: v.utm_source, utm_medium: v.utm_medium, utm_campaign: v.utm_campaign, lang: land?.lang || 'en-US', tz: place?.tz || 'America/Los_Angeles', tzo: ahead(place?.tz || 'America/Los_Angeles'), screen: d.screen, view: d.form === 'desktop' ? [d.screen[0], d.screen[1] - 110] : [d.screen[1], d.screen[0]], dpr: d.dpr, touch: d.touch, device: d.form, platform: d.platform, browser: d.browser,
-    standalone: !!d.standalone, cores: d.cores, mem: d.app ? undefined : d.mem, gpu: d.gpu, quality: d.quality, quality_setting: 'auto', music: .7, sfx: .8, cached: v.nth > 1 || undefined, webdriver: d.driven || undefined, build: buildAt(v.start), progress: v.progress, tv: v.tv || undefined, ua: d.ua, net_type: d.browser === 'chrome' && d.platform === 'android' ? net : undefined,
+    standalone: !!d.standalone, cores: d.cores, mem: d.app ? undefined : d.mem, gpu: d.gpu, quality: d.quality, quality_setting: 'auto', music: .7, sfx: .8, cached: v.nth > 1 || undefined, webdriver: d.driven || undefined, build: buildAt(v.start), progress: v.progress, steering_given: v.e.some(e => e.name === 'race_start' && e.props.controls[0] === 'touch') ? p.given : undefined, tv: v.tv || undefined, ua: d.ua, net_type: d.browser === 'chrome' && d.platform === 'android' ? net : undefined,
     ...(app ? { app: d.app, app_form: d.form, app_store: d.store, app_version: app.version, app_build: app.build, bundled: true, edition: d.store === 'appstore' ? 'store' : undefined, hw: { ...d.hw, network: net, launchMs: new Dice('launch', v.id).int(420, 1500), thermal: 'nominal', copy: 'shipped', lastExit: v.exit } } : {}) };
 }
 

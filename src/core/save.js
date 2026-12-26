@@ -81,7 +81,7 @@ function table(raw, fix) {
   }
   return out;
 }
-const SETTING_NAMES = [...Object.keys(DEFAULTS.settings), 'keyBinds', ...RETIRED.settings];
+const SETTING_NAMES = [...Object.keys(DEFAULTS.settings), 'keyBinds', 'steeringGiven', ...RETIRED.settings];
 const setting = v => (typeof v === 'boolean' || Number.isFinite(v) ? v : text(v, MAX_TEXT));
 function cleanSettings(raw) {
   const d = DEFAULTS.settings, out = clone(d), r = isObj(raw) ? raw : {};
@@ -93,6 +93,7 @@ function cleanSettings(raw) {
   out.padSteer = oneOf(PAD_STEERS, r.padSteer, d.padSteer);
   if (isObj(r.padBinds)) out.padBinds = r.padBinds;
   if (isObj(r.keyBinds)) out.keyBinds = r.keyBinds;
+  if (HANDLING.includes(r.steeringGiven)) out.steeringGiven = r.steeringGiven;   // what a new player started with (src/game/steering-test.js)
   return Object.assign(unknown(r, SETTING_NAMES, setting), out);
 }
 function cleanLast(raw) {
@@ -180,6 +181,7 @@ export class Save {
     let raw = null;
     this.seen = null;   // the stored text that this copy has in it already
     try { this.seen = localStorage.getItem(KEY); const stored = settled ?? this.seen; if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
+    this.fresh = !raw;   // nothing was saved here before
     this.data = cleanSave(raw);
   }
   /** Another tab of the game may have saved since this one last read or wrote. Take that in first, so that a tab left open

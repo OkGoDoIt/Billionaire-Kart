@@ -32,6 +32,7 @@ import { tvController, markTV } from '../platform/tv-controller.js';
 import { Haptics } from '../platform/haptics.js';
 import { Services } from '../platform/services.js';
 import { installBring } from '../ui/bring.js';
+import { giveSteering } from './steering-test.js';
 import { keepCup, dropCup, keptCup, cupNow, watchRoom, roomBefore } from './resume.js';
 
 // Cupertino Circuit remains a normal race choice. The Store edition never promotes it in a demo or shortcut.
@@ -61,7 +62,7 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 
 export class App {
   constructor(canvas, ui, { quality = null, quick = false } = {}) {
-    this.ui = ui; this.save = new Save();
+    this.ui = ui; this.save = new Save(); giveSteering(this.save);
     // the App Store's edition: the save, which the app keeps, remembers that statistics are off even if the web view's storage was emptied
     bindStatistics(this.save, () => this._describeVisit());
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);

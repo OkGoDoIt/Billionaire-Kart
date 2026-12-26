@@ -88,7 +88,7 @@ public sealed class SamePersonTests(TestApp app)
         var delete = new HttpRequestMessage(HttpMethod.Post, "/api/player/delete") { Content = new StringContent(JsonSerializer.Serialize(new { visitor = home }), Encoding.UTF8, "application/json"), Headers = { { "Cookie", cookie }, { "Origin", TestApp.Origin } } };
         var gone = await app.Http().SendAsync(delete);
         Assert.Equal(HttpStatusCode.NoContent, gone.StatusCode);
-        Assert.Contains(gone.Headers.GetValues("Set-Cookie"), c => c.StartsWith("bk_browser=;"));
+        Assert.Contains(gone.Headers.GetValues("Set-Cookie"), c => c.StartsWith("bk_browser=;")); Assert.Contains(gone.Headers.GetValues("Set-Cookie"), c => c.StartsWith("bk_steering=;"));
         Assert.Equal(0, await Db(db => db.AnalyticsVisits.CountAsync(v => v.VisitorId == before || v.VisitorId == after || v.VisitorId == home)));
         Assert.False(await Db(db => db.KnownPeople.AnyAsync(k => k.VisitorId == before)));
         Assert.True(await Db(db => db.AnalyticsVisits.AnyAsync(v => v.VisitorId == stranger)));

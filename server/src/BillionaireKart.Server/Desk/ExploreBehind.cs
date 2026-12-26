@@ -6,7 +6,7 @@ public static class Behind
     /// <summary>One step closer: from a country to its cities, from a day to its hours.</summary>
     static readonly Dictionary<string, string> Closer = new()
     {
-        ["day"] = "hour", ["week"] = "day", ["hour"] = "weekday", ["weekday"] = "hour", ["where"] = "city", ["city"] = "who", ["language"] = "where", ["came"] = "where", ["landed"] = "came", ["back"] = "where", ["far"] = "where", ["first"] = "far", ["days"] = "where", ["many"] = "where", ["who"] = "day",
+        ["day"] = "hour", ["week"] = "day", ["hour"] = "weekday", ["weekday"] = "hour", ["where"] = "city", ["city"] = "who", ["language"] = "where", ["came"] = "where", ["landed"] = "came", ["back"] = "where", ["far"] = "where", ["first"] = "far", ["days"] = "where", ["many"] = "where", ["given"] = "steering", ["who"] = "day",
         ["on"] = "model", ["model"] = "system", ["system"] = "app", ["app"] = "version", ["version"] = "model", ["beta"] = "version", ["release"] = "kind", ["load"] = "model", ["connection"] = "provider", ["provider"] = "where",
         ["track"] = "spot", ["racer"] = "track", ["skill"] = "track", ["cc"] = "track", ["end"] = "track", ["place"] = "track", ["spot"] = "track", ["online"] = "track", ["mode"] = "track", ["controls"] = "track", ["steering"] = "track", ["tv"] = "model", ["humans"] = "track", ["kind"] = "problem", ["problem"] = "model", ["place_on"] = "model",
     };
@@ -67,7 +67,7 @@ public static class Behind
             "people" or "visits" or "minutes" or "stay" => (Place.People, "all", "", ""), "found" => (Place.People, "all", "far", Dims.Least(Dims.FoundIt)), "load" => (Place.People, "all", "load", Dims.LoadKnown),
             "fresh" => (Place.People, "all", "back", "new"), "back" => (Place.People, "all", "back", "back"), "crashed" => (Place.People, "all", "kind", "crash"),
             // a visit has the hour at which it began, so races at some hour are only among the races
-            "racers" when ask["hour"] == null => (Place.People, "all", "far", Dims.Least(Dims.Started)), "meets" => (Place.Racing, "online", "", ""), "finished" => (Place.Racing, "all", "end", "finished"), "early" => (Place.Racing, "all", "end", Dims.EndedEarly), "won" => (Place.Racing, "all", "place", "1"),
+            "racers" when ask["hour"] == null => (Place.People, "all", "far", Dims.Least(Dims.Started)), "meets" => (Place.Racing, "online", "", ""), "finished" => (Place.Racing, "all", "end", "finished"), "early" => (Place.Racing, "all", "end", Dims.EndedEarly), "won" => (Place.Racing, "all", "place", "1"), "debut" => (Place.Racing, "all", "debut", "first"),
             "reports" or "problems" or "hurt" => (Place.Problems, "current", "", ""), _ => (Place.Racing, "all", "", ""),
         };
         if (place == Place.Problems)
@@ -88,7 +88,7 @@ public static class Behind
     }
 
     // ---- the things themselves ----
-    static (Markup Rows, int N) Rows(Screen d, Shown a, IReadOnlyList<Fact> rows, int most, Scope of) => a.M == "reports" ? Problems(d, rows, most) : a.Measure.From == From.Races && a.M != "racers" ? Races(d, a, rows.Cast<RaceRun>(), most, of.Span.IsOneDay) : People(d, a.M, rows, most, of);
+    static (Markup Rows, int N) Rows(Screen d, Shown a, IReadOnlyList<Fact> rows, int most, Scope of) => a.M == "reports" ? Problems(d, rows, most) : a.Measure.From == From.Races && a.M != "racers" && !a.Measure.Each ? Races(d, a, rows.Cast<RaceRun>(), most, of.Span.IsOneDay) : People(d, a.M, rows, most, of);
     /// <summary>On one day the day says nothing.</summary>
     static string When(DateTimeOffset t, bool oneDay) => oneDay ? Say.Time(t) : Say.When(t);
     static (Markup, int) List(IEnumerable<Markup> rows, int n, int most, string cls) => (Markup.Of($"<div class=\"{cls}\">{rows}</div>{(n > most ? Markup.Of($"<p class=\"m s bh-more\">And {Say.Num(n - most)} more</p>") : n == 0 ? Markup.Of($"<p class=\"m bh-more\">Nobody</p>") : null)}"), n);
@@ -98,7 +98,7 @@ public static class Behind
     {
         var all = (a.M switch
         {
-            "finished" => rows.Where(r => r.Finished), "early" => rows.Where(r => r.Early), "won" => rows.Where(r => r.Place == 1), "again" => rows.Where(r => r.Next != null), "slow" => rows.Where(r => r.Fps < Measures.SlowFps), "meets" => rows.Where(r => r.Meet != null).DistinctBy(r => r.Meet),
+            "finished" => rows.Where(r => r.Finished), "early" => rows.Where(r => r.Early), "won" => rows.Where(r => r.Place == 1), "debut" => rows.Where(r => r is { First: true, Finished: true }), "again" => rows.Where(r => r.Next != null), "slow" => rows.Where(r => r.Fps < Measures.SlowFps), "meets" => rows.Where(r => r.Meet != null).DistinctBy(r => r.Meet),
             "fps" => rows.Where(r => r.Fps != null), "time" => rows.Where(r => r.Seconds != null), "place" => rows.Where(r => r.Place != null), "walls" => rows.Where(r => r is { Finished: true, Walls: not null }), "falls" => rows.Where(r => r is { Finished: true, Falls: not null }), _ => rows,
         }).OrderByDescending(r => r.At).ToList(); if (a.M == "races") all = [.. all.DistinctBy(r => r.Race)];
         all = a.M switch { "fps" or "slow" => [.. all.OrderBy(r => r.Fps)], "time" => [.. all.OrderBy(r => r.Seconds)], "place" => [.. all.OrderBy(r => r.Place)], "walls" => [.. all.OrderByDescending(r => r.Walls)], "falls" => [.. all.OrderByDescending(r => r.Falls)], _ => all }; if (all.Count == 0) return (Markup.Of($"<p class=\"m bh-more\">None of these races</p>"), 0);
@@ -109,9 +109,9 @@ public static class Behind
     static (Markup, int) People(Screen d, string m, IReadOnlyList<Fact> rows, int most, Scope s)
     {
         bool oneDay = s.Span.IsOneDay;
-        var of = rows.Where(r => r.P != null && m switch { "fresh" => !((Visit)r).Back, "back" => ((Visit)r).Back, "crashed" => ((Visit)r).Reports.Exists(x => x.Crash), "load" => ((Visit)r).Load != null, _ => true }).GroupBy(r => r.P!).Select(g => (P: g.Key, All: g.ToList(), Last: g.Max(r => r is Visit v ? v.Last : r.At)));
-        double Much((Person P, List<Fact> All, DateTimeOffset Last) x) => m switch { "minutes" => x.All.Sum(r => s.MinutesOf((Visit)r)), "stay" => x.All.Max(r => ((Visit)r).Minutes), "load" => x.All.Max(r => ((Visit)r).Load ?? 0), "visits" or "crashed" or "racers" or "hurt" => x.All.Count, _ => 0 };
-        string Amount((Person P, List<Fact> All, DateTimeOffset Last) x) => m switch { "minutes" or "stay" or "load" => Measures.Write(Measures.All[m], new(Much(x), 1)), "visits" => Say.Many(x.All.Count, "visit"), "crashed" => $"crashed {Say.Times(x.All.Count)}", "racers" => Say.Races(RaceRun.Races(x.All.Cast<RaceRun>())), "hurt" => Say.Times(x.All.Count), _ => x.P.Here && x.Last == x.P.Last ? "now" : When(x.Last, oneDay) };
+        var of = rows.Where(r => r.P != null && m switch { "fresh" => !((Visit)r).Back, "back" => ((Visit)r).Back, "crashed" => ((Visit)r).Reports.Exists(x => x.Crash), "load" => ((Visit)r).Load != null, "stayed" => r.P!.Days.Count > 1, _ => true }).GroupBy(r => r.P!).Select(g => (P: g.Key, All: g.ToList(), Last: g.Max(r => r is Visit v ? v.Last : r.At)));
+        double Much((Person P, List<Fact> All, DateTimeOffset Last) x) => m switch { "minutes" => x.All.Sum(r => s.MinutesOf((Visit)r)), "stay" => x.All.Max(r => ((Visit)r).Minutes), "load" => x.All.Max(r => ((Visit)r).Load ?? 0), "visits" or "crashed" or "racers" or "each" or "hurt" => x.All.Count, "stayed" => x.P.Days.Count, _ => 0 };
+        string Amount((Person P, List<Fact> All, DateTimeOffset Last) x) => m switch { "minutes" or "stay" or "load" => Measures.Write(Measures.All[m], new(Much(x), 1)), "visits" => Say.Many(x.All.Count, "visit"), "crashed" => $"crashed {Say.Times(x.All.Count)}", "stayed" => Say.Many(x.P.Days.Count, "day"), "racers" or "each" => Say.Races(RaceRun.Races(x.All.Cast<RaceRun>())), "hurt" => Say.Times(x.All.Count), _ => x.P.Here && x.Last == x.P.Last ? "now" : When(x.Last, oneDay) };
         var all = of.OrderByDescending(Much).ThenByDescending(x => x.Last).ToList(); return List(all.Take(most).Select(x => Draw.PersonRow(d, x.P, right: Markup.Of($"{Amount(x)}"))), all.Count, most, "fkl bh-p");
     }
     static (Markup, int) Problems(Screen d, IReadOnlyList<Fact> rows, int most)

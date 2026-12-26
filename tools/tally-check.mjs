@@ -297,6 +297,20 @@ const before = new Map(store);   // the checks after these two go on with the br
   store.clear(); tab.clear();
 }
 
+// Only a race by touch puts the steering that a new player was given on record.
+{
+  store.clear(); tab.clear();
+  const { page } = await visit(), { RaceTally } = await import(`../src/game/race-tally.js?visit=${n}`);
+  const race = { time: 0, distance: 1000, players: [{ racer: { id: 'demis' } }], karts: [{}] };
+  const given = async active => {
+    new RaceTally({ race, app: { input: { touch: { active } }, gfx: {}, save: { settings: { steeringGiven: 'linear' } } }, touch: { handling: 'smooth' }, config: { trackId: 'davos' } });
+    await page.pass(11); return page.sent.at(-1).v.steering_given;
+  };
+  ok(await given(false) === undefined, 'a race with the keyboard is not in the steering test');
+  ok(await given(true) === 'linear', 'a race by touch says which steering the player was given');
+  store.clear(); tab.clear();
+}
+
 // 2d. what the device says of itself arrives a moment later, and a device that will not say is no trouble
 {
   let changed = null;

@@ -8,7 +8,7 @@ public enum Noun { People, Races, Problems, Devices, Releases, Visits }
 public static class Phrases
 {
     /// <summary>The filters that are about people, whatever is counted.</summary>
-    public static readonly string[] Folk = ["far", "back", "ever", "came", "landed", "began", "first", "days", "many", "by"];
+    public static readonly string[] Folk = ["far", "back", "ever", "came", "landed", "began", "first", "days", "many", "given", "by"];
     /// <summary>How a race ended, which stands last, and is the verb where nothing else is.</summary>
     public static readonly string[] Ends = ["end", "place", "spot"];
     static readonly HashSet<string> Races = ["racer", "skill", "cc", "online", "mode", "controls", "steering", "humans", "debut", .. Ends];

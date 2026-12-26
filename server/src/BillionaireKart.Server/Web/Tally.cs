@@ -30,6 +30,12 @@ public static partial class TallyApi
     [GeneratedRegex("^[a-z][a-z0-9_]{0,47}$")]
     private static partial Regex NamePattern();
 
+    /// <summary>The touch steering that a new player was given at random (src/game/steering-test.js), for the page to read when the browser has forgotten the save:
+    /// Safari does after a week away, and whoever comes back then should find the same steering.</summary>
+    public const string SteeringCookie = "bk_steering";
+    [GeneratedRegex("^[a-z]{1,16}$")]
+    private static partial Regex SteeringPattern();
+
     public static void Map(WebApplication app) => app.MapPost("/api/tally", Post);
 
     static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit, Cities cities, IHostEnvironment env, Problems.Intake problems)
@@ -120,6 +126,8 @@ public static partial class TallyApi
         // Either can outlive its player: another of their devices still has it after they deleted their data.
         if ((cookie.Read(ctx.Request) ?? cookie.ReadToken(Text(root, "player", 1000))) is Guid pid && pid != visit.PlayerId && await db.Players.AnyAsync(p => p.Id == pid, ctx.RequestAborted)) visit.PlayerId = pid;
         visit.BrowserId = BrowserCookie.Of(ctx, secure: !env.IsDevelopment() || ctx.Request.IsHttps) ?? visit.BrowserId;
+        if (Text(v, "steering_given", 16) is { } mode && SteeringPattern().IsMatch(mode) && !OriginPolicy.IsApp(ctx.Request.Headers.Origin) && ctx.Request.Cookies[SteeringCookie] == null)
+            ctx.Response.Cookies.Append(SteeringCookie, mode, new CookieOptions { Secure = !env.IsDevelopment() || ctx.Request.IsHttps, SameSite = SameSiteMode.Lax, MaxAge = TimeSpan.FromDays(400), Path = "/", IsEssential = true });
         visit.Standalone = Flag(v, "standalone");
         visit.Build = Text(v, "build", 64) ?? visit.Build;
         visit.Platform = Text(v, "platform", 16) ?? visit.Platform;

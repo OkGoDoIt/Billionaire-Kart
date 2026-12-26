@@ -7,7 +7,7 @@ import { trackPicture } from '../i18n/thumbnails.js';
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
 import { locale, t as translate } from '../i18n/index.js';
-import { RACE_TIPS, SOLO_JOKES } from '../content/lobby.js';
+import { DRIFT_TIPS, RACE_TIPS, SOLO_JOKES } from '../content/lobby.js';
 import { finishScreen } from './results.js';
 import { colors as COLORS } from './players.js';
 import { h, hex, LEVELS, CC_LIST, icon, sectionTitle, engineCard, selected } from './menus.js';
@@ -32,6 +32,7 @@ import { cameraHelp } from './camera-access.js';
 import { hasCamera, readInvitation, scanQR } from './qr-scanner.js';
 import { hasQRPhoto, choosePhoto, nativeQR } from './qr-photo.js';
 import { Nearby } from './nearby.js';
+import { primaryInput } from '../platform/device.js';
 import { connecting, deck, intermission, signalMark } from './connecting.js';
 import { startFriends } from '../platform/go.js';
 import { roomTitle, tellRoom, inviting, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
@@ -2054,7 +2055,9 @@ export class Online {
   raceTip() {
     const el = h('div', { class: 'panel ol-tip' });
     const copy = (title, text) => h('div', {}, h('h3', {}, title), h('p', {}, text));
-    let alone = false, joking = false, tip = nextTip();
+    const drifts = () => primaryInput() !== 'touch' || this.app.save.settings.touchHandling !== 'grip';
+    const fitting = () => { let next = nextTip(); while (DRIFT_TIPS.includes(next) && !drifts()) next = nextTip(); return next; };
+    let alone = false, joking = false, tip = fitting();
     const draw = () => {
       el.classList.toggle('ol-joke', joking);
       if (joking) {
@@ -2070,7 +2073,7 @@ export class Online {
       if (document.hidden || !el.offsetWidth || (this.room?.until && this.room.until - this.now() <= 3000)) return;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       joking = alone && !joking && this.conn?.ready && !this.bye;
-      if (!joking) tip = nextTip();
+      if (!joking) tip = fitting();
       draw();
     }, 8000);
     const setAlone = value => {

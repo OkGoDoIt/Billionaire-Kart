@@ -7,7 +7,8 @@ namespace BillionaireKart.Server.Desk;
 public sealed class ExploreTable
 {
     const int First = 20, Days = 14, Step = 500;
-    static readonly string[] People = ["people", "fresh", "back", "racers", "races", "minutes"], Races = ["races", "racers", "finished", "early", "won", "again"], Broken = ["problems", "reports", "hurt", "crashed", "visits"], Runs = ["races", "fps", "slow", "load", "crashed", "people"], OfPerson = ["minutes", "visits", "races", "finished", "won"], Handled = ["races", "racers", "finished", "place", "walls", "falls"];
+    static readonly string[] People = ["people", "fresh", "back", "racers", "races", "minutes"], Races = ["races", "racers", "finished", "early", "won", "again"], Broken = ["problems", "reports", "hurt", "crashed", "visits"], Runs = ["races", "fps", "slow", "load", "crashed", "people"], OfPerson = ["minutes", "visits", "races", "finished", "won"], Handled = ["races", "racers", "finished", "place", "walls", "falls"],
+        Given = ["racers", "debut", "stayed", "each", "place", "walls", "falls", "finished", "again", "races", "stay"];   // as many as there is room for, and all of them in the file
     readonly Screen _d; readonly Shown _a; readonly Counted _c; readonly string[] _figures; readonly Dictionary<string, Dictionary<string, Slot>> _at = []; readonly Dictionary<string, Figure> _total = [], _unknown = [];
     readonly List<(string Key, string Label)> _rows; readonly string? _sort; readonly bool _up; readonly int _unknowns;
     /// <summary>What the browser remembers that all of it is open by.</summary>
@@ -17,6 +18,7 @@ public sealed class ExploreTable
 
     static string[] FiguresOf(Shown a)
     {
+        if (a.By == "given" && a.Measure.From == From.Races) return [.. Given.Prepend(a.M).Distinct()];
         if (a.By is "who" or "steering" || a.M is "walls" or "falls") return [.. (a.By == "who" ? OfPerson : Handled).Prepend(a.M).Distinct().Where(m => m == a.M || Sense.Goes(m, a.By)).Take(6)]; var all = a.M is "fps" or "slow" or "load" or "crashed" ? Runs : a.Measure.From switch { From.Races => Races, From.Reports => Broken, _ => People };
         return [.. (all.Contains(a.M) ? all : all.Take(5).Prepend(a.M)).Where(m => m == a.M || Sense.Goes(m, a.By))];
     }

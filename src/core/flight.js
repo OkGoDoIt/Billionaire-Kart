@@ -52,6 +52,10 @@ function write() {
   } catch { /* full or private: this visit goes without */ }
 }
 
+/* A press on a link to another of our pages: nothing comes after it but that page. A press made while the scripts were still
+   loading is told here after the browser has said goodbye, so end() never came, and the trail would pass for a crash. */
+const leaving = (name, d) => name === 'press' && /^\/(?!\/)/.test(d?.to || '') && d.to.split(/[?#]/)[0] !== location.pathname || undefined;
+
 /** Something began. Written at once: what comes next may be the last thing this page does. */
 export function step(name, details) {
   if (!trail) return;
@@ -61,6 +65,7 @@ export function step(name, details) {
     if (name === 'build') trail.step = p?.at; else if (name === 'built' || name === 'race') trail.step = undefined;
     if (p?.track && (name === 'race' || name === 'build' || name === 'race_start')) trail.track = p.track;
     if (name === 'race') { trail.online = !!p?.online; if (!p?.tv) arm(); } else if (name === 'racing' || name === 'race_end' || (name === 'screen' && trail.doing !== 'building')) disarm();
+    trail.leaving = leaving(name, details);
     trail.steps.push([Date.now(), name, p]);
     if (trail.steps.length > MAX_STEPS) trail.steps.splice(0, trail.steps.length - MAX_STEPS);
     if (name === 'build' || name === 'built' || name === 'race' || name === 'gl_lost') size();
@@ -118,7 +123,7 @@ export function open(about, copy = keep) {
   try { sessionStorage.setItem(TAB, name); } catch { /* no storage */ }
 }
 /** A page the browser had put away is shown again: its trail was taken away when it left. */
-export function again() { if (trail) { wrote = 0; trail.hid = undefined; hold(visit().visit); write(); } }
+export function again() { if (trail) { wrote = 0; trail.hid = trail.leaving = undefined; hold(visit().visit); write(); } }
 export function stop() { end(); id = trail = visit = null; }
 
 /* While a page lives it holds a lock by its visit's name, and the browser lets go of it however the page ends: so another
@@ -169,6 +174,7 @@ export async function ended(app, died, missing = () => {}) {
     if (word) used.add(word.id);
     const tab = before.tab === t.v.visit, gap = t0 - t.at;
     if (t.hid && !word) continue;
+    if (t.leaving && !word) continue;   // it was left through one of its own links
     if (!word && globalThis.document?.wasDiscarded) continue;   // the browser put the tab away itself
     if (!word && died?.some(d => d.away && near(d))) continue;
     const sure = word ? word.sure || 'certain' : !app && tab && gap < SAME_TAB_MS || t.doing === 'building' ? 'likely' : 'possible';

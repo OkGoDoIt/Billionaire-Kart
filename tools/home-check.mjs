@@ -19,7 +19,7 @@ import { results as licenses } from './quiz-copy.mjs';
 import { ITEMS } from '../src/race/items.js';
 import { tmpdir } from 'node:os';
 import { availableGuides, withDownloads, withGuidePicker, withGuideSitemap, withMobileQr } from './home-downloads.mjs';
-import { device } from '../src/platform/browser.js';
+import { device, inAppBrowser } from '../src/platform/browser.js';
 import { takeSlot } from './slot.mjs';
 
 const args = process.argv.slice(2), opt = k => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1] : null);
@@ -704,6 +704,19 @@ try {
     ['', 0, 'macOS', 'mac'], ['', 0, '', 'other'],
   ]) ok(device({ userAgent: ua, maxTouchPoints: touches, userAgentData: { platform: hint } }) === want,
     `platform from ${ua || 'no UA'}, ${touches} touches and ${hint || 'no hint'}: ${want}`);
+  // A browser inside another app cannot install the game, so the sheet has other steps there.
+  const iOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ', droid = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) ';
+  for (const [name, ua, want] of [
+    ['Threads on an iPhone', iOS + 'Mobile/22H355 Barcelona 460.0.0.30.64 (iPhone17,1; iOS 18_7; en_US; en; scale=3.00; 1206x2622; IABMV/1)', true],
+    ['Threads on Android', droid.replace('Pixel 10', 'Pixel 10; wv') + 'Version/4.0 Chrome/159.0.0.0 Mobile Safari/537.36 Barcelona 459.0.0.50.69 Android', true],
+    ['Facebook on Android', droid + 'Version/4.0 Chrome/159.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/591.1.0.72.94;]', true],
+    ['WeChat on an iPhone', iOS + 'Mobile/15E148 MicroMessenger/8.0.60', true],
+    ['an app nobody has listed, on an iPhone', iOS + 'Mobile/15E148', true], ['and on Android', droid.replace('Pixel 10', 'Pixel 10; wv') + 'Version/4.0 Chrome/159.0.0.0 Mobile Safari/537.36', true],
+    ['LINE, which says Safari', iOS + 'Version/18.0 Mobile/15E148 Safari/604.1 Line/15.1.0', true],
+    ['Safari', iOS + 'Version/27.2 Mobile/15E148 Safari/604.1', false], ['Chrome on an iPhone', iOS + 'CriOS/156.0.8078.116 Mobile/15E148 Safari/604.1', false], ['Firefox on an iPhone', iOS + 'FxiOS/150.0 Mobile/15E148 Safari/605.1.15', false],
+    ['Chrome on Android', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36', false], ['Samsung Internet', droid + 'SamsungBrowser/30.0 Chrome/150.0.0.0 Mobile Safari/537.36', false],
+    ['Safari on a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15', false],
+  ]) ok(inAppBrowser(ua) === want, `${name} is ${want ? 'a browser inside an app' : 'a browser of its own'}`);
 
   // The game's own buttons open a guide at its app steps. Nothing downloads until someone asks for it there.
   for (const [id, hash, steps, ua] of [['ios', 'install', '#primarySteps', IPHONE], ['android', 'install', '#apkFile', android], ['windows', 'install', '#win-pc', 'Windows NT 10.0; Win64; x64'], ['linux', 'install', '#options', 'X11; Linux x86_64']]) {

@@ -25,6 +25,13 @@ export function device({ userAgent: ua = '', userAgentData, maxTouchPoints = 0, 
   return 'other';
 }
 
+/** A browser inside another app, which cannot install anything. An app's own web view leaves "Safari/" out on an iPhone and says
+    "wv" on Android; some apps put a browser's words back, and only their name tells (Threads is "Barcelona"). */
+export function inAppBrowser(ua = navigator.userAgent || '') {
+  return /FBAN|FBAV|FB_IAB|Instagram|Barcelona|MicroMessenger|Zalo|Snapchat|TikTok|musical_ly|BytedanceWebview|LinkedInApp|KAKAOTALK|\bLine\//.test(ua)
+    || /; wv\)/.test(ua) || /iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua);
+}
+
 // Shared with the game's installation sheet. Private browsers can block storage.
 const key = 'bk-install';
 function readInstall() {

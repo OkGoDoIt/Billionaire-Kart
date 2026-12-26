@@ -19,8 +19,8 @@ public sealed partial class DeskNumbersTests
     }
 
     [Theory]
-    [InlineData("minutes", .5, "30 s"), InlineData("minutes", .999, "1 min"), InlineData("minutes", 5.3, "5 min"), InlineData("minutes", 540, "9 h"), InlineData("minutes", 547, "9 h 7 min"), InlineData("minutes", 9240, "154 h")]
-    [InlineData("stay", 5.3, "5.3 min"), InlineData("stay", 1.02, "1 min"), InlineData("stay", 9.97, "10 min"), InlineData("stay", 18.4, "18 min")]
+    [InlineData("minutes", .5, "30 s"), InlineData("minutes", .999, "1 min"), InlineData("minutes", 1.2, "1 min 12 s"), InlineData("minutes", 5.3, "5 min"), InlineData("minutes", 540, "9 h"), InlineData("minutes", 547, "9 h 7 min"), InlineData("minutes", 9240, "154 h")]
+    [InlineData("stay", 5.3, "5.3 min"), InlineData("stay", 1.02, "1 min 1 s"), InlineData("stay", 4.999, "5 min"), InlineData("stay", 9.97, "10 min"), InlineData("stay", 18.4, "18 min")]
     public void Time_is_written_in_one_way(string measure, double minutes, string said) => Assert.Equal(said, Measures.Write(Measures.All[measure], new(minutes, 5)));
 
     [Fact]

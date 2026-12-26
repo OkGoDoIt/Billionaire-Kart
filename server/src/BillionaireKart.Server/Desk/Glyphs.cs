@@ -69,7 +69,7 @@ public static class Glyphs
     };
 }
 
-/// <summary>One color for one value, everywhere. What means something keeps its own color, and the rest take the series in order.</summary>
+/// <summary>One color for one value, everywhere. What means something keeps its own color, a racer has the one from the game, and the rest take the series in order.</summary>
 public static class Colors
 {
     static readonly Dictionary<string, Dictionary<string, string>> Own = new()
@@ -80,5 +80,5 @@ public static class Colors
         ["on"] = new() { ["phone"] = "var(--s1)", ["computer"] = "var(--s2)", ["tablet"] = "var(--s3)", ["tv"] = "var(--s4)" }, ["online"] = new() { ["online"] = "var(--s1)", ["alone"] = "var(--other)" }, ["skill"] = new() { ["easy"] = "var(--q1)", ["normal"] = "var(--q2)", ["hard"] = "var(--q3)" },
         ["beta"] = new() { ["yes"] = "var(--s1)", ["no"] = "var(--other)" }, ["tv"] = new() { ["yes"] = "var(--s1)", ["no"] = "var(--other)" },
     };
-    public static string Of(string dim, string v, int i) => v is Counted.Without ? "var(--base)" : v is Counted.Others ? "var(--other)" : Own.TryGetValue(dim, out var own) && own.TryGetValue(v, out var c) ? c : i < 6 ? $"var(--s{i + 1})" : "var(--other)";
+    public static string Of(string dim, string v, int i) => v is Counted.Without ? "var(--base)" : v is Counted.Others ? "var(--other)" : Own.TryGetValue(dim, out var own) && own.TryGetValue(v, out var c) ? c : dim == "racer" && Names.Paint(v) is { } paint ? paint : i < 6 ? $"var(--s{i + 1})" : "var(--other)";
 }

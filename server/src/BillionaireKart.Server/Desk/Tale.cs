@@ -69,8 +69,8 @@ public static class Tale
             {
                 "finished" when trial => P($"drove {on}{(one.Seconds is double s ? $" in {Say.Lap(s)}" : "")}"),
                 "finished" => one.Place switch { 1 => P($"won {on}{online}"), int n => P($"finished {Say.Ordinal(n)} on {on}{online}"), null => P($"finished {on}{online}") },
-                "restarted" => P($"started over on lap {one.Lap} of {on}{online}"), "quit" => P($"gave up on lap {one.Lap} of {on}{online}"),
-                _ => one.End == "crashed" || EndOf(one) != null ? trial ? P($"drove {on}") : one.Track == null ? P($"raced once{online}") : P($"raced on {on}{online}") : P($"closed the game on lap {one.Lap} of {on}{online}"),
+                "restarted" => P($"started over on lap {one.Lap} of {on}{online}{Draw.After(one)}"), "quit" => P($"gave up on lap {one.Lap} of {on}{online}{Draw.After(one)}"),
+                _ => one.End == "crashed" || EndOf(one) != null ? trial ? P($"drove {on}") : one.Track == null ? P($"raced once{online}") : P($"raced on {on}{online}") : P($"closed the game on lap {one.Lap} of {on}{online}{Draw.After(one)}"),
             };
         }
         int count = all.Count, done = all.Count(r => r.Finished), wins = all.Count(r => r.Place == 1), early = all.Count(r => r.Early); var placed = all.Where(r => r.Place != null).OrderBy(r => r.Place).ToList(); bool trials = all.TrueForAll(r => r.Mode == "timetrial"), same = all[0].Track != null && all.TrueForAll(r => r.Track == all[0].Track);
@@ -81,7 +81,7 @@ public static class Tale
         else if (wins == count) said.Add(T(count == 2 ? "won both" : "won every one"));
         else if (wins > 0) said.Add(T($"won {Say.Word(wins)}"));
         else if (placed.Count > 0) said.Add(Markup.Of($"finished {Say.Ordinal(placed[0].Place!.Value)}{(placed.Count > 1 ? " at best" : "")}{(same || placed[0].Track == null ? null : Markup.Of($" on {Draw.Track(placed[0].Track)}"))}"));
-        if (early > 0 && done > 0) said.Add(T($"ended {Say.Word(early)} early"));
+        if (early > 0 && done > 0) said.Add(T($"ended {Say.Word(early)} early{(early == 1 ? Draw.After(all.Find(r => r.Early)!) : "")}"));
         return new(Say.List(said), said.Count > 1);
     }
 
@@ -172,7 +172,7 @@ public static class Tale
         {
             if (n == 0) continue; var mine = all.Where(x => x.Problem.Kind == kind).ToList(); bool Of2(string what) => mine.TrueForAll(x => x.Problem.Title.StartsWith(what, StringComparison.Ordinal));
             var end = n == 1 ? visits.SelectMany(v => v.Races).FirstOrDefault(r => EndOf(r) is { } e && mine.Contains(e)) : null;
-            if (Of2("The front page")) rest.Add(T($"the front page {word}{More(n)}")); else if (Of2("The phone controller")) rest.Add(T($"the phone controller {word}{More(n)}")); else game.Add(T($"{word}{More(n)}{(end != null ? $" on lap {end.Lap}" : "")}"));
+            if (Of2("The front page")) rest.Add(T($"the front page {word}{More(n)}")); else if (Of2("The phone controller")) rest.Add(T($"the phone controller {word}{More(n)}")); else game.Add(T($"{word}{More(n)}{(end != null ? $" on lap {end.Lap}{Draw.After(end)}" : "")}"));
         }
         if (game.Count > 0) rest.Insert(0, Markup.Of($"the game {Say.List(game)}")); return Join(rest.Select(Sentence));
     }
@@ -217,7 +217,7 @@ public static class Tale
         foreach (var g in Told(v).GroupBy(x => x.Problem))
         {
             var end = g.Count() == 1 ? v.Races.FirstOrDefault(r => EndOf(r) == g.First()) : null;
-            Add(g.First().At, Markup.Of($"<a class=\"lk\" href=\"{d.To(g.Key)}\">{Cap(T(Fault(g.Key, v.P is { You: true })))}</a>{(end != null ? $" on lap {end.Lap}" : g.Count() > 1 ? " " + Say.Times(g.Count()) : "")}"), true);
+            Add(g.First().At, Markup.Of($"<a class=\"lk\" href=\"{d.To(g.Key)}\">{Cap(T(Fault(g.Key, v.P is { You: true })))}</a>{(end != null ? $" on lap {end.Lap}{Draw.After(end)}" : g.Count() > 1 ? " " + Say.Times(g.Count()) : "")}"), true);
         }
         if (!v.Reports.Exists(x => x.Problem.Kind == ProblemKind.Tv)) foreach (var (deed, text) in new[] { ("tv_fail", "the game did not move to the TV"), ("tv_drops", "the TV kept disconnecting") }) if (v.Did.Contains(deed)) Add(When(x => x.Key == deed), T(text), true);
         var story = lines.OrderBy(l => l.At).ToList(); bool failed = v.Reports.Exists(x => x.Problem.Kind == ProblemKind.Start) && !Ran(me);
@@ -245,7 +245,7 @@ public static class Tale
             }
         }
     }
-    static string Long(TimeSpan t) => t.TotalMinutes < 1 ? " for a moment" : $" for {Say.Minutes(t.TotalMinutes)}";
+    static string Long(TimeSpan t) => t.TotalSeconds < 1 ? " for a moment" : $" for {Say.Minutes(t.TotalMinutes)}";
 
     /// <summary>What a problem was to the one who had it.</summary>
     static string Fault(Trouble p, bool you) => p.Kind switch

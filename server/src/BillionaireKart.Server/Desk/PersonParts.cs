@@ -15,7 +15,7 @@ public static partial class PersonPage
     {
         var today = DeskClock.Today; var visits = p.Visits.SelectMany(v => v.Days.Select(x => (Day: x, V: v))).ToLookup(x => x.Day, x => x.V); var races = p.Races.ToLookup(r => r.Day); int all = today.DayNumber - d.Book.Begins.DayNumber + 1, own = today.DayNumber - p.Visits[0].Day.DayNumber + 1;
         string Did(DateOnly x) => races[x].Any() ? Say.Races(RaceRun.Races(races[x])) : visits[x].Any(v => v.Opened) ? "Played, no race" : visits[x].Any() ? "Only the website" : "Not here";
-        Markup Tip(DateOnly x) => Draw.Tip(Say.DayHead(x), Did(x), visits[x].Count(v => v.Opened) is > 0 and var n ? $"{Say.Many(n, "visit")}{(visits[x].Where(v => v.Opened).Sum(v => v.Minutes) is >= 1 and var m ? ", " + Say.Minutes(m) : "")}" : null);
+        Markup Tip(DateOnly x) => Draw.Tip(Say.DayHead(x), Did(x), visits[x].Count(v => v.Opened) is > 0 and var n ? $"{Say.Many(n, "visit")}{(visits[x].Where(v => v.Opened).Sum(v => v.Minutes) is >= 1 / 60.0 and var m ? ", " + Say.Minutes(m) : "")}" : null);
         if (all <= 16 || own <= 14)
         {
             var from = all <= 16 ? d.Book.Begins : today.AddDays(-13); int n = today.DayNumber - from.DayNumber + 1;
@@ -42,7 +42,7 @@ public static partial class PersonPage
 
     // ---- visits ----
     /// <summary>"on iPhone in Safari, for 11 min, in Osaka": what a visit was, besides when.</summary>
-    static string About(Person? p, Visit v, string on = "on ", string time = "for ") => string.Join(", ", new[] { $"{on}{(v.Model is "Computer" or "Phone" or "Tablet" or "TV" ? "a " + Say.Low(v.Model) : v.Model)} {InApp(v.App)}", !v.Opened || v.Minutes < .5 ? null : time + Say.Minutes(v.Minutes), v.City is { } c && !v.Roams && p?.Places.Count > 1 ? "in " + c : null }.OfType<string>());
+    static string About(Person? p, Visit v, string on = "on ", string time = "for ") => string.Join(", ", new[] { $"{on}{(v.Model is "Computer" or "Phone" or "Tablet" or "TV" ? "a " + Say.Low(v.Model) : v.Model)} {InApp(v.App)}", (v.Opened ? v.Minutes : v.Reading) is var m && m * 60 < 1 ? null : time + Say.Minutes(m), v.City is { } c && !v.Roams && p?.Places.Count > 1 ? "in " + c : null }.OfType<string>());
     static Markup OneVisit(Screen d, Person p, Visit v) => Markup.Of($"""
         <p class="big"><b>{Say.Cap(Say.WhenFull(v.At))}</b>, {About(p, v)}</p>{Did(d, v, 14)}
         <p class="s"><a class="lk m" href="{VisitPage.To(d, p, v.Id)}">This visit step by step</a></p>
@@ -63,11 +63,11 @@ public static partial class PersonPage
         if (steps.Count == 0) return Markup.Of($"<p class=\"m nothing\">{(v.Opened ? "Opened the game and did not race" : "Saw the website and left")}</p>");
         return Markup.Of($"<ul class=\"story plainly\">{(left > 0 ? steps.Take(most) : steps).Select(x => x.Line)}{(left > 0 ? Markup.Of($"<li class=\"m\">and {Say.Num(left)} more</li>") : null)}</ul>");
     }
-    /// <summary>"Finished 3rd on Davos Circuit", "Gave up on lap 2 of Davos Circuit".</summary>
+    /// <summary>"Finished 3rd on Davos Circuit", "Gave up on lap 2 of Davos Circuit, after 1 min 12 s".</summary>
     public static Markup RaceLine(Screen d, RaceRun r)
     {
-        var how = Say.Cap(Draw.Ended(r)); bool lap = !r.Finished;
-        var notes = new[] { r.End == "finished" && r.Place != null && r.Seconds is double s ? Say.Lap(s) : null, r.Online ? r.Meet is { Runs.Count: > 1 } m ? $"online with {Say.People(m.Runs.Count - 1).Replace("people", "others").Replace("person", "other")}" : "online" : null }.OfType<string>();
+        var how = Say.Cap(Draw.EndedOn(r)); bool lap = !r.Finished;
+        var notes = new[] { Draw.After(r) is { Length: > 0 } after ? after.TrimStart() : null, r.End == "finished" && r.Place != null && r.Seconds is double s ? Say.Lap(s) : null, r.Online ? r.Meet is { Runs.Count: > 1 } m ? $"online with {Say.People(m.Runs.Count - 1).Replace("people", "others").Replace("person", "other")}" : "online" : null }.OfType<string>();
         return Markup.Of($"<li class=\"ev {(r.End == "crashed" ? "bang" : "")}\"><a href=\"{d.To(r)}\">{Glyphs.Of(d.Book, "track", r.Track)}<span><span class=\"nm\">{how} {(lap ? "of" : "on")} {Draw.Track(r.Track)}</span>{string.Concat(notes.Select(n => ", " + n))}</span></a><span class=\"m s n\">{Say.Time(r.At)}</span></li>");
     }
     static Markup TroubleLine(Screen d, IGrouping<Trouble, Report> g) => Markup.Of($"<li class=\"ev bang\"><a href=\"{d.To(g.Key)}\"><span><span class=\"nm\">{g.Key.Title}</span>{(g.Count() > 1 ? ", " + Say.Times(g.Count()) : "")}</span></a><span class=\"m s n\">{Say.Time(g.Min(r => r.At))}</span></li>");

@@ -86,8 +86,12 @@ public static class Say
     public static string Brief(DateTimeOffset t) { int m = MinutesAgo(t); var d = DeskClock.Day(t); return m < 60 ? $"{Math.Max(1, m)} min" : DayName(d) is "Today" or "Yesterday" ? Time(t) : Date(d); }
     /// <summary>In a list under <see cref="ListHead"/>: where that has said the day, the time is left to say.</summary>
     public static string Listed(DateTimeOffset t) => DeskClock.Day(t) is var d && d < DeskClock.Today && ListHead(d) == DayHead(d) ? Time(t) : Brief(t);
-    /// <summary>"under a minute", "11 min", "1 h 5 min".</summary>
-    public static string Minutes(double m) { int n = (int)Math.Round(m, MidpointRounding.AwayFromZero); return n < 1 ? "under a minute" : n < 60 ? $"{n} min" : n % 60 == 0 ? $"{Num(n / 60)} h" : $"{Num(n / 60)} h {n % 60} min"; }
+    /// <summary>"38 s", "2 min 14 s", "11 min", "1 h 5 min": a short time to the second. Under a second nothing was measured, only that it was short: "under a minute".</summary>
+    public static string Minutes(double m) { if (m < Exact && Math.Round(m * 60, MidpointRounding.AwayFromZero) is var s and >= 1 and < Exact * 60) return Seconds(s); int n = (int)Math.Round(m, MidpointRounding.AwayFromZero); return n < 1 ? "under a minute" : n < 60 ? $"{n} min" : n % 60 == 0 ? $"{Num(n / 60)} h" : $"{Num(n / 60)} h {n % 60} min"; }
+    /// <summary>Below this many minutes the seconds are said too.</summary>
+    public const int Exact = 5;
+    /// <summary>To the second, however long: "38 s", "2 min 14 s", "6 min 5 s".</summary>
+    public static string Seconds(double seconds) { int s = (int)Math.Max(1, Math.Round(seconds, MidpointRounding.AwayFromZero)); return s < 60 ? $"{s} s" : s % 60 == 0 ? $"{Num(s / 60)} min" : $"{Num(s / 60)} min {s % 60} s"; }
     /// <summary>A race's time: "2:18.6".</summary>
     public static string Lap(double? s) => s is double x && Math.Round(x, 1, MidpointRounding.AwayFromZero) is var v ? $"{(int)(v / 60)}:{(v % 60).ToString("00.0", Us)}" : "–";
     /// <summary>"$1.0M".</summary>

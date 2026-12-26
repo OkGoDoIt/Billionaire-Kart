@@ -20,8 +20,8 @@ public static class ExploreGrid
         public int Field(int i) => Wide[i + 1];
     }
 
-    /// <summary>A figure as it may take two lines: "5.8 | min", "13 | of 14", "1 h | 20 min".</summary>
-    static string InTwo(string said) => said.Contains(" h ", StringComparison.Ordinal) ? said.Replace(" h", "\u00a0h").Replace(" min", "\u00a0min") : said.Replace(" of ", " of\u00a0");
+    /// <summary>A figure as it may take two lines: "5.8 | min", "13 | of 14", "1 h | 20 min", "2 min | 14 s".</summary>
+    static string InTwo(string said) => said.Contains(" h ", StringComparison.Ordinal) ? said.Replace(" h", "\u00a0h").Replace(" min", "\u00a0min") : said.Contains(" min ", StringComparison.Ordinal) ? said.Replace(" min", "\u00a0min").Replace(" s", "\u00a0s") : said.Replace(" of ", " of\u00a0");
     static int Least(string said) => InTwo(said).Split(' ').Max(x => Wide.Figure(x.Replace('\u00a0', ' '), 13));
 
     /// <param name="glyph">How wide the small picture before a name is, with the space after it. 0 where there is none.</param>

@@ -28,6 +28,8 @@ public sealed class Visit : Fact
     public Guid? Player { get; init; }
     public DateTimeOffset Last { get; init; }
     public double Minutes { get; init; }
+    /// <summary>How long they read the website, on a visit that never got to the game.</summary>
+    public double Reading { get; init; }
     public bool Opened { get; init; }
     /// <summary>The days it counts on: the one it began on, and any later one on which it still went on. So whoever plays after midnight has played today.</summary>
     public DateOnly[] Days { get; internal set; } = [];
@@ -145,6 +147,10 @@ public sealed class RaceRun : Fact
     public string End { get; internal set; } = "closed";
     public int? Place { get; init; }
     public double? Seconds { get; init; }
+    /// <summary>What the race's clock said when it was last heard of, in seconds: it starts at GO and stands still in a pause.</summary>
+    public double? Drove { get; init; }
+    /// <summary>That was the very end. Of a game that crashed only the last mark on the way is known, and it went on for some time after it.</summary>
+    public bool DroveAll { get; init; }
     /// <summary>How far it got, 0 to 1.</summary>
     public double Progress { get; init; }
     public double? Fps { get; init; }

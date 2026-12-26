@@ -130,7 +130,7 @@ const canvas = document.getElementById('game');
 // Some devices refuse the high-performance GPU but can still run on their default one.
 function canDraw() {
   for (const powerPreference of ['high-performance', 'default']) {
-    try { if (canvas.getContext('webgl2', { antialias: false, powerPreference })) return true; }
+    try { if (canvas.getContext('webgl2', { antialias: false, depth: false, powerPreference })) return true; }
     catch { /* graphics may be blocked by browser settings */ }
   }
   return false;

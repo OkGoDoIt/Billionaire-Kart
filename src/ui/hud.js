@@ -393,7 +393,7 @@ export class Hud {
     $.ink.classList.toggle('show', k.inkT > 0);
     // Display settings can change while a race is paused. Refresh every pane on resume.
     if (this.lastSpeedUnit !== SPEED_UNIT) $.speed.lastElementChild.textContent = this.lastSpeedUnit = SPEED_UNIT;
-    $.speedN.textContent = speedShown(k.speed);
+    const speed = speedShown(k.speed); if (speed !== this.lastSpeed) $.speedN.textContent = this.lastSpeed = speed;   // each write makes a new piece of text and lays the page out again
     this.mapT -= dt; if (this.mapT <= 0 && !this.root.classList.contains('hud-nomap')) { this.mapT = 0.05; this._drawMap(); }
   }
 

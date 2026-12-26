@@ -199,7 +199,7 @@ export class Gfx {
     this.qualityName = quality; this.q = QUALITY[quality];
     this.built = this.q;   // the tier the canvas, the buffers, and the shadows are set up for: see applyQuality
     // main.js already selected a GPU on this canvas. Let Three reuse its context and keep opaque output.
-    const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false });
+    const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1;
@@ -255,17 +255,26 @@ export class Gfx {
   _buildComposer() {
     const r = this.renderer, q = this.q;
     const size = r.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), { type: THREE.HalfFloatType, samples: q.msaa, depthBuffer: true });
+    const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), { type: THREE.HalfFloatType, samples: q.msaa, depthBuffer: true, resolveDepthBuffer: false });   // nothing reads the depth afterwards
     /* A change of tier changes how many samples the buffers have and whether bloom runs. The passes stay: building
        them again threw their seven shaders away and compiled them again. */
-    if (this.composer) { this.composer.reset(rt); this.bloom.enabled = q.bloom && !this.thrifty && !this.performanceMode; return; }
+    if (this.composer) { this.composer.reset(rt); this._flatWriteBuffer(); this.bloom.enabled = q.bloom && !this.thrifty && !this.performanceMode; return; }
     const composer = this.composer = new EffectComposer(r, rt);
+    this._flatWriteBuffer();
     composer.setPixelRatio(1);   // the render targets use the canvas's physical pixels
     this.viewsPass = new ViewsPass(this); composer.addPass(this.viewsPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.32, 0.6, 1.25);
     this.bloom.enabled = q.bloom && !this.thrifty && !this.performanceMode; composer.addPass(this.bloom);
     this.grade = new GradePass(); composer.addPass(this.grade);
     this.output = new OutputPass(); composer.addPass(this.output);
+  }
+  /** The composer makes two buffers alike, but the scene is only ever drawn into one (render() starts every frame with
+      it as the read buffer). The other holds a finished flat picture: samples and depth of its own took 135 MB more in
+      a big window on High, for nothing. */
+  _flatWriteBuffer() {
+    const c = this.composer, { width, height } = c.renderTarget1;
+    c.renderTarget1.dispose();
+    c.renderTarget1 = c.writeBuffer = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, depthBuffer: false });
   }
 
   /** Real shadows on or off for what is drawn next. Off whatever the tier while `contactOnly` is set (a race for
@@ -682,7 +691,8 @@ export class Gfx {
     this.renderer.info.reset();
     drain(this.renderer);
     this.scene.updateMatrixWorld();
-    this.composer.render(dt);
+    const c = this.composer; c.readBuffer = c.renderTarget2; c.writeBuffer = c.renderTarget1;   // see _flatWriteBuffer
+    c.render(dt);
     if (this.cover && !this.renderer.getContext().isContextLost()) {
       const image = this.cover, picture = image.parentElement;
       this.cover = null;

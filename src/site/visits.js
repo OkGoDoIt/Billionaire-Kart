@@ -1,5 +1,8 @@
 /* Public pages share one tab visit with the game. Load this small listener
    before the films. Neither navigation nor a share waits on the tracker. */
+import { leaveBy, playLeads } from '../platform/way-out.js';
+import { CLICKS, TAGS, tagged } from '../core/clicks.js';
+
 const guides = ['tv', 'linux', 'windows', 'android', 'ios', 'mac', 'steam'];
 function pageAt(path) {
   const [section, id] = path.replace(/index\.html$/, '').split('/').slice(1);
@@ -33,9 +36,10 @@ function start() {
   // Retain only the incoming attribution when a cold click outruns the import.
   try {
     const ref = document.referrer, outside = ref && new URL(ref).host !== location.host;
-    if (outside || !ref || /[?&]utm_/.test(location.search)) {
+    if (outside || !ref || /[?&](utm_|out=)/.test(location.search)) {
       const q = new URLSearchParams(location.search), tags = new URLSearchParams();
-      for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'i']) if (q.has(key)) tags.set(key, q.get(key).slice(0, 80));
+      for (const key of [...TAGS, 'out']) if (q.has(key)) tags.set(key, q.get(key).slice(0, 80));
+      for (const key of CLICKS) if (q.has(key)) tags.set(key, '');   // that it was there, never whose click it was
       sessionStorage.setItem('bk-came-from', JSON.stringify({ ref: outside ? ref : '', query: tags.toString() }));
     }
   } catch { /* no storage */ }
@@ -54,6 +58,7 @@ function start() {
   }).catch(() => null);
   // The tally restores the tab's event number first. A return from the back
   // cache has no new page load, but it is a real step in the reader's path.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) tried = false; });   // it did open: the next press may as well
   addEventListener('pageshow', e => { if (e.persisted) setTimeout(() => record('page', { ...page, back: true })); });
   document.addEventListener('click', click, { capture: true });
   if (parts.length) {
@@ -66,6 +71,15 @@ function start() {
     });
     for (const part of parts) seen.observe(part);
   }
+}
+
+/** Play, pressed in another app's browser, opens the game in the phone's own. Once: whoever is asked by the app and declines, or
+    is held there, plays here with the next press. */
+let tried = false;
+function out(e, link, url) {
+  if (tried || !playLeads() || link.target || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  let from; try { from = JSON.parse(sessionStorage.getItem('bk-came-from'))?.query; } catch { /* no storage */ }
+  tried = leaveBy(e, link, () => location.assign(url), tagged(url, from));
 }
 
 function click(e) {
@@ -91,6 +105,7 @@ function click(e) {
     press.entry = name !== 'front' ? name : press.racer ? 'racer' : press.track ? 'track'
       : q.has('get') ? 'install' : q.get('go') === 'create' ? 'friends' : q.get('go') === 'find' ? 'find'
       : link.closest('.bar') ? 'bar' : link.closest('.end') ? 'end' : 'hero';
+    out(e, link, url);
   }
   if (tally) return tally.track('press', press);
   // Only recover the exact same-tab navigation if this page disappears.

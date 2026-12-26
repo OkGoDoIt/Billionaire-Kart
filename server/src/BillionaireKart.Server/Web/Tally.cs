@@ -131,6 +131,7 @@ public static partial class TallyApi
         // a referrer on the game's own address is a page of the game (a track page), not where the visitor came from
         visit.ReferrerHost = referrer != null && !string.Equals(referrer.Host, ctx.Request.Host.Host, StringComparison.OrdinalIgnoreCase) && referrer.Host.Length is > 0 and <= 120
             ? referrer.Host.ToLowerInvariant() : visit.ReferrerHost;
+        if (visit.ReferrerHost == null && referrer == null) visit.ReferrerHost = WayOut.Sender(Text(v, "out", 24), Text(v, "click", 24));
         visit.UtmSource = Text(v, "utm_source", 80) ?? visit.UtmSource;
         visit.UtmMedium = Text(v, "utm_medium", 80) ?? visit.UtmMedium;
         visit.UtmCampaign = Text(v, "utm_campaign", 80) ?? visit.UtmCampaign;

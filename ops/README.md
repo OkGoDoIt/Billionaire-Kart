@@ -18,7 +18,7 @@ The old address, okgodoit.github.io/Billionaire-Kart, is still published from `m
 | Certificate | `/etc/letsencrypt/live/billionaire-kart`, renewed by the host's certbot timer |
 | Logs | `journalctl -u billionaire-kart`, `/var/log/nginx/billionaire-kart.*.log` |
 
-nginx serves the game's files itself and passes `/api`, `/ws`, `/admin`, and `/healthz` to the app. If the app is down the game still loads and plays offline modes.
+nginx serves the game's files itself and passes `/api`, `/ws`, `/admin`, and `/healthz` to the app. If the app is down the game still loads and plays offline modes. A page opened inside Threads, Instagram, or a similar app is the exception: the server shows its visitor out to the phone's own browser ([how](../docs/in-app-browsers.md)). If the app is down, they get the normal page.
 
 The game files include `/.well-known/apple-app-site-association`, which lets the iPhone and iPad app open the game's links. It has no file extension, so the nginx file gives it its JSON type; a host set up before that block was added needs `ops/deploy.sh --setup` once.
 

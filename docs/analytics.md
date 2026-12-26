@@ -87,6 +87,7 @@ Four more columns are worked out by the database as each report arrives, from th
 | `country` | Two-letter country | The visit's network address (see **Cities** below); where that says nothing, the device's time zone (`tz`), through `analytics_zones`. |
 | `channel` | The kind of arrival: `invite` (a room link), `share` (a shared result), `friend` (a copy of somebody's address), `pad` (a phone opened as a controller), `resume`, `campaign` (a tagged link), `page` (a track's page), `search`, `social`, `chat`, `assistant`, `portal`, `site`, `app` (the installed game), `direct` | `analytics_channel(...)` |
 | `source` | The name of what sent it: the `utm_source` of a tagged link, else the site (`Google`, `Reddit`, `Hacker News`, or the host), else the app whose built-in browser it is (`Instagram`, `TikTok`). Null when nothing says. | `analytics_source(...)` |
+| `context->>'out'`, `context->>'click'` | How the visitor left another app's browser, and which site's mark the link carried. See [in-app-browsers.md](in-app-browsers.md). | the page |
 | `back` | This browser had played before: its own count says so, or its save already had races (it played before the analytics existed) | `analytics_back(context)` |
 
 To teach the functions a new site, replace the function in a migration and run the `source`, `channel`, and `back` parts of the `UPDATE` in the `AnalyticsDepth` migration; history is read again with the new rule. Leave `country` out of it: it may have come from an address that is no longer known.

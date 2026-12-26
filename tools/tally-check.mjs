@@ -940,5 +940,25 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(f.page.sent.flatMap(x => x.e).map(x => x.n).join() === 'boot,guide_close' && JSON.stringify(f.page.sent[0].e[1].p) === '{"guide":"together","from":"howto","tabs":["friends","pads"],"seconds":4,"tv":false,"did":"add_players"}' && f.page.sent[0].v.tv === undefined, 'TV: a browser tells of no TV, and of how a guide was used');
 }
 
+// A link carried by an app: every tag stays with the visit, a site's own mark only by name, and the way it came leaves the address.
+{
+  store.clear(); tab.clear();
+  let address = null;
+  globalThis.history = { state: null, replaceState: (_, __, url) => { address = url; } };
+  const v = async options => { const p = await visit(options); p.track('boot'); await p.page.pass(5); return p.page.sent.at(-1); };
+  const sent = await v({ host: 'localhost:5210', referrer: '', search: '?utm_source=ig&utm_medium=social&utm_content=link_in_bio&utm_term=kart&fbclid=IwSecret&out=threads&race=davos' });
+  ok(sent.v.utm_content === 'link_in_bio' && sent.v.utm_term === 'kart' && sent.v.click === 'fbclid' && sent.v.out === 'threads', 'a visit keeps all five campaign tags, the kind of click, and the app that sent it on');
+  ok(!JSON.stringify(sent).includes('IwSecret'), 'and never whose click it was');
+  ok(address && !address.includes('out=') && address.includes('race=davos') && address.includes('utm_content=link_in_bio'), 'the address loses only the mark of the way out');
+  store.clear(); tab.clear();
+  tab.set('bk-came-from', JSON.stringify({ ref: '', query: 'utm_term=kart&fbclid=&out=instagram-tap' }));
+  const on = await v({ referrer: 'http://localhost:5210/', search: '' });
+  ok(on.v.utm_term === 'kart' && on.v.click === 'fbclid' && on.v.out === 'instagram-tap', 'the same from the front page into the game');
+  const { tagged } = await import('../src/core/clicks.js');
+  const next = new URLSearchParams(tagged('http://localhost:5210/play?race=davos&utm_source=own', 'utm_source=ig&utm_term=kart&fbclid=&i=abcdefghij&evil=1').split('?')[1]);
+  ok(next.get('utm_source') === 'own' && next.get('utm_term') === 'kart' && next.has('fbclid') && next.get('i') === 'abcdefghij' && !next.has('evil'), 'a press that opens another browser takes the tags along');
+  delete globalThis.history;
+}
+
 console.log(fails ? `tally-check: ${fails} failure(s)` : 'tally-check: ok');
 process.exit(fails ? 1 : 0);

@@ -20,6 +20,7 @@ import { ITEMS } from '../src/race/items.js';
 import { tmpdir } from 'node:os';
 import { availableGuides, withDownloads, withGuidePicker, withGuideSitemap, withMobileQr } from './home-downloads.mjs';
 import { device, inAppBrowser } from '../src/platform/browser.js';
+import { wayOut } from '../src/platform/way-out.js';
 import { takeSlot } from './slot.mjs';
 
 const args = process.argv.slice(2), opt = k => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1] : null);
@@ -717,6 +718,26 @@ try {
     ['Chrome on Android', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36', false], ['Samsung Internet', droid + 'SamsungBrowser/30.0 Chrome/150.0.0.0 Mobile Safari/537.36', false],
     ['Safari on a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15', false],
   ]) ok(inAppBrowser(ua) === want, `${name} is ${want ? 'a browser inside an app' : 'a browser of its own'}`);
+
+  // A press leads out of it, in the way each app allows, with everything the address says.
+  const at = 'https://game.test/play?room=BCDF&utm_source=ig', wv = droid.replace('Pixel 10', 'Pixel 10; wv') + 'Version/4.0 Chrome/159.0.0.0 Mobile Safari/537.36 ';
+  for (const [name, ua, want] of [
+    ['Threads on an iPhone', iOS + 'Mobile/22H355 Barcelona 460.0.0.30.64', 'barcelona://extbrowser/?url=' + encodeURIComponent(at + '&out=threads-tap')],
+    ['Instagram on an iPhone', iOS + 'Mobile/22H355 Instagram 441.0.0.30.64', 'instagram://extbrowser/?url=' + encodeURIComponent(at + '&out=instagram-tap')],
+    ['Facebook on an iPhone, from a window', iOS + 'Mobile/15E148 [FBAN/FBIOS;FBAV/591.0]', 'x-safari-' + at + '&out=facebook-tap', true],
+    ['Threads on Android', wv + 'Barcelona 459.0.0.50.69 Android', `intent://${at.slice(8)}&out=threads-tap#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`],
+    ['LINE', iOS + 'Mobile/15E148 Safari/604.1 Line/15.1.0', at + '&out=line-tap&openExternalBrowser=1'],
+    ['WeChat, which holds everybody', iOS + 'Mobile/15E148 MicroMessenger/8.0.60'], ['an unknown app on Android, which would show an error', wv], ['Safari', iOS + 'Version/27.2 Mobile/15E148 Safari/604.1'],
+  ]) { const way = wayOut(at, ua); ok(way?.href === want && !!way?.window === (ua.includes('FBAN')), `${name}: ${want ? 'a press leads out' : 'no way out'}`); }
+  {
+    const { page, ctx, errors } = await open('/?utm_source=fb&utm_content=story&fbclid=Secret', { ua: iOS + 'Mobile/15E148 [FBAN/FBIOS;FBAV/591.0]', touch: true, size: [390, 760], init: () => { window.open = url => { sessionStorage.setItem('opened', url); return null; }; } });
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.locator('.hero a.btn.go').first().tap();
+    const to = await page.evaluate(() => sessionStorage.getItem('opened'));
+    ok(to?.startsWith('x-safari-http') && /\/play\?/.test(to) && to.includes('utm_source=fb') && to.includes('utm_content=story') && to.includes('out=facebook-tap') && !to.includes('Secret'), `Play inside Facebook opens the phone's own browser with the tags of the link: ${to}`);
+    ok(await page.waitForURL(/\/play/, { timeout: 8000 }).then(() => true, () => false) && !errors.length, 'and plays there if the app ignores it');
+    await ctx.close();
+  }
 
   // The game's own buttons open a guide at its app steps. Nothing downloads until someone asks for it there.
   for (const [id, hash, steps, ua] of [['ios', 'install', '#primarySteps', IPHONE], ['android', 'install', '#apkFile', android], ['windows', 'install', '#win-pc', 'Windows NT 10.0; Win64; x64'], ['linux', 'install', '#options', 'X11; Linux x86_64']]) {

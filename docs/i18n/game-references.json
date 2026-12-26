@@ -4876,6 +4876,9 @@
   "Open house": [
     "src/content/lobby.js"
   ],
+  "Open in browser": [
+    "src/ui/install.js"
+  ],
   "Open the Share menu {share}": [
     "src/ui/install.js"
   ],
@@ -5117,6 +5120,7 @@
     "src/ui/install.js"
   ],
   "Play here": [
+    "src/ui/install.js",
     "src/ui/online.js",
     "src/ui/play-on-tv.js"
   ],

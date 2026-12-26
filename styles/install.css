@@ -59,7 +59,8 @@
   .install-steps li { flex-direction: row; align-items: flex-start; text-align: start; gap: calc(var(--u) * 1.6); }
   .install-os { align-self: flex-start; }
 }
-.install-sheet button.focus { outline: calc(var(--u) * 0.55) solid var(--gold); outline-offset: calc(var(--u) * 0.35); }
+.install-sheet a.btn { text-decoration: none; }
+.install-sheet .btn.focus { outline: calc(var(--u) * 0.55) solid var(--gold); outline-offset: calc(var(--u) * 0.35); }
 
 /* the How to Play panel: a full-width strip under the two .howto columns */
 .install-panel { display: flex; flex-direction: column; gap: calc(var(--u) * 1.4); }

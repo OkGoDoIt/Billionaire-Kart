@@ -1,7 +1,6 @@
 // A tip names the item it teaches, or uses the steering wheel for driving technique.
-export const RACE_TIPS = [
-  [null, 'Rocket start', 'Hit the gas on 1 and hold through GO for a boost.'],
-  [null, 'Jumped the gun?', 'Release the gas. Press again on 1 and hold.'],
+/** Of no use to whoever steers without drifting ("No drift" in the touch steering). */
+export const DRIFT_TIPS = [
   [null, 'Get rolling', 'Get above half speed before starting a drift.'],
   [null, 'Faster sparks', 'Steer into the drift to charge your boost faster.'],
   [null, 'Running wide?', 'Turn harder into the drift to tighten your line.'],
@@ -9,6 +8,12 @@ export const RACE_TIPS = [
   [null, 'Long corners', 'Purple sparks give the longest drift boost.'],
   [null, 'Sparks flickering?', 'Get back on the road to resume charging your drift.'],
   [null, 'Corner exit', 'Aim down the straight before you cash in a drift.'],
+  [null, 'Handling pays', 'High handling buys longer drift boosts.'],
+];
+export const RACE_TIPS = [
+  ...DRIFT_TIPS,
+  [null, 'Rocket start', 'Hit the gas on 1 and hold through GO for a boost.'],
+  [null, 'Jumped the gun?', 'Release the gas. Press again on 1 and hold.'],
   [null, 'Slipstream', 'Tuck in behind a fast kart to slingshot past.'],
   [null, 'Pick a rival', 'Switch targets and your slipstream starts over.'],
   [null, 'Double dip', 'Pull clear after a boost to draft that kart again.'],
@@ -18,7 +23,6 @@ export const RACE_TIPS = [
   [null, 'Stick the landing', 'Trick off a ramp for a boost when you land.'],
   [null, 'Damage control', 'Wall coming up? A glancing hit costs less speed.'],
   [null, 'Heavy industry', 'Pick a heavier racer to get shoved around less.'],
-  [null, 'Handling pays', 'High handling buys longer drift boosts.'],
   [null, 'Pick a box', 'Right on a rival’s tail? Aim for a different box.'],
   [null, 'Free up a slot', 'Use your item before the next box to get another.'],
   [null, 'Quick draw', 'Press Use Item as the icons spin to stop them early.'],

@@ -57,6 +57,26 @@ public sealed class DeskBooksTests(TestApp app)
     }
 
     [Fact]
+    public async Task The_steering_a_new_player_was_given_is_kept_by_the_browser_and_stays_theirs()
+    {
+        await app.UseSettings(); using var books = Books(soonest: 0, rest: 0);
+        async Task<string?> Race(Guid visitor, string? given, string controls = "touch", string? keeps = null, string origin = TestApp.Origin)
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); var visit = Guid.NewGuid(); using var http = app.Http();
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/tally") { Content = JsonContent.Create(new { v = new { visitor, visit, started = now - 5000, landing = "home", device = "phone", steering_given = given }, sent = now, live = true, active = 5, e = new[] { new { n = "race_start", s = 1, t = now - 1000, p = new { race = 1, track = "davos", controls = new[] { controls }, racers = new[] { "elon" } } } } }) };
+            req.Headers.Add("Origin", origin); req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"); if (keeps != null) req.Headers.Add("Cookie", keeps);
+            var res = await http.SendAsync(req); Assert.Equal(HttpStatusCode.NoContent, res.StatusCode); return res.Headers.TryGetValues("Set-Cookie", out var set) ? set.FirstOrDefault(c => c.StartsWith("bk_steering=")) : null;
+        }
+        Guid fresh = Guid.NewGuid(), old = Guid.NewGuid(), desk = Guid.NewGuid(), native = Guid.NewGuid(), odd = Guid.NewGuid();
+        // the page itself has to read it, so it is not hidden from scripts
+        var cookie = await Race(fresh, "linear"); Assert.StartsWith("bk_steering=linear;", cookie); Assert.DoesNotContain("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(await Race(fresh, "grip", keeps: "bk_steering=linear")); Assert.Null(await Race(native, "fixed", origin: "bkapp://game")); Assert.Null(await Race(odd, "<b>"));
+        // who had raced by touch before is not new to it, and who had only a keyboard is
+        await Race(old, null); await Race(old, "smooth"); await Race(desk, null, "keyboard"); await Race(desk, "instant");
+        var book = await Settled(books); Assert.Equal(["linear", null, "instant", "fixed", null], new[] { fresh, old, desk, native, odd }.Select(v => book.Of(v).Given));
+    }
+
+    [Fact]
     public async Task A_book_is_made_again_when_something_happened_and_keeps_what_did_not_change()
     {
         await app.UseSettings(); await using var gamer = await app.NewGamer();

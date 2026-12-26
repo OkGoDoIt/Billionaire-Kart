@@ -145,6 +145,7 @@ public static class EraseApi
             // not tied to the request: once asked for, it finishes even if the device goes away
             await eraser.EraseAsync(cookie.Read(ctx.Request), body?.Visitor, BrowserCookie.Read(ctx.Request));
             BrowserCookie.Clear(ctx);
+            ctx.Response.Cookies.Delete(TallyApi.SteeringCookie, new CookieOptions { Path = "/" });
             var device = RoomHandoff.Key(ctx);
             handoff.Forget(device);
             installed.Forget(device);

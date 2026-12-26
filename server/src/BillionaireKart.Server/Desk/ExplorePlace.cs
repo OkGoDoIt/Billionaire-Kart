@@ -33,7 +33,7 @@ public static class Sense
     /// <summary>The figure is the thing itself: of the races that were finished, all are finished.</summary>
     static bool Same(string m, string dim) => (m, dim) switch
     {
-        ("finished" or "early", "end" or "spot" or "place") or ("won", "end" or "spot" or "place") or ("place", "end" or "spot" or "place") or ("time", "end" or "spot") or ("fresh" or "back", "back") or ("load", "load") or ("meets", "online") or ("people" or "fresh" or "back" or "found" or "racers" or "hurt", "who") or ("problems", "problem") => true, _ => false,
+        ("finished" or "early" or "debut", "end" or "spot" or "place") or ("debut", "debut") or ("stayed", "days" or "back" or "who") or ("each", "many" or "who") or ("won", "end" or "spot" or "place") or ("place", "end" or "spot" or "place") or ("time", "end" or "spot") or ("fresh" or "back", "back") or ("load", "load") or ("meets", "online") or ("people" or "fresh" or "back" or "found" or "racers" or "hurt", "who") or ("problems", "problem") => true, _ => false,
     };
     public static bool Goes(string m, string dim) => Known(m, dim) && !Same(m, dim);
     /// <summary>A day is in one week and is one weekday, so there is nothing to split. The same goes for whatever has only one value of the other: a city is in one country, and a person first came from one place.</summary>
@@ -65,7 +65,8 @@ public static class ExplorePlace
             new("hours", "Hours of the week", By: "weekday", And: "hour", As: "grid"), new("stay", "Time in a visit", "stay"), new("map", "Who knows whom", Own: Pictures.Map)]),
         ("Growth", [new("sources", "Where new people come from", "fresh", "came"), new("far", "How far they got", By: "far", And: "back"), new("return", "Coming back", Own: Pictures.Returning), new("days", "Days played", By: "days"), new("road", "The road", "found", Own: Pictures.Road),
             new("steps", "Steps you choose", Own: Pictures.Steps), new("next", "What they did next", Own: Pictures.Next)]),
-        ("Racing", [new("races", "Races each day", "races", And: "end"), new("tracks", "Tracks", "races", "track"), new("ends", "Where races end", "races", Own: Pictures.Ends), new("hard", "Wins by track and difficulty", "won", "track", "skill", "grid"), new("racers", "Racers", "races", "racer"), new("controls", "Finished, by controls", "finished", "controls"), new("steering", "Finished, by touch steering", "finished", "steering"), new("places", "Places", "races", "place")]),
+        ("Racing", [new("races", "Races each day", "races", And: "end"), new("tracks", "Tracks", "races", "track"), new("ends", "Where races end", "races", Own: Pictures.Ends), new("hard", "Wins by track and difficulty", "won", "track", "skill", "grid"), new("racers", "Racers", "races", "racer"), new("controls", "Finished, by controls", "finished", "controls"), new("steering", "Finished, by touch steering", "finished", "steering"), new("places", "Places", "races", "place"),
+            new("given", "Played another day, by steering given", "stayed", "given"), new("given-first", "Finished first race, by steering given", "debut", "given")]),
         ("Problems", [new("broke", "Reports each day", "reports", And: "kind"), new("crashes", "Visits that crashed, by release", "crashed", "release"), new("frames", "Frames a second, by device", "fps", "model"), new("loading", "Loading time, by device", "load", "model"), new("where-broke", "What breaks on which device", "reports", "model", "kind", "grid"), new("patience", "Loading time and racing", By: "load", And: "far")]),
     ];
     static readonly Dictionary<string, Ready> ByKey = Library.SelectMany(g => g.All).ToDictionary(r => r.Key);

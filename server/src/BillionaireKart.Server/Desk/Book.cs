@@ -68,6 +68,8 @@ public sealed class Visit : Fact
     public string? Provider { get; init; }
     public string? Connection { get; init; }
     public string? Language { get; init; }
+    /// <summary>The touch steering that a new player was given at random, said of a visit with a race by touch.</summary>
+    public string? Given { get; init; }
     /// <summary>The page of the website it began on.</summary>
     public string? Landed { get; init; }
     /// <summary>The same, with which guide it was: "guide:davos", "download:mac".</summary>
@@ -305,6 +307,8 @@ public sealed class Person
     /// <summary>The days on which a visit began in which they opened the game.</summary>
     public SortedSet<DateOnly> Days { get; } = [];
     public DateOnly? FirstPlayed { get; internal set; }
+    /// <summary>The touch steering that they were given at random when they were new, whatever they chose later. Null for whoever had raced by touch before, or never did.</summary>
+    public string? Given { get; internal set; }
     public DateOnly FirstDay => FirstPlayed ?? Visits[0].Day;
     public bool Here { get; internal set; }
     public Came Came { get; internal set; } = Came.Unknown;

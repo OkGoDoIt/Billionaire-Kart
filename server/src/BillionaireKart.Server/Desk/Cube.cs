@@ -31,6 +31,8 @@ public sealed record Dim(string Key, string Name, Knows At, Func<Fact, string?> 
 public static class Dims
 {
     internal static readonly string[] Hours = [.. Enumerable.Range(0, 24).Select(h => h.ToString(CultureInfo.InvariantCulture))], Week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    /// <summary>The touch steerings, in the order of the game (src/core/steering.js).</summary>
+    public static readonly string[] Handling = ["classic", "smooth", "linear", "fixed", "instant", "grip"];
     static Func<DeskBook, IReadOnlyList<string>> Fixed(params string[] all) => _ => all;
     static string Word(string v, params (string, string)[] words) => words.FirstOrDefault(w => w.Item1 == v).Item2 ?? v;
     static string Clock(string h) => int.TryParse(h, out int n) ? Clock(n) : h;
@@ -63,7 +65,7 @@ public static class Dims
     /// <summary>What the things are called that have no value of this, where some have one.</summary>
     public static string Missing(string key, Measure m) => key switch
     {
-        "version" => "No app version", "got" or "ours" => "Not in our app", "place" => "Without a place", "spot" => "Did not end early", "by" => "Nobody brought them", "skill" => "No AI racers", "steering" => "Not by touch", "days" => "Never played",
+        "version" => "No app version", "got" or "ours" => "Not in our app", "place" => "Without a place", "spot" => "Did not end early", "by" => "Nobody brought them", "skill" => "No AI racers", "steering" => "Not by touch", "given" => "Not in the test", "days" => "Never played",
         "kind" or "problem" or "state" or "place_on" => "Nothing broke", _ => All.GetValueOrDefault(key)?.At == Knows.Race && m.From != From.Races ? "Did not race" : "Not known",
     };
     public static string WeekdayOf(DateOnly d) => Week[((int)d.DayOfWeek + 6) % 7];
@@ -103,6 +105,7 @@ public static class Dims
         new("first", "First week", Knows.Person, f => f.P is { } p ? Day(Monday(p.FirstDay)) : null) { Group = "Who", Time = true, Label = (_, v) => WeekOf(v), Phrase = (_, v) => "first here in the w" + WeekOf(v)[1..] },
         new("days", "Days played", Knows.Person, f => f.P is { Days.Count: > 0 } p ? Among(p.Days.Count, ManyDays) : null) { Group = "Who", Order = Fixed([.. ManyDays.Select(x => x.Item1)]), Label = (_, v) => v == "1" ? "1 day" : Range(v, " days"), Phrase = (_, v) => "who played on " + (v == "1" ? "one day" : Range(v, " days").ToLowerInvariant()) },
         new("many", "Races so far", Knows.Person, f => f.P is { } p ? Among(p.Raced, ManyRaces) : null) { Group = "Who", Order = Fixed([.. ManyRaces.Select(x => x.Item1)]), Label = (_, v) => v == "0" ? "None" : Range(v, ""), Phrase = (_, v) => v switch { "0" => "with no races", "1" => "with one race", _ => $"with {Range(v, " races").ToLowerInvariant()}" } },
+        new("given", "Steering given", Knows.Person, f => f.P?.Given) { Group = "Who", Order = Fixed(Handling), Label = (_, v) => SteeringWord(v), Phrase = (_, v) => $"who started with {(v == "grip" ? "no-drift" : v)} steering" },
         new("who", "Person", Knows.Person, f => f.P?.Key) { Group = "Who", Label = (b, v) => Who(b, v) is { } p ? p.You ? "You" : p.Name : "Somebody removed", Phrase = (b, v) => "by " + (Who(b, v) is { } p ? p.You ? "you" : p.Name : "somebody removed") },
         new("by", "Brought by", Knows.Person, f => f.P?.By?.Key) { Group = "Who", Label = (b, v) => Who(b, v) is { } p ? p.You ? "Brought by you" : $"Brought by {p.Name}" : "Brought by somebody", Phrase = (b, v) => "brought by " + (Who(b, v) is { } p ? p.You ? "you" : p.Name : "somebody") },
 
@@ -209,7 +212,7 @@ public static class Dims
     public static string WantWord(DeskBook b, Dim d, string value)
     {
         var (not, any) = Named(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Word;
-        var words = Or(any.Select(v => d.Label(b, v)).Select((l, i) => i > 0 && (l.StartsWith("A ", StringComparison.Ordinal) || l.StartsWith("The ", StringComparison.Ordinal)) ? Desk.Say.Low(l) : l)) + (d.Key == "steering" ? " steering" : "");
+        var words = Or(any.Select(v => d.Label(b, v)).Select((l, i) => i > 0 && (l.StartsWith("A ", StringComparison.Ordinal) || l.StartsWith("The ", StringComparison.Ordinal)) ? Desk.Say.Low(l) : l)) + (d.Key == "steering" ? " steering" : ""); if (d.Key == "given") words = "Started with " + words;
         // "2", "High", or "Classic" alone could be anything
         if (!not) return d.Key switch
         {
@@ -224,7 +227,7 @@ public static class Dims
         var (not, any) = Named(d, value); if (Together.TryGetValue(d.Key + ":" + Join(d, any, not), out var all)) return all.Phrase; if (!not) return Either(b, d, any);
         if (not && Times.Is(d)) return "not counting " + Or(any.Select(v => d.Say(b, v) is var s && s.StartsWith("around ", StringComparison.Ordinal) ? "the hour " + s : s[(s.IndexOf(' ') is var at && s[..Math.Max(0, at)] is "on" or "in" ? at + 1 : 0)..]));
         var said = Together.TryGetValue(d.Key + ":" + Join(d, any, false), out all) ? all.Phrase : Either(b, d, any);
-        return said.Split(' ', 3) switch { ["who", "began", var rest] => "who did not begin " + rest, ["who", "played", var rest] => "who did not play " + rest, ["that", "ended", var rest] => "that did not end " + rest, ["who", ..] => "other than those " + said, ["with", ..] when d.Key == "kind" => "without" + said[4..], _ when any.Length > 1 => "neither " + said.Replace(", or ", ", nor ", StringComparison.Ordinal).Replace(" or ", " nor ", StringComparison.Ordinal), _ => "not " + said };
+        return said.Split(' ', 3) switch { ["who", "began", var rest] => "who did not begin " + rest, ["who", "played", var rest] => "who did not play " + rest, ["who", "started", var rest] => "who did not start " + rest, ["that", "ended", var rest] => "that did not end " + rest, ["who", ..] => "other than those " + said, ["with", ..] when d.Key == "kind" => "without" + said[4..], _ when any.Length > 1 => "neither " + said.Replace(", or ", ", nor ", StringComparison.Ordinal).Replace(" or ", " nor ", StringComparison.Ordinal), _ => "not " + said };
     }
     /// <summary>What a filter asks for, as it is said. An app from the App Store or TestFlight, nobody knows which, says TestFlight already.</summary>
     static (bool Not, string[] Any) Named(Dim d, string value) => Want(d, value) is var (not, any) && d.Key == "got" && any.Contains("apple") ? (not, [.. any.Where(v => v != "testflight")]) : (not, any);
@@ -275,8 +278,10 @@ public sealed record Measure(string Key, string Name, From From, Unit Unit, Func
     public bool Bad { get; init; }
     /// <summary>A number of things, which can be drawn one by one and split into parts.</summary>
     public bool Counts => Unit == Unit.Count;
+    /// <summary>It is about each person who raced, and not about each race.</summary>
+    public bool Each { get; init; }
     /// <summary>What its cases are called: "of 12 starts". One race online has a start for each person in it.</summary>
-    public string Cases(int n) => From == From.Races ? n == 1 ? "start" : "starts" : From == From.Reports ? n == 1 ? "report" : "reports" : n == 1 ? "visit" : "visits";
+    public string Cases(int n) => Each ? n == 1 ? "person" : "people" : From == From.Races ? n == 1 ? "start" : "starts" : From == From.Reports ? n == 1 ? "report" : "reports" : n == 1 ? "visit" : "visits";
 }
 
 public static class Measures
@@ -288,6 +293,7 @@ public static class Measures
     static Figure Part(IEnumerable<Fact> rows, Func<Fact, bool> hit, Func<Fact, bool>? of = null) { int n = 0, k = 0; foreach (var r in rows) if (of == null || of(r)) { n++; if (hit(r)) k++; } return new(n > 0 ? (double)k / n : null, n, k); }
     static Figure Mid(IEnumerable<double?> values) { var a = values.OfType<double>().ToArray(); return new(Middle(a), a.Length); }
     static Figure Average(IReadOnlyList<Fact> rows, Func<RaceRun, double?> of) { double sum = 0; int n = 0; foreach (RaceRun r in rows) if (of(r) is double v) { sum += v; n++; } return new(n > 0 ? sum / n : null, n); }
+    static HashSet<Person> Racers(IEnumerable<Fact> rows) => [.. rows.Select(r => r.P).OfType<Person>()];
     /// <summary>A race that is still being driven has no end yet, and is in no share.</summary>
     static bool Over(Fact f) => f is RaceRun { Over: true };
 
@@ -307,6 +313,9 @@ public static class Measures
         new("early", "Ended early", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Early, Over)) { Bad = true },
         new("won", "Won", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Place == 1, r => r is RaceRun { Over: true, Mode: not "timetrial" })),
         new("again", "Raced again that day", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Next != null, Over)),
+        new("debut", "Finished first race", From.Races, Unit.Share, rows => Part(rows, r => ((RaceRun)r).Finished, r => r is RaceRun { Over: true, First: true })),
+        new("stayed", "Played another day", From.Races, Unit.Share, rows => { var all = Racers(rows); int k = all.Count(p => p.Days.Count > 1); return new(all.Count > 0 ? (double)k / all.Count : null, all.Count, k); }) { Each = true },
+        new("each", "Races per person", From.Races, Unit.Average, rows => { int n = Racers(rows).Count; return new(n > 0 ? (double)rows.Where(r => r.P != null).Select(r => (r.P, ((RaceRun)r).Race)).Distinct().Count() / n : null, n); }) { Each = true },
         new("place", "Average place", From.Races, Unit.Average, rows => Average(rows, r => r.Place)),
         new("time", "Race time", From.Races, Unit.Clock, rows => Mid(rows.Select(r => ((RaceRun)r).Seconds))),
         // of finished ones, as one that was given up had less time for them

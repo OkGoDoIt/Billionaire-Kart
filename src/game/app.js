@@ -32,7 +32,7 @@ import { tvController, markTV } from '../platform/tv-controller.js';
 import { Haptics } from '../platform/haptics.js';
 import { Services } from '../platform/services.js';
 import { installBring } from '../ui/bring.js';
-import { giveSteering } from './steering-test.js';
+import { giveSteering } from './steering-given.js';
 import { keepCup, dropCup, keptCup, cupNow, watchRoom, roomBefore } from './resume.js';
 
 // Cupertino Circuit remains a normal race choice. The Store edition never promotes it in a demo or shortcut.

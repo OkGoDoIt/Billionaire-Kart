@@ -1,7 +1,8 @@
 /* Which touch steering works best: every new player is given one of these at random and can change it in Options. The
    first race by touch puts what they were given on record (src/game/race-tally.js), and the admin compares the people
    by it (docs/analytics.md). To test fewer, take some out; with none in it the test is over, and new players get the
-   default. Whoever has a mode already keeps it. */
+   default. Whoever has a mode already keeps it.
+   No game file may be called something-test.js: the desktop apps' own tests would run it. */
 import { HANDLING } from '../core/steering.js';
 
 const TESTED = HANDLING;

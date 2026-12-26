@@ -11,7 +11,7 @@
   "scripts": {
     "game": "node build-game.mjs",
     "start": "electron .",
-    "test": "node --test"
+    "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {
     "@electron/fuses": "2.1.3",

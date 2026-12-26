@@ -18,6 +18,7 @@ import P from '../platform/platform.js';
 import { hasServer, api, playerToken, lastMove, roomIn } from './server.js';
 import { gameFile, scriptFault } from './fault.js';
 import * as flight from './flight.js';
+import { CLICKS, TAGS, tagged } from './clicks.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
 const HAND = 'bk-visit';                      // this tab's visit, on its way from one page of the site to the next
@@ -138,7 +139,10 @@ function describe() {
     // the shared result or the room whose link brought this visit: who sent it is worked out from these
     share: landing === 'challenge' ? short(q.get('c'), 16) : undefined, room: room || undefined,
     via: moved ? undefined : short(q.get('i') || from.get('i'), 16),   // the code in the link: whose it was
-    utm_source: tag('utm_source'), utm_medium: tag('utm_medium'), utm_campaign: tag('utm_campaign'),
+    utm_source: tag('utm_source'), utm_medium: tag('utm_medium'), utm_campaign: tag('utm_campaign'), utm_content: tag('utm_content'), utm_term: tag('utm_term'),
+    // which site's own mark the link carried, without its value: that one stands for a person's click
+    click: moved ? undefined : CLICKS.find(k => q.has(k) || from.has(k)),
+    out: moved ? undefined : left(q) || short(from.get('out'), 24),
     lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
     touch: coarse, device: P.native ? P.form : !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',   // an app says what it is
@@ -149,6 +153,26 @@ function describe() {
     prefs: { dark: likes('(prefers-color-scheme: dark)'), calm: likes('(prefers-reduced-motion: reduce)'), hdr: likes('(dynamic-range: high)'), p3: likes('(color-gamut: p3)') },
     ...connection(),
   };
+}
+/** This page's address for another browser on the same device, with what brought the visit here (src/core/clicks.js). Without the
+    player's own code: they would arrive there as a guest of their own. */
+export function onward() {
+  const u = new URL(location.href), q = new URLSearchParams();
+  if (u.searchParams.get('i') === ctx?.code) u.searchParams.delete('i');
+  for (const k of TAGS) { const v = k === 'i' ? ctx?.via : ctx?.[k]; if (v) q.set(k, v); }
+  if (ctx?.click) q.set(ctx.click, '');
+  return tagged(u, q);
+}
+/** Another app's browser: this visit was sent on from it (?out=, src/platform/way-out.js), or the visitor stayed in it. The mark has
+    done its work once it is read, and is no part of an address to pass on. */
+function left(q) {
+  const out = short(q.get('out'), 24);
+  if (out) try {
+    const u = new URL(location.pathname + location.search + location.hash, location.origin);
+    u.searchParams.delete('out'); u.searchParams.delete('openExternalBrowser');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  } catch { /* the address stays as it was */ }
+  try { return out || (/(^|; )bk_stay=1/.test(document.cookie) ? 'stayed' : undefined); } catch { return out; }
 }
 const likes = query => matchMedia(query).matches || undefined;
 /** What the browser says of the connection: Wi-Fi or mobile data where it knows (Chrome on Android), how fast it seems. */
@@ -234,8 +258,8 @@ function start() {
   if (page.via === code) page.via = undefined;   // their own address, bookmarked or opened again
   if (hand) {
     // how the visit arrived was settled on its first page, unless the front page was left by a link that says more
-    const { ref, share, room, via, utm_source, utm_medium, utm_campaign } = hand.v;
-    ctx = { ...page, landing: !hand.v.game && hand.v.landing === 'home' && (page.landing === 'room' || page.landing === 'challenge') ? page.landing : hand.v.landing, ref, share: page.share || share, room: page.room || room, via: via || page.via, code, utm_source, utm_medium, utm_campaign, visitor, visit: hand.v.visit, started: hand.v.started, first, nth: Math.max(1, visits), game: !SITE || hand.v.game || undefined, site: SITE || undefined };
+    const { ref, share, room, via, utm_source, utm_medium, utm_campaign, utm_content, utm_term, click, out } = hand.v;
+    ctx = { ...page, landing: !hand.v.game && hand.v.landing === 'home' && (page.landing === 'room' || page.landing === 'challenge') ? page.landing : hand.v.landing, ref, share: page.share || share, room: page.room || room, via: via || page.via, code, utm_source, utm_medium, utm_campaign, utm_content, utm_term, click, out: out || page.out, visitor, visit: hand.v.visit, started: hand.v.started, first, nth: Math.max(1, visits), game: !SITE || hand.v.game || undefined, site: SITE || undefined };
     ctx.entry = hand.v.entry; ctx.first_page = hand.v.first_page;
     seq = hand.seq; races = Number.isSafeInteger(hand.races) ? hand.races : 0;
     queue = (load(`${KEY}:${hand.v.visit}`)?.e || []).slice(-MAX_KEPT);
@@ -370,7 +394,7 @@ function renew(since) {
   part = '';
   const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + (SITE ? 0 : 1);
   store(KEY, { visitor: ctx.visitor, first: ctx.first, visits, code: ctx.code });
-  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', first_page: 'resume', launch_code: undefined, entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined, tv: undefined };
+  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', first_page: 'resume', launch_code: undefined, entry: undefined, ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, utm_content: undefined, utm_term: undefined, click: undefined, out: undefined, share: undefined, room: undefined, via: undefined, tv: undefined };
   seq = 0; active = 0; told = {}; seen = new Map();
   flight.open(() => ctx);
   visitChanged(true);

@@ -50,7 +50,19 @@ public static class VisitPage
         var place = string.Join(", ", new[] { row.City, row.Region != row.City ? row.Region : null, row.Country is { } c ? Countries.Name(c) : null }.OfType<string>());
         var net = row.Connection != null || row.Provider != null ? string.Join(" ", new[] { row.Connection != null ? Say.Cap(Dims.All["connection"].Label(d.Book, row.Connection)) : null, row.Provider != null ? (row.Connection != null ? "from " : "Through ") + row.Provider : null }.OfType<string>()) : null;
         var came = v?.Came ?? BookLoader.CameBy(row.Channel, row.Source, row.UtmMedium, row.UtmCampaign, row.Browser == "app"); bool you = v?.P is { You: true }; var way = came.How switch { "unknown" => $"Nothing says what brought {(you ? "you" : "them")}", "app" => "Opened our app", _ => "Came from " + (came.Label.StartsWith("A ", StringComparison.Ordinal) ? "a" + came.Label[1..] : came.Label) };
-        return Markup.Of($"{(place.Length > 0 ? Markup.Of($"<p class=\"big\"><b>{place}</b> {Draw.Flag(row.Country)}</p>") : null)}<p class=\"m\">{string.Join(". ", new[] { net?.TrimEnd('.'), way, Began(v?.Landed, you, came.How != "unknown") }.OfType<string>())}.</p>{(row is { Referrer: { Length: > 0 } link, ReferrerHost: not null } ? Markup.Of($"<p class=\"m s url\">{link}</p>") : null)}");
+        return Markup.Of($"{(place.Length > 0 ? Markup.Of($"<p class=\"big\"><b>{place}</b> {Draw.Flag(row.Country)}</p>") : null)}<p class=\"m\">{string.Join(". ", new[] { net?.TrimEnd('.'), way, Began(v?.Landed, you, came.How != "unknown"), Around(row.Context, came.How == "unknown", you) }.OfType<string>())}.</p>{(row is { Referrer: { Length: > 0 } link, ReferrerHost: not null } ? Markup.Of($"<p class=\"m s url\">{link}</p>") : null)}");
+    }
+
+    /// <summary>What the link carried beside its campaign, and how they got out of the browser of the app it was in (Web/WayOut.cs).</summary>
+    static string? Around(string context, bool unknown, bool you)
+    {
+        using var doc = JsonDocument.Parse(context); string? Of(string name) => doc.RootElement.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
+        var tags = new[] { Of("utm_content"), Of("utm_term") }.OfType<string>().ToList(); var them = you ? "your" : "their";
+        return string.Join(". ", new[]
+        {
+            unknown && Of("click") == "fbclid" ? "The link was on Facebook, Instagram, or Threads" : null, tags.Count > 0 ? "Tagged " + string.Join(", ", tags) : null,
+            Of("out") switch { null => null, "stayed" => $"Stayed in the app’s own browser", var o => $"Moved on to {them} own browser{(o.EndsWith("-tap", StringComparison.Ordinal) ? " with a press" : " by itself")}" },
+        }.OfType<string>()) is { Length: > 0 } s ? s : null;
     }
 
     /// <summary>"They began on the game page". What the way they came says already is not said again.</summary>

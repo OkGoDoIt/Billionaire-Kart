@@ -167,6 +167,7 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     // As nginx does in production (ops/nginx/billionaire-kart.conf): the website's front page at /, the game at /play,
     // and the game at / too for a link that names a room, a challenge, a track, or anything else of the game's.
     string[] gameLinks = ["room", "c", "track", "race", "racer", "go", "get", "app", "view", "r", "fly", "auto", "debug", "install"];
+    WayOut.Use(app);
     app.Use((ctx, next) =>
     {
         if (ctx.Request.Path == "/play/") { ctx.Response.Redirect("/play" + ctx.Request.QueryString, permanent: true); return Task.CompletedTask; }
@@ -206,6 +207,7 @@ app.MapGet("/healthz", async (RoomManager rooms, RaceVersion version, Cities cit
 PlayerApi.Map(app);
 ShareApi.Map(app);
 InviteApi.Map(app);
+WayOut.Map(app);
 TallyApi.Map(app);
 ProblemApi.Map(app);
 EraseApi.Map(app);

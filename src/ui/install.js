@@ -26,10 +26,11 @@
 
 import { locale, t } from '../i18n/index.js';
 import { languageButton } from '../i18n/dom.js';
-import { track } from '../core/tally.js';
+import { onward, track } from '../core/tally.js';
 import { api, roomIn, screenIn, SITE } from '../core/server.js';
 import P from '../platform/platform.js';
 import { device, inAppBrowser, installed, markInstalled } from '../platform/browser.js';
+import { leaveBy, wayOut } from '../platform/way-out.js';
 
 const ROOM_KEY = 'bk-room', ROOM_MS = 30 * 60 * 1000, SEEN_KEY = 'bk-sheet-seen', APP_KEY = 'bk-app-seen', APP_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -258,6 +259,7 @@ const stepList = (kind, room, cls = '') => el('ol', { class: 'install-steps ' + 
     el('b', {}, stepsWithIcons(head)), englishControls(head), el('span', {}, body), englishControls(body)))));
 
 /* ---------- the sheet ---------- */
+const PRESSED = 'button, a[href]';
 let overlay = null, opener = null, ringed = null, onDone = null;
 /** The menus show focus with a .focus ring, not the browser's outline; the sheet does the same. */
 function ringFocus(elm) {
@@ -273,7 +275,7 @@ function closeSheet(play = false) {
   else if (back?.isConnected) { back.classList.add('focus'); back.focus({ preventScroll: true }); }
 }
 function moveFocus(backwards) {
-  const controls = [...overlay.querySelectorAll('button')].filter(b => b.offsetParent !== null);
+  const controls = [...overlay.querySelectorAll(PRESSED)].filter(b => b.offsetParent !== null);
   const i = controls.indexOf(document.activeElement);
   controls[(i + (backwards ? -1 : 1) + controls.length) % controls.length]?.focus({ preventScroll: true });
 }
@@ -281,7 +283,7 @@ function moveFocus(backwards) {
 export function handleInstallAction(action) {
   if (!overlay) return false;
   if (action === 'back' || action === 'pause') closeSheet(true);
-  else if (action === 'confirm') document.activeElement?.closest?.('.install-overlay button')?.click();
+  else if (action === 'confirm') document.activeElement?.closest?.('.install-overlay :is(button, a)')?.click();
   else if (action === 'up' || action === 'left') moveFocus(true);
   else if (action === 'down' || action === 'right') moveFocus(false);
   return true;
@@ -291,6 +293,7 @@ function onSheetKey(e) {
   else if (e.key === 'Tab') { e.preventDefault(); moveFocus(e.shiftKey); }
 }
 
+let held = false;   // the app around this page ignored the press
 /** The get-the-app sheet. room: a room link's code (the sheet is then that room's landing); onPlay: what
     "Play in Safari" (or closing) does. From a menu button, closing just returns to the menu. home: straight to Add to
     Home Screen. A room's sheet offers only that: friends are waiting, and it carries the room into the game. */
@@ -303,7 +306,7 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
   opener?.classList.remove('focus');
   onDone = onPlay;
   const sheet = el('div', { class: 'install-sheet' });
-  const play = el('button', { class: 'btn install-play', onclick: () => { if (room) forgetRoom(); closeSheet(true); } }, results ? 'Back to results' : t('Play in {browser}', { browser:browserName() }));
+  const play = el('button', { class: 'btn install-play', onclick: () => { if (room) forgetRoom(); closeSheet(true); } }, results ? 'Back to results' : kind === 'inapp' ? 'Play here' : t('Play in {browser}', { browser:browserName() }));
   const main = (steps = home) => {
     const app = !room && !steps && realApp();
     const kids = [
@@ -315,6 +318,11 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
     if (app) kids.push(el('button', { class: 'btn go install-do', onclick: () => { pressedOffer('sheet', appKind(app)); openGuide(app, results ? 'results' : 'sheet'); } }, app.label),
       el('button', { class: 'btn install-have', onclick: e => { pressedOffer('sheet', webKind()); if (deferredPrompt) promptInstall(); else if (kind === 'prompt') e.currentTarget.remove(); else main(true); } }, homeLabel()));
     else if (kind === 'prompt') kids.push(el('button', { class: 'btn go install-do', onclick: () => { pressedOffer('sheet', 'install'); promptInstall(room); } }, 'Install Billionaire Kart'));
+    // One press where the app lets go of its visitors. Its menu, step by step, is for the ones that do not.
+    else if (kind === 'inapp' && !held && wayOut(location.href)) kids.push(el('a', { class: 'btn go install-do', href: location.href, onclick: e => {
+      pressedOffer('sheet', 'browser');
+      leaveBy(e, e.currentTarget, () => { held = true; if (overlay?.contains(sheet)) main(); }, onward());
+    } }, 'Open in browser'));
     else kids.push(stepList(kind, room));
     sawOffer('sheet', app ? appKind(app) : webKind());
     kids.push(el('div', { class: 'install-row' }, room && kind !== 'inapp' && el('button', { class: 'btn install-have', onclick: () => waiting() }, 'I already have the app'),
@@ -340,14 +348,14 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
       el('div', { class: 'install-row' }, el('button', { class: 'btn install-back', onclick: () => main() }, 'I don\u2019t have the app'), play));
     focusFirst();
   };
-  const focusFirst = () => { const b = sheet.querySelector('button'); if (b) { ringFocus(b); b.focus({ preventScroll: true }); } };
+  const focusFirst = () => { const b = sheet.querySelector(PRESSED); if (b) { ringFocus(b); b.focus({ preventScroll: true }); } };
   overlay = el('div', { class: 'install-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Get the app' }, sheet);
   if (openLanguage) {
     overlay.classList.add('with-language');
     overlay.append(languageButton(() => { closeSheet(); openLanguage(); }));
   }
   overlay.addEventListener('keydown', onSheetKey);
-  overlay.addEventListener('focusin', e => ringFocus(e.target.closest('button')));
+  overlay.addEventListener('focusin', e => ringFocus(e.target.closest(PRESSED)));
   document.body.appendChild(overlay);
   if (room) rememberRoom(room);
   if (hasApp && kind !== 'inapp' && kind !== 'prompt') { if (room) waiting(); else haveIt(); } else main();

@@ -231,6 +231,7 @@
   "allowed": [
     {"file": "i18n/packs/id.json", "text": "ROMBAK TIM DESAIN", "why": "Indonesian for reorganize the design team"},
     {"file": "i18n/packs/id.json", "text": "PESAN TIM HUKUM CUMA DIBACA", "why": "Indonesian for the legal team’s message was left on read"},
-    {"file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress"}
+    {"file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress"},
+    {"file": "src/platform/way-out.js", "text": ";action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end", "why": "part of a web address, in code that only runs in another app's browser, and nobody sees it"}
   ]
 }

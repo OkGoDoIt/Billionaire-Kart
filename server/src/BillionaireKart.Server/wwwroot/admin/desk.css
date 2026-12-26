@@ -636,3 +636,5 @@ button.hit { width: 100%; } .hit .ld { display: grid; place-items: center; width
 @media (max-width: 899px) { .set-four { grid-template-columns: minmax(0, 1fr); } .pairs thead td, .pairs tbody th { width: 76px; } .pairs thead a { flex-direction: column; align-items: flex-start; gap: 8px; } .pairs th, .pairs td { padding-right: 10px; } .find-list { flex: 1; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } .hit { min-height: 52px; } }
 
 @media (max-width: 899px) { .none-here { padding-left: 16px; padding-right: 16px; } }
+/* A racer's own color can be nearly white or nearly black, so it has an edge. No other color here is written as one. */
+:is(.hab-b i, .dot)[style*="--h:#"], :is(.d, .parts i, .br-r .bar)[style*="--c:#"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent); } .br-r .bar[style*="--c:#"] { background: color-mix(in srgb, var(--c) 34%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }

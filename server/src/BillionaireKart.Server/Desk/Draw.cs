@@ -61,14 +61,18 @@ public static class Draw
     /// <summary>Its shape alone, for pictures with colors of their own.</summary>
     internal static string EndingShape(string end) => end switch { "restarted" => "gap", "quit" or "crashed" or "closed" => "x", "going" => "o", _ => "" };
     public static Markup Ending(string? end) => end is "restarted" or "quit" or "crashed" or "closed" ? Mark(EndingShape(end), Colors.Of("end", end, 0)) : Mark();
-    /// <summary>How a race went, after the person's name: "won", "finished 3rd", "gave up on lap 2".</summary>
-    public static string Ended(RaceRun r) => r.End switch
+    /// <summary>How a race went, after the person's name: "won", "finished 3rd", "gave up on lap 2 after 1 min 12 s".</summary>
+    public static string Ended(RaceRun r) => EndedOn(r) + After(r);
+    /// <summary>How long a race was driven that was not finished: " after 38 s", " after at least 38 s" where the last moments are not known, and " before the start".</summary>
+    public static string After(RaceRun r) => r.Finished || r.End == "going" || r.Drove is not double s ? "" : s >= .05 ? $" after {(r.DroveAll ? "" : "at least ")}{Say.Seconds(s)}" : r.DroveAll ? " before the start" : "";
+    /// <summary>The same without the time, for a sentence that goes on with the track.</summary>
+    public static string EndedOn(RaceRun r) => r.End switch
     {
         "finished" => r.Place == 1 ? "won" : r.Place is int p ? "finished " + Say.Ordinal(p) : r.Seconds is double s ? "drove " + Say.Lap(s) : "finished",
         "restarted" => $"started over on lap {r.Lap}", "quit" => $"gave up on lap {r.Lap}", "crashed" => $"had the game crash on lap {r.Lap}", "going" => $"{(r.P is { You: true } ? "are" : "is")} on lap {r.Lap}", _ => $"closed the game on lap {r.Lap}",
     };
     /// <summary>The same without a name before it: "Finished 3rd", "The game crashed on lap 2".</summary>
-    public static string EndedAlone(RaceRun r) => r.End == "crashed" ? $"The game crashed on lap {r.Lap}" : Say.Cap(Ended(r));
+    public static string EndedAlone(RaceRun r) => r.End == "crashed" ? $"The game crashed on lap {r.Lap}{After(r)}" : Say.Cap(Ended(r));
     public static Markup Key(string solid, string open) => Markup.Of($"<div class=\"key\"><span><i class=\"d\"></i>{solid}</span><span><i class=\"d o\"></i>{open}</span></div>");
     /// <summary>A name that ends a line at the dot of an address rather than in the middle of a word.</summary>
     public static Markup Broken(string name) => Markup.Join(Wide.Pieces(name).Select((x, i) => i > 0 && x[0] != ' ' ? Markup.Of($"<wbr>{x}") : Markup.Of($"{x}")));

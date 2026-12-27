@@ -167,8 +167,11 @@ for (const engine of [chromium, webkit]) {
       if (mode==='universal' || mode==='wow64') {
         // The first response was incomplete on mobile. Try again on reopen, but
         // never repeat a successful lookup or update only the recommended file.
+        // Chromium can retain :active briefly after a touch. The guide must
+        // leave a download in progress alone, so finish that interaction first.
+        await page.waitForFunction(() => !document.querySelector('a[data-arch]:is(:focus,:active)'));
         await press(direct);
-        await page.waitForFunction(() => [...document.querySelectorAll('a[data-arch]')].every(a=>a.href.includes('-98765-')));
+        await page.waitForFunction(() => document.querySelectorAll('a[data-arch][href*="-98765-"]').length === 3);
         assert.equal(lookups,mode==='universal'?2:1);
       }
       await page.close();

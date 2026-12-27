@@ -17,6 +17,8 @@ const html = withGuidePicker(source, availableGuides(root), 'windows');
 const release = 'https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/';
 const game = 'https://billionaire-kart.okgodoit.com/play';
 const fallback = /releases\/download\/(windows-v[^/]+)/.exec(html)[1];
+// 3150 was the first published installer with the Windows app updater.
+assert(Number(fallback.split('-')[2]) >= 3150, 'Fallback must be able to update at quit');
 const upcoming = {version:'1.0.1',build:98765,shell:98700,signature:'unsigned',commit:'f'.repeat(40),
   files:Object.fromEntries(['x64','arm64','universal'].map((arch,i)=>[arch,{size:(123+i)*1e6,sha256:'1'.repeat(64)}]))};
 const cases = [
@@ -50,7 +52,7 @@ for (const engine of [chromium, webkit]) {
         if (url.href===manifestURL) {
           lookups++;
           assert(!route.request().headers().referer);
-          const json = mode==='wow64' ? upcoming : mode==='late' ? {...upcoming,build:1} : {};
+          const json = mode==='wow64' || lookups > 1 ? upcoming : mode==='late' ? {...upcoming,build:1} : {};
           return route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}});
         }
         // WebKit doesn't emit download events for intercepted cross-origin attachments.
@@ -162,6 +164,13 @@ for (const engine of [chromium, webkit]) {
       await page.keyboard.press('Escape');
       assert(!await page.isVisible('#guide'));
       assert.equal(lookups,mode==='32'?0:1);
+      if (mode==='universal' || mode==='wow64') {
+        // The first response was incomplete on mobile. Try again on reopen, but
+        // never repeat a successful lookup or update only the recommended file.
+        await press(direct);
+        await page.waitForFunction(() => [...document.querySelectorAll('a[data-arch]')].every(a=>a.href.includes('-98765-')));
+        assert.equal(lookups,mode==='universal'?2:1);
+      }
       await page.close();
       console.log(engine.name(),width,mode,'passed');
     }

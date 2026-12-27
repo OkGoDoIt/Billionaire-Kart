@@ -28,8 +28,9 @@ export async function refreshWindowsDownloads(links) {
     const response = await fetch(manifestURL, {
       credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) return;
+    if (!response.ok) return false;
     const assets = releaseAssets(await response.json());
+    if (assets.every(file => links.some(link => link.dataset.arch === file.arch && link.href === file.url))) return true;
     const changes = assets.map(file => {
       const link = links.find(a => a.dataset.arch === file.arch);
       const current = link?.href.match(/\/windows-v\d+\.\d+\.\d+-(\d+)-[a-f0-9]{12}\//);
@@ -42,5 +43,9 @@ export async function refreshWindowsDownloads(links) {
       link.href = file.url;
       label.textContent = '· ' + Math.ceil(file.size / 1e6) + ' MB';
     }
-  } catch { /* The verified links in the HTML work independently of GitHub's metadata host. */ }
+    return true;
+  } catch {
+    // Leave all three verified links intact. Reopening the guide can try again.
+    return false;
+  }
 }

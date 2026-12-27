@@ -8,7 +8,7 @@ const by = id => document.getElementById(id);
   const title = by('how');
   const actions = document.querySelector('.actions');
   const buttons = [...actions.querySelectorAll('[data-open]')];
-  let current = null, refreshed = false;
+  let current = null, requested = false;
   const show = (attr, key) => root.querySelectorAll('[data-' + attr + ']').forEach(node => {
     node.hidden = node.dataset[attr] !== key;
   });
@@ -107,9 +107,9 @@ const by = id => document.getElementById(id);
     if (panel.open && current === button) return closeGuide();
     current = button;
     chose(button.dataset.open);
-    if (!refreshed && button.dataset.open === 'direct') {
-      refreshed = true;
-      refreshWindowsDownloads(downloads);
+    if (!requested && button.dataset.open === 'direct') {
+      requested = true;
+      refreshWindowsDownloads(downloads).then(ok => { requested = ok; });
     }
     for (const other of buttons) other.setAttribute('aria-expanded', String(other === button));
     title.textContent = button.dataset.title;

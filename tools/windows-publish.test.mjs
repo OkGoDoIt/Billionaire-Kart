@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { releaseAssets } from '../src/site/windows-builds.js';
-import { releaseFiles, verifyDownloads } from './windows-downloads.mjs';
+import { linkedPage, releaseFiles, verifyDownloads } from './windows-downloads.mjs';
 import { due, manifest, notes, publishSet, shellBuild } from './windows-publish.mjs';
 
 const version = '1.0.0', build = 2504, shell = 2490, commit = 'a'.repeat(40), signature = 'unsigned';
@@ -35,6 +35,14 @@ test('only three matching, unmodified Windows artifacts from the selected direct
     await writeFile(path,JSON.stringify(record));
   }
   assert.deepEqual(manifest(await releaseFiles(dir),shell),metadata);
+  const download = async url => new Response(files.find(file=>file.url===url).arch);
+  const source = '<!-- windows-downloads --><!-- end windows-downloads -->';
+  const page = await linkedPage(source,dir,download);
+  for (const file of files) assert(page.includes(file.url));
+  assert.equal(await linkedPage(page,dir,download),page);
+  for (const tag of [files[0].tag.replace('-2504-', '-2505-'), files[0].tag.replace('aaaaaaaaaaaa', 'bbbbbbbbbbbb')]) {
+    await assert.rejects(linkedPage(page.replaceAll(files[0].tag, tag),dir,download),/Refusing to replace/);
+  }
   for (const bad of [undefined,NaN,0,build+1]) assert.throws(()=>manifest(files,bad),/last app change/);
   await writeFile(join(dir,files[0].name),'unchanged'.repeat(2));
   await assert.rejects(releaseFiles(dir),/exceeds/);

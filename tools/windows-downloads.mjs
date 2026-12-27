@@ -28,7 +28,7 @@ async function verify(stream, file) {
   if (size !== file.size || hash.digest('hex') !== file.sha256) throw Error(file.name + ' differs from its build record');
 }
 
-// These are direct downloads only. Signed updater feeds have separate validation.
+// The guide and the direct app updater use the same release.
 export async function releaseFiles(dir) {
   const records = await Promise.all(architectures.map(async arch =>
     JSON.parse(await readFile(join(dir, 'windows-build-' + arch + '.json'), 'utf8'))));
@@ -56,13 +56,21 @@ export async function verifyDownloads(files, get = fetch) {
 
 export async function linkedPage(source, dir, get = fetch) {
   const files = await releaseFiles(dir);
+  const marker = /(<!-- windows-downloads -->)[^]*?(<!-- end windows-downloads -->)/g;
+  const lists = [...source.matchAll(marker)];
+  if (lists.length !== 1) throw Error('Missing Windows download list');
+  // Old artifacts can still be genuine public releases. Never pin the guide
+  // to one of them when updating the fallback by hand.
+  const {build, tag} = files[0];
+  for (const [, current, number] of lists[0][0].matchAll(/\/(windows-v[\d.]+-(\d+)-[a-f0-9]{12})\//g)) {
+    if (+number > build || (+number === build && current !== tag))
+      throw Error('Refusing to replace ' + current + ' with ' + tag);
+  }
   await verifyDownloads(files, get);
   const links = files.map(f =>
     '                <a class="stepLink download" data-arch="' + f.arch + '" href="' + f.url + '" download="' + f.name + '">\n' +
     '                  <span>Download ' + f.label + '<small>' + f.pc + ' <span class="win-size">· ' + Math.ceil(f.size / 1e6) + ' MB</span></small></span>\n' +
     '                </a>').join('\n');
-  const marker = /(<!-- windows-downloads -->)[^]*?(<!-- end windows-downloads -->)/g;
-  if ([...source.matchAll(marker)].length !== 1) throw Error('Missing Windows download list');
   return source.replace(marker, '$1\n' + links + '\n                $2');
 }
 

@@ -57,6 +57,34 @@ test('a legacy download and a redirected Store profile take turns offline, inclu
   assert.deepEqual(read(new SaveStore(direct), main), race(9));
 });
 
+test('a Store-first player can lose the redirected profile and continue offline in the download', t => {
+  const { direct, store, shared, open, helper } = fixture(t);
+  const profile = path.dirname(store);
+  const privateDir = path.join(profile, 'game-store', 'save');
+  const startStore = () => openWindowsSaves(store, helper, { privateDir });
+  const ms = startStore(), player = main + ':player';
+  assert.ok(write(ms, main, race(7), 10).ok);
+  assert.ok(write(ms, cup, half, 10).ok);
+  assert.ok(write(ms, ghost, run(75), 10).ok);
+  assert.ok(write(ms, player, { token: 'store only' }, 10).ok);
+  assert.equal(fs.existsSync(direct), false);
+  assert.equal(new SaveStore(shared).get(player), null);
+  // Remove only our temporary model of the package's redirected AppData.
+  fs.rmSync(profile, { recursive: true });
+  const download = open(direct);
+  assert.deepEqual(read(download, main), race(7));
+  assert.deepEqual(read(download, cup), half);
+  assert.deepEqual(read(download, ghost), run(75));
+  assert.equal(download.snapshot()[player], undefined);
+  assert.ok(write(download, cup, { at: 20, over: true }, 20, 10).ok);
+  assert.ok(write(download, ghost, run(61), 20, 10).ok);
+  assert.ok(write(download, player, { token: 'download only' }, 20).ok);
+  const reinstalled = startStore();
+  assert.equal(read(reinstalled, cup).over, true);
+  assert.deepEqual(read(reinstalled, ghost), run(61));
+  assert.equal(reinstalled.snapshot()[player], undefined);
+});
+
 test('stale direct and Store writers get the current records, including same-stamp competing writes', t => {
   for (const mode of ['redirected', 'shared', 'no native helper']) {
     const { direct, store, open } = fixture(t);

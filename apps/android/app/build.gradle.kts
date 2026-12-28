@@ -59,7 +59,8 @@ android {
 
     // Two ways to a player, with one app id, so on a device one takes the other's place, and they share the save.
     //   direct  the download from the website: the game as the website has it, which keeps itself up to date
-    //   play    Google Play: the edition in editions/store (docs/native/app-store-edition.md), changed only by the store
+    //   play    Google Play: the same game, changed only by the store. -PbkPlayEdition=store builds it with the edition in
+    //           editions/store (docs/native/app-store-edition.md) instead, should Google refuse the original.
     flavorDimensions += "channel"
     productFlavors {
         create("direct") {
@@ -140,8 +141,6 @@ abstract class BuildSiteTask : DefaultTask() {
     @get:Input abstract val head: Property<String>
     /** An edition of the game (editions/), or "" for the game itself. */
     @get:Input abstract val edition: Property<String>
-    /** The copy goes to players: an edition has to pass its quick check, as the App Store's does. */
-    @get:Input abstract val checked: Property<Boolean>
 
     @TaskAction
     fun run() {
@@ -156,7 +155,8 @@ abstract class BuildSiteTask : DefaultTask() {
             val kind = if (edition.get().isEmpty()) listOf("--app") else listOf("--edition", edition.get())
             commandLine(listOf("node", File(root, "tools/build-site.mjs").path, site.path, "--stamp") + kind)
         }
-        if (edition.get().isNotEmpty() && checked.get()) execOps.exec {
+        // an edition has to pass its quick check, as the App Store's does
+        if (edition.get().isNotEmpty()) execOps.exec {
             workingDir(root)
             environment("PATH", path)
             commandLine("node", File(root, "tools/edition-check.mjs").path, edition.get(), "--quick", "--built", site.path)
@@ -192,16 +192,16 @@ val gitHead = providers.exec {
     commandLine("git", "-C", repoRootDir.asFile.path, "rev-parse", "HEAD")
 }.standardOutput.asText.map { it.trim() }
 
-fun buildSite(name: String, editionName: String, release: Boolean) = tasks.register<BuildSiteTask>(name) {
+fun buildSite(name: String, editionName: String) = tasks.register<BuildSiteTask>(name) {
     repoRoot.set(repoRootDir)
     head.set(gitHead)
     edition.set(editionName)
-    checked.set(release)
     outputDir.set(layout.buildDirectory.dir("generated/$name"))
 }
-val buildSite = buildSite("buildSite", "", false)
-val buildStoreSite = buildSite("buildStoreSite", "store", false)
-val buildCheckedStoreSite = buildSite("buildCheckedStoreSite", "store", true)
+val buildSite = buildSite("buildSite", "")
+val buildStoreSite = buildSite("buildStoreSite", "store")
+val playEdition = providers.gradleProperty("bkPlayEdition").orNull ?: ""
+if (playEdition !in listOf("", "store")) throw GradleException("bkPlayEdition is store or left out (got '$playEdition')")
 
 // String resources for Android-owned controls (including before WebView is available).
 abstract class LocalizeTask : DefaultTask() {
@@ -231,7 +231,7 @@ val localizeShell = tasks.register<LocalizeTask>("localizeShell") {
 
 androidComponents {
     onVariants { variant ->
-        val site = if (variant.flavorName != "play") buildSite else if (variant.buildType == "release") buildCheckedStoreSite else buildStoreSite
+        val site = if (variant.flavorName == "play" && playEdition == "store") buildStoreSite else buildSite
         variant.sources.assets?.addGeneratedSourceDirectory(site, BuildSiteTask::outputDir)
         variant.sources.res?.addGeneratedSourceDirectory(localizeShell, LocalizeTask::outputDir)
     }

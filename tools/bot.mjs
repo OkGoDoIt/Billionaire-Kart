@@ -427,6 +427,13 @@ try {
   // An uneventful finish may have only a photograph. When there is a reel,
   // it must play from the finished scene and give control back on dismissal.
   if (await page.evaluate(() => BK.app.menus.screen.spec.params.reel?.playable)) {
+    // The room can change its lineup before anybody watches the last race.
+    const picker = page.locator('.screen-results [data-command="racers"]');
+    if (await picker.count()) {
+      await picker.click();
+      await page.locator('.r-go').click();
+      await page.waitForSelector('.screen-results');
+    }
     const reel = page.locator('.screen-results .highlights');
     if (mobile) await reel.tap(); else await reel.click();
     await page.waitForSelector('.finish-reel canvas');

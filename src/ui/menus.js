@@ -1041,7 +1041,11 @@ export class Menus {
       // The opaque picker covers the studio. Keep resizing and input live
       // without drawing an empty turntable at the display refresh rate.
       stillBackdrop: true,
-      onOpen: () => { if (!A.editingPlayers) A.showRoomFor([]); if (!tiles.get(current.id).classList.contains('sel')) show(current); },
+      onOpen: () => {
+        // Change racer can return to a finished race. Its replay still needs the track.
+        if (!A.editingPlayers && !A.finishView) A.showRoomFor([]);
+        if (!tiles.get(current.id).classList.contains('sel')) show(current);
+      },
       onBack: () => {
         if (ordinary) { if (privateRoom(A) || A.online?.openingGroup) A.online.exit(); }
         else if (!onChoose) flow.racers.length = player;
@@ -1195,7 +1199,7 @@ export class Menus {
   challengeRaced(vs) { if (vs) track('challenge_result', { id: this.app.flow.challenge.id, beat: !!vs.beat }); }
 
   /* ---------- results ---------- */
-  s_results({ results, gp, track, records, trialCc, trialBest, names, reel }) {
+  s_results({ results, gp, track, records, trialCc, trialBest, names, reel, raceCc }) {
     const A = this.app;
     const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
     // A phone invited during Pause has a seat in the next race. Keep the
@@ -1219,7 +1223,7 @@ export class Menus {
         trial = diff == null ? 'first' : diff < 0 ? 'best' : diff === 0 ? 'matched' : 'slower';
         if (diff > 0) delta = fmtGap(diff).replace(' ', '\u00a0');
       }
-      const cc = trialCc || A.gp?.cc || A.flow?.cc || A.save.data.last?.cc;
+      const cc = trialCc || raceCc || A.gp?.cc || A.flow?.cc || A.save.data.last?.cc;
       const target = A.flow?.challenge?.time;
       const reply = vs?.beat && !me.estimated && cc === A.flow.challenge.cc && Math.round(target * 1000) > Math.round(me.time * 1000);
       const sharing = this.shareButtons({

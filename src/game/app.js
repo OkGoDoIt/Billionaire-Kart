@@ -1226,7 +1226,8 @@ export class App {
         this.flow.privatePlay = true;
       }
       if (!this.flow.privatePlay && this.online?.solo) this.online.exit();
-      this.menus.reset('results', { results, gp: null, track, records, names, reel });
+      // The room can change the rules for the next race and return to this one.
+      this.menus.reset('results', { results, gp: null, track, records, names, reel, raceCc: session.config.cc });
       // Let guests advance only once a late podium wipe can't steal their picker.
       this.online?.finishSolo();
     });

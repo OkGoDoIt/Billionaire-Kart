@@ -1273,7 +1273,9 @@ export class Menus {
         if (privateRoom(A)) { A.online.pendingTrack = track.id; A.online.startPrivate({ t:'start' }); }
         else A.startSingle(track.id);
       }, { command:'again' });
-      const share = buttons.filter(b => b?.classList.contains('share'));
+      // A solo driver can open the room to friends while the race is running.
+      // Keep the result actions together when the room supplies its own controls.
+      const share = buttons.filter(b => b?.matches('.share, .highlights'));
       buttons.splice(0, buttons.length, next, peopleButton(this), replay, this.btn('Change racer', () => {
         if (A.flow.players > 1) this.open('privateRoom');
         else chooseMember(this, A.online?.mine());

@@ -146,7 +146,10 @@ export function showReel(M, reel, card, trackId) {
     format.querySelector('.btn-label').textContent = tall ? t('Wide') : t('Vertical');
     save.hidden = true;
     card(tall).then(async packed => {
-      if (turn !== generation || !packed) return;
+      if (turn !== generation || !packed) {
+        if (packed instanceof HTMLCanvasElement) packed.width = packed.height = 1;
+        return;
+      }
       if (packed instanceof HTMLCanvasElement) { poster = packed; return; }
       const image = new Image(), url = URL.createObjectURL(packed.blob);
       try { image.src = url; await image.decode(); if (turn === generation) poster = image; }

@@ -19,21 +19,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import org.json.JSONObject
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 /**
- * `share.open` and `media.saveImage` (contract 3.6.5) on Android phones and tablets.
+ * `share.open`, `share.video`, and `media.saveImage` on Android phones and tablets.
  * - Share: the system share sheet (`ACTION_SEND` in `Intent.createChooser`). With a link, the words and the link are what
  *   is sent, because that is what a friend can tap: the sheet shows them with the title and a small picture, and has a
  *   Copy link button first (Android 14). A picture that comes with a link goes to the apps that take only pictures.
  *   Without a link the picture itself is sent, with the words as its caption. Pictures are FileProvider `content://` URIs
  *   (authority `<package>.files`, `xml/file_paths.xml`: only `cacheDir/share/`). The chooser's IntentSender callback says
  *   a target was picked ('shared', and `via` which one); the sheet closing without one is 'cancelled'.
+ * - Share video: just the locally recorded file, through the same chooser and temporary read grant.
  * - Save picture: MediaStore insert into `Pictures/Billionaire Kart` (API 29+, no storage permission), pending until
  *   the bytes are written. Below API 29 the capability is not announced.
- * One at a time; the caller already holds side effects to the foreground and one per 2 s (3.4).
+ * One sheet at a time. The caller checks the foreground and rate limits picture saves.
  */
 class Share(private val activity: ComponentActivity, private val debug: Boolean, private val copyLabel: () -> String) {
 
@@ -44,7 +47,7 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean,
         fun value(): JSONObject = JSONObject().put("result", result).apply { if (via != null) put("via", via) }
     }
 
-    data class Image(val mime: String, val bytes: ByteArray, val name: String)
+    data class Attachment(val mime: String, val bytes: ByteArray, val name: String)
 
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -95,47 +98,63 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean,
             else -> return done(Outcome(code = "invalid", message = "bad image"))
         }
         if (image == null && text == null) return done(Outcome(code = "invalid", message = "nothing to share"))
+        present(done, title, link, text, image, thumb)
+    }
+
+    fun video(args: JSONObject, done: (Outcome) -> Unit) = present(done, video = args)
+
+    private fun present(done: (Outcome) -> Unit, title: String? = null, link: String? = null, text: String? = null,
+                        image: Attachment? = null, thumb: Attachment? = null, video: JSONObject? = null) {
         if (pending != null) return done(Outcome(code = "unavailable", message = "busy")) // 3.2: present, not right now
         pending = done
         chosen = false
         io.execute {
+            val attachment = if (video == null) image else decodeVideo(video)
+            if (video != null && attachment == null) {
+                main.post { finish(Outcome(code = "invalid", message = "bad video")) }
+                return@execute
+            }
+            val mime = attachment?.mime
             val uri = try {
-                (image ?: if (link != null) thumb ?: icon() else null)?.let { im ->
+                (attachment ?: if (link != null) thumb ?: icon() else null)?.let { im ->
                     val dir = File(activity.cacheDir, "share")
                     dir.mkdirs()
-                    dir.listFiles()?.forEach { it.delete() } // only the latest picture is kept
-                    val f = File(dir, im.name)
+                    dir.listFiles()?.forEach { it.delete() } // only the latest file is kept
+                    // Never reuse an earlier video's URI while its read grant might still be active.
+                    val f = if (video == null) File(dir, im.name) else File.createTempFile("billionaire-kart-", "." + im.name.substringAfterLast('.'), dir)
                     f.writeBytes(im.bytes)
                     FileProvider.getUriForFile(activity, activity.packageName + ".files", f)
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "share picture not written: ${e.message}")
+                Log.w(TAG, "share file not written: ${e.message}")
                 main.post { finish(Outcome(code = "failed", message = "write failed")) }
                 return@execute
             }
             main.post {
                 if (closed) return@post
-                fun send(mime: String, picture: Boolean) = Intent(Intent.ACTION_SEND).apply {
-                    type = mime
+                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                    return@post finish(Outcome(code = "denied", message = "not now"))
+                fun send(typeName: String, stream: Boolean) = Intent(Intent.ACTION_SEND).apply {
+                    type = typeName
                     if (text != null) putExtra(Intent.EXTRA_TEXT, text)
                     if (title != null) putExtra(Intent.EXTRA_TITLE, title)
                     if (uri != null) {
-                        if (picture) putExtra(Intent.EXTRA_STREAM, uri)
-                        clipData = ClipData.newRawUri(null, uri) // lets the sheet show the picture
+                        if (stream) putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newRawUri(null, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                 }
-                val send = if (image != null && link == null) send(image.mime, true) else send("text/plain", false)
+                val send = if (mime != null && link == null) send(mime, true) else send("text/plain", false)
                 val callback = PendingIntent.getBroadcast(
                     activity, 0, Intent(ACTION_CHOSEN).setPackage(activity.packageName),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                 )
                 try {
                     val chooser = Intent.createChooser(send, null, callback.intentSender)
-                    if (image != null && link != null) chooser.putExtra(Intent.EXTRA_ALTERNATE_INTENTS, arrayOf(send(image.mime, true)))
+                    if (mime != null && link != null) chooser.putExtra(Intent.EXTRA_ALTERNATE_INTENTS, arrayOf(send(mime, true)))
                     if (link != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) chooser.putExtra(Intent.EXTRA_CHOOSER_CUSTOM_ACTIONS, arrayOf(copyAction(link)))
                     sheet.launch(chooser)
-                    Log.i(TAG, "share sheet open (${if (link != null) "link, " else ""}${if (image != null) "picture, " else ""}${if (text != null) "text" else "no text"})")
+                    Log.i(TAG, "share sheet open (${if (link != null) "link" else mime ?: "text"})")
                 } catch (e: Exception) {
                     Log.w(TAG, "share sheet failed: ${e.message}")
                     finish(Outcome(code = "failed", message = "no share sheet"))
@@ -150,8 +169,8 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
 
     /** The game's own icon, for a link that brings no picture. */
-    private fun icon(): Image? = try {
-        Image("image/png", activity.resources.openRawResource(R.drawable.ic_launcher_art).use { it.readBytes() }, "billionaire-kart.png")
+    private fun icon(): Attachment? = try {
+        Attachment("image/png", activity.resources.openRawResource(R.drawable.ic_launcher_art).use { it.readBytes() }, "billionaire-kart.png")
     } catch (e: Exception) { null }
 
     /** `media.saveImage {mime, base64, name}` into Pictures/Billionaire Kart. */
@@ -165,7 +184,7 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean,
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun save(image: Image): Outcome {
+    private fun save(image: Attachment): Outcome {
         val resolver = activity.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, image.name)
@@ -222,14 +241,40 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean,
         private val MIMES = mapOf("image/jpeg" to "jpg", "image/png" to "png")
 
         /** `{mime, base64, name}` → the picture, or null when anything about it is wrong. */
-        fun decodeImage(o: JSONObject): Image? {
+        fun decodeImage(o: JSONObject): Attachment? {
             val mime = (o.opt("mime") as? String)?.lowercase() ?: return null
             val ext = MIMES[mime] ?: return null
             val b64 = o.opt("base64") as? String ?: return null
             if (b64.isEmpty() || b64.length > IMAGE_MAX / 3 * 4 + 4) return null
             val bytes = try { java.util.Base64.getDecoder().decode(b64) } catch (e: IllegalArgumentException) { return null }
             if (!looksLike(mime, bytes)) return null
-            return Image(mime, bytes, fileName(o.opt("name") as? String, ext))
+            return Attachment(mime, bytes, fileName(o.opt("name") as? String, ext))
+        }
+
+        private const val VIDEO_MAX = 12 * 1024 * 1024
+        const val VIDEO_BASE64_MAX = VIDEO_MAX / 3 * 4
+
+        /** Accept only MediaRecorder's local movie, never a caller-provided file path, URI, or caption. */
+        fun decodeVideo(o: JSONObject): Attachment? {
+            if (o.keys().asSequence().any { it != "mime" && it != "base64" && it != "anchor" }) return null
+            if (o.has("anchor") && o.opt("anchor") !is JSONObject) return null
+            val mime = o.opt("mime") as? String ?: return null
+            if (mime != "video/mp4" && mime != "video/webm") return null
+            val b64 = o.opt("base64") as? String ?: return null
+            if (b64.isEmpty() || b64.length > VIDEO_BASE64_MAX || b64.length % 4 != 0) return null
+            val b = try { java.util.Base64.getDecoder().decode(b64) } catch (e: IllegalArgumentException) { return null }
+            if (b.size !in 24..VIDEO_MAX) return null
+            val header = ByteBuffer.wrap(b).int
+            val valid = if (mime == "video/mp4") {
+                // ISO BMFF file type box with room for a following box.
+                header in 16..(b.size - 8) && String(b, 4, 4, Charsets.US_ASCII) == "ftyp" &&
+                    String(b, 8, 4, Charsets.US_ASCII) in listOf("isom", "iso5", "iso6", "mp41", "mp42", "avc1")
+            } else {
+                // EBML header and the WebM DocType element (Matroska also uses EBML).
+                header == 0x1A45DFA3 && String(b, 4, minOf(128, b.size - 4), Charsets.ISO_8859_1).contains("\u0042\u0082\u0084webm")
+            }
+            if (!valid) return null
+            return Attachment(mime, b, "billionaire-kart." + mime.substringAfter('/'))
         }
 
         private fun looksLike(mime: String, b: ByteArray): Boolean = when (mime) {

@@ -9,6 +9,14 @@ export function makeReel(session, results) {
   try {
     const tape = highlights.finish(results);
     if (!tape || !view.karts?.length || view.disposed || view.gfx.contextLost || view.gfx.restoring) return null;
+    // A track can finish loading before its face textures, particularly
+    // after a graphics reset. Don't publish the blank meshes underneath.
+    for (const { rig } of view.karts) {
+      for (const head of [rig.head, rig.head2]) {
+        const face = head?.userData.face;
+        if (face && !face.material.map?.image?.width) return null;
+      }
+    }
     const shoot = camera(view, tape);
     const image = document.createElement('canvas');
     image.width = 1200; image.height = 630;

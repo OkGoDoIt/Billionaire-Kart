@@ -152,8 +152,8 @@ class Bridge(
         }
         val text = if (message.type == WebMessageCompat.TYPE_STRING) message.data else null
         if (text == null) return drop("non-string message")
-        if (text.length > LARGEST_MAX) {
-            // Too big for any command: not worth parsing. A request still gets its answer (3.2); the web layer writes
+        if (text.length > LARGEST_MAX || (text.length > IMAGE_MAX && !text.take(96).contains("\"cmd\":\"share.video\""))) {
+            // Only the video request can exceed the ordinary parse limit. A request still gets its answer (3.2); the web layer writes
             // {"v":1,"id":N,"cmd":…} with id near the start.
             val id = ID_NEAR_START.find(text.take(64))?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 }
             if (id != null) error(replyProxy, id, "invalid", "oversize") else drop("oversize message")
@@ -225,11 +225,13 @@ class Bridge(
         const val QUEUE_MAX = 256
         private const val LINK_OPEN = "link.open"
         const val MESSAGE_MAX = 64 * 1024
+        private const val IMAGE_MAX = 4 * 1024 * 1024
         /** Per-command size limits (3.2); every other message is held to [MESSAGE_MAX]. */
         val LIMITS = mapOf(
             "store.set" to (2.5 * 1024 * 1024).toInt(),
-            "share.open" to 4 * 1024 * 1024,
-            "media.saveImage" to 4 * 1024 * 1024,
+            "share.open" to IMAGE_MAX,
+            "media.saveImage" to IMAGE_MAX,
+            "share.video" to Share.VIDEO_BASE64_MAX + 4096,
         )
         val LARGEST_MAX = LIMITS.values.max()
         private val ID_NEAR_START = Regex("\"id\":(\\d{1,15})[,}]")

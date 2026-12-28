@@ -474,13 +474,17 @@ export class Menus {
     const byCode = P.form === 'tv' || P.form === 'handheld';
     const base = (guided && !byCode) || A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null;
     if (byCode && !base) return [];
+    const reply = result.moment?.target != null && !!base && !byCode;
+    // A reply also promises a playable target. The native sheet already
+    // checks the upload and falls back to the picture itself.
+    const confirmLink = guided || (reply && !P.has('share'));
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
     const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again', picture: 'Picture copied' };
     const button = (word, act, sends = false) => {
-      const guide = sends && guided && !byCode;
+      const guide = sends && confirmLink && !byCode;
       let pictureOnly = false, sheetBlocked = false, chosePicture = false;
       const choice = () => {
         const sheet = !sheetBlocked && navigator.share;
@@ -520,7 +524,7 @@ export class Menus {
           b.refresh();
         }
         const unavailable = how === 'pictureOnly' || how === 'blocked';
-        const linked = p?.url && (!guided || (timed && !unavailable));
+        const linked = p?.url && (!confirmLink || (timed && !unavailable));
         track('share', { how: how === 'photos' ? 'saved' : unavailable ? 'failed' : how, id: linked ? p.id : undefined, code: (linked && code) || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
         if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
           clearTimeout(b.t); if (!b.style.width && !b.closest('.finish')) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
@@ -536,6 +540,7 @@ export class Menus {
         b.refresh = () => {
           if (b.hasAttribute('aria-busy')) return;
           const intent = choice(), timed = intent === 'challenge' || intent === 'copy';
+          if (reply && timed) { label.textContent = word; return; }
           b.classList.toggle('timed-challenge', timed);
           if (timed && !time.parentNode) b.append(time);
           if (!timed) time.remove();
@@ -549,7 +554,7 @@ export class Menus {
       return b;
     };
     if (byCode) return [button('Share', async (q, el, code) => { this.showQr(await mod.codePrepared(q, code)); return 'qr'; }, true)];
-    const out = [button(result.moment?.target != null && base ? 'Send it back' : 'Share', (q, el, code, intent) => mod.sharePrepared(q, el, code, intent), true)];
+    const out = [button(reply ? 'Send it back' : 'Share', (q, el, code, intent) => mod.sharePrepared(q, el, code, intent), true)];
     if (reel?.playable) {
       const ending = async tall => {
         await prepare();

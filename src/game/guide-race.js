@@ -102,9 +102,9 @@ export class GuideRace extends RaceSession {
     if (this.quickMenu) this.quickMenu.hidden = paused;
   }
 
-  dispose() {
+  dispose(keepView = false) {
     this.quickPause?.dispose();
     this.quickMenu?.remove();
-    return super.dispose();
+    return super.dispose(keepView);
   }
 }

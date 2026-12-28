@@ -1,0 +1,21 @@
+{
+  "{name} wins by {gap}.": "{name}, {gap} 차로 우승.",
+  "You blinked. I don’t.": "눈 깜빡였죠? 전 안 깜빡여요.",
+  "{name} gains two followers.": "{name}, 팔로워 두 명 추가.",
+  "They used to be ahead.": "아까까진 둘 다 제 앞에 있었죠.",
+  "{name} beat your time by {gap}.": "{name}, 당신의 기록을 {gap} 단축.",
+  "Poke back.": "콕 찔러서 답해요.",
+  "{name} suspends gravity for {gap}.": "{name}, 중력에 {gap} 이용 정지 처분.",
+  "It violated our terms.": "약관을 위반했거든요.",
+  "from {place}": "{place}위에서",
+  "by {gap}": "{gap} 차",
+  "You {time}": "당신 {time}",
+  "Me {time}": "나 {time}",
+  "Highlights": "하이라이트",
+  "Save video": "동영상 저장",
+  "Share video": "동영상 공유",
+  "Send it back": "도전장 보내기",
+  "Watch again": "다시 보기",
+  "Vertical": "세로",
+  "Wide": "가로"
+}

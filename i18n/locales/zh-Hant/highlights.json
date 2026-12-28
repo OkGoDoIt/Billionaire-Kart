@@ -1,0 +1,21 @@
+{
+  "{name} wins by {gap}.": "{name} 領先 {gap} 奪冠。",
+  "You blinked. I don’t.": "你眨眼了。我從不眨眼。",
+  "{name} gains two followers.": "{name} 多了兩位追蹤者。",
+  "They used to be ahead.": "剛才他們還跑在我前面。",
+  "{name} beat your time by {gap}.": "{name} 比你的成績快了 {gap}。",
+  "Poke back.": "戳回來啊。",
+  "{name} suspends gravity for {gap}.": "{name} 將重力停權 {gap}。",
+  "It violated our terms.": "它違反了我們的條款。",
+  "from {place}": "從第 {place} 名",
+  "by {gap}": "領先 {gap}",
+  "You {time}": "你 {time}",
+  "Me {time}": "我 {time}",
+  "Highlights": "精彩片段",
+  "Save video": "儲存影片",
+  "Share video": "分享影片",
+  "Send it back": "回傳挑戰",
+  "Watch again": "再看一次",
+  "Vertical": "直向",
+  "Wide": "橫向"
+}

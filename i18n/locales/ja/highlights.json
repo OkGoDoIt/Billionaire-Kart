@@ -1,0 +1,21 @@
+{
+  "{name} wins by {gap}.": "{name}、{gap}差で優勝。",
+  "You blinked. I don’t.": "今、まばたきしたね。僕はしない。",
+  "{name} gains two followers.": "{name}、フォロワーが2人増える。",
+  "They used to be ahead.": "さっきまで僕の前を走ってた。",
+  "{name} beat your time by {gap}.": "{name}、君のタイムを{gap}更新。",
+  "Poke back.": "ポークを返して。",
+  "{name} suspends gravity for {gap}.": "{name}、重力を{gap}利用停止に。",
+  "It violated our terms.": "規約違反だったので。",
+  "from {place}": "{place}位から",
+  "by {gap}": "{gap}差",
+  "You {time}": "君 {time}",
+  "Me {time}": "僕 {time}",
+  "Highlights": "ハイライト",
+  "Save video": "動画を保存",
+  "Share video": "動画をシェア",
+  "Send it back": "挑戦を送り返す",
+  "Watch again": "もう一度見る",
+  "Vertical": "縦型",
+  "Wide": "横型"
+}

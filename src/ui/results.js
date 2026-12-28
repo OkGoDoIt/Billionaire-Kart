@@ -293,5 +293,5 @@ export function finishScreen(M, opt) {
     resize.observe(panel);
     changes.observe(foot, { childList:true, attributes:true, subtree:true, attributeFilter:['hidden'] });
     document.fonts.ready.then(() => { if (el.isConnected) layout(); });
-  }, onLayout:layout, onClose() { resize.disconnect(); changes.disconnect(); play?.close(); }};
+  }, onLayout:layout, pauseStories: value => play?.pause(value), onClose() { resize.disconnect(); changes.disconnect(); play?.close(); }};
 }

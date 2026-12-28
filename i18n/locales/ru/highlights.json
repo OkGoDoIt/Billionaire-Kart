@@ -1,0 +1,21 @@
+{
+  "{name} wins by {gap}.": "{name} побеждает с отрывом в {gap}.",
+  "You blinked. I don’t.": "Вы моргнули. Я не моргаю.",
+  "{name} gains two followers.": "{name} набирает двух подписчиков.",
+  "They used to be ahead.": "А ведь ехали впереди меня.",
+  "{name} beat your time by {gap}.": "{name} улучшает ваше время на {gap}.",
+  "Poke back.": "Подмигните в ответ.",
+  "{name} suspends gravity for {gap}.": "{name} блокирует гравитацию на {gap}.",
+  "It violated our terms.": "Она нарушила наши правила.",
+  "from {place}": "с {place}-го места",
+  "by {gap}": "отрыв {gap}",
+  "You {time}": "Вы {time}",
+  "Me {time}": "Я {time}",
+  "Highlights": "Лучшие моменты",
+  "Save video": "Сохранить видео",
+  "Share video": "Поделиться видео",
+  "Send it back": "Бросить вызов в ответ",
+  "Watch again": "Смотреть ещё раз",
+  "Vertical": "Вертикально",
+  "Wide": "Горизонтально"
+}

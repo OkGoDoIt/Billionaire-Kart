@@ -343,12 +343,12 @@ export class AudioEngine {
   }
 
   /* ---------- continuous kart loops ---------- */
-  _makeLoop() {
+  _makeLoop(bus = this.motors) {
     const c = this.ctx, out = c.createGain(); out.gain.value = 0;
     // a stereo panner per loop: frame() parks each split-screen engine on its own side
     let panNode = null, tail = out;
     if (c.createStereoPanner) { panNode = c.createStereoPanner(); out.connect(panNode); tail = panNode; }
-    tail.connect(this.motors);
+    tail.connect(bus);
     // engine: two detuned saws and a sub, through a low-pass that opens with revs, chopped by a "putt" tremolo
     const o1 = c.createOscillator(), o2 = c.createOscillator(), sub = c.createOscillator(), lp = c.createBiquadFilter(), eg = c.createGain(), trem = c.createOscillator(), tg = c.createGain();
     o1.type = 'sawtooth'; o2.type = 'sawtooth'; sub.type = 'square'; lp.type = 'lowpass'; lp.Q.value = 2.5; eg.gain.value = 0.5;
@@ -356,12 +356,45 @@ export class AudioEngine {
     const sg = c.createGain(); sg.gain.value = 0.5;
     o1.connect(lp); o2.connect(lp); sub.connect(sg); sg.connect(lp); lp.connect(eg); eg.connect(out);
     // tyres: band-passed noise for drifting; low rumble off the road; wind at speed; jet for boosts
-    const mkNoise = (type, f, q) => { const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.motors); s.start(0, Math.random()); return { s, fl, g }; };
+    const mkNoise = (type, f, q) => { const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(bus); s.start(0, Math.random()); return { s, fl, g }; };
     const L = { out, panNode, o1, o2, sub, lp, trem, drift: mkNoise('bandpass', 2400, 5), rumble: mkNoise('lowpass', 220, 0.7), wind: mkNoise('highpass', 2600, 0.5), jet: mkNoise('bandpass', 700, 0.8), rev: 0 };
     for (const o of [o1, o2, sub, trem]) o.start();
     return L;
   }
-  _killLoops(keep = 0) { for (const L of this.loops.splice(keep)) { for (const o of [L.o1, L.o2, L.sub, L.trem]) { try { o.stop(); } catch { /* already stopped */ } } for (const n of [L.drift, L.rumble, L.wind, L.jet]) { try { n.s.stop(); } catch { /* already stopped */ } n.g.disconnect(); } L.out.disconnect(); L.panNode?.disconnect(); } }
+  _killLoops(keep = 0, loops = this.loops) { for (const L of loops.splice(keep)) { for (const o of [L.o1, L.o2, L.sub, L.trem]) { try { o.stop(); } catch { /* already stopped */ } } for (const n of [L.drift, L.rumble, L.wind, L.jet]) { try { n.s.stop(); } catch { /* already stopped */ } n.g.disconnect(); } L.out.disconnect(); L.panNode?.disconnect(); } }
+
+  // Replay one engine into the movie's own mix, without the results music,
+  // the announcer, microphone input, or sounds from other screens.
+  reelMotor(bus) {
+    const loop = this._makeLoop(bus);
+    return {
+      drive: (dt, k) => this._driveLoop(loop, dt, k, false, false, .8, 0),
+      stop: () => this._killLoops(0, [loop]),
+    };
+  }
+
+  _driveLoop(L, dt, k, frozen, quiet, k1, pan) {
+    const t = this.t;
+    const sp = clamp(k.speed / k.baseTop, 0, 1.6), on = !quiet && k.rescueT <= 0;
+    // revs chase speed, with a blip when revving on the grid and a lift in the air
+    const target = frozen ? (k.revving ? 0.75 + Math.sin(t * 22) * 0.08 : 0.12) : clamp(sp * 0.85 + (k.grounded ? 0 : 0.18) + (k.boostT > 0 ? 0.2 : 0), 0.1, 1.5);
+    L.rev += (target - L.rev) * Math.min(1, dt * 7);
+    const f = 52 + L.rev * 150;
+    L.o1.frequency.setTargetAtTime(f, t, 0.03); L.o2.frequency.setTargetAtTime(f * 1.008 + 1, t, 0.03); L.sub.frequency.setTargetAtTime(f * 0.5, t, 0.03);
+    L.trem.frequency.setTargetAtTime(f * 0.5, t, 0.03);
+    L.lp.frequency.setTargetAtTime(380 + L.rev * 1900, t, 0.05);
+    L.out.gain.setTargetAtTime(on ? (0.085 + L.rev * 0.05) * k1 * (k.shrinkT > 0 ? 0.6 : 1) : 0, t, 0.06);
+    if (k.shrinkT > 0) { L.o1.frequency.setTargetAtTime(f * 1.6, t, 0.03); L.o2.frequency.setTargetAtTime(f * 1.61, t, 0.03); }
+    const drifting = on && k.drifting && k.grounded;
+    L.drift.g.gain.setTargetAtTime(drifting ? (0.06 + k.driftTier * 0.02) * k1 : 0, t, 0.05);
+    L.drift.fl.frequency.setTargetAtTime(2000 + k.driftTier * 700 + Math.sin(t * 30) * 150, t, 0.05);
+    const off = on && k.grounded && k.starT <= 0 && (k.surface.offroad || k.surface.rumble > 0.3);   // starred: off-road is silent, like the road
+    L.rumble.g.gain.setTargetAtTime(off ? 0.22 * clamp(sp, 0, 1) * k1 : 0, t, 0.08);
+    L.wind.g.gain.setTargetAtTime(on ? 0.03 * clamp(sp - 0.5, 0, 1) * k1 : 0, t, 0.1);
+    L.jet.g.gain.setTargetAtTime(on && (k.boostT > 0 || k.bulletT > 0) ? 0.16 * k1 : 0, t, 0.05);
+    L.jet.fl.frequency.setTargetAtTime(600 + sp * 500, t, 0.1);
+    if (L.panNode) L.panNode.pan.setTargetAtTime(pan, t, 0.05);
+  }
 
   /** Per rendered frame during a race. */
   frame(dt, race, view) {
@@ -381,29 +414,8 @@ export class AudioEngine {
     const quiet = race.state === 'done' || this.pausedLoops;
     while (this.loops.length < players.length) this.loops.push(this._makeLoop());
     if (this.loops.length > players.length) this._killLoops(players.length);
-    const t = this.t, n = Math.max(1, players.length), k1 = 1 / Math.sqrt(n);
-    players.forEach((k, i) => {
-      const L = this.loops[i], pan = n === 1 ? 0 : (i % 2 ? 0.35 : -0.35);
-      const sp = clamp(k.speed / k.baseTop, 0, 1.6), on = !quiet && k.rescueT <= 0;
-      // revs chase speed, with a blip when revving on the grid and a lift in the air
-      const target = race.frozen ? (k.revving ? 0.75 + Math.sin(t * 22) * 0.08 : 0.12) : clamp(sp * 0.85 + (k.grounded ? 0 : 0.18) + (k.boostT > 0 ? 0.2 : 0), 0.1, 1.5);
-      L.rev += (target - L.rev) * Math.min(1, dt * 7);
-      const f = 52 + L.rev * 150;
-      L.o1.frequency.setTargetAtTime(f, t, 0.03); L.o2.frequency.setTargetAtTime(f * 1.008 + 1, t, 0.03); L.sub.frequency.setTargetAtTime(f * 0.5, t, 0.03);
-      L.trem.frequency.setTargetAtTime(f * 0.5, t, 0.03);
-      L.lp.frequency.setTargetAtTime(380 + L.rev * 1900, t, 0.05);
-      L.out.gain.setTargetAtTime(on ? (0.085 + L.rev * 0.05) * k1 * (k.shrinkT > 0 ? 0.6 : 1) : 0, t, 0.06);
-      if (k.shrinkT > 0) { L.o1.frequency.setTargetAtTime(f * 1.6, t, 0.03); L.o2.frequency.setTargetAtTime(f * 1.61, t, 0.03); }
-      const drifting = on && k.drifting && k.grounded;
-      L.drift.g.gain.setTargetAtTime(drifting ? (0.06 + k.driftTier * 0.02) * k1 : 0, t, 0.05);
-      L.drift.fl.frequency.setTargetAtTime(2000 + k.driftTier * 700 + Math.sin(t * 30) * 150, t, 0.05);
-      const off = on && k.grounded && k.starT <= 0 && (k.surface.offroad || k.surface.rumble > 0.3);   // starred: off-road is silent, like the road
-      L.rumble.g.gain.setTargetAtTime(off ? 0.22 * clamp(sp, 0, 1) * k1 : 0, t, 0.08);
-      L.wind.g.gain.setTargetAtTime(on ? 0.03 * clamp(sp - 0.5, 0, 1) * k1 : 0, t, 0.1);
-      L.jet.g.gain.setTargetAtTime(on && (k.boostT > 0 || k.bulletT > 0) ? 0.16 * k1 : 0, t, 0.05);
-      L.jet.fl.frequency.setTargetAtTime(600 + sp * 500, t, 0.1);
-      if (L.panNode) L.panNode.pan.setTargetAtTime(pan, t, 0.05);
-    });
+    const n = Math.max(1, players.length), k1 = 1 / Math.sqrt(n);
+    players.forEach((k, i) => this._driveLoop(this.loops[i], dt, k, race.frozen, quiet, k1, n === 1 ? 0 : (i % 2 ? .35 : -.35)));
     // hype-cycle star: while any local player is starred, the music IS the star theme (Mario Kart rules);
     // when it expires the track's own music comes back. Checked every frame, swapped only on the edge.
     const anyStar = race.state !== 'done' && players.some(k => k.starT > 0 && !k.finished);

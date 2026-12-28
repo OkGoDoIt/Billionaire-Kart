@@ -248,3 +248,25 @@
 @media (prefers-reduced-motion:reduce) { .menu-layer .menu-screen.finish { animation:none } }
 /* Vietnamese stacks its accents above the capitals: room for them under the top of the screen */
 :root:lang(vi) .finish .finish-stage h1 { margin-top:.5em }
+
+/* The same landscape picture as the link preview, even on a portrait phone. */
+.finish-detail.finish-reel { background:#060d26f2 }
+.finish-reel .panel { width:min(96%, 1200px, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b) - 104px) * 1.905)); padding:clamp(5px,1vmin,12px); gap:clamp(8px,1.6vmin,16px) }
+.finish-reel canvas { display:block; width:100%; aspect-ratio:1200/630; border-radius:calc(var(--u) * 1.4); background:#12142b }
+.finish-reel .reel-actions { display:flex; width:100%; align-items:stretch; justify-content:center; gap:clamp(5px,1.5vw,18px) }
+.finish-reel .btn { flex-direction:row; gap:.4em; justify-content:center; font-size:clamp(14px,2.7vmin,26px); min-height:44px; min-width:0; padding:.48em .85em .32em; white-space:normal; overflow-wrap:anywhere }
+.finish-reel .btn[hidden] { display:none }
+.finish-reel .btn:focus-visible { outline:3px solid white; outline-offset:2px }
+.finish-reel .reel-format::before { margin-top:-.16em; content:""; width:.58em; height:1em; border:.12em solid currentColor; border-radius:.15em; flex:none }
+.finish-reel.tall .reel-format::before { width:1em; height:.58em }
+.finish-reel.tall .panel { width:min(96%,calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b) - 148px) * .5625)) }
+.finish-reel.tall canvas { aspect-ratio:9/16 }
+@media (orientation:portrait) {
+  .finish-reel .reel-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+  .finish-reel .btn { padding-inline:.38em; font-size:clamp(14px,3.8vw,23px) }
+}
+@media (orientation:landscape) {
+  .finish-reel.tall .panel { width:auto; max-width:96%; grid-template-columns:auto 1fr }
+  .finish-reel.tall canvas { height:calc(var(--vh) * 92 - var(--safe-t) - var(--safe-b)); width:auto }
+  .finish-reel.tall .reel-actions { display:grid; min-width:9em; gap:1.5vmin }
+}

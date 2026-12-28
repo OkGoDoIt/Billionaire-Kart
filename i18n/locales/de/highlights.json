@@ -1,0 +1,21 @@
+{
+  "{name} wins by {gap}.": "{name} gewinnt mit {gap} Vorsprung.",
+  "You blinked. I don’t.": "Du hast geblinzelt. Ich blinzle nie.",
+  "{name} gains two followers.": "Zwei neue Follower für {name}.",
+  "They used to be ahead.": "Eben fuhren sie noch vor mir.",
+  "{name} beat your time by {gap}.": "{name} schlägt deine Zeit um {gap}.",
+  "Poke back.": "Zurückstupsen.",
+  "{name} suspends gravity for {gap}.": "{name} sperrt die Schwerkraft für {gap}.",
+  "It violated our terms.": "Verstoß gegen unsere AGB.",
+  "from {place}": "von Platz {place}",
+  "by {gap}": "mit {gap} Vorsprung",
+  "You {time}": "Du {time}",
+  "Me {time}": "Ich {time}",
+  "Highlights": "Beste Szenen",
+  "Save video": "Video speichern",
+  "Share video": "Video teilen",
+  "Send it back": "Zurückschicken",
+  "Watch again": "Noch mal ansehen",
+  "Vertical": "Hochformat",
+  "Wide": "Querformat"
+}

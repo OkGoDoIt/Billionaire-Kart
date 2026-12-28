@@ -7,6 +7,7 @@ import { RaceView } from '../render/raceview.js';
 import { NoView } from '../render/noview.js';
 import { fieldHub, hubClearance } from '../render/splitlayout.js';
 import { DrivingGuide, HintCard, HINTS, touchWords } from '../ui/driving-guide.js';
+import { Highlights } from './highlights.js';
 import { AfterFinish } from './afterfinish.js';
 import { whoIs } from './who.js';
 import { Hud, FieldBoard, itemIcon } from '../ui/hud.js';
@@ -76,6 +77,7 @@ export class RaceSession {
       conn.send({ t: 'loaded' });
     } else
     this.race = new Race({ track, cc: config.cc || 150, laps: config.laps, seed: (config.seed ?? 1) + 17, entries, mode: config.mode, countdown: config.countdown });
+    if (!this.net && !config.quiet && this.race.players.length === 1) this.highlights = new Highlights(this.race);
     this.trialBest = config.mode === 'timetrial' ? app.save?.bestFor(config.trackId, trialKey(config.cc || 150))?.race : null;
     // Additional cameras never grant control of a remote kart. Input, trophies, and haptics stay local.
     const panes = this.panes = this.net ? config.net.NetRace.screenSlots(this.net.room, this.net.me).map(s => this.race.karts[s.slot]) : this.race.players;
@@ -381,6 +383,7 @@ export class RaceSession {
     // The race clock and countdown must not run while a local player has no picture.
     // Online play above follows the server clock even during graphics recovery.
     if (!app.attract && (app.gfx.contextLost || app.gfx.restoring)) { this.carry = null; return; }
+    if (this.view.replaying) return;
     if (this.paused) { this.carry = null; app.gfx.still(); return; }
     if (this.phase === 'intro') {
       if (view.intro.done && !view.splitting) this._startCountdown();
@@ -397,6 +400,7 @@ export class RaceSession {
         let inp = inputs;
         if (this.autopilots) inp = this.autopilots.map(a => a.think(STEP)); else inp = this._withAway(inputs);
         race.step(STEP, inp);
+        this.highlights?.step(race);
         this.routeCues?.step();
         this.acc -= STEP; stepped = true;
         if (this.rec && !race.frozen) this.rec.sample(race.time, race.players[0]);
@@ -415,7 +419,7 @@ export class RaceSession {
       this.after?.frame(dt);
       if (race.state === 'done') { this.doneT += dt; if (!this.reported && this.doneT > 1.2) { this.reported = true; const results = race.results(); this.tally?.end('finished', results); app.onRaceDone?.(this, results); } }
     }
-    this._render(dt, frameTime, this.acc / STEP);
+    if (!view.replaying) this._render(dt, frameTime, this.acc / STEP);
   }
 
   _render(dt, frameTime, alpha) {
@@ -669,7 +673,7 @@ export class RaceSession {
     if (this.app.online?.solo) this.app.online.soloStatus();
   }
 
-  dispose() {
+  dispose(keepView = false) {
     this.disposed = true; this.backdrop?.remove();
     // Sampled tracks are cached for replays. Release the race that drove the floating decks.
     const track = this.race?.track;
@@ -678,6 +682,8 @@ export class RaceSession {
     if (this.routeCues) this.app.audio?.stopRouteCues();
     for (const h of this.huds) h.dispose();
     this.board?.dispose(); this.touch?.dispose(); this.watchPause?.dispose();
+    this.highlights = null;
+    if (keepView) { this.view.onLayout = this.view.onEvent = null; return; }
     return this.view.dispose();
   }
 }

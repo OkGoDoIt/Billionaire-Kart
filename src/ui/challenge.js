@@ -9,10 +9,12 @@ import { api } from '../core/server.js';
 
 import { t, points, fmtGap } from '../i18n/index.js';
 
+export const isChallengeId = id => /^[A-Za-z0-9]{10,16}$/.test(id || '');
+
 /** Fetch a challenge from the race server. Null when it is gone, unknown, or names something this build lacks.
     A slow or failed answer is asked again a couple of times; the title shows the challenge whenever it arrives. */
 export async function loadChallenge(id) {
-  if (!/^[A-Za-z0-9]{10,16}$/.test(id || '')) return null;
+  if (!isChallengeId(id)) return null;
   for (const wait of [0, 2000, 5000]) {
     if (wait) await new Promise(r => setTimeout(r, wait));
     let res;

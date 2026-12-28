@@ -1,4 +1,8 @@
 {
+  "{a} vs. {b}": "{a} 对 {b}",
+  "{name} leads": "{name} 暂时领先",
+  "{name} by {gap}": "{name} 领先 {gap}",
+  "Too close to call": "难分先后",
   "{name} wins by {gap}.": "{name} 领先 {gap} 夺冠。",
   "You blinked. I don’t.": "你眨眼了。我从不眨眼。",
   "{name} gains two followers.": "{name} 新增两名粉丝。",

@@ -1,4 +1,8 @@
 {
+  "{a} vs. {b}": "{a} 대 {b}",
+  "{name} leads": "{name}, 앞서가는 중",
+  "{name} by {gap}": "{name}, {gap} 차로 앞서",
+  "Too close to call": "초접전",
   "{name} wins by {gap}.": "{name}, {gap} 차로 우승.",
   "You blinked. I don’t.": "눈 깜빡였죠? 전 안 깜빡여요.",
   "{name} gains two followers.": "{name}, 팔로워 두 명 추가.",

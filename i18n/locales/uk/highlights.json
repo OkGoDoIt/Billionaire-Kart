@@ -1,4 +1,8 @@
 {
+  "{a} vs. {b}": "{a} проти {b}",
+  "{name} leads": "{name} попереду",
+  "{name} by {gap}": "{name} попереду на {gap}",
+  "Too close to call": "Колесо в колесо",
   "{name} wins by {gap}.": "{name} перемагає з відривом у {gap}.",
   "You blinked. I don’t.": "Ви моргнули. Я не моргаю.",
   "{name} gains two followers.": "{name} здобуває двох підписників.",

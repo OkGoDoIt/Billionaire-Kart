@@ -1,4 +1,8 @@
 {
+  "{a} vs. {b}": "{a} 対 {b}",
+  "{name} leads": "{name}が前",
+  "{name} by {gap}": "{name}が{gap}先着",
+  "Too close to call": "横一線",
   "{name} wins by {gap}.": "{name}、{gap}差で優勝。",
   "You blinked. I don’t.": "今、まばたきしたね。僕はしない。",
   "{name} gains two followers.": "{name}、フォロワーが2人増える。",

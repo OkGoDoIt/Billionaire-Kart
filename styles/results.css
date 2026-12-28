@@ -263,6 +263,7 @@
 .finish-reel.tall canvas { aspect-ratio:9/16 }
 @media (orientation:portrait) {
   .finish-reel .reel-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+  .finish-reel .reel-actions .btn:nth-child(3):has(+ [hidden]) { grid-column:1 / -1 }
   .finish-reel .btn { padding-inline:.38em; font-size:clamp(14px,3.8vw,23px) }
 }
 @media (orientation:landscape) {

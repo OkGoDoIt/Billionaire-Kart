@@ -3492,7 +3492,8 @@
     "src/ui/private-guest.js"
   ],
   "Hostile Takeover": [
-    "src/content/achievements.js"
+    "src/content/achievements.js",
+    "src/ui/reel.js"
   ],
   "Hostile takeover of first place!": [
     "src/content/racer-words.js"
@@ -4407,7 +4408,8 @@
     "src/content/racer-words.js"
   ],
   "Moonshot mode!": [
-    "src/content/racer-words.js"
+    "src/content/racer-words.js",
+    "src/ui/reel.js"
   ],
   "Moore’s Law is dead. So is your lead.": [
     "src/content/racer-words.js"
@@ -5060,6 +5062,7 @@
   ],
   "Photo finish": [
     "src/content/lobby.js",
+    "src/ui/reel.js",
     "src/ui/results.js"
   ],
   "Pick a box": [
@@ -7199,6 +7202,9 @@
   "Too Rich to Be Told No": [
     "src/content/achievements.js"
   ],
+  "Too close to call": [
+    "src/ui/reel.js"
+  ],
   "Too rich to be told no.": [
     "src/content/valuation.js"
   ],
@@ -8281,6 +8287,9 @@
   "{action} uses {key}.": [
     "src/core/keyboard.js"
   ],
+  "{a} vs. {b}": [
+    "src/ui/reel.js"
+  ],
   "{brake} Hold to reverse": [
     "src/ui/driving-guide.js"
   ],
@@ -8497,6 +8506,9 @@
   "{name} brings up the rear and calls it long-term thinking": [
     "src/content/snark.js"
   ],
+  "{name} by {gap}": [
+    "src/ui/reel.js"
+  ],
   "{name} chases own ghost at {track}, loses": [
     "src/content/snark.js"
   ],
@@ -8625,6 +8637,9 @@
   ],
   "{name} last at {track}. Pit crew \"restructured.\"": [
     "src/content/snark.js"
+  ],
+  "{name} leads": [
+    "src/ui/reel.js"
   ],
   "{name} left": [
     "src/ui/online.js"
@@ -8815,6 +8830,7 @@
   "{time} s": [
     "src/i18n/index.js",
     "src/ui/finish-stories.js",
+    "src/ui/reel.js",
     "src/ui/share.js"
   ],
   "{track} leaderboard": [

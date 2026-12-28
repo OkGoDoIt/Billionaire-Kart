@@ -23,7 +23,7 @@ export function makeReel(session, results) {
     shoot(image, tape.photoTime);
     view.replaying = true;
     const moment = { image, ...tape.story };
-    return tape.clips.length > 1 ? { moment, playable: true, clips: tape.clips, trial: tape.trial, shoot } : { moment };
+    return tape.clips.length > 1 ? { moment, playable: true, clips: tape.clips, trial: tape.trial, racers: tape.racers, slot: tape.slot, shoot } : { moment };
   } catch {
     // Drawing a bonus photograph can never block results or the ordinary card.
     return null;
@@ -84,14 +84,14 @@ function camera(view, tape) {
     // or explosion. Leave them at rest while the karts replay.
 
     const u = clip ? (time - clip.start) / (clip.end - clip.start) : 0;
-    const finish = clip?.kind === 'finish';
+    const finish = clip?.kind === 'finish', pass = clip?.kind === 'pass';
     const follow = clip && ['boost', 'attack', 'recovery'].includes(clip.kind);
     // Keep some distance along the track even in profile. A pure side
     // view can drive through a wall, then through the kart on a tight bend.
     const angle = !clip ? .45 : finish ? .16 + .34 * u : follow ? Math.PI - .19
-      : clip.kind === 'pass' ? 2.38 - .32 * u : 1.04 - .32 * u;
+      : pass ? 2.74 - .21 * u : 1.04 - .32 * u;
     const d = !clip ? 7.4 : finish ? 12 - 4 * u : follow ? 9 : 10.5;
-    const height = !clip ? 2.15 : finish ? 3.4 - 1.4 * u : follow ? 4.2 : 3.4;
+    const height = !clip ? 2.15 : finish ? 3.4 - 1.4 * u : follow ? 4.2 : pass ? 7.3 : 3.4;
     const yaw = k.yaw + angle * side;
     const eye = cam.position;
     eye.set(k.x + d * Math.sin(yaw), k.y + height, k.z + d * Math.cos(yaw));
@@ -104,6 +104,16 @@ function camera(view, tape) {
     const distance = Math.hypot(eye.x - k.x, eye.z - k.z);
     cam.fov = Math.min(70, 32 * d / Math.max(1, distance));
     focus.set(k.x, k.y + (follow ? 1.9 : 1.08), k.z);
+    if (clip?.duel) {
+      // Let the two contenders share the frame as they trade places.
+      // Ease back to the player if one of them gets well clear.
+      const rival = poses[clip.duel.slot], dx = rival.x - k.x, dz = rival.z - k.z;
+      const separation = Math.hypot(dx, dz);
+      const weight = .5 * Math.max(0, Math.min(1, (15 - separation) / 6));
+      focus.x += dx * weight; focus.z += dz * weight;
+      const across = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw));
+      cam.fov += Math.min(20, across * weight * (canvas.height > canvas.width ? 4 : 1.5));
+    }
     cam.lookAt(focus);
     cam.rotateZ(-side * (clip ? .025 : .055));
     // The compositor sets its own aspect. Crop in camera space so even a

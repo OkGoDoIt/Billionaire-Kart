@@ -1,4 +1,8 @@
 {
+  "{a} vs. {b}": "{a} ضد {b}",
+  "{name} leads": "الأسبقية لـ{name}",
+  "{name} by {gap}": "{name} بفارق {gap}",
+  "Too close to call": "يصعب الحسم",
   "{name} wins by {gap}.": "{name} يفوز بفارق {gap}.",
   "You blinked. I don’t.": "رمشت. أنا لا أرمش.",
   "{name} gains two followers.": "{name} يكسب متابعَين جديدَين.",

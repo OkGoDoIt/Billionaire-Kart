@@ -1,4 +1,8 @@
 {
+  "{a} vs. {b}": "{a} gegen {b}",
+  "{name} leads": "{name} vorn",
+  "{name} by {gap}": "{name} um {gap} vorn",
+  "Too close to call": "Kopf an Kopf",
   "{name} wins by {gap}.": "{name} gewinnt mit {gap} Vorsprung.",
   "You blinked. I don’t.": "Du hast geblinzelt. Ich blinzle nie.",
   "{name} gains two followers.": "Zwei neue Follower für {name}.",

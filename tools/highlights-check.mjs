@@ -62,6 +62,48 @@ assert.equal(win.pose(win.slot, win.photoTime).rank, 1);
 assert.equal(trial.story.air.toFixed(2), '2.07');
 assert.equal(trial.pose(trial.slot, trial.photoTime).trick, true);
 assert.equal(trial.pose(trial.slot, trial.clips.find(c => c.kind === 'jump').end).grounded, true);
+assert.equal(trial.clips.at(-1).duel, undefined);
+
+// The third-place driver was closer to fourth than second. Both of the
+// recorded battles change hands during the closing shot.
+for (const [tape, opponent, seconds] of [[comeback, 'murdoch', '0.083'], [win, 'holmes', '0.053']]) {
+  const { duel, start, at, end } = tape.clips.at(-1);
+  assert.equal(tape.racers[duel.slot], opponent);
+  assert.equal(duel.winner, tape.slot);
+  assert.equal(duel.gap.toFixed(3), seconds);
+  assert.equal(duel.line, at);
+  assert.ok(duel.margin(start) < 0 && duel.margin(at - .1) > 0);
+  for (let t = start; t < at; t += 1 / 30) assert.ok(Number.isFinite(duel.margin(t)));
+  assert.equal(duel.margin(at), duel.gap);
+  assert.equal(duel.margin(end), duel.gap);
+}
+
+// Accelerating along the same path, an eighth of a second apart. The
+// crossing falls between ticks and both indicated speeds are zero.
+const chase = new Race({ track, entries: [{ racer, player: 0 }, { racer: RACER_BY_ID.sam, player: -1 }] });
+chase.frozen = false;
+const [me, them] = chase.karts;
+me.rank = 2;
+const history = new Highlights(chase);
+for (let step = 0; step <= 16.5 * 60; step++) {
+  chase.time = step / 60;
+  me.s = chase.time ** 2;
+  them.s = (chase.time + .125) ** 2;
+  me.rescueT = step === 600 ? 1 : 0;
+  history.step(chase);
+}
+const compare = (time, other) => history.finish([
+  { isPlayer: true, rank: 2, time, kart: me }, { rank: 1, kart: them, time: time - .125, ...other },
+]).clips.at(-1).duel;
+const loss = compare(12);
+assert.equal(loss.winner, them.slot);
+assert.equal(loss.line, 11.875);
+assert.ok(Math.abs(loss.margin(11.456) + .125) < .0001);
+assert.equal(loss.margin(loss.line), -.125);
+assert.equal(loss.margin(10), null);  // no measurement during a rescue
+assert.equal(compare(12, { estimated: true }), undefined);
+assert.equal(compare(12, { time: 12.1 }), undefined);  // order contradicts the clock
+assert.equal(compare(10), undefined);  // part of the lookback has already wrapped
 
 // A short-lived change of rank is not a pass. A DNF can't create a winning margin.
 const race = new Race({ track, entries: [{ racer, player: 0 }, { racer: RACER_BY_ID.sam, player: -1 }] });

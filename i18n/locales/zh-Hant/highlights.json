@@ -1,4 +1,8 @@
 {
+  "{a} vs. {b}": "{a} 對 {b}",
+  "{name} leads": "{name} 暫時領先",
+  "{name} by {gap}": "{name} 領先 {gap}",
+  "Too close to call": "難分先後",
   "{name} wins by {gap}.": "{name} 領先 {gap} 奪冠。",
   "You blinked. I don’t.": "你眨眼了。我從不眨眼。",
   "{name} gains two followers.": "{name} 多了兩位追蹤者。",

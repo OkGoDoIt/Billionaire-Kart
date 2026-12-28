@@ -1,8 +1,9 @@
 /* The link always stays a playable challenge. Only opening Highlights makes
    a movie, and the only thing sent by Share video is that local file. */
 import { h, nextFocus } from './menus.js';
-import { t, locale } from '../i18n/index.js';
+import { t, locale, fmtGap, canvasFont } from '../i18n/index.js';
 import { fmtTime, ordinal } from '../core/util.js';
+import { RACER_BY_ID } from '../content/racers.js';
 import P from '../platform/platform.js';
 
 function record(canvas, bus, name, ready) {
@@ -42,19 +43,56 @@ function record(canvas, bus, name, ready) {
   } catch { stopTracks(); } // Recording is optional, even on browsers advertising a codec.
 }
 
-function overlay(canvas, k, time, trial, clips, index, progress) {
+function overlay(canvas, k, time, reel, index, progress, face) {
+  const { clips, trial } = reel, clip = clips[index];
   const g = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
   const top = w < h ? 105 : 0, bottom = w < h ? 158 : 32;
   g.save();
   g.lineJoin = 'round'; g.strokeStyle = '#12142b'; g.textBaseline = 'middle';
-  const label = (text, x, y, color, size) => {
-    g.font = size + 'px "Luckiest Guy", "Arial Black", sans-serif';
-    g.fillStyle = color; g.lineWidth = size * .17;
+  const label = (text, x, y, color, size, max = w, body = false) => {
+    const font = body ? '700 ' : '';
+    const family = canvasFont(body ? '"Fredoka", sans-serif' : '"Luckiest Guy", "Arial Black", sans-serif');
+    g.font = font + size + 'px ' + family;
+    size = Math.min(size, size * max / g.measureText(text).width);
+    g.font = font + size + 'px ' + family;
+    g.fillStyle = color; g.lineWidth = size * .16;
     g.strokeText(text, x, y); g.fillText(text, x, y);
   };
-  if (!trial) label(locale === 'en' ? ordinal(k.rank) : String(k.rank), 32, top + 68, '#ffd23c', 72);
+  // Identify the driver throughout the cuts, including a change of camera.
+  const gold = '#ffd23c', white = '#fffdf5', center = w / 2;
+  const portrait = face.naturalWidth > 0;
+  if (portrait) {
+    g.save(); g.beginPath(); g.arc(69, top + 58, 39, 0, Math.PI * 2);
+    g.lineWidth = 14; g.stroke(); g.clip();
+    g.fillStyle = '#' + k.racer.color.toString(16).padStart(6, '0'); g.fill();
+    g.drawImage(face, 29, top + 17, 80, 80 * face.naturalHeight / face.naturalWidth);
+    g.restore();
+  }
+  if (!trial) label(locale === 'en' ? ordinal(k.rank) : String(k.rank), portrait ? 120 : 32, top + 68, gold, 64);
   g.textAlign = 'right';
-  label(fmtTime(time), w - 32, top + 58, '#fff', 48);
+  label(fmtTime(clip.kind === 'finish' ? Math.min(clip.at, time) : time), w - 32, top + 62, white, 48);
+  g.textAlign = 'center';
+  const duel = clip.duel;
+  if (duel) {
+    // A rolling comparison to hundredths. Only the official result gets
+    // millisecond precision. Never reveal the margin before the finish.
+    const signed = duel.margin(time), final = time >= Math.min(clip.end, duel.line + duel.gap);
+    const y = top + (w < h ? 172 : 53), max = w < h ? 568 : 616;
+    const racer = slot => t(RACER_BY_ID[reel.racers[slot]].name);
+    const names = t('{a} vs. {b}', { a:racer(reel.slot), b:racer(duel.slot) });
+    const gap = final ? fmtGap(duel.gap) : t('{time} s', { time: Math.abs(signed).toFixed(2) });
+    const leader = final ? duel.winner : signed > 0 ? reel.slot : duel.slot;
+    const call = !final && (signed == null || Math.abs(signed) < .005) ? t('Too close to call')
+      : t('{name} by {gap}', { name:racer(leader), gap });
+    g.fillStyle = '#0a1433db';
+    g.beginPath(); g.roundRect(center - max / 2, y - 33, max, 118, 28); g.fill();
+    label(final ? t('Photo finish') : names, center, y + 4, white, 36, max - 48);
+    label(call, center, y + 56, gold, 54, max - 48);
+  } else if (time >= clip.at - .08) {
+    const call = clip.kind === 'attack' ? t('Hostile Takeover') : clip.kind === 'lead' && k.rank === 1 ? t('{name} leads', { name:t(k.racer.name) })
+      : clip.kind === 'jump' ? t('Moonshot mode!') : null;
+    if (call) label(call, center, h - bottom - 68, gold, 53, w * .84);
+  }
   const n = clips.length, span = (w - 64 - (n - 1) * 8) / n;
   for (let i = 0; i < n; i++) {
     const x = 32 + i * (span + 8);
@@ -67,6 +105,7 @@ function overlay(canvas, k, time, trial, clips, index, progress) {
 export function showReel(M, reel, card, trackId) {
   M.cover?.close();
   const previous = M.focusEl, screen = M.screen, audio = M.app.audio;
+  const face = h('img', { src:RACER_BY_ID[reel.racers[reel.slot]].portrait });
   const canvas = h('canvas', { width:1200, height:630, 'aria-label':t('Highlights') });
   const close = M.btn(t('Back'), () => cover.close());
   let tall = matchMedia('(orientation:portrait)').matches, generation = 0;
@@ -189,7 +228,7 @@ export function showReel(M, reel, card, trackId) {
         try {
           const k = reel.shoot(canvas, time, clip);
           if (!file && !stop) stop = record(canvas, bus, trackId, video => { if (turn === generation) available(video); }) || (() => {});
-          overlay(canvas, k, finish ? Math.min(clip.at, time) : time, reel.trial, clips, index, Math.min(1, offset / (clip.end - clip.start)));
+          overlay(canvas, k, time, reel, index, Math.min(1, offset / (clip.end - clip.start)), face);
           motor?.drive(Math.min(.1, delta), k);
           if (bus && !cue && time >= clip.at) {
             const effect = { attack:'hit', jump:'trick', boost:'boost', finish:'crowd' }[clip.kind] || 'miniturbo';
@@ -197,7 +236,10 @@ export function showReel(M, reel, card, trackId) {
             cue = true;
           }
         } catch { cover.close(); return; }
-        if (time >= clip.end) { index++; elapsed = 0; cue = false; }
+        // Some races stop exactly as the player crosses. Give the verdict
+        // a full beat even when there is no coast beyond the stripe.
+        const read = clip.duel && offset < clip.duel.line + clip.duel.gap - clip.start + .65;
+        if (time >= clip.end && !read) { index++; elapsed = 0; cue = false; }
       } else {
         if (motor) { motor.stop(); motor = null; }
         if (poster) canvas.getContext('2d').drawImage(poster, 0, 0);

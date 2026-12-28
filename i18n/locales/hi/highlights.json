@@ -1,4 +1,8 @@
 {
+  "{a} vs. {b}": "{a} बनाम {b}",
+  "{name} leads": "{name} आगे",
+  "{name} by {gap}": "{name} {gap} से आगे",
+  "Too close to call": "काँटे की टक्कर",
   "{name} wins by {gap}.": "{name} की {gap} से जीत।",
   "You blinked. I don’t.": "आप पलक झपकाते हैं। मैं कभी नहीं।",
   "{name} gains two followers.": "{name} को मिले दो नए फ़ॉलोअर।",

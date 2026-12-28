@@ -4,7 +4,9 @@ import { clamp, lerp, wrapAngle } from '../core/util.js';
 
 // At 60 simulation steps/s, keep every fifth pose and the exact last pose.
 // A ring keeps the last four minutes even if the driver parks for an hour.
-const TICKS = 5, HZ = 60 / TICKS, CAP = 240 * HZ;
+const RATE = 60, TICKS = 5, HZ = RATE / TICKS, CAP = 240 * HZ;
+// The finish shot, up to 4.5 s waiting for the field, and 1.5 s of previous crossings.
+const RECENT = 10 * RATE;
 const MOTION = ['x', 'y', 'z', 'gy', 'yaw', 'pitch', 'roll', 'speed', 'steer', 'fwd', 'vx', 'vy', 'vz'];
 const TIMERS = ['boostT', 'trickSpin', 'hitT', 'hitDur', 'rescueT', 'starT', 'shrinkT', 'squashT', 'ghostT', 'bulletT'];
 const FLOATS = [...MOTION, ...TIMERS];
@@ -27,6 +29,44 @@ function near(a, b) {
 // Include the boundary despite floating-point noise from subtracting race times.
 function close(gap) { return gap > 0 && gap <= .30 + 1e-9; }
 
+// The live gap is how long ago the kart ahead crossed the trailing kart's
+// current track coordinate. Use only a short, uninterrupted forward run.
+// Pass scalars so the replay cannot keep a result row (and its race) alive.
+function finishDuel(distances, count, start, player, slot, mine, theirs) {
+  const line = Math.min(mine, theirs), gap = Math.min(.30, Math.abs(mine - theirs));
+  const winner = mine < theirs ? player : slot;
+  const read = (tick, who) => distances[tick % RECENT * count + who];
+  function distance(tick, time, who, finish) {
+    const a = read(tick, who), b = read(tick + 1, who);
+    if (!(b > a)) return NaN;
+    // The last physics step ends at the interpolated crossing, before the
+    // clock on that tick. raceDistance stays at the stripe from then on.
+    const until = Math.min((tick + 1) / RATE, finish);
+    return lerp(a, b, (time - tick / RATE) / (until - tick / RATE));
+  }
+  return { slot, winner, gap, line, margin(time) {
+    if (!Number.isFinite(time) || time < start) return null;
+    if (time >= line) return winner === player ? gap : -gap;
+    const tick = Math.floor(time * RATE);
+    const a = distance(tick, time, player, mine), b = distance(tick, time, slot, theirs);
+    if (!Number.isFinite(a + b)) return null;
+    if (a === b) return 0;
+    const ahead = a > b ? player : slot, target = Math.min(a, b);
+    let later = Math.max(a, b), end = time;
+    const previous = time - tick / RATE < 1e-9 ? tick - 1 : tick;
+    for (let i = previous; i >= 0 && i >= (time - 1.5) * RATE; i--) {
+      const earlier = read(i, ahead);
+      if (!(earlier < later)) return null;
+      if (earlier <= target) {
+        const crossed = lerp(i / RATE, end, (target - earlier) / (later - earlier));
+        return ahead === player ? time - crossed : crossed - time;
+      }
+      end = i / RATE; later = earlier;
+    }
+    return null;
+  } };
+}
+
 export class Highlights {
   constructor(race) {
     if (race.net || race.players.length !== 1) return;
@@ -45,6 +85,7 @@ export class Highlights {
     const size = CAP * this.racers.length;
     this.data = new Float32Array(size * FLOATS.length);
     this.state = new Int8Array(size * WIDTH);
+    if (this.racers.length > 1) this.distances = new Float32Array(RECENT * this.racers.length).fill(NaN);
     this.last = this.duration = -1;
   }
 
@@ -105,7 +146,13 @@ export class Highlights {
   /** After each physics tick. The clock stops at the end even as karts cruise on. */
   step(race) {
     if (!this.driver || this.invalid || race.frozen || race.time <= this.duration) return;
-    const at = race.time, k = race.karts[this.slot], tick = Math.round(at * 60);
+    const at = race.time, k = race.karts[this.slot], tick = Math.round(at * RATE);
+    if (this.distances) {
+      if (tick !== this.distanceTick + 1) this.sinceTick = tick;
+      this.distanceTick = tick;
+      const base = tick % RECENT * this.racers.length;
+      for (const car of race.karts) this.distances[base + car.slot] = car.rescueT ? NaN : car.raceDistance;
+    }
     if (race.state === 'done' || tick % TICKS === 0) this._sample(race, Math.ceil(tick / TICKS));
     if (k.finished && at - k.finishTime > 1 / 60) return;
 
@@ -163,8 +210,9 @@ export class Highlights {
     if (!this.data || this.invalid || !me || me.estimated || !Number.isFinite(me.time) || me.time < this.start + 3 || me.time > this.duration) return null;
     const story = {}, actions = [], finish = { kind: 'finish', at: me.time,
       start: me.time - 2.4, end: Math.min(this.duration, me.time + .55) };
-    const duel = results.find(r => !r.estimated && Number.isFinite(r.time) &&
-      Math.abs(r.rank - me.rank) === 1 && close(Math.abs(r.time - me.time)));
+    const duel = results.filter(r => !r.estimated && Number.isFinite(r.time) &&
+      Math.abs(r.rank - me.rank) === 1 && close((r.time - me.time) * (r.rank - me.rank)))
+      .sort((a, b) => Math.abs(a.time - me.time) - Math.abs(b.time - me.time))[0];
     if (me.rank === 1 && duel && duel.time > me.time) story.gap = Math.min(.30, duel.time - me.time);
 
     // Walking backward gives each pass the time to the next loss of position.
@@ -193,6 +241,11 @@ export class Highlights {
       const tail = e.air ? e.air / 2 + .5 : 1.1;
       actions.push({ ...e, start: at - lead, end: at + tail });
     }
+    const rival = duel?.kart?.slot ?? duel?.slot;
+    const first = Math.max(0, Math.floor((finish.start - 1.5) * RATE));
+    if (this.distances && first >= this.sinceTick && this.distanceTick - first < RECENT &&
+        Number.isInteger(rival) && this.racers[rival] && rival !== this.slot && duel.time <= this.duration)
+      finish.duel = finishDuel(this.distances, this.racers.length, finish.start, this.slot, rival, me.time, duel.time);
     const clips = [finish];
     const before = [.15, .30, .05, .55].find(offset => this._clearShot(finish.at - offset));
     let photoTime = before && finish.at - before;

@@ -1712,6 +1712,7 @@
     "src/ui/install.js",
     "src/ui/menus.js",
     "src/ui/online.js",
+    "src/ui/reel.js",
     "src/ui/results.js"
   ],
   "Back to engine class": [
@@ -3419,6 +3420,10 @@
   "High handling buys longer drift boosts.": [
     "src/content/lobby.js"
   ],
+  "Highlights": [
+    "src/ui/menus.js",
+    "src/ui/reel.js"
+  ],
   "Hiring freeze": [
     "src/content/lobby.js"
   ],
@@ -3487,7 +3492,8 @@
     "src/ui/private-guest.js"
   ],
   "Hostile Takeover": [
-    "src/content/achievements.js"
+    "src/content/achievements.js",
+    "src/ui/reel.js"
   ],
   "Hostile takeover of first place!": [
     "src/content/racer-words.js"
@@ -3836,6 +3842,9 @@
   ],
   "It swapped with {action}.": [
     "src/ui/menus.js"
+  ],
+  "It violated our terms.": [
+    "src/ui/share.js"
   ],
   "It wants a firm handshake.": [
     "src/ui/connecting.js"
@@ -4343,6 +4352,9 @@
   "Me paying for gigabit": [
     "src/ui/connecting.js"
   ],
+  "Me {time}": [
+    "src/ui/share.js"
+  ],
   "Medium": [
     "src/ui/menus.js"
   ],
@@ -4396,7 +4408,8 @@
     "src/content/racer-words.js"
   ],
   "Moonshot mode!": [
-    "src/content/racer-words.js"
+    "src/content/racer-words.js",
+    "src/ui/reel.js"
   ],
   "Moore’s Law is dead. So is your lead.": [
     "src/content/racer-words.js"
@@ -5049,6 +5062,7 @@
   ],
   "Photo finish": [
     "src/content/lobby.js",
+    "src/ui/reel.js",
     "src/ui/results.js"
   ],
   "Pick a box": [
@@ -5216,6 +5230,9 @@
   ],
   "Points": [
     "src/ui/results.js"
+  ],
+  "Poke back.": [
+    "src/ui/share.js"
   ],
   "Pre-IPO Darling": [
     "src/content/valuation.js"
@@ -5822,6 +5839,9 @@
   "Save picture": [
     "src/ui/menus.js"
   ],
+  "Save video": [
+    "src/ui/reel.js"
+  ],
   "Saved to Downloads": [
     "src/ui/menus.js"
   ],
@@ -5956,6 +5976,9 @@
   "Senator, we run laps.": [
     "src/content/racer-words.js"
   ],
+  "Send it back": [
+    "src/ui/menus.js"
+  ],
   "Send location. Actually, I have it.": [
     "src/content/racer-words.js"
   ],
@@ -6028,6 +6051,9 @@
   ],
   "Share the game window or mirror your screen. If you extend the desktop, drag the game onto the TV.": [
     "src/ui/play-on-tv.js"
+  ],
+  "Share video": [
+    "src/ui/reel.js"
   ],
   "Share your Mac": [
     "src/ui/play-on-tv.js"
@@ -6975,6 +7001,9 @@
   "They sold me a dongle": [
     "src/ui/connecting.js"
   ],
+  "They used to be ahead.": [
+    "src/ui/share.js"
+  ],
   "Thiel": [
     "src/content/racer-words.js"
   ],
@@ -7173,6 +7202,9 @@
   "Too Rich to Be Told No": [
     "src/content/achievements.js"
   ],
+  "Too close to call": [
+    "src/ui/reel.js"
+  ],
   "Too rich to be told no.": [
     "src/content/valuation.js"
   ],
@@ -7274,7 +7306,8 @@
     "index.html",
     "src/ui/menus.js",
     "src/ui/online.js",
-    "src/ui/private.js"
+    "src/ui/private.js",
+    "src/ui/reel.js"
   ],
   "Try again shortly or check for an update.": [
     "src/ui/online.js"
@@ -7486,6 +7519,9 @@
   "Versions on different laps": [
     "src/ui/online.js"
   ],
+  "Vertical": [
+    "src/ui/reel.js"
+  ],
   "Vibration": [
     "src/ui/menus.js"
   ],
@@ -7573,6 +7609,9 @@
   ],
   "Watch a race": [
     "src/ui/online.js"
+  ],
+  "Watch again": [
+    "src/ui/reel.js"
   ],
   "Watch an ad to finish the lap.": [
     "src/content/finish-lines.js"
@@ -7785,6 +7824,9 @@
   "Who’s up for succession?": [
     "src/content/finish-lines.js"
   ],
+  "Wide": [
+    "src/ui/reel.js"
+  ],
   "Win 25 races. Exit, repeat.": [
     "src/content/achievements.js"
   ],
@@ -7882,6 +7924,9 @@
   "You beat {loser} by {gap}": [
     "src/ui/results.js"
   ],
+  "You blinked. I don’t.": [
+    "src/ui/share.js"
+  ],
   "You can buy the track. You still have to knock.": [
     "src/ui/nearby.js"
   ],
@@ -7926,6 +7971,9 @@
   ],
   "You wrote the rules. Then you broke them.": [
     "src/content/valuation.js"
+  ],
+  "You {time}": [
+    "src/ui/share.js"
   ],
   "Your Government Bailout runs 20% longer. The last move is yours.": [
     "src/content/racer-words.js"
@@ -8107,6 +8155,9 @@
   "browser": [
     "src/i18n/index.js"
   ],
+  "by {gap}": [
+    "src/ui/share.js"
+  ],
   "computer": [
     "src/i18n/index.js",
     "src/ui/play-on-tv.js"
@@ -8122,6 +8173,9 @@
   ],
   "for a very long speech": [
     "src/ui/connecting.js"
+  ],
+  "from {place}": [
+    "src/ui/share.js"
   ],
   "handheld": [
     "src/i18n/index.js"
@@ -8232,6 +8286,9 @@
   ],
   "{action} uses {key}.": [
     "src/core/keyboard.js"
+  ],
+  "{a} vs. {b}": [
+    "src/ui/reel.js"
   ],
   "{brake} Hold to reverse": [
     "src/ui/driving-guide.js"
@@ -8440,11 +8497,17 @@
   "{name} DNF at {track}. The kart has been \"sunset.\"": [
     "src/content/snark.js"
   ],
+  "{name} beat your time by {gap}.": [
+    "src/ui/share.js"
+  ],
   "{name} beats the previous record holder: {name}": [
     "src/content/snark.js"
   ],
   "{name} brings up the rear and calls it long-term thinking": [
     "src/content/snark.js"
+  ],
+  "{name} by {gap}": [
+    "src/ui/reel.js"
   ],
   "{name} chases own ghost at {track}, loses": [
     "src/content/snark.js"
@@ -8533,6 +8596,9 @@
   "{name} first at {track}. Second place files a complaint.": [
     "src/content/snark.js"
   ],
+  "{name} gains two followers.": [
+    "src/ui/share.js"
+  ],
   "{name} goes faster than ever at {track}. Competition remains theoretical.": [
     "src/content/snark.js"
   ],
@@ -8571,6 +8637,9 @@
   ],
   "{name} last at {track}. Pit crew \"restructured.\"": [
     "src/content/snark.js"
+  ],
+  "{name} leads": [
+    "src/ui/reel.js"
   ],
   "{name} left": [
     "src/ui/online.js"
@@ -8611,6 +8680,9 @@
   "{name} stole your item": [
     "src/ui/hud.js"
   ],
+  "{name} suspends gravity for {gap}.": [
+    "src/ui/share.js"
+  ],
   "{name} sweeps the {cup}. Antitrust regulators take notice.": [
     "src/content/snark.js"
   ],
@@ -8637,6 +8709,9 @@
   ],
   "{name} wins and rings the opening bell from the podium": [
     "src/content/snark.js"
+  ],
+  "{name} wins by {gap}.": [
+    "src/ui/share.js"
   ],
   "{name} wins the {cup}, announces a trophy cabinet as a service": [
     "src/content/snark.js"
@@ -8754,7 +8829,9 @@
   ],
   "{time} s": [
     "src/i18n/index.js",
-    "src/ui/finish-stories.js"
+    "src/ui/finish-stories.js",
+    "src/ui/reel.js",
+    "src/ui/share.js"
   ],
   "{track} leaderboard": [
     "src/ui/boards.js"

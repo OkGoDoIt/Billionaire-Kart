@@ -424,6 +424,23 @@ try {
   if (await page.$('.finish-detail')) fails.push('race stats did not return to results');
   const res = await page.evaluate('[...document.querySelectorAll(".screen-results .res-row")].map(r => r.textContent.trim().replace(/\\s+/g, " ")).join(" | ")');
   console.log('results:', res);
+  // An uneventful finish may have only a photograph. When there is a reel,
+  // it must play from the finished scene and give control back on dismissal.
+  if (await page.evaluate(() => BK.app.menus.screen.spec.params.reel?.playable)) {
+    // The room can change its lineup before anybody watches the last race.
+    const picker = page.locator('.screen-results [data-command="racers"]');
+    if (await picker.count()) {
+      await picker.click();
+      await page.locator('.r-go').click();
+      await page.waitForSelector('.screen-results');
+    }
+    const reel = page.locator('.screen-results .highlights');
+    if (mobile) await reel.tap(); else await reel.click();
+    await page.waitForSelector('.finish-reel canvas');
+    await page.waitForFunction(() => document.querySelector('.finish-reel canvas')?.getContext('2d').getImageData(50, 50, 1, 1).data[3]);
+    if (mobile) await page.tap('.finish-reel .btn:first-child'); else await page.keyboard.press('Escape');
+    if (await page.$('.finish-reel, .screen-results[inert]')) fails.push('closing highlights did not return to the result');
+  }
   // Share without the race server (this bot serves plain files): the phone way, a stand-in share sheet takes the
   // picture alone. Then the computer way: with no share sheet, the picture is saved and the button says so.
   // (Headless Chrome's real share sheet never answers.) The link way needs the race server: server/tests ShareTests covers its side.

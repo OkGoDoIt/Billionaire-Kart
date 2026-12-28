@@ -32,9 +32,10 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
 
     static let messageName = "bk"
     static let defaultMaxBytes = 64 * 1024
-    /// The largest any command allows (store.set: 2.5 MiB of the page's characters, up to 3 UTF-8 bytes each). A
-    /// message over this is not parsed at all; a request is still answered from its leading id.
+    /// The ordinary ceiling (store.set: 2.5 MiB of the page's characters, up to 3 UTF-8 bytes each).
     static let parseLimit = 3 * 2_621_440 + 4096
+    /// Only hosts registering a larger request (iOS movies) need a larger parser. Each handler keeps its own cap.
+    private var envelopeLimit = BridgeHost.parseLimit
 
     weak var webView: WKWebView?
     private weak var userContent: WKUserContentController?
@@ -88,6 +89,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     /// `gap` seconds of the last time (amendment 68).
     func onRequest(_ cmd: String, cap: String? = nil, maxBytes: Int = BridgeHost.defaultMaxBytes, sideEffect: Bool = false, gap: TimeInterval = 2,
                    _ fn: @escaping (Args, @escaping Reply) -> Void) {
+        envelopeLimit = max(envelopeLimit, maxBytes)
         handlers[cmd] = Handler(cap: cap, isRequest: true, maxBytes: maxBytes, gap: sideEffect ? gap : nil, perSecond: nil,
                                 notice: nil, request: fn)
     }
@@ -273,7 +275,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     /// Parses and dispatches one message; `answer` is called exactly once (nil for notices and dropped messages).
     func handle(_ body: String, origin: String, answer: @escaping (String?) -> Void) {
         let size = body.utf8.count
-        if size > BridgeHost.parseLimit {
+        if size > envelopeLimit {
             // Amendment 5: a request over its limit is answered `invalid`, never dropped in silence. The web layer
             // writes "v" and "id" first, so the id is read from the start of the text.
             BKLog.say("bridge: a \(size)-byte message is over every limit")

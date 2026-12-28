@@ -400,16 +400,19 @@ async function titleCases() {
     ['a challenge delivered during boot', { form: 'phone', mode: 'bundled', early: [{ ev: 'link.open', data: { url: '/?c=abcdefghij', source: 'scheme' } }] }, true, false, 'Tap to race'],
     ['a phone browser', null, true, false, 'Tap to start'],
   ]) {
-    // Hold the server's reply to a queued link through the reveal. Main must not flash behind the challenge.
+    // A queued link waits for the server through the reveal. A launch link gets its result only after the first tap.
     const queued = shell?.early?.some(e => e.ev === 'link.open');
     let answer;
-    const pending = queued && new Promise(resolve => { answer = resolve; });
+    const pending = (queued || shell?.launchUrl) && new Promise(resolve => { answer = resolve; });
     const route = shell?.launchUrl || queued ? async ctx => {
       await ctx.route('**/healthz', async r => {
-        if (pending) await pending;
+        if (queued) await pending;
         await r.fulfill({ json: { ok: true, protocol: 1, minProtocol: 1 } });
       });
-      await ctx.route('**/api/shares/abcdefghij', r => r.fulfill({ json: { id: 'abcdefghij', mode: 'trial', racer: 'elon', track: 'datacenter-dash', cc: 150, timeMs: 90000 } }));
+      await ctx.route('**/api/shares/abcdefghij', async r => {
+        if (shell.launchUrl) await pending;
+        await r.fulfill({ json: { id: 'abcdefghij', mode: 'trial', racer: 'elon', track: 'datacenter-dash', cc: 150, timeMs: 90000 } });
+      });
     } : null;
     const c = await open({ shell, phone, route, passes: true });
     if (queued) {
@@ -423,7 +426,8 @@ async function titleCases() {
       ok(reveal?.screen === (on ? 'main' : 'title') && !reveal.wipe, `${label} reveals the right screen without a checker wipe: ${JSON.stringify(reveal)}`);
       ok(await c.page.evaluate(() => window.__titleSound), `sound in ${label} is ready when the app opens`);
     }
-    await wait(c.page, 2800);
+    if (shell?.launchUrl) await c.page.locator('.challenge').waitFor();
+    else await wait(c.page, 2800);
     const at = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, press: document.querySelector('.press')?.textContent.trim() }));
     ok(on ? at.screen === 'main' : at.screen === 'title' && at.press === words, `the title in ${label} ${on ? 'goes on to the menu by itself' : 'waits for a press'}: ${JSON.stringify(at)}`);
     ok(sound === !!shell, `sound in ${label} ${shell ? 'starts with the title' : 'waits for a tap'}`);
@@ -435,8 +439,16 @@ async function titleCases() {
     }
     if (shell?.launchUrl || queued) {
       await c.page.locator('.challenge').tap();
+      if (shell.launchUrl) {
+        ok(await c.page.evaluate(() => BK.app.menus.screen.spec.name === 'title'), 'an early tap waits for the challenge instead of going to Main');
+        answer();
+      }
       await c.page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers');
-      ok(await c.page.evaluate(() => BK.app.flow.challenge?.id === 'abcdefghij' && BK.app.flow.mode === 'timetrial'), 'a tap takes the player into the offered challenge');
+      ok(await c.page.evaluate(() => {
+        const { challenge, mode, cc } = BK.app.flow;
+        return challenge?.id === 'abcdefghij' && challenge.track === 'datacenter-dash' && challenge.time === 90 &&
+          mode === 'timetrial' && cc === 150 && !new URLSearchParams(location.search).has('c');
+      }), 'one tap takes the player into the offered challenge with its track, time, and class');
     }
     await clean(c, `title, ${label}`);
   }

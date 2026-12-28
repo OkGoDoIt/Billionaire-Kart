@@ -3,6 +3,7 @@ import WebKit
 import Network
 import Photos
 import LinkPresentation
+import AVFoundation
 
 /// The one screen: a full-screen WKWebView running the game, a native splash until the first page commits, and the
 /// phone capabilities of the bridge (architecture 3.6.1-3.6.9, 10.1).
@@ -65,6 +66,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var system: SystemFeatures!
 
     private let qrPhoto = QRPhoto()
+    private var preparingVideo: Task<Void, Never>?
     private var webView: WKWebView!
     private let splash = UIView()
     private let pathMonitor = NWPathMonitor()
@@ -410,7 +412,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     // MARK: commands
 
     private func registerCommands() {
-        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo", "screenshots", "audioMix", "problems"]
+        var caps = ["store", "links", "openExternal", "share", "shareVideo", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo", "screenshots", "audioMix", "problems"]
         if !isPad { caps.append("orientation.lock") }
         bridge.addCaps(caps)
         #if DEBUG
@@ -495,6 +497,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         // one at a time (below), and only the player closes it: no gap
         bridge.onRequest("share.open", cap: "share", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true, gap: 0) { [weak self] a, reply in
             self?.share(a, reply: reply)
+        }
+        bridge.onPageChanged { [weak self] in self?.preparingVideo?.cancel() }
+        bridge.onRequest("share.video", cap: "shareVideo", maxBytes: SharedVideo.maxBytes + 4096, sideEffect: true, gap: 0) { [weak self] a, reply in
+            self?.shareVideo(a, reply: reply)
         }
         bridge.onRequest("media.saveImage", cap: "saveImage", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true) { [weak self] a, reply in
             self?.saveImage(a, reply: reply)
@@ -601,12 +607,39 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         // a room's link is SharePlay too
         let sheet = a.object("image") == nil ? system.sharePlay.sheet(link: a.string("url", max: 4000), text: text, title: a.string("title", max: 400), picture: a.object("thumb").flatMap(GameViewController.decodeImage).flatMap { UIImage(data: $0.0) }, items: items) : UIActivityViewController(activityItems: items, applicationActivities: nil)
+        presentShare(sheet, anchor: a.object("anchor"), reply: reply)
+    }
+
+    private func shareVideo(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
+        guard a.keys.allSatisfy({ ["mime", "base64", "anchor"].contains($0) }),
+              a.string("mime") == "video/mp4", let text = a.string("base64", max: SharedVideo.maxBytes) else {
+            return reply(.failure(.invalid("video")))
+        }
+        guard preparingVideo == nil, presentedViewController == nil else {
+            return reply(.failure(.init(code: "unavailable", message: "busy")))
+        }
+        let anchor = a.object("anchor")
+        preparingVideo = Task { [weak self] in
+            defer { self?.preparingVideo = nil }
+            guard let video = try? await SharedVideo.prepare(text) else { return reply(.failure(.invalid("video"))) }
+            guard let self, !Task.isCancelled, self.bridge.isForeground(), self.viewIfLoaded?.window != nil, self.presentedViewController == nil else {
+                return reply(.failure(.init(code: "unavailable", message: "busy")))
+            }
+            let sheet = UIActivityViewController(activityItems: [video.url], applicationActivities: nil)
+            self.presentShare(sheet, anchor: anchor) { result in
+                // Cancelling a target can leave the sheet open for another choice.
+                withExtendedLifetime(video) { reply(result) }
+            }
+        }
+    }
+
+    private func presentShare(_ sheet: UIActivityViewController, anchor: [String: Any]?, reply: @escaping BridgeHost.Reply) {
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = webView
             if display?.isUsingExternal == true {   // the game is on the TV: the sheet comes from the phone screen
                 pop.sourceView = view
                 pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-            } else if let r = a.object("anchor"), let x = r.number("x"), let y = r.number("y"), let w = r.number("w"), let h = r.number("h") {
+            } else if let r = anchor, let x = r.number("x"), let y = r.number("y"), let w = r.number("w"), let h = r.number("h") {
                 pop.sourceRect = CGRect(x: x, y: y, width: max(1, w), height: max(1, h))
             } else {
                 pop.sourceRect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
@@ -920,6 +953,33 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         webView.loadHTMLString(html, baseURL: URL(string: "https://example.invalid/"))
     }
     #endif
+}
+
+/// No page-supplied file name, URL, or accompanying message. Decode and inspect the local recording off the UI thread.
+private final class SharedVideo {
+    static let maxBytes = 16 * 1024 * 1024  // Base64 bytes
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    var url: URL { directory.appendingPathComponent("Billionaire Kart.mp4") }
+
+    static func prepare(_ text: String) async throws -> SharedVideo {
+        guard let data = Data(base64Encoded: text), data.count >= 16, data[4..<8].elementsEqual("ftyp".utf8) else {
+            throw BridgeHost.Failure.invalid("video")
+        }
+        let brand = String(decoding: data[8..<12], as: UTF8.self)
+        guard brand.hasPrefix("iso") || ["mp41", "mp42", "avc1", "dash"].contains(brand) else {
+            throw BridgeHost.Failure.invalid("video")
+        }
+        let video = SharedVideo()
+        try FileManager.default.createDirectory(at: video.directory, withIntermediateDirectories: false)
+        try data.write(to: video.url)
+        let asset = AVURLAsset(url: video.url, options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
+        guard try await asset.load(.isPlayable), try await !asset.loadTracks(withMediaType: .video).isEmpty else {
+            throw BridgeHost.Failure.invalid("video")
+        }
+        return video
+    }
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
 }
 
 #if STORE_EDITION

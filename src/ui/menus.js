@@ -1,5 +1,6 @@
 import { trackPicture } from '../i18n/thumbnails.js';
 import { locale, languages, points, trackInSentence, t as translate, fmtGap } from '../i18n/index.js';
+import { showReel } from './reel.js';
 import { languageButton, languageRows, translateTree } from '../i18n/dom.js';
 import { automaticSpeedUnit } from '../core/units.js';
 import { HANDLING } from '../core/steering.js';
@@ -19,7 +20,7 @@ import { KEY_LAYOUTS, KEY_ACTIONS, keyLabel, bindKey, resetKeys } from '../core/
 import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { finishScreen } from './results.js';
-import { loadChallenge, challengeLines, verdict } from './challenge.js';
+import { isChallengeId, loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track, sharing } from '../core/tally.js';
 import { newCode } from '../core/links.js';
 import P from '../platform/platform.js';
@@ -127,6 +128,7 @@ const LEVELS = [['easy', 'KartGPT Mini', 'Rivals cruise, sit on their items, and
 const CC_LIST = [50, 100, 150, 200];
 // One set of line icons for mode buttons and section headings. All labels remain text.
 const icons = {
+  play: 'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM10 9l5 3-5 3Z',
   mirror: 'M6 16H4q-2 0-2-2V5q0-2 2-2h12q2 0 2 2v1M9 9h11q2 0 2 2v8q0 2-2 2H9q-2 0-2-2v-8q0-2 2-2Z',
   cast: 'M2 9V5q0-2 2-2h16q2 0 2 2v13q0 2-2 2h-6M2 12a9 9 0 0 1 9 9M2 16a5 5 0 0 1 5 5M2 20h.1',
   cable: 'M5 3h14v7l-4 4H9l-4-4ZM9 7h6M10 14v4h4v-4m-2 4v4',
@@ -241,7 +243,7 @@ function recordBadges(records, called) {
 const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const shared = (a, b, c, d) => Math.min(b, d) - Math.max(a, c) >= Math.min(b - a, d - c) / 4;
 const inRow = (a, b) => shared(a.top, a.bottom, b.top, b.bottom), inColumn = (a, b) => shared(a.left, a.right, b.left, b.right);
-function nextFocus(from, all, dir) {
+export function nextFocus(from, all, dir) {
   const ahead = dir === 'right' || dir === 'down' ? 1 : -1, r = from.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
   const nearest = (list, far) => list.reduce((a, b) => (!a || far(b) < far(a) - 1 ? b : a), null);   // of two as near, the first
   const boxes = all.filter(e => e !== from).map(e => ({ e, q: e.getBoundingClientRect() }));
@@ -381,6 +383,7 @@ export class Menus {
   _handle(action, device) {
     const s = this.screen; if (!s) return false;
     this.layer.classList.remove('tapping');
+    if (this.cover?.handle) return this.cover.handle(action);
     if (this.cover) { if (['confirm', 'back', 'pause'].includes(action)) this.cover.close(); return true; }
     // Confirming a nearby request with an unassigned pad must not add a racer.
     const replying = action === 'confirm' && this.focusEl?.closest('.near-requests');
@@ -465,19 +468,23 @@ export class Menus {
   /** A Share button for a result. The words, the link, and the card are made as soon as the screen opens, so the tap
       itself can open the share sheet (Safari only allows that inside the tap). With the race server there, what is
       shared is one link whose preview is the card (see ui/share.js). */
-  shareButtons(result, guided = false) {
+  shareButtons(result, guided = false, reel = null) {
     const A = this.app, ios = P.os === 'ios' || P.os === 'ipados';
     // a TV and a Steam Deck send nothing themselves: the link goes to a phone. With no server there is no link
     const byCode = P.form === 'tv' || P.form === 'handheld';
     const base = (guided && !byCode) || A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null;
     if (byCode && !base) return [];
+    const reply = result.moment?.target != null && !!base && !byCode;
+    // A reply also promises a playable target. The native sheet already
+    // checks the upload and falls back to the picture itself.
+    const confirmLink = guided || (reply && !P.has('share'));
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
     const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again', picture: 'Picture copied' };
     const button = (word, act, sends = false) => {
-      const guide = sends && guided && !byCode;
+      const guide = sends && confirmLink && !byCode;
       let pictureOnly = false, sheetBlocked = false, chosePicture = false;
       const choice = () => {
         const sheet = !sheetBlocked && navigator.share;
@@ -517,7 +524,7 @@ export class Menus {
           b.refresh();
         }
         const unavailable = how === 'pictureOnly' || how === 'blocked';
-        const linked = p?.url && (!guided || (timed && !unavailable));
+        const linked = p?.url && (!confirmLink || (timed && !unavailable));
         track('share', { how: how === 'photos' ? 'saved' : unavailable ? 'failed' : how, id: linked ? p.id : undefined, code: (linked && code) || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
         if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
           clearTimeout(b.t); if (!b.style.width && !b.closest('.finish')) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
@@ -533,6 +540,7 @@ export class Menus {
         b.refresh = () => {
           if (b.hasAttribute('aria-busy')) return;
           const intent = choice(), timed = intent === 'challenge' || intent === 'copy';
+          if (reply && timed) { label.textContent = word; return; }
           b.classList.toggle('timed-challenge', timed);
           if (timed && !time.parentNode) b.append(time);
           if (!timed) time.remove();
@@ -546,7 +554,14 @@ export class Menus {
       return b;
     };
     if (byCode) return [button('Share', async (q, el, code) => { this.showQr(await mod.codePrepared(q, code)); return 'qr'; }, true)];
-    const out = [button('Share', (q, el, code, intent) => mod.sharePrepared(q, el, code, intent), true)];
+    const out = [button(reply ? 'Send it back' : 'Share', (q, el, code, intent) => mod.sharePrepared(q, el, code, intent), true)];
+    if (reel?.playable) {
+      const ending = async tall => {
+        await prepare();
+        if (p) return tall ? mod.verticalCard(p) : p.card;
+      };
+      out.push(this.btn('Highlights', () => showReel(this, reel, ending, result.track.id), { cls: 'highlights', icon: icon('play') }));
+    }
     // a computer's chats take a picture from the clipboard
     if (P.form === 'desktop' && navigator.clipboard?.write && globalThis.ClipboardItem && (ClipboardItem.supports?.('image/png') ?? true)) out.push(button('Copy picture', q => mod.copyPrepared(q)));
     // inside an app that can put a picture in the player's photos, the card can go there too
@@ -582,33 +597,64 @@ export class Menus {
     // a friend's challenge (?c=ID, from a shared result's link) shows under the logo, and the tap goes to race it
     const A = this.app, coarse = matchMedia('(pointer: coarse)').matches;
     const roomNow = () => { const code = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase(); return !P.multiplayerRestricted && ROOM_RE.test(code) ? code : ''; };
-    const cid = new URLSearchParams(location.search).get('c');
-    if (cid && !A.challengeAsk) A.challengeAsk = loadChallenge(cid);
-    let challenge = null;
-    const go = () => {
-      if (this.screen?.el !== el) return;
-      A.titled = true;
-      if (coarse && P.fullscreen.supported) A.fullscreen(true);
-      A.audio?.unlock?.(); A.audio?.ui('start');
-      const room = roomNow();
+    const query = new URLSearchParams(location.search), cid = query.get('c');
+    const offered = !roomNow() && isChallengeId(cid);
+    if (offered && !A.challengeAsk) A.challengeAsk = loadChallenge(cid);
+    const asked = A.challengeAsk;
+    let challenge = null, queued = false;
+    const enter = room => {
       if (room) this.reset('main', { still: true });   // only on the way through: no race is built for it
       else if (challenge) this.reset('main');
       else this._enterMain(el);
       if (room) return A.goOnline({ room });
-      if (challenge) { A.challengeAsk = Promise.resolve(null); const q = new URLSearchParams(location.search); q.delete('c'); history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '')); this.raceChallenge(challenge); }
+      if (challenge) { A.titleOffers(); this.raceChallenge(challenge); }
     };
-    const card = h('div', { class: 'challenge', hidden: true }), press = h('div', { class: 'press' });
+    const card = h('div', { class: 'challenge', hidden: true, 'aria-live': 'polite' }), press = h('div', { class: 'press' });
+    const leave = this.btn('Main menu', () => { A.titleOffers(); queued = false; go(); }, { back: true });
+    const retry = this.btn('Try again', () => { A.challengeAsk = null; this.reset('title'); }, { cls: 'go' });
+    const actions = h('div', { class: 'foot' }, leave);
+    // Keep the original tap, including its audio and fullscreen gesture. A slow
+    // request can be left behind, and a second tap never starts a second race.
+    const go = () => {
+      if (this.screen?.el !== el || queued) return;
+      A.titled = true;
+      if (coarse && P.fullscreen.supported) A.fullscreen(true);
+      A.audio?.unlock?.(); A.audio?.ui('start');
+      const room = roomNow();
+      if (!room && offered && !challenge && asked === A.challengeAsk) {
+        queued = true;
+        press.hidden = true;
+        // Don't put an exit under a fast second tap.
+        setTimeout(() => { if (card.isConnected && queued && !actions.isConnected) card.after(actions); }, 500);
+        return;
+      }
+      enter(room);
+    };
     const label = () => {
       // the words follow what the player holds: a touch screen in hand says Tap, a controller, a remote, or keys say Press
       const room = roomNow(), touch = primaryInput() === 'touch';
       press.textContent = room ? touch ? translate('Tap to join room {room}', { room }) : translate('Press any button to join room {room}', { room })
-        : challenge ? touch ? 'Tap to race' : 'Press any button to race' : touch ? 'Tap to start' : 'Press any button';
+        : challenge || offered ? touch ? 'Tap to race' : 'Press any button to race' : touch ? 'Tap to start' : 'Press any button';
     };
-    const asked = A.challengeAsk;
+    if (offered) {
+      card.replaceChildren(h('div', {}, h('small', {}, 'A friend’s challenge'), h('b', {}, 'One moment…')));
+      card.hidden = false;
+    }
     asked?.then(c => {
-      if (!c || !card.isConnected || asked !== A.challengeAsk) return;
+      if (!card.isConnected || asked !== A.challengeAsk) return;
+      if (!c) {
+        if (!offered) return;
+        queued = true;
+        card.replaceChildren(h('b', {}, 'A friend’s challenge'));
+        press.hidden = true;
+        actions.prepend(retry);
+        card.after(actions);
+        this.focus(retry, false);
+        return;
+      }
       challenge = c;
       track('challenge_open', { id: c.id, mode: c.mode, track: c.track || undefined, cup: c.cup || undefined, cc: c.cc });
+      if (queued) return enter();
       const [goal, where] = challengeLines(c);
       card.replaceChildren(h('img', { src: c.racer.portrait, alt: '', style: `--rc:${hex(c.racer.color)}` }), h('div', {}, h('small', {}, 'A friend’s challenge'), h('b', {}, goal), h('span', {}, where)));
       card.hidden = false; label();
@@ -620,10 +666,19 @@ export class Menus {
       card, press,
       h('div', { class: 'fine' }, 'A parody. Not affiliated with, or endorsed by, anyone in it.'));
     label();
-    // in a phone browser the get-the-app sheet comes first; its "Play in Safari" is this same first tap
+    // Let friends see the challenge first. Keep explicit installation requests and room invitations.
     return {
-      onClose: autoInstall({ room: roomNow() || null, onPlay: go, openLanguage }),
-      el, onAction: a => { if (a === 'confirm' && this.focusEl?.offsetParent && (this.focusEl === language || this.focusEl === gameCenter)) this.focusEl.click(); else if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); },
+      onClose: !offered || query.get('get') === 'app' ? autoInstall({ room: roomNow() || null, onPlay: go, openLanguage }) : undefined,
+      el, onAction: a => {
+        if (queued && (a === 'back' || a === 'pause')) leave.click();
+        else if (a === 'confirm' && this.focusEl?.offsetParent && (this.focusEl === language || this.focusEl === gameCenter)) this.focusEl.click();
+        else if (queued) return !actions.isConnected;
+        else if (a !== 'mute') go();
+        return true;
+      }, onBack: () => false, onRoomLink: () => {
+        queued = false; actions.remove(); press.hidden = false;
+        challenge = null; card.hidden = true; label();
+      },
       pass: on => {
         if (on && !roomNow() && !cid) this._enterMain(document.getElementById('boot'));
         else label();
@@ -991,7 +1046,11 @@ export class Menus {
       // The opaque picker covers the studio. Keep resizing and input live
       // without drawing an empty turntable at the display refresh rate.
       stillBackdrop: true,
-      onOpen: () => { if (!A.editingPlayers) A.showRoomFor([]); if (!tiles.get(current.id).classList.contains('sel')) show(current); },
+      onOpen: () => {
+        // Change racer can return to a finished race. Its replay still needs the track.
+        if (!A.editingPlayers && !A.finishView) A.showRoomFor([]);
+        if (!tiles.get(current.id).classList.contains('sel')) show(current);
+      },
       onBack: () => {
         if (ordinary) { if (privateRoom(A) || A.online?.openingGroup) A.online.exit(); }
         else if (!onChoose) flow.racers.length = player;
@@ -1145,7 +1204,7 @@ export class Menus {
   challengeRaced(vs) { if (vs) track('challenge_result', { id: this.app.flow.challenge.id, beat: !!vs.beat }); }
 
   /* ---------- results ---------- */
-  s_results({ results, gp, track, records, trialCc, trialBest, names }) {
+  s_results({ results, gp, track, records, trialCc, trialBest, names, reel, raceCc }) {
     const A = this.app;
     const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
     // A phone invited during Pause has a seat in the next race. Keep the
@@ -1161,6 +1220,7 @@ export class Menus {
     const leaveBy = { button: leave || buttons[0], ask: !!gp };
     // Share: the best human finish as a poster with a headline, ready before the tap (see ui/share.js)
     const me = humans.slice().sort((a, b) => a.rank - b.rank)[0];
+    const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
     if (me) {
       let trial = null, delta = null;
       if (trialCc) {
@@ -1168,10 +1228,13 @@ export class Menus {
         trial = diff == null ? 'first' : diff < 0 ? 'best' : diff === 0 ? 'matched' : 'slower';
         if (diff > 0) delta = fmtGap(diff).replace(' ', '\u00a0');
       }
+      const cc = trialCc || raceCc || A.gp?.cc || A.flow?.cc || A.save.data.last?.cc;
+      const target = A.flow?.challenge?.time;
+      const reply = vs?.beat && !me.estimated && cc === A.flow.challenge.cc && Math.round(target * 1000) > Math.round(me.time * 1000);
       const sharing = this.shareButtons({
         racer: me.racer, rank: me.rank, fieldSize: results.length, track, time: me.time, estimated: me.estimated, stats: me.stats,
-        cc: trialCc || A.gp?.cc || A.flow?.cc || A.save.data.last?.cc, mode: trialCc ? 'trial' : gp ? 'gp' : 'race', trial, delta,
-      }, guide);
+        moment: reply ? { ...reel?.moment, target } : reel?.moment, cc, mode: trialCc ? 'trial' : gp ? 'gp' : 'race', trial, delta,
+      }, guide, reel);
       if (guide) {
         // Enter or A always starts a race. Give the winner a new course,
         // and anyone else another shot at first place.
@@ -1219,7 +1282,9 @@ export class Menus {
         if (privateRoom(A)) { A.online.pendingTrack = track.id; A.online.startPrivate({ t:'start' }); }
         else A.startSingle(track.id);
       }, { command:'again' });
-      const share = buttons.filter(b => b?.classList.contains('share'));
+      // A solo driver can open the room to friends while the race is running.
+      // Keep the result actions together when the room supplies its own controls.
+      const share = buttons.filter(b => b?.matches('.share, .highlights'));
       buttons.splice(0, buttons.length, next, peopleButton(this), replay, this.btn('Change racer', () => {
         if (A.flow.players > 1) this.open('privateRoom');
         else chooseMember(this, A.online?.mine());
@@ -1227,7 +1292,6 @@ export class Menus {
     }
     const onWaiting = () => { if (players) players.querySelector('.btn-label').textContent = this.racePlayersLabel(); };
     // racing a friend's challenge: how this run did against it
-    const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
     const vsLine = vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text);
     if (vs?.beat) A.services?.challengeBeaten();
     this.challengeRaced(vs);

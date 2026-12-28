@@ -445,3 +445,8 @@ Written on 16 December 2026. Faults found by reading the code, and what the apps
     Signed-out times stay in local records. See the [Game Center challenge rules](amendments-gamecenter.md).
 70. **`GCSupportsControllerUserInteraction`** is in the Info.plist of the iPhone, iPad, and Mac App Store app. With it the App Store shows the
     controller badge, and players can change the buttons for this app in the system's settings.
+71. **Local race highlights.** A phone or tablet advertising `shareVideo` accepts `share.video` with
+    `{mime, base64, anchor?}`. The MIME type is `video/mp4` or, on Android, `video/webm`. Allow 16 MiB
+    of Base64 text (12 MiB decoded) and 4096 characters for the envelope. The anchor rectangle,
+    ten-minute timeout, and result follow `share.open`. Only the chosen video goes to the sheet.
+    The playable challenge and its poster still use the existing share path.

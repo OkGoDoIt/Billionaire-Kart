@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider paths: only the picture handed to the share sheet (Share.kt writes it to cacheDir/share/). -->
+<!-- FileProvider paths: only the picture or video handed to the share sheet. -->
 <paths>
     <cache-path name="share" path="share/" />
 </paths>

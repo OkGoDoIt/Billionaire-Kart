@@ -163,6 +163,18 @@ const P = {
   },
   /** Where the last share went, when the app's system said ("com.whatsapp/…", "com.apple.UIKit.activity.Message"). */
   sharedWith: undefined,
+  /** A reel goes to its own activity sheet, never in the challenge link. */
+  async shareVideo(file, anchor) {
+    if (!has('shareVideo') || !file.size || file.size > 12 * 1024 * 1024) return false;
+    try {
+      const box = anchor.getBoundingClientRect();
+      const r = await request('share.video', {
+        mime: file.type, base64: await toBase64(file),
+        anchor: { x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) },
+      });
+      return r.ok || r.error.code === 'cancelled';
+    } catch { return false; }
+  },
   /** Save a picture to the device. 'saved' | 'failed' | 'denied'. */
   async saveImage(blob, name = 'billionaire-kart.jpg') {
     if (has('saveImage')) {

@@ -565,7 +565,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
      *  sheet needs no gap: there is one at a time, and only the player closes it (amendment 68). */
     private fun sideEffectAllowed(cmd: String): Boolean {
         if (!foreground) return false
-        if (cmd == "share.open") return true
+        if (cmd == "share.open" || cmd == "share.video") return true
         val now = SystemClock.elapsedRealtime()
         if (now - (lastSideEffect[cmd] ?: -SIDE_EFFECT_GAP_MS) < SIDE_EFFECT_GAP_MS) return false
         lastSideEffect[cmd] = now
@@ -583,7 +583,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         }
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
-            caps.put("orientation")
+            caps.put("orientation").put("shareVideo")
             // Phones only, and never a window beside another app. The game asks the player to turn a tablet.
             if (form == "phone" && !isInMultiWindowMode) caps.put("orientation.lock")
         }
@@ -719,8 +719,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "debug.tvButton" -> if (BuildConfig.DEBUG) tv?.press(args.optString("name")) else return false
             "screen.chrome" -> chrome(args.opt("racing") as? Boolean ?: return true)
             "screen.keepAwake" -> keepAwake(args.opt("on") as? Boolean ?: return true)
-            "share.open", "media.saveImage" -> {
+            "share.open", "share.video", "media.saveImage" -> {
                 if (form == "tv" || (cmd == "media.saveImage" && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)) return false
+                if (cmd == "share.video" && form != "phone" && form != "tablet") return false
                 val reply = bridge.current ?: return true
                 if (id == null) return true
                 // a sheet already open: present but not right now (3.2, as iOS); background, or a picture saved twice within 2 s: denied
@@ -736,7 +737,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                     if (o.result != null) bridge.reply(reply, id, o.value())
                     else bridge.error(reply, id, o.code ?: "failed", o.message)
                 }
-                if (cmd == "share.open") share.open(args, answer) else share.saveImage(args, answer)
+                when (cmd) {
+                    "share.open" -> share.open(args, answer)
+                    "share.video" -> share.video(args, answer)
+                    else -> share.saveImage(args, answer)
+                }
             }
             "store.set" -> storeSet(args)
             "haptic.play" -> {

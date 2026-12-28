@@ -35,6 +35,28 @@ class ShareTest {
         assertNull(Share.decodeImage(JSONObject().put("mime", "image/jpeg").put("base64", "A".repeat(Share.IMAGE_MAX / 3 * 4 + 8))))
     }
 
+    @Test fun aReelIsOnlyALocalMp4OrWebmWithMatchingContainer() {
+        // First 64 bytes of each file from Chromium's canvas MediaRecorder.
+        val mp4 = Base64.getDecoder().decode("AAAAJGZ0eXBpc29tAAACAGlzb21pc282aXNvMnZwMDltcDQxAAACt21vb3YAAAB4bXZoZAEAAAAAAAAA51fZCg==")
+        val webm = Base64.getDecoder().decode("GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAR6EU2bdLlNu4tTq4QVSalmUw==")
+        val video = img("video/mp4", mp4, null).put("anchor", JSONObject().put("x", 12))
+        assertArrayEquals(mp4, Share.decodeVideo(video)!!.bytes)
+        assertEquals("billionaire-kart.webm", Share.decodeVideo(img("video/webm", webm, null))?.name)
+        assertNull(Share.decodeImage(video))
+        assertNull(Share.decodeVideo(img("video/mp4", webm, null)))
+        assertNull(Share.decodeVideo(img("video/webm", mp4, null)))
+        assertNull(Share.decodeVideo(img("video/mp4", mp4.copyOf(30), null)))
+        assertNull(Share.decodeVideo(img("video/webm", webm.clone().apply { this[24] = 0 }, null)))
+        assertNull(Share.decodeVideo(img("video/mpeg", mp4, null)))
+        assertNull(Share.decodeVideo(img("video/mp4", mp4, "outside.mp4")))
+        assertNull(Share.decodeVideo(video.put("url", "https://example.org/")))
+        val invalid = JSONObject().put("mime", "video/mp4")
+        assertNull(Share.decodeVideo(invalid.put("base64", "****")))
+        assertNull(Share.decodeVideo(invalid.put("base64", "A".repeat(Share.VIDEO_BASE64_MAX + 4))))
+        assertEquals(16 * 1024 * 1024 + 4096, Bridge.LIMITS["share.video"])
+        assertEquals(4 * 1024 * 1024, Bridge.LIMITS["share.open"])
+    }
+
     @Test fun namesAreNeverPaths() {
         assertEquals("passwd.jpg", Share.fileName("../../etc/passwd", "jpg"))
         assertEquals("x.jpg", Share.fileName("a\\b/x.png", "jpg"))

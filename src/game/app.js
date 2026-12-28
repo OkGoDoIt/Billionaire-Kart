@@ -2,6 +2,7 @@
    between the title's attract race, the showroom, races, and results. */
 import { t as translate, locale } from '../i18n/index.js';
 import { seatName, lineup } from './local-names.js';
+import { makeReel } from '../render/reel.js';
 import { Gfx, detectQuality, breath } from '../render/gfx.js';
 import { Input } from '../core/input.js';
 import { isTouchDevice, watchFlyoverTaps } from '../ui/touch.js';
@@ -243,7 +244,7 @@ export class App {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
         if (this.blurred && !this.session?.net) this._pauseRacing();
-      } else if (this.gfx.cover && !this.showroom) { if (this.gfx.fitStage()) this.gfx.resize(); }   // a picture stands in for the scene (toRoom)
+      } else if (this.finishView || this.gfx.cover && !this.showroom) { if (this.gfx.fitStage()) this.gfx.resize(); }   // a picture stands in for the scene (toRoom)
       else if (this.menus.screen?.stillBackdrop) this.gfx.still();
       else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
@@ -637,16 +638,17 @@ export class App {
   /** Checker wipe: cover the screen, swap the scene, reveal. */
   async transition(fn) { await this.wipe.through(fn, { sound: true }); }
   /** Take down what is on the stage. Its memory is free when `this.freed` resolves. */
-  _clearScene() {
+  _clearScene(keepView = false) {
     this.resetFlyoverTaps();
     this.staging = null;
-    if (this.session || this.showroom) {
+    if (this.session || this.showroom || this.finishView) {
       // A second change can supersede one still releasing its scene. Wait for both,
       // then drop the chain of completed disposals instead of retaining it for every race.
-      const free = Promise.all([this.freed, this.session?.dispose(), this.showroom?.dispose()])
+      const free = Promise.all([this.freed, this.session?.dispose(keepView), this.showroom?.dispose(), this.finishView?.dispose()])
         .finally(() => { if (this.freed === free) this.freed = null; });
       this.freed = free;
     }
+    this.finishView = keepView ? this.session.view : null;
     this.session = null; this.attract = false; this.padsLost = [];
     this.showroom = null;
     this.trackCard?.remove(); this.trackCard = null;
@@ -1202,27 +1204,30 @@ export class App {
     session.touch?.setVisible(false); this._lockLandscape(false);
     if (P.native) this._wake(false);   // an app's keep-awake holds until told (a browser's lock lasts while the results show, as it always has)
     // a single race gets the cup's finish framing on the one results screen (#243)
-    if (!gp && cfg.mode === 'race') this._raceFinish({ results, track: def, records });
-    else this.menus.reset('results', { results, gp, track: def, records, trialCc: cfg.mode === 'timetrial' ? cfg.cc : null, trialBest: session.trialBest });
+    if (!gp && cfg.mode === 'race') this._raceFinish({ results, track: def, records, session });
+    else this.menus.reset('results', { results, gp, track: def, records, reel: makeReel(session, results), trialCc: cfg.mode === 'timetrial' ? cfg.cc : null, trialBest: session.trialBest });
     this.audio?.event?.('results', cfg.mode === 'timetrial' ? null : mine?.rank);
     this.audio?.music?.('results');
   }
   /* The finish uses the menu's kart portraits. Retire the race under the wipe
      without building another 3D scene behind the opaque results. */
-  _raceFinish({ results, track, records }) {
+  _raceFinish({ results, track, records, session }) {
     // A new lineup can replace or remove a seat. Credit the driver who finished.
     const names = this.flow.racers.map((_, i) => this.playerName(i));
     if (names.length > 1) results = results.map(r => r.isPlayer ? { ...r, alias:names[r.playerIndex] } : r);
     this.menus.close();
     this.transition(() => {
-      this._clearScene();
+      // Keep the finished scene for the reel only until the next stage.
+      const reel = makeReel(session, results);
+      this._clearScene(!!reel?.playable);
       if (this.nextPlayers || this.online?.solo && this.online.friendsWaiting()) {
         if (this.nextPlayers) this.flow = this.nextPlayers;
         this.nextPlayers = null;
         this.flow.privatePlay = true;
       }
       if (!this.flow.privatePlay && this.online?.solo) this.online.exit();
-      this.menus.reset('results', { results, gp: null, track, records, names });
+      // The room can change the rules for the next race and return to this one.
+      this.menus.reset('results', { results, gp: null, track, records, names, reel, raceCc: session.config.cc });
       // Let guests advance only once a late podium wipe can't steal their picker.
       this.online?.finishSolo();
     });

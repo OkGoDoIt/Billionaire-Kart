@@ -82,6 +82,26 @@ final class BridgeHostTests: XCTestCase {
         front = false; XCTAssertFalse(ask("share.open"))
     }
 
+    func testLargeVideoEnvelopesKeepPictureAndForegroundLimits() {
+        let b = host(), base64 = String(repeating: "A", count: BridgeHost.parseLimit)
+        b.addCaps(["shareVideo", "share"])
+        b.onRequest("share.video", cap: "shareVideo", maxBytes: 16 * 1024 * 1024 + 4096, sideEffect: true, gap: 0) { a, reply in
+            XCTAssertEqual(a["base64"] as? String, base64)
+            reply(.success(["result": "cancelled"]))
+        }
+        b.onRequest("share.open", cap: "share", maxBytes: 4 * 1024 * 1024 + 4096) { _, _ in XCTFail("oversized picture") }
+        func ask(_ cmd: String) -> String {
+            var result = ""
+            b.handle(#"{"v":1,"id":1,"cmd":"\#(cmd)","args":{"mime":"video/mp4","base64":"\#(base64)"}}"#,
+                     origin: "bkapp://game") { result = $0 ?? "" }
+            return result
+        }
+        XCTAssertTrue(ask("share.video").contains("cancelled"))
+        XCTAssertTrue(ask("share.open").contains("invalid"))
+        b.isForeground = { false }
+        XCTAssertTrue(ask("share.video").contains("denied"))
+    }
+
     func testANoticeIsAnsweredOnceWithNothing() {
         let b = host()
         var ran = 0
